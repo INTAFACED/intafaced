@@ -7,6 +7,7 @@ import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { numberWords } from '../columns/locale.ts';
 import { memo, useContext, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { heldOnly } from '../../base/if-moved.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line } from '../../plug/lines.ts';
@@ -824,7 +825,7 @@ function Sum(): JSX.Element {
     made = 'value' in a ? a.value : null;
   if (scenario) return <span className={tone(scenario.result?.profit)}>{cash(scenario.result?.profit, true)}</span>;
   if (reading?.project && reading.account && reading.answer?.trades) {
-    const amount = add(reading.account.openProfit, reading.answer.trades);
+    const amount = add(reading.account.openProfit, heldOnly(reading.answer, reading.answer.trades));
     return <span className={tone(amount)}>{cash(amount, true)}</span>;
   }
   return (
