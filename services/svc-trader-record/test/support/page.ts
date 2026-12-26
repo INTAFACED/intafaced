@@ -1,166 +1,199 @@
-/* oxlint-disable typescript/no-explicit-any -- the exchange answers in open JSON, and a wrong answer is what these tests hand in */
+/* oxlint-disable typescript/no-explicit-any -- what a browser's tree gives back has no type here */
+import { build } from 'esbuild';
 import { webcrypto } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { createContext, runInContext } from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import { Window } from 'happy-dom';
+import type { Assessed } from './assess.js';
 
 /**
- * The page's own script, run in as much of a browser as it needs. What counts here is what a browser does by itself: a file input says that
- * something was chosen only when it is another name than before, and a page that goes back says so.
+ * The page as a person meets it: the real script in a browser's tree, with the service behind it played. What counts is what stands on the screen,
+ * what was asked, and what is left in the browser afterwards.
  */
-const read = (name: string): string => readFileSync(new URL(`../../public/${name}`, import.meta.url), 'utf8');
+const {
+  outputFiles: [script],
+} = await build({
+  stdin: { contents: `import './page.js';`, resolveDir: fileURLToPath(new URL('../../page', import.meta.url)) },
+  bundle: true,
+  write: false,
+  format: 'esm',
+  target: 'es2023',
+  plugins: [
+    {
+      // The coins and the colours come from the app when the page is made. Nothing here depends on them.
+      name: 'without the look',
+      setup(b) {
+        b.onResolve({ filter: /^made:look$/ }, ({ path }) => ({ path, namespace: 'made' }));
+        b.onLoad({ filter: /.*/, namespace: 'made' }, () => ({
+          contents: `export const COINS = {}; export const LOGO_PATH = ''; export const TINT = {};`,
+        }));
+      },
+    },
+  ],
+});
+const NAMES = [
+  'window',
+  'document',
+  'location',
+  'history',
+  'localStorage',
+  'sessionStorage',
+  'navigator',
+  'ResizeObserver',
+  'requestAnimationFrame',
+] as const;
+const OURS = ['fetch', 'matchMedia', 'addEventListener', 'crypto', 'setTimeout'] as const;
+const run = new Function(...NAMES, ...OURS, `return (async () => {${script!.text}\n})()`);
 
-export class Element {
-  className = '';
-  hidden = false;
-  href = '';
-  checked = false;
-  title = '';
-  validity = { badInput: false };
-  files: { name: string; size: number; bytes: Buffer }[] = [];
-  children: Element[] = [];
-  /** How often the page brought it into view. */
-  shown = 0;
-  readonly dataset: Record<string, string> = {};
-  private own = '';
-  private typed = '';
-  private readonly listeners = new Map<string, ((event: unknown) => unknown)[]>();
-  constructor(readonly tag: string) {}
-  get value(): string {
-    return this.typed;
-  }
-  set value(text: string) {
-    this.typed = text;
-    if (text === '') this.files = [];
-  }
-  get textContent(): string {
-    return this.own + this.children.map((child) => child.textContent).join(' ');
-  }
-  set textContent(text: string) {
-    this.children = [];
-    this.own = text;
-  }
-  append(...nodes: (Element | string)[]): void {
-    for (const node of nodes) {
-      const child = typeof node === 'string' ? new Element('#text') : node;
-      if (typeof node === 'string') child.textContent = node;
-      this.children.push(child);
-    }
-  }
-  replaceChildren(...nodes: Element[]): void {
-    this.textContent = '';
-    this.append(...nodes);
-  }
-  createCaption(): Element {
-    const caption = new Element('caption');
-    this.children.unshift(caption);
-    return caption;
-  }
-  all(tag: string): Element[] {
-    return this.children.flatMap((child) => [...(child.tag === tag ? [child] : []), ...child.all(tag)]);
-  }
-  querySelector(tag: string): Element | null {
-    return this.all(tag)[0] ?? null;
-  }
-  scrollIntoView(): void {
-    this.shown++;
-  }
-  focus(): void {}
-  addEventListener(type: string, listener: (event: unknown) => unknown): void {
-    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
-  }
-  async fire(type: string): Promise<void> {
-    const event = { target: this, preventDefault: () => undefined };
-    await Promise.all((this.listeners.get(type) ?? []).map((listener) => listener(event)));
-  }
+export interface Asked {
+  readonly path: string;
+  readonly body: Record<string, unknown> | undefined;
+  readonly key: string | undefined;
 }
+/** `{ error }` is a refusal in the service's words, and a throw is a service that can't be reached. */
+export type Answer = (asked: Asked) => unknown;
+export const PACE = { pointsPerMinute: 400, small: 2, middle: 6, keepDays: 90 };
 
-export type Answer = (path: string, body: any) => unknown;
 export class Page {
-  private readonly ids = new Map<string, Element>();
-  private readonly window = new Element('window');
-  private readonly entries = [''];
-  private at = 0;
-  /** Puts a finished record on the page, without anybody having asked. */
-  readonly show: (record: unknown) => void;
-
-  constructor(answer: Answer, hash = '') {
-    for (const [whole, tag, id] of read('index.html').matchAll(/<(\w+)[^>]*\bid="([\w-]+)"[^>]*>/g)) {
-      const element = new Element(tag!);
-      element.hidden = whole.endsWith(' hidden>');
-      this.ids.set(id!, element);
-    }
-    this.entries[0] = hash;
-    const entries = this.entries;
-    const now = (): string => entries[this.at]!;
-    const location = {
-      pathname: '/',
-      get hash() {
-        return now();
-      },
-    };
-    class FileReader {
-      result = '';
-      onload = (): void => undefined;
-      readAsDataURL(file: { bytes: Buffer }): void {
-        this.result = `data:text/csv;base64,${file.bytes.toString('base64')}`;
-        queueMicrotask(() => this.onload());
-      }
-    }
-    const context = {
-      document: { getElementById: (id: string) => this.ids.get(id) ?? null, createElement: (tag: string) => new Element(tag) },
-      addEventListener: (type: string, listener: () => unknown) => this.window.addEventListener(type, listener),
-      location,
-      history: {
-        pushState: (_: unknown, __: string, to: string) => void (entries.splice(this.at + 1, Infinity, to), this.at++),
-        replaceState: (_: unknown, __: string, to: string) => void (entries[this.at] = to),
-      },
-      fetch: async (path: string, options?: { body?: string }) => {
-        const given = await answer(path, options?.body === undefined ? undefined : JSON.parse(options.body));
-        const isError = typeof given === 'object' && given !== null && 'error' in given;
-        return { ok: !isError, json: async () => structuredClone(given) };
-      },
-      matchMedia: () => ({ matches: false }),
-      FileReader,
-      crypto: webcrypto,
-      setTimeout: (what: () => void) => setTimeout(what, 1),
-      console,
-    };
-    runInContext(read('page.js'), createContext(context));
-    this.show = Reflect.get(context, 'show');
+  readonly window: Window;
+  readonly asked: Asked[] = [];
+  /** What the page wants to do after a while. */
+  private waiting: (() => void)[] = [];
+  private constructor(private readonly answer: Answer) {
+    this.window = new Window({ url: 'https://record.test/' });
   }
 
-  $(id: string): Element {
-    const found = this.ids.get(id);
-    if (found === undefined) throw new Error(`no #${id} on the page`);
-    return found;
+  /** `kept`: the same browser on another visit. `reloaded`: the same page, loaded once more. */
+  static async open(answer: Answer, { hash = '', kept, reloaded }: { hash?: string; kept?: Page; reloaded?: Page } = {}): Promise<Page> {
+    const page = new Page(answer);
+    const { window } = page;
+    const copy = (from: Page | undefined, name: 'localStorage' | 'sessionStorage'): void => {
+      for (const [key, value] of Object.entries(from === undefined ? {} : { ...from.window[name] }))
+        window[name].setItem(key, String(value));
+    };
+    copy(kept ?? reloaded, 'localStorage');
+    copy(reloaded, 'sessionStorage');
+    window.document.body.innerHTML = '<div class="glass" id="app"></div>';
+    window.location.hash = hash;
+    window.HTMLElement.prototype.scrollTo = () => undefined;
+    window.HTMLElement.prototype.scrollIntoView = () => undefined;
+    const soon = (what: () => void): unknown => page.waiting.push(what);
+    const matchMedia = (): object => ({ matches: false, addEventListener: () => undefined });
+    const ours = [page.fetch, matchMedia, window.addEventListener.bind(window), webcrypto, soon];
+    await run(...NAMES.map((name) => Reflect.get(window, name)), ...ours);
+    await page.rest();
+    return page;
+  }
+  private readonly fetch = async (path: string, init: { body?: string; headers?: Record<string, string> } = {}): Promise<Response> => {
+    const asked = { path, body: init.body === undefined ? undefined : JSON.parse(init.body), key: init.headers?.['idempotency-key'] };
+    this.asked.push(asked);
+    const given = await this.answer(asked);
+    if (given instanceof Response) return given;
+    const isError = typeof given === 'object' && given !== null && 'error' in given;
+    return Response.json(given, { status: isError ? 400 : 200 });
+  };
+
+  /** What this browser has kept. */
+  get records(): string {
+    return this.window.localStorage.getItem('intafaced.records') ?? '[]';
+  }
+  get text(): string {
+    return this.window.document.getElementById('app')!.textContent;
   }
   get hash(): string {
-    return this.entries[this.at]!;
+    return this.window.location.hash;
   }
-  /** Opens the box for files and takes one. Nothing is said when it is the name that is there already. */
-  async choose(name: string, bytes: Buffer): Promise<void> {
-    const input = this.$('file');
-    await input.fire('click');
-    await this.drop(name, bytes);
+  all(selector: string): any[] {
+    return [...this.window.document.querySelectorAll(selector)];
   }
-  /** Pulls a file onto the box: no click. */
-  async drop(name: string, bytes: Buffer): Promise<void> {
-    const input = this.$('file');
-    const isSame = input.value === name;
-    input.value = name;
-    input.files = [{ name, size: bytes.length, bytes }];
-    if (!isSame) await input.fire('change');
+  $(selector: string): any {
+    const found = this.window.document.querySelector(selector);
+    if (found === null) throw new Error(`no ${selector} on the page: ${this.text.slice(0, 300)}`);
+    return found;
   }
-  async ask(address: string, from = '', follow = false): Promise<void> {
-    this.$('address').value = address;
-    this.$('from').value = from;
-    this.$('follow').checked = follow;
-    await this.$('ask').fire('submit');
+  buttons(words: string): any[] {
+    return this.all('button').filter((b) => b.textContent.includes(words));
   }
-  async back(): Promise<boolean> {
-    if (this.at === 0) return false;
-    this.at--;
-    await this.window.fire('popstate');
-    return true;
+  /** Everything that follows from what was done, up to the next answer that somebody holds back. */
+  async rest(): Promise<void> {
+    for (let i = 0; i < 12; i++) await new Promise((resolve) => setImmediate(resolve));
+  }
+  /** That while has passed. */
+  async later(): Promise<void> {
+    for (const what of this.waiting.splice(0)) what();
+    await this.rest();
+  }
+  async press(words: string): Promise<void> {
+    const [button] = this.buttons(words);
+    if (button === undefined) throw new Error(`no button "${words}": ${this.all('button').map((b) => b.textContent)}`);
+    button.click();
+    await this.rest();
+  }
+  async type(address: string): Promise<void> {
+    const field = this.$('.field input');
+    field.value = address;
+    field.dispatchEvent(new this.window.Event('input', { bubbles: true }));
+    await this.rest();
+  }
+  async ask(address: string): Promise<void> {
+    await this.type(address);
+    await this.press('Make the record');
+  }
+  /** Drops a file onto the page. */
+  async drop(name: string, text: string): Promise<void> {
+    const event = new this.window.Event('drop', { bubbles: true, cancelable: true });
+    Object.assign(event, { dataTransfer: { types: ['Files'], files: [new File([text], name)] } });
+    this.window.dispatchEvent(event);
+    await this.rest();
+  }
+  /** Chooses one in the box for files, which says nothing when it is the name it has already. */
+  async choose(name: string, text: string): Promise<void> {
+    const box = this.$('input[type=file]');
+    Object.defineProperty(box, 'files', { configurable: true, value: [new File([text], name)] });
+    box.dispatchEvent(new this.window.Event('change'));
+    await this.rest();
+  }
+  async close(): Promise<void> {
+    await this.window.happyDOM.close();
   }
 }
+
+const ID = '11111111-1111-4111-8111-111111111111';
+/** A finished record as the service gives it. */
+export const finished = (address: string, { result, rows }: Pick<Assessed, 'result' | 'rows'>, more: Record<string, unknown> = {}) => ({
+  record: {
+    id: ID,
+    address,
+    state: 'ready',
+    followed: false,
+    followedSince: null,
+    deletedBy: 'key',
+    progress: { step: 'ready', trades: 0, funding: 0, transfers: 0, readTo: null, minutesLeft: null, isBesideOthers: false },
+    failure: null,
+    result: {
+      ...result,
+      events: rows.length,
+      signedBy: result.signable ? 'Signed by INTAFACED, but only with a TEST KEY. That proves nothing yet.' : null,
+      files: result.signable ? [{ format: 'csv', keyId: 'TEST-1', sha256: '', bytes: 1 }] : [],
+      overviews: [],
+      noFile: result.signable ? null : { code: 'not_signable', says: 'So there is no file to sign.' },
+    },
+    ...more,
+  },
+  events: rows,
+});
+export type Finished = ReturnType<typeof finished>;
+/** A service that has these records, and for the rest what `more` says. */
+export const serving =
+  (all: readonly Finished[], more: Answer = () => ({ error: { code: 'x', message: 'nobody should ask this' } })): Answer =>
+  (asked) => {
+    const { path, body } = asked;
+    if (path === '/v1/pace') return PACE;
+    if (path === '/v1/verify' && body === undefined) return { keys: [], how: '' };
+    // Without the example there is only what the page is about.
+    if (path.startsWith('/example/')) return { error: { code: 'x', message: 'no example' } };
+    for (const { record, events } of all) {
+      if (path === `/v1/records/${record.id}`) return record;
+      if (path.startsWith(`/v1/records/${record.id}/events`)) return { events, next: null };
+    }
+    return more(asked);
+  };

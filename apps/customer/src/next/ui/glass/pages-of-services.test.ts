@@ -6,11 +6,13 @@ import { expect, it } from 'vitest';
 
 const root = resolve(import.meta.dirname, '../../../../../..');
 
-/** It is put together from this app's own colours, panes, letters and coins, so a change here can leave the leaders of groups without a page. */
-it("the partner desk's page can still be made from the look of this app", () => {
-  const out = mkdtempSync(join(tmpdir(), 'partner-desk-page-'));
+/** They are put together from this app's own colours, panes, letters and coins, so a change here can leave the people of a service without a page. */
+it.each([
+  ["the partner desk's page", join(root, 'services/svc-partner-desk')],
+  ["the trader's record", join(root, 'services/svc-trader-record')],
+])('%s can still be made from the look of this app', (_, service) => {
+  const out = mkdtempSync(join(tmpdir(), 'page-of-a-service-'));
   try {
-    const service = join(root, 'services/svc-partner-desk');
     const made = spawnSync(process.execPath, ['page/make.mjs', '../../apps/customer', '../../packages/ui', out], { cwd: service });
     expect(String(made.stderr)).toBe('');
     expect(readdirSync(out).sort()).toEqual(['glass.woff2', 'index.html', 'page.css', 'page.js']);

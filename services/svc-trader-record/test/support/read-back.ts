@@ -11,7 +11,8 @@ export const read = (text: string): bigint => {
   return sign ? -value : value;
 };
 const CENT = 10n ** 16n;
-const cents = (value: bigint): bigint => (value + (value < 0n ? -CENT / 2n : CENT / 2n)) / CENT;
+/** What something comes to is cut to whole cents, never rounded up. */
+const cents = (value: bigint): bigint => value / CENT;
 
 /** Label and value of one line. No value: a heading or a sentence. */
 type Line = readonly [label: string, value: string];
@@ -143,6 +144,7 @@ export function addUp(printed: Printed): string[] {
   };
   const all = (lines: readonly (readonly [string, bigint])[]): bigint => lines.reduce((sum, [, amount]) => sum + amount, 0n);
   const dollars = accounts.get('USDC')!.lines;
+  const isPart = ([label]: readonly [string, bigint]): boolean => label !== 'Rounding to whole cents';
   const [first, ...parts] = under('Result of perps, in USDC');
   const perps = dollars.filter(([label]) => label.startsWith('Perps: '));
   if (first === undefined) {
@@ -150,14 +152,15 @@ export function addUp(printed: Printed): string[] {
   } else {
     if (first[0] !== 'The result after everything') wrong.push(`the first figure under the result of perps is "${first[0]}"`);
     if (first[1] !== all(parts)) wrong.push(`the result of perps is ${first[1]} and its parts come to ${all(parts)}`);
-    if (all(parts.filter(([label]) => !label.startsWith('Open at the end: '))) !== all(perps))
+    if (all(parts.filter((part) => isPart(part) && !part[0].startsWith('Open at the end: '))) !== all(perps))
       wrong.push('perps: not the lines of the dollar account');
   }
   const fees = under('All fees, in USDC');
   const paid = dollars.filter(([label]) => /fees$/i.test(label) && !label.startsWith('Perps: closed'));
-  if (all(fees.slice(0, -1)) !== all(paid))
-    wrong.push(`the fees come to ${all(fees.slice(0, -1))} and in the dollar account to ${all(paid)}`);
-  if (fees.length > 0 && (fees.at(-1)![0] !== 'All fees together' || fees.at(-1)![1] !== all(paid))) wrong.push('all fees together');
+  if (all(fees.slice(0, -1).filter(isPart)) !== all(paid))
+    wrong.push(`the fees come to ${all(fees.slice(0, -1).filter(isPart))} and in the dollar account to ${all(paid)}`);
+  if (fees.length > 0 && (fees.at(-1)![0] !== 'All fees together' || fees.at(-1)![1] !== all(fees.slice(0, -1))))
+    wrong.push('all fees together');
 
   if (printed.rows === null) return wrong;
   // The rows: what each says it changed, added to what was there, is what it says was there then. And at the end it is the account.

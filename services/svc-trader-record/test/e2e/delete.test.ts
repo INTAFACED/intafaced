@@ -1,5 +1,6 @@
 import { sleep } from '@intafaced/contracts/sleep';
 import { throughout } from '@intafaced/feature-test-kit';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import type { StopPoint } from '../../src/stop-point.js';
 import { DAY, hashAt, Trader } from '../support/trader.js';
@@ -15,8 +16,8 @@ const small = (): Trader =>
     .trade(today - 3 * DAY + 60_000, 'BTC', 'B', '60000', '0.01')
     .trade(today - 3 * DAY + 120_000, 'BTC', 'A', '60100', '0.01');
 const NOTHING = { left: 'nothing', says: 'Deleted. We keep nothing about this address.' };
-const remove = async (id: string) => {
-  const { status, body } = await w.call(`/v1/records/${id}/delete`, {}, null);
+const remove = async (id: string, sent: object = { deleteKey: w.deleteKeys.get(id) }) => {
+  const { status, body } = await w.call(`/v1/records/${id}/delete`, sent, null);
   return status === 200 ? body : [status, body.code];
 };
 const GONE = [404, 'trader_record.record_not_found'];
@@ -102,6 +103,79 @@ it('somebody who had a transfer with it has a record of their own: that one stay
   expect([await named(trader.address), await named(friend.address)]).toEqual([[], []]);
 });
 
+const REFUSED = [403, 'trader_record.delete_key_wrong'];
+it('only the browser that made a record can delete it: everybody else with the link reads', async () => {
+  await w.start();
+  const [trader, other] = [small(), small()];
+  for (const t of [trader, other]) await w.put(t.account());
+  const request = randomUUID();
+  const made = await w.call('/v1/records', { address: trader.address }, request);
+  const { id, deleteKey } = made.body;
+  expect(deleteKey).toMatch(/^[0-9a-f]{64}$/);
+  // The answer was lost on its way, and the same request is sent again: the same record, and the same key.
+  const again = await w.call('/v1/records', { address: trader.address }, request);
+  expect([again.body.id, again.body.deleteKey]).toEqual([id, deleteKey]);
+  await w.finished(id);
+  const another = await w.ask(other.address);
+  await w.finished(another);
+
+  // Whoever opens the link is never told the key, in whatever they ask for, and neither is the log or any table.
+  const seen = await Promise.all(['', '/events'].map((path) => w.call(`/v1/records/${id}${path}`)));
+  expect(seen[0]!.body.deletedBy).toBe('key');
+  expect(JSON.stringify(seen)).not.toMatch(/deleteKey/);
+  for (const secret of [deleteKey, request]) {
+    expect(JSON.stringify(seen)).not.toContain(secret);
+    expect(w.service.log()).not.toContain(secret);
+    expect(await named(secret)).toEqual([]);
+  }
+  const flipped = deleteKey.replace(/.$/, (c: string) => (c === '0' ? '1' : '0'));
+  for (const sent of [
+    {},
+    { deleteKey: flipped },
+    { deleteKey: w.deleteKeys.get(another) },
+    { deleteKey: id.padEnd(64, '0').replaceAll('-', '0') },
+  ])
+    expect(await remove(id, sent)).toEqual(REFUSED);
+  expect((await w.call(`/v1/records/${id}`)).body.state).toBe('ready');
+  expect(await remove(id, { deleteKey })).toEqual(NOTHING);
+});
+
+it('whoever asks for the same address gets a record and a key of their own, and cannot end the first one with it', async () => {
+  await w.start();
+  const trader = small();
+  await w.put(trader.account());
+  // The same address and the same first day, once while the first record is being read and once after it.
+  const body = { address: trader.address, from: new Date(today - 4 * DAY).toISOString() };
+  const ask = async () => (await w.call('/v1/records', body, randomUUID())).body as { id: string; deleteKey: string };
+  await w.hold(trader.address);
+  const [first, beside] = [await ask(), await ask()];
+  await w.release();
+  for (const { id } of [first, beside]) await w.finished(id);
+  const later = await ask();
+  await w.finished(later.id);
+  expect(new Set([first.id, beside.id, later.id]).size).toBe(3);
+  expect(new Set([first.deleteKey, beside.deleteKey, later.deleteKey]).size).toBe(3);
+  const file = await w.file(first.id, 'csv');
+  for (const { id, deleteKey } of [beside, later]) {
+    expect(await remove(first.id, { deleteKey })).toEqual(REFUSED);
+    expect(await remove(id, { deleteKey })).toMatchObject({ left: 'same_address' });
+  }
+  expect(await w.file(first.id, 'csv')).toEqual(file);
+  expect(await remove(first.id, { deleteKey: first.deleteKey })).toEqual(NOTHING);
+});
+
+it('a record from before there were keys is still deleted by its link', async () => {
+  await w.start();
+  const trader = small();
+  await w.put(trader.account());
+  const id = await w.ask(trader.address);
+  await w.finished(id);
+  await w.sql`UPDATE records SET delete_key_hash = NULL WHERE id = ${id}`;
+  expect((await w.call(`/v1/records/${id}`)).body.deletedBy).toBe('link');
+  expect(await remove(id, {})).toEqual(NOTHING);
+  expect([await named(trader.address), await orphans()]).toEqual([[], 0]);
+});
+
 describe('two records of one address', () => {
   it('of one reading: the other one loses nothing, and what was read goes with the last', async () => {
     await w.start();
@@ -151,7 +225,11 @@ describe('while it is being read', () => {
     const [id, stays] = [await w.ask(trader.address, { follow: true }), await w.ask(other.address)];
     if (where === 'at its first question') await w.heldUp();
     else
-      await w.until(async () => (await w.sql`SELECT 1 FROM fills WHERE address = ${trader.address}`).length > 0, 'some trades are stored');
+      // What is kept so that a restart goes on is of this address too.
+      await w.until(
+        async () => (await w.sql`SELECT 1 FROM reading_answers WHERE address = ${trader.address}`).length > 0,
+        'it holds the figures against each other',
+      );
     const before = Date.now();
     expect(await remove(id)).toEqual(NOTHING);
     expect(Date.now() - before).toBeLessThan(20_000);

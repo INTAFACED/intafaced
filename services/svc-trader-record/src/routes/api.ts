@@ -11,6 +11,7 @@ import { atTime } from '../domain/evidence.js';
 import type { Jobs } from '../domain/jobs.js';
 import { TYPICAL } from '../domain/pace.js';
 import { VenueError } from '../errors.js';
+import { EXAMPLE_KEY } from '../files/example.js';
 import { checkFile } from '../files/sign.js';
 import { InTurn } from '../in-turn.js';
 import type { Db } from '../store/db.js';
@@ -65,6 +66,13 @@ function keyOf(req: FastifyRequest): string {
     );
   return key;
 }
+const hashOf = (text: string): string => createHash('sha256').update(text).digest('hex');
+/**
+ * Whoever made a record can delete it, and nobody else. The key follows from the one of the request, which only they have, so the same
+ * request sent again after a lost answer gets the same key. The database has a hash of both, and neither leads back.
+ */
+const deleteKeyOf = (requestKey: string): string => createHmac('sha256', requestKey).update('trader_record.delete').digest('hex');
+
 export function registerApi(server: FastifyInstance, { app, jobs, door }: { app: App; jobs: Jobs; door: FrontDoor }): void {
   // The kit puts the name of the field in front. A person has no use for it, and the sentences of our contract stand without.
   server.addHook('preSerialization', async (_req, _reply, payload) => {
@@ -103,18 +111,21 @@ export function registerApi(server: FastifyInstance, { app, jobs, door }: { app:
     const row = await askedFor(id);
     const [read] = await sql`SELECT (SELECT count(*) FROM fills WHERE address = ${row.address} AND NOT set_aside) AS trades,
       (SELECT count(*) FROM funding WHERE address = ${row.address}) AS funding,
-      (SELECT count(*) FROM ledger_updates WHERE address = ${row.address}) AS transfers`;
+      (SELECT count(*) FROM ledger_updates WHERE address = ${row.address}) AS transfers,
+      (SELECT max(time_ms) FROM fills WHERE address = ${row.address}) AS last_trade`;
     return {
       id,
       address: String(row.address),
       state: row.state,
       followed: row.follows === true,
       followedSince: row.follows === true ? new Date(row.created_at).toISOString() : null,
+      deletedBy: row.delete_key_hash === null ? 'link' : 'key',
       progress: {
         step: String(row.step),
         trades: Number(read?.trades),
         funding: Number(read?.funding),
         transfers: Number(read?.transfers),
+        readTo: read?.last_trade == null ? null : dayOf(read.last_trade),
         minutesLeft: row.state === 'reading' ? app.pace.minutesLeft(readingOf(String(row.address), fromOf(row))) : null,
         isBesideOthers: row.state === 'reading' && app.pace.hasOthers(readingOf(String(row.address), fromOf(row))),
       },
@@ -130,13 +141,12 @@ export function registerApi(server: FastifyInstance, { app, jobs, door }: { app:
 
   const inTurn = new InTurn();
   serve(calls.RECORDS_CREATE, async ({ input, req }) => {
-    const key = keyOf(req);
+    const sent = keyOf(req);
+    const key = hashOf(sent);
     const address = input.address.toLowerCase();
     // Rows start at a midnight, because the venue sums older funding by day.
     const askedFrom = input.from === undefined ? null : Math.ceil(Date.parse(input.from) / DAY) * DAY;
-    const hash = createHash('sha256')
-      .update(JSON.stringify([address, askedFrom, input.follow === true]))
-      .digest('hex');
+    const hash = hashOf(JSON.stringify([address, askedFrom, input.follow === true]));
     return inTurn.run(key, async () => {
       const [before] = await sql`SELECT id, request_hash FROM records WHERE request_key = ${key}`;
       if (before !== undefined && before.request_hash !== hash)
@@ -144,21 +154,25 @@ export function registerApi(server: FastifyInstance, { app, jobs, door }: { app:
           'trader_record.idempotency_key_reused',
           'This Idempotency-Key was used for something else. A new record needs a new one.',
         );
-      return view(
-        before === undefined ? await begin(req, { key, hash, address, askedFrom, follows: input.follow === true }) : String(before.id),
-      );
+      const deleteKey = deleteKeyOf(sent);
+      const id =
+        before === undefined
+          ? await begin(req, { key, hash, deleteHash: hashOf(deleteKey), address, askedFrom, follows: input.follow === true })
+          : String(before.id);
+      return { ...(await view(id)), deleteKey };
     });
   });
 
   interface Wish {
     readonly key: string;
     readonly hash: string;
+    readonly deleteHash: string;
     readonly address: string;
     readonly askedFrom: number | null;
     readonly follows: boolean;
   }
   /** A new record, or a "no" that leaves nothing behind. */
-  const begin = async (req: FastifyRequest, { key, hash, address, askedFrom, follows }: Wish): Promise<string> => {
+  const begin = async (req: FastifyRequest, { key, hash, deleteHash, address, askedFrom, follows }: Wish): Promise<string> => {
     if (app.settings.weightPerMinute === null)
       throw new Refusal(
         'trader_record.exchange_share_unset',
@@ -195,8 +209,10 @@ export function registerApi(server: FastifyInstance, { app, jobs, door }: { app:
         sql.begin(async (tx) => {
           if (follows) await placeFor(tx, address);
           await tx`INSERT INTO accounts (address) VALUES (${address}) ON CONFLICT DO NOTHING`;
-          await tx`INSERT INTO records (id, address, caller, asked_from_ms, state, step, follows, request_key, request_hash)
-          VALUES (${made}, ${address}, ${caller}, ${askedFrom}, 'reading', ${String(same?.step ?? 'waiting')}, ${follows}, ${key}, ${hash})`;
+          await tx`INSERT INTO records (id, address, caller, asked_from_ms, state, step, follows, request_key, request_hash,
+            delete_key_hash)
+          VALUES (${made}, ${address}, ${caller}, ${askedFrom}, 'reading', ${String(same?.step ?? 'waiting')}, ${follows}, ${key}, ${hash},
+            ${deleteHash})`;
         }),
       );
     } catch (err) {
@@ -236,8 +252,13 @@ export function registerApi(server: FastifyInstance, { app, jobs, door }: { app:
 
   serve(calls.RECORD_READ, ({ params }) => view(String(params.id)));
 
-  serve(calls.RECORD_DELETE, async ({ params }) => {
-    const { id, address } = await rowOf(params.id);
+  serve(calls.RECORD_DELETE, async ({ params, input }) => {
+    const { id, address, delete_key_hash: needed } = await rowOf(params.id);
+    if (needed !== null && (input.deleteKey === undefined || hashOf(input.deleteKey) !== needed))
+      throw new Refusal(
+        'trader_record.delete_key_wrong',
+        `Only whoever made this record can delete it, in the browser it was made in.${app.settings.keepDays === null ? '' : ` It also goes by itself, once nobody has opened it for ${app.settings.keepDays} days.`}`,
+      );
     const deleted = await jobs.remove(String(id), String(address));
     if (deleted === null) throw new Refusal('trader_record.record_not_found', 'There is no such record.');
     return deleted;
@@ -313,7 +334,7 @@ export function registerApi(server: FastifyInstance, { app, jobs, door }: { app:
 
   serve(
     calls.VERIFY_FILE,
-    async ({ input }) => checkFile(Buffer.from(input.fileBase64, 'base64'), app.signer === null ? [] : [app.signer]),
+    async ({ input }) => checkFile(Buffer.from(input.fileBase64, 'base64'), [...(app.signer === null ? [] : [app.signer]), EXAMPLE_KEY]),
     VERIFY_LIMIT,
   );
 }
