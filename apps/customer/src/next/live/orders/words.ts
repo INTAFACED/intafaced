@@ -68,7 +68,7 @@ export function staleReview(
 /** Asked for before anything is sent, so these words don't say that nothing was. */
 export const TRADING_FIRST: Refusal = {
   refused: 'trade.venue_session_needed',
-  words: 'Allow trading in this browser first. Your wallet signs once; it can trade, and never withdraw.',
+  words: 'Allow trading in this browser first, only this once. It can trade for you, and never withdraw.',
   allow: 'trading',
 };
 
@@ -87,13 +87,16 @@ export const feeWords = (up: Pick<VenueUp, 'builder'> | null): string => {
 };
 export const feeFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
   refused: 'next.fee_not_allowed',
-  words: `Agree to our fee first. ${feeWords(up)} Your wallet signs once.`,
+  words: `Agree to our fee first, only this once. ${feeWords(up)}`,
   allow: 'fee',
 });
-/** Both at once, for whoever allowed nothing yet: one press, and the wallet asks two times because the exchange wants each signed by itself. */
-export const bothFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
+/**
+ * Both at once, for whoever allowed nothing yet: one press, and the exchange wants each signed by itself. `asks`: a wallet they brought asks them about
+ * each. The one made with their account signs both on that press, so somebody who only ever gave an address isn't told of signatures they never see.
+ */
+export const bothFirst = (up: Pick<VenueUp, 'builder'> | null, asks: boolean): Refusal => ({
   refused: TRADING_FIRST.refused,
-  words: `Your wallet signs twice, only this once. First, this browser may trade for you, and never withdraw. Then our fee: ${feeWords(up)}`,
+  words: `Two things to allow, only this once. First, this browser may trade for you, and never withdraw. Then our fee: ${feeWords(up)}${asks ? ' Your wallet asks you about each.' : ''}`,
   allow: 'trading and fee',
 });
 

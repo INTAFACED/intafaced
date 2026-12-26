@@ -2,7 +2,7 @@
 
 Offline empirical replay ruler, planted-account proof suite, and zero-per-person-row shard aggregator for `project-state#5691` (shared plan `project-state#5690`).
 
-Evaluates the 7 plan sentences, **THE GUARDIAN vs. Plain Stop**, **YOUR LAST YEAR** (both the non-overlapping 3-part avoidable split and the usual-loss-exit / 1-minute-return assumption audit), and **all 100 ideas** — carrying equity and remaining position sizes forward event-by-event across real multi-resolution historical candles (`1m`, `5m`, `15m`, `1h`, `1d`) and exact Hyperliquid tiered maintenance margins.
+Evaluates the 7 plan sentences, **THE GUARDIAN vs. Plain Stop**, **YOUR LAST YEAR** (both the non-overlapping 3-part avoidable split and the usual-loss-exit / 1-minute-return assumption audit), **all 100 ideas**, and the **two beta-switch sentences** (`beta-two.mjs` + `beta-two-rollup.mjs`: `"BTC has no stop. Its worst day this year would cost you $X"` and `"which trade to shrink"` smallest cut against `worst-day` vs `worst-week` vs `ordinary-week` with strictly causal 365-day lookbacks) — carrying equity and remaining position sizes forward event-by-event across real multi-resolution historical candles (`1m`, `5m`, `15m`, `1h`, `1d`) and exact Hyperliquid tiered maintenance margins.
 
 ## Floor & Safety Guarantees
 
@@ -14,7 +14,7 @@ Evaluates the 7 plan sentences, **THE GUARDIAN vs. Plain Stop**, **YOUR LAST YEA
 ## Verification (Ruler Proof on Hand-Worked Planted Accounts & Rollups)
 
 ```bash
-node --test tooling/replay-lines/planted.test.mjs tooling/replay-lines/scorer.test.mjs
+node --test tooling/replay-lines/planted.test.mjs tooling/replay-lines/scorer.test.mjs tooling/replay-lines/beta-two.test.mjs
 ```
 
 ## Calibration & Verdict Rules

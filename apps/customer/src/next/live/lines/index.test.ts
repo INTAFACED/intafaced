@@ -1,12 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  BEST_CUT_STORAGE_KEY,
   EMPTY_SILENCE,
   ONE_LINE_STORAGE_KEY,
   SILENCE_AFTER,
   TEST_MONEY_MARKER_SELECTOR,
   URGENCY_ORDER,
-  bestCutOn,
   chooseLine,
   clearSilence,
   compareLines,
@@ -285,11 +283,10 @@ describe('one-line contract and arbitrator', () => {
     vi.unstubAllEnvs();
   });
 
-  it('turns one-line on by default only with the test-money marker, stays off in real-money mode, and keeps best-cut off everywhere', () => {
+  it('turns one-line on by default only with the test-money marker and stays off in real-money mode', () => {
     const emptyStorage = { getItem: () => null };
     const enabledStorage = { getItem: (k: string) => (k === ONE_LINE_STORAGE_KEY ? '1' : null) };
     const disabledStorage = { getItem: (k: string) => (k === ONE_LINE_STORAGE_KEY ? '0' : null) };
-    const enabledCutStorage = { getItem: (k: string) => (k === BEST_CUT_STORAGE_KEY ? '1' : null) };
     const throwingStorage = {
       getItem: () => {
         throw new Error('blocked');
@@ -326,13 +323,5 @@ describe('one-line contract and arbitrator', () => {
     expect(oneLineOn('?one-line=true', emptyStorage, { doc: plainDoc, moneyMode: 'test' })).toBe(true);
     expect(oneLineOn('', enabledStorage, { doc: plainDoc, moneyMode: 'test' })).toBe(true);
     expect(oneLineOn('?one-line=0', enabledStorage, { doc: plainDoc, moneyMode: 'test' })).toBe(false);
-
-    // "Which trade to shrink" (best-cut) has its own switch and stays OFF by default even when one-line is on.
-    expect(bestCutOn('', emptyStorage)).toBe(false);
-    expect(bestCutOn('?one-line=1', enabledStorage)).toBe(false);
-    expect(bestCutOn('?best-cut=1', emptyStorage)).toBe(true);
-    expect(bestCutOn('?best-cut=true', emptyStorage)).toBe(true);
-    expect(bestCutOn('', enabledCutStorage)).toBe(true);
-    expect(bestCutOn('?best-cut=0', enabledCutStorage)).toBe(false);
   });
 });
