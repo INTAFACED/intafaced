@@ -1,22 +1,6 @@
 {
   "runners": [
-    {
-      "name": "lively windows",
-      "os": "windows-latest",
-      "engine": "chrome",
-      "args": "--lively 1 --from 2001 --count 24 --at-once 3"
-    },
-    {
-      "name": "lively linux",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "args": "--lively 1 --from 2025 --count 24 --at-once 3"
-    },
-    {
-      "name": "lively mac",
-      "os": "macos-15",
-      "engine": "webkit",
-      "args": "--lively 1 --from 2049 --count 12 --at-once 2"
-    }
+    { "name": "deeds linux", "os": "ubuntu-24.04", "engine": "chrome", "args": "--lively 1 --from 2101 --count 20 --at-once 3" },
+    { "name": "deeds mac", "os": "macos-15", "engine": "webkit", "args": "--lively 1 --from 2121 --count 8 --at-once 2" }
   ]
 }

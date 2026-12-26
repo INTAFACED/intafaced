@@ -459,6 +459,8 @@ export async function play(
       return false;
     };
     if (await answered(3000)) return void answers.push(Date.now() - t0);
+    // Plus and minus change only a figure, and figures don't count above, because a price changes by itself.
+    if (/^(raise|lower|more|less|up|down|\+|−)/i.test(h.name)) return;
     const still = (await ask(handles))?.list.find(
       (x) => x.name === h.name && x.place === h.place && Math.abs(x.x - h.x) < 30 && Math.abs(x.y - h.y) < 30,
     );
@@ -515,42 +517,26 @@ export async function play(
     }
   }
 
-  /** The straight way through one trade, so that nearly every session moves money: opens a coin, says how much, and presses on until it is done. */
-  async function trade() {
-    const coin = d.pick(['BTC', 'ETH', 'SOL', 'XRP', 'DOGE']);
-    const side = d.pick(['Long', 'Short']);
-    const amount = d.pick(['25', '50', '80', '120', '300']);
-    step('starts a trade', { coin, side, amount });
-    const to = shape.touch ? `/coin/${coin}` : `/trade/${coin}-PERP`;
-    await page.goto(`${ready.customerUrl}${to}`, { waitUntil: 'domcontentloaded', timeout: 25_000 }).catch(() => {});
-    await wait(2500);
-    const find = async (re, any = false) => {
-      const h = await ask(handles);
-      return h?.list.find((x) => re.test(x.name) && (any || !x.off) && (!h.top || x.inTop)) ?? null;
-    };
-    const chosen = await find(new RegExp(`^${side}\\b`, 'i'));
-    if (chosen) await press(chosen, 'once');
-    await wait(400);
-    const field = (await find(/^how much can you lose/i)) ?? (await find(/^(worth|amount|for how much|size)/i));
-    if (field) await type(field, amount, false);
-    await see();
+  const find = async (re) => {
+    const h = await ask(handles);
+    return h?.list.find((x) => re.test(x.name) && !x.off && (!h.top || x.inTop)) ?? null;
+  };
+  const NEXT = [
+    /^hold to /i,
+    /^confirm/i,
+    /^(allow|agree)/i,
+    /^(open your wallet|choose your wallet)/i,
+    /^(review|set it|set this|go on|continue|save)\b/i,
+  ];
+  /** Presses on, from a filled form to its end, the way somebody does who wants it done. */
+  async function finish(done) {
     for (let i = 0; i < 9; i++) {
       const h = await ask(handles);
-      if (!h) return;
+      if (!h) return false;
       const can = h.list.filter((x) => !x.off && !x.out && (!h.top || x.inTop));
-      const next = [
-        /^hold to (long|short|buy|sell)/i,
-        /^confirm/i,
-        /^(allow|agree)/i,
-        /^(open your wallet|choose your wallet)/i,
-        /^review/i,
-      ]
-        .map((re) => can.find((x) => re.test(x.name)))
-        .find(Boolean);
+      const next = NEXT.map((re) => can.find((x) => re.test(x.name))).find(Boolean);
       if (!next) {
-        const words = await ask(() => document.body.innerText);
-        if (/\bfilled\b|order is (placed|waiting)|you’re (long|short)/i.test(words ?? ''))
-          return void rec.steps.at(-1) && (rec.notes.trades = (rec.notes.trades ?? 0) + 1);
+        if (done.test((await ask(() => document.body.innerText)) ?? '')) return true;
         await wait(1500);
         continue;
       }
@@ -558,7 +544,98 @@ export async function play(
       await wait(900);
       await see();
     }
+    return false;
   }
+  const goTo = async (where) => {
+    await page.goto(`${ready.customerUrl}${where}`, { waitUntil: 'domcontentloaded', timeout: 25_000 }).catch(() => {});
+    await wait(2200);
+  };
+  const COINS = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE'];
+  /** The straight way through a whole deed, so that nearly every session moves money. */
+  const deeds = {
+    async trade() {
+      const coin = d.pick(COINS);
+      const side = d.pick(['Long', 'Short']);
+      const amount = d.pick(['25', '50', '80', '120', '300']);
+      step('starts a trade', { coin, side, amount });
+      await goTo(shape.touch || d.chance(0.3) ? `/coin/${coin}` : `/trade/${coin}-PERP`);
+      const chosen = (await find(new RegExp(`^${side}\\b`, 'i'))) ?? (await find(new RegExp(`/ ${side}\\b`, 'i')));
+      if (chosen) await press(chosen, 'once');
+      await wait(400);
+      const field = (await find(/^how much can you lose/i)) ?? (await find(/^(worth|amount|for how much|size)/i));
+      if (field) await type(field, amount, false);
+      await see();
+      return finish(/\bfilled\b|order is (placed|waiting)|you’re (long|short)|(long|short) is open/i);
+    },
+    async 'a coin to own'() {
+      const coin = d.pick(COINS);
+      step('buys a coin to own', { coin });
+      await goTo(`/coin/${coin}`);
+      const buy = await find(/^buy\b/i);
+      if (buy) await press(buy, 'once');
+      await wait(400);
+      const field = await find(/^(you pay|amount|worth|how much)/i);
+      if (field) await type(field, d.pick(['20', '50', '150', '400']), false);
+      await see();
+      return finish(/bought|is yours|you have/i);
+    },
+    async 'some of it closed'() {
+      step('closes by saying it');
+      await goTo('/home');
+      const words = d.pick(['close half of my trades', 'close everything', 'close half', 'close all']);
+      const search = await find(/^search or say/i);
+      if (search) await press(search, 'once');
+      await wait(300);
+      await page.keyboard.type(words, { delay: 15 });
+      await wait(900);
+      sends.push({ at: Date.now(), name: 'Enter in the search', review: '' });
+      await page.keyboard.press('Enter');
+      await wait(900);
+      await see();
+      return finish(/closed|nothing to close|no (open )?(trade|position)/i);
+    },
+    async 'money to the wallet'() {
+      const amount = d.pick(['5', '25', '100', '1234.56']);
+      step('withdraws', { amount });
+      await goTo('/money/move?do=withdraw');
+      const field = await find(/amount|how much/i);
+      if (field) await type(field, amount, false);
+      await see();
+      return finish(/arrive|on its way|left trading/i);
+    },
+    async 'an order that waits'() {
+      const coin = d.pick(COINS);
+      step('places an order that waits', { coin });
+      await goTo(`/trade/${coin}-PERP`);
+      const limit = await find(/^limit$/i);
+      if (limit) await press(limit, 'once');
+      const price = await find(/^(limit )?price/i);
+      const near = { BTC: '57000', ETH: '2850', SOL: '142', XRP: '1.99', DOGE: '0.19' }[coin];
+      if (price) await type(price, near, false);
+      const size = await find(/^(size|how much can you lose|amount)/i);
+      if (size) await type(size, '60', false);
+      await see();
+      const done = await finish(/order is (placed|waiting)|open orders\s*[1-9]|waits/i);
+      if (d.chance(0.5)) {
+        const cancel = await find(/^cancel/i);
+        if (cancel) await press(cancel);
+      }
+      return done;
+    },
+  };
+  async function deed(
+    which = d.by([
+      ['trade', 5],
+      ['a coin to own', 2],
+      ['some of it closed', 2.5],
+      ['money to the wallet', 1.5],
+      ['an order that waits', 2],
+    ]),
+  ) {
+    const done = await deeds[which]();
+    rec.notes.deeds = [...(rec.notes.deeds ?? []), `${which}${done ? '' : ' (not finished)'}`];
+  }
+  const trade = () => deed('trade');
 
   const counts = new Map();
   const keyOf = (h) => `${h.place}|${plain(h.name)}|${h.role}`;
@@ -598,9 +675,9 @@ export async function play(
 
   let trades = 0;
   async function act() {
-    if (owner && trades < 3 && d.chance(trades === 0 ? 0.18 : 0.05)) {
+    if (owner && trades < 5 && d.chance(trades === 0 ? 0.2 : 0.08)) {
       trades += 1;
-      return trade();
+      return trades === 1 ? trade() : deed();
     }
     const what = d.by([
       ['press', 56],
@@ -793,7 +870,9 @@ export async function play(
       const home = h.list.filter((x) => !x.off && (!h.top || x.inTop)).find((x) => /^(← ?)?(home|back to home|intafaced)\b/i.test(x.name));
       const out = h.list
         .filter((x) => !x.off && (!h.top || x.inTop))
-        .find((x) => /^(close|done|back|cancel|not now|later|×|✕)\b/i.test(x.name) && !/position|trade|all|half|sells|buys/i.test(x.name));
+        .find(
+          (x) => /^(close|done|back|cancel|clear|not now|later|×|✕)\b/i.test(x.name) && !/position|trade|all|half|sells|buys/i.test(x.name),
+        );
       const next = home ?? out;
       if (next) {
         trail.push(next.name);
