@@ -15,6 +15,7 @@ import { cell } from '../cell';
 import type { Which } from '../money/copied';
 import { noAnswer } from '../orders/words';
 import type { Store } from '../store';
+import { beforeOfOwn } from './before';
 import { lookOnly } from './look-only';
 import { readBook } from './read-book';
 import {
@@ -113,6 +114,7 @@ export function foundOf(reading: Reading): Found | null {
   if (!found) return null;
   return {
     ...sourceOf(found, reading),
+    reading: reading.id,
     book: reading.book ?? null,
     history: historyOf(reading),
     dollars: found.dollars,
@@ -440,7 +442,7 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
   return {
     which: watched(which),
     view: readBook,
-    desk: (plug, found) => lookOnly(plug, found, () => false),
+    desk: (plug, found) => lookOnly(plug, found, { mayRead: () => false, before: beforeOfOwn(api, owner) }),
     books: {
       read: books.read,
       watch(onChange) {

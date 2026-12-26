@@ -32,6 +32,11 @@ export const failed = ({ failure, others }: Reading): { readonly why: CopyFailed
 export const NOT_SENT = 'We couldn’t ask our own server. Nothing has changed here. Try again.';
 /** A public account that was offered to them a while ago. */
 export const NOT_LENT = 'That public account isn’t offered any more. Borrow another one.';
+/** About what a looked-at account did before. Nobody has to press anything: it is asked for again by itself, but for a reading that is gone. */
+export const BEFORE_AGAIN = 'This can’t be read right now. We keep asking.';
+export const BEFORE_MISSING = 'Hyperliquid didn’t tell what this account did before. We ask again in a minute.';
+export const BEFORE_MANY = 'Many people want to see what an account did before. We ask again in a minute.';
+export const BEFORE_GONE = 'This account was read too long ago to ask what it did before. Leave it and open it again.';
 /** While a press goes on by itself. */
 export const TRYING = 'Our own server doesn’t answer right now. We keep trying by ourselves.';
 /** It never answered in all that time, so nobody can say that nothing has changed. */

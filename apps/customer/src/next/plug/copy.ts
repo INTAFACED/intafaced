@@ -9,7 +9,7 @@
  * It is a copy of one moment. From then on it is theirs, nothing they do reaches the real account, and nothing that happens there comes here. Our
  * server reads the address and keeps it with the copy, for this person alone: a screen with the field says so.
  */
-import type { Dec, Live, MarketId, Plug, Point, Side, Time } from '../plug.ts';
+import type { Dec, Fill, Live, MarketId, Plug, Point, Side, Time } from '../plug.ts';
 
 /** `book`: one the app picked itself (`books`). Whose it is, nobody is told. */
 export type CopyFrom = { readonly address: string } | { readonly book: string };
@@ -59,6 +59,8 @@ export interface NotTheSame {
 }
 
 export interface Found {
+  /** Names this reading at our service, for a question about the same account. Nothing shows it. */
+  readonly reading?: string;
   /** Which of the lent ones it is (`Book.id`), so that the replay shows this account and no other. Null or absent: it is none, or nobody knows any more. */
   readonly book?: string | null;
   /** Null for a borrowed book, and once they had it forgotten. */
@@ -206,6 +208,25 @@ export interface Borrowed {
   /** When its trades, stops, orders and coins were read. They stand as they were then. The prices go on. */
   readonly at: Time;
   readonly asked: Live<Asked> & { set(next: Asked): void };
+  /** Asked for only while somebody watches it, and then once. */
+  readonly before?: Live<Before>;
+}
+
+/** What a looked-at account did before it was read. Every list begins with the newest. */
+export interface Before {
+  /** Since then nothing is missing. Null: there never was anything older. */
+  readonly from: Time | null;
+  /** Trades in futures that began and ended there. `result` is after their fees, and funding isn't in it. */
+  readonly closed: readonly {
+    readonly id: string;
+    readonly market: MarketId;
+    readonly side: 'long' | 'short';
+    readonly result: Dec;
+    /** Of an account that the app lent it is only the day, as it is in UTC. */
+    readonly at: Time;
+  }[];
+  /** Null for an account that the app lent: the public list of trades names both sides, so one exact fill would tell whose it is. */
+  readonly fills: readonly Fill[] | null;
 }
 
 /**

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { askAgain } from '../../../base/recorded';
 import type { Event, Fill, Known, Live, Plug, Range, Who } from '../../../plug';
+import type { Before } from '../../../plug/copy';
 import type { Money, Results } from '../../../plug/money';
 import { Engine, Shell } from '../core';
 import { Head } from '../look';
@@ -384,4 +385,54 @@ test('a visitor is shown no fees and no funding of theirs', async () => {
   expect(document.body.textContent).toBe('');
   sessionStorage.clear();
   askAgain();
+});
+
+// Catches: a lent account's day told in the zone of whoever looks (the day before, in America), an hour beside it, or a list of its fills.
+test('History of a lent account has closed trades with their day, and of a pasted one its fills too', async () => {
+  const at = Date.parse('2026-12-20T00:00:00.000Z');
+  const closed: Before['closed'] = [
+    { id: '2', market: 'BTC-PERP', side: 'long', result: '11.75', at },
+    { id: '1', market: 'ETH-PERP', side: 'short', result: '-0.004', at: at - 86_400_000 },
+  ];
+  const fill = partial<Fill>({ id: 'f', market: 'HYPE-USDC', side: 'sell', size: '2', price: '60', fee: '0.05', profit: null, at });
+  const shown = async (address: string | null) => {
+    const before: Before = { from: Date.parse('2026-12-03T00:00:00.000Z'), closed, fills: address ? [fill] : null };
+    const plug = partial<Plug>({
+      mode: 'watching',
+      who: IN,
+      fills: address ? known([fill]) : feedOf({ is: 'unknown', why: '' }),
+      borrowed: { address, at, asked: partial({}), before: known(before) },
+    });
+    await act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={{ go: () => undefined } as never}>
+            <Activity />
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+    return [...document.querySelectorAll('tbody tr')].map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent));
+  };
+  const tabs = () => [...document.querySelectorAll('.historyNav button')].map((button) => button.textContent);
+
+  expect(await shown(null)).toEqual([
+    ['BTC', 'long', '+$11.75', '20 Dec'],
+    ['ETH', 'short', '−$0.004', '19 Dec'],
+  ]);
+  expect(tabs()).toEqual(['Closed trades']);
+  expect(document.querySelector('.historyNav small')?.textContent).toBe('After fees, before funding · since 3 Dec');
+
+  await shown(`0x${'c0'.repeat(20)}`);
+  expect(tabs()).toEqual(['Closed trades', 'Fills']);
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.historyNav button')].at(-1)!.click());
+  // what a coin brought when it was sold isn't told: it is not an entry
+  expect([...document.querySelectorAll('tbody td')].map((cell) => cell.textContent).slice(0, 6)).toEqual([
+    'HYPE',
+    '▼ Sell',
+    '2',
+    '60.000',
+    '$0.05',
+    'Unknown',
+  ]);
 });

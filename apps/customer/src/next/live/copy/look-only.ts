@@ -6,11 +6,12 @@
  */
 import { abs, cmp } from '../../base/dec.ts';
 import { leaveReading, lookOnlyWords } from '../../base/borrowed.ts';
-import type { Danger, Draft, Known, Live, Plug, Preview, Range, Refused } from '../../plug.ts';
-import type { Found } from '../../plug/copy.ts';
+import type { Danger, Draft, Fill, Known, Live, Plug, Preview, Range, Refused } from '../../plug.ts';
+import type { Before, Found } from '../../plug/copy.ts';
 import { cell, type Cell } from '../cell.ts';
 import { coinOf } from '../orders/words.ts';
 import { derive } from '../store.ts';
+import { beforeOf, type AskBefore } from './before.ts';
 import { worthOf } from './line.ts';
 import { sharedAccount } from './shared-account.ts';
 
@@ -62,8 +63,12 @@ function dangersOf(positions: Plug['positions']): Live<readonly Danger[]> {
   });
 }
 
-/** `mayRead`: whoever has no account here may read another one from the desk. For a person who has one, a reading can become a copy, and Home asks that. */
-export function lookOnly(plug: Plug, found: Found, mayRead: () => boolean): Plug {
+export interface Asks {
+  /** Whoever has no account here may read another one from the desk. For a person who has one, a reading can become a copy, and Home asks that. */
+  mayRead(): boolean;
+  readonly before?: AskBefore;
+}
+export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Asks): Plug {
   const shared = sharedAccount(plug, found);
   if (shared.desk) return shared.desk;
   const { at } = found,
@@ -72,6 +77,12 @@ export function lookOnly(plug: Plug, found: Found, mayRead: () => boolean): Plug
   const own = new Map<string, Cell<unknown>>();
   const nothing: Live<readonly never[]> = still({ is: 'known', value: [], at });
   const past = none<never>(PAST);
+  const before = found.reading && ask ? beforeOf(found.reading, ask) : none<Before>(PAST);
+  // Of the account we lend no fill is told, and a list that isn't told is not an empty one.
+  const fills = derive((get): Known<readonly Fill[]> => {
+    const known = get(before);
+    return 'value' in known ? { ...known, value: known.value.fills ?? [] } : known;
+  });
   const change = none<never>('What it made in this time isn’t known.');
   const line = worthOf(found);
   const kept: NonNullable<Plug['kept']> = (name, first) => {
@@ -95,7 +106,7 @@ export function lookOnly(plug: Plug, found: Found, mayRead: () => boolean): Plug
     watchlist: plug.watchlist,
     kept,
 
-    borrowed: shared.borrowed,
+    borrowed: { ...shared.borrowed, before },
     looking: still({ is: 'known', value: { state: 'open', address: shared.key, words: null }, at }),
     async look(address) {
       if (!copy) return refused;
@@ -119,7 +130,7 @@ export function lookOnly(plug: Plug, found: Found, mayRead: () => boolean): Plug
     dangers: dangersOf(shared.positions),
     worth: (range: Range, of) => line(range, of),
     change: () => change,
-    fills: past,
+    fills: found.address ? fills : past,
     events: past,
     trades: past,
     past,
