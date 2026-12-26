@@ -10,7 +10,7 @@ import { still } from '../../../base/still.ts';
 import { accountWord } from '../../../base/borrowed.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
-import { Snapshot } from './Snapshot';
+import { LastWeek, Snapshot } from './Snapshot';
 import { StopHistory } from './PriceStudy';
 import { asRead, coverage, useNearLiquidation } from '../protection';
 import { useMeant } from '../../columns/meant.ts';
@@ -565,6 +565,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         data-ladder-estimate={t.ladder ? estimate : undefined}
         style={t.ladder ? ({ '--rung-rows': Math.ceil(t.count / rungColumns(t.count)) } as React.CSSProperties) : undefined}
         data-open={t.typed || undefined}
+        data-guest={guest || undefined}
         aria-label={'Order for ' + called(m.id)}
         onSubmit={(e) => {
           e.preventDefault();
@@ -1086,6 +1087,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         </div>
         {q && t.account.is === 'known' && t.q.is === 'known' && !selected && <Profile m={m} t={t} />}
         {t.p.replayUntil !== undefined ? null : t.online && m.open ? <DepthCost m={m} /> : <Snapshot m={m} />}
+        {guest && t.online && m.open && <LastWeek m={m} />}
         {q && t.account.is === 'known' && t.q.is === 'known' && <AtLevels m={m} t={t} />}
         {pos && t.p.mode !== 'watching' && (
           <div className="chips">
