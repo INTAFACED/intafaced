@@ -1,0 +1,31 @@
+[
+  {
+    "coin": "BTC",
+    "side": "A",
+    "limitPx": "47672.0",
+    "sz": "0.00033",
+    "oid": 10000000001,
+    "timestamp": 1797997541116,
+    "origSz": "0.00033",
+    "cloid": "0xcccccccccccccccccccccccccccc0001"
+  },
+  {
+    "coin": "ETH",
+    "side": "B",
+    "limitPx": "500.0",
+    "sz": "0.0297",
+    "oid": 10000000002,
+    "timestamp": 1743550226776,
+    "origSz": "0.0297"
+  },
+  {
+    "coin": "NEAR",
+    "side": "A",
+    "limitPx": "0.1104",
+    "sz": "24.3",
+    "oid": 10000000003,
+    "timestamp": 1743550017093,
+    "origSz": "24.3",
+    "reduceOnly": true
+  }
+]

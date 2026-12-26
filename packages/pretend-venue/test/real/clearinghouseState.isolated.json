@@ -1,0 +1,115 @@
+{
+  "marginSummary": {
+    "accountValue": "11.121666",
+    "totalNtlPos": "55.740992",
+    "totalRawUsd": "19.619846",
+    "totalMarginUsed": "11.121666"
+  },
+  "crossMarginSummary": {
+    "accountValue": "0.0",
+    "totalNtlPos": "0.0",
+    "totalRawUsd": "0.0",
+    "totalMarginUsed": "0.0"
+  },
+  "crossMaintenanceMarginUsed": "0.0",
+  "withdrawable": "0.0",
+  "assetPositions": [
+    {
+      "type": "oneWay",
+      "position": {
+        "coin": "BTC",
+        "szi": "0.00025",
+        "leverage": {
+          "type": "isolated",
+          "value": 5,
+          "rawUsd": "-9.359261"
+        },
+        "entryPx": "46770.0",
+        "positionValue": "11.6925",
+        "unrealizedPnl": "0.0",
+        "returnOnEquity": "0.0",
+        "liquidationPx": "37910.9306329114",
+        "marginUsed": "2.333239",
+        "maxLeverage": 40,
+        "cumFunding": {
+          "allTime": "0.016969",
+          "sinceOpen": "0.0",
+          "sinceChange": "0.0"
+        }
+      }
+    },
+    {
+      "type": "oneWay",
+      "position": {
+        "coin": "ETH",
+        "szi": "-0.0079",
+        "leverage": {
+          "type": "isolated",
+          "value": 5,
+          "rawUsd": "14.397564"
+        },
+        "entryPx": "1519.22",
+        "positionValue": "12.00168",
+        "unrealizedPnl": "0.00021",
+        "returnOnEquity": "0.0000874862",
+        "liquidationPx": "1786.7416232316",
+        "marginUsed": "2.395884",
+        "maxLeverage": 25,
+        "cumFunding": {
+          "allTime": "0.059437",
+          "sinceOpen": "0.0",
+          "sinceChange": "0.0"
+        }
+      }
+    },
+    {
+      "type": "oneWay",
+      "position": {
+        "coin": "WLD",
+        "szi": "-84.2",
+        "leverage": {
+          "type": "isolated",
+          "value": 5,
+          "rawUsd": "24.130424"
+        },
+        "entryPx": "0.23866",
+        "positionValue": "20.117906",
+        "unrealizedPnl": "-0.022734",
+        "returnOnEquity": "-0.0056565826",
+        "liquidationPx": "0.272937722",
+        "marginUsed": "4.012518",
+        "maxLeverage": 10,
+        "cumFunding": {
+          "allTime": "-0.003281",
+          "sinceOpen": "0.0",
+          "sinceChange": "0.0"
+        }
+      }
+    },
+    {
+      "type": "oneWay",
+      "position": {
+        "coin": "DOGE",
+        "szi": "242.0",
+        "leverage": {
+          "type": "isolated",
+          "value": 5,
+          "rawUsd": "-9.548881"
+        },
+        "entryPx": "0.049307",
+        "positionValue": "11.928906",
+        "unrealizedPnl": "-0.003388",
+        "returnOnEquity": "-0.0014196767",
+        "liquidationPx": "0.0415349326",
+        "marginUsed": "2.380025",
+        "maxLeverage": 10,
+        "cumFunding": {
+          "allTime": "-0.004548",
+          "sinceOpen": "0.0",
+          "sinceChange": "0.0"
+        }
+      }
+    }
+  ],
+  "time": 1797997511333
+}

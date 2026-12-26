@@ -6,6 +6,7 @@
  *   127.0.0.1:6211 -> 127.0.0.1:6210  the Customer app, served to https://beta.intafaced.com
  *   127.0.0.1:6291 -> 127.0.0.1:6290  the TEST mailbox, served to https://beta-mail.intafaced.com
  *   127.0.0.1:6221 -> 127.0.0.1:6220  the invitation site (the join host), served to https://join.intafaced.com
+ *   and the pages of beta-rooms-list.mjs, each under its own name, for the same guests
  *
  * The stack only knows its loopback origin (http://localhost:6210): its Host check, Edge's and svc-ws's origin lists,
  * passkeys. Nothing in the stack's environment changes (beta-host.mjs check stays green); this front translates instead:
@@ -93,6 +94,7 @@ import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindP
 import { actorHash, classifyHttpPath } from './beta-rewind-scrub.mjs';
 import { isRewindAllowed, loadOrCreateSalt, rewindOptedIn } from './beta-rewind-store.mjs';
 import { createRewindWorker } from './beta-rewind-worker.mjs';
+import { ROOMS } from './beta-rooms-list.mjs';
 
 export const PUBLIC_ORIGIN = 'https://beta.intafaced.com';
 const MAIL_PUBLIC_HOST = 'beta-mail.intafaced.com';
@@ -176,11 +178,8 @@ async function fetchCerts(issuer) {
   return (await res.json()).keys;
 }
 
-/**
- * The address that passed the outer login, proven: signed by the login's published key, made for this app, not over.
- * Null for anything else, a login whose keys can't be read among it.
- */
-export function outerLoginReader({ app, certs = fetchCerts, now = () => Date.now() }) {
+/** What a token says, proven: signed by the login's published key, made for this app, not over. Null for anything else, unread keys too. */
+function provenClaims({ app, certs = fetchCerts, now = () => Date.now() }) {
   let kept = { at: 0, keys: new Map() };
   let asking = null;
   const ask = () =>
@@ -206,10 +205,19 @@ export function outerLoginReader({ app, certs = fetchCerts, now = () => Date.now
       const at = now() / 1000;
       const ours = claims.iss === app().issuer && [].concat(claims.aud).some((one) => app().audiences.includes(one));
       const inTime = Number.isFinite(claims.exp) && claims.exp > at && !(claims.nbf > at + CLOCK_SLACK_S);
-      return ours && inTime && typeof claims.email === 'string' && viewerToken(claims.email) ? claims.email.trim().toLowerCase() : null;
+      return ours && inTime ? claims : null;
     } catch {
       return null;
     }
+  };
+}
+
+/** The address that passed the outer login, proven. Null for anything else, a login whose keys can't be read among it. */
+export function outerLoginReader(login) {
+  const claimsOf = provenClaims(login);
+  return async (headers) => {
+    const email = (await claimsOf(headers))?.email;
+    return typeof email === 'string' && viewerToken(email) ? email.trim().toLowerCase() : null;
   };
 }
 
@@ -1745,6 +1753,61 @@ export function frontJoin({ upstream = JOIN.upstream, dir = LIVE_DIR, invitedFil
   });
 }
 
+/**
+ * A page beside the app (beta-rooms-list.mjs), for the beta's guests only: whoever the outer login names and nobody has revoked. The login's
+ * own signature proves the name here as well, so nothing hangs on how the tunnel is set, and a name its settings don't tie to a login is
+ * served to nobody. The service sees the public name, the caller's own address, and nothing of the login.
+ */
+export function frontRoom(
+  room,
+  {
+    upstream = room.port,
+    dir = LIVE_DIR,
+    invitedFile = path.join(dir, 'invited.json'),
+    tunnelFile = path.join(os.homedir(), '.cloudflared', 'intafaced-beta.yml'),
+    cacheMs = 1000,
+    certs,
+  } = {},
+) {
+  refuseLiveFilesUnderTest({ invitedFile });
+  const refusalOf = refusalFrom(statusReader(invitedFile, cacheMs));
+  const tunnel = textReader(tunnelFile, cacheMs);
+  const login = () => accessAppOf(tunnel() ?? '', room.host);
+  const claimsOf = provenClaims({ app: login, certs });
+  const publicOrigin = `https://${room.host}`;
+  const site = { upstreamHost: room.host, upstreamOrigin: publicOrigin };
+  return http.createServer(async (req, res) => {
+    const no = (status, words) => {
+      req.resume();
+      refuse(res, status, words);
+    };
+    if (req.headers.host !== room.host) return no(403, 'forbidden host');
+    if (login() === null) return no(503, 'This page has no guest list yet, so it is open to nobody.');
+    const refused = refusalOf(req);
+    if (refused) {
+      req.resume();
+      return send(res, ...refused);
+    }
+    const claims = await claimsOf(req.headers);
+    if (res.destroyed) return;
+    // A person's address, or the name of one of our own checks that the login let in.
+    if (!viewerToken(claims?.email) && !claims?.common_name) return no(403, 'sign in through the beta login first');
+    const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress, site, publicOrigin });
+    headers['x-forwarded-proto'] = 'https';
+    // With these our own services say who they are to each other. Nobody outside may.
+    for (const name of Object.keys(headers)) if (name.toLowerCase().startsWith('x-intafaced-')) delete headers[name];
+    const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
+      res.writeHead(ur.statusCode ?? 502, responseHeaders(ur, [], publicOrigin, { secureCookies: true }));
+      ur.on('error', () => res.destroy());
+      ur.pipe(res);
+    });
+    up.on('error', () => (res.headersSent ? res.destroy() : no(502, `${room.is} isn't up right now. Try again in a minute.`)));
+    res.on('close', () => up.destroy());
+    req.on('error', () => up.destroy());
+    req.pipe(up);
+  });
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const app = frontApp();
   const mail = frontMail();
@@ -1762,4 +1825,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   app.listen(APP.listen, '127.0.0.1', () => console.error(`front: app on 127.0.0.1:${APP.listen} -> ${APP.upstream}`));
   mail.listen(MAIL.listen, '127.0.0.1', () => console.error(`front: mailbox on 127.0.0.1:${MAIL.listen} -> ${MAIL.upstream}`));
   join.listen(JOIN.listen, '127.0.0.1', () => console.error(`front: join on 127.0.0.1:${JOIN.listen} -> ${JOIN.upstream}`));
+  // Whatever goes wrong with one of these ends here: the app's own front stays up.
+  for (const room of ROOMS) {
+    const page = frontRoom(room);
+    page.on('error', (err) => console.error(`front ${room.name}: ${err.message}`));
+    page.listen(room.listen, '127.0.0.1', () => console.error(`front: ${room.name} on 127.0.0.1:${room.listen} -> ${room.port}`));
+  }
 }

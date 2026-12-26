@@ -1,0 +1,11 @@
+{
+  "user": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0001",
+  "coin": "BTC",
+  "leverage": {
+    "type": "cross",
+    "value": 5
+  },
+  "maxTradeSzs": ["0.05023", "0.06272"],
+  "availableToTrade": ["469.691688", "586.48343"],
+  "markPx": "46754.1"
+}
