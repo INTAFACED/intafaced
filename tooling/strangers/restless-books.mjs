@@ -156,8 +156,18 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
     else rec.notes.books = 'to the last digit';
     break;
   }
+  // Whoever signed out sees no money of theirs, and that is right.
+  if (rec.steps.some((x) => /^sign out/i.test(x.name ?? ''))) {
+    await page.goto(`${ready.customerUrl}/home`, { waitUntil: 'domcontentloaded', timeout: 25_000 }).catch(() => {});
+    await wait(4000);
+    if (await ask(() => [...document.querySelectorAll('header button, header a')].some((x) => /^sign in$/i.test(x.innerText.trim())))) {
+      rec.notes.signedOut = true;
+      return;
+    }
+  }
   // The page, against the exchange. Prices move, so both are read until they agree.
   const shown = async (room, read, truth, what) => {
+    rec.notes.doing = `${what} on ${room}`;
     await page.goto(`${ready.customerUrl}${room}`, { waitUntil: 'domcontentloaded', timeout: 25_000 }).catch(() => {});
     let off = '';
     for (const until = Date.now() + 30_000; Date.now() < until; await wait(500)) {
@@ -220,11 +230,12 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
   const coins = book?.entries.some((e) => e.kind === 'coin');
   if (book && !stayed) {
     let home = null;
+    let since = Date.now();
     const settles = async () => (here) => {
       if (here === null) return 'the page names no worth';
-      const same = here === home;
+      if (here !== home) since = Date.now();
       home = here;
-      return same ? '' : `${here}, still changing`;
+      return Date.now() - since > 4000 ? '' : `${here}, still changing`;
     };
     await shown('/home', total('Everything you have'), settles, 'worth on Home');
     const asHome = async () => (here) => {
@@ -240,7 +251,9 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
       () => {
         const box = document.querySelector('section.wallet');
         if (box && /•{3,}/.test(box.textContent)) return 'hidden';
-        return box ? (box.querySelector('strong data[value]')?.value ?? null) : document.querySelector('.orderForm') ? 'no box' : null;
+        if (box) return box.querySelector('strong data[value]')?.value ?? null;
+        // In half a window the account and the order lie behind their own buttons.
+        return document.querySelector('.orderForm') || (innerWidth < 1180 && document.querySelector('canvas')) ? 'no box' : null;
       },
       coins ? async () => (here) => (here === null ? 'the page names no worth' : '') : equity,
       'worth on the desk',

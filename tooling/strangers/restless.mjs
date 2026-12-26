@@ -143,7 +143,7 @@ async function mailedCode(outbox, email, ms = 40_000) {
 export async function play(
   browser,
   seed,
-  { ready, state, out, shape: wanted, kind: asked, steps: most = 60, plant = null, others, engine, market = null },
+  { ready, state, out, shape: wanted, kind: asked, steps: most = 60, plant = null, others, engine, market = null, watched = false },
 ) {
   const d = dice(seed);
   const phoneOnly = d.chance(0.3);
@@ -231,6 +231,13 @@ export async function play(
       uploadThroughput: 90_000,
     });
   }
+  // For a session that hung once: where the page's own code stands when it hangs again.
+  let debug = null;
+  if (watched && engine !== 'webkit') {
+    debug = await ctx.newCDPSession(page);
+    await debug.send('Debugger.enable');
+    await debug.send('Debugger.setSkipAllPauses', { skip: false });
+  }
   const who = {
     email: `restless-${seed}-${randomBytes(3).toString('hex')}@local-test.invalid`,
     password: `Restless-${randomBytes(9).toString('base64url')}`,
@@ -312,7 +319,7 @@ export async function play(
       if (res.status() >= 500 && online && Date.now() > quiet) {
         const words = (await res.text().catch(() => '')).slice(0, 200);
         // While the market's line is cut on purpose this is the honest answer.
-        if (market && Date.now() < market.did.cutUntil && /ExchangeNotAvailable/.test(words)) return;
+        if (market && Date.now() < market.did.cutUntil && (/ExchangeNotAvailable/.test(words) || !words)) return;
         void fault('the server failed', { words: `${name} ${words}`, same: name });
       }
     }
@@ -450,6 +457,37 @@ export async function play(
     }
   }
 
+  /** Whatever hangs for ever, the session ends and says where it stood. */
+  let stuck = null;
+  const limit = new Promise((_, refuse) => {
+    stuck = setTimeout(async () => {
+      const asked = Promise.resolve(page.evaluate(() => true).catch(() => null));
+      const answers = await Promise.race([asked, wait(8000).then(() => false)]);
+      let stack = '';
+      if (debug) {
+        const paused = new Promise((ok) => debug.once('Debugger.paused', (p) => ok(p.callFrames ?? [])));
+        await Promise.race([debug.send('Debugger.pause').catch(() => {}), wait(3000)]);
+        const frames = await Promise.race([paused, wait(8000).then(() => [])]);
+        stack = frames
+          .slice(0, 12)
+          .map((x) => `${x.functionName || '?'} ${x.url.split('/').pop()}:${x.location.lineNumber + 1}:${x.location.columnNumber}`)
+          .join(' < ');
+        await Promise.race([debug.send('Debugger.resume').catch(() => {}), wait(1000)]);
+      }
+      const last = rec.steps.at(-1);
+      rec.notes.hung = { answers, stack, step: last?.n, doing: rec.notes.doing ?? null };
+      await Promise.race([
+        fault('the session never came to its end', {
+          words: `the page ${answers ? 'answers' : 'does not answer'}; last step ${last?.act} ${last?.name ?? ''} at ${last?.at} s ${stack}`,
+          same: answers ? 'the page answers' : 'the page does not answer',
+        }),
+        wait(20_000),
+      ]);
+      refuse(new Error('the session never came to its end'));
+    }, 420_000);
+  });
+  limit.catch(() => {});
+  const kept = setInterval(() => fs.writeFile(path.join(dir, 'session.json'), JSON.stringify(rec, null, 1), () => {}), 20_000);
   const step = (act, more = {}) => rec.steps.push({ n: rec.steps.length + 1, at: at(), act, path: new URL(page.url()).pathname, ...more });
   const tap = async (h, how = 'once') => {
     if (shape.touch && how === 'once') await page.touchscreen.tap(h.x, h.y);
@@ -494,7 +532,7 @@ export async function play(
       way === 'twice' ||
       (/watch/.test(h.place) &&
         (await ask(
-          (name) => document.querySelector('form.orderForm')?.getAttribute('aria-label')?.includes(` ${name}-`),
+          (name) => new RegExp(`(^|[ :])${name}[-/ ]`).test(document.querySelector('form.orderForm')?.getAttribute('aria-label') ?? ''),
           h.name.split(' ')[0],
         ))) ||
       !online
@@ -1004,7 +1042,7 @@ export async function play(
           })
           .catch(() => {});
         // A phone has no Escape: there somebody taps beside what lies on top.
-        if (shape.touch && h.top && i % 2) {
+        if (shape.touch && i % 2) {
           trail.push('beside it');
           await page.touchscreen.tap(Math.round(page.viewportSize().width / 2), 24).catch(() => {});
         } else {
@@ -1021,7 +1059,7 @@ export async function play(
     });
   }
 
-  try {
+  const whole = async () => {
     await page.goto(`${ready.customerUrl}/`, { waitUntil: 'domcontentloaded', timeout: 40_000 });
     await wait(1200);
     await see();
@@ -1050,6 +1088,7 @@ export async function play(
         if (one && waiting.size && d.chance(0.12)) await patience();
       }
     if (!tour || PLANTS[plant].ends) {
+      rec.notes.doing = 'the way home';
       if (!online) await ctx.setOffline(false);
       online = true;
       await wayHome();
@@ -1073,10 +1112,16 @@ export async function play(
         });
       if (owner) await (market ? market.stillFor(sums) : sums());
     }
+    rec.notes.doing = undefined;
+  };
+  try {
+    await Promise.race([whole(), limit]);
   } catch (e) {
     rec.notes.broke = scrubText(String(e?.stack ?? e), hidden).slice(0, 600);
   }
   playing = false;
+  clearTimeout(stuck);
+  clearInterval(kept);
   rec.seconds = at();
   rec.notes.refusals = refusals;
   rec.notes.sends = sends.map((s) => ({ name: s.name, at: Math.round((s.at - began) / 1000) }));
@@ -1160,6 +1205,7 @@ async function main() {
         others,
         engine,
         market,
+        watched: (arg('watched') ?? '').split(',').includes(String(seed)),
       }).catch((e) => ({
         seed,
         faults: [],
