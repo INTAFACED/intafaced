@@ -13,7 +13,7 @@ import { Balance, Welcome } from '../first/welcome.tsx';
  * and came by itself. The total leads and lies straight on the liquid. Everything else is quiet glass under it.
  */
 import { numberWords } from '../columns/locale.ts';
-import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { Fragment, memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
@@ -1002,20 +1002,28 @@ function TradeRows({ rows }: { rows: readonly RiskInTrade[] }) {
       ).map((trade) => trade.market),
   );
   const byId = new Map(rows.map((row) => [row.trade.market, row]));
+  const own = new Set(rows.flatMap(({ trade }) => (openedHere(trade, copiedAt) ? [trade.market] : [])));
   const scenario = useScenario();
   const rest = !scenario && ids.length > MOST + 1 ? ids.slice(MOST).filter((id) => !byId.get(id)?.needs) : [];
   return (
     <>
-      {ids.map((id) => {
+      {ids.map((id, i) => {
         if (!every && rest.includes(id)) return null;
-        const detail = byId.get(id)?.detail;
-        return detail ? (
-          <div className="risk-position" key={id}>
-            <Trade id={id} />
-            {detail}
-          </div>
-        ) : (
-          <Trade key={id} id={id} />
+        const detail = byId.get(id)?.detail,
+          // Two quiet headings, only while both kinds stand here: a row has no room for a word of its own.
+          group = !i && own.has(id) ? 'Opened by you' : i && own.has(ids[i - 1]!) && !own.has(id) ? 'Came with the copy' : null;
+        return (
+          <Fragment key={id}>
+            {group ? <p className="ft-group">{group}</p> : null}
+            {detail ? (
+              <div className="risk-position">
+                <Trade id={id} />
+                {detail}
+              </div>
+            ) : (
+              <Trade id={id} />
+            )}
+          </Fragment>
         );
       })}
       {rest.length ? <Rest of={rest} open={every} turn={() => showEvery(!every)} /> : null}
@@ -1109,7 +1117,6 @@ function LastTrade({ p }: { p: Position }): JSX.Element {
 }
 const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   const reading = useReading(),
-    copiedAt = useCopiedAt(),
     scenario = useScenario(),
     projected = scenario ? scenario.result?.ends.get(id) : reading?.projected(id);
   const plug = usePlug(),
@@ -1127,7 +1134,6 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
             x.stop?.trigger ?? '',
             x.stop?.covers ?? '',
             x.fired ? 'fired' : (x.guardsRead ?? ''),
-            x.openedAt ?? '',
           ].join('|'),
         )
         .join(),
@@ -1148,7 +1154,6 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
         <>
           {b}
           {p ? <em>{p.leverage}×</em> : null}
-          {p && openedHere(p, copiedAt) ? <i className="ft-yours">By you</i> : null}
         </>
       }
       sub={
