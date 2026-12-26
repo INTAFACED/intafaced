@@ -14,7 +14,7 @@ import {
 } from 'react';
 import { against, byLoss, distanceAsked, joining, percentAsked } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
-import { stopCap, stopNoun } from '../../base/stop-words.ts';
+import { aStop, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn, madeInCents } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
@@ -968,7 +968,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             desk!({ market: focus!.market });
           }}
         >
-          Try a stop on {symbol}
+          Try {aStop(focus!.side)} on {symbol}
         </button>
       ) : null}
       {there ? <CostliestTenMinutes past={empty || dust} phone={phone} /> : null}
