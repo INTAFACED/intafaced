@@ -242,23 +242,23 @@ describe('the ticket', () => {
   test('is the one of a single order until it is asked for, and again after anything that leaves it', async () => {
     await desk();
     expect(all('+ Ladder')).toHaveLength(0);
-    expect(labels()).toEqual(['Size', 'Auto-sell price']);
+    expect(labels()).toEqual(['Size', 'Stop price']);
     expect(document.querySelector('form')!.dataset.marketEstimate).toBe('stop');
     await press('limit');
     expect(document.querySelector('form')!.dataset.marketEstimate).toBeUndefined();
     expect(document.querySelector('form')!.dataset.limitEstimate).toBe('stop');
     const rest = labels();
-    expect(rest).toEqual(['Limit price', 'Size', 'Auto-sell price']);
+    expect(rest).toEqual(['Limit price', 'Size', 'Stop price']);
     expect(document.querySelector('.rungCount')).toBeNull();
     const leaves: [string, () => unknown][] = [
       ['− Ladder', () => press('− Ladder')],
-      ['market', async () => (await press('market'), expect(labels()).toEqual(['Size', 'Auto-sell price']), press('limit'))],
+      ['market', async () => (await press('market'), expect(labels()).toEqual(['Size', 'Stop price']), press('limit'))],
       ['a book price', () => act(async () => shown({ limit: { market: BTC, price: '49000' } }))],
       ['a limit asked for in ⌘K', () => act(async () => shown({ instruction: { market: BTC, action: 'Buy limit' } }))],
     ];
     for (const [name, leave] of leaves) {
       await press('+ Ladder');
-      expect(labels(), name).toEqual(['From', 'To', 'Size', 'Auto-sell price']);
+      expect(labels(), name).toEqual(['From', 'To', 'Size', 'Stop price']);
       expect(document.querySelector('form')!.dataset.marketEstimate).toBeUndefined();
       expect(document.querySelector('form')!.dataset.limitEstimate).toBeUndefined();
       await type('From', '49100');
@@ -350,10 +350,10 @@ describe('the ticket', () => {
     await press('Stop', document.querySelector('.toggles input')!);
     await type('Size', '3000');
     // 48,500 less one percent.
-    expect(text('.ticket .offer')).toContain('Auto-sell 48,015, your usual 1.0%');
+    expect(text('.ticket .offer')).toContain('Stop 48,015, your usual 1.0%');
     await send();
     await pass(1_000);
-    expect(text('dialog .offer')).toContain('Auto-sell 48,015, your usual 1.0%');
+    expect(text('dialog .offer')).toContain('Stop 48,015, your usual 1.0%');
   });
 
   // Catches: a ladder still behind a close, which would open more instead, and the stop of the position taken for one between its orders.
@@ -514,12 +514,12 @@ describe('the chart', () => {
     await desk([], [], true);
     await press('limit');
     await type('Limit price', '49500');
-    await type('Auto-sell price', '48000');
+    await type('Stop price', '48000');
     await pass(1_000);
     const stop = await hand('draft-stop');
     await stop.take();
     await stop.to('49800');
-    expect(input('Auto-sell price')!.value).toBe('49800');
+    expect(input('Stop price')!.value).toBe('49800');
     expect(lines()).toMatchObject({ 'draft-stop': '48000', draft: '49500' });
     await stop.to('48200');
     expect(last()).toMatchObject({ do: 'open', stop: '48200' });
@@ -551,7 +551,7 @@ describe('the review and its receipt', () => {
   }
   const summary = [
     'Buy 0.061 BTC with 3 orders between 48,500 and 49,500.',
-    'Each has its own auto-sell at 47,530.',
+    'Each has its own stop at 47,530.',
     'They are sent one after another; if one is refused or has no answer, the rest are not sent.',
   ].join(' ');
   const confirm = async () => {
@@ -562,8 +562,8 @@ describe('the review and its receipt', () => {
   const stopSaid = () =>
     [...document.querySelectorAll('.receipt .pair')]
       .map((one) => one.textContent!)
-      .find((one) => /^Auto-(?:sell|close)/.test(one))!
-      .replace(/^Auto-(?:sell|close)/, '');
+      .find((one) => one.startsWith('Stop'))!
+      .slice(4);
   const receipt = () => ({
     title: text('.receipt h2'),
     role: document.querySelector('.receipt')!.getAttribute('role'),
@@ -579,7 +579,7 @@ describe('the review and its receipt', () => {
       expect.arrayContaining(['Average if all fill49,008', 'Order value$2,989.50', 'Set aside$20,000.00 → $22,989.50']),
     );
     // 2,989.50 less 0.061 at 47,530 is 90.17. Coming in costs 2.5 in ten thousand (0.75), going out at the stop 5.5 (1.59).
-    expect(facts().find((one) => one!.startsWith('Auto-sell 47,530'))).toMatch(/−\$92\.5[12]$/);
+    expect(facts().find((one) => one!.startsWith('Stop 47,530'))).toMatch(/−\$92\.5[12]$/);
     expect(facts().some((one) => one!.startsWith('Liquidation'))).toBe(true);
     expect(all('Confirm')).toHaveLength(1);
     expect(all('Confirm')[0]!.textContent).toContain('Confirm buy BTC with 3 orders');
@@ -661,10 +661,10 @@ describe('the review and its receipt', () => {
     await pass(1_000);
     const read = rungs('dialog');
     expect(new Set(read.map((one) => one!.slice(7))).size).toBeGreaterThan(1);
-    expect(facts()).toContain('Auto-sellNo auto-sell');
+    expect(facts()).toContain('StopNo stop');
     await press('Stop', document.querySelector<HTMLButtonElement>('dialog .offer')!);
     await pass(1_000);
-    expect(facts().find((one) => one!.startsWith('Auto-sell 46,075'))).toMatch(/−\$/);
+    expect(facts().find((one) => one!.startsWith('Stop 46,075'))).toMatch(/−\$/);
     expect(rungs('dialog')).toEqual(read);
   });
 
@@ -693,7 +693,7 @@ describe('the review and its receipt', () => {
       expect(read.map((one) => one!.match(/(0\.\d+) BTC$/)![1])).toEqual(sizes);
       await press('Stop', document.querySelector<HTMLButtonElement>('dialog .offer')!);
       await pass(1_000);
-      expect(facts().some((one) => /^Auto-(?:sell|close) \d/.test(one!))).toBe(true);
+      expect(facts().some((one) => /^Stop \d/.test(one!))).toBe(true);
       expect(rungs('dialog')).toEqual(read);
       // And these are what goes out.
       await confirm();
@@ -790,6 +790,6 @@ describe('the review and its receipt', () => {
       ];
     const out = { result: 'accepted', filled: '0', price: null, orders: ['entry', 'target'], protected: false, parts } as const;
     await act(async () => root.render(<Laddered out={out} sealed={partial<Reviewed>({ draft, preview: {} as never })} close={() => {}} />));
-    expect(stopSaid()).toBe('An auto-sell or a target is missing · Check open orders');
+    expect(stopSaid()).toBe('A stop or a target is missing · Check open orders');
   });
 });

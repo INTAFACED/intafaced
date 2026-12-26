@@ -44,7 +44,7 @@ it('every stop: the rows, the parts and the drop are one amount, to the cent', (
     nobody,
     'said',
   );
-  expect(x).toMatchObject({ change: '-155019.6', after: '1082828.74', says: 'If all 3 auto-sells are hit' });
+  expect(x).toMatchObject({ change: '-155019.6', after: '1082828.74', says: 'If all 3 stops are hit' });
   expect(sum(x)).toBe('-155019.6');
   expect(add('0', ...x!.parts.map((p) => p.makes))).toBe('-155019.6');
 });
@@ -61,7 +61,7 @@ it('somebody else’s account: from now to its stop, before fees, and it says so
     'said',
     true,
   );
-  expect(x).toMatchObject({ change: '-21.01', after: '978.99', says: 'If both auto-sells are hit', beforeFees: true });
+  expect(x).toMatchObject({ change: '-21.01', after: '978.99', says: 'If both stops are hit', beforeFees: true });
   expect(x!.rows.map((r) => [r.name, r.makes, r.at])).toEqual([
     ['BTC', '-17.01', 'stop'],
     ['ETH', '-4', 'stop'],

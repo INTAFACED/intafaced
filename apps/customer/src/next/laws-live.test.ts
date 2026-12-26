@@ -520,18 +520,18 @@ describe('live/risk/dangers invariants (#17460, #18220)', () => {
     const near = dangersOf(makeAround(protectedAccount)).find((d) => d.kind === 'near liquidation');
     expect(near).toBeDefined();
     expect(near!.far).toBe('0.09');
-    expect(near!.words).toContain('Without its auto-sell');
-    expect(near!.when).toContain('without its auto-sell');
+    expect(near!.words).toContain('Without its stop');
+    expect(near!.when).toContain('without its stop');
 
     const bareAccount: HurtAccount = { ...protectedAccount, orders: [] };
     const noStop = dangersOf(makeAround(bareAccount)).find((d) => d.kind === 'no stop');
     expect(noStop).toBeDefined();
-    expect(noStop!.words).toContain('NVDA has no auto-sell');
+    expect(noStop!.words).toContain('NVDA has no stop');
     expect(noStop!.words).toContain('by its price');
 
     const leaving = leavingOf(makeAround(bareAccount));
     expect(leaving.bare).toEqual(['NVDA-PERP']);
-    expect(leaving.words).toContain('no auto-sell');
+    expect(leaving.words).toContain('no stop');
   });
 });
 

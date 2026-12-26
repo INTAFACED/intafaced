@@ -158,14 +158,14 @@ describe('one look at a real account', () => {
   it('says what the app says, with the worst day of the past year', async () => {
     await keepAddress(ME);
     // 14% of 50,000.
-    expect(words(await shown())).toMatch(/^# No\n\n\*\*Your BTC trade has no auto-sell; this year’s worst drop would cost \$7,000\. Want one\?\*\*\n\nOn your BTC long, set an auto-sell/); // prettier-ignore
+    expect(words(await shown())).toMatch(/^# No\n\n\*\*Your BTC trade has no stop; this year’s worst drop would cost \$7,000\. Want one\?\*\*\n\nOn your BTC long, set a stop/); // prettier-ignore
     expect(wire.most).toBeLessThanOrEqual(220);
 
     // Set in the app: the next look sees it.
     await pass(60_000);
     wire.stop = 95_000;
     const now = await shown();
-    expect(words(now)).toMatch(/^# If your auto-sell is hit, your account drops by about \$2,5\d\d from here\.\n\n.*\n\nYou have \$20,000\.00 there now\.$/); // prettier-ignore
+    expect(words(now)).toMatch(/^# If your stop is hit, your account drops by about \$2,5\d\d from here\.\n\n.*\n\nYou have \$20,000\.00 there now\.$/); // prettier-ignore
   });
 
   // Catches: naming the bigger trade after a flat 10%, where the app names the one whose own worst day costs more.
@@ -174,17 +174,17 @@ describe('one look at a real account', () => {
     wire.two = true;
     // 10% of each: BTC 5,000 and ETH 4,000. The first minute has room for one history.
     expect(words(await shown())).toMatch(
-      /^# No\n\n\*\*Your BTC trade has no auto-sell; this year’s worst drop would cost \$7,000\. Want one\?\*\*/,
+      /^# No\n\n\*\*Your BTC trade has no stop; this year’s worst drop would cost \$7,000\. Want one\?\*\*/,
     );
     expect(wire.most).toBeLessThanOrEqual(220);
     await pass(60_000);
     // 30% of 40,000.
     expect(words(await shown())).toMatch(
-      /^# No\n\n\*\*Your ETH trade has no auto-sell; this year’s worst drop would cost \$12,000\. Want one\?\*\*\n\nOn your ETH long, set an auto-sell/,
+      /^# No\n\n\*\*Your ETH trade has no stop; this year’s worst drop would cost \$12,000\. Want one\?\*\*\n\nOn your ETH long, set a stop/,
     );
     await pass(60_000);
     wire.weights.length = 0;
-    expect(words(await shown())).toMatch(/Your ETH trade has no auto-sell/);
+    expect(words(await shown())).toMatch(/Your ETH trade has no stop/);
     expect(wire.weights.some(({ weight }) => weight === 27)).toBe(false);
     expect(wrongWith(wire.sent, ME)).toEqual([]);
   });

@@ -59,29 +59,29 @@ function renderMine(more: Partial<Position>): { text: string; buttons: string[];
   return { text, buttons, className };
 }
 
-// Catches: Phone coin trade card showing "Set auto-sell" / "Set a target" when stop guards are stale ('old') instead of failing closed like 'unknown' and coverOf.
-it('fails closed on both unknown and old guard reads instead of showing "Set auto-sell"', () => {
+// Catches: Phone coin trade card showing "Set stop" / "Set a target" when stop guards are stale ('old') instead of failing closed like 'unknown' and coverOf.
+it('fails closed on both unknown and old guard reads instead of showing "Set stop"', () => {
   for (const guardsRead of ['unknown', 'old'] as const) {
     const view = renderMine({ guardsRead });
-    expect(view.buttons, guardsRead).toEqual(['Auto-sell not read', 'Target not read']);
+    expect(view.buttons, guardsRead).toEqual(['Stop not read', 'Target not read']);
     expect(view.className, guardsRead).toBe('own-trade unread');
-    expect(view.text, guardsRead).not.toContain('Set auto-sell');
+    expect(view.text, guardsRead).not.toContain('Set stop');
     expect(view.text, guardsRead).not.toContain('Set a target');
   }
 
   const bare = renderMine({ guardsRead: 'known' });
-  expect(bare.buttons).toEqual(['Set auto-sell', 'Set a target']);
+  expect(bare.buttons).toEqual(['Set stop', 'Set a target']);
   expect(bare.className).toBe('own-trade');
 
   const shortBare = renderMine({ side: 'short', guardsRead: 'known' });
-  expect(shortBare.buttons).toEqual(['Set auto-close', 'Set a target']);
+  expect(shortBare.buttons).toEqual(['Set stop', 'Set a target']);
   expect(shortBare.text).not.toContain('auto-sell');
 
-  // A fired stop still reports "Auto-sell fired" / "Auto-close fired" even when guardsRead is stale or unknown, matching coverOf.
+  // A fired stop still reports "Stop fired" even when guardsRead is stale or unknown, matching coverOf.
   for (const guardsRead of ['known', 'old', 'unknown'] as const) {
     const fired = renderMine({ guardsRead, fired: { trigger: '89000', done: '0.2', left: '0.8' } });
-    expect(fired.buttons[0], guardsRead).toBe('Auto-sell fired');
+    expect(fired.buttons[0], guardsRead).toBe('Stop fired');
     const shortFired = renderMine({ side: 'short', guardsRead, fired: { trigger: '91000', done: '0.2', left: '0.8' } });
-    expect(shortFired.buttons[0], guardsRead).toBe('Auto-close fired');
+    expect(shortFired.buttons[0], guardsRead).toBe('Stop fired');
   }
 });

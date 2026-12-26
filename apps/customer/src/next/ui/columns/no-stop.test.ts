@@ -16,18 +16,16 @@ const trade = { market: 'BTC-PERP', value: '15106.01', coin: false };
 // Catches: "you can lose all of it: $15,106.01" in an account that holds $2,630: the size of a trade said as its loss.
 it('says what a trade can lose, as Home does, and never its size', () => {
   expect(withoutStop([risk({ market: 'ETH-PERP', cost: '1' }), risk({})], trade)).toBe(
-    'Without an auto-sell you can lose about $2,613.40 if it falls 16.3%.',
+    'Without a stop you can lose about $2,613.40 if it falls 16.3%.',
   );
-  expect(withoutStop([risk({})], { ...trade, side: 'short' })).toBe(
-    'Without an auto-close you can lose about $2,613.40 if it falls 16.3%.',
-  );
+  expect(withoutStop([risk({})], { ...trade, side: 'short' })).toBe('Without a stop you can lose about $2,613.40 if it falls 16.3%.');
   expect(withoutOne([risk({ when: 'at worst, if it falls 16.3%' })], trade)).toBe('you can lose about $2,613.40 if it falls 16.3%');
   expect(withoutOne([], trade)).not.toContain('15,106');
   for (const unknown of [null, [], [risk({ cost: null })]]) {
     expect(withoutStop(unknown, trade)).toContain('isn’t known');
     expect(withoutStop(unknown, trade)).not.toContain('15,106');
   }
-  expect(withoutStop([], { market: 'SOL-USDC', value: '820.5', coin: true })).toBe('Without an auto-sell you can lose all of it: $820.50.');
+  expect(withoutStop([], { market: 'SOL-USDC', value: '820.5', coin: true })).toBe('Without a stop you can lose all of it: $820.50.');
 });
 
 it('knows what stands behind a trade: the account, or its own margin', () => {
