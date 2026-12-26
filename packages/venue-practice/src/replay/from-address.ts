@@ -4,8 +4,12 @@ import {
   AddressReader,
   AddressReaderError,
   type RealAccount,
+  type RealCoin,
   type RealFill,
+  type RealFunding,
   type RealList,
+  type RealMarginMove,
+  type RealMoney,
   type RealPosition,
   type RealRecord,
 } from '@intafaced/address-reader';
@@ -29,9 +33,19 @@ import {
   type ReplayInitialPosition,
   type ReplayScenarioInternal,
 } from './types.js';
+import {
+  bookedNowOf,
+  dexOfCoin,
+  formatDollarShort,
+  marginMovesFromRealMoves,
+  rebuildMarginAtT0,
+  snapshotsAgree,
+} from './equity.js';
 
 export type ReplayAddressReads = Pick<AddressReader, 'account' | 'fills' | 'record' | 'role' | 'volume'> &
-  Partial<Pick<AddressReader, 'positions' | 'fillsByTime'>>;
+  Partial<
+    Pick<AddressReader, 'positions' | 'states' | 'money' | 'spot' | 'fillsByTime' | 'funding' | 'marginMoves' | 'moves' | 'coins'>
+  >;
 
 const LEAD_MINUTES = 60;
 const DAY_MS = 24 * HOUR_MS;
@@ -776,8 +790,19 @@ export async function buildScenarioFromAddress(args: {
   const listedSet = new Set(listedByCoin.keys());
   const unavailable = (words: string): BuiltAddressScenario => ({ ok: false, failure: 'no_window', words });
 
+  const PORTFOLIO_MARGIN_WORDS =
+    'This account uses Hyperliquid portfolio margin (borrowing against spot coins), whose historical collateral and interest cannot be rebuilt exactly from public history.';
+
   type SnapshotResult =
-    | { readonly ok: true; readonly record: RealRecord; readonly positions: Map<string, RealPosition> }
+    | {
+        readonly ok: true;
+        readonly record: RealRecord;
+        readonly money: RealMoney;
+        readonly lists: readonly RealList[];
+        readonly spot: readonly RealCoin[];
+        readonly positions: Map<string, RealPosition>;
+        readonly snapAtMs: number;
+      }
     | { readonly ok: false; readonly err: BuiltAddressScenario };
 
   const extractUsdcPositions = (lists: readonly RealList[]): Map<string, RealPosition> | BuiltAddressScenario => {
@@ -793,14 +818,21 @@ export async function buildScenarioFromAddress(args: {
     );
   };
 
+  const snapTimeOf = (lists: readonly RealList[]): number => {
+    const times = lists.flatMap((l) => (l.atMs !== undefined ? [l.atMs] : []));
+    return times.length > 0 ? Math.max(...times) : nowMs;
+  };
+
   let address = args.rawAddress;
 
   const loadSnapshot = async (who: string): Promise<SnapshotResult> => {
     report('Checking account and recent results…');
     if (reads.positions) {
-      const [recRes, posRes] = await Promise.allSettled([
+      const [recRes, posRes, moneyRes, spotRes] = await Promise.allSettled([
         reads.record(who, 'replay', readOpts),
         reads.positions(who, 'replay', readOpts),
+        reads.money ? reads.money(who, 'replay', readOpts) : Promise.resolve<RealMoney>('by list'),
+        reads.spot ? reads.spot(who, 'replay', readOpts) : Promise.resolve<readonly RealCoin[]>([]),
       ]);
       if (signal?.aborted) return { ok: false, err: CANCELLED };
       if (recRes.status === 'rejected') {
@@ -835,9 +867,109 @@ export async function buildScenarioFromAddress(args: {
           },
         };
       }
-      const extracted = extractUsdcPositions(posRes.value);
+      if (moneyRes.status === 'rejected') {
+        if (isCancelledError(moneyRes.reason, signal)) return { ok: false, err: CANCELLED };
+        const code: ReplayAddressFailure =
+          moneyRes.reason instanceof AddressReaderError && moneyRes.reason.code === 'unreadable' ? 'unreadable' : 'no_answer';
+        return {
+          ok: false,
+          err: {
+            ok: false,
+            failure: code,
+            words:
+              code === 'unreadable'
+                ? 'Hyperliquid returned an account margin mode we could not read.'
+                : 'Could not verify this account’s margin mode. Try again in a moment.',
+          },
+        };
+      }
+      const mode = moneyRes.value;
+      if (mode === 'with loans') return { ok: false, err: unavailable(PORTFOLIO_MARGIN_WORDS) };
+      if (mode === 'together') {
+        if (!reads.spot) {
+          return { ok: false, err: unavailable('Could not verify the shared USDC balance for this account.') };
+        }
+        if (spotRes.status === 'rejected') {
+          if (isCancelledError(spotRes.reason, signal)) return { ok: false, err: CANCELLED };
+          const code: ReplayAddressFailure =
+            spotRes.reason instanceof AddressReaderError && spotRes.reason.code === 'unreadable' ? 'unreadable' : 'no_answer';
+          return {
+            ok: false,
+            err: {
+              ok: false,
+              failure: code,
+              words:
+                code === 'unreadable'
+                  ? 'Hyperliquid returned spot balances in a shape we could not read.'
+                  : 'Could not verify the shared USDC balance. Try again in a moment.',
+            },
+          };
+        }
+      }
+
+      let curLists = posRes.value;
+      let curSpot = spotRes.status === 'fulfilled' ? spotRes.value : [];
+      let extracted = extractUsdcPositions(curLists);
       if (!(extracted instanceof Map)) return { ok: false, err: extracted };
-      return { ok: true, record: recRes.value, positions: extracted };
+
+      // Unified accounts read perps and spot over two HTTP calls; confirm open positions + booked USDC agree within 1 cent.
+      if (mode === 'together' && extracted.size > 0 && reads.states && reads.spot) {
+        const activeDexes = [...new Set(curLists.filter((l) => l.token === 0 && l.positions.length > 0).map((l) => l.list))];
+        let steady = false;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          if (signal?.aborted) return { ok: false, err: CANCELLED };
+          const [statesRes, nextSpotRes] = await Promise.allSettled([
+            reads.states(who, activeDexes, { turn: 'replay', ...(signal ? { signal } : {}) }),
+            reads.spot(who, 'replay', readOpts),
+          ]);
+          if (signal?.aborted) return { ok: false, err: CANCELLED };
+          if (statesRes.status === 'rejected' || nextSpotRes.status === 'rejected') {
+            const rej = statesRes.status === 'rejected' ? statesRes.reason : nextSpotRes.status === 'rejected' ? nextSpotRes.reason : null;
+            if (isCancelledError(rej, signal)) return { ok: false, err: CANCELLED };
+            return {
+              ok: false,
+              err: {
+                ok: false,
+                failure: 'no_answer',
+                words: 'Could not confirm a steady starting balance for this account. Try again in a moment.',
+              },
+            };
+          }
+          const byDex = new Map(statesRes.value.map((l) => [l.list, l]));
+          const nextLists = curLists.map((l) => byDex.get(l.list) ?? l);
+          const nextSpot = nextSpotRes.value;
+          const agreed = snapshotsAgree({ lists: curLists, spot: curSpot }, { lists: nextLists, spot: nextSpot });
+          curLists = nextLists;
+          curSpot = nextSpot;
+          if (agreed) {
+            steady = true;
+            break;
+          }
+        }
+        if (!steady) {
+          return {
+            ok: false,
+            err: {
+              ok: false,
+              failure: 'no_answer',
+              words:
+                'This account’s open positions and cash were moving too fast to read an exact starting balance. Try again in a moment.',
+            },
+          };
+        }
+        extracted = extractUsdcPositions(curLists);
+        if (!(extracted instanceof Map)) return { ok: false, err: extracted };
+      }
+
+      return {
+        ok: true,
+        record: recRes.value,
+        money: mode,
+        lists: curLists,
+        spot: curSpot,
+        positions: extracted,
+        snapAtMs: snapTimeOf(curLists),
+      };
     }
 
     // Legacy fallback for callers/mocks providing only `account()`.
@@ -873,15 +1005,28 @@ export async function buildScenarioFromAddress(args: {
         err: { ok: false, failure: 'no_answer', words: 'Could not verify the current open positions. Try again in a moment.' },
       };
     }
+    if (realAccount.money === 'with loans') return { ok: false, err: unavailable(PORTFOLIO_MARGIN_WORDS) };
     const extracted = extractUsdcPositions(realAccount.lists);
     if (!(extracted instanceof Map)) return { ok: false, err: extracted };
-    return { ok: true, record: recRes.value, positions: extracted };
+    return {
+      ok: true,
+      record: recRes.value,
+      money: realAccount.money,
+      lists: realAccount.lists,
+      spot: realAccount.coins,
+      positions: extracted,
+      snapAtMs: realAccount.atMs,
+    };
   };
 
   const firstSnap = await loadSnapshot(address);
   if (!firstSnap.ok) return firstSnap.err;
   let record = firstSnap.record;
+  let money = firstSnap.money;
+  let lists = firstSnap.lists;
+  let spot = firstSnap.spot;
   let currentPositions = firstSnap.positions;
+  let snapAtMs = firstSnap.snapAtMs;
 
   // If the pasted address looks empty, check whether it is an agent trading key for a main account.
   if (currentPositions.size === 0 && record.points.length === 0 && record.now.worth === ZERO) {
@@ -895,24 +1040,32 @@ export async function buildScenarioFromAddress(args: {
       const keySnap = await loadSnapshot(address);
       if (!keySnap.ok) return keySnap.err;
       record = keySnap.record;
+      money = keySnap.money;
+      lists = keySnap.lists;
+      spot = keySnap.spot;
       currentPositions = keySnap.positions;
+      snapAtMs = keySnap.snapAtMs;
     }
   }
 
   const maxEndMs = floorMinute(nowMs);
   const dayStartMs = maxEndMs - DAY_MS;
   const reachStartMs = maxEndMs - CANDLE_REACH_MS;
-  const isSmallAccount = record.now.worth < SMALL_ACCOUNT_WORTH && currentPositions.size <= SMALL_ACCOUNT_MAX_POSITIONS;
+  const liveEquity = bookedNowOf({ money, lists, spot });
+  const tradingWorthNow = liveEquity.ok ? liveEquity.equityNow : record.now.worth;
+  const isSmallAccount = tradingWorthNow < SMALL_ACCOUNT_WORTH && currentPositions.size <= SMALL_ACCOUNT_MAX_POSITIONS;
 
   // Manage targeted fills loading with exact truncation tracking (object wrapper avoids closure-narrowing issues).
   // Truncation is determined on raw upstream fills before dropping spot pairs / prediction markets.
   const fillState: {
+    rawLines: readonly RealFill[];
     lines: readonly RealFill[];
     loadedFromMs: number;
     truncatedSince: number | null;
     loadedOnce: boolean;
     loadedAllRecent: boolean;
   } = {
+    rawLines: [],
     lines: [],
     loadedFromMs: Number.POSITIVE_INFINITY,
     truncatedSince: null,
@@ -928,6 +1081,7 @@ export async function buildScenarioFromAddress(args: {
     try {
       const recent = await reads.fills(address, 'replay', readOpts);
       if (signal?.aborted) return CANCELLED;
+      fillState.rawLines = recent.lines;
       fillState.lines = keepPerpFills(recent.lines);
       fillState.loadedFromMs = recent.fromMs ?? 0;
       if (recent.fromMs !== null) fillState.truncatedSince = recent.fromMs;
@@ -961,6 +1115,7 @@ export async function buildScenarioFromAddress(args: {
         const res = await reads.fillsByTime(address, { fromMs: wantFromMs }, { turn: 'replay', ...(signal ? { signal } : {}) });
         if (signal?.aborted) return CANCELLED;
         if (!res.truncated) {
+          fillState.rawLines = res.lines;
           fillState.lines = keepPerpFills(res.lines);
           fillState.loadedFromMs = wantFromMs;
           fillState.loadedOnce = true;
@@ -970,6 +1125,7 @@ export async function buildScenarioFromAddress(args: {
       // Older span (>12h) or >2,000 fills since `wantFromMs`: read the newest 2,000 fills once (complete from `recent.fromMs` to now).
       const recent = await reads.fills(address, 'replay', readOpts);
       if (signal?.aborted) return CANCELLED;
+      fillState.rawLines = recent.lines;
       fillState.lines = keepPerpFills(recent.lines);
       fillState.loadedFromMs = recent.fromMs ?? 0;
       if (recent.fromMs !== null) fillState.truncatedSince = recent.fromMs;
@@ -991,9 +1147,9 @@ export async function buildScenarioFromAddress(args: {
   };
 
   const earliest = record.points.reduce((t, p) => Math.min(t, p.atMs), maxEndMs);
-  const baseFrom = Math.ceil(Math.max(reachStartMs, earliest) / MINUTE_MS) * MINUTE_MS;
+  const baseFrom = record.points.length > 0 ? Math.ceil(Math.max(reachStartMs, earliest) / MINUTE_MS) * MINUTE_MS : reachStartMs;
 
-  if (record.points.length === 0 || baseFrom + TEN_MINUTES_MS > maxEndMs) {
+  if (baseFrom + TEN_MINUTES_MS > maxEndMs) {
     if (currentPositions.size === 0) {
       const fillErr = await loadAllRecentFills();
       if (fillErr) return fillErr;
@@ -1001,7 +1157,7 @@ export async function buildScenarioFromAddress(args: {
         return { ok: false, failure: 'nothing_there', words: 'Hyperliquid shows no public perp fills or open positions for this address.' };
       }
     }
-    return unavailable('No complete ten minutes with a prior public equity snapshot. Historical equity is unknown.');
+    return unavailable('Not enough complete minute history is available yet to replay ten minutes.');
   }
 
   let tradeBounds: TradeScopeBounds | null = null;
@@ -1393,11 +1549,9 @@ export async function buildScenarioFromAddress(args: {
     }
     const best = selection.best;
     if (!best) continue;
-    if (record.points.some((pt) => pt.atMs <= best.startMs && pt.worth > ZERO)) {
-      hasVerifiedWinner = true;
-      const lossScore = best.rankLoss ?? best.loss;
-      if (lossScore < bestVerifiedLoss) bestVerifiedLoss = lossScore;
-    }
+    hasVerifiedWinner = true;
+    const lossScore = best.rankLoss ?? best.loss;
+    if (lossScore < bestVerifiedLoss) bestVerifiedLoss = lossScore;
   }
 
   // Sort all scored candidates strictly by largest verified 10-minute loss first (tie-break: newer window).
@@ -1413,15 +1567,103 @@ export async function buildScenarioFromAddress(args: {
     .flatMap((c) => (c.unsearchedMiddle ? [c.unsearchedMiddle] : []))
     .filter((mid) => !searchedRanges.some((r) => r.fromMs <= mid.fromMs && r.untilMs >= mid.untilMs));
 
+  // Lazily fetched and reused across candidate windows so we never re-read account funding, ledger moves, or spot pairs.
+  let fundingCache: { readonly fromMs: number; readonly untilMs: number; readonly rows: readonly RealFunding[] | null } | null = null;
+  let movesCache: { readonly fromMs: number; readonly rows: readonly RealMarginMove[] | null } | null = null;
+  let spotPairsCache: ReadonlyMap<string, { readonly token: number; readonly paidIn: number }> | null | undefined;
+
+  const loadAccountFunding = async (
+    startMs: number,
+    untilMs: number,
+  ): Promise<
+    | { readonly ok: true; readonly rows: readonly RealFunding[] | null }
+    | { readonly ok: false; readonly cancelled?: true; readonly reason: string }
+  > => {
+    if (!reads.funding) return { ok: false, reason: 'account funding history is unavailable' };
+    const wantFrom = Math.floor(startMs / DAY_MS) * DAY_MS;
+    if (
+      fundingCache !== null &&
+      fundingCache.untilMs >= untilMs &&
+      ((fundingCache.rows !== null && fundingCache.fromMs <= wantFrom) || (fundingCache.rows === null && fundingCache.fromMs >= wantFrom))
+    ) {
+      return { ok: true, rows: fundingCache.rows };
+    }
+    try {
+      const rows = await reads.funding(address, { fromMs: wantFrom, untilMs, ...(signal ? { signal } : {}) }, 'replay');
+      if (signal?.aborted) return { ok: false, cancelled: true, reason: 'cancelled' };
+      fundingCache = { fromMs: wantFrom, untilMs, rows };
+      return { ok: true, rows };
+    } catch (err) {
+      if (isCancelledError(err, signal)) return { ok: false, cancelled: true, reason: 'cancelled' };
+      return { ok: false, reason: 'account funding history could not be read' };
+    }
+  };
+
+  const loadMarginMoves = async (
+    startMs: number,
+  ): Promise<
+    | { readonly ok: true; readonly rows: readonly RealMarginMove[] | null }
+    | { readonly ok: false; readonly cancelled?: true; readonly reason: string }
+  > => {
+    if (!reads.marginMoves && !reads.moves) return { ok: false, reason: 'deposit and transfer history is unavailable' };
+    if (
+      movesCache !== null &&
+      ((movesCache.rows !== null && movesCache.fromMs <= startMs) || (movesCache.rows === null && movesCache.fromMs >= startMs))
+    ) {
+      return { ok: true, rows: movesCache.rows };
+    }
+    try {
+      let rows: readonly RealMarginMove[] | null;
+      if (reads.marginMoves) {
+        rows = await reads.marginMoves(address, startMs, { turn: 'replay', ...(signal ? { signal } : {}) });
+      } else if (reads.moves) {
+        const res = await reads.moves(address, startMs, 'replay');
+        rows = res.fromMs !== null && res.fromMs > startMs ? null : marginMovesFromRealMoves(res.lines);
+      } else {
+        rows = null;
+      }
+      if (signal?.aborted) return { ok: false, cancelled: true, reason: 'cancelled' };
+      movesCache = { fromMs: startMs, rows };
+      return { ok: true, rows };
+    } catch (err) {
+      if (isCancelledError(err, signal)) return { ok: false, cancelled: true, reason: 'cancelled' };
+      return { ok: false, reason: 'deposit and transfer history could not be read' };
+    }
+  };
+
+  const loadSpotPairsIfNeeded = async (
+    startMs: number,
+    untilMs: number,
+  ): Promise<
+    | { readonly ok: true; readonly pairs: ReadonlyMap<string, { readonly token: number; readonly paidIn: number }> | null }
+    | { readonly ok: false; readonly cancelled: true }
+  > => {
+    if (money !== 'together') return { ok: true, pairs: null };
+    const hasSpotFill = fillState.rawLines.some(
+      (f) => f.atMs >= startMs && f.atMs <= untilMs && !isPerpFillCoin(f.coin, listedSet) && !AddressReader.isPrediction(f.coin),
+    );
+    if (!hasSpotFill) return { ok: true, pairs: null };
+    if (spotPairsCache !== undefined) return { ok: true, pairs: spotPairsCache };
+    if (!reads.coins) {
+      spotPairsCache = null;
+      return { ok: true, pairs: null };
+    }
+    try {
+      const coins = await reads.coins('replay', readOpts);
+      if (signal?.aborted) return { ok: false, cancelled: true };
+      spotPairsCache = coins.pairs;
+      return { ok: true, pairs: spotPairsCache };
+    } catch (err) {
+      if (isCancelledError(err, signal)) return { ok: false, cancelled: true };
+      spotPairsCache = null;
+      return { ok: true, pairs: null };
+    }
+  };
+
   for (const winner of scoredCandidates) {
     if (signal?.aborted) return CANCELLED;
     const { cand, effectiveFrom, pricedUntil, best } = winner;
     const { startMs, endMs, primaryCoin, held, loss } = best;
-    const snapshot = record.points.filter((pt) => pt.atMs <= startMs).sort((a, b) => b.atMs - a.atMs)[0];
-    if (!snapshot || snapshot.worth <= ZERO) {
-      skippedNotes.push(`starting equity before ${formatUtcMoment(startMs)} is unavailable`);
-      continue;
-    }
 
     const leadFromMs = startMs - LEAD_MINUTES * MINUTE_MS;
     const leadCandles: ReplayMarketCandles[] = [];
@@ -1447,40 +1689,12 @@ export async function buildScenarioFromAddress(args: {
       continue;
     }
 
-    // Fetch hourly funding rates only if [startMs, endMs] crosses an hour boundary.
-    const fundingRates: ReplayFundingRate[] = [];
-    if (hourOf(endMs - 1) > hourOf(startMs)) {
-      if (signal?.aborted) return CANCELLED;
-      report('Checking hourly funding…');
-      const rateReads = await Promise.allSettled(
-        validCoins.map(async (coinSpec) => {
-          const rows = await history.fundingHistory({
-            coin: coinSpec.coin,
-            startMs: hourOf(startMs),
-            endMs,
-            turn: 'replay',
-            ...(signal ? { signal } : {}),
-          });
-          return rows.map((r) => ({ coin: coinSpec.coin, timeMs: r.timeMs, rate: parseAmount(r.rate) }));
-        }),
-      );
-      if (signal?.aborted) return CANCELLED;
-      let fundingMissing = false;
-      for (const r of rateReads) {
-        if (r.status === 'rejected' && isCancelledError(r.reason, signal)) return CANCELLED;
-        if (r.status !== 'fulfilled' || !r.value.some((rate) => rate.timeMs > startMs && rate.timeMs < endMs)) {
-          fundingMissing = true;
-          break;
-        }
-        fundingRates.push(...r.value);
-      }
-      if (fundingMissing) {
-        skippedNotes.push(`the window at ${formatUtcMoment(startMs)} crossed an hour with no public funding rate`);
-        continue;
-      }
-    }
+    const targetDexForSnap = money === 'by list' ? dexOfCoin(validCoins[0]?.coin ?? '') : null;
+    const targetSnapAtMs =
+      targetDexForSnap !== null ? (lists.find((l) => l.list === targetDexForSnap)?.atMs ?? snapAtMs) : snapAtMs;
+    const fillsUpToSnap = fillState.lines.filter((f) => f.atMs <= targetSnapAtMs);
 
-    // Reconstruct every open position at T0.
+    // Reconstruct every open position at T0 first (pure in-memory math) before fetching ledger / funding data.
     let anyEntryEstimated = false;
     let anyLeverageEstimated = false;
     const initialPositions: ReplayInitialPosition[] = [];
@@ -1492,7 +1706,7 @@ export async function buildScenarioFromAddress(args: {
       const t0Open = t0OpenByCoin.get(coinSpec.coin);
       if (t0Open === undefined) continue;
       const currentPos = currentPositions.get(coinSpec.coin) ?? null;
-      const recon = reconstructPositionAtT0({ coin: coinSpec.coin, t0Ms: startMs, fills: fillState.lines, currentPos });
+      const recon = reconstructPositionAtT0({ coin: coinSpec.coin, t0Ms: startMs, fills: fillsUpToSnap, currentPos });
       if (!recon) {
         missingCoinEntry = coinSpec.coin;
         break;
@@ -1528,11 +1742,83 @@ export async function buildScenarioFromAddress(args: {
     }
     if (initialPositions.length === 0) continue;
 
-    const isolatedSum = initialPositions.reduce((sum, pos) => add(sum, pos.margin), ZERO);
-    const targetEquity = downToStep(snapshot.worth, parseAmount('0.000001'));
-    if (targetEquity < totalMinMarginNeeded) {
-      skippedNotes.push(`public equity at ${formatUtcMoment(snapshot.atMs)} did not cover reconstructed margin at ${formatUtcMoment(startMs)}`);
+    // Rebuild exact margin-backing USDC at T0 from now through fills, funding, deposits, withdrawals, and transfers.
+    report('Rebuilding starting trading money…');
+    const [acctFundingRes, marginMovesRes, spotPairsRes] = await Promise.all([
+      loadAccountFunding(startMs, targetSnapAtMs),
+      loadMarginMoves(startMs),
+      loadSpotPairsIfNeeded(startMs, targetSnapAtMs),
+    ]);
+    if (signal?.aborted) return CANCELLED;
+    if (!acctFundingRes.ok) {
+      if (acctFundingRes.cancelled) return CANCELLED;
+      skippedNotes.push(acctFundingRes.reason);
       continue;
+    }
+    if (!marginMovesRes.ok) {
+      if (marginMovesRes.cancelled) return CANCELLED;
+      skippedNotes.push(marginMovesRes.reason);
+      continue;
+    }
+    if (!spotPairsRes.ok) return CANCELLED;
+
+    const rebuilt = rebuildMarginAtT0({
+      money,
+      lists,
+      spot,
+      snapAtMs: targetSnapAtMs,
+      startMs,
+      heldCoins: validCoins.map((c) => c.coin),
+      unrealisedAtT0: totalUnrealisedAtT0,
+      rawFills: fillState.rawLines,
+      funding: acctFundingRes.rows,
+      moves: marginMovesRes.rows,
+      spotPairs: spotPairsRes.pairs,
+      isPerpCoin: (coin) => isPerpFillCoin(coin, listedSet),
+    });
+    if (!rebuilt.ok) {
+      skippedNotes.push(rebuilt.reason);
+      continue;
+    }
+
+    const isolatedSum = initialPositions.reduce((sum, pos) => add(sum, pos.margin), ZERO);
+    const targetEquity = downToStep(rebuilt.equityAtT0, parseAmount('0.000001'));
+    if (targetEquity <= ZERO || targetEquity < totalMinMarginNeeded) {
+      skippedNotes.push(`rebuilt trading equity at ${formatUtcMoment(startMs)} did not cover reconstructed margin`);
+      continue;
+    }
+
+    // Fetch hourly market funding rates only if [startMs, endMs] crosses an hour boundary.
+    const fundingRates: ReplayFundingRate[] = [];
+    if (hourOf(endMs - 1) > hourOf(startMs)) {
+      if (signal?.aborted) return CANCELLED;
+      report('Checking hourly funding…');
+      const rateReads = await Promise.allSettled(
+        validCoins.map(async (coinSpec) => {
+          const rows = await history.fundingHistory({
+            coin: coinSpec.coin,
+            startMs: hourOf(startMs),
+            endMs,
+            turn: 'replay',
+            ...(signal ? { signal } : {}),
+          });
+          return rows.map((r) => ({ coin: coinSpec.coin, timeMs: r.timeMs, rate: parseAmount(r.rate) }));
+        }),
+      );
+      if (signal?.aborted) return CANCELLED;
+      let fundingMissing = false;
+      for (const r of rateReads) {
+        if (r.status === 'rejected' && isCancelledError(r.reason, signal)) return CANCELLED;
+        if (r.status !== 'fulfilled' || !r.value.some((rate) => rate.timeMs > startMs && rate.timeMs < endMs)) {
+          fundingMissing = true;
+          break;
+        }
+        fundingRates.push(...r.value);
+      }
+      if (fundingMissing) {
+        skippedNotes.push(`the window at ${formatUtcMoment(startMs)} crossed an hour with no public funding rate`);
+        continue;
+      }
     }
 
     // Optional fee-tier volume read once a complete window is verified; never fails the replay.
@@ -1583,8 +1869,21 @@ export async function buildScenarioFromAddress(args: {
       scannedFullReach && fillState.truncatedSince === null
         ? `Compared all ${totalCompared} complete ten-minute windows across active history between ${formatUtcMoment(searchedFrom)} and ${formatUtcMoment(searchedUntil)}. Ranked by opening to closing price changes with all listed perp fills and USDC fees, before funding.`
         : `Compared ${totalCompared} complete ten-minute windows across candidate drops between ${formatUtcMoment(searchedFrom)} and ${formatUtcMoment(searchedUntil)}. Ranked by opening to closing price changes with all listed perp fills and USDC fees, before funding.`,
-      `Starting equity uses the preceding portfolio point at ${formatUtcMoment(snapshot.atMs)}. Free cash, leverage, liquidation and margin are modeled. The replay uses current settings where available.`,
-      'Unfilled orders, other collateral and transfers are excluded. Simulated fills assume unlimited depth at the bid or ask. Candle extremes are ordered low then high for up minutes and high then low for down minutes.',
+      money === 'together'
+        ? `Starting trading money is rebuilt from the current shared USDC balance back to ${formatUtcMoment(startMs)} through perp and spot fills, funding, deposits, withdrawals and transfers. Vaults, staking and non-USDC spot coins are excluded.`
+        : `Starting trading money is rebuilt from the current perpetuals balance back to ${formatUtcMoment(startMs)} through fills, funding, deposits, withdrawals and transfers. Vaults, staking and spot coins are excluded.`,
+    );
+    if (rebuilt.movesCash < ZERO) {
+      gaps.push(
+        `$${formatDollarShort(rebuilt.movesCash)} left this trading balance after ${formatUtcMoment(startMs)} (withdrawals, vault moves, or transfers), so starting trading equity at that minute was higher than now.`,
+      );
+    } else if (rebuilt.movesCash > ZERO) {
+      gaps.push(
+        `$${formatDollarShort(rebuilt.movesCash)} entered this trading balance after ${formatUtcMoment(startMs)} (deposits, vault withdrawals, or transfers), so starting trading equity at that minute was lower than now.`,
+      );
+    }
+    gaps.push(
+      'Simulated fills assume unlimited depth at the bid or ask. Candle extremes are ordered low then high for up minutes and high then low for down minutes.',
     );
     if (pricedUntil < cand.untilMs) {
       gaps.push(`New prices are still arriving. All markets use complete minutes through ${formatUtcMoment(pricedUntil)}.`);
@@ -1599,7 +1898,7 @@ export async function buildScenarioFromAddress(args: {
     }
     if (!volumeMap) gaps.push('Historical trading volume is unavailable. Fees use the base simulation tier.');
 
-    const initialCash = downToStep(sub(sub(targetEquity, totalUnrealisedAtT0), isolatedSum), parseAmount('0.000001'));
+    const initialCash = downToStep(sub(rebuilt.bookedAtT0, isolatedSum), parseAmount('0.000001'));
     const volume14d = volumeMap ? [...volumeMap.values()].reduce(add, ZERO) : ZERO;
     const actualEvents: ReplayEvent[] = fillState.lines
       .filter((f) => f.atMs >= startMs && f.atMs < endMs && listedSet.has(f.coin))
@@ -1617,12 +1916,18 @@ export async function buildScenarioFromAddress(args: {
 
     const steps = buildStepsFromCandles({ coins: validCoins, tenMinCandles: revealedCandles, startMs, endMs });
     const who = shown ? shortAddress(address) : 'Public trader';
+    const moveTag =
+      rebuilt.movesCash < ZERO
+        ? ` · Before $${formatDollarShort(rebuilt.movesCash)} left`
+        : rebuilt.movesCash > ZERO
+          ? ` · Before $${formatDollarShort(rebuilt.movesCash)} entered`
+          : '';
     return {
       ok: true,
       scenario: {
         id,
         title: tradeBounds ? `Your ${tradeBounds.tradeCoin} trade` : `${who} · ${primaryCoin} ten minutes`,
-        subtitle: `${formatUtcMoment(startMs)} · Estimated from ${formatUtcMoment(snapshot.atMs)} equity`,
+        subtitle: `${formatUtcMoment(startMs)}${moveTag}`,
         source: shown ? 'address' : 'borrowed',
         address: shown ? address : null,
         ...(tradeBounds ? { tradeScoped: true } : {}),

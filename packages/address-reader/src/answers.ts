@@ -9,6 +9,7 @@ import type {
   RealFunding,
   RealLeverage,
   RealList,
+  RealMarginMove,
   RealMoney,
   RealMove,
   RealOrder,
@@ -112,10 +113,10 @@ export const predictionOf = (name: string): number | null => {
   return side === undefined ? null : PREDICTIONS + Number(side);
 };
 
-export const coinsOf = (data: Json): RealCoin[] =>
-  arr(obj(obj(data, 'the coins').spotState, 'the coins').balances, 'the coins')
-    .map((raw) => {
-      const coin = obj(raw, 'a coin');
+const balancesOf = (raw: Answer): RealCoin[] =>
+  arr(raw, 'the coins')
+    .map((item) => {
+      const coin = obj(item, 'a coin');
       const name = str(coin.coin, 'a coin’s name');
       return {
         token: coin.token == null ? predictionOf(name) : int(coin.token, 'a coin’s number'),
@@ -124,6 +125,9 @@ export const coinsOf = (data: Json): RealCoin[] =>
       };
     })
     .filter(({ total }) => total !== ZERO);
+
+export const coinsOf = (data: Json): RealCoin[] => balancesOf(obj(obj(data, 'the coins').spotState, 'the coins').balances);
+export const spotOf = (data: Json): RealCoin[] => balancesOf(obj(data, 'the coins').balances);
 
 type Kind = Pick<RealOrder, 'kind' | 'limit'>;
 /** External: the exchange's words for orders that wait for a price. Its page on order types names the last two, its answers the four before. */
@@ -400,6 +404,116 @@ export function movesOf(data: Json, address: string): MoveRow[] {
       worth: feeCoin === 'USDC' ? -worth - fee : -worth,
       other,
     });
+  });
+}
+
+/**
+ * Maps every `userNonFundingLedgerUpdates` row into its exact USDC effect on margin-backing cash (both `by list` perps and `together`
+ * unified USDC). Any unknown, ambiguous, vault-self, or backstop-liquidation entry carries `null` deltas so callers refuse rather than guess.
+ */
+export function marginMovesOf(data: Json, address: string): RealMarginMove[] {
+  const owner = address.toLowerCase();
+  const seen = new Map<string, number>();
+  return arr(data, 'the moves').map((raw) => {
+    const row = obj(raw, 'a move');
+    const atMs = int(row.time, 'a move’s time');
+    const d = obj(row.delta, 'a move');
+    const kind = str(d.type, 'a move’s kind');
+    const hash = str(row.hash, 'a move’s number').toLowerCase();
+    const n = seen.get(hash) ?? 0;
+    seen.set(hash, n + 1);
+    const id = n === 0 ? hash : `${hash}/${n}`;
+    const sum = (field: string): Amount => (typeof d[field] === 'string' ? amountOf(d[field], `a move’s ${field}`) : ZERO);
+    const unknown: RealMarginMove = { id, atMs, kind, perpDelta: null, unifiedDelta: null };
+    const both = (delta: Amount): RealMarginMove => ({ id, atMs, kind, perpDelta: delta, unifiedDelta: delta });
+
+    if (kind === 'deposit') return both(sum('usdc'));
+    if (kind === 'withdraw') return both(-(sum('usdc') + sum('fee')));
+    if (kind === 'accountClassTransfer') {
+      if (typeof d.toPerp !== 'boolean') return unknown;
+      const usdc = sum('usdc');
+      return { id, atMs, kind, perpDelta: d.toPerp ? usdc : -usdc, unifiedDelta: ZERO };
+    }
+    if (kind === 'cStakingTransfer') {
+      const token = str(d.token, 'a move’s coin');
+      return token === 'USDC' ? unknown : { id, atMs, kind, perpDelta: ZERO, unifiedDelta: ZERO };
+    }
+    if (kind === 'spotGenesis') {
+      const amount = sum('amount');
+      const token = typeof d.token === 'string' ? d.token : '';
+      if (amount === ZERO || token !== 'USDC') return { id, atMs, kind, perpDelta: ZERO, unifiedDelta: ZERO };
+      return { id, atMs, kind, perpDelta: ZERO, unifiedDelta: amount };
+    }
+    if (kind === 'vaultCreate' || kind === 'vaultDeposit') {
+      const vault = readAddress(d.vault);
+      if (vault === null || vault === owner) return unknown;
+      const fee = kind === 'vaultCreate' ? sum('fee') : ZERO;
+      return both(-(sum('usdc') + fee));
+    }
+    if (kind === 'vaultWithdraw' || kind === 'vaultDistribution') {
+      const vault = readAddress(d.vault);
+      if (vault === null || vault === owner) return unknown;
+      if (d.user !== undefined && readAddress(d.user) !== owner) return unknown;
+      return both(sum(kind === 'vaultWithdraw' ? 'netWithdrawnUsd' : 'usdc'));
+    }
+    if (kind === 'vaultLeaderCommission') {
+      const who = d.user !== undefined ? readAddress(d.user) : owner;
+      if (who !== owner) return unknown;
+      return both(sum('usdc'));
+    }
+    if (kind === 'reserveRequestWeight') return both(-sum('usdc'));
+
+    const [from, to] = [readAddress(d.user), readAddress(d.destination)];
+    if (from === null || to === null) return unknown;
+    if (from !== owner && to !== owner) return unknown;
+    if (kind === 'subAccountTransfer') {
+      if (from === to) return both(ZERO);
+      return both(from === owner ? -sum('usdc') : sum('usdc'));
+    }
+    if (kind === 'internalTransfer') {
+      if (from === to) return both(ZERO);
+      // Sender pays full `usdc`; receiver receives `usdc - fee`.
+      return both(from === owner ? -sum('usdc') : sum('usdc') - sum('fee'));
+    }
+    if (kind === 'spotTransfer') {
+      const token = str(d.token, 'a move’s coin');
+      const amount = sum('amount');
+      const fee = sum('fee');
+      const feeCoin = fee === ZERO ? 'HYPE' : typeof d.feeToken === 'string' && d.feeToken !== '' ? d.feeToken : 'USDC';
+      const usdcFee = from === owner && feeCoin === 'USDC' ? fee : ZERO;
+      let unifiedDelta = -usdcFee;
+      if (from !== to && token === 'USDC') {
+        unifiedDelta = from === owner ? -(amount + usdcFee) : amount;
+      }
+      return { id, atMs, kind, perpDelta: ZERO, unifiedDelta };
+    }
+    if (kind === 'send') {
+      if (typeof d.sourceDex !== 'string' || typeof d.destinationDex !== 'string') return unknown;
+      const token = str(d.token, 'a move’s coin');
+      const amount = sum('amount');
+      const fee = sum('fee');
+      const feeCoin = fee === ZERO ? 'HYPE' : typeof d.feeToken === 'string' && d.feeToken !== '' ? d.feeToken : 'USDC';
+      const usdcFee = from === owner && feeCoin === 'USDC' ? fee : ZERO;
+      let unifiedDelta = -usdcFee;
+      if (from !== to && token === 'USDC') {
+        unifiedDelta = from === owner ? -(amount + usdcFee) : amount;
+      }
+      const dexDeltas: Record<string, Amount> = {};
+      const addDex = (dex: string, delta: Amount) => {
+        if (dex === 'spot' || delta === ZERO) return;
+        dexDeltas[dex] = (dexDeltas[dex] ?? ZERO) + delta;
+      };
+      if (token === 'USDC') {
+        if (from === owner) addDex(d.sourceDex, -(amount + usdcFee));
+        if (to === owner) addDex(d.destinationDex, amount);
+      } else if (from === owner && usdcFee !== ZERO) {
+        addDex(d.sourceDex, -usdcFee);
+      }
+      const perpDelta = dexDeltas[''] ?? ZERO;
+      const hasNamedDex = Object.keys(dexDeltas).some((k) => k !== '' && dexDeltas[k] !== ZERO);
+      return { id, atMs, kind, perpDelta, unifiedDelta, ...(hasNamedDex ? { dexDeltas } : {}) };
+    }
+    return unknown;
   });
 }
 

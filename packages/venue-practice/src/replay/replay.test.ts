@@ -414,8 +414,8 @@ describe('ten-minute twin-future replay', () => {
     };
     const emptyAccount: RealAccount = {
       money: 'together',
-      lists: [{ list: '', token: 0, worth: a('4200'), positions: [] }],
-      coins: [],
+      lists: [{ list: '', token: 0, worth: a('4248.62'), positions: [] }],
+      coins: [{ token: 0, name: 'USDC', total: a('4248.62') }],
       orders: [],
       sliced: [],
       leverage: new Map(),
@@ -674,6 +674,8 @@ describe('ten-minute twin-future replay', () => {
         account: vi.fn(async () => {
           throw new Error('positions() should be used instead of WebSocket account()');
         }),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [{ list: '', token: 0, worth: a('50000'), positions: [] }]),
         fillsByTime: vi.fn(async (_addr, { fromMs }) => ({
           fromMs,
@@ -681,6 +683,8 @@ describe('ten-minute twin-future replay', () => {
           truncated: false,
         })),
         fills: vi.fn(async () => ({ fromMs: null, lines: fills })),
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => []),
         record: vi.fn(async () => record),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),
@@ -826,6 +830,8 @@ describe('ten-minute twin-future replay', () => {
       account: vi.fn(async () => {
         throw new Error('unused');
       }),
+      money: vi.fn(async () => 'by list' as const),
+      spot: vi.fn(async () => []),
       positions: vi.fn(async () => positions),
       fillsByTime: vi.fn(async (_addr: string, { fromMs }: { fromMs: number }) => ({
         fromMs,
@@ -833,6 +839,8 @@ describe('ten-minute twin-future replay', () => {
         truncated: false,
       })),
       fills: vi.fn(async () => ({ fromMs: null, lines: fills })),
+      funding: vi.fn(async () => []),
+      marginMoves: vi.fn(async () => []),
       record: vi.fn(async () => record),
       role: vi.fn(async () => ({ is: 'account' as const })),
       volume: vi.fn(async () => new Map()),
@@ -1110,6 +1118,8 @@ describe('ten-minute twin-future replay', () => {
         account: vi.fn(async () => {
           throw new Error('unused');
         }),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [
           {
             list: '',
@@ -1121,6 +1131,8 @@ describe('ten-minute twin-future replay', () => {
         ]),
         fillsByTime,
         fills: vi.fn(async () => ({ fromMs: null, lines: fills })),
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => []),
         record: vi.fn(async () => record),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),
@@ -1215,9 +1227,13 @@ describe('ten-minute twin-future replay', () => {
         account: vi.fn(async () => {
           throw new Error('unused');
         }),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [{ list: '', token: 0, worth: a('50000'), positions: [] }]),
         fillsByTime: vi.fn(async (_addr, { fromMs }) => ({ fromMs, lines: [], truncated: false })),
         fills: vi.fn(async () => ({ fromMs: null, lines: [oldFill] })),
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => []),
         record: vi.fn(async () => flatRecord),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),
@@ -1270,6 +1286,8 @@ describe('ten-minute twin-future replay', () => {
         account: vi.fn(async () => {
           throw new Error('unused');
         }),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [{ list: '', token: 0, worth: a('50000'), positions: [] }]),
         fillsByTime: vi.fn(async (_addr, { fromMs }) => ({
           fromMs,
@@ -1277,6 +1295,8 @@ describe('ten-minute twin-future replay', () => {
           truncated: false,
         })),
         fills: vi.fn(async () => ({ fromMs: null, lines: reboundFills })),
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => []),
         record: vi.fn(async () => flatRecord),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),
