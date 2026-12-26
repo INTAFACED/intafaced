@@ -1118,6 +1118,8 @@ const part_trade_account_copy_procedures: readonly ProcedureRecord[] = [
   m_trade_account_copy_procedures.ACCOUNT_COPY_CLEAR,
   m_trade_account_copy_procedures.ACCOUNT_COPY_FORGET,
   m_trade_account_copy_procedures.ACCOUNT_LOOK_READ,
+  m_trade_account_copy_procedures.ACCOUNT_COPY_BEFORE,
+  m_trade_account_copy_procedures.ACCOUNT_LOOK_BEFORE,
   m_trade_account_copy_procedures.ACCOUNT_LOOK_BOOKS,
 ];
 
