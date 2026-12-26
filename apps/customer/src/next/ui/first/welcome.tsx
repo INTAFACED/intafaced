@@ -1,5 +1,6 @@
 /** The first part of Home uses the same market data, layout and controls as a return visit. */
 import { useRef, useState, type ReactNode } from 'react';
+import { offeredOf } from '../../base/first-look.ts';
 import { Face, cash, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { type First } from './entry.ts';
@@ -8,14 +9,24 @@ import { What } from './what.tsx';
 import './first.css';
 
 /** `beside`: what stands next to it for somebody without an account. Every sum of the other half begins with a balance, and they have none. */
-export function Welcome({ first, phone = false, beside }: { first: First; phone?: boolean; beside?: ReactNode }) {
+export function Welcome({
+  first,
+  phone = false,
+  named = phone,
+  beside,
+}: {
+  first: First;
+  phone?: boolean;
+  /** Our name stands above it, unless something else on the page has said it. */ named?: boolean;
+  beside?: ReactNode;
+}) {
   const plug = usePlug();
   const [help, explain] = useState(false),
     [why, warn] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const { copy, now } = first;
   const books = useKnown(copy?.books),
-    book = books?.find((b) => b.noStop > 0) ?? books?.[0],
+    book = offeredOf(books),
     looking = copy?.books?.read().is === 'loading',
     reading = now?.at === 'reading';
   const busy = reading;
@@ -44,7 +55,7 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
   return (
     <div className={beside === undefined ? 'ft-first ft-start' : 'ft-first ft-start ft-visitor'}>
       <div className="ft-intro">
-        {phone ? <What /> : null}
+        {named ? <What /> : null}
         <div className="ft-row">
           <h2>{beside === undefined ? 'Your trades, copied here' : 'What could a 5% move cost you?'}</h2>
           {beside === undefined ? (

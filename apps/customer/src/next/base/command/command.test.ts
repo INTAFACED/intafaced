@@ -851,3 +851,70 @@ it.each(['typed', 'saved'])('a %s address needs a new press when another reading
   expect(take).not.toHaveBeenCalled();
   expect(box.read().hint).toContain('just changed');
 });
+
+// Catches: "borrow" that leads to a starting screen, or an account that stands on the desk they are leaving before Home is there.
+it('borrows a public account by what somebody types, and goes Home before it shows', async () => {
+  vi.stubGlobal('location', { pathname: '/trade/futures', search: '?symbol=ETH-PERP', hash: '' });
+  const done: string[] = [];
+  const borrow = vi.fn(async () => ({ show: () => void done.push('shown') }));
+  const copy = partial<NonNullable<Plug['copy']>>({ now: live<CopyNow>({ at: 'none' }), borrow });
+  const app = {
+    ...plug,
+    look: undefined,
+    mode: 'practice' as const,
+    copy,
+    who: live({ as: 'person' as const, name: null, blocked: null }),
+  };
+  const box = new Command(partial<Plug>(app), {
+    here: () => null,
+    open: () => undefined,
+    visit: ({ room }) => void done.push(room),
+  });
+  for (const text of ['borrow', 'public account', 'someone else’s trades', "somebody else's trades", 'borrow a public account']) {
+    box.open();
+    box.type(text);
+    expect(box.read().rows[0], text).toMatchObject({ title: 'Borrow a public account' });
+  }
+  box.run(box.read().rows[0]!);
+  expect(box.read().hint).toContain('takes a few seconds');
+  await vi.waitFor(() => expect(done).toEqual(['home', 'shown']));
+  expect(borrow).toHaveBeenCalledWith('/trade/futures?symbol=ETH-PERP');
+  expect(box.read().open).toBe(false);
+  // What was there before is still found by its own words.
+  for (const [text, title] of [
+    ['first look', 'First look'],
+    ['public address', 'See any account'],
+    ['again', 'Again: Borrow a public account, do it'],
+  ]) {
+    box.open();
+    box.type(text!);
+    expect(box.read().rows[0], text).toMatchObject({ title });
+  }
+  // The second time it stands there once, not a second time as "Again".
+  box.open();
+  box.type('borrow');
+  expect(box.read().rows.map((r) => r.title)).not.toContain('Again: Borrow a public account, do it');
+  vi.unstubAllGlobals();
+});
+
+// Catches: "Allow trading" offered first on somebody else's account, and a way back by key that ends somewhere else than "Leave".
+it('on a borrowed desk offers nothing to get ready, and goes back to the page they came from', async () => {
+  const went: unknown[] = [];
+  const next = { words: 'Allow trading', start: async () => undefined };
+  const borrowed = {} as NonNullable<Plug['borrowed']>;
+  const look = vi.fn(async () => ({ address: '', back: '/trade' }));
+  const who = live({ as: 'person' as const, name: null, blocked: null, next });
+  const box = new Command(partial<Plug>({ ...plug, mode: 'watching', borrowed, look, who }), {
+    here: () => null,
+    open: () => undefined,
+    visit: (to) => void went.push(to),
+  });
+  vi.stubGlobal('location', { origin: 'https://here.example' });
+  box.open();
+  expect(box.read().rows.map((r) => r.title)).not.toContain('Allow trading');
+  const back = box.read().rows.find((r) => r.title === 'Back to your own account')!;
+  box.run(back);
+  await vi.waitFor(() => expect(went).toEqual([{ room: 'markets' }]));
+  expect(look).toHaveBeenCalledWith(null);
+  vi.unstubAllGlobals();
+});

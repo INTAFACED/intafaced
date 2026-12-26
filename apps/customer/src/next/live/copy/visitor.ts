@@ -5,14 +5,15 @@
  */
 import { ACCOUNT_LOOK_BEFORE, ACCOUNT_LOOK_READ } from '@intafaced/contracts/trade-account-copy-procedures';
 import type { ApiClient } from '../../../shared/api';
-import type { CopyFailed, CopyFrom, CopyNow, CopyPart } from '../../plug/copy';
+import { offeredOf } from '../../base/first-look';
+import type { Book, CopyFailed, CopyFrom, CopyNow, CopyPart, Found } from '../../plug/copy';
 import { cell } from '../cell';
 import { derive, type Store } from '../store';
 import { beforeOfOwn, type AskBefore } from './before';
 import { foundOf } from './index';
 import { keep, KEPT_MS, keptOne, type Kept } from './kept';
 import { lookOnly } from './look-only';
-import { failed, NOT_LENT, NOT_SENT, type Reading } from './words';
+import { failed, LENT_LATE, LENT_OFTEN, NONE_LENT, NOT_LENT, NOT_SENT, type Reading } from './words';
 
 export interface VisitorDeps {
   api(): ApiClient;
@@ -35,6 +36,9 @@ const PAST_LATER_MS = 5_000;
 /** Hyperliquid was silent, or very many people read at once: asked again by itself, because they have pressed for the last time. */
 const AGAIN_MS = 2_500;
 const AGAIN_MOST = 4;
+/** So long somebody who borrows waits for the list of the lent accounts, and for the account itself. */
+const LIST_MS = 8_000;
+const LENT_MS = 45_000;
 const PASSES: ReadonlySet<CopyFailed> = new Set(['no answer', 'too many people', 'not sent']);
 
 const pause = (ms: number) => new Promise<void>((go) => setTimeout(go, ms));
@@ -64,10 +68,10 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
     put(null);
     return say(NOTHING);
   };
-  const told = (reading: Reading): CopyNow => {
+  const told = (reading: Reading, { looks }: Pick<Kept, 'looks'>): CopyNow => {
     if (reading.state === 'waiting' || reading.state === 'reading') return { at: 'reading', ahead: reading.ahead, made: null };
     const found = foundOf(reading);
-    if (found) return { at: 'read', found, asks: null, refused: null, made: null, visiting: true };
+    if (found) return { at: 'read', found, asks: null, refused: null, made: null, visiting: true, ...(looks && { looks }) };
     return { at: 'failed', ...failed(reading), others: reading.others, made: null };
   };
 
@@ -88,7 +92,7 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
         return anew ? no('no answer', NOT_LENT) : drop();
       if (answer.ok && answer.data.reading) {
         lost = 0;
-        const now = say(told(answer.data.reading));
+        const now = say(told(answer.data.reading, of));
         if (now.at === 'failed') return now;
         if (now.at === 'read') {
           since ||= Date.now();
@@ -113,7 +117,7 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
       if (at !== turn) return;
       const answer = await api().call(ACCOUNT_LOOK_READ, { visitor: of.visitor });
       if (at !== turn) return;
-      const now = answer.ok && answer.data.reading ? told(answer.data.reading) : null;
+      const now = answer.ok && answer.data.reading ? told(answer.data.reading, of) : null;
       if (now?.at === 'read' && now.found.history) return void say(now);
     }
   }
@@ -163,10 +167,12 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
     if (before === 'person') return void drop();
     // The page began anew, such as on the way back from their mail: what they saw is there again.
     if (before === null && (kept = keptOne())) {
+      // Their sign-in ended meanwhile: they are a visitor like any other, who may also want to keep it.
+      if (now === 'visitor' && kept.looks) kept = { visitor: kept.visitor, from: kept.from, wants: kept.wants, until: kept.until };
       if (now === 'visitor') say({ at: 'reading', ahead: 0, made: null });
       void follow(kept, false);
     }
-    if (now === 'person' && kept) void carry(kept);
+    if (now === 'person' && kept && !kept.looks) void carry(kept);
   }
 
   const now = derive((get) => {
@@ -181,27 +187,50 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
   let stop: () => void = () => undefined;
   const visits = () => who.read() === 'visitor';
   const ofOwn = beforeOfOwn(api, owner);
+  const looking = () => !!kept?.looks && shown().at === 'read';
   /** For a reading that our service forgot, the one it made of the same account since: it takes a new version while somebody looks around. */
-  const since = new Map<string, string>();
+  const since = new Map<string, { readonly visitor: string; readonly id: string; readonly done: boolean }>();
   /** Whose reading it is counts, not who they are: on their way in they still look at what they read as a visitor. */
-  const before: AskBefore = async (reading) => {
-    const stands = shown();
-    if (!kept || stands.at !== 'read') return ofOwn(reading);
-    const { visitor, from } = kept;
-    const known = since.get(reading) ?? reading;
-    const answer = await api().call(ACCOUNT_LOOK_BEFORE, { visitor, reading: known });
-    if (!answer.ok || answer.data.before || stands.found.reading !== reading) return answer;
-    let next = await api().call(ACCOUNT_LOOK_READ, { visitor });
-    if (next.ok && !next.data.reading) next = await api().call(ACCOUNT_LOOK_READ, { visitor, ...from });
-    if (!next.ok) return next;
-    const now = next.data.reading;
-    if (!now || now.state === 'failed' || (now.state === 'done' && now.id === known)) return answer;
-    since.set(reading, now.id);
-    return { ok: true, data: { before: { state: 'coming', lent: 'book' in from, from: null, closed: [], fills: [] } } };
-  };
+  const before =
+    (found: Found): AskBefore =>
+    async (reading) => {
+      const of = shown().at === 'read' ? kept : null;
+      const from: CopyFrom | null = of?.from ?? (found.book ? { book: found.book } : found.address ? { address: found.address } : null);
+      // Read again it gets a name of its own, and never that of the account they have here: a reading for that one may become a copy.
+      const last = since.get(reading) ?? { visitor: of?.visitor ?? crypto.randomUUID(), id: reading, done: true };
+      const { visitor } = last;
+      const answer =
+        !of && last.id === reading ? await ofOwn(reading) : await api().call(ACCOUNT_LOOK_BEFORE, { visitor, reading: last.id });
+      const stands = now.read();
+      const shows = 'value' in stands && stands.value.at === 'read' && stands.value.found.reading === reading;
+      if (!answer?.ok || answer.data.before || !from || !shows) return answer;
+      let next = await api().call(ACCOUNT_LOOK_READ, { visitor });
+      if (next.ok && !next.data.reading) next = await api().call(ACCOUNT_LOOK_READ, { visitor, ...from });
+      if (!next.ok) return next;
+      const one = next.data.reading;
+      const done = one?.state === 'done';
+      if (!one || one.state === 'failed' || (done && last.done && one.id === last.id)) return answer;
+      since.set(reading, { visitor, id: one.id, done });
+      return { ok: true, data: { before: { state: 'coming', lent: 'book' in from, from: null, closed: [], fills: [] } } };
+    };
+  /** One of those that are lent now, and another one than they look at already. They are asked for only while somebody waits for them. */
+  async function lent(): Promise<Book | undefined> {
+    const stop = theirs.books?.watch(() => undefined);
+    try {
+      for (const until = Date.now() + LIST_MS; ; await pause(EVERY_MS)) {
+        const list = theirs.books?.read();
+        const all = list && 'value' in list ? list.value : [];
+        const stands = kept && 'book' in kept.from ? kept.from.book : null;
+        const one = offeredOf(all.filter(({ id }) => id !== stands)) ?? offeredOf(all);
+        if (one || !list || Date.now() >= until) return one;
+      }
+    } finally {
+      stop?.();
+    }
+  }
   return {
     ...theirs,
-    desk: (plug, found) => lookOnly(plug, found, { mayRead: visits, before }),
+    desk: (plug, found) => lookOnly(plug, found, { mayRead: visits, before: before(found) }),
     now: {
       read: now.read,
       watch(onChange) {
@@ -227,13 +256,45 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
       say({ at: 'reading', ahead: 0, made: null });
       return follow(next, true);
     },
+    async borrow(back) {
+      const book = await lent();
+      if (!book) return { words: NONE_LENT };
+      const visitor = crypto.randomUUID();
+      const from = { book: book.id };
+      const until = Date.now() + LENT_MS;
+      let answer = await api().call(ACCOUNT_LOOK_READ, { visitor, ...from });
+      for (let lost = 0; ; answer = await api().call(ACCOUNT_LOOK_READ, { visitor })) {
+        const reading = answer.ok ? answer.data.reading : null;
+        lost = answer.ok ? 0 : lost + 1;
+        if (reading?.failure) {
+          const { failure } = reading;
+          return { words: failure === 'not_an_address' ? NOT_LENT : failure === 'too_often' ? LENT_OFTEN : failed(reading).words };
+        }
+        if (reading?.found) {
+          const of: Kept = { visitor, from, wants: false, looks: { back }, until: Date.now() + KEPT_MS };
+          return {
+            show() {
+              turn += 1;
+              put(of);
+              say(told(reading, of));
+              void follow(of, false);
+            },
+          };
+        }
+        if (lost >= LOST_MOST) return { words: NOT_SENT };
+        if (Date.now() >= until) return { words: LENT_LATE };
+        await pause(EVERY_MS);
+      }
+    },
     async copy() {
+      // Only a look: what our service last read for their own account is another one, and this is no yes to that.
+      if (looking()) return shown();
       if (!visits()) return theirs.copy();
       if (kept && shown().at === 'read') put({ ...kept, wants: true, until: Date.now() + KEPT_MS });
       return shown();
     },
     async clear(yes) {
-      return visits() ? drop() : theirs.clear(yes);
+      return visits() || looking() ? drop() : theirs.clear(yes);
     },
     async forget() {
       return visits() ? drop() : theirs.forget();

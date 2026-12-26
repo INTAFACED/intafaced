@@ -158,6 +158,29 @@ describe('day ("On a bad day")', () => {
     expect(suggestDayLimit('100', '0')).toBe('5');
   });
 
+  // Catches: "You’ve lost $190.66 today" right above "In the last 24 hours −$8.28", and somebody else's morning told as "you" on an account copied at noon.
+  it('says from when it counts, on the reader’s clock, and never takes another sum for it', () => {
+    const account = {
+      is: 'known' as const,
+      at: NOW,
+      value: { equity: '4000', free: '1900', withdrawable: '1900', marginUsed: '2000', openProfit: '-1006.88' },
+    };
+    const words = (today: Partial<Rules['today']>, now = NOW) =>
+      day(
+        baseFacts({
+          now,
+          account,
+          rules: { is: 'known', at: now, value: makeRules({ today: { lost: '190.66', trades: null, until: now + 3_600_000, ...today } }) },
+        }),
+      )?.words;
+    const at = (h: number, m: number, d = 26) => new Date(2026, 11, d, h, m).getTime();
+    expect(words({ since: at(8, 0) }, at(14, 5))).toBe('You’ve lost $190.66 since 08:00 with no daily limit.');
+    expect(words({ since: at(12, 41) }, at(14, 5))).toBe('You’ve lost $190.66 since 12:41 with no daily limit.');
+    expect(words({ since: at(19, 0, 25) }, at(14, 5))).toBe('You’ve lost $190.66 since 19:00 yesterday with no daily limit.');
+    // What is open in all lost $1,006.88, but nobody knows how much of that today: no sentence, and no guess.
+    expect(words({ lost: null, since: at(8, 0) }, at(14, 5))).toBeUndefined();
+  });
+
   it('stays honest when today’s loss cannot be read under a hard daily limit', () => {
     const unread = day(
       baseFacts({

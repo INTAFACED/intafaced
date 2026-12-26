@@ -7,6 +7,9 @@ import { REPLAY_ALSO, REPLAY_TITLE } from '../base/replay-of.ts';
 import type { MarketId, Plug } from '../plug.ts';
 import { coinOf, idOf, nowherePage, repairs, type Page } from './columns/trail.ts';
 
+/** What people who have never seen the desk call it. */
+const DESK = ['desk', 'trade', 'trading', 'chart', 'charts', 'terminal'];
+
 export function createRoomCommand({
   plug,
   here,
@@ -28,35 +31,54 @@ export function createRoomCommand({
     if (looking) caught = p;
     else go(p);
   };
-  const places: Place[] = (
-    [
-      ['worth', 'Everything you have', 'total worth balance money', { k: 'worth' }],
-      ['next', 'What comes next', 'orders stops targets waiting', { k: 'next' }],
-      ['activity', 'Activity', 'history trades orders journal results pnl what happened', { k: 'activity' }],
-      ['markets', 'Markets', phone ? 'prices coins' : 'prices coins shares', { k: 'markets' }],
-      ['add', 'Add money', 'deposit receive fund', { k: 'add' }],
-      ['people', 'Send money', 'pay transfer', { k: 'people' }],
-      ['withdraw', 'Withdraw to your wallet', 'take out cash', { k: 'shift', from: 'trading', to: 'wallet' }],
-      ['trading', 'Trading account', 'margin free', { k: 'place', where: 'trading' }],
-      ['wallet', 'Your wallet', 'coins', { k: 'place', where: 'wallet' }],
-      ['buy', 'Buy a coin', 'purchase', { k: 'markets', buy: true }],
-      [
-        'account',
-        'Your account',
-        'security safe devices password api keys programs alerts notices notifications settings profile who is signed in',
-        { k: 'account' },
-      ],
-    ] as [string, string, string, Page][]
-  ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
-  // A restored market may have closed since the shortcut was listed.
-  if (phone)
-    places.push({
-      id: 'desk',
-      title: 'Trade on the phone',
-      also: 'desk terminal',
+  const places: Place[] = [
+    // A restored market may have closed since the shortcut was listed.
+    phone
+      ? {
+          id: 'desk',
+          title: 'Trade on the phone',
+          called: DESK,
+          kind: 'room',
+          go: () => to(coinOf(plug, here() ?? 'BTC-PERP')),
+        }
+      : {
+          id: 'desk',
+          title: 'Desk',
+          called: DESK,
+          also: 'positions leverage candles order book',
+          kind: 'room',
+          go: () => visit({ room: 'desk' }, to, looking),
+        },
+    {
+      id: 'home',
+      title: 'Home',
+      called: ['start', 'overview', 'dashboard'],
+      also: phone ? 'positions first page' : 'first page',
       kind: 'room',
-      go: () => to(coinOf(plug, here() ?? 'BTC-PERP')),
-    });
+      go: () => visit({ room: 'home' }, to, looking),
+    },
+    { id: 'money', title: 'Money', kind: 'room', go: () => visit({ room: 'money' }, to, looking) },
+  ];
+  for (const [id, title, called, also, page] of [
+    ['worth', 'Everything you have', ['portfolio', 'balance', 'net worth'], 'total worth money', { k: 'worth' }],
+    ['next', 'What comes next', [], 'orders stops targets waiting', { k: 'next' }],
+    ['activity', 'Activity', ['profit'], 'history trades orders journal results pnl loss what happened', { k: 'activity' }],
+    ['markets', 'Markets', ['prices'], phone ? 'coins' : 'coins shares stocks', { k: 'markets' }],
+    ['add', 'Add money', ['deposit'], 'receive fund', { k: 'add' }],
+    ['people', 'Send money', ['transfer'], 'pay', { k: 'people' }],
+    ['withdraw', 'Withdraw to your wallet', ['cash out'], 'take', { k: 'shift', from: 'trading', to: 'wallet' }],
+    ['trading', 'Trading account', [], 'margin free', { k: 'place', where: 'trading' }],
+    ['wallet', 'Your wallet', ['wallet'], 'coins', { k: 'place', where: 'wallet' }],
+    ['buy', 'Buy a coin', [], 'purchase', { k: 'markets', buy: true }],
+    [
+      'account',
+      'Your account',
+      ['account', 'settings', 'profile'],
+      'security safe devices password api keys programs alerts notices notifications who is signed in',
+      { k: 'account' },
+    ],
+  ] as [string, string, string[], string, Page][])
+    places.push({ id, title, called, also, kind: 'room', go: () => to(page) });
   places.push({
     id: 'replay',
     title: REPLAY_TITLE,

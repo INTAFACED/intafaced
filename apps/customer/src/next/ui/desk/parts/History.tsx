@@ -28,7 +28,6 @@ import { abs, cmp, isDec, isZero, neg } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { dayDate } from '../../../base/shared';
 import { booked, listed } from '../../columns/cents.ts';
-import { later } from '../../columns/later.tsx';
 import { usePlayed, Picture, Why } from '../after';
 import { pressRow } from '../look/walk';
 import { useGuest } from './TakeOver';
@@ -79,8 +78,6 @@ export function FundingSummary() {
   return <ResultsSummary label="Funding" format={fundingOf} />;
 }
 
-const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode }>(() => import('../FirstTrade').then((m) => m.FirstSteps));
-
 function MarketLink({ id }: { id: MarketId }) {
   const { go } = useShell();
   return (
@@ -96,10 +93,8 @@ interface TableOf<T> {
   cols: string[];
   empty: string;
   row: (x: T) => ReactNode;
-  /** An account that somebody only looks at: no first steps for them in it. */
-  bare?: boolean;
 }
-function Table<T>({ source, cols, empty, row, bare = false }: TableOf<T>) {
+function Table<T>({ source, cols, empty, row }: TableOf<T>) {
   const live = useFeed(source),
     items = val(live),
     guest = useGuest(),
@@ -134,9 +129,9 @@ function Table<T>({ source, cols, empty, row, bare = false }: TableOf<T>) {
             <tbody>{items.slice(0, limit).map(row)}</tbody>
           </table>
         ) : live.is === 'known' ? (
+          // One quiet line: the price ranges to pick a limit from stand in Open orders, on a wide screen right beside it.
           <div className="historyEmpty">
             <small>{empty}</small>
-            {bare ? null : <FirstSteps orders />}
           </div>
         ) : null}
       </Buffered>
@@ -251,7 +246,6 @@ function Fills({ why }: { why?: string }) {
     <Table<Fill>
       source={usePlug().fills}
       empty={why ?? 'No fills yet'}
-      bare={looks}
       cols={['Market', 'Side', 'Size', 'Price', 'Fee', 'Realised', 'Time']}
       row={(r) => (
         <tr key={r.id}>
@@ -298,7 +292,6 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
         <Table
           source={closed}
           empty={`No trade closed${since}`}
-          bare
           cols={['Market', 'Side', 'Result', lent ? 'Day (UTC)' : 'Closed']}
           row={(r) => (
             <tr key={r.id}>

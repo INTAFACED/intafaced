@@ -81,8 +81,10 @@ interface SharedLookup {
 
 const KEPT_MS = 15 * 60_000;
 const KEPT_MAX = 200;
-/** Shared in-memory cache of completed public-address windows so the same ten minutes are never read twice. */
+/** Shared in-memory cache of completed public-address windows so the same ten minutes are never read twice. After this long, one is looked up again. */
 const CACHE_TTL_MS = 15 * 60_000;
+/** Until then whoever asks still gets the one found before at once: it names its own time, and a new search can take a minute on a busy exchange. */
+const CACHE_SHOWN_MS = 2 * 60 * 60_000;
 const CACHE_MAX = 100;
 /** At most two public replay lookups run across the whole exchange at once; additional callers wait in a small bounded line. */
 const MAX_CONCURRENT = 2;
@@ -219,6 +221,7 @@ export class ReplayManager {
       this.cancel(scope);
       this.cache.delete(targetAddress);
       this.cache.set(targetAddress, cached);
+      if (this.deps.now() - cached.cachedAt > CACHE_TTL_MS) this.renew(targetAddress);
       const scenario = this.keepForScope(scope, cached, shown);
       const record: ScopeLookup = {
         id,
@@ -512,6 +515,7 @@ export class ReplayManager {
       this.cancel(scope);
       this.cache.delete(targetAddress);
       this.cache.set(targetAddress, cached);
+      if (this.deps.now() - cached.cachedAt > CACHE_TTL_MS) this.renew(targetAddress);
       return { ok: true, scenario: this.keepForScope(scope, cached, shown) };
     }
 
@@ -585,12 +589,7 @@ export class ReplayManager {
       if (job) {
         const ahead = job.state === 'waiting' ? Math.max(0, this.queue.indexOf(job)) : 0;
         const state = job.state === 'running' ? 'reading' : 'waiting';
-        const phase =
-          state === 'waiting'
-            ? ahead > 0
-              ? `Waiting in line (${ahead} ahead)…`
-              : 'Waiting for a lookup slot…'
-            : job.phase;
+        const phase = state === 'waiting' ? (ahead > 0 ? `Waiting in line (${ahead} ahead)…` : 'Waiting for a lookup slot…') : job.phase;
         return { id: record.id, state, ahead, phase, outcome: null };
       }
     }
@@ -654,6 +653,24 @@ export class ReplayManager {
       this.runningCount += 1;
       void this.execute(job);
     }
+  }
+
+  /** Nobody waits for this one, so it only starts while no other runs: a place always stays free for whoever does. */
+  private renew(targetAddress: string): void {
+    if (this.runningCount > 0 || this.inFlight.has(targetAddress)) return;
+    const job: SharedLookup = {
+      key: targetAddress,
+      kind: 'address',
+      targetAddress,
+      practiceSnapshot: null,
+      state: 'running',
+      phase: 'Checking account and recent results…',
+      abort: new AbortController(),
+      waiters: new Set(),
+    };
+    this.inFlight.set(targetAddress, job);
+    this.runningCount += 1;
+    void this.execute(job);
   }
 
   private async execute(job: SharedLookup): Promise<void> {
@@ -777,7 +794,7 @@ export class ReplayManager {
   }
 
   private pruneCache(): void {
-    const cutoff = this.deps.now() - CACHE_TTL_MS;
+    const cutoff = this.deps.now() - CACHE_SHOWN_MS;
     for (const [k, v] of this.cache) {
       if (v.cachedAt < cutoff) this.cache.delete(k);
     }

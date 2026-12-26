@@ -11,6 +11,7 @@
 import { questionsOn } from './account-question.ts';
 import { abs, cmp, mul, sub } from '../dec.ts';
 import type { Draft, Live, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
+import { visitAt } from '../../places.ts';
 import { ADDRESS, idea } from './lines.ts';
 import { Mine, type Shelf, shelfOf } from './mine.ts';
 import { did, forgetDid, lastDid, undoOf } from './did.ts';
@@ -668,7 +669,7 @@ export class Command {
       case 'late':
         return this.do(d.make());
       case 'work':
-        return this.work(d.run);
+        return this.work(d.run, d.words);
       case 'told':
         return this.tell(d);
       case 'save':
@@ -696,6 +697,8 @@ export class Command {
         void this.plug.look?.(d.address).then(
           (r) => {
             if ('refused' in r) this.host.told?.(r.words, false);
+            // The page they borrowed it from, as "Leave" does.
+            else if (r.back !== undefined) this.host.visit?.(visitAt(new URL(r.back, location.origin)));
           },
           () => this.host.told?.('That account can’t be read right now.', false),
         );
@@ -714,10 +717,10 @@ export class Command {
     }
   }
   /** Runs once, whatever is pressed meanwhile. When the box is closed before it answers, the product says what came of it. */
-  private work(run: () => Promise<Do>): void {
+  private work(run: () => Promise<Do>, words = 'One moment.'): void {
     if (this.s.working) return;
     const turn = ++this.turn;
-    this.put({ working: true, menu: null, hint: 'One moment.' });
+    this.put({ working: true, menu: null, hint: words });
     const end = (d: Do): void => {
       const here = turn === this.turn && this.s.open;
       if (here) this.put({ working: false, hint: null });

@@ -95,7 +95,7 @@ import { clockTime, dayDate } from '../../base/shared';
 import { usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
-import { DeskEntry, isSearchKey } from '../../base/desk-entry';
+import { DeskEntry, DeskSeat, isSearchKey } from '../../base/desk-entry';
 
 function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
   return later<{ shut: () => void; props: P }>(
@@ -612,9 +612,15 @@ function WorkspaceApp({
     const match = positions.find((pos) => pos.market === stopLink || base(pos.market) === base(stopLink));
     if (!match || match.guardsRead !== 'known') return;
     openedStop.current = stopLink;
-    show({ edit: match });
+    const shared = p.lines ? val(p.lines.now.read()) : null;
+    const press = shared?.market === match.market ? shared.press : null;
+    const stop =
+      press && 'do' in press && press.do === 'protect' && press.stop !== 'keep' && press.stop !== 'none' && press.stop !== 'entry'
+        ? press.stop
+        : undefined;
+    show({ edit: match, ...(stop ? { stop } : {}) });
     here?.({ room: 'desk', market: match.market });
-  }, [stopLink, positions, modal, p.mode, here]);
+  }, [stopLink, positions, modal, p.mode, p.lines, here]);
   // An order without an answer that is answered later, also after a reload. Its own window says it there, so here it is said to whoever closed that.
   const told = val(useFeed(toldOf(p)))?.[0],
     heard = useRef(Date.now()),
@@ -828,6 +834,12 @@ function WorkspaceApp({
     if (entry?.searching()) popup('search');
     else entry?.cancel();
   }, [entry, popup]);
+  const seat = useContext(DeskSeat);
+  useEffect(() => {
+    const what = seat?.take();
+    if (what === 'desks' || what === 'add') document.querySelector<HTMLElement>(`[data-${what}]`)?.click();
+    else if (what) popup(what);
+  }, [seat, popup]);
   useEffect(() => {
     // Once the desk is open and settled, warm Review and Search so Enter and ⌘K open with 0 ms wait (never fetched on Home).
     const t = setTimeout(() => {
@@ -899,7 +911,7 @@ function WorkspaceApp({
               ) : 'trade' in modal ? (
                 <SharedTradeModal shut={shutModal} props={{ raw: modal.trade }} />
               ) : 'edit' in modal ? (
-                <EditModal shut={shutModal} props={{ item: modal.edit }} />
+                <EditModal shut={shutModal} props={{ item: modal.edit, ...(modal.stop ? { stop: modal.stop } : {}) }} />
               ) : 'margin' in modal ? (
                 <EditMarginModal shut={shutModal} props={{ r: modal.margin }} />
               ) : 'receipt' in modal ? (

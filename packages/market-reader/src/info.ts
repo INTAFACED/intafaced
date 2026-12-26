@@ -17,6 +17,11 @@ const PEOPLE_LEFT_MS = 120_000;
 /** Above this live weight (or TOTAL_PACE_WEIGHT across all turns), charts go out one by one so late arrivals still get the next one. */
 const AT_ONCE_WEIGHT = 600;
 const TOTAL_PACE_WEIGHT = 800;
+/**
+ * The book in wide steps weighs next to nothing and somebody looks at it, so it doesn't stand in line behind charts or a full hour's funding rates.
+ * This much of it goes out at once each minute, in room of its own above what money may fill; what is over waits with the charts.
+ */
+const BOOK_WEIGHT = 100;
 const HOLD_MS = 10_000;
 const HOLD_MAX_MS = 60_000;
 /** What the reader of public accounts may ask of it in a minute: two or three of them, and a third stays with the charts. */
@@ -84,6 +89,7 @@ export class InfoLine {
   private readonly liveBudget: MinuteBudget;
   private readonly beside: MinuteBudget;
   private readonly replayBudget: MinuteBudget;
+  private readonly bookBudget: MinuteBudget;
   private readonly waiting = new Set<Waiting>();
   private heldUntilMs = 0;
   private nextPacedMs = 0;
@@ -101,6 +107,7 @@ export class InfoLine {
     this.liveBudget = new MinuteBudget(clock);
     this.beside = new MinuteBudget(clock);
     this.replayBudget = new MinuteBudget(clock);
+    this.bookBudget = new MinuteBudget(clock);
   }
 
   /**
@@ -207,15 +214,36 @@ export class InfoLine {
     return turn === 'person' && this.shouldPacePerson(weight) ? Math.max(lineWait, this.nextPacedMs - now) : lineWait;
   }
 
-  private next(): Waiting | undefined {
-    const before = (a: Waiting, b: Waiting): boolean => {
-      const turns = TURNS.indexOf(a.turn) - TURNS.indexOf(b.turn);
-      if (turns !== 0) return turns < 0;
-      return a.turn === 'later' || a.turn === 'past' || a.turn === 'replay' ? a.wantedMs < b.wantedMs : a.wantedMs > b.wantedMs;
-    };
-    let best: Waiting | undefined;
-    for (const one of this.waiting) if (!best || before(one, best)) best = one;
-    return best;
+  private bookGoes({ request, weight }: Waiting): boolean {
+    if (request?.type !== 'l2Book' || this.clock() < this.heldUntilMs) return false;
+    return this.bookBudget.waitMs(weight, BOOK_WEIGHT) === 0 && this.budget.waitMs(weight, MOST_WEIGHT.first + BOOK_WEIGHT) === 0;
+  }
+
+  /** The best of each turn, the first turn first. */
+  private next(): Waiting[] {
+    const before = (a: Waiting, b: Waiting): boolean =>
+      a.turn === 'later' || a.turn === 'past' || a.turn === 'replay' ? a.wantedMs < b.wantedMs : a.wantedMs > b.wantedMs;
+    const best = new Map<ReadTurn, Waiting>();
+    for (const one of this.waiting) {
+      const other = best.get(one.turn);
+      if (!other || before(one, other)) best.set(one.turn, one);
+    }
+    return TURNS.flatMap((turn) => best.get(turn) ?? []);
+  }
+
+  /**
+   * What goes out now, or how long until something does. Whoever has to wait for room or for the pace of the charts holds up only their own
+   * turn: every later one has a lower ceiling, so it takes nothing that the one before it waits for. A chart that waits a moment for its pace
+   * used to hold up all of them, and on a busy beta a search somebody was looking at never began, with half of the minute unused.
+   */
+  private pick(): { readonly one: Waiting } | { readonly waitMs: number } | null {
+    let least: number | null = null;
+    for (const one of this.next()) {
+      const waitMs = this.waitFor(one.turn, one.weight);
+      if (waitMs <= 0) return { one };
+      least = least === null ? waitMs : Math.min(least, waitMs);
+    }
+    return least === null ? null : { waitMs: least };
   }
 
   private send(): void {
@@ -228,34 +256,44 @@ export class InfoLine {
       one.detach?.();
       one.refuse(new MarketReaderError('busy', `nobody asked for ${one.request.type} again`));
     }
-    for (let one = this.next(); one; one = this.next()) {
-      const waitMs = this.waitFor(one.turn, one.weight);
-      if (waitMs > 0) {
-        this.timer = setTimeout(() => this.send(), Math.min(waitMs, WANTED_MS));
+    for (const one of this.waiting) {
+      if (!this.bookGoes(one)) continue;
+      this.bookBudget.spend(one.weight);
+      if (one.turn === 'person') this.personMs = now;
+      this.go(one, now);
+    }
+    for (let picked = this.pick(); picked; picked = this.pick()) {
+      if ('waitMs' in picked) {
+        this.timer = setTimeout(() => this.send(), Math.min(picked.waitMs, WANTED_MS));
         this.timer.unref?.();
         return;
       }
-      this.waiting.delete(one);
-      one.detach?.();
-      if (one.signal?.aborted) {
-        one.refuse(new MarketReaderError('aborted', 'the read was cancelled'));
-        continue;
-      }
-      if (one.turn === 'person') {
+      const { one } = picked;
+      if (one.turn === 'person' && !one.signal?.aborted) {
         this.personMs = now;
         if (this.shouldPacePerson(one.weight))
           this.nextPacedMs = now + Math.ceil((one.weight / (MOST_WEIGHT.person - AT_ONCE_WEIGHT)) * 60_000);
       }
-      if (one.turn === 'replay') this.replayBudget.spend(one.weight);
-      else this.liveBudget.spend(one.weight);
-      this.budget.spend(one.weight);
-      const went = this.went[one.turn];
-      went.asked += 1;
-      went.weight += one.weight;
-      went.waitedMs = Math.max(went.waitedMs, now - one.askedMs);
-      if (one.request === null) one.take(null);
-      else void this.read(one, one.request);
+      this.go(one, now);
     }
+  }
+
+  private go(one: Waiting, now: number): void {
+    this.waiting.delete(one);
+    one.detach?.();
+    if (one.signal?.aborted) {
+      one.refuse(new MarketReaderError('aborted', 'the read was cancelled'));
+      return;
+    }
+    if (one.turn === 'replay') this.replayBudget.spend(one.weight);
+    else this.liveBudget.spend(one.weight);
+    this.budget.spend(one.weight);
+    const went = this.went[one.turn];
+    went.asked += 1;
+    went.weight += one.weight;
+    went.waitedMs = Math.max(went.waitedMs, now - one.askedMs);
+    if (one.request === null) one.take(null);
+    else void this.read(one, one.request);
   }
 
   private async read(one: Waiting, request: InfoRequest): Promise<void> {

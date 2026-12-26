@@ -5,6 +5,7 @@
  * case the order form's waits), and carries out its single button press through the desk's existing confirmation flows.
  */
 import { useEffect, useId, useSyncExternalStore } from 'react';
+import { coversRest } from '../../base/cover.ts';
 import { deskSlotOf, isDraft, isMoneyMove, isOpen, urgencyOf } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { cover, veil } from '../../base/veil.ts';
@@ -156,6 +157,13 @@ export function runDeskLinePress(
     return;
   }
   if (isDraft(press)) {
+    if (press.do === 'protect' && press.stop !== 'keep' && press.stop !== 'none' && press.stop !== 'entry') {
+      const pos = positions?.find((one) => one.market === press.market);
+      if (pos && !coversRest(pos, press)) {
+        shell.popup({ edit: pos, stop: press.stop });
+        return;
+      }
+    }
     shell.review(press);
     return;
   }
@@ -177,7 +185,7 @@ export function runDeskLinePress(
         return;
       case 'stop': {
         const pos = positions?.find((one) => one.market === press.market);
-        if (pos) shell.popup({ edit: pos });
+        if (pos) shell.popup({ edit: pos, ...(press.at ? { stop: press.at } : {}) });
         else shell.go('desk', press.market);
         return;
       }

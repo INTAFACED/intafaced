@@ -185,6 +185,49 @@ it('lets replay use its full 480 budget beside background read-ahead without tri
   line.close();
 });
 
+// Catches: "Finding the costliest ten minutes" for more than 80 seconds, because one of a hundred waiting charts was always first in line and only
+// waited for its pace, with half of the minute unused (seen on the beta, 26 Dec 2026).
+it('gives a search its turn while more charts wait than the line can bring, and brings about as many charts beside it', async () => {
+  const minutes = async (search: boolean): Promise<{ charts: number; searched: number; doneMs: number | null }> => {
+    const line = new InfoLine(fetchImpl, Date.now);
+    let [charts, searched] = [0, 0];
+    let doneMs: number | null = null;
+    // Every chart that came is followed by the next one somebody wants, and all of them are asked for again every five seconds.
+    const wanted = new Set<ReturnType<InfoLine['ask']>>();
+    const chart = () => {
+      const asked = line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person');
+      wanted.add(asked);
+      asked.answer.then(
+        () => {
+          charts += 1;
+          wanted.delete(asked);
+          chart();
+        },
+        () => undefined,
+      );
+    };
+    for (let i = 0; i < 100; i += 1) chart();
+    await vi.advanceTimersByTimeAsync(10_000);
+    const from = Date.now();
+    if (search)
+      for (let i = 0; i < 14; i += 1)
+        void line.room(20, 'replay').then(() => {
+          searched += 1;
+          if (searched === 14) doneMs = Date.now() - from;
+        });
+    for (let i = 0; i < 36; i += 1) {
+      for (const asked of wanted) asked.want('person');
+      await vi.advanceTimersByTimeAsync(5_000);
+    }
+    line.close();
+    return { charts, searched, doneMs };
+  };
+  const [alone, beside] = [await minutes(false), await minutes(true)];
+  expect(beside.searched).toBe(14);
+  expect(beside.doneMs).toBeLessThanOrEqual(60_000);
+  expect(beside.charts).toBeGreaterThan(alone.charts * 0.8);
+});
+
 it('bypasses the per-minute weight throttle only when unpaced is enabled for offline test markets', async () => {
   const unpaced = new InfoLine(fetchImpl, Date.now, true);
   const done: Promise<unknown>[] = [];
@@ -195,4 +238,31 @@ it('bypasses the per-minute weight throttle only when unpaced is enabled for off
   // 30 reads x 20 weight = 600 > MOST_WEIGHT.later (400), yet all 30 complete with zero wait when unpaced.
   expect(unpaced.report().later).toEqual({ asked: 30, weight: 600, waitedMs: 0 });
   unpaced.close();
+});
+
+// Catches: the order book in wide steps timing out behind charts, or behind the funding rates of a full hour (seen on the beta, 26 Dec 2026); and many
+// such books taking the room that money needs, or going past what the exchange allows one address.
+it('a wide book comes at once in the fullest minute, and however many are asked, money keeps nine tenths of its room', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const [money, charts, books] = [vi.fn(), vi.fn(), vi.fn()];
+  const book = (coin: string) => line.ask({ type: 'l2Book', coin, figures: 3 }, 'person').answer;
+  for (let i = 0; i < 300; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'first').answer.then(money, () => undefined);
+  for (let i = 0; i < 100; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person').answer.then(charts, () => undefined);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([money.mock.calls.length, charts.mock.calls.length]).toEqual([50, 0]);
+
+  void book('BTC').then(books);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(books).toHaveBeenCalledTimes(1);
+
+  for (let i = 0; i < 400; i += 1) void book(`COIN${i}`).then(books, () => undefined);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(books).toHaveBeenCalledTimes(50);
+
+  line.report();
+  await vi.advanceTimersByTimeAsync(60_000);
+  const { first, person } = line.report();
+  expect(first.weight).toBeGreaterThanOrEqual(900);
+  expect(first.weight + person.weight).toBeLessThanOrEqual(1_100);
+  line.close();
 });

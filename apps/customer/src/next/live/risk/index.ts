@@ -1,6 +1,7 @@
 /** "What can hurt me?" and what stays when the last page closes, for the person's own account. Nothing here sends anything. */
 import { dec, str, type Scaled } from '../../../data/decimal';
-import type { Bill, Danger, Draft, DraftImpact, Known, Live, MarketId, Preview } from '../../plug';
+import type { Bill, Danger, Dec, Draft, DraftImpact, Known, Live, MarketId, Preview } from '../../plug';
+import type { WorstDayMove } from '../../plug/lines';
 import type { Gap, Place } from '../../plug/money';
 import type { Leaving } from '../../plug/waits';
 import { account, leaveBps, orNull, ownListing, positions, readFills, risked, summary, whose, withdrawable } from '../account';
@@ -15,35 +16,59 @@ import { assessLiveDraft, openOrdersMarginHoldOf, safeOutsideCashFromHave, safeO
 import { mostOf } from './most';
 import { atPrice, supposed } from './suppose';
 
-// Cache the check itself even if the question closes while it downloads. Only an open question reads the full account.
-function walkCheck(leaving: Live<Leaving>, around: (get: Get, own: Around['account']) => Around): Live<Leaving> {
-  const loaded = cell<typeof import('./walk-away').check>();
-  const listeners = new Set<() => void>();
+type WalkAwayModule = typeof import('./walk-away');
+
+/** Shared lazy loader for `./walk-away` so `walkAway` and `sharedStops` load the module at most once. */
+function createWalkLoader() {
+  const loaded = cell<WalkAwayModule>();
   let started = false;
+  let failed = false;
+  const start = (retry: boolean) => {
+    if (started || (failed && !retry)) return;
+    started = true;
+    failed = false;
+    if (retry) loaded.set({ is: 'loading' });
+    void import('./walk-away').then(
+      (mod) => loaded.set({ is: 'known', value: mod, at: Date.now() }),
+      () => {
+        started = false;
+        failed = true;
+        loaded.set({ is: 'unknown', why: 'The walk-away check could not load. Try again.' });
+      },
+    );
+  };
+  return {
+    loaded,
+    /** Explicit watch-time load (retries after a prior failure). */
+    load: () => start(true),
+    /** Safe kick-off from inside a derive without synchronous `.set()` re-entrancy. */
+    ensureLoaded: () => start(false),
+  };
+}
+
+// Cache the check itself even if the question closes while it downloads. Only an open question reads the full account.
+function walkCheck(
+  leaving: Live<Leaving>,
+  around: (get: Get, own: Around['account']) => Around,
+  loader: ReturnType<typeof createWalkLoader>,
+  worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>,
+): Live<Leaving> {
+  const listeners = new Set<() => void>();
   const checked = derive<Known<Leaving>>((get) => {
-    const check = get(loaded);
-    if (check.is === 'unknown') return check;
+    const mod = get(loader.loaded);
+    if (mod.is === 'unknown') return mod;
     const summary = get(leaving);
-    if (check.is !== 'known' || !('value' in summary)) return summary;
+    if (mod.is !== 'known' || !('value' in summary)) return summary;
     const own = get(risked);
     if (!has(own)) return summary;
-    const walk = check.value(get, around(get, own.value));
+    const wd = worstDay ? valueOf(get(worstDay)) : null;
+    const walk = mod.value.check(get, around(get, own.value), wd);
     return walk ? { ...summary, value: { ...summary.value, walk } } : summary;
   });
   return {
     read: () => (listeners.size ? checked.read() : leaving.read()),
     watch(tell) {
-      if (!started) {
-        started = true;
-        loaded.set({ is: 'loading' });
-        void import('./walk-away').then(
-          ({ check }) => loaded.set({ is: 'known', value: check, at: Date.now() }),
-          () => {
-            started = false;
-            loaded.set({ is: 'unknown', why: 'The walk-away check could not load. Try again.' });
-          },
-        );
-      }
+      loader.load();
       const off = checked.watch(tell);
       listeners.add(off);
       return () => {
@@ -52,6 +77,48 @@ function walkCheck(leaving: Live<Leaving>, around: (get: Get, own: Around['accou
       };
     },
   };
+}
+
+const sameRecord = (a: Readonly<Record<MarketId, Dec>>, b: Readonly<Record<MarketId, Dec>>): boolean => {
+  const keysA = Object.keys(a);
+  if (keysA.length !== Object.keys(b).length) return false;
+  return keysA.every((k) => a[k] === b[k]);
+};
+
+/**
+ * Judge-verified wide stop prices for Home, desk, and phone using only light already-subscribed feeds.
+ * Lazy-loads `./walk-away` only when at least one bare position and readable worst-day history exist.
+ */
+function stopsCheck(
+  leaving: Live<Leaving>,
+  around: (get: Get, own: Around['account']) => Around,
+  loader: ReturnType<typeof createWalkLoader>,
+  worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>,
+): Live<Readonly<Record<MarketId, Dec>>> {
+  let last: Known<Readonly<Record<MarketId, Dec>>> = { is: 'known', value: {}, at: 0 };
+  const empty = (): Known<Readonly<Record<MarketId, Dec>>> => {
+    if ('value' in last && Object.keys(last.value).length === 0) return last;
+    last = { is: 'known', value: {}, at: 0 };
+    return last;
+  };
+  return derive<Known<Readonly<Record<MarketId, Dec>>>>((get) => {
+    if (!worstDay) return empty();
+    const summary = get(leaving);
+    if (!('value' in summary) || summary.value.bare.length === 0) return empty();
+    const wd = valueOf(get(worstDay));
+    if (!wd || Object.keys(wd).length === 0) return empty();
+    const mod = get(loader.loaded);
+    if (mod.is !== 'known') {
+      loader.ensureLoaded();
+      return empty();
+    }
+    const own = get(risked);
+    if (!has(own)) return empty();
+    const next = mod.value.checkStops(get, around(get, own.value), wd);
+    if ('value' in last && sameRecord(last.value, next)) return last;
+    last = { is: 'known', value: next, at: Date.now() };
+    return last;
+  });
 }
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 
@@ -74,6 +141,8 @@ export interface RiskDeps {
   readonly gaps?: Live<readonly Gap[]>;
   /** Platform (builder) fee in bps when known from venue status. */
   readonly platformFeeBps?: () => string | null;
+  /** Each open market's worst adverse 24-hour move over the past year, used for joint stop sizing. */
+  readonly worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>;
 }
 
 export function createRisk({
@@ -87,6 +156,7 @@ export function createRisk({
   places,
   gaps,
   platformFeeBps,
+  worstDay,
 }: RiskDeps) {
   const around = (get: Get, own: Around['account']): Around => {
     const waiting = valueOf(get(holds));
@@ -117,7 +187,9 @@ export function createRisk({
   const dangers: Live<readonly Danger[]> = live(whose, (get) => map(get(risked), (own) => dangersOf(around(get, own))));
   // Home needs only what stays at the exchange.
   const leaving: Live<Leaving> = live(whose, (get) => map(get(risked), (own) => leavingOf(around(get, own))));
-  const walkAway = walkCheck(leaving, around);
+  const loader = createWalkLoader();
+  const walkAway = walkCheck(leaving, around, loader, worstDay);
+  const sharedStops = stopsCheck(leaving, around, loader, worstDay);
   /** The account once this trade is through. Null: it isn't one, or what it does isn't all known. */
   const after = (draft: Draft | null | undefined): After | null => {
     const own = risked.read();
@@ -172,6 +244,7 @@ export function createRisk({
     dangers,
     leaving,
     walkAway,
+    sharedStops,
     after,
     withImpact,
     /**

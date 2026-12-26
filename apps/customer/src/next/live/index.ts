@@ -25,6 +25,7 @@ import { createReplay } from './replay';
 import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
 import { forVisitors } from './copy/visitor';
+import { whileLooking } from './copy/while-looking';
 import { createDaily } from './daily';
 import { lazyDeals } from './deal/lazy';
 import { accountScope, keeper } from './kept';
@@ -125,6 +126,7 @@ const orders = createOrders({
   turnedDown: (what) => turnedDown(what),
   tradingFirst: async () => (await access.mayTrade()) === false,
   feeFirst: () => lacks('fee'),
+  feeAgreed: access.feeAgreed,
   asksThem,
   shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
   lists: derive((get) => ({ open: account.openOrders(get), placed: account.placed(get) })),
@@ -305,6 +307,31 @@ const typed: SayDeps = {
   preview: orders.preview,
   reads: orders.reads,
 };
+const worstDayCache = new WeakMap<object, { readonly at: number; readonly move: WorstDayMove }>();
+const liveWorstDay: Live<Readonly<Record<MarketId, WorstDayMove>>> = derive((get) => {
+  const posRead = get(account.positions);
+  if (!('value' in posRead) || posRead.value.length === 0) {
+    return { is: 'known', value: {}, at: 'at' in posRead ? posRead.at : 0 };
+  }
+  const byMarket: Record<MarketId, WorstDayMove> = {};
+  let at = posRead.at;
+  for (const pos of posRead.value) {
+    const past = answered(get(market.pastPrices(`${pos.market} 1d`)));
+    if (!has(past)) continue;
+    const raw = past.value;
+    const cached = worstDayCache.get(raw);
+    const move =
+      cached && cached.at === past.at
+        ? cached.move
+        : 'from' in raw
+          ? worstDayFromPastPrices(raw, past.at)
+          : worstDayFromVenueCandles(raw, past.at);
+    if (!cached || cached.at !== past.at) worstDayCache.set(raw, { at: past.at, move });
+    byMarket[pos.market] = move;
+    if (past.at > at) at = past.at;
+  }
+  return { is: 'known', value: byMarket, at };
+});
 const risk = createRisk({
   holds: orders.holds,
   preview: orders.preview,
@@ -321,6 +348,7 @@ const risk = createRisk({
   safeMoneyUnread: () => bills.read().is !== 'known' || (oneLineOn() && safeMoneyStore.read().is !== 'known'),
   have: money.have,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
+  worstDay: liveWorstDay,
 });
 let previewTick = 0;
 const previewChanges: Live<number> = derive((get) => {
@@ -637,31 +665,6 @@ const person = createPerson({
 });
 
 const liveDangers = withFailed(risk.dangers, owned);
-const worstDayCache = new WeakMap<object, { readonly at: number; readonly move: WorstDayMove }>();
-const liveWorstDay: Live<Readonly<Record<MarketId, WorstDayMove>>> = derive((get) => {
-  const posRead = get(account.positions);
-  if (!('value' in posRead) || posRead.value.length === 0) {
-    return { is: 'known', value: {}, at: 'at' in posRead ? posRead.at : 0 };
-  }
-  const byMarket: Record<MarketId, WorstDayMove> = {};
-  let at = posRead.at;
-  for (const pos of posRead.value) {
-    const past = answered(get(market.pastPrices(`${pos.market} 1d`)));
-    if (!has(past)) continue;
-    const raw = past.value;
-    const cached = worstDayCache.get(raw);
-    const move =
-      cached && cached.at === past.at
-        ? cached.move
-        : 'from' in raw
-          ? worstDayFromPastPrices(raw, past.at)
-          : worstDayFromVenueCandles(raw, past.at);
-    if (!cached || cached.at !== past.at) worstDayCache.set(raw, { at: past.at, move });
-    byMarket[pos.market] = move;
-    if (past.at > at) at = past.at;
-  }
-  return { is: 'known', value: byMarket, at };
-});
 const devicePushWays: Live<readonly NoticeWay[]> = derive((get) =>
   map(get(person.telling), (t) => {
     const push = t.ways.find((w) => w.way === 'push');
@@ -681,13 +684,13 @@ const oneLine = createLines({
   holds: orders.holds,
   trades,
   fills: account.fills,
-  change1d: then.change('1D', 'trading'),
   usualStop,
   places: liveMoney.places,
   gaps: money.gaps,
   rules: ownRules.rules,
   leaving: risk.leaving,
   worstDay: liveWorstDay,
+  stops: risk.sharedStops,
   silence: safeMoneyStore.silence,
   dayOffered: safeMoneyStore.dayOffered,
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
@@ -783,32 +786,34 @@ const plug: Plug = {
   person,
   replay: createReplay(() => api.read(), owner),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
-  review(draft, along) {
-    if (topUps.isMine(draft)) return topUps.review(draft);
-    if (coinStops.isMine(draft)) return coinStops.review(draft);
-    if (coins.isMine(draft)) return coins.review(draft);
-    return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
-  },
-  send(reviewed, underway) {
-    if (topUps.made(reviewed)) return topUps.send(reviewed, underway);
-    if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
-    const coin = coins.made(reviewed);
-    // A coin's own way out can't be stopped from here.
-    if (coin) underway?.left();
-    const sentFor = riskScope.read();
-    return (coin ? coins.send(reviewed) : waiting.send(reviewed, underway)).then((answer) => {
-      const { draft } = reviewed;
-      if (
-        answer.result === 'accepted' &&
-        draft.do === 'open' &&
-        draft.size.in === 'risk' &&
-        sentFor !== null &&
-        riskScope.read() === sentFor
-      )
-        lastRisk.set(draft.size.amount);
-      return answer;
-    });
-  },
+  ...whileLooking(withVisitors.now, {
+    review(draft, along) {
+      if (topUps.isMine(draft)) return topUps.review(draft);
+      if (coinStops.isMine(draft)) return coinStops.review(draft);
+      if (coins.isMine(draft)) return coins.review(draft);
+      return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
+    },
+    send(reviewed, underway) {
+      if (topUps.made(reviewed)) return topUps.send(reviewed, underway);
+      if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
+      const coin = coins.made(reviewed);
+      // A coin's own way out can't be stopped from here.
+      if (coin) underway?.left();
+      const sentFor = riskScope.read();
+      return (coin ? coins.send(reviewed) : waiting.send(reviewed, underway)).then((answer) => {
+        const { draft } = reviewed;
+        if (
+          answer.result === 'accepted' &&
+          draft.do === 'open' &&
+          draft.size.in === 'risk' &&
+          sentFor !== null &&
+          riskScope.read() === sentFor
+        )
+          lastRisk.set(draft.size.amount);
+        return answer;
+      });
+    },
+  }),
 };
 
 const door = createDoor({

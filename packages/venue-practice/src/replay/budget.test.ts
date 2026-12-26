@@ -87,7 +87,7 @@ const SAMPLE_RECORD: RealRecord = {
 const EMPTY_ACCOUNT: RealAccount = {
   money: 'together',
   lists: [{ list: '', token: 0, worth: a('50000'), positions: [] }],
-  coins: [],
+  coins: [{ token: 0, name: 'USDC', total: a('50000') }],
   orders: [],
   sliced: [],
   leverage: new Map(),
@@ -161,6 +161,16 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
           return { ok: true, status: 200, text: async () => JSON.stringify(fills) };
         }
         if (body.type === 'userTwapSliceFills') return { ok: true, status: 200, text: async () => '[]' };
+        if (body.type === 'userFunding') return { ok: true, status: 200, text: async () => '[]' };
+        if (body.type === 'userNonFundingLedgerUpdates') return { ok: true, status: 200, text: async () => '[]' };
+        if (body.type === 'userAbstraction') return { ok: true, status: 200, text: async () => JSON.stringify('unifiedAccount') };
+        if (body.type === 'spotClearinghouseState') {
+          return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({ balances: [{ coin: 'USDC', token: 0, total: '50000', hold: '0' }] }),
+          };
+        }
         if (body.type === 'userFees') return { ok: true, status: 200, text: async () => JSON.stringify({ dailyUserVlm: [] }) };
         if (body.type === 'portfolio') {
           const span = {
@@ -193,6 +203,8 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
         return EMPTY_ACCOUNT;
       },
       fills: (addr, turn, opts) => addressReader.fills(addr, turn, opts),
+      funding: (addr, span, turn) => addressReader.funding(addr, span, turn),
+      marginMoves: (addr, sinceMs, opts) => addressReader.marginMoves(addr, sinceMs, opts),
       record: (addr, turn, opts) => addressReader.record(addr, turn, opts),
       role: (addr, turn, opts) => addressReader.role(addr, turn, opts),
       volume: (addr, turn, opts) => addressReader.volume(addr, turn, opts),
@@ -306,6 +318,8 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
         }
       }),
       account: vi.fn(async () => EMPTY_ACCOUNT),
+      funding: vi.fn(async () => []),
+      marginMoves: vi.fn(async () => []),
       record: vi.fn(async () => SAMPLE_RECORD),
       role: vi.fn(async () => ({ is: 'account' as const })),
       volume: vi.fn(async () => new Map()),
@@ -381,13 +395,30 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       expect(pasted?.actualEvents.length).toBeGreaterThan(0);
     }
 
-    // After cache TTL expires (16 minutes), a fresh lookup reads again.
+    // After 16 minutes it is read again, behind the one who asks: they get the one found before while Hyperliquid hasn't answered yet.
     nowMs += 16 * 60_000;
-    const e1Fresh = manager.fromAddress('visitor:e', { address: addressOf(1) });
+    expect((await manager.fromAddress('visitor:e', { address: addressOf(1) })).ok).toBe(true);
     await waitForGates(1);
+    expect(manager.lookup('visitor:e', { kind: 'start', from: { address: addressOf(1) } })?.state).toBe('done');
+    expect(manager.stats().running).toBe(1);
+    while (gates.length > 0) gates.shift()?.resolve();
+    await vi.waitFor(() => expect(manager.stats().running).toBe(0));
+    expect(fillsCalls).toBe(callsBeforeCacheHit + 1);
+    // What was read behind them counts from then on, so nothing is read for whoever asks next.
+    expect((await manager.fromAddress('visitor:e', { address: addressOf(1) })).ok).toBe(true);
+    expect(manager.stats().running).toBe(0);
+
+    // One that is hours old is not shown any more: whoever asks waits for a fresh one.
+    nowMs += 3 * 60 * 60_000;
+    let answered = false;
+    const e1Fresh = manager.fromAddress('visitor:e', { address: addressOf(1) }).finally(() => {
+      answered = true;
+    });
+    await waitForGates(1);
+    expect(answered).toBe(false);
     while (gates.length > 0) gates.shift()?.resolve();
     expect((await e1Fresh).ok).toBe(true);
-    expect(fillsCalls).toBe(callsBeforeCacheHit + 1);
+    expect(fillsCalls).toBe(callsBeforeCacheHit + 2);
 
     // Non-blocking lookup() returns immediately with live progress, supports poll and cancel, and serves cache hits synchronously.
     const cachedStart = manager.lookup('visitor:g', { kind: 'start', from: { address: addressOf(1) } });
@@ -450,9 +481,13 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     const candles = vi.fn(async ({ startMs }: { readonly startMs: number }) => (startMs >= drop2Start - 2 * 3_600_000 ? drop2Bars : bars));
     const reads: ReplayAddressReads = {
       account: vi.fn(async () => EMPTY_ACCOUNT),
-      positions: vi.fn(async () => [{ list: '', token: 0, worth: a('50000'), positions: openPositions }]),
+      money: vi.fn(async () => 'by list' as const),
+      spot: vi.fn(async () => []),
+      positions: vi.fn(async () => [{ list: '', token: 0, worth: a('190100'), positions: openPositions }]),
       fills,
       fillsByTime,
+      funding: vi.fn(async () => []),
+      marginMoves: vi.fn(async () => []),
       record: vi.fn(async () => record),
       role: vi.fn(async () => ({ is: 'account' as const })),
       volume: vi.fn(async () => new Map()),
@@ -632,9 +667,13 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       listedCoins: BTC_ETH_COINS,
       reads: {
         account: vi.fn(async () => EMPTY_ACCOUNT),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [{ list: '', token: 0, worth: a('8000'), positions: [btcOpen] }]),
         fills,
         fillsByTime,
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => []),
         record: vi.fn(async () => smallRecord),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),
@@ -758,6 +797,8 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       listedCoins: BTC_ETH_COINS,
       reads: {
         account: vi.fn(async () => EMPTY_ACCOUNT),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [{ list: '', token: 0, worth: a('49190'), positions: [] }]),
         fills,
         fillsByTime: vi.fn(async (_addr, { fromMs }) => ({
@@ -765,6 +806,10 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
           lines: fallbackFills.filter((f) => f.atMs >= fromMs),
           truncated: false,
         })),
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => [
+          { id: 'dep-6h', atMs: dropAt(6), kind: 'deposit', perpDelta: a('50000'), unifiedDelta: a('50000') },
+        ]),
         record: vi.fn(async () => fbRecord),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),
@@ -801,9 +846,13 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       listedCoins: COINS,
       reads: {
         account: vi.fn(async () => EMPTY_ACCOUNT),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [{ list: '', token: 0, worth: a('8000'), positions: threeOpen }]),
         fills,
         fillsByTime,
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => []),
         record: vi.fn(async () => smallRecord),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),

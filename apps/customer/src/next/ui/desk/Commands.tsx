@@ -434,11 +434,11 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
 }
 /** The rooms beside the desk, with the words that lead to them. */
 const ROOMS = [
-  ['home', 'Home', 'everything total worth'],
-  ['markets', 'Markets', 'prices coins shares'],
-  ['money', 'Money', 'deposit withdraw send wallet tax statement bills rent safe savings set aside'],
-  ['activity', 'Activity', 'history trades orders results journal pnl what happened'],
-  ['account', 'Account', 'security devices password notices notifications settings profile'],
+  ['home', 'Home', ['portfolio', 'start', 'overview', 'dashboard'], 'everything total worth'],
+  ['markets', 'Markets', ['prices'], 'coins shares'],
+  ['money', 'Money', ['wallet', 'deposit'], 'withdraw send tax statement bills rent safe savings set aside'],
+  ['activity', 'Activity', ['profit'], 'history trades orders results journal pnl loss what happened'],
+  ['account', 'Account', ['profile'], 'security devices password notices notifications settings'],
 ] as const;
 export function Commands({ initial, reader, pasted }: { initial: string } & ReturnType<typeof useDeskReader>) {
   const shell = useShell(),
@@ -546,7 +546,8 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
       }
     if (now.undo) list.push({ id: 'undo-layout', title: 'Undo layout change', kind: 'setting', now: () => now.undo!, go: store.undo });
     if (now.redo) list.push({ id: 'redo-layout', title: 'Redo layout change', kind: 'setting', now: () => now.redo!, go: store.redo });
-    if (shell.connected) for (const [room, title, also] of ROOMS) list.push({ id: room, title, also, kind: 'room', go: () => go(room) });
+    if (shell.connected)
+      for (const [room, title, called, also] of ROOMS) list.push({ id: room, title, called, also, kind: 'room', go: () => go(room) });
     if (shell.connected && p.replay)
       list.push({ id: 'replay', title: REPLAY_TITLE, also: REPLAY_ALSO, kind: 'room', go: () => go('replay') });
     list.push(feesPlace((it) => shell.tell(it.words)));

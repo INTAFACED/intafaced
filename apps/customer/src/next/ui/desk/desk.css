@@ -229,6 +229,9 @@
     color: var(--dim);
     font-weight: 440;
   }
+  & .drawer .pair > span:first-child {
+    white-space: normal;
+  }
   & .pair > span + span {
     font-weight: 510;
   }
@@ -2250,9 +2253,6 @@
   & .historyEmpty > small {
     display: block;
     padding: 8px 12px;
-  }
-  & .historyEmpty .studyHead {
-    display: none;
   }
   & .rowActions {
     display: flex;

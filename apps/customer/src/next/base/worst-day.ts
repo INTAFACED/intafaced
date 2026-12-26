@@ -10,7 +10,7 @@
 import { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
-import { add, cmp, div, isDec, min, mul, round, sign, sub } from './dec.ts';
+import { add, cmp, div, isDec, min, mul, round, sign, sub, toStep } from './dec.ts';
 import { money } from './format.ts';
 
 export { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose };
@@ -25,6 +25,10 @@ const MIN_DAYS = 7;
 const TEN = '10';
 const TEN_SHARE = '0.1';
 const HUNDRED = '100';
+const HALF = '0.5';
+const ROOM_SAFETY_CAP = '0.85';
+const MIN_STOP_AWAY = '0.0015';
+const MAX_LONG_STOP_AWAY = '0.95';
 
 /** One daily OHLC price bar in exact decimals. */
 export interface DailyPriceBar {
@@ -58,11 +62,22 @@ export const UNKNOWN_WORST_DAY: WorstDayMove = { down: null, up: null };
 
 const posDec = (value: Dec | null | undefined): value is Dec => value !== null && value !== undefined && isDec(value) && sign(value) > 0;
 
+/** One day's farthest price from the close before it, as a positive share, and which day that was. */
+export interface FarthestDay {
+  readonly move: Dec;
+  readonly at: Time;
+}
+export interface FarthestDays {
+  readonly down: FarthestDay | null;
+  readonly up: FarthestDay | null;
+}
+
 /**
- * Compute a coin's worst 24-hour drop (`down`) and rise (`up`) over the past year from daily OHLC bars.
- * Includes overnight gaps between consecutive days (`prevClose` vs `open`) so stocks and commodities are covered too.
+ * What "worst day" means everywhere: from the close of the day before down to the lowest price of the day (for a short up to the highest), because
+ * that is what somebody who held through it saw. The search, Home, the desk and the page of a coin all count it here, over the past year.
+ * Where the day opened further away than the day before had closed, it counts from the open, so stocks and commodities are covered too.
  */
-export function worstDayFromBars(bars: readonly DailyPriceBar[], now: Time): WorstDayMove {
+export function farthestDays(bars: readonly DailyPriceBar[], now: Time): FarthestDays {
   const cutoff = now - YEAR_MS;
   const valid: DailyPriceBar[] = [];
   for (const bar of bars) {
@@ -71,12 +86,12 @@ export function worstDayFromBars(bars: readonly DailyPriceBar[], now: Time): Wor
     if (cmp(bar.high, bar.low) < 0) continue;
     valid.push(bar);
   }
-  if (valid.length < MIN_DAYS) return UNKNOWN_WORST_DAY;
+  if (valid.length < MIN_DAYS) return { down: null, up: null };
 
   valid.sort((a, b) => a.t - b.t);
 
-  let maxDown: Dec = '0';
-  let maxUp: Dec = '0';
+  let down: FarthestDay | null = null;
+  let up: FarthestDay | null = null;
 
   for (let i = 0; i < valid.length; i++) {
     const bar = valid[i]!;
@@ -85,62 +100,63 @@ export function worstDayFromBars(bars: readonly DailyPriceBar[], now: Time): Wor
 
     const refDown = consecutive && cmp(prev.close, bar.open) > 0 ? prev.close : bar.open;
     if (cmp(refDown, bar.low) > 0) {
-      const drop = div(sub(refDown, bar.low), refDown, 'ceil');
-      if (cmp(drop, maxDown) > 0) maxDown = drop;
+      const move = div(sub(refDown, bar.low), refDown, 'ceil');
+      if (cmp(move, down?.move ?? '0') > 0) down = { move, at: bar.t };
     }
 
     const refUp = consecutive && cmp(prev.close, bar.open) < 0 ? prev.close : bar.open;
     if (cmp(bar.high, refUp) > 0) {
-      const rise = div(sub(bar.high, refUp), refUp, 'ceil');
-      if (cmp(rise, maxUp) > 0) maxUp = rise;
+      const move = div(sub(bar.high, refUp), refUp, 'ceil');
+      if (cmp(move, up?.move ?? '0') > 0) up = { move, at: bar.t };
     }
   }
 
-  return {
-    down: sign(maxDown) > 0 ? maxDown : null,
-    up: sign(maxUp) > 0 ? maxUp : null,
-  };
+  return { down, up };
+}
+
+/** A coin's worst 24-hour drop (`down`) and rise (`up`) over the past year. */
+export function worstDayFromBars(bars: readonly DailyPriceBar[], now: Time): WorstDayMove {
+  const { down, up } = farthestDays(bars, now);
+  return { down: down?.move ?? null, up: up?.move ?? null };
 }
 
 const splitList = (text: string): readonly string[] => (text === '' ? [] : text.split(' '));
 
-/** Parse `facts.pastPrices` (`every: '1d'`) into the coin's worst 24-hour moves over the past year. */
-export function worstDayFromPastPrices(past: PastDailyPrices, now: Time): WorstDayMove {
-  const from = Date.parse(past.from);
-  if (!Number.isFinite(from)) return UNKNOWN_WORST_DAY;
-  const at = splitList(past.at);
-  const open = splitList(past.open);
-  const high = splitList(past.high);
-  const low = splitList(past.low);
-  const close = splitList(past.close);
-  if (open.length !== at.length || high.length !== at.length || low.length !== at.length || close.length !== at.length) {
-    return UNKNOWN_WORST_DAY;
-  }
+/** The days in either shape they arrive in: `facts.pastPrices` (`every: '1d'`), or the exchange's own candles (`1d`). */
+export function dailyBars(raw: PastDailyPrices | readonly VenueDailyCandle[]): DailyPriceBar[] {
   const bars: DailyPriceBar[] = [];
+  if (!('from' in raw)) {
+    for (const c of raw) {
+      const t = Date.parse(c.openAt);
+      if (!Number.isFinite(t)) continue;
+      bars.push({ t, open: c.openPrice, high: c.highPrice, low: c.lowPrice, close: c.closePrice });
+    }
+    return bars;
+  }
+  const from = Date.parse(raw.from);
+  if (!Number.isFinite(from)) return bars;
+  const [at, open, high, low, close] = [raw.at, raw.open, raw.high, raw.low, raw.close].map(splitList) as [
+    readonly string[],
+    readonly string[],
+    readonly string[],
+    readonly string[],
+    readonly string[],
+  ];
+  if ([open, high, low, close].some((one) => one.length !== at.length)) return bars;
   for (let i = 0; i < at.length; i++) {
     const step = Number(at[i]);
     if (!Number.isFinite(step)) continue;
-    bars.push({
-      t: from + step * DAY_MS,
-      open: open[i]!,
-      high: high[i]!,
-      low: low[i]!,
-      close: close[i]!,
-    });
+    bars.push({ t: from + step * DAY_MS, open: open[i]!, high: high[i]!, low: low[i]!, close: close[i]! });
   }
-  return worstDayFromBars(bars, now);
+  return bars;
 }
 
+/** Parse `facts.pastPrices` (`every: '1d'`) into the coin's worst 24-hour moves over the past year. */
+export const worstDayFromPastPrices = (past: PastDailyPrices, now: Time): WorstDayMove => worstDayFromBars(dailyBars(past), now);
+
 /** Parse raw `VenueCandle[]` (`1d`) into the coin's worst 24-hour moves over the past year. */
-export function worstDayFromVenueCandles(candles: readonly VenueDailyCandle[], now: Time): WorstDayMove {
-  const bars: DailyPriceBar[] = [];
-  for (const c of candles) {
-    const t = Date.parse(c.openAt);
-    if (!Number.isFinite(t)) continue;
-    bars.push({ t, open: c.openPrice, high: c.highPrice, low: c.lowPrice, close: c.closePrice });
-  }
-  return worstDayFromBars(bars, now);
-}
+export const worstDayFromVenueCandles = (candles: readonly VenueDailyCandle[], now: Time): WorstDayMove =>
+  worstDayFromBars(dailyBars(candles), now);
 
 /**
  * Maximum dollar amount the person can really lose from right now on `bareSize` of `pos`.
@@ -289,3 +305,86 @@ export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineRes
     source,
   };
 }
+
+export interface WorstDayStopInput {
+  readonly side: 'long' | 'short';
+  readonly mark: Dec;
+  readonly liquidation: Dec | null;
+  readonly room?: Dec | null;
+  readonly worstDay?: WorstDayMove | null;
+  readonly tick: Dec;
+}
+
+/**
+ * Proposed protective stop price for an unprotected bare trade:
+ *   `min(0.5 × coin's worst day this year, 0.85 × room to forced close)`
+ * snapped conservatively toward `mark` on `tick` so ordinary moves don't trigger it
+ * while it still sits safely on the losing side of `mark` and strictly before liquidation.
+ *
+ * Returns `null` when the coin's past-year worst day cannot be read (callers keep today's
+ * fallback proposal rather than inventing a worst day) or when no safe tick exists before liquidation.
+ */
+export function worstDayStopPrice(input: WorstDayStopInput): Dec | null {
+  const historyMove = input.side === 'long' ? input.worstDay?.down : input.worstDay?.up;
+  if (!posDec(historyMove) || !posDec(input.mark) || !posDec(input.tick)) return null;
+
+  let desired = mul(historyMove, HALF, 'half-up');
+  if (input.side === 'long' && cmp(desired, MAX_LONG_STOP_AWAY) > 0) desired = MAX_LONG_STOP_AWAY;
+  if (cmp(desired, MIN_STOP_AWAY) < 0) desired = MIN_STOP_AWAY;
+
+  let offset = mul(input.mark, desired, 'floor');
+
+  if (posDec(input.liquidation)) {
+    const diff = input.side === 'long' ? sub(input.mark, input.liquidation) : sub(input.liquidation, input.mark);
+    if (sign(diff) <= 0) return null;
+    const roomOffset = mul(diff, ROOM_SAFETY_CAP, 'floor');
+    if (cmp(offset, roomOffset) > 0) offset = roomOffset;
+  } else if (input.room !== undefined && input.room !== null && isDec(input.room)) {
+    if (sign(input.room) <= 0) return null;
+    const roomOffset = mul(input.mark, mul(input.room, ROOM_SAFETY_CAP, 'floor'), 'floor');
+    if (cmp(offset, roomOffset) > 0) offset = roomOffset;
+  }
+
+  if (sign(offset) <= 0) return null;
+
+  let stop: Dec;
+  if (input.side === 'long') {
+    const raw = sub(input.mark, offset);
+    if (sign(raw) <= 0) return null;
+    stop = toStep(raw, input.tick, 'ceil');
+    if (!posDec(stop) || cmp(stop, input.mark) >= 0) return null;
+    if (posDec(input.liquidation) && cmp(stop, input.liquidation) <= 0) return null;
+  } else {
+    const raw = add(input.mark, offset);
+    stop = toStep(raw, input.tick, 'floor');
+    if (!posDec(stop) || cmp(stop, input.mark) <= 0) return null;
+    if (posDec(input.liquidation) && cmp(stop, input.liquidation) >= 0) return null;
+  }
+
+  return stop;
+}
+
+/** An order that fires in a crash can fill this far past its price: the 10% the walk's judge counts on, and 1% for fees and the last dollars. */
+const FILLS_PAST: Dec = '0.11';
+
+/**
+ * The stop to offer for a bare trade. Whoever sets it asks "Am I safe?" next, so it can't be one the walk's judge then refuses:
+ *  - With another trade on the same money every room is worked out as if the others stood still, and two wide stops together can
+ *    come after the forced close. Then null, and callers keep the proposal that was worked out for the whole account.
+ *  - Alone on its money, a wide stop whose worst fill comes after the forced close gives way to the price the judge has `tested`.
+ *    Where the judge has none, no price satisfies it (a smaller trade would), and the wide one is still the better stop.
+ */
+export function offeredStop(input: WorstDayStopInput & { readonly alone: boolean; readonly tested: Dec | null }): Dec | null {
+  if (!input.alone) return null;
+  const wide = worstDayStopPrice(input);
+  if (wide === null || input.tested === null || !posDec(input.liquidation)) return wide;
+  const past = mul(wide, FILLS_PAST, 'ceil');
+  const holds = input.side === 'long' ? cmp(sub(wide, past), input.liquidation) > 0 : cmp(add(wide, past), input.liquidation) < 0;
+  return holds ? wide : input.tested;
+}
+
+/** Whether nothing else hangs on the money behind this trade. */
+export const standsAlone = (
+  one: { readonly market: string; readonly marginMode: 'cross' | 'isolated' },
+  all: readonly { readonly market: string; readonly marginMode: 'cross' | 'isolated' }[] | null,
+): boolean => one.marginMode === 'isolated' || (all !== null && !all.some((x) => x.market !== one.market && x.marginMode === 'cross'));

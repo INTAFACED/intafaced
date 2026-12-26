@@ -3,6 +3,8 @@ import type { DayLine } from '@intafaced/contracts/trade-day-lines-procedures';
 import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import { add, compare, dec, ratio, roundScaled, SCALE, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import { chartValue } from '../../../shared/chart-value';
+import { neg } from '../../base/dec';
+import type { FarthestDays } from '../../base/worst-day';
 import type { Candle, Dec, Market, MarketId, Quote, Time } from '../../plug';
 import type { Asset, Back, Board, Facts, Figures, GroupDay, PathPoint, Paths, Usual } from '../../plug/markets';
 import { counted, type Prices } from './moved';
@@ -369,7 +371,7 @@ export function factsOf(
   asset: Asset,
   assets: readonly Asset[],
   quotes: Quotes,
-  { pasts, now, candles, prices }: { pasts: Pasts; now: Time; candles: readonly Candle[]; prices: Prices },
+  { pasts, now, candles, prices, far }: { pasts: Pasts; now: Time; candles: readonly Candle[]; prices: Prices; far: FarthestDays | null },
 ): Facts {
   const one = pastOf(pasts.days, asset);
   const own = one && daysOf(one);
@@ -388,8 +390,6 @@ export function factsOf(
     const at = (share: number) => (all[Math.round(share * (all.length - 1))] ?? 0).toFixed(5);
     return all.length < ENOUGH_DAYS ? [] : [{ days: length, count: all.length, low: at(0.1), high: at(0.9) }];
   });
-  const single = stretches(1).sort((x, y) => y.change - x.change);
-  const said = (x: (typeof single)[number] | undefined) => (x ? { at: x.at, change: x.change.toFixed(5) } : null);
   const others = own
     ? assets
         .flatMap((other) => {
@@ -402,8 +402,8 @@ export function factsOf(
   const told = (x: (typeof others)[number]) => ({ asset: x.asset, like: x.is.toFixed(2) });
   return {
     usual,
-    best: said(single[0]),
-    worst: said(single.at(-1)),
+    best: far?.up ? { at: far.up.at, change: far.up.move } : null,
+    worst: far?.down ? { at: far.down.at, change: neg(far.down.move) } : null,
     alike: others.slice(0, 24).map(told),
     against: others
       .slice(-24)

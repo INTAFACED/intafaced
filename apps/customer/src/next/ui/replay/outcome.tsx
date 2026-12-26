@@ -10,6 +10,8 @@ import type { ReplayDecision, ReplayEvent, ReplayRunResult, ReplayScenarioPublic
 import { Face } from '../columns/kit';
 import { Pane as GlassPane } from '../glass/pool';
 import { Pane as PhonePane } from '../phone/pool';
+import { carried } from '../phone/ten/carry';
+import { TenOutcome } from '../phone/ten/outcome';
 import { DualRaceChart, MiniCandleChart } from './charts';
 import {
   coinOf,
@@ -18,6 +20,7 @@ import {
   decisionLabel,
   deltaTone,
   plainEventWords,
+  plainNames,
   px,
   quantity,
   signedUsd,
@@ -92,7 +95,7 @@ function groupActualFills(events: readonly ReplayEvent[]): readonly GroupedActua
 
   return out.map((g) => {
     if ((g.what !== 'fill' && g.what !== 'liquidation') || g.size === null || g.price === null) {
-      return { atMs: g.atMs, what: g.what, words: g.words, realisedPnl: g.pnl };
+      return { atMs: g.atMs, what: g.what, words: plainNames(g.words), realisedPnl: g.pnl };
     }
     const action = g.what === 'liquidation' ? 'Liquidated' : g.side === 'buy' ? 'Bought' : g.side === 'sell' ? 'Sold' : 'Filled';
     return {
@@ -343,7 +346,7 @@ export function OutcomeView({
     lastWallRef.current = performance.now();
     const tick = (now: number) => {
       // The two outcomes start once the desk has left the screen.
-      const dt = way.runs ? 0 : Math.max(0, now - lastWallRef.current);
+      const dt = way.runs || carried(now) ? 0 : Math.max(0, now - lastWallRef.current);
       lastWallRef.current = now;
       const next = Math.min(DURATION_MS, offsetRef.current + dt * speedRef.current);
       offsetRef.current = next;
@@ -390,9 +393,9 @@ export function OutcomeView({
     return fillTotals(gross, fees);
   }, [result.actualEvents]);
 
-  const baselineName = result.identical ? decisionLabel(lastDecision, result.baseline.label) : 'Do nothing';
-  const changedName = decisionLabel(lastDecision, result.changed.label);
-  const changedGerund = decisionGerund(lastDecision, result.changed.label);
+  const baselineName = result.identical ? decisionLabel(lastDecision, plainNames(result.baseline.label)) : 'Do nothing';
+  const changedName = decisionLabel(lastDecision, plainNames(result.changed.label));
+  const changedGerund = decisionGerund(lastDecision, plainNames(result.changed.label));
   const shortChangedCol =
     changedName.length <= 16
       ? changedName
@@ -493,6 +496,213 @@ export function OutcomeView({
   // PHONE LAYOUT (ui/phone Night liquid glass)
   // =========================================================================
   if (phone) {
+    const selectedMkt = matteredReceiptMarkets.find((m) => m.symbol === selectedReceiptMarket) ?? matteredReceiptMarkets[0] ?? null;
+    const selectedFill = selectedMkt ? fillsFor(result, selectedMkt.symbol) : '';
+    const dollars = (
+      <Surface phone className="rp-ph-pane">
+        <div className="rp-sec-head">
+          <h2>Where every dollar came from</h2>
+          <span className="dim">
+            {clock(result.startMs)}–{clock(result.endMs)}
+          </span>
+        </div>
+
+        {selectedMkt && matteredReceiptMarkets.length > 1 ? (
+          <div className="rp-ph-line rp-ph-selected-mkt">
+            <div className="rp-ph-line-top">
+              <span className="rp-ph-mkt-id">
+                <Face of={coinOf(selectedMkt.symbol)} />
+                <b>{coinOf(selectedMkt.symbol)}</b>
+              </span>
+              <span className={`rp-ph-line-val ${deltaTone(selectedMkt.diff)}`}>{signedUsd(selectedMkt.diff)}</span>
+            </div>
+            {selectedFill ? <div className="rp-ph-line-sub rp-ph-fill-note">{selectedFill}</div> : null}
+            <div className="rp-ph-line-sub">
+              {baselineName} {signedUsd(selectedMkt.a)} · {changedName} {signedUsd(selectedMkt.b)}
+            </div>
+          </div>
+        ) : null}
+
+        {rows.map((line) => (
+          <div key={line.key} className="rp-ph-line">
+            <div className="rp-ph-line-top">
+              <span className="rp-ph-line-name">
+                {line.key === 'price' && namedMarkets.length > 1
+                  ? `All ${namedMarkets.length} markets · price movement`
+                  : rowLabel(line.key, line.label)}
+              </span>
+              <span className={`rp-ph-line-val ${deltaTone(line.cents)}`}>{signedUsd(line.cents)}</span>
+            </div>
+            <div className="rp-ph-line-sub">
+              {line.a !== null && line.b !== null
+                ? `${baselineName} ${signedUsd(line.a)} · ${changedName} ${signedUsd(line.b)}`
+                : line.detail}
+            </div>
+          </div>
+        ))}
+
+        <div className="rp-ph-line rp-ph-tot">
+          <div className="rp-ph-line-top">
+            <span className="rp-ph-line-name">Total</span>
+            <span className={`rp-ph-line-val ${deltaTone(receipt.difference)}`}>{signedUsd(receipt.difference)}</span>
+          </div>
+          <div className="rp-ph-line-sub">
+            {result.traderChangeBeforeFunding != null
+              ? `Trader’s estimated 10m change ${signedUsd(result.traderChangeBeforeFunding)}`
+              : `${usd(result.changed.endEquity)} vs ${usd(result.baseline.endEquity)}`}
+          </div>
+        </div>
+
+        {roundingMarketRow ? (
+          <div className="rp-ph-line-sub" style={{ paddingTop: 6 }}>
+            Market rounding: {signedUsd(roundingMarketRow.diff)} (each market rounds to the cent).
+          </div>
+        ) : null}
+      </Surface>
+    );
+    const scrub = (
+      <div className="rp-scrubber">
+        <span>{clock(result.startMs)}</span>
+        <Scrub
+          ms={elapsedMs}
+          said={clock(step.atMs)}
+          seek={(ms) => {
+            offsetRef.current = ms;
+            setElapsedMs(ms);
+          }}
+          hold={() => {
+            heldRef.current = playing;
+            setPlaying(false);
+          }}
+          release={() => {
+            if (heldRef.current) setPlaying(true);
+            heldRef.current = false;
+          }}
+        />
+        <span className="rp-scrub-now">{(elapsedMs / 1000).toFixed(1)}s</span>
+        <span>{clock(result.endMs)}</span>
+      </div>
+    );
+    const verdict = (
+      <VerdictSentence
+        gerund={changedGerund}
+        changedName={changedName}
+        difference={receipt.difference}
+        identical={result.identical}
+        ownAccount={ownAccount}
+        decided={recorded ? decided : undefined}
+      />
+    );
+    const lost = result.baseline.events.find((e) => e.what === 'liquidation');
+    if (recorded && posForSymbol)
+      return (
+        <TenOutcome
+          hour={scenario}
+          position={posForSymbol}
+          finished={finished}
+          head={
+            finished ? (
+              <>
+                <h1 className="rp-ph-sent" tabIndex={-1}>
+                  {verdict}
+                </h1>
+                <p>
+                  You started with {usd(result.startEquity)}. {miss}
+                </p>
+                {!miss && lost ? <p>Doing nothing ends in liquidation at {clock(lost.atMs, true)}.</p> : null}
+                {!receipt.verified ? (
+                  <p className="down" role="alert">
+                    Receipt mismatch. Run again before using these figures.
+                  </p>
+                ) : null}
+                {result.changed.refused ? (
+                  <p className="down" role="status">
+                    The simulation declined this decision at the start. {plainNames(result.changed.refused)}
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <div className="rp-eyebrow">
+                  {clock(step.atMs)} · {minuteNum} of 10 min
+                </div>
+                <div className={`rp-ph-big ${heroTone}`}>
+                  {heroSplit.head}
+                  <span className="rp-cents">{heroSplit.cents}</span>
+                </div>
+                <p>
+                  {changedName} vs {baselineName.toLowerCase()}
+                </p>
+              </>
+            )
+          }
+          runs={{
+            atMs: finished ? result.endMs : step.atMs,
+            candles: revealedForSymbol,
+            mark: activeRaceMarket?.markPrice ?? null,
+            line: referenceLine
+              ? { price: referenceLine.price, word: referenceLine.label.replace(px(referenceLine.price), '').trim() }
+              : null,
+          }}
+          lines={
+            <DualRaceChart
+              baselineFrames={result.baseline.frames}
+              changedFrames={result.changed.frames}
+              stepIndex={finished ? totalSteps - 1 : stepIndex}
+              startMs={result.startMs}
+              endMs={result.endMs}
+              baselineLabel={baselineName}
+              changedLabel={changedName}
+              identical={result.identical}
+              compact
+            />
+          }
+          pair={[
+            {
+              name: baselineName,
+              holds: finished ? result.baseline.endEquity : step.equityA,
+              made: finished ? receipt.totalA : step.changeA,
+            },
+            {
+              name: changedName,
+              holds: finished ? result.changed.endEquity : step.equityB,
+              made: finished ? receipt.totalB : step.changeB,
+            },
+          ]}
+          did={<Happened result={result} names={[changedName, baselineName]} step={stepIndex} atMs={finished ? result.endMs : step.atMs} />}
+          dollars={finished ? dollars : null}
+          bar={
+            finished ? (
+              <>
+                <button type="button" className="press quiet" onClick={handleRestart}>
+                  Replay
+                </button>
+                <button type="button" className={onOwn ? 'press quiet' : 'press'} disabled={running} onClick={onTryAgain}>
+                  Try another decision
+                </button>
+                {onOwn ? (
+                  <button type="button" className="press rp-ph-own" onClick={onOwn}>
+                    Now with my own trades
+                  </button>
+                ) : null}
+              </>
+            ) : (
+              <>
+                {scrub}
+                <button type="button" className="press quiet" onClick={handleTogglePlay}>
+                  {playing ? 'Pause' : 'Resume'}
+                </button>
+                <button type="button" className="press quiet tn-fast" aria-pressed={speed === 2} onClick={handleToggleSpeed}>
+                  {speed}×
+                </button>
+                <button type="button" className="press quiet" onClick={handleSkip}>
+                  Skip to receipt
+                </button>
+              </>
+            )
+          }
+        />
+      );
     if (!finished) {
       const phoneRaceMarkets = step.markets.filter((m) => cmp(m.diff, '0') !== 0 || cmp(m.a, '0') !== 0);
       const chips = phoneRaceMarkets.length > 0 ? phoneRaceMarkets : step.markets;
@@ -534,27 +744,7 @@ export function OutcomeView({
                 <div className={`rp-sm ${deltaTone(step.changeB)}`}>{signedUsd(step.changeB)}</div>
               </div>
             </div>
-            <div className="rp-scrubber">
-              <span>{clock(result.startMs)}</span>
-              <Scrub
-                ms={elapsedMs}
-                said={clock(step.atMs)}
-                seek={(ms) => {
-                  offsetRef.current = ms;
-                  setElapsedMs(ms);
-                }}
-                hold={() => {
-                  heldRef.current = playing;
-                  setPlaying(false);
-                }}
-                release={() => {
-                  if (heldRef.current) setPlaying(true);
-                  heldRef.current = false;
-                }}
-              />
-              <span className="rp-scrub-now">{(elapsedMs / 1000).toFixed(1)}s</span>
-              <span>{clock(result.endMs)}</span>
-            </div>
+            {scrub}
             <div className="rp-ph-ctrls">
               <button type="button" className="press quiet" onClick={handleTogglePlay}>
                 {playing ? 'Pause' : 'Resume'}
@@ -622,21 +812,11 @@ export function OutcomeView({
     }
 
     // Phone Receipt (finished)
-    const selectedMkt = matteredReceiptMarkets.find((m) => m.symbol === selectedReceiptMarket) ?? matteredReceiptMarkets[0] ?? null;
-    const selectedFill = selectedMkt ? fillsFor(result, selectedMkt.symbol) : '';
     return (
       <>
-        <div className="rp-ph-stack rp-ph-with-bar">
+        <div className={`rp-ph-stack rp-ph-with-bar${onOwn ? ' rp-ph-on' : ''}`}>
           <Surface phone className="rp-ph-pane">
-            <h1 className="rp-ph-sent">
-              <VerdictSentence
-                gerund={changedGerund}
-                changedName={changedName}
-                difference={receipt.difference}
-                identical={result.identical}
-                ownAccount={ownAccount}
-              />
-            </h1>
+            <h1 className="rp-ph-sent">{verdict}</h1>
             <div className="rp-ph-sub dim">Started at {usd(result.startEquity)}</div>
             {!receipt.verified ? (
               <p className="down rp-sm" role="alert">
@@ -650,7 +830,7 @@ export function OutcomeView({
             ) : null}
             {result.changed.refused ? (
               <p className="down rp-sm" role="status">
-                The simulation declined this decision at the start. {result.changed.refused}
+                The simulation declined this decision at the start. {plainNames(result.changed.refused)}
               </p>
             ) : null}
             <div className="rp-ph-chart-done">
@@ -700,66 +880,7 @@ export function OutcomeView({
             </div>
           ) : null}
 
-          <Surface phone className="rp-ph-pane">
-            <div className="rp-sec-head">
-              <h2>Where every dollar came from</h2>
-              <span className="dim">
-                {clock(result.startMs)}–{clock(result.endMs)}
-              </span>
-            </div>
-
-            {selectedMkt && matteredReceiptMarkets.length > 1 ? (
-              <div className="rp-ph-line rp-ph-selected-mkt">
-                <div className="rp-ph-line-top">
-                  <span className="rp-ph-mkt-id">
-                    <Face of={coinOf(selectedMkt.symbol)} />
-                    <b>{coinOf(selectedMkt.symbol)}</b>
-                  </span>
-                  <span className={`rp-ph-line-val ${deltaTone(selectedMkt.diff)}`}>{signedUsd(selectedMkt.diff)}</span>
-                </div>
-                {selectedFill ? <div className="rp-ph-line-sub rp-ph-fill-note">{selectedFill}</div> : null}
-                <div className="rp-ph-line-sub">
-                  {baselineName} {signedUsd(selectedMkt.a)} · {changedName} {signedUsd(selectedMkt.b)}
-                </div>
-              </div>
-            ) : null}
-
-            {rows.map((line) => (
-              <div key={line.key} className="rp-ph-line">
-                <div className="rp-ph-line-top">
-                  <span className="rp-ph-line-name">
-                    {line.key === 'price' && namedMarkets.length > 1
-                      ? `All ${namedMarkets.length} markets · price movement`
-                      : rowLabel(line.key, line.label)}
-                  </span>
-                  <span className={`rp-ph-line-val ${deltaTone(line.cents)}`}>{signedUsd(line.cents)}</span>
-                </div>
-                <div className="rp-ph-line-sub">
-                  {line.a !== null && line.b !== null
-                    ? `${baselineName} ${signedUsd(line.a)} · ${changedName} ${signedUsd(line.b)}`
-                    : line.detail}
-                </div>
-              </div>
-            ))}
-
-            <div className="rp-ph-line rp-ph-tot">
-              <div className="rp-ph-line-top">
-                <span className="rp-ph-line-name">Total</span>
-                <span className={`rp-ph-line-val ${deltaTone(receipt.difference)}`}>{signedUsd(receipt.difference)}</span>
-              </div>
-              <div className="rp-ph-line-sub">
-                {result.traderChangeBeforeFunding != null
-                  ? `Trader’s estimated 10m change ${signedUsd(result.traderChangeBeforeFunding)}`
-                  : `${usd(result.changed.endEquity)} vs ${usd(result.baseline.endEquity)}`}
-              </div>
-            </div>
-
-            {roundingMarketRow ? (
-              <div className="rp-ph-line-sub" style={{ paddingTop: 6 }}>
-                Market rounding: {signedUsd(roundingMarketRow.diff)} (each market rounds to the cent).
-              </div>
-            ) : null}
-          </Surface>
+          {dollars}
 
           {groupedActual.length > 0 ? (
             <Surface phone className="rp-ph-pane">
@@ -796,9 +917,14 @@ export function OutcomeView({
           <button type="button" className="press quiet" onClick={handleRestart}>
             Replay
           </button>
-          <button type="button" className="press" disabled={running} onClick={onTryAgain}>
+          <button type="button" className={onOwn ? 'press quiet' : 'press'} disabled={running} onClick={onTryAgain}>
             Try another decision
           </button>
+          {onOwn ? (
+            <button type="button" className="press rp-ph-own" onClick={onOwn}>
+              Now with my own trades
+            </button>
+          ) : null}
         </div>
       </>
     );
@@ -1065,7 +1191,7 @@ export function OutcomeView({
           ) : null}
           {result.changed.refused ? (
             <p className="down rp-sm" role="status">
-              The simulation declined this decision at the start. {result.changed.refused}
+              The simulation declined this decision at the start. {plainNames(result.changed.refused)}
             </p>
           ) : null}
 

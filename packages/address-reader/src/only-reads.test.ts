@@ -50,6 +50,10 @@ it('asks only the closed list, and nothing a caller adds travels with it', () =>
     type: 'userAbstraction',
     user: ADDRESS,
   });
+  expect(JSON.parse(questionBody({ of: 'spot', address: ADDRESS, ...extra } as Question))).toEqual({
+    type: 'spotClearinghouseState',
+    user: ADDRESS,
+  });
   expect(JSON.parse(questionBody({ of: 'state', address: ADDRESS, dex: 'xyz', ...extra } as Question))).toEqual({
     type: 'clearinghouseState',
     user: ADDRESS,

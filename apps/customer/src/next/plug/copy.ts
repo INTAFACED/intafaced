@@ -125,6 +125,8 @@ export type CopyNow =
       readonly refused: string | null;
       readonly made: Copied | null;
       readonly visiting?: true;
+      /** `CopyPart.borrow`: somebody signed in only looks. It never becomes a copy, and nothing of their own can be sent until they leave it. */
+      readonly looks?: Looks;
     }
   /**
    * Theirs. `found` is what came over, until the page is opened again: from then on the account itself is the answer. `asks`: they pressed
@@ -138,6 +140,11 @@ export type CopyNow =
       readonly asks: string | null;
       readonly refused: string | null;
     };
+
+/** `back`: the address of the page they borrowed from, where "Leave" brings them back to their own account. */
+export interface Looks {
+  readonly back: string;
+}
 
 export type CopyFailed =
   | 'not an address'
@@ -257,6 +264,12 @@ export interface CopyPart {
   clear(yes?: boolean): Promise<CopyNow | null>;
   /** We no longer keep the address of the copy that stands here (`made.address` is null from then on). The copy stays. Clearing forgets it as well. */
   forget(): Promise<CopyNow | null>;
+  /**
+   * One of the lent accounts for somebody signed in, only to look at: read in the name of this tab, so nothing reaches the account they have here,
+   * and it never becomes a copy. Nothing stands anywhere before `show`, so that the page it stands on is there first. `clear()` ends it.
+   * `back`: the address of the page they are on.
+   */
+  borrow?(back: string): Promise<{ show(): void } | { readonly words: string }>;
   /** Two or three, picked among those that trade now. The first who looks sees an empty list for up to a minute, while they are picked. */
   readonly books?: Live<readonly Book[]>;
 }

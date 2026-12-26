@@ -37,7 +37,7 @@ import type {
 import type { ReplayCandle, ReplayDecision, ReplayMarketInfo, ReplayPosition, ReplayScenarioPublic } from '../../plug/replay';
 
 import { liquidationFirst, replayStep } from './prices';
-import { px as showPrice, usd } from './format';
+import { coinOf, px as showPrice, usd } from './format';
 const COIN_NAMES: Readonly<Record<string, string>> = {
   BTC: 'Bitcoin',
   ETH: 'Ethereum',
@@ -309,9 +309,9 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
 
   const markets: readonly Market[] = scenario.markets.map((m) => ({
     id: m.symbol,
-    base: m.coin,
+    base: coinOf(m.coin),
     quote: 'USDC',
-    name: COIN_NAMES[m.coin] ?? m.coin,
+    name: COIN_NAMES[m.coin] ?? coinOf(m.coin),
     kind: 'perp',
     group: 'crypto',
     open: true,
@@ -776,7 +776,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
           problems.push({ field: 'stop', words: 'The existing position would liquidate before this stop.', weight: 'stops' });
         problems.push({
           field: 'stop',
-          words: `This stop covers only the new ${size} ${m.coin}. The existing ${pos.size} ${m.coin} keeps its own protection.`,
+          words: `This stop covers only the new ${size} ${coinOf(m.coin)}. The existing ${pos.size} ${coinOf(m.coin)} keeps its own protection.`,
           weight: 'warns',
         });
       }

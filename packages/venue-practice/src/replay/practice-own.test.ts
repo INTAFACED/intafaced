@@ -223,6 +223,8 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
     };
     const reads = {
       account: vi.fn(async () => realAccount),
+      money: vi.fn(async () => 'by list' as const),
+      spot: vi.fn(async () => []),
       positions: vi.fn(async () => realAccount.lists),
       fills: vi.fn(async () => ({ lines: [realFill], fromMs: null })),
       fillsByTime: vi.fn(async () => ({ lines: [realFill], fromMs: null, truncated: false })),
@@ -233,6 +235,7 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
       coins: vi.fn(async () => COINS),
       traders: vi.fn(async () => []),
       funding: vi.fn(async () => []),
+      marginMoves: vi.fn(async () => []),
       moves: vi.fn(async () => ({ fromMs: null, lines: [] })),
     } satisfies PublicReads & ReplayAddressReads;
 

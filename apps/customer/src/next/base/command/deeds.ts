@@ -11,7 +11,7 @@ import type { MoneyDraft, MoneyReviewed, Move } from '../../plug/money.ts';
 import type { Answer, Ask as Proving, PersonOrder, Proof } from '../../plug/person.ts';
 import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
-import { firstLook } from '../first-look.ts';
+import { firstLook, pageNow } from '../first-look.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
 import { askTrades, forgetIt, lineOf, takeBack } from './copied.ts';
@@ -29,7 +29,7 @@ export interface Deed {
 }
 type Told = Extract<Do, { to: 'told' }>;
 const told = (words: string, good = true): Told => ({ to: 'told', words, good });
-const work = (run: () => Promise<Do>): Do => ({ to: 'work', run });
+const work = (run: () => Promise<Do>, words?: string): Do => ({ to: 'work', run, ...(words ? { words } : {}) });
 const list = <T>(l: Live<readonly T[]> | undefined): readonly T[] => (l && val(l.read())) ?? [];
 
 // ---------------------------------------------------------------- going somewhere, and asking
@@ -313,11 +313,33 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       now = val(copy.now.read()),
       who = val(plug.who.read()),
       visit = s.host.visit;
-    if (visit && plug.mode === 'practice' && who?.as === 'person' && !who.next?.wallet)
+    const mayLook = visit && plug.mode === 'practice' && who?.as === 'person' && !who.next?.wallet;
+    if (mayLook && copy.borrow) {
+      const { borrow } = copy;
+      one(
+        'borrow a public account',
+        'Borrow a public account',
+        'look at see someone else’s somebody elses other people trades positions trader whale lend lent look only',
+        work(async () => {
+          const end = await borrow(pageNow());
+          if ('words' in end) return told(end.words, false);
+          // The page first, and then the account on it: nobody sees the starting screen or an empty Home.
+          return {
+            to: 'go',
+            run() {
+              visit({ room: 'home' });
+              end.show();
+            },
+          };
+        }, 'Reading a public account. This takes a few seconds.'),
+        'Look only, your own account stays as it is',
+      );
+    }
+    if (mayLook)
       one(
         'first look',
         'First look',
-        'welcome onboarding borrow a public account',
+        'welcome onboarding starting screen',
         {
           to: 'go',
           run: () => firstLook(copy, () => visit({ room: 'home' })),
@@ -350,7 +372,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       one(
         'clear the copy',
         asked ? 'Clear the copy, and what you did on it' : 'Clear the copied account',
-        'undo copy copied account trades hyperliquid back',
+        // Not "trades" or "hyperliquid": who types those looks for something, and nothing that takes away stands first for them.
+        'undo copy copied account back',
         takeBack(plug.copy, s.host.owns ? 'line' : 'window', asked),
         asked?.asks ?? '',
         { means: `clear|${now.made.copied}|${asked?.revision ?? ''}|${asked?.asks ?? ''}` },
@@ -1287,8 +1310,12 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
   }
 
   function door(): void {
-    if (visitor && !plug.who.read().is.startsWith('unk') && !val(plug.who.read())?.next)
-      one('in', 'Sign in or make an account', 'log in sign up register password code passkey door', room(s, 'door'), '', { first: true });
+    if (visitor && !plug.who.read().is.startsWith('unk') && !val(plug.who.read())?.next) {
+      one('in', 'Sign in or make an account', 'log in sign up register password code passkey door out logout', room(s, 'door'), '', {
+        first: true,
+      });
+      one('write', 'Write to Support', 'support help contact customer service message', room(s, 'door', 'write'));
+    }
   }
 }
 

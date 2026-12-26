@@ -143,7 +143,16 @@ function Home(): JSX.Element {
   return <Palette plug={plug} go={opened} cmd={cmd} home reviewing={false} />;
 }
 const DeskSearch = (): JSX.Element => <Commands initial="" {...useDeskReader()} />;
-const shell = { market: 'ETH-PERP', connected: true, popup: () => {}, go: () => {}, review: opened, tell: () => {} } as never;
+const shell = {
+  market: 'ETH-PERP',
+  connected: true,
+  popup: (modal: unknown) => {
+    if (modal && typeof modal === 'object' && 'edit' in modal) opened(modal);
+  },
+  go: () => {},
+  review: opened,
+  tell: () => {},
+} as never;
 const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
   Home: () => <Home />,
   phone: () => (
@@ -384,6 +393,9 @@ test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same st
       }),
     );
   });
+  // With a trade open the account itself may be down by far more than what was closed today, so the answer says what it leaves out.
+  type('how much did I lose today?');
+  expect(says()).toContain('You lost $1.03 today, costs included, open trades not counted.');
   type('Am I safe?');
   expect(says()).toContain('No. ETH has no stop.');
   const buttons = Array.from(document.querySelectorAll('button')).filter((b) => b.textContent?.includes('Add a stop'));
@@ -395,7 +407,9 @@ test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same st
   });
   expect(opened).toHaveBeenCalledTimes(1);
   expect(opened.mock.calls[0]![0]).toMatchObject(
-    screen === 'desk' ? draft : { k: 'exit', market: draft.market, what: 'stop', at: draft.stop },
+    screen === 'desk'
+      ? { edit: { market: draft.market }, stop: draft.stop }
+      : { k: 'exit', market: draft.market, what: 'stop', at: draft.stop },
   );
 });
 

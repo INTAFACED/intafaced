@@ -86,7 +86,7 @@ export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'repl
 interface Props {
   plug: Plug;
   go(p: Page): void;
-  room(r: Room | 'desk' | 'door'): void;
+  room(r: Room | 'desk' | 'door', part?: string): void;
   here(): MarketId | null;
 }
 
@@ -107,7 +107,7 @@ export function useCommand({ plug, go, room, here }: Props) {
           else if (v.room === 'desk' || v.room === 'replay') now.current.room(v.room);
           else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
           else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
-          else if (v.room === 'door') now.current.room('door');
+          else if (v.room === 'door') now.current.room('door', v.part);
           else to(nowherePage(NOTHING));
         },
       }),
@@ -151,6 +151,7 @@ const ABOUT: Record<string, readonly [string, string]> = {
   wallet: ['wallet', 'The coins and dollars that only you can move.'],
   buy: ['in', 'Pick a coin, say how much.'],
   desk: ['chart', 'The full trading desk.'],
+  money: ['wallet', 'Where your money lies, and how it moves.'],
   account: ['person', 'How safe it is, who is signed in, and what happened.'],
   home: ['go', 'What you have, what needs you, what comes next.'],
 };

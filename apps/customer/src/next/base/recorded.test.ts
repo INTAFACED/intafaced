@@ -111,3 +111,16 @@ test('an outcome is handed over once, and its page still knows it after a reload
   leave();
   expect(outcomeHere()).toBe(null);
 });
+
+test('the phone has a switch of its own: while it is off, an address that names the recorded trade opens the phone as ever', async () => {
+  const read = async (address: string): Promise<{ desk: boolean; phone: boolean }> => {
+    sessionStorage.clear();
+    history.replaceState(null, '', address);
+    vi.resetModules();
+    const it = await import('./recorded.ts');
+    return { desk: it.recordedOn(), phone: it.recordedOnPhone() };
+  };
+  expect(await read('/trade/futures?recorded=btc-dec24-1815&ten-minutes-phone=0')).toEqual({ desk: true, phone: false });
+  expect(await read('/trade/futures?recorded=btc-dec24-1815&ten-minutes-phone=1')).toEqual({ desk: true, phone: true });
+  expect(await read('/home?ten-minutes=0&ten-minutes-phone=1')).toEqual({ desk: false, phone: false });
+});

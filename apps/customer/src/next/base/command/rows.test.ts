@@ -1,7 +1,8 @@
 /** Command rows, negation safety, and throw resilience in Command.list() / refresh() / tick() / repeat(). */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Danger, Draft, Exit, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
-import type { Walk } from '../../plug/waits.ts';
+import type { Account, Danger, Draft, Exit, Known, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
+import type { CopyNow, Found } from '../../plug/copy.ts';
+import type { Leaving, Walk } from '../../plug/waits.ts';
 import { answerQuestion, questionOf, sentence, type QuestionFacts } from './questions.ts';
 import { actsOf, type Seen, type Row } from './rows.ts';
 import { Command, UNSEEN } from './command.ts';
@@ -668,6 +669,98 @@ it('keeps the answer, its button and its Enter while the walk is still on its wa
   box.close();
 });
 
+// Catches: "I can’t tell from the current account data" for the seconds in which the account is still being read, as if that were the answer.
+it('says that it reads the account until all of it is here, and only then that it can’t tell', () => {
+  const loading = { is: 'loading' } as const;
+  type Read = { is: string; at?: number; value?: unknown; why?: string };
+  const reads: Record<string, Read> = {};
+  const over = <T>(name: string, value: T): Live<T> => ({ ...live(value), read: () => (reads[name] ?? live(value).read()) as Known<T> });
+  const plug = basePlug({
+    positions: over('positions', []),
+    orders: over('orders', []),
+    dangers: over('dangers', []),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: over('line', null) }),
+    walkAway: over('walk', partial<Leaving>({ walk: { is: 'go', words: 'You can go', line: '', fix: null } })),
+  });
+  const says = (question: string) => {
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+    box.open(question);
+    const [row] = box.read().rows;
+    box.close();
+    expect(row!.acts, question).toEqual([]);
+    return row!.title;
+  };
+  const summary = live({ stays: {} }).read();
+  for (const [name, read] of [
+    ['positions', loading],
+    ['orders', loading],
+    ['dangers', loading],
+    ['line', loading],
+    ['walk', loading],
+    ['walk', summary],
+    ['positions', { is: 'old', at: 0, value: [] }],
+  ] as const) {
+    reads[name] = read;
+    expect(says('Am I safe?'), `${name} ${read.is}`).toBe('Reading your account…');
+    expect(says('Bin ich sicher?'), `${name} ${read.is}`).toBe('Dein Konto wird gerade gelesen …');
+    delete reads[name];
+  }
+  expect(says('Am I safe?')).toMatch(/^You have no open trades or orders/);
+  // Whoever can’t be read isn’t being read.
+  reads.positions = { is: 'unknown', why: 'offline' };
+  expect(says('Am I safe?')).toBe('I can’t tell from the current account data.');
+  reads.positions = loading;
+  expect(says('How far am I from liquidation?')).toBe('Reading your account…');
+});
+
+// Catches: "Sign in to check your account." over a borrowed account whose trades without a stop stand right there, or an order offered for it.
+it('answers for the account on screen while somebody only looks at it, says whose answer it is, and offers nothing', () => {
+  const trade = (market: string, value: string, more: Partial<Position> = {}): Position => ({
+    ...ethPos,
+    market,
+    value,
+    stop: null,
+    ...more,
+  });
+  const looked = (all: readonly Position[]) => partial<Plug>({ mode: 'watching', positions: live(all) });
+  const found = partial<Found>({ address: null, at: 0, here: '1', dollars: '1', trades: [] });
+  const says = (question: string, all: readonly Position[], who: 'visitor' | 'person' = 'visitor') => {
+    // On Home the page's own data stands beside it: a visitor has none, and a person's own trade must not answer for this account.
+    const plug = basePlug({
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+      who: live(partial<import('../../plug.ts').Who>({ as: who })),
+      copy: partial<NonNullable<Plug['copy']>>({
+        now: live<CopyNow>({ at: 'read', found, asks: null, refused: null, made: null, visiting: true }),
+        desk: () => looked(all),
+      }),
+    });
+    return [plug, { ...plug, ...looked(all) }].map((one) => {
+      const box = new Command(one, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+      box.open(question);
+      const row = box.read().rows[0]!;
+      box.close();
+      expect(row.acts, question).toEqual([]);
+      return row.title;
+    });
+  };
+  const both = (words: string) => [words, words];
+  const ant = trade('ANT-PERP', '20000');
+  const covered = { stop: ethPos.stop };
+  expect(says('Am I safe?', [trade('HYPE-PERP', '3400'), ant])).toEqual(both('This account: no. ANT and HYPE have no stop.'));
+  expect(says('Am I safe?', [trade('HYPE-PERP', '3400', covered), ant], 'person')).toEqual(both('This account: no. ANT has no stop.'));
+  expect(says('Bin ich sicher?', [ant])).toEqual(both('Dieses Konto: nein. ANT hat keinen Stopp.'));
+  expect(says('Am I safe?', [ant, trade('A-PERP', '3'), trade('B-PERP', '2'), trade('C-PERP', '1')])).toEqual(
+    both('This account: no. 4 trades have no stop.'),
+  );
+  // Asked the other way round, a "no" would say the opposite of the truth.
+  for (const asked of ['Am I in trouble?', 'Am I at risk?', 'Should I worry?', 'Are any trades without a stop?'])
+    expect(says(asked, [ant]), asked).toEqual(both('This account: ANT has no stop.'));
+  expect(says('Bin ich in Gefahr?', [ant])).toEqual(both('Dieses Konto: ANT hat keinen Stopp.'));
+  expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account: every trade has a stop for all of it.'));
+  expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its stops couldn’t be read.'));
+  expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
+});
+
 // Catches: an expired, unread or changed safe-money offer opening a different move under an old button.
 it('only offers the current safe-money move, and never an external send or an unbounded amount', () => {
   const draft = { do: 'move', asset: 'USDC', amount: '8000', from: 'trading', to: 'wallet' } as const;
@@ -902,6 +995,162 @@ it('runs Allow alerts on this device directly from command line and handles 6-di
     { do: 'tell me by', way: 'push', to: '482913' },
   ]);
   box.close();
+});
+
+// Catches: "Am I safe?" offering two trades on the same money a wide stop each, and still saying "No" once both are set.
+it('offers the tested stop on "Am I safe?" while another trade shares the money, and the wide one for a trade alone', () => {
+  const fix = { do: 'protect', market: ETH.id, stop: '1480', target: 'keep' } as const;
+  const bare: Position = { ...ethPos, marginMode: 'cross', mark: '1500', entry: '1500', liquidation: '1000', room: '0.3333', stop: null };
+  const offered = (all: Position[]) => {
+    const prepareStop = vi.fn();
+    const plug = basePlug({
+      positions: live(all.map((one) => ({ ...one, guardsRead: 'known' as const }))),
+      dangers: live([{ kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix }]),
+      lines: partial<NonNullable<Plug['lines']>>({
+        on: true,
+        now: live(null),
+        worstDay: live({ [ETH.id]: { down: '0.20', up: '0.24' } }),
+      }),
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop });
+    box.open('Am I safe?');
+    box.run(box.read().rows[0]!);
+    box.close();
+    return prepareStop.mock.calls[0]?.[0].press;
+  };
+  expect(offered([bare])).toEqual({ ...fix, stop: '1350' });
+  expect(offered([bare, { ...bare, market: 'BTC-PERP' }])).toEqual(fix);
+});
+
+// Catches: "Am I safe?" falling back to tight shield stops when the walk judge proved a wider joint stop set across shared-money trades.
+it('offers the judge-verified shared-money stop on "Am I safe?" when walk.stops or lines.stops provides it', () => {
+  const tightEth = { do: 'protect', market: ETH.id, stop: '1480', target: 'keep' } as const;
+  const tightBtc = { do: 'protect', market: 'BTC-PERP', stop: '48500', target: 'keep' } as const;
+  const bareEth: Position = {
+    ...ethPos,
+    marginMode: 'cross',
+    size: '1',
+    mark: '1500',
+    entry: '1500',
+    value: '1500',
+    liquidation: '1000',
+    room: '0.3333',
+    stop: null,
+  };
+  const bareBtc: Position = {
+    ...bareEth,
+    market: 'BTC-PERP',
+    size: '0.02',
+    mark: '50000',
+    entry: '50000',
+    value: '1000',
+    liquidation: '40000',
+    room: '0.2',
+  };
+  const both = [bareEth, bareBtc].map((one) => ({ ...one, guardsRead: 'known' as const }));
+  const runAsk = (more: Partial<Plug>) => {
+    const prepareStop = vi.fn();
+    const plug = basePlug({
+      positions: live(both),
+      dangers: live([
+        { kind: 'no stop', market: 'BTC-PERP', words: 'BTC has no stop.', cost: '200', fix: tightBtc },
+        { kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix: tightEth },
+      ]),
+      lines: partial<NonNullable<Plug['lines']>>({
+        on: true,
+        now: live(null),
+        worstDay: live({ [ETH.id]: { down: '0.20', up: '0.24' }, 'BTC-PERP': { down: '0.20', up: '0.20' } }),
+      }),
+      ...more,
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop });
+    box.open('Am I safe?');
+    box.run(box.read().rows[0]!);
+    box.close();
+    return prepareStop.mock.calls[0]?.[0].press;
+  };
+  // Even when walk.fix names BTC first, dearest picks ETH ($300 > $200) and stopOf offers walk.stops[ETH] (not tight 1480).
+  expect(
+    runAsk({
+      walkAway: live(
+        partial<Leaving>({
+          walk: partial<Walk>({
+            is: 'not yet',
+            line: 'BTC has no stop. One more thing is missing.',
+            fix: { do: 'protect', market: 'BTC-PERP', stop: '45200', target: 'keep' },
+            stops: { 'BTC-PERP': '45200', [ETH.id]: '1368.5' },
+          }),
+        }),
+      ),
+    }),
+  ).toEqual({ do: 'protect', market: ETH.id, stop: '1368.5', target: 'keep' });
+
+  // Also works via lines.stops before walkAway finishes loading.
+  expect(
+    runAsk({
+      lines: partial<NonNullable<Plug['lines']>>({
+        on: true,
+        now: live(null),
+        worstDay: live({ [ETH.id]: { down: '0.20', up: '0.24' }, 'BTC-PERP': { down: '0.20', up: '0.20' } }),
+        stops: live({ [ETH.id]: '1368.5' }),
+      }),
+    }),
+  ).toEqual({ do: 'protect', market: ETH.id, stop: '1368.5', target: 'keep' });
+});
+
+// Catches: "Am I safe?" proposing the old tight shield stop instead of min(0.5 × worst day, 0.85 × room) when worst day is readable.
+it('prefills min(0.5 × worst day, 0.85 × room) on "Am I safe?" for long and short, and keeps fallback when worst day is unread', () => {
+  const prepareStop = vi.fn();
+  const tightLong = { do: 'protect', market: ETH.id, stop: '1480', target: 'keep' } as const;
+  const longPos: Position = {
+    ...ethPos,
+    side: 'long',
+    mark: '1500',
+    entry: '1500',
+    liquidation: '1000',
+    room: '0.3333',
+    stop: null,
+    guardsRead: 'known',
+  };
+  const plugLong = basePlug({
+    positions: live([longPos]),
+    dangers: live([{ kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix: tightLong }]),
+    lines: partial<NonNullable<Plug['lines']>>({
+      on: true,
+      now: live(null),
+      worstDay: live({ [ETH.id]: { down: '0.20', up: '0.24' } }),
+    }),
+  });
+  const boxLong = new Command(plugLong, { here: () => ETH.id, open: () => undefined, prepareStop });
+  boxLong.open('Am I safe?');
+  boxLong.run(boxLong.read().rows[0]!);
+  // 0.5 × 20% = 10% below 1500 = 1350 (well above liquidation 1000, not tight 1480).
+  expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({
+    market: ETH.id,
+    press: { do: 'protect', market: ETH.id, stop: '1350', target: 'keep' },
+  });
+  boxLong.close();
+
+  // Short capped at 0.85 × room: mark 1500, liq 1650 (10% room), up 30% -> 1500 + 0.85 * 150 = 1627.5.
+  const tightShort = { do: 'protect', market: ETH.id, stop: '1515', target: 'keep' } as const;
+  const shortPos: Position = { ...longPos, side: 'short', liquidation: '1650', room: '0.1' };
+  const plugShort = basePlug({
+    positions: live([shortPos]),
+    dangers: live([{ kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix: tightShort }]),
+    lines: partial<NonNullable<Plug['lines']>>({
+      on: true,
+      now: live(null),
+      worstDay: live({ [ETH.id]: { down: '0.20', up: '0.30' } }),
+    }),
+  });
+  const boxShort = new Command(plugShort, { here: () => ETH.id, open: () => undefined, prepareStop });
+  boxShort.open('Am I safe?');
+  boxShort.run(boxShort.read().rows[0]!);
+  expect(prepareStop.mock.calls[1]?.[0]).toMatchObject({
+    market: ETH.id,
+    press: { do: 'protect', market: ETH.id, stop: '1627.5', target: 'keep' },
+  });
+  boxShort.close();
 });
 
 it('never offers price alerts on this device in the command list', () => {

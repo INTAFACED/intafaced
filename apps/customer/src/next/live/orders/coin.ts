@@ -24,7 +24,7 @@ import type { Draft, Preview, Problem } from '../../plug';
 import { apartWords, downTo, getsCents, paysCents, sellsAll, unsoldStep } from '../moves/coin-figures';
 import type { Facts } from './facts';
 import { CHANGED, first, newDraft, unchanged, type Plan, type Planned } from './plan';
-import { blank, CLOSED, onlyCancels, onlyCancelsWhy, OWN_RULE, PASSED, type Found, type Judged } from './rules';
+import { blank, CLOSED, feeUnread, onlyCancels, onlyCancelsWhy, OWN_RULE, PASSED, type Found, type Judged } from './rules';
 import { coinOf, feeFirst, passedWords, shown, type Refusal } from './words';
 
 export type CoinDraft = Extract<Draft, { do: 'open' | 'close' }>;
@@ -225,8 +225,7 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
     if (passed) problems.push({ field: 'price', code: PASSED, words: passed, weight: 'warns' });
   }
   // A purchase has no fee of ours, so nobody has to agree to one.
-  if (side === 'sell' && f.feeAllowed === null)
-    stops('account', 'next.fee_unread', "We can't see right now whether you agreed to the INTAFACED fee. Try again in a moment.");
+  if (side === 'sell' && f.feeAllowed === null) problems.push(feeUnread(f));
   else if (side === 'sell' && !f.feeAllowed)
     problems.push({
       field: 'account',

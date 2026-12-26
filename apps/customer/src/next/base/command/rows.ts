@@ -33,6 +33,8 @@ export interface Place {
   id: string;
   title: string;
   kind: 'room' | 'setting' | 'help';
+  /** What people call it besides its title. Typed whole, any of these is this place, before whatever else has the word in it. */
+  called?: readonly string[];
   /** Other words that lead here. */
   also?: string;
   /** What it says now, for a setting: "on". */
@@ -166,7 +168,7 @@ export type Do =
   /** Worked out at the press and not before. */
   | { to: 'late'; make(): Do }
   /** Something that takes a moment and says what came of it. */
-  | { to: 'work'; run(): Promise<Do> }
+  | { to: 'work'; run(): Promise<Do>; /** What it does meanwhile, where that takes some seconds. */ words?: string }
   /** `over`: no answer, and nothing to press again, so the window it was sent from closes. */
   | { to: 'told'; words: string; good: boolean; field?: string; undo?: Undo; stays?: true; over?: true }
   | { to: 'save'; name: string; type: string; text: string };
@@ -326,7 +328,8 @@ function steps(s: Seen): { row: Row; also: string }[] {
     last = lastRow(s);
   if (undo && (undo.still?.() ?? true)) add('take back revert mistake', 'undo', `Undo ${undo.words}`, '', undo.do);
   if (last) out.push({ row: last, also: 'again repeat last same' });
-  if (who?.next) {
+  // While they look at somebody else's account there is nothing of their own to get ready.
+  if (who?.next && !(plug.borrowed && who.as === 'person')) {
     const next = who.next;
     add('sign in start session connect wallet', 'next', next.words, who.blocked ?? '', { to: 'go', run: () => void next.start() });
   }
@@ -919,10 +922,11 @@ export function find(s: Seen, raw: string): readonly Group[] {
         hits.push({ part: 'word', row: wordRow(s, w), tier: w.word.startsWith(typed) ? -2 : f, weight: 0 });
     }
   for (const p of s.places()) {
-    const f = fits(q, namedOnce(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`));
+    const f = fits(q, namedOnce(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`, p.called));
     if (f !== null || wanted(`place:${p.id}`)) hit('go', placeRow(s, p), f);
   }
-  for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)));
+  // Pasting an address needs one: for the same words, a public account that is ready to look at comes first.
+  for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)), x.row.id === 'step:look' ? -1 : 0);
   for (const x of offers) hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, fits(q, x.names));
   for (const r of topics(s, text)) if (!typedNow && !line) hits.push({ part: 'help', row: r, tier: GAPPED, weight: 0 });
   // A line that only waits for a reading is understood: nothing else takes its place, or Enter would write other words than were typed.
@@ -995,6 +999,9 @@ export function find(s: Seen, raw: string): readonly Group[] {
       if (found.some((g) => g.title !== TITLES.help)) return found;
     }
   }
+  // "Again" says nothing new beside the very thing it would do again.
+  const again = hits.find((h) => h.row.id === 'step:again');
+  if (again && hits.some((h) => again.row.means === `again|${h.row.means}|${h.row.acts?.[0]?.id}`)) hits.splice(hits.indexOf(again), 1);
   const best = new Map<Part, number>();
   for (const h of hits) best.set(h.part, Math.min(best.get(h.part) ?? 9, h.tier));
   // A market that begins with these letters stands above what they led to before: one "borrow" once put eight actions above Bitcoin at every "b".

@@ -7,9 +7,10 @@
  * - Completely silent for calm accounts.
  */
 import { abs, add, cmp, div, isDec, round, sign, sub, toStep } from '../../base/dec.ts';
-import { money } from '../../base/format.ts';
+import { clock, money } from '../../base/format.ts';
 import type { Dec, Draft, Known, Time } from '../../plug.ts';
 import type { Facts, Line } from '../../plug/lines.ts';
+import type { Rules } from '../../plug/rest.ts';
 
 const DAY_MS = 86_400_000;
 /** Offer a limit on a losing day once losses are meaningful (1/50 of equity >= $25, or 1/20 >= $5). */
@@ -81,17 +82,14 @@ export function suggestDayLimit(equity: Dec, safeMoney: Dec = '0'): Dec | null {
   return cleanStep(cmp(raw, '1') >= 0 ? raw : '1');
 }
 
-/** Today's realised + open trading loss from existing app figures (positive `Dec`), or `null` when flat/up/unknown. */
-function todayLossOf(facts: Facts, rulesLost: Dec | null): Dec | null {
-  if (rulesLost !== null && isDec(rulesLost)) return sign(rulesLost) > 0 ? rulesLost : null;
-  const change = val(facts.change1d);
-  if (change && isDec(change.trading) && isDec(change.funding) && isDec(change.fees)) {
-    const net = add(change.trading, change.funding, change.fees);
-    if (sign(net) < 0) return abs(net);
-  }
-  const account = val(facts.account);
-  if (account && isDec(account.openProfit) && sign(account.openProfit) < 0) return abs(account.openProfit);
-  return null;
+/**
+ * From when a loss counts, on the reader's own clock. A day of a limit begins at 00:00 UTC, which is eight in the morning in Bali, and "In the last 24
+ * hours" stands on the same page with another sum.
+ */
+function sinceOf({ since }: Rules['today'], now: Time): string {
+  if (since === undefined || !Number.isFinite(since)) return 'today';
+  const isToday = new Date(since).toDateString() === new Date(now).toDateString();
+  return `since ${clock(since).slice(0, 5)}${isToday ? '' : ' yesterday'}`;
 }
 
 /** True when today's loss is a real losing day rather than small noise on a calm account. */
@@ -151,16 +149,17 @@ export function day(facts: Facts): Line | null {
     if (!reachedByLoss && !metDay) return null;
 
     const shownLoss = reachedByLoss ? lost : limit.most;
+    const when = sinceOf(rules.today, facts.now);
     if (sign(shownLoss) <= 0) return null;
 
     const words = reachedByLoss
       ? cmp(lost, limit.most) === 0
         ? limit.hard
-          ? `You’ve lost ${usd(lost)} today, your own limit. New trades open again tomorrow.`
-          : `You’ve lost ${usd(lost)} today, your own limit. Closing still works.`
+          ? `You’ve lost ${usd(lost)} ${when}, your own limit. New trades open again tomorrow.`
+          : `You’ve lost ${usd(lost)} ${when}, your own limit. Closing still works.`
         : limit.hard
-          ? `You’ve lost ${usd(lost)} today, past your ${usd(limit.most)} limit. New trades open again tomorrow.`
-          : `You’ve lost ${usd(lost)} today, past your ${usd(limit.most)} limit. Closing still works.`
+          ? `You’ve lost ${usd(lost)} ${when}, past your ${usd(limit.most)} limit. New trades open again tomorrow.`
+          : `You’ve lost ${usd(lost)} ${when}, past your ${usd(limit.most)} limit. Closing still works.`
       : `You reached your ${usd(limit.most)} limit today. New trades open again tomorrow.`;
 
     return {
@@ -185,8 +184,9 @@ export function day(facts: Facts): Line | null {
   const account = val(facts.account);
   if (!account || account.unread?.includes('equity') || !isDec(account.equity) || sign(account.equity) <= 0) return null;
 
-  const lostToday = todayLossOf(facts, rules.today.lost);
-  if (lostToday === null || !isBadDay(lostToday, account.equity)) return null;
+  // Only the sum that the limit itself goes by. What is open in all, or the last 24 hours, are other sums, and neither is what today cost.
+  const lostToday = rules.today.lost;
+  if (lostToday === null || !isDec(lostToday) || !isBadDay(lostToday, account.equity)) return null;
 
   const safeReserved = safeMoneyOf(facts);
   if (safeReserved === null) return null;
@@ -201,7 +201,7 @@ export function day(facts: Facts): Line | null {
     id: 'day:offer',
     moment: 'day',
     urgency: 'day-limit',
-    words: `You’ve lost ${usd(lostToday)} today with no daily limit.`,
+    words: `You’ve lost ${usd(lostToday)} ${sinceOf(rules.today, facts.now)} with no daily limit.`,
     button: `Set ${usd(suggested)} limit`,
     press: { open: 'day-limit', most: suggested },
     stake: lostToday,

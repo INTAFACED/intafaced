@@ -49,6 +49,11 @@ afterEach(() => {
 });
 const pass = (ms = 4_000) => vi.advanceTimersByTimeAsync(ms);
 
+const book = { worth: '7050', trades: 1, markets: ['BTC-PERP'] };
+const BOOKS = [
+  { ...book, id: '1', noStop: 0 },
+  { ...book, id: '2', noStop: 1 },
+];
 const PAST = { lent: false, from: null, closed: [], fills: [] };
 /** `knows`: the reading whose past our service can tell. `looks`: what it answers a visitor, `account`: what it answers for the account they come into. The last one again and again. */
 function page(looks: (Reading | null)[], account: (View | null)[] = [empty], as: 'visitor' | 'person' = 'visitor', knows = '') {
@@ -58,6 +63,7 @@ function page(looks: (Reading | null)[], account: (View | null)[] = [empty], as:
     const next = <T>(all: T[]) => (all.length > 1 ? all.shift()! : all[0]!);
     if (path === 'accountLook.read') return { ok: true, data: { reading: next(looks) } };
     if (path.endsWith('.before')) return { ok: true, data: { before: input.reading === knows ? { ...PAST, state: 'here' } : null } };
+    if (path === 'accountLook.books') return { ok: true, data: { books: BOOKS } };
     const data = next(account);
     return data ? { ok: true, data } : { ok: false, reason: 'unreachable', message: '' };
   };
@@ -278,4 +284,91 @@ it('the past of an account that our service forgot comes from a new reading of t
     { visitor: expect.any(String), address: THERE },
   ]);
   expect(one.last()).toBe(read);
+});
+
+const lentOne: Reading = { ...whole, book: '2', found: { ...found, address: null, history: past } };
+async function borrows(one: ReturnType<typeof page>, back = '/trade') {
+  const answer = one.part.borrow!(back);
+  await pass();
+  const end = await answer;
+  if ('words' in end) throw new Error(end.words);
+  return end;
+}
+
+// Catches: somebody signed in who only wants to look, and whose copy here is replaced by itself because they haven't traded on it yet.
+it('borrowed by somebody signed in, it reaches nothing of their own account, and leaving it brings that back', async () => {
+  const one = page([going, lentOne], [copied], 'person');
+  await pass();
+  const own = one.last();
+  expect(own).toMatchObject({ at: 'copied' });
+  const end = await borrows(one);
+  // Until its page is there, everything stays as it was.
+  expect(one.last()).toBe(own);
+  end.show();
+  await pass();
+  expect(one.last()).toMatchObject({
+    at: 'read',
+    visiting: true,
+    looks: { back: '/trade' },
+    asks: null,
+    made: null,
+    found: { address: null },
+  });
+  expect(asked(one.sent, 'accountLook.read')[0]).toMatchObject({ book: '2' });
+  // No press of theirs makes it a copy: what our service would copy is another reading.
+  expect(await one.part.copy()).toMatchObject({ at: 'read' });
+  expect(await one.part.clear()).toEqual({ at: 'none' });
+  expect(one.last()).toMatchObject({ at: 'copied' });
+  expect(one.sent.filter(({ path }) => /^accountCopy\.(read|take|clear|forget)$/.test(path))).toEqual([]);
+  expect(tab.size).toBe(0);
+});
+
+// Catches: the page loaded anew, and the account they only looked at carried into their own as if they had come through the door with it.
+it('after a reload they still only look, and signing out ends it', async () => {
+  const first = page([lentOne], [copied], 'person');
+  await pass();
+  (await borrows(first)).show();
+  await pass();
+  first.close();
+  const again = page([lentOne], [{ ...empty, traded: false }], 'person');
+  await pass(10_000);
+  expect(again.last()).toMatchObject({ at: 'read', looks: { back: '/trade' } });
+  expect(asked(again.sent, 'accountCopy.read')).toEqual([]);
+  await again.leaves();
+  expect(again.last()).toEqual({ at: 'none' });
+  expect(tab.size).toBe(0);
+});
+
+it('says why nothing could be borrowed, and shows nothing', async () => {
+  const one = page([{ ...going, state: 'failed', failure: 'too_often' }], [copied], 'person');
+  await pass();
+  const answer = one.part.borrow!('/home');
+  await pass();
+  expect(await answer).toEqual({ words: 'You had many accounts read just now. Wait a minute, then try again.' });
+  expect(one.last()).toMatchObject({ at: 'copied' });
+});
+
+// Catches: "Leave it and open it again" after our service took a new version, and a second reading for their own account, which could become a copy.
+it('reads the account again for somebody signed in too, once, and not in the name of their own account', async () => {
+  const theirs: View = { ...empty, traded: true, refused: 'has_traded', reading: whole };
+  const start = async (looks: (Reading | null)[], knows = '') => {
+    const one = page(looks, [theirs], 'person', knows);
+    await pass();
+    const read = one.last();
+    if (read?.at !== 'read') throw new Error('not read');
+    const before = one.part.desk!({ copy: null } as never, read.found).borrowed!.before!;
+    before.watch(() => undefined);
+    await pass(10_000);
+    return { one, before };
+  };
+  const good = await start([null, { ...going, id: '2-1' }, { ...whole, id: '2-1' }], '2-1');
+  expect(good.before.read()).toMatchObject({ is: 'known', value: { closed: [] } });
+  expect(asked(good.one.sent, 'accountCopy.before')).toEqual([{ owner: ME, reading: '1-1' }]);
+  expect(asked(good.one.sent, 'accountCopy.read')).toEqual([]);
+  expect(asked(good.one.sent, 'accountLook.read').filter((input) => 'address' in input)).toEqual([
+    { visitor: expect.any(String), address: THERE },
+  ]);
+  const bad = await start([null, { ...going, id: '2-1', state: 'failed', failure: 'no_answer' }]);
+  expect(bad.before.read()).toMatchObject({ is: 'unknown', why: expect.stringContaining('Leave it and open it again') });
+  expect(asked(bad.one.sent, 'accountLook.read')).toHaveLength(2);
 });

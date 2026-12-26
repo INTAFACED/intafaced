@@ -398,3 +398,111 @@ it('reads perp positions across main and builder market lists over HTTP and trac
   expect(win.truncated).toBe(true);
   expect(win.lines).toHaveLength(2_000);
 });
+
+// Catches: HTTP money/spot/states/marginMoves miscomputing margin cash effects for accountClassTransfer, send, vaults, staking, or withdrawals.
+it('reads account mode, spot balances, targeted dex states, and exact margin-pool deltas for every ledger update type', async () => {
+  const other = `0x${'cd'.repeat(20)}`;
+  const { exchange, allowance, reader } = reading();
+  exchange.answers.userAbstraction = 'unifiedAccount';
+  exchange.answers.spotClearinghouseState = {
+    balances: [
+      usdc('12345.67'),
+      { coin: 'HYPE', token: 150, total: '50.0', hold: '0.0' },
+      { coin: 'ZERO', token: 9, total: '0.0', hold: '0.0' },
+    ],
+  };
+  Object.defineProperty(exchange.answers, 'clearinghouseState', {
+    get: () => {
+      const asked = exchange.asked.at(-1)?.body;
+      if (asked?.dex === 'xyz') {
+        return { time: 9_100, marginSummary: { accountValue: '500.0' }, assetPositions: [position({ coin: 'xyz:TSLA', szi: '2.0' })] };
+      }
+      return { time: 9_000, marginSummary: { accountValue: '6000.0' }, assetPositions: [position({ coin: 'BTC', szi: '0.1' })] };
+    },
+  });
+
+  expect(await reader.money(ADDRESS, 'replay')).toBe('together');
+  const spot = await reader.spot(ADDRESS, 'replay');
+  expect(spot.map((c) => [c.token, c.name, formatAmount(c.total)])).toEqual([
+    [0, 'USDC', '12345.67'],
+    [150, 'HYPE', '50'],
+  ]);
+  const mainOnly = await reader.states(ADDRESS, [''], { turn: 'replay' });
+  expect(mainOnly.map((l) => [l.list, l.atMs, formatAmount(l.worth)])).toEqual([['', 9_000, '6000']]);
+  expect(new Set(allowance.room.mock.calls.map(([, turn]) => turn))).toEqual(new Set(['replay']));
+
+  const move = (time: number, delta: Record<string, string | number | boolean>) => ({
+    time,
+    hash: `0x${String(time).padStart(64, '0')}`,
+    delta,
+  });
+  exchange.answers.userNonFundingLedgerUpdates = [
+    move(10_000, { type: 'deposit', usdc: '500.0' }),
+    move(20_000, { type: 'withdraw', usdc: '99.0', fee: '1.0', nonce: 15_000_000 }),
+    move(30_000, { type: 'accountClassTransfer', usdc: '40.0', toPerp: true }),
+    move(31_000, { type: 'accountClassTransfer', usdc: '15.0', toPerp: false }),
+    move(40_000, { type: 'cStakingTransfer', token: 'HYPE', amount: '25.0', isDeposit: true }),
+    move(50_000, { type: 'vaultDeposit', vault: other, usdc: '1000.0' }),
+    move(51_000, { type: 'vaultWithdraw', vault: other, user: ADDRESS, requestedUsd: '500.0', netWithdrawnUsd: '490.0' }),
+    move(52_000, { type: 'vaultCreate', vault: other, usdc: '100.0', fee: '100.0' }),
+    move(60_000, {
+      type: 'send',
+      user: ADDRESS,
+      destination: other,
+      sourceDex: '',
+      destinationDex: 'xyz',
+      token: 'USDC',
+      amount: '400.0',
+      fee: '0.5',
+      feeToken: 'USDC',
+    }),
+    move(61_000, {
+      type: 'send',
+      user: ADDRESS,
+      destination: ADDRESS,
+      sourceDex: 'spot',
+      destinationDex: 'xyz',
+      token: 'USDC',
+      amount: '250.0',
+      fee: '0.0',
+      feeToken: '',
+    }),
+    move(70_000, {
+      type: 'spotTransfer',
+      user: other,
+      destination: ADDRESS,
+      token: 'USDC',
+      amount: '300.0',
+      fee: '0.0',
+      feeToken: '',
+    }),
+    move(80_000, { type: 'internalTransfer', user: other, destination: ADDRESS, usdc: '1000.0', fee: '1.0' }),
+    move(90_000, { type: 'liquidation', liquidatedNtlPos: '5000.0' }),
+    move(91_000, { type: 'futureUnknown', usdc: '7.0' }),
+  ];
+
+  const rows = await reader.marginMoves(ADDRESS, 0, { turn: 'replay' });
+  expect(
+    rows?.map((r) => [
+      r.kind,
+      r.perpDelta === null ? null : formatAmount(r.perpDelta),
+      r.unifiedDelta === null ? null : formatAmount(r.unifiedDelta),
+      r.dexDeltas?.xyz ? formatAmount(r.dexDeltas.xyz) : null,
+    ]),
+  ).toEqual([
+    ['deposit', '500', '500', null],
+    ['withdraw', '-100', '-100', null],
+    ['accountClassTransfer', '40', '0', null],
+    ['accountClassTransfer', '-15', '0', null],
+    ['cStakingTransfer', '0', '0', null],
+    ['vaultDeposit', '-1000', '-1000', null],
+    ['vaultWithdraw', '490', '490', null],
+    ['vaultCreate', '-200', '-200', null],
+    ['send', '-400.5', '-400.5', null],
+    ['send', '0', '0', '250'],
+    ['spotTransfer', '0', '300', null],
+    ['internalTransfer', '999', '999', null],
+    ['liquidation', null, null, null],
+    ['futureUnknown', null, null, null],
+  ]);
+});

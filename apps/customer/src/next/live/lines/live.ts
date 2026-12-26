@@ -9,7 +9,6 @@ import { still } from '../../base/still.ts';
 import type {
   Account,
   Bill,
-  Change,
   Danger,
   Dec,
   Draft,
@@ -58,7 +57,6 @@ export interface LinesDeps {
   readonly holds?: Live<readonly Hold[]>;
   readonly trades?: Live<readonly Trade[]>;
   readonly fills?: Live<readonly Fill[]>;
-  readonly change1d?: Live<Change>;
   readonly usualStop?: Live<Dec | null>;
   readonly places?: Live<readonly Place[]>;
   readonly gaps?: Live<readonly Gap[]>;
@@ -67,6 +65,8 @@ export interface LinesDeps {
   readonly walk?: Live<Walk>;
   /** Each open market's worst 24-hour adverse move over the past year from daily prices. */
   readonly worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>;
+  /** Judge-verified wide stop prices for bare markets that hold jointly on their money. */
+  readonly stops?: Live<Readonly<Record<MarketId, Dec>>>;
   /** Persistent silence memory per account. */
   readonly silence: KeptValue<Silence>;
   /** Persistent flag recording whether "On a bad day" already offered a daily limit once. */
@@ -151,7 +151,6 @@ export function createLines(deps: LinesDeps): {
       ...(deps.holds ? { holds: get(deps.holds) } : {}),
       ...(deps.trades ? { trades: deps.trades.read() } : {}),
       ...(deps.fills ? { fills: deps.fills.read() } : {}),
-      ...(deps.change1d ? { change1d: get(deps.change1d) } : {}),
       ...(deps.usualStop ? { usualStop: get(deps.usualStop) } : {}),
       ...(deps.places ? { places: deps.places.read() } : {}),
       ...(deps.gaps ? { gaps: deps.gaps.read() } : {}),
@@ -159,6 +158,7 @@ export function createLines(deps: LinesDeps): {
       ...(deps.leaving ? { leaving: get(deps.leaving) } : {}),
       ...(deps.walk ? { walk: get(deps.walk) } : {}),
       ...(deps.worstDay ? { worstDay: readVal(get(deps.worstDay), {}) } : {}),
+      ...(deps.stops ? { stops: readVal(get(deps.stops), {}) } : {}),
       dayLimitOffered,
       ...extra,
     };
@@ -270,6 +270,7 @@ export function createLines(deps: LinesDeps): {
       on: true,
       now: liveNow,
       ...(deps.worstDay ? { worstDay: deps.worstDay } : {}),
+      ...(deps.stops ? { stops: deps.stops } : {}),
       withDraft,
       ignore,
       dismiss,

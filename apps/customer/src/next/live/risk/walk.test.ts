@@ -2,13 +2,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Exchange, NOW, edge, random, type Held, type Stop } from '../../night/storm.testkit';
 import type { Answer } from '../../night/answer';
+import { offeredStop, worstDayStopPrice } from '../../base/worst-day';
 import type { Store } from '../store';
 import { ownOf } from './own.testkit';
 import type { Own } from './walk';
 
 // our reading of the account waits for the browser's own sign-in and wallet
 vi.stubGlobal('window', new EventTarget());
-const { untold, walkOf } = await import('./walk');
+const { testedStopsOf, untold, walkOf } = await import('./walk');
 const { ownKeys, sharedDollars } = await import('./own');
 
 const asked = ({ is }: Answer) => (is === 'empty' ? 'go' : is);
@@ -73,6 +74,105 @@ describe('can I walk away', () => {
       fix: { do: 'cancel', market: 'BTC-PERP', orders: ['5000'] },
     });
     expect(walkOf(ownOf(pressed(pressed(x, first.fix!), next.fix!)))).toMatchObject({ is: 'go' });
+  });
+
+  // Catches: somebody who takes the stop "Am I safe?" offers, asks again and still reads "No".
+  it('says yes to the stop we offer for a bare trade, where the wide one alone would come too late in a crash', () => {
+    const x = long();
+    const { fix } = walkOf(ownOf(x));
+    const bare = { side: 'long', mark: '100', liquidation: '81.01', worstDay: { down: '0.21', up: '0.2' }, tick: '0.01' } as const;
+    const wide = worstDayStopPrice(bare)!;
+    expect(walkOf(ownOf(pressed(x, { do: 'protect', market: 'BTC-PERP', stop: wide, target: 'keep' })))).toMatchObject({
+      is: 'not yet',
+      line: expect.stringMatching(/^The BTC stop holds until/),
+    });
+    const stopOffered = offeredStop({ ...bare, alone: true, tested: fix?.do === 'protect' ? fix.stop : null })!;
+    expect(walkOf(ownOf(pressed(x, { do: 'protect', market: 'BTC-PERP', stop: stopOffered, target: 'keep' }))).is).toBe('go');
+  });
+
+  // Catches: two bare trades on shared money falling back to tight 0.15–3% stops instead of the widest joint stops the judge accepts,
+  // or the second trade's offer failing after the first stop is set.
+  it('offers the widest joint stops for BTC and ETH longs on shared money that the judge accepts in either order', () => {
+    const pair = (cash: number): Exchange => {
+      const x = new Exchange('person');
+      x.hours = 24;
+      x.cash[''] = cash;
+      x.held = [held({ id: 'BTC', size: 1, mark: 100, entry: 100 }), held({ id: 'ETH', size: 1, mark: 100, entry: 100 })];
+      x.stops = [];
+      return x;
+    };
+    const worstDay = {
+      'BTC-PERP': { down: '0.21', up: '0.20' },
+      'ETH-PERP': { down: '0.22', up: '0.20' },
+    } as const;
+
+    // 1. Moderate shared cash ($38 on $200 notional): unshrunk wide stops (89.5 and 89) fail together in the judge.
+    const tight = pair(38);
+    const wideBtc = worstDayStopPrice({ side: 'long', mark: '100', liquidation: '63', worstDay: worstDay['BTC-PERP'], tick: '0.01' })!;
+    const wideEth = worstDayStopPrice({ side: 'long', mark: '100', liquidation: '63', worstDay: worstDay['ETH-PERP'], tick: '0.01' })!;
+    expect([wideBtc, wideEth]).toEqual(['89.5', '89']);
+    const withUnshrunk = pressed(pressed(tight, { do: 'protect', market: 'BTC-PERP', stop: wideBtc, target: 'keep' }), {
+      do: 'protect',
+      market: 'ETH-PERP',
+      stop: wideEth,
+      target: 'keep',
+    });
+    expect(walkOf(ownOf(withUnshrunk), worstDay)).toMatchObject({
+      is: 'not yet',
+      line: expect.stringMatching(/^If BTC and ETH leap against you together/),
+    });
+
+    // Common-factor shrunk wide stops hold together and are wider than the old 5% walk / 3% shield stops.
+    const before = walkOf(ownOf(tight), worstDay);
+    const lightStops = testedStopsOf(ownOf(tight), worstDay);
+    expect(before.stops).toEqual(lightStops);
+    const btc1 = before.stops?.['BTC-PERP'];
+    const eth1 = before.stops?.['ETH-PERP'];
+    expect(btc1).toBeDefined();
+    expect(eth1).toBeDefined();
+    expect(Number(btc1)).toBeGreaterThanOrEqual(Number(wideBtc));
+    expect(Number(btc1)).toBeLessThan(95);
+    expect(Number(eth1)).toBeGreaterThanOrEqual(Number(wideEth));
+    expect(Number(eth1)).toBeLessThan(95);
+
+    // Order A: set BTC first -> ETH's updated offer is still right -> set ETH -> judge says 'go'.
+    const afterBtc = pressed(tight, { do: 'protect', market: 'BTC-PERP', stop: btc1!, target: 'keep' });
+    const midA = walkOf(ownOf(afterBtc), worstDay);
+    expect(midA.is).toBe('not yet');
+    expect(midA.stops).toEqual(testedStopsOf(ownOf(afterBtc), worstDay));
+    const eth2 = midA.stops?.['ETH-PERP'];
+    expect(eth2).toBeDefined();
+    expect(Number(eth2)).toBeGreaterThanOrEqual(Number(wideEth));
+    expect(Number(eth2)).toBeLessThan(95);
+    expect(walkOf(ownOf(pressed(afterBtc, { do: 'protect', market: 'ETH-PERP', stop: eth2!, target: 'keep' })), worstDay).is).toBe('go');
+
+    // Order B: set ETH first -> BTC's updated offer is still right -> set BTC -> judge says 'go'.
+    const afterEth = pressed(tight, { do: 'protect', market: 'ETH-PERP', stop: eth1!, target: 'keep' });
+    const midB = walkOf(ownOf(afterEth), worstDay);
+    expect(midB.is).toBe('not yet');
+    expect(midB.stops).toEqual(testedStopsOf(ownOf(afterEth), worstDay));
+    const btc2 = midB.stops?.['BTC-PERP'];
+    expect(btc2).toBeDefined();
+    expect(Number(btc2)).toBeGreaterThanOrEqual(Number(wideBtc));
+    expect(Number(btc2)).toBeLessThan(95);
+    expect(walkOf(ownOf(pressed(afterEth, { do: 'protect', market: 'BTC-PERP', stop: btc2!, target: 'keep' })), worstDay).is).toBe('go');
+
+    // 2. Plenty of shared cash ($60 on $200): both get their full unshrunk wide stops and the judge says 'go'.
+    const roomy = pair(60);
+    const full = walkOf(ownOf(roomy), worstDay);
+    expect(full.stops).toEqual({ 'BTC-PERP': '89.5', 'ETH-PERP': '89' });
+    const bothFull = pressed(pressed(roomy, { do: 'protect', market: 'BTC-PERP', stop: '89.5', target: 'keep' }), {
+      do: 'protect',
+      market: 'ETH-PERP',
+      stop: '89',
+      target: 'keep',
+    });
+    expect(walkOf(ownOf(bothFull), worstDay).is).toBe('go');
+
+    // 3. No stop set holds in a 10% crash ($18 on $200): no wide override is claimed so today's proposal stays.
+    const maxed = pair(18);
+    expect(walkOf(ownOf(maxed), worstDay).stops).toBeUndefined();
+    expect(testedStopsOf(ownOf(maxed), worstDay)).toEqual({});
   });
 
   // Catches: "Not yet" over a stop for a part, without how much is open or with a repair that repairs nothing.
@@ -292,6 +392,12 @@ describe('our own reading of it', () => {
     expect(reading(get, about)).toMatchObject({ at: null });
     put('o', bad);
     expect(reading(get, about)).toBeNull();
+    // "ETH isn’t a market I know", to somebody who holds ETH while the list of markets doesn’t come (seen on the beta).
+    put('o', good([]));
+    for (const missing of ['loading', 'unread'] as const) {
+      says.set(ownListing, { missing, why: 'TEST' });
+      expect(reading(get, about), missing).toBeNull();
+    }
   });
 
   // Catches: "I haven’t seen the order book of BTC yet." of a long of 50 BTC with its stop, while the nearest lines held 30 and the market behind them

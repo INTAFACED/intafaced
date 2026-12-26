@@ -72,6 +72,7 @@ export function rulesOf(loss: DayLoss, pause: Pause, count: Count, now: Time): R
     done: done !== null && done > now ? done : null,
     today: {
       lost: loss.today?.loss ?? null,
+      ...(loss.today ? { since: Date.parse(loss.today.since) } : {}),
       trades: counted ? { hour: counted.hour.count, day: counted.day.count } : null,
       until: loss.today ? Date.parse(loss.today.resetsAt) : nextDay(now),
     },

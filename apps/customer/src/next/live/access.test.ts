@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiClient } from '../../shared/api';
+import { accountChanged, accountHeard } from '../../shared/account-stands';
 import { approveAgent, approveFee, endAgent } from '../../features/trade/venue/approvals.testkit';
 import { createAccess } from './access';
 
@@ -440,4 +441,31 @@ describe('sharing venue status and pausing while hidden', () => {
     await access.look();
     expect(asked.filter((p) => p === '/venue/status')).toHaveLength(2);
   });
+});
+
+// Catches: the fee of a new copy said from what the account before it had agreed to, or first asked for when a review needs it.
+it('knows about our fee before anybody asks, and asks again as soon as another account stands there', async () => {
+  const kept: { value: string } = { value: '0.5' },
+    { access, asked, waiting } = stand(kept as never, [], undefined, {}),
+    fees = () => asked.filter((path) => path === '/venue/builder-fee-approval').length,
+    answers = async () => {
+      await vi.waitFor(() => expect(waiting.length).toBeGreaterThan(0));
+      for (const one of waiting.splice(0)) one.answer(true);
+    };
+  accountHeard(OWNER, { account: 'own', asOf: '2026-12-26T00:00:00.000Z' });
+  expect(access.feeAgreed(OWNER)).toBeNull();
+  const stop = access.start();
+  try {
+    await vi.waitFor(() => expect(access.feeAgreed(OWNER)).toBe(true));
+    expect(access.feeAgreed(OTHER)).toBeNull();
+    const before = fees();
+    kept.value = '0';
+    accountChanged(OWNER, 'copy');
+    expect(access.feeAgreed(OWNER)).toBeNull();
+    await answers();
+    await vi.waitFor(() => expect(access.feeAgreed(OWNER)).toBe(false));
+    expect(fees()).toBe(before + 1);
+  } finally {
+    stop();
+  }
 });
