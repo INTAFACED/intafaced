@@ -107,7 +107,9 @@ export function lineOf({ left, leftInAll, turned }: Pick<NonNullable<View['copy'
 const NAMED = 3;
 /** "Lately in BTC, HYPE, NVDA and more". It was picked some minutes ago: how many trades are open, only the reading knows. */
 export function bookOf({ id, worth, trades, markets, noStop }: z.output<(typeof ACCOUNT_COPY_BOOKS)['output']>['books'][number]): Book {
-  const words = `Lately in ${markets.slice(0, NAMED).map(coinOf).join(', ')}${markets.length > NAMED ? ' and more' : ''}`;
+  const names = markets.slice(0, NAMED).map(coinOf),
+    last = markets.length > NAMED ? 'more' : names.length > 1 ? names.pop() : undefined;
+  const words = `Lately in ${names.join(', ')}${last ? ` and ${last}` : ''}`;
   return { id, words, worth, trades, markets, noStop };
 }
 
