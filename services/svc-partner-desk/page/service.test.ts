@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 type Service = { api(method: string, path: string): Promise<unknown>; isShut(): boolean };
-const load = async () => (await import('./service.js')) as unknown as Service;
+const load = async () => (await import('./service.js')) as Service;
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();

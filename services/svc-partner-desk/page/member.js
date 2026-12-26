@@ -1,6 +1,6 @@
 /** What a member sees: the invitation, one step after the other, and their own trades with who was paid from each. */
 import { Coin, Lens, T, candles, cash, clock, cost, day, dollars, draws, exact, h, many, put, short } from './kit.js';
-import { MARKETS as NAMES, candlesFor, candlesOf, onPrice, orderFor, placesOf, priceOf } from './market.js';
+import { MARKETS as NAMES, candlesFor, candlesOf, onPrice, orderFor, priceOf } from './market.js';
 import { inDoubt } from './last-order.js';
 import { go, lines, toTheName, watchPanes } from './page.js';
 import {

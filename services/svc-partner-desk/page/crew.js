@@ -54,9 +54,9 @@ async function one(group, inviteCode, wish) {
       attempt: approval.attempt ?? 0,
     });
     const agent = await allowKey(CHAIN, Number(approval.typedData.message.nonce) + 1, async (typedData) => signTyped(key, typedData));
-    // Sent once and never again: if its answer gets lost, the service finds out what became of it, and nobody orders for this one again.
+    // Each of them orders once. If an answer gets lost, the service finds out what became of it, and nobody orders for this one again.
     const { order, typedData, attempt } = await as('POST', '/v1/orders/prepare', await orderNow(wish), {
-      'idempotency-key': `order:${address}:${Date.now()}`,
+      'idempotency-key': `order:${address}:the-only-one`,
     });
     await as('POST', `/v1/orders/${order.id}/submit`, { signature: signTyped(agent, typedData), attempt: attempt ?? 0 });
   } finally {
