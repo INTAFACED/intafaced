@@ -170,7 +170,7 @@ export function GuardedNow({
     };
   const fired = p.fired,
     [did, goes] = firedWay(p.side),
-    from = fired?.trigger ? `the stop at ${priced(m, fired.trigger)}` : 'its stops',
+    from = fired?.trigger ? `the ${stopNoun(p.side)} at ${priced(m, fired.trigger)}` : `its ${stopNoun(p.side)}s`,
     size = (x: Dec): string => `${many(x, 8)} ${b}`;
   return (
     <>

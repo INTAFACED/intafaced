@@ -154,7 +154,7 @@ describe('a trade with its own margin', () => {
     const sum = (key: 'margin' | 'unrealisedPnl') => positions.reduce((all, one) => all + Number(one[key]), 0);
     const free = 1000 - sum('margin') - (beside ? sum('unrealisedPnl') : 0);
     const summary = { asset: 'USDC', equity: '1000', free: `${free}`, usedMargin: `${sum('margin')}` } as Held['summary'];
-    return { summary, orders: [], positions };
+    return { summary, orders: [], positions, status: { venue: {} } };
   };
   // Catches: somebody with a loss told of more to use than there is.
   it('is told from its result by the account’s own figures, on either kind of exchange', () => {

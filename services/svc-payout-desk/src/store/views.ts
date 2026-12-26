@@ -159,6 +159,7 @@ function summary(app: App, { p, v, g, sent }: { p: PayoutRow; v: VersionRow; g: 
   return {
     id: p.id,
     title: p.title,
+    retryOf: p.retry_of,
     state: p.state,
     outcome: outcomeOf(p),
     final: p.final,
@@ -194,7 +195,7 @@ export async function summaries(app: App, db: Db, payouts: readonly PayoutRow[])
  */
 export async function payoutData(app: App, tx: Db, id: string): Promise<{ payout: WebhookPayout }> {
   const rows = await tx<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${id}`;
-  const { approveUrl: _, ...payout } = one(await summaries(app, tx, rows), `payout ${id}`);
+  const { approveUrl: _, retryOf: _r, ...payout } = one(await summaries(app, tx, rows), `payout ${id}`);
   return { payout };
 }
 
@@ -265,7 +266,6 @@ export async function payoutView(app: App, { id }: Pick<PayoutRow, 'id'>): Promi
     const rest = {
       ...summary(app, { p, v, g, sent: all.sent(id) }),
       problems: v.problems,
-      retryOf: p.retry_of,
       retriedBy: retry[0]?.id ?? null,
       lines: lines.map((l) => lineView(app, { p, v, l, known, paidBefore })),
     };
@@ -338,12 +338,24 @@ async function networkCost(app: App, v: VersionRow, g: LandingRow | null): Promi
   return guess && { eth: eth(guess.wei), gas: guess.gas.toString(), estimated: true };
 }
 
+/** Null when the network does not answer soon: nobody waits for it, and what we don't know is never shown as zero. */
+export async function walletHolds(app: App, { wallet }: Pick<FirmRow, 'wallet'>): Promise<string | null> {
+  const asked = app.chain.balance(wallet).then(
+    (units) => formatAmount(fromTokenUnits(units)),
+    () => null,
+  );
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), SOON_MS)));
+  return Promise.race([asked, late]).finally(() => clearTimeout(timer));
+}
+const SOON_MS = 3_000;
+
 export async function approvalView(app: App, code: string): Promise<Approval> {
   const [p] = await app.sql<PayoutRow[]>`SELECT * FROM payouts WHERE approval_code = ${code}`;
   const asked = p && (await app.sql`SELECT 1 FROM payout_versions WHERE payout_id = ${p.id} AND requested_at IS NOT NULL LIMIT 1`);
   if (!p || !asked?.length) throw new Refusal('payout_desk.approval_not_found', 'There is nothing to approve behind this link.');
   const firm = await firmById(app.sql, p.firm_id);
-  const [view, holds] = await Promise.all([payoutView(app, p), app.chain.balance(firm.wallet).catch(() => null)]);
+  const [view, holds] = await Promise.all([payoutView(app, p), walletHolds(app, firm)]);
   const { approveUrl: _a, retryOf: _r, retriedBy: _b, ...payout } = view;
   let sign: Approval['toSign'] = [];
   let newer: Approval['newer'] = [];
@@ -374,7 +386,7 @@ export async function approvalView(app: App, code: string): Promise<Approval> {
             secondApprover: v.second_approver === null ? null : getAddress(v.second_approver),
             validBefore: v.valid_before.toString(),
           },
-    walletHolds: holds === null ? null : formatAmount(fromTokenUnits(holds)),
+    walletHolds: holds,
     newer,
     toSign: sign,
   };

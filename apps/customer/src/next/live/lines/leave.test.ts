@@ -281,7 +281,7 @@ describe('leave ("Before you go")', () => {
             {
               kind: 'no stop',
               market: 'BTC-PERP',
-              words: 'BTC has no stop.',
+              words: 'BTC has no auto-sell.',
               cost: '4189.41',
               when: 'at worst, if it falls 26%',
               fix: { do: 'protect', market: 'BTC-PERP', stop: '87300', target: 'keep' },
@@ -294,7 +294,7 @@ describe('leave ("Before you go")', () => {
           value: {
             is: 'not yet',
             words: 'Not yet',
-            line: 'BTC has no stop.',
+            line: 'BTC has no auto-sell.',
             fix: { do: 'protect', market: 'BTC-PERP', stop: '87300', target: 'keep' },
           },
         },
@@ -311,7 +311,20 @@ describe('leave ("Before you go")', () => {
           walk: {
             is: 'known',
             at: MORNING,
-            value: { is: 'not yet', words: 'Not yet', line: 'BTC has no stop.', fix: null },
+            value: { is: 'not yet', words: 'Not yet', line: 'BTC has no auto-sell.', fix: null },
+          },
+          worstDay: { 'BTC-PERP': { down: '0.2107', up: '0.18' } },
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      leave(
+        baseFacts({
+          positions: { is: 'known', at: MORNING, value: [{ ...safeBare, side: 'short', liquidation: '113400' }] },
+          walk: {
+            is: 'known',
+            at: MORNING,
+            value: { is: 'not yet', words: 'Not yet', line: 'BTC has no auto-close.', fix: null },
           },
           worstDay: { 'BTC-PERP': { down: '0.2107', up: '0.18' } },
         }),

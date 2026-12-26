@@ -8,6 +8,7 @@ import { onItsWay, useGoing, useStageKeys } from './stage-keys.ts';
 import { useOn } from '../columns/kept.ts';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
 import { ENTER } from '../../base/keys.ts';
+import { whileItRests } from '../../base/press.ts';
 export { onItsWay, useGoing };
 
 export const Say = ({ children, warn, lead }: { children: ReactNode; warn?: boolean; lead?: boolean }): JSX.Element => (
@@ -283,6 +284,7 @@ export function Press({
         go.onPointerDown();
         if (begins && !step && !go['aria-disabled'] && e.isPrimary && e.button === 0) begins();
       }}
+      {...whileItRests(step || go['aria-disabled'] ? undefined : begins)}
     >
       {step ? step.words : children}
       {quiet ? null : <kbd>{hint}</kbd>}

@@ -19,7 +19,7 @@ const idSchema = z.string().regex(/^[0-9a-f-]{36}$/);
 const instantSchema = z.string().min(20).max(30);
 const labelSchema = z.string().min(1).max(200);
 
-export const fields = { id: idSchema, instant: instantSchema, label: labelSchema };
+export const fields = { id: idSchema, instant: instantSchema, label: labelSchema, amountOut: amountOutSchema };
 
 /**
  * `draft`: a list that can still be fixed. `awaiting_approval`: fixed, somebody has to sign. `approved`: everybody signed, not sent yet;
@@ -135,6 +135,8 @@ export type Line = z.infer<typeof lineSchema>;
 export const payoutSummarySchema = z.object({
   id: idSchema,
   title: labelSchema,
+  /** The payout these people came back from. */
+  retryOf: idSchema.nullable(),
   state: payoutStateSchema,
   outcome: outcomeSchema,
   /** Nothing can change it any more. A payout is `paid` some seconds after it was sent, and final about 15 minutes later. */
@@ -180,8 +182,7 @@ export const payoutSchema = payoutSummarySchema.extend({
     })
     .nullable(),
   networkCost: networkCostSchema.nullable(),
-  /** The payout these people came back from, and the one they went into. */
-  retryOf: idSchema.nullable(),
+  /** The payout that people who came back from this one went into. */
   retriedBy: idSchema.nullable(),
   lines: z.array(lineSchema),
 });
@@ -328,7 +329,7 @@ export type WebhookEventType = z.infer<typeof webhookEventTypeSchema>;
  * What an event says about a payout: what happened, and to which one. Nothing in it opens a page of ours, so whoever reads it gets no list and
  * no person. For more, ask with a key. The transaction is public on the network.
  */
-export const webhookPayoutSchema = payoutSummarySchema.omit({ approveUrl: true });
+export const webhookPayoutSchema = payoutSummarySchema.omit({ approveUrl: true, retryOf: true });
 export type WebhookPayout = z.infer<typeof webhookPayoutSchema>;
 
 export const deliverySchema = z.object({

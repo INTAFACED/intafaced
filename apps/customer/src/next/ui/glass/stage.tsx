@@ -1,6 +1,7 @@
 /** What you pick rises out of Home as one large sheet of glass: the thing itself on the left, what you do with it on the right. On a very wide screen it lies beside Home instead, always open. */
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { usePart } from '../../base/use-live.ts';
+import { leadsAtOnce } from '../../base/press.ts';
 import type { Dec, MarketId, Plug } from '../../plug.ts';
 import { WAY, useSpan, type Span } from '../columns/chart.tsx';
 import { contractOf } from '../columns/contract.ts';
@@ -169,7 +170,7 @@ function Inside({ trail, back, id }: Props & { id: string | null }): JSX.Element
       ) : null}
       <div className={`side${side ? '' : ' at-rest'}`} ref={box}>
         {up ? (
-          <button type="button" className="back-to" onClick={up.go}>
+          <button type="button" className="back-to" {...leadsAtOnce(up.go)}>
             <Sign of="go" />
             {up.word}
           </button>
@@ -418,7 +419,7 @@ export function CoinIs({
         <div className="c-alike">
           <span>Moves like it</span>
           {facts.alike.slice(0, 6).map((x) => (
-            <button key={x.asset.id} type="button" onClick={() => open('', { k: 'coin', id: x.asset.id })}>
+            <button key={x.asset.id} type="button" {...leadsAtOnce(() => open('', { k: 'coin', id: x.asset.id }))}>
               <Face of={x.asset.symbol} share={x.asset.group === 'stock'} />
               <b>{x.asset.name ?? x.asset.symbol}</b>
               <SmallOf id={x.asset.main} path={paths?.[x.asset.id]} />

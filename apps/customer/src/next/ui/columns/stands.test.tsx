@@ -230,6 +230,49 @@ for (const [where, Page] of BOTH) {
     expect(text()).not.toMatch(/It waits|leave it alone|SOL long at 40/);
   });
 
+  // Catches: "It doesn’t wait any more" over a buy that rested at the exchange, because the answer took longer than the five seconds that were counted from
+  // the press, and the only list there was came from before the exchange had the order (#19217). Whoever reads that sends it again.
+  test(`${where}: an order whose answer came late isn’t told as gone by a list from before it`, () => {
+    const orders = cell<readonly Order[]>([]),
+      answered = SENT + 20_000,
+      limit = { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'limit', price: '40' } as Draft;
+    vi.setSystemTime(answered);
+    // Read while the order was on its way.
+    orders.set([], SENT + 9_000);
+    show(<Page draft={limit} out={accepted()} words="SOL long at 40." since={SENT} heard={answered} />, { orders });
+    expect(text()).toContain('It waits for your price');
+    // Long after that, on a machine where the next list takes its time.
+    later();
+    expect(text()).toContain('It waits for your price');
+    act(() => orders.set([partial<Order>({ id: '0x1', market: 'SOL-PERP' })], answered + 5_000));
+    expect(text()).toContain('It waits for your price');
+    // It was listed, and then it isn't: now it is gone.
+    act(() => orders.set([], answered + 6_000));
+    expect(text()).toContain('It doesn’t wait any more');
+  });
+  test(`${where}: an order that no list ever had is told as gone by one that came long enough after its answer`, () => {
+    const orders = cell<readonly Order[]>([]),
+      limit = { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'limit', price: '40' } as Draft;
+    vi.setSystemTime(SENT + 20_000);
+    show(<Page draft={limit} out={accepted()} words="SOL long at 40." since={SENT} heard={SENT + 20_000} />, { orders });
+    act(() => orders.set([], SENT + 20_100));
+    expect(text()).toContain('It waits for your price');
+    later();
+    act(() => orders.set([], SENT + 25_100));
+    expect(text()).toContain('It doesn’t wait any more');
+  });
+  // The same late answer, of a stop: "Your stop isn’t there" over one that stands.
+  test(`${where}: a stop whose answer came late isn’t told as missing by a list from before it`, () => {
+    const positions = cell<readonly Position[]>([]);
+    vi.setSystemTime(SENT + 20_000);
+    positions.set([short(null)], SENT + 9_000);
+    show(<Page draft={protect('63')} out={accepted()} words="TEST" since={SENT} heard={SENT + 20_000} />, { positions });
+    later();
+    expect(text()).toContain('Your change was accepted');
+    act(() => positions.set([short('63')], SENT + 25_200));
+    expect(text()).toContain('Your stop stands');
+  });
+
   // Catches: "Every trade is closed. Nothing else needs you. You can leave it alone" over an order that can open a trade while nobody looks (beta, phone).
   test(`${where}: closing everything names the order that still waits, and leads to cancelling exactly that one`, () => {
     const order = (id: string, more: Partial<Order> = {}): Order =>

@@ -421,6 +421,22 @@ describe('initial-burst coalescing without mayWait', () => {
     expect(sent).toEqual([fast, heavy]);
   });
 
+  // Catches: what somebody has, 0.1 s away, standing behind a megabyte of markets, and the total behind years of history (seen at every opening, 27 Dec 2026).
+  it('lets neither the big lists of the market nor what came in and went out hold up the account', async () => {
+    const sent: string[][] = [];
+    const gather = gatherer(async (url) => {
+      const parts = partsOf(url);
+      sent.push(parts);
+      return json({ answers: parts.map(() => ({ status: 200, body: {} })) });
+    });
+    const own = ['/api/v1/venue/account-summary?owner=one', '/api/v1/venue/balances?owner=one', '/api/v1/venue/status'];
+    const market = ['/api/v1/venue/markets', '/api/v1/venue/tickers', '/api/v1/venue/market-states'];
+    const passage = ['/api/v1/venue/deposits?owner=one', '/api/v1/venue/withdrawals?owner=one'];
+    const history = ['/api/v1/venue/fills?owner=one&since=1970-01-01T00%3A00%3A00.000Z', '/api/v1/venue/arrivals?owner=one'];
+    await Promise.all([...own, ...market, ...passage, ...history].map((url) => gather(url, 'token', undefined)));
+    expect(sent).toEqual([own, market, passage, history]);
+  });
+
   it('groups initial reads made synchronously and after one await without a timer', async () => {
     const trpcDayLines = wireRecord('trade', 'facts.dayLines', 'query', z.object({ part: z.string() }));
     const trpcDailyLoss = wireRecord('trade', 'dailyLoss.get', 'query', z.object({ part: z.string() }));
@@ -438,6 +454,7 @@ describe('initial-burst coalescing without mayWait', () => {
 
     const results = await Promise.all([
       api.rest('/venue/markets', schema),
+      api.rest('/venue/tickers', schema),
       api.rest('/venue/status', schema),
       api.call(trpcDailyLoss, {}),
       afterOwnReader(() => api.rest('/venue/balances', schema, { query: { owner: '0xabc' } })),
@@ -454,13 +471,13 @@ describe('initial-burst coalescing without mayWait', () => {
 
     expect(results.every((r) => r.ok)).toBe(true);
     const sent = asked.map((request) => request.split(' ').at(-1)!);
-    expect(sent).toHaveLength(2);
+    expect(sent).toHaveLength(3);
     expect(sent.every((u) => u.startsWith('/api/v1/together?'))).toBe(true);
     const byLane = sent.map((u) => partsOf(u));
-    const fastBatch = byLane.find((asks) => asks.includes('/api/v1/venue/markets'))!;
+    const fastBatch = byLane.find((asks) => asks.some((a) => a.includes('/venue/balances')))!;
     const heavyBatch = byLane.find((asks) => asks.some((a) => a.includes('/venue/fills')))!;
+    expect(byLane).toContainEqual(['/api/v1/venue/markets', '/api/v1/venue/tickers']);
     expect(fastBatch).toEqual([
-      '/api/v1/venue/markets',
       '/api/v1/venue/status',
       '/api/v1/venue/balances?owner=0xabc',
       '/api/v1/venue/positions?owner=0xabc',
@@ -722,7 +739,7 @@ describe('initial-burst coalescing without mayWait', () => {
     expect(fallbackSeen.slice(3)).toEqual(['/api/v1/venue/balances', '/api/v1/venue/positions']);
   });
 
-  it('batches Home and Desk reads in two requests each and revalidates unchanged Home reads on the first poll', async () => {
+  it('batches Home’s reads in four requests and the desk’s in two, and revalidates unchanged Home reads on the first poll', async () => {
     const schema = z.object({ ok: z.boolean() });
     const trpcDayLines = wireRecord('trade', 'facts.dayLines', 'query', schema);
     const trpcMarketDays = wireRecord('trade', 'facts.marketDays', 'query', schema);
@@ -772,7 +789,8 @@ describe('initial-burst coalescing without mayWait', () => {
       afterOwnReader(() => api.rest('/venue/orders/history', schema, { query: { owner, limit: '100' } })),
     ]);
     expect(warmResults.every((r) => r.ok)).toBe(true);
-    expect(asked).toHaveLength(2);
+    // the account, the lists of the market, what came in and went out, and history: 24 reads
+    expect(asked).toHaveLength(4);
     expect(tags.size).toBe(24);
 
     const homePoll = Promise.all([
@@ -785,8 +803,8 @@ describe('initial-burst coalescing without mayWait', () => {
     ]);
     await vi.runAllTimersAsync();
     expect((await homePoll).every((r) => r.ok)).toBe(true);
-    expect(asked).toHaveLength(3);
-    expect(inmsOf(asked[2]!.split(' ').at(-1)!)).toHaveLength(6);
+    expect(asked).toHaveLength(5);
+    expect(inmsOf(asked[4]!.split(' ').at(-1)!)).toHaveLength(6);
 
     tags.clear();
     const deskResults = await Promise.all([
@@ -810,7 +828,7 @@ describe('initial-burst coalescing without mayWait', () => {
       afterOwnReader(() => api.rest('/venue/orders/history', schema, { query: { owner, limit: '100' } })),
     ]);
     expect(deskResults.every((r) => r.ok)).toBe(true);
-    expect(asked).toHaveLength(5);
+    expect(asked).toHaveLength(7);
     expect(tags.size).toBe(18);
   });
 });

@@ -57,7 +57,7 @@ const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: (
 /** What the line of its stop is called: "Stop, 6% of it" where that is all it closes. */
 const stopWord = (p: Position, line = false): string => {
   const c = currentStop(p);
-  if (c.is === 'unread' && p.stop && p.guardsRead === 'old') return 'Last stop, not checked';
+  if (c.is === 'unread' && p.stop && p.guardsRead === 'old') return `Last ${stopNoun(p.side)}, not checked`;
   if (several(p) && (c.is === 'part' || c.is === 'whole'))
     return c.is === 'whole' ? `First ${stopNoun(p.side)}` : `First ${stopNoun(p.side)}, ${shareCovered(c, p.size)} in all`;
   switch (c.is) {
@@ -213,7 +213,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               })
             : null}
           {coin?.failed ? (
-            <Fact name={`Its stop at ${priced(coinIs, coin.failed.stop)} was reached and didn’t sell`} b="" c="">
+            <Fact name={`Its auto-sell at ${priced(coinIs, coin.failed.stop)} was reached and didn’t sell`} b="" c="">
               {undefined}
             </Fact>
           ) : null}
@@ -289,7 +289,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               name={end && !end.first && cmp(p.taken ?? '0', '0') !== 0 ? 'Liquidation, in all' : 'Liquidation'}
               market={p.market}
               at={p.liquidation}
-              b={end?.first ? <>after its stop</> : <span className={tone(end?.makes)}>{makes(end?.makes)}</span>}
+              b={end?.first ? <>after its {stopNoun(p.side)}</> : <span className={tone(end?.makes)}>{makes(end?.makes)}</span>}
             />
           ) : (
             <Fact name="Liquidation">{p.noLiquidation ? 'No price reaches it' : 'Not known'}</Fact>

@@ -808,16 +808,18 @@ export function createOrders(deps: OrdersDeps) {
     const plans: Plan[] = [];
     const turned: Turned[] = [];
     let quote = '';
+    let status: Facts['status'] | undefined;
     for (const { one, facts } of each) {
       if (!facts) return unread();
       quote ||= facts.market.quoteAsset;
+      status ??= facts.status;
       // One market may have been read a while before the other: what is open and what rests is the same moment for all.
       const planned = planOf(one, withSums({ ...facts, positions: now.positions ?? facts.positions, orders: now.orders ?? facts.orders }));
       if (planned.ok) plans.push(planned.plan);
       else turned.push({ market: one.market, why: planned.refusal });
     }
     if (draft.do === 'cancel' && plans.length === 1 && turned.length === 0) return plans[0]!.preview;
-    const said = together(draft, now, plans, turned, quote);
+    const said = together(draft, now, plans, turned, quote, status);
     return 'refused' in said ? stopped(unread(), said) : said.preview;
   }
 
@@ -926,7 +928,7 @@ export function createOrders(deps: OrdersDeps) {
             (held.marginMode !== 'cross' && before !== dec(held.margin))
           )
             return no(CHANGED, facts);
-          plan = { ...plan, preview: leveragePreview(facts, ask.marginMode, v.difference) };
+          plan = { ...plan, preview: leveragePreview(facts, ask, v.difference) };
         }
       }
     } else if (!plan.closes)
@@ -1161,6 +1163,7 @@ export function createOrders(deps: OrdersDeps) {
       ready.map((one) => one.made.plan),
       turned,
       quote,
+      ready[0]?.facts.status,
     );
     return 'refused' in said ? said : seal(draft, ready, { ...said, wide: true, turned });
   }

@@ -6,7 +6,8 @@ import type { Mark } from '../columns/chart.tsx';
 /** Move the stop and the size changes underneath it. Size, loss and fee all come from search's own order preview. */
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { abs, add, cmp, div, mul, round, sub, toPixel, toStep } from '../../base/dec.ts';
-import { atStop, notSet } from '../../base/exits.ts';
+import { atStop } from '../../base/exits.ts';
+import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import type { Candle, MarketId, Plug, Position, Side } from '../../plug.ts';
 import { useLive } from '../../base/use-live.ts';
 import { Face, cash, many, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
@@ -109,7 +110,9 @@ export function Tape({
       <i className="ft-mark" style={{ top: y(now) + '%' }} />
       {actual !== null ? (
         <i className="ft-stop" style={{ top: actual + '%' }}>
-          <span>Stop · {dist}%</span>
+          <span>
+            {stopCap(side)} · {dist}%
+          </span>
         </i>
       ) : null}
     </div>
@@ -178,9 +181,9 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
             />
           </label>
           <span>
-            Stop <Percent label="Stop distance in percent" value={dist} change={move} min={0.2} max={7} />
+            {stopFormLabel(side)} <Percent label={`${stopCap(side)} distance in percent`} value={dist} change={move} min={0.2} max={7} />
           </span>
-          <small className="ft-hint">Drag the stop</small>
+          <small className="ft-hint">Drag the {stopNoun(side)}</small>
           <span>{priced(m, stop)}</span>
         </div>
       </div>
@@ -190,7 +193,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
             Size<b>{read?.size ? many(read.size, 9) + ' ' + coin : '–'}</b>
           </span>
           <span>
-            Stop · worst entry<b className={tone(atStop(read))}>{makes(atStop(read))}</b>
+            {stopCap(side)} · worst entry<b className={tone(atStop(read))}>{makes(atStop(read))}</b>
           </span>
           <span>
             Fee<b>{costs(read?.fee)}</b>
@@ -257,9 +260,10 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
     if (cmp(level, '0') <= 0 || (down ? cmp(level, mark) >= 0 : cmp(level, mark) <= 0)) return;
     place(level);
   };
+  const notSetLabel = `${stopCap(side)}, not set yet`;
   const lines: Mark[] = [
     { kind: 'entry', word: 'Entry', price: trade.entry },
-    ...(stop ? [{ kind: 'new' as const, word: notSet('stop'), price: stop }] : []),
+    ...(stop ? [{ kind: 'new' as const, word: notSetLabel, price: stop }] : []),
   ];
   return (
     <div ref={chart} className="ft-stop-edit">
@@ -283,7 +287,7 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
               length="1h"
               lines={[
                 { id: 'entry', kind: 'entry', word: 'Entry', price: trade.entry },
-                { id: 'stop', kind: 'stop', word: notSet('stop'), price: stop, bright: true, drag, drop: drag },
+                { id: 'stop', kind: 'stop', word: notSetLabel, price: stop, bright: true, drag, drop: drag },
               ]}
               press={drag}
             />
@@ -293,10 +297,12 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
         <p>Reading {symbol} prices…</p>
       )}
       <div className="ft-row">
-        <b>Stop {priced(m, stop)}</b>
+        <b>
+          {stopFormLabel(side)} {priced(m, stop)}
+        </b>
         <small>Drag the line</small>
         <Percent
-          label="Stop distance in percent"
+          label={`${stopCap(side)} distance in percent`}
           value={shown}
           change={(n) => {
             place(null);
@@ -308,7 +314,7 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
       </div>
       <div role="status">
         {before ? (
-          <p>Liquidation could come before this stop.</p>
+          <p>Liquidation could come before this {stopNoun(side)}.</p>
         ) : result ? (
           <>
             {scenario?.change !== undefined ? (
@@ -323,7 +329,7 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
             </div>
           </>
         ) : (
-          <small>Waiting for a valid stop price.</small>
+          <small>Waiting for a valid {stopNoun(side)} price.</small>
         )}
       </div>
       {source === plug ? (
@@ -336,7 +342,7 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
               open('', { k: 'exit', market: trade.market, id: idOf(plug, trade.market), what: 'stop', at: stop });
           }}
         >
-          {late ? 'Needs a fresh price' : 'Open stop form'}
+          {late ? 'Needs a fresh price' : `Open ${stopNoun(side)} form`}
         </button>
       ) : (
         <small>Only a look. No order is placed.</small>

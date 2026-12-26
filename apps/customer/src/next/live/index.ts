@@ -305,6 +305,7 @@ const typed: SayDeps = {
   watchlist,
   trades,
   setting: (id) => orders.leverage(id),
+  practice: () => practice(),
   lastRisk: () => {
     const now = lastRisk.read();
     return 'value' in now ? now.value : null;

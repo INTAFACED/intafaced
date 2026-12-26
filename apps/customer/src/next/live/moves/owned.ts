@@ -210,8 +210,9 @@ const failedOf = ({ asset, market, failed }: Owned): Danger[] =>
         {
           kind: 'stop',
           market,
-          title: `${asset} you own: its stop didn’t sell`,
-          words: `Your stop on ${asset} at ${shown(failed.stop)} was reached and didn’t sell, so you still have it. ${failed.words}`.trim(),
+          title: `${asset} you own: its auto-sell didn’t sell`,
+          words:
+            `Your auto-sell on ${asset} at ${shown(failed.stop)} was reached and didn’t sell, so you still have it. ${failed.words}`.trim(),
           cost: null,
           fix: { do: 'close', market, share: '1', kind: 'market' },
         },

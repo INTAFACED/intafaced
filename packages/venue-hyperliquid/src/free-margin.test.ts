@@ -111,7 +111,12 @@ describe('money of its own in each list', () => {
 // Every figure is what the exchange answered for one account in the same second, 27 December 2026. It names a size in whole steps, so its own
 // figure lies less than one step under ours.
 describe('own orders that rest against an open position: a new order in that market', () => {
-  type Row = readonly [side: 'A' | 'B', limitPx: string, sz: string, more?: { readonly reduceOnly?: true; readonly isTrigger?: true }];
+  type Row = readonly [
+    side: 'A' | 'B',
+    limitPx: string,
+    sz: string,
+    more?: { readonly reduceOnly?: true; readonly isTrigger?: true; readonly origSz?: string },
+  ];
   type Open = readonly [szi: string, positionValue: string, marginUsed: string, type: 'cross' | 'isolated', value: number];
   const COIN = 'COIN';
   /** `worth` is what the list is worth to its cross positions, `leaves` what may leave it. */
@@ -197,6 +202,21 @@ describe('own orders that rest against an open position: a new order in that mar
     ] as const;
     expect(apart(long, rows(both))).toEqual([]);
     expect(apart(state(['0', '0', '0', 'cross', 10]), rows([['A', '110', '3']]))).toEqual([]);
+  });
+
+  // Catches: a figure that counts only what is left of an order, where the exchange holds the margin of all it was sent with until it is filled whole.
+  it('orders that are filled in part: beside the position all they were sent with, against it only where that changes nothing', () => {
+    const long = state(['1', '100', '10', 'cross', 10], '1000', '900');
+    const here = (...orders: Row[]) => apart(long, [...rows(orders), ...elsewhere]).map(([, more]) => more && shown(more));
+    const sell: Row = ['A', '110', '4'];
+    // 440 at 10x are 44. For a new order the position takes 20 off that, and in the figures of the exchange 22.
+    expect(here(sell)).toEqual(['2']);
+    // A purchase of 5 at 90 holds 45, also while 1 of it is left. One of 1 holds 9.
+    expect(here(sell, ['B', '90', '1', { origSz: '5' }])).toEqual([]);
+    expect(here(sell, ['B', '90', '1', { origSz: '1' }])).toEqual(['2']);
+    expect(here(['A', '110', '4', { origSz: '5' }])).toEqual(['2']);
+    expect(here(['A', '110', '1.9', { origSz: '4' }])).toEqual([null]);
+    expect(here(['A', '110', '0.5', { origSz: '1' }])).toEqual([]);
   });
 
   it('orders that could not be read: not known in the market of an open position', () => {

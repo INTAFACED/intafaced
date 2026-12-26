@@ -1278,7 +1278,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
         <At of={(t) => tradeShare(t, id)}>
           {scenario ? (
             projected ? (
-              exitWord(projected.ends)
+              exitWord(projected.ends, p?.side)
             ) : (
               'Unknown'
             )

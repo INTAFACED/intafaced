@@ -91,4 +91,24 @@ describe('one order is one notice', () => {
     expect([...(await byOrder()).keys()].sort()).toEqual(['before', 'of-another-wallet']);
     expect(await notify.unreadCount(PERSON)).toBe(2);
   });
+
+  // Catches: a short stop-loss fill calling itself "auto-sell" in emails/notifications (`project-state#5690`).
+  it('uses side-aware auto-sell (long) and auto-close (short) titles for stop-loss fills', async () => {
+    const { bus, byOrder } = await inbox();
+    await bus.publish('venueOrderFilled', {
+      ...filled('long-sl', [fill(1, '0')]),
+      side: 'sell',
+      exit: { as: 'stop_loss', trigger: '2.9' },
+      test: false,
+    });
+    await bus.publish('venueOrderFilled', {
+      ...filled('short-sl', [fill(2, '0')]),
+      side: 'buy',
+      exit: { as: 'stop_loss', trigger: '3.2' },
+      test: false,
+    });
+    const map = await byOrder();
+    expect(map.get('long-sl')!.titleKey).toBe('notify.trade.venue_exit.stop_loss.title_long');
+    expect(map.get('short-sl')!.titleKey).toBe('notify.trade.venue_exit.stop_loss.title_short');
+  });
 });

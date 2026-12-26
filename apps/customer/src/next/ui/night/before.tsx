@@ -1,4 +1,5 @@
 import { chartValue } from '../../../shared/chart-value';
+import { stopNoun } from '../../base/stop-words.ts';
 import type { History, Pending } from '../../night';
 import { parse, shortName } from '../../night/sums';
 import { Prices } from './prices';
@@ -12,7 +13,7 @@ export function Reading({ pending }: { pending: readonly Pending[] | null }) {
       </p>
     );
   return (
-    <section id="ledger" aria-label="Positions found, still checking stops">
+    <section id="ledger" aria-label="Positions found, still checking auto-sell and auto-close">
       <div className="section-head">
         <h3>Positions · {pending.length}</h3>First reading
       </div>
@@ -23,7 +24,7 @@ export function Reading({ pending }: { pending: readonly Pending[] | null }) {
             <b title={r.market}>{shortName(r.market)}</b>
             <span className={r.side === 'long' ? 'up' : 'dn'}>{r.side}</span>
             <span>{cash(r.value)}</span>
-            <span className="dim">Checking stop…</span>
+            <span className="dim">Checking {stopNoun(r.side)}…</span>
           </div>
         ))}
     </section>

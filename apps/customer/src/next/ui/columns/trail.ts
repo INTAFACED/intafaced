@@ -78,8 +78,8 @@ export type Page =
   | { k: 'suremoney'; draft: MoneyDraft }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
-  /** `since`: when it was sent. What became of it later is told from then on. */
-  | { k: 'done'; draft: Draft; out: Outcome; words: string; since?: number };
+  /** `since`: when it was sent. What became of it later is told from then on. `heard`: when its answer came. Only what was read after that can know of it. */
+  | { k: 'done'; draft: Draft; out: Outcome; words: string; since?: number; heard?: number };
 
 /**
  * The room of the house each page belongs to, or null when a page lives inside the current room without a house room of its own.

@@ -2,6 +2,7 @@ import { runDeskLinePress } from './one-line.tsx';
 import { suggestionFor } from '../../base/command/account-question.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
+import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
@@ -92,8 +93,10 @@ function Effect({ draft }: { draft: Draft }) {
   const p = usePlug(),
     s = useFeed(p.account),
     who = useFeed(p.who),
+    positions = useFeed(p.positions),
     { market } = useShell(),
-    q = useQuote(('market' in draft && draft.market) || market);
+    draftMarket = ('market' in draft && draft.market) || market,
+    q = useQuote(draftMarket);
   // Nobody is signed in, so no balance will come. The foot says what to do.
   if (s.is !== 'known' && who.is === 'known' && who.value.as !== 'person') return null;
   if (s.is !== 'known' || q.is !== 'known') return <small className="warn">Waiting for prices and balances.</small>;
@@ -101,7 +104,9 @@ function Effect({ draft }: { draft: Draft }) {
     problem = v.problems.find((x) => x.weight === 'stops') ?? v.problems[0],
     stop = stopOf(v),
     ahead = aheadAt(v, 'stop') !== null,
-    since = sinceAt(v, 'stop');
+    since = sinceAt(v, 'stop'),
+    openPos = val(positions)?.find((pos) => pos.market === draftMarket),
+    draftSide = draftExitSide(draft, openPos?.side);
   return (
     <div className="effect" data-open>
       {v.size && 'market' in draft && draft.market && (
@@ -114,9 +119,9 @@ function Effect({ draft }: { draft: Draft }) {
           name={
             stop.at
               ? ahead
-                ? STOP_SAYS.ahead('stop', price(stop.at))
-                : STOP_SAYS.at(price(stop.at))
-              : `At the stop, ${ahead ? 'from now ' : ''}about`
+                ? STOP_SAYS.ahead('stop', price(stop.at), draftSide)
+                : STOP_SAYS.at(price(stop.at), draftSide)
+              : `At the ${draftSide ? stopNoun(draftSide) : 'auto-exit'}, ${ahead ? 'from now ' : ''}about`
           }
         >
           <span className={tone(stop.makes)}>{makes(stop.makes)}</span>
@@ -133,7 +138,7 @@ function Effect({ draft }: { draft: Draft }) {
         </Pair>
       )}
       {stop.reach && (
-        <Pair name={STOP_SAYS.reach(stop.reach, price(stop.reach.price))}>
+        <Pair name={STOP_SAYS.reach(stop.reach, price(stop.reach.price), draftSide)}>
           <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>
         </Pair>
       )}

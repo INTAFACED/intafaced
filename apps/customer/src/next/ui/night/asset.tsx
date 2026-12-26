@@ -1,5 +1,6 @@
 // A selected position uses exactly the same prices as its row, plus the engine's nightly extremes.
 import { coinFullName } from '../../../shared/coin-names';
+import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import type { NightRow, Nights } from '../../night/answer';
 import { shortName, type Dec } from '../../night/sums';
 import { Icon } from './art';
@@ -59,19 +60,21 @@ export function Asset({ row: r, nights, pick, repair }: Props) {
         </div>
         {r.missing && (
           <div className="kv">
-            <span>Stop check</span>
-            <b className="amber">{r.missing === 'small stop' ? way(r.covers) + ' covered' : stopWord(r.missing)}</b>
+            <span>{stopCap(r.side)} check</span>
+            <b className="amber">{r.missing === 'small stop' ? way(r.covers) + ' covered' : stopWord(r.missing, r.side)}</b>
           </div>
         )}
         {r.stop !== null && (
           <div className="kv">
-            <span>Stop · {way(r.toStop)} away</span>
+            <span>
+              {stopCap(r.side)} · {way(r.toStop)} away
+            </span>
             <b>{price(r.stop)}</b>
           </div>
         )}
         {repair != null && (
           <div className="kv">
-            <span>Suggested stop</span>
+            <span>Suggested {stopNoun(r.side)}</span>
             <b className="amber">{price(repair)}</b>
           </div>
         )}
@@ -95,7 +98,9 @@ export function Asset({ row: r, nights, pick, repair }: Props) {
                 <button type="button" key={day} onClick={() => pick(day)}>
                   <span>{dayOf(day)}</span>
                   <b>{price(far[i] ?? null)}</b>
-                  <span className="amber">{hit.map((e) => (e.what === 'forced' ? 'Forced close' : e.what)).join(', ')}</span>
+                  <span className="amber">
+                    {hit.map((e) => (e.what === 'forced' ? 'Forced close' : e.what === 'stop' ? stopCap(r.side) : e.what)).join(', ')}
+                  </span>
                   <Icon of="right" size={13} />
                 </button>
               );

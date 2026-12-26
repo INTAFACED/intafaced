@@ -16,6 +16,8 @@ import type { Account } from './trader.js';
 /** The real server, a real Postgres and a stand-in venue in a process of its own. */
 export class World {
   service!: Service;
+  /** Of every record made here, as the browser that made it keeps it. */
+  readonly deleteKeys = new Map<string, string>();
   readonly sql: postgres.Sql;
   private constructor(
     private readonly databaseUrl: string,
@@ -112,6 +114,7 @@ export class World {
   async ask(address: string, more: object = {}): Promise<string> {
     const { status, body } = await this.call('/v1/records', { address, ...more });
     if (status !== 200) throw new Error(`${status} ${JSON.stringify(body)}`);
+    this.deleteKeys.set(body.id, body.deleteKey);
     return body.id;
   }
   /** The same from another address of this computer. */

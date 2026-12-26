@@ -834,6 +834,22 @@ export async function subscribeNotificationEvents(
     attach(bus, 'venueOrderFilled', venueOrderFilled.subject, 'notify-venue-order-filled', async (payload) => {
       const { exit, result, fee, asset, stillOpen, orderKey, fills } = payload;
       const what = exit ? (`venue_exit.${exit.as}` as const) : 'venue_fill';
+      const titleSuffix =
+        exit?.as === 'stop_loss'
+          ? payload.side === 'sell'
+            ? payload.test
+              ? 'title_long_test'
+              : 'title_long'
+            : payload.side === 'buy'
+              ? payload.test
+                ? 'title_short_test'
+                : 'title_short'
+              : payload.test
+                ? 'title_test'
+                : 'title'
+          : payload.test
+            ? 'title_test'
+            : 'title';
       const outcome =
         result !== undefined && fee !== undefined && asset !== undefined && stillOpen !== undefined
           ? { result, fee, asset, stillOpen }
@@ -843,7 +859,7 @@ export async function subscribeNotificationEvents(
         await notify.create({
           userId: payload.userId,
           kind: 'trade.fill',
-          titleKey: payload.test ? `notify.trade.${what}.title_test` : `notify.trade.${what}.title`,
+          titleKey: `notify.trade.${what}.${titleSuffix}`,
           bodyKey: outcome ? `notify.trade.venue_fill.body_${ending}` : 'notify.trade.fill.body',
           params: {
             symbol: payload.symbol,
