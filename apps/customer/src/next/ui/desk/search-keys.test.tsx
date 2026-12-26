@@ -32,6 +32,7 @@ const side = vi.fn();
 vi.mock('./boxes/Boxes', () => ({
   Bench: ({ children }: { children: ReactNode }) => <>{children}</>,
   Bolder: () => null,
+  useDesk: () => ({ desk: { boxes: {} } }),
   Desk: () => {
     const { review } = useShell(),
       { instruction } = useDeskEvents();
