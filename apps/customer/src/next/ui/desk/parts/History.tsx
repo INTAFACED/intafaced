@@ -13,6 +13,7 @@ import {
   cash,
   makes,
   clock,
+  compact,
   day,
   price,
   State,
@@ -20,6 +21,7 @@ import {
   tone,
   units,
   useFeed,
+  useMarket,
   usePlug,
   useShell,
   val,
@@ -30,6 +32,7 @@ import { dayDate } from '../../../base/shared';
 import { booked, listed } from '../../columns/cents.ts';
 import { usePlayed, Picture, Why } from '../after';
 import { pressRow } from '../look/walk';
+import { useBusiest } from './busiest';
 import { useGuest } from './TakeOver';
 
 const NO_RESULTS: Live<Results> = still({ is: 'unknown', why: '' });
@@ -116,7 +119,7 @@ function Table<T>({ source, cols, empty, row }: TableOf<T>) {
       {/* Nobody is signed in: what anybody may know about these markets stands here, and no word about an account. */}
       <Buffered of={guest && !items ? EMPTY : live}>
         {guest && !items ? (
-          <FundingRates />
+          <Today />
         ) : items?.length ? (
           <table>
             <thead>
@@ -221,6 +224,48 @@ function FundingRates() {
       </table>
     </Buffered>
   );
+}
+/** The last day of the watchlist and of the busiest markets, for whoever has no trades here yet. Their funding stands in its own list. */
+function Today() {
+  const p = usePlug(),
+    own = useFeed(p.watchlist),
+    busiest = useBusiest(),
+    ids = [...new Set([...(val(own) ?? []), ...busiest])].slice(0, 12);
+  return (
+    <Buffered of={own}>
+      <table>
+        <thead>
+          <tr>
+            <th>Market</th>
+            <th>24h low</th>
+            <th>24h high</th>
+            <th>24h volume</th>
+            <th>Open interest</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ids.map((id) => (
+            <Day key={id} id={id} />
+          ))}
+        </tbody>
+      </table>
+    </Buffered>
+  );
+}
+function Day({ id }: { id: MarketId }) {
+  const q = val(useQuote(id)),
+    m = useMarket(id);
+  return q ? (
+    <tr>
+      <td>
+        <MarketLink id={id} />
+      </td>
+      <td>{price(q.low24h, m)}</td>
+      <td>{price(q.high24h, m)}</td>
+      <td>{compact(q.volume24h)}</td>
+      <td>{compact(q.openInterest)}</td>
+    </tr>
+  ) : null;
 }
 function Rate({ id }: { id: MarketId }) {
   const s = useQuote(id),

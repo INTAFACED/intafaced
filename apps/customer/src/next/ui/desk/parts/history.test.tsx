@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { askAgain } from '../../../base/recorded';
-import type { Event, Fill, Known, Live, Plug, Range, Who } from '../../../plug';
+import type { Event, Fill, Known, Live, Plug, Quote, Range, Who } from '../../../plug';
 import type { Before } from '../../../plug/copy';
 import type { Money, Results } from '../../../plug/money';
 import { Engine, Shell } from '../core';
@@ -454,4 +454,35 @@ test('an empty History is one quiet line and repeats no other box', async () => 
   expect(document.querySelector('.historyTable')?.textContent).toBe('No fills yet');
   expect(document.querySelector('table')).toBeNull();
   vi.doUnmock('../FirstTrade');
+});
+
+// Catches: on the ultrawide desk a visitor's History and the Funding beside it showed the same three rows (27 Dec 2026).
+test('a visitor’s History tells the day of the markets and not their funding again', async () => {
+  const quote = known(
+      partial<Quote>({
+        low24h: '48641',
+        high24h: '50273',
+        volume24h: '2180000000',
+        openInterest: '2470000000',
+        funding: { rate: '0.0001', everyHours: 1, next: 0 },
+      }),
+    ),
+    plug = partial<Plug>({
+      who: known<Who>({ as: 'visitor' } as Who),
+      fills: { read: () => ({ is: 'loading' }), watch: () => () => {} },
+      watchlist: Object.assign(known<readonly string[]>(['BTC-PERP']), { set: vi.fn() }),
+      markets: known([]),
+      quotes: known({}),
+      quote: () => quote,
+    });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  expect([...document.querySelectorAll('tbody td')].map((one) => one.textContent)).toEqual(['BTC', '48,641', '50,273', '$2.18B', '$2.47B']);
 });
