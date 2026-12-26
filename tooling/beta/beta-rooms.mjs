@@ -140,6 +140,8 @@ export function envOf(room, { paths, dbPort, env = process.env }) {
   // What a service of the beta and this room say to each other. One not made yet leaves that call off, never the room.
   const shared = readJson(paths.stackSecrets);
   for (const [name, slot] of Object.entries(room.shares ?? {})) if (shared?.[slot]) out[name] = shared[slot];
+  // Whoever holds that word has to take only calls signed for their own content, or it doesn't start (`packages/config/src/production-posture.ts`).
+  if (out.INTERNAL_SERVICE_SECRET) out.INTERNAL_SERVICE_BODY_BIND = 'require';
   const outside = outsideAddresses(Object.entries(out), new Set(room.reaches));
   if (outside.length > 0)
     throw new Error(`${outside.map((o) => `${o.key} names ${o.host}`).join(', ')}, where ${room.name} has no business`);
