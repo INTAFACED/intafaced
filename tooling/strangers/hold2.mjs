@@ -61,11 +61,13 @@ for (const k of process.argv.slice(2)) {
     'error',
     ...(nix
       ? ['-f', 'x11grab', '-framerate', '50', '-video_size', '40x40', '-i', `${disp}+400,400`]
-      : ['-f', 'gdigrab', '-framerate', '50', '-offset_x', '400', '-offset_y', '400', '-video_size', '40x40', '-i', 'desktop']),
+      : process.platform === 'darwin'
+        ? ['-f', 'avfoundation', '-framerate', '30', '-i', `${process.env.SCREEN ?? 'Capture screen 0'}:none`]
+        : ['-f', 'gdigrab', '-framerate', '50', '-offset_x', '400', '-offset_y', '400', '-video_size', '40x40', '-i', 'desktop']),
     '-t',
     '5',
     '-vf',
-    'scale=1:1',
+    process.platform === 'darwin' ? 'fps=50,crop=40:40:400:400,scale=1:1' : 'scale=1:1',
     '-pix_fmt',
     'rgb24',
     '-f',

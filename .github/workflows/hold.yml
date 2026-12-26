@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [macos-latest]
         part:
           - link,0,300 link,600,300 link,2000,100 link,4000,100 plain,600,300
     steps:
@@ -23,6 +23,8 @@ jobs:
         shell: bash
       - if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress | Select-Object -Last 2
+      - if: runner.os == 'macOS'
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ffmpeg 2>&1 | tail -2; ffmpeg -f avfoundation -list_devices true -i '' 2>&1 | tail -12 || true
       - if: runner.os == 'Linux'
         run: which Xvfb ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq xvfb ffmpeg)
       - run: node hold2.mjs $PARTS
