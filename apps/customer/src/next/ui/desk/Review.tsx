@@ -3,7 +3,7 @@ import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
-import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop } from '../../base/exits.ts';
+import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop, targetOf } from '../../base/exits.ts';
 import { stopAction, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
@@ -404,6 +404,7 @@ function Confirm({
   const adds = !!opens && v.ownIfStop != null,
     part = v.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null;
   const { makes: stopResult, other, reach } = reviewStop(d, v);
+  const aim = targetOf(v);
   const several = severalOf(current) > 1;
   // One key turns the stop of what is added off or on: it is asked again as a whole, so what is confirmed is always what was read.
   const swap = cover && !cover.why && !held && !busy ? () => instead({ stop: 'none', cover: cover.taken ? 'no' : 'yes' }) : null;
@@ -569,15 +570,18 @@ function Confirm({
               >
                 {d.target === 'none' ? (
                   'Remove'
-                ) : opens && v.ownIfTarget != null ? (
-                  <span className={tone(v.ownIfTarget)}>{makes(v.ownIfTarget)}</span>
-                ) : atTarget(v) != null ? (
-                  <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>
+                ) : aim.makes != null ? (
+                  <span className={tone(aim.makes)}>{makes(aim.makes)}</span>
                 ) : d.do === 'open' && !v.price ? (
                   'Unknown until fill'
                 ) : (
                   'Unknown'
                 )}
+              </Pair>
+            )}
+            {opens && d.target !== 'none' && aim.limit && (
+              <Pair name={STOP_SAYS.limit(price(aim.limit.price))}>
+                <span className={tone(aim.limit.makes)}>{makes(aim.limit.makes)}</span>
               </Pair>
             )}
           </>

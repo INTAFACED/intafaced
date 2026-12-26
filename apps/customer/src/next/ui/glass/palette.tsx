@@ -1313,6 +1313,11 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
             <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
+        {target.limit ? (
+          <Pair name={STOP_SAYS.limit(priced(m, target.limit.price))} t={tone(target.limit.makes)}>
+            {makes(target.limit.makes)}
+          </Pair>
+        ) : null}
         {v.fee ? <Pair name="Fee">{costs(v.fee)}</Pair> : null}
       </dl>
       <p className="quiet">Nothing is sent yet. You see the review first.</p>

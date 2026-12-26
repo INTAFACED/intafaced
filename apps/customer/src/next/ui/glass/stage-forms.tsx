@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type JSX, type React
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
-import { STOP_SAYS, atStop, atTarget, endLabel, onLine, sinceAt } from '../../base/exits.ts';
+import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
 import { stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -298,7 +298,7 @@ export function TradeForm({
     near = (s: 'long' | 'short'): Dec =>
       mark && m ? toStep(mul(mark, s === 'long' ? '0.98' : '1.02', 'half-up'), m.priceStep(mark), 'half-up') : '',
     brings = atStop(v),
-    wins = targetAt ? atTarget(v) : null,
+    wins = targetAt ? winsAt(v) : null,
     spot = !asked,
     aside = v?.after.marginUsed && v.before.marginUsed ? sub(v.after.marginUsed, v.before.marginUsed) : null;
   // Added to a trade, its own stop and target are the ones that are set here: where they stood is said once, and only when they move.
