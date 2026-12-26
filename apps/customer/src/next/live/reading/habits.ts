@@ -122,7 +122,7 @@ const costs: Kind = (past) => {
   return found(past, {
     id: 'costs',
     theme: 'costs',
-    words: say.costsWords({ made, fees, funding, left, since: past.since }),
+    words: say.costsWords({ made, fees, funding, left, since: past.since, coins: booked.coins }),
     how: say.bookedHow(booked),
     figures: [usd('Made before costs', made), usd('Fees', -fees), usd('Funding', funding), usd('Left', left)],
     good: false,

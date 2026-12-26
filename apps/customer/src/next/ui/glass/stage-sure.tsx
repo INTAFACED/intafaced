@@ -8,6 +8,7 @@ import { shownOpenSums } from '../../base/dollars.ts';
 import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
+import { AGAIN, useAgainAfter } from '../columns/again.ts';
 import { becameOf, closed, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
 import { costs, exact, gets, makes, afterwards } from '../columns/cents.ts';
 import { useStands } from '../columns/stands.ts';
@@ -643,7 +644,8 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     deal = dealAfter(draft, out),
     turned = useTurned(draft, since),
     [sent] = useState(() => since ?? Date.now()),
-    now = useStands(draft, out, sent, made);
+    now = useStands(draft, out, sent, made),
+    again = useAgainAfter(market, r?.did === 'closed' ? r.at : null);
   if (out.result !== 'accepted')
     return (
       <div className="form receipt">
@@ -760,6 +762,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
       </Slip>
       <CloseRest rest={rest} />
       <div className="from-here">
+        {again ? <Line press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
         {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}
         {coin ? <Line to={coin} face={<Face of={b} share={m?.group === 'stock'} />} name={`Look at ${m?.name ?? b}`} /> : null}
         {coin && buys ? (

@@ -44,7 +44,7 @@ import './narrow.css';
 const MarketsRoom = later<object>(() => import('./room-markets.tsx').then((m) => m.MarketsRoom));
 const MoneyRoom = later<object>(() => import('./room-money.tsx').then((m) => m.MoneyRoom));
 const ActivityRoom = later<object>(() => import('./room-activity.tsx').then((m) => m.ActivityRoom));
-const ReplayRoom = later<{ plug: Plug; back: () => void; phone: boolean; leave?: ProductProps['leave'] }>(() =>
+const ReplayRoom = later<{ plug: Plug; back: () => void; toTrades?: () => void; phone: boolean; leave?: ProductProps['leave'] }>(() =>
   import('../replay/asked.tsx').then((m) => m.AskedReplayRoom),
 );
 const Sheets = later<SheetProps>(() => import('./sheet.tsx').then((m) => m.SheetIs));
@@ -409,7 +409,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                       ) : r === 'money' ? (
                         <MoneyRoom />
                       ) : r === 'replay' ? (
-                        <ReplayRoom plug={plug} back={() => visit('home')} phone leave={leave} />
+                        <ReplayRoom plug={plug} back={() => visit('home')} toTrades={() => visit('activity')} phone leave={leave} />
                       ) : (
                         <ActivityRoom />
                       )}

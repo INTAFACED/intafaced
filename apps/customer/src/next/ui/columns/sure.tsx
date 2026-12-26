@@ -46,6 +46,7 @@ import { renew, soonEnough } from '../../base/use-hold.ts';
 import { leave, useHeard } from './left.ts';
 import { keepTyped } from './typed.ts';
 import { askReview, useOn, useSlow, waitsWords } from './kept.ts';
+import { AGAIN, useAgainAfter } from './again.ts';
 import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTurned } from './made.ts';
 import { useStands } from './stands.ts';
 import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent } from './record.tsx';
@@ -682,7 +683,8 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     r = made.record;
   const deal = dealAfter(draft, out),
     turned = useTurned(draft, since),
-    now = useStands(draft, out, since ?? at, made);
+    now = useStands(draft, out, since ?? at, made),
+    again = useAgainAfter(market, r?.did === 'closed' ? r.at : null);
   if (out.result === 'unanswered')
     return (
       <Lost market={market} words={out.words} since={since ?? Infinity}>
@@ -795,6 +797,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           </>
         ) : null}
         <Part name="From here" />
+        {again ? <Row id="again" press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
         {plug.deal && deal ? next('deal', 'line', 'This trade, from its first order on', deal) : null}
         {market ? next('coin', 'chart', `Look at ${m?.name ?? b}`, coinOf(plug, market)) : null}
         {market && buys
