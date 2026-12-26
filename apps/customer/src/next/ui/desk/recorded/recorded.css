@@ -75,6 +75,10 @@
     justify-content: space-between;
     gap: 12px;
   }
+  & .rungs .level {
+    grid-template-columns: 0.9fr 0.95fr 1.15fr;
+    white-space: nowrap;
+  }
   & .rungs .level span:not(:first-of-type) {
     text-align: right;
   }
@@ -330,6 +334,7 @@
     box-shadow: var(--tick);
     color: var(--fg);
     font-size: 13px;
+    text-overflow: ellipsis;
   }
   & .ownTrades .primary {
     flex: none;
@@ -577,6 +582,64 @@
     & .two dt::before {
       width: 9px;
       margin-inline-end: 6px;
+    }
+  }
+  /* Half a screen: the ways on stand on two lines, and nothing runs into the next one. */
+  @container curtain (max-width: 320px) {
+    & .curtain[data-at='over'] .curtainIn {
+      padding-bottom: 70px;
+    }
+    & .curtain[data-at='over'] .curtainFoot {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    & .curtain[data-at='over'] .curtainFoot .grow {
+      flex: 0 0 100%;
+    }
+    & .ownField input {
+      padding: 0 8px;
+      font-size: 12px;
+    }
+    & .ownTrades .primary {
+      padding: 0 10px;
+    }
+  }
+  @container curtain (max-width: 270px) {
+    & .two > div {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 1px 7px;
+    }
+    & .two dt {
+      grid-column: 1 / -1;
+    }
+    & .two dd:first-of-type {
+      padding-inline-start: 15px;
+      text-align: start;
+    }
+    & .stopPick {
+      left: 116px;
+      width: 88px;
+      font-size: 12px;
+    }
+    & .stopPick button {
+      width: 20px;
+    }
+  }
+  @container curtain (max-width: 270px) and (min-height: 500px) {
+    & .choice > button > span > span:first-child {
+      white-space: normal;
+    }
+  }
+}
+/* A narrow book keeps price and size. Here the last of the three is what counts, and the one between gives way. */
+@container room (max-width: 194px) {
+  .summit .boxHost .book.rungs .level:not(.tape) {
+    grid-template-columns: 1fr 1.2fr;
+    & > span:last-child {
+      display: block;
+    }
+    & > span:nth-last-child(2) {
+      display: none;
     }
   }
 }
