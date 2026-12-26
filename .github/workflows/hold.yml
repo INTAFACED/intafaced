@@ -11,9 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest]
+        os: [windows-latest, macos-latest]
         part:
-          - link,0,300 link,600,300 link,2000,100 link,4000,100 plain,600,300
+          - link,4500,100 link,9000,100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,3 +32,4 @@ jobs:
         working-directory: w
         env:
           PARTS: ${{ matrix.part }}
+          SECS: '13'
