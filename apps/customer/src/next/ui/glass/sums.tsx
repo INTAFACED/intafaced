@@ -3,6 +3,7 @@ import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { add, neg, round, sub } from '../../base/dec.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
+import { draftExitSide } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
@@ -60,7 +61,9 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     stop = stopOf(v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
-    near = aheadAt(v, 'target');
+    near = aheadAt(v, 'target'),
+    openPos = (known(positions) ?? []).find((p) => p.market === market),
+    stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot');
   useProjection(plug, { k: 'sure', draft }, [m, quote, account, positions, holdings], v);
   return (
     <>
@@ -82,7 +85,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         ) : null}
         {stop.at ? (
           <Pair
-            name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at))}
+            name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at), stopSide) : STOP_SAYS.at(priced(m, stop.at), stopSide)}
             t={tone(stop.makes ?? v.bare?.stop)}
           >
             <Makes of={stop.makes} bare={v.bare?.stop} />
@@ -94,7 +97,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {stop.reach ? (
-          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price), stopSide)} t={tone(stop.reach.makes)}>
             {makes(stop.reach.makes)}
           </Pair>
         ) : null}
@@ -222,7 +225,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
         {sum(coins)}
       </Pair>
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
-      {stops ? <Pair name="End at their stop">{stops}</Pair> : null}
+      {stops ? <Pair name="End at their auto-exit">{stops}</Pair> : null}
       {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
       {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}
       {unsaid ? <Pair name="Waiting order, not counted">{unsaid}</Pair> : null}

@@ -358,10 +358,13 @@ const easy = (w: string): string =>
     .replace('Trading P&L before costs', 'Your trades, before that')
     .replace('Net P&L', 'It made')
     .replace('No declined orders found', 'No order of yours was refused')
-    .replace(/ · Est\. at stop$/, ', at its stop')
+    .replace(/ · Est\. at stop$/, ', at its auto-exit')
     .replace(/withdrawable$/, 'can leave now')
     .replace(/, with its coins$/, ' and its coins')
-    .replace(/^Check stops · (.+)$/, (_, w: string) => `${w.replace(/, ([^,]+)$/, ' and $1')} ${w.includes(',') ? 'have' : 'has'} no stop`)
+    .replace(
+      /^Check stops · (.+)$/,
+      (_, w: string) => `${w.replace(/, ([^,]+)$/, ' and $1')} ${w.includes(',') ? 'have' : 'has'} no auto-exit`,
+    )
     .replace(/^(−?)(\$[\d.,]+) in 24 hours$/, (_, m: string, v: string) => `You are ${m ? 'down' : 'up'} ${v} in 24 hours`);
 
 /** Red is for what was lost. What is only held back, or missing, is amber. */

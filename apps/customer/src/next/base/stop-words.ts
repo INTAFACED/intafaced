@@ -5,9 +5,17 @@
  * - Inside stop forms: reads "Auto-sell (stop loss)" / "Auto-close (stop loss)" once so experienced traders also find "stop loss".
  * - Typing or speaking "stop" continues to work unchanged everywhere.
  */
-import type { Side } from '../plug.ts';
+import type { Draft, Side } from '../plug.ts';
 
 export type ExitSide = Side | 'coin';
+
+/** Side of the position a draft governs, for side-aware auto-sell/auto-close labels. */
+export function draftExitSide(draft: Draft, openSide?: Side | null, isSpot = false): ExitSide | undefined {
+  if (isSpot) return 'coin';
+  if (draft.do === 'open' || draft.do === 'ladder') return draft.side;
+  if (draft.do === 'flip') return openSide === 'long' ? 'short' : openSide === 'short' ? 'long' : undefined;
+  return openSide ?? undefined;
+}
 
 export const isShortSide = (side: ExitSide | null | undefined): boolean => side === 'short';
 

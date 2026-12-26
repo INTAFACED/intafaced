@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { buysWith, freeIn, modeIn, type Spendable } from './free-in';
+import { buysWith, freeAt, freeIn, freeOnce, heldMore, modeIn, type Rests, type Spendable } from './free-in';
 
 // What the exchange named for one account in the same second, 26 December 2026.
 const account: Spendable = { free: '9030.00', freeIsolated: '5329.92', freeOn: [{ dex: 'xyz', free: '5329.92' }], withdrawable: '5329.92' };
@@ -47,4 +47,56 @@ it('a new trade gets the margin of the open one, then the only one there is, the
   expect(modeIn({ isolatedOnly: true }, undefined, 'cross')).toBe('isolated');
   expect(modeIn({}, undefined, 'isolated')).toBe('isolated');
   expect(modeIn({}, undefined, undefined)).toBeUndefined();
+});
+
+// Catches: $297.57 offered at 1x where an order that waits at 2x takes $99.94 of it with the change (the beta, 27 December 2026).
+it('own orders that wait keep more at a lower leverage, and less at a higher one', () => {
+  const buy = { side: 'buy', left: '263', price: '0.76' } as const;
+  const sell = { side: 'sell', left: '100', price: '0.8' } as const;
+  const more = (from: string, to: string, waits = [buy] as Parameters<typeof heldMore>[0], adds = true) =>
+    heldMore(waits, { from, to, adds });
+  expect([more('2', '1'), more('5', '1'), more('1', '5'), more('2', '2'), more('2', '1', [])]).toEqual([
+    '99.94',
+    '159.904',
+    '-159.904',
+    '0',
+    '0',
+  ]);
+  // Both sides wait: the practice exchange counts both, the other one the larger side.
+  expect([more('2', '1', [buy, sell]), more('2', '1', [buy, sell], false)]).toEqual(['139.94', '99.94']);
+  // Rounded up to the last digit, as the exchange does.
+  expect(more('1', '3', [{ side: 'buy', left: '1', price: '1' }])).toBe('-0.666666666666666666');
+  expect([freeOnce('100', '120'), freeOnce('0', '-5'), freeOnce('0', '5'), freeOnce(null, '5')]).toEqual(['-20', null, '-5', null]);
+
+  const order: Rests = {
+    market: 'XRP-PERP',
+    side: 'buy',
+    kind: 'limit',
+    size: '300',
+    filled: '37',
+    price: '0.76',
+    trigger: null,
+    closesOnly: false,
+  };
+  const at = (picked: string, orders: Rests[] | null = [order], set: string | null = '2') =>
+    freeAt('297.57', 'XRP-PERP', { orders, set, picked, adds: true });
+  expect([at('1'), at('2'), at('4')]).toEqual(['197.63', '297.57', '347.54']);
+  expect(at('1', [{ ...order, size: '1000' }])).toBe('0');
+  expect(at('1', [{ ...order, filled: { remaining: '263' } }])).toBe('197.63');
+  // Elsewhere, only closing, waiting for a price or for its entry: none of them keeps anything here.
+  const none: Partial<Rests>[] = [
+    { market: 'BTC-PERP' },
+    { closesOnly: true },
+    { trigger: '0.7', kind: 'stop' },
+    { waitsFor: 'its entry' },
+  ];
+  expect(
+    at(
+      '1',
+      none.map((one) => ({ ...order, ...one })),
+      null,
+    ),
+  ).toBe('297.57');
+  // Nobody read what waits, or how the market is set: then it isn't known.
+  expect([at('1', null), at('1', [order], null)]).toEqual([null, null]);
 });

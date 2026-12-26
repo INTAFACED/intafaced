@@ -33,10 +33,14 @@ export function Guarded({ out, list, close }: { out: Extract<Outcome, { result: 
     const t = setTimeout(() => go.current(), 2600);
     return () => clearTimeout(t);
   }, [all]);
+  const allLong = list.length > 0 && list.every((g) => g.side === 'long'),
+    allShort = list.length > 0 && list.every((g) => g.side === 'short'),
+    sg = allLong ? 'auto-sell' : allShort ? 'auto-close' : 'auto-exit',
+    pl = allLong ? 'auto-sells' : allShort ? 'auto-closes' : 'auto-exits';
   return (
     <div className="receipt" role={all ? 'status' : 'alert'}>
       {all && <Icon name="check" size={22} />}
-      <h2>{all ? `${set} ${set === 1 ? 'stop' : 'stops'} set` : `${set} of ${markets.length} stops set`}</h2>
+      <h2>{all ? `${set} ${set === 1 ? sg : pl} set` : `${set} of ${markets.length} ${pl} set`}</h2>
       <div className="facts">
         {[...markets]
           .sort((a, b) => +stands(a) - +stands(b))

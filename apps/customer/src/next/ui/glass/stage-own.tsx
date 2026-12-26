@@ -168,7 +168,7 @@ function Risk({ a, primary }: { a: Asset; primary: string | undefined }): JSX.El
                     : f.do === 'protect'
                       ? leadsTo(plug, d.market!, f).covers
                         ? 'Cover all of it'
-                        : 'Set a better stop'
+                        : stopAction(true, positionsWithExits(plug.positions.read())?.find((x) => x.market === d.market)?.side)
                       : 'Repair it'}
                 </button>
               ) : null}
@@ -248,7 +248,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
         </div>
       ) : null}
       {coin?.failed ? (
-        <Say warn>{`Your stop at ${priced(m, coin.failed.stop)} was reached and it didn’t sell. ${plain(coin.failed.words)}`}</Say>
+        <Say warn>{`Your auto-sell at ${priced(m, coin.failed.stop)} was reached and it didn’t sell. ${plain(coin.failed.words)}`}</Say>
       ) : null}
     </Group>
   );

@@ -227,7 +227,7 @@ export function exchange() {
       remaining: intent.amount,
       averagePrice: null,
       status: 'open',
-      locked: ofCoin(symbol) ? str(lockOf(intent, amount)) : intent.reduceOnly ? '0' : str(times(amount, dec(intent.price)!) / 5n),
+      locked: ofCoin(symbol) ? str(lockOf(intent, amount)) : intent.reduceOnly ? '0' : keeps(symbol, amount, intent.price),
       lockedAsset: ofCoin(symbol) && side === 'sell' ? 'SOL' : 'USDC',
       reduceOnly: intent.reduceOnly,
       ...(waits ? { waitsForEntry: true } : {}),
@@ -278,6 +278,8 @@ export function exchange() {
     const meets = side === 'buy' ? best(symbol).ask : best(symbol).bid;
     const limit = dec(intent.price)!;
     const crosses = side === 'buy' ? limit >= meets : limit <= meets;
+    if (state.counts && !crosses && held === ZERO && dec(o.locked)! > free())
+      return refusal('insufficient_balance', `this order needs ${str(sub(dec(o.locked)!, free()))} more than the money you have free`);
     if (intent.timeInForce === 'ALO' && crosses) return refusal('venue_rejected', 'Post only order would have immediately matched');
     const part = fault === 'nothing' || !crosses ? ZERO : fault === 'half' ? roundLot(amount / 2n, symbol) : amount;
     let done = trade(o, meets, part, false);
@@ -356,10 +358,24 @@ export function exchange() {
       orders.set(intent.venueClientOrderId!, next);
       return accepted(next);
     }
-    if (intent.kind === 'update_leverage')
+    if (intent.kind === 'update_leverage') {
+      const [was, waited] = [settingOf(intent.symbol), [...orders]];
       settings.set(intent.symbol, { leverageBps: intent.leverageBps!, marginMode: intent.marginMode! });
+      // What waits there keeps its margin at the leverage of now, whatever it was when it was placed.
+      for (const [id, o] of waited) if (o.symbol === intent.symbol) orders.set(id, asItWaits(o));
+      if (state.counts && free() < ZERO) {
+        settings.set(intent.symbol, was);
+        for (const [id, o] of waited) orders.set(id, o);
+        return refusal('insufficient_balance', 'that needs more margin than the money you have free');
+      }
+    }
     return accepted(null);
   }
+  /** What a waiting order for a future keeps aside: its value at the leverage its market is set to now. */
+  const keeps = (symbol: string, left: bigint, at: string): string =>
+    str((times(left, dec(at)!) * 10_000n) / BigInt(settingOf(symbol).leverageBps));
+  const asItWaits = (o: VenueOrder): VenueOrder =>
+    ofCoin(o.symbol) || o.reduceOnly || o.trigger || !live(o) ? o : { ...o, locked: keeps(o.symbol, dec(o.remaining)!, o.price) };
 
   /** The exchange wants 1 % of a trade's worth kept in it, and doesn't let more out than leaves 10 %. */
   const marginOf = (symbol: string) => {
@@ -444,6 +460,8 @@ export function exchange() {
   const behind = () => positions().reduce((sum, one) => add(sum, dec(one.margin)!), ZERO);
   const inOrders = () =>
     [...orders.values()].reduce((sum, o) => (live(o) && o.lockedAsset === 'USDC' ? add(sum, dec(o.locked)!) : sum), ZERO);
+  /** What neither a trade nor an order holds, where the account's figures follow both. */
+  const free = () => dec('100000')! - behind() - inOrders();
   const venue = {
     markets: read(() =>
       MARKETS.map((one) => ({
@@ -493,7 +511,7 @@ export function exchange() {
     accountSummary: read(() => ({
       asset: 'USDC',
       equity: '100000',
-      free: str(state.counts ? dec('100000')! - behind() - inOrders() : state.free),
+      free: str(state.counts ? free() : state.free),
       usedMargin: state.counts ? str(add(behind(), dec(state.late)!)) : '20000',
       crossAvailable: { known: true, value: '80000' },
     })),
@@ -761,6 +779,8 @@ export function exchange() {
     }),
     /** Every dollar it has set aside: behind what is open, and for the orders that wait. */
     aside: () => str(add(behind(), inOrders())),
+    /** What a new order may use. */
+    free: () => str(free()),
     resting: (symbol?: string) => [...orders.values()].filter((o) => live(o) && (!symbol || o.symbol === symbol)),
     /** This much of an order that rests trades at its price. What came with it waits until all of it has. */
     fill(id: string, amount: string) {
