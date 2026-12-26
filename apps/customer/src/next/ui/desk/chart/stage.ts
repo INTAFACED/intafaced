@@ -557,6 +557,8 @@ export class Stage implements Drawn {
           step: (v) => toStep(v, this.market.priceStep(v), 'half-up'),
         })
       : [];
+    // On an account that somebody only looks at, a line stands where it stands: nothing moves it and nothing takes it away.
+    if (this.plug.mode === 'watching') this.marks = this.marks.map((one) => ({ ...one, gone: undefined, drag: false }));
     if (this.pickedStop) {
       this.marks = this.marks.filter((x) => x.kind !== 'stop' && x.kind !== 'draft stop');
       this.marks.push({
@@ -1352,11 +1354,7 @@ export class Stage implements Drawn {
     const t = this.stamps,
       need = Math.ceil(this.right) + 2;
     for (; t.upto < need; t.upto++) {
-      const m = moment(
-        t.upto < list.length ? (list[t.upto] as Candle).t : timeAt(list, t.upto, iv),
-        byDate,
-        this.plug.replayAt !== undefined,
-      );
+      const m = moment(t.upto < list.length ? (list[t.upto] as Candle).t : timeAt(list, t.upto, iv), byDate);
       if (t.was && piece(m, space) !== piece(t.was, space)) t.list.push({ i: t.upto, text: timeLabel(m, t.was, space) });
       t.was = m;
     }
@@ -2106,12 +2104,7 @@ export class Stage implements Drawn {
   private when(c: CanvasRenderingContext2D, x: number, place: number): void {
     const list = this.feed.list,
       past = x > this.xOf(list.length - 1) + this.bar;
-    const text = fullTime(
-        past ? this.timeOf(x) : (list[place]?.t ?? 0),
-        lasts(this.setup.iv) >= DAY,
-        this.plug.replayAt ?? Date.now(),
-        this.plug.replayAt !== undefined,
-      ),
+    const text = fullTime(past ? this.timeOf(x) : (list[place]?.t ?? 0), lasts(this.setup.iv) >= DAY, this.plug.replayAt ?? Date.now()),
       font = face(500),
       w = this.width(text, font) + 14;
     const at = Math.max(4 + w / 2, Math.min(this.X - w / 2, x));
@@ -2753,7 +2746,7 @@ export class Stage implements Drawn {
   spoken(): string {
     const { candle: b } = this.reading.read();
     if (!b || isHole(b)) return b ? 'No trades here' : '';
-    return `${fullTime(b.t, lasts(this.setup.iv) >= DAY, this.plug.replayAt ?? Date.now(), this.plug.replayAt !== undefined)}: open ${this.words(b.o)}, high ${this.words(b.h)}, low ${this.words(b.l)}, close ${this.words(b.c)}`;
+    return `${fullTime(b.t, lasts(this.setup.iv) >= DAY, this.plug.replayAt ?? Date.now())}: open ${this.words(b.o)}, high ${this.words(b.h)}, low ${this.words(b.l)}, close ${this.words(b.c)}`;
   }
   get plotWidth(): number {
     return this.X;

@@ -21,6 +21,7 @@ import { NARROW, type NextPage } from '../app/next-paths';
 import { stopped } from '../app/stopped';
 import { changedHands, pageSession, signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
+import { useBorrowed } from './base/borrowed';
 import { DeskEntry, listenForSearch, listenForSide, searchLine, type Entry } from './base/desk-entry';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
@@ -240,6 +241,10 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const lastDeskAt = useRef<Visit>({ room: 'desk' });
   if (now.is === 'home') lastHomeRoom.current = now.room;
   if (now.is === 'desk') lastDeskAt.current = atDoor ? now.room : now.at;
+  // An account that somebody borrowed goes along to the desk, live and only to look at.
+  const borrowed = useBorrowed(plug),
+    chosen = useRef(borrowed);
+  chosen.current = borrowed;
   const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting);
   // Its files aren't here yet: nothing stands there until they are, and a failure is told as `lazy` tells it.
   const [asked, look] = useState<{ why: unknown } | null>(null);
@@ -387,7 +392,10 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       const from = location.pathname + location.search + location.hash;
       if (closed(to)) return go({ room: 'door' }, () => history.pushState(null, '', signInAt(location)), { back: from });
       if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location, to.part)), { back: from });
-      const at = whereIs(to);
+      // To the desk of a borrowed account they come with the trade they chose on Home.
+      const asked = to.room === 'desk' && !to.market ? chosen.current?.borrowed?.asked.read() : undefined,
+        market = asked && 'value' in asked ? asked.value.market : null,
+        at = whereIs(market ? { ...to, market } : to);
       go(at, () => history.pushState(null, '', hrefOf(at)));
     },
     [go, closed],
@@ -463,6 +471,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
                 <DeskEntry.Provider value={now.is === 'desk' ? (now.entry ?? null) : null}>
                   <Desk
                     {...house}
+                    plug={borrowed ?? plug}
                     scope={scope}
                     version={1}
                     bolder

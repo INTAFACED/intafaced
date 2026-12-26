@@ -16,6 +16,7 @@ import {
 } from '../../data/venue-markets';
 import { priceStepOf } from '../../features/trade/screen/perps/price-step';
 import type { VenueMarket } from '../../features/trade/venue-api';
+import type { LiveRead } from '../../features/trade/venue/shared-read';
 import { liveBest, liveBook, liveCandles, liveTape } from '../../features/trade/venue/live-updates';
 import { candlesOf as linesOf } from '../../data/venue-day-lines';
 import { coinFullName } from '../../shared/coin-names';
@@ -48,6 +49,43 @@ const tickers = keptList('prices', polled(venueTickersSource, 'The prices could 
   const now = venueTickersReadSchema.safeParse(was);
   return now.success ? now.data : null;
 });
+
+/** Marks into the public prices, digit for digit. One from before the list says nothing about it, and a market that the line dropped has none. */
+export const publicMarks: LiveRead<VenueTickersRead> = {
+  channel: { ch: 'marks' },
+  refreshMs: 30_000,
+  apply(read, update) {
+    if (update.ch !== 'marks') return undefined;
+    const readAt = Date.parse(read.asOf);
+    let next: Record<string, VenueTickersRead['value'][string]> | null = null;
+    for (const [symbol, row] of Object.entries(read.value)) {
+      const mark = update.marks.get(symbol);
+      if (mark === undefined && !update.whole) continue;
+      if (mark !== undefined && (update.times?.get(symbol) ?? update.at) < readAt) continue;
+      if ((mark ?? null) === (row.mark ?? null)) continue;
+      next ??= { ...read.value };
+      next[symbol] = { ...row, mark: mark ?? null };
+    }
+    if (update.at < readAt) return next === null ? undefined : { ...read, value: next };
+    return { ...read, asOf: new Date(update.at).toISOString(), ...(next === null ? {} : { value: next }) };
+  },
+};
+/** Whoever isn't signed in has no listing of their own, so the exchange's live marks go into the prices that anybody may read. */
+const movingPrices = read(
+  'next-public-prices',
+  (signal) => api.read().rest('/venue/tickers', venueTickersReadSchema, { signal }),
+  30_000,
+  publicMarks,
+  undefined,
+  true,
+);
+function dayPrices(get: Get): Answer<VenueTickersRead> {
+  // Read for everybody, so that whoever signs in goes on from the prices of now and not from those of when they came.
+  const listed = get(tickers);
+  if (get(firstStep) === null) return listed;
+  const { data, failure, at } = get(movingPrices);
+  return data && !failure ? { value: data, at } : listed;
+}
 
 /** The person's own listing, or an answer that says it isn't theirs to read yet. */
 const ownListing = (get: Get): Answer<readonly VenueMarket[]> =>
@@ -160,12 +198,12 @@ let previousQuotes:
 
 /**
  * The mark comes from the person's own listing (live WS marks with 60-second metadata refresh, falling back to 5-second
- * polling when the stream is away) and, until they are signed in, from the public tickers (every 30). Bid and ask come
- * from the ticker here, and from the live book in `quote`.
+ * polling when the stream is away) and, until they are signed in, from the public tickers with the same live marks in them.
+ * Bid and ask come from the ticker here, and from the live book in `quote`.
  */
 export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, (get) => {
   const own = ownListing(get);
-  const day = get(tickers);
+  const day = dayPrices(get);
   const now = get(states);
   const prior = previousQuotes;
   previousQuotes = undefined;
@@ -185,8 +223,8 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
     if (mark === null) continue;
     away.push(awaySince(get, state, listed));
     if (
-      listed &&
-      prior?.mine.get(symbol) === listed &&
+      prior &&
+      prior.mine.get(symbol) === listed &&
       prior.rows[symbol] === row &&
       prior.facts.get(symbol) === state &&
       prior.value[symbol]
@@ -214,7 +252,7 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
       },
     };
   }
-  if (has(own)) previousQuotes = { mine, facts, rows: day.value.value, value };
+  previousQuotes = { mine, facts, rows: day.value.value, value };
   // While the line to the real market is silent every price is one of before, and each room says of when.
   const since = away.filter((one) => one !== null);
   if (since.length > 0 && since.length === away.length) return { value, at: Math.max(...since), late: true };

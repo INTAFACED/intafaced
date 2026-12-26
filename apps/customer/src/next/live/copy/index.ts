@@ -15,6 +15,7 @@ import { cell } from '../cell';
 import type { Which } from '../money/copied';
 import { noAnswer } from '../orders/words';
 import type { Store } from '../store';
+import { lookOnly } from './look-only';
 import { readBook } from './read-book';
 import {
   ALL_HERE,
@@ -433,6 +434,7 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
   return {
     which: watched(which),
     view: readBook,
+    desk: (plug, found) => lookOnly(plug, found, () => false),
     books: {
       read: books.read,
       watch(onChange) {

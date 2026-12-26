@@ -3,6 +3,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useState,
@@ -10,12 +11,14 @@ import {
   type ReactNode,
   type PointerEvent,
 } from 'react';
-import { against, byLoss, DEFAULT_MOVE, joining } from '../../base/trade-risk.ts';
+import { against, byLoss, distanceAsked, joining, percentAsked } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
+import { accountWord } from '../../base/borrowed.ts';
 import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import type { Plug } from '../../plug.ts';
+import type { Asked } from '../../plug/copy.ts';
 import { Past } from './history.tsx';
 import { Face, HouseIs, cash, hour, many, pct, priced, seenOf, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
@@ -29,7 +32,7 @@ import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
 import { asOf, Scenario, PriceTotal, question, useQuestion, useScenario, exitWord } from './scenario.tsx';
-import { signedUsd, utcDateTime } from '../replay/format.ts';
+import { signedUsd, dateTime } from '../replay/format.ts';
 import { recentReplay, watchRecentReplay } from '../replay/recent.ts';
 
 const ANY = () => true;
@@ -84,6 +87,45 @@ export function FirstHome({ first, children, onChoose }: { first: First; childre
   );
 }
 
+/**
+ * What is asked: which trade, and how far its price goes. Of a borrowed account the desk asks the same (`Plug.borrowed`), so it stays there when they
+ * walk from one room to the other. Of one's own it lasts as long as this page.
+ */
+function useAsked(source: Plug, stage: number | string) {
+  const shared = source.borrowed?.asked,
+    both = useKnown(shared);
+  const [scenario, preview] = useState<{ stage: typeof stage; value: number } | null>(null);
+  useLayoutEffect(() => () => preview(null), []);
+  const [all, together] = useState(false);
+  const [asset, select] = useState<string>();
+  // The trade they chose stays the chosen one when the account becomes their own copy.
+  const chosen = both?.market;
+  useEffect(() => {
+    if (chosen) select(chosen);
+  }, [chosen]);
+  if (!shared || !both)
+    return {
+      asset,
+      select,
+      all,
+      together,
+      asked: scenario?.stage === stage ? scenario.value : null,
+      ask: (value: number | null) => preview(value === null ? null : { stage, value }),
+    };
+  const put = (part: Partial<Asked>): void => {
+    const now = shared.read();
+    shared.set({ ...('value' in now ? now.value : both), ...part });
+  };
+  return {
+    asset: both.market ?? undefined,
+    select: (market: string | undefined) => put({ market: market ?? null }),
+    all: both.all,
+    together: (yes: boolean) => put({ all: yes }),
+    asked: both.move,
+    ask: (move: number | null) => put({ move }),
+  };
+}
+
 function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const original = usePlug(),
     snapshot = original !== source;
@@ -105,32 +147,29 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const made = state?.at === 'copied' ? state.made : null;
   // Carry the question through sign-in, but show today's balance and trades until they move the price here.
   const stage = first.visitor ? 'visitor' : made && !snapshot ? made.copied : 'read';
-  const [scenario, preview] = useState<{ stage: typeof stage; value: number } | null>(null);
-  useLayoutEffect(() => () => preview(null), []);
+  const { asset, select, all, together, asked, ask: change } = useAsked(source, stage);
   const typed = useScenario();
-  const move = typed ? Number((typed.move * 100).toFixed(10)) : scenario?.stage === stage ? scenario.value : null;
+  const move = typed ? Number((typed.move * 100).toFixed(10)) : asked;
   // A price question supersedes any earlier one-coin scrub.
   const isTyped = !!typed;
+  const clear = useEffectEvent(() => change(null));
   useLayoutEffect(() => {
-    if (isTyped) preview(null);
+    if (isTyped) clear();
   }, [isTyped]);
-  const change = (value: number | null) => preview(value === null ? null : { stage, value });
-  const [all, together] = useState(false);
-  const percent = Math.abs(move || DEFAULT_MOVE);
+  const percent = percentAsked(move);
   const ranked = useMemo(
     () => byLoss(orders && account ? source.whatIf : null, positions ?? [], percent),
     [source, positions, orders, account, percent],
   );
   // Pin the trade once the account is readable. A tick may update its loss, never
   // replace the sentence or the stop somebody is editing with another trade's.
-  const [asset, select] = useState<string>();
   const pinned = trades.find((p) => p.market === asset) ?? ranked[0]?.trade;
   // A question about one price is about their trade in it, and the pinned one comes back after it.
   const one = typed?.only;
   const focus = one ? trades.find((p) => one.markets.includes(p.market)) : pinned;
   const symbol = one ? one.symbol : focus ? baseOf(source, focus.market) : null;
   const every = typed ? !one : all || !focus;
-  const distance = move ?? (focus ? against(focus, DEFAULT_MOVE) : -DEFAULT_MOVE);
+  const distance = distanceAsked(move, focus);
   const empty = !!positions && !!holdings && !trades.length && !coins.some((h) => h.asset !== 'USDC');
   /** Everything the sentence is worked out from. While the newest is away the last of it stays, and `late` says from when it is. */
   const there =
@@ -141,12 +180,14 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
     !!orders &&
     !coins.some((h) => h.value === null) &&
     'value' in source.holdings.read();
+  const figures = source.account.read();
   const parts = [source.positions, source.holdings, seenOf(source).account, source.orders].map((s) => s.read());
   const ready = there && parts.every((s) => s.is === 'known');
   const late = there && !ready ? Math.min(...parts.flatMap((s) => (s.is === 'old' ? [s.at] : []))) : null;
   const market = pinned?.market;
+  const pin = useEffectEvent((next: string | undefined) => select(next));
   useEffect(() => {
-    if (ready && market !== asset) select(market);
+    if (ready && market !== asset) pin(market);
   }, [ready, market, asset]);
   const [editing, edit] = useState(false);
   const choose = (market: string) => {
@@ -219,6 +260,10 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
     late,
     empty,
     account,
+    /** When the prices are of that the account stands at. Null: the newest aren't here. */
+    prices: figures.is === 'known' ? figures.at : null,
+    /** What the figures of an account that was only read are of, while they are late. */
+    aged: figures.is === 'old' ? figures.at : null,
     ranked,
     percent,
     bare,
@@ -278,7 +323,7 @@ function Reading({
                   if (page?.k === 'coin') select(page.id);
                   else if (page?.k === 'markets') house.open(_lane, _at, _id, page);
                 },
-                desk: () => {},
+                desk: house.desk,
               }
             : house
         }
@@ -300,12 +345,14 @@ function Reading({
 }
 
 export function Source({ phone = false }: { phone?: boolean }) {
-  const { first, state, info, made, snapshot, focus } = useReading()!;
+  const { first, state, info, made, snapshot, focus, prices } = useReading()!;
+  const moves = prices !== null && !!info && prices > info.at;
   const house = useContext(HouseIs),
     open = useOpen();
   const read = state?.at === 'read' ? state : null;
   const time = info?.at;
-  const label = info?.address ? 'Hyperliquid' : made?.past ? 'Copied account' : 'Borrowed account';
+  const label =
+    info && snapshot ? accountWord(info.address) : info?.address ? 'Hyperliquid' : made?.past ? 'Copied account' : 'Borrowed account';
   const [clear, confirm] = useState(false),
     [pending, wait] = useState(false);
   const restore = async (approved = false) => {
@@ -331,13 +378,14 @@ export function Source({ phone = false }: { phone?: boolean }) {
           ) : (
             <>
               {label}
-              {time ? ' · ' + hour(time) : ''}
-              {snapshot ? (read?.asks || read?.visiting ? ' · Read only' : '') : ' · Your copy'}
+              {time ? (snapshot ? ' · Read ' : ' · ') + hour(time) : ''}
+              {snapshot ? (moves ? ' · Prices live' : '') : ' · Your copy'}
+              {snapshot && (read?.asks || read?.visiting) ? ' · Look only' : ''}
             </>
           )}
         </span>
         <div className="ft-row ft-modes">
-          {!snapshot && focus ? (
+          {focus && !(snapshot && phone) ? (
             <button
               type="button"
               className="ft-link"
@@ -555,12 +603,12 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
   const reading = useReading()!;
   const typed = useScenario();
   const { symbol, every, together, account, change, move, project, answer, calc, empty, focus } = reading;
-  const { state, info, made, original, snapshot, borrowed } = reading;
+  const { state, info, made, original, snapshot, borrowed, aged } = reading;
   // A figure of earlier says from when it is, and that the newest is on its way.
   const had = useHad(),
     why = useWhy('Your account', original.account, original.holdings),
     tick = useNow(15_000);
-  const read_ = snapshot && info && tick - info.at > AGO_MS ? info.at : null;
+  const read_ = snapshot && aged !== null && tick - aged > AGO_MS ? aged : null;
   const before = read_ === null ? (snapshot ? null : had) : hadWords(read_, borrowed ? 'What the account had' : undefined);
   const updates = state?.at === 'copied' ? (snapshot ? 'Reading your account…' : why) : null;
   // Signing in starts a separate read. The visitor may already have a line while that read has only positions.
@@ -929,7 +977,7 @@ export function CostliestTenMinutes() {
   if (!replay) return null;
   // It says what somebody gets, not what we call it: most people meet this line before they know the room behind it.
   const line = seen
-    ? `${borrowed ? 'The ten minutes that cost this account most' : 'The ten minutes that cost you most'} · ${utcDateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${together(signedUsd(seen.traderChangeBeforeFunding))}` : ''}`
+    ? `${borrowed ? 'The ten minutes that cost this account most' : 'The ten minutes that cost you most'} · ${dateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${together(signedUsd(seen.traderChangeBeforeFunding))}` : ''}`
     : borrowed
       ? 'This account had ten costly minutes. What would you have done?'
       : 'You had ten costly minutes. What would you do differently?';

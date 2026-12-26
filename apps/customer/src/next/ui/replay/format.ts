@@ -3,6 +3,7 @@
  * Every cent rounding uses exact 18-decimal bigint math from `base/dec.ts`.
  */
 import { abs, cmp, div, places, round } from '../../base/dec';
+import { utcDay } from '../../base/shared';
 import type { Dec } from '../../plug';
 import type { ReplayDecision } from '../../plug/replay';
 
@@ -62,27 +63,25 @@ export function px(value: Dec, tick?: Dec): string {
   return `$${fixedDec(value, decimals)}`;
 }
 
-/** Formats UTC HH:MM or HH:MM:SS for replay timestamps. */
-export function utcClock(ms: number, withSeconds = false): string {
+/** HH:MM or HH:MM:SS in the person's own time, as everywhere else in the app and on the chart beside it. */
+export function clock(ms: number, withSeconds = false): string {
   const d = new Date(ms);
-  const hh = String(d.getUTCHours()).padStart(2, '0');
-  const mm = String(d.getUTCMinutes()).padStart(2, '0');
-  if (!withSeconds) return `${hh}:${mm}`;
-  const ss = String(d.getUTCSeconds()).padStart(2, '0');
-  return `${hh}:${mm}:${ss}`;
+  return [d.getHours(), d.getMinutes(), ...(withSeconds ? [d.getSeconds()] : [])].map((n) => String(n).padStart(2, '0')).join(':');
 }
-
-/** Formats UTC date + time: "25 Dec, 07:45 UTC". */
-export function utcDateTime(ms: number): string {
+const date = (ms: number): string => {
   const d = new Date(ms);
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${utcClock(ms)} UTC`;
-}
-
-/** Formats UTC date + 10-minute window: "25 Dec, 07:45–07:55 UTC". */
-export function utcDateWindow(startMs: number, endMs: number): string {
-  const d = new Date(startMs);
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${utcClock(startMs)}–${utcClock(endMs)} UTC`;
-}
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+};
+/** "25 Dec, 15:45". */
+export const dateTime = (ms: number): string => `${date(ms)}, ${clock(ms)}`;
+/** "25 Dec, 15:45–15:55". */
+export const dateWindow = (startMs: number, endMs: number): string => `${dateTime(startMs)}–${clock(endMs)}`;
+/** The service names a moment in UTC, "24 Dec 2026, 18:15 UTC" or, on the same UTC day as `now`, "18:15 UTC". Said here in the person's own time. */
+export const inOwnTime = (words: string, now: number = Date.now()): string =>
+  words.replace(/(?:(\d{1,2} [A-Z][a-z]{2} \d{4}), )?(\d{2}:\d{2}) UTC/g, (said: string, on: string | undefined, at: string) => {
+    const ms = Date.parse(on ? `${on} ${at} UTC` : `${utcDay(now)}T${at}:00Z`);
+    return Number.isNaN(ms) ? said : on ? dateTime(ms) : clock(ms);
+  });
 
 /** Tone class for signed dollar values without relying on colour alone. */
 export function deltaTone(value: Dec): 'up' | 'down' | 'flat' {
