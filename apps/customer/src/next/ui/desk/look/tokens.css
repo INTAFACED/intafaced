@@ -2,7 +2,7 @@
 .summit {
   color-scheme:dark;
   --fg:#f3f4f4;--text:#dce2e1;--soft:#b9bfc1;--dim:#aeb1b4;--line:#ddece914;
-  --accent:#b0d7c2;--up:#7aff90;--down:#f38877;--warn:#f9d593;--risk:#ff8285;
+  --accent:#b0d7c2;--up:#7aff90;--down:#f38877;--warn:#b8dbfa;--risk:#ff8285;
   --wash:rgba(255,255,255,.022);--lift:#ffffff0d;--edge:#ffffff21;
   --scene:linear-gradient(180deg,#191b1d 0%,#16181a 13%,#111214 25%,#0c0d0e 38%,#09090a 52%,#070708 66%,#060607 84%);
   --rise:#28ed39;--fall:#e7491a;--last-ink:#deeee5;--draft-ink:#bdcbd7;--canvas:#060607;--panel:#121314;
