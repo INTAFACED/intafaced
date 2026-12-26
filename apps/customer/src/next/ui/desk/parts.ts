@@ -88,6 +88,8 @@ export interface Frame {
 }
 export const FrameContext = createContext<Frame | null>(null);
 export const useFrame = () => useContext(FrameContext);
+/** Which of the order book and the trades of the same market are in sight elsewhere on the desk. Null: nobody knows, as outside a desk. */
+export const InSight = createContext<{ readonly book: boolean; readonly trades: boolean } | null>(null);
 /** What `chosen` of a chart may already hold when a set-up or ⌘K opens it. */
 export interface ChartChosen {
   step?: import('../../plug').Step;

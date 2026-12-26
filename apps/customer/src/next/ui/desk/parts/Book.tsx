@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import type { Market, Level, Print } from '../../../plug';
 import { add, cmp, sub, mul, toPixel } from '../../../base/dec';
 import { short } from '../../../base/format';
@@ -26,7 +26,7 @@ import {
 import { PriceStudy, usePricePoint } from './PriceStudy';
 import { Head } from '../look';
 import { fit, useFinish, whole } from '../look/finish';
-import { useFrame } from '../parts';
+import { InSight, useFrame } from '../parts';
 import { Spark, useBox, useBars } from '../chart';
 import { Rungs } from '../recorded/Rungs';
 import { useRecorded } from '../recorded/now';
@@ -271,12 +271,7 @@ export function Book({ m }: { m: Market }) {
                   <DepthCurve asks={asks} bids={bids} max={max} />
                 </div>
                 {extra > 264 && <SessionRange m={m} />}
-                {extra > 418 && (
-                  <>
-                    <div className="subhead">Trades</div>
-                    <Tape m={m} large={false} />
-                  </>
-                )}
+                {extra > 418 && <TradesUnder m={m} />}
               </div>
             )}
           </>
@@ -404,6 +399,30 @@ export function Tape({ m, large }: { m: Market; large: boolean }) {
     </>
   );
 }
+/** The markets whose trades stand under a book that is tall enough for them: nobody else shows them a second time. */
+const underBook = new Set<string>(),
+  told = new Set<() => void>();
+const watchUnder = (f: () => void): (() => void) => {
+  told.add(f);
+  return () => told.delete(f);
+};
+function TradesUnder({ m }: { m: Market }) {
+  useLayoutEffect(() => {
+    const say = (): void => told.forEach((f) => f());
+    underBook.add(m.id);
+    say();
+    return () => {
+      underBook.delete(m.id);
+      say();
+    };
+  }, [m.id]);
+  return (
+    <>
+      <div className="subhead">Trades</div>
+      <Tape m={m} large={false} />
+    </>
+  );
+}
 export function Trades({ m }: { m: Market }) {
   const [tape, setTape] = useState('Trades'),
     tabs = useFrame()?.tabs;
@@ -424,6 +443,40 @@ export function Trades({ m }: { m: Market }) {
         )}
       </Head>
       <Tape m={m} large={tape === 'Large'} />
+    </section>
+  );
+}
+/** From here on there is room for four prices on each side and the middle, or for five trades. */
+const BOOK_FITS = 214,
+  TRADES_FIT = 136;
+/**
+ * Under the order, where nothing is typed yet: the book, and where that is in sight already the last trades, unless those are too. It only takes
+ * what the order leaves over, so nothing above it ever moves for it. Whether there is a trade has to be known first: then it doesn't come and go again.
+ */
+export function UnderOrder({ m }: { m: Market }) {
+  const sight = useContext(InSight),
+    known = val(useFeed(usePlug().positions)) !== undefined,
+    under = useSyncExternalStore(watchUnder, () => underBook.has(m.id));
+  const ref = useRef<HTMLElement>(null),
+    show = !sight || !known ? null : !sight.book ? 'book' : !sight.trades && !under ? 'trades' : null;
+  const { h } = useBox(ref);
+  return (
+    <section
+      className={'underOrder ' + (show === 'book' ? 'book' : 'prints')}
+      ref={ref}
+      aria-label={show === 'book' ? 'Order book' : 'Trades'}
+    >
+      {show === 'book' && h >= BOOK_FITS ? (
+        <>
+          <div className="subhead">Order book</div>
+          <Book m={m} />
+        </>
+      ) : show === 'trades' && h >= TRADES_FIT ? (
+        <>
+          <div className="subhead">Trades</div>
+          <Tape m={m} large={false} />
+        </>
+      ) : null}
     </section>
   );
 }

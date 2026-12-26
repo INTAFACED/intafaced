@@ -2954,6 +2954,34 @@
     display: none;
   }
 }
+/* What stands under the order takes what the order leaves over, and the order never gives up a pixel for it. */
+.summit .ticket:has(> .underOrder) > .orderForm {
+  flex: 0 1 auto;
+}
+.summit .underOrder {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  & > .subhead {
+    flex: none;
+    margin-top: 0;
+  }
+  & > .grouping {
+    top: 7px;
+    padding: 0;
+    background: none;
+    color: var(--dim);
+  }
+}
+@container order (max-height: 1079.9px) {
+  /* Without an amount no level has a result yet, and its place stayed blank. */
+  .summit .ticket:has(> .underOrder) .ladderStudy:not(.expanded) {
+    display: none;
+  }
+}
 /* The desk stands still while it leaves (enter/stays.ts). */
 .leaving:is(.summit, .rp-desk-screen) {
   will-change: opacity;

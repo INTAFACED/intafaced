@@ -19,6 +19,7 @@ import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
 import { useGuest } from './TakeOver';
 import { DepthCost } from './DepthCost';
+import { UnderOrder } from './Book';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { IfItMoves } from './Borrowed';
 import { DESK_URGENCY_RANK, TicketOneLine, useDeskOneLine, useDeskTicketGate } from '../one-line';
@@ -542,6 +543,8 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   const line = showTicketLine ? candidateLine : null;
   const shownImpact = showTicketLine ? candidateImpact : null;
   const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
+  // Without an amount and without a trade here there is nothing to work out yet.
+  const bare = !guest && !pos && t.sizeText === '' && t.online && m.open && t.p.replayUntil === undefined;
   return (
     <section className="panel ticket" data-market={m.id}>
       <Head name={m.open ? 'Order' : 'Market closed'}>
@@ -1101,6 +1104,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           </div>
         )}
       </form>
+      {bare && <UnderOrder m={m} />}
     </section>
   );
 }

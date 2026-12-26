@@ -21,7 +21,7 @@ import {
 import { createPortal } from 'react-dom';
 import { base, Shell, useFeed, useMarket, usePlug, useShell, val, Tool, Icon } from '../core';
 import type { ChartChoice } from '../chart';
-import { FrameContext, type Part } from '../parts';
+import { FrameContext, InSight, type Part } from '../parts';
 import views from '../parts/index';
 import { Strip } from '../parts/Markets';
 import { useBox } from '../chart';
@@ -341,6 +341,15 @@ const Content = memo(function Content({
     full = useSome((n) => n.full === at),
     // Its market isn't known yet. Until then it stays quiet: it never shows the big chart's for a moment.
     waits = useSome((n) => box.kind === 'chart' && box.link === 0 && !box.market && !n.found);
+  // Only the order asks this. What is behind another tab isn't in sight, and what stands in a window of its own is.
+  const sees = (kind: string) => (n: Now) =>
+      box.kind === 'ticket' &&
+      [...groups(n.desk.tree).map((x) => n.desk.boxes[x.on]), ...Object.values(n.away)].some(
+        (b) => b?.kind === kind && marketOf(b, n, main) === marketOf(box, n, main),
+      ),
+    book = useSome(sees('book')),
+    trades = useSome(sees('trades')),
+    inSight = useMemo(() => ({ book, trades }), [book, trades]);
   const seen = useRef(shown);
   if (shown) seen.current = true;
   // Secondary (beside) charts mount one animation frame after the primary desk so Frame 1 stays lean and responsive,
@@ -392,26 +401,28 @@ const Content = memo(function Content({
     <Activity mode={shown ? 'visible' : 'hidden'}>
       <FrameContext.Provider value={frame}>
         <Shell.Provider value={here}>
-          <Guard name={name} close={() => store.close([id], name)}>
-            {ready && !waits ? (
-              <>
-                <View
-                  id={id}
-                  market={market}
-                  show={go}
-                  w={rect.w}
-                  h={Math.max(0, rect.h - 33)}
-                  chosen={box.chosen ?? part.first}
-                  choose={(next) => store.set1(at, { chosen: next }, 'Setting', 'choose:' + id)}
-                />
-                {box.kind === 'chart' && shown && (
-                  <PreviewCanvas id={id} current={market} chosen={box.chosen as Partial<ChartChoice> | undefined} />
-                )}
-              </>
-            ) : (
-              <section className="chart panel" data-market={waits ? undefined : market} />
-            )}
-          </Guard>
+          <InSight.Provider value={inSight}>
+            <Guard name={name} close={() => store.close([id], name)}>
+              {ready && !waits ? (
+                <>
+                  <View
+                    id={id}
+                    market={market}
+                    show={go}
+                    w={rect.w}
+                    h={Math.max(0, rect.h - 33)}
+                    chosen={box.chosen ?? part.first}
+                    choose={(next) => store.set1(at, { chosen: next }, 'Setting', 'choose:' + id)}
+                  />
+                  {box.kind === 'chart' && shown && (
+                    <PreviewCanvas id={id} current={market} chosen={box.chosen as Partial<ChartChoice> | undefined} />
+                  )}
+                </>
+              ) : (
+                <section className="chart panel" data-market={waits ? undefined : market} />
+              )}
+            </Guard>
+          </InSight.Provider>
         </Shell.Provider>
       </FrameContext.Provider>
     </Activity>
