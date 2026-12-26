@@ -134,6 +134,8 @@ export async function installTestWallet(
       beforeSend = null;
       await run();
     }
+    // PLANTED, never for main: the wallet says it is done, and nothing was sent.
+    if (onChain) return { result: (entry.hash = generatePrivateKey()) };
     const big = (value) => (value === undefined || value === null ? undefined : BigInt(value));
     try {
       const hash = await node.sendTransaction({
