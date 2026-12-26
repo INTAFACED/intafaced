@@ -49,6 +49,15 @@ export interface Found extends Problem {
   /** What the person has to allow first. */
   readonly allow?: Offered;
 }
+/** Whether they agreed to our fee isn't known, so nothing with a fee goes out: either its answer is on its way, or it didn't come. */
+export const feeUnread = (f: Pick<Facts, 'partial'>): Found => ({
+  field: 'account',
+  code: 'next.fee_unread',
+  weight: 'stops',
+  ...(f.partial
+    ? { words: 'Reading whether you agreed to our fee.', reading: true }
+    : { words: "We can't see right now whether you agreed to the INTAFACED fee. Try again in a moment." }),
+});
 type Open = Extract<Draft, { do: 'open' }>;
 type Close = Extract<Draft, { do: 'close' }>;
 type Protect = Extract<Draft, { do: 'protect' }>;
@@ -601,8 +610,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       'next.stops_not_allowed',
       `A limit order can fill in parts. Allow INTAFACED to set your stop on each part first, or trade at market.${f.feeAllowed === false ? ` The same step agrees to our fee. ${feeWords(status)}` : ''}`,
     );
-  if (f.feeAllowed === null)
-    stops('account', 'next.fee_unread', "We can't see right now whether you agreed to the INTAFACED fee. Try again in a moment.");
+  if (f.feeAllowed === null) problems.push(feeUnread(f));
   else if (!f.feeAllowed && !asksStops) asks('account', 'fee', 'next.fee_not_allowed', feeFirst(status).words);
 
   if (draft.kind === 'limit' && price !== null && market.priceBand?.known) {
