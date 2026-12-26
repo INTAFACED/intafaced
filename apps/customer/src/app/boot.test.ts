@@ -13,7 +13,7 @@ const FILES = { desk: both('desk'), home: both('home'), phone: both('phone'), do
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  document.head.querySelectorAll('link, style').forEach((one) => one.remove());
+  document.head.querySelectorAll('link').forEach((one) => one.remove());
 });
 
 it('keeps the no-eval setting ahead of the app module', () => {
@@ -90,10 +90,6 @@ it.each<[string, string, number | null, string, { width?: number; signedIn?: boo
   const waits = () =>
     [...document.head.querySelectorAll('link[rel=stylesheet][blocking=render]')].map((one) => [one.id, one.getAttribute('href')]);
   expect(waits()).toEqual(held ? [['film-held', '/hold.css']] : []);
-  // The film melts into it, and then nothing in the app ever melts again.
-  expect(document.getElementById('film-melt') !== null).toBe(held);
-  dispatchEvent(new Event('pagereveal'));
-  expect(document.getElementById('film-melt')).toBeNull();
   await vi.advanceTimersByTimeAsync(2_550);
   expect(waits()).toEqual([]);
   // Then the desk's empty boxes stand there with a word, never a figure, and in the end a way on.

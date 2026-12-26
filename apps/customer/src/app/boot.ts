@@ -16,14 +16,6 @@ const HELD_MS = 2_500;
 /** So long after that nothing of the app has come, and the person decides. */
 const LOST_MS = 17_500;
 
-/**
- * Where a browser can, that picture melts into ours instead of changing at once: only for whoever comes from the film, and never with reduced motion. The
- * sheet goes when it is over, so no other way in or out of the app melts, and a press meant for the desk reaches it meanwhile.
- */
-const MELT =
-  '@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto } } ' +
-  '::view-transition { pointer-events: none } ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.32s }';
-
 /** The desk that the film's link opens for a visitor (`next/enter/from-film.ts`), or null where it opens another room. */
 export const SEAT = `function (search) {
   var said = new URLSearchParams(search), place = said.get('place');
@@ -100,14 +92,6 @@ export const bootScript = (files: PageFiles) => `(function () {
     held.setAttribute('blocking', 'render');
     held.setAttribute('href', '/hold.css');
     document.head.append(held);
-    var melt = document.createElement('style'), over = function () { melt.remove(); };
-    melt.id = 'film-melt';
-    melt.textContent = ${JSON.stringify(MELT)};
-    document.head.append(melt);
-    addEventListener('pagereveal', function (seen) {
-      if (seen.viewTransition) seen.viewTransition.finished.then(over, over);
-      else over();
-    }, { once: true });
     setTimeout(function () {
       // Whoever is signed in sits down at a desk of their own, and by now the question above may have its answer.
       var who = asked && asked.answer && asked.answer.then(function (one) { return one.status < 500 ? one.ok : undefined; });
