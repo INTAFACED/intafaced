@@ -28,6 +28,8 @@ import { openSize, pageSize } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
 import { openWay, type Way } from './desk-way';
+import { useLate, whenStuck } from './enter/late';
+import { Waiting } from './enter/waiting';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
 import type { AtDoor, DoorPart, In } from './ui/door';
@@ -166,6 +168,7 @@ function Picking({ plug }: { plug: Plug }) {
     </Suspense>
   ) : null;
 }
+const reload = (): void => location.reload();
 /** Nobody stays in a room that holds only what is somebody's own. */
 const leaveAccount = (): void =>
   void signOut().then(() => {
@@ -240,7 +243,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   if (asked?.why) throw asked.why;
   const { desk: Desk, home: Home, phone: Phone, door: AtTheDoor } = here as Pages,
     first = atDoor ? 'door' : now.is,
-    missing = !here[first];
+    missing = !here[first],
+    late = useLate(missing);
   useEffect(() => {
     if (!missing) return;
     let gone = false;
@@ -299,10 +303,13 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   }, [atDoor, plug]);
   const opening = useRef<ReturnType<typeof listenForSide> | null>(null);
   const nav = useRef(0);
+  /** Ends the wait for the files of the step before: only the newest one may start the page again. */
+  const hangs = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
       nav.current += 1;
       opening.current?.cancel();
+      hangs.current?.();
     },
     [],
   );
@@ -312,6 +319,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       door = at.room === 'door',
       target = door ? 'door' : is;
     opening.current?.cancel();
+    hangs.current?.();
     const run = (entry: ReturnType<typeof listenForSide> | null): void => {
       const through = door || doorIs.current,
         change = (): void => {
@@ -332,6 +340,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     }
     const entry = standing?.is === 'home' && !doorIs.current && !door && is === 'desk' ? listenForSide() : null;
     opening.current = entry;
+    // Its files hang: the page starts again where they were going, as when they are gone.
+    hangs.current = whenStuck(step);
     // The next product is there before the page changes, so nobody looks at an empty one.
     void bring(target).then(
       () => {
@@ -339,12 +349,14 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
           entry?.cancel();
           return;
         }
+        hangs.current?.();
         run(entry);
       },
       // Its files are gone, as after a new version: the page starts again where they were going.
       (why: unknown) => {
         entry?.cancel();
         if (nav.current !== turn) return;
+        hangs.current?.();
         void stopped(why, step);
       },
     );
@@ -371,6 +383,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   // The whole door is one step of the browser's back, whatever page of it stands: the room behind it counts on that one.
   const turn = useCallback((part?: DoorPart, going?: string) => {
     nav.current += 1;
+    hangs.current?.();
     history.replaceState(null, '', otherDoor(part, location, going));
     stand((was) => next(visitAt(location), was));
   }, []);
@@ -426,6 +439,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const house = useMemo(() => ({ plug, leave, out: leaveAccount }), [plug, leave]);
   return (
     <>
+      {late ? <Waiting files askNow={reload} /> : null}
       <Suspense fallback={null}>
         {!stands ? null : now.is === 'phone' ? (
           <Phone key={`${person}:${now.n}`} {...house} scope={scope} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
