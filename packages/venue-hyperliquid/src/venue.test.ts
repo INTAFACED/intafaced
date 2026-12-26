@@ -3092,6 +3092,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       size: a('0.5'),
       entryPrice: a('2000'),
       markPrice: a('2010'),
+      value: a('1005'),
       unrealisedPnl: a('-5'),
       marginMode: 'isolated',
       margin: a('105'),
