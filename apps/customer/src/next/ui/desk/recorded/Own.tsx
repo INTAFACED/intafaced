@@ -44,7 +44,7 @@ export function Own({ copy, opens, ahead }: Asks & { copy: CopyPart }) {
       or={
         book && {
           asks: 'No address at hand?',
-          says: 'Borrow a public account',
+          says: 'Look at a public account',
           take: () => {
             bringAccount(true);
             void copy.read({ book: book.id });

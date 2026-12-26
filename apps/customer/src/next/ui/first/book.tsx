@@ -885,7 +885,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           </button>
           {books?.[0] ? (
             <button type="button" className="ft-link" onClick={() => void first.copy?.read({ book: books[0]!.id })}>
-              Borrow a public account · {books[0].words}
+              Look at a public account · {books[0].words}
             </button>
           ) : null}
         </>

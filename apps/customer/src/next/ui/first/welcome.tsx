@@ -171,7 +171,7 @@ export function Welcome({
                   ))}
                 </span>
                 <span className="ft-offer">
-                  <b>Borrow a public account</b>
+                  <b>Look at a public account</b>
                   <small>{book.words}</small>
                 </span>
                 <span aria-hidden="true">→</span>
