@@ -1156,8 +1156,8 @@ export async function replayTape({
           },
           { seq: ev.seq, tMs: ev.tMs },
         );
-        // Give slow controls time to settle, reserving the last few seconds for artifacts.
-        const timeout = isPaced ? 5000 : Math.max(2000, Math.min(5000, 55_000 - (Date.now() - startedWall)));
+        // The beta's machine is often full, and a press given up after two seconds there lost the moment (#19192).
+        const timeout = Math.max(5000, Math.min(10_000, 90_000 - (Date.now() - startedWall)));
         // A press that can't be made is told as a difference. It never costs the picture of the moment (project-state#5648).
         await drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout).catch((err) => {
           if (page.isClosed()) throw err;
@@ -1430,6 +1430,7 @@ function verdictLine({ verdict }) {
     return `${verdict.reproduced ? 'REPRODUCED' : 'NOT REPRODUCED'} (${verdict.matchedReason}) — ${verdict.summary}`;
   }
   const last = Math.min(verdict.recordedBeliefCount, verdict.replayedBeliefCount) - 1;
+  if (last < 0) return 'no error was recorded here, so judge the picture (there is nothing to compare it with)';
   const fields = (verdict.divergences ?? []).filter((d) => d.field && d.index === last).map((d) => d.field);
   const known = fields.length > 0 ? `what the page knew last differs in: ${fields.join(', ')}` : 'what the page knew last is the same';
   return `no error was recorded here, so judge the picture (${known})`;
@@ -1444,12 +1445,17 @@ export function formatReport(result) {
     `  Faults:   ${result.faults.length} replayed / ${result.verdict.recordedFaultCount} recorded`,
     `  Beliefs:  ${result.beliefs.length} replayed / ${result.verdict.recordedBeliefCount} recorded`,
   ];
+  if (result.verdict.recordedBeliefCount > 0 && result.beliefs.length === 0) {
+    lines.push('  NOT THE MOMENT: the page never opened in the replay, though it had for the person.');
+  }
   const elsewhere = result.divergences.find((d) => d.kind === 'other_page');
   if (elsewhere) {
     lines.push(
       `  WRONG PAGE: a press hit something else (now ${elsewhere.replayed}, recorded ${elsewhere.recorded}). This picture is not the moment.`,
     );
   }
+  const lost = result.divergences.filter((d) => d.kind === 'ui_action_failed' || d.kind === 'ui_target_missing').length;
+  if (lost > 0) lines.push(`  A PRESS WAS LOST (${lost}): this picture may not be the moment. Run it again.`);
   if (result.divergences.length > 0) {
     lines.push(`  Divergences: ${result.divergences.length} (first: ${result.divergences[0].kind} at seq ${result.divergences[0].seq})`);
   }

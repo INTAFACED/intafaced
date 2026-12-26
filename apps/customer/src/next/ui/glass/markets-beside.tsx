@@ -67,7 +67,8 @@ export function layBeside(ways: readonly Way[], w: number, h: number, now: numbe
   for (let at = from.getTime(); at < now; at += 3_600_000)
     if (new Date(at).getHours() % 6 === 0) {
       const x = X(1 - (now - at) / DAY);
-      if (at > now - DAY && x > BEGIN + 14 && x < right - 14) hours.push({ at, x });
+      // "now" stands at the right end, and shortly after midnight "00:00" would lie on it.
+      if (at > now - DAY && x > BEGIN + 14 && x < right - 36) hours.push({ at, x });
     }
   return { lines, levels, places, hours, base, right };
 }

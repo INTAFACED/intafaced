@@ -338,8 +338,10 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
             : s.y(total),
     side = m.is === 'if' ? (m.move > 0 ? 'left' : 'right') : x > then - 250 ? 'left' : 'right';
   const put = (e: React.PointerEvent, held?: boolean): void => {
-      const r = box.current!.getBoundingClientRect(),
-        z = r.width / (w || 1);
+      // A drag can outlast the page it began on.
+      const r = box.current?.getBoundingClientRect();
+      if (!r) return;
+      const z = r.width / (w || 1);
       times.put(momentAt((e.clientX - r.left) / z), held);
     },
     drag = useRef(false);
@@ -494,6 +496,14 @@ function Told({
             ifClosed(e),
           );
         }),
+        ...i.opened.map((o) =>
+          o.profit === null
+            ? `${name(o.market)}, the waiting order isn’t counted~~~dim`
+            : line(
+                `${name(o.market)} ${o.met.map((x) => `${x.what} ${priced(marketsBy(plug).get(o.market) ?? null, x.price)}`).join(', ')}`,
+                o.profit,
+              ),
+        ),
         ...i.own.flatMap((c) => {
           const m = c.market ? (marketsBy(plug).get(c.market) ?? null) : null,
             last = c.met.at(-1)!;

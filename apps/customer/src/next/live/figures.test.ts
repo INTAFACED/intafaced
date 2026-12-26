@@ -157,6 +157,56 @@ describe('a position with orders that fill on the way', () => {
   });
 });
 
+// Catches: "If every price falls 10%" without the order that fills and stops out inside that fall, so the account looked $15 better (a tester, 26 Dec 2026).
+describe('an order that waits where no position stands', () => {
+  const XRP = 'XRP-PERP';
+  const account = hurtFixture('isolated');
+  const market = { ...account.markets![0]!, symbol: XRP, mark: { known: true, value: '0.809' } } as const;
+  const buy = waitingOrder({ symbol: XRP, side: 'buy', price: '0.76', remaining: '657', venueClientOrderId: '0xA1' });
+  const its = { ...stopOrder(XRP, 'sell', '0.7372', '657'), waitsForEntry: true, venueClientOrderId: '0xA2' };
+  const at = (price: string, orders: VenueOrder[], mark: (typeof account.markets & {})[number]['mark'] = market.mark) =>
+    whatIf(
+      { [XRP]: price },
+      {
+        account: { ...account, positions: [], orders, markets: [{ ...market, mark }] },
+        sums: { equity: '1000', free: '500', marginUsed: '0' },
+      },
+    );
+  it('opens at its own price and leaves at the stop that came with it', () => {
+    // 657 × (0.7372 − 0.76)
+    expect(at('0.7281', [buy, { ...its, parentClientOrderId: '0xa1' }])).toMatchObject({
+      change: '-14.9796',
+      equity: '985.0204',
+      opened: [
+        {
+          market: XRP,
+          profit: '-14.9796',
+          ends: 'stop',
+          met: [
+            { what: 'buy', price: '0.76' },
+            { what: 'stop', price: '0.7372' },
+          ],
+        },
+      ],
+    });
+    // 657 × (0.75 − 0.76): filled, and still open there
+    expect(at('0.75', [buy, { ...its, parentClientOrderId: '0xa1' }]).opened).toMatchObject([{ profit: '-6.57', ends: null }]);
+  });
+  it('is in no sum where the price doesn’t reach it, or where it only closes', () => {
+    for (const orders of [[buy], [{ ...buy, side: 'sell', reduceOnly: true } as VenueOrder]]) {
+      const then = at('0.77', orders);
+      expect(then.change).toBe('0');
+      expect(then).not.toHaveProperty('opened');
+    }
+  });
+  it('says it isn’t counted where nobody knows whose the stop is, or what the price is now', () => {
+    for (const then of [at('0.7281', [buy, its]), at('0.7281', [buy], { known: false } as never)]) {
+      expect(then.change).toBe('0');
+      expect(then.opened).toMatchObject([{ market: XRP, profit: null, ends: null }]);
+    }
+  });
+});
+
 // Catches: a trade that lost told as one that won, because its funding or its minus sign was left out.
 describe('what a finished trade earned', () => {
   const fill = (at: string, side: 'buy' | 'sell', positionBefore: string, realisedPnl: string) => ({

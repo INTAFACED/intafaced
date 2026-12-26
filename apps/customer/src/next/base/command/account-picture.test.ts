@@ -94,13 +94,32 @@ it('the picture has no sum while its sentence has none, also when every stop is 
 it('what if: the trades and the coins come to the change, to the cent', () => {
   const x = movePicture(
     [trade('BTC', '1', '50000', '100.004', null), trade('ETH', '1', '1500', '-20.004', null)],
-    [
-      { market: 'BTC-PERP', profit: '-4899.996', price: '45000', ends: null },
-      { market: 'ETH-PERP', profit: '-170.003', price: '1350', ends: null },
-    ],
+    {
+      positions: [
+        { market: 'BTC-PERP', profit: '-4899.996', price: '45000', ends: null },
+        { market: 'ETH-PERP', profit: '-170.003', price: '1350', ends: null },
+      ],
+    },
     { now: '10000', change: '-5250', says: 'Everything −10%', coins: '-100.001', to: { 'BTC-PERP': '45000', 'ETH-PERP': '1350' } },
   );
   expect(x).toMatchObject({ change: '-5250', after: '4750' });
   expect(add('0', ...x!.parts.map((p) => p.makes))).toBe('-5250');
   expect(x!.rows.map((r) => r.makes)).toEqual(['-5000', '-150']);
+});
+it('what if: an order that fills on the way has a bar of its own, and without its figure there is no picture', () => {
+  const order = { market: 'XRP-PERP', profit: '-14.9796', met: [], ends: 'stop' } as const;
+  const drawn = (profit: string | null) =>
+    movePicture(
+      [trade('BTC', '1', '50000', '0', null)],
+      { positions: [{ market: 'BTC-PERP', profit: '-5000', price: '45000', ends: null }], opened: [{ ...order, profit }] },
+      { now: '10000', change: '-5014.9796', says: 'Everything −10%', coins: null, to: { 'BTC-PERP': '45000', 'XRP-PERP': '0.7281' } },
+    );
+  expect(drawn('-14.9796')).toMatchObject({
+    change: '-5014.98',
+    parts: [
+      { name: 'BTC', makes: '-5000' },
+      { name: 'XRP order', makes: '-14.98', at: 'stop' },
+    ],
+  });
+  expect(drawn(null)).toBeNull();
 });

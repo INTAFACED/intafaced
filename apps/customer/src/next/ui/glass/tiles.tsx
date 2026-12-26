@@ -4,7 +4,7 @@ import { useReading } from '../first/book.tsx';
  * far more than it usually does, or it is how the wider world does. Who owns nothing yet sees what $10 would have become.
  */
 import { toPixel } from '../../base/dec.ts';
-import { useMemo, useState, type JSX } from 'react';
+import { useEffect, useMemo, useState, type JSX } from 'react';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Plug } from '../../plug.ts';
 import type { Board, PathPoint, Paths } from '../../plug/markets.ts';
@@ -123,15 +123,45 @@ function stay(was: readonly Tile[], next: readonly Tile[]): readonly Tile[] {
 /** They are chosen when Home opens and stay for a quarter of an hour, so that nothing changes places under somebody's eyes. */
 const STAYS = 15 * 60_000;
 const kept = new WeakMap<Plug, { key: string; at: number; list: readonly Tile[] }>();
-export function Tiles({
-  many: n,
-  mine,
-  begins,
-}: {
+interface Mine {
   many: number;
   mine: ReadonlySet<string>;
   /** Owns nothing and trades nothing yet. */ begins: boolean;
-}): JSX.Element {
+}
+/**
+ * What a person has comes first. These few are chosen from four hundred markets and their past days, which took more than half of the whole first picture:
+ * so that is worked out right after it, unless they were chosen already.
+ */
+export function Tiles(all: Mine): JSX.Element {
+  const plug = usePlug(),
+    [turn, itsTurn] = useState(() => kept.has(plug));
+  useEffect(() => {
+    if (turn) return;
+    // The frame shows the first picture, and what follows it is this. Left to a quiet moment it came seconds later, because new prices always went first.
+    const go = () => itsTurn(true);
+    // a page out of sight has no frames
+    let soon = setTimeout(go, 500);
+    const frame = requestAnimationFrame(() => {
+      clearTimeout(soon);
+      soon = setTimeout(go);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(soon);
+    };
+  }, [turn]);
+  return turn ? <Chosen {...all} /> : <Waits many={all.many} />;
+}
+const Waits = ({ many }: { many: number }): JSX.Element => (
+  <div className="watch">
+    {Array.from({ length: many }, (_, i) => (
+      <Pane as="div" key={i} className="tile" r={8} edge={13} lift={14}>
+        <span className="chart-wait">Loading…</span>
+      </Pane>
+    ))}
+  </div>
+);
+function Chosen({ many: n, mine, begins }: Mine): JSX.Element {
   const reading = useReading();
   const plug = usePlug(),
     open = useOpen(),
@@ -176,16 +206,7 @@ export function Tiles({
     if (next.length === n) kept.set(plug, { key, at: now, list: next });
     return next;
   }, [plug, key, now, can, n, mine, begins, grown, reading]);
-  if (!can && !reading)
-    return (
-      <div className="watch">
-        {Array.from({ length: n }, (_, i) => (
-          <Pane as="div" key={i} className="tile" r={8} edge={13} lift={14}>
-            <span className="chart-wait">Loading…</span>
-          </Pane>
-        ))}
-      </div>
-    );
+  if (!can && !reading) return <Waits many={n} />;
   if (!list.length)
     return (
       <Pane className="list-empty" label="Markets">

@@ -101,7 +101,11 @@ export const feePercent = (tenthsBp: number): string => bpsToPercentString(tenth
 
 const THOUSAND = parseAmount('1000');
 const perThousand = (tenthsBp: number): Amount => (THOUSAND * BigInt(tenthsBp)) / 100_000n;
-const dollars = (amount: Amount): string => `$${formatAmount(amount)}`;
+/** Exact, and with cents: $0.10, and $0.175. */
+const dollars = (amount: Amount): string => {
+  const text = formatAmount(amount);
+  return `$${text.includes('.') ? text.replace(/\.\d$/, (tenths) => `${tenths}0`) : `${text}.00`}`;
+};
 
 export function termsOf(split: Split, agreedMaxTenthsBp: number = split.feeTenthsBp): Terms {
   const fee = perThousand(split.feeTenthsBp);

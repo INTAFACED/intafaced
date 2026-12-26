@@ -2,10 +2,15 @@
 /**
  * A stand-in for Hyperliquid's testnet, as its own process. NOT Hyperliquid: it answers in the shapes read from the real
  * testnet on 22 December 2026, and where the docs are silent it can be told to behave either way (`/_fake/set`).
+ *
+ * With `PRACTICE_KEEP`, a file, it is the exchange that the beta's guests practise on (tooling/beta/beta-rooms-list.mjs). Then everybody has
+ * 5,000 that aren't real, prices move, what happened is written into that file before anybody is told, and nothing of `/_fake/` answers.
  */
 import { sleep } from '@intafaced/contracts/sleep';
 import { randomInt } from 'node:crypto';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { deserialize, serialize } from 'node:v8';
 import { compare, formatAmount, min, mul, parseAmount, sub, type Amount } from '@intafaced/money-math';
 import {
   USER_SIGNED_TYPES,
@@ -18,9 +23,13 @@ import {
 
 type J = any; // raw JSON from the wire
 
+const KEEP = process.env.PRACTICE_KEEP ?? '';
+
 const settings = {
   /** The venue's clock against ours. */
   clockOffsetMs: 0,
+  /** Somebody whom nobody gave anything has this much. Empty: they have no account. */
+  everybodyHas: KEEP ? '5000' : '',
   /** What happens to the answer of the next orders. All but `lost_before_handling` handle the order all the same. */
   answer: 'normal' as 'normal' | 'dropped' | 'dropped_late' | 'html502' | 'lost_before_handling',
   /** How many orders the setting above still applies to. */
@@ -93,7 +102,15 @@ const COINS = [
   { name: 'BTC', szDecimals: 5, price: parseAmount('50000') },
   { name: 'OLD', szDecimals: 1, price: parseAmount('1'), isDelisted: true },
   { name: 'ETH', szDecimals: 4, price: parseAmount('4000') },
+  { name: 'HYPE', szDecimals: 2, price: parseAmount('35') },
+  { name: 'LINK', szDecimals: 1, price: parseAmount('18') },
+  { name: 'DOGE', szDecimals: 0, price: parseAmount('0.25') },
 ];
+/** Two slow waves, the same for everybody and after every start. At most 1.4% away from where it began. */
+const wave = (t: number): number => 1 + Math.sin(t / 6_300_000) / 90 + Math.sin(t / 2_070_000) / 400;
+/** The price now. A test needs one that stands still. Written as the real one writes it, with five digits. */
+const priceNow = (coin: { price: Amount }): Amount =>
+  KEEP ? parseAmount(String(Number((Number(formatAmount(coin.price)) * wave(now())).toPrecision(5)))) : coin.price;
 const VENUE_FEE = parseAmount('0.00045');
 
 interface User {
@@ -176,6 +193,10 @@ const user = (address: string): User => {
   if (!u) users.set(address, (u = { value: 0n, mode: 'default', approvals: new Map(), rewards: 0n }));
   return u;
 };
+/** Somebody it has never heard of, when everybody has money. */
+const meet = (address: string): void => {
+  if (settings.everybodyHas && !users.has(address) && !agents.has(address)) user(address).value = parseAmount(settings.everybodyHas);
+};
 const trimTo = (v: Amount, decimals: number): Amount => v - (v % 10n ** BigInt(18 - decimals));
 
 function end(order: Order, status: string): void {
@@ -211,11 +232,12 @@ function fill(order: Order, size: Amount, pieces: number): void {
   const piece = (size / step / BigInt(pieces)) * step;
   // The engine's clock is behind, but it never goes back: 17,916 trades on the test network, and none out of sequence.
   const at = (lastStamp = Math.max(lastStamp, now() - settings.fillsStampedEarlyMs));
+  const price = priceNow(coin);
   const place = `${order.user} ${coin.name}`;
   for (let i = 0; i < pieces; i++) {
     const sz = i === pieces - 1 ? size - piece * BigInt(pieces - 1) : piece;
     if (sz === 0n) continue;
-    const notional = mul(coin.price, sz);
+    const notional = mul(price, sz);
     const tid = settings.repeatTradeIdsFrom > 0 ? settings.repeatTradeIdsFrom + i : 100_000_000_000 + (nextTid += randomInt(1, 9));
     const appFee = order.builder ? pay(order, notional, tid, at + i * settings.piecesApartMs) : 0n;
     const hidden = settings.hideFills > 0;
@@ -228,7 +250,7 @@ function fill(order: Order, size: Amount, pieces: number): void {
       shownAt: hidden ? Number.POSITIVE_INFINITY : now() + settings.fillsShownAfterMs,
       row: {
         coin: coin.name,
-        px: formatAmount(coin.price),
+        px: formatAmount(price),
         sz: formatAmount(sz),
         side: order.buy ? 'B' : 'A',
         time: at + i * settings.piecesApartMs,
@@ -322,7 +344,8 @@ function placeOrder(account: string, action: J): J {
     builder: b ?? null,
   };
   orders.push(order);
-  const crosses = o.b ? compare(price, coin.price) >= 0 : compare(price, coin.price) <= 0;
+  const market = priceNow(coin);
+  const crosses = o.b ? compare(price, market) >= 0 : compare(price, market) <= 0;
   if (crosses) {
     if (o.r) {
       // Cut to the position it closes, and still reported with nothing left: as seen on the testnet.
@@ -335,10 +358,10 @@ function placeOrder(account: string, action: J): J {
       fill(order, closable, settings.pieces);
       order.left = 0n;
       end(order, 'filled');
-      return line({ filled: { totalSz: formatAmount(closable), avgPx: formatAmount(coin.price), oid: order.oid } });
+      return line({ filled: { totalSz: formatAmount(closable), avgPx: formatAmount(market), oid: order.oid } });
     }
     fill(order, size, settings.pieces);
-    return line({ filled: { totalSz: o.s, avgPx: formatAmount(coin.price), oid: order.oid } });
+    return line({ filled: { totalSz: o.s, avgPx: formatAmount(market), oid: order.oid } });
   }
   if (o.t.limit.tif === 'Ioc') {
     end(order, 'iocCancelRejected');
@@ -375,6 +398,7 @@ async function exchange(body: J): Promise<J> {
     const name = action.type === 'approveAgent' ? 'HyperliquidTransaction:ApproveAgent' : 'HyperliquidTransaction:ApproveBuilderFee';
     const typed = userSignedTypedData(name, USER_SIGNED_TYPES[name], { ...action, nonce: BigInt(action.nonce) }, action.signatureChainId);
     const signer = await recoverTypedDataSigner(typed, signatureOf(signature));
+    if (signer) meet(signer);
     if (!signer || !users.has(signer)) return err(`Must deposit before performing actions. User: ${signer}`);
     const bad = useNonce(signer, nonce);
     if (bad) return err(bad);
@@ -449,6 +473,7 @@ function serverTime(type: string): number {
 
 function info(q: J): J {
   const u = typeof q.user === 'string' ? q.user.toLowerCase() : '';
+  if (u) meet(u);
   const t = serverTime(q.type);
   const still = Math.min(t, blindSince);
   const there = orders.filter((o) => o.user === u && o.at <= t);
@@ -467,7 +492,26 @@ function info(q: J): J {
         })),
       };
     case 'allMids':
-      return Object.fromEntries(COINS.map((c) => [c.name, formatAmount(c.price)]));
+      return Object.fromEntries(COINS.map((c) => [c.name, formatAmount(priceNow(c))]));
+    case 'candleSnapshot': {
+      const { coin, startTime, endTime } = q.req;
+      const known = COINS.find((c) => c.name === coin);
+      const count = Math.min(100, Math.floor((endTime - startTime) / 900_000));
+      const price = known ? Number(formatAmount(priceNow(known))) : 0;
+      const base = known ? Number(formatAmount(known.price)) : 0;
+      const of = (i: number) => base * wave(KEEP ? endTime + i * 900_000 : i * 900_000);
+      return Array.from({ length: price ? count : 0 }, (_, i) => {
+        const [o, c] = [of(i - count), i === count - 1 ? price : of(i + 1 - count)];
+        return {
+          t: startTime + i * 900_000,
+          o: String(o),
+          c: String(c),
+          h: String(Math.max(o, c) * 1.001),
+          l: String(Math.min(o, c) * 0.999),
+          v: String(3 + (i % 5)),
+        };
+      });
+    }
     case 'userRole':
       return users.has(u) ? { role: 'user' } : agents.has(u) ? { role: 'agent', data: { user: agents.get(u) } } : { role: 'missing' };
     case 'extraAgents':
@@ -481,7 +525,7 @@ function info(q: J): J {
     case 'userAbstraction':
       return users.get(u)?.mode ?? 'default';
     case 'clearinghouseState':
-      views.push({ user: u, at: now(), about: still });
+      if (!KEEP) views.push({ user: u, at: now(), about: still });
       return {
         marginSummary: { accountValue: formatAmount(users.get(u)?.value ?? 0n) },
         assetPositions: positionsAt(u, still),
@@ -540,6 +584,7 @@ function info(q: J): J {
 }
 
 function control(path: string, b: J): J {
+  if (KEEP) throw new Unreadable();
   switch (path) {
     case '/_fake/set':
       // Somebody changed an approval at the venue itself.
@@ -621,7 +666,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       fromTest: req.headers['x-from-test'] !== undefined,
       fromCopy: req.headers['x-from-copy'] !== undefined,
     };
-    requests.push(row);
+    if (!KEEP) requests.push(row);
     if (settings.tooManyFor > 0) {
       settings.tooManyFor -= 1;
       return void res.writeHead(429, { 'retry-after': String(settings.retryAfter) }).end();
@@ -631,6 +676,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (req.url === '/info') {
       const said = info(body);
       if (Array.isArray(said)) row.points = pointsOf(type, said.length);
+      if (KEEP && users.size !== keptUsers) keep();
       return send(200, said);
     }
     if (settings.loseApprovals && body.action?.type === 'approveBuilderFee') return void res.writeHead(502).end('<html>Bad gateway</html>');
@@ -641,6 +687,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (trouble !== 'normal') settings.answerFor -= 1;
     if (trouble === 'lost_before_handling') return void req.socket.destroy();
     const answer = await exchange(body);
+    if (KEEP) keep();
     if (trouble === 'dropped') return void req.socket.destroy();
     if (trouble === 'dropped_late') return void setTimeout(() => req.socket.destroy(), 3_000);
     if (trouble === 'html502') return void res.writeHead(502, { 'content-type': 'text/html' }).end('<html>Bad gateway</html>');
@@ -651,8 +698,48 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 }
 
+/** Names what is kept: whoever wrote something down about it knows whether it is still the same. A new one begins with nothing. */
+let epoch = new Date().toISOString().replace(/\D/g, '');
+let keptUsers = 0;
+/** Whole or not at all, and before anybody has the answer: nobody is told of something that a restart forgets. */
+function keep(): void {
+  const all = { epoch, users, agents, transfers, nonces, orders, fills, positions, credits, nextOid, nextTid, lastStamp };
+  writeFileSync(`${KEEP}.next`, serialize(all), { mode: 0o600 });
+  renameSync(`${KEEP}.next`, KEEP);
+  keptUsers = users.size;
+}
+function goOn(): void {
+  const all = deserialize(readFileSync(KEEP));
+  for (const [mine, was] of [
+    [users, all.users],
+    [agents, all.agents],
+    [nonces, all.nonces],
+    [positions, all.positions],
+  ] as [Map<string, unknown>, Map<string, unknown>][])
+    for (const [name, value] of was) mine.set(name, value);
+  transfers.push(...all.transfers);
+  orders.push(...all.orders);
+  for (const f of all.fills) fills.push(f);
+  for (const c of all.credits) credits.push(c);
+  ({ epoch, nextOid, nextTid, lastStamp } = all);
+  keptUsers = users.size;
+}
+if (KEEP) {
+  if (existsSync(KEEP))
+    try {
+      goOn();
+    } catch (error) {
+      // It is set aside and never written over. Half of it may be in here, so this one ends, and the next one begins anew.
+      renameSync(KEEP, `${KEEP}.refused-${epoch}`);
+      throw error;
+    }
+  else keep();
+}
+
 const server = createServer((req, res) => void handle(req, res));
 server.listen(Number(process.env.FAKE_VENUE_PORT ?? 0), '127.0.0.1', () => {
   const at = server.address();
-  if (at && typeof at === 'object') process.stdout.write(`FAKE_VENUE http://127.0.0.1:${at.port}\n`);
+  if (!at || typeof at !== 'object') return;
+  process.stdout.write(`FAKE_VENUE http://127.0.0.1:${at.port}\n`);
+  if (KEEP) process.stdout.write(`READY ${JSON.stringify({ epoch })}\n`);
 });

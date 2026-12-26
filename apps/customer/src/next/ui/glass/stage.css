@@ -402,11 +402,14 @@
 }
 .glass .s-do {
   display: flex;
+  /* Four of them beside each other in the narrowest side; with wider letters the last one goes under the others instead of out of the box. */
+  flex-wrap: wrap;
   gap: 6px;
   padding: 0 0 6px;
   & button {
     flex: 1;
     --bh: 32px;
+    --bp: 8px;
     --bf: 12.5px;
   }
   & .bell {
@@ -1262,6 +1265,7 @@
   }
   & .small-field {
     flex: 1;
+    min-width: 0;
     height: 32px;
   }
 }
@@ -1282,6 +1286,8 @@
     color: var(--w3);
   }
   & input {
+    /* Safari counts a field's own width too, and pushed it out of its row. */
+    width: 74px;
     flex: 0 1 74px;
     min-width: 0;
     text-align: right;

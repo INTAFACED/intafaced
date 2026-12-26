@@ -38,11 +38,13 @@ function withLastBar(before, { rowCount, candleEnd }) {
 
 /**
  * `{ bodies, questions, rids, unkept }`: every answer of the tape by its question, the requests it stands in for, and what
- * was answered without the tape holding with what. Null for a tape from before the questions were kept: those replay as
- * they did.
+ * was answered without the tape holding with what. Null for a tape without any question's parameters: those replay in their
+ * recorded order.
  */
 export function buildAnswers(events) {
-  if (!events.some((ev) => ev.kind === 'http.body' && (Array.isArray(ev.body?.questions) || ev.body?.stars))) return null;
+  const asksKnown = (ev) =>
+    ev.kind === 'http.start' ? Object.keys(ev.query ?? {}).length > 0 : ev.kind === 'http.body' && (ev.body?.questions || ev.body?.stars);
+  if (!events.some(asksKnown)) return null;
   const starts = new Map();
   const last = new Map();
   const bodies = [];

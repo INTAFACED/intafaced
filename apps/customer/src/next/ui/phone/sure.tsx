@@ -6,6 +6,7 @@ import { cmp, neg } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { oneLineOn } from '../../base/one-line.ts';
+import { takeReview } from '../../base/warm-review.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -29,6 +30,7 @@ import { marginRows } from '../columns/margin.ts';
 import { isOut } from '../columns/can.ts';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
+import { takesAway } from '../columns/waiting.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import {
   GOING,
@@ -97,7 +99,7 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, none ?? undefined),
+    } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', 0, none ?? undefined),
     danger = useDanger(plug, draft, m, state !== 'read');
   useWatchBook(market);
   const go = (): void => {
@@ -145,7 +147,7 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
           {x}
         </p>
       ))}
-      {v?.removes?.length ? <p className="note warn">{`This takes your ${v.removes.join(' and your ')} away.`}</p> : null}
+      {takesAway(v) ? <p className="note warn">{takesAway(v)}</p> : null}
       {v?.problems.map((p) => (
         <p key={p.words} className="note warn">
           {plain(p.words)}

@@ -10,6 +10,7 @@ import {
   compareLines,
   day,
   deskSlotOf,
+  isDayLimitOffer,
   isSilenced,
   isUrgentNotice,
   isValidLine,
@@ -509,10 +510,13 @@ describe('THE NUMBER: 10,000 made-up situations proof', () => {
       }
 
       // Never the less urgent one: winner must beat or tie every eligible candidate across urgency, moment, and exact Dec stake.
+      // The optional daily-limit setup offer (`day:offer`) intentionally ranks after active `safe-money` while reached daily limits keep `day-limit` rank.
       const winnerTier = urgencyOf(winner);
+      const effectiveRank = (line: Line): number =>
+        isDayLimitOffer(line) ? URGENCY_RANK['safe-money'] + 0.5 : URGENCY_RANK[urgencyOf(line)];
       tierCounts[winnerTier] += 1;
       for (const other of eligible) {
-        if (URGENCY_RANK[winnerTier] > URGENCY_RANK[urgencyOf(other)] || compareLines(winner, other) > 0) {
+        if (effectiveRank(winner) > effectiveRank(other) || compareLines(winner, other) > 0) {
           priorityInversions += 1;
         }
       }

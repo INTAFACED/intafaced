@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Dec, Fill, Live, MarketId } from '../../../plug';
+import type { Candle, Dec, Fill, Live, MarketId } from '../../../plug';
 import type { Before } from '../../../plug/copy';
 import type { Results } from '../../../plug/money';
 import { NOT_YET, still } from '../../../base/known';
@@ -13,6 +13,7 @@ import {
   cash,
   makes,
   clock,
+  compact,
   day,
   price,
   State,
@@ -20,6 +21,7 @@ import {
   tone,
   units,
   useFeed,
+  useMarket,
   usePlug,
   useShell,
   val,
@@ -29,7 +31,9 @@ import { dollars } from '../../../base/dollars';
 import { dayDate } from '../../../base/shared';
 import { booked, listed } from '../../columns/cents.ts';
 import { usePlayed, Picture, Why } from '../after';
+import { snapped } from '../chart/snap';
 import { pressRow } from '../look/walk';
+import { useBusiest } from './busiest';
 import { useGuest } from './TakeOver';
 
 const NO_RESULTS: Live<Results> = still({ is: 'unknown', why: '' });
@@ -116,7 +120,7 @@ function Table<T>({ source, cols, empty, row }: TableOf<T>) {
       {/* Nobody is signed in: what anybody may know about these markets stands here, and no word about an account. */}
       <Buffered of={guest && !items ? EMPTY : live}>
         {guest && !items ? (
-          <FundingRates />
+          <Today />
         ) : items?.length ? (
           <table>
             <thead>
@@ -199,28 +203,76 @@ function Funding() {
     </div>
   );
 }
+/** The watchlist, then the busiest markets: as many as such a list has room for on a large screen. */
+function useShown() {
+  const own = useFeed(usePlug().watchlist),
+    busiest = useBusiest();
+  return { own, ids: [...new Set([...(val(own) ?? []), ...busiest])].slice(0, 12) };
+}
 function FundingRates() {
-  const p = usePlug(),
-    s = useFeed(p.watchlist);
+  const { own, ids } = useShown();
   return (
-    <Buffered of={s}>
+    <Buffered of={own}>
       <table>
         <thead>
           <tr>
-            <th>Watchlist</th>
+            <th>Market</th>
             <th>Rate</th>
             <th>Interval</th>
             <th>Next funding</th>
           </tr>
         </thead>
         <tbody>
-          {val(s)?.map((id) => (
+          {ids.map((id) => (
             <Rate key={id} id={id} />
           ))}
         </tbody>
       </table>
     </Buffered>
   );
+}
+/** The last day of the watchlist and of the busiest markets, for whoever has no trades here yet. Their funding stands in its own list. */
+function Today() {
+  const { own, ids } = useShown(),
+    days = val(useFeed(usePlug().lately ?? NOT_YET));
+  return (
+    <Buffered of={own}>
+      <table>
+        <thead>
+          <tr>
+            <th>Market</th>
+            <th>24h low</th>
+            <th>24h high</th>
+            <th>24h volume</th>
+            <th>Open interest</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ids.map((id) => (
+            <Day key={id} id={id} hours={days?.[id]} />
+          ))}
+        </tbody>
+      </table>
+    </Buffered>
+  );
+}
+/** `hours`: its last day by the hour. The exchange tells low and high only for the market that is open. */
+function Day({ id, hours }: { id: MarketId; hours: readonly Candle[] | undefined }) {
+  const q = val(useQuote(id)),
+    m = useMarket(id),
+    last = hours && hours.length >= 24 ? hours.slice(-24) : null,
+    end = (told: Dec | null, of: (all: readonly Candle[]) => number) => price(told ?? (last && m ? snapped(m, of(last)) : null), m);
+  return q ? (
+    <tr>
+      <td>
+        <MarketLink id={id} />
+      </td>
+      <td>{end(q.low24h, (all) => Math.min(...all.map((one) => one.l)))}</td>
+      <td>{end(q.high24h, (all) => Math.max(...all.map((one) => one.h)))}</td>
+      <td>{compact(q.volume24h)}</td>
+      <td>{compact(q.openInterest)}</td>
+    </tr>
+  ) : null;
 }
 function Rate({ id }: { id: MarketId }) {
   const s = useQuote(id),

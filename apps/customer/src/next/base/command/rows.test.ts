@@ -522,6 +522,24 @@ it('does not certify an unread exit even when another position can be read', () 
   box.close();
 });
 
+// Catches: "XRP is closest to a forced close at $4.841833, 130.5634761904761905% away."
+it('says how far the nearest liquidation is in a figure somebody can read, and never farther than it is', () => {
+  const says = (room: string): string => {
+    const plug = basePlug({
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+      positions: live([{ ...ethPos, room, liquidation: '1350' }]),
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
+    box.open('How far am I from liquidation?');
+    const { title } = box.read().rows[0]!;
+    box.close();
+    return title;
+  };
+  expect(says('1.305634761904761905')).toBe('ETH is closest to a forced close at $1,350, 130.5% away.');
+  expect(says('0.0999')).toContain('9.9% away');
+  expect(says('0.00456')).toContain('0.45% away');
+});
+
 // Catches: an old Add a stop button using a different live price by the time it is pressed.
 it('rejects a changed stop and never repeats a question as a trade', () => {
   const line = (stop: string): import('../../plug/lines.ts').Line => ({
@@ -1404,6 +1422,29 @@ it('says what a trade too large for one order needs, and Enter shows it instead 
     /^No\. Your BTC trade has no auto-close; this year’s worst rise would cost \$[\d,]+(\.\d\d)?\. It is too large/,
   );
   expect(row!.title).toContain('It is too large for one order, so it needs 2 auto-closes of 461.3 BTC each.');
+  expect(row!.acts?.[0]?.title).toBe('Show BTC');
+  box.run(row);
+  expect(open).toHaveBeenCalledWith('BTC-PERP');
+  expect(prepareStop).not.toHaveBeenCalled();
+  box.close();
+});
+
+// Catches: "No. BTC has no stop." as the whole answer where no stop can be named: no amount, no button, and an Enter that does nothing.
+it('names what a trade can cost and shows it where no stop can be offered', () => {
+  const [open, prepareStop] = [vi.fn(), vi.fn()];
+  const short: Position = { ...ethPos, market: 'BTC-PERP', side: 'short', size: '421.2', mark: '49000', entry: '46000', stop: null };
+  const plug = basePlug({
+    positions: live([{ ...short, liquidation: '56000', guardsRead: 'known' as const }]),
+    dangers: live([]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null), worstDay: live({ 'BTC-PERP': { down: '0.20', up: '0.10' } }) }),
+    walkAway: live(
+      partial<Leaving>({ walk: partial<Walk>({ is: 'not yet', line: 'BTC has no stop. One more thing is missing.', fix: null }) }),
+    ),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open, prepareStop });
+  box.open('Am I safe?');
+  const [row] = box.read().rows;
+  expect(row!.title).toMatch(/^No\. Your BTC trade has no auto-close; this year’s worst rise would cost \$2,063,880\.$/);
   expect(row!.acts?.[0]?.title).toBe('Show BTC');
   box.run(row);
   expect(open).toHaveBeenCalledWith('BTC-PERP');

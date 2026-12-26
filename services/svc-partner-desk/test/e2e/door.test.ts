@@ -60,3 +60,17 @@ it('who is not signed in has a number of calls a minute, each caller their own, 
   expect(await open('198.51.100.9')).toBe('invite.not_found');
   expect(await ask('/health')).toMatchObject({ status: 200, body: { ok: true } });
 });
+
+it('the page comes with everything it needs, and may ask nobody but us and the exchange', async () => {
+  const get = (path: string) => fetch(world.serviceUrl + path);
+  const page = await get('/');
+  expect(page.headers.get('content-type')).toContain('text/html');
+  const policy = page.headers.get('content-security-policy') ?? '';
+  expect(policy).toContain("default-src 'none'");
+  expect(policy).not.toMatch(/unsafe-eval|script-src[^;]*unsafe-inline/);
+  const named = [...(await page.text()).matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((m) => m[1]!);
+  expect(named).toEqual(expect.arrayContaining(['/page.js', '/page.css']));
+  const styles = await (await get('/page.css')).text();
+  for (const path of [...named, ...[...styles.matchAll(/url\(["']?(\/[^"')]+)/g)].map((m) => m[1]!)])
+    expect((await get(path)).status, path).toBe(200);
+});

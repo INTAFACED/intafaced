@@ -26,6 +26,7 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
+import { heldOnly } from '../../base/if-moved.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
@@ -71,7 +72,7 @@ import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useListedThen, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, isLost, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, isStanding, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
@@ -357,7 +358,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     last = reading ? null : lastTrades,
     positions = known(plug.positions.read()),
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
-    lost = need.filter(isLost),
+    standing = need.filter(isStanding),
     who = known(plug.who.read()),
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug),
     stranger = useVisits(under),
@@ -451,8 +452,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         </>
       )}
       {/* Above everything else, also while a sentence stands under it or was put off. */}
-      {oneLineMode && lost.length ? <Needs all={lost} trades={trades.length > 0} /> : null}
-      {oneLineMode && phoneOneLine ? (
+      {oneLineMode && standing.length ? <Needs all={standing} trades={trades.length > 0} /> : null}
+      {oneLineMode && phoneOneLine && urgencyOf(phoneOneLine) === 'forced' ? (
         <OneLinePhoneNeed
           line={phoneOneLine}
           onLater={(line) => {
@@ -462,6 +463,14 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         />
       ) : oneLineMode && pushOffer.open ? (
         <PushOfferPhoneNeed offer={pushOffer} />
+      ) : oneLineMode && phoneOneLine ? (
+        <OneLinePhoneNeed
+          line={phoneOneLine}
+          onLater={(line) => {
+            setLaterId(line.id);
+            pushOffer.afterLater(line);
+          }}
+        />
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
         <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
@@ -487,8 +496,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {!visits && !reading?.snapshot && !first.previewing ? (
         <>
           {oneLineMode ? (
-            !phoneOneLine && !pushOffer.open && need.length > lost.length ? (
-              <Needs all={need.filter((n) => !isLost(n))} trades={trades.length > 0} />
+            !phoneOneLine && !pushOffer.open && need.length > standing.length ? (
+              <Needs all={need.filter((n) => !isStanding(n))} trades={trades.length > 0} />
             ) : null
           ) : need.length || (!first.visible && calm) ? (
             <Needs all={need} trades={trades.length > 0} />
@@ -1155,7 +1164,7 @@ function Sum(): JSX.Element {
     a = useSaid(plug.account, (x) => x.openProfit);
   if (scenario) return <span className={tone(scenario.result?.profit)}>{cash(scenario.result?.profit, true)}</span>;
   if (reading?.project && reading.account && reading.answer?.trades) {
-    const amount = add(reading.account.openProfit, reading.answer.trades);
+    const amount = add(reading.account.openProfit, heldOnly(reading.answer, reading.answer.trades));
     return <span className={tone(amount)}>{cash(amount, true)}</span>;
   }
   return (

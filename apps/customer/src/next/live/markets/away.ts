@@ -72,9 +72,11 @@ export function createAway(reads: AwayReads): { away: Live<Away | null>; start()
     const here = looked?.user === user ? looked.at : 0;
     looked = { user, at: now };
     if (was && now - Math.max(was.at, here) >= GONE_FOR) before.set({ is: 'known', value: { user, seen: was }, at: now });
-    const [quotes, list] = [reads.quotes.read(), asKnown(reads.assets.read())];
+    const quotes = reads.quotes.read();
     // without prices nothing is written, so what they saw last stays
-    if (quotes.is !== 'known' || now - quotes.at > FRESH || !has(list)) return;
+    if (quotes.is !== 'known' || now - quotes.at > FRESH) return;
+    const list = asKnown(reads.assets.read());
+    if (!has(list)) return;
     const prices: Seen['prices'] = {};
     for (const one of reads.theirs()) {
       const asset = list.value.find((x) => x.id === one || x.markets.includes(one));

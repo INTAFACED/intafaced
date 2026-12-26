@@ -5,7 +5,7 @@ import { centsOf, splitCents } from './parts.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Dec, Plug, Time } from '../../plug.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
-import { cash, tone, useKnown, seenOf, when } from '../columns/kit.tsx';
+import { cash, marketsBy, priced, tone, useKnown, usePlug, seenOf, when } from '../columns/kit.tsx';
 import type { Ask, Line } from '../sheet/moment.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import './scenario.css';
@@ -82,13 +82,18 @@ function forecast(plug: Plug, { move, only }: Ask) {
   const cents = splitCents(answer.trades, answer.coins);
   // What moves is one price, so everybody can check it: what stood here, and the change beside it, make the new figure to the cent.
   const total = only ? add(shown(account.value.everything!), cents.change) : add(account.value.everything!, answer.change);
-  const profits = answer.ends.map((e) => e.profit);
-  const had = answer.ends.map((e) => n.positions.get(e.market)?.profit ?? '0');
-  const stood = answer.ends.map((e) => {
+  // A trade that a waiting order opens on the way has a line in this sum like every other one.
+  const then = [
+    ...answer.ends,
+    ...answer.opened.flatMap((o) => (o.profit === null ? [] : [{ market: o.market, profit: o.profit, ends: o.ends }])),
+  ];
+  const profits = then.map((e) => e.profit);
+  const had = then.map((e) => n.positions.get(e.market)?.profit ?? '0');
+  const stood = then.map((e) => {
     const p = n.positions.get(e.market);
     return p ? shown(madeInCents(p)) : '0';
   });
-  const deltas = answer.ends.map((e, i) => sub(e.profit, had[i]!));
+  const deltas = then.map((e, i) => sub(e.profit, had[i]!));
   // One that never moved takes no cent of what the others make.
   const moved = deltas.flatMap((d, i) => (only && isZero(d) ? [] : [i]));
   // Never assign a fee or a liquidation penalty to a trade unless the venue did.
@@ -99,7 +104,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
   const changes = deltas.map((_, i) => shares[moved.indexOf(i)] ?? '0');
   const rounded = only ? changes.map((c, i) => add(stood[i]!, c)) : centsOf(profits);
   const ends = new Map<string, Pick<(typeof answer.ends)[number], 'ends' | 'price'> & { profit: Dec; change: Dec }>(
-    answer.ends.map((e, i) => [e.market, { ...e, profit: rounded[i]!, change: changes[i]! }]),
+    then.map((e, i) => [e.market, { ...e, profit: rounded[i]!, change: changes[i]! }]),
   );
   for (const p of n.positions.values())
     if (!ends.has(p.market)) ends.set(p.market, { profit: madeInCents(p), change: '0', price: p.mark, ends: null });
@@ -122,7 +127,14 @@ function forecast(plug: Plug, { move, only }: Ask) {
     coinRows.map((c) => c.change),
     cents.coins,
   );
-  const profit = only ? add(shown(account.value.openProfit), cents.trades) : add(...profits);
+  // What stands above the open trades is theirs alone: what a waiting order opens has its own line and its own row.
+  const opened = answer.opened.flatMap((o) => (o.profit === null ? [] : [o.market]));
+  const ofOrders = add('0', ...opened.map((id) => ends.get(id)!.change));
+  const profit = only
+    ? sub(add(shown(account.value.openProfit), cents.trades), ofOrders)
+    : opened.length
+      ? sub(add('0', ...rounded), ofOrders)
+      : add(...profits);
   const places = n.each.filter((h) => h.asset === 'USDC' && !h.onItsWay && h.value !== null);
   const dollars = new Map<string, Dec>();
   if (only) {
@@ -188,6 +200,28 @@ export function PriceNotice() {
   );
 }
 
+/** The waiting orders that fill on the way there, each with what it makes, in the words of the order: "XRP buy at 0.76, stop at 0.7372". */
+function Opened({ result }: { result: NonNullable<View['result']> }): ReactNode {
+  const plug = usePlug(),
+    by = marketsBy(plug);
+  return result.answer.opened.map(({ market, met, profit }) => {
+    const m = by.get(market) ?? null,
+      name = m?.base ?? market;
+    return (
+      <span key={market}>
+        {profit === null ? (
+          `${name}: the waiting order isn’t counted`
+        ) : (
+          <>
+            {name} {met.map((x) => `${x.what} at ${priced(m, x.price)}`).join(', ')}{' '}
+            <b className={tone(result.ends.get(market)?.change)}>{cash(result.ends.get(market)?.change, true)}</b>
+          </>
+        )}
+      </span>
+    );
+  });
+}
+
 export function PriceTotal({ phone = false }: { phone?: boolean }) {
   const view = useScenario()!;
   const { result } = view;
@@ -209,6 +243,7 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
             <span>
               Coins <b className={tone(result.parts.coins)}>{cash(result.parts.coins, true)}</b>
             </span>
+            <Opened result={result} />
             {asOf(result.at) ? <span>{asOf(result.at)}</span> : null}
           </>
         ) : (

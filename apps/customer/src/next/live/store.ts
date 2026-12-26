@@ -342,7 +342,7 @@ export const has = <T>(one: Answer<T>): one is { value: T; at: Time; late?: bool
  * as `old`, with the time it was true. `whose` says what it is about (a person's wallet, a market): when that changes,
  * the last answer was about something else and is gone.
  */
-export function live<T>(whose: (get: Get) => string, work: (get: Get) => Answer<T>): Live<T> {
+export function live<T>(whose: (get: Get) => string, work: (get: Get) => Answer<T>, pace?: Pace): Live<T> {
   let last: { whose: string; value: T; at: Time } | null = null;
   return derive<Known<T>>((get) => {
     const about = whose(get);
@@ -354,7 +354,7 @@ export function live<T>(whose: (get: Get) => string, work: (get: Get) => Answer<
     }
     if (last) return { is: 'old', value: last.value, at: last.at };
     return now.missing === 'loading' ? { is: 'loading' } : { is: 'unknown', why: now.why };
-  });
+  }, pace);
 }
 
 /** The same answer, about something worked out from it. */

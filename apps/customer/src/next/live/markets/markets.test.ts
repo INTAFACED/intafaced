@@ -1,9 +1,10 @@
 import { worstDayFromBars, type DailyPriceBar } from '../../base/worst-day';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { encodeCompactMarketDays, type MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import type { Candle, Known, Market, MarketId, Position, Quote, Trade } from '../../plug';
 import { cell } from '../cell';
-import type { Answer } from '../store';
+import { asKnown } from '../market';
+import { derive, type Answer } from '../store';
 import type { Untold } from '../trades-of';
 import { createMarkets } from './index';
 import { DAY, decodeMarketDaysAnswer, HOUR, type Pasts } from './pasts';
@@ -80,6 +81,46 @@ function shelf(
 const THREE = [market('BTC-PERP'), market('xyz:GOLD-PERP', { group: 'metal' }), market('NEW-PERP')];
 
 describe('the whole market at once', () => {
+  // Catches: the days that are over are worked out once for all answers that hold the same list, so what only looks the same must not get another's figures.
+  it('counts a week from the newest answer, and the same closes of other days as other days', () => {
+    const closes = Array.from({ length: 40 }, (_, i) => (i % 2 ? '102' : '100'));
+    const kept = days(closes);
+    const week = { at: new Date(NOW - 7 * DAY).toISOString(), price: '88' };
+    const read = (one: MarketDays) =>
+      valueOf(
+        shelf([market('BTC-PERP')], { 'BTC-PERP': quote('110') }, { 'BTC-PERP': one })
+          .part()
+          .board.read(),
+      ).rows['BTC'];
+    expect(read(kept)).toMatchObject({ week: '0.1', month: '0.07843' });
+    expect(read({ ...kept, weekAgo: week })).toMatchObject({ week: '0.25', month: '0.07843' });
+    expect(read({ ...kept, firstDay: new Date(TODAY - 39 * DAY).toISOString() })).toMatchObject({ month: '0.1' });
+  });
+
+  // Catches: what comes in right after a board was made is never seen, because nothing asks again when its time has passed.
+  it('is made at once when it can be, then at most twice a second, and never leaves out the last thing that came', () => {
+    vi.useFakeTimers({ now: NOW });
+    try {
+      const { reads } = shelf([market('BTC-PERP')], { 'BTC-PERP': quote('110') });
+      const past = cell<Pasts['days']>({ is: 'loading' });
+      const live = createMarkets({ ...reads, days: derive((get) => asKnown(get(past))) });
+      const said: (string | null | undefined)[] = [];
+      const stop = live.board.watch(() => said.push(valueOf(live.board.read()).rows['BTC']?.week));
+      const come = (price: string) =>
+        past.set(known({ 'BTC-PERP': { ...days(['100']), weekAgo: { at: new Date(NOW - 7 * DAY).toISOString(), price } } }));
+      come('100');
+      expect(said).toEqual(['0.1']);
+      come('88');
+      come('55');
+      expect(said).toEqual(['0.1']);
+      vi.advanceTimersByTime(500);
+      expect(said).toEqual(['0.1', '1']);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Catches: a day nobody recorded counted as the day before it or as no move; every figure is still a valid Dec, so types pass.
   it('works out each figure from the closes that are known, and leaves the others open', () => {
     const closes = Array.from({ length: 40 }, (_, i) => (i % 2 ? '102' : '100'));
@@ -316,7 +357,7 @@ it('counts the worst day of a coin’s page where the search counts it, from the
 describe('what one asset did for a person', () => {
   const trade = (result: string) => ({ market: 'BTC-PERP', result }) as Trade;
   const open = (profit: string, paid: Position['paid']) => ({ market: 'BTC-PERP', profit, paid }) as Position;
-  // Catches: funding that couldn't be read told as "$0", float sums of money, and "you never traded it" while nobody could look.
+  // Catches: float sums of money, and "you never traded it" while nobody could look.
   it('adds exactly, names what it could not read, and never says "never traded" without having looked', () => {
     const { reads, part } = shelf(THREE, { 'BTC-PERP': quote('110') });
     const did = part().did('BTC');
@@ -324,27 +365,24 @@ describe('what one asset did for a person', () => {
     reads.trades.set(known([trade('0.1'), trade('0.2'), trade('-0.05')]));
     reads.positions.set(known([open('1.000000000000000001', { fees: '1', funding: '0.3' })]));
     expect(valueOf(did.read())).toEqual({
-      total: '1.250000000000000001',
       closed: '0.25',
-      open: '1.000000000000000001',
-      funding: '0.3',
       trades: 3,
       won: 2,
       best: '0.2',
       worst: '-0.05',
     });
     reads.positions.set(known([open('1', null)]));
-    expect(valueOf(did.read())?.unread).toEqual(['funding']);
+    expect(valueOf(did.read())?.unread).toBeUndefined();
     reads.untold.set(known([{ market: 'BTC-PERP', at: NOW }]));
-    expect(valueOf(did.read())?.unread).toEqual(['funding', 'trades']);
+    expect(valueOf(did.read())?.unread).toEqual(['trades']);
     reads.untold.set(known([]));
     reads.trades.set(known([]));
     reads.positions.set(known([]));
     // a coin that was only bought and sold has a result too, and one whose cost nobody knows says so
     reads.sold.set(known({ 'BTC-PERP': '-9.421458' }));
-    expect(valueOf(did.read())).toMatchObject({ sold: '-9.421458', total: '-9.421458', trades: 0 });
+    expect(valueOf(did.read())).toMatchObject({ sold: '-9.421458', closed: '0', trades: 0 });
     reads.sold.set(known({ 'BTC-PERP': null }));
-    expect(valueOf(did.read())).toMatchObject({ total: '0', unread: ['coins'] });
+    expect(valueOf(did.read())).toMatchObject({ closed: '0', unread: ['coins'] });
     expect(valueOf(did.read())).not.toHaveProperty('sold');
     reads.positions.set({ is: 'unknown', why: 'Sign in to see it.' });
     expect(part().did('BTC').read()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });

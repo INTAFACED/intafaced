@@ -346,7 +346,10 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
             style={{ '--cols': cols, '--rows': Math.ceil(coins.length / cols) } as CSSProperties}
           >
             <p className="v-group" title={lies?.words}>
-              <span className="name">{coins.length === 1 ? 'One coin' : `${coins.length} coins`}. Only dollars can leave</span>
+              <span className="name">
+                {coins.length === 1 ? 'One coin' : `${coins.length} coins`}
+                <span className="v-why">. Only dollars can leave</span>
+              </span>
               <span className="n">{lies ? cash(lies.amount) : ''}</span>
             </p>
             {coins.map((x) => (

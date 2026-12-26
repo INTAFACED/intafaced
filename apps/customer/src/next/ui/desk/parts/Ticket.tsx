@@ -961,7 +961,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         )}
         {(!v || v.value == null) && t.a && (
           <div className="estimate sizing">
-            <Pair name="Available">{cash(t.a.free)}</Pair>
+            <Pair name="Available">{cash(t.free)}</Pair>
             {pos && (
               <Pair name="Open P&L">
                 <span className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</span>
@@ -1079,7 +1079,10 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               disabled={!!t.issue || !v}
               type="submit"
               ref={go.ref}
-              onPointerDown={go.onPointerDown}
+              onPointerDown={(e) => {
+                go.onPointerDown();
+                if (e.isPrimary && e.button === 0) t.begins();
+              }}
               onKeyDown={go.onKeyDown}
             >
               {m.open ? (

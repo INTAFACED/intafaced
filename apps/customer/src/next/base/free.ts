@@ -23,6 +23,39 @@ export function freeMoments(over: AbortSignal): () => Promise<void> {
     while (!over.aborted && performance.now() - hand < RESTS_MS && performance.now() - since < AT_MOST && (await sleep(50)) === undefined);
   };
 }
+/** So long a room stands alone before those beside it are built. */
+const REST_AFTER_MS = 1_500;
+/**
+ * The next room beside the one that stands, built before anybody goes there: at rest, and only in the moments the page leaves free. A first press on Markets
+ * used to wait for its files and then for all of it to be drawn, one to three seconds. `missing`: what isn't built yet, asked once the page has rested. What
+ * it returns ends it; whoever built one begins anew for the next.
+ */
+export function buildNext<R extends string>(
+  since: number,
+  missing: () => readonly R[],
+  { files, build }: { files(room: R): Promise<unknown>; build(room: R): void },
+): () => void {
+  const over = new AbortController(),
+    free = freeMoments(over.signal);
+  void (async () => {
+    // Whoever just came looks at this room first. What it has to read and draw goes before all of this.
+    await sleep(Math.max(0, since + REST_AFTER_MS - performance.now()));
+    for (const room of missing()) {
+      await free();
+      if (over.signal.aborted) return;
+      // Files that didn't come are asked for again by whoever opens that room, who also hears of it.
+      const came = await files(room).then(
+        () => true,
+        () => false,
+      );
+      if (!came) continue;
+      await free();
+      if (!over.signal.aborted) build(room);
+      return;
+    }
+  })();
+  return () => over.abort();
+}
 /** A thin line, or one that somebody pays by the piece, carries only what is looked at. */
 export function thinLine(): boolean {
   const line = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;

@@ -34,60 +34,63 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
   return (
     <>
       <div className={outside ? 'you room out' : 'you room'}>
-        <Pane className="y-hero" edge={20} label="How safe your account is">
-          {outside ? (
-            <Outside />
-          ) : (
-            <>
-              <Safe go={go} />
-              <Stranger />
-            </>
-          )}
-        </Pane>
-        {outside ? null : (
-          <div className="y-side">
-            <Pane className="y-ways" label="How you get in">
-              <Title>How you get in</Title>
-              <div className="list">
-                <Ways go={go} />
-              </div>
-            </Pane>
-            <Pane className="y-log" label="Sign-ins and changes">
-              <Title more={called ? <span className="dim">{called}</span> : null}>Sign-ins and changes</Title>
-              <div className="list">
-                <Log />
-              </div>
-            </Pane>
-            <Pane className="y-wrong-pane" label={broken ? 'One thing after another' : 'If something is wrong'}>
-              <Title>{broken ? 'One thing after another' : 'If something is wrong'}</Title>
-              <Trouble go={go} />
-            </Pane>
-          </div>
-        )}
-        {outside ? null : (
-          <div className="y-side">
-            <Pane className="y-in" label="Who is signed in">
-              <Title more={<Others go={go} />}>Signed in now</Title>
-              <div className="list">
-                <In go={go} />
-              </div>
-            </Pane>
-            {person?.keys ? (
-              <Pane className="y-acting" label="Who may act for you">
-                <Title more={<span className="dim">can’t take money out</span>}>Who may act for you</Title>
+        {/* In half a window all of this is one column that scrolls beside the form. */}
+        <div className="y-left" data-rolls>
+          <Pane className="y-hero" edge={20} label="How safe your account is">
+            {outside ? (
+              <Outside />
+            ) : (
+              <>
+                <Safe go={go} />
+                <Stranger />
+              </>
+            )}
+          </Pane>
+          {outside ? null : (
+            <div className="y-side" data-rolls>
+              <Pane className="y-ways" label="How you get in">
+                <Title>How you get in</Title>
                 <div className="list">
-                  <Acting go={go} />
+                  <Ways go={go} />
                 </div>
               </Pane>
-            ) : null}
-            <Pane className="y-you" label="You">
-              <Title>You</Title>
-              <div className="list">
-                <You go={go} apart />
-              </div>
-            </Pane>
-          </div>
-        )}
+              <Pane className="y-log" label="Sign-ins and changes">
+                <Title more={called ? <span className="dim">{called}</span> : null}>Sign-ins and changes</Title>
+                <div className="list">
+                  <Log />
+                </div>
+              </Pane>
+              <Pane className="y-wrong-pane" label={broken ? 'One thing after another' : 'If something is wrong'}>
+                <Title>{broken ? 'One thing after another' : 'If something is wrong'}</Title>
+                <Trouble go={go} />
+              </Pane>
+            </div>
+          )}
+          {outside ? null : (
+            <div className="y-side" data-rolls>
+              <Pane className="y-in" label="Who is signed in">
+                <Title more={<Others go={go} />}>Signed in now</Title>
+                <div className="list">
+                  <In go={go} />
+                </div>
+              </Pane>
+              {person?.keys ? (
+                <Pane className="y-acting" label="Who may act for you">
+                  <Title more={<span className="dim">can’t take money out</span>}>Who may act for you</Title>
+                  <div className="list">
+                    <Acting go={go} />
+                  </div>
+                </Pane>
+              ) : null}
+              <Pane className="y-you" label="You">
+                <Title>You</Title>
+                <div className="list">
+                  <You go={go} apart />
+                </div>
+              </Pane>
+            </div>
+          )}
+        </div>
         {/* What a change ended with stays, also when it signed this device out: that is where they read it. */}
         {outside && !(act && left) ? null : (
           <Pane className="y-hand" edge={20} label={title}>

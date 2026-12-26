@@ -229,8 +229,20 @@
     color: var(--dim);
     font-weight: 440;
   }
+  /* An amount keeps its width beside a long name, and goes below it where even that is too narrow. */
+  & .drawer .pair {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
   & .drawer .pair > span:first-child {
+    flex: 1 1 0;
+    min-width: min-content;
     white-space: normal;
+  }
+  & .drawer .pair > span + span {
+    flex: none;
+    max-width: 100%;
+    margin-inline-start: auto;
   }
   & .pair > span + span {
     font-weight: 510;
@@ -316,7 +328,8 @@
     height: round(39px, var(--px, 1px));
     display: grid;
     position: relative;
-    grid-template-columns: minmax(0, 1fr) clamp(240px, calc(24 * var(--vw, 1vw)), 390px) minmax(0, 1fr);
+    /* 1224: the room of three desks with their whole names, twice, and the gaps. Before a name is cut the search gets shorter. */
+    grid-template-columns: minmax(0, 1fr) clamp(240px, min(calc(24 * var(--vw, 1vw)), calc(100cqw - 1224px)), 390px) minmax(0, 1fr);
     gap: 14px;
     padding: 0 13px;
     white-space: nowrap;
@@ -947,6 +960,16 @@
     color: var(--accent);
     font-size: var(--sm);
   }
+  /* Over the order column, the stop's name has a line of its own: beside it the price was cut off. */
+  & .onOrder .stopField .field {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 6px;
+    gap: 4px 8px;
+    & label {
+      flex: 1 0 100%;
+    }
+  }
   & .chips {
     gap: 4px;
   }
@@ -1108,8 +1131,15 @@
       text-decoration-color: var(--fg);
     }
   }
+  /* "Allow trading, agree to the fee of 0.005%" is longer than a narrow order box: a button's words take a second line and never leave it. */
+  & .cta,
+  & .primary {
+    white-space: normal;
+    text-wrap: balance;
+  }
   & .cta {
-    height: 32px;
+    min-height: 32px;
+    padding: 5px 10px;
     width: 100%;
     border-radius: var(--corner);
   }
@@ -1407,6 +1437,7 @@
   }
   & .confirmFoot .primary {
     width: auto;
+    white-space: nowrap;
   }
   /* How long it is good stands on one line. Beside a long button in a narrow box it has the line above to itself, however many seconds are left. */
   & .counts {

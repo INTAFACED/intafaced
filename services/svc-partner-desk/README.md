@@ -14,19 +14,35 @@ pnpm --filter "@intafaced/svc-partner-desk..." run build
 cd services/svc-partner-desk && pnpm local
 ```
 
-It needs neither Docker nor a network. It brings a database of its own and a stand-in for the exchange with practice money, and sets a TEST fee and
-TEST shares. Open `http://127.0.0.1:4030`:
+It needs neither Docker nor a network. It brings a database of its own and a stand-in for the exchange, where everybody has 5,000 of practice money, and it sets a TEST
+fee and TEST shares. Open `http://127.0.0.1:4030`:
 
-| Do                                                                                                                                     | You see                                                                                                    |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| **Use TEST wallet 1 (leader)**, then **Give this wallet 5,000 practice USDC**, name a desk, **Use my wallet**, **Create the desk**     | The desk, with nothing earned, and an invite link                                                          |
-| Copy the link, **Sign out**, open the link                                                                                             | The invitation: the fee, the most you approve, what the leader gets and at which address, and how to leave |
-| **Use TEST wallet 2 (member)**, give it practice USDC, **Join and sign the fee approval**, **Make a trading key**, **Place the order** | One order, filled, with every fee in it                                                                    |
-| Sign in as the leader again                                                                                                            | How many are here, how far they are, and "Counted when the day closes"                                     |
-| Change who gets paid, then sign in as the member                                                                                       | The old and the new terms side by side. No order until the member says yes                                 |
+| Do                                                                                | You see                                                                                         |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Name your group, press **use one made here** below **Make the link**, and sign in | Your group with nothing earned yet, its link, and a message to post with it                     |
+| **See your invitation**, then **Use another wallet**                              | The invitation: what $1,000 costs, who gets which part, and what the leader sees of a member    |
+| **use one made here** again, allow the fee, **Make the trading key**, and buy     | One trade with every fee in it, and what the leader got from it                                 |
+| **Leader**, and sign in again                                                     | How many are here and how far they are, from the next full hour on, and when the day is counted |
+| **Share it with somebody**, then look as the member                               | The old and the new terms side by side. No order until the member says yes                      |
 
 **Whoever builds a screen for it** calls the same things: a session from `POST /v1/session` goes into `x-partner-desk-key`. What a person has to
 sign comes complete from the server. Never offer an order again before the service calls the first one "not placed".
+
+## Practice
+
+The beta's guests have no wallet and no test money. With `PARTNER_DESK_PRACTICE=on` they need neither: the page makes the wallet, and the exchange
+is the stand-in from `test/fake-venue`, run beside the service by `tooling/beta/beta-rooms.mjs`. Everybody starts there with 5,000 that aren't
+real, prices move, and what happened is kept over restarts, so a leader sees their days close
+(project-state decision PR #5741, trying it with test money).
+
+- It starts only on the beta, in dev and in tests, and only with an exchange on this machine. Beside a real network it refuses to start
+  (`src/env.test.ts`).
+- From outside the page can ask that exchange for prices and for a trading key, and nothing else (`src/practice.ts`,
+  `test/e2e/practice.test.ts`). The switches that the tests use are shut there.
+- It has a database of its own. A line `PARTNER_DESK_PRACTICE=` in `~/.intafaced/beta/rooms/desks.env` brings Hyperliquid's test network back,
+  with everything that was done on it.
+
+`pnpm local --practice` shows it on this computer.
 
 ## Where things are
 
@@ -42,6 +58,7 @@ sign comes complete from the server. Never offer an order again before the servi
 | `src/domain/statement.ts`                       | Readings of the venue's totals, and the statement around the judgement                                                                                             |
 | `src/domain/for-leader.ts`                      | Everything a leader is told: their own pay, exact for closed days, and each member as a number with about what they brought. Never an address, a trade or an order |
 | `src/venue/client.ts`, `src/venue/allowance.ts` | Plain reads and sends inside the request limit                                                                                                                     |
+| `page/`                                         | The page. `make.mjs` builds it into `dist/page`, with the colours, panes, letters and coins of `apps/customer`                                                     |
 | `test/fake-venue/`                              | A hostile stand-in for the venue, as its own process                                                                                                               |
 
 ## Commands
@@ -168,9 +185,9 @@ back. On desks whose page nobody opens it moved by at most 6½ minutes at a time
   account with long lists when this service has only 600 points a minute. Until then it says
   "we do not know yet, please do not place it again", why that is, and until when.
 - **An order found after 30 days** is only noticed if the account still trades here.
-- **Browser wallets are not tried.** The page has code for them, but only the TEST wallets were used.
-- **The TEST wallets and the trading key** are kept in the browser's storage. Fine for a test page,
-  not for real users.
+- **Browser wallets are not tried.** The page has code for them, but only the wallets it makes itself were used.
+- **A wallet made on the page, and the trading key,** are kept in the browser's storage. Fine as long as the money isn't real, not after
+  that. The page says never to send money to such a wallet.
 - **Two copies at once** are tested for the change to a new version: what one says stays true for the other, and together they
   stay under one share of the requests. For good it is better to run one: two do the same background work twice, and that uses
   up the share.

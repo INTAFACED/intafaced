@@ -100,7 +100,7 @@ export async function keepTheHour(ctx: Context, now: number): Promise<void> {
 }
 
 /** One line for each person, also when they left and came back. Their number goes by who came first. */
-export async function membersFor(ctx: Context, desk: Desk): Promise<Pick<DeskView, 'members' | 'group'>> {
+export async function membersFor(ctx: Context, desk: Desk): Promise<Pick<DeskView, 'members' | 'group' | 'joinedFrom'>> {
   const rows = await ctx.sql<{ here: boolean; signed: boolean; brought: string; trades: boolean }[]>`
     SELECT bool_or(m.told_here) AS here, bool_or(m.told_here AND m.told_signed) AS signed,
       coalesce(max(b.brought), 0)::text AS brought, coalesce(max(b.trades), 0) > 0 AS trades
@@ -122,8 +122,15 @@ export async function membersFor(ctx: Context, desk: Desk): Promise<Pick<DeskVie
     broughtAbout: about(parseAmount(r.brought)),
   }));
   const here = members.filter((m) => m.here);
+  // By the post they first came by. Somebody who joined since the last full hour is not in it yet, as they are not among the members.
+  const joinedFrom = await ctx.sql<{ trade: string | null; joined: number }[]>`
+    SELECT came_by AS trade, count(*)::int AS joined
+    FROM (SELECT DISTINCT ON (account) account, came_by FROM partner_desk.members
+          WHERE desk_id = ${desk.id} AND told_hour_ms IS NOT NULL ORDER BY account, joined_at) m
+    GROUP BY came_by ORDER BY joined DESC, came_by`;
   return {
     members,
+    joinedFrom: [...joinedFrom],
     group: { members: here.length, feeSigned: here.filter((m) => m.feeSigned).length, trading: here.filter((m) => m.trades).length },
   };
 }

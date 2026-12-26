@@ -1,6 +1,6 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
 import { add, toPixel } from '../../base/dec.ts';
-import { coinIn, guarding, ifMoved, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
+import { coinIn, entry, guarding, ifMoved, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
 import { countedIn, inCents, totalOf } from '../../base/total.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
@@ -113,6 +113,7 @@ export interface If {
   change: number;
   /** Of that, in the open trades. */ trades: number;
   ends: WhatIf['positions'];
+  /** Where a waiting order opens a trade on the way. */ opened: NonNullable<WhatIf['opened']>;
   /** The coins of which something is sold or bought on the way. */ own: readonly CoinThere[];
   /** It can't be ruled out that some of them are closed by force. */ unsure: boolean;
   /** Where some are: all of it when the exchange keeps what was left behind them too. Null: not known. */ worst?: number | null;
@@ -138,9 +139,10 @@ export const uncountedWords = (plug: Plug): string =>
       : 'Your trades can’t be read right now, so this isn’t known.';
 /** Use the exchange's exact figures for the account, before converting to pixels for the line. `only`: the price of nothing else moves. */
 export function projectAll(plug: Plug, n: Now, move: Dec | number, only?: One) {
-  const opening = n.orders.flatMap(({ market }) => {
-    const mark = n.positions.has(market) || (only && !only.markets.includes(market)) ? null : n.quotes[market]?.mark;
-    return mark ? [{ market, mark }] : [];
+  const opening = [...new Set(n.orders.flatMap((o) => (entry(o) ? [o.market] : [])))].flatMap((market) => {
+    // One for a coin opens no trade: it stands with the coins (`lying`).
+    const none = n.positions.has(market) || n.markets.get(market)?.kind === 'spot' || (only && !only.markets.includes(market));
+    return none ? [] : [{ market, mark: n.quotes[market]?.mark ?? null }];
   });
   return ifMoved(
     plug.whatIf,
@@ -151,10 +153,12 @@ export function projectAll(plug: Plug, n: Now, move: Dec | number, only?: One) {
   );
 }
 /** Whether a move of this one thing alone would change what they have: a trade in it, what they own of it, or a buy that fills on the way. */
-export const touches = (plug: Plug, n: Now, only: One, move: number): boolean =>
-  [...n.positions.keys()].some((id) => only.markets.includes(id)) ||
-  n.lying.some((c) => c.asset === only.symbol && c.amount !== undefined && toPixel(c.amount) > 0) ||
-  projectAll(plug, n, move, only).own.length > 0;
+export const touches = (plug: Plug, n: Now, only: One, move: number): boolean => {
+  if ([...n.positions.keys()].some((id) => only.markets.includes(id))) return true;
+  if (n.lying.some((c) => c.asset === only.symbol && c.amount !== undefined && toPixel(c.amount) > 0)) return true;
+  const x = projectAll(plug, n, move, only);
+  return x.own.length + x.opened.length > 0;
+};
 export function ifAll(plug: Plug, n: Now, move: number, only?: One): If {
   const x = projectAll(plug, n, move, only);
   const trades = toPixel(x.trades ?? '0');
@@ -163,6 +167,7 @@ export function ifAll(plug: Plug, n: Now, move: number, only?: One): If {
     change: toPixel(x.change ?? x.coins),
     trades,
     ends: x.ends,
+    opened: x.opened,
     own: x.own,
     unsure: x.unsure,
     ...(x.worst === undefined ? {} : { worst: x.worst === null ? null : toPixel(x.worst) }),

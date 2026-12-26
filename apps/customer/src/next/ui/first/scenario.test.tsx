@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import { add, mul, sub } from '../../base/dec.ts';
-import type { Account, Dec, Holding, Live, Market, Owned, Plug, Position, Quote } from '../../plug.ts';
+import type { Account, Dec, Holding, Live, Market, Order, Owned, Plug, Position, Quote } from '../../plug.ts';
 import type { Copied } from '../../plug/copy.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import { cash, HouseIs, type House } from '../columns/kit.tsx';
@@ -13,6 +13,7 @@ import { Line } from '../sheet/moment.ts';
 import { Finding, FirstHome, ReadLine } from './book.tsx';
 import { PriceTotal, Scenario, useScenario, usePriceCommand } from './scenario.tsx';
 import type { First } from './entry.ts';
+import { TradeRisks } from './trade-risks.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -338,4 +339,69 @@ it('keeps what lies elsewhere when the stop sells the part in trading', () => {
   // The wallet's one falls to 900. The two in trading were sold at 950.
   expect([coins.get('ETH')!.amount, coins.get('ETH')!.value, dollars.get('trading'), total]).toEqual(['1', '900', '2400', '3300']);
   act(() => root.unmount());
+});
+
+// Catches: an order that waits counted in the figure above the trades and standing in none of their rows (#19144), or one without a price left out unsaid.
+it('gives an order that opens a trade on the way a row of its own, so that the rows come to the figure above them', () => {
+  function Rows() {
+    const s = useScenario();
+    return (
+      <>
+        <span data-open="">{cash(s?.result?.profit, true)}</span>
+        <TradeRisks repairs={new Map()} />
+      </>
+    );
+  }
+  const home = (priced: boolean) => {
+    const plug = partial<Plug>({
+      ...mixed,
+      dangers: cell(known([])),
+      positions: cell(known(TRADES.map((p) => ({ ...p, room: null, stop: null, guardsRead: 'known' as const })))),
+      quotes: cell(known<Readonly<Record<string, Quote>>>(priced ? { 'XRP-PERP': partial<Quote>({ mark: '0.8085' }) } : {})),
+      orders: cell(
+        known([partial<Order>({ id: 'x1', market: 'XRP-PERP', side: 'buy', kind: 'limit', size: '657', filled: '0', price: '0.76' })]),
+      ),
+      whatIf: (prices) => {
+        const there = mixed.whatIf(prices);
+        if (!prices['XRP-PERP']) return there;
+        const profit = '-14.9796',
+          met = [
+            { what: 'buy', price: '0.76' },
+            { what: 'stop', price: '0.7372' },
+          ] as const;
+        return { ...there, change: add(there.change!, profit), opened: [{ market: 'XRP-PERP', profit, met, ends: 'stop' }] };
+      },
+    });
+    const line = new Line(),
+      box = document.createElement('div'),
+      root = createRoot(box);
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, times: { line } as Times })}>
+          <FirstHome first={partial<First>({ active: false, copied: false, waits: false, now: { at: 'none' } })}>
+            <HomePanel />
+            <Rows />
+          </FirstHome>
+        </HouseIs.Provider>,
+      ),
+    );
+    act(() => line.put({ is: 'if', typed: true, move: -0.1 }, true));
+    const words = box.textContent!,
+      rows = [...box.querySelectorAll('.risk-value')].map((x) => x.textContent),
+      trades = box.querySelector('[data-open]')?.textContent;
+    act(() => root.unmount());
+    return { words, rows, trades };
+  };
+  // 360.066 in the two trades, 125.017 in the coins and 14.9796 of the order: the cents of both parts come to the −$500.06 above them.
+  const counted = home(true);
+  expect(counted.words).toContain('−$500.06Trades −$375.04Coins −$125.02');
+  expect(counted.words).toContain('$1,750.11');
+  // The rows come to the trades' part, and what stands above the open trades is without the order: 6.669 − 360.066.
+  expect(counted.words).toContain('Change by trade−$375.04');
+  expect(counted.rows).toEqual(['−$300.06', '−$60.00', '−$14.98']);
+  expect(counted.trades).toBe('−$353.40');
+  const without = home(false);
+  expect(without.words).toContain('−$485.08');
+  expect(without.words).toContain('XRP: the waiting order isn’t counted');
+  expect(without.rows.at(-1)).toBe('Unknown');
 });

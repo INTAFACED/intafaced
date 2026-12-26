@@ -7,7 +7,7 @@ import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop, targetOf } f
 import { stopAction, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
-import { takeWarmReview, type RowHold } from './parts/RowExit';
+import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
 import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -51,6 +51,7 @@ import { dollars, noLess, shownOpenSums } from '../../base/dollars';
 import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { renew, soonEnough } from '../../base/use-hold.ts';
+import { takeReview } from '../../base/warm-review.ts';
 import { booked } from '../columns/cents.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { triesAgain } from '../columns/kept.ts';
@@ -1492,7 +1493,7 @@ export function Review({
     let alive = true;
     const from = Date.now();
     was.current = null;
-    const pending = (revision === 0 ? takeWarmReview(p, meant.current.is) : null) ?? p.review(meant.current.is, 'lasts');
+    const pending = (revision === 0 ? takeReview(p, meant.current.is, 'lasts') : null) ?? p.review(meant.current.is, 'lasts');
     void pending.then(
       (v) => {
         lasted.current = Date.now() - from;
@@ -1858,9 +1859,11 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       </Pair>
       <Pair name="Entry">{price(r.entry)}</Pair>
       <HoldingCost r={r} />
-      <Field step={m?.priceStep(valid(stop) ? stop : r.mark)} label={stopFormLabel(r.side)} value={stop} change={setStop}>
-        <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
-      </Field>
+      <div className="stopField">
+        <Field step={m?.priceStep(valid(stop) ? stop : r.mark)} label={stopFormLabel(r.side)} value={stop} change={setStop}>
+          <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
+        </Field>
+      </div>
       <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} />
       {r.guards?.map((g) => (
         <Pair
