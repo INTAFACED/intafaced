@@ -77,7 +77,10 @@ export function makeGroup() {
       base = cents(all - sum),
       about = desk.earned.today.about,
       there = credited();
-    if (!days.length) return firstDay({ from: Date.parse(desk.openedAt), now: now() })(w, y);
+    if (!days.length) {
+      const opened = Date.parse(desk.openedAt);
+      return firstDay({ from: desk.closeToday?.next === today() ? Math.max(opened, Date.parse(today())) : opened, now: now() })(w, y);
+    }
     return [
       T(0, 9, 'All of it, day by day'),
       climb({
