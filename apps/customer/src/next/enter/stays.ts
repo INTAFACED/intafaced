@@ -27,8 +27,11 @@ const putBack = (all: readonly MutationRecord[]): void => {
   for (const { target, removedNodes, nextSibling } of [...all].reverse())
     for (const node of removedNodes) target.insertBefore(node, nextSibling?.parentNode === target ? nextSibling : null);
 };
-/** Call it while the desk still stands, and what it gives back right after Home took its place: null when the desk isn't in the page any more. */
-export function willStay(): () => Stays | null {
+/**
+ * Call it while the desk still stands, and what it gives back right after Home took its place: null when the desk isn't in the page any more. `at once`: Home
+ * is only just taking it (`Settled`). A desk that is merely hidden then stands again before anything asks where it is, so the browser never lays it out anew.
+ */
+export function willStay(): (when?: 'at once') => Stays | null {
   const desk = [...document.querySelectorAll<HTMLElement>('.summit')].find((el) => el.getClientRects().length);
   if (!desk) return () => null;
   const size = sizeNow(),
@@ -42,7 +45,8 @@ export function willStay(): () => Stays | null {
       refill.takeRecords();
     });
   refill.observe(desk, { childList: true, subtree: true });
-  return () => {
+  return (when) => {
+    if (when && !(desk.isConnected && outermost(desk))) return null;
     if (!desk.isConnected) {
       let all: HTMLElement = desk;
       while (all.parentElement) all = all.parentElement;
