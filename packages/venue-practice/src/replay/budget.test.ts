@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatAmount, ZERO } from '@intafaced/ledger-client/money';
 import { AddressReader, type RealAccount, type RealFill, type RealRecord } from '@intafaced/address-reader';
-import { MarketReader, type MarketReaderEvents } from '@intafaced/market-reader';
+import { MarketReader, MarketReaderError, type MarketReaderEvents } from '@intafaced/market-reader';
 import type { ReplayAddressResult } from '@intafaced/venue-contracts';
 import type { ListedCoin } from '../market.js';
 import { a, money, order, person, send, world } from '../practice.testkit.js';
-import type { ReplayAddressReads } from './from-address.js';
+import { buildScenarioFromAddress, type ReplayAddressReads } from './from-address.js';
 import { ReplayManager } from './manager.js';
 import { BTC_ETH_COINS, buildRecordedScenarios } from './scenarios.js';
 
@@ -239,7 +239,7 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       const report = reader.line();
       expect(report.person.waitedMs).toBe(0);
       expect(report.first.waitedMs).toBe(0);
-      expect(report.replay.weight).toBeLessThanOrEqual(360);
+      expect(report.replay.weight).toBeLessThanOrEqual(480);
 
       // Cancel all 10 pending lookups cleanly.
       for (let i = 1; i <= 10; i += 1) manager.cancel(`visitor:${i}`);
@@ -395,5 +395,111 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     expect(cancelled?.state).toBe('cancelled');
     for (let i = 0; i < 12 && manager.stats().running > 0; i += 1) await Promise.resolve();
     expect(manager.stats().running).toBe(0);
+  });
+
+  // Catches: older drops double-fetching 2,000 fills via fillsByTime+fills, internal aborts falsely saying "Lookup was cancelled.", or 10-position whales scanning unbounded candidate bursts.
+  it('avoids double-fetching fills, separates internal aborts from cancels, and bounds multi-market candle bursts', async () => {
+    const bars = sampleCandles();
+    const tenNames = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'AVAX', 'LINK', 'SUI', 'AAVE', 'ARB'];
+    const tenCoins: ListedCoin[] = tenNames.map((coin) => ({
+      coin,
+      dex: null,
+      szDecimals: 2,
+      maxLeverage: 20,
+      onlyIsolated: false,
+      marginTiers: [{ from: '0', maxLeverage: 20 }],
+    }));
+    const nowMs = START_MS + 32 * 3_600_000;
+    const drop2Start = START_MS + 10 * 3_600_000;
+    const drop2Bars = bars.map((b) => ({ ...b, openMs: b.openMs + 10 * 3_600_000 }));
+    const record: RealRecord = {
+      now: { worth: a('190100'), futures: a('-9900') },
+      points: [
+        { atMs: START_MS - 60_000, worth: a('200000'), made: ZERO },
+        { atMs: START_MS + 15 * 60_000, worth: a('195000'), made: a('-5000') },
+        { atMs: drop2Start - 60_000, worth: a('195000'), made: a('-5000') },
+        { atMs: drop2Start + 15 * 60_000, worth: a('190100'), made: a('-9900') },
+      ],
+      futures: [
+        { atMs: START_MS - 60_000, made: ZERO },
+        { atMs: START_MS + 15 * 60_000, made: a('-5000') },
+        { atMs: drop2Start - 60_000, made: a('-5000') },
+        { atMs: drop2Start + 15 * 60_000, made: a('-9900') },
+      ],
+    };
+    const openPositions = tenNames.map((coin) => ({
+      coin,
+      size: a('1.5'),
+      value: a('73080'),
+      profit: a('-810'),
+      margin: ZERO,
+      isolated: false,
+      leverage: 10,
+    }));
+    const fillsByTime = vi.fn(async () => ({ fromMs: START_MS, lines: [], truncated: true }));
+    const fills = vi.fn(async () => ({ fromMs: null, lines: [] }));
+    const candles = vi.fn(async ({ startMs }: { readonly startMs: number }) => (startMs >= drop2Start - 2 * 3_600_000 ? drop2Bars : bars));
+    const reads: ReplayAddressReads = {
+      account: vi.fn(async () => EMPTY_ACCOUNT),
+      positions: vi.fn(async () => [{ list: '', token: 0, worth: a('50000'), positions: openPositions }]),
+      fills,
+      fillsByTime,
+      record: vi.fn(async () => record),
+      role: vi.fn(async () => ({ is: 'account' as const })),
+      volume: vi.fn(async () => new Map()),
+    };
+
+    const res = await buildScenarioFromAddress({
+      rawAddress: addressOf(42),
+      shown: true,
+      id: 'whale-bounded',
+      nowMs,
+      listedCoins: tenCoins,
+      reads,
+      history: {
+        candles,
+        candlesSoFar: vi.fn(async () => ({ rows: bars, wholeToMs: nowMs })),
+        wideBook: vi.fn(async () => {
+          throw new Error('unused');
+        }),
+        fundingHistory: vi.fn(async () => []),
+      },
+    });
+    expect(res.ok).toBe(true);
+    // Older (>12h) drop skipped fillsByTime and called reads.fills once (no double 2,000-fill fetch).
+    expect(fillsByTime).not.toHaveBeenCalled();
+    expect(fills).toHaveBeenCalledTimes(1);
+    // Only the first 10-position candidate's 10 coins were fetched (second 10-coin burst bounded & disclosed).
+    expect(candles).toHaveBeenCalledTimes(10);
+    if (res.ok) {
+      expect(res.scenario.gaps.join(' ')).toContain('Stopped scanning smaller multi-market candidate drops');
+    }
+
+    // Internal MarketReaderError('aborted') without user signal.aborted must NOT falsely say "Lookup was cancelled.".
+    const controller = new AbortController();
+    const internalAbort = await buildScenarioFromAddress({
+      rawAddress: addressOf(43),
+      shown: true,
+      id: 'internal-abort',
+      nowMs,
+      listedCoins: tenCoins,
+      reads,
+      signal: controller.signal,
+      history: {
+        candles: vi.fn(async () => {
+          throw new MarketReaderError('aborted', 'internal abort');
+        }),
+        candlesSoFar: vi.fn(async () => ({ rows: [], wholeToMs: nowMs })),
+        wideBook: vi.fn(async () => {
+          throw new Error('unused');
+        }),
+        fundingHistory: vi.fn(async () => []),
+      },
+    });
+    expect(internalAbort.ok).toBe(false);
+    if (!internalAbort.ok) {
+      expect(internalAbort.cancelled).toBeUndefined();
+      expect(internalAbort.words).not.toContain('cancelled');
+    }
   });
 });

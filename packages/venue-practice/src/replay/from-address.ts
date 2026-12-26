@@ -37,6 +37,11 @@ const MAX_MARKETS = 24;
 const MAX_CANDIDATE_SPAN_MS = 4 * HOUR_MS;
 const PAD_MS = 10 * MINUTE_MS;
 const MAX_CANDIDATES = 6;
+/** Bound total uncached 1-minute candle slices fetched once a verified drop is found, so 10-position whales finish in one burst. */
+const MAX_REPLAY_CANDLE_CALLS = 14;
+const CANDLE_WAVE_SIZE = 6;
+/** Only use `fillsByTime` for recent slices (<= 12h); older spans on active accounts frequently truncate at 2,000 fills. */
+const RECENT_FILLS_WINDOW_MS = 12 * HOUR_MS;
 const COARSE_BAR_MS = 15 * MINUTE_MS;
 const PERP_COIN = /^(?:[a-z][a-z0-9]{0,9}:)?[A-Za-z0-9]{1,20}$/;
 
@@ -322,10 +327,7 @@ export type BuiltAddressScenario =
 
 const CANCELLED: BuiltAddressScenario = { ok: false, failure: 'no_answer', words: 'Lookup was cancelled.', cancelled: true };
 
-const isCancelledError = (error: unknown, signal?: AbortSignal): boolean =>
-  signal?.aborted === true ||
-  (error instanceof AddressReaderError && error.code === 'aborted') ||
-  (error instanceof MarketReaderError && error.code === 'aborted');
+const isCancelledError = (_error: unknown, signal?: AbortSignal): boolean => signal?.aborted === true;
 
 export function parseValidCandles(
   rows: readonly { openMs: number; open: string; high: string; low: string; close: string; volume: string }[],
@@ -581,7 +583,7 @@ export async function buildScenarioFromAddress(args: {
     if (fillState.truncatedSince !== null) return null;
     report('Reading trades around the drop…');
     try {
-      if (reads.fillsByTime) {
+      if (reads.fillsByTime && wantFromMs >= maxEndMs - RECENT_FILLS_WINDOW_MS) {
         // Read fills with no upper bound so any trade between `maxEndMs` and the live `currentPositions` snapshot is present.
         const res = await reads.fillsByTime(address, { fromMs: wantFromMs }, { turn: 'replay', ...(signal ? { signal } : {}) });
         if (signal?.aborted) return CANCELLED;
@@ -591,16 +593,8 @@ export async function buildScenarioFromAddress(args: {
           fillState.loadedOnce = true;
           return null;
         }
-        // More than 2,000 fills occurred since `wantFromMs`. Fall back to the newest 2,000 fills (complete from `recent.fromMs` to now).
-        const recent = await reads.fills(address, 'replay', readOpts);
-        if (signal?.aborted) return CANCELLED;
-        fillState.lines = keepPerpFills(recent.lines);
-        fillState.loadedFromMs = recent.fromMs ?? 0;
-        fillState.truncatedSince = recent.fromMs ?? 0;
-        fillState.loadedOnce = true;
-        fillState.loadedAllRecent = true;
-        return null;
       }
+      // Older span (>12h) or >2,000 fills since `wantFromMs`: read the newest 2,000 fills once (complete from `recent.fromMs` to now).
       const recent = await reads.fills(address, 'replay', readOpts);
       if (signal?.aborted) return CANCELLED;
       fillState.lines = keepPerpFills(recent.lines);
@@ -642,10 +636,10 @@ export async function buildScenarioFromAddress(args: {
   const skippedNotes: string[] = [];
 
   const firstCand = candidates[0];
+  let notedTruncationCutoff = false;
   if (firstCand) {
-    // Load fills covering the earliest portfolio drop (or the full verified tail if truncated).
-    const earliestDropFrom = candidates.reduce((m, c) => Math.min(m, c.fromMs), firstCand.fromMs);
-    const fillErr = await loadFillsCovering(earliestDropFrom);
+    // Load fills covering the steepest drop first (avoids pulling older fills just for a small secondary dip).
+    const fillErr = await loadFillsCovering(firstCand.fromMs);
     if (fillErr) return fillErr;
     const verifiedFrom = Math.ceil(Math.max(baseFrom, fillState.truncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
     if (fillState.truncatedSince !== null) {
@@ -665,11 +659,12 @@ export async function buildScenarioFromAddress(args: {
         candidates.push({ fromMs: tailFrom, untilMs: maxEndMs, estDrop: ZERO, reason: 'verified recent history' });
       }
     }
-    // Always merge sharp realised losing fills so a steep 10-minute drop inside a long step or intraday rebound is compared too.
+    // Merge sharp realised losing fills inside verified history (counting only verifiable candidates against MAX_CANDIDATES).
+    const verifiedCount = () => candidates.filter((k) => k.untilMs - Math.max(k.fromMs, verifiedFrom) >= TEN_MINUTES_MS).length;
     const realisedDrops = rankLosingFills({ fills: fillState.lines, listedSet, fromMs: verifiedFrom, maxEndMs });
     for (const c of realisedDrops) {
       const covered = candidates.some((k) => k.fromMs <= c.fromMs && k.untilMs >= c.untilMs);
-      if (!covered && candidates.length < MAX_CANDIDATES) candidates.push(c);
+      if (!covered && verifiedCount() < MAX_CANDIDATES) candidates.push(c);
     }
   } else {
     // No clear drawdown in portfolio ticks (e.g. intraday rebound or sparse points): inspect fills across the full candle reach.
@@ -714,10 +709,10 @@ export async function buildScenarioFromAddress(args: {
         if (activeCoarse.length > 0 && activeCoarse.length <= MAX_MARKETS) {
           report(`Scanning 15-minute prices across ${activeCoarse.length} markets…`);
           const coarseTapes = new Map<string, Map<number, ReplayCandle>>();
-          for (let i = 0; i < activeCoarse.length; i += 4) {
+          for (let i = 0; i < activeCoarse.length; i += CANDLE_WAVE_SIZE) {
             if (signal?.aborted) return CANCELLED;
             const batch = await Promise.allSettled(
-              activeCoarse.slice(i, i + 4).map(async (coin) => {
+              activeCoarse.slice(i, i + CANDLE_WAVE_SIZE).map(async (coin) => {
                 const rows = await history.candles({
                   coin,
                   interval: '15m',
@@ -781,6 +776,12 @@ export async function buildScenarioFromAddress(args: {
   // Per-coin 1-minute candle cache shared across candidates in this lookup so the same bars are never fetched twice.
   const candleCache = new Map<string, { readonly bars: Map<number, ReplayCandle>; readonly spans: { readonly fromMs: number; readonly toMs: number }[] }>();
 
+  const uncachedCoins = (names: readonly string[], wantStartMs: number, wantEndMs: number): readonly string[] =>
+    names.filter((coin) => {
+      const held = candleCache.get(coin);
+      return !held?.spans.some((s) => s.fromMs <= wantStartMs && s.toMs >= wantEndMs - MINUTE_MS);
+    });
+
   const loadMinuteCandles = async (
     names: readonly string[],
     wantStartMs: number,
@@ -788,22 +789,15 @@ export async function buildScenarioFromAddress(args: {
   ): Promise<{ readonly ok: true; readonly pricedUntil: number } | { readonly ok: false; readonly cancelled?: true; readonly reason: string }> => {
     let pricedUntil = wantEndMs;
     const total = names.length;
-    let done = 0;
-    const need = names.filter((coin) => {
-      const held = candleCache.get(coin);
-      if (held?.spans.some((s) => s.fromMs <= wantStartMs && s.toMs >= wantEndMs - MINUTE_MS)) {
-        done += 1;
-        return false;
-      }
-      return true;
-    });
+    const need = uncachedCoins(names, wantStartMs, wantEndMs);
+    let done = total - need.length;
     if (need.length > 0) {
       report(`Checking 1-minute prices for ${total} ${total === 1 ? 'market' : 'markets'} (${done} of ${total})…`);
     }
-    for (let i = 0; i < need.length; i += 4) {
+    for (let i = 0; i < need.length; i += CANDLE_WAVE_SIZE) {
       if (signal?.aborted) return { ok: false, cancelled: true, reason: 'cancelled' };
       const batch = await Promise.allSettled(
-        need.slice(i, i + 4).map(async (coin) => {
+        need.slice(i, i + CANDLE_WAVE_SIZE).map(async (coin) => {
           const want = {
             coin,
             interval: '1m',
@@ -840,7 +834,8 @@ export async function buildScenarioFromAddress(args: {
     return { ok: true, pricedUntil };
   };
 
-  // Evaluate EVERY candidate window and compare their true 10-minute losses before choosing the costliest verified winner.
+  // Evaluate candidate windows and compare their true 10-minute losses before choosing the costliest verified winner,
+  // bounding uncached candle slices once a verified drop is scored so multi-position accounts complete in one fast burst.
   interface ScoredCandidate {
     readonly cand: SearchInterval;
     readonly effectiveFrom: number;
@@ -850,9 +845,17 @@ export async function buildScenarioFromAddress(args: {
   const scoredCandidates: ScoredCandidate[] = [];
   const searchedRanges: { readonly fromMs: number; readonly untilMs: number }[] = [];
   let totalCompared = 0;
+  let candleFetchesUsed = 0;
+  let skippedForBudget = false;
+  let hasVerifiedWinner = false;
+  let bestVerifiedLoss = ZERO;
 
   for (const cand of candidates) {
     if (signal?.aborted) return CANCELLED;
+
+    if (hasVerifiedWinner && cand.estDrop < ZERO && bestVerifiedLoss < ZERO && add(cand.estDrop, cand.estDrop) >= bestVerifiedLoss) {
+      continue;
+    }
 
     const fillErr = await loadFillsCovering(cand.fromMs);
     if (fillErr) return fillErr;
@@ -860,11 +863,18 @@ export async function buildScenarioFromAddress(args: {
     const verifiedFrom = Math.ceil(Math.max(baseFrom, fillState.truncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
     if (cand.fromMs < verifiedFrom) {
       if (cand.untilMs - verifiedFrom < TEN_MINUTES_MS) {
-        skippedNotes.push(
-          fillState.truncatedSince !== null
-            ? `more than 2,000 trades occurred after ${formatUtcMoment(cand.fromMs)}, so positions before ${formatUtcMoment(verifiedFrom)} cannot be verified completely`
-            : `earlier drop at ${formatUtcMoment(cand.fromMs)} lies before verified trade history (${formatUtcMoment(verifiedFrom)})`,
-        );
+        if (fillState.truncatedSince !== null) {
+          if (!notedTruncationCutoff) {
+            notedTruncationCutoff = true;
+            skippedNotes.push(
+              `more than 2,000 trades occurred since ${formatUtcMoment(verifiedFrom)}, so earlier drops before then cannot be verified completely`,
+            );
+          }
+        } else {
+          skippedNotes.push(
+            `earlier drop at ${formatUtcMoment(cand.fromMs)} lies before verified trade history (${formatUtcMoment(verifiedFrom)})`,
+          );
+        }
         continue;
       }
     }
@@ -890,7 +900,15 @@ export async function buildScenarioFromAddress(args: {
     }
 
     const names = [...activeCoins].sort();
-    const candleRes = await loadMinuteCandles(names, effectiveFrom - LEAD_MINUTES * MINUTE_MS, cand.untilMs);
+    const leadStartMs = effectiveFrom - LEAD_MINUTES * MINUTE_MS;
+    const needCount = uncachedCoins(names, leadStartMs, cand.untilMs).length;
+    if (hasVerifiedWinner && needCount > 0 && candleFetchesUsed + needCount > MAX_REPLAY_CANDLE_CALLS) {
+      skippedForBudget = true;
+      continue;
+    }
+
+    const candleRes = await loadMinuteCandles(names, leadStartMs, cand.untilMs);
+    candleFetchesUsed += needCount;
     if (!candleRes.ok) {
       if (candleRes.cancelled) return CANCELLED;
       skippedNotes.push(`${candleRes.reason} near ${formatUtcMoment(effectiveFrom)}`);
@@ -915,6 +933,10 @@ export async function buildScenarioFromAddress(args: {
     searchedRanges.push({ fromMs: effectiveFrom, untilMs: candleRes.pricedUntil });
     if (!selection.best) continue;
     scoredCandidates.push({ cand, effectiveFrom, pricedUntil: candleRes.pricedUntil, best: selection.best });
+    if (record.points.some((pt) => pt.atMs <= selection.best.startMs && pt.worth > ZERO)) {
+      hasVerifiedWinner = true;
+      if (selection.best.loss < bestVerifiedLoss) bestVerifiedLoss = selection.best.loss;
+    }
   }
 
   // Sort all scored candidates strictly by largest verified 10-minute loss first (tie-break: newer window).
@@ -1060,6 +1082,11 @@ export async function buildScenarioFromAddress(args: {
     if (skippedNotes.length > 0) {
       gaps.push(
         `Another window could not be verified completely (${skippedNotes.join('; ')}). Showing the costliest ten minutes with complete, verified prices and positions.`,
+      );
+    }
+    if (skippedForBudget) {
+      gaps.push(
+        `Stopped scanning smaller multi-market candidate drops after checking ${candleFetchesUsed} market price slices around the steepest verified drops.`,
       );
     }
     if (unsearchedMiddles.length > 0) {

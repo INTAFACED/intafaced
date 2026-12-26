@@ -135,8 +135,8 @@ it('keeps replay lookups on their own small budget behind live traffic and drops
     );
   }
   await vi.advanceTimersByTimeAsync(100);
-  // Dedicated replay ceiling (360 weight/min = 18 reads of weight 20) leaves 70% of the 1,200/min exchange cap free.
-  expect(replaySent).toBe(18);
+  // Dedicated replay ceiling (480 weight/min = 24 reads of weight 20) leaves 60% of the 1,200/min exchange cap free.
+  expect(replaySent).toBe(24);
 
   // Live listings (first), live wide books and charts (person), and account copies (room/person) all go through with zero wait.
   const [liveBook, liveChart, liveCopy] = [vi.fn(), vi.fn(), vi.fn()];
@@ -148,12 +148,12 @@ it('keeps replay lookups on their own small budget behind live traffic and drops
   const report = line.report();
   expect(report.person.waitedMs).toBe(0);
   expect(report.first.waitedMs).toBe(0);
-  expect(report.replay.weight).toBe(360);
+  expect(report.replay.weight).toBe(480);
 
   // Cancelling all remaining queued replay requests removes them immediately so they spend zero weight in the next minute.
-  for (const c of controllers.slice(18)) c.abort();
+  for (const c of controllers.slice(24)) c.abort();
   await vi.advanceTimersByTimeAsync(65_000);
-  expect(replaySent).toBe(18);
+  expect(replaySent).toBe(24);
   expect(line.report()).toMatchObject({ replay: { asked: 0, weight: 0 }, waiting: 0 });
   line.close();
 });

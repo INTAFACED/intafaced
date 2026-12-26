@@ -67,8 +67,7 @@ const perpCoinOf = (symbol: string): string => (symbol.endsWith('-PERP') ? symbo
 
 const CANCELLED: BuiltAddressScenario = { ok: false, failure: 'no_answer', words: 'Lookup was cancelled.', cancelled: true };
 
-const isCancelledError = (error: unknown, signal?: AbortSignal): boolean =>
-  signal?.aborted === true || (error instanceof MarketReaderError && error.code === 'aborted');
+const isCancelledError = (_error: unknown, signal?: AbortSignal): boolean => signal?.aborted === true;
 
 function formatReadyUtc(readyAtMs: number, nowMs: number): string {
   const ready = new Date(readyAtMs);
@@ -370,10 +369,10 @@ export async function buildScenarioFromPractice(args: {
     if (need.length > 0) {
       report(`Checking 1-minute prices for ${total} ${total === 1 ? 'market' : 'markets'} (${done} of ${total})…`);
     }
-    for (let i = 0; i < need.length; i += 4) {
+    for (let i = 0; i < need.length; i += 6) {
       if (signal?.aborted) return { ok: false, cancelled: true, reason: 'cancelled' };
       const batch = await Promise.allSettled(
-        need.slice(i, i + 4).map(async (coin) => {
+        need.slice(i, i + 6).map(async (coin) => {
           const want = {
             coin,
             interval: '1m',

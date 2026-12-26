@@ -11,8 +11,8 @@ const LONGEST_LIVE_MS = 7 * DAY_MS;
 /** The trade service waits five seconds for an answer. A read goes on after that, so whoever asks again gets it. */
 const PERSON_WAITS_MS = 4_000;
 const MONEY_WAITS_MS = 15_000;
-/** Replay lookups run on their own low-priority budget and cancel cooperatively via signal instead of cutting off at four seconds. */
-const REPLAY_WAITS_MS = 30_000;
+/** Replay lookups run on their own low-priority budget (60s window rollover) and cancel cooperatively via signal instead of cutting off early. */
+const REPLAY_WAITS_MS = 75_000;
 /** Without live trades a chart is read again this often. */
 const UNHEARD_FRESH_MS = 15_000;
 const FAILED_MS = 2_000;
@@ -171,7 +171,10 @@ export class Candles {
     if (ask.signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
     const market = this.market(ask.coin);
     const { chart, job, endMs } = this.heldFor(market, ask);
-    if (!chart) return { rows: await this.rows(ask), wholeToMs: endMs };
+    if (!chart) {
+      if (ask.turn === 'replay') throw new MarketReaderError('busy', 'this chart is on its way', this.source.waitMs());
+      return { rows: await this.rows(ask), wholeToMs: endMs };
+    }
     if (job !== null && patienceMs > 0) {
       job.want(ask.turn);
       const detach = job.attach(ask.turn, ask.signal);
@@ -397,6 +400,7 @@ export class Candles {
   }
 
   private async until(ask: CandleAsk, giveUpMs: number): Promise<readonly RealCandle[]> {
+    if (ask.turn === 'replay') return this.replaySlice(ask, giveUpMs);
     const market = this.market(ask.coin);
     const { startMs } = ask;
     for (;;) {
@@ -416,6 +420,48 @@ export class Candles {
       } finally {
         detach();
       }
+    }
+  }
+
+  /**
+   * Targeted read for replay lookups: answers straight from any live or cached chart that already covers `[startMs, endMs]`,
+   * otherwise fetches only that exact slice without triggering a multi-day contiguous chart backfill or disk save.
+   */
+  private async replaySlice(ask: CandleAsk, giveUpMs: number): Promise<readonly RealCandle[]> {
+    if (ask.signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
+    const now = this.clock();
+    const endMs = Math.min(ask.endMs, now);
+    if (endMs < ask.startMs) return [];
+    const market = this.market(ask.coin);
+    const chart = this.chart(market, ask.interval);
+    if (
+      chart &&
+      ask.startMs >= chart.fromMs &&
+      (endMs <= chart.wholeToMs ||
+        (chart.live && market.heardSinceMs !== null && chart.barMs <= LONGEST_LIVE_MS) ||
+        ((market.heardSinceMs === null || chart.barMs > LONGEST_LIVE_MS) && now - chart.readAtMs < UNHEARD_FRESH_MS))
+    ) {
+      return chart.rows.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs);
+    }
+    const oldestMs = now - intervalMsOf(ask.interval) * OLDEST_BARS;
+    const sliceStart = Math.max(ask.startMs, oldestMs);
+    if (endMs < sliceStart) return [];
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    ask.signal?.addEventListener('abort', onAbort, { once: true });
+    const asked = this.source.ask({ coin: ask.coin, interval: ask.interval, startMs: sliceStart, endMs }, 'replay', controller.signal);
+    asked.answer.catch(() => {});
+    const done = asked.answer.then(() => undefined);
+    done.catch(() => {});
+    try {
+      await this.within(done, giveUpMs - now, ask.signal);
+      const rows = await asked.answer;
+      return rows.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs);
+    } catch (error) {
+      controller.abort();
+      throw error;
+    } finally {
+      ask.signal?.removeEventListener('abort', onAbort);
     }
   }
 
@@ -554,16 +600,17 @@ export class Candles {
       }
       replayWaiters += 1;
       let left = false;
-      const leave = () => {
+      const onAbort = () => leave(true);
+      const leave = (cancelled: boolean) => {
         if (left) return;
         left = true;
-        signal?.removeEventListener('abort', leave);
+        signal?.removeEventListener('abort', onAbort);
         replayWaiters = Math.max(0, replayWaiters - 1);
-        if (!pinnedByLive && replayWaiters === 0) controller.abort();
+        if (cancelled && !pinnedByLive && replayWaiters === 0) controller.abort();
       };
-      if (signal?.aborted) leave();
-      else signal?.addEventListener('abort', leave, { once: true });
-      return leave;
+      if (signal?.aborted) leave(true);
+      else signal?.addEventListener('abort', onAbort, { once: true });
+      return () => leave(false);
     };
     const job = { done, want, attach };
     this.jobs.set(key, job);
