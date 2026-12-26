@@ -400,11 +400,11 @@ test('a part that was closed says what it made, what is still open and what each
     await act(async () => button('Confirm close half').click());
     await pass(1_000);
     expect(said()).toContain('Sold 0.25 ETH at 3,000');
-    expect(facts()).toEqual(['It made, this part, after its fee−$1.50', 'Still long0.25 ETH', 'StopChecking', 'TargetChecking']);
+    expect(facts()).toEqual(['It made, this part, after its fee−$1.50', 'Still long0.25 ETH', 'Auto-sellChecking', 'TargetChecking']);
     now = at('0.25');
     await act(async () => root.render(<Desk />));
     await pass(1_000);
-    expect(facts().slice(2)).toEqual(['Stop2,900.0, all of it', 'Target3,300.0, 0.1 of 0.25']);
+    expect(facts().slice(2)).toEqual(['Auto-sell2,900.0, all of it', 'Target3,300.0, 0.1 of 0.25']);
   } finally {
     Object.assign(plug, { orders: none, records: undefined });
   }

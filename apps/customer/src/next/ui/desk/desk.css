@@ -979,6 +979,13 @@
     background: var(--lift);
     font-size: var(--sm);
   }
+  /* A long name takes a line of its own, never the edge of its button. */
+  & .chips.wraps {
+    flex-wrap: wrap;
+  }
+  & .chips.wraps button {
+    flex: 1 0 auto;
+  }
   & .toggles {
     gap: 12px;
     font-size: var(--sm);

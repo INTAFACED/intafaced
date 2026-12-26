@@ -766,7 +766,7 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
           <Pair name="Open position">
             {units(pos.size)} {base(pos.market)} {pos.side}
           </Pair>
-          <Pair name="Stop">
+          <Pair name={stopCap(pos.side)}>
             {status.full && status.trigger ? (
               <span className="pos">{price(status.trigger)} · Active</span>
             ) : (
@@ -815,6 +815,9 @@ function Receipt({
   const fresh = positions.is === 'known' && positions.at >= since;
   const pos = fresh ? positions.value.find((r) => r.market === market) : null;
   const status = pos ? coverage(pos) : null;
+  /** Until the account was read again the trade from before the order says which way it goes. */
+  const way = pos?.side ?? draftExitSide(d, val(positions)?.find((r) => r.market === market)?.side),
+    guard = way ? stopCap(way) : 'Auto-exit';
   // The answer is there before the account was read again. For a moment that is no alarm: nothing is said about the stop until it was read.
   const [early, waits] = useState(true);
   useEffect(() => {
@@ -1005,7 +1008,7 @@ function Receipt({
       )}
       {!less && !coinStop && ((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip') && (
         <div className="facts">
-          <Pair name="Stop">
+          <Pair name={guard}>
             {waiting ? (
               d.stop === 'none' && !sealed.preview.cover?.taken ? (
                 'Not requested'
@@ -1124,7 +1127,7 @@ function Rest({
         </Pair>
       ) : null}
       <Pair name={left ? 'Still ' + left.side : 'Still open'}>{left ? units(left.size) + ' ' + b : 'Checking'}</Pair>
-      <Pair name="Stop">{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
+      <Pair name={stopCap(left?.side ?? pos?.side)}>{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
       <Pair name="Target">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
       {now?.room && <Pair name="To liquidation">{pct(now.room, 1, false)}</Pair>}
     </div>
@@ -1848,6 +1851,8 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
     goal = coverage(r, 'target');
   const [stop, setStop] = useState(initialStop ?? active.trigger ?? (active.none && m ? stopPrice(m, r.mark, r.side) : '')),
     [target, setTarget] = useState(goal.trigger ?? '');
+  /** None stands, and the field above already holds a price for one: "No auto-sell" under it would deny what the field shows. */
+  const proposed = !!active.none && valid(stop);
   const changed = stop !== (active.trigger ?? '') || target !== (goal.trigger ?? '');
   const exits: Draft = {
     do: 'protect',
@@ -1875,13 +1880,14 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
         <Field step={m?.priceStep(valid(stop) ? stop : r.mark)} label={stopFormLabel(r.side)} value={stop} change={setStop}>
           <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
         </Field>
+        {proposed && <small className="warn">Not set yet</small>}
       </div>
       <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} />
       {r.guards?.map((g) => (
         <Pair
           key={g.orderId}
           name={
-            (g.kind === 'stop' ? 'Stop' : 'Target') +
+            (g.kind === 'stop' ? stopCap(r.side) : 'Target') +
             ' · ' +
             { armed: 'Active', waiting: 'Waiting', asked: 'Sent', lost: 'Missing' }[g.state]
           }
@@ -1889,7 +1895,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           {g.covers} at {price(g.trigger)}
         </Pair>
       ))}
-      {!active.full && !active.all && active.status !== 'After liquidation' && <span className="warn">{active.status}</span>}
+      {!active.full && !active.all && !proposed && active.status !== 'After liquidation' && <span className="warn">{active.status}</span>}
       {rest && coversRest(current, rest) && (
         <button className="minor" onClick={() => review(rest)}>
           Cover all of it
@@ -1955,11 +1961,8 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           </button>
         </div>
       </details>
-      <div className="chips">
-        <button
-          style={{ flex: 1.8 }}
-          onClick={() => review({ do: 'close', market: r.market, share: '0.5', kind: 'market', stopTo: 'entry' })}
-        >
+      <div className="chips wraps">
+        <button onClick={() => review({ do: 'close', market: r.market, share: '0.5', kind: 'market', stopTo: 'entry' })}>
           Close half · Stop to break-even
         </button>
         <button onClick={() => review({ do: 'flip', market: r.market })}>Reverse</button>

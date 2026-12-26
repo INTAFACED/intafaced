@@ -13,6 +13,7 @@ import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy } from '../made.ts';
 import { accountAmount, countedIn, madeInCents, unreadOf } from '../total.ts';
+import { stopNoun } from '../stop-words.ts';
 import { currentPosition } from '../cover.ts';
 import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
@@ -441,12 +442,15 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     parts = w.positions.flatMap((p) =>
       p.ends ? [] : (p.met ?? []).filter((x) => x.what === 'stop' || x.what === 'target').map((x) => [p, x.what] as const),
     );
+  const held = val(s.plug.positions.read()),
+    exit = (what: 'stop' | 'target', market: MarketId): string =>
+      what === 'stop' ? stopNoun(held?.find((p) => p.market === market)?.side) : what;
   const balance = equity !== null && w.equity !== null ? { from: equity, to: w.equity } : null;
   const moved = balance ? sub(balance.to, balance.from) : w.change;
   if (moved == null) return { title: 'Your account can’t be read right now', note: words, of };
   const how = [
     ...ends.map(
-      (p) => `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${p.ends}`}`,
+      (p) => `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${exit(p.ends!, p.market)}`}`,
     ),
     ...(w.opened ?? []).map(({ market, met, profit }) => {
       const m = names.by.get(market),
@@ -455,7 +459,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
         ? `the order that waits in ${name} isn’t counted`
         : `${name} ${met.map((x) => `${x.what} at ${m ? at(m, x.price) : x.price}`).join(', ')}: ${usd(profit, true)}`;
     }),
-    ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${what}`),
+    ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${exit(what, p.market)}`),
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
     ...(coins?.left ?? []),
   ].join(', ');

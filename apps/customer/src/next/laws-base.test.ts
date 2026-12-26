@@ -312,7 +312,7 @@ describe('base/command/typed and rows invariants (#17581, #18105, #18227, #18247
     });
     const row = answer(s, shelf([BTC_PERP]), 'if everything falls 10%');
     expect(row).not.toBeNull();
-    expect(row!.note).toContain('a part of BTC ends at its stop');
+    expect(row!.note).toContain('a part of BTC ends at its auto-sell');
     // Catches: a known change losing its explanation or exposing a placeholder when only the starting equity was unread.
     const partialAccount = seenFor([BTC_PERP], {
       positions: [pos],
@@ -322,7 +322,7 @@ describe('base/command/typed and rows invariants (#17581, #18105, #18227, #18247
     });
     const change = answer(partialAccount, shelf([BTC_PERP]), 'if everything falls 10%');
     expect(change?.title).toBe(row?.title);
-    expect(change?.note).toContain('a part of BTC ends at its stop');
+    expect(change?.note).toContain('a part of BTC ends at its auto-sell');
     expect(change?.note).not.toContain('account');
     expect(change?.acts?.some((act) => act.id === 'copy')).toBe(false);
   });
