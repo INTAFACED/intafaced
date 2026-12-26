@@ -930,6 +930,7 @@ body {
     overflow-wrap: anywhere;
   }
   & .one-line-cta {
+    width: auto;
     --bh: 32px;
     --bp: 14px;
     --bf: 12px;

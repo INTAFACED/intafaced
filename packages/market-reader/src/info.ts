@@ -10,7 +10,7 @@ import { MarketReaderError, type ReadTurn } from './types.js';
  */
 const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, past: 600, replay: 500, later: 400 };
 /** Replay lookups have a strict ceiling of their own so ten people looking up large accounts never slow live prices, charts, or orders. */
-const REPLAY_WEIGHT = 360;
+const REPLAY_WEIGHT = 480;
 /** While people open charts or copy an account, what nobody waits for leaves them this much more. */
 const LATER_BESIDE_PEOPLE = 300;
 const PEOPLE_LEFT_MS = 120_000;

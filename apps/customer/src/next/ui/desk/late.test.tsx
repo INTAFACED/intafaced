@@ -272,6 +272,35 @@ test('without an answer it says so, sends nothing, and comes back by itself', as
   expect(sent).toHaveLength(1);
 });
 
+// Catches: Enter doing nothing on a review that says Enter, after its price was away for a moment (seen on the beta on 26 Dec 2026).
+test.each([
+  ['back to its button', false],
+  ['but never out of a field the person went to', true],
+] as const)('once the price is back, so is the keyboard: %s', async (_, elsewhere) => {
+  // A browser takes the keyboard from a button that is switched off. The test page doesn't, so this does.
+  const browser = () => {
+    if (!go().disabled || document.activeElement !== go()) return;
+    const nowhere = document.body.appendChild(document.createElement('input'));
+    nowhere.focus();
+    nowhere.blur();
+    nowhere.remove();
+  };
+  await show(close);
+  await pass(1_000);
+  expect(document.activeElement).toBe(go());
+  refuses = { refused: 'next.exchange_away', words: 'TEST away', again: true };
+  await pass(30_000, browser);
+  expect(go().disabled).toBe(true);
+  expect(document.activeElement).toBe(document.body);
+  const field = document.body.appendChild(document.createElement('input'));
+  if (elsewhere) field.focus();
+  refuses = null;
+  await pass(2_000, browser);
+  expect(go().disabled).toBe(false);
+  expect(document.activeElement).toBe(elsewhere ? field : go());
+  expect(sent).toEqual([]);
+});
+
 test('a close with no answer yet offers no second one, and looks by itself what became of it', async () => {
   refuses = { refused: 'next.held', words: 'TEST no answer yet' };
   await show(close);

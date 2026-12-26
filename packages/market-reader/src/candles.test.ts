@@ -310,3 +310,64 @@ it('drains dirty charts in bounded periodic chunks and flushes the rest on close
   barCandles.tick([]);
   expect(barBatches).toHaveLength(3);
 });
+
+// Catches: replay candle reads triggering multi-day contiguous backfills up to now, re-fetching slices already held in a live chart, or leaking queued reads on timeout/cancel.
+it('serves replay slices from live charts at zero cost and fetches only the exact window when outside cache', async () => {
+  const MINUTE = 60_000;
+  const asked: { readonly coin: string; readonly startMs: number; readonly endMs: number; readonly aborted: () => boolean }[] = [];
+  const saves: (readonly KeptChart[])[] = [];
+  const source: CandleSource = {
+    ask: (want, _turn, signal) => {
+      asked.push({ coin: want.coin, startMs: want.startMs, endMs: want.endMs, aborted: () => signal?.aborted === true });
+      if (want.coin === 'HANG') {
+        return { answer: new Promise<RealCandle[]>(() => undefined), want() {} };
+      }
+      const rows: RealCandle[] = [];
+      for (let t = Math.ceil(want.startMs / MINUTE) * MINUTE; t <= want.endMs; t += MINUTE) rows.push(bar(t));
+      return { answer: Promise.resolve(rows), want() {} };
+    },
+    waitMs: () => 1_000,
+  };
+  const candles = new Candles(source, Date.now, {
+    load: () => [],
+    save: (charts) => {
+      saves.push(charts);
+    },
+  });
+
+  // 1. Live chart covering the last 4 hours answers a replay slice inside that span with ZERO upstream reads.
+  const liveFrom = TODAY - 4 * HOUR_MS;
+  candles.hears('BTC', liveFrom);
+  await candles.rows({ coin: 'BTC', interval: '1m', startMs: liveFrom, endMs: Date.now(), turn: 'later' });
+  expect(asked).toHaveLength(1);
+  const warmSlice = await candles.rows({
+    coin: 'BTC',
+    interval: '1m',
+    startMs: TODAY - 2 * HOUR_MS,
+    endMs: TODAY - HOUR_MS,
+    turn: 'replay',
+  });
+  expect(asked).toHaveLength(1);
+  expect(warmSlice).toHaveLength(61);
+
+  // 2. Historical replay slice 36 hours ago fetches ONLY [startMs, endMs] (not up to `now` or `chart.fromMs`) and never dirties disk persistence.
+  const oldStart = TODAY - 36 * HOUR_MS;
+  const oldEnd = oldStart + 90 * MINUTE;
+  const coldSlice = await candles.rows({ coin: 'BTC', interval: '1m', startMs: oldStart, endMs: oldEnd, turn: 'replay' });
+  expect(asked).toHaveLength(2);
+  expect(asked[1]?.startMs).toBe(oldStart);
+  expect(asked[1]?.endMs).toBe(oldEnd);
+  expect(coldSlice).toHaveLength(91);
+
+  // Disk save contains only the live 4h chart (never bloated with 36h backfill).
+  candles.save();
+  expect(saves.flat().every((chart) => chart.fromMs === liveFrom)).toBe(true);
+
+  // 3. Timed-out replay slice aborts its own upstream request cleanly and throws busy (not aborted).
+  const hanging = expect(
+    candles.rows({ coin: 'HANG', interval: '1m', startMs: oldStart, endMs: oldEnd, turn: 'replay' }),
+  ).rejects.toMatchObject({ code: 'busy' });
+  await vi.advanceTimersByTimeAsync(75_001);
+  await hanging;
+  expect(asked[2]?.aborted()).toBe(true);
+});

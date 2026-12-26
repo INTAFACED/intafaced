@@ -1,23 +1,28 @@
 /**
- * BEST CUT solver: finds the globally smallest, cheapest cut that survives a simultaneous multi-market crash.
+ * BEST CUT solver: finds the globally cheapest cut that survives a simultaneous multi-market crash,
+ * plus exact before/after liquidation drop thresholds along that same crash ray.
  *
  * Reuses `live/risk/draft-impact.ts` (`prepareCutContext`, `priceMarketClose`, `evaluatePoolCut`,
  * `cutBreakpointsForPosition`) so there is ZERO second sum for maintenance margins, shared pools,
  * stops, targets, waiting orders, fees, or L2 order book slippage.
  *
  * Exact optimality guarantee:
- *   - Within any single trade `p`, finds the EXACT minimum valid lot count `q*` (respecting `lotSize`,
- *     `minOrderNotional`, and L2 book depth) that survives the crash — using exact piecewise-concave
- *     breakpoint search when non-monotone (multi-level L2 books, hedges, stops/targets, flipping limits,
- *     multi-tier isolated margin) and exact binary search when provably monotone.
+ *   - Within any single trade `p`, prefers clean partial cuts that leave a real position behind
+ *     (strictly below `fullCloseSnapShare`, default 85%, AND remaining notional >= `minOrderNotional`).
+ *     If surviving requires selling so much that hardly anything is left, snaps honestly to full close
+ *     (`share: '1'`, "Close SOL?") whenever full close survives; only falls back to residual `[85%, 100%)`
+ *     partials if full close itself fails (e.g. shallow L2 book or broken hedge).
+ *   - Within any valid range, finds the EXACT minimum valid lot count `q*` (respecting `lotSize`,
+ *     `minOrderNotional`, and L2 book depth) using exact piecewise-concave breakpoint search when
+ *     non-monotone and exact binary search when provably monotone.
  *   - Across all candidate trades in an endangered pool, picks the globally optimal cut under exact
  *     lexicographic order `(exitCost ASC, cutNotional ASC, share ASC, symbol ASC)`:
- *       1. Lowest exact dollar cost of leaving (fee + adverse book slippage) — equivalently maximizing
- *          margin room freed per dollar it costs to get out.
+ *       1. Lowest exact dollar cost of leaving (fee + adverse book slippage).
  *       2. Tie-break by smallest cut notional (exact dollar size sold/bought).
  *       3. Tie-break by smallest share of position, then deterministic symbol order.
  *   - When NO single trade can save an endangered pool even at 100%, computes the exact minimum uniform
- *     `{ do: 'close all', only, share }` cut in 0.01% steps (`1..10_000` bps) that survives in one press.
+ *     `{ do: 'close all', only, share }` cut in 0.01% steps (`1..10_000` bps) that survives in one press
+ *     (snapping >= 85% to full close-all when full close-all survives).
  */
 import type { Dec, Draft, MarketId } from '../../../plug.ts';
 import {
@@ -39,10 +44,19 @@ import {
 const DIRECT_SCAN_MAX_STEPS = 2048n;
 const TERNARY_SCAN_WIDTH = 8n;
 const SHARE_BPS_FULL = 10_000n;
+const MAX_RAY_LAMBDA = 32n * SCALE;
+
+/** Default near-full-close snap share: cutting >= 85% leaves hardly anything behind, so say "Close SOL?" honestly. */
+export const DEFAULT_FULL_CLOSE_SNAP_SHARE: Dec = '0.85';
 
 export interface BestCutOptions {
   /** Markets that cannot currently accept a close order (halted/closed or pending unanswered hold). */
   readonly blockedSymbols?: ReadonlySet<MarketId>;
+  /**
+   * Share threshold in `(0, 1]` at or above which a partial cut snaps to a clean full close (`share: '1'`, "Close SOL?")
+   * whenever full close survives. Defaults to `'0.85'`. Pass `'1'` or `null` to disable near-full snapping.
+   */
+  readonly fullCloseSnapShare?: Dec | null;
   /** @internal Override direct-scan threshold (defaults to 2048) so tests can stress the breakpoint solver on small-lot cases. */
   readonly _directScanMaxSteps?: bigint;
 }
@@ -103,6 +117,29 @@ export interface PoolUniformCut {
 
 export type PoolCutPlan = SingleTradeCut | PoolUniformCut;
 
+export interface PoolDropBenefit {
+  readonly poolKey: string;
+  readonly direction: 'drop' | 'rise' | 'move';
+  /** Exact weighted move share along the scenario ray that liquidates the pool BEFORE the cut (`'0'` if liquidated now). */
+  readonly beforeDrop: Dec;
+  /**
+   * Exact conservative move share that liquidates the pool AFTER the cut (`null` when all pool trades are closed,
+   * when remaining longs survive even a 100% drop to $0, or when remaining trades survive past `afterMoreThan`).
+   */
+  readonly afterDrop: Dec | null;
+  /** True when the cut closes every open trade in this pool (nothing left open in it). */
+  readonly closedAllInPool: boolean;
+  /** True when remaining open longs survive even a 100% drop to $0. */
+  readonly afterSurvivesFull: boolean;
+  /** Verified lower bound when remaining trades (e.g. low-leverage shorts) still survive beyond the max tested ray multiple. */
+  readonly afterMoreThan: Dec | null;
+  /**
+   * Non-null ONLY when exactly one trade remains open in the pool AND the scenario's per-coin moves were non-uniform,
+   * in which case `afterDrop` is that single remaining coin's exact own liquidation move (matching the review's liquidation price).
+   */
+  readonly singleRemainingSymbol: MarketId | null;
+}
+
 export type PoolCutResult =
   | { readonly status: 'safe'; readonly poolKey: string }
   | { readonly status: 'unknown'; readonly poolKey: string; readonly reason: string }
@@ -146,9 +183,25 @@ export type BestCutResult =
       readonly pools: readonly PoolCutResult[];
     };
 
+function divFloor(a: bigint, b: bigint): bigint {
+  if (a >= 0n) return a / b;
+  return -((-a + b - 1n) / b);
+}
+
 function divCeil(a: bigint, b: bigint): bigint {
   if (a >= 0n) return (a + b - 1n) / b;
   return a / b;
+}
+
+function absBig(v: bigint): bigint {
+  return v < 0n ? -v : v;
+}
+
+function resolveSnapShare(raw: Dec | null | undefined): bigint | null {
+  if (raw === null) return null;
+  const parsed = parseDec(raw === undefined ? DEFAULT_FULL_CLOSE_SNAP_SHARE : raw);
+  if (parsed === null || parsed <= 0n || parsed >= SCALE) return null;
+  return parsed;
 }
 
 /**
@@ -166,6 +219,36 @@ export function closeShareForSize(absSize: bigint, cutQty: bigint, lotSize: bigi
     if ((absSize * prev) / SCALE >= cutQty) share = prev;
   }
   return formatDec(share);
+}
+
+/**
+ * Largest integer partial step `k <= effectiveMaxPartial` that leaves a meaningful position behind:
+ *   1. `k * lotSize * SCALE < absSize * snapShareScaled` (strictly below the snap share, e.g. < 85%), AND
+ *   2. if `minOrderNotional > 0`: `((absSize - k * lotSize) * mark) / SCALE >= minOrderNotional` (no untradeable dust).
+ */
+export function cleanMaxPartialStepOf(
+  absSize: bigint,
+  lotSize: bigint,
+  mark: bigint | null,
+  minOrderNotional: bigint | null,
+  effectiveMaxPartial: bigint,
+  snapShareScaled: bigint,
+): bigint {
+  if (absSize <= 0n || lotSize <= 0n || effectiveMaxPartial <= 0n) return 0n;
+  // Strictly less than absSize * snapShareScaled / SCALE => max q = floor((absSize * snapShareScaled - 1) / SCALE).
+  const maxQByShare = (absSize * snapShareScaled - 1n) / SCALE;
+  let maxStep = maxQByShare > 0n ? maxQByShare / lotSize : 0n;
+  if (maxStep > effectiveMaxPartial) maxStep = effectiveMaxPartial;
+
+  if (mark !== null && mark > 0n && minOrderNotional !== null && minOrderNotional > 0n) {
+    // Remaining q_rem = absSize - k * lotSize must satisfy (q_rem * mark) / SCALE >= minOrderNotional,
+    // i.e. q_rem >= ceil(minOrderNotional * SCALE / mark) => k * lotSize <= absSize - minRemQty.
+    const minRemQty = divCeil(minOrderNotional * SCALE, mark);
+    if (absSize <= minRemQty) return 0n;
+    const maxStepByDust = (absSize - minRemQty) / lotSize;
+    if (maxStepByDust < maxStep) maxStep = maxStepByDust;
+  }
+  return maxStep > 0n ? maxStep : 0n;
 }
 
 interface ScoredSingle {
@@ -195,8 +278,8 @@ type PositionSearchResult =
   | { readonly is: 'unknown'; readonly reason: string; readonly bookDepthExceeded: boolean };
 
 /**
- * Find the EXACT smallest surviving cut `q*` on a single position `symbol` inside `poolKey`.
- * Guaranteed identical to exhaustive enumeration over every valid lot step `k` + full close.
+ * Find the EXACT optimal surviving cut `q*` on a single position `symbol` inside `poolKey`.
+ * Guaranteed identical to clean-room exhaustive enumeration with the same near-full-close snap rule.
  */
 function searchSinglePosition(
   ctx: CutContext,
@@ -204,6 +287,7 @@ function searchSinglePosition(
   symbol: MarketId,
   side: 'long' | 'short',
   directScanMaxSteps: bigint,
+  snapShareScaled: bigint | null,
 ): PositionSearchResult {
   const bp = cutBreakpointsForPosition(ctx, poolKey, symbol);
   if (!bp.valid) {
@@ -214,9 +298,10 @@ function searchSinglePosition(
     };
   }
 
+  const pool = ctx.pools.get(poolKey);
+  const member = pool?.members.find((m) => m.symbol === symbol);
   const effectiveMaxPartial =
     bp.maxBookPartialStep !== null && bp.maxBookPartialStep < bp.maxPartialStep ? bp.maxBookPartialStep : bp.maxPartialStep;
-  const hasPartials = bp.minPartialStep <= effectiveMaxPartial;
   const FULL_SENTINEL = -1n;
 
   const cache = new Map<bigint, CutPoolEval>();
@@ -239,7 +324,7 @@ function searchSinglePosition(
   };
 
   /** Binary search for the smallest surviving integer step in `(loFail, hiPass]` given `evalStep(hiPass).survives === true`. */
-  const binaryLeftmost = (loFail: bigint, hiPass: bigint): bigint => {
+  const binaryLeftmost = (loFail: bigint, hiPass: bigint, minAllowed: bigint): bigint => {
     let lo = loFail;
     let hi = hiPass;
     while (lo + 1n < hi) {
@@ -247,95 +332,109 @@ function searchSinglePosition(
       if (evalStep(mid).survives) hi = mid;
       else lo = mid;
     }
-    // Step down if 1-wei rounding ever made `hi - 1` also survive.
-    while (hi > bp.minPartialStep && evalStep(hi - 1n).survives) hi -= 1n;
+    while (hi > minAllowed && evalStep(hi - 1n).survives) hi -= 1n;
     return hi;
+  };
+
+  /** Exact leftmost surviving step inside `[rangeLo, rangeHi]`, or `null` if none survives. */
+  const searchPartialRange = (rangeLo: bigint, rangeHi: bigint): bigint | null => {
+    if (rangeLo > rangeHi) return null;
+    const span = rangeHi - rangeLo + 1n;
+    if (span <= directScanMaxSteps) {
+      for (let k = rangeLo; k <= rangeHi; k += 1n) {
+        if (evalStep(k).survives) return k;
+      }
+      return null;
+    }
+    if (bp.isProvablyMonotone) {
+      if (evalStep(rangeLo).survives) return rangeLo;
+      if (evalStep(rangeHi).survives) return binaryLeftmost(rangeLo, rangeHi, rangeLo);
+      return null;
+    }
+
+    // Clip sorted knots to [rangeLo, rangeHi], preserving exact piecewise-concave segments.
+    const knots: bigint[] = [rangeLo];
+    for (const k of bp.partialKnots) {
+      if (k > rangeLo && k < rangeHi && knots[knots.length - 1] !== k) knots.push(k);
+    }
+    if (knots[knots.length - 1] !== rangeHi) knots.push(rangeHi);
+
+    for (let i = 0; i < knots.length; i += 1) {
+      const a = knots[i]!;
+      if (evalStep(a).survives) return a;
+      if (i + 1 >= knots.length) break;
+      const b = knots[i + 1]!;
+      if (b <= a) continue;
+      if (evalStep(b).survives) return binaryLeftmost(a, b, rangeLo);
+      if (b - a <= TERNARY_SCAN_WIDTH * 2n) {
+        for (let k = a + 1n; k < b; k += 1n) {
+          if (evalStep(k).survives) return k;
+        }
+        continue;
+      }
+      let lo = a;
+      let hi = b;
+      let hitSurviving: bigint | null = null;
+      while (hi - lo > TERNARY_SCAN_WIDTH) {
+        const third = (hi - lo) / 3n;
+        const m1 = lo + third;
+        const m2 = hi - third;
+        const e1 = evalStep(m1);
+        if (e1.survives) {
+          hitSurviving = m1;
+          break;
+        }
+        const e2 = evalStep(m2);
+        if (e2.survives) {
+          hitSurviving = m2;
+          break;
+        }
+        const c1 = e1.minCushion;
+        const c2 = e2.minCushion;
+        if (c1 === null || c2 === null) break;
+        if (c1 < c2) lo = m1;
+        else hi = m2;
+      }
+      if (hitSurviving !== null) return binaryLeftmost(a, hitSurviving, rangeLo);
+      for (let k = lo + 1n; k < hi; k += 1n) {
+        if (evalStep(k).survives) return binaryLeftmost(a, k, rangeLo);
+      }
+    }
+    return null;
   };
 
   let winningStep: bigint | null = null;
 
-  if (hasPartials) {
-    const span = effectiveMaxPartial - bp.minPartialStep + 1n;
-    if (span <= directScanMaxSteps) {
-      for (let k = bp.minPartialStep; k <= effectiveMaxPartial; k += 1n) {
-        if (evalStep(k).survives) {
-          winningStep = k;
-          break;
-        }
-      }
-    } else if (bp.isProvablyMonotone) {
-      if (evalStep(bp.minPartialStep).survives) {
-        winningStep = bp.minPartialStep;
-      } else if (evalStep(effectiveMaxPartial).survives) {
-        winningStep = binaryLeftmost(bp.minPartialStep, effectiveMaxPartial);
-      }
-    } else {
-      // Exact piecewise-concave search over all sorted knot intervals [a, b] from left to right.
-      const knots = bp.partialKnots;
-      for (let i = 0; i < knots.length && winningStep === null; i += 1) {
-        const a = knots[i]!;
-        if (evalStep(a).survives) {
-          winningStep = a;
-          break;
-        }
-        if (i + 1 >= knots.length) break;
-        const b = knots[i + 1]!;
-        if (b <= a) continue;
-        if (evalStep(b).survives) {
-          winningStep = binaryLeftmost(a, b);
-          break;
-        }
-        if (b - a <= TERNARY_SCAN_WIDTH * 2n) {
-          for (let k = a + 1n; k < b; k += 1n) {
-            if (evalStep(k).survives) {
-              winningStep = k;
-              break;
-            }
-          }
-          continue;
-        }
-        // Concave peak search on (a, b): `minCushion(k)` is concave on [a, b], so if ANY step in (a, b) survives,
-        // the peak has `minCushion > 0` and survives!
-        let lo = a;
-        let hi = b;
-        let hitSurviving: bigint | null = null;
-        while (hi - lo > TERNARY_SCAN_WIDTH) {
-          const third = (hi - lo) / 3n;
-          const m1 = lo + third;
-          const m2 = hi - third;
-          const e1 = evalStep(m1);
-          if (e1.survives) {
-            hitSurviving = m1;
-            break;
-          }
-          const e2 = evalStep(m2);
-          if (e2.survives) {
-            hitSurviving = m2;
-            break;
-          }
-          const c1 = e1.minCushion;
-          const c2 = e2.minCushion;
-          if (c1 === null || c2 === null) break;
-          if (c1 < c2) lo = m1;
-          else hi = m2;
-        }
-        if (hitSurviving !== null) {
-          winningStep = binaryLeftmost(a, hitSurviving);
-          break;
-        }
-        for (let k = lo + 1n; k < hi; k += 1n) {
-          if (evalStep(k).survives) {
-            winningStep = binaryLeftmost(a, k);
-            break;
-          }
-        }
+  if (snapShareScaled !== null) {
+    const cleanMax = cleanMaxPartialStepOf(
+      bp.absSize,
+      bp.lotSize,
+      member?.mark ?? null,
+      member?.minOrderNotional ?? null,
+      effectiveMaxPartial,
+      snapShareScaled,
+    );
+    // Phase 1: search clean partials that leave a meaningful remaining position.
+    if (bp.minPartialStep <= cleanMax) {
+      winningStep = searchPartialRange(bp.minPartialStep, cleanMax);
+    }
+    // Phase 2: if surviving requires selling >= snapShare or leaving untradeable dust, prefer full close ("Close SOL?").
+    if (winningStep === null && bp.bookCoversFull && evalStep(FULL_SENTINEL).survives) {
+      winningStep = FULL_SENTINEL;
+    }
+    // Phase 3: fallback to residual near-full partials ONLY if full close itself failed (e.g. thin book or broken hedge).
+    if (winningStep === null) {
+      const residualLo = cleanMax + 1n > bp.minPartialStep ? cleanMax + 1n : bp.minPartialStep;
+      if (residualLo <= effectiveMaxPartial) {
+        winningStep = searchPartialRange(residualLo, effectiveMaxPartial);
       }
     }
-  }
-
-  // Try full close `q = absSize` if no partial step survived and the book covers the full position.
-  if (winningStep === null && bp.bookCoversFull) {
-    if (evalStep(FULL_SENTINEL).survives) {
+  } else {
+    // Unsnapped exact mode: all partials first, then full close.
+    if (bp.minPartialStep <= effectiveMaxPartial) {
+      winningStep = searchPartialRange(bp.minPartialStep, effectiveMaxPartial);
+    }
+    if (winningStep === null && bp.bookCoversFull && evalStep(FULL_SENTINEL).survives) {
       winningStep = FULL_SENTINEL;
     }
   }
@@ -417,7 +516,8 @@ function cutsForUniformShare(
 
 /**
  * Fallback when NO single trade in an endangered pool can rescue it:
- * find the exact smallest uniform `share` in 0.01% steps (`1..10_000` bps) for `{ do: 'close all', only, share }`.
+ * find the exact smallest uniform `share` in 0.01% steps (`1..10_000` bps) for `{ do: 'close all', only, share }`
+ * (snapping >= `fullCloseSnapShare` to full close-all when full close-all survives).
  */
 function searchUniformPoolCut(
   ctx: CutContext,
@@ -425,6 +525,7 @@ function searchUniformPoolCut(
   tradeableSymbols: readonly MarketId[],
   stake: Dec,
   savesSymbols: readonly MarketId[],
+  snapShareScaled: bigint | null,
 ): { readonly is: 'found'; readonly plan: PoolUniformCut } | { readonly is: 'none'; readonly unknownReason: string | null } {
   if (tradeableSymbols.length < 2) return { is: 'none', unknownReason: null };
 
@@ -457,7 +558,6 @@ function searchUniformPoolCut(
   let bestBps: bigint | null = null;
   let bestEval: { readonly cuts: Map<MarketId, bigint>; readonly active: MarketId[]; readonly res: CutPoolEval } | null = null;
 
-  // Check if every tradeable leg in this pool is provably monotone (no shallow books, stops, waiting orders, hedges, or flips).
   let allMonotone = true;
   const rawKnots: bigint[] = [1n, SHARE_BPS_FULL];
   const pushBps = (b: bigint): void => {
@@ -515,9 +615,6 @@ function searchUniformPoolCut(
       bestEval = winEval;
     }
   } else {
-    // Non-monotone fallback (thin L2 books, stops, waiting orders, hedges):
-    // Between consecutive critical bps knots (book level edges, depth caps, min-notional jumps, tier/order knots),
-    // minCushion(bps) is piecewise concave. Inspect intervals left-to-right so the first surviving bps is globally optimal.
     rawKnots.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const knots: bigint[] = [];
     for (const k of rawKnots) {
@@ -577,7 +674,6 @@ function searchUniformPoolCut(
         break;
       }
 
-      // Neither endpoint survives: ternary search for a concave interior surviving peak on (a, b).
       let l = a;
       let r = b;
       let hitBps: bigint | null = null;
@@ -616,6 +712,18 @@ function searchUniformPoolCut(
 
   if (bestBps === null || bestEval === null) {
     return { is: 'none', unknownReason };
+  }
+
+  // Near-full uniform snap: if surviving requires closing >= snapShare of every trade, say "Close both trades?" honestly.
+  if (snapShareScaled !== null && bestBps < SHARE_BPS_FULL) {
+    const snapBps = divCeil(snapShareScaled * SHARE_BPS_FULL, SCALE);
+    if (bestBps >= snapBps) {
+      const fullCheck = cachedEval(SHARE_BPS_FULL);
+      if (fullCheck.res.survives) {
+        bestBps = SHARE_BPS_FULL;
+        bestEval = fullCheck;
+      }
+    }
   }
 
   const share = bestBps >= SHARE_BPS_FULL ? '1' : formatDec((bestBps * SCALE) / SHARE_BPS_FULL);
@@ -666,6 +774,7 @@ function solvePool(
   pool: CutPoolBaseline,
   blockedSymbols: ReadonlySet<MarketId>,
   directScanMaxSteps: bigint,
+  snapShareScaled: bigint | null,
 ): PoolCutResult {
   if (pool.unknownEquity || pool.moveUnknown || pool.carryUnknown || pool.equity === null) {
     return { status: 'unknown', poolKey: pool.key, reason: 'Margin or market figures are missing for this position.' };
@@ -699,7 +808,7 @@ function solvePool(
   let anyBookDepthExceeded = false;
 
   for (const m of tradeable) {
-    const res = searchSinglePosition(ctx, pool.key, m.symbol, m.side, directScanMaxSteps);
+    const res = searchSinglePosition(ctx, pool.key, m.symbol, m.side, directScanMaxSteps, snapShareScaled);
     if (res.is === 'found') {
       if (bestSingle === null || isBetterSingle(res.candidate, bestSingle)) {
         bestSingle = res.candidate;
@@ -713,7 +822,6 @@ function solvePool(
   }
 
   if (bestSingle !== null) {
-    // If another trade had unreadable fee/book rules (not merely shallow depth), we cannot prove `bestSingle` is globally cheapest!
     if (anyUnknownReason !== null) {
       return { status: 'unknown', poolKey: pool.key, reason: anyUnknownReason };
     }
@@ -749,13 +857,13 @@ function solvePool(
     return { status: 'unknown', poolKey: pool.key, reason: anyUnknownReason };
   }
 
-  // No single trade alone could save the pool: try a one-press uniform `{ do: 'close all', only, share }` cut.
   const uniform = searchUniformPoolCut(
     ctx,
     pool,
     tradeable.map((m) => m.symbol),
     stake,
     savesSymbols,
+    snapShareScaled,
   );
   if (uniform.is === 'found') {
     return { status: 'cut', poolKey: pool.key, plan: uniform.plan };
@@ -779,6 +887,245 @@ function solvePool(
 }
 
 /**
+ * Compute exact before-cut and after-cut liquidation drop thresholds along the real co-movement ray of `scenario`,
+ * reusing `prepareCutContext` + `evaluatePoolCut` directly (zero duplicate liquidation math).
+ */
+export function poolLiquidationDrop(account: ImpactAccount, scenario: CrashScenario, plan: PoolCutPlan): PoolDropBenefit | null {
+  const baseCtx = prepareCutContext(account, scenario);
+  const pool = baseCtx.pools.get(plan.poolKey);
+  if (!baseCtx.modeSupported || !pool || pool.unknownEquity || pool.equity === null) return null;
+
+  const markBySymbol = new Map<MarketId, bigint>();
+  for (const m of account.markets) {
+    const mk = parseDec(m.mark);
+    if (mk !== null && mk > 0n) markBySymbol.set(m.symbol, mk);
+  }
+  for (const p of account.positions) {
+    const mk = parseDec(p.markPrice);
+    if (mk !== null && mk > 0n) markBySymbol.set(p.symbol, mk);
+  }
+
+  const targetBySymbol = new Map<MarketId, bigint>();
+  for (const [sym, rawPx] of Object.entries(scenario.prices)) {
+    const px = parseDec(rawPx);
+    if (px === null || px < 0n) return null;
+    targetBySymbol.set(sym, px);
+  }
+
+  const cutMap = new Map<MarketId, bigint>();
+  if (plan.kind === 'single') {
+    const q = parseDec(plan.cutBase);
+    if (q === null || q <= 0n) return null;
+    cutMap.set(plan.symbol, q);
+  } else {
+    for (const leg of plan.legs) {
+      const q = parseDec(leg.cutBase);
+      if (q === null || q <= 0n) return null;
+      cutMap.set(leg.symbol, q);
+    }
+  }
+
+  // Classify ray direction, uniformity, and remaining pool positions after the cut.
+  let allDown = true;
+  let anyDown = false;
+  let allUp = true;
+  let anyUp = false;
+  let firstRelMove: bigint | null = null;
+  let isUniform = true;
+
+  const origMembers: { symbol: MarketId; signedSize: bigint; absSize: bigint; mark: bigint; delta: bigint }[] = [];
+  const remMembers: { symbol: MarketId; signedSize: bigint; absSize: bigint; mark: bigint; delta: bigint }[] = [];
+
+  for (const m of pool.members) {
+    const mk = m.mark;
+    if (mk === null || mk <= 0n) return null;
+    const to = targetBySymbol.get(m.symbol) ?? mk;
+    const delta = to - mk;
+    if (delta < 0n) {
+      anyDown = true;
+      allUp = false;
+    } else if (delta > 0n) {
+      anyUp = true;
+      allDown = false;
+    }
+    const rel = divFloor(delta * SCALE, mk);
+    if (firstRelMove === null) firstRelMove = rel;
+    else if (absBig(rel - firstRelMove) > SCALE / 10_000n) isUniform = false;
+
+    const signed = m.side === 'long' ? m.absSize : -m.absSize;
+    origMembers.push({ symbol: m.symbol, signedSize: signed, absSize: m.absSize, mark: mk, delta });
+
+    const cutQ = cutMap.get(m.symbol) ?? 0n;
+    const remAbs = m.absSize > cutQ ? m.absSize - cutQ : 0n;
+    if (remAbs > 0n) {
+      remMembers.push({
+        symbol: m.symbol,
+        signedSize: m.side === 'long' ? remAbs : -remAbs,
+        absSize: remAbs,
+        mark: mk,
+        delta,
+      });
+    }
+  }
+
+  const direction: 'drop' | 'rise' | 'move' = allDown && anyDown ? 'drop' : allUp && anyUp ? 'rise' : 'move';
+
+  const scenarioAt = (lambda: bigint): CrashScenario => {
+    const prices: Record<MarketId, Dec> = {};
+    for (const [sym, to] of targetBySymbol) {
+      const mk = markBySymbol.get(sym);
+      if (mk === undefined) {
+        prices[sym] = formatDec(to);
+        continue;
+      }
+      const delta = to - mk;
+      let px: bigint;
+      if (delta < 0n) {
+        px = mk + divFloor(delta * lambda, SCALE);
+        if (px < 0n) px = 0n;
+      } else if (delta > 0n) {
+        px = mk + divCeil(delta * lambda, SCALE);
+      } else {
+        px = mk;
+      }
+      prices[sym] = formatDec(px);
+    }
+    return {
+      prices,
+      horizonDays: scenario.horizonDays,
+      includeCarry: scenario.includeCarry === true,
+    };
+  };
+
+  /** Exact portfolio headline move at scalar `lambda` along the original ray (linear in `lambda`, capped at 100% on drops). */
+  const rayHeadlineAt = (lambda: bigint, roundUp: boolean): bigint => {
+    let totalNotional = 0n;
+    let totalLoss = 0n;
+    for (const m of origMembers) {
+      const move = m.delta < 0n ? -divFloor(-m.delta * lambda, SCALE) : m.delta > 0n ? divCeil(m.delta * lambda, SCALE) : 0n;
+      const clampedPx = m.mark + move < 0n ? 0n : m.mark + move;
+      totalLoss -= divFloor(m.signedSize * (clampedPx - m.mark), SCALE);
+      totalNotional += divCeil(m.absSize * m.mark, SCALE);
+    }
+    if (totalNotional <= 0n || totalLoss <= 0n) return 0n;
+    const share = roundUp ? divCeil(totalLoss * SCALE, totalNotional) : divFloor(totalLoss * SCALE, totalNotional);
+    return direction === 'drop' && share > SCALE ? SCALE : share;
+  };
+
+  const singleCoinDropAt = (member: (typeof remMembers)[number], lambda: bigint): bigint => {
+    const move =
+      member.delta < 0n ? -divFloor(-member.delta * lambda, SCALE) : member.delta > 0n ? divCeil(member.delta * lambda, SCALE) : 0n;
+    const px = member.mark + move < 0n ? 0n : member.mark + move;
+    const diff = absBig(px - member.mark);
+    return divFloor(diff * SCALE, member.mark);
+  };
+
+  const survivesAt = (lambda: bigint, cuts: ReadonlyMap<MarketId, bigint>): boolean => {
+    const trialCtx = prepareCutContext(account, scenarioAt(lambda));
+    const ev = evaluatePoolCut(trialCtx, plan.poolKey, cuts);
+    return ev.ok && !ev.unknown && ev.survives;
+  };
+
+  // 1. Exact before-cut liquidation drop threshold (binary search lambda in [0, SCALE]).
+  const emptyCuts = new Map<MarketId, bigint>();
+  const alreadyAtLiquidation = !survivesAt(0n, emptyCuts);
+  let beforeDropBig = 0n;
+  if (!alreadyAtLiquidation) {
+    let lo = 0n;
+    let hi = SCALE;
+    for (let i = 0; i < 24 && hi - lo > 1n; i += 1) {
+      const mid = (lo + hi) / 2n;
+      if (survivesAt(mid, emptyCuts)) lo = mid;
+      else hi = mid;
+    }
+    beforeDropBig = rayHeadlineAt(hi, true);
+    // If the pool survives at mark (lambda=0) yet net ray loss is <= 0 (e.g. liquidation came from carry/orders on a hedged ray),
+    // a single "% drop" cannot describe the trigger honestly — return null rather than claiming "at forced close right now".
+    if (beforeDropBig <= 0n) return null;
+  }
+
+  // 2. Exact after-cut liquidation drop threshold.
+  if (remMembers.length === 0) {
+    return {
+      poolKey: plan.poolKey,
+      direction,
+      beforeDrop: formatDec(beforeDropBig),
+      afterDrop: null,
+      closedAllInPool: true,
+      afterSurvivesFull: false,
+      afterMoreThan: null,
+      singleRemainingSymbol: null,
+    };
+  }
+
+  const singleRemaining = remMembers.length === 1 && !isUniform ? remMembers[0]! : null;
+
+  // Check if every remaining member is a downward-moving long that hits $0 at a finite lambda.
+  const allRemLongsMovingDown = remMembers.every((m) => m.signedSize > 0n && m.delta < 0n);
+  let zeroLambda = 0n;
+  if (allRemLongsMovingDown) {
+    for (const m of remMembers) {
+      const need = divCeil(m.mark * SCALE, -m.delta);
+      if (need > zeroLambda) zeroLambda = need;
+    }
+    if (zeroLambda < SCALE) zeroLambda = SCALE;
+    if (survivesAt(zeroLambda, cutMap)) {
+      return {
+        poolKey: plan.poolKey,
+        direction,
+        beforeDrop: formatDec(beforeDropBig),
+        afterDrop: null,
+        closedAllInPool: false,
+        afterSurvivesFull: true,
+        afterMoreThan: null,
+        singleRemainingSymbol: singleRemaining?.symbol ?? null,
+      };
+    }
+  }
+
+  let lo = SCALE;
+  let hi = allRemLongsMovingDown ? zeroLambda : 2n * SCALE;
+  if (!allRemLongsMovingDown) {
+    while (hi < MAX_RAY_LAMBDA && survivesAt(hi, cutMap)) {
+      lo = hi;
+      hi *= 2n;
+      if (hi > MAX_RAY_LAMBDA) hi = MAX_RAY_LAMBDA;
+    }
+    if (survivesAt(hi, cutMap)) {
+      const bound = singleRemaining ? singleCoinDropAt(singleRemaining, hi) : rayHeadlineAt(hi, false);
+      return {
+        poolKey: plan.poolKey,
+        direction,
+        beforeDrop: formatDec(beforeDropBig),
+        afterDrop: null,
+        closedAllInPool: false,
+        afterSurvivesFull: false,
+        afterMoreThan: bound > 0n ? formatDec(bound) : null,
+        singleRemainingSymbol: singleRemaining?.symbol ?? null,
+      };
+    }
+  }
+
+  for (let i = 0; i < 28 && hi - lo > 1n; i += 1) {
+    const mid = (lo + hi) / 2n;
+    if (survivesAt(mid, cutMap)) lo = mid;
+    else hi = mid;
+  }
+
+  const afterDropBig = singleRemaining ? singleCoinDropAt(singleRemaining, lo) : rayHeadlineAt(lo, false);
+  return {
+    poolKey: plan.poolKey,
+    direction,
+    beforeDrop: formatDec(beforeDropBig),
+    afterDrop: afterDropBig > 0n ? formatDec(afterDropBig) : null,
+    closedAllInPool: false,
+    afterSurvivesFull: false,
+    afterMoreThan: null,
+    singleRemainingSymbol: singleRemaining?.symbol ?? null,
+  };
+}
+
+/**
  * Pure, deterministic BEST CUT engine.
  * Safe to invoke headlessly from REPLAY (with no person or UI present) and from the live app.
  */
@@ -795,9 +1142,10 @@ export function findBestCut(account: ImpactAccount, scenario: CrashScenario, opt
 
   const blocked = options.blockedSymbols ?? new Set<MarketId>();
   const directScanMaxSteps = options._directScanMaxSteps ?? DIRECT_SCAN_MAX_STEPS;
+  const snapShareScaled = resolveSnapShare(options.fullCloseSnapShare);
   const poolResults: PoolCutResult[] = [];
   for (const pool of ctx.pools.values()) {
-    poolResults.push(solvePool(ctx, pool, blocked, directScanMaxSteps));
+    poolResults.push(solvePool(ctx, pool, blocked, directScanMaxSteps, snapShareScaled));
   }
 
   // Pick the highest-stake actionable cut first (forced close with most equity at risk wins).

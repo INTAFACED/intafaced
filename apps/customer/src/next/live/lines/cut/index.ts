@@ -1,28 +1,51 @@
 /**
- * BEST CUT: when a fall that happens in ordinary weeks would force-close the account,
- * finds the smallest cut that survives it at the lowest cost of leaving, in exact BigInt math.
+ * BEST CUT: when the worst single day these coins had together in the past year would force-close the account,
+ * finds the cheapest cut that survives it in exact BigInt math, snaps near-full cuts to a clean close,
+ * and explains on the review screen in one plain sentence what the press buys.
  */
 export {
   DEFAULT_MIN_WINDOWS,
   DEFAULT_ORDINARY_QUANTILE_BPS,
   DEFAULT_WINDOW_DAYS,
+  DEFAULT_WORST_DAY_MIN_DAYS,
+  DEFAULT_WORST_WEEK_MIN_WINDOWS,
+  barsFromMarketDays,
+  barsFromMarketHistory,
+  barsFromPastPrices,
+  barsFromVenueCandles,
+  historicalMove,
+  historyFromDailyBars,
   historyFromMarketDays,
   ordinaryFall,
+  worstDayTogether,
+  worstWeekTogether,
+  type DailyPriceBar,
+  type FallBasis,
+  type HistoricalMoveOptions,
+  type HistoricalMoveSources,
   type MarketHistory,
   type OpenLegSnapshot,
   type OrdinaryFallDirection,
   type OrdinaryFallOptions,
   type OrdinaryFallResult,
+  type PastDailyPrices,
+  type VenueDailyCandle,
+  type WorstDayOptions,
+  type WorstWeekOptions,
 } from './ordinary-fall.ts';
 export {
+  DEFAULT_FULL_CLOSE_SNAP_SHARE,
+  cleanMaxPartialStepOf,
   closeShareForSize,
   findBestCut,
+  poolLiquidationDrop,
   type BestCutOptions,
   type BestCutResult,
   type PoolCutPlan,
   type PoolCutResult,
+  type PoolDropBenefit,
   type PoolUniformCut,
   type SingleTradeCut,
 } from './solver.ts';
-export { bestCutLine, formatCutShare, type CutWordsOptions, type FallLabel } from './words.ts';
+export { bestCutLine, formatCutShare, reviewCutSentence, type CutWordsOptions, type FallLabel } from './words.ts';
 export { assessLiveBestCut, evaluateBestCutHeadless, makeCutSpeaker, type LiveCutAssessment, type LiveCutInputs } from './adapter.ts';
