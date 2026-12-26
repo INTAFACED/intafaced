@@ -9,6 +9,7 @@ import { startLiquid, type Liquid } from './liquid.ts';
 import { look } from './tone.ts';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.body.innerHTML = '';
@@ -25,7 +26,7 @@ function built(): { ink: HTMLCanvasElement; home: HTMLElement; asked: Record<str
     <canvas class="pool" data-calm="0.8" style="display: none !important"></canvas>
     <div class="glass" style="display: none !important">
       <header class="bar"></header>
-      <main><div class="home"><section class="hero" style="color: red"></section><section class="own"></section><section class="shut" style="display: none"></section></div></main>
+      <main><div class="home"><section class="hero" style="color: red"><img loading="lazy"></section><section class="own"></section><section class="shut" style="display: none"></section></div></main>
     </div>`;
   const ink = document.querySelector('canvas')!,
     asked: Record<string, number> = {},
@@ -85,7 +86,8 @@ it('what a browser does only at the first showing of Home is done before somebod
   expect(load.mock.calls.flat().join()).toContain('Glass');
   // One part after the other, each for two pictures, and nothing of what Home itself keeps hidden.
   expect(shown).toEqual(['bar', 'bar', 'hero', 'hero', 'own', 'own']);
-  expect(document.body.innerHTML.replace(/ (width|height)="\d+"/g, '')).toBe(before);
+  // Nothing of it changed, but that the browser fetches its signs also while it is hidden.
+  expect(document.body.innerHTML.replace(/ (width|height)="\d+"/g, '')).toBe(before.replace('lazy', 'eager'));
   expect(asked['linkProgram']).toBe(4);
   expect(asked['drawArraysInstanced']).toBe(1);
 
@@ -127,7 +129,6 @@ it('it waits for a hand that rests, and all of it is gone the moment somebody go
   await all;
   expect(document.body.innerHTML).toBe(before);
   expect(asked['linkProgram']).toBeUndefined();
-  vi.useRealTimers();
 });
 
 // Catches: a Home built ahead with three lines in each of its lists, because a hidden one has no size: the others and their signs then came in the fold.

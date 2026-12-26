@@ -60,25 +60,37 @@ function frameFor(size: number, now: number): { frame: HTMLElement; take(home: H
     dressed: Promise.all(come),
   };
 }
-/**
- * A hidden Home doesn't know how large it will be, so its lists hold three lines each. The copy knows, and Home is told: then all of its lines are there,
- * with their signs, before anybody comes.
- */
-async function fill(home: HTMLElement, copy: HTMLElement): Promise<void> {
-  const boxes = [...copy.querySelectorAll<HTMLElement>('[data-ahead]')].map(
-    (el) => [el.dataset['ahead']!, { w: el.clientWidth, h: el.clientHeight }] as const,
-  );
-  await new Promise<void>((go) => {
-    const come = new MutationObserver(() => end()),
-      late = setTimeout(() => end(), 1_000),
-      end = (): void => {
+/** Until nothing in it has changed for a while: the page writes in a hidden Home whenever it has time. */
+const written = (home: HTMLElement): Promise<void> =>
+  new Promise((go) => {
+    const end = (): void => {
+        clearTimeout(quiet);
         clearTimeout(late);
         come.disconnect();
         go();
-      };
-    come.observe(home, { childList: true, subtree: true });
-    measured(Object.fromEntries(boxes));
+      },
+      again = (): void => {
+        clearTimeout(quiet);
+        quiet = setTimeout(end, 250);
+      },
+      come = new MutationObserver(again),
+      late = setTimeout(end, AT_MOST);
+    let quiet = setTimeout(end, 250);
+    come.observe(home, { childList: true, subtree: true, attributes: true });
   });
+/**
+ * A hidden Home doesn't know how large it will be, so its lists hold three lines each, and the browser fetches none of its signs. The copy knows, and Home is
+ * told: then all of its lines are there, each with its sign, before anybody comes.
+ */
+async function fill(home: HTMLElement, copy: HTMLElement, gone: () => boolean): Promise<void> {
+  const boxes = [...copy.querySelectorAll<HTMLElement>('[data-ahead]')].map(
+    (el) => [el.dataset['ahead']!, { w: el.clientWidth, h: el.clientHeight }] as const,
+  );
+  measured(Object.fromEntries(boxes));
+  await written(home);
+  if (gone()) return;
+  for (const sign of home.querySelectorAll('img')) sign.loading = 'eager';
+  await written(home);
 }
 /** Of the whole copy only this part stands. */
 function showOnly(copy: HTMLElement, part: Element): void {
@@ -120,7 +132,7 @@ export async function getReady(size: number, over: AbortSignal): Promise<void> {
   await Promise.race([dressed, sleep(1_000)]);
   await free();
   if (gone()) return away();
-  await fill(home, take(home));
+  await fill(home, take(home), gone);
   await free();
   if (gone()) return away();
   const copy = take(home),
