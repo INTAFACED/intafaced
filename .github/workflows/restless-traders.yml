@@ -35,8 +35,8 @@ jobs:
       - id: read
         run: |
           echo "runners=$(jq -c .runners tooling/strangers/restless-plan.json)" >> "$GITHUB_OUTPUT"
-          echo "js=$(git rev-parse HEAD:apps HEAD:packages HEAD:services HEAD:pnpm-lock.yaml | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
-          echo "rust=$(git rev-parse HEAD:crates HEAD:Cargo.lock | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
+          echo "js=restless-js-v1-$(git rev-parse HEAD:apps HEAD:packages HEAD:services HEAD:pnpm-lock.yaml | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
+          echo "rust=restless-rust-v1-$(git rev-parse HEAD:crates HEAD:Cargo.lock | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
 
   js:
     name: The app and its services
@@ -47,11 +47,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: name
+        run: echo "cache_id=${{ needs.plan.outputs.js }}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: built
         with:
           path: js-build
-          key: restless-js-v1-${{ needs.plan.outputs.js }}
+          key: ${{ steps.name.outputs.cache_id }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.built.outputs.cache-hit != 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -104,11 +106,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: name
+        shell: bash
+        run: echo "cache_id=${{ needs.plan.outputs.rust }}-${{ matrix.os }}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: built
         with:
           path: rust-out
-          key: restless-rust-v1-${{ matrix.os }}-${{ needs.plan.outputs.rust }}
+          key: ${{ steps.name.outputs.cache_id }}
       - name: Build what is not built yet
         if: steps.built.outputs.cache-hit != 'true'
         shell: bash
