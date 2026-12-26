@@ -262,6 +262,14 @@ function keepsThen(f: Facts, to: NonNullable<Facts['leverage']>): string[] {
   return said === '0.00' ? [] : [`${those} ${said} ${f.market.quoteAsset} ${more > ZERO ? 'more' : 'less'} aside.`];
 }
 
+/** Why less is taken than the margin of an order that waits: the exchange counts the larger side of a market only. */
+export function sharesSaid({ shares }: Pick<Preview, 'shares'>, side: 'buy' | 'sell', quote: string): string[] {
+  const said = shares ? getsCents(dec(shares)!) : '0.00';
+  return said === '0.00'
+    ? []
+    : [`${said} ${quote} of its margin is already kept aside for your waiting ${side === 'buy' ? 'sales' : 'purchases'}.`];
+}
+
 /** What only closes and rests although nothing is open: left over from a position that is gone. It would close a part of the next one. */
 export const leftovers = (f: Pick<Facts, 'orders' | 'market'>): VenueOrder[] =>
   f.orders.filter((o) => o.symbol === f.market.symbol && o.reduceOnly && !o.waitsForEntry && (!o.trigger || o.trigger.state === 'waiting'));
@@ -370,7 +378,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       return `${Guard} at ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(draft.size.amount)} ${market.quoteAsset}.`;
     if (!cover || !stops) return `${Guard} at ${shown(stop!)}${costs(made)}.`;
     const both = { closes: dec(stops.covers) ?? ZERO, of: dec(stops.of) ?? ZERO };
-    return `The added ${shown(cover.adds)} ${coin} gets your ${guard} at ${shown(stop!)} too${costs(made)}. ${coverWords(both, coin, order.rests)}`;
+    return `The added ${shown(cover.adds)} ${coin} gets your ${guard} at ${shown(stop!)} too${costs(made)}. ${coverWords(both, coin, order.rests, 'it fills', draft.side)}`;
   };
   const say = (made: Preview) => ({
     preview: made,
@@ -380,6 +388,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       stop ? brings(made) : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
       ...(made.cover?.why ? [made.cover.why] : []),
       ...(target ? [`Target at ${shown(target)}.`] : []),
+      ...sharesSaid(made, order.side, market.quoteAsset),
       ...sets,
     ].join(' '),
   });
@@ -424,7 +433,7 @@ function bareWords({ stops, ifStop }: Preview, coin: string, rests: boolean, quo
         `If they fire, ${what} ${ifStop.startsWith('-') ? 'loses' : 'makes'} about ${cents(ifStop).replace('-', '')} ${quote}, fees included.`,
       ]
     : [];
-  return [`It brings no ${guard} of its own.`, coverWords({ closes, of }, coin, rests), ...makes].join(' ');
+  return [`It brings no ${guard} of its own.`, coverWords({ closes, of }, coin, rests, 'it fills', side), ...makes].join(' ');
 }
 
 export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Planned {

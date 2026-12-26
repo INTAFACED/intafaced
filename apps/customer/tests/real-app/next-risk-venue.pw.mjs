@@ -70,8 +70,8 @@ test('J-derivatives-34 #1 and #3 the reviewed loss buys the right number of lots
   await expect(detailsButton).toHaveAttribute('aria-expanded', 'false');
   await detailsButton.click();
   await expect(detailsButton).toHaveAttribute('aria-expanded', 'true');
-  await expect(form.getByLabel('Stop price', { exact: true })).toHaveValue('3100');
-  await form.getByLabel('Stop price', { exact: true }).fill(stop);
+  await expect(form.getByLabel('Auto-sell price', { exact: true })).toHaveValue('3100');
+  await form.getByLabel('Auto-sell price', { exact: true }).fill(stop);
   await expect(form.getByText(size + ' ETH', { exact: true })).toBeVisible(wait);
   const act = theTrade(page);
   const { sends, words } = await review(act);

@@ -242,23 +242,23 @@ describe('the ticket', () => {
   test('is the one of a single order until it is asked for, and again after anything that leaves it', async () => {
     await desk();
     expect(all('+ Ladder')).toHaveLength(0);
-    expect(labels()).toEqual(['Size', 'Stop price']);
+    expect(labels()).toEqual(['Size', 'Auto-sell price']);
     expect(document.querySelector('form')!.dataset.marketEstimate).toBe('stop');
     await press('limit');
     expect(document.querySelector('form')!.dataset.marketEstimate).toBeUndefined();
     expect(document.querySelector('form')!.dataset.limitEstimate).toBe('stop');
     const rest = labels();
-    expect(rest).toEqual(['Limit price', 'Size', 'Stop price']);
+    expect(rest).toEqual(['Limit price', 'Size', 'Auto-sell price']);
     expect(document.querySelector('.rungCount')).toBeNull();
     const leaves: [string, () => unknown][] = [
       ['− Ladder', () => press('− Ladder')],
-      ['market', async () => (await press('market'), expect(labels()).toEqual(['Size', 'Stop price']), press('limit'))],
+      ['market', async () => (await press('market'), expect(labels()).toEqual(['Size', 'Auto-sell price']), press('limit'))],
       ['a book price', () => act(async () => shown({ limit: { market: BTC, price: '49000' } }))],
       ['a limit asked for in ⌘K', () => act(async () => shown({ instruction: { market: BTC, action: 'Buy limit' } }))],
     ];
     for (const [name, leave] of leaves) {
       await press('+ Ladder');
-      expect(labels(), name).toEqual(['From', 'To', 'Size', 'Stop price']);
+      expect(labels(), name).toEqual(['From', 'To', 'Size', 'Auto-sell price']);
       expect(document.querySelector('form')!.dataset.marketEstimate).toBeUndefined();
       expect(document.querySelector('form')!.dataset.limitEstimate).toBeUndefined();
       await type('From', '49100');
@@ -350,10 +350,10 @@ describe('the ticket', () => {
     await press('Stop', document.querySelector('.toggles input')!);
     await type('Size', '3000');
     // 48,500 less one percent.
-    expect(text('.ticket .offer')).toContain('Stop 48,015, your usual 1.0%');
+    expect(text('.ticket .offer')).toContain('Auto-sell 48,015, your usual 1.0%');
     await send();
     await pass(1_000);
-    expect(text('dialog .offer')).toContain('Stop 48,015, your usual 1.0%');
+    expect(text('dialog .offer')).toContain('Auto-sell 48,015, your usual 1.0%');
   });
 
   // Catches: a ladder still behind a close, which would open more instead, and the stop of the position taken for one between its orders.
@@ -514,12 +514,12 @@ describe('the chart', () => {
     await desk([], [], true);
     await press('limit');
     await type('Limit price', '49500');
-    await type('Stop price', '48000');
+    await type('Auto-sell price', '48000');
     await pass(1_000);
     const stop = await hand('draft-stop');
     await stop.take();
     await stop.to('49800');
-    expect(input('Stop price')!.value).toBe('49800');
+    expect(input('Auto-sell price')!.value).toBe('49800');
     expect(lines()).toMatchObject({ 'draft-stop': '48000', draft: '49500' });
     await stop.to('48200');
     expect(last()).toMatchObject({ do: 'open', stop: '48200' });
@@ -551,7 +551,7 @@ describe('the review and its receipt', () => {
   }
   const summary = [
     'Buy 0.061 BTC with 3 orders between 48,500 and 49,500.',
-    'Each has its own stop at 47,530.',
+    'Each has its own auto-sell at 47,530.',
     'They are sent one after another; if one is refused or has no answer, the rest are not sent.',
   ].join(' ');
   const confirm = async () => {

@@ -38,7 +38,7 @@ const CONTRADICTIONS: Record<Contradiction, string> = {
   position: "Hyperliquid's lists do not show this order, but your position there does not fit without it.",
   unclear: "Hyperliquid's lists do not show this order, but your position and your other trades there do not rule it out either.",
   hole: 'More trades happened in one millisecond than Hyperliquid hands out, and this order can be among them.',
-  wallet: 'The API wallet that signed this order belongs to another account at Hyperliquid now. This order can be in that account.',
+  wallet: 'The trading key that signed this order belongs to another account at Hyperliquid now. This order can be in that account.',
 };
 /**
  * Hyperliquid answers, and contradicts itself, for longer than an old answer can explain. Only then the member may decide for
@@ -185,7 +185,7 @@ async function sameKey(
 ): Promise<OrderRow | null> {
   const [row] = await tx<OrderRow[]>`SELECT * FROM partner_desk.order_intents WHERE account = ${account} AND idempotency_key = ${key}`;
   if (row && row.request_hash !== requestHash)
-    throw new Refusal('idempotency.key_reused', 'This Idempotency-Key already belongs to a different order.');
+    throw new Refusal('idempotency.key_reused', 'This was already used for a different order. Look at your trades before you go on.');
   return row ?? null;
 }
 
@@ -200,7 +200,7 @@ async function checkMoneyPath(
   { account, split, agreedMax }: { account: string; split: Split; agreedMax: number },
 ): Promise<void> {
   if (split.recipients.some((r) => r.address === account) || split.builder === account)
-    throw new Refusal('member.earns_from_desk', 'An address that is paid by this desk cannot trade in it.');
+    throw new Refusal('member.earns_from_desk', 'This wallet is paid by the group, so it can’t trade in it. Use another wallet to trade.');
   const [member] = await ctx.sql<{ most: number | null; read: string | null }[]>`
     SELECT venue_max_tenths_bp AS most, venue_max_read_ms AS read FROM partner_desk.members WHERE account = ${account} AND left_at IS NULL`;
   const known = { most: member?.most ?? null, readMs: member?.read == null ? null : Number(member.read) };
@@ -215,7 +215,7 @@ async function checkMoneyPath(
   if (split.feeTenthsBp > agreedMax || split.feeTenthsBp > approved)
     throw new Refusal(
       'approval.too_low',
-      `This desk's fee is ${feePercent(split.feeTenthsBp)}. Your approval at Hyperliquid is ${feePercent(approved)}, and you agreed to at most ${feePercent(agreedMax)} here. Sign a new approval first. ${JUST_READ}`,
+      `The fee of this group is ${feePercent(split.feeTenthsBp)}. Your approval at Hyperliquid is ${feePercent(approved)}, and you agreed to at most ${feePercent(agreedMax)} here. Sign a new approval first. ${JUST_READ}`,
     );
   if (approved > agreedMax)
     throw new Refusal(
@@ -230,14 +230,14 @@ async function checkMoneyPath(
   if (!builderModeIsStandard(standing.mode))
     throw new Refusal(
       'builder.wrong_account_mode',
-      `INTAFACED's fee account is in "${standing.mode}" mode; Hyperliquid wants the standard mode. ${JUST_READ}`,
+      `INTAFACED’s fee account isn’t set up the way Hyperliquid wants it, so no order is sent until it is. ${JUST_READ}`,
     );
 }
 
 async function activeMember(tx: Tx, account: string) {
   const [member] = await tx<{ id: string; desk_id: string; agreed_max_tenths_bp: number; accepted_version: number }[]>`
     SELECT id, desk_id, agreed_max_tenths_bp, accepted_version FROM partner_desk.members WHERE account = ${account} AND left_at IS NULL`;
-  if (!member) throw new Refusal('member.not_in_a_desk', 'Join a desk first.');
+  if (!member) throw new Refusal('member.not_in_a_desk', 'Join a group first.');
   return member;
 }
 
@@ -313,8 +313,7 @@ async function prepareNew(
   await mustHaveRoomForOne(ctx, ctx.sql, account);
 
   const market = await ctx.venue.perpMarket(input.coin);
-  if (!market)
-    throw new Refusal('order.market_unknown', `${input.coin} is not a perpetual market on Hyperliquid. Version 1 trades perpetuals only.`);
+  if (!market) throw new Refusal('order.market_unknown', `${input.coin} can’t be traded here. Choose another market.`);
   const badSize = sizeProblem(size, market.szDecimals);
   if (badSize !== null) throw new Refusal('order.size_invalid', badSize);
   const badPrice = priceProblem(limitPrice, market.szDecimals, 'perpetual');
@@ -347,7 +346,7 @@ async function prepareNew(
       await mustHaveRoomForOne(ctx, tx, account);
       await tx`SELECT 1 FROM partner_desk.desks WHERE id = ${member.desk_id} FOR SHARE`;
       const [stillIn] = await tx`SELECT 1 FROM partner_desk.members WHERE id = ${member.id} AND left_at IS NULL FOR SHARE`;
-      if (!stillIn) throw new Refusal('member.not_in_a_desk', 'You left this desk.');
+      if (!stillIn) throw new Refusal('member.not_in_a_desk', 'You left this group.');
       // The leader changed the split while we checked the old one: check the new one.
       if ((await splitOf(tx, member.desk_id)).version !== split.version || (await isOverdue(tx, member.desk_id, now))) return null;
       const cloid = cloidOf(account, key);
@@ -410,7 +409,7 @@ async function mustShowMoney(ctx: Context, account: string): Promise<void> {
   ctx.venue.failures.failed(account);
   throw new Refusal(
     'account.too_many_requests',
-    'Hyperliquid refused your last order, and your perps account there holds no money. Put some in, or wait a few minutes.',
+    'Hyperliquid refused your last order, and your account there holds no money for trading. Put some in, or wait a few minutes.',
   );
 }
 
@@ -424,10 +423,7 @@ async function mustBeSigner(ctx: Context, account: string, signer: string): Prom
     return;
   }
   ctx.venue.failures.failed(account);
-  throw new Refusal(
-    'order.signer_not_yours',
-    `The signature is from ${signer}, which is not your wallet or an approved API wallet of yours.`,
-  );
+  throw new Refusal('order.signer_not_yours', `The signature is from ${signer}, which is not your wallet or a trading key of yours.`);
 }
 
 /** The list of trades and the positions: see `weightOf`. */
@@ -513,7 +509,7 @@ async function submitOnce(
   if (signer === null) throw new Refusal('order.signature_wrong', 'This is not a valid signature of the prepared order.');
   const member = await activeMember(ctx.sql, account);
   if (member.id !== order.member_id)
-    throw new Refusal('member.not_in_a_desk', 'This order was prepared before you left its desk. Prepare a new one.');
+    throw new Refusal('member.not_in_a_desk', 'This order was prepared before you left its group. Prepare a new one.');
   mustNotKeepFailing(ctx, account);
   await mustBeSigner(ctx, account, signer);
   await mustShowMoney(ctx, account);
@@ -545,7 +541,7 @@ async function submitOnce(
   const stored = await ctx.sql.begin(async (tx) => {
     // Leaving locks the same row, so an order is either stored before the member left, or not at all.
     const [stillIn] = await tx`SELECT 1 FROM partner_desk.members WHERE id = ${member.id} AND left_at IS NULL FOR SHARE`;
-    if (!stillIn) throw new Refusal('member.not_in_a_desk', 'You left this desk.');
+    if (!stillIn) throw new Refusal('member.not_in_a_desk', 'You left this group.');
     return tx`
       UPDATE partner_desk.order_intents SET state = 'signed', signer = ${signer}, signed_body = ${signedBody(order.action_json, { nonce, expiresAfter, signature })},
         position_before = ${held === null ? null : formatAmount(held.position)}, position_before_ms = ${held?.at ?? null}, submitted_ms = ${now}, updated_at = now()

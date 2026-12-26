@@ -12,7 +12,7 @@ import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
-import { stopFormLabel, stopNoun } from '../../base/stop-words.ts';
+import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
@@ -98,6 +98,7 @@ export const Head = ({ children, more }: { children: ReactNode; more?: ReactNode
 /** One end of a trade: what it brings when it gets there, where that is, and how to move it. The same line lies on the chart. */
 function End({
   what,
+  label,
   brings,
   price,
   away,
@@ -108,6 +109,7 @@ function End({
   wrong,
 }: {
   what: 'Stop' | 'Target';
+  label?: string;
   brings: Dec | null;
   price: string;
   away: string | null;
@@ -118,10 +120,11 @@ function End({
   wrong: boolean;
 }): JSX.Element {
   const typed = useTyped(none ? '' : price, set);
+  const shown = label ?? what;
   return (
     <div className={`end ${what.toLowerCase()}${none ? ' none' : ''}${wrong ? ' wrong' : ''}`}>
       <span>
-        {what}
+        {shown}
         {away && brings ? <small>{away}</small> : null}
       </span>
       <strong className={none ? (what === 'Stop' ? 'warn' : '') : brings ? tone(brings) : ''}>
@@ -135,11 +138,11 @@ function End({
           inputMode="decimal"
           autoComplete="off"
           spellCheck={false}
-          aria-label={`${what} price`}
+          aria-label={`${shown} price`}
           onKeyDown={(e) => entered(e, go)}
         />
       </label>
-      <Picks label={`${what}, how far away`} near of={picks} on={none ? 'none' : price} set={set} />
+      <Picks label={`${shown}, how far away`} near of={picks} on={none ? 'none' : price} set={set} />
     </div>
   );
 }
@@ -240,7 +243,7 @@ export function TradeForm({
       write(v);
     },
     lever = pulled ?? Math.min(most, same ? Number(same.leverage) : 5),
-    free = useFreeIn(account, m, same, String(lever));
+    free = useFreeIn(account, m, same, String(lever), side);
   const at = (part: number): Dec =>
       from && m ? toStep(mul(from, String(1 + (up ? -part : part)), 'half-up'), m.priceStep(from), 'half-up') : '',
     weighs = { value: amount && same ? add(same.value, amount) : amount, equity: account?.equity },
@@ -300,8 +303,12 @@ export function TradeForm({
     go = (): void => {
       if (draft && ready) ask(draft);
     };
-  const far = (p: string | null): string | null =>
-      p && p !== 'none' && from && isDec(p) ? `${pct(abs(sub(div(p, from, 'half-up'), '1')), 1, false)} away` : null,
+  const far = (p: string | null): string | null => {
+      if (!p || p === 'none' || !from || !isDec(p)) return null;
+      const way = abs(sub(div(p, from, 'half-up'), '1'));
+      // Further than ten times the price nobody reads the figure any more, and it would run out of its box.
+      return cmp(way, '10') > 0 ? 'over 1,000% away' : `${pct(way, 1, false)} away`;
+    },
     near = (s: 'long' | 'short'): Dec =>
       mark && m ? toStep(mul(mark, s === 'long' ? '0.98' : '1.02', 'half-up'), m.priceStep(mark), 'half-up') : '',
     brings = atStop(v),
@@ -343,7 +350,7 @@ export function TradeForm({
             {
               id: 'new:stop',
               price: stopAt,
-              word: brings ? `Stop ${makes(brings)}` : 'Stop',
+              word: brings ? `${stopCap(side)} ${makes(brings)}` : stopCap(side),
               kind: 'stop' as const,
               bright: true,
               drag: spot ? put : undefined,
@@ -489,12 +496,13 @@ export function TradeForm({
       )}
       {less ? (
         v ? (
-          <Ends old v={v} m={m} />
+          <Ends old v={v} m={m} side={side} />
         ) : null
       ) : (
         <div className="ends">
           <End
             what="Stop"
+            label={stopCap(side)}
             brings={brings}
             price={stop === 'none' ? '' : stop || (stopAt ?? '')}
             away={stopAt === 'none' ? null : far(stopAt)}
@@ -1083,7 +1091,7 @@ function One({
             {
               id: 'new:one',
               price,
-              word: onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead),
+              word: onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead, p.coin ? 'coin' : p.side),
               kind: what,
               bright: true,
               drag: still ? undefined : set,

@@ -292,7 +292,9 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
         : /has no (?:stop|auto-(?:sell|close))/i.test(walk.line))
         ? askNoStopReason(coin(market), side, de)
         : null;
-    return reply(no, 'no', shared ?? other ?? first(walk.line), action, market);
+    // Where the most it can cost is known, that stays beside the reason.
+    const worst = /At worst you lose the \$\S+ set aside for it/.exec(walk.line)?.[0];
+    return reply(no, 'no', shared ?? other ?? `${first(walk.line)}${worst ? `. ${worst}` : ''}`, action, market);
   }
   if (night?.is === 'not yet' && night.why[0]) {
     const named = night.why[0];

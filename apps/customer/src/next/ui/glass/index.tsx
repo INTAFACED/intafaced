@@ -276,6 +276,8 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
   const [wide, stretch] = useState(innerWidth >= 2600);
   useEffect(() => {
     const f = (): void => stretch(innerWidth >= 2600);
+    // While the desk is open nobody listens here, and the window may have become another one meanwhile.
+    f();
     addEventListener('resize', f);
     return () => removeEventListener('resize', f);
   }, []);

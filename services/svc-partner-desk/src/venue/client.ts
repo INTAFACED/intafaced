@@ -13,7 +13,9 @@ type JsonObject = { [key: string]: Json };
 
 /** Whatever we cannot read is no answer. Then nothing is known, as when none came. */
 const unreadable = (what: string, wanted: string): Refusal =>
-  new Refusal('venue.unavailable', `Hyperliquid answered something that we cannot read: ${what} is not ${wanted}. Try again.`);
+  new Refusal('venue.unavailable', 'Hyperliquid answered something that we cannot read. Try again in a moment.', {
+    problem: `${what} is not ${wanted}`,
+  });
 const object = (v: Json | undefined, what: string): JsonObject => {
   if (v === null || typeof v !== 'object' || Array.isArray(v)) throw unreadable(what, 'an object');
   return v;
@@ -371,7 +373,10 @@ export class VenueClient {
       return answer;
     } catch (error) {
       for (const meter of caller.meters ?? []) meter.unanswered = true;
-      throw new Refusal('venue.unavailable', `Hyperliquid did not answer (${type}): ${messageOf(error)}`);
+      throw new Refusal('venue.unavailable', 'Hyperliquid did not answer. Try again in a moment.', {
+        asked: type,
+        problem: messageOf(error),
+      });
     } finally {
       for (const meter of caller.meters ?? []) meter.points += entry.weight;
     }

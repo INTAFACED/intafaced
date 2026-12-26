@@ -21,6 +21,8 @@ export interface ShownOpenSums {
   readonly fee: Dec | null;
   /** What own orders that already wait keep more once its leverage is set, below zero less. Absent: nothing changes for them. */
   readonly waits?: Dec;
+  /** What of its margin is kept already, for own orders that wait on the other side. Absent: nothing. */
+  readonly shares?: Dec;
   readonly freeAfter: Dec | null;
   readonly equityAfter: Dec | null;
   readonly marginUsedAfter: Dec | null;
@@ -39,17 +41,21 @@ const EMPTY_SUMS: ShownOpenSums = {
 
 /**
  * Whole-cent reconciled preview figures for an opening order so every line shown on Desk, Glass, and Phone
- * adds up to the exact cent (`Now - Margin - Fee - What waits keeps more = Available after`, `Free + Set aside = All of it`),
+ * adds up to the exact cent (`Now - Margin - Fee - What waits keeps more + What is kept already = Available after`, `Free + Set aside = All of it`),
  * derived from `afterOpen`'s exchange-accurate sums (never overstating free money on shorts or high leverage).
  */
 export function shownOpenSums(
-  v: Partial<Pick<Preview, 'before' | 'after' | 'margin' | 'waits' | 'fee' | 'price' | 'worst'>> | null | undefined,
+  v: Partial<Pick<Preview, 'before' | 'after' | 'margin' | 'waits' | 'shares' | 'fee' | 'price' | 'worst'>> | null | undefined,
 ): ShownOpenSums {
   if (!v || !v.before || !v.after) return EMPTY_SUMS;
   const rawMargin = v.margin != null ? noLess(v.margin) : null;
   const rawFee = v.fee != null ? noLess(v.fee) : null;
-  const more = v.waits ?? '0';
-  const told = v.waits === undefined ? {} : { waits: noLess(v.waits) };
+  const more = sub(v.waits ?? '0', v.shares ?? '0');
+  const told = {
+    ...(v.waits === undefined ? {} : { waits: noLess(v.waits) }),
+    ...(v.shares === undefined ? {} : { shares: noBetter(v.shares) }),
+  };
+  const moreShown = sub(told.waits ?? '0', told.shares ?? '0');
   if (v.before.free == null || v.after.free == null || v.margin == null || rawMargin == null) {
     return {
       margin: rawMargin,
@@ -66,7 +72,7 @@ export function shownOpenSums(
   const nowUsed = v.before.marginUsed != null ? round(v.before.marginUsed, 2, 'half-up') : null;
   // What this order itself takes. What waits there already is told on a line of its own.
   const taken = sub(sub(v.before.free, v.after.free), more);
-  const left = (takes: Dec): Dec => sub(sub(nowFree, takes), told.waits ?? '0');
+  const left = (takes: Dec): Dec => sub(sub(nowFree, takes), moreShown);
 
   // Resting limit / ladder order: only margin leaves free now; fee is paid once filled.
   const rests = sameDec(taken, v.margin) && (v.fee == null || cmp(v.fee, '0') > 0);
@@ -74,7 +80,7 @@ export function shownOpenSums(
     const freeAfter = left(rawMargin);
     const marginUsedAfter =
       nowUsed != null && v.after.marginUsed != null && sameDec(v.after.marginUsed, add(add(v.before.marginUsed!, v.margin), more))
-        ? add(add(nowUsed, rawMargin), told.waits ?? '0')
+        ? add(add(nowUsed, rawMargin), moreShown)
         : v.after.marginUsed;
     return { margin: rawMargin, fee: rawFee, ...told, freeAfter, equityAfter: v.after.equity, marginUsedAfter, feeOnFill: v.fee != null };
   }

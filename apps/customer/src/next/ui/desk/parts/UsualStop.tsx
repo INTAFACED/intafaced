@@ -1,4 +1,5 @@
 import { aheadAt, atStop } from '../../../base/exits';
+import { stopCap } from '../../../base/stop-words';
 import { abs, cmp } from '../../../base/dec';
 import { noBetter } from '../../../base/dollars';
 import { usualStop } from '../../../base/usual-stop';
@@ -9,6 +10,7 @@ import { valid } from './plan';
 const NEVER = { is: 'known', value: null, at: 0 } as const;
 const NOBODY: Live<Dec | null> = { read: () => NEVER, watch: () => () => {} };
 export interface Usual {
+  side: Side;
   price: Dec;
   away: Dec;
   loses: Dec;
@@ -37,7 +39,7 @@ export function usualFor(
     loses = v.ownIfStop ?? atStop(v);
   return loses == null || v.problems.some((x) => x.weight === 'stops')
     ? null
-    : { price: at, away, loses, ahead: v.ownIfStop == null && aheadAt(v, 'stop') !== null, draft: d };
+    : { side, price: at, away, loses, ahead: v.ownIfStop == null && aheadAt(v, 'stop') !== null, draft: d };
 }
 /** A stop is on its way to what is open: an order filled in part, and what it came with isn't set on that part yet. Nobody needs a second one. */
 export const onItsWay = (orders: readonly Order[] | null | undefined, market: string) =>
@@ -64,7 +66,7 @@ export function UsualLine({
   return (
     <button type="button" className="offer" onClick={take}>
       <span className="keep">
-        Stop {price(u.price, m)}, your usual {pct(u.away, 1, false)}.
+        {stopCap(u.side)} {price(u.price, m)}, your usual {pct(u.away, 1, false)}.
       </span>{' '}
       <span className="keep">
         You’d {cmp(u.loses, '0') < 0 ? 'lose' : 'keep'} {cash(abs(noBetter(u.loses)))}

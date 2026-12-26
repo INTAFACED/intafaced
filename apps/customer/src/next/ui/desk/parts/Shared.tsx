@@ -178,7 +178,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
       </div>
       {t.stop?.part && (
         <p className="warn">
-          Their stop covers only {units(t.stop.part.covers)} of {units(t.stop.part.of)} {m.base}.
+          Their {stopNoun(t.side)} covers only {units(t.stop.part.covers)} of {units(t.stop.part.of)} {m.base}.
         </p>
       )}
       {t.stop?.late && <p className="warn">Their position would be closed by force before it reaches that {stopNoun(t.side)}.</p>}

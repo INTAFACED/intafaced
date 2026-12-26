@@ -4,6 +4,7 @@
  */
 import type { ExitLeg, VenueAccountSummary, VenuePosition } from '../../../features/trade/plain';
 import type { Preview } from '../../plug';
+import { stopNoun } from '../../base/stop-words';
 import { add, dec, str, sub, times, ZERO } from './amounts';
 import type { Depth } from './cost';
 import { positionIn, withMoreFree, type Facts } from './facts';
@@ -124,7 +125,10 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
     ...(f.orders.some((o) => o.symbol === market.symbol && !o.reduceOnly && !o.trigger)
       ? { after: { ...gets.after, free: null, marginUsed: null } }
       : {}),
-    problems: [...gets.problems, ...(stop ? [] : [{ field: 'stop', words: `The new ${now} has no stop.`, weight: 'warns' } as const])],
+    problems: [
+      ...gets.problems,
+      ...(stop ? [] : [{ field: 'stop', words: `The new ${now} has no ${stopNoun(now)}.`, weight: 'warns' } as const]),
+    ],
   };
   const { order } = closing;
   return {

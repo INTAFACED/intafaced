@@ -1,5 +1,5 @@
 import { abs, parseAmount } from '@intafaced/money-math';
-import { PARTNER_DESK_READ, PARTNER_DESK_STATEMENT } from '@intafaced/partner-desk-contract';
+import { PARTNER_DESK_CLOSE_TODAY, PARTNER_DESK_READ, PARTNER_DESK_STATEMENT } from '@intafaced/partner-desk-contract';
 import type {
   ApprovalRequest,
   ApprovalResult,
@@ -264,6 +264,9 @@ export class Person {
   /** What the leader gets. Both records are strict: an address, a trade or an order in any answer fails the test that asked for it. */
   async statementAsLeader(deskId: string, query = ''): Promise<StatementView> {
     return PARTNER_DESK_STATEMENT.output.parse(await this.get(`/v1/desks/${deskId}/statement${query}`));
+  }
+  async closeToday(deskId: string): Promise<StatementView> {
+    return PARTNER_DESK_CLOSE_TODAY.output.parse(await this.post(`/v1/desks/${deskId}/close-today`, {}));
   }
   async desk(deskId: string): Promise<DeskView> {
     return PARTNER_DESK_READ.output.parse(await this.get(`/v1/desks/${deskId}`));

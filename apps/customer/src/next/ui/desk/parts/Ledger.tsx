@@ -312,6 +312,8 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
     return visibleList.slice().sort((a, b) => (rank.get(a.market) ?? Infinity) - (rank.get(b.market) ?? Infinity));
   }, [visibleList, order]);
   const os = val(orders);
+  // What stands in an empty table comes in files of its own, and a hidden desk runs no effects: asked for only once somebody saw the desk, it stood last.
+  if (isPositions && !ps?.length) FirstSteps.near();
   const comingMarkets = useMemo(() => {
     if (!isPositions || !os?.length) return null;
     const set = new Set<string>();

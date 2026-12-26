@@ -21,6 +21,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.PARTNER_DESK_SUBMIT_ORDER,
   m_procedures.PARTNER_DESK_READ_ORDER,
   m_procedures.PARTNER_DESK_STATEMENT,
+  m_procedures.PARTNER_DESK_CLOSE_TODAY,
   m_procedures.PARTNER_DESK_HEALTH,
   m_procedures.PARTNER_DESK_READY,
 ];

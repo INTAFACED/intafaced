@@ -118,7 +118,10 @@ export const STOP_SAYS = {
 type End = 'stop' | 'target';
 const NAME = { stop: 'Stop', target: 'Target' } as const;
 /** The name of one that isn't at the exchange yet, so that nobody takes it for one that protects already. `moves`: another one stands there until then. */
-export const notSet = (what: End, moves = false): string => `${moves ? `New ${what}` : NAME[what]}, not set yet`;
+export const notSet = (what: End, moves = false, side?: ExitSide | null): string => {
+  if (what === 'stop' && side) return `${moves ? `New ${stopNoun(side)}` : stopCap(side)}, not set yet`;
+  return `${moves ? `New ${what}` : NAME[what]}, not set yet`;
+};
 /** Over the field for its price. `mark`: the exchange fires it by the mark price, not by the last trade. For a coin our own service watches the price. */
 export const endLabel = (what: End, long: boolean, mark: boolean): string => {
   const it = mark ? 'the mark price' : 'it';
@@ -126,8 +129,8 @@ export const endLabel = (what: End, long: boolean, mark: boolean): string => {
   return `${long ? 'Sell' : 'Buy back'} when ${it} reaches`;
 };
 /** The words on its line in the chart. `makes`: what it makes there, as that screen writes it. */
-export const onLine = (what: End, yet: { moves: boolean } | null, makes: string | null, now: boolean): string =>
-  `${yet ? notSet(what, yet.moves) : NAME[what]}${makes ? `${yet ? ':' : ''} ${makes}${now ? ' from now' : ''}` : ''}`;
+export const onLine = (what: End, yet: { moves: boolean } | null, makes: string | null, now: boolean, side?: ExitSide | null): string =>
+  `${yet ? notSet(what, yet.moves, side) : what === 'stop' && side ? stopCap(side) : NAME[what]}${makes ? `${yet ? ':' : ''} ${makes}${now ? ' from now' : ''}` : ''}`;
 /** Where the exchange closes the trade by force, now and once this is through. Null: nobody can tell, and then nothing is said. */
 export const endsAt = (v: Preview | null | undefined, say: (at: Dec) => string): string | null => {
   if (!v) return null;

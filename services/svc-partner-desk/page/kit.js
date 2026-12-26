@@ -92,12 +92,21 @@ export const many = (t) => {
 };
 export const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 export const utc = (ms) => new Date(ms).toISOString();
-export const clock = (at, sec = false) => (typeof at === 'number' ? utc(at) : at).slice(11, sec ? 19 : 16);
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export const day = (at) => {
-  const t = typeof at === 'number' ? utc(at) : at;
-  return `${Number(t.slice(8, 10))} ${MON[Number(t.slice(5, 7)) - 1]}`;
+const two = (n) => String(n).padStart(2, '0');
+/** A moment on the reader's own clock. */
+export const clock = (at, sec = false) => {
+  const t = new Date(at);
+  return `${two(t.getHours())}:${two(t.getMinutes())}${sec ? `:${two(t.getSeconds())}` : ''}`;
 };
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A counted day, like 2026-12-26, is itself. A moment is on the day that the reader has then. */
+export const day = (at) => {
+  if (typeof at === 'string' && at.length === 10) return `${Number(at.slice(8))} ${MON[Number(at.slice(5, 7)) - 1]}`;
+  const t = new Date(at);
+  return `${t.getDate()} ${MON[t.getMonth()]}`;
+};
+/** A moment that is still to come: its time, and that it's tomorrow. */
+export const soon = (at, from) => `${clock(at)}${day(at) === day(from) ? '' : ' tomorrow'}`;
 export const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 
 // ---------- marks: the app's line, 1.35 thick, round

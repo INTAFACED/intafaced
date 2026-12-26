@@ -89,7 +89,7 @@ function nearLiquidation({ trades, moves, borrowed }: Open, said: Said | null): 
       urgent,
       ask: 'how far to liquidation',
       opens: { to: 'stop', market: one.market },
-      press: say.PRESS.stop,
+      press: stopAction(Boolean(one.stop), one.side),
     },
     one,
   );
@@ -109,7 +109,7 @@ function weakStop({ trades, weak, borrowed }: Open, why: 'late' | 'limit', said:
     {
       id: `${why} stop`,
       words: why === 'late' ? say.lateWords(about, borrowed) : say.limitWords(about, borrowed),
-      how: why === 'late' ? say.HOW.late : say.HOW.limit,
+      how: why === 'late' ? say.lateHow(one.side) : say.HOW.limit,
       figures: [{ name: `Your ${stopNoun(one.side)}`, amount: stop.price, in: 'price', market: one.market }],
       urgent: why === 'late',
       ask: 'can i walk away',

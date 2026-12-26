@@ -88,7 +88,7 @@ export async function leaderPart(ctx: Context, leader: string): Promise<LeaderPa
       sharePercent: early,
       until: null,
       afterwardsPercent: later,
-      notice: `You are one of the first leaders: your part is ${early} of the app fee for ${shares.days} days, counted from your first desk, and ${later} after that.`,
+      notice: `You are one of the first leaders: your part is ${early} of the app fee for ${shares.days} days, counted from your first group, and ${later} after that.`,
     };
   }
   return begunPart(row, shares.later, now);

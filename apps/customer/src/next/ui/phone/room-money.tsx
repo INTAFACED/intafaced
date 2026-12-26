@@ -406,7 +406,7 @@ function PhoneBills(): JSX.Element | null {
         </div>
       )}
       {winLine && (!configured || safeStatus?.covered) ? (
-        <div className="ph-s-offer" role="status">
+        <div className="ph-s-offer ph-s-win" role="status">
           <p className="ph-s-status">{winLine.words}</p>
           {winLine.button ? (
             <button

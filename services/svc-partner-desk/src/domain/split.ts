@@ -4,6 +4,7 @@ import { bpsToPercentString, tenthsToBps } from '@intafaced/venue-hyperliquid';
 import { instant, type Tx } from '../context.js';
 import { Refusal } from '../errors.js';
 import { sure } from '@intafaced/feature-kit';
+import { isNobodys } from './pretends.js';
 
 /** What a member reads before they join, and in the terms they say yes to. It has to hold everything that `for-leader.ts` tells a leader. */
 export const WHAT_LEADERS_SEE =
@@ -48,8 +49,8 @@ export async function splitOf(tx: Tx, deskId: string, version?: number): Promise
 
 export function checkedRecipients(recipients: readonly Recipient[], limits: { builder: string; leaderShareMax: number }): Recipient[] {
   const list = recipients.map((r) => ({ address: r.address.toLowerCase(), share: r.share }));
-  if (list.length === 0) throw new Refusal('split.no_recipient', 'A desk pays at least one address.');
-  if (list.length > MAX_RECIPIENTS) throw new Refusal('split.too_many_recipients', `A desk pays at most ${MAX_RECIPIENTS} addresses.`);
+  if (list.length === 0) throw new Refusal('split.no_recipient', 'A group pays at least one address.');
+  if (list.length > MAX_RECIPIENTS) throw new Refusal('split.too_many_recipients', `A group pays at most ${MAX_RECIPIENTS} addresses.`);
   if (new Set(list.map((r) => r.address)).size !== list.length) throw new Refusal('split.repeated_address', 'An address is named twice.');
   if (list.some((r) => !Number.isSafeInteger(r.share) || r.share <= 0))
     throw new Refusal('split.share_not_positive', 'Every share must be a whole number above zero.');
@@ -58,6 +59,12 @@ export function checkedRecipients(recipients: readonly Recipient[], limits: { bu
   mayGiveOut(list, limits.leaderShareMax);
   if (list.some((r) => r.address === limits.builder))
     throw new Refusal('split.recipient_is_intafaced', "INTAFACED's own address already keeps the rest and cannot be named.");
+  const nobody = list.find((r) => isNobodys(r.address));
+  if (nobody)
+    throw new Refusal(
+      'split.recipient_is_nobody',
+      `Nobody has the key of ${nobody.address}, so what is paid to it would be lost. Use an address of a wallet of yours.`,
+    );
   return list;
 }
 

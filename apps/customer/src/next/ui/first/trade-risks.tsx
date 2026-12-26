@@ -6,7 +6,7 @@ import { usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import type { Danger, Position } from '../../plug.ts';
-import { baseOf, coinOf, type Need } from '../columns/trail.ts';
+import { baseOf, coinOf, known, type Need } from '../columns/trail.ts';
 import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { isLeft } from '../columns/left.ts';
 import { useScenario, exitWord } from './scenario.tsx';
@@ -312,20 +312,24 @@ function Comparison({
               </div>
             );
           })}
-          {opens.map(({ market, ends, change }) => (
-            <div key={market} className="risk-row">
-              <button className="risk-pick" type="button" onClick={() => open('', coinOf(plug, market))}>
-                <Face of={baseOf(plug, market)} share={marketsBy(plug).get(market)?.group === 'stock'} />
-                <span>
-                  <strong>{baseOf(plug, market)}</strong> order that waits{' '}
-                  <small>{change === null ? 'Not counted' : ends ? exitWord(ends) : 'Fills'}</small>
+          {opens.map(({ market, ends, change }) => {
+            const ord = (known(plug.orders.read()) ?? []).find((o) => o.market === market && !o.closesOnly);
+            const ordSide = ord ? (ord.side === 'buy' ? 'long' : 'short') : undefined;
+            return (
+              <div key={market} className="risk-row">
+                <button className="risk-pick" type="button" onClick={() => open('', coinOf(plug, market))}>
+                  <Face of={baseOf(plug, market)} share={marketsBy(plug).get(market)?.group === 'stock'} />
+                  <span>
+                    <strong>{baseOf(plug, market)}</strong> order that waits{' '}
+                    <small>{change === null ? 'Not counted' : ends ? exitWord(ends, ordSide) : 'Fills'}</small>
+                  </span>
+                </button>
+                <span className="risk-value">
+                  <b className={tone(change)}>{change === null ? 'Unknown' : cash(change, true)}</b>
                 </span>
-              </button>
-              <span className="risk-value">
-                <b className={tone(change)}>{change === null ? 'Unknown' : cash(change, true)}</b>
-              </span>
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       )}
       <p className="risk-note">
