@@ -2,12 +2,13 @@
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
-import type { Account, Live, Plug } from '../../plug.ts';
+import type { Account, Draft, Live, Market, Plug, Preview, Quote } from '../../plug.ts';
+import type { Asset, Swap } from '../../plug/markets.ts';
 import type { MoneyPreview, Way } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { Opens } from './opens.ts';
-import { Amount, End, GoBar, SendForm, ShiftForm } from './forms.tsx';
+import { Amount, End, GoBar, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -256,6 +257,139 @@ test('the phone reviews the selected route with an amount from that source only'
       { k: 'suremoney', draft: { do: 'move', asset: 'USDC', from: 'wallet', to: 'spending', amount: '55.02' } },
       2,
     );
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
+// Catches: the safe size scrolled away or half hidden under the bar with Review (#18811), where nobody reads it before they go on.
+test.each(['trade', 'buy'] as const)('the safe size of a %s stands in the bar with Review and fills in the amount', (what) => {
+  const partial = <T,>(some: Partial<T>): T => some as T,
+    live = <T,>(value: T): Live<T> => {
+      const now = { is: 'known', value, at: 1 } as const;
+      return { read: () => now, watch: () => () => undefined };
+    },
+    short = { equity: '10000', free: '10000', marginUsed: '0' };
+  const preview = (draft: Draft): Preview => {
+    const size = draft.do === 'open' && draft.size.in === 'quote' ? draft.size.amount : '0',
+      safe = Number(size) <= 2500;
+    return partial<Preview>({
+      problems: [],
+      size: '0.03',
+      value: size,
+      price: '100000',
+      worst: '100000',
+      liquidation: { before: null, after: null },
+      ifStop: null,
+      ifTarget: null,
+      before: short,
+      after: short,
+      impact: {
+        status: safe ? 'safe' : 'danger',
+        unknownReasons: [],
+        withdrawableBefore: '10000',
+        withdrawableAfter: '9400',
+        tradesInDanger: [],
+        billsInDanger: safe
+          ? []
+          : [
+              {
+                id: 'rent',
+                name: 'Rent',
+                amount: '9500',
+                dueDays: 6,
+                availableAfter: '9400',
+                shortfallBefore: '0',
+                shortfallAfter: '100',
+                beforeLiquidation: false,
+              },
+            ],
+        smallestCut: {
+          is: safe ? 'none_needed' : 'cut',
+          maxSafeSize: safe ? null : '0.025',
+          minCutBase: null,
+          minCutQuote: null,
+          belowMinOrder: false,
+        },
+      },
+    });
+  };
+  const market = partial<Market>({
+      id: 'BTC-PERP',
+      base: 'BTC',
+      quote: 'USDC',
+      kind: 'perp',
+      open: true,
+      maxLeverage: 40,
+      sizeStep: '0.001',
+      priceStep: () => '1',
+      minValue: '10',
+    }),
+    asset = live(
+      partial<Asset>({
+        id: 'BTC',
+        symbol: 'BTC',
+        name: 'Bitcoin',
+        main: 'BTC-PERP',
+        markets: ['BTC-PERP'],
+        own: 'BTC-PERP',
+        future: 'BTC-PERP',
+      }),
+    ),
+    quote = live(partial<Quote>({ mark: '100000', bid: '99999', ask: '100000', change24h: '0' })),
+    none = live([]),
+    plug = partial<Plug>({
+      mode: 'test',
+      account: live(partial<Account>(short)),
+      positions: none,
+      orders: none,
+      holdings: none,
+      fills: none,
+      markets: live([market]),
+      quote: () => quote,
+      book: () => live({ bids: [], asks: [] }),
+      candles: () => Object.assign(live([]), { older: async () => false }),
+      preview,
+      daily: partial<NonNullable<Plug['daily']>>({
+        asset: () => asset,
+        assets: none,
+        swap: (ask) =>
+          partial<Swap>({
+            problems: [],
+            draft: {
+              do: 'open',
+              market: 'BTC-PERP',
+              side: 'long',
+              size: { in: 'quote', amount: 'give' in ask ? ask.give : '0' },
+              kind: 'market',
+              stop: 'none',
+              target: 'none',
+            },
+          }),
+      }),
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          {what === 'trade' ? (
+            <TradeForm page={{ k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long', amount: '3000' }} at={0} />
+          ) : (
+            <SwapForm id="BTC" way="buy" amount="3000" at={0} />
+          )}
+        </HouseIs.Provider>,
+      ),
+    );
+    const cut = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Cut to $2,500')!,
+      review = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Review')!;
+    expect(cut.closest('.sh-body')).toBeNull();
+    expect(review.parentElement!.contains(cut)).toBe(true);
+    act(() => cut.click());
+    expect(box.querySelector('input')!.value).toBe('2500');
+    expect(box.textContent).not.toContain('Cut to');
   } finally {
     act(() => root.unmount());
     box.remove();

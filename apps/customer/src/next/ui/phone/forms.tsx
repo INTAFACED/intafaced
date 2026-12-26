@@ -301,6 +301,7 @@ export function GoBar({
   children,
   note,
   answer,
+  beside,
   step,
 }: {
   off: boolean;
@@ -309,6 +310,7 @@ export function GoBar({
   step?: Step | undefined;
   note?: ReactNode;
   /** What the amount means, right over the button while the keyboard hides the rest. */ answer?: ReactNode;
+  /** What this order puts in danger, and the size that is safe: it never scrolls away under this bar (#18811). */ beside?: ReactNode;
 }): JSX.Element {
   const types = useTyping(),
     says = types && answer ? <b>{answer}</b> : note,
@@ -319,6 +321,7 @@ export function GoBar({
     });
   return (
     <div className="f-go">
+      {beside}
       {says ? <div className="f-note">{says}</div> : null}
       {/* A press can already have picked its target before pointerdown (#17918). Retire that button when its job changes. */}
       <button
@@ -872,35 +875,6 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           </Fact>
         </div>
         <Say of={stuck || (less && !limit) ? undefined : trouble} />
-        {impactNotice ? (
-          <p className={`f-say impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
-            {impactNotice.parts.map((part, idx) => {
-              const line = hidden ? cover(part.text) : part.text;
-              return part.red ? (
-                <span key={idx} className="f-mark">
-                  {line}
-                </span>
-              ) : (
-                line
-              );
-            })}
-            {impactNotice.cutLabel && impactNotice.safeQuote && cmp(impactNotice.safeQuote, '0') > 0 ? (
-              <button
-                type="button"
-                className="f-cut"
-                onClick={() => {
-                  tick(4);
-                  keepLossTerms();
-                  count('worth');
-                  pick(null);
-                  set(impactNotice.safeQuote!);
-                }}
-              >
-                {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
-              </button>
-            ) : null}
-          </p>
-        ) : null}
         {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
         <div className="sh-end" />
       </div>
@@ -908,10 +882,41 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         off={!ready}
         step={stepOf(trouble)}
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
+        beside={
+          impactNotice ? (
+            <p className={`f-say impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
+              {impactNotice.parts.map((part, idx) => {
+                const line = hidden ? cover(part.text) : part.text;
+                return part.red ? (
+                  <span key={idx} className="f-mark">
+                    {line}
+                  </span>
+                ) : (
+                  line
+                );
+              })}
+              {impactNotice.cutLabel && impactNotice.safeQuote && cmp(impactNotice.safeQuote, '0') > 0 ? (
+                <button
+                  type="button"
+                  className="f-cut"
+                  onClick={() => {
+                    tick(4);
+                    keepLossTerms();
+                    count('worth');
+                    pick(null);
+                    set(impactNotice.safeQuote!);
+                  }}
+                >
+                  {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
+                </button>
+              ) : null}
+            </p>
+          ) : null
+        }
         note={
           stuck ? (
             <span className="warn">{stuck}</span>
-          ) : byLoss ? (
+          ) : byLoss && impactNotice ? null : byLoss ? (
             <span className="lossSummary">{lossLine}</span>
           ) : (
             <>You can use {cash(account?.free)}</>
@@ -920,7 +925,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         answer={
           stuck ? (
             stuck
-          ) : byLoss ? (
+          ) : byLoss && impactNotice ? null : byLoss ? (
             <span className="lossSummary">{lossLine}</span>
           ) : !v ? null : less ? (
             v.earns ? (
@@ -1087,34 +1092,6 @@ export function SwapForm({
           <Fact name="All it costs, fees included">{s?.cost ? costs(s.cost) : '–'}</Fact>
         </div>
         <Say of={trouble} />
-        {impactNotice ? (
-          <p className={`f-say impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
-            {impactNotice.parts.map((part, idx) => {
-              const line = hidden ? cover(part.text) : part.text;
-              return part.red ? (
-                <span key={idx} className="f-mark">
-                  {line}
-                </span>
-              ) : (
-                line
-              );
-            })}
-            {impactNotice.cutLabel && (buys ? impactNotice.safeQuote : impactNotice.safeBase) ? (
-              <button
-                type="button"
-                className="f-cut"
-                onClick={() => {
-                  tick(4);
-                  pick(null);
-                  const nextVal = buys ? impactNotice.safeQuote : impactNotice.safeBase;
-                  if (nextVal && cmp(nextVal, '0') > 0) set(nextVal);
-                }}
-              >
-                {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
-              </button>
-            ) : null}
-          </p>
-        ) : null}
         {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
         <div className="sh-end" />
       </div>
@@ -1122,6 +1099,36 @@ export function SwapForm({
         off={!ready}
         step={stepOf(trouble)}
         press={() => s?.draft && open({ k: 'sure', draft: s.draft }, at)}
+        beside={
+          impactNotice ? (
+            <p className={`f-say impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
+              {impactNotice.parts.map((part, idx) => {
+                const line = hidden ? cover(part.text) : part.text;
+                return part.red ? (
+                  <span key={idx} className="f-mark">
+                    {line}
+                  </span>
+                ) : (
+                  line
+                );
+              })}
+              {impactNotice.cutLabel && (buys ? impactNotice.safeQuote : impactNotice.safeBase) ? (
+                <button
+                  type="button"
+                  className="f-cut"
+                  onClick={() => {
+                    tick(4);
+                    pick(null);
+                    const nextVal = buys ? impactNotice.safeQuote : impactNotice.safeBase;
+                    if (nextVal && cmp(nextVal, '0') > 0) set(nextVal);
+                  }}
+                >
+                  {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
+                </button>
+              ) : null}
+            </p>
+          ) : null
+        }
         note={buys ? <>You can use {cash(buysWith(account))}</> : balance}
         answer={
           trouble?.weight === 'stops' ? plain(trouble.words) : s?.gets ? <>{`You get ${limit ? '' : 'about '}${sum(s.gets)}`}</> : null
