@@ -7,7 +7,7 @@ import type { Dec, Market, Position } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { cash, costs, farOff, price, tone, units, usePlug } from '../core';
 import type { RecordedDesk } from './now';
-import { displayedChange, lostInThem } from '../../replay/receipt';
+import { lostInThem } from '../../replay/receipt';
 import { roomOf, roundUp, type Rung } from './steps';
 import { Worth, type Way } from './Worth';
 
@@ -258,7 +258,8 @@ export function Decide({
           take={() => take('close')}
           does={
             many
-              ? `Closes ${each} trades. ${brings === null ? '' : `Costs ${cash(displayedChange(open, brings))}`}`
+              ? // What it costs stands in the result, to the cent of the account. Here the two sums say it.
+                `Closes ${each} trades, after fees`
               : `${exit} ${whole} at ${price(closes.price, m)}`
           }
           sum={<Sum of={many ? brings : closed} />}
