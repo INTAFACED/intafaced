@@ -175,6 +175,8 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const every = typed ? !one : all || !focus;
   const distance = distanceAsked(move, focus);
   const empty = !!positions && !!holdings && !trades.length && !coins.some((h) => h.asset !== 'USDC');
+  /** What somebody left behind: no price can move it by a cent worth reading. */
+  const dust = !empty && !!positions && !trades.length && account?.everything !== undefined && cmp(account.everything, '1') < 0;
   /** Everything the sentence is worked out from. While the newest is away the last of it stays, and `late` says from when it is. */
   const there =
     (snapshot || first.copied) &&
@@ -263,6 +265,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
     ready,
     late,
     empty,
+    dust,
     account,
     /** When the prices are of that the account stands at. Null: the newest aren't here. */
     prices: figures.is === 'known' ? figures.at : null,
@@ -793,6 +796,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
     there,
     late,
     empty,
+    dust,
     snapshot,
     first,
     every,
@@ -858,9 +862,9 @@ export function Finding({ phone = false }: { phone?: boolean }) {
     <div className="ft-first ft-finding">
       {!snapshot && !first.copied ? (
         <p role="status">Updating your account…</p>
-      ) : empty ? (
+      ) : empty || dust ? (
         <>
-          <h2>No open trades or coins here.</h2>
+          <h2>{empty ? 'No open trades or coins here.' : 'No open trades here, and less than a dollar.'}</h2>
           <button type="button" className="ft-link" onClick={first.back}>
             Read another address
           </button>
@@ -937,8 +941,8 @@ export function Finding({ phone = false }: { phone?: boolean }) {
         </>
       )}
       {!snapshot && focus ? <Follow phone={phone} /> : null}
-      {there ? <CostliestTenMinutes past={empty} /> : null}
-      {!empty && there ? <Tonight /> : null}
+      {there ? <CostliestTenMinutes past={empty || dust} /> : null}
+      {!empty && !dust && there ? <Tonight /> : null}
       <Acceptance />
       <Holds name={phone ? 'warning-phone' : 'warning'} waits={!there && !empty} />
     </div>
