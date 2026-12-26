@@ -369,7 +369,7 @@ const Content = memo(function Content({
   }, [ready, shown, hand, id]);
   // Its candles would be asked for only then, and it would stand last. The coin is known before, so a hand on the way here asks for them.
   const p = usePlug(),
-    step = ({ ...part?.first, ...box.chosen } as Partial<ChartChoice>).step;
+    step = (box.chosen as Partial<ChartChoice> | undefined)?.step ?? (part?.first as Partial<ChartChoice> | undefined)?.step;
   useAskAtHand(!ready && !waits && shown && step ? p.candles(market, madeOf(step)) : null);
   const tabs = g && g.tabs.length > 1;
   const frame = useMemo(
