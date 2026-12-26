@@ -43,7 +43,7 @@
     border-radius: 0;
     grid-template-columns:
       minmax(112px, 0.37fr) minmax(105px, 0.33fr) minmax(180px, 1.2fr) minmax(96px, 0.3fr) minmax(270px, 1fr) repeat(
-        3,
+        2,
         minmax(105px, 0.36fr)
       )
       16px;
@@ -201,18 +201,8 @@
     border-radius: 1px;
     background: var(--accent);
   }
-  & .symbol.ring {
-    width: 8px;
-    height: 8px;
-    transform: rotate(45deg);
-    border: 2px solid var(--soft);
-  }
   & .pin .symbol {
     margin: 0;
-  }
-  & .armed .ring {
-    background: var(--warn);
-    border-color: var(--warn);
   }
   & .symbol.forced::before,
   & .symbol.forced::after {
@@ -331,10 +321,6 @@
 .night .old #ledger .chevron {
   visibility: hidden;
 }
-.night .old #ledger .armed .ring {
-  background: none;
-  border-color: var(--soft);
-}
 .night .old #ledger .pin {
   background: none;
 }
@@ -420,7 +406,7 @@
     & .row {
       grid-template-columns:
         minmax(128px, 0.38fr) minmax(120px, 0.3fr) minmax(100px, 0.26fr) minmax(270px, 1.2fr) minmax(110px, 0.3fr)
-        minmax(310px, 1fr) repeat(3, minmax(120px, 0.35fr)) minmax(115px, 0.3fr) 48px 17px;
+        minmax(310px, 1fr) repeat(2, minmax(120px, 0.35fr)) minmax(115px, 0.3fr) 48px 17px;
     }
     & .row .wide {
       display: block;
@@ -523,14 +509,14 @@
   .night #ledger {
     --space: 9px;
     & .row {
-      grid-template-columns: 105px 96px minmax(160px, 1fr) 85px minmax(212px, 1fr) repeat(3, 95px) 14px;
+      grid-template-columns: 105px 96px minmax(160px, 1fr) 85px minmax(212px, 1fr) repeat(2, 95px) 14px;
     }
   }
 }
 @media (max-width: 1140px) {
   .night #ledger {
     & .row {
-      grid-template-columns: 100px 95px minmax(115px, 1fr) 87px repeat(3, 94px) 14px;
+      grid-template-columns: 100px 95px minmax(115px, 1fr) 87px repeat(2, 94px) 14px;
     }
     & .distances,
     & .scale-label {
@@ -585,7 +571,6 @@
       grid-row: 2;
     }
     & .level-stop,
-    & .level-ring,
     & .level-close {
       grid-row: 3;
       align-self: start;
@@ -593,8 +578,8 @@
     & .level-stop {
       text-align: left;
     }
-    & .level-ring {
-      text-align: center;
+    & .level-close {
+      grid-column: 3;
     }
     & .pair .label {
       display: block;

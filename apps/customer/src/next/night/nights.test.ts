@@ -1,7 +1,6 @@
 // @vitest-environment node
 import type { PublicCandle } from '@intafaced/account-reader';
 import { expect, test } from 'vitest';
-import { NONE, judge } from './judge';
 import { nightsOf } from './nights';
 import { Exchange, NOW } from './storm.testkit';
 import { DAY, HOUR, parse, type Amount } from './sums';
@@ -17,10 +16,7 @@ function account(own: number | null = null): Exchange {
   x.cash = { '': 20_000 };
   return x;
 }
-const nights = (x: Exchange, candles: PublicCandle[]) => {
-  const facts = x.facts();
-  return nightsOf(facts, judge(facts, NONE, { ears: true }).would, new Map([['BTC', candles]]));
-};
+const nights = (x: Exchange, candles: PublicCandle[]) => nightsOf(x.facts(), new Map([['BTC', candles]]));
 
 test('hours that were never read are no quiet night, and an hour in which nobody traded is', () => {
   expect(nights(account(), flat([0])).nights).toHaveLength(0);
@@ -44,22 +40,18 @@ test('all of sixteen positions go through the nights', () => {
   const pos = all.map((market, i) => ({ ...place!.pos[0]!, market, size: parse(String(all.length - i)) }));
   const many = { ...facts, places: [{ ...place!, pos }], look: { ...facts.look, mark: () => parse('50000') } };
   const past = new Map(all.map((id) => [id, flat([0, 6, 12])]));
-  expect(nightsOf(many, {}, past)).toMatchObject({ without: [], reading: [], read: { have: 16, of: 16 }, nights: [{}] });
+  expect(nightsOf(many, past)).toMatchObject({ without: [], reading: [], read: { have: 16, of: 16 }, nights: [{}] });
   past.delete('new:e');
-  expect(nightsOf(many, {}, past)).toMatchObject({ without: [], reading: ['new:e'], read: { have: 15, of: 16 }, nights: [] });
+  expect(nightsOf(many, past)).toMatchObject({ without: [], reading: ['new:e'], read: { have: 15, of: 16 }, nights: [] });
   past.set('new:e', []);
-  expect(nightsOf(many, {}, past)).toMatchObject({ without: ['new:e'], reading: [], nights: [{}] });
+  expect(nightsOf(many, past)).toMatchObject({ without: ['new:e'], reading: [], nights: [{}] });
 });
 
-// Catches: one coin listed yesterday that hides the nights on which a ring for another would have come too late.
-test('a coin with a short past doesn’t hide that a ring for another came too late', () => {
+// Catches: a night on which one coin wasn't listed yet, counted as if that coin had stood still.
+test('a night on which one of the coins had no price is no night', () => {
   const x = account();
-  x.cash = { '': 10_000 };
   x.held.push({ ...x.held[0]!, id: 'ETH', size: 0.1, mark: 50_000, book: [[49_999, 200]] });
-  const facts = x.facts();
-  const marks = judge(facts, NONE, { ears: true }).would;
-  const crash = flat([0, 3, 6, 12]).map((c, i) => (i === 1 ? { ...c, low: parse('30000') } : c));
-  const run = (young: PublicCandle[]) => nightsOf(facts, marks, new Map([['BTC', crash], ['ETH', young]])); // prettier-ignore
-  expect(run(flat([0, 3, 6, 12]))).toMatchObject({ late: { BTC: 1 }, tried: 1, nights: [{}] });
-  expect(run(flat([11, 12]))).toMatchObject({ late: { BTC: 1 }, tried: 1, nights: [] });
+  const run = (young: PublicCandle[]) => nightsOf(x.facts(), new Map([['BTC', flat([0, 3, 6, 12])], ['ETH', young]])); // prettier-ignore
+  expect(run(flat([0, 3, 6, 12])).nights).toHaveLength(1);
+  expect(run(flat([11, 12])).nights).toHaveLength(0);
 });
