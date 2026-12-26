@@ -838,8 +838,15 @@ export class PracticeEngine {
       const keeps = min(o.order.remaining, left);
       left = sub(left, keeps);
       if (keeps === ZERO) this.cancel(tx, o, 'reduce_only');
-      else if (keeps !== o.order.remaining) tx.update(o, { amount: add(o.order.filled, keeps), remaining: keeps });
+      else if (keeps !== o.order.remaining) this.cutTo(tx, o, keeps);
     }
+  }
+
+  /** Makes an order smaller without a trade, as the exchange does. What it was sent for stays known beside what it stands at. */
+  private cutTo(tx: AccountChange, o: PlacedOrder, remaining: Amount): void {
+    const amount = add(o.order.filled, remaining);
+    const sentAmount = o.order.sentAmount ?? o.order.amount;
+    tx.update(o, { amount, remaining, ...(amount === sentAmount ? {} : { sentAmount }) });
   }
 
   private deal(tx: AccountChange, o: PlacedOrder, deal: Level & { readonly role: 'maker' | 'taker' }): void {
@@ -1087,6 +1094,7 @@ export class PracticeEngine {
         timeInForce: intent.timeInForce,
         price: intent.price,
         amount: how.amount,
+        ...(how.amount === intent.amount ? {} : { sentAmount: intent.amount }),
         filled: ZERO,
         remaining: how.amount,
         averagePrice: null,
@@ -1416,7 +1424,8 @@ export class PracticeEngine {
         }
         const fired = { ...trigger, state: 'triggered', triggeredAt: tx.now } as const;
         const goOff = (mine: PlacedOrder) => {
-          tx.update(mine, { amount: size, remaining: size, trigger: fired });
+          this.cutTo(tx, mine, size);
+          tx.update(mine, { trigger: fired });
           this.meetNow(tx, m, mine);
         };
         if (o.order.reduceOnly) goOff(o);
