@@ -513,7 +513,7 @@ describe('leave ("Before you go")', () => {
     );
     expect(pulled).not.toBeNull();
     expect(isValidLine(pulled!, MORNING)).toBe(true);
-    expect(pulled!.button).toBe('Move ETH stop (new loss $11.45 total)');
+    expect(pulled!.button).toBe('Move ETH stop (1 of 2; $11.45 total after both)');
     expect(pulled!.press).toEqual({ do: 'protect', market: 'ETH-PERP', stop: '94.5', target: 'keep' });
 
     // Even when only one stop moves on the second step, fixLoss covers both trades so the button still says "total".

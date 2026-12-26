@@ -286,13 +286,21 @@ function read(s: Seen, q: Question): Row {
   const todo = own ? (q.de && !facts.walk?.fixLoss ? 'Stopp setzen' : own.button!) : answer.todo!;
   const acts: Act[] = stop ? [{ id: 'stop', title: todo, do: { to: 'go', run: () => s.host.prepareStop?.(stop) } }] : [];
   // When no set of stops can save the pot, offer shrinking the trade that weighs most through the one standard review.
+  // Match the exact draft that `answer.todo` was built from so the review never opens a different share than the button named.
+  const lineAnsweredClose =
+    line !== null &&
+    line.market === answer.market &&
+    line.button === answer.todo &&
+    line.press &&
+    'do' in line.press &&
+    line.press.do === 'close' &&
+    line.press.market === answer.market
+      ? line.press
+      : null;
   const shrinkDraft =
     !stop && answer.is === 'no' && answer.todo && answer.market
-      ? press && 'do' in press && press.do === 'close' && press.market === answer.market
-        ? press
-        : facts.walk?.is === 'not yet' && facts.walk.fix?.do === 'close' && facts.walk.fix.market === answer.market
-          ? facts.walk.fix
-          : null
+      ? (lineAnsweredClose ??
+        (facts.walk?.is === 'not yet' && facts.walk.fix?.do === 'close' && facts.walk.fix.market === answer.market ? facts.walk.fix : null))
       : null;
   const canShrink =
     shrinkDraft !== null &&

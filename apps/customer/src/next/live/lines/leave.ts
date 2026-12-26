@@ -382,6 +382,7 @@ export function leave(facts: Facts): Line | null {
                 coinOf(fix.market, markets),
                 walk.fixLoss,
                 walk.fixLossCount ?? Math.max(walk.tighten?.length ?? 1, positions.length),
+                walk.tighten?.length ?? 1,
               )
             : fix?.do === 'protect'
               ? 'Add a stop'

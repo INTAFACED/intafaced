@@ -369,7 +369,12 @@ export function LeavingLine() {
               : d.do === 'close'
                 ? shrinkButton(base(d.market), d.share)
                 : d.do === 'protect' && w?.fixLoss
-                  ? tightenButton(base(d.market), w.fixLoss, w.fixLossCount ?? Math.max(w.tighten?.length ?? 1, open?.length ?? 1))
+                  ? tightenButton(
+                      base(d.market),
+                      w.fixLoss,
+                      w.fixLossCount ?? Math.max(w.tighten?.length ?? 1, val(open)?.length ?? 1),
+                      w.tighten?.length ?? 1,
+                    )
                   : d.do === 'protect'
                     ? `Review a stop for ${base(d.market)}`
                     : 'Review cancelling'

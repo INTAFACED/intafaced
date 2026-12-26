@@ -83,10 +83,14 @@ function lossLabel(x: Dec, de: boolean): string {
   return de ? `${formatted} USD` : `$${formatted}`;
 }
 
-export function tightenButton(name: string, loss: Dec, count: number, de = false): string {
+export function tightenButton(name: string, loss: Dec, covered: number, steps = 1, de = false): string {
   const shown = lossLabel(loss, de);
-  if (de) return `${name}-Stopp näher setzen (neuer Verlust ${shown}${count > 1 ? ' gesamt' : ''})`;
-  return `Move ${name} stop (new loss ${shown}${count > 1 ? ' total' : ''})`;
+  if (steps > 1) {
+    if (de) return `${name}-Stopp näher setzen (1 von ${steps}; ${shown} gesamt nach allen ${steps})`;
+    return `Move ${name} stop (1 of ${steps}; ${shown} total after ${steps === 2 ? 'both' : `all ${steps}`})`;
+  }
+  if (de) return `${name}-Stopp näher setzen (neuer Verlust ${shown}${covered > 1 ? ' gesamt' : ''})`;
+  return `Move ${name} stop (new loss ${shown}${covered > 1 ? ' total' : ''})`;
 }
 
 export function shrinkButton(name: string, share: Dec, de = false): string {
@@ -200,7 +204,8 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
     }
     if (fix?.do === 'protect' && named && walk.fixLoss && isDec(walk.fixLoss) && sign(walk.fixLoss) > 0) {
       const covered = walk.fixLossCount ?? Math.max(walk.tighten?.length ?? 1, f.positions?.length ?? 1);
-      return reply(no, 'no', first(walk.line), tightenButton(coin(named), walk.fixLoss, covered, de), named);
+      const steps = walk.tighten?.length ?? 1;
+      return reply(no, 'no', first(walk.line), tightenButton(coin(named), walk.fixLoss, covered, steps, de), named);
     }
     const market = fix?.do === 'protect' ? dearest(named, f) : named;
     const action =
@@ -224,7 +229,13 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
     if (named.what === 'together' && named.tighten?.stops.length) {
       const firstStop = named.tighten.stops[0]!;
       const covered = named.tighten.covered ?? Math.max(named.tighten.stops.length, night.rows.length);
-      return reply(no, 'no', first(named.words), tightenButton(coin(firstStop.market), named.tighten.loss, covered, de), firstStop.market);
+      return reply(
+        no,
+        'no',
+        first(named.words),
+        tightenButton(coin(firstStop.market), named.tighten.loss, covered, named.tighten.stops.length, de),
+        firstStop.market,
+      );
     }
     if ((named.what === 'together' || named.what === 'late stop') && named.shrink) {
       return reply(no, 'no', trimEnd(named.words), shrinkButton(coin(named.shrink.market), named.shrink.share, de), named.shrink.market);
