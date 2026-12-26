@@ -247,6 +247,11 @@ export interface ReplayPart {
   scenarios(): Promise<ReplayCallResult<readonly ReplayScenarioSummary[]>>;
   scenario(scenarioId: string): Promise<ReplayCallResult<ReplayScenarioPublic>>;
   fromAddress(from: ReplayFrom, opts?: ReplayLookupOptions): Promise<ReplayCallResult<ReplayAddressResult>>;
+  /**
+   * Looks for the ten minutes of the account that stands on screen before anybody asks for them, and says when they began, or null: it has none to
+   * show. The room takes over what was begun or found here. Unknown: nobody could say, so they are looked for again when somebody asks.
+   */
+  ahead?(from: ReplayFrom): Live<Time | null>;
   ownAccount?(opts?: ReplayOwnLookupOptions): Promise<ReplayCallResult<ReplayAddressResult>>;
   readonly ownOwner?: Live<ReplayOwnOwner>;
   run(args: {
