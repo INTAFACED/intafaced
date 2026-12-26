@@ -169,7 +169,11 @@ describe('device push setup and cross-user isolation', () => {
       const limited = await limitedPending;
       expect(limited).toEqual({
         kind: 'answer',
-        answer: { result: 'refused', code: 'channel.register_rate_limited', words: 'Too many tries. Wait a few minutes, then try again.' },
+        answer: {
+          result: 'refused',
+          code: 'next.channel.register_rate_limited',
+          words: 'Too many tries. Wait a few minutes, then try again.',
+        },
       });
     } finally {
       vi.useRealTimers();
