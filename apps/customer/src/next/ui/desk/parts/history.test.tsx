@@ -483,10 +483,10 @@ test('an empty History of a looked-at account says what became of the trades of 
   };
   const same = [holds('SUI-PERP', 'short', '6126.4'), holds('ETH-PERP', 'long', '5'), holds('ADA-PERP', 'short', '10')];
   expect(await rows([holds('BTC-PERP', 'long', '0.86714'), same[0]!, holds('ETH-PERP', 'short', '2')])).toEqual([
-    ['BTC', 'long', '1.41892', '0.86714', '−38.89%'],
-    ['SUI', 'short', '6,126.4', '6,126.4', 'Unchanged'],
     ['ETH', 'long', '5', '2 short', 'Turned'],
     ['ADA', 'short', '10', 'None', '−100.00%'],
+    ['BTC', 'long', '1.41892', '0.86714', '−38.89%'],
+    ['SUI', 'short', '6,126.4', '6,126.4', 'Unchanged'],
   ]);
   // Nothing changed: then there is nothing to tell.
   expect(await rows([holds('BTC-PERP', 'long', '1.41892'), ...same])).toEqual([]);

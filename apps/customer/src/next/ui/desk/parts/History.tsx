@@ -329,11 +329,15 @@ function SinceThen() {
   const now = val(useFeed(usePlug().positions)),
     held = useTheirs()?.held;
   if (!held || !now) return null;
-  const rows = held.each.map(({ of }) => {
-    const left = now.find((one) => one.market === of.symbol),
-      same = !left || left.side === of.side;
-    return { of, left, same, change: same ? div(sub(left?.size ?? '0', of.size), of.size, 'half-up') : null };
-  });
+  const far = (change: Dec | null): Dec => (change === null ? '2' : abs(change));
+  const rows = held.each
+    .map(({ of }) => {
+      const left = now.find((one) => one.market === of.symbol),
+        same = !left || left.side === of.side;
+      return { of, left, same, change: same ? div(sub(left?.size ?? '0', of.size), of.size, 'half-up') : null };
+    })
+    // What changed most stands first, and what turned around before all of it.
+    .sort((a, b) => cmp(far(b.change), far(a.change)));
   if (rows.every((one) => one.change !== null && isZero(one.change))) return null;
   return (
     <table>

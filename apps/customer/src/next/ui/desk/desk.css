@@ -2358,6 +2358,10 @@
     display: block;
     padding: 8px 12px;
   }
+  /* With a table under it, all five trades fit the box of a laptop. */
+  & .historyEmpty > small:not(:last-child) {
+    padding-block: 2px;
+  }
   & .rowActions {
     display: flex;
     align-items: center;
