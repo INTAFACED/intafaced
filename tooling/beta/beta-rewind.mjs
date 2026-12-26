@@ -406,12 +406,21 @@ function candidateActorsForWho(salt, who) {
   return [...out];
 }
 
+const OWNER_FILE = 'owner.json';
+
 function resolveOwnerActorCandidates({ betaDir = LIVE_BETA_DIR, env = process.env, salt }) {
   const candidates = new Set();
-  const ownerEmail = typeof env.BETA_OWNER_EMAIL === 'string' ? env.BETA_OWNER_EMAIL.trim() : '';
-  if (ownerEmail) {
-    for (const a of candidateActorsForWho(salt, ownerEmail)) candidates.add(a);
+  // The address stays on this machine: the code is public.
+  let named = [];
+  try {
+    named = JSON.parse(fs.readFileSync(path.join(betaDir, OWNER_FILE), 'utf8')).emails;
+  } catch {
+    // no file, nobody named
   }
+  for (const email of [env.BETA_OWNER_EMAIL, ...(Array.isArray(named) ? named : [])]) {
+    for (const a of candidateActorsForWho(salt, email)) candidates.add(a);
+  }
+  if (candidates.size > 0) return [...candidates];
   const invitedPath = path.join(betaDir, 'invited.json');
   try {
     if (fs.existsSync(invitedPath)) {
@@ -435,7 +444,7 @@ function resolveOwnerActorCandidates({ betaDir = LIVE_BETA_DIR, env = process.en
  */
 export function resolveSession({
   rewindDir = LIVE_REWIND_DIR,
-  betaDir = LIVE_BETA_DIR,
+  betaDir = path.dirname(rewindDir),
   env = process.env,
   sessionId = null,
   tapePath = null,
@@ -468,9 +477,12 @@ export function resolveSession({
   }
 
   let pool = allSessions;
+  const salt = loadOrCreateSalt(rewindDir);
+  const ownerActors = new Set(resolveOwnerActorCandidates({ betaDir, env, salt }));
   if (who) {
-    const salt = loadOrCreateSalt(rewindDir);
-    const wanted = new Set(candidateActorsForWho(salt, who));
+    const wanted = who === 'owner' ? ownerActors : new Set(candidateActorsForWho(salt, who));
+    if (who === 'owner' && !ownerActors.size)
+      throw new Error(`nobody is named as the owner here: put {"emails": ["…"]} in ${path.join(betaDir, OWNER_FILE)}`);
     pool = allSessions.filter((s) => wanted.has(s.actor));
     if (pool.length === 0) {
       throw new Error(`no recorded rewind sessions matched --who in ${rewindDir}`);
@@ -478,8 +490,6 @@ export function resolveSession({
   } else if (!latest && !at) {
     const distinctActors = new Set(allSessions.map((s) => s.actor));
     if (distinctActors.size > 1) {
-      const salt = loadOrCreateSalt(rewindDir);
-      const ownerActors = new Set(resolveOwnerActorCandidates({ betaDir, env, salt }));
       const ownerPool = allSessions.filter((s) => ownerActors.has(s.actor));
       if (ownerPool.length > 0) pool = ownerPool;
     }
@@ -487,25 +497,32 @@ export function resolveSession({
 
   let chosen;
   let others = [];
-  if (at) {
-    const targetMs = parseRelativeTime(at, nowMs);
+  if (at || (who && !latest)) {
+    // Without a time it is the last thing this person did, on whichever of
+    // their tabs or devices: one left open keeps recording and ends last.
+    const targetMs = at ? parseRelativeTime(at, nowMs) : pool[0].endMs;
+    const backMs = at ? 60_000 : 600_000;
     // A report can arrive just after the tab closed. Never reach back to a
     // previous day, or select the tab that happened to stay open longest.
-    const nearby = pool.filter((s) => s.startMs <= targetMs && s.endMs >= targetMs - 60_000);
-    if (!nearby.length) throw new Error('no recording at the requested time or in the preceding minute');
+    const nearby = pool.filter((s) => s.startMs <= targetMs && s.endMs >= targetMs - backMs);
+    if (!nearby.length) {
+      const last = who ? `; their last one ended ${new Date(pool[0].endMs).toISOString()}` : '';
+      throw new Error(`no recording at the requested time or in the preceding minute${last}`);
+    }
     if (nearby.length > 1) {
       const ranked = nearby.map((session) => {
         let fault = -1;
         let action = -1;
         for (const ev of store.loadSessionTape(session.sessionId, { untilMs: -Infinity })?.events ?? []) {
-          if (!Number.isFinite(ev.ts) || ev.ts > targetMs || ev.ts < targetMs - 60_000) continue;
+          if (!Number.isFinite(ev.ts) || ev.ts > targetMs || ev.ts < targetMs - backMs) continue;
           if (ev.kind === 'fault') fault = Math.max(fault, ev.ts);
           if (['ui.press', 'ui.hold', 'ui.key', 'ui.input', 'ui.nav'].includes(ev.kind)) action = Math.max(action, ev.ts);
         }
         return { session, fault, action };
       });
-      ranked.sort((a, b) => b.fault - a.fault || b.action - a.action);
-      if (ranked[0].fault === ranked[1].fault && ranked[0].action === ranked[1].action) {
+      if (at) ranked.sort((a, b) => b.fault - a.fault || b.action - a.action);
+      else ranked.sort((a, b) => Math.max(b.fault, b.action) - Math.max(a.fault, a.action));
+      if (at && ranked[0].fault === ranked[1].fault && ranked[0].action === ranked[1].action) {
         throw new Error('multiple recordings match this time equally well. Use --list and --session to choose one');
       }
       chosen = ranked[0].session;
@@ -522,6 +539,8 @@ export function resolveSession({
     tape: sessionRecordToFlightTape(loaded),
     sessionMeta: chosen,
     others,
+    // Null when nobody is named as the owner here.
+    ownersVisit: ownerActors.size > 0 ? ownerActors.has(chosen.actor) : null,
   };
 }
 
@@ -1462,7 +1481,7 @@ const HELP_TEXT = `Usage: node tooling/beta/beta-rewind.mjs [options]
 Options:
   --session <id>               Replay a specific recorded session ID
   --tape <file>                Replay a standalone .json/.ndjson/.ndjson.gz tape
-  --who <email|actor>          Filter sessions by viewer email or hashed actor id
+  --who <owner|email|actor>    Only this person's visits; without --at, the last thing they did
   --latest                     Pick the latest session across all actors
   --at <ISO|10m>               Stop at this time across all viewers, or limit with --who or --session
   --against <recorded|today|dir> Target build directory (default: recorded; refuses when that build was not kept)
@@ -1606,9 +1625,12 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
     process.stdout.write(`${JSON.stringify(printable, null, 2)}\n`);
   } else {
     process.stdout.write(`${formatReport(result)}\n`);
+    if (resolved.ownersVisit === false && !args.who) {
+      process.stdout.write("  Whose: NOT the owner's visit. --who owner shows only theirs.\n");
+    }
     for (const one of resolved.others ?? []) {
       process.stdout.write(
-        `  Also open in that minute: ${one.sessionId} (${one.lastRoute ?? 'page unknown'}). Add --session ${one.sessionId} to see it.\n`,
+        `  Also open then: ${one.sessionId} (${one.lastRoute ?? 'page unknown'}). Add --session ${one.sessionId} to see it.\n`,
       );
     }
     if (emitted) process.stdout.write(`  Emitted test: ${emitted.outPath}\n`);

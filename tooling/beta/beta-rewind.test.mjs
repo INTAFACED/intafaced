@@ -862,6 +862,53 @@ test('time-only replay ends at the reported moment and ignores a later tab and a
   assert.throws(() => resolveReplay({ ...opts, nowMs: t0 }), /no recording/);
 });
 
+// Catches: "that was weird just now" from the owner opening somebody else's
+// visit, or the tab they left open instead of the one they were using.
+test("the owner's last moment is their own, on the tab they used", () => {
+  const betaDir = makeTempDir('rewind-owner-');
+  const rewindDir = path.join(betaDir, 'rewind');
+  const store = new RewindStore({ dir: rewindDir });
+  const t0 = 1_760_000_000_000;
+  const visit = (sessionId, who, events) =>
+    store.appendEvents({
+      sessionId,
+      actor: actorHash(store.getSalt(), who),
+      header: { servedCommit: 'deadbeef', route: '/desk' },
+      ts: t0 + events.at(-1)[1],
+      events: events.map(([kind, tMs]) => ({ kind, tMs, ts: t0 + tMs })),
+    });
+  visit('left_open', 'owner@example.invalid', [
+    ['ui.press', 1_000],
+    ['ui.visibility', 400_000],
+  ]);
+  visit('in_use', 'owner@example.invalid', [
+    ['ui.press', 200_000],
+    ['ui.press', 300_000],
+  ]);
+  visit('stranger', 'tester@example.invalid', [
+    ['ui.press', 299_000],
+    ['fault', 405_000],
+  ]);
+  const opts = { rewindDir, env: {}, who: 'owner', nowMs: t0 + 420_000 };
+  assert.throws(() => resolveReplay(opts), /nobody is named as the owner here: .*owner\.json/);
+  fs.writeFileSync(path.join(betaDir, 'owner.json'), JSON.stringify({ emails: ['owner@example.invalid'] }));
+
+  const mine = resolveReplay(opts);
+  assert.equal(mine.tape.sessionId, 'in_use');
+  assert.deepEqual(
+    mine.others.map((one) => one.sessionId),
+    ['left_open'],
+  );
+  assert.equal(mine.ownersVisit, true);
+  assert.equal(resolveReplay({ ...opts, at: '2m' }).tape.sessionId, 'in_use');
+  const anybody = resolveReplay({ ...opts, who: null, at: '10s' });
+  assert.deepEqual([anybody.tape.sessionId, anybody.ownersVisit], ['stranger', false]);
+  assert.throws(
+    () => resolveReplay({ ...opts, at: new Date(t0 + 900_000).toISOString() }),
+    new RegExp(`no recording .* their last one ended ${new Date(t0 + 400_000).toISOString()}`),
+  );
+});
+
 // ============================================================================
 // 6. Honest warmStart Slicing + RewindStore Bridge + Session Resolution
 // ============================================================================
