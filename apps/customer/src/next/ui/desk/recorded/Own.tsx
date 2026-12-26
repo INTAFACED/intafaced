@@ -20,6 +20,11 @@ const said = (now: CopyNow | undefined): string =>
           ? 'Hyperliquid is slow to answer. Still reading…'
           : 'Reading the account…';
 
+interface Or {
+  readonly asks: string;
+  readonly says: string;
+  take(): void;
+}
 interface Asks {
   /** It is read, and its desk is being drawn. */
   readonly opens: boolean;
@@ -55,7 +60,7 @@ export function Own({ copy, opens, ahead }: Asks & { copy: CopyPart }) {
   );
 }
 /** The same from the desk of an account that the app lent: that one ends, and theirs comes. */
-export function OwnNext({ live, opens, ahead }: Asks & { live: Plug }) {
+export function OwnNext({ live, opens, ahead, today }: Asks & { live: Plug; /** What stands open on it right now. */ today?: Or | null }) {
   const [reads, wait] = useState(false),
     [fault, tell] = useState(''),
     { go } = useShell();
@@ -66,7 +71,7 @@ export function OwnNext({ live, opens, ahead }: Asks & { live: Plug }) {
       reads={reads}
       says={reads ? 'Reading the account…' : fault}
       failed={!!fault}
-      or={{ asks: 'No address at hand?', says: 'Create an account', take: () => go('door', undefined, 'new') }}
+      or={today ?? { asks: 'No address at hand?', says: 'Create an account', take: () => go('door', undefined, 'new') }}
       read={(address) => {
         bringAccount(true);
         wait(true);
@@ -116,7 +121,7 @@ function Ask({
   failed: boolean;
   read: (address: string) => void;
   /** For whoever has none at hand. */
-  or?: { readonly asks: string; readonly says: string; take(): void } | undefined;
+  or?: Or | undefined;
 }) {
   const field = useRef<HTMLInputElement>(null),
     [why, warn] = useState(''),

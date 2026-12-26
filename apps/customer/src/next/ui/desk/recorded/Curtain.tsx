@@ -15,6 +15,7 @@ import { Decide } from './Decide';
 import { useKeysHere } from './keys';
 import { endedOf } from './moments';
 import { useRecorded, type RecordedDesk, type Run } from './now';
+import { firstTrade, isBare, lacks } from './theirs';
 import { Own, OwnNext, TakeAlong } from './Own';
 import { Race } from './Race';
 import { firstStop, roomOf } from './steps';
@@ -163,9 +164,23 @@ function Next({ now }: { now: RecordedDesk }) {
   const [live] = useState(now.live),
     { go } = useShell(),
     visits = val(useFeed(live.who))?.as === 'visitor',
-    lent = live.borrowed && live.borrowed.address === null;
+    lent = live.borrowed && live.borrowed.address === null,
+    // The past has cost it that much, and the same is open today. Whoever has set a stop there already isn't sent back for one.
+    [bare] = useState(() => {
+      const r = lent && live.borrowed?.tried && !val(live.borrowed.tried.read()) ? firstTrade(live) : undefined;
+      return r && isBare(r) ? r : null;
+    }),
+    { today } = now;
   if (visits && live.copy) return <Own copy={live.copy} opens={now.opens} ahead={now.ahead} />;
-  if (visits && lent) return <OwnNext live={live} opens={now.opens} ahead={now.ahead} />;
+  if (visits && lent)
+    return (
+      <OwnNext
+        live={live}
+        opens={now.opens}
+        ahead={now.ahead}
+        today={bare && today && { asks: 'And now?', says: lacks(bare, coinOf(bare.market)), take: today }}
+      />
+    );
   if (visits && live.borrowed) return <TakeAlong />;
   const back = (look: string) => (
     <button type="button" className={look} onClick={now.back}>

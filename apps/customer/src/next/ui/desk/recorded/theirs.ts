@@ -19,7 +19,7 @@ import {
   THEIRS,
   theirsAre,
 } from '../../../base/recorded';
-import { coverOf } from '../../../base/cover';
+import { coverOf, shareCovered } from '../../../base/cover';
 import { cmp } from '../../../base/dec';
 import { still } from '../../../base/known';
 import { byLoss, DEFAULT_MOVE } from '../../../base/trade-risk';
@@ -53,6 +53,8 @@ export interface Theirs {
   turn(as?: Did): void;
   readonly turns: boolean;
   readonly fault: string;
+  /** Once the desk stands at now again, the panel is open on its chart. */
+  today(): void;
 }
 export const TheirsContext = createContext<Theirs | null>(null);
 export const useTheirs = (): Theirs | null => useContext(TheirsContext);
@@ -67,6 +69,16 @@ export const readingAt = (plug: Plug): string | null =>
 
 /** Something of it can go without any stop in the way. One whose orders nobody could read isn't meant. */
 export const isBare = (p: Position): boolean => !['whole', 'unread'].includes(coverOf(p).is);
+/** What stands against it, in the words of the trade itself. */
+export function lacks(r: Position, coin: string): string {
+  const cover = coverOf(r),
+    its = `${coin} ${r.side}`;
+  return cover.is === 'part'
+    ? `A stop covers only ${shareCovered(cover, r.size)} of its ${its}`
+    : cover.is === 'late'
+      ? `The stop of its ${its} comes after the liquidation`
+      : `Its ${its} has no stop`;
+}
 /** The trade that says the most: the one that isn't covered and loses most, and where every trade is, simply the one that loses most. */
 export function firstTrade(plug: Plug): Position | undefined {
   const all = byLoss(plug.whatIf, val(plug.positions.read()) ?? [], DEFAULT_MOVE);
@@ -172,9 +184,12 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
     },
     [from, hours, key, who, open, set, turns],
   );
+  const today = useCallback(() => goes({ who, from: true }), [who]);
   return useMemo(
     () =>
-      key === null ? null : { open, show: set, weighs, weigh, began, held, been, lived, phase, again, why, renew, turn, turns, fault },
-    [key, open, set, weighs, began, held, been, lived, phase, again, why, renew, turn, turns, fault],
+      key === null
+        ? null
+        : { open, show: set, weighs, weigh, began, held, been, lived, phase, again, why, renew, turn, turns, fault, today },
+    [key, open, set, weighs, began, held, been, lived, phase, again, why, renew, turn, turns, fault, today],
   );
 }

@@ -43,7 +43,7 @@ import { kinds } from '../boxes/Boxes';
 import { useFeed, val } from '../core';
 import { recordedDesks } from './boxes';
 import { chosenOf, fillsOf, momentOf, otherOf, plays, shows } from './moments';
-import { bringAccount, bringsAccount, RecordedContext, type RecordedDesk, type Run } from './now';
+import { bringAccount, bringsAccount, goFirst, RecordedContext, type RecordedDesk, type Run } from './now';
 import { playing } from './playing';
 import { calm, drawn, sweep, type Sweep } from './sweep';
 import { readingAt, TheirsContext, useTheirDesk, type Theirs } from './theirs';
@@ -157,6 +157,7 @@ function Hour({
   opens,
   renew,
   held,
+  today,
   children,
 }: {
   plug: Plug;
@@ -169,6 +170,7 @@ function Hour({
   opens: boolean;
   renew: Theirs['renew'] | undefined;
   held: Theirs['held'] | undefined;
+  today: Theirs['today'] | undefined;
   children: (plug: Plug, market: string) => ReactNode;
 }) {
   const [running, works] = useState(false),
@@ -306,10 +308,17 @@ function Hour({
       weighs,
       weigh,
       back: backToNow,
+      today:
+        today &&
+        (() => {
+          goFirst(true);
+          today();
+          backToNow();
+        }),
       ahead: (from) => void all.current.hours.ahead?.(from),
       live: plug,
     }),
-    [scenario, held, decide, running, run, last, skip, again, opens, dollars, stop, weighs, plug],
+    [scenario, held, decide, running, run, last, skip, again, opens, dollars, stop, weighs, plug, today],
   );
   return (
     <RecordedContext.Provider value={now}>
@@ -529,6 +538,7 @@ export function Times({
                 opens={opens}
                 renew={theirs?.renew}
                 held={theirs?.held}
+                today={theirs?.today}
               >
                 {recorded}
               </Hour>

@@ -49,6 +49,8 @@ export interface RecordedDesk {
   readonly weighs: boolean;
   weigh(on: boolean): void;
   back(): void;
+  /** Back to the account they look at, with the question about today on its chart. Undefined: none is looked at. */
+  readonly today: (() => void) | undefined;
   /** The ten minutes of an account are looked for before anybody asks. */
   ahead(from: ReplayFrom): void;
   /** The desk of now. Only to read a public account with, and to know whether somebody is signed in. */
@@ -61,4 +63,8 @@ export const RecordedContext = createContext<RecordedDesk | null>(null);
 let brings = false;
 export const bringsAccount = (): boolean => brings;
 export const bringAccount = (on: boolean): void => void (brings = on);
+/** They were told about the trade that says the most, or asked for another account: its desk goes to that trade once the panel stands there. */
+let first = false;
+export const goesFirst = (): boolean => first;
+export const goFirst = (on: boolean): void => void (first = on);
 export const useRecorded = (): RecordedDesk | null => useContext(RecordedContext);

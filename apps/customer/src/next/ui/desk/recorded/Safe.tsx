@@ -3,7 +3,7 @@
  * minutes that cost it most. The stop stands on this desk alone, and every figure of the desk goes with it.
  */
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
-import { coverOf, shareCovered } from '../../../base/cover';
+import { coverOf } from '../../../base/cover';
 import { abs, add, cmp, isDec, mul, sub } from '../../../base/dec';
 import { pageNow } from '../../../base/first-look';
 import { didBefore, FIRST, recordedDone, takeOver, type Came } from '../../../base/recorded';
@@ -19,8 +19,8 @@ import { Choice, StopPick } from './Decide';
 import { useKeysHere } from './keys';
 import { OwnNext, TakeAlong } from './Own';
 import { firstStop, liveRoom, roundUp } from './steps';
-import { HoursContext } from './now';
-import { firstTrade, isBare, useTheirs, type Theirs } from './theirs';
+import { goesFirst, goFirst, HoursContext } from './now';
+import { firstTrade, isBare, lacks, useTheirs, type Theirs } from './theirs';
 import { Fall } from './Race';
 import { Worth } from './Worth';
 
@@ -178,8 +178,6 @@ function Today({ under, asks, children, more }: { under: boolean; asks: string; 
     </>
   );
 }
-/** They asked for another account. Its desk goes to the trade that says the most, once it stands there: this panel begins anew with it. */
-let others = false;
 /** It has no such minutes, or nobody can show them: another account that the app lends, and else the recorded trade for whoever hasn't lived it. */
 function NoneFound({ look }: { look: 'primary' | 'minor' }) {
   const another = usePlug().borrowed?.another,
@@ -204,7 +202,7 @@ function NoneFound({ look }: { look: 'primary' | 'minor' }) {
           void another(pageNow())
             .then((it) => {
               if ('words' in it) return tell(it.words);
-              others = true;
+              goFirst(true);
               it.show();
             })
             .catch(() => tell('No other account could be read right now.'))
@@ -219,16 +217,6 @@ function NoneFound({ look }: { look: 'primary' | 'minor' }) {
 /** A lent one is somebody else's. The question is what whoever looks at it would do, and never what that person did. */
 const askedOf = (p: Plug): string =>
   p.borrowed && p.borrowed.address === null ? 'If this were yours, would you be safe?' : 'Is this account safe?';
-/** What stands against it, in the words of the trade itself. */
-function lacks(r: Position, coin: string): string {
-  const cover = coverOf(r),
-    its = `${coin} ${r.side}`;
-  return cover.is === 'part'
-    ? `No. A stop covers only ${shareCovered(cover, r.size)} of its ${its}.`
-    : cover.is === 'late'
-      ? `No. The stop of its ${its} comes after the liquidation.`
-      : `No. Its ${its} has no stop.`;
-}
 /** The trade in front isn’t safe: what a fall costs it, and what a stop for all of it would change. */
 function Bare({
   r,
@@ -317,9 +305,7 @@ function Bare({
         }
       >
         {here === null
-          ? under
-            ? wasSaid.replace(/^No\. /, 'And now? ')
-            : wasSaid
+          ? `${under ? 'And now?' : 'No.'} ${wasSaid}.`
           : less
             ? `A ${move} now costs ${cash(abs(after))}, not ${cash(abs(before))}.`
             : before === null
@@ -390,8 +376,8 @@ export function Safe({ m }: { m: Market }) {
   const { go } = useShell(),
     at = p.borrowed?.at;
   const move = useEffectEvent((): void => {
-    if (!others) return;
-    others = false;
+    if (!goesFirst()) return;
+    goFirst(false);
     const first = firstTrade(p)?.market;
     if (first && first !== m.id) go('desk', first);
   });
