@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Aggregates anonymized shard outputs from GitHub runners:
- *   - Deduplicates accounts by salted anonymized ID across shards
+ *   - Combines disjointly-partitioned shards (each row carries an irreversible random row ID)
  *   - Enforces `assertAnonymizedForPublicRepo()` before writing any report
  *   - Runs stratified 300-train / 700-unseen-holdout calibration & verdict scoring
  *   - Outputs `report.json`, `report.md`, and writes the summary to `$GITHUB_STEP_SUMMARY`

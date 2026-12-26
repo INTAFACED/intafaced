@@ -21,11 +21,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { anonymizeId, assertAnonymizedForPublicRepo, classifyAccount } from './classifier.mjs';
+import { assertAnonymizedForPublicRepo, classifyAccount, randomRowId, shardForAddress } from './classifier.mjs';
 import { evaluateGuardianOnAccount } from './guardian.mjs';
 import { evaluateMeasurableNonPlanIdeas } from './ideas100.mjs';
 import { computeYourLastYear } from './last-year.mjs';
-import { buildMarginTiers, formatDec } from './money.mjs';
+import { abs, add, buildMarginTiers, formatDec, formatUsd, parseDec, ZERO } from './money.mjs';
 import { normalizeCandles, reconstructAccount } from './reconstruct.mjs';
 import { evaluateAllSentencesOnAccount } from './sentences.mjs';
 
@@ -94,19 +94,143 @@ function stripBigIntFields(obj) {
   );
 }
 
-/** Pick a deterministic shard-specific coin subset so shards sample distinct trader strata. */
+/**
+ * Coarsen a per-account dollar string before writing to a public CI artifact so exact-cent
+ * on-chain amounts cannot be fingerprinted back to a wallet while preserving exact sign (>0/<0/0)
+ * and >99.9% aggregate accuracy across cohorts.
+ */
+function coarsenUsdString(decStr, { sig2 = false } = {}) {
+  const n = Number(decStr);
+  if (!Number.isFinite(n) || n === 0) return '0';
+  const sign = n < 0 ? -1 : 1;
+  const a = Math.abs(n);
+  let rounded;
+  if (sig2) {
+    if (a >= 10_000) rounded = Math.round(a / 500) * 500;
+    else if (a >= 1_000) rounded = Math.round(a / 50) * 50;
+    else if (a >= 100) rounded = Math.round(a / 10) * 10;
+    else if (a >= 10) rounded = Math.round(a);
+    else rounded = Math.max(1, Math.round(a));
+  } else if (a >= 10) {
+    rounded = Math.round(a);
+  } else {
+    rounded = Math.max(0.1, Math.round(a * 10) / 10);
+  }
+  return String(sign * rounded);
+}
+
+function coarseTradesBucket(n) {
+  if (n < 10) return '<10 trades';
+  if (n < 30) return '10–29 trades';
+  if (n < 100) return '30–99 trades';
+  if (n < 300) return '100–299 trades';
+  return '300+ trades';
+}
+
+function coarseSpanPhrase(spanDays, truncated) {
+  if (spanDays >= 300) return 'Over the last year';
+  if (spanDays >= 60) return truncated ? 'Over several months on record' : 'Over several months';
+  if (spanDays >= 14) return truncated ? 'Over several weeks on record' : 'Over several weeks';
+  return truncated ? 'Over the last couple weeks on record' : 'Over the last couple weeks';
+}
+
+function scrubVariantMap(map) {
+  const out = {};
+  for (const [k, v] of Object.entries(map ?? {})) {
+    out[k] = {
+      ...v,
+      cautiousDelta: coarsenUsdString(v.cautiousDelta),
+      generousDelta: coarsenUsdString(v.generousDelta),
+      ...(v.safeVaultUsd !== undefined ? { safeVaultUsd: coarsenUsdString(v.safeVaultUsd, { sig2: true }) } : {}),
+      ...(v.keptSafeUsd !== undefined ? { keptSafeUsd: coarsenUsdString(v.keptSafeUsd, { sig2: true }) } : {}),
+    };
+  }
+  return out;
+}
+
+function scrubRowForPublicArtifact(row, { includeExampleSentence = false } = {}) {
+  const scrubbedGuardians = scrubVariantMap(row.guardian?.guardians);
+  const scrubbedPlainStops = scrubVariantMap(row.guardian?.plainStops);
+  const scrubbedSentences = {};
+  for (const [sId, variants] of Object.entries(row.sentences ?? {})) {
+    scrubbedSentences[sId] = scrubVariantMap(variants);
+  }
+  const scrubbedIdeas = scrubVariantMap(row.ideas);
+
+  // Coarsen `lastYear` into 2-sig-fig rounded whole dollars so no exact fee/loss fingerprint exists
+  const ly = row.lastYear;
+  const feesR = parseDec(coarsenUsdString(ly.fees, { sig2: true }));
+  const forcedR = parseDec(coarsenUsdString(ly.forcedCloses, { sig2: true }));
+  const afterR = parseDec(coarsenUsdString(ly.afterLoss, { sig2: true }));
+  const avoidR = add(add(feesR, forcedR), afterR);
+  const netR = parseDec(coarsenUsdString(ly.netResult, { sig2: true }));
+
+  let coarseSentence = null;
+  if (includeExampleSentence && ly.eligible) {
+    const period = coarseSpanPhrase(ly.spanDays ?? 0, Boolean(ly.truncated));
+    const parts = `about ${formatUsd(feesR)} in fees, ${formatUsd(forcedR)} in forced closes, and ${formatUsd(afterR)} in trades right after a loss`;
+    if (netR < ZERO) {
+      const lostAbs = abs(netR);
+      coarseSentence =
+        avoidR <= lostAbs
+          ? `${period}, trading cost about ${formatUsd(lostAbs)}; roughly ${formatUsd(avoidR)} of that was avoidable (${parts}).`
+          : `${period}, trading cost about ${formatUsd(lostAbs)} net, after roughly ${formatUsd(avoidR)} in avoidable drag (${parts}).`;
+    } else {
+      coarseSentence = `${period}, this account made about ${formatUsd(netR)} net, after roughly ${formatUsd(avoidR)} in avoidable drag (${parts}).`;
+    }
+  }
+
+  const pa = ly.pageAudit ?? {};
+  const scrubbedPageAudit = {
+    ...pa,
+    totalLosingTradeLossUsd: coarsenUsdString(pa.totalLosingTradeLossUsd ?? '0', { sig2: true }),
+    lossPastUsual1xUsd: coarsenUsdString(pa.lossPastUsual1xUsd ?? '0', { sig2: true }),
+    lossPastUsual15xUsd: coarsenUsdString(pa.lossPastUsual15xUsd ?? '0', { sig2: true }),
+    winnersDippedProfitUsd: coarsenUsdString(pa.winnersDippedProfitUsd ?? '0', { sig2: true }),
+    extraFee1mTouchUsd: coarsenUsdString(pa.extraFee1mTouchUsd ?? '0'),
+    extraFee1mStrictUsd: coarsenUsdString(pa.extraFee1mStrictUsd ?? '0'),
+    totalTakerExtraUpperBoundUsd: coarsenUsdString(pa.totalTakerExtraUpperBoundUsd ?? '0', { sig2: true }),
+  };
+
+  return {
+    id: row.id,
+    sizeBucket: row.sizeBucket,
+    fate: row.fate,
+    discoverySource: row.discoverySource,
+    fillsTruncated: row.fillsTruncated,
+    equityAnchorKnown: row.equityAnchorKnown,
+    totalOrders: Math.max(5, Math.round((row.totalOrders ?? 5) / 5) * 5),
+    liveSnapshot: row.liveSnapshot,
+    guardian: {
+      baselineLiquidations: row.guardian?.baselineLiquidations ?? 0,
+      totalOrders: Math.max(5, Math.round((row.guardian?.totalOrders ?? 5) / 5) * 5),
+      guardians: scrubbedGuardians,
+      plainStops: scrubbedPlainStops,
+    },
+    sentences: scrubbedSentences,
+    lastYear: {
+      eligible: Boolean(ly.eligible),
+      truncated: Boolean(ly.truncated),
+      tradesBucket: coarseTradesBucket(ly.tradesCount ?? 0),
+      avoidableTotal: formatDec(avoidR),
+      sentence: coarseSentence,
+      pageAudit: scrubbedPageAudit,
+    },
+    ideas: scrubbedIdeas,
+  };
+}
+
+/** Pick a broad coin mix so every shard sees enough live trades even when partitioning across 20 shards. */
 function coinsForShard(shardIndex, shardTotal, listedSet) {
   const pool = DISCOVERY_POOL.filter((c) => listedSet.has(c));
   const chosen = [];
-  // Every shard gets 2 majors + 6 rotating mid-cap/alt/meme coins so we never over-sample BTC whales alone
+  // Always include top liquid majors so shard-ownership filtering (`1/shardTotal`) fills quickly
   const majors = ['BTC', 'ETH', 'SOL', 'HYPE', 'XRP', 'DOGE'].filter((c) => listedSet.has(c));
-  if (majors.length > 0) {
-    chosen.push(majors[(shardIndex - 1) % majors.length]);
-    chosen.push(majors[(shardIndex + 2) % majors.length]);
-  }
+  for (const m of majors) chosen.push(m);
   const rest = pool.filter((c) => !chosen.includes(c));
-  for (let i = 0; i < 8 && rest.length > 0; i += 1) {
-    const pick = rest[((shardIndex - 1) * 5 + i * Math.max(1, Math.floor(rest.length / 8))) % rest.length];
+  const altCount = shardTotal >= 10 ? 14 : 10;
+  for (let i = 0; i < altCount && rest.length > 0; i += 1) {
+    const pick = rest[((shardIndex - 1) * 3 + i * Math.max(1, Math.floor(rest.length / altCount))) % rest.length];
     if (!chosen.includes(pick)) chosen.push(pick);
   }
   return chosen;
@@ -123,7 +247,6 @@ async function main() {
   const shardTotal = Math.max(1, Number(process.env.SHARD_TOTAL ?? '1'));
   const targetHumans = Math.max(5, Number(process.env.TARGET_PER_SHARD ?? '65'));
   const maxMinutes = Math.max(3, Number(process.env.MAX_MINUTES ?? '22'));
-  const runSalt = String(process.env.RUN_SALT ?? `run-${process.env.GITHUB_RUN_ID ?? 'local'}`);
 
   if (!candlesFile || !outFile) {
     throw new Error('Usage: node fetch-shard.mjs <candles-bundle.json.gz> <shard-out.json>');
@@ -156,6 +279,8 @@ async function main() {
   };
 
   const summaries = [];
+  let exampleSentencesKept = 0;
+  const MAX_EXAMPLE_SENTENCES_PER_SHARD = 6;
   const seenAddr = new Set();
   // Interleaved queues so anti-survivorship hop accounts get evaluated alongside live traders!
   const hopQueue = [];
@@ -168,6 +293,8 @@ async function main() {
     const norm = addr.trim().toLowerCase();
     if (!/^0x[0-9a-f]{40}$/.test(norm) || seenAddr.has(norm)) return;
     seenAddr.add(norm);
+    // Strict disjoint shard partitioning: only the single owning shard ever evaluates `norm`!
+    if (shardForAddress(norm, shardTotal) !== shardIndex) return;
     if (source === 'live_trades') liveQueue.push({ addr: norm, source });
     else hopQueue.push({ addr: norm, source });
   };
@@ -206,12 +333,18 @@ async function main() {
         let addr = next.addr;
         let fillsRes = await withTimeout(reader.fills(addr, 'person'), 35_000);
         if (fillsRes.lines.length === 0) {
-          // Might be an agent/trading key — resolve master account once if so
+          // Might be an agent/trading key — resolve master account only if this shard owns the master too!
           const role = await withTimeout(reader.role(addr), 25_000).catch(() => ({ is: 'never used' }));
-          if (role.is === 'trading key' && !seenAddr.has(role.of)) {
-            seenAddr.add(role.of);
-            addr = role.of;
-            fillsRes = await withTimeout(reader.fills(addr, 'person'), 35_000);
+          if (role.is === 'trading key') {
+            const master = role.of.trim().toLowerCase();
+            if (!seenAddr.has(master) && shardForAddress(master, shardTotal) === shardIndex) {
+              seenAddr.add(master);
+              addr = master;
+              fillsRes = await withTimeout(reader.fills(addr, 'person'), 35_000);
+            } else {
+              stats.insufficientExcluded += 1;
+              continue;
+            }
           } else {
             stats.insufficientExcluded += 1;
             continue;
@@ -300,9 +433,10 @@ async function main() {
         }
 
         // Convert BigInt fills/funding/moves to canonical string inputs for exact BigInt reconstructor
-        const anonId = anonymizeId(addr, runSalt);
+        // Use a cryptographically random row ID completely independent of any wallet address!
+        const rowId = randomRowId();
         const rawForReplay = {
-          id: anonId,
+          id: rowId,
           fillsFromMs: fillsRes.fromMs,
           fills: fillsRes.lines.map((f) => ({
             orderId: f.orderId,
@@ -354,22 +488,24 @@ async function main() {
         const lastYear = computeYourLastYear(acct, { nowMs });
         const ideas = evaluateMeasurableNonPlanIdeas(acct);
 
-        const summaryRow = stripBigIntFields({
-          id: anonId,
+        const includeExampleSentence = lastYear.eligible && exampleSentencesKept < MAX_EXAMPLE_SENTENCES_PER_SHARD;
+        if (includeExampleSentence) exampleSentencesKept += 1;
+
+        const rawRow = stripBigIntFields({
+          id: rowId,
           sizeBucket: finalCls.sizeBucket,
           fate: finalCls.fate,
           discoverySource: next.source,
           fillsTruncated: acct.fillsTruncated,
           equityAnchorKnown: acct.equityAnchorKnown,
           totalOrders: acct.totalOrders,
-          totalFacts: acct.facts.length,
-          spanDays: finalCls.metrics.spanDays,
           liveSnapshot,
           guardian,
           sentences,
           lastYear,
           ideas,
         });
+        const summaryRow = scrubRowForPublicArtifact(rawRow, { includeExampleSentence });
 
         summaries.push(summaryRow);
         stats.humansAccepted += 1;

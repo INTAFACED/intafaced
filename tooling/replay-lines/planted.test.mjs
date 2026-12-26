@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assertAnonymizedForPublicRepo, classifyAccount } from './classifier.mjs';
+import { assertAnonymizedForPublicRepo, classifyAccount, randomRowId, shardForAddress } from './classifier.mjs';
 import { evaluateGuardianOnAccount } from './guardian.mjs';
 import { evaluateMeasurableNonPlanIdeas, HUNDRED_IDEAS } from './ideas100.mjs';
 import { computeYourLastYear } from './last-year.mjs';
@@ -16,6 +16,7 @@ import { judgeSentenceVerdict } from './scorer.mjs';
 import {
   arbitrateLines,
   evaluateS1Start,
+  evaluateS2Before,
   evaluateS3Open,
   evaluateS4Day,
   evaluateS5Loss,
@@ -610,5 +611,90 @@ describe('One-Line Replay Ruler — 10 Hand-Worked Planted Accounts', () => {
     approxUsd(audit.lossPastUsual15xUsd, 100, 2);
     assert.equal(audit.takerOrdersWith1m, 1);
     assert.equal(audit.takerReturned1mStrict, 1);
+  });
+
+  it('Planted #11: Added-to open position + candle-marked open coin + flip-while-open produce exact zero delta when nothing triggers', () => {
+    // Regression for CI review finding #1:
+    //   - Buy 1 ETH @ $100, add 1 ETH @ $120 (avg entry = $110), still open while candle marks ETH to $130!
+    //   - Buy 0.01 BTC @ $100,000, still open while candle marks BTC to $101,000!
+    //   - Buy 2 SOL @ $100, flip to -1 SOL @ $105 (closes 2 for +$10, opens -1 @ $105, $1.50 fee), candle marks SOL to $104!
+    // With $50,000 cash, ZERO strategies trigger. Every strategy's cautious & generous delta MUST be exact '0'!
+    const fills = [
+      fill({ orderId: 'o1', coin: 'ETH', side: 'buy', price: 100, size: 1, before: 0, fee: 0.05, atMs: T0 }),
+      fill({ orderId: 'o2', coin: 'BTC', side: 'buy', price: 100000, size: 0.01, before: 0, fee: 0.5, atMs: T0 + 10 * 60_000 }),
+      fill({ orderId: 'o3', coin: 'ETH', side: 'buy', price: 120, size: 1, before: 1, fee: 0.06, atMs: T0 + HOUR }),
+      fill({ orderId: 'o4', coin: 'SOL', side: 'buy', price: 100, size: 2, before: 0, fee: 0.1, atMs: T0 + 2 * HOUR }),
+      fill({ orderId: 'o5', coin: 'SOL', side: 'sell', price: 105, size: 3, before: 2, made: 10, fee: 1.5, atMs: T0 + 3 * HOUR }),
+    ];
+    const candles = normalizeCandles({
+      ETH: {
+        '1h': [
+          [T0 + 2 * HOUR, '120', '125', '119', '124'],
+          [T0 + 3 * HOUR, '124', '131', '124', '130'],
+        ],
+      },
+      BTC: {
+        '1h': [
+          [T0 + 2 * HOUR, '100000', '100600', '99900', '100500'],
+          [T0 + 3 * HOUR, '100500', '101200', '100400', '101000'],
+        ],
+      },
+      SOL: {
+        '1h': [[T0 + 3 * HOUR, '105', '106', '103', '104']],
+      },
+    });
+    const acct = reconstructAccount(
+      { id: 'planted-11', initialCash: '50000', fills, funding: [], moves: [] },
+      { candlesByCoin: candles, marketMap },
+    );
+
+    const g = evaluateGuardianOnAccount(acct);
+    assert.equal(g.guardians.guardian_3pct_third.triggers, 0);
+    assert.equal(g.guardians.guardian_3pct_third.cautiousDelta, '0');
+    assert.equal(g.guardians.guardian_3pct_third.generousDelta, '0');
+    assert.equal(g.plainStops.pre_liq_stop_3pct.cautiousDelta, '0');
+    assert.equal(g.plainStops.pre_liq_stop_3pct.generousDelta, '0');
+
+    const s2 = evaluateS2Before(acct, {
+      mode: 'high_risk_only',
+      maxRiskEquityShare: parseDec('0.10'),
+      stopDist: parseDec('0.05'),
+      leverageTrigger: parseDec('5'),
+    });
+    assert.equal(s2.spokenCount, 0);
+    assert.equal(s2.cautiousDelta, '0');
+    assert.equal(s2.generousDelta, '0');
+
+    const s3All = evaluateS3Open(acct, { dropThreshold: parseDec('0.08'), multiOnly: false });
+    const s3Multi = evaluateS3Open(acct, { dropThreshold: parseDec('0.08'), multiOnly: true });
+    assert.equal(s3All.cautiousDelta, '0');
+    assert.equal(s3Multi.cautiousDelta, '0');
+
+    const s4 = evaluateS4Day(acct, { limitShare: parseDec('0.10') });
+    assert.equal(s4.spokenCount, 0);
+    assert.equal(s4.cautiousDelta, '0');
+
+    const s5 = evaluateS5Loss(acct, { windowHours: 24 });
+    assert.equal(s5.spokenCount, 0);
+    assert.equal(s5.cautiousDelta, '0');
+
+    const s6 = evaluateS6Win(acct, { gainThresholdShare: parseDec('0.20') });
+    assert.equal(s6.spokenCount, 0);
+    assert.equal(s6.cautiousDelta, '0');
+    assert.equal(s6.generousDelta, '0');
+
+    const s7 = evaluateS7Leave(acct, { idleHours: 6, stopDist: parseDec('0.05') });
+    assert.equal(s7.spokenCount, 0);
+    assert.equal(s7.cautiousDelta, '0');
+
+    // Privacy invariant: randomRowId is non-deterministic/irreversible and shardForAddress partitions disjointly
+    const idA = randomRowId();
+    const idB = randomRowId();
+    assert.match(idA, /^row_[0-9a-f]{24}$/);
+    assert.notEqual(idA, idB);
+    const owner1 = shardForAddress('0x1234567890abcdef1234567890abcdef12345678', 20);
+    const owner2 = shardForAddress('0x1234567890ABCDEF1234567890ABCDEF12345678', 20);
+    assert.equal(owner1, owner2);
+    assert.ok(owner1 >= 1 && owner1 <= 20);
   });
 });

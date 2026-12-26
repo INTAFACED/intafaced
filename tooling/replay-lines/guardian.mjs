@@ -34,7 +34,7 @@ import {
   sub,
   ZERO,
 } from './money.mjs';
-import { collectWindowBars, expandBarSubPoints } from './reconstruct.mjs';
+import { collectWindowBars, expandBarSubPoints, lookupPriceAt } from './reconstruct.mjs';
 
 const MAJOR_COINS = new Set(['BTC', 'ETH', 'SOL', 'HYPE', 'XRP', 'DOGE', 'BNB']);
 const RESCUE_HORIZON_MS = 24 * 3_600_000; // 24h candle walk for a position rescued past baseline liquidation
@@ -118,6 +118,25 @@ function liquidatePortfolio(state, marks, marketMap, cautious, feeBps) {
   }
   state.liquidations += 1;
   return closedCount;
+}
+
+/**
+ * Update every open coin's mark to a single deterministic final price at `account.lastEventMs`
+ * (using the finest available candle at `lastEventMs`, falling back to last fill mark).
+ * Applied identically to BOTH baseline and every strategy so untouched open positions never
+ * create spurious savings or losses.
+ */
+export function applyFinalMarks(account, marks, positions) {
+  const atMs = account.lastEventMs;
+  if (!atMs) return;
+  for (const [coin, pos] of positions) {
+    if (pos.size === ZERO) continue;
+    const looked = lookupPriceAt(account.candlesByCoin, coin, atMs, marks);
+    if (looked && looked.price > ZERO) {
+      marks.set(coin, looked.price);
+      pos.lastMark = looked.price;
+    }
+  }
 }
 
 /**
@@ -384,14 +403,39 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
     const baselineAfter = add(f.before, signedDelta);
 
     if (strategy.kind === 'baseline') {
-      // Exact baseline accounting directly from Hyperliquid's actual fills
-      state.cash = add(state.cash, sub(f.made ?? ZERO, feeUsdc));
+      // Exact baseline accounting matching strategy entry-averaging, clipped-open inference, and flip resets
       let pos = state.positions.get(f.coin);
-      if (!pos) {
-        pos = {
-          size: ZERO,
+      const feeUsdcBase = feeUsdc;
+      if (f.before === ZERO && baselineAfter !== ZERO) {
+        state.cash = add(state.cash, sub(f.made ?? ZERO, feeUsdcBase));
+        state.positions.set(f.coin, {
+          size: baselineAfter,
           entry: f.price,
-          origSize: ZERO,
+          origSize: baselineAfter,
+          scale: ONE,
+          lastMark: f.price,
+          stoppedOut: false,
+          trims: 0,
+          stopPrice: null,
+          rescuedUntilMs: null,
+        });
+        if (f.liquidates) state.liquidations += 1;
+        continue;
+      }
+      if (!pos) {
+        const estEntry =
+          f.made !== null && f.size > ZERO && f.before !== ZERO
+            ? (() => {
+                const closedAmt = min(abs(f.before), f.size);
+                const move = div(f.made, closedAmt, 'half-up');
+                const e = f.before > ZERO ? sub(f.price, move) : add(f.price, move);
+                return e > ZERO ? e : f.price;
+              })()
+            : f.price;
+        pos = {
+          size: f.before,
+          entry: estEntry,
+          origSize: f.before,
           scale: ONE,
           lastMark: f.price,
           stoppedOut: false,
@@ -401,10 +445,35 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
         };
         state.positions.set(f.coin, pos);
       }
-      pos.origSize = baselineAfter;
-      pos.size = baselineAfter;
       pos.lastMark = f.price;
-      if (f.before === ZERO && baselineAfter !== ZERO) pos.entry = f.price;
+      const sameDirBase = f.before !== ZERO && f.before > ZERO === (f.side === 'buy');
+      if (sameDirBase) {
+        const oldAbs = abs(pos.size);
+        const newAbs = add(oldAbs, f.size);
+        if (newAbs > ZERO) {
+          pos.entry = div(add(mul(oldAbs, pos.entry, 'half-up'), mul(f.size, f.price, 'half-up')), newAbs, 'half-up');
+        }
+        pos.size = baselineAfter;
+        pos.origSize = baselineAfter;
+        state.cash = sub(state.cash, feeUsdcBase);
+      } else {
+        const heldBase = abs(f.before);
+        const closedBase = min(heldBase, f.size);
+        const flipBase = sub(f.size, closedBase);
+        const long = pos.size > ZERO;
+        const pnl =
+          f.made !== null
+            ? f.made
+            : long
+              ? mul(closedBase, sub(f.price, pos.entry), 'floor')
+              : mul(closedBase, sub(pos.entry, f.price), 'floor');
+        state.cash = add(state.cash, sub(pnl, feeUsdcBase));
+        if (flipBase > ZERO && baselineAfter !== ZERO) {
+          pos.entry = f.price;
+        }
+        pos.size = baselineAfter;
+        pos.origSize = baselineAfter;
+      }
       if (f.liquidates) state.liquidations += 1;
       continue;
     }
@@ -543,14 +612,20 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
     const baselineHeldBefore = abs(f.before);
     const closedBaseline = min(baselineHeldBefore, f.size);
     const flipBaseline = sub(f.size, closedBaseline);
+    const closeFeeShare = f.size > ZERO ? div(mul(feeUsdc, closedBaseline, 'half-up'), f.size, 'half-up') : feeUsdc;
+    const flipFeeShare = sub(feeUsdc, closeFeeShare);
 
     if (pos.size !== ZERO && !pos.stoppedOut && baselineHeldBefore > ZERO) {
       const closeFrac = closedBaseline >= baselineHeldBefore ? ONE : div(closedBaseline, baselineHeldBefore, 'half-up');
       const simCloseAbs = closeFrac >= ONE ? abs(pos.size) : mul(abs(pos.size), closeFrac, 'half-up');
-      const feeShare = f.size > ZERO ? div(mul(feeUsdc, closedBaseline, 'half-up'), f.size, 'half-up') : feeUsdc;
-      const simFee = mul(feeShare, pos.scale, 'ceil');
+      const simFee = mul(closeFeeShare, pos.scale, 'ceil');
       const long = pos.size > ZERO;
-      const pnl = long ? mul(simCloseAbs, sub(f.price, pos.entry), 'floor') : mul(simCloseAbs, sub(pos.entry, f.price), 'floor');
+      const pnl =
+        pos.scale === ONE && pos.size === f.before && f.made !== null
+          ? f.made
+          : long
+            ? mul(simCloseAbs, sub(f.price, pos.entry), 'floor')
+            : mul(simCloseAbs, sub(pos.entry, f.price), 'floor');
       state.cash = add(state.cash, sub(pnl, simFee));
       const remAbs = sub(abs(pos.size), simCloseAbs);
       pos.size = remAbs <= ZERO ? ZERO : long ? remAbs : -remAbs;
@@ -579,6 +654,9 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
       const eqNow = markEquity(state.cash, state.positions, state.marks);
       const canOpen = eqNow >= MIN_EQUITY_FOR_TRADE;
       const openSize = canOpen ? baselineAfter : ZERO;
+      if (canOpen) {
+        state.cash = sub(state.cash, flipFeeShare);
+      }
       let stopPrice = null;
       if (canOpen && strategy.kind === 'entry_stop') {
         const long = openSize > ZERO;
@@ -638,6 +716,7 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
     }
   }
 
+  applyFinalMarks(account, state.marks, state.positions);
   const finalEquity = markEquity(state.cash, state.positions, state.marks);
   return {
     finalEquity,

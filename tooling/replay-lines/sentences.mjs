@@ -32,7 +32,7 @@ import {
   ZERO,
 } from './money.mjs';
 import { collectWindowBars, expandBarSubPoints } from './reconstruct.mjs';
-import { simulatePath } from './guardian.mjs';
+import { applyFinalMarks, simulatePath } from './guardian.mjs';
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -383,25 +383,68 @@ export function evaluateS2Before(
       } else {
         const heldBase = abs(f.before);
         const closedBase = min(heldBase, f.size);
+        const flipBase = sub(f.size, closedBase);
+        const feeShare = f.size > ZERO ? div(mul(feeUsdc, closedBase, 'half-up'), f.size, 'half-up') : feeUsdc;
+        const flipFee = sub(feeUsdc, feeShare);
         if (!p.stoppedOut && p.size !== ZERO && heldBase > ZERO) {
           const frac = closedBase >= heldBase ? ONE : div(closedBase, heldBase, 'half-up');
           const simClose = frac >= ONE ? abs(p.size) : mul(abs(p.size), frac, 'half-up');
-          const feeShare = f.size > ZERO ? div(mul(feeUsdc, closedBase, 'half-up'), f.size, 'half-up') : feeUsdc;
           const long = p.size > ZERO;
-          const pnl = long ? mul(simClose, sub(f.price, p.entry), 'floor') : mul(simClose, sub(p.entry, f.price), 'floor');
+          const pnl =
+            p.scale === ONE && p.size === f.before && f.made !== null
+              ? f.made
+              : long
+                ? mul(simClose, sub(f.price, p.entry), 'floor')
+                : mul(simClose, sub(p.entry, f.price), 'floor');
           cash = add(cash, sub(pnl, mul(feeShare, p.scale, 'ceil')));
           const rem = sub(abs(p.size), simClose);
           p.size = rem <= ZERO ? ZERO : long ? rem : -rem;
         }
-        p.origSize = after;
-        if (after === ZERO) {
-          p.size = ZERO;
-          p.stoppedOut = false;
-          p.stopPrice = null;
+        if (flipBase > ZERO && after !== ZERO) {
+          const eq = curEquity();
+          const ntl = mul(abs(after), f.price, 'ceil');
+          const impliedRiskAtStop = mul(ntl, stopDist, 'ceil');
+          const effectiveLev = eq > ZERO ? div(ntl, eq, 'half-up') : parseDec('100');
+          const shouldSpeak =
+            mode === 'first_only'
+              ? !firstTradeSeen
+              : eq > ZERO && (impliedRiskAtStop > mul(eq, maxRiskEquityShare, 'ceil') || effectiveLev >= leverageTrigger);
+          firstTradeSeen = true;
+          let scale = eq > parseDec('1') ? ONE : ZERO;
+          let stopPrice = null;
+          if (shouldSpeak && scale > ZERO) {
+            spoken += 1;
+            const maxLossUsd = mul(eq, maxRiskEquityShare, 'floor');
+            const maxSafeNotional = div(maxLossUsd, stopDist, 'floor');
+            if (ntl > maxSafeNotional && ntl > ZERO) {
+              scale = max(parseDec('0.05'), div(maxSafeNotional, ntl, 'floor'));
+            }
+            const long = after > ZERO;
+            stopPrice = long ? mul(f.price, sub(ONE, stopDist), 'ceil') : mul(f.price, add(ONE, stopDist), 'floor');
+          }
+          const simSize = mul(after, scale, 'floor');
+          if (simSize !== ZERO) cash = sub(cash, mul(flipFee, scale, 'ceil'));
+          positions.set(f.coin, {
+            size: simSize,
+            entry: f.price,
+            origSize: after,
+            scale,
+            lastMark: f.price,
+            stoppedOut: simSize === ZERO,
+            stopPrice,
+          });
+        } else {
+          p.origSize = after;
+          if (after === ZERO) {
+            p.size = ZERO;
+            p.stoppedOut = false;
+            p.stopPrice = null;
+          }
         }
       }
     }
 
+    applyFinalMarks(account, marks, positions);
     return { finalEquity: curEquity(), spoken };
   };
 
@@ -579,23 +622,37 @@ export function evaluateS3Open(account, { dropThreshold = parseDec('0.08'), mult
       } else {
         const heldBase = abs(f.before);
         const closedBase = min(heldBase, f.size);
+        const flipBase = sub(f.size, closedBase);
+        const feeShare = f.size > ZERO ? div(mul(feeUsdc, closedBase, 'half-up'), f.size, 'half-up') : feeUsdc;
+        const flipFee = sub(feeUsdc, feeShare);
         if (p.size !== ZERO && heldBase > ZERO) {
           const frac = closedBase >= heldBase ? ONE : div(closedBase, heldBase, 'half-up');
           const simClose = frac >= ONE ? abs(p.size) : mul(abs(p.size), frac, 'half-up');
-          const feeShare = f.size > ZERO ? div(mul(feeUsdc, closedBase, 'half-up'), f.size, 'half-up') : feeUsdc;
           const long = p.size > ZERO;
-          const pnl = long ? mul(simClose, sub(f.price, p.entry), 'floor') : mul(simClose, sub(p.entry, f.price), 'floor');
+          const pnl =
+            p.scale === ONE && p.size === f.before && f.made !== null
+              ? f.made
+              : long
+                ? mul(simClose, sub(f.price, p.entry), 'floor')
+                : mul(simClose, sub(p.entry, f.price), 'floor');
           cash = add(cash, sub(pnl, mul(feeShare, p.scale, 'ceil')));
           const rem = sub(abs(p.size), simClose);
           p.size = rem <= ZERO ? ZERO : long ? rem : -rem;
         }
-        p.origSize = after;
-        if (after === ZERO) {
-          p.size = ZERO;
-          p.trims = 0;
+        if (flipBase > ZERO && after !== ZERO) {
+          cash = sub(cash, flipFee);
+          positions.set(f.coin, { size: after, entry: f.price, origSize: after, scale: ONE, lastMark: f.price, trims: 0 });
+          checkMulti();
+        } else {
+          p.origSize = after;
+          if (after === ZERO) {
+            p.size = ZERO;
+            p.trims = 0;
+          }
         }
       }
     }
+    applyFinalMarks(account, marks, positions);
     return { finalEquity: curEq(), spoken };
   };
 
@@ -747,10 +804,11 @@ export function evaluateS4Day(account, { limitShare = parseDec('0.10'), useHabit
         const heldBase = abs(f.before);
         const closedBase = min(heldBase, f.size);
         const flipBase = sub(f.size, closedBase);
+        const feeShare = f.size > ZERO ? div(mul(feeUsdc, closedBase, 'half-up'), f.size, 'half-up') : feeUsdc;
+        const flipFee = sub(feeUsdc, feeShare);
         if (p.size !== ZERO && heldBase > ZERO) {
           const frac = closedBase >= heldBase ? ONE : div(closedBase, heldBase, 'half-up');
           const simClose = frac >= ONE ? abs(p.size) : mul(abs(p.size), frac, 'half-up');
-          const feeShare = f.size > ZERO ? div(mul(feeUsdc, closedBase, 'half-up'), f.size, 'half-up') : feeUsdc;
           const long = p.size > ZERO;
           const pnl =
             p.size === f.before && f.made !== null
@@ -774,6 +832,8 @@ export function evaluateS4Day(account, { limitShare = parseDec('0.10'), useHabit
           if (dayBlocked) {
             positions.set(f.coin, { size: ZERO, entry: f.price, lastMark: f.price, skipped: true });
           } else {
+            cash = sub(cash, flipFee);
+            dayRealizedPnl = sub(dayRealizedPnl, flipFee);
             positions.set(f.coin, { size: after, entry: f.price, lastMark: f.price, skipped: false });
           }
         } else if (after === ZERO) {
@@ -782,6 +842,7 @@ export function evaluateS4Day(account, { limitShare = parseDec('0.10'), useHabit
       }
     }
 
+    applyFinalMarks(account, marks, positions);
     // Cautious accounts for potential friction if open trades weren't closed early; generous uses exact realized carry-forward
     const eq = curEq();
     return { finalEquity: cautious ? eq : eq, spoken };
@@ -928,10 +989,12 @@ export function evaluateS5Loss(account, { windowHours = 72, drawdownTrigger = pa
       } else {
         const heldBase = abs(f.before);
         const closedBase = min(heldBase, f.size);
+        const flipBase = sub(f.size, closedBase);
+        const feeShare = f.size > ZERO ? div(mul(feeUsdc, closedBase, 'half-up'), f.size, 'half-up') : feeUsdc;
+        const flipFee = sub(feeUsdc, feeShare);
         if (p.size !== ZERO && heldBase > ZERO) {
           const frac = closedBase >= heldBase ? ONE : div(closedBase, heldBase, 'half-up');
           const simClose = frac >= ONE ? abs(p.size) : mul(abs(p.size), frac, 'half-up');
-          const feeShare = f.size > ZERO ? div(mul(feeUsdc, closedBase, 'half-up'), f.size, 'half-up') : feeUsdc;
           const long = p.size > ZERO;
           const pnl =
             p.scale === ONE && p.size === f.before && f.made !== null
@@ -943,7 +1006,21 @@ export function evaluateS5Loss(account, { windowHours = 72, drawdownTrigger = pa
           const rem = sub(abs(p.size), simClose);
           p.size = rem <= ZERO ? ZERO : long ? rem : -rem;
         }
-        if (after === ZERO) p.size = ZERO;
+        if (flipBase > ZERO && after !== ZERO) {
+          const eqNow = curEq();
+          if (eqNow < parseDec('1')) {
+            positions.set(f.coin, { size: ZERO, entry: f.price, lastMark: f.price, scale: ZERO });
+          } else {
+            const ntl = mul(abs(after), f.price, 'ceil');
+            const maxNtl = mul(eqNow, parseDec('10'), 'floor');
+            const scale = ntl > maxNtl && ntl > ZERO ? div(maxNtl, ntl, 'floor') : ONE;
+            const simSize = mul(after, scale, 'floor');
+            cash = sub(cash, mul(flipFee, scale, 'ceil'));
+            positions.set(f.coin, { size: simSize, entry: f.price, lastMark: f.price, scale });
+          }
+        } else if (after === ZERO) {
+          p.size = ZERO;
+        }
       }
 
       // Check liquidation under reduced cash when deposit was kept safe
@@ -958,6 +1035,7 @@ export function evaluateS5Loss(account, { windowHours = 72, drawdownTrigger = pa
       if (eqAfter > peakEq) peakEq = eqAfter;
     }
 
+    applyFinalMarks(account, marks, positions);
     return { totalWealth: add(max(ZERO, curEq()), keptSafe), keptSafe, spoken };
   };
 
@@ -1085,14 +1163,22 @@ export function evaluateS6Win(account, { gainThresholdShare = parseDec('0.20'), 
       const signedDelta = f.side === 'buy' ? f.size : -f.size;
       const after = add(f.before, signedDelta);
 
-      // Update baseline mirror
+      // Update baseline mirror (entry-averaged on adds, reset on flips)
       baseCash = add(baseCash, sub(f.made ?? ZERO, feeUsdc));
       let bp = basePositions.get(f.coin);
       if (!bp) {
-        bp = { size: ZERO, entry: f.price, lastMark: f.price };
+        bp = { size: f.before, entry: f.price, lastMark: f.price };
         basePositions.set(f.coin, bp);
       }
-      if (f.before === ZERO && after !== ZERO) bp.entry = f.price;
+      if (f.before === ZERO && after !== ZERO) {
+        bp.entry = f.price;
+      } else if (f.before !== ZERO && f.before > ZERO === (f.side === 'buy')) {
+        const oldAbs = abs(bp.size);
+        const newAbs = add(oldAbs, f.size);
+        if (newAbs > ZERO) bp.entry = div(add(mul(oldAbs, bp.entry, 'half-up'), mul(f.size, f.price, 'half-up')), newAbs, 'half-up');
+      } else if (f.size > abs(f.before) && after !== ZERO) {
+        bp.entry = f.price;
+      }
       bp.size = after;
       bp.lastMark = f.price;
 
@@ -1134,10 +1220,12 @@ export function evaluateS6Win(account, { gainThresholdShare = parseDec('0.20'), 
       } else {
         const heldBase = abs(f.before);
         const closedBase = min(heldBase, f.size);
+        const flipBase = sub(f.size, closedBase);
+        const feeShare = f.size > ZERO ? div(mul(feeUsdc, closedBase, 'half-up'), f.size, 'half-up') : feeUsdc;
+        const flipFee = sub(feeUsdc, feeShare);
         if (!p.stoppedOut && p.size !== ZERO && heldBase > ZERO) {
           const frac = closedBase >= heldBase ? ONE : div(closedBase, heldBase, 'half-up');
           const simClose = frac >= ONE ? abs(p.size) : mul(abs(p.size), frac, 'half-up');
-          const feeShare = f.size > ZERO ? div(mul(feeUsdc, closedBase, 'half-up'), f.size, 'half-up') : feeUsdc;
           const long = p.size > ZERO;
           const pnl =
             p.scale === ONE && p.size === f.before && f.made !== null
@@ -1149,10 +1237,26 @@ export function evaluateS6Win(account, { gainThresholdShare = parseDec('0.20'), 
           const rem = sub(abs(p.size), simClose);
           p.size = rem <= ZERO ? ZERO : long ? rem : -rem;
         }
-        p.origSize = after;
-        if (after === ZERO) {
-          p.size = ZERO;
-          p.stoppedOut = false;
+        if (flipBase > ZERO && after !== ZERO) {
+          const simEq = eqOf(cash, positions);
+          const bEq = eqOf(baseCash, basePositions);
+          if (simEq < parseDec('1')) {
+            positions.set(f.coin, { size: ZERO, entry: f.price, origSize: after, scale: ZERO, lastMark: f.price, stoppedOut: true });
+          } else {
+            let scale = ONE;
+            if (!cautious && bEq > ZERO && simEq < bEq) {
+              scale = max(parseDec('0.1'), div(simEq, bEq, 'floor'));
+            }
+            const simSize = mul(after, scale, 'floor');
+            cash = sub(cash, mul(flipFee, scale, 'ceil'));
+            positions.set(f.coin, { size: simSize, entry: f.price, origSize: after, scale, lastMark: f.price, stoppedOut: false });
+          }
+        } else {
+          p.origSize = after;
+          if (after === ZERO) {
+            p.size = ZERO;
+            p.stoppedOut = false;
+          }
         }
         // Check if realized gain crossed watermark threshold when flat (or after winning close with no underwater drag)
         const realizedEq = eqOf(cash, positions);
@@ -1172,6 +1276,7 @@ export function evaluateS6Win(account, { gainThresholdShare = parseDec('0.20'), 
       if (safeVault > ZERO) checkLiquidationOnThinMargin();
     }
 
+    applyFinalMarks(account, marks, positions);
     return { totalWealth: add(max(ZERO, eqOf(cash, positions)), safeVault), safeVault, spoken, earlierLiquidations };
   };
 
@@ -1340,10 +1445,12 @@ export function evaluateS7Leave(account, { idleHours = 6, stopDist = parseDec('0
       } else {
         const heldBase = abs(f.before);
         const closedBase = min(heldBase, f.size);
+        const flipBase = sub(f.size, closedBase);
+        const feeShare = f.size > ZERO ? div(mul(feeUsdc, closedBase, 'half-up'), f.size, 'half-up') : feeUsdc;
+        const flipFee = sub(feeUsdc, feeShare);
         if (!p.stoppedOut && p.size !== ZERO && heldBase > ZERO) {
           const frac = closedBase >= heldBase ? ONE : div(closedBase, heldBase, 'half-up');
           const simClose = frac >= ONE ? abs(p.size) : mul(abs(p.size), frac, 'half-up');
-          const feeShare = f.size > ZERO ? div(mul(feeUsdc, closedBase, 'half-up'), f.size, 'half-up') : feeUsdc;
           const long = p.size > ZERO;
           const pnl =
             p.size === f.before && f.made !== null
@@ -1355,7 +1462,10 @@ export function evaluateS7Leave(account, { idleHours = 6, stopDist = parseDec('0
           const rem = sub(abs(p.size), simClose);
           p.size = rem <= ZERO ? ZERO : long ? rem : -rem;
         }
-        if (after === ZERO) {
+        if (flipBase > ZERO && after !== ZERO) {
+          cash = sub(cash, flipFee);
+          positions.set(f.coin, { size: after, entry: f.price, lastMark: f.price, stoppedOut: false, stopPrice: null, idleArmed: false });
+        } else if (after === ZERO) {
           p.size = ZERO;
           p.stoppedOut = false;
           p.stopPrice = null;
@@ -1364,6 +1474,7 @@ export function evaluateS7Leave(account, { idleHours = 6, stopDist = parseDec('0
       }
     }
 
+    applyFinalMarks(account, marks, positions);
     return { finalEquity: curEq(), spokenUpper, spokenProvablyUnprotected };
   };
 

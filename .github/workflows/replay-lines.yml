@@ -65,7 +65,6 @@ jobs:
       max_minutes: ${{ steps.plan.outputs.max_minutes }}
       train_count: ${{ steps.plan.outputs.train_count }}
       round_number: ${{ steps.plan.outputs.round_number }}
-      run_salt: ${{ steps.plan.outputs.run_salt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,7 +94,6 @@ jobs:
             const train = Math.max(10, Math.min(400, Number(process.env.IN_TRAIN || (isFull ? "300" : "60"))));
             const round = Math.max(1, Number(process.env.IN_ROUND || (ref.match(/round(\d+)/)?.[1] || "1")));
             const list = Array.from({ length: shards }, (_, i) => i + 1);
-            const salt = "run-" + (process.env.GITHUB_RUN_ID || Date.now()) + "-" + (process.env.GITHUB_RUN_ATTEMPT || "1");
             const out = [
               "shard_matrix=" + JSON.stringify(list),
               "shard_total=" + shards,
@@ -103,7 +101,6 @@ jobs:
               "max_minutes=" + maxMin,
               "train_count=" + train,
               "round_number=" + round,
-              "run_salt=" + salt,
             ].join("\n") + "\n";
             fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
             console.log(out);
@@ -168,7 +165,6 @@ jobs:
           SHARD_TOTAL: ${{ needs.prepare-and-candles.outputs.shard_total }}
           TARGET_PER_SHARD: ${{ needs.prepare-and-candles.outputs.target_per_shard }}
           MAX_MINUTES: ${{ needs.prepare-and-candles.outputs.max_minutes }}
-          RUN_SALT: ${{ needs.prepare-and-candles.outputs.run_salt }}
         run: |
           mkdir -p "$RUNNER_TEMP/shard-out"
           node tooling/replay-lines/fetch-shard.mjs \
@@ -178,7 +174,7 @@ jobs:
         with:
           name: replay-lines-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/shard-out
-          retention-days: 3
+          retention-days: 1
 
   aggregate-report:
     name: Aggregate, calibrate (train) & judge (unseen holdout)

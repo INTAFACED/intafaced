@@ -6,7 +6,7 @@
  * explicitly including accounts that were force-closed or left — never bots, market makers,
  * vaults, or leaderboard survivors alone.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { abs, max, parseDec, ZERO } from './money.mjs';
 
 const DAY_MS = 86_400_000;
@@ -21,10 +21,22 @@ export function sizeBucketOf(equity) {
   return 'large ($50k+)';
 }
 
-/** One-way salted anonymized account ID; never reversible without ephemeral in-memory runSalt. */
-export function anonymizeId(address, runSalt) {
-  const digest = createHash('sha256').update(`${runSalt}:${address.toLowerCase()}`).digest('hex').slice(0, 14);
-  return `acct_${digest}`;
+/**
+ * Cryptographically random per-row ID completely independent of any wallet address.
+ * Mathematically impossible to reverse to a wallet address.
+ */
+export function randomRowId() {
+  return `row_${randomBytes(12).toString('hex')}`;
+}
+
+/**
+ * Deterministic in-memory shard owner assignment (`1..shardTotal`) so parallel shards process
+ * 100% disjoint wallet sets without ever needing to write a cross-shard address hash to disk.
+ */
+export function shardForAddress(address, shardTotal) {
+  const n = Math.max(1, Math.trunc(shardTotal));
+  const digest = createHash('sha256').update(address.toLowerCase()).digest();
+  return (digest.readUInt32BE(0) % n) + 1;
 }
 
 /**

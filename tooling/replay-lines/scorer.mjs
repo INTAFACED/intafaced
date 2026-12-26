@@ -480,14 +480,13 @@ export function buildFullReport(accountSummaries, { trainCount = 300, roundNumbe
 
   // 3. YOUR LAST YEAR: select 20 diverse anonymized examples (spanning sizes, winners, losers, liquidated)
   const eligibleLastYear = accountSummaries
-    .filter((a) => a.lastYear?.eligible)
+    .filter((a) => a.lastYear?.eligible && typeof a.lastYear.sentence === 'string' && a.lastYear.sentence.length > 0)
     .sort((a, b) => Math.abs(Number(b.lastYear.avoidableTotal)) - Math.abs(Number(a.lastYear.avoidableTotal)));
   const lastYearExamples = pickDiverse20(eligibleLastYear).map((a, idx) => ({
     example: idx + 1,
     sizeBucket: a.sizeBucket,
     fate: a.fate,
-    tradesCount: a.lastYear.tradesCount,
-    spanDays: a.lastYear.spanDays,
+    tradesBucket: a.lastYear.tradesBucket ?? `${a.lastYear.tradesCount ?? 0} trades`,
     truncated: a.lastYear.truncated,
     sentence: a.lastYear.sentence,
   }));
@@ -697,7 +696,7 @@ export function renderMarkdownReport(report) {
     lines.push('');
   }
   for (const ex of report.lastYearExamples) {
-    lines.push(`${ex.example}. [${ex.sizeBucket}, ${ex.fate}, ${ex.tradesCount} trades] ${ex.sentence}`);
+    lines.push(`${ex.example}. [${ex.sizeBucket}, ${ex.fate}, ${ex.tradesBucket}] ${ex.sentence}`);
   }
   lines.push('');
 
