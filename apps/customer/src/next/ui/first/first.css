@@ -597,10 +597,6 @@
 .ph .pane.ft-ways {
   padding: 0;
 }
-/* an amount never leaves its sign on the line before */
-.ft-query .ft-whole {
-  white-space: nowrap;
-}
 /* where a read account leads: the pane is the frame, each way is one line in it */
 .ft-ways .ft-query {
   display: flex;
