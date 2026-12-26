@@ -44,7 +44,14 @@ const basePlug = (more: Partial<Plug> = {}): Plug =>
     holdings: live([]),
     orders: live([]),
     dangers: live([]),
-    money: partial<NonNullable<Plug['money']>>({ gaps: live([]) }),
+    money: partial<NonNullable<Plug['money']>>({
+      gaps: live([]),
+      moves: live([]),
+      places: live([]),
+      ways: live([]),
+      people: live([]),
+      mayLeave: live('0'),
+    }),
     watchlist: { ...live([]), set: () => undefined },
     quotes: live({}),
     account: live(partial<Account>({})),
@@ -941,7 +948,14 @@ it('says what can still hurt, and not what today already cost', () => {
       dangers: live([]),
       holds: live([]),
       holdings: live([]),
-      money: partial<NonNullable<Plug['money']>>({ gaps: live([gap]) }),
+      money: partial<NonNullable<Plug['money']>>({
+        gaps: live([gap]),
+        moves: live([]),
+        places: live([]),
+        ways: live([]),
+        people: live([]),
+        mayLeave: live('0'),
+      }),
       lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
     });
     const gapBox = new Command(gapPlug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
