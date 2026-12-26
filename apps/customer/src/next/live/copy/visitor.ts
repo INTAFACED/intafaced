@@ -36,8 +36,9 @@ const PAST_LATER_MS = 5_000;
 /** Hyperliquid was silent, or very many people read at once: asked again by itself, because they have pressed for the last time. */
 const AGAIN_MS = 2_500;
 const AGAIN_MOST = 4;
-/** So long somebody who borrows waits for the list of the lent accounts, and for the account itself. */
+/** So long somebody who borrows waits for the list of the lent accounts to fill, for the list to come at all, and for the account itself. */
 const LIST_MS = 8_000;
+const LIST_LATE_MS = 25_000;
 const LENT_MS = 45_000;
 const PASSES: ReadonlySet<CopyFailed> = new Set(['no answer', 'too many people', 'not sent']);
 
@@ -214,15 +215,20 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
       return { ok: true, data: { before: { state: 'coming', lent: 'book' in from, from: null, closed: [], fills: [] } } };
     };
   /** One of those that are lent now, and another one than they look at already. They are asked for only while somebody waits for them. */
-  async function lent(): Promise<Book | undefined> {
+  async function lent(): Promise<Book | null | undefined> {
     const stop = theirs.books?.watch(() => undefined);
     try {
-      for (const until = Date.now() + LIST_MS; ; await pause(EVERY_MS)) {
+      let empty = Number.POSITIVE_INFINITY;
+      for (const late = Date.now() + LIST_LATE_MS; ; await pause(EVERY_MS)) {
         const list = theirs.books?.read();
         const all = list && 'value' in list ? list.value : [];
         const stands = kept && 'book' in kept.from ? kept.from.book : null;
         const one = offeredOf(all.filter(({ id }) => id !== stands)) ?? offeredOf(all);
-        if (one || !list || Date.now() >= until) return one;
+        if (one || !list) return one;
+        // Nobody can say that none is offered before the list has come.
+        if ('value' in list) empty = Math.min(empty, Date.now() + LIST_MS);
+        if (Date.now() >= empty) return undefined;
+        if (Date.now() >= late) return null;
       }
     } finally {
       stop?.();
@@ -258,7 +264,7 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
     },
     async borrow(back) {
       const book = await lent();
-      if (!book) return { words: NONE_LENT };
+      if (!book) return { words: book === null ? LENT_LATE : NONE_LENT };
       const visitor = crypto.randomUUID();
       const from = { book: book.id };
       const until = Date.now() + LENT_MS;

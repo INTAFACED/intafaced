@@ -55,15 +55,24 @@ const BOOKS = [
   { ...book, id: '2', noStop: 1 },
 ];
 const PAST = { lent: false, from: null, closed: [], fills: [] };
-/** `knows`: the reading whose past our service can tell. `looks`: what it answers a visitor, `account`: what it answers for the account they come into. The last one again and again. */
-function page(looks: (Reading | null)[], account: (View | null)[] = [empty], as: 'visitor' | 'person' = 'visitor', knows = '') {
+/** `books`: what the list of the lent accounts answers, and after how long. `knows`: the reading whose past our service can tell. `looks`: what it answers a visitor, `account`: what it answers for the account they come into. The last one again and again. */
+function page(
+  looks: (Reading | null)[],
+  account: (View | null)[] = [empty],
+  as: 'visitor' | 'person' = 'visitor',
+  knows = '',
+  books = { late: 0, all: BOOKS },
+) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   const call = async ({ path }: { path: string }, input: Record<string, unknown>) => {
     sent.push({ path, input });
     const next = <T>(all: T[]) => (all.length > 1 ? all.shift()! : all[0]!);
     if (path === 'accountLook.read') return { ok: true, data: { reading: next(looks) } };
     if (path.endsWith('.before')) return { ok: true, data: { before: input.reading === knows ? { ...PAST, state: 'here' } : null } };
-    if (path === 'accountLook.books') return { ok: true, data: { books: BOOKS } };
+    if (path === 'accountLook.books') {
+      if (books.late) await new Promise((come) => setTimeout(come, books.late));
+      return { ok: true, data: { books: books.all } };
+    }
     const data = next(account);
     return data ? { ok: true, data } : { ok: false, reason: 'unreachable', message: '' };
   };
@@ -371,4 +380,25 @@ it('reads the account again for somebody signed in too, once, and not in the nam
   const bad = await start([null, { ...going, id: '2-1', state: 'failed', failure: 'no_answer' }]);
   expect(bad.before.read()).toMatchObject({ is: 'unknown', why: expect.stringContaining('Leave it and open it again') });
   expect(asked(bad.one.sent, 'accountLook.read')).toHaveLength(2);
+});
+
+// Catches: "No public account is offered right now" while three were: the answer came after nine seconds on a slow machine (the beta, 26 Dec 2026).
+it('waits for a list that comes late, and says that none is offered only when the list said so', async () => {
+  const late = page([lentOne], [copied], 'person', '', { late: 12_000, all: BOOKS });
+  await pass();
+  const answer = late.part.borrow!('/home');
+  await pass(16_000);
+  expect(await answer).toHaveProperty('show');
+
+  const none = page([lentOne], [copied], 'person', '', { late: 0, all: [] });
+  await pass();
+  const nothing = none.part.borrow!('/home');
+  await pass(9_000);
+  expect(await nothing).toEqual({ words: 'No public account is offered right now. Try again in a minute.' });
+
+  const silent = page([lentOne], [copied], 'person', '', { late: 600_000, all: BOOKS });
+  await pass();
+  const unheard = silent.part.borrow!('/home');
+  await pass(26_000);
+  expect(await unheard).toEqual({ words: 'Reading it takes longer than usual. Try again in a minute.' });
 });

@@ -17,6 +17,7 @@ import {
   knows,
   type Link,
   read,
+  ready,
   remember,
   save,
   type SetUp,
@@ -426,7 +427,12 @@ export class Store {
   count(n: number, fresh: (i: number) => Box): void {
     const { desk: d, desks, width, setUp } = this.now,
       { w, h } = this.rect,
-      kept = setUp.before?.[width],
+      // A ready desk nobody touched at this width can stand here with the number of charts from another one (`deskAt`).
+      kept = setUp.at[width]
+        ? setUp.before?.[width]
+        : setUp.made
+          ? { desk: ready(setUp.made, w, h, this.kinds), around: around(d) }
+          : undefined,
       from = kept?.around === around(setUp.at[width] ?? d) ? kept.desk : d,
       have = charts(d).map((id) => d.boxes[id]!),
       why = n === 1 ? '1 chart' : `${n} charts`;
@@ -434,6 +440,7 @@ export class Store {
     if (this.now.full) this.set({ full: null });
     // Back at the number it began with, it is that desk itself.
     if (from !== d && charts(from).length === n) {
+      if (have.length === n) return;
       this.commit(remember(save(desks, width, { tree: from.tree, boxes }), width, null), why);
       return;
     }

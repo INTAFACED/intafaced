@@ -162,7 +162,11 @@ const PositionRow = memo(function PositionRow({
         </td>
         <td>
           {result}
-          {against === undefined ? null : against === null ? 'Unknown' : <span className={tone(against)}>{cash(against, true)}</span>}
+          {against === undefined ? null : against === null ? (
+            'Unknown'
+          ) : (
+            <span className={`keep ${tone(against)}`}>{cash(against, true)}</span>
+          )}
           {!watching && (
             <div className="rowActions">
               <button

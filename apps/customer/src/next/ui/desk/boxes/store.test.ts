@@ -252,3 +252,31 @@ test('a desk of your own from an older version never shows the coin of the big c
   again.face('SOL');
   expect(small(again)).toEqual(['ANT', 'ETH']);
 });
+
+// Catches: six charts on the laptop and one as soon as the window becomes wide or half a screen.
+test('the number of charts goes with the window to every width, and the ready desk comes back from there too', () => {
+  const store = charts(account(null), () => twenty);
+  store.measure(1432, 838);
+  store.face('BTC');
+  store.open('trading');
+  store.count(6, fresh);
+  for (const [w, h] of [
+    [5112, 1378],
+    [847, 918],
+    [2552, 1378],
+  ] as const) {
+    store.measure(w, h);
+    const all = shown(store);
+    expect(new Set([...all, 'BTC']).size, `${w}`).toBe(7);
+    expect(all).toHaveLength(6);
+  }
+  store.count(1, fresh);
+  const boxes = groups(store.read().desk.tree).map((g) => g.tabs.join());
+  const plain = charts(account(null), () => twenty);
+  plain.measure(2552, 1378);
+  plain.face('BTC');
+  plain.open('trading');
+  expect(boxes).toEqual(groups(plain.read().desk.tree).map((g) => g.tabs.join()));
+  store.measure(1432, 838);
+  expect(shown(store)).toHaveLength(6);
+});
