@@ -173,8 +173,9 @@ describe('what a trade made so far', () => {
     expect(soFar(held('long', '1'), [opening, half], hourly)).toMatchObject({ funding: '2', carried: '1', net: '-2' });
   });
 
-  // Catches: Hyperliquid opening-day daily-aggregated funding (00:00 UTC, samples >= 2) dropped for open positions, or misattributed when a prior same-day trade existed.
-  it('attributes unambiguous opening-day daily funding for an open position and refuses ambiguous same-day rows', () => {
+  // Catches: Hyperliquid opening-day daily-aggregated funding (00:00 UTC, samples >= 2) dropped for open positions, misattributed when a prior same-day
+  // trade existed, or left out without a word: a cost that looks whole and isn't.
+  it('attributes unambiguous opening-day daily funding for an open position and knows no figure for an ambiguous same-day row', () => {
     const isoFill = (
       iso: string,
       side: 'buy' | 'sell',
@@ -226,23 +227,38 @@ describe('what a trade made so far', () => {
       parted: true,
     });
 
-    // 2) Ambiguous same-day: prior trade on Day 1 before 16:29 UTC -> Day 1 daily row NOT misattributed (even if samples matched or combined)
+    // 2) Ambiguous same-day: prior trade on Day 1 before 16:29 UTC -> nobody can share the Day 1 row out (even if samples matched or combined)
     const priorSameDay = [
       isoFill('2026-11-10T02:00:00.000Z', 'buy', '1', '100', '0', '0'),
       isoFill('2026-11-10T10:00:00.000Z', 'sell', '1', '101', '1', '0', '1'),
       isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0'),
     ];
-    expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 15)])?.funding).toBe('0');
-    expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 7)])?.funding).toBe('0');
+    expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 15)])).toBeNull();
+    expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 7)])).toBeNull();
+    // the other side's row, a day before it, and a day that came to nothing are none of its business
+    const others = [
+      daily('2026-11-10T00:00:00.000Z', '-5', 8, 'short'),
+      daily('2026-11-09T00:00:00.000Z', '-5', 24),
+      daily('2026-11-10T00:00:00.000Z', '0', 15),
+    ];
+    expect(soFar(held('long', '1'), priorSameDay, others)?.funding).toBe('0');
+    // a trade the other way round that ended the same day leaves the row to this one alone
+    const shortBefore = [
+      isoFill('2026-11-10T02:00:00.000Z', 'sell', '1', '100', '0', '0'),
+      isoFill('2026-11-10T10:00:00.000Z', 'buy', '1', '101', '-1', '0', '-1'),
+      isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0'),
+    ];
+    const both = [daily('2026-11-10T00:00:00.000Z', '-0.7', 7), daily('2026-11-10T00:00:00.000Z', '0.8', 8, 'short')];
+    expect(soFar(held('long', '1'), shortBefore, both)?.funding).toBe('0.7');
 
-    // 3) Sample count mismatch without visible prior fills -> NOT misattributed
+    // 3) Sample count mismatch without visible prior fills -> not known
     expect(
       soFar(
         held('long', '1'),
         [isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0')],
         [daily('2026-11-10T00:00:00.000Z', '-5', 20)],
-      )?.funding,
-    ).toBe('0');
+      ),
+    ).toBeNull();
 
     // 4) Hourly rows (no samples or samples: 1) before openedAt remain excluded
     expect(

@@ -35,7 +35,8 @@ export function dailyHourlyMarks(dayStart: number, openedAt: number, closedAt: n
  *   1. `side` matches (when specified on the payment),
  *   2. `dailyHourlyMarks(T, trade.openedAt, trade.closedAt) === samples` (exact count match), AND
  *   3. No other trade on the same market & side crossed any hourly mark on that UTC day.
- * When ambiguous (multiple same-day trades or sample-count mismatch), returns false without guessing a split.
+ * When ambiguous (multiple same-day trades or sample-count mismatch), returns false without guessing a split: then
+ * `fundingUnclear` is true, and what the trade paid isn't known.
  */
 export function fundingMatchesTrade(
   payment: FundingPaymentWindow,
@@ -53,4 +54,18 @@ export function fundingMatchesTrade(
     if (dailyHourlyMarks(periodAtMs, other.openedAt, other.closedAt) > 0) return false;
   }
   return true;
+}
+
+/**
+ * A day's sum that can hold some of this trade's funding and that `fundingMatchesTrade` can't give it whole. Whoever adds
+ * up what the trade paid has to say "not known" then: a total without the row looks right and is wrong.
+ */
+export function fundingUnclear(
+  payment: FundingPaymentWindow,
+  trade: FundingTradeWindow,
+  otherSameSideTrades: readonly Pick<FundingTradeWindow, 'openedAt' | 'closedAt'>[],
+): boolean {
+  if ((payment.samples ?? 1) <= 1 || (payment.side !== undefined && payment.side !== trade.side)) return false;
+  const day = payment.periodAtMs - (payment.periodAtMs % DAY_MS);
+  return dailyHourlyMarks(day, trade.openedAt, trade.closedAt) > 0 && !fundingMatchesTrade(payment, trade, otherSameSideTrades);
 }

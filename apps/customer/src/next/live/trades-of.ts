@@ -14,7 +14,10 @@ export const feeForNext = (fee: Scaled, over: Scaled, amount: Scaled): Scaled =>
 export const dollarFee = (fill: Pick<VenueFill, 'feeAsset'>, fee: Scaled): boolean =>
   fee === ZERO || fill.feeAsset === undefined || isDollar(coinName(fill.feeAsset.trim().toUpperCase()));
 
-/** A trade that ended and that `tradesOf` can't tell, because a part of it isn't in the fills we read or paid a fee not in dollars. A sum over that time leaves it out. */
+/**
+ * A trade that ended and that `tradesOf` can't tell, because a part of it isn't in the fills we read, it paid a fee not in dollars, or nobody can say
+ * what it paid in funding (`Unshared`). A sum over that time leaves it out.
+ */
 export interface Untold {
   market: string;
   at: number;
@@ -39,7 +42,8 @@ export interface Running {
   readonly side: 'long' | 'short';
   readonly closed: Scaled;
   readonly fees: Scaled;
-  readonly funding: Scaled;
+  /** Null: a part of it can't be told from what another trade paid that day. */
+  readonly funding: Scaled | null;
   readonly steps: readonly Step[];
 }
 /** A trade with what its result is made of: `closed` less `fees` plus `funding` is `trade.result`. */
@@ -48,6 +52,17 @@ export interface Ended {
   readonly closed: Scaled;
   readonly fees: Scaled;
   readonly funding: Scaled;
+  readonly steps: readonly Step[];
+}
+/**
+ * A trade that ended, every fill of it known and what it paid in funding not: the exchange gives one sum for the whole day, and that is of another
+ * trade too, or of more or fewer hours than this one was open. It has no result, and `Untold` counts it as well.
+ */
+export interface Unshared {
+  readonly trade: Omit<Trade, 'result'>;
+  readonly closed: Scaled;
+  readonly fees: Scaled;
+  readonly funding: null;
   readonly steps: readonly Step[];
 }
 interface Deal {
@@ -130,7 +145,8 @@ const DAY_MS = 86_400_000;
  * What one market paid for each trade:
  * - Hourly rows (`(samples ?? 1) <= 1`): prefix-sum rule `openedAt < periodAt <= closedAt`.
  * - Daily-aggregated rows (`samples > 1` at `00:00:00 UTC`): attributed only when a single trade on that side
- *   crossed hourly marks on that UTC day and its hourly-mark count equals `samples`.
+ *   crossed hourly marks on that UTC day and its hourly-mark count equals `samples`. Any other row leaves the funding of
+ *   every trade that crossed one of its marks unknown (null): a sum without it would be wrong and look right.
  */
 function fundingOf(payments: readonly VenueFundingPayment[], windows: readonly Window[]) {
   const rows = payments
@@ -149,35 +165,32 @@ function fundingOf(payments: readonly VenueFundingPayment[], windows: readonly W
     return low === 0 ? ZERO : until[low - 1]!;
   };
   const dailyById = new Map<string, Scaled>();
+  const unclear = new Set<string>();
   for (const one of payments) {
     const samples = one.samples;
-    if (samples === undefined || samples <= 1 || !Number.isInteger(samples)) continue;
-    const periodAtMs = Date.parse(one.periodAt);
-    if (periodAtMs % DAY_MS !== 0) continue;
+    if (samples === undefined || samples <= 1) continue;
     const amount = dec(one.amount) ?? ZERO;
-    let winner: Window | null = null;
-    let winnerMarks = 0;
-    let ambiguous = false;
-    for (const w of windows) {
-      if (one.side !== undefined && w.side !== one.side) continue;
-      const marks = dailyHourlyMarks(periodAtMs, w.openedAt, w.closedAt);
-      if (marks === 0) continue;
-      if (winner !== null) {
-        ambiguous = true;
-        break;
-      }
-      winner = w;
-      winnerMarks = marks;
-    }
-    if (!ambiguous && winner !== null && winner.id !== null && winnerMarks === samples) {
-      dailyById.set(winner.id, add(dailyById.get(winner.id) ?? ZERO, amount));
-    }
+    if (amount === ZERO) continue;
+    const periodAtMs = Date.parse(one.periodAt);
+    const day = periodAtMs - (periodAtMs % DAY_MS);
+    const crossed = windows.flatMap((w) => {
+      const marks = one.side !== undefined && w.side !== one.side ? 0 : dailyHourlyMarks(day, w.openedAt, w.closedAt);
+      return marks === 0 ? [] : [{ id: w.id, marks }];
+    });
+    const only = crossed.length === 1 && crossed[0]!.marks === samples && day === periodAtMs ? crossed[0]!.id : null;
+    if (only !== null) dailyById.set(only, add(dailyById.get(only) ?? ZERO, amount));
+    else for (const { id } of crossed) if (id !== null) unclear.add(id);
   }
   // a payment of the very moment one trade ends and the next begins belongs to the one that was held for it
-  return (id: string, from: number, to: number) => add(sub(by(to), by(from)), dailyById.get(id) ?? ZERO);
+  return (id: string, from: number, to: number) => (unclear.has(id) ? null : add(sub(by(to), by(from)), dailyById.get(id) ?? ZERO));
 }
 
-function endedOf(market: string, open: Open, last: VenueFill, fundingIn: (from: number, to: number) => Scaled): Ended | null {
+function endedOf(
+  market: string,
+  open: Open,
+  last: VenueFill,
+  fundingIn: (from: number, to: number) => Scaled | null,
+): Ended | Unshared | null {
   const [part, whole] = [true, false].map((adds) => {
     const steps = open.steps.filter((one) => one.adds === adds);
     const amount = steps.reduce((sum, one) => add(sum, one.amount), ZERO);
@@ -196,26 +209,23 @@ function endedOf(market: string, open: Open, last: VenueFill, fundingIn: (from: 
   if (!first || part.price === null || whole.price === null) return null;
   const closedAt = Date.parse(last.filledAt);
   const funding = fundingIn(first.at, closedAt);
-  return {
-    trade: {
-      id: `${market}:${first.fill.fillId}`,
-      market,
-      side: open.side,
-      size: str(open.peak),
-      ...(part.amount > open.peak ? { traded: str(part.amount) } : {}),
-      entry: str(part.price),
-      exit: str(whole.price),
-      openedAt: first.at,
-      closedAt,
-      closingFillId: last.fillId,
-      result: str(add(sub(open.closed, open.fees), funding)),
-      ended: last.origin ? ENDS[last.origin] : 'unknown',
-    },
-    closed: open.closed,
-    fees: open.fees,
-    funding,
-    steps: open.steps,
+  const trade = {
+    id: `${market}:${first.fill.fillId}`,
+    market,
+    side: open.side,
+    size: str(open.peak),
+    ...(part.amount > open.peak ? { traded: str(part.amount) } : {}),
+    entry: str(part.price),
+    exit: str(whole.price),
+    openedAt: first.at,
+    closedAt,
+    closingFillId: last.fillId,
+    ended: last.origin ? ENDS[last.origin] : ('unknown' as const),
   };
+  const { closed, fees, steps } = open;
+  return funding === null
+    ? { trade, closed, fees, funding, steps }
+    : { trade: { ...trade, result: str(add(sub(closed, fees), funding)) }, closed, fees, funding, steps };
 }
 
 /**
@@ -226,11 +236,17 @@ function endedOf(market: string, open: Open, last: VenueFill, fundingIn: (from: 
 export function walked(
   fills: readonly VenueFill[],
   payments: readonly VenueFundingPayment[],
-): { readonly ended: readonly Ended[]; readonly running: readonly Running[]; readonly untold: readonly Untold[] } {
+): {
+  readonly ended: readonly Ended[];
+  readonly running: readonly Running[];
+  readonly untold: readonly Untold[];
+  readonly unshared: readonly Unshared[];
+} {
   const paid = groupRows(payments, (one) => one.symbol);
   const ended: Ended[] = [];
   const running: Running[] = [];
   const untold: Untold[] = [];
+  const unshared: Unshared[] = [];
   // Buying and selling a coin opens and closes nothing. The exchange says a position before a fill only for futures.
   const futures = fills.filter((one) => one.positionBefore !== undefined || /-PERP$/i.test(one.symbol));
   for (const [market, rows] of groupRows(futures, (one) => one.symbol)) {
@@ -354,16 +370,20 @@ export function walked(
     for (const [i, item] of closedTrips.entries()) {
       const id = endedWindows[i]!.id!;
       const now = endedOf(market, item.open, item.last, (from, to) => fundingIn(id, from, to));
-      if (now) ended.push(now);
-      else missed(item.closedAt);
+      if (now?.funding != null) ended.push(now);
+      else {
+        missed(item.closedAt);
+        if (now) unshared.push(now);
+      }
     }
     if (open) {
       const { side, closed, fees, steps } = open;
       running.push({ market, side, closed, fees, steps, funding: fundingIn('running', steps[0]!.at, Infinity) });
     }
   }
-  return { ended: ended.sort((a, b) => compare(BigInt(b.trade.closedAt), BigInt(a.trade.closedAt))), running, untold };
+  return { ended: ended.sort((a, b) => compare(BigInt(b.trade.closedAt), BigInt(a.trade.closedAt))), running, untold, unshared };
 }
 export const tradesOf = (fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): Trade[] =>
   walked(fills, payments).ended.map((one) => one.trade);
-export const untoldOf = (fills: readonly VenueFill[]): readonly Untold[] => walked(fills, []).untold;
+export const untoldOf = (fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): readonly Untold[] =>
+  walked(fills, payments).untold;

@@ -179,25 +179,28 @@ export function standsOf(d: Deal): string {
     }
   }
 }
+/** What it made by its price less its fees, with what is still open where that is known. */
+export const beforeFunding = (d: Pick<Deal, 'made' | 'fees'>, open: Dec | null): Dec => add(sub(d.made, d.fees), open ?? '0');
 /** What it made, line by line, so that the last is the sum of the others, also as they are written. `open`: what the exchange says is still open, at the price of now. */
-export function sumOf(d: Deal, open: Dec | null): readonly { name: string; value: Dec; says: string; whole?: true }[] {
+export function sumOf(d: Deal, open: Dec | null): readonly { name: string; value: Dec | null; says: string; whole?: true }[] {
   if (d.is !== 'open' && d.is !== 'closed') return [];
   const parts = [
     ...(d.is === 'closed' || !isZero(d.made) ? [{ name: d.is === 'closed' ? 'By its price' : 'Closed so far', value: d.made }] : []),
     ...(d.is === 'open' && open ? [{ name: 'Still open, at the price of now', value: open }] : []),
     { name: 'Fees', value: neg(d.fees) },
-    { name: 'Funding', value: d.funding },
+    ...(d.funding === null ? [] : [{ name: 'Funding', value: d.funding }]),
   ];
+  const values = (all: readonly { value: Dec }[]) => all.map((x) => x.value);
   const written = (all: readonly { name: string; value: Dec; whole?: true }[], least: number) =>
     all.map((x) => ({ ...x, says: booked(x.value, true, least) }));
-  if (d.is === 'closed')
-    return written(
-      [...parts, { name: 'What came out', value: d.net, whole: true }],
-      digitsOf(
-        parts.map((x) => x.value),
-        d.net,
-      ),
-    );
+  // Without its funding there is no result. What it made before funding is exact, and is called that.
+  if (d.net === null) {
+    const before = d.is === 'closed' || open ? beforeFunding(d, open) : null;
+    const known = before === null ? parts : [...parts, { name: 'Before funding', value: before, whole: true as const }];
+    const least = before === null ? 2 : digitsOf(values(parts), before);
+    return [...written(known, least), { name: 'Funding', value: null, says: 'not known' }];
+  }
+  if (d.is === 'closed') return written([...parts, { name: 'What came out', value: d.net, whole: true }], digitsOf(values(parts), d.net));
   if (!open) return written(parts, 2);
   // The same unrounded result feeds the headline and the breakdown. Show more digits when cents would hide a difference.
   const all = add(d.net, open);
