@@ -189,6 +189,15 @@ export async function play(
       },
       [Math.max(shape.width, 1366), shape.height + 127],
     );
+  // Nobody touches the key of this machine: a browser without a window would wait for it for ever. This person says no to it.
+  await ctx.addInitScript(() => {
+    const no = () =>
+      new Promise((_, refuse) =>
+        setTimeout(() => refuse(new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError')), 900),
+      );
+    if (navigator.credentials)
+      for (const name of ['get', 'create']) Object.defineProperty(navigator.credentials, name, { configurable: true, value: no });
+  });
   const page = await ctx.newPage();
   page.setDefaultTimeout(12_000);
   const who = {
@@ -403,7 +412,13 @@ export async function play(
       h.chosen ||
       h.same ||
       /^(input|select|textarea|slider|combobox|searchbox|textbox)$/.test(h.role) ||
-      /^(last|max|\d+%)$/i.test(h.name) ||
+      /^(last|max|\d+%)$|^zoom |chart, .*arrows walk/i.test(h.name) ||
+      way === 'twice' ||
+      (/watch/.test(h.place) &&
+        (await ask(
+          (name) => document.querySelector('form.orderForm')?.getAttribute('aria-label')?.includes(` ${name}-`),
+          h.name.split(' ')[0],
+        ))) ||
       !online
     )
       return void (await wait(350));
@@ -434,6 +449,16 @@ export async function play(
     step('makes an account');
     const go = async () => {
       await page.goto(`${ready.customerUrl}/register`, { waitUntil: 'domcontentloaded' });
+      const again = page.getByRole('button', { name: 'Another address', exact: true });
+      await page.getByLabel('Email', { exact: true }).or(again).first().waitFor();
+      if (await again.isVisible()) {
+        await fault('an old step stands at the door', {
+          words: 'the address for a new account shows the code of a sign-in that was given up',
+          same: 'old step',
+        });
+        await again.click();
+        await page.getByRole('button', { name: 'Create an account', exact: true }).click();
+      }
       await page.getByLabel('Email', { exact: true }).fill(who.email);
       await page.getByRole('button', { name: 'Send me a code', exact: true }).click();
       const code = await mailedCode(ready.outboxPath, who.email);
@@ -737,10 +762,10 @@ export async function play(
       const h = await ask(handles);
       if (!h) return;
       if (/^\/(home)?$/.test(new URL(page.url()).pathname) && h.dialogs === 0) return;
-      const home = h.list.filter((x) => !x.off && (!h.top || x.inTop)).find((x) => /^(home|back to home|intafaced)\b/i.test(x.name));
+      const home = h.list.filter((x) => !x.off && (!h.top || x.inTop)).find((x) => /^(← ?)?(home|back to home|intafaced)\b/i.test(x.name));
       const out = h.list
         .filter((x) => !x.off && (!h.top || x.inTop))
-        .find((x) => /^(close|done|back|cancel|not now|later|×|✕)\b/i.test(x.name) && !/position|trade|all|half/i.test(x.name));
+        .find((x) => /^(close|done|back|cancel|not now|later|×|✕)\b/i.test(x.name) && !/position|trade|all|half|sells|buys/i.test(x.name));
       const next = home ?? out;
       if (next) {
         trail.push(next.name);

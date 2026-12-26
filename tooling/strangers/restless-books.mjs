@@ -160,6 +160,7 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
   const equity = async () => {
     const s = await at('/account-summary');
     return (here) => {
+      if (here === 'hidden') return ''; // they hid their amounts
       if (here === 'no box') return ''; // the desk stands as one big chart, which names no worth
       if (here === null) return 'the page names no worth';
       const [a, b] = [units(here), units(s.equity)];
@@ -169,10 +170,12 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
   };
   // One total for the same person, whichever room says it. Money that went out to their own wallet is counted there too, so only an account
   // whose money never left is compared.
-  const stayed = book && !book.withdrawals.length && !book.entries.some((e) => ['withdrawal', 'returned', 'deposit'].includes(e.kind));
+  const stayed =
+    book && !book.withdrawals.length && !book.entries.some((e) => ['withdrawal', 'returned', 'deposit', 'coin'].includes(e.kind));
   const total = (words) => [
     (name) => {
       const said = document.body.innerText;
+      if (/\$?•{3,}/.test(said)) return 'hidden';
       const from = said.indexOf(name);
       const found = from < 0 ? null : /\$[\d,]+(?:\s*\.\s*\d+)?/.exec(said.slice(from, from + 120));
       return found ? found[0].replace(/[\s$]/g, '') : null;
@@ -186,6 +189,7 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
       '/trade/futures',
       () => {
         const box = document.querySelector('section.wallet');
+        if (box && /•{3,}/.test(box.textContent)) return 'hidden';
         return box ? (box.querySelector('strong data[value]')?.value ?? null) : document.querySelector('.orderForm') ? 'no box' : null;
       },
       equity,
@@ -197,15 +201,16 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
         .map((p) => p.symbol)
         .sort();
       return (here) =>
-        (here > 0 ? here <= open.length : !open.length)
-          ? ''
-          : `${here} position(s) on the desk, ${open.length} at the exchange (${open.join(', ')})`;
+        here === -1 || here === open.length ? '' : `${here} position(s) on the desk, ${open.length} at the exchange (${open.join(', ')})`;
     };
     await shown(
       '/trade/futures',
-      () =>
-        [...document.querySelectorAll('table.openPositions:not([data-last]) tbody tr')].filter((r) => r.querySelector('td.entryPrice'))
-          .length,
+      () => {
+        const tab = [...document.querySelectorAll('button, [role="tab"]')]
+          .map((b) => /^Positions\s*(\d*)$/.exec(b.textContent.trim()))
+          .find(Boolean);
+        return tab ? Number(tab[1] || 0) : -1;
+      },
       rows,
       'positions on the desk',
     );

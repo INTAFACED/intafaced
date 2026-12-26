@@ -448,7 +448,6 @@ export function look() {
     [/\b(venue|identity|edge|trade|bank|ledger)\.[a-z_]{4,}\b/, 'a code instead of words'],
     [/\bTEST\b|\bpractice (account|exchange|money)\b|play money/i, 'calls itself a test'],
   ];
-  const blocks = new Set();
   for (const { el, t, u } of texts) {
     const w = t.replace(/\S+@\S+/g, 'mail');
     for (const [re, name] of bad) {
@@ -457,15 +456,8 @@ export function look() {
       if (name === 'minus zero' && !re.test(clean(el.parentElement?.innerText ?? ''))) continue;
       add('odd words', el, `${name}: ${t}`, u, name);
     }
-    let b = el;
-    while (b.parentElement && /^inline/.test(css(b).display)) b = b.parentElement;
-    blocks.add(b);
-  }
-  for (const b of blocks) {
-    if (b.childElementCount === 0) continue;
-    const t = clean(b.innerText || '').slice(0, 1200);
-    const joined = /[a-z)%…][.!?](?=[A-Z][a-z]{2,} )/.exec(t);
-    if (joined) add('two sentences run together', b, t.slice(Math.max(0, joined.index - 30), joined.index + 40), b.getBoundingClientRect());
+    const joined = /[a-z)%…][.!?](?=[A-Z][a-z]{2,} )/.exec(w);
+    if (joined) add('two sentences run together', el, w.slice(Math.max(0, joined.index - 30), joined.index + 40), u);
   }
 
   const waits = [];
