@@ -1,6 +1,1 @@
-const at = () => page.evaluate(()=>{const a=document.activeElement, d=a?.closest('[role=dialog]'); return {on:a?.tagName+'.'+String(a?.className).slice(0,30), text:(a?.innerText||a?.getAttribute('aria-label')||'').slice(0,20).replace(/\n/g,' '), dialog:d?(d.getAttribute('aria-label')||d.className).slice(0,40):null};});
-const tabs = () => page.evaluate(()=>[...document.querySelectorAll('[role=dialog]')].filter(d=>d.offsetParent!==null||getComputedStyle(d).position==='fixed').flatMap(d=>[...d.querySelectorAll('button[aria-pressed],[role=tab],button[aria-selected],button.on')].filter(b=>b.offsetParent).map(b=>b.innerText+':'+(b.getAttribute('aria-pressed')??b.getAttribute('aria-selected')??b.className))));
-const b = page.locator('button:visible',{hasText:/^Add money$/}).first(); await b.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); print('money room Add money', await at(), await tabs());
-await page.locator('[role=dialog] button:visible',{hasText:/^Move$/}).first().click(); await page.waitForTimeout(1200); print('-> Move tab', await at(), await tabs()); await t.snap('move-tab');
-await page.locator('[role=dialog] button:visible',{hasText:/^Add money$/}).first().click(); await page.waitForTimeout(1200); print('-> Add money tab', await at(), await tabs());
-await page.keyboard.press('Escape'); await page.waitForTimeout(800); print('Escape', await at());
+print(new URL(page.url()).pathname); await t.snap('money-after');
