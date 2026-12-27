@@ -145,6 +145,11 @@ function positionCandidate(
 
   // Never say "has no stop" when stops couldn't be read (`guardsRead === 'unknown' || guardsRead === 'old'`).
   if (cover.is === 'unread') {
+    // Right after an order of theirs the list is only on its way. After a close the trade itself is gone a moment later.
+    if (pos.guardsCome) {
+      stillRead.add(pos.market);
+      return null;
+    }
     const stake = isDec(pos.value) && sign(pos.value) > 0 ? pos.value : '0';
     return {
       rank: 1,
