@@ -13,12 +13,13 @@
 import { FRAME } from '../base/first-picture';
 import { cap, keys } from '../base/keys';
 import { sharpOf, sizeAhead } from '../base/size';
-import { BEGINS, HERE } from '../enter/seat-keys';
 import { place } from '../ui/desk/boxes/place';
 import { begins } from './begins';
-import type { Frame, Told, Who } from './frame';
+import type { Frame, Told, Unpacked, Who } from './frame';
 import sheet from './frame.css?inline';
 import { h } from './h';
+import type { Shown } from './last';
+import { film, own, sign, size } from './sign';
 
 interface Given {
   /** The desk's own sheets, in the order in which the app loads them. */
@@ -27,9 +28,11 @@ interface Given {
   letters?: string | undefined;
   /** The file with the rest of the frame. */
   rest?: string | undefined;
+  /** The file that shows a returning person their last picture. */
+  last?: string | undefined;
   /** The name of this version: no two with the same one ask for other files. */
   version?: string | undefined;
-  /** Whoever the head script asked. It tells who this is as soon as the server has said so. */
+  /** Whoever the head script asked. It tells who this is as soon as the server has said so, unless the app asked first (`Frame.tell`). */
   asked: Told | undefined;
 }
 /** A real desk that isn't whole after this long is seen as it is. */
@@ -46,15 +49,6 @@ const NEAR_MS = 300;
 const TICK_MS = 50,
   TICKS = 6;
 
-const kept = (where: () => Storage, key: string): string | null => {
-  try {
-    return where().getItem(key);
-  } catch {
-    return null;
-  }
-};
-const own = (who: Who, name: string): string | null => kept(() => localStorage, `intafaced.next.${who ?? 'visitor'}.${name}`);
-const film = (): string | null => kept(() => sessionStorage, HERE) ?? kept(() => localStorage, BEGINS);
 /** Until the server has said it: the one person who was signed in here last and didn't leave, else a visitor. With two of them nobody knows. */
 function likely(): Who {
   const all: string[] = [];
@@ -65,6 +59,13 @@ function likely(): Who {
   }
   return all.length > 1 ? undefined : (all[0] ?? null);
 }
+function stoodLast(): string | null {
+  try {
+    return localStorage.getItem(STOOD);
+  } catch {
+    return null;
+  }
+}
 /** Every file the page was written with is here: the app begins, and from then on the desk needs every moment for itself. */
 const here = (): boolean =>
   [...document.querySelectorAll<HTMLLinkElement>('link[rel=modulepreload]')].every(({ href }) => performance.getEntriesByName(href).length);
@@ -74,12 +75,12 @@ const idle = (go: () => void): unknown => (typeof requestIdleCallback === 'funct
 const whole = (desk: Element): boolean => !desk.querySelector('.box:not([hidden]) > .boxHost > .pending');
 
 /** True when it asks for the desk's letters itself. */
-export default function first({ sheets, letters, rest, version, asked }: Given): boolean {
+export default function first({ sheets, letters, rest, last, version, asked }: Given): boolean {
   const page = document.documentElement,
     host = h('div', { id: FRAME, 'aria-hidden': 'true', inert: 'inert' }),
     shade = host.attachShadow({ mode: 'open' }),
     links: HTMLLinkElement[] = [],
-    known = version !== undefined && kept(() => localStorage, STOOD) === version,
+    known = version !== undefined && stoodLast() === version,
     // A word that needs the letters, though nobody sees it, brings them with the first drawing and ahead of the app's scripts. A hint waits behind those,
     // and for a hint or a `load()` Chrome holds back the page's first picture, up to 100 ms.
     word = h('i', { style: 'position:absolute;visibility:hidden;font:12px Inter' }, 'a');
@@ -90,13 +91,28 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
 
   let begun = false,
     asks = false,
-    script: HTMLElement | undefined,
     came: (all: unknown) => void;
-  const more = (): void => {
-    if (rest && !script) document.head.append((script = h('script', { type: 'module', crossorigin: 'anonymous', src: rest })));
-  };
+  const files = new Set<string | undefined>([undefined]),
+    load = (src?: string): void => {
+      if (!files.has(src))
+        document.head.append(
+          // Their picture comes ahead of the app's start: behind it, it would wait until that has run.
+          h('script', { type: 'module', crossorigin: 'anonymous', src: src!, fetchpriority: src === last ? 'high' : '' }),
+        );
+      files.add(src);
+    },
+    more = (): void => load(rest),
+    // The app's own start keeps the page busy for a good while. A picture that is ready before stands there as soon as the server has said who this is.
+    lastOne = (): void => {
+      const note = frame.who === undefined ? null : own(frame.who, 'last-picture');
+      // One of another desk or another window would never be shown.
+      if (!note?.includes(JSON.stringify(sign(frame.who)))) return;
+      frame.unpack(note);
+      load(last);
+    };
+  let ahead: Unpacked | undefined;
   const words = (): void => {
-    if (asks || frame.over) return;
+    if (asks || frame.over || frame.shown) return;
     asks = true;
     more();
     const all = sheets.map((href) => {
@@ -118,6 +134,8 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     who: likely(),
     said: false,
     over: false,
+    shown: false,
+    touched: false,
     stands: false,
     begin() {
       if (begun || frame.over) return;
@@ -131,14 +149,36 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     come: new Promise((go) => (came = go)),
     own,
     film,
+    rest,
     place,
     area: { w: 0, h: 0 },
     drawn: '',
-    size: () => `${innerWidth} ${innerHeight} ${sharpOf()}`,
-    sign(who) {
-      let n = 0;
-      for (const c of `${own(who, 'desk:boxes')} ${own(who, 'desk:my-layouts')}`) n = (n * 31 + c.charCodeAt(0)) | 0;
-      return [frame.size(), film(), rest, n].join(' ');
+    size,
+    sign,
+    tell(userId) {
+      const same = frame.who === userId;
+      if (same && frame.said) return;
+      if (!same) frame.away?.();
+      frame.who = userId;
+      frame.said = true;
+      if (frame.over) return;
+      lastOne();
+      frame.known?.();
+      if (frame.told) frame.told(same);
+      else if (!same && begun) draw();
+    },
+    unpack(note) {
+      if (ahead?.note === note) return ahead;
+      const image = new Image(),
+        get = async (): Promise<void> => {
+          const [cacheName, file] = (JSON.parse(note) as Pick<Shown, 'in'>).in,
+            got = await caches.match(file, { cacheName });
+          image.src = URL.createObjectURL(await got!.blob());
+          await image.decode().finally(() => URL.revokeObjectURL(image.src));
+        };
+      ahead = { note, image, here: get() };
+      ahead.here.catch(() => undefined);
+      return ahead;
     },
     spare: (go) => (here() || performance.now() < NEAR_MS ? rests(go) : go()),
     room() {
@@ -154,7 +194,7 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
       summit.style.setProperty('--one', `${Math.max(1, Math.round(sharp)) / sharp}px`);
       if (was) was.replaceWith(summit);
       else shade.append(summit);
-      frame.drawn = frame.size();
+      frame.drawn = size();
       // Known only once the bar and the foot stand, and asking the browser takes a moment.
       const measure = () => (frame.area = { w: main.clientWidth, h: main.clientHeight });
       return { summit, main, measure };
@@ -182,8 +222,8 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     if (who === undefined) return more();
     let boxes: number[][] = [];
     try {
-      const last = JSON.parse(own(who, 'desk:stood') ?? 'null') as (Pick<Frame, 'area'> & { sign: string; boxes: number[][] }) | null;
-      if (last?.sign === frame.sign(who)) ({ area: frame.area, boxes } = last);
+      const stood = JSON.parse(own(who, 'desk:stood') ?? 'null') as (Pick<Frame, 'area'> & { sign: string; boxes: number[][] }) | null;
+      if (stood?.sign === `${rest} ${sign(who)}`) ({ area: frame.area, boxes } = stood);
     } catch {
       // unreadable: as if none stood here
     }
@@ -201,6 +241,10 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     if (!frame.stands) more();
   };
   window.__ifcFrame = frame;
+  // Nobody can listen for a key or a finger before this script does.
+  for (const what of ['keydown', 'keyup']) addEventListener(what, (e) => frame.key?.(e as KeyboardEvent), true);
+  for (const what of ['pointerdown', 'pointerup', 'pointercancel'])
+    addEventListener(what, (e) => (frame.finger = what === 'pointerdown' ? (e as PointerEvent).pointerId : undefined), true);
   // Right before the page's first picture is painted. Until then the head script is out of the way, and the question who this is leaves first.
   requestAnimationFrame(frame.begin);
   if (known) {
@@ -209,6 +253,7 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     }, CACHED_MS);
     setTimeout(() => rests(words), WORDS_MS);
   } else words();
+  lastOne();
 
   let soon: ReturnType<typeof setTimeout> | undefined;
   const leave = (desk?: Element | null): void => {
@@ -216,7 +261,8 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     frame.over = true;
     clearTimeout(soon);
     eye.disconnect();
-    host.remove();
+    // Their last picture goes box by box.
+    if (!frame.stays?.(desk)) host.remove();
     performance.mark(`${FRAME}-over`);
     if (!desk) return;
     // It keeps the places for the next visit.
@@ -233,18 +279,10 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     const root = document.getElementById('root'),
       desk = root?.querySelector('.summit');
     if (!root?.firstElementChild) return;
-    if (!desk || whole(desk)) leave(desk);
+    if (!desk || frame.touched || whole(desk)) leave(desk);
     else soon ??= setTimeout(() => leave(desk), WHOLE_MS);
   });
   eye.observe(page, { childList: true, subtree: true });
-  if (asked)
-    asked.tell = (userId) => {
-      const same = frame.who === userId;
-      frame.who = userId;
-      frame.said = true;
-      if (frame.over) return;
-      if (frame.told) frame.told(same);
-      else if (!same && begun) draw();
-    };
+  if (asked) asked.tell = frame.tell;
   return !known;
 }
