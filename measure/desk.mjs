@@ -23,7 +23,7 @@ async function open(which, size, line, { film, hold, trace, server = servers[whi
   let release = () => {};
   if (hold) {
     const free = new Promise((r) => (release = r));
-    await page.route(/\/assets\/(?!boot-|no-eval)[^/]+\.js$/, async (route) => (await free, route.continue()));
+    await page.route(/\/assets\/(?!boot-|no-eval|frame-|page-desk-frame)[^/]+\.js$/, async (route) => (await free, route.continue()));
   }
   const cdp = await context.newCDPSession(page);
   await cdp.send('Network.enable');
