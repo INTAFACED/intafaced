@@ -5,15 +5,17 @@ for (const address of ['0x1da5bcd75d2bdc41d8372e976f2f665479e73151', '0x3a528023
 const out = [];
 for (const [name, address] of [["no-closed", "0xa6eff0bdf849832e2611d41e1f0cfae4bcac51e8"], ["closed", "0x0903f51b010c75d921438593d96aaf2f54c36f81"]]) {
   const v = await kit.openTester({ size: 'laptop' });
+  const told = []; v.page.on('response', async (r) => { if (r.url().includes('accountLook.before')) { const b = (await r.json().catch(() => null))?.result?.data?.before; told.push(b ? `${b.state} closed ${b.closed.length} fills ${b.fills.length} from ${b.from} BTC ${b.fills.filter((x) => x.symbol === 'BTC-PERP').length}` : 'null'); } });
   await v.page.goto(`${kit.PUBLIC}/`); await kit.wait(4000);
   await v.page.locator('input[aria-label="Public address"]').first().fill(address).catch(async () => v.page.getByPlaceholder(/Public address|0x/).first().fill(address));
   await v.page.getByRole('button', { name: 'Read account' }).first().click(); await kit.wait(3500);
   await v.page.getByRole('button', { name: /^Desk$/ }).first().click({ timeout: 5000 }).catch(async () => v.page.getByRole('button', { name: 'Open the desk' }).first().click({ timeout: 5000 }));
   await kit.wait(2500);
   const both = () => v.page.evaluate(() => [[...document.querySelectorAll('.levels')].filter((x) => /Recent fills/.test(x.textContent)).map((x) => x.innerText.replace(/\s+/g, ' ').slice(0, 60)).join('|'), document.querySelector('.historyNav small')?.textContent ?? 'no note']);
-  await v.page.getByRole('button', { name: /^History/ }).first().click({ timeout: 8000 }).catch(() => print('no history'));
+  await v.page.getByRole('button', { name: /^History/ }).first().click({ timeout: 8000 }).catch(async () => v.page.getByText('History', { exact: true }).first().click({ timeout: 4000 }).catch(() => print('no history')));
   for (let i = 0; i < 4; i++) { print(name, JSON.stringify(await both())); await kit.wait(1500); }
   print(name, await v.page.evaluate(() => [...document.querySelectorAll('.levels')].filter((x) => /Recent fills/.test(x.textContent)).map((x) => x.innerText.replace(/\s+/g, ' ').slice(0, 200) + (x.hidden ? ' (hidden)' : '')).join(' | ') || 'no box'));
+  print(told.slice(0, 3).join(' ; '), '…', told.at(-1));
   const box = v.page.locator('.levels', { hasText: 'Recent fills' }).first(); await box.scrollIntoViewIfNeeded().catch(() => {}); await kit.wait(300);
   await v.snap('ticket-' + name);
 }
