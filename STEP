@@ -1,0 +1,14 @@
+await page.route(/notify\.(updateAlert|createAlert|deleteAlert)/, async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.continue().catch(() => {}); });
+await page.goto('https://app.local-test.invalid/coin/BTC');
+await page.waitForTimeout(6000);
+print(JSON.stringify(await page.locator('button:visible').evaluateAll(a=>a.map(b=>[(b.getAttribute('aria-label')||b.title||b.textContent).slice(0,30),Math.round(b.getBoundingClientRect().x),Math.round(b.getBoundingClientRect().y)]).filter(b=>/tell|alert|bell/i.test(b[0])))));
+await page.locator('button:visible').filter({ has: page.locator('svg') }).and(page.locator('[aria-label*="ell me" i],[title*="ell me" i],[aria-label*="alert" i],[title*="alert" i]')).first().click();
+await page.waitForTimeout(1500);
+const form = page.locator('.form:visible').last();
+const say = async (w) => print(w + ' ' + (await form.innerText()).replace(/\n/g, ' / ').slice(90, 420));
+await form.getByRole('button', { name: /^Set it/ }).click();
+await page.waitForTimeout(400); await say('SAVING');
+await page.waitForTimeout(3500); await say('SET');
+await form.locator('button.s-line').first().click();
+await page.waitForTimeout(400); await say('LEAVING');
+await page.waitForTimeout(3500); await say('GONE');
