@@ -1,5 +1,5 @@
-const read = async () => (await page.locator('body').innerText()).match(/Nothing has happened yet[^\n]*|Still reading[^\n]*|couldn’t be read[^\n]*/g);
+const read = async () => (await page.locator('body').innerText()).match(/Nothing has happened yet[^\n]*|Still reading[^\n]*|couldn’t be read[^\n]*|didn’t answer[^\n]*/g);
+const rig = page.context().rig; rig.fail = /\/api\/v1\/venue\/withdrawals/; rig.hits.clear();
+await page.reload(); await page.waitForTimeout(18000);
 await page.getByRole('tab',{name:'Funding'}).click(); await page.waitForTimeout(5000);
-print('desk funding', await read()); await t.snap('desk-funding');
-await page.getByRole('tab',{name:'History'}).click(); await page.waitForTimeout(5000);
-print('desk history', await read()); await t.snap('desk-history');
+print('desk funding', await read(), [...rig.hits]); await t.snap('desk-funding-2');
