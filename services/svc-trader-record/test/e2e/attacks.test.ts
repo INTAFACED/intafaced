@@ -124,7 +124,8 @@ describe('the venue tells the truth', () => {
   });
 
   it('8: the page says who gets a signed file, and the overview names the coin of each amount', async () => {
-    const page = await (await fetch(w.service.url)).text();
+    // The browser draws the page, so its words stand in its program.
+    const page = await (await fetch(`${w.service.url}/page.js`)).text();
     expect(page.replaceAll(/\s+/g, ' ')).toContain('when we find no gap and no contradiction');
     expect(page).toContain('Many addresses get none');
     const trader = new Trader('d8').deposit(at(10, 1), '5000').receive(at(9, 1), 'HYPE', '10', '200').strange(at(3), '1');

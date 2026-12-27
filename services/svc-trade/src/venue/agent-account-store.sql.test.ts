@@ -1,17 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { compare, parseAmount } from '@intafaced/ledger-client/money';
 import { netFunding, NO_LIMITS, SqlAgentAccountStore, type AgentAccountRecord, type AgentMoveRecord } from './agent-account-store.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 function adminUrl(): string {
   const raw = process.env.TEST_DATABASE_URL?.trim();
@@ -54,7 +45,7 @@ const move = (moveId: string, amount: string, direction: AgentMoveRecord['direct
 describe('SqlAgentAccountStore on Postgres (trade.user_venue_agent_accounts, trade.user_venue_agent_moves)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase(adminUrl());
   }, 120_000);
   afterAll(async () => {
     await db?.drop();

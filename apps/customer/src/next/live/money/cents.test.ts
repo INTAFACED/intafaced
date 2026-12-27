@@ -90,6 +90,10 @@ const apartBy = (a: Dec | null | undefined, b: Dec | null | undefined) => {
   const off = sub(dec(a)!, dec(b)!);
   return off < ZERO ? -off : off;
 };
+/** `expect(is, at).toBe(should)`, for the many thousand comparisons of every account: `expect` is only asked for one that doesn't hold, and says so. */
+function same<T extends Dec | Scaled | boolean>(is: T | null | undefined, should: T | null | undefined, at: string): void {
+  if (!Object.is(is, should)) expect(is, at).toBe(should);
+}
 
 describe('what a person has, as it is written', () => {
   const accounts = Array.from({ length: 4_000 }, (_, seed) => {
@@ -105,16 +109,16 @@ describe('what a person has, as it is written', () => {
       const places = says.places.filter((one) => !one.aside);
       const ways = says.holdings.filter((one) => one.onItsWay && !one.aside);
       const total = cents(dec(have.everything) ?? sum(have.holdings.filter((one) => !one.aside).map((one) => one.value)));
-      expect(add(sum(places.map((one) => one.value)), sum(ways.map((one) => one.cents))), all).toBe(total);
-      expect(sum(says.holdings.filter((one) => !one.aside).map((one) => one.cents)), all).toBe(total);
+      same(add(sum(places.map((one) => one.value)), sum(ways.map((one) => one.cents))), total, all);
+      same(sum(says.holdings.filter((one) => !one.aside).map((one) => one.cents)), total, all);
       if (cents(sum(have.places.map((one) => str(cents(dec(one.value)!))))) !== cents(sum(have.places.map((one) => one.value)))) missed++;
       for (const place of says.places) {
         const at = `${all}, ${place.where}`;
         const held = sum(place.stuck.map((one) => one.amount));
-        expect(add(dec(place.mayLeave)!, held), at).toBe(dec(place.value));
-        expect(sum(lies(says, place.where).map((one) => one.cents)), at).toBe(dec(place.value));
+        same(add(dec(place.mayLeave)!, held), dec(place.value), at);
+        same(sum(lies(says, place.where).map((one) => one.cents)), dec(place.value), at);
         for (const { parts, amount, words } of place.stuck)
-          if (parts) expect(sum(parts.map((one) => one.amount)), `${at}: ${words}`).toBe(dec(amount));
+          if (parts) same(sum(parts.map((one) => one.amount)), dec(amount), `${at}: ${words}`);
       }
     }
     // rounded each for itself, many of these accounts would miss their sum
@@ -124,7 +128,7 @@ describe('what a person has, as it is written', () => {
   it('gives a coin in trading one amount, in the list of coins and among what can’t leave', () => {
     for (const { seed, says } of accounts)
       for (const part of says.places[0]!.stuck.find((one) => one.why === 'coins')?.parts ?? [])
-        expect(part.amount, `account ${seed}: ${part.id}`).toBe(lies(says, 'trading').find((one) => one.asset === part.id)!.cents);
+        same(part.amount, lies(says, 'trading').find((one) => one.asset === part.id)!.cents, `account ${seed}: ${part.id}`);
   });
 
   it('says of trading what the desk says of it, which knows no other place', () => {
@@ -139,14 +143,14 @@ describe('what a person has, as it is written', () => {
       });
       const desk = inTrading(account);
       const place = says.places[0]!;
-      expect(apartBy(place.value, str(cents(dec(desk.all)!))) <= dec('0.01')!, `account ${seed}`).toBe(true);
+      same(apartBy(place.value, str(cents(dec(desk.all)!))) <= dec('0.01')!, true, `account ${seed}`);
       if (dec(place.value) !== cents(dec(desk.all)!)) continue;
       const alone = haveOf({ ...seen, wallet: [], spending: null, between: { value: [], at: 1_000 }, copied: false }, 1_000);
       const behind = (all: readonly Place[]) => all[0]!.stuck.find((one) => one.why === 'positions')?.parts;
       expect(behind(written(alone).places), `account ${seed}`).toEqual(behind(says.places));
       const coins = desk.parts.find((one) => one.name === 'Coins');
       if (coins) split++;
-      expect(dec(place.stuck.find((one) => one.why === 'coins')?.amount) ?? ZERO, `account ${seed}`).toBe(dec(coins?.cents) ?? ZERO);
+      same(dec(place.stuck.find((one) => one.why === 'coins')?.amount) ?? ZERO, dec(coins?.cents) ?? ZERO, `account ${seed}`);
     }
     expect(split).toBeGreaterThan(400);
   });
@@ -161,11 +165,9 @@ describe('what a person has, as it is written', () => {
       expect(odd, all).toEqual([]);
       says.places.forEach((place, i) => {
         const was: Place = have.places[i]!;
-        expect(apartBy(place.value, was.value) <= near, `${all}: ${place.where} ${was.value} as ${place.value}`).toBe(true);
-        expect(apartBy(place.mayLeave, was.mayLeave) <= near, `${all}: ${place.where} may leave ${was.mayLeave} as ${place.mayLeave}`).toBe(
-          true,
-        );
-        expect(dec(place.mayLeave)! >= ZERO, all).toBe(true);
+        same(apartBy(place.value, was.value) <= near, true, `${all}: ${place.where} ${was.value} as ${place.value}`);
+        same(apartBy(place.mayLeave, was.mayLeave) <= near, true, `${all}: ${place.where} may leave ${was.mayLeave} as ${place.mayLeave}`);
+        same(dec(place.mayLeave)! >= ZERO, true, all);
       });
     }
   });

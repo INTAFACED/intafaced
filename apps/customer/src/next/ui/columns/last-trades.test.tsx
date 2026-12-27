@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** The trades of the last visit stand until the newest are read. TEST figures. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test } from 'vitest';

@@ -19,7 +19,7 @@ An attempt and an outcome are different facts and are never collapsed: each (not
 Routes: `src/router.ts`. Every procedure is self-only via `principal.userId`; `notify.deliveries` is user-facing on purpose, so a person sees when a margin-call email never went out. svc-edge maps `GET /api/notify/trpc/<procedure>` to `GET /trpc/<procedure>` (`NOTIFY_URL`, default `http://localhost:4015`).
 
 - `notify.setMute` silences out-of-app `info` and `action` only; critical never respects mute, and its row says `accepted` or a real refusal, never `channel.muted`.
-- Register and verify are rate-limited per `userId` and channel (default 3 and 10 per 15 minutes) in `notify.target_rate_windows`, so replicas share one budget.
+- Register and verify are rate-limited per `userId` and channel (default 3 and 10 per 15 minutes) in `notify.target_rate_windows`, so replicas share one budget. A new push address its push service answers 404 or 410 refuses `channel.address_not_ready`: it can be a few seconds too young, so the app asks again, and it costs no register try (at most 30 such answers per 15 minutes; after that they count).
 - Refusal codes: the `RefusalCode` type in `channels/channel.ts`.
 - Owner values (component cap, staleness window, uptime window, notice categories, `challengeBits`, `subscribeRatePerHour`) stay blank until a founder sets them via `statusPage.configure`. A blank value refuses the operation that needs it.
 - Public notices remain available at `GET /v1/notices` and `GET /v1/notices/:id`. The public status page, badge, postmortems, incident templates and navigation metrics were retired under project-state decision PR #5314.

@@ -9,6 +9,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
     "test": "vitest run",
+    "test:long": "vitest run --config vitest.long.config.ts",
     "local": "tsx scripts/local.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "clean": "rimraf dist .turbo"

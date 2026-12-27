@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Hidden rooms kept alive in React 19 <Activity> must ignore keys and never confirm or renew reviews/holds. TEST figures. */
+import './no-owner-stacks.testkit.ts';
 import { Activity, act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

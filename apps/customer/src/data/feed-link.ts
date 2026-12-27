@@ -1,3 +1,5 @@
+import { pageAway } from './page-away';
+
 export type LinkEvent = 'woke' | 'offline' | 'online' | 'answered';
 
 const TICK_MS = 2_500;
@@ -20,7 +22,8 @@ function start(): () => void {
   let seenAt = Infinity;
   const look = () => {
     const now = Date.now();
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    // A page that Chrome opens ahead of somebody is awake: it reads all the time, and has missed nothing when they come.
+    if (pageAway()) {
       if (!Number.isFinite(seenAt)) seenAt = now;
       return;
     }

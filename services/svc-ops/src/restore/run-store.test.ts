@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import postgres from 'postgres';
-import { createTestDatabase, postgresAvailable } from '@intafaced/db';
+import { postgresAvailable } from '@intafaced/db';
+import { opsDatabase } from '../testing/ops-database.js';
 import { migrateOutreach } from '../db/migrate.js';
 import { createPgRestoreRunStore, runFingerprint, type RestoreOutboxEntry, type RestoreStepRow } from './run-store.js';
 
@@ -27,11 +28,11 @@ if (!available) {
     it('skipped', () => undefined);
   });
 } else {
-  describe('durable restore runs on real PostgreSQL', () => {
+  // Each case has a database of its own, so they run side by side.
+  describe('durable restore runs on real PostgreSQL', { concurrent: true }, () => {
     const open = async () => {
-      const database = await createTestDatabase({ service: 'ops' });
+      const database = await opsDatabase();
       const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
-      await migrateOutreach(sql);
       return { sql, database, close: async () => (await sql.end(), await database.drop()) };
     };
 

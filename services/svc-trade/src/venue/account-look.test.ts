@@ -28,14 +28,14 @@ const BEFORE: AccountBefore = {
   fills: [],
 };
 
-function look(lookers = new Lookers()) {
+function look(lookers = new Lookers(), past = BEFORE) {
   const visitorReading = vi.fn(async () => ({ venueId: 'practice', value: reading, asOf: new Date(), reportedAt: new Date() }));
   // The exchange is another service, so its answer comes over the wire between them.
   const visitorBefore = vi.fn(async (_visitor: string, id: string) =>
     decodeVenueWire<AsOf<AccountBefore | null>>(
       JSON.parse(
         JSON.stringify(
-          encodeVenueWire({ venueId: 'practice', value: id === reading.id ? BEFORE : null, asOf: new Date(), reportedAt: new Date() }),
+          encodeVenueWire({ venueId: 'practice', value: id === reading.id ? past : null, asOf: new Date(), reportedAt: new Date() }),
         ),
       ),
     ),
@@ -97,4 +97,34 @@ it('what the account did before is told for this one reading, exact and in words
   });
   expect(await from('203.0.113.7').before({ visitor: VISITOR, reading: '1-2' })).toEqual({ before: null });
   await expect(from('203.0.113.7').before({ visitor: 'me', reading: '1-1' })).rejects.toThrow();
+});
+
+// Catches: how a trade went said of an account that we lend, where any one figure can tell whose it is, or a cost we don't know said as nothing.
+it('how a closed trade went is told of a pasted account in exact words, and never of a lent one', async () => {
+  const trade = {
+    openAt: new Date('2026-12-20T09:41:07.123Z'),
+    size: a('0.031'),
+    entryPrice: a('100000.5'),
+    closePrice: a('100403.725806451612903226'),
+    pricePnl: a('12.5'),
+    feesTotal: a('0.75'),
+    fills: 2,
+  };
+  const ask = async (lent: boolean, funding = true) => {
+    const past = { ...BEFORE, lent, closed: [{ ...BEFORE.closed[0]!, trade: { ...trade, ...(funding && { fundingTotal: a('-0.35') }) } }] };
+    return (await look(new Lookers(), past).from('203.0.113.7').before({ visitor: VISITOR, reading: '1-1' })).before!.closed[0]!;
+  };
+  const told = await ask(false);
+  expect(told.trade).toEqual({
+    openedAt: '2026-12-20T09:41:07.123Z',
+    size: '0.031',
+    entry: '100000.5',
+    exit: '100403.725806451612903226',
+    made: '12.5',
+    fees: '0.75',
+    fills: 2,
+    funding: '-0.35',
+  });
+  expect((await ask(false, false)).trade!.funding).toBeNull();
+  expect(await ask(true)).toEqual({ symbol: 'BTC-PERP', side: 'long', result: '11.75', closedAt: '2026-12-20T00:00:00.000Z' });
 });

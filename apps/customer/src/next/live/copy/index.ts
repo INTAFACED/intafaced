@@ -34,6 +34,7 @@ import {
   NOT_SENT,
   pastOf,
   REFUSED,
+  ORDERS_CUT,
   RESTLESS,
   TRYING,
   turnedOf,
@@ -92,7 +93,7 @@ async function waitVisible(ms: number): Promise<void> {
 
 type Source = Pick<
   NonNullable<View['copy']>,
-  'address' | 'at' | 'steady' | 'there' | 'here' | 'elsewhere' | 'left' | 'leftInAll' | 'turned'
+  'address' | 'at' | 'steady' | 'ordersCut' | 'there' | 'here' | 'elsewhere' | 'left' | 'leftInAll' | 'turned'
 >;
 const sourceOf = (one: Source, reading: Reading | null) => ({
   address: one.address,
@@ -100,6 +101,7 @@ const sourceOf = (one: Source, reading: Reading | null) => ({
   others: reading?.others ?? [],
   at: Date.parse(one.at),
   restless: one.steady ? null : RESTLESS,
+  ordersCut: one.ordersCut ? ORDERS_CUT : null,
   there: one.there,
   here: one.here,
   elsewhere: one.elsewhere,

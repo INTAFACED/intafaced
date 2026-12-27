@@ -9,25 +9,31 @@ import type { Reading } from '../../customer/src/next/night';
 import { text } from '../../customer/src/next/night/sums';
 import { Exchange, worstDayOf, yearOf } from '../../customer/src/next/public/exchange';
 import { follow } from '../../customer/src/next/public/live';
+import { openIn } from './engine/account';
+import type { Compare } from './engine/compare';
 import type { Notes } from './notes';
 
 export interface Seen {
-  readonly reading: Reading;
+  readonly compare: Compare;
   /** The worst day in the past year of each coin that was asked for. Missing: it couldn't be read, or not yet. */
   readonly worstDays: ReadonlyMap<string, WorstDayMove>;
+  /** One of them was asked for and didn't come. */
+  readonly failed: boolean;
 }
 /** It refuses when a part of the account never came, and never fills a gap. */
-export type Look = (address: string, notes: Notes, coinsOf: (reading: Reading) => readonly string[]) => Promise<Seen>;
+export type Look = (address: string, notes: Notes, compareOf: (reading: Reading) => Compare) => Promise<Seen>;
 
 const AGAIN = 300_000;
 const LISTEN = 250;
 const ON_ITS_WAY = 1_500;
 /** The sentence has its own words for a history that doesn't come. */
 const HISTORY_MOST = 5_000;
+/** Each answer says which one is worth asking for next. One that takes longer isn't waited for. */
+const HISTORY_NEXT = 750;
 /** So many histories in one look. Somebody with more trades gets the rest with the next ones, and enough of the minute is left to ask again. */
 const HISTORIES = 4;
 
-export const look: Look = async (address, notes, coinsOf) => {
+export const look: Look = async (address, notes, compareOf) => {
   const exchange = new Exchange({ thrift: notes });
   const source = follow(exchange, address);
   let done = () => {};
@@ -48,9 +54,10 @@ export const look: Look = async (address, notes, coinsOf) => {
         clearInterval(every);
       };
     });
-    const worstDays = await worstDaysOf(exchange, notes, reading, coinsOf(reading));
+    const compare = compareOf(reading);
+    const days = await worstDaysOf(exchange, notes, reading, compare);
     if (notes.short === 'busy') throw new Error('busy');
-    return { reading, worstDays };
+    return { compare, ...days };
   } finally {
     done();
     source.close();
@@ -58,16 +65,32 @@ export const look: Look = async (address, notes, coinsOf) => {
   }
 };
 
-/** The first of them is asked for first, and may be the only one this minute still has room for. */
-async function worstDaysOf(exchange: Exchange, notes: Notes, reading: Reading, coins: readonly string[]): Promise<Seen['worstDays']> {
-  let left = HISTORIES;
-  const all = await Promise.all(
-    coins.map(async (coin): Promise<[string, WorstDayMove | null]> => {
-      const { move, again } = keptOf(notes, reading, coin);
-      return [coin, again && left-- > 0 ? await freshOf(exchange, notes, reading, coin, move) : move];
-    }),
-  );
-  return new Map(all.filter((one): one is [string, WorstDayMove] => one[1] !== null));
+/** One after the other, the one that is most likely to be named first, until none of the rest can change the answer. */
+async function worstDaysOf(exchange: Exchange, notes: Notes, reading: Reading, compare: Compare): Promise<Omit<Seen, 'compare'>> {
+  const have = new Map<string, WorstDayMove>();
+  const stale: string[] = [];
+  for (const { coin } of openIn(reading.account)) {
+    const { move, again } = keptOf(notes, reading, coin);
+    if (move !== null) have.set(coin, move);
+    if (move !== null && again && compare.coins.includes(coin)) stale.push(coin);
+  }
+  const asked = new Set<string>();
+  const until = Date.now() + HISTORY_MOST;
+  const under: Promise<void>[] = [];
+  while (asked.size < HISTORIES && notes.short === null && Date.now() < until) {
+    const coin = compare.next(have, asked) ?? stale.find((one) => !asked.has(one));
+    if (coin === undefined) break;
+    asked.add(coin);
+    const one = freshOf(exchange, notes, reading, coin, until).then((move) => {
+      if (move !== null) have.set(coin, move);
+    });
+    // Not sent, because the minute is used up. That is no failure of the exchange.
+    if (notes.short !== null) asked.delete(coin);
+    under.push(one);
+    await Promise.race([one, new Promise((go) => setTimeout(go, HISTORY_NEXT))]);
+  }
+  await Promise.all(under);
+  return { worstDays: have, failed: [...asked].some((coin) => !have.has(coin)) };
 }
 
 function keptOf(notes: Notes, { look }: Reading, coin: string): { move: WorstDayMove | null; again: boolean } {
@@ -79,26 +102,20 @@ function keptOf(notes: Notes, { look }: Reading, coin: string): { move: WorstDay
   return { move: kept, again: kept === null || (isWorse && look.now - at >= AGAIN) };
 }
 
-async function freshOf(
-  { reader }: Exchange,
-  notes: Notes,
-  { look }: Reading,
-  coin: string,
-  kept: WorstDayMove | null,
-): Promise<WorstDayMove | null> {
+async function freshOf({ reader }: Exchange, notes: Notes, { look }: Reading, coin: string, until: number): Promise<WorstDayMove | null> {
   let late: NodeJS.Timeout | undefined;
   try {
     const days = await Promise.race([
       reader.candles(yearOf(coin, look.now)),
       new Promise<never>((_, no) => {
-        late = setTimeout(() => no(new Error('no history')), HISTORY_MOST);
+        late = setTimeout(() => no(new Error('no history')), until - Date.now());
       }),
     ]);
     const move = worstDayOf(days, look.now);
     notes.keepWorstDay(coin, move);
     return move;
   } catch {
-    return kept;
+    return null;
   } finally {
     clearTimeout(late);
   }

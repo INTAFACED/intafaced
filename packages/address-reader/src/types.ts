@@ -87,6 +87,8 @@ export interface RealAccount {
   readonly lists: readonly RealList[];
   readonly coins: readonly RealCoin[];
   readonly orders: readonly RealOrder[];
+  /** The exchange named as many orders as it ever names at once. There may be more, and nobody knows which: a stop could be among them. */
+  readonly ordersCut: boolean;
   readonly sliced: readonly RealSlicedOrder[];
   /** For the markets that have an order and no position. */
   readonly leverage: ReadonlyMap<string, RealLeverage>;

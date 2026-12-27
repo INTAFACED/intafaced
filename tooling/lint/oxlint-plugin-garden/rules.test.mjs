@@ -1,12 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { countPlanted } from '../count-rule.mjs';
+import { countOf } from '../count-rule.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const skip = !existsSync(join(ROOT, 'node_modules', '.bin', 'oxlint')) && 'no node_modules';
+const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
+const skip = !existsSync(OXLINT) && 'no node_modules';
 const SCREEN = 'apps/customer/src/features/trade/screen/futures/Planted.tsx';
 const NEXT = 'apps/customer/src/next/ui/glass/Planted.tsx';
 const TRADE = 'services/svc-trade/src/spot/planted.ts';
@@ -143,11 +146,58 @@ const CASES = [
   },
 ];
 
+// Every sample goes through one start of the linter, with the repository's whole config. Samples that name the same file
+// stand side by side in its folder under a number of their own (`Planted-12.tsx`), and each is counted by its own file only.
+let found;
+function lintAll() {
+  const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
+  const dir = mkdtempSync(join(tmpdir(), 'garden-rules-'));
+  try {
+    writeFileSync(join(dir, '.oxlintrc.json'), JSON.stringify({ ...config, jsPlugins: config.jsPlugins.map((p) => join(ROOT, p)) }));
+    const placed = new Map();
+    for (const sample of CASES.flatMap(({ fault, right }) => [fault, right])) {
+      const own = Object.entries(sample).map(([path, text]) => {
+        const name = basename(path).replace(/^(?:planted|J-x-01)/iu, (word) => `${word}-${placed.size}`);
+        const file = `${dirname(path)}/${name}`;
+        mkdirSync(join(dir, dirname(file)), { recursive: true });
+        writeFileSync(join(dir, file), text, { flag: 'wx' });
+        return file;
+      });
+      placed.set(sample, own);
+    }
+    const files = [...placed.values()].flat();
+    const run = spawnSync(OXLINT, ['-c', '.oxlintrc.json', '--format', 'json', ...files], {
+      cwd: dir,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    let report;
+    try {
+      report = JSON.parse(run.stdout);
+    } catch {
+      throw new Error(`oxlint gave no JSON (exit ${run.status}): ${(run.stderr || run.stdout || '').slice(0, 800)}`);
+    }
+    assert.equal(report.number_of_files, files.length, 'the linter read every sample');
+    return { diagnostics: report.diagnostics, placed };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function countIn(rule, sample) {
+  found ??= lintAll();
+  const own = found.placed.get(sample);
+  return countOf(
+    found.diagnostics.filter((d) => own.includes(d.filename)),
+    rule,
+  ).total;
+}
+
 for (const { rule, fault, right } of CASES) {
   // Catches: a money, security or screen rule that stops firing after an edit to its pattern;
   // lint then passes the planted fault, and types or other tests never see it.
   test(`${rule}: a planted fault fires once and the right form does not`, { skip }, () => {
-    assert.equal(countPlanted(`garden/${rule}`, fault).total, 1);
-    assert.equal(countPlanted(`garden/${rule}`, right).total, 0);
+    assert.equal(countIn(`garden/${rule}`, fault), 1);
+    assert.equal(countIn(`garden/${rule}`, right), 0);
   });
 }

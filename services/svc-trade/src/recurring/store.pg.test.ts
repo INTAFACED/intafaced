@@ -1,17 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client';
 import { SqlRecurringStore, type RecurringRule } from './store.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((file) => file.endsWith('.sql') && !file.endsWith('.down.sql'))
-  .sort()
-  .map((file) => readFileSync(join(drizzle, file), 'utf8'));
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 function testDatabaseUrl(): string {
   const raw = process.env.TEST_DATABASE_URL?.trim();
@@ -51,7 +42,7 @@ describe('SqlRecurringStore top-ups (shared test postgres)', () => {
   let store: SqlRecurringStore;
 
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: testDatabaseUrl(), migrations });
+    db = await createTradeDatabase(testDatabaseUrl());
     store = new SqlRecurringStore(db.sql);
   }, 180_000);
 

@@ -2,13 +2,14 @@
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
-import type { Account, Draft, Known, Live, Market, Plug, Preview, Quote, Who } from '../../plug.ts';
+import type { Account, Draft, Holding, Known, Live, Market, Plug, Preview, Quote, Who } from '../../plug.ts';
 import type { Asset, Swap } from '../../plug/markets.ts';
-import type { MoneyPreview, Way } from '../../plug/money.ts';
+import type { Gap, Money, MoneyPreview, MoneyReviewed, Way } from '../../plug/money.ts';
 import { HouseIs, useStepOf, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { Opens } from './opens.ts';
 import { Amount, End, GoBar, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
+import { PhoneSureMoney } from './sure.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -324,6 +325,79 @@ test('the phone reviews the selected route with an amount from that source only'
   }
 });
 
+// Catches: "Dollars in your wallet $0.00 → $0.20" on the form and its review while the wallet, with $717.17 in it, was still being read (#19572).
+test.each(['form', 'review'] as const)('the %s of a withdrawal tells what is in the wallet only once the wallet is read', async (what) => {
+  vi.useFakeTimers();
+  const partial = <T,>(some: Partial<T>): T => some as T,
+    cell = <T,>(now: Known<T>) => {
+      const told = new Set<() => void>();
+      return {
+        read: () => now,
+        watch: (tell: () => void) => (told.add(tell), () => void told.delete(tell)),
+        set(next: Known<T>) {
+          now = next;
+          for (const tell of told) tell();
+        },
+      };
+    },
+    live = <T,>(value: T): Live<T> => cell<T>({ is: 'known', value, at: 1 });
+  const holdings = cell<readonly Holding[]>({ is: 'loading' }),
+    gaps = cell<readonly Gap[]>({ is: 'loading' }),
+    preview = partial<MoneyPreview>({ amount: '1.2', fee: '1', arrives: '0.2', problems: [], takes: 10, from: null, to: null, risk: null }),
+    draft = { do: 'move', asset: 'USDC', amount: '1.2', from: 'trading', to: 'wallet' } as const,
+    plug = partial<Plug>({
+      money: partial<Money>({
+        ways: live([partial<Way>({ from: 'trading', to: 'wallet', asset: 'USDC', most: '42.01' })]),
+        people: live([]),
+        moves: live([]),
+        gaps,
+        preview: () => preview,
+        review: async () => partial<MoneyReviewed>({ id: 'm', until: Date.now() + 60_000, preview, words: 'TEST', steps: [], must: [] }),
+      }),
+      account: live(partial<Account>({})),
+      markets: live([]),
+      holdings,
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Opens.Provider value={vi.fn()}>
+            {what === 'form' ? <ShiftForm from="trading" to="wallet" amount="1.2" at={2} /> : <PhoneSureMoney draft={draft} at={2} />}
+          </Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
+    const says = (now: Known<readonly Holding[]>, lacks: Known<readonly Gap[]>) => {
+      act(() => {
+        gaps.set(lacks);
+        holdings.set(now);
+      });
+      return box.textContent;
+    };
+    const known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: 1 }),
+      rows = [partial<Holding>({ asset: 'USDC', where: 'wallet', amount: '717.17' })],
+      silent = partial<Gap>({ id: 'wallet-Base', where: 'wallet', words: 'TEST', asset: null, amount: null });
+    // the rest of the page stands already
+    expect(box.textContent).toContain('$0.20');
+    expect(box.textContent).not.toContain('Dollars in your wallet');
+    expect(says({ is: 'unknown', why: 'TEST' }, { is: 'unknown', why: 'TEST' })).not.toContain('Dollars in your wallet');
+    expect(says(known([]), known([silent]))).not.toContain('Dollars in your wallet');
+    // one network of two answered: what it holds isn't all there is
+    expect(says(known(rows), known([silent]))).not.toContain('Dollars in your wallet');
+    expect(says(known(rows), known([]))).toContain('Dollars in your wallet$717.17 → $717.37');
+    // read, and really empty
+    expect(says(known([]), known([]))).toContain('Dollars in your wallet$0.00 → $0.20');
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    vi.useRealTimers();
+  }
+});
+
 // Catches: the safe size scrolled away or half hidden under the bar with Review (#18811), where nobody reads it before they go on.
 test.each(['trade', 'buy'] as const)('the safe size of a %s stands in the bar with Review and fills in the amount', (what) => {
   const partial = <T,>(some: Partial<T>): T => some as T,
@@ -454,5 +528,92 @@ test.each(['trade', 'buy'] as const)('the safe size of a %s stands in the bar wi
   } finally {
     act(() => root.unmount());
     box.remove();
+  }
+});
+
+// Catches: a first order that can't be placed, because the auto-sell the form had suggested for a loss stayed where it was when the buying price went below it.
+test.each([
+  ['long', '−2%'],
+  ['short', '+2%'],
+] as const)('the exit a %s was offered follows its price after a change of unit, and a typed one stays', (side, step) => {
+  localStorage.setItem('intafaced:switch:one-line', 'on');
+  const partial = <T,>(some: Partial<T>): T => some as T,
+    live = <T,>(value: T): Live<T> => {
+      const now = { is: 'known', value, at: 1 } as const;
+      return { read: () => now, watch: () => () => undefined };
+    },
+    none = live([]),
+    asked: Draft[] = [],
+    asset = partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', main: 'BTC-PERP', markets: ['BTC-PERP'], future: 'BTC-PERP' }),
+    market = partial<Market>({
+      id: 'BTC-PERP',
+      base: 'BTC',
+      quote: 'USDC',
+      kind: 'perp',
+      open: true,
+      maxLeverage: 40,
+      sizeStep: '0.001',
+      priceStep: () => '1',
+      minValue: '10',
+    }),
+    quote = live(partial<Quote>({ mark: '100000', bid: '99999', ask: '100000', high24h: '101000', low24h: '99000', change24h: '0' })),
+    plug = partial<Plug>({
+      mode: 'test',
+      account: live(partial<Account>({ equity: '10000', free: '10000', marginUsed: '0' })),
+      positions: none,
+      orders: none,
+      holdings: none,
+      fills: none,
+      markets: live([market]),
+      quote: () => quote,
+      book: () => live({ bids: [], asks: [] }),
+      candles: () => Object.assign(live([]), { older: async () => false }),
+      kept: <T,>(name: string, first: T) => ({ ...live(name === 'phone:order-unit' ? ('loss' as T) : first), set: () => undefined }),
+      preview: (draft) => (asked.push(draft), partial<Preview>({ problems: [], liquidation: { before: null, after: null } })),
+      daily: partial<NonNullable<Plug['daily']>>({ asset: () => live(asset), assets: none }),
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    press = (name: string) => {
+      const button = [...box.querySelectorAll('button')].find((b) => b.textContent === name);
+      if (!button) throw new Error(`No button ${name}`);
+      act(() => button.click());
+    },
+    field = () => box.querySelector<HTMLInputElement>(`[aria-label="Auto-${side === 'long' ? 'sell' : 'close'}, a price"]`)!,
+    write = (input: HTMLInputElement, value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }),
+    last = () => {
+      const draft = asked.at(-1);
+      if (draft?.do !== 'open') throw new Error('No order was asked about');
+      return { price: Number(draft.price), stop: Number(draft.stop) };
+    },
+    clear = ({ price, stop }: { price: number; stop: number }) => (side === 'long' ? stop < price : stop > price);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <TradeForm page={{ k: 'trade', id: 'BTC', market: 'BTC-PERP', side }} at={0} />
+        </HouseIs.Provider>,
+      ),
+    );
+    press('Details');
+    const offered = field().value;
+    press('Worth');
+    // the unit alone changes nothing
+    expect(field().value).toBe(offered);
+    write(box.querySelector('input')!, '60');
+    press('At a price');
+    press(step);
+    expect(clear(last())).toBe(true);
+    write(field(), side === 'long' ? '90000' : '110000');
+    press(side === 'long' ? '−5%' : '+5%');
+    expect(last().stop).toBe(side === 'long' ? 90000 : 110000);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    localStorage.clear();
   }
 });

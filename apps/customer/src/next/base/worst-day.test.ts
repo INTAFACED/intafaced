@@ -142,7 +142,7 @@ describe('worst-day unprotected risk math', () => {
       maxLoss: isoCap,
       worstDay: { down: '0.1402', up: '0.185' },
     });
-    expect(isoRes.words).toBe('Your BTC trade has no auto-sell; this year’s worst drop would cost $600. Want one?');
+    expect(isoRes.words).toBe('Your BTC trade has no auto-sell; this year’s worst drop would cost up to $600. Want one?');
     expect(cmp(isoRes.cost!, isoCap!)).toBeLessThanOrEqual(0);
 
     // Cross short with non-whole equity $1,200.50 and huge 45% worst up-day -> NEVER rounds up to $1,201 and NEVER says "auto-sell"!
@@ -155,7 +155,7 @@ describe('worst-day unprotected risk math', () => {
       maxLoss: '1200.50',
       worstDay: { down: '0.20', up: '0.45' },
     });
-    expect(shortRes.words).toBe('Your SOL trade has no auto-close; this year’s worst rise would cost $1,200.50. Want one?');
+    expect(shortRes.words).toBe('Your SOL trade has no auto-close; this year’s worst rise would cost up to $1,200.50. Want one?');
     expect(shortRes.words).not.toContain('auto-sell');
     expect(cmp(shortRes.cost!, '1200.50')).toBeLessThanOrEqual(0);
 

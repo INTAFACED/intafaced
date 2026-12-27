@@ -198,6 +198,14 @@ export function useCoinUnread(asset: string | undefined): string | null {
 }
 /** The same where nothing of it is listed. */
 export const notKnownOf = (unread: string): string => `How much you have of it isn’t known now. ${unread}`;
+/**
+ * What stands where a coin in trading isn't found. The list of what they own is there while trading couldn't be read, with the coins of the other
+ * places on it, so finding none in it means none only once trading was read too.
+ */
+export function useNoneInTrading(coin: string): string {
+  const out = useUnread().find((g) => g.id === 'trading');
+  return out ? notKnownOf(leftOut([out])) : `You have no ${coin} in trading any more.`;
+}
 /** What the total leaves out because nobody could read it, or null when all of it is in there. */
 export function useLeftOut(): string | null {
   const out = useUnread();

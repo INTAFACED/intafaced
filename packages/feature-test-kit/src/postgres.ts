@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { randomInt } from 'node:crypto';
 import { chown, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
@@ -31,17 +32,29 @@ async function linkLibraries(): Promise<void> {
   }
 }
 
-/** A port nobody uses at this moment. */
+/** Between the local test stacks (up to 28000) and what the system hands out by itself: from 32768 on Linux, from 49152 on a Mac. */
+const PORTS = { from: 28_100, count: 4_600 };
+let nextPort = randomInt(PORTS.count);
+
+/**
+ * A port nobody uses, and that nobody comes by before its server listens: the system gives none of these to a server that asks for any
+ * port, nor to a connection, and this process goes through all of them before it gives one again. A server that took the port in between
+ * used to answer in place of the one that was meant.
+ */
 export async function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      server.close(() => (typeof address === 'object' && address ? resolve(address.port) : reject(new Error('no port'))));
-    });
-  });
+  for (let tried = 0; tried < PORTS.count; tried++) {
+    const port = PORTS.from + nextPort;
+    nextPort = (nextPort + 1) % PORTS.count;
+    if (await canListen(port)) return port;
+  }
+  throw new Error('no port is free');
 }
+const canListen = (port: number): Promise<boolean> =>
+  new Promise((resolve, reject) => {
+    const server = createServer();
+    server.on('error', (err: NodeJS.ErrnoException) => (err.code === 'EADDRINUSE' ? resolve(false) : reject(err)));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+  });
 
 export interface StartOptions {
   /**
@@ -133,8 +146,20 @@ async function askToStop(dir: string, pid: number): Promise<void> {
     const control = join(binaries(), 'native', 'bin', process.platform === 'win32' ? 'pg_ctl.exe' : 'pg_ctl');
     // `pg_ctl` refuses root too, and only listens to the user whose folder it is.
     const folder = isRoot() ? await stat(dir).catch(() => undefined) : undefined;
-    const args = ['stop', '-D', join(dir, 'data'), '-m', 'fast', '-w', '-t', '30'];
-    await run(control, args, { windowsHide: true, uid: folder?.uid, gid: folder?.gid }).catch(() => undefined);
+    const args = ['stop', '-D', join(dir, 'data'), '-m', 'fast', '-W'];
+    // It only asks. The waiting is done here: `pg_ctl` would look ten times a second, and a stop takes less.
+    const asked = await run(control, args, { windowsHide: true, uid: folder?.uid, gid: folder?.gid }).then(
+      () => true,
+      () => false,
+    );
+    const off = { good: (on: boolean) => !on, everyMs: 5 };
+    if (asked) {
+      // Its file goes last. Then only the process itself has to end, or, in some containers, process 1 has to ask after it, which can take long.
+      await until('the server to stop', async () => alive(pid) && (await serverOf(dir)) === pid, { ...off, seconds: 30 }).catch(
+        () => undefined,
+      );
+      await until('its process to end', () => alive(pid), { ...off, seconds: 0.5 }).catch(() => undefined);
+    }
   }
   end([pid]);
 }
@@ -199,9 +224,11 @@ export async function startPostgres(
     password: 'postgres',
     port,
     persistent: true,
-    initdbFlags: ['--encoding=UTF8', '--locale=C'],
+    // Nobody needs this database after the computer itself has gone down, so nothing waits for the disk: neither here nor in `fsync` below.
+    initdbFlags: ['--encoding=UTF8', '--locale=C', '--no-sync'],
     // Nobody copies this database, so it need not write everything twice.
     postgresFlags: [
+      'fsync=off',
       'wal_level=minimal',
       'max_wal_senders=0',
       'max_wal_size=64MB',

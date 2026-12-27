@@ -221,7 +221,7 @@ function startPostgres(pgBin, stateDir, secrets) {
     ]);
     fs.appendFileSync(
       path.join(pgData, 'postgresql.conf'),
-      `\nlisten_addresses = '${HOST}'\nport = ${PORTS.postgres}\nfsync = off\nsynchronous_commit = off\nfull_page_writes = off\nmax_connections = 100\n`,
+      `\nlisten_addresses = '${HOST}'\nport = ${PORTS.postgres}\nfsync = off\nsynchronous_commit = off\nfull_page_writes = off\nmax_connections = 100\n${IS_WIN ? '' : "unix_socket_directories = ''\n"}`,
     );
   }
 

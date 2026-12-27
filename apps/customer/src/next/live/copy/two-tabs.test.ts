@@ -3,7 +3,8 @@
  * The same person with the front open twice, over one server. A copy puts another account behind their address, and clearing it brings the one
  * before back: whatever tab does it, no figure in the other is ever made of both.
  */
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { frontPages } from './front.testkit';
 import type { Known, Live, Plug } from '../../plug';
 
 /** Made up, like every account here. */
@@ -249,7 +250,7 @@ const ends: (() => void)[] = [];
 /** One tab: the front's own data, with modules of its own, as each tab has them. */
 async function tab(): Promise<Plug> {
   vi.resetModules();
-  const { openPlug } = await import('../index');
+  const { openPlug } = await front();
   const { plug, stop } = openPlug();
   ends.push(stop);
   return plug;
@@ -266,6 +267,15 @@ function lives(plug: Plug): [string, Live<unknown>][] {
   return [...of(own, ''), ...of(plug.money ?? {}, 'money.')];
 }
 
+let front: () => Promise<typeof import('../index')>;
+beforeAll(async () => {
+  front = await frontPages({
+    '../../features/session/session-api.ts': () => import('../../../features/session/session-api'),
+    '../../features/protocol/embedded-wallet/announced-wallet.ts': () =>
+      import('../../../features/protocol/embedded-wallet/announced-wallet'),
+    '../../features/session/page-session.ts': () => import('../../../features/session/page-session'),
+  });
+});
 beforeEach(() => void vi.useFakeTimers({ now: NOW }));
 afterEach(() => {
   for (const end of ends.splice(0)) end();
@@ -293,9 +303,14 @@ function follow(plug: Plug) {
     string,
     Live<unknown>,
   ][];
+  /** What each last said. The same value again says the same, so only a new one is looked through. */
+  const seen = new Map<string, unknown>();
   const look = () => {
     for (const [name, live] of all) {
-      const text = JSON.stringify(live.read()) ?? '';
+      const says = live.read();
+      if (seen.has(name) && seen.get(name) === says) continue;
+      seen.set(name, says);
+      const text = JSON.stringify(says) ?? '';
       if (text.includes('SOL') && text.includes('BTC')) both.add(`${name}: ${text}`);
     }
     const [copy, money] = [plug.copy && said(plug.copy.now.read()), said(plug.account.read())];

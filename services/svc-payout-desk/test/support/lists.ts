@@ -10,10 +10,11 @@ import { getAddress, type Address } from 'viem';
  * around it. "Team 2, Berlin" is in, "Berlin, 2" is not.
  */
 
-/** Small and good enough: mulberry32. */
-export function dice(seed: number) {
-  let a = seed >>> 0;
+/** Small and good enough: mulberry32. `dice(seed, d.thrown())` goes on exactly where `d` stands. */
+export function dice(seed: number, thrown = 0) {
+  let a = (seed + Math.imul(thrown, 0x6d2b79f5)) >>> 0;
   const next = () => {
+    thrown++;
     a = (a + 0x6d2b79f5) >>> 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
@@ -21,10 +22,15 @@ export function dice(seed: number) {
   };
   const below = (n: number) => Math.floor(next() * n);
   return {
+    thrown: () => thrown,
     below,
     chance: (p: number) => next() < p,
     pick: <T>(of: readonly T[]): T => of[below(of.length)]!,
-    digits: (n: number) => Array.from({ length: n }, () => below(10)).join(''),
+    digits: (n: number) => {
+      let all = '';
+      for (let i = 0; i < n; i++) all += DIGITS[0]![below(10)]!;
+      return all;
+    },
     shuffled: <T>(of: readonly T[]): T[] => {
       const all = [...of];
       for (let i = all.length - 1; i > 0; i--) {
@@ -56,7 +62,7 @@ const COUNTRIES = {
   'Swiss with a comma': ["'", ',', thousands],
   Arabic: ['٬', '٫', thousands],
 } as const;
-type Country = keyof typeof COUNTRIES;
+const COUNTRY_NAMES = Object.keys(COUNTRIES) as (keyof typeof COUNTRIES)[];
 const SPACES = ['', '', '', ' ', ' ', ' ', ' ', '　', '​', '  '];
 const CURRENCIES = [
   '$',
@@ -83,6 +89,7 @@ const CURRENCIES = [
   'k',
 ];
 const DIGITS = ['0123456789', '٠١٢٣٤٥٦٧٨٩', '０１２３４５６７８９', '०१२३४५६७८९'];
+const BYTES = Array.from({ length: 256 }, (_, n) => n.toString(16).padStart(2, '0'));
 const NAMES = [
   '',
   '',
@@ -141,10 +148,12 @@ export interface Written {
   ordinary: boolean;
   headed: boolean;
 }
-export function write(d: Dice): Written {
+/** `checksum` moves no dice. Who only wants to know where the next list starts leaves it out: it takes longer than
+ * all the rest. */
+export function write(d: Dice, checksum: (address: Address) => Address = getAddress): Written {
   const careless = d.chance(0.5);
   const separator = careless ? ',' : d.pick([',', ',', ';', '\t']);
-  const country = d.chance(0.35) ? 'plain' : d.pick(Object.keys(COUNTRIES) as Country[]);
+  const country = d.chance(0.35) ? 'plain' : d.pick(COUNTRY_NAMES);
   const [group, point, groups] = COUNTRIES[country];
   const grouped = group !== '' && d.chance(0.7);
   const [before, behind] = [d.chance(0.12) ? d.pick(CURRENCIES) : '', d.chance(0.15) ? d.pick(CURRENCIES) : ''];
@@ -158,8 +167,8 @@ export function write(d: Dice): Written {
   const headed = d.chance(0.95);
   let ordinary = headed && country === 'plain' && before + behind + around === '' && digits === DIGITS[0] && ends !== 'too many';
 
-  const cell = (text: string, field?: Field) => {
-    const needed = text.includes(separator) || /["\r\n]/.test(text);
+  const cell = (value: string, field?: Field) => {
+    const needed = value.includes(separator) || /["\r\n]/.test(value);
     const quoted =
       quotes === 'always' ||
       (quotes === 'as needed' && needed) ||
@@ -167,24 +176,27 @@ export function write(d: Dice): Written {
       (quotes === 'only the amount' && field === 'amount') ||
       (quotes === 'here and there' && d.chance(0.5));
     if (needed && !quoted) ordinary = false;
-    return { text: quoted ? `"${text.replace(/"/g, '""')}"` : text, quoted };
+    return { text: quoted ? `"${value.replace(/"/g, '""')}"` : value, quoted, value };
   };
   const should: string[] = [];
   const rows = Array.from({ length: d.pick([1, 1, 1, 2, 4]) }, () => {
-    const address = `0x${Array.from({ length: 40 }, () => d.pick([...'0123456789abcdef'])).join('')}` as Address;
+    let address: Address = '0x';
+    for (let i = 0; i < 20; i++) address += BYTES[d.below(16) * 16 + d.below(16)]!;
     const whole = d.chance(0.1) ? '0' : `${1 + d.below(9)}${d.digits(d.pick([0, 0, 1, 1, 2, 2, 3, 3, 3, 4, 5, 6, 7]))}`;
     let part = d.digits(d.pick([0, 0, 0, 1, 2, 2, 2, 3, 4, 5, 6, 7, 8]));
     if (whole === '0' && !/[1-9]/.test(part)) part = '5';
     should.push(`${address} ${formatAmount(parseAmount(part === '' ? whole : `${whole}.${part}`))}`);
     if (part.length > 6 || (part.length === 3 && whole.length < 4 && whole !== '0')) ordinary = false;
-    const number = `${grouped ? groups(whole, group) : whole}${part === '' ? '' : point + part}`.replace(/\d/g, (n) => digits[Number(n)]!);
+    const latin = `${grouped ? groups(whole, group) : whole}${part === '' ? '' : point + part}`;
+    const number = digits === DIGITS[0] ? latin : latin.replace(/\d/g, (n) => digits[Number(n)]!);
     const values: Record<Field, string> = {
-      address: around + d.pick([address, getAddress(address)]) + around,
+      // The checksum takes long to work out, so only where it is wanted.
+      address: around + (d.below(2) === 0 ? address : checksum(address)) + around,
       amount: `${around}${before}${before && gap}${number}${behind && gap}${behind}${around}`,
       name: d.chance(0.4) ? '' : d.pick(NAMES),
       reference: d.chance(0.4) ? '' : d.pick(REFERENCES),
     };
-    const row = columns.map((f) => ({ ...cell(values[f], f), value: values[f] }));
+    const row = columns.map((f) => cell(values[f], f));
     const at = columns.indexOf('amount');
     const next = row[at + 1];
     // The second rule, written once more: this is what an honest list can run into.

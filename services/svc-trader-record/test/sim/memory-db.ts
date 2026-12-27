@@ -88,17 +88,24 @@ export class MemoryDb {
     return [...this.tables.get(table)!.rows.values()];
   }
 
-  /** The value of an expression for one row. */
+  /** The value of an expression for one row. Its text is read once: a statement asks the same of every row of a table. */
   private value(text: string, values: readonly unknown[], row: Row, other: Row = {}): any {
+    let meaning = this.meanings.get(text);
+    if (meaning === undefined) this.meanings.set(text, (meaning = this.meaningOf(text)));
+    return meaning(values, row, other);
+  }
+  private readonly meanings = new Map<string, (values: readonly unknown[], row: Row, other: Row) => any>();
+
+  private meaningOf(text: string): (values: readonly unknown[], row: Row, other: Row) => any {
     const at = text.replaceAll(/::\w+(\[\])?/g, '').trim();
     const param = /^\$(\d+)$/.exec(at);
-    if (param) return values[Number(param[1]) - 1];
-    if (at === 'NULL') return null;
-    if (at === 'true' || at === 'false') return at === 'true';
-    if (at === 'now()') return this.now();
-    if (/^-?\d+$/.test(at)) return Number(at);
+    if (param) return (values) => values[Number(param[1]) - 1];
+    if (at === 'NULL') return () => null;
+    if (at === 'true' || at === 'false') return () => at === 'true';
+    if (at === 'now()') return () => this.now();
+    if (/^-?\d+$/.test(at)) return () => Number(at);
     const quoted = /^'(.*)'$/.exec(at);
-    if (quoted && !quoted[1]!.includes("'")) return quoted[1];
+    if (quoted && !quoted[1]!.includes("'")) return () => quoted[1];
     for (const [sign, work] of [
       [/^ \|\| /, (a: any, b: any) => `${a}${b}`],
       [/^ [+] /, (a: any, b: any) => Number(a) + Number(b)],
@@ -106,37 +113,54 @@ export class MemoryDb {
       [/^ \/ /, (a: any, b: any) => Math.floor(Number(a) / Number(b))],
     ] as const) {
       const parts = splitOn(at, sign);
-      if (parts.length > 1) return parts.map((part) => this.value(part, values, row, other)).reduce(work);
+      if (parts.length > 1) return (values, row, other) => parts.map((part) => this.value(part, values, row, other)).reduce(work);
     }
     const call = /^(\w+)\((.*)\)$/.exec(at);
     if (call) {
-      if (call[1] === 'make_interval') return Number(this.value(/^secs => (.*)$/.exec(call[2]!)![1]!, values, row, other)) * 1_000;
-      const args = splitOn(call[2]!, /^, ?/).map((arg) => this.value(arg, values, row, other));
-      if (call[1] === 'COALESCE') return args.find((arg) => arg !== null && arg !== undefined) ?? null;
-      if (call[1] === 'GREATEST') return Math.max(...args.map(Number));
-      throw new Unknown(`the stand-in for the database does not know ${call[1]}()`);
+      if (call[1] === 'make_interval') {
+        const secs = /^secs => (.*)$/.exec(call[2]!)![1]!;
+        return (values, row, other) => Number(this.value(secs, values, row, other)) * 1_000;
+      }
+      const parts = splitOn(call[2]!, /^, ?/);
+      return (values, row, other) => {
+        const args = parts.map((arg) => this.value(arg, values, row, other));
+        if (call[1] === 'COALESCE') return args.find((arg) => arg !== null && arg !== undefined) ?? null;
+        if (call[1] === 'GREATEST') return Math.max(...args.map(Number));
+        throw new Unknown(`the stand-in for the database does not know ${call[1]}()`);
+      };
     }
-    if (at.startsWith('(') && at.endsWith(')')) return this.value(at.slice(1, -1), values, row, other);
+    if (at.startsWith('(') && at.endsWith(')')) return (values, row, other) => this.value(at.slice(1, -1), values, row, other);
     const column = /^(?:(\w+)\.)?(\w+)$/.exec(at);
-    if (column) return (column[1] === 'EXCLUDED' ? other : row)[column[2]!] ?? null;
+    if (column) return (_values, row, other) => (column[1] === 'EXCLUDED' ? other : row)[column[2]!] ?? null;
     throw new Unknown(`the stand-in for the database does not know "${text}"`);
   }
 
   private holds(where: string | undefined, values: readonly unknown[], row: Row): boolean {
     if (where === undefined) return true;
-    return splitOn(where, /^ AND /).every((term) => {
-      const isNull = /^(.*) IS (NOT )?NULL$/.exec(term);
-      if (isNull) return (this.value(isNull[1]!, values, row) === null) !== (isNull[2] !== undefined);
-      const not = /^NOT \((.*)\)$/.exec(term);
-      if (not) return !this.holds(not[1], values, row);
-      const any = /^(.*) (=|<>) (ANY|ALL)\((.*)\)$/.exec(term);
-      if (any) {
-        const list = (this.value(any[4]!, values, row) as unknown[]).map(plain);
-        return list.includes(plain(this.value(any[1]!, values, row))) === (any[2] === '=');
-      }
-      const [, left, sign, right] = /^(.*?) (=|<>|<=|>=|<|>) (.*)$/.exec(term) ?? [];
+    let terms = this.conditions.get(where);
+    if (terms === undefined) this.conditions.set(where, (terms = splitOn(where, /^ AND /).map((term) => this.conditionOf(term))));
+    return terms.every((term) => term(values, row));
+  }
+  private readonly conditions = new Map<string, ((values: readonly unknown[], row: Row) => boolean)[]>();
+
+  private conditionOf(term: string): (values: readonly unknown[], row: Row) => boolean {
+    const isNull = /^(.*) IS (NOT )?NULL$/.exec(term);
+    if (isNull) return (values, row) => (this.value(isNull[1]!, values, row) === null) !== (isNull[2] !== undefined);
+    const not = /^NOT \((.*)\)$/.exec(term);
+    if (not) return (values, row) => !this.holds(not[1], values, row);
+    const any = /^(.*) (=|<>) (ANY|ALL)\((\$\d+)\)$/.exec(term);
+    if (any) {
+      // The list comes with the statement, so it is the same one for every row.
+      let [statement, list]: [readonly unknown[] | null, ReadonlySet<unknown>] = [null, new Set()];
+      return (values, row) => {
+        if (values !== statement) [statement, list] = [values, new Set((this.value(any[4]!, values, row) as unknown[]).map(plain))];
+        return list.has(plain(this.value(any[1]!, values, row))) === (any[2] === '=');
+      };
+    }
+    const [, left, sign, right] = /^(.*?) (=|<>|<=|>=|<|>) (.*)$/.exec(term) ?? [];
+    return (values, row) => {
       if (left === undefined) throw new Unknown(`the stand-in for the database does not know "${term}"`);
-      const [a, b] = [left, right!].map((side) => plain(this.value(side, values, row))) as [any, any];
+      const [a, b] = [plain(this.value(left, values, row)), plain(this.value(right!, values, row))] as [any, any];
       // Compared with nothing, nothing holds.
       if (a === null || b === null) return false;
       return sign === '='
@@ -150,7 +174,7 @@ export class MemoryDb {
               : sign === '<='
                 ? a <= b
                 : a >= b;
-    });
+    };
   }
 
   private run(text: string, values: readonly unknown[]): Row[] {
