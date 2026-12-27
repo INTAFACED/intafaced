@@ -2,9 +2,9 @@
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
-import type { Account, Draft, Holding, Known, Live, Market, Plug, Preview, Quote, Who } from '../../plug.ts';
+import type { Account, Draft, Holding, Known, Live, Market, OrderRecord, Plug, Preview, Quote, UsualKept, Who } from '../../plug.ts';
 import type { Asset, Swap } from '../../plug/markets.ts';
-import type { Gap, Money, MoneyPreview, MoneyReviewed, Way } from '../../plug/money.ts';
+import type { Gap, Money, MoneyPreview, MoneyReviewed, Move, Way } from '../../plug/money.ts';
 import { HouseIs, useStepOf, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { Opens } from './opens.ts';
@@ -611,6 +611,103 @@ test.each([
     write(field(), side === 'long' ? '90000' : '110000');
     press(side === 'long' ? '−5%' : '+5%');
     expect(last().stop).toBe(side === 'long' ? 90000 : 110000);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    localStorage.clear();
+  }
+});
+
+// Catches: an amount that fills itself in on the phone, a form that jumps when the smaller size comes late, or a frame that stays chosen under another amount.
+test('while money is away from trading the usual size made smaller stands under the amount, to press', () => {
+  localStorage.setItem('intafaced:switch:one-line', 'on');
+  const partial = <T,>(some: Partial<T>): T => some as T,
+    live = <T,>(value: T): Live<T> => {
+      const now = { is: 'known', value, at: 1 } as const;
+      return { read: () => now, watch: () => () => undefined };
+    },
+    none = live([]),
+    opened = vi.fn(),
+    asked: Draft[] = [];
+  let moves: Known<readonly Move[]> = { is: 'loading' };
+  const heard = new Set<() => void>(),
+    took = partial<Move>({
+      asset: 'USDC',
+      amount: '5000',
+      state: 'arrived',
+      from: { where: 'trading' },
+      to: { where: 'wallet' },
+      startedAt: 2,
+    }),
+    plug = partial<Plug>({
+      mode: 'test',
+      account: live(partial<Account>({ equity: '5000', free: '5000', marginUsed: '0' })),
+      positions: none,
+      orders: none,
+      holdings: none,
+      fills: none,
+      records: live<readonly OrderRecord[]>([]),
+      usualSize: { ...live<UsualKept | null>({ asset: 'USDC', since: 1, usual: '994.65', larger: 0 }), set: () => undefined },
+      money: partial<Money>({ crossed: { read: () => moves, watch: (run) => (heard.add(run), () => void heard.delete(run)) } }),
+      markets: live([
+        partial<Market>({
+          id: 'BTC-PERP',
+          base: 'BTC',
+          quote: 'USDC',
+          kind: 'perp',
+          open: true,
+          maxLeverage: 40,
+          sizeStep: '0.001',
+          priceStep: () => '1',
+          minValue: '10',
+        }),
+      ]),
+      quote: () =>
+        live(partial<Quote>({ mark: '100000', bid: '99999', ask: '100000', high24h: '101000', low24h: '99000', change24h: '0' })),
+      book: () => live({ bids: [], asks: [] }),
+      candles: () => Object.assign(live([]), { older: async () => false }),
+      kept: <T,>(name: string, first: T) => ({ ...live(name === 'phone:order-unit' ? ('quote' as T) : first), set: () => undefined }),
+      preview: (draft) => (asked.push(draft), partial<Preview>({ problems: [], liquidation: { before: null, after: null } })),
+      daily: partial<NonNullable<Plug['daily']>>({
+        asset: () => live(partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', markets: ['BTC-PERP'], future: 'BTC-PERP' })),
+        assets: none,
+      }),
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    line = () => box.querySelector('.smallerLine'),
+    amount = () => box.querySelector('input')!,
+    offer = () => line()!.querySelector('button')!,
+    write = (value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(amount(), value);
+        amount().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Opens.Provider value={opened}>
+            <TradeForm page={{ k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' }} at={0} />
+          </Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    // its place is there before its words
+    expect(line()?.textContent).toBe('');
+    moves = { is: 'known', value: [took], at: 1 };
+    act(() => heard.forEach((run) => run()));
+    expect(line()?.textContent).toBe('You took out $5,000.Your usual $995 is now$497');
+    expect(amount().value).toBe('');
+    act(() => offer().click());
+    expect(amount().value).toBe('497');
+    expect(asked.at(-1)).toMatchObject({ do: 'open', size: { in: 'quote', amount: '497' } });
+    expect(offer().getAttribute('aria-pressed')).toBe('true');
+    write('800');
+    expect(offer().getAttribute('aria-pressed')).toBe('false');
+    act(() => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Review')!.click());
+    // the review learns what stood beside it, so that a larger order counts once it went out
+    expect(opened).toHaveBeenCalledWith(expect.objectContaining({ k: 'sure', beside: '497' }), 0);
   } finally {
     act(() => root.unmount());
     box.remove();

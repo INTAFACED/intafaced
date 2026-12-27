@@ -17,13 +17,15 @@ import { Line } from './sheet/moment.ts';
 import { useMeant } from './desk/asked.ts';
 import { Engine } from './desk/core.tsx';
 import { Found, Palette, useCommand } from './glass/palette.tsx';
-import { Dock } from './phone/dock.tsx';
+import { Dock, findsHere } from './phone/dock.tsx';
 import { Buy } from './glass/stage-lists.tsx';
 import { Opens } from './phone/opens.ts';
 import { MarketsList } from './phone/room-markets.tsx';
 
 vi.mock('./phone/lens.tsx', () => ({ Lens: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// The phone's search comes after its dock. How the two wait for each other: phone/dock.test.tsx.
+beforeAll(findsHere);
 // What the line finds comes a moment after the page. Here it is there already; before that is `glass/palette.test.tsx`.
 beforeAll(() => Found.prefetch());
 

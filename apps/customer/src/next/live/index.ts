@@ -12,7 +12,7 @@ import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import { visitAt } from '../places';
-import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
+import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { oneLineOn } from '../base/one-line';
 import { worstDayFromPastPrices, worstDayFromVenueCandles, type WorstDayMove } from '../base/worst-day';
@@ -42,7 +42,7 @@ import { everyFundingKey, leftRead } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
-import { createLines, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
+import { createLines, createSoldLine, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
@@ -420,7 +420,18 @@ const own = <T>(name: string, load: (signal: AbortSignal) => Promise<ApiResult<T
     },
   };
 };
-const watched = own<AlertList>('watched', (signal) => listAlerts(api.read(), signal), WATCHED_MS, 'What waits can’t be read right now.');
+const newestWatched = cell<AlertList | null>({ is: 'known', value: null, at: 0 });
+const watched = own<AlertList>(
+  'watched',
+  async (signal) => {
+    const user = userId.read();
+    const now = await listAlerts(api.read(), signal);
+    if (now.ok && !signal.aborted && userId.read() === user) newestWatched.set({ is: 'known', value: now.data, at: Date.now() });
+    return now;
+  },
+  WATCHED_MS,
+  'What waits can’t be read right now.',
+);
 const rang = own(
   'rang',
   (signal) => listAlertTriggers(api.read(), { limit: 100 }, signal),
@@ -438,6 +449,7 @@ const alerts = createAlerts({
   api: () => api.read(),
   userId,
   kept: watched.now,
+  newest: newestWatched,
   rang: derive((get) => map(get(rang.now), ({ items }) => items)),
   quota: quota.now,
   ways: derive((get) => map(get(notifyChannels.now), alertWaysOf)),
@@ -722,6 +734,8 @@ const devicePushWays: Live<readonly NoticeWay[]> = derive((get): Known<readonly 
   return { ...state, value };
 });
 const lineKept = keeper(riskScope, { visitor: false });
+/** What their orders usually came to, from the moment money left trading. */
+const usualSize = lineKept<UsualKept | null>('usual-size', null);
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
   account: money.ownAccount,
@@ -746,7 +760,7 @@ const oneLine = createLines({
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
   noticeWays: devicePushWays,
   permission: () => readPermission(browserHost()),
-  extraLines: [safeMoney.line],
+  extraLines: [safeMoney.line, createSoldLine({ fills: account.readFills, quote: market.quote, markets: market.markets })],
 });
 
 const plug: Plug = {
@@ -810,6 +824,7 @@ const plug: Plug = {
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
   usualStop,
+  usualSize,
   reading: lazyLive(() =>
     import('./reading').then(({ createReading }) => createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined))),
   ),

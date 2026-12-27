@@ -1,5 +1,7 @@
 import { lossStop, NO_RANGE } from '../../../base/loss.ts';
 import { useLossUnit, type TicketUnit } from '../../../base/use-loss-unit.ts';
+import { leastOf } from '../../../base/smaller-next.ts';
+import { sentBeside, useSmallerNext } from '../../../base/use-smaller-next.ts';
 import { readSize } from '../look/number';
 import { useTicketOptions } from './Preferences';
 import { useMargins } from '../margins';
@@ -42,7 +44,7 @@ export function bandOf(m: Market, side: Side, q: Pick<Quote, 'mark' | 'bid' | 'a
   return { from: near(at), to: shifted(m, at, buys ? '0.97' : '1.03') };
 }
 export function suggested(free: Dec, m: Market) {
-  const least = max('12', times(m.minValue, '1.2'));
+  const least = leastOf(m);
   // Nothing left to trade with: the smallest order still shows what it would do.
   if (cmp(free, m.minValue) < 0) return least;
   return min(round(times(free, '0.96'), 2, 'floor'), max(least, min('500', round(times(free, '0.1'), 0, 'floor'))));
@@ -207,7 +209,15 @@ export function usePlan(m: Market) {
         : freeAt(anyFree, m.id, { orders, set: setting?.leverage ?? null, picked: lev, side, adds: p.mode === 'practice' });
   // Only a proposal to begin with, a small part of the account: it also stands while nobody can say yet what its leverage leaves free.
   const proposed = free ?? anyFree,
-    sizeText = size ?? (proposed && unit === 'quote' ? suggested(proposed, m) : '');
+    usual = useSmallerNext(p, m.quote, a?.equity, m.kind === 'perp' && !laddered && !reduce),
+    /** Money left trading: their usual size made smaller, where the exchange takes such a small one. */
+    smaller = usual.smaller && cmp(usual.smaller.next, leastOf(m)) >= 0 ? usual.smaller : null,
+    /** The size to begin with, only where what is free carries it. */
+    first =
+      proposed && smaller && cmp(smaller.next, mul(mul(proposed, lev, 'floor'), '0.96', 'floor')) <= 0
+        ? smaller.next
+        : proposed && suggested(proposed, m),
+    sizeText = size ?? (first && unit === 'quote' && !usual.waits ? first : '');
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
   function typeSize(raw: string) {
@@ -346,10 +356,15 @@ export function usePlan(m: Market) {
       sizeTo('');
     }
   }, [reduce, pos]);
+  const sentWith = useEffectEvent((d: Draft) => {
+    // A share of what is free, or a loss, can't be compared with it.
+    if (smaller && d.do === 'open') sentBeside(p, smaller.next, d, d.size.in === 'base' && mark ? mul(d.size.amount, mark, 'floor') : null);
+  });
   const processed = useRef(events.accepted);
   useEffect(() => {
     const d = events.accepted;
     if (d && d !== processed.current && (d.do === 'open' || d.do === 'ladder' || d.do === 'close') && d.market === m.id) {
+      sentWith(d);
       sizeTo('');
       limitTo(null);
       restTo(null);
@@ -533,6 +548,9 @@ export function usePlan(m: Market) {
     /** Something stands in it that they typed or picked, and not only what is suggested. */
     typed: !!(size || limit || stop || target || from0 || to0),
     sizeText,
+    /** Under a size in dollars: the smaller one, and whether its line has its place. */
+    smaller:
+      unit === 'quote' && usual.place ? { of: smaller, on: !!smaller && valid(sizeValue) && cmp(sizeValue, smaller.next) === 0 } : null,
     sizeStep,
     sizeValue,
     sizeTo,

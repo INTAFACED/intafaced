@@ -10,7 +10,7 @@
   font-family: Glass;
   src: url('../glass/glass.woff2') format('woff2');
   font-weight: 200 900;
-  font-stretch: 75% 125%;
+  font-stretch: 100% 104%;
   font-display: swap;
 }
 @property --on {
@@ -3405,6 +3405,32 @@ body {
     padding: 0 14px;
   }
 }
+/* The usual size made smaller. Two rows from the start: an answer that comes late moves nothing. */
+.ph .smallerLine {
+  height: 59px;
+  padding: 4px var(--pad) 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--w2);
+  white-space: nowrap;
+  & > span {
+    display: block;
+  }
+  & .f-chips {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+  }
+  & .f-chips button {
+    flex: none;
+    padding: 0 14px;
+  }
+  /* its frame is part of the 36, so a pixel more on each side makes the 44 */
+  & .f-chips button::before {
+    inset-block: -5px;
+  }
+}
 .ph .f-row {
   display: flex;
   align-items: center;
@@ -3965,6 +3991,9 @@ body {
   padding: 0 var(--pad);
   color: var(--w2);
   font-size: 12.5px;
+  &:disabled {
+    color: var(--w4);
+  }
 }
 .ph .f-go {
   flex: none;

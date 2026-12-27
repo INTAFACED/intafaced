@@ -110,7 +110,7 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     });
     shade.prepend(...links);
     if (letters) {
-      const inter = new FontFace('Inter', `url(${letters})`, { weight: '100 900' });
+      const inter = new FontFace('Inter', `url(${letters})`, { weight: '400 900' });
       document.fonts.add(inter);
       all.push(inter.loaded.then(() => word.remove()));
       if (begun) shade.append(word);
