@@ -73,8 +73,8 @@ export function hashAt(t: number, number: number): string {
     .toString(16)
     .padStart(8, '0')}${id.padStart(34, '7')}`;
 }
-/** The funding rate of a market in an hour: mostly the usual one, now and then another, also below nothing. */
 const USUAL_RATE = num('0.0000125');
+/** The funding rate of a market in an hour: mostly the usual one, now and then another, also below nothing. */
 export function rateAt(coin: string, hour: number): bigint {
   const x = chance(`${coin} ${hour}`);
   return x < 0.6 ? USUAL_RATE : BigInt(Math.round((x - 0.75) * 400_000)) * 100n;
