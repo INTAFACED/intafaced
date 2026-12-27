@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { TEST_CHAIN_ID } from './local-test-chain.mjs';
 import { STACK_PORTS, localStackState } from './local-test-facts.mjs';
 import { testRealMarket } from './local-test-real-market.mjs';
+import { oneFileOf } from './one-file.mjs';
 import { loadProfile } from './owner-settings.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -339,7 +340,9 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
   if (!fs.existsSync(VENUE_PRACTICE_DIST)) {
     throw new Error(`${path.relative(REPO, VENUE_PRACTICE_DIST)} is not built: pnpm --filter @intafaced/venue-practice... build`);
   }
-  const { startPracticeServer } = await import(pathToFileURL(VENUE_PRACTICE_DIST).href);
+  const { startPracticeServer } = await import(
+    pathToFileURL(oneFileOf(REPO, process.env.LOCAL_STACK_ONE_FILE_KEY, VENUE_PRACTICE_DIST)).href
+  );
   const started = await startPracticeServer({
     host,
     port,
