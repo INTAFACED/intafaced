@@ -177,7 +177,7 @@ export function Sees({ group }: { group: Group }): JSX.Element {
 const NEVER = [
   ['Touch your money', 'It stays in your own wallet.'],
   ['Trade for you', 'Every order is yours.'],
-  ['Raise what you pay', 'Only another signature of yours can.'],
+  ['Raise what you pay', 'That takes your signature.'],
 ] as const;
 export function Cannot({ group }: { group: Group }): JSX.Element {
   return (
