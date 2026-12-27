@@ -171,7 +171,8 @@ export function write(d: Dice): Written {
   };
   const should: string[] = [];
   const rows = Array.from({ length: d.pick([1, 1, 1, 2, 4]) }, () => {
-    const address = `0x${Array.from({ length: 40 }, () => d.pick([...'0123456789abcdef'])).join('')}` as Address;
+    let address: Address = '0x';
+    while (address.length < 42) address += '0123456789abcdef'[d.below(16)];
     const whole = d.chance(0.1) ? '0' : `${1 + d.below(9)}${d.digits(d.pick([0, 0, 1, 1, 2, 2, 3, 3, 3, 4, 5, 6, 7]))}`;
     let part = d.digits(d.pick([0, 0, 0, 1, 2, 2, 2, 3, 4, 5, 6, 7, 8]));
     if (whole === '0' && !/[1-9]/.test(part)) part = '5';
@@ -179,7 +180,8 @@ export function write(d: Dice): Written {
     if (part.length > 6 || (part.length === 3 && whole.length < 4 && whole !== '0')) ordinary = false;
     const number = `${grouped ? groups(whole, group) : whole}${part === '' ? '' : point + part}`.replace(/\d/g, (n) => digits[Number(n)]!);
     const values: Record<Field, string> = {
-      address: around + d.pick([address, getAddress(address)]) + around,
+      // The checksum takes long to work out, so only where it is wanted.
+      address: around + (d.below(2) === 0 ? address : getAddress(address)) + around,
       amount: `${around}${before}${before && gap}${number}${behind && gap}${behind}${around}`,
       name: d.chance(0.4) ? '' : d.pick(NAMES),
       reference: d.chance(0.4) ? '' : d.pick(REFERENCES),
