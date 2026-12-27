@@ -253,7 +253,7 @@ export function Finds({
       }),
     [line, cmd],
   );
-  useEffect(() => rehearse(plug), [plug]);
+  useEffect(() => rehearse([() => formsOf(plug, 'b'), () => cmd.c.rehearse('b')]), [plug, cmd]);
   // The dock was drawn before anybody knew what the words mean. What they change on its own parts is set there, so a letter still draws it only once.
   useLayoutEffect(() => {
     veil.current?.classList.toggle('clear', answers);
@@ -449,20 +449,25 @@ function answersLate(c: Command) {
 /** So long the page rests before this. */
 const RESTED_MS = 1_500;
 /**
- * The first sentence costs the reader several times what the next one does, because the browser prepares its code only then. So it reads one letter in a free
- * moment before anybody types, and nobody hears what it found: a letter alone is never an order. Read twice, because the browser finishes its patterns at the second reading.
+ * The first letter costs what reads it several times what the next one does, because the browser prepares that code only then. So each part reads one letter
+ * before anybody types, in a free moment of its own, and nobody hears what it found: a letter alone is never an order. Twice, because the browser finishes
+ * its patterns at the second reading.
  */
-function rehearse(plug: Plug): () => void {
+function rehearse(parts: readonly (() => unknown)[]): () => void {
   const over = new AbortController(),
-    free = freeMoments(over.signal);
-  const t = setTimeout(async () => {
-    for (let i = 0; i < 2; i++) {
-      await free();
-      if (over.signal.aborted) return;
-      formsOf(plug, 'b');
-    }
-    over.abort();
-  }, RESTED_MS);
+    free = freeMoments(over.signal),
+    t = setTimeout(async () => {
+      for (const part of [...parts, ...parts]) {
+        await free();
+        if (over.signal.aborted) return;
+        try {
+          part();
+        } catch {
+          // Whoever types these words hears of it where they are read.
+        }
+      }
+      over.abort();
+    }, RESTED_MS);
   return () => {
     clearTimeout(t);
     over.abort();
