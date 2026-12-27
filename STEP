@@ -1,12 +1,34 @@
-const clear=()=>page.evaluate(()=>{ let n=0; for(const k of Object.keys(localStorage)){ const v=localStorage.getItem(k); if(/\.(seen|last-seen)$|safe-money$/.test(k)) localStorage.removeItem(k); else if(/"kind":"withdraw"/.test(v)){ sessionStorage.setItem('kept:'+k,v); localStorage.removeItem(k); n++; } } return n; });
-const run=async(name,flag,hold)=>{
-  await page.evaluate((f)=>sessionStorage.setItem('look2',f), flag);
-  const removed=await clear();
-  await page.evaluate((h)=>{ h?sessionStorage.setItem('look-h','1'):sessionStorage.removeItem('look-h'); }, hold);
+await page.addInitScript(()=>{
+  if(window.__g3Set) return; window.__g3Set=1;
+  const real=window.fetch.bind(window);
+  window.__g3={nulled:0,dated:0,held:0,failed:0,let:0};
+  window.fetch=async(input,init)=>{
+    const url=String(input?.url??input);
+    const on=sessionStorage.getItem('look3');
+    if(!on||(init?.method&&init.method!=='GET')||!url.includes('/api/')) return real(input,init);
+    const [mode,when]=on.split('-');
+    const u=new URL(url,location.origin), asks=u.searchParams.getAll('ask'), plain=decodeURIComponent(url);
+    const isMove=(s)=>/venue\/(withdrawals|departures)/.test(s);
+    if(isMove(plain)||/preferences\.get/.test(plain)) u.searchParams.delete('inm');
+    const res=await real(u.toString(),init); let text=await res.clone().text(); let changed=false;
+    if(/winHandledAt/.test(text)){ text=text.replace(/(winHandledAt\\?":)\d+/g,(m,a)=>{window.__g3.nulled++; changed=true; return a+'null'}); }
+    const date=(s)=>s.replace(/2026-12-27T1[1-9]:/g,()=>{window.__g3.dated++; changed=true; return '2026-12-27T01:'});
+    if(isMove(plain)&&(when==='before'||mode==='fail')){
+      const down={status:503,body:{code:'ExchangeNotAvailable',message:'TEST',intafacedCode:'trade.venue.venue_down'}};
+      if(asks.length){ const j=JSON.parse(text); asks.forEach((q,i)=>{ if(!isMove(q)||!j.answers[i]) return; if(mode==='fail'){ j.answers[i]=down; window.__g3.failed++; changed=true; } else { delete j.answers[i].etag; j.answers[i]=JSON.parse(date(JSON.stringify(j.answers[i]))); } }); if(changed) text=JSON.stringify(j); }
+      else if(mode==='fail'){ window.__g3.failed++; return new Response(JSON.stringify(down.body),{status:503,headers:{'content-type':'application/json'}}); } else text=date(text);
+    }
+    if(mode==='hold'&&isMove(plain)){ window.__start??=Date.now(); const left=window.__start+8000-Date.now(); if(left>0){ window.__g3.held++; await new Promise(r=>setTimeout(r,left)); window.__g3.let++; } }
+    return changed?new Response(text,{status:res.status,headers:res.headers}):res;
+  };
+});
+globalThis.runLook=async(name,flag,secs)=>{
+  await page.evaluate((f)=>{ sessionStorage.setItem('look3',f); for(const k of Object.keys(localStorage)){ const v=localStorage.getItem(k); if(/\.(seen|last-seen)$|safe-money$/.test(k)||/"kind":"withdraw"/.test(v)) localStorage.removeItem(k); } }, flag);
   await page.reload();
-  const t0=Date.now(), seen=[]; let shot=false;
-  while(Date.now()-t0<38000){ await page.waitForTimeout(500); const x=await page.locator('body').innerText().catch(()=>''); const o=x.match(/Move \$[\d,.]+ of your \$[\d,.]+ profit[^\n]*/)?.[0]??'no offer'; const s=`${o} | ${Date.now()-t0<21000?'withdrawals still held':'withdrawals let through'}`; if(seen.at(-1)?.slice(4)!==s) seen.push(`${String(Math.round((Date.now()-t0)/1000)).padStart(2)}s ${s}`); if(!shot&&Date.now()-t0>33000){shot=true; await t.snap(name);} }
-  print(name+` (${removed} kept records set aside) `+JSON.stringify(await page.evaluate(()=>window.__g2))+'\n'+seen.join('\n'));
+  const t0=Date.now(), seen=[];
+  while(Date.now()-t0<secs*1000){ await page.waitForTimeout(400); const x=await page.locator('body').innerText().catch(()=>''); const o=x.match(/Move \$[\d,.]+ of your \$[\d,.]+ profit[^\n]*/)?.[0]??'no offer'; const g=await page.evaluate(()=>window.__g3).catch(()=>null); const gap=/withdrawals at the exchange couldn|What you sent at the exchange couldn/.test(x); const s=`${o} | held ${g?.held} let-go ${g?.let} failed ${g?.failed}${gap?' | page says a list could not be read':''}`; if(seen.at(-1)?.slice(4)!==s) seen.push(`${String(Math.round((Date.now()-t0)/1000)).padStart(2)}s ${s}`); }
+  await t.snap(name);
+  print(name+' '+JSON.stringify(await page.evaluate(()=>window.__g3))+'\n'+seen.join('\n'));
 };
-await run('w-before','older');
-await run('w-after','real');
+await runLook('hold-after','hold-after',20);
+await runLook('hold-before','hold-before',20);
