@@ -1,10 +1,10 @@
 import type { Receipt } from '@intafaced/payout-desk-contract';
-import { afterAll, beforeAll, expect, inject, it as inVitest } from 'vitest';
+import { afterAll, beforeAll, expect, it as inVitest } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { copyOf } from '../support/database.js';
 import { Page } from '../support/page.js';
-import { codeOf, ServerProcess, usdc, World, type Person } from '../support/world.js';
+import { finalizeGently, newWorld, startAlone } from '../support/side-by-side.js';
+import { codeOf, usdc, type Person, type World } from '../support/world.js';
 
 /**
  * The page that people see, in front of the real server with a real Postgres and a network: what it says, and what then really happens.
@@ -13,19 +13,12 @@ import { codeOf, ServerProcess, usdc, World, type Person } from '../support/worl
  * firm, wallets, people and titles of its own. The longest go first, so that the short ones fill the time beside them.
  */
 let w: World;
-let drop: () => Promise<void>;
+let end: () => Promise<void>;
 beforeAll(async () => {
-  const ready = await copyOf(inject('ready')!);
-  drop = ready.drop;
-  w = await World.create(ready.url, { blockSeconds: 0.2 }, true);
-  await w.start({ env: { PAYOUT_DESK_TWO_APPROVERS_FROM: '1000' } });
-  // All pages speak to this one, so nobody waits for the next ones to load.
-  ServerProcess.noMore();
+  ({ w, end } = await newWorld({ blockSeconds: 0.2 }));
+  await startAlone(w, { env: { PAYOUT_DESK_TWO_APPROVERS_FROM: '1000' } });
 });
-afterAll(async () => {
-  await w?.stop();
-  await drop?.();
-});
+afterAll(() => end?.());
 
 const wallet = () => privateKeyToAccount(generatePrivateKey());
 const csv = (people: readonly Person[]): string =>
@@ -62,17 +55,6 @@ const it = inVitest.extend<{
     });
   },
 }).concurrent;
-
-/**
- * Makes everything that is in a block now final. A few blocks at a time: while a server reads many at once, it answers everybody "Try again
- * in a moment", and the other tests are its customers too.
- */
-async function finalize(): Promise<void> {
-  for (let left = w.chain.finalAfter + 2; left > 0; left -= 4) {
-    await w.chain.client.mine({ blocks: Math.min(left, 4) });
-    await w.caughtUp();
-  }
-}
 
 async function check(page: Page, title: string, list: string): Promise<void> {
   await page.press('New payout');
@@ -148,7 +130,7 @@ it('one payment came back: the row, "Paid so far" and the network say the same, 
   expect(usdc(10_000) - (await w.balance(wallets[0]!.address))).toBe(usdc(formatAmount(arrived)));
   expect(page.text('.hero')).toContain('1 came back');
 
-  await finalize();
+  await finalizeGently(w);
   await page.press('Pay ');
   await page.sees('instead of the one that came back', '.hero');
   const other = w.people(1)[0]!.address;
@@ -181,7 +163,7 @@ it('the same people for the next month: new references by themselves, every link
   for (const [i, line] of lines.entries())
     expect(await w.ok<Receipt>('GET', `/v1/receipts/${codeOf(line)}`)).toMatchObject({ name: people[i]!.name, amount: people[i]!.amount });
 
-  await finalize();
+  await finalizeGently(w);
   // A draft of another tab for the same month pays nobody and takes no month away.
   const key = JSON.parse(page.window.sessionStorage.getItem('payout-desk:session') ?? 'null');
   const body = { title: 'January 2099', list: { lines: people.map(({ address, amount }) => ({ address, amount })) } };

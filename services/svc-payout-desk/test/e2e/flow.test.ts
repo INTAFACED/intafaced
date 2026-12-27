@@ -3,13 +3,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterAll, describe, expect, inject, it as inVitest } from 'vitest';
+import { afterAll, describe, expect, it as inVitest } from 'vitest';
 import type { Payout, Receipt } from '@intafaced/payout-desk-contract';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import type { Address } from 'viem';
-import { copyOf } from '../support/database.js';
 import { localAccount } from '../support/local-chain.js';
-import { codeOf, usdc, World, type TestFirm } from '../support/world.js';
+import { finalizeGently, newWorld, startAlone } from '../support/side-by-side.js';
+import { codeOf, usdc, type TestFirm, type World } from '../support/world.js';
 
 /**
  * The real server over HTTP and a real Postgres, on a local chain with Circle’s and Safe’s own code.
@@ -19,17 +19,17 @@ import { codeOf, usdc, World, type TestFirm } from '../support/world.js';
  */
 const ends: Array<() => Promise<void>> = [];
 afterAll(() => Promise.all(ends.map((end) => end())));
-async function newWorld(chain: { blockSeconds?: number }): Promise<World> {
-  const { url, drop } = await copyOf(inject('ready')!);
-  const w = await World.create(url, chain, true);
-  ends.push(() => w.stop().finally(drop));
+/** A world that is there until all tests are done. */
+async function world(chain: { blockSeconds?: number } = {}): Promise<World> {
+  const { w, end } = await newWorld(chain);
+  ends.push(end);
   return w;
 }
 let shared: Promise<World> | undefined;
 const it = inVitest.extend<{ w: World }>({
   // oxlint-disable-next-line no-empty-pattern -- vitest reads from this pattern what is needed
   w: async ({}, use) => {
-    shared ??= newWorld({ blockSeconds: 0.2 }).then((w) => w.start().then(() => w));
+    shared ??= world({ blockSeconds: 0.2 }).then((w) => startAlone(w).then(() => w));
     await use(await shared);
   },
 }).concurrent;
@@ -53,7 +53,7 @@ const test = inVitest.extend<{ w: World; server: (relayer: boolean) => Promise<v
     turn = new Promise<void>((resolve) => (done = resolve));
     await before;
     try {
-      const w = await (quiet ??= newWorld({}));
+      const w = await (quiet ??= world());
       await use(w);
       // One that failed in the middle must not leave its own to the others.
       if (task.result?.state === 'fail') await w.tidy().then(() => (relays = undefined));
@@ -66,39 +66,13 @@ const test = inVitest.extend<{ w: World; server: (relayer: boolean) => Promise<v
     await use(async (relayer) => {
       if (relays === relayer) return;
       await w.tidy();
-      await w.start({ relayer });
+      await startAlone(w, { relayer });
       relays = relayer;
     });
   },
 }).concurrent;
 
 // The longest go first, so that the short ones fill the time beside them.
-describe.concurrent('two approvers at the same moment', () => {
-  it('both count, there is one job and one payment, twenty times', async ({ w }) => {
-    // The relayer sends one payout of a firm at a time, so four firms with five each are paid sooner than one with twenty.
-    const five = async () => {
-      const firm = await w.newFirm('two');
-      const [a, b] = firm.signers;
-      const mine = [];
-      for (let i = 0; i < 5; i++) {
-        const asked = await w.asked(firm, w.people(1));
-        const both = await Promise.all([a!, b!].map((s) => w.approvalBody(asked, s)));
-        const path = `/v1/approvals/${codeOf(asked.approveUrl!)}`;
-        const replies = await Promise.all([...both, ...both].map((body) => w.call('POST', path, { body })));
-        expect(replies.map((r) => r.status)).toEqual([200, 200, 200, 200]);
-        mine.push({ firm, asked });
-      }
-      return mine;
-    };
-    const all = (await Promise.all([five(), five(), five(), five()])).flat();
-    expect(all).toHaveLength(20);
-    for (const { firm, asked } of all) await untilPaid(w, firm, asked.id);
-    for (const firm of new Set(all.map((one) => one.firm))) expect(await w.takenFrom(firm)).toHaveLength(5);
-    const received = await w.received();
-    for (const { asked } of all) expect(received.get(asked.lines[0]!.address.toLowerCase())).toEqual([usdc(asked.lines[0]!.amount)]);
-  });
-});
-
 describe.concurrent('one person cannot be paid', () => {
   it('that money goes back, the others are paid, and a retry pays only that person', async ({ w }) => {
     const firm = await w.newFirm();
@@ -123,11 +97,7 @@ describe.concurrent('one person cannot be paid', () => {
     const early = await w.call('POST', `/v1/payouts/${asked.id}/retry`, { key: firm.key });
     expect(early.body.error?.code).toBe('payout_desk.not_possible_now');
     expect(early.body.error?.message).toContain('15 minutes');
-    // A few blocks at a time: while a server reads many at once, it answers everybody "Try again in a moment".
-    for (let blocks = w.chain.finalAfter + 2; blocks > 0; blocks -= 4) {
-      await w.chain.client.mine({ blocks: Math.min(blocks, 4) });
-      await w.caughtUp();
-    }
+    await finalizeGently(w);
     await w.until('a final payout', async () => (await w.payout(firm, asked.id)).final, { mine: false });
     // It is only shown, so the service remembers it for two seconds.
     const left = formatAmount(parseAmount('100000') - parseAmount(statement.paid));
@@ -155,6 +125,32 @@ describe.concurrent('one person cannot be paid', () => {
     expect(received.get(other.address)).toEqual([usdc(unlucky.amount)]);
     expect(received.get(unlucky.address)).toBeUndefined();
     for (const p of people) if (p !== unlucky) expect(received.get(p.address)).toEqual([usdc(p.amount)]);
+  });
+});
+
+describe.concurrent('two approvers at the same moment', () => {
+  it('both count, there is one job and one payment, twenty times', async ({ w }) => {
+    // The relayer sends one payout of a firm at a time, so four firms with five each are paid sooner than one with twenty.
+    const five = async () => {
+      const firm = await w.newFirm('two');
+      const [a, b] = firm.signers;
+      const mine = [];
+      for (let i = 0; i < 5; i++) {
+        const asked = await w.asked(firm, w.people(1));
+        const both = await Promise.all([a!, b!].map((s) => w.approvalBody(asked, s)));
+        const path = `/v1/approvals/${codeOf(asked.approveUrl!)}`;
+        const replies = await Promise.all([...both, ...both].map((body) => w.call('POST', path, { body })));
+        expect(replies.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+        mine.push({ firm, asked });
+      }
+      return mine;
+    };
+    const all = (await Promise.all([five(), five(), five(), five()])).flat();
+    expect(all).toHaveLength(20);
+    for (const { firm, asked } of all) await untilPaid(w, firm, asked.id);
+    for (const firm of new Set(all.map((one) => one.firm))) expect(await w.takenFrom(firm)).toHaveLength(5);
+    const received = await w.received();
+    for (const { asked } of all) expect(received.get(asked.lines[0]!.address.toLowerCase())).toEqual([usdc(asked.lines[0]!.amount)]);
   });
 });
 
@@ -307,9 +303,10 @@ describe.concurrent('the list changes after approval', () => {
   });
 });
 
-inVitest('practice does not start on a node that is no practice network, whatever its address is', async () => {
-  // Gives money to whoever signs in, so it asks who it speaks to. The others are done with their server by now.
-  const start = (await shared!).start({ env: { PAYOUT_DESK_PRACTICE: 'on' } });
-  if (process.env.PAYOUT_DESK_TEST_CHAIN === 'pretend') await expect(start).rejects.toThrow('practice.not_a_practice_network');
-  else await expect(start).resolves.toBeDefined();
+test('practice does not start on a node that is no practice network, whatever its address is', async ({ w }) => {
+  // Gives money to whoever signs in, so it asks who it speaks to.
+  const practice = startAlone(w, { env: { PAYOUT_DESK_PRACTICE: 'on' } });
+  if (process.env.PAYOUT_DESK_TEST_CHAIN === 'pretend') await expect(practice).rejects.toThrow('practice.not_a_practice_network');
+  else await expect(practice).resolves.toBeUndefined();
+  relays = undefined;
 });
