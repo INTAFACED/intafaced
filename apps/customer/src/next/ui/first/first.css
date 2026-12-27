@@ -613,32 +613,50 @@
 .glass .home.ft-reading .aside > .ft-ways {
   flex: none;
 }
-/* In half a window the side column is a row under the rest, and there each one shares its width. */
+/* In half a window the side column is a row under the rest, as tall as what stands in it, and there each one shares its width. */
 @media (max-width: 1020px) {
-  .glass .home.ft-reading .aside > :is(.ft-focus, .ft-ways) {
-    flex: 1 1 0;
-  }
-  /* An account that is only read has its question there alone, as tall as its words are. Its trades and the markets stand above it already. */
-  .glass .home.ft-reading.ft-look {
-    grid-template-rows: minmax(0, 40%) minmax(126px, 1fr) auto;
-    & > .aside > :is(.trade-risks, .movers) {
-      display: none;
+  .glass .home.ft-reading {
+    grid-template-rows: minmax(0, max(33%, 292px)) minmax(126px, 1fr) auto;
+    & > .aside > .ft-focus {
+      flex: 1 1 0;
     }
     & .own .coins.few {
       flex: 0 1 auto;
       min-height: 0;
     }
+    /* The way to the ten minutes is one line under all of them, not a box beside them that stands empty. */
+    & > .aside:has(> .ft-ways) {
+      flex-wrap: wrap;
+    }
+    & > .aside > .ft-ways {
+      order: 1;
+      flex: 0 0 100%;
+    }
+  }
+  /* An account that is only read has its question there alone. Its trades and the markets stand above it already. */
+  .glass .home.ft-look {
+    grid-template-rows: minmax(0, max(40%, 292px)) minmax(126px, 1fr) auto;
+    & > .aside > :is(.trade-risks, .movers) {
+      display: none;
+    }
   }
 }
 @media (max-width: 1020px) and (max-height: 1099px) {
-  .glass .home.ft-reading.ft-look .own .movers {
+  .glass .home.ft-look .own .movers {
     display: none;
+  }
+}
+@media (max-width: 1020px) and (max-height: 899px) {
+  .glass .home.ft-reading {
+    grid-template-rows: minmax(0, 292px) minmax(126px, 1fr) auto;
+    & .own .movers {
+      display: none;
+    }
   }
 }
 /* Low as well: the words come closer together, and what an account is for stands beside its button. */
 @media (max-width: 1020px) and (max-height: 899px) {
-  .glass .home.ft-reading.ft-look {
-    grid-template-rows: minmax(0, 290px) minmax(126px, 1fr) auto;
+  .glass .home.ft-look {
     & .ft-first.ft-finding {
       gap: 7px;
       padding-block: 13px 12px;
