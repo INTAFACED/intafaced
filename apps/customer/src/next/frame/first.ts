@@ -86,7 +86,11 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     came: (all: unknown) => void;
   const files = new Set<string | undefined>([undefined]),
     load = (src?: string): void => {
-      if (!files.has(src)) document.head.append(h('script', { type: 'module', crossorigin: 'anonymous', src: src! }));
+      if (!files.has(src))
+        document.head.append(
+          // Their picture comes ahead of the app's start: behind it, it would wait until that has run.
+          h('script', { type: 'module', crossorigin: 'anonymous', src: src!, fetchpriority: src === last ? 'high' : '' }),
+        );
       files.add(src);
     },
     more = (): void => load(rest),
