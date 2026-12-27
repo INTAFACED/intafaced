@@ -203,8 +203,10 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     if (!frame.stands) more();
   };
   window.__ifcFrame = frame;
-  // Nobody can listen for a key before this script does.
-  for (const what of ['keydown', 'keyup'] as const) addEventListener(what, (e) => frame.key?.(e), true);
+  // Nobody can listen for a key or a finger before this script does.
+  for (const what of ['keydown', 'keyup']) addEventListener(what, (e) => frame.key?.(e as KeyboardEvent), true);
+  for (const what of ['pointerdown', 'pointerup', 'pointercancel'])
+    addEventListener(what, (e) => (frame.finger = what === 'pointerdown' ? (e as PointerEvent).pointerId : undefined), true);
   // Right before the page's first picture is painted. Until then the head script is out of the way, and the question who this is leaves first.
   requestAnimationFrame(frame.begin);
   if (known) {

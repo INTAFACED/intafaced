@@ -24,7 +24,7 @@ export const TOO_OLD_MS = 7 * 24 * 3_600_000;
 /** What isn't full by then has something of its own to say. */
 const MOST_MS = 2_000;
 const LOOKS_MS = 50;
-/** A finger that was lifted has pressed by then. */
+/** A finger that was lifted has pressed by then, also when it pressed twice. */
 const PRESSED_MS = 500;
 /** Something of its own is open over the desk. Its little menus always lie there, closed. This and the next stand in `ui/desk/last-picture.ts` too, because this file comes alone. */
 export const OPEN =
@@ -33,7 +33,7 @@ export const OPEN =
 export const waits = (box: Element): boolean =>
   !!box.querySelector('.pending[role=status]') ||
   [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
-const HEARS = ['pointerdown', 'pointerup', 'pointercancel', 'wheel', 'resize', 'storage'] as const;
+const HEARS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'resize', 'storage'] as const;
 /** The real one, as soon as it is on the page. */
 const real = (): Element | null => document.querySelector('#root .summit');
 
@@ -84,9 +84,11 @@ export default function last(frame: Frame): void {
     seen = false,
     /**
      * Until when a press that began before the real desk stood, or on the picture, isn't over. A browser looks for what a finger pressed only once it is
-     * lifted: were the picture gone by then, the finger would press whatever the real desk has there.
+     * lifted, however long that takes: were the picture gone by then, the finger would press whatever the real desk has there.
      */
-    pressed = 0,
+    pressed = frame.finger === undefined ? 0 : Infinity,
+    /** The finger that began it. A mouse may move beside it, and a second finger is no press. */
+    finger = frame.finger,
     timer: ReturnType<typeof setTimeout> | undefined;
   /** Somebody signed out, changed the account, the desk or the window, or hid their amounts, here or in another tab. */
   const stale = (): boolean => !one || frame.own(one.who, 'last-picture') !== one.note || one.is.sign !== frame.sign(one.who) || hides();
@@ -114,13 +116,17 @@ export default function last(frame: Frame): void {
     // Before the real desk is there, there is nothing better to see.
     if (frame.over || real()) away();
   };
-  const heard = ({ type, target }: Event): void => {
-    const down = type === 'pointerdown',
-      now = performance.now();
+  const heard = (e: Event): void => {
+    const { type, pointerId, buttons } = e as PointerEvent,
+      down = type === 'pointerdown',
+      its = pointerId === finger;
     // On an open place beside what is left of the picture lies the real desk, and that is pressed.
-    if (down && (!frame.over || target === host)) pressed = now + MOST_MS;
-    else if (type === 'pointerup' && pressed) pressed = now + PRESSED_MS;
-    else if (type === 'pointercancel') pressed = 0;
+    if (down && (!frame.over || e.target === host)) {
+      pressed = Infinity;
+      finger = pointerId;
+    } else if (type === 'pointerup' && its && pressed) pressed = performance.now() + PRESSED_MS;
+    // The browser took it over, or its own menu came in between and nobody heard the end.
+    else if (its && (type === 'pointercancel' || (type === 'pointermove' && pressed === Infinity && !buttons))) pressed = 0;
     if (down || (type === 'wheel' && real())) touch();
     else if (type === 'resize' || (type === 'storage' && stale())) away();
   };

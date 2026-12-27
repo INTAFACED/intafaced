@@ -26,13 +26,22 @@ const here = <T>(first: T): Store<T> & { set(next: T): void } => {
   const all = new Set<() => void>();
   return { read: () => now, watch: (f) => (all.add(f), () => void all.delete(f)), set: (next) => ((now = next), all.forEach((f) => f())) };
 };
-const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+/** The clock stands still here and goes on only by this. */
+const passes = async (ms: number): Promise<void> => void (await vi.advanceTimersByTimeAsync(ms));
 const host = () => document.getElementById(FRAME);
 const image = () => host()?.shadowRoot?.querySelector('img') ?? null;
 const seen = () => !!image() && image()!.style.opacity !== '0';
 /** The finger is still on the picture, though nobody sees that any more. */
 const catches = () => !!image() && image()!.style.pointerEvents === 'auto' && image()!.style.clipPath === 'none';
-const send = (what: string, on: EventTarget = window) => on.dispatchEvent(new Event(what, { bubbles: true, composed: true }));
+const send = (what: string, on: EventTarget = window, more: PointerEventInit = {}) =>
+  on.dispatchEvent(
+    new (what.startsWith('pointer') ? PointerEvent : Event)(what, {
+      bubbles: true,
+      composed: true,
+      pointerId: 1,
+      ...more,
+    } as PointerEventInit),
+  );
 const key = (type: 'keydown' | 'keyup', code: string, more: KeyboardEventInit = {}) =>
   document.body.dispatchEvent(new KeyboardEvent(type, { code, key: code.replace('Key', ''), bubbles: true, cancelable: true, ...more }));
 
@@ -44,7 +53,7 @@ const box = (name: string, words: number) =>
 const stand = async (inside: string) => {
   document.getElementById('root')!.innerHTML = `<div class="summit">${inside}</div>`;
   for (const what of ['keydown', 'keyup']) window.addEventListener(what, listen, true);
-  await wait(5);
+  await passes(5);
 };
 const coming = () =>
     stand(box('account1', 0) + box('orders1', 0) + '<div class="box"><div class="boxHost"><p class="pending"></p></div></div>'),
@@ -58,19 +67,21 @@ const visit = () => {
 };
 let says: (who: string | null) => Promise<void>;
 /** Opens the page and goes on until that moment. */
-async function open(when: When): Promise<void> {
+async function open(when: When, before = () => {}): Promise<void> {
   document.body.innerHTML = '<div id="root"></div>';
   const asked: { tell?: (userId: string | null) => void } = {};
   first({ sheets: [], asked, last: '/last.js', version: 'one' });
+  before();
   last(window.__ifcFrame!);
   app = visit();
-  says = async (who) => (asked.tell!(who), await wait(5));
-  await wait(5);
+  says = async (who) => (asked.tell!(who), await passes(5));
+  await passes(5);
   if (when === 'not there yet') return expect(seen()).toBe(false);
   await says(ANN);
   if (when === 'over a desk that is still coming') await coming();
   if (when === 'half gone') await half();
-  expect(seen()).toBe(true);
+  // A finger that lay there before it wants the real desk.
+  expect(seen()).toBe(when === 'just shown' || !window.__ifcFrame!.touched);
 }
 /** The rest of the visit. Nothing of the picture may come back in it. */
 async function goesOn(when: When): Promise<void> {
@@ -78,7 +89,7 @@ async function goesOn(when: When): Promise<void> {
   expect(seen()).toBe(false);
   if (when !== 'half gone') await half();
   for (let ms = 0; ms < 3_000; ms += 40) {
-    await wait(40);
+    await passes(40);
     expect(seen()).toBe(false);
   }
   expect(host()).toBeNull();
@@ -167,12 +178,12 @@ describe.each(WHEN)('a picture that is %s', (when) => {
       happens();
       expect([seen(), catches()]).toEqual([false, true]);
       await whole();
-      await wait(300);
+      await passes(300);
       expect([seen(), catches()]).toEqual([false, true]);
       send('pointerup', host()!);
-      await wait(400);
+      await passes(400);
       expect(catches()).toBe(true);
-      await wait(200);
+      await passes(200);
       expect(host()).toBeNull();
     });
 });
@@ -186,17 +197,55 @@ it.each(WHEN)('keeps a press to itself: %s', async (when) => {
   expect(seen()).toBe(when === 'not there yet' || when === 'just shown');
   for (const comes of [coming, half, whole]) {
     await comes();
-    await wait(60);
+    // However long it lies there.
+    await passes(1_500);
     expect([seen(), catches()]).toEqual([false, true]);
   }
   send('pointerup', host()!);
-  await wait(300);
+  await passes(300);
   // The second half of a double press was meant for it too.
   send('pointerdown', host()!);
-  await wait(400);
+  await passes(400);
   expect(catches()).toBe(true);
   send('pointercancel', host()!);
-  await wait(60);
+  await passes(60);
+  expect(host()).toBeNull();
+});
+// Catches: a press that began while the picture's own file was still on its way.
+it('knows of a finger that was down before anything of the picture was there', async () => {
+  await open('half gone', () => send('pointerdown', document.body, { pointerId: 3 }));
+  expect([seen(), catches()]).toEqual([false, true]);
+  await passes(3_000);
+  expect(catches()).toBe(true);
+  send('pointerup', host()!, { pointerId: 3 });
+  await passes(600);
+  expect(host()).toBeNull();
+  await open('half gone', () => (send('pointerdown', document.body), send('pointerup', document.body)));
+  expect(seen()).toBe(true);
+});
+// Catches: an unseen picture that lies over the desk for ever, because the browser's own menu took the end of the press.
+it('goes when the mouse comes back without a button down', async () => {
+  await open('half gone');
+  send('pointerdown', host()!);
+  await passes(3_000);
+  expect(catches()).toBe(true);
+  send('pointermove', window, { buttons: 2 });
+  await passes(60);
+  expect(catches()).toBe(true);
+  send('pointermove');
+  await passes(60);
+  expect(host()).toBeNull();
+});
+// Catches: a mouse that rolls, or a second finger that is lifted, taken for the end of the first one.
+it('knows the finger that is down', async () => {
+  await open('half gone');
+  send('pointerdown', host()!, { pointerId: 7 });
+  send('pointermove');
+  send('pointerup');
+  await passes(700);
+  expect(catches()).toBe(true);
+  send('pointerup', host()!, { pointerId: 7 });
+  await passes(600);
   expect(host()).toBeNull();
 });
 it('lets a press through where the real desk is seen already', async () => {
@@ -214,7 +263,7 @@ it.each(WHEN)('keeps a key to itself: %s', async (when) => {
   if (when === 'not there yet' || when === 'just shown') await half();
   expect(seen()).toBe(false);
   for (let n = 0; n < 50; n += 1) {
-    await wait(60);
+    await passes(60);
     key('keydown', 'KeyF', { shiftKey: true, repeat: true });
   }
   key('keyup', 'KeyF', { shiftKey: true });
@@ -228,7 +277,7 @@ it.each(WHEN)('keeps a key to itself: %s', async (when) => {
   expect(hears).toEqual(['keydown KeyF', 'keyup KeyF']);
 });
 it('hears a key again when nobody heard the end of the last one', async () => {
-  for (const ends of [() => key('keyup', 'MetaLeft', { key: 'Meta' }), () => wait(2_100)]) {
+  for (const ends of [() => key('keyup', 'MetaLeft', { key: 'Meta' }), () => passes(2_100)]) {
     await open('half gone');
     key('keydown', 'MetaLeft', { key: 'Meta', metaKey: true });
     key('keydown', 'KeyK', { metaKey: true });
@@ -273,21 +322,21 @@ it.each(WHEN)('goes when the window changes, which has other places: %s', async 
 
 it('goes when its time is over and when the desk is as full, also under a finger', async () => {
   await open('half gone');
-  await wait(1_800);
+  await passes(1_800);
   expect(seen()).toBe(true);
-  await wait(300);
+  await passes(300);
   expect(host()).toBeNull();
   await open('just shown');
   await whole();
-  await wait(60);
+  await passes(60);
   expect(host()).toBeNull();
   // Something else opens there, as the door does.
   await open('just shown');
   send('pointerdown', host()!);
   document.getElementById('root')!.innerHTML = '<p>Sign in</p>';
-  await wait(5);
+  await passes(5);
   expect([seen(), catches()]).toEqual([false, true]);
   send('pointerup', host()!);
-  await wait(600);
+  await passes(600);
   expect(host()).toBeNull();
 });

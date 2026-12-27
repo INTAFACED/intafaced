@@ -21,6 +21,8 @@ export interface Frame {
   shown: boolean;
   /** They pressed something while it stood there: they want the real desk, the moment that is on the page. */
   touched: boolean;
+  /** The finger or button that is down. */
+  finger?: number;
   /** Draws the first picture, once. */
   begin(): void;
   /** It had the boxes. */
