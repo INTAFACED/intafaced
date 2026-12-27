@@ -1,6 +1,8 @@
-page.on('request', r => { const u = r.url(); if (/funding|\/info$/.test(u)) print('REQ', r.method(), u.replace(/owner=[^&]+/,'owner=x'), (r.postData()||'').match(/"type":"\w+"/)?.[0] ?? ''); });
-await page.goto('https://app.local-test.invalid/activity').catch(e=>print(e.message));
-await page.waitForTimeout(8000);
-print(page.url().replace(/0x\w+/g,''));
-await t.snap('01-activity');
-print((await page.locator('body').innerText()).slice(0,1500));
+const nav = page.getByRole('link', { name: 'Activity', exact: true }).first();
+await nav.click(); await page.waitForTimeout(6000);
+const list = page.getByRole('region', { name: 'What happened' }).or(page.locator('.a-list')).first();
+const say = async (tag) => { print(tag, JSON.stringify((await list.innerText()).replace(/\n+/g,' | ').slice(0,700))); };
+await say('all');
+for (const k of ['Funding','Trades','Money','All']) { await list.getByRole('button', { name: k, exact: true }).or(list.getByRole('radio', { name: k, exact: true })).or(list.getByRole('tab', {name:k, exact:true})).first().click(); await page.waitForTimeout(1500); await say(k); if (k==='Funding') await t.snap('02-funding-all-read'); }
+await list.getByRole('textbox', { name: 'Filter activity' }).fill('zzzz'); await page.waitForTimeout(1500); await say('typed zzzz');
+await list.getByRole('textbox', { name: 'Filter activity' }).fill('');
