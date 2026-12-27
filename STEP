@@ -1,32 +1,28 @@
-t = await home('phone');
-const p = t.page ?? page; p.setDefaultTimeout(5000);
-const base = new URL(p.url()).origin, w = (ms) => p.waitForTimeout(ms);
-const seen = async (re, sel = 'button, summary, a, [role=button], [role=radio], [role=tab], label') => { const l = p.locator(sel).filter({ hasText: re }); for (let i = (await l.count()) - 1; i >= 0; i--) { const o = l.nth(i); if ((await o.isVisible().catch(() => false)) && !(await o.evaluate((e) => !!e.closest('[inert]') || e.disabled).catch(() => true))) return o; } return null; };
-const hit = async (re) => { const o = await seen(re); if (!o) return false; await o.click({ timeout: 3000 }).catch(() => {}); await w(500); return true; };
-const hold = async (re, ms = 2200) => { const o = await seen(re); if (!o) return false; const said = (await o.innerText()).replace(/\s+/g, ' '); const b = await o.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await w(ms); await p.mouse.up(); return said; };
-const text = async (n = 500) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(-n);
-const buttons = () => p.evaluate(() => [...document.querySelectorAll('button')].filter((b) => !b.closest('[inert]') && b.offsetParent).map((b) => (b.disabled ? 'OFF ' : '') + b.innerText.replace(/\s+/g, ' ').slice(0, 34)).filter(Boolean).join(' | '));
-const listen = () => p.evaluate(() => { const re = /[^.\n]*(can.t be read|can.t see|cannot be read|couldn.t|unknown|not known|unavailable|no longer)[^.\n]*/gi; const S = (window.__said = {}); const t0 = performance.now(); const look = () => { for (const m of document.body.innerText.match(re) ?? []) { const k = m.trim().slice(0, 120); (S[k] ??= [Math.round(performance.now() - t0), 0])[1] = Math.round(performance.now() - t0); } window.__f = requestAnimationFrame(look); }; look(); });
-const heard = () => p.evaluate(() => { cancelAnimationFrame(window.__f); return JSON.stringify(window.__said); });
-const all = async (re) => { const l = p.getByRole('button', { name: re }).or(p.getByRole('radio', { name: re })), r = []; for (let i = 0; i < (await l.count()); i++) { const o = l.nth(i); if ((await o.isVisible().catch(() => false)) && !(await o.evaluate((e) => !!e.closest('[inert]')).catch(() => true))) r.push(o); } return r; };
-const openIt = async (coin, side, amount, stop) => {
-  await p.goto(base + '/coin/' + coin); await w(2500);
-  await hit(new RegExp('^' + side + '$')); if (await p.viewportSize().width < 600 || (await all(/^Worth$/)).length) { await hit(/^Worth$/); if (!(await all(/^None$/)).length) await hit(/^Details$/); }
-  const f = p.locator('input:visible'); const names = []; let box = null;
-  for (let i = 0; i < (await f.count()); i++) { const n = (await f.nth(i).getAttribute('aria-label')) ?? (await f.nth(i).evaluate((e) => e.labels?.[0]?.innerText ?? e.name)); names.push(n); if (/worth|amount|how much|size/i.test(n)) box = f.nth(i); }
-  await box?.fill(String(amount)).catch(() => print('not filled'));
-  if (!stop) { const n = await all(/^None$/); if (n.length) await n.at(-2 < -n.length ? 0 : -2).click().catch(() => {}); } await w(800);
-  let r = await hit(/^Review/); await w(1500); if (await hit(/^Allow/)) await w(3000);
-  const h = await hold(/^Hold to/); await w(3000);
-  print('opened', coin, side, JSON.stringify(names), 'review', r, 'hold', h, '|', /(long|short) is open|It didn.t go out|Protected now [^.]*?(?= This)|(Auto-sell|Auto-close)[^$]{0,40}none/i.exec(await text(900))?.[0], '|', (await text(420)));
-};
-const rowOf = async (coin) => { const l = p.locator('button, a, [role=button]').filter({ hasText: new RegExp('^\\s*' + coin) }).filter({ hasText: /Long|Short/ }); for (let i = 0; i < (await l.count()); i++) if (await l.nth(i).isVisible().catch(() => false)) return l.nth(i); return null; };
-const closeIt = async (coin, name) => {
-  await p.goto(base + '/home'); await w(2500); const x = await text(6000); const at = x.search(new RegExp('Open trades|Your trades (?!and)')); print(name, 'home:', x.slice(at, at + 170), '|', /[^.]*would close your trade[^.]*\.[^.]*\./.exec(x)?.[0]);
-  await listen(); const r = await rowOf(coin); if (!r) return print('no row', coin, (await buttons()).slice(0, 600));
-  await r.click({ timeout: 3000 }).catch((e) => print('row not pressed', String(e).slice(0, 200))); await w(1200); await t.snap(name + '-1-trade');
-  const c = await hit(/^Close( all| it| SOL| XRP| trade)?$/i) || (await hit(/^Close\b/i)); await w(1200); print('close pressed', c, '|', (await buttons()).slice(-200)); if (await hit(/^Review/)) await w(1000);
-  const h = await hold(/^Hold to (close|sell|buy)/i); await w(700); await t.snap(name + '-2-closed'); await w(6500);
-  print('held', h, '|', (await text(6000)).match(/[^.]{0,60}is closed.{0,160}/)?.[0], '| HEARD', await heard());
-};
-for (const [coin, side, n] of [['ETH', 'Short', 'p2'], ['XRP', 'Long', 'p3']]) { await openIt(coin, side, 400, false); await closeIt(coin, n); }
+const cp = process.getBuiltinModule('node:child_process'), os = process.getBuiltinModule('node:os'), fs = process.getBuiltinModule('node:fs');
+const s = await kit.another('laptop', 'film'); const base = new URL(s.page.url()).origin, exe = s.ctx.browser()?.browserType().executablePath() ?? page.context().browser().browserType().executablePath();
+await s.page.goto(base + '/home'); await s.page.waitForTimeout(3000); const state = await s.ctx.storageState(); await s.page.goto('about:blank'); await s.ctx.close();
+print('cookies', state.cookies.map((c) => c.name + (c.httpOnly ? '*' : '')).join(), 'stored', state.origins.map((o) => o.localStorage.length).join());
+const dir = fs.mkdtempSync(os.tmpdir() + '/film-'); const port = 9477;
+const chrome = cp.spawn(exe, ['--headless', '--no-sandbox', '--disable-gpu', '--no-first-run', '--window-size=1440,900', `--user-data-dir=${dir}`, `--remote-debugging-port=${port}`, `--host-resolver-rules=MAP *.${kit.ZONE}:443 ${kit.here.door}, MAP *.local-test.invalid 127.0.0.1:1`, `--ignore-certificate-errors-spki-list=${kit.here.spki}`, 'about:blank'], { stdio: 'ignore' });
+let v = null; for (let i = 0; i < 40 && !v; i++) { await new Promise((r) => setTimeout(r, 250)); v = await fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.json()).catch(() => null); }
+print(v?.Browser);
+const ws = new WebSocket(v.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r)); let n = 0; const wait = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id) { wait.get(d.id)?.(d); wait.delete(d.id); } };
+const cdp = (method, params = {}, sessionId) => new Promise((r) => { wait.set(++n, r); ws.send(JSON.stringify({ id: n, method, params, ...(sessionId && { sessionId }) })); });
+const zz = (ms) => new Promise((r) => setTimeout(r, ms));
+await cdp('Storage.setCookies', { cookies: state.cookies.map(({ name, value, domain, path, expires, httpOnly, secure, sameSite }) => ({ name, value, domain, path, ...(expires > 0 && { expires }), httpOnly, secure, sameSite })) });
+const open = async (url) => (await cdp('Target.createTarget', { url })).result.targetId;
+// Looks into a page for one moment and lets go of it again.
+const ask = async (id, code) => { const at = (await cdp('Target.attachToTarget', { targetId: id, flatten: true })).result.sessionId; const r = await cdp('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true }, at); await cdp('Target.detachFromTarget', { sessionId: at }); return r.result?.result?.value ?? JSON.stringify(r).slice(0, 300); };
+const look = `JSON.stringify({ ahead: Math.round(performance.getEntriesByType('navigation')[0]?.activationStart ?? -1), now: Math.round(performance.now()), words: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 130), signIn: /\\b(Sign in|Log in|Create an account|Opening the desk)\\b/i.exec(document.body.innerText)?.[0] ?? null })`;
+const film = (lends) => `(() => { const T='intafaced.next.film.turn'; window.log=[]; let free=null;
+ ${lends ? `addEventListener('storage',(e)=>{ if(e.key!==T||!e.newValue)return; const [word,id]=e.newValue.split(' '); log.push(word+' '+Math.round(performance.now())); if(word==='done'&&free){free();free=null;} if(word==='wants') navigator.locks.request('ifc-session-refresh',()=>new Promise((f)=>{free=f;localStorage.setItem(T,'yours '+id);})); });` : ''}
+ setTimeout(()=>{ const s=document.createElement('script'); s.type='speculationrules'; s.textContent=JSON.stringify({prerender:[{source:'list',urls:['/home'],eagerness:'immediate'}]}); document.head.append(s); }, 700);
+ window.csp=[]; addEventListener('securitypolicyviolation',(e)=>csp.push(e.violatedDirective+' '+e.blockedURI)); return document.contentType; })()`;
+const first = await open(base + '/robots.txt'); await zz(1200);
+await ask(first, `(() => { for (const [k, val] of ${JSON.stringify(state.origins.flatMap((o) => o.localStorage.map((x) => [x.name, x.value])))}) localStorage.setItem(k, val); return localStorage.length; })()`);
+globalThis.film = { cdp, open, ask, look, film, first, base, zz, chrome };
+print('film page is', await ask(first, film(true))); const other = await open(base + '/money'); await cdp('Target.activateTarget', { targetId: first }); await zz(9000);
+print('log', await ask(first, 'JSON.stringify([log, csp, document.visibilityState])'));
+print('the other tab', await ask(other, look));
+await ask(first, `setTimeout(() => { location.href = '/home'; }, 200); 1`); await zz(900); print('come in, at once', await ask(first, look)); await zz(3000); print('come in, later', await ask(first, look));
+print('targets', JSON.stringify((await cdp('Target.getTargets')).result.targetInfos.map((x) => [x.type, x.subtype, x.url.slice(-20)])));
