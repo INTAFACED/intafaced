@@ -412,7 +412,7 @@ jobs:
       - name: Wait for the run's build
         timeout-minutes: 14
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           while :; do
