@@ -27,9 +27,12 @@ const record = async (p) => {
     }, 50);
   });
 };
-const rig = page.context().rig; rig.slow = []; rig.fail = null;
+await page.goto('https://app.local-test.invalid/home');
+await page.waitForFunction(() => window.said?.some((x) => x[1].includes('9,862.84')), null, { timeout: 20000, polling: 50 }).catch(() => print('not seen this load'));
+await t.snap('home-partial');
+print(await page.evaluate(() => window.said.slice(0, 4)));
+const ph = await home('phone'); const p = ph.page; const r = p.context().rig; r.slow = []; r.fail = null;
 for (let i = 1; i <= 3; i++) {
-  await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(16000);
-  print('home load', i, await page.evaluate(() => window.said.slice(0, 3)), (await page.locator('body').innerText()).match(/\$[\d,]+\.\d\d/)?.[0]);
+  await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(16000);
+  print('phone load', i, await p.evaluate(() => window.said.slice(0, 4)));
 }
-await t.snap('home-sentence');
