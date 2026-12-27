@@ -184,7 +184,7 @@ export async function membersFor(ctx: Context, desk: Desk): Promise<Pick<DeskVie
     feeSigned: r.signed,
     trades: r.trades,
     broughtAbout: about(parseAmount(r.brought)),
-    madeUp: r.made_up,
+    madeUp: r.made_up && !r.made_up,
   }));
   const here = members.filter((m) => m.here);
   // By the post they first came by, and made-up people came by none. Somebody who joined since the last full hour is not in it yet, as they are not among the members.

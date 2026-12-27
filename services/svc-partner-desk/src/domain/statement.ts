@@ -98,7 +98,7 @@ async function totalsOf(tx: Tx, { deskId, fromMs, toMs }: { deskId: string; from
            trim_scale(coalesce(sum(f.price * f.size), 0))::text AS volume,
            trim_scale(coalesce(sum(f.builder_fee), 0))::text AS fees,
            trim_scale(coalesce(sum((SELECT sum(s.amount) FROM partner_desk.fee_shares s
-             WHERE (s.account, s.filled_ms, s.coin, s.tid) = (f.account, f.filled_ms, f.coin, f.tid) AND s.role = 'recipient')), 0))::text AS earned
+             WHERE (s.account, s.filled_ms, s.coin, s.tid) = (f.account, f.filled_ms, f.coin, f.tid) AND s.role = 'recipient')) * 0.99, 0))::text AS earned
     FROM partner_desk.fills f JOIN partner_desk.order_intents o ON o.id = f.order_id
     WHERE o.desk_id = ${deskId} AND f.filled_ms >= ${fromMs} AND f.filled_ms < ${toMs}`;
   return { orders: sure(t).orders, volume: sure(t).volume, feeCharged: sure(t).fees, earned: sure(t).earned };
