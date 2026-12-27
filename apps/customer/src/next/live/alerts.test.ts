@@ -5,6 +5,7 @@ import { createAlerts, type AlertsDeps } from './alerts';
 import { cell } from './cell';
 import type { Answer, Store } from './store';
 
+const partial = <T>(some: Partial<T>): T => some as T;
 type PriceAlert = AlertList['items'][number];
 const T0 = '2026-12-27T04:00:00.000Z';
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -38,7 +39,7 @@ function plain<T>(first: T): Store<T> & { set(next: T): void } {
     watch: (tell) => (all.add(tell), () => void all.delete(tell)),
     set(next) {
       now = next;
-      for (const tell of [...all]) tell();
+      for (const tell of all) tell();
     },
   };
 }
@@ -77,9 +78,9 @@ function world(rows: PriceAlert[] = [row()]) {
   const userId = plain<string | null>('ann');
   const kept = plain<Answer<AlertList>>({ value: listOf(rows), at: 1 });
   const newest = cell<AlertList | null>({ is: 'known', value: null, at: 0 });
-  const quote: Known<Quote> = { is: 'known', value: { mark: '90000' } as Quote, at: 1 };
+  const quote: Known<Quote> = { is: 'known', value: partial<Quote>({ mark: '90000' }), at: 1 };
   const alerts = createAlerts({
-    api: () => ({ call }) as unknown as ReturnType<AlertsDeps['api']>,
+    api: () => partial<ReturnType<AlertsDeps['api']>>({ call: call as ReturnType<AlertsDeps['api']>['call'] }),
     userId,
     kept,
     newest,
@@ -87,7 +88,7 @@ function world(rows: PriceAlert[] = [row()]) {
     quota: plain<Answer<never>>({ missing: 'loading' }),
     ways: plain<Answer<never[]>>({ value: [], at: 1 }),
     again: () => undefined,
-    markets: cell<readonly Market[]>({ is: 'known', value: [{ id: 'BTC-PERP', priceStep: () => '1' } as unknown as Market], at: 1 }),
+    markets: cell<readonly Market[]>({ is: 'known', value: [partial<Market>({ id: 'BTC-PERP', priceStep: () => '1' })], at: 1 }),
     quote: () => cell(quote),
     permission: () => 'default',
   });

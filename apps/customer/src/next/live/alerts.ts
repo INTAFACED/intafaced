@@ -158,7 +158,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
       said:
         what.said === undefined ? ours.said : having(new Map([...ours.said].filter(([, one]) => one.over === listNow())), id, what.said),
     };
-    for (const tell of [...hearing]) tell();
+    for (const tell of hearing) tell();
   }
   /** The list with what our service said since it was read. */
   function toldRows(get: Get): readonly PriceAlert[] {
