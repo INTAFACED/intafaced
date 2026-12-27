@@ -131,4 +131,3 @@ it('keeps health and readiness public and honest across desk calls', async () =>
     expect(ready.json().identity.code).toBe('support.identity_grounding_unprobed');
   }
 });
-// Measured before the change (#19432).

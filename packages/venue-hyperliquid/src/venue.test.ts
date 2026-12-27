@@ -165,7 +165,8 @@ function fakeVenue(): Fake {
   return fake;
 }
 
-function venueWith(fake: Fake, timeoutMs = 50) {
+// The fake answers at once or never, so only an answer that never comes waits this long.
+function venueWith(fake: Fake, timeoutMs = 1) {
   return new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), timeoutMs, readBackGapMs: 0 });
 }
 
