@@ -13,9 +13,16 @@ export async function serve(dist, { visitor = true } = {}) {
   for (const name of files.names()) if (/\.(js|css|html|svg|json|webmanifest)$/.test(name)) packed.set(name, zlib.brotliCompressSync(files.read(name).body, q(6)));
   const answerTo = (part) => {
     if (visitor && / \/api\/identity\/trpc\/auth\.refresh/.test(part)) return recording.nobody;
-    const found = (visitor && recording.visitor[part]) || recording.answers[part];
+    const found = (visitor && recording.visitor[part]) || recording.answers[part] || alike(part);
     if (!found) missing.add(part.slice(0, 140));
     return found ?? { status: 404, body: { error: { code: 'speed.not_recorded' } } };
+  };
+  // A visitor's charts ask at other doors than the person's who was recorded, for the same answers.
+  const alike = (part) => {
+    const is = part.replace('/public-book', '/book').replace('/public-trades', '/trades').replace('/chart-candles', '/candles').replace('?depth=1&', '?depth=50&');
+    if (is === part) return;
+    const one = recording.answers[is] ?? recording.answers[is.replace(/symbol=.*/, 'symbol=BTC-PERP')];
+    return one && /chart-candles/.test(part) ? { ...one, body: { ...one.body, depth: 5000, test: true } } : one;
   };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x'), chunks = [];
