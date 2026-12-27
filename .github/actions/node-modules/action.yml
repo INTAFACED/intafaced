@@ -1,12 +1,12 @@
 name: Node and its packages
 description: >-
-  Node, pnpm and everything pnpm installs, ready for a job on Linux right after its checkout. The folders of a finished install are kept
-  whole, by the lockfile, so a job unpacks them instead of installing pnpm and linking every package anew. When none are kept yet, pnpm
-  installs as before. The job that keeps them always asks pnpm whether every package.json still agrees with the lockfile.
+  Node, pnpm and everything pnpm installs, ready for a job on Linux right after its checkout. The packages of a finished install are kept
+  by the lockfile as one image file. A job mounts it, which takes no time, where unpacking its 59,000 files took 2 to 5 seconds. When none
+  is kept yet, pnpm installs as before. The job that keeps it always asks pnpm whether every package.json still agrees with the lockfile.
 
 inputs:
   save:
-    description: Whether this job keeps the folders for the others when none are there yet. One job of a run is enough.
+    description: Whether this job keeps the packages for the others when none are there yet. One job of a run is enough.
     required: false
     default: 'false'
 
@@ -18,35 +18,42 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
-          node_modules
-          apps/*/node_modules
-          packages/*/node_modules
-          services/*/node_modules
-          tooling/*/node_modules
+          ~/.cache/node-modules
           ~/.cache/node/corepack
         # Never one of another lockfile: what a new one leaves out would still be there. This file says what is kept, so it counts too.
         key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', '.npmrc', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.github/actions/node-modules/action.yml') }}
     # The pnpm that package.json names. The folder of node, so that a clean PATH with node in it has pnpm too.
     - shell: bash
       env:
-        KEPT: ${{ inputs.save != 'true' && steps.kept.outputs.cache-hit }}
+        HIT: ${{ steps.kept.outputs.cache-hit }}
+        SAVE: ${{ inputs.save }}
       run: |
         corepack enable pnpm
-        if [ "$KEPT" != true ]; then pnpm install --frozen-lockfile; fi
+        if [ "$HIT" = true ]; then
+          cd ~/.cache/node-modules
+          tar -C "$GITHUB_WORKSPACE" -xf links.tar
+          mkdir -p image written work "$GITHUB_WORKSPACE/node_modules/.pnpm"
+          sudo mount -t squashfs -o loop,ro packages.sqsh image
+          # What a job writes among the packages goes into a folder of its own.
+          sudo mount -t overlay -o "lowerdir=$PWD/image,upperdir=$PWD/written,workdir=$PWD/work" overlay "$GITHUB_WORKSPACE/node_modules/.pnpm"
+          cd "$GITHUB_WORKSPACE"
+        fi
+        if [ "$HIT" != true ] || [ "$SAVE" = true ]; then pnpm install --frozen-lockfile; fi
     # A third of the files is of no use here: programs built for another C library (musl), and the source maps of packages.
-    - if: inputs.save == 'true' && steps.kept.outputs.cache-hit != 'true'
+    - if: inputs.save == 'true' && steps.kept.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
       shell: bash
-      run: rm -rf node_modules/.pnpm/*musl* && find node_modules -name '*.map' -type f -delete
+      run: |
+        rm -rf node_modules/.pnpm/*musl*
+        find node_modules -name '*.map' -type f -delete
+        mkdir -p ~/.cache/node-modules
+        mksquashfs node_modules/.pnpm ~/.cache/node-modules/packages.sqsh -comp zstd -Xcompression-level 10 -b 256K -no-xattrs -quiet -no-progress
+        shopt -s nullglob
+        tar -cf ~/.cache/node-modules/links.tar --exclude=node_modules/.pnpm node_modules {apps,packages,services,tooling}/*/node_modules
+        ls -l ~/.cache/node-modules
     - if: inputs.save == 'true' && steps.kept.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      env:
-        ZSTD_CLEVEL: 10 # packed once per lockfile, fetched forty times a run
       with:
         path: |
-          node_modules
-          apps/*/node_modules
-          packages/*/node_modules
-          services/*/node_modules
-          tooling/*/node_modules
+          ~/.cache/node-modules
           ~/.cache/node/corepack
         key: ${{ steps.kept.outputs.cache-primary-key }}
