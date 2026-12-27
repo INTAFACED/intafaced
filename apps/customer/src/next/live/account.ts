@@ -22,10 +22,12 @@ import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { createVenueAccountApi, type VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
 import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import type { ApiResult } from '../../shared/api';
-import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, Range, Who } from '../plug';
+import type { Account, Event, Fill, Guard, Live, Order, Past, Known, Point, Position, Quote, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
+import { quote } from './market';
 import { tradesInCents } from './money/cents';
 import { HOLE, holed, isDollar } from './money/past';
+import { liesApart } from './orders/aside';
 import { firedOf, orderFill } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
@@ -242,11 +244,38 @@ export function withdrawable(get: Get, now: VenueAccountSummary): string | null 
   return askable(venueFigures(rows.value, now.asset), cost.value.fee.value);
 }
 
+const markIn = (one: Known<Quote>) => ('value' in one ? one.value.mark : null);
+/**
+ * The same three figures of every list of markets that has money of its own, and of all of them together, in dollars. Undefined: one balance is behind all of them.
+ * A list that lies in another dollar coin counts at what that coin trades for here.
+ */
+export function listsOf(get: Get, now: VenueAccountSummary): Account['together'] {
+  if (!liesApart(now) || !now.dexEquity) return undefined;
+  const main = { list: '', equity: now.equity, free: now.free, marginUsed: now.usedMargin };
+  if (!now.dexEquity.known) return { equity: null, free: null, marginUsed: null, lists: [main] };
+  const lists = [
+    main,
+    ...now.dexEquity.value.map(({ dex, asset, equity, usedMargin }) => {
+      const own = [equity, now.freeOn?.find((one) => one.dex === dex)?.free, usedMargin].map((one) => dec(one));
+      const nothing = own.every((one) => one === ZERO);
+      const price = asset === 'USDC' || nothing ? '1' : markIn(get(quote(`${asset}-USDC`)));
+      const [is, free, used] = own.map((one) => (one === null || dec(price) === null ? null : str(times(one, dec(price)!))));
+      return { list: dex, equity: is!, free: free!, marginUsed: used! };
+    }),
+  ];
+  const all = (of: 'equity' | 'free' | 'marginUsed'): string | null => {
+    const each = lists.map((one) => dec(one[of]));
+    return each.some((one) => one === null) ? null : str(sumOf(each as Scaled[]));
+  };
+  return { equity: all('equity'), free: all('free'), marginUsed: all('marginUsed'), lists };
+}
+
 /** The trading account, as the venue counts it. Open profit is the sum of the positions' own figures. */
 export const account: Live<Account> = live(whose, (get) =>
   all([summary(get), heldPositions(get)], (now, positions) => {
     const [leaves, worth] = [withdrawable(get, now), worthNow(now)];
     const unread = [...(worth === null ? (['equity'] as const) : []), ...(leaves === null ? (['withdrawable'] as const) : [])];
+    const together = listsOf(get, now);
     return {
       ...(now.hasPlacedOrder === undefined ? {} : { hasPlacedOrder: now.hasPlacedOrder }),
       equity: worth ?? now.equity,
@@ -257,6 +286,7 @@ export const account: Live<Account> = live(whose, (get) =>
       withdrawable: leaves ?? '0',
       marginUsed: now.usedMargin,
       openProfit: str(sumOf(positions.map((one) => dec(one.unrealisedPnl) ?? ZERO))),
+      ...(together ? { together } : {}),
       ...(unread.length > 0 ? { unread } : {}),
     };
   }),

@@ -5,7 +5,7 @@
  * it filled, and only then the new one is placed, with the stop and the target it had. So there is never more than one of them on its way,
  * and one that filled, went, changed or can't stand at its new price stays as it is, is named, and holds up no other.
  */
-import { priceStepOf, type VenueAccountSummary, type VenueOrder } from '../../../features/trade/plain';
+import { priceStepOf, type VenueOrder } from '../../../features/trade/plain';
 import { moveSays } from '../../base/reviews';
 import type { Draft, Problem } from '../../plug';
 import { add, compare, dec, str, sub, times, ZERO } from './amounts';
@@ -66,7 +66,7 @@ const bare = (words: string): string => words.replace(/\.$/, '').replace(/^(?=[A
 /** The account once this one has moved, for judging the next: the money it takes is taken. */
 function after(f: Facts, order: VenueOrder, to: string, preview: ReturnType<typeof blank>): Facts {
   const { free } = preview.after;
-  const summary = f.summary && !order.reduceOnly ? ({ ...f.summary, free } as VenueAccountSummary) : f.summary;
+  const summary = f.summary && !order.reduceOnly ? { ...f.summary, free } : f.summary;
   // A purchase of a coin keeps its whole price aside, an order for a future its margin.
   const locked = f.market.kind === 'spot' && order.side === 'buy' ? preview.value : preview.margin;
   // It goes out anew, with what is left of it.

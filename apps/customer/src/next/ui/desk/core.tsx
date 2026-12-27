@@ -311,7 +311,7 @@ export const Cash = ({ of, says = of }: { of: Numeric; says?: Numeric }) =>
  * What lies in trading: the same word and the same figure as on Home. `parts`: what of it stands behind futures and what buys coins, only where that
  * isn't all one sum. Every other figure of the account counts the part for futures.
  */
-export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins' | 'separateDollars' | 'unread'>): {
+export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins' | 'separateDollars' | 'together' | 'unread'>): {
   all: Dec | null;
   /** `cents`: as it is written, so that together they come to `all` as it is written. */
   parts: readonly { readonly name: string; readonly of: Dec; readonly cents: Dec }[];
@@ -319,7 +319,7 @@ export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins' |
   const unknown = a.unread?.includes('equity');
   const all = a.inTrading === undefined ? (unknown ? null : a.equity) : a.inTrading;
   if (all === null || unknown) return { all, parts: [] };
-  const futures = add(a.equity, a.separateDollars ?? '0');
+  const futures = a.together?.equity ?? add(a.equity, a.separateDollars ?? '0');
   const dollars = a.forCoins?.all ?? '0';
   if (cmp(all, futures) === 0 && cmp(dollars, '0') === 0) return { all, parts: [] };
   const parts = [

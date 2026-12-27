@@ -416,6 +416,54 @@ describe('whose money it is', () => {
     }
   });
 
+  // Catches: "Set aside $0" where the exchange holds $4,377.52 for trades in another list (#19585). What it answered for a public account, 27 December 2026.
+  it('counts worth, free and margin of every list of markets, and says nothing where one of them isn’t known', async () => {
+    const owner = w.owner.read().address!;
+    account(owner, 'ann', '10');
+    const key = `perps-account-summary:${owner}`;
+    const main = { asset: 'USDC-PERP', equity: '0.00717', free: '0.00717', usedMargin: '0', withdrawable: '0.00717' };
+    const stocks = { dex: 'xyz', asset: 'USDC', equity: '5975.571126', usedMargin: '4377.522593' };
+    const gold = { dex: 'flx', asset: 'PURR', equity: '2', usedMargin: '1' };
+    const says = (rows: readonly object[]) =>
+      ok({
+        ...main,
+        dexEquity: { known: true, value: rows },
+        freeOn: [
+          { dex: 'xyz', free: '1120.669252' },
+          { dex: 'flx', free: '1' },
+        ],
+      });
+    w.answers.set(key, says([stocks]));
+    w.tickers = { 'PURR-USDC': { mark: '4', last: '4', changePct: '0' } };
+    const money = await import('./index');
+    const together = () => {
+      const now = money.ownAccount.read();
+      return 'value' in now ? now.value.together : null;
+    };
+    const all = { equity: '5975.578296', free: '1120.676422', marginUsed: '4377.522593' };
+    expect(together()).toMatchObject({
+      ...all,
+      lists: [
+        { list: '', equity: '0.00717' },
+        { list: 'xyz', equity: '5975.571126' },
+      ],
+    });
+    // One that lies in another dollar coin counts at its price here, and at no price it isn't known.
+    w.readings.get(key)!.set(says([stocks, gold]));
+    expect(together()).toMatchObject({ equity: '5983.578296', free: '1124.676422', marginUsed: '4381.522593' });
+    const nothing = { equity: null, free: null, marginUsed: null };
+    w.readings.get(key)!.set(says([stocks, { ...gold, asset: 'UNPRICED' }]));
+    expect(together()).toMatchObject(nothing);
+    w.readings.get(key)!.set(ok({ ...main, dexEquity: { known: false } }));
+    expect(together()).toMatchObject(nothing);
+    // A service from before it named the margin of each list.
+    w.readings.get(key)!.set(says([{ ...stocks, usedMargin: undefined }]));
+    expect(together()).toMatchObject({ ...all, marginUsed: null });
+    // One balance behind everything, and the practice exchange, have nothing to add up.
+    w.readings.get(key)!.set(ok({ ...main, whole: { known: true, value: '5975.578296' }, dexEquity: { known: true, value: [stocks] } }));
+    expect(together()).toBeUndefined();
+  });
+
   // Catches: an exchange that doesn't answer shown as an account with nothing in it.
   it('says that it doesn’t know when the exchange is silent', async () => {
     account('0xann', 'ann', '1');

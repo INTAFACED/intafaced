@@ -167,6 +167,12 @@ export interface Account {
   /** Signed dollars backing futures elsewhere. Included in inTrading, never in the main account's available money. */
   separateDollars?: Dec;
   /**
+   * Only where each list of markets has money of its own: `equity`, `free` and `marginUsed` of all of them together, in dollars, for what is said of the
+   * whole account (`wholeOf` in `base/aside.ts`). Those three themselves are of the exchange's own list alone. Null: one of them isn't known. `lists`: each
+   * for itself, by its name, the exchange's own as ''.
+   */
+  together?: Short & { lists: readonly (Short & { list: string })[] };
+  /**
    * The margin of each trade in the cents Money writes for it, by market. Not there for a trade whose margin the account no longer covers:
    * `Position.margin` is the exact figure, and what a form works with.
    */
@@ -750,6 +756,8 @@ export interface Short {
   free: Dec | null;
   /** All that is set aside: the margin behind open trades, and what orders that wait keep. */
   marginUsed: Dec | null;
+  /** The market has money of its own behind it, and these three count that alone: the rest of the account can't be used there. */
+  apart?: true;
 }
 /** What the draft would do, from what is known this moment. Cheap: ask on every key press and every move of the pointer. */
 export interface Preview {

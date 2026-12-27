@@ -43,6 +43,7 @@ import type { Allow, Offered } from '../access';
 import { cell } from '../cell';
 import type { Store } from '../store';
 import { add, compare, dec, SCALE, str, sub, ZERO, type Scaled } from './amounts';
+import { behindMarket } from './aside';
 import { openAfter, positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
 import { guardsOf } from './guards';
 import {
@@ -143,8 +144,8 @@ export interface OrdersDeps {
   readonly locks?: Pick<LockManager, 'request'>;
   /** Called when something of ours may have changed the account, and in which market, so that what is on the screen is read again. */
   readonly moved?: (market: string) => void;
-  /** What the account stands at, for the moment before a market was read. */
-  readonly standing?: () => Short;
+  /** What the account stands at in front of this market, or of several, for the moment before one was read. */
+  readonly standing?: (market: string | null) => Short;
   /** Everything that is open or rests, in every market, as the screen shows it. Null: not read yet. */
   readonly whole?: () => Standing | null;
   /** The person's own rule met now, as the rest of the screen already shows it. Null: unread or none. */
@@ -708,8 +709,8 @@ export function createOrders(deps: OrdersDeps) {
   };
   const newest = (): Facts | null => [...known.keys()].map(lastOf).reduce((a, b) => (a && (!b || a.at >= b.at) ? a : b), null);
 
-  const unread = (): Preview => {
-    const now = standing?.() ?? NOTHING;
+  const unread = (market: string | null = null): Preview => {
+    const now = standing?.(market) ?? NOTHING;
     return { ...EMPTY, before: now, after: now };
   };
   const stopped = (from: Preview, { words }: Refusal): Preview => ({
@@ -745,11 +746,11 @@ export function createOrders(deps: OrdersDeps) {
     const last = market ? withAgreed(glanceAt(market)) : null;
     if (!last || !market) {
       const now = whole?.();
-      if (market || draft.do !== 'change order' || !now?.orders) return unread();
+      if (market || draft.do !== 'change order' || !now?.orders) return unread(market);
       return now.at === null ? doubted(unread(), null) : stopped(unread(), refusal('next.no_such_order', 'That order is no longer open.'));
     }
     const sameSummary = whole?.()?.summary ?? null;
-    const synced = withRule(sameSummary ? { ...last, summary: sameSummary } : last);
+    const synced = withRule(sameSummary ? { ...last, summary: behindMarket(sameSummary, market) } : last);
     if (!ABOUT_OPEN.has(draft.do)) return previewOf(draft, market, synced);
     const { facts, sure } = openNow(market, synced);
     if (!sure) return doubted(previewOf(draft, market, facts), market);

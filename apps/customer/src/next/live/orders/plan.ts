@@ -128,6 +128,8 @@ export type Step = {
 export interface Plan {
   readonly market: string;
   readonly preview: Preview;
+  /** Only where money lies apart: the part that the account's figures in this review are of (`behindMarket`), and its dollar. */
+  readonly behind?: { readonly part: string; readonly asset: string };
   /** What a close or a cancel sets free, for a review that adds up several markets. */
   readonly frees?: Frees;
   readonly words: string;

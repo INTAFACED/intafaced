@@ -3,6 +3,7 @@ import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
 import { useAskAhead } from '../../../base/ask-ahead';
 import { alertStateShort, isOpen } from '../../../base/alerts';
+import { wholeEquity } from '../../../base/aside';
 import { atThat } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget, winsAt } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -1118,7 +1119,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
   const live = account.is === 'known' && positions.is === 'known' && !!mine && !!a;
   const r = live ? plug.whatIf({ [m.id]: card.price }) : null,
     here = r?.positions.find((p) => p.market === m.id);
-  const change = r && a && r.equity !== null ? sub(r.equity, a.equity) : null;
+  const change = r && r.equity !== null ? (r.change ?? null) : null;
   const fills = now ? onTheWay(orders, m.id, now, card.price) : [];
   const fired = here?.ends ?? null,
     worth = here && atThat(here);
@@ -1259,7 +1260,8 @@ function Curve({ stage, m, at, equity, pos }: { stage: Stage; m: Market; at: Dec
     const ys = pts.map((p) => p[1]),
       a = Math.min(...ys),
       b = Math.max(...ys),
-      own = val(plug.account.read())?.equity,
+      account = val(plug.account.read()),
+      own = account && wholeEquity(account),
       now = own == null ? a : toPixel(own);
     return { d: (v: number) => ((v - lo) / (hi - lo)) * 200, y: (e: number) => (b === a ? 18 : 33 - ((e - a) / (b - a)) * 30), pts, now };
   };

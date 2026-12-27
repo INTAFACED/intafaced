@@ -6,6 +6,7 @@
 import { dayOf, spanWords } from '../day.ts';
 import type { Dec, Known, Live, Market, MarketId, Plug, Order, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
+import { wholeEquity, wholeOf } from '../aside.ts';
 import { atThat, ifClosed } from '../at-price.ts';
 import { borrowedNow } from '../borrowed.ts';
 import { coinIn, entry, guarding, ifMoved, resting, withWaits, type Coin } from '../if-moved.ts';
@@ -437,7 +438,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
   const now = s.plug.account.read(),
     of = Object.keys(prices);
   if (now.is !== 'known') return { title: 'Your account can’t be read right now', note: words, of };
-  const equity = accountAmount(now.value, 'equity'),
+  const equity = wholeEquity(now.value),
     w = s.plug.whatIf(prices),
     ends = w.positions.filter((p) => p.ends),
     // Another order fills on the way, so its stop or target closes only a part of it.
@@ -627,15 +628,15 @@ function over<T>(source: Live<T> | undefined, get: (value: T) => Dec | null | un
 const feesOver = (p: Plug, range: Range): Figure | undefined =>
   p.fees ? over(p.fees(range), (v) => v) : over(p.money?.results(range), (r) => r.fees);
 const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?][] = [
-  [/^(free|available|buying power)$/, (p) => figure(p.account.read(), (a) => a.free), 'What a new trade may use'],
-  [/^(equity|futures account)$/, (p) => figure(p.account.read(), (a) => accountAmount(a, 'equity')), 'Your trading account'],
+  [/^(free|available|buying power)$/, (p) => figure(p.account.read(), (a) => wholeOf(a).free), 'What a new trade may use'],
+  [/^(equity|futures account)$/, (p) => figure(p.account.read(), wholeEquity), 'Your trading account'],
   [
     /^(balance|worth|total|net worth|everything i have)$/,
     // the trading account alone would be another sum under this name
     (p) => figure(p.account.read(), (a) => a.everything),
     'Everything you have',
   ],
-  [/^(margin|margin used)$/, (p) => figure(p.account.read(), (a) => a.marginUsed), 'Held behind your positions'],
+  [/^(margin|margin used)$/, (p) => figure(p.account.read(), (a) => wholeOf(a).marginUsed), 'Held behind your positions'],
   [/^(pnl|profit|open profit|open pnl|p&l)$/, (p) => figure(p.account.read(), (a) => a.openProfit), 'Open profit of all positions', true],
   [
     /^(today|pnl today|profit today|today pnl)$/,

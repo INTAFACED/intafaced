@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
-import { missingSays } from '../../base/aside.ts';
+import { missingSays, worthName } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { COMES_ALONG } from '../../base/command/rows.ts';
@@ -572,7 +572,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
                 <BeforeAfter
                   rows={(
                     [
-                      ['Trading account', v.before.equity, sums.equityAfter],
+                      [worthName(v, 'Trading account'), v.before.equity, sums.equityAfter],
                       ['Free to use', v.before.free, sums.freeAfter],
                       ['Set aside', v.before.marginUsed, sums.marginUsedAfter],
                     ] as const
