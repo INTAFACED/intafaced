@@ -1,4 +1,5 @@
 // tooling-tests: first.
+import './timing-probe.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -122,9 +123,9 @@ async function inMemory(pgFiles, promFiles) {
     promtoolRuns = withPipe(prom, prom.layers[step], 'promtool', () => runPromtool(['-v', `${files}:/files:ro`, base], unpack));
     promtoolRuns.catch(() => {});
   };
-  const all = await Promise.allSettled([postgres(), promtool()]);
-  const failed = all.find((r) => r.status === 'rejected');
-  if (failed) throw failed.reason;
+  // One after the other: both unzip as fast as the machine can, and the servers wait for the first.
+  await postgres();
+  await promtool();
 }
 
 const removeAll = async () => {
