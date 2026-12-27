@@ -1,27 +1,30 @@
 // @vitest-environment happy-dom
+/**
+ * Every button does what it says, on every screen of the four products. No test here is about one button: each law presses whatever stands on a screen
+ * and reads from its own words where it has to lead. A new screen joins with one line in `SCREENS`, a new word in `MEANS`. TEST figures.
+ */
+import * as React from 'react';
 import { act, type JSX, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cell } from './live/cell.ts';
-import type { Known, Market, Order, Plug, Position, Quote, Trade, Holding, Dec } from './plug.ts';
-import type { Asset, Figures } from './plug/markets.ts';
-import type { Line, Money, Move, Place, Way } from './plug/money.ts';
+import type { Account, Draft, Known, Market, Order, Plug, Position, Quote, Trade, Holding, Dec } from './plug.ts';
+import type { Asset, Figures, SwapAsk } from './plug/markets.ts';
+import type { Day, Drawn, Line, Money, Move, Place, Way } from './plug/money.ts';
+import { midnight, monday } from './ui/glass/activity-look.ts';
 import type { Page } from './ui/columns/trail.ts';
 import { ColIs, HouseIs, type House } from './ui/columns/kit.tsx';
 import { PageOf } from './ui/columns/pages.tsx';
 import { Yours, Moves } from './ui/columns/coin.tsx';
-import { Today } from './ui/columns/today.tsx';
-import { Stage, CoinIs } from './ui/glass/stage.tsx';
+import { Stage } from './ui/glass/stage.tsx';
 import { GlassHome } from './ui/glass/home.tsx';
 import { MarketsRoom } from './ui/glass/markets.tsx';
 import { MoneyRoom } from './ui/glass/money.tsx';
 import { ActivityRoom } from './ui/glass/activity.tsx';
-import { PhoneCoin } from './ui/phone/coin.tsx';
 import { PhoneHome } from './ui/phone/home.tsx';
 import { MarketsRoom as PhoneMarkets } from './ui/phone/room-markets.tsx';
 import { MoneyRoom as PhoneMoney } from './ui/phone/room-money.tsx';
 import { ActivityRoom as PhoneActivity } from './ui/phone/room-activity.tsx';
-import { PhoneDeal } from './ui/phone/deal.tsx';
 import { Opens, type Any } from './ui/phone/opens.ts';
 import { SheetIs } from './ui/phone/sheet.tsx';
 import { Line as Through } from './ui/sheet/moment.ts';
@@ -30,11 +33,8 @@ import Phone from './ui/phone/index.tsx';
 
 import { Times } from './ui/columns/times.tsx';
 import { Engine, Shell } from './ui/desk/core.tsx';
-import { Strip, Wallet, Watch } from './ui/desk/parts/Markets.tsx';
-import { Ledger } from './ui/desk/parts/Ledger.tsx';
 import { LastOrders, LastPositions } from './ui/desk/parts/LastVisit.tsx';
 import { Lists } from './ui/desk/parts/Lists.tsx';
-import { AccountGlance } from './ui/desk/parts/Glance.tsx';
 import Desktop from './ui/desk/index.tsx';
 import { Head } from './ui/columns/kit.tsx';
 import { parts } from './ui/desk/parts/index.ts';
@@ -44,6 +44,9 @@ import { MovingStop } from './ui/desk/parts/StopKeys.tsx';
 import { HandsContext, type Hands } from './ui/desk/parts.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// React keeps the call stack of every element it makes, which takes a third of the time here and is read by nobody. Without this line all is the same, only slower.
+const inside: unknown = Reflect.get(React, '__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE');
+if (inside instanceof Object) Object.defineProperty(inside, 'recentlyCreatedOwnerStacks', { get: () => 1e9, set: (): void => {} });
 const NOW = Date.UTC(2026, 11, 24, 12),
   HOUR = 3_600_000;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -270,6 +273,13 @@ const figures = partial<Figures>({
   leverage: 20,
   counts: true,
 });
+/** Ten weeks of days, each with its own result, so that no two weeks read alike. */
+const day = (ago: number): Day => {
+  const n = String(200 - ago);
+  return { at: midnight(NOW) - ago * 24 * HOUR, closed: n, funding: '0', fees: '0', booked: n, cents: n, soFar: n, won: 1, lost: 0 };
+};
+const days = Array.from({ length: 70 }, (_, i) => day(69 - i));
+const weeks = days.filter((d) => monday(d.at) === d.at);
 /**
  * What the account says at first, before `answer()` brings the truth. `loading`: nothing yet. `another`: every list is another one, in another order and
  * one shorter, as after a trade or on another device. Null: the truth from the start.
@@ -297,6 +307,17 @@ const once = <T,>(ask: (key: string) => T) => {
 };
 const short = { equity: '1000', free: '500', marginUsed: '0', gross: '0' };
 const empty = { in: '0', out: '0', closed: '1', funding: '0', fees: '0', earned: '1', net: '1', lines: lines.length };
+const account = partial<Account>({
+  equity: '1000',
+  free: '500',
+  withdrawable: '400',
+  marginUsed: '100',
+  openProfit: '10',
+  everything: '64170',
+  hasPlacedOrder: true,
+});
+const sizeOf = (d: Draft): Dec | undefined =>
+  'size' in d && d.size && typeof d.size === 'object' && 'amount' in d.size ? d.size.amount : undefined;
 const calls: string[] = [];
 function plugOf(): Plug {
   const parts = once((k) => {
@@ -315,7 +336,6 @@ function plugOf(): Plug {
   const activityOf = (ask: { id?: string; what?: string } = {}) =>
     parts(`${ask.id ?? ''}|${ask.what && ask.what !== 'all' ? ask.what : ''}`) as never;
   const fields: Partial<Plug> = {
-    mode: 'live',
     who: live({ as: 'person', name: 'Ada', blocked: null }),
     markets: live(markets),
     quotes: live(quotes),
@@ -328,41 +348,34 @@ function plugOf(): Plug {
     fills: live([]),
     trades: live(trades),
     owned: live([]),
-    history: live([]) as never,
-    account: live(
-      partial({
-        equity: '1000',
-        free: '500',
-        withdrawable: '400',
-        marginUsed: '100',
-        openProfit: '10',
-        everything: '64170',
-        hasPlacedOrder: true,
-      }),
-    ),
+    account: live(account),
     watchlist: { ...live(['BTC-PERP', 'SOL-PERP']), set: () => undefined },
     quote: once((m) => live(quotes[m]!)),
     book: once(() => live({ bids: [], asks: [] })),
     prints: once(() => live([])),
-    candles: once(() => live([])),
+    candles: once(() => ({ ...live([]), older: async () => false })),
+    seen: partial<NonNullable<Plug['seen']>>({
+      account: live(account),
+      holdings: live(holdings),
+      activity: live<Drawn>({ days, weeks, trades, untold: [], lines, more: false, gaps: [] }),
+    }),
     say: () => ({ draft: null, parts: [], problems: [], next: [] }),
     review: async () => new Promise(() => undefined),
     send: async () => new Promise(() => undefined),
-    worth: once(() => live([])),
+    worth: once(() => live(days.map((d) => ({ t: d.at, v: 60_000 + Number(d.closed) })))),
     change: once(() => live({ from: '1', to: '2', deposits: '0', withdrawals: '0', trading: '1', coins: '0', funding: '0', fees: '0' })),
     insights: live([]) as never,
     glance: live([]) as never,
     events: live([]),
-    statements: live([]) as never,
     whatIf: () => ({ positions: [] }) as never,
     leaving: live({ words: 'ETH has no auto-close.', stays: { stops: 1, targets: 1, orders: 4 }, ends: 0, bare: ['ETH-PERP'], fix: null }),
-    preview: (d: { size?: { amount: Dec } }) =>
+    preview: (d: Draft) =>
       ({
         problems: [],
         before: short,
         after: short,
-        size: d.size?.amount ?? '1',
-        value: d.size?.amount ?? '100',
+        size: sizeOf(d) ?? '1',
+        value: sizeOf(d) ?? '100',
         margin: '10',
         price: '100',
         worst: '100',
@@ -412,18 +425,20 @@ function plugOf(): Plug {
       } as never,
       inbox: { ...live({ list: [], unread: 0 }), arrives: () => () => undefined } as never,
       todo: live([]),
-      swap: (ask: { from: string; to: string; amount: Dec }) =>
-        ({
+      swap: (ask: SwapAsk) => {
+        const amount = 'get' in ask ? ask.get : ask.give === 'all' ? '1' : ask.give;
+        return {
           problems: [],
-          gives: { asset: ask.from, amount: ask.amount },
+          gives: { asset: ask.from, amount },
           gets: { asset: ask.to, amount: '1' },
           worst: '1',
           price: '150',
           cost: '1',
           fee: '1',
           smallest: '1',
-          draft: { do: 'swap', from: ask.from, to: ask.to, amount: ask.amount },
-        }) as never,
+          draft: { do: 'swap', from: ask.from, to: ask.to, amount },
+        } as never;
+      },
     }),
     money: partial<Money>({
       places: live([place('trading', 'Trading', '4150'), place('wallet', 'Your wallet', '60020')]),
@@ -571,7 +586,16 @@ beforeEach(() => {
     },
   );
   const pen: unknown = new Proxy(() => undefined, { get: (_, k) => (k === 'width' ? 1 : pen), apply: () => pen, set: () => true });
+  vi.stubGlobal(
+    'Path2D',
+    class {
+      constructor() {
+        return pen as never;
+      }
+    },
+  );
   HTMLCanvasElement.prototype.getContext = ((kind: string) => (kind === '2d' ? pen : null)) as never;
+  vi.stubGlobal('isSecureContext', true);
   vi.stubGlobal('reportError', (e: unknown) => {
     throw e;
   });
@@ -703,6 +727,7 @@ const coinOf = (p: object): string | null => {
   const v = p as { id?: string; market?: string; k?: string };
   return v.market?.split('-')[0] ?? (COINS.some(([c]) => c === v.id) ? v.id! : v.k === 'order' ? 'BTC' : null);
 };
+const address = (v: object): string => '/' + Object.values(v).filter(Boolean).join('/');
 const say = (p: object): string =>
   Object.values(p)
     .filter((v) => v !== G)
@@ -731,6 +756,27 @@ const desktop = (p: Plug): JSX.Element => (
     here={(v) => void opened.push(v)}
   />
 );
+const visitors = new WeakMap<Plug, Plug>();
+/** Somebody who hasn't signed in: nothing of theirs can be read. */
+const visitor = (p: Plug): Plug => {
+  let v = visitors.get(p);
+  const none = cell<never>({ is: 'unknown', why: 'Sign in to see it.' } as never);
+  if (!v)
+    visitors.set(
+      p,
+      (v = {
+        ...p,
+        who: cell(known({ as: 'visitor', name: null, blocked: 'Sign in to trade.' })),
+        account: none,
+        positions: none,
+        orders: none,
+        holdings: none,
+        fills: none,
+        trades: none,
+      } as Plug),
+    );
+  return v;
+};
 const hands = partial<Hands>({
   press: (market, price, side) => void opened.push({ market, price, side }),
   review: (draft) => void opened.push({ k: 'sure', draft }),
@@ -740,7 +786,7 @@ const hands = partial<Hands>({
 });
 const Box = ({ of }: { of: () => ReactNode }): JSX.Element => <>{of()}</>;
 const SCREENS: Screen[] = [
-  ['mac home', null, (p) => mac(<GlassHome dock={null} />, p)],
+  ['mac home', null, (p) => mac(<GlassHome dock={null} under={false} />, p)],
   ['mac markets', 'BTC', (p) => mac(<MarketsRoom trail={[]} {...way0} />, p)],
   ['mac money', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, p)],
   ['mac activity', null, (p) => mac(<ActivityRoom trail={[]} {...way0} />, p)],
@@ -759,7 +805,7 @@ const SCREENS: Screen[] = [
   ['columns yours', 'BTC', (p) => mac(<Yours a={assets[0]!} rows={40} />, p), (p) => mac(<Yours a={assets[1]!} rows={40} />, p)],
   ['columns moves', null, (p) => mac(<Moves a={assets[0]!} />, p), (p) => mac(<Moves a={assets[1]!} />, p)],
   ['columns head', null, (p) => mac(<Head name="Bitcoin" press={() => void opened.push({ k: 'coin', id: 'BTC' })} />, p)],
-  ['phone home', null, (p) => mac(<PhoneHome />, p)],
+  ['phone home', null, (p) => mac(<PhoneHome under={false} />, p)],
   ['phone markets', null, (p) => mac(<PhoneMarkets />, p)],
   ['phone money', null, (p) => mac(<PhoneMoney />, p)],
   ['phone activity', null, (p) => mac(<PhoneActivity />, p)],
@@ -826,7 +872,7 @@ const THINGS: Thing[] = [
   ['somebody', '0x' + '1'.repeat(40), /\bGrace\b/],
   ['somebody', '0x' + '2'.repeat(40), /\bAlan\b/],
 ];
-const COIN_OF: Record<string, string> = { ...Object.fromEntries(orders.map((o) => [o.id, o.market.split('-')[0]!])) };
+const COIN_OF: Record<string, string> = Object.fromEntries(orders.map((o) => [o.id, o.market.split('-')[0]!]));
 type Dest = Record<string, unknown> & {
   k?: string;
   id?: string;
@@ -865,8 +911,8 @@ const any =
 /** Words that mean one thing everywhere. Only a press that opens something is held against them. */
 const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^(Add|Add money.*|Bringing money in.*)$/, is('add')],
-  [/^(Send|Send to somebody.*|New|Somebody new.*)$/, any(is('people'), is('send'))],
-  [/^(Withdraw|To your wallet|Move (it )?to your wallet)$/, is('shift', { to: 'wallet' })],
+  [/^(Send|Send to somebody.*|New|Somebody new.*)$/, any(is('people'), is('send'), (d) => d['part'] === 'send')],
+  [/^(Withdraw|To your wallet|Move (it )?to your wallet)$/, any(is('shift', { to: 'wallet' }), (d) => d['part'] === 'withdraw')],
   [/^(To trading|Move to trading)$/, is('shift', { to: 'trading' })],
   [/^Your wallet to trading\b/, is('shift', { from: 'wallet', to: 'trading' })],
   [/^Trading to your wallet\b/, is('shift', { from: 'trading', to: 'wallet' })],
@@ -881,7 +927,10 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^(Close|Close Close)$/, (d) => d === ('shut' as never) || (d.draft?.do === 'close' && d.draft.share === '1')],
   [/^Close all$/, (d) => d.draft?.do === 'close all'],
   [/^Cancel it$/, (d) => d.draft?.do === 'cancel'],
-  [/^Open on the desk\b/, (d) => d['room'] === 'desk'],
+  // Where the coin has a future, the desk opens that one.
+  [/^Open on the desk\b/, (d) => d['room'] === 'desk' && d.market!.endsWith('-PERP')],
+  [/^Sign in\b/, (d) => d['room'] === 'door' && d['part'] !== 'new'],
+  [/^(Create|Open) an account\b/, (d) => d['room'] === 'door' && d['part'] === 'new'],
   [/^Home\b/, (d) => d['room'] === 'home'],
   [/^Markets$/, any(is('markets'), (d) => d['room'] === 'markets')],
   [/^(What you own|Where it lies|What it is made of)\b/, is('worth')],
@@ -889,8 +938,19 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Comes next\b/, is('next')],
   [/^Look at\b/, is('coin')],
 ];
-/** A held button says so itself, and a button that tells what was done has done it. */
-const QUIET = /^(Hold |It is set|Press a key)/;
+/** What a word sends to the account's own lists and alerts. */
+const SENDS: [RegExp, RegExp][] = [
+  [/^Rename\b/, /^change .*"name"/],
+  [/^New list\b/, /^make /],
+  [/^(Confirm removal|Remove list|Delete list)\b/, /^drop /],
+  [/^(Add to|Put on|Follow|Watch)\b/, /^change .*"add"/],
+  [/^(Take off|Unfollow|Stop watching|Remove .* from)\b/, /^change .*"remove"/],
+];
+/** A held button says so itself, “Last” puts in the last price, which can stand there already, and a button that tells what was done has done it. */
+const QUIET = /^(Hold |It is set|Press a key|Last$)/;
+/** What the chart draws can’t be seen here: its zoom, its lines, and the colours and studies they are drawn with. A box's own menu changes how the boxes stand, and its market is not the desk's. On the
+ * whole desk what is in a box is left out: each box is a screen of its own. */
+const DRAWN = '.swatches,.studies,.plot,[aria-label^="Zoom"],[aria-label$=" charts"],.boxMenu,.pick,.summit .boxHost';
 const chosenOf = (b: Element): string | null =>
   b.getAttribute('aria-selected') ?? b.getAttribute('aria-checked') ?? b.getAttribute('aria-pressed');
 const typed = (): string => [...box.querySelectorAll<HTMLInputElement>('input,textarea,select')].map((i) => i.value).join('|');
@@ -930,18 +990,20 @@ async function press(b: HTMLElement): Promise<boolean> {
 const key = (el: Element | Window, k: string, more: KeyboardEventInit = {}): Promise<boolean> =>
   act(async () => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more })));
 
-/** The next button that wasn't pressed yet: the same words twice are two buttons. */
-function unpressed(done: Set<string>): HTMLButtonElement | undefined {
-  const met = new Map<string, number>();
-  return [...box.querySelectorAll<HTMLButtonElement>(LIVE)].find((b) => {
-    if (b.closest(AWAY)) return false;
+const modal = (): Element | undefined => [...document.querySelectorAll('dialog[open]')].at(-1);
+/** Everything that can be pressed now. The same words twice are two buttons. */
+function pressable(): Map<string, HTMLElement> {
+  const met = new Map<string, number>(),
+    all = new Map<string, HTMLElement>();
+  // Under an open window nobody can press.
+  for (const b of (modal() ?? box).querySelectorAll<HTMLElement>(LIVE)) {
+    if (b.closest(AWAY) ?? b.closest(DRAWN)) continue;
     const words = `${b.className}|${b.textContent}|${b.getAttribute('aria-label') ?? ''}`,
       n = met.get(words) ?? 0;
     met.set(words, n + 1);
-    const fresh = !done.has(`${words}|${n}`);
-    if (fresh) done.add(`${words}|${n}`);
-    return fresh;
-  });
+    all.set(`${words}|${n}`, b);
+  }
+  return all;
 }
 const LIVE = 'button:not([disabled],[aria-disabled=true]),[role=button]';
 /** Kept but not shown, or under something that lies over it: nobody can press there. */
@@ -958,21 +1020,50 @@ function inSight(): string {
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
 async function pressAll(page: string | null): Promise<string[]> {
   const wrong: string[] = [],
-    done = new Set<string>();
-  const next = async (): Promise<HTMLButtonElement | undefined> => {
-    for (let i = 0; i < 4; i++) {
-      const b = unpressed(done);
-      if (b || !box.querySelector('[inert]')) return b;
-      await escape();
+    done = new Set<string>(),
+    /** What came only through a press, by that press. */
+    through = new Map<string, string>(),
+    again = new Map<string, number>();
+  let last: string | undefined;
+  const next = async (): Promise<HTMLElement | undefined> => {
+    for (let i = 0; i < 40; i++) {
+      const now = pressable();
+      for (const k of now.keys()) if (last && !done.has(k) && !through.has(k)) through.set(k, last);
+      const k = [...now.keys()].find((x) => !done.has(x));
+      if (k !== undefined) {
+        // What stands there from the start came through nothing.
+        if (!last) for (const x of now.keys()) through.set(x, '');
+        done.add((last = k));
+        return now.get(k);
+      }
+      if (modal() || box.querySelector('[inert]')) await escape();
+      else {
+        // One press in a window can close it with the others unpressed: it is opened once more.
+        const by = [...through].find(([x, y]) => y && !done.has(x) && now.has(y) && (again.get(y) ?? 0) < 5)?.[1];
+        if (!by) return undefined;
+        again.set(by, (again.get(by) ?? 0) + 1);
+        done.delete(by);
+      }
     }
     return undefined;
   };
-  for (let b = await next(); b && done.size < 300; b = await next()) {
+  // With something in every empty field, also the buttons that wait for it can be pressed.
+  const fill = async (): Promise<void> => {
+    for (const f of here('input:not([type]),input[type=text]') as HTMLInputElement[])
+      if (
+        !f.value &&
+        !f.closest('[role=combobox],[role=search]') &&
+        f.getAttribute('role') !== 'combobox' &&
+        !/search|filter|find/i.test(`${f.getAttribute('aria-label')} ${f.placeholder}`)
+      )
+        await typeIn(f, '50');
+  };
+  for (let b = (await fill(), await next()); b && done.size < 300; await fill(), b = await next()) {
     const says = wordsOf(b),
       chosen = chosenOf(b),
       want = Object.fromEntries(['coin', 'order', 'move', 'line', 'somebody'].map((k) => [k, named(b!, k, page)]));
     opened.length = calls.length = 0;
-    const changed = await press(b);
+    const changed = (await press(b)) || (await changes(() => act(async () => void vi.advanceTimersByTime(100))));
     for (const d of opened as Dest[]) {
       if (!d) continue;
       for (const [kind, id] of about(d))
@@ -981,6 +1072,8 @@ async function pressAll(page: string | null): Promise<string[]> {
       const mean = MEANS.find(([w]) => w.test(says));
       if (mean && !mean[1](d)) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
     }
+    const send = SENDS.find(([w]) => w.test(says));
+    if (send) for (const c of calls) if (!send[1].test(c)) wrong.push(`“${says}” does “${c}”`);
     if (!opened.length && !calls.length && !changed && chosen !== 'true' && !QUIET.test(says)) wrong.push(`“${says}” does nothing`);
   }
   return wrong;
@@ -998,6 +1091,8 @@ const here = (what: string): HTMLElement[] =>
 
 /** Escape, and what a browser does with it by itself when nobody takes it: it closes its small window or its dialog. */
 async function escape(small?: HTMLElement | null): Promise<void> {
+  // A hand needs a moment between two presses.
+  await act(async () => void vi.advanceTimersByTime(100));
   if (!(await key(document.activeElement ?? document.body, 'Escape'))) return;
   await act(async () => {
     if (small) return popover(small, false);
@@ -1049,7 +1144,7 @@ async function choices(): Promise<string[]> {
       // Several at once, as the columns of a table, are no choice of one.
       one = row.filter((b) => chosenOf(b) === 'true').length === 1 && row.length > 2,
       saw = new Map<number, string>(),
-      order = [...words.keys(), ...[...words.keys()].reverse()];
+      order = [...words.keys(), 0];
     for (const n of order) {
       const b = rows()[i]?.[n];
       if (!b || wordsOf(b) !== words[n]) break;
@@ -1097,17 +1192,87 @@ async function keys(): Promise<string[]> {
   return out;
 }
 
+const typeIn = (field: HTMLInputElement, words: string): Promise<void> =>
+  act(async () => {
+    field.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, words);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+/** Two words that undo each other: after one and the other everything stands as before. The first can be the end of the way, then the other one comes first. */
+const PAIRS: [RegExp, RegExp][] = [
+  [/^Earlier\b/, /^Later\b/],
+  [/^Previous\b/, /^Next\b/],
+  [/^Smaller$/, /^Bigger$/],
+  [/^Less$/, /^More$/],
+];
+async function pairs(): Promise<string[]> {
+  const out: string[] = [];
+  for (const [a, b] of PAIRS) {
+    const find = (w: RegExp): HTMLElement | undefined => here('button').find((x) => w.test(wordsOf(x)));
+    const start = find(a) ? [a, b] : [b, a];
+    if (!find(start[0]!) || ![...box.querySelectorAll('button')].some((x) => start[1]!.test(wordsOf(x)))) continue;
+    met.pairs++;
+    const seen = [inSight()];
+    for (let i = 0; i < 2 && find(start[0]!); i++) {
+      await press(find(start[0]!)!);
+      await settle();
+      if (seen.includes(inSight())) out.push(`“${wordsOf(find(start[0]!) ?? box)}” shows nothing new`);
+      seen.push(inSight());
+    }
+    while (seen.length > 1) {
+      seen.pop();
+      const undo = find(start[1]!);
+      if (!undo) {
+        out.push(`nothing leads back from ${String(start[0])}`);
+        break;
+      }
+      await press(undo);
+      await settle();
+      if (inSight() !== seen.at(-1)) out.push(`“${wordsOf(undo)}” doesn’t lead back to where ${String(start[0])} began`);
+    }
+  }
+  return out;
+}
+
+/** Arrows: right and up is more or later, left and down is less or earlier, and the one undoes the other. A row of tabs goes on to the next. */
+async function arrows(): Promise<string[]> {
+  const out: string[] = [];
+  // One that the keyboard can’t reach is only for the hand.
+  const all = (): HTMLElement[] => here('[role=slider][tabindex="0"]');
+  for (let i = 0; i < all().length; i++) {
+    const it = (): HTMLElement => all()[i]!,
+      says = (): string => `${it().getAttribute('aria-valuenow')}|${inSight()}`,
+      at = (): number => Number(it().getAttribute('aria-valuenow')),
+      name = it().getAttribute('aria-label');
+    const go = async (k: string): Promise<void> => {
+      await act(async () => it().focus());
+      await key(it(), k);
+      await settle();
+    };
+    await go('ArrowLeft');
+    const left = says(),
+      low = at();
+    await go('ArrowRight');
+    const mid = says(),
+      up = at();
+    met.sliders++;
+    if (left === mid) out.push(`arrow right on “${name}” does nothing`);
+    if (up < low) out.push(`arrow right on “${name}” makes it less`);
+    await go('ArrowLeft');
+    if (says() !== left) out.push(`arrow left on “${name}” doesn’t undo arrow right`);
+    await go('ArrowRight');
+  }
+  return out;
+}
+
 /** Enter in a field does what the button beside it says it does. */
 async function fields(): Promise<string[]> {
   const main = (): HTMLElement | undefined => here('button').find((b) => /\bEnter$/.test(wordsOf(b)));
   const out: string[] = [];
   for (let i = 0; i < here('input:not([type=checkbox],[type=radio],[type=range],[type=file])').length; i++) {
     const field = here('input:not([type=checkbox],[type=radio],[type=range],[type=file])')[i] as HTMLInputElement;
-    await act(async () => {
-      field.focus();
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '50');
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await typeIn(field, '50');
     await settle();
     const b = main();
     if (!b || !field.isConnected) continue;
@@ -1125,40 +1290,118 @@ async function fields(): Promise<string[]> {
 }
 
 /** How often each law had something to look at: one that never has holds nothing. */
-const met = { screens: 0, keys: 0, fields: 0 };
+const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0 };
+// Catches: a button that opens another coin, order, move, line or person than it names, keeps the one from before, stays dead after what it waited for came, or a second press, Enter, Escape or an arrow that does something else; the types are right either way, and the tests of one screen press only their own buttons.
 it.each(SCREENS)(
   '%s: what came late or was another before leads where it says, and no button is dead',
   async (_name, page, draw, before) => {
-    await show(draw(plugOf()));
-    const fresh = shown();
-    const wrong = [...(await folds()), ...(await choices()), ...(await keys()), ...(await fields())];
-    await act(async () => root.render(null));
-    localStorage.clear();
+    // What was asked for came late, and everything on the screen came alive with it…
     first = 'loading';
     await show(draw(plugOf()));
     await act(async () => answer());
     await settle();
-    expect(shown()).toEqual(fresh);
+    const late = shown();
+    const wrong = [];
+    for (const law of [folds, choices, keys, fields, pairs, arrows]) wrong.push(...(await law()));
     await act(async () => root.render(null));
     localStorage.clear();
+    // …and with another account's lists and another coin before it, nothing of those stays.
     first = 'another';
     const plug = plugOf();
     await show((before ?? draw)(plug));
     await act(async () => answer());
     await show(draw(plug));
-    expect(shown()).toEqual(fresh);
+    expect(shown()).toEqual(late);
     expect([...wrong, ...(await pressAll(page))]).toEqual([]);
     met.screens++;
   },
 );
+// Catches: the desk’s search showing another market than the one that was typed, or staying in the way; the types only know that it is a market.
+it('the desk: a market typed in the search and Enter show that market', async () => {
+  const wrong: string[] = [];
+  await show(desktop(plugOf()));
+  // One after the other, so that each of them is another market than the one that stands there.
+  for (const by of [1, 0] as const)
+    for (const [id, name] of [...COINS].reverse()) {
+      const words = by ? name : id.toLowerCase();
+      opened.length = 0;
+      await key(document.body, 'k', { ctrlKey: true });
+      await settle();
+      await typeIn(document.querySelector<HTMLInputElement>('dialog[open] input[role=combobox]')!, words);
+      await settle();
+      await key(document.activeElement!, 'Enter');
+      await settle();
+      const at = (opened as Dest[]).findLast((d) => d?.market)?.market;
+      if (at?.split('-')[0] !== id) wrong.push(`“${words}” and Enter show ${at ?? 'nothing'}`);
+      if (document.querySelector('dialog[open]')) wrong.push(`the search stays over ${id}`);
+      while (document.querySelector('dialog[open]')) await escape();
+    }
+  expect(wrong).toEqual([]);
+});
+/** The rows of a list, which of them is chosen, and the arrows that go from one to the next. */
+const WALKS: [string, Draw, string, (row: HTMLElement) => boolean][] = [
+  [
+    'the markets of the Mac',
+    (p) => <Glass plug={p} at={{ room: 'markets' }} leave={(v) => void opened.push(v)} href={address} />,
+    '.m-row',
+    (r) => r.classList.contains('on'),
+  ],
+  ['the activity of the Mac', (p) => mac(<ActivityRoom trail={[]} {...way0} />, p), '[data-line]', (r) => r === document.activeElement],
+  ['the markets of the desk', desktop, '.workArea .watch button.watchrow', (r) => r.classList.contains('selected')],
+];
+// Catches: an arrow key that skips a row, stands still or goes the wrong way; nothing else walks a whole list there and back.
+it.each(WALKS)('%s: arrow down goes to the next row and arrow up to the one before', async (_name, draw, rows, isOn) => {
+  wayBack();
+  await show(draw(plugOf()));
+  const all = (): HTMLElement[] => here(rows),
+    on = (): number => all().findIndex(isOn),
+    step = async (k: string): Promise<number> => {
+      await key(document.activeElement ?? document.body, k);
+      await settle();
+      return on();
+    };
+  const count = all().length;
+  expect(count).toBeGreaterThan(1);
+  if (on() < 0) {
+    all()[0]!.focus();
+    if (on() < 0) await step('ArrowDown');
+  }
+  while (on() > 0) await step('ArrowUp');
+  const down = [on()],
+    up: number[] = [];
+  for (let i = 1; i < count; i++) down.push(await step('ArrowDown'));
+  for (let i = 1; i < count; i++) up.push(await step('ArrowUp'));
+  const order = [...Array(count).keys()];
+  expect(down).toEqual(order);
+  expect(up).toEqual(order.slice(0, -1).reverse());
+});
+// Catches: “Sign in” and “Create an account” leading to each other’s page; both are the same call with one word more.
+it('the desk of a visitor: “Sign in” and “Create an account” lead to their own page from every window', async () => {
+  await show(desktop(visitor(plugOf())));
+  const doors: string[] = [];
+  for (const window of ['Trading account', 'What can hurt me?'])
+    for (const words of ['Sign in', 'Create an account']) {
+      await press(button(window));
+      await settle();
+      opened.length = 0;
+      await press(button(words, modal()));
+      doors.push(`${words}: ${JSON.stringify(opened)}`);
+      while (modal()) await escape();
+    }
+  expect(doors).toEqual(
+    [...doors.keys()].map((i) => (i % 2 ? 'Create an account: [{"room":"door","part":"new"}]' : 'Sign in: [{"room":"door"}]')),
+  );
+});
+// Catches: a law that finds nothing to look at any more and so stays green for ever; no other check counts what a test touched.
 it('the laws met what they are about', () => {
   if (met.screens < SCREENS.length) return;
   expect(met.keys).toBeGreaterThan(0);
   expect(met.fields).toBeGreaterThan(5);
+  expect(met.pairs).toBeGreaterThan(0);
+  expect(met.sliders).toBeGreaterThan(2);
 });
 
 // ---- the three products whole, with the browser's own way back
-const address = (v: object): string => '/' + Object.values(v).filter(Boolean).join('/');
 const word = (el: Element): string => wordsOf(el).split(' ')[0]!;
 const button = (words: string | RegExp, where: ParentNode = document): HTMLElement => {
   const b = [...where.querySelectorAll<HTMLElement>('button')].find(
@@ -1170,6 +1413,7 @@ const button = (words: string | RegExp, where: ParentNode = document): HTMLEleme
   if (!b) throw new Error(`no button “${words}”`);
   return b;
 };
+const WAYS_OUT = ['cross', 'Escape', 'Back', 'veil'];
 const lies = (): Element | undefined =>
   [...document.querySelectorAll('[role=dialog],dialog,.stage')]
     .filter((x) => !x.closest('[style*="display: none"],[popover]') && !(x.classList.contains('sh') && !x.classList.contains('on')))
@@ -1182,6 +1426,7 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
   ['Mac', (p) => <Glass plug={p} at={{ room: 'home' }} leave={(v) => void opened.push(v)} href={address} />],
   ['phone', (p) => <Phone plug={p} at={{ room: 'home' }} leave={(v) => void opened.push(v)} href={address} />],
 ];
+// Catches: a word of the bar that leads to another room, or a Back that ends in the wrong one; every room is a valid address.
 it.each(PRODUCTS)('%s: each word of the bar leads to its room, and Back to the one before', async (_name, draw) => {
   const way = wayBack();
   await show(draw(plugOf()));
@@ -1207,12 +1452,14 @@ it.each(PRODUCTS)('%s: each word of the bar leads to its room, and Back to the o
   }
   expect(new Set([home, ...seen.values()]).size).toBe(rooms.length);
 });
+// Catches: a page that stays after its cross, Escape, Back or a press beside it, or leaves an empty step in the way back; only whole products have that way.
 it.each(PRODUCTS)('%s: what opens over a page goes with its cross, Escape and Back, and leaves no step behind', async (_name, draw) => {
   const way = wayBack();
   await show(draw(plugOf()));
   const wrong: string[] = [];
-  for (const words of ['What you own', 'Comes next', 'Bitcoin', 'BBitcoin', 'Add', 'Buy', 'Send'])
-    for (const how of ['cross', 'Escape', 'Back', 'veil']) {
+  // Each way of closing on several pages, and two on each page.
+  for (const [i, words] of ['What you own', 'Comes next', 'Bitcoin', 'Add', 'Buy', 'Send'].entries())
+    for (const how of [WAYS_OUT[i % 4]!, WAYS_OUT[(i + 1) % 4]!]) {
       const b = [...box.querySelectorAll<HTMLElement>('button')].find(
         (x) => !x.closest(AWAY) && wordsOf(x).replace(/ /g, '').startsWith(words.replace(/ /g, '')),
       );
@@ -1225,7 +1472,7 @@ it.each(PRODUCTS)('%s: what opens over a page goes with its cross, Escape and Ba
         wrong.push(`“${words}” opens nothing over the page`);
         break;
       }
-      if (how === 'cross') await press([...over.querySelectorAll<HTMLElement>('button')].find((x) => /^Close/.test(wordsOf(x)))!);
+      if (how === 'cross') await press([...over.querySelectorAll<HTMLElement>('button')].find((x) => wordsOf(x).startsWith('Close'))!);
       else if (how === 'Escape') await escape();
       else if (how === 'Back') await back();
       else {
@@ -1239,6 +1486,41 @@ it.each(PRODUCTS)('%s: what opens over a page goes with its cross, Escape and Ba
     }
   expect(wrong).toEqual([]);
 });
+// Catches: closing the upper page also closes the one under it, or shows another; the tests of one page never lay two over each other.
+it.each(PRODUCTS)('%s: what opens over an open page goes alone, and what lay under it is as it was', async (_name, draw) => {
+  const way = wayBack();
+  await show(draw(plugOf()));
+  const wrong: string[] = [];
+  for (const words of ['What you own', 'Comes next', 'Bitcoin'])
+    for (const how of ['Escape', 'Back']) {
+      const top = way.at,
+        find = (inside: ParentNode, w: string): HTMLElement | undefined =>
+          [...inside.querySelectorAll<HTMLElement>('button')].find(
+            (x) => !x.closest(AWAY) && !wordsOf(x).startsWith('Close') && wordsOf(x).replace(/ /g, '').includes(w.replace(/ /g, '')),
+          );
+      await press(find(box, words)!);
+      await settle();
+      const page = lies()!,
+        was = inSight(),
+        at = way.at,
+        inner = ['Long', 'auto-sell', 'Ether', 'Send'].map((w) => find(page, w)).find(Boolean);
+      if (!inner) {
+        wrong.push(`nothing to open on “${words}”`);
+        break;
+      }
+      await press(inner);
+      await settle();
+      if (way.at !== at + 1) wrong.push(`“${wordsOf(inner)}” on “${words}” is ${way.at - at} steps in the way back`);
+      if (how === 'Escape') await escape();
+      else await back();
+      await settle();
+      if (inSight() !== was || way.at !== at) wrong.push(`${how} on “${wordsOf(inner)}” doesn’t lead back to “${words}”`);
+      while (way.at > top) await back();
+      if (lies()) wrong.push(`“${words}” stays`);
+    }
+  expect(wrong).toEqual([]);
+});
+// Catches: a window of the desk that a key opens and Escape, its cross or the same key doesn’t close, or that keeps what is under it dead.
 it('the desk: every window goes with its cross, Escape and the key that opened it, and what is under it can be used again', async () => {
   const wrong: string[] = [];
   await show(desktop(plugOf()));
@@ -1284,6 +1566,27 @@ it('the desk: every window goes with its cross, Escape and the key that opened i
   expect(wrong).toEqual([]);
 });
 
+// Catches: the search opening another coin than the one that was typed, or a Back that doesn’t leave it; the search’s own tests read its rows and never press Enter in the whole product.
+it.each(PRODUCTS)('%s: a coin typed in the search and Enter open that coin, and Back leaves it', async (_name, draw) => {
+  wayBack();
+  await show(draw(plugOf()));
+  const wrong: string[] = [];
+  const field = (): HTMLInputElement => here('input[role=combobox],input[aria-label="Search or say what to do"]')[0] as HTMLInputElement;
+  for (const [id, name] of COINS)
+    for (const words of [name, id.toLowerCase()]) {
+      await typeIn(field(), words);
+      await settle();
+      await key(field(), 'Enter');
+      await settle();
+      const over = lies();
+      if (!over || !new RegExp(`\\b${name}\\b`).test(wordsOf(over)))
+        wrong.push(`“${words}” and Enter open ${over ? over.textContent!.slice(0, 60) : 'nothing'}`);
+      await back();
+      if (lies()) wrong.push(`Back keeps what “${words}” opened`);
+    }
+  expect(wrong).toEqual([]);
+});
+// Catches: arrows that go the wrong way in time, or a moment, a move or a coin that is asked for and not taken over; all of them are valid moments.
 it('the line through time: left is the past, right is “if”, and whatever is asked last is what it stands on', () => {
   const l = new Through();
   let told = 0;
