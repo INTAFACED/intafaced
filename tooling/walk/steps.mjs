@@ -125,7 +125,8 @@ export function everyday(t, user) {
     if (stop) await box(/^Auto-(sell|close), a price$/).fill(String(stop));
     if (target) await box('Target, a price').fill(String(target));
     await reviewed(sheet, button(sheet, 'Review'), `${side} ${worth} of ${coin}`);
-    return held(/^Hold to (long|short)/i, `${side} ${worth} of ${coin}`, otherBook, send);
+    // The app calls an order against an open trade what it is: a close.
+    return held(/^Hold to (long|short|close)/i, `${side} ${worth} of ${coin}`, otherBook, send);
   }
   const order =
     (side) =>
