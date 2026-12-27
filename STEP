@@ -1,5 +1,4 @@
 const { spawnSync } = await import('node:child_process');
-const sh=(c,t=590000)=>{const s=Date.now();const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1',NO_COLOR:'1'}}); print((r.stdout+r.stderr).trim().slice(-1200)+' ('+Math.round((Date.now()-s)/1000)+' s)');};
-sh('git fetch -q --depth 1 origin main; git reset -q --hard; git checkout -q --detach FETCH_HEAD; git log --oneline -1; cp -r apps/customer/deployment /tmp/deployment; cp -r apps/customer/speed /tmp/speed-now');
-sh('pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1; pnpm turbo run build --filter=@intafaced/customer 2>&1 | grep -E "Tasks|rror"; rm -rf /tmp/d-now; cp -r apps/customer/dist /tmp/d-now');
-sh('git fetch -q --depth 1 origin 2ff4c37f9089ec05d8071468d97693e1b9eb3f4e; git reset -q --hard; git checkout -q --detach FETCH_HEAD; git log --oneline -1; pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1; pnpm turbo run build --filter=@intafaced/customer 2>&1 | grep -E "Tasks|rror"; rm -rf /tmp/d-beta; cp -r apps/customer/dist /tmp/d-beta; ls /tmp/d-beta | head -3');
+const sh=(c)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',maxBuffer:1<<28}); return (r.stdout+r.stderr).trim();};
+print(sh('git fetch -q --depth 1 origin main; git reset -q --hard; git checkout -q --detach FETCH_HEAD; git log --oneline -1'));
+for (const d of ['beta','now']) print(d+' '+sh(`node --input-type=module -e "import('/home/runner/work/intafaced/intafaced/apps/customer/deployment/first-files.mjs').then((m)=>console.log(JSON.stringify(m.firstFiles('/tmp/d-${d}'))))"`));
