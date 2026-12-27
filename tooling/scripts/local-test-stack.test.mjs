@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs, { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
+import { enableCompileCache, flushCompileCache, syncBuiltinESMExports } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -18,16 +18,28 @@ function homeEnv(home, extra = {}) {
 }
 const script = resolve(here, 'local-test-stack.mjs');
 
-/** The TEST profile files are read from the disk once: every list of service settings below reads all of them many times over. */
+/** The TEST profile files are read and parsed once: every list of service settings below asks for all of them many times over. */
 const profileDir = resolve(here, '..', 'profiles', 'test-owner-values');
-const readFromDisk = fs.readFileSync;
+const [readFromDisk, parse] = [fs.readFileSync, JSON.parse];
 const profileTexts = new Map();
+const profiles = new Map();
 fs.readFileSync = (file, options) => {
   if (options !== 'utf8' || typeof file !== 'string' || dirname(file) !== profileDir) return readFromDisk(file, options);
   if (!profileTexts.has(file)) profileTexts.set(file, readFromDisk(file, options));
-  return profileTexts.get(file);
+  const text = profileTexts.get(file);
+  if (!profiles.has(text)) profiles.set(text, parse(text));
+  return text;
 };
+JSON.parse = (text, reviver) => (reviver === undefined && profiles.has(text) ? profiles.get(text) : parse(text, reviver));
 syncBuiltinESMExports();
+
+/** The script is started 17 times below. Each start takes over what this one import compiled. */
+const compiled = mkdtempSync(join(tmpdir(), 'local-test-stack-compiled-'));
+process.once('exit', () => rmSync(compiled, { recursive: true, force: true }));
+enableCompileCache(compiled);
+await import('./local-test-stack.mjs');
+flushCompileCache();
+startEnv.NODE_COMPILE_CACHE = compiled;
 
 /** Runs the script to its end beside this file, so that calls that don't need each other go side by side. */
 function runScript(args, env) {
