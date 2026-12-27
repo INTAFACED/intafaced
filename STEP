@@ -1,5 +1,8 @@
-const b=await page.getByRole('button').evaluateAll(xs=>xs.filter(x=>x.offsetParent).map(x=>(x.getAttribute('aria-label')||x.innerText||'').replace(/\s+/g,' ').slice(0,50)));
-print(b.slice(-70).join(' | '));
-const i=await page.locator('input,select,textarea').evaluateAll(xs=>xs.filter(x=>x.offsetParent).map(x=>`${x.tagName} ${x.type} "${x.getAttribute('aria-label')||x.labels?.[0]?.innerText||x.name||x.placeholder}" =${x.value}`));
-print(i.join('\n'));
-print((await page.locator('body').innerText()).slice(-1200));
+await page.keyboard.press('Control+k'); await page.waitForTimeout(700);
+await page.keyboard.type('long BTC $25000 20x isolated'); await page.waitForTimeout(2000);
+const dlg=page.getByRole('dialog').last();
+print('TYPED: '+(await dlg.innerText().catch(()=>'no dialog')).slice(0,900));
+print('shot '+await t.snap('typed'));
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+print('REVIEW: '+(await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).slice(0,1600));
+print('shot '+await t.snap('review'));
