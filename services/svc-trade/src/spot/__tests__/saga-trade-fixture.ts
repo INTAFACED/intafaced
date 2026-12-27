@@ -66,3 +66,4 @@ export async function insertMarket(sql: Sql, market: Market): Promise<void> {
       ${market.makerBps}, ${market.takerBps}, ${market.status}, ${market.listedAt ?? (market.status === 'active' ? new Date() : null)}, ${market.assetClass}, ${market.schedule}, ${market.paper})
   `;
 }
+// Measuring before: removed again with the change.
