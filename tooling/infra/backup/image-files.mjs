@@ -5,7 +5,7 @@ import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { join } from 'node:path';
-import { PassThrough, Readable, Transform, Writable } from 'node:stream';
+import { PassThrough, Transform, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { createGunzip } from 'node:zlib';
@@ -19,6 +19,11 @@ const ACCEPT = [
 
 const CURL = ['-fsSL', '--max-time', '60'];
 
+const sameDigest = (hash, digest) => {
+  const got = `sha256:${hash.digest('hex')}`;
+  if (got !== digest) throw new Error(`Docker Hub sent ${got} for ${digest}`);
+};
+
 const checked = (digest) => {
   const hash = createHash('sha256');
   return new Transform({
@@ -27,8 +32,12 @@ const checked = (digest) => {
       done(null, chunk);
     },
     flush(done) {
-      const got = `sha256:${hash.digest('hex')}`;
-      done(got === digest ? null : new Error(`Docker Hub sent ${got} for ${digest}`));
+      try {
+        sameDigest(hash, digest);
+        done();
+      } catch (e) {
+        done(e);
+      }
     },
   });
 };
@@ -39,30 +48,28 @@ export async function imageFiles(ref) {
   if (!path) throw new Error(`${ref} is not an image on Docker Hub`);
   const repo = path.includes('/') ? path : `library/${path}`;
   const headers = { accept: ACCEPT };
-  const open = async (url) => {
-    const r = await fetch(url, { headers, signal: AbortSignal.timeout(60_000) });
-    if (!r.ok) throw new Error(`${url} answered ${r.status}`);
-    return Readable.fromWeb(r.body);
-  };
   const base = `https://registry-1.docker.io/v2/${repo}`;
   const get = async (what, digest) => {
-    const parts = await (await open(`${base}/${what}/${digest}`)).pipe(checked(digest)).toArray();
-    return Buffer.concat(parts);
+    const r = await fetch(`${base}/${what}`, { headers, signal: AbortSignal.timeout(60_000) });
+    if (!r.ok) throw new Error(`${ref}: ${what} answered ${r.status}`);
+    const text = Buffer.from(await r.arrayBuffer());
+    if (digest) sameDigest(createHash('sha256').update(text), digest);
+    return JSON.parse(text);
   };
   const signIn = await fetch(`https://auth.docker.io/token?service=registry.docker.io&scope=repository:${repo}:pull`);
   headers.authorization = `Bearer ${(await signIn.json()).token}`;
   const auth = () => ['-H', `Authorization: ${headers.authorization}`];
-  const index = JSON.parse(Buffer.concat(await (await open(`${base}/manifests/${version}`)).toArray()));
+  const index = await get(`manifests/${version}`);
   const arch = { x64: 'amd64', arm64: 'arm64' }[process.arch];
   const entry = index.manifests?.find((m) => m.platform.os === 'linux' && m.platform.architecture === arch);
   if (!entry) throw new Error(`${ref} has no image for ${arch}`);
-  const manifest = JSON.parse(await get('manifests', entry.digest));
-  const settings = get('blobs', manifest.config.digest).then((text) => JSON.parse(text));
+  const manifest = await get(`manifests/${entry.digest}`, entry.digest);
+  const settings = get(`blobs/${manifest.config.digest}`, manifest.config.digest);
   settings.catch(() => {});
   return {
     layers: manifest.layers,
-    config: settings.then((s) => s.config),
-    steps: settings.then((s) => s.history.filter((h) => !h.empty_layer).map((h) => h.created_by)),
+    config: async () => (await settings).config,
+    steps: async () => (await settings).history.filter((h) => !h.empty_layer).map((h) => h.created_by),
     /** Downloads `layers` into `dir`, each named after its digest, and checks them. */
     download: async (layers, dir) => {
       const files = layers.flatMap((l) => ['-o', fileOf(l, dir), `${base}/blobs/${l.digest}`]);

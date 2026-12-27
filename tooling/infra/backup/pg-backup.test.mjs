@@ -1,4 +1,5 @@
 // tooling-tests: first.
+import './timing-probe.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -25,6 +26,9 @@ const PLANTED = mkdtempSync(join(tmpdir(), 'alerts-planted-'));
 chmodSync(PLANTED, 0o755);
 const containers = [];
 const shells = new Map();
+let source;
+let fresh;
+let promtoolRuns;
 const ALONE = ['--network', 'none', '--cgroups', 'disabled'];
 
 // Docker, or podman with everything it stores in memory. Starting a container makes Docker unmount an overlay, and the kernel
@@ -46,13 +50,26 @@ const docker = async (args) => {
   if (status !== 0) throw new Error(stderr || stdout || `${engine[0]} ${args[0]} ended with ${status}`);
   return stdout;
 };
-/** Gets both images ready: Docker's own if it has them, else their files in podman, else a pull. Then promtool runs. */
+// What goes on beside the rest: a failure is seen by whoever awaits it, and the clean-up waits for all of it.
+const working = [];
+const beside = (promise) => {
+  working.push(promise);
+  promise.catch(() => {});
+  return promise;
+};
+const startBoth = async () => {
+  [source, fresh] = await Promise.all([
+    beside(startPostgres('pg-backup-source', 'intafaced')),
+    beside(startPostgres('pg-backup-fresh', 'postgres')),
+  ]);
+};
+
+/** Starts both servers and promtool's runs: from Docker's images if it has them, else in podman, else after a pull. */
 async function prepare() {
   const images = [PG_IMAGE, PROM_IMAGE];
   const canPodman = existsSync('/dev/shm') && spawnSync('podman', ['--version']).status === 0;
   // Asked for at once, because the answer from Docker takes as long as the first of these requests.
-  const found = canPodman ? images.map((image) => imageFiles(image)) : [];
-  for (const f of found) f.catch(() => {});
+  const found = canPodman ? images.map((image) => beside(imageFiles(image))) : [];
   if ((await runAsync(['image', 'inspect', ...images])).status !== 0) {
     if (canPodman) {
       try {
@@ -65,9 +82,9 @@ async function prepare() {
     }
     await Promise.all(images.map((image) => docker(['pull', '-q', image])));
   }
-  promtoolRuns = runPromtool([PROM_IMAGE]);
-  promtoolRuns.catch(() => {});
+  promtoolRuns = beside(runPromtool([PROM_IMAGE]));
   await docker(['volume', 'create', VOLUME]);
+  await startBoth();
 }
 
 async function inMemory(pgFiles, promFiles) {
@@ -82,15 +99,13 @@ async function inMemory(pgFiles, promFiles) {
   // Postgres's own Alpine layer is the container that unpacks the rest.
   const [alpine, ...others] = pg.layers;
   const base = `localhost/pg-backup-base:${tag}`;
-  const based = pg.download([alpine], layers).then(() => docker(['import', '-q', join(layers, alpine.digest.slice(7)), base]));
-  based.catch(() => {});
+  const based = beside(pg.download([alpine], layers).then(() => docker(['import', '-q', join(layers, alpine.digest.slice(7)), base])));
   /** `send` writes a tar into the pipe /files/layers/<name> and `container` unpacks it: Node unzips 3 times faster than its tar. */
   const withPipe = (send, name, container) => {
     const pipe = join(layers, name);
     execFileSync('mkfifo', [pipe]);
-    const written = send(pipe);
-    written.catch(() => {});
-    const running = based.then(container);
+    const written = beside(send(pipe));
+    const running = beside(based.then(container));
     // Without a reader the pipe never opens and Node would wait for ever: after a failure `cat` reads it.
     running.catch(() => {
       const reader = spawn('cat', [pipe], { stdio: 'ignore' });
@@ -101,8 +116,7 @@ async function inMemory(pgFiles, promFiles) {
   const postgres = async () => {
     const big = others.reduce((a, b) => (b.size > a.size ? b : a));
     const small = others.filter((l) => l !== big);
-    const stored = pg.download(small, layers);
-    stored.catch(() => {});
+    const stored = beside(pg.download(small, layers));
     // In the image's own order, because a later layer replaces files of an earlier one.
     const steps = pg.layers.map((l) => (l === big ? 'tar -xf /files/layers/postgres' : `tar -xzf /files/layers/${l.digest.slice(7)}`));
     const script = ['cd /files/postgres', ...steps].join('\n');
@@ -114,28 +128,31 @@ async function inMemory(pgFiles, promFiles) {
         await docker(['run', '--rm', ...ALONE, '-v', `${files}:/files`, '--entrypoint', 'sh', base, '-ec', script]);
       },
     );
-    const { Env, Entrypoint } = await pg.config;
+    const { Env, Entrypoint } = await pg.config();
     assert.equal(Entrypoint.length, 1);
     postgresImage = [...Env.flatMap((e) => ['-e', e]), '--entrypoint', Entrypoint[0], '--rootfs', `${join(files, 'postgres')}:O`];
   };
-  const fetched = promFiles.then(async (prom) => {
-    const step = (await prom.steps).findIndex((s) => s.includes(' /bin/promtool '));
-    assert.notEqual(step, -1, 'no layer holds promtool');
-    await prom.download([prom.layers[step]], layers);
-    return prom.layers[step];
-  });
-  fetched.catch(() => {});
+  const fetched = beside(
+    promFiles.then(async (prom) => {
+      const step = (await prom.steps()).findIndex((s) => s.includes(' /bin/promtool '));
+      assert.notEqual(step, -1, 'no layer holds promtool');
+      await prom.download([prom.layers[step]], layers);
+      return prom.layers[step];
+    }),
+  );
   await postgres();
   // Unzipped only now: that takes all the machine has, and the servers wait for the first one.
   const tool = await fetched;
   const unpack = 'tar -xf /files/layers/promtool -C /tmp\nPATH=/tmp/bin:$PATH';
   const container = () => runPromtool(['-v', `${files}:/files:ro`, base], unpack);
-  promtoolRuns = withPipe((pipe) => unzipLayer(tool, layers, pipe), 'promtool', container);
-  promtoolRuns.catch(() => {});
+  const started = beside(startBoth());
+  promtoolRuns = beside(withPipe((pipe) => unzipLayer(tool, layers, pipe), 'promtool', container));
+  await started;
 }
 
 const removeAll = async () => {
   for (const shell of shells.values()) shell.kill();
+  await Promise.allSettled(working);
   if (containers.length) await runAsync(['rm', '-f', ...(memory ? ['-t', '0'] : []), ...containers]);
   if (!memory) return runAsync(['volume', 'rm', '-f', VOLUME]);
   // Its files belong to the containers' users, whom only podman may act for unless this is root.
@@ -257,13 +274,8 @@ const snapshot = async (id) => {
   return Object.fromEntries(keys.map((key, i) => [key, answers[i]]));
 };
 
-let source;
-let fresh;
-let promtoolRuns;
-
 before(async () => {
   await prepare();
-  [source, fresh] = await Promise.all([startPostgres('pg-backup-source', 'intafaced'), startPostgres('pg-backup-fresh', 'postgres')]);
   await psql(
     source,
     'intafaced',
@@ -281,7 +293,6 @@ before(async () => {
 });
 
 after(async () => {
-  await promtoolRuns?.catch(() => {});
   await removeAll();
   rmSync(PLANTED, { recursive: true, force: true });
 });
