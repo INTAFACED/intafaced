@@ -52,6 +52,13 @@ async function honestPosition(page, owner, { market, size, stop }) {
  * parts of what changed add up to the last digit.
  */
 async function honestMoney(page, owner) {
+  const t0 = Date.now();
+  const lab = (words) => console.log(`LABM +${((Date.now() - t0) / 1000).toFixed(1)} ${words}`);
+  page.on('response', async (r) => {
+    if (!r.url().includes('/api/')) return;
+    const body = r.request().method() === 'GET' || /batch|gather/.test(r.url()) ? (await r.text().catch(() => '')).length : 0;
+    lab(`${r.status()} ${r.request().method()} ${r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 260)} ${body}`);
+  });
   const off = async () => {
     const [shown, summary, fills] = await Promise.all([
       moneyShown(page),
@@ -73,6 +80,7 @@ async function honestMoney(page, owner) {
     const wrong = Object.entries(wanted).flatMap(([name, value]) =>
       shown[name] && sameDecimal(shown[name], value) ? [] : [`${name} ${shown[name]}, on record ${value}`],
     );
+    lab(`wrong: ${wrong.join(' | ').slice(0, 400)}`);
     if (wrong.length > 0) return wrong;
     const parts = ['deposits', 'withdrawals', 'trading', 'coins', 'funding', 'fees'].map((name) => toUnits(shown[`trading-${name}`]));
     const left = toUnits(shown['trading-to']) - toUnits(shown['trading-from']) - parts.reduce((all, one) => all + one, 0n);
