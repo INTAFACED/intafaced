@@ -266,7 +266,14 @@ async function main() {
   const files = shard && !explicit ? shardFiles(allFiles, shard.index, shard.total, { alone: allAlone, first: allFirst }) : allFiles;
   const alone = files.filter((f) => allAlone.includes(f));
   const first = files.filter((f) => allFirst.includes(f));
+  const { readFileSync: rd } = await import('node:fs');
+  const samples = [];
+  const take = () => { const c = rd('/proc/stat', 'utf8').split('\n')[0].split(/\s+/).slice(1).map(Number); const d = rd('/proc/diskstats', 'utf8').split('\n').map((l) => l.trim().split(/\s+/)).filter((f) => /^(sd[a-z]|nvme\dn\d|vd[a-z])$/.test(f[2] ?? '')).reduce((n, f) => n + Number(f[5]) / 2048, 0); return { c, d, t: Date.now() }; };
+  let last = take();
+  const sampler = setInterval(() => { const n = take(); const x = n.c.map((v, i) => v - last.c[i]); samples.push(`t${Math.round((n.t - started) / 1000)} busy=${x[0] + x[1] + x[2] + x[5] + x[6]} idle=${x[3]} iowait=${x[4]} steal=${x[7]} readMB=${Math.round(n.d - last.d)}`); last = n; }, 1000);
   const results = await runFiles(files, { alone, first });
+  clearInterval(sampler);
+  for (const l of samples) console.log('MEASURE ' + l);
   const seconds = Math.round((Date.now() - started) / 1000);
   const total = { pass: 0, fail: 0, cancelled: 0, skipped: 0, todo: 0 };
   const bad = [];
