@@ -9,12 +9,24 @@ import type { Frame, Unpacked, Who } from './frame';
 
 /** In shares of the window. */
 type Place = readonly [x: number, y: number, w: number, h: number];
+interface Part {
+  readonly is: string;
+  readonly at: Place;
+  readonly words: number;
+  /** How many small charts were drawn on it. */
+  readonly inks?: number;
+  /** The live one goes on beyond its place: a page that is scrolled. */
+  readonly long?: true;
+}
 export interface Shown {
   readonly at: number;
   /** How the desk stood (`sign.ts`): only there every box lies over itself. */
   readonly sign: string;
-  readonly market: string;
-  readonly boxes: readonly { readonly is: string; readonly at: Place; readonly words: number }[];
+  /** Of the desk alone. */
+  readonly market?: string;
+  /** Each part of it, by the selector that finds the live one. */
+  readonly boxes: readonly Part[];
+  /** The place that says from when it is. */
   readonly foot: Place;
   /** Where the picture lies in the browser's own store. */
   readonly in: readonly [store: string, file: string];
@@ -34,13 +46,13 @@ export const waits = (box: Element): boolean =>
   !!box.querySelector('.pending[role=status]') ||
   [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
 const HEARS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'resize', 'storage'] as const;
-/** The real one, as soon as it is on the page. */
-const real = (): Element | null => document.querySelector('#root .summit');
-
 const hides = (): boolean => /"hideBalances":true/.test(localStorage.getItem('intafaced.customer.view.v1') ?? '');
-/** As much is written in it as there was, and a chart has its candles. */
-function full(box: Element, words: number): boolean {
-  if ((box.textContent?.length ?? 0) < words * 0.7 || waits(box)) return false;
+/** A canvas that nobody has drawn on yet has no width of its own. */
+export const inksOf = (box: Element): number =>
+  [...box.querySelectorAll<HTMLElement>('canvas[width]:not(.pool)')].filter((one) => one.offsetWidth).length;
+/** As much is written in it as there was, as many small charts are drawn, and a large one has its candles. */
+function full(box: Element, { words, inks = 0 }: Part): boolean {
+  if ((box.textContent?.length ?? 0) < words * 0.7 || waits(box) || (inks && inksOf(box) < inks * 0.7)) return false;
   const all = [...box.querySelectorAll<Drawn>('canvas')];
   return !all.length || !box.querySelector('.chart') || all.some((one) => one.candles);
 }
@@ -65,13 +77,15 @@ export default function last(frame: Frame): void {
   if (frame.over) return;
   const { shade } = frame,
     host = shade.host as HTMLElement,
+    /** The real one, as soon as it is on the page. */
+    real = (): Element | null => document.querySelector(`#root :is(${frame.real})`),
     find = (who: Who): (Unpacked & { who: Who; is: Shown }) | null => {
-      const note = who === undefined ? null : frame.own(who, 'last-picture');
+      const note = frame.note(who);
       if (note === null) return null;
       try {
         const is = JSON.parse(note) as Shown,
           market = new URLSearchParams(location.search).get('symbol') ?? 'BTC-PERP';
-        if (is.sign !== frame.sign(who) || is.market !== market || Date.now() - is.at > TOO_OLD_MS || hides()) return null;
+        if (is.sign !== frame.sign(who) || (is.market ?? market) !== market || Date.now() - is.at > TOO_OLD_MS || hides()) return null;
         return { ...frame.unpack(note), who, is };
       } catch {
         return null;
@@ -91,7 +105,7 @@ export default function last(frame: Frame): void {
     finger = frame.finger,
     timer: ReturnType<typeof setTimeout> | undefined;
   /** Somebody signed out, changed the account, the desk or the window, or hid their amounts, here or in another tab. */
-  const stale = (): boolean => !one || frame.own(one.who, 'last-picture') !== one.note || one.is.sign !== frame.sign(one.who) || hides();
+  const stale = (): boolean => !one || frame.note(one.who) !== one.note || one.is.sign !== frame.sign(one.who) || hides();
 
   /** The only way out, whatever the reason: out of sight at once, and off the page when nothing that was meant for it can reach the desk any more. */
   const away = (): void => {
@@ -164,8 +178,8 @@ export default function last(frame: Frame): void {
     if (!now) return;
     now.here.then(
       () => {
-        // Meanwhile the desk may have come, or it isn't theirs to see any more.
-        if (frame.over || up || frame.who !== who || stale()) return;
+        // Meanwhile the desk may have come, or it isn't theirs to see any more. The app's own words may stand in front of the frame already (`first.ts`).
+        if (frame.over || up || host.firstChild || frame.who !== who || stale()) return;
         up = now.image;
         up.draggable = false;
         // From here on a press on an old figure goes to the picture.
@@ -185,7 +199,8 @@ export default function last(frame: Frame): void {
   if (frame.said) show();
 
   frame.stays = (desk) => {
-    shade.querySelector('.summit')?.remove();
+    // Beside what is left of it lies the real one.
+    for (const part of [...shade.children].filter((one) => one !== up && !one.matches('style, link'))) part.remove();
     if (!up) {
       end();
       return false;
@@ -197,10 +212,10 @@ export default function last(frame: Frame): void {
     }
     const { is } = one!,
       until = performance.now() + MOST_MS;
-    let left: { box: Element; at: Place; words: number }[] = [];
+    let left: (Part & { box: Element })[] = [];
     const look = (): void => {
       if (!seen) return;
-      left = left.filter(({ box, words }) => !full(box, words));
+      left = left.filter((part) => !full(part.box, part));
       if (!left.length || !desk.isConnected || performance.now() > until || desk.querySelector(OPEN)) return away();
       up!.style.clipPath = shape([...left.map(({ at }) => at), is.foot]);
       timer = setTimeout(look, LOOKS_MS);
@@ -211,9 +226,9 @@ export default function last(frame: Frame): void {
     requestAnimationFrame(() => {
       if (!seen) return;
       clearTimeout(timer);
-      left = is.boxes.flatMap(({ is, at, words }) => {
-        const box = desk.querySelector(`.box:not([hidden])[data-box="${CSS.escape(is)}"]`);
-        return box && near(box.getBoundingClientRect(), at) ? [{ box, at, words }] : [];
+      left = is.boxes.flatMap((one) => {
+        const box = desk.querySelector(one.is);
+        return box && (one.long || near(box.getBoundingClientRect(), one.at)) ? [{ ...one, box }] : [];
       });
       // The desk is drawn first, under the picture. Cutting that anew is work for the drawing after it.
       timer = setTimeout(look);

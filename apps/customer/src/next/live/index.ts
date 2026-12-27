@@ -721,6 +721,14 @@ const lastPicture = createLastPicture({
     const now = person.settings && get(person.settings);
     return !now || !('value' in now) || now.value.hideAmounts !== false;
   }),
+  fresh: derive((get) => {
+    if (get(userId) === null) return true;
+    const { account: sum, holdings, positions, ...others } = seen;
+    return (
+      [sum, holdings, positions].every((one) => get(one as Live<unknown>).is === 'known') &&
+      Object.values(others).every((one) => get(one as Live<unknown>).is !== 'old')
+    );
+  }),
 });
 
 const liveDangers = withFailed(risk.dangers, owned);

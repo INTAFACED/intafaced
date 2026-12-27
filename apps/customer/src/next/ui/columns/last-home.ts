@@ -1,0 +1,90 @@
+/**
+ * Home as it stands now, on a computer and on the phone, for the first moment of the next visit: what `ui/desk/last-picture.ts` is for the desk, by the same
+ * rules. Its glass is drawn by the graphics chip, and no copy of the page has that, so in the picture it is flat, as in a browser that can't draw it.
+ */
+import { photo } from '../../base/photo';
+import { inksOf, type Shown } from '../../frame/last';
+import { size } from '../../frame/sign';
+import { asOf, blanked, OPEN, placeOf, share, wordsOf } from '../desk/last-picture';
+
+const FLAT = `
+.glass { background: rgb(var(--g0)); }
+.glass .pane, .ph .page.bare .pane { background: rgb(var(--g1)); box-shadow: inset 0 1px rgba(var(--t1), .19), inset 0 0 0 1px rgba(var(--t1), .06); }
+.ph .page.bare { background: rgb(var(--g0)); }`;
+const FLOATS = 'dialog,[popover],[role=tooltip],script,style';
+/** Where money goes to or comes from, and a person's letters: nobody needs them for the first moment. */
+const PRIVATE = /0x[\da-f]{3}|@/i;
+const roomNow = (): HTMLElement | null => document.querySelector('#root .glass, #root .ph');
+
+/** Somebody would read there that something is still on its way. */
+function reads(home: Element): boolean {
+  const words = document.createTreeWalker(home, NodeFilter.SHOW_TEXT);
+  while (words.nextNode()) if (/…\s*$/.test(words.currentNode.nodeValue ?? '') && words.currentNode.parentElement!.offsetWidth) return true;
+  return false;
+}
+/** Everything on it is there and of now, it is their own, and nobody is in the middle of something. */
+export function stands(room: HTMLElement): boolean {
+  const home = room.querySelector<HTMLElement>('.home');
+  return (
+    !!home?.offsetWidth &&
+    // A page over it, or a question that is being answered.
+    !room.matches('.staged, .asks') &&
+    !!room.querySelector('.who > .live, .feed.live') &&
+    !home.matches('.ft-reading, [data-projecting]') &&
+    !room.querySelector(`${OPEN}, [inert]`) &&
+    ![...room.querySelectorAll<HTMLInputElement>('input, textarea')].some((one) => one.value) &&
+    !reads(home)
+  );
+}
+/** Nothing that floats, nothing private that isn't a figure, and in place of "Live" the time it is from. */
+export function asOld(copy: HTMLElement, at: number): void {
+  for (const one of copy.querySelectorAll(FLOATS)) one.remove();
+  // The other rooms lie there too, unseen.
+  for (const one of copy.querySelectorAll('main')) if (!one.querySelector('.home')) one.remove();
+  const page = copy.querySelector('.page');
+  page?.classList.add('bare');
+  for (const one of page?.querySelectorAll(':scope > :not(.home)') ?? []) one.remove();
+  blanked(copy, PRIVATE);
+  for (const one of copy.querySelectorAll('.me')) blanked(one, /\S/);
+  const said = copy.querySelector('.who > .live, .feed.live');
+  said?.classList.remove('live');
+  if (said?.lastChild) said.lastChild.nodeValue = asOf(at);
+}
+/** Where it says so, with as much room beside it as the time needs. */
+function says(room: HTMLElement): Shown['foot'] {
+  const box = (one: string): DOMRect => room.querySelector(one)!.getBoundingClientRect();
+  if (room.matches('.ph')) {
+    const { left } = box('.feed');
+    return share(left, 0, box('.top > :last-child').left - left, box('.top').bottom);
+  }
+  const { right } = box('.bar .palette');
+  return share(right, 0, box('.who > .live').right - right, box('.bar').bottom);
+}
+function parts(room: HTMLElement): Shown['boxes'] {
+  const home = room.querySelector<HTMLElement>('.home')!;
+  if (room.matches('.ph')) {
+    // One page that is pushed: what lies between its head and the dock. Its parts come one after the other and move each other down.
+    const { bottom } = room.querySelector('.top')!.getBoundingClientRect(),
+      { top } = room.querySelector('.dock')!.getBoundingClientRect();
+    return [
+      { is: '.home', at: share(0, bottom, innerWidth, top - bottom), words: home.textContent!.length, inks: inksOf(home), long: true },
+    ];
+  }
+  return ['.hero', '.aside', '.mid', '.own'].flatMap((name) => {
+    const one = home.querySelector<HTMLElement>(`:scope > ${name}`);
+    return one?.offsetWidth ? [{ is: `.home > ${name}`, at: placeOf(one), words: wordsOf(one), inks: inksOf(one) }] : [];
+  });
+}
+/** `now`: the figures stand for this moment, and not for one that somebody points at. */
+export async function take(now: () => boolean): Promise<(Omit<Shown, 'in'> & { readonly picture: Blob }) | null> {
+  const room = roomNow();
+  if (!room || !now() || !stands(room)) return null;
+  const phone = room.matches('.ph');
+  // It opens at its head.
+  if (phone && room.querySelector('.room')?.scrollTop) return null;
+  const at = Date.now(),
+    sign = (): string => `${phone ? 'phone' : 'home'} ${size()}`,
+    is = { at, sign: sign(), boxes: parts(room), foot: says(room) },
+    picture = await photo(room, (copy) => asOld(copy, at), FLAT);
+  return is.sign === sign() ? { ...is, picture } : null;
+}

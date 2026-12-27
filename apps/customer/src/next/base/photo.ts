@@ -1,6 +1,7 @@
 /**
  * A picture of a part of the page, exactly as it stands. The browser draws it from a copy of the elements with the page's own sheets and letters inside, in the
- * screen's own dots, so later it lies on the same place to the pixel. `change` may take things out of the copy first. The page itself is never touched.
+ * screen's own dots, so later it lies on the same place to the pixel. `change` may take things out of the copy first, and `more` is a sheet that only the
+ * picture has. The page itself is never touched.
  *
  * It takes a moment of the page's time, so it belongs in one that nobody uses. A browser that can't do it throws, and then there is no picture.
  */
@@ -96,7 +97,8 @@ function copied(room: HTMLElement): { copy: HTMLElement; come: Promise<unknown>[
   room.querySelectorAll('*').forEach((a, i) => {
     const b = to[i]!;
     if (a instanceof HTMLCanvasElement) {
-      if (!a.width || !a.height || !a.offsetWidth) return b.remove();
+      // What the graphics chip drew for the page's ground is gone by now, and nobody can ask for it.
+      if (!a.width || !a.height || !a.offsetWidth || a.classList.contains('pool')) return b.remove();
       const drawn = document.createElement('img'),
         is = getComputedStyle(a);
       for (const { name, value } of a.attributes) if (name !== 'width' && name !== 'height') drawn.setAttribute(name, value);
@@ -131,7 +133,7 @@ function copied(room: HTMLElement): { copy: HTMLElement; come: Promise<unknown>[
 const dots = (side: number): number => Math.ceil(side * devicePixelRatio - 0.01);
 /** Without loss as long as it is no larger than this, because it holds letters and lines. A large screen's is a little rougher then. */
 const MOST = 1_100_000;
-export async function photo(room: HTMLElement, change: (copy: HTMLElement) => void): Promise<Blob> {
+export async function photo(room: HTMLElement, change: (copy: HTMLElement) => void, more = ''): Promise<Blob> {
   const sharp = devicePixelRatio,
     { width, height } = document.documentElement.getBoundingClientRect(),
     [w, h] = [dots(width), dots(height)],
@@ -149,7 +151,7 @@ export async function photo(room: HTMLElement, change: (copy: HTMLElement) => vo
   page.style.setProperty('zoom', String((Number(document.documentElement.style.zoom) || 1) * sharp));
   const style = document.createElement('style'),
     [css] = await Promise.all([look(), ...come]);
-  style.textContent = css;
+  style.textContent = css + shared(more, sharp);
   page.prepend(style);
   const image = new Image(),
     size = `width="${w}" height="${h}"`,
@@ -158,9 +160,13 @@ export async function photo(room: HTMLElement, change: (copy: HTMLElement) => vo
   await image.decode();
   const canvas = new OffscreenCanvas(w, h);
   canvas.getContext('2d', { alpha: false })!.drawImage(image, 0, 0);
-  for (const quality of [1, 0.9, 0.75]) {
-    const blob = await canvas.convertToBlob({ type: 'image/webp', quality });
-    if (blob.type !== 'image/webp') throw new Error('not packed');
+  // Safari writes no WebP. What it gives then is without loss too, and larger.
+  for (const [type, quality] of [
+    ['image/webp', 1],
+    ['image/webp', 0.9],
+    ['image/jpeg', 0.85],
+  ] as const) {
+    const blob = await canvas.convertToBlob({ type, quality });
     if (blob.size <= MOST) return blob;
   }
   throw new Error('too large');

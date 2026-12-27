@@ -34,6 +34,15 @@ export function stands(desk: HTMLElement): boolean {
   );
 }
 
+/** Takes the words that are like this out of a copy, and leaves room as wide as they were, so that nothing moves up. */
+export function blanked(copy: Element, like: RegExp): void {
+  const words = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+  while (words.nextNode()) {
+    const one = words.currentNode;
+    if (like.test(one.nodeValue ?? '')) one.nodeValue = one.nodeValue!.replace(/\S/g, '\u2007');
+  }
+}
+
 /** How old figures look on the desk, and nothing that could be taken for one of now. */
 export function asOld(copy: HTMLElement, at: number): void {
   for (const one of copy.querySelectorAll(FLOATS)) one.remove();
@@ -43,18 +52,13 @@ export function asOld(copy: HTMLElement, at: number): void {
   for (const one of copy.querySelectorAll('input')) one.removeAttribute('value');
   for (const ticket of copy.querySelectorAll('.box')) {
     if (!takesOrders(ticket)) continue;
-    const words = document.createTreeWalker(ticket, NodeFilter.SHOW_TEXT);
-    // Room as wide as the figure was, so nothing moves up.
-    while (words.nextNode()) {
-      const one = words.currentNode;
-      if (/\d/.test(one.nodeValue ?? '')) one.nodeValue = one.nodeValue!.replace(/\S/g, '\u2007');
-    }
+    blanked(ticket, /\d/);
     for (const one of ticket.querySelectorAll('[placeholder]')) one.removeAttribute('placeholder');
   }
   const foot = copy.querySelector('.foot'),
     said = foot?.querySelector('.sayAll');
   foot?.classList.add('waking');
-  if (said) said.textContent = `As of ${dayDate(at)}, ${clockTime(at)} · opening the desk…`;
+  if (said) said.textContent = `${asOf(at)} · opening the desk…`;
 }
 
 /** How much is written where somebody sees it. A list goes on far below its edge, and those rows come late. */
@@ -68,18 +72,30 @@ export function wordsOf(box: Element): number {
   }
   return n;
 }
+/** In shares of the window. */
+export const share = (x: number, y: number, w: number, h: number): Shown['foot'] => [
+  x / innerWidth,
+  y / innerHeight,
+  w / innerWidth,
+  h / innerHeight,
+];
+export function placeOf(one: Element): Shown['foot'] {
+  const { x, y, width, height } = one.getBoundingClientRect();
+  return share(x, y, width, height);
+}
+export const asOf = (at: number): string => `As of ${dayDate(at)}, ${clockTime(at)}`;
 export async function take(user: string | null, market: string): Promise<(Omit<Shown, 'in'> & { readonly picture: Blob }) | null> {
   const desk = document.querySelector<HTMLElement>('#root .summit');
   if (!desk?.offsetWidth || !stands(desk)) return null;
   const at = Date.now(),
-    place = (one: Element): Shown['foot'] => {
-      const { x, y, width, height } = one.getBoundingClientRect();
-      return [x / innerWidth, y / innerHeight, width / innerWidth, height / innerHeight];
-    },
     boxes = [...desk.querySelectorAll<HTMLElement>('.box:not([hidden])')]
       .filter((one) => !takesOrders(one))
-      .map((one) => ({ is: one.dataset['box'] ?? '', at: place(one), words: wordsOf(one) })),
-    foot = place(desk.querySelector('.foot')!),
+      .map((one) => ({
+        is: `.box:not([hidden])[data-box="${CSS.escape(one.dataset['box'] ?? '')}"]`,
+        at: placeOf(one),
+        words: wordsOf(one),
+      })),
+    foot = placeOf(desk.querySelector('.foot')!),
     is = sign(user);
   const picture = await photo(desk, (copy) => asOld(copy, at));
   // The desk went on being arranged meanwhile.

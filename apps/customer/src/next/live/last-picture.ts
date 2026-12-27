@@ -17,8 +17,11 @@ import type { Store } from './store';
  */
 export const STORE = 'intafaced.last-picture';
 const own = (user: string | null, name: string): string => `intafaced.next.${user ?? 'visitor'}.${name}`;
-export const nameOf = (user: string | null): string => own(user, 'last-picture');
-const NOTE = /^intafaced\.next\..+\.last-picture$/;
+/** The desk's, and that of Home, on a computer or on the phone. All of them go together. */
+export type Of = 'last' | 'home';
+export const nameOf = (user: string | null, of: Of): string => own(user, `${of}-picture`);
+const namesOf = (user: string | null): string[] => [nameOf(user, 'last'), nameOf(user, 'home')];
+const NOTE = /^intafaced\.next\..+\.(?:last|home)-picture$/;
 /**
  * The account this person chose last on this device. The tab in which it changes says so, because another one goes on standing on the account before: that one
  * may not leave a picture any more.
@@ -26,7 +29,7 @@ const NOTE = /^intafaced\.next\..+\.last-picture$/;
 export const chosenOf = (user: string | null): string => own(user, 'last-account');
 const CHOSEN = /^intafaced\.next\..+\.last-account$/;
 const AFTER_MS = 4_000;
-/** By then the page has what belongs to whoever is here now, and only has to draw it. */
+/** So long somebody has seen it, and its small charts are drawn one after the other. */
 export const DRAWN_MS = 1_000;
 /** After this long it isn't shown any more (`frame/last.ts`, which comes alone and so says it for itself), and nobody has to come back for it to go. */
 export const TOO_OLD_MS = 7 * 24 * 3_600_000;
@@ -62,11 +65,13 @@ export interface Whose {
   /** The person, their wallet, the exchange and the account behind it. Null while one of them isn't known. */
   readonly account: Store<string | null>;
   readonly hidden: Store<boolean>;
+  /** What stands on Home is of now, and not from their last visit or from an answer that can't be read again. */
+  readonly fresh: Store<boolean>;
 }
 /** Gives the picture and what belongs on its note, or null when there is nothing worth keeping. It is asked only while the room stands. */
 export type Draw = (user: string | null) => Promise<{ readonly picture: Blob } | null>;
 
-export function createLastPicture({ userId, visits, account, hidden }: Whose) {
+export function createLastPicture({ userId, visits, account, hidden, fresh }: Whose) {
   /**
    * The page shows whoever is here now. When that changes, its charts stand as they were until they are drawn again, and a tab that nobody looks at draws
    * nothing. So there is no picture of it until it has been seen since.
@@ -79,7 +84,7 @@ export function createLastPicture({ userId, visits, account, hidden }: Whose) {
         if (mine === changes) drawn = true;
       };
     drawn = false;
-    setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), DRAWN_MS);
+    requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), DRAWN_MS));
   };
   /** Whose screen this is. Null: nobody can say it yet, or it may not be kept. */
   const whose = (): string | null => {
@@ -97,7 +102,8 @@ export function createLastPicture({ userId, visits, account, hidden }: Whose) {
   };
   /** Whoever isn't here any more leaves nothing. */
   const only = (user: string | null): void => {
-    for (const name of [...notes(), ...notes(CHOSEN)]) if (name !== nameOf(user) && name !== chosenOf(user)) keptHere.drop(name);
+    const theirs = [...namesOf(user), chosenOf(user)];
+    for (const name of [...notes(), ...notes(CHOSEN)]) if (!theirs.includes(name)) keptHere.drop(name);
     if (window.__ifcFrame?.who !== user) window.__ifcFrame?.away?.();
     sweep().catch(() => undefined);
   };
@@ -131,19 +137,20 @@ export function createLastPicture({ userId, visits, account, hidden }: Whose) {
       if (now !== had && (had !== null || keptHere.get(chosen) === (began.get(chosen) ?? null))) keptHere.set(chosen, now);
       had = now;
       // What a note begins with says whose it is.
-      if (keptHere.get(chosen) === now && keptHere.get(nameOf(user))?.startsWith(`{"account":${JSON.stringify(now)},`) === false) forget();
+      const its = `{"account":${JSON.stringify(now)},`;
+      if (keptHere.get(chosen) === now && namesOf(user).some((name) => keptHere.get(name)?.startsWith(its) === false)) forget();
     }
     if (hidden.read()) forget();
   };
 
-  function keep(draw: Draw): () => void {
+  function keep(of: Of, draw: Draw): () => void {
     let stop: (() => void) | null = null,
       over = false;
     const timer = setTimeout(
       () =>
         void import('./last-picture-take').then(
           ({ takes }) => {
-            if (!over) stop = takes(() => ({ user: userId.read(), whose: whose() }), draw);
+            if (!over) stop = takes(() => ({ user: userId.read(), whose: of === 'last' || fresh.read() ? whose() : null }), of, draw);
           },
           () => undefined,
         ),

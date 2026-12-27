@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { TOO_OLD_MS as shownFor } from '../frame/last';
-import { createLastPicture, DRAWN_MS, TOO_OLD_MS, type Draw } from './last-picture';
+import { createLastPicture, DRAWN_MS, TOO_OLD_MS, type Draw, type Of } from './last-picture';
 import { EVERY_MS, QUIET_MS } from './last-picture-take';
 import type { Store } from './store';
 
@@ -26,13 +26,13 @@ const ANN = 'intafaced.next.ann.last-picture',
   NOBODY = 'intafaced.next.visitor.last-picture';
 const stops: (() => void)[] = [];
 const visit = (user: string | null, account: string | null = user && `${user}:one`, visits = user === null) => {
-  const whose = { userId: here(user), account: here(account), visits: here(visits), hidden: here(false) },
+  const whose = { userId: here(user), account: here(account), visits: here(visits), hidden: here(false), fresh: here(true) },
     { keep, start } = createLastPicture(whose);
   stops.push(start());
   return {
     ...whose,
-    keep: async (draw: Draw) => {
-      stops.push(keep(draw));
+    keep: async (draw: Draw, of: Of = 'last') => {
+      stops.push(keep(of, draw));
       // The file that takes it comes once the room has settled.
       await vi.advanceTimersByTimeAsync(4_000);
       await vi.dynamicImportSettled();
@@ -65,7 +65,7 @@ const leaves = async () => {
   see('hidden');
   await vi.advanceTimersByTimeAsync(5);
 };
-const kept = () => Object.keys(localStorage).filter((name) => name.endsWith('.last-picture'));
+const kept = () => Object.keys(localStorage).filter((name) => name.endsWith('-picture'));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -256,6 +256,43 @@ it('is left only by a tab that stands on the account they chose last', async () 
   expect(kept()).toEqual([ANN]);
 });
 
+// Catches: one room's picture that takes the other's away, and Home's left behind where the desk's is deleted.
+it("keeps the desk's and Home's beside each other, and takes both away together", async () => {
+  const HOME = ANN.replace('last-', 'home-');
+  const both = async () => {
+    const ann = visit('ann');
+    // One room after the other.
+    for (const of of ['last', 'home'] as const) {
+      await ann.keep(picture, of);
+      await leaves();
+      see('visible');
+      stops.pop()!();
+    }
+    expect(kept().sort()).toEqual([HOME, ANN]);
+    expect(files()).toHaveLength(2);
+    return ann;
+  };
+  for (const end of [
+    (ann: ReturnType<typeof visit>) => ann.account.set('ann:copy'),
+    (ann: ReturnType<typeof visit>) => ann.hidden.set(true),
+    (ann: ReturnType<typeof visit>) => (ann.userId.set('ben'), ann.account.set('ben:one')),
+    () => forgetDeviceSessionKeys(),
+  ]) {
+    end(await both());
+    expect(kept()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(files()).toEqual([]);
+    for (const stop of stops.splice(0)) stop();
+  }
+  // One that is too old, or of another account, takes the other along.
+  for (const is of [note('ann:one', 'ann', Date.now() - TOO_OLD_MS), note('ann:copy', 'ann')]) {
+    localStorage.setItem(ANN, note('ann:one', 'ann'));
+    localStorage.setItem(HOME, is);
+    visit('ann');
+    expect(kept()).toEqual([]);
+  }
+});
+
 // Catches: somebody's screen that stays on a device for good because they never came back: only its own person would have taken it away.
 it('is deleted after seven days by whoever opens the app, before anybody has said who that is', async () => {
   const opens = async () => {
@@ -355,10 +392,10 @@ it.each([
 ])('is taken only once the page was drawn again after %s', async (_, change, name) => {
   const waiting: FrameRequestCallback[] = [],
     frame = (f: FrameRequestCallback) => (document.visibilityState === 'visible' ? Number(setTimeout(() => f(0), 16)) : waiting.push(f)),
-    looks = async () => {
+    looks = async (ms: number) => {
       see('visible');
       waiting.splice(0).forEach(frame);
-      await vi.advanceTimersByTimeAsync(DRAWN_MS / 2);
+      await vi.advanceTimersByTimeAsync(ms);
     };
   vi.stubGlobal('requestAnimationFrame', frame);
   const draw = vi.fn<Draw>(() => Promise.resolve(null)),
@@ -370,7 +407,11 @@ it.each([
   await change(ann);
   await vi.advanceTimersByTimeAsync(60_000);
   expect([draw.mock.calls.length, kept()]).toEqual([1, []]);
-  await looks();
+  // The page was only just drawn again, and its small charts come one after the other.
+  await looks(DRAWN_MS / 2);
+  await leaves();
+  expect([draw.mock.calls.length, kept()]).toEqual([1, []]);
+  await looks(DRAWN_MS + 100);
   await leaves();
   expect([draw.mock.calls.length, kept()]).toEqual([2, [name]]);
 });

@@ -183,7 +183,7 @@ export const bootScript = (files: PageFiles, frame = '', sheets: readonly string
       sheets: desk ? ${JSON.stringify(sheets)} : [],
       letters: letters,
       rest: desk ? ${JSON.stringify(rest)} : undefined,
-      last: desk ? ${JSON.stringify(last)} : undefined,
+      last: ${JSON.stringify(last)},
       version: (document.currentScript || {}).src,
       asked: asked,
     });
