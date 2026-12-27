@@ -74,9 +74,16 @@ export function everyday(t, user) {
   /** Holds the button that sends, after what the page still asks for once in this browser, until `done` says that the exchange has it. */
   async function held(name, what, done, send = true) {
     const hold = page.getByRole('button', { name }).last();
-    if (phone) await (await recorded('next-phone.mjs')).allow(topSheet(), hold, new Set());
-    await there(hold, `"Hold to …" for ${what}`);
+    if (phone) await there(hold.or(topSheet().getByRole('button', { name: /^(Allow|Agree)/ })).first(), `"Hold to …" for ${what}`);
+    // Where money leaves beside an open trade the page asks for a tick first, and until then the button can't be held.
     for (const risk of await topSheet().getByRole('checkbox').all()) await risk.check();
+    if (phone)
+      await (
+        await recorded('next-phone.mjs')
+      )
+        .allow(topSheet(), hold, new Set())
+        .catch(async () => fail(`"Hold to …" for ${what} can't be held: ${await squash(topSheet())}`));
+    await there(hold, `"Hold to …" for ${what}`);
     if (!send) return squash(phone ? topSheet() : hold.locator('xpath=ancestor::section[1]'));
     const has = await done();
     await hold.click({ delay: HOLD_MS });
