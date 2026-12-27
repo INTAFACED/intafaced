@@ -41,6 +41,52 @@ LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs apply --state "$LOCAL_STAC
 
 As root, Postgres runs as OS user `postgres`, which cannot enter `/root`: set `LOCAL_STACK_STATE` outside it.
 
+## Windows, through WSL
+
+The stack runs in Ubuntu on WSL 2, not in Windows itself. These steps are for an x64 PC.
+
+1. In PowerShell: `wsl --install -d Ubuntu-24.04`, restart if it asks, then open Ubuntu and make your user. Every later step is typed in Ubuntu.
+2. Tools. Ubuntu 24.04 carries PostgreSQL 16, and the stack runs its own copy of it on its own port:
+
+   ```sh
+   sudo apt update && sudo apt install -y build-essential curl git lsof postgresql-16
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+   curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+   ```
+
+   Then close Ubuntu and open it again, so that it finds them.
+
+3. The code, in your Linux home and not under `/mnt/c`, which is slow and does not keep the private file modes the stack sets:
+
+   ```sh
+   cd ~ && git clone https://github.com/INTAFACED/intafaced.git && cd intafaced
+   nvm install "$(cat .node-version)" && corepack enable
+   pnpm install --frozen-lockfile
+   ```
+
+   Another Node has to be `^20.19.0` or `>=22.12.0`. `engines` in `package.json` allows more, but with an older one the bundler's Linux build is skipped and the customer build fails. `corepack enable` puts pnpm next to node, where the stack looks for it.
+
+4. `nats-server` and `anvil`. The stack carries a checked NATS for Apple silicon only, so name a Linux one; without `anvil` there is no TEST chain. These are the versions and checksums of `.github/actions/nats-server` and `.github/actions/anvil`:
+
+   ```sh
+   mkdir -p ~/stack-bin && cd ~/stack-bin
+   curl -fsSLo nats.tgz https://github.com/nats-io/nats-server/releases/download/v2.10.24/nats-server-v2.10.24-linux-amd64.tar.gz
+   curl -fsSLo foundry.tgz https://github.com/foundry-rs/foundry/releases/download/v1.5.1/foundry_v1.5.1_linux_amd64.tar.gz
+   sha256sum -c <<'SUMS' && tar -xzf nats.tgz --strip-components=1 nats-server-v2.10.24-linux-amd64/nats-server && tar -xzf foundry.tgz anvil
+   ee6500f364e3a741b496ae0296c04f2a9d53bbaabac457104ac74596b4a59d85  nats.tgz
+   73640b01bd9ed29fdb4965085099371f8cf0dbbec3e2086cf54564efc4dcfe88  foundry.tgz
+   SUMS
+   cat >> ~/.bashrc <<'RC'
+   export LOCAL_STACK_NATS_BIN="$HOME/stack-bin/nats-server"
+   export LOCAL_STACK_ANVIL_BIN="$HOME/stack-bin/anvil"
+   export LOCAL_STACK_STATE="$HOME/.intafaced/local-test-stack"
+   RC
+   source ~/.bashrc
+   ```
+
+5. `cd ~/intafaced`, then the four commands of [A fresh stack](#a-fresh-stack-or-a-cloud-container-root). The first start also builds the Rust services, which takes some minutes.
+6. Open http://localhost:3210 in your Windows browser: WSL passes `localhost` on to Ubuntu. `pnpm local:stack:stop` stops the stack.
+
 ## Founder console
 
 A new browser asks for a code "mailed" to `email-outbox.log` in the state folder: `local-test-entry.mjs code a|b`, valid about 30 seconds. `ADMIN_TREASURY_TOKEN` (treasury doors) is minted for founder a for 24 hours at console start; after founder a's session is revoked or the pair is enrolled again, `restart admin`.

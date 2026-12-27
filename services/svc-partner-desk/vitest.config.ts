@@ -10,7 +10,15 @@ const viem = createRequire(createRequire(import.meta.url).resolve('viem'));
  * closed, a kill, and two copies side by side. `PARTNER_DESK_SHORT= pnpm test` stops the service at every point where it can stop.
  */
 export default defineConfig({
-  plugins: [{ name: 'signing as viem does', resolveId: (id) => (id.startsWith('@noble/') ? viem.resolve(id) : null) }],
+  plugins: [
+    { name: 'signing as viem does', resolveId: (id) => (id.startsWith('@noble/') ? viem.resolve(id) : null) },
+    // The coins and the logo come from the app when the page is made. No test depends on them.
+    {
+      name: 'without the look',
+      resolveId: (id) => (id === 'made:look' ? '\0made:look' : null),
+      load: (id) => (id === '\0made:look' ? `export const COINS = {}; export const LOGO_PATH = '';` : null),
+    },
+  ],
   test: {
     ...TEST_BUDGET,
     include: [

@@ -1,7 +1,7 @@
 /** The leader's group: what they earned, how each day was paid, how far their members are, and the message that brings them over. */
 import { bringIn } from './crew.js';
 import { dayBook } from './day-book.js';
-import { bars, climb, fileOf, firstDay, wrong } from './days.js';
+import { bars, climb, fileOf, firstCount, firstDay, wrong } from './days.js';
 import { Lens, Mark, T, cash, clock, day, dollars, draws, exact, figure, h, many, put, rough, short, soon, utc } from './kit.js';
 import { go, lines, reach, toTheName } from './page.js';
 import { person, store } from './person.js';
@@ -70,6 +70,12 @@ export function makeGroup() {
     const all = days.flatMap((d) => d.view.recipients.map((x) => x.credited));
     return all.includes(null) ? null : all.reduce((a, x) => a + D.of(x), 0n);
   };
+  /** Where the first day that is counted begins: with the link, or with today if nobody traded before it. */
+  const firstFrom = () => {
+    const begun = Date.parse(today()),
+      isCounted = desk.closeToday ? desk.closeToday.next === today() : now() >= begun + HOUR;
+    return Math.max(Date.parse(desk.openedAt), isCounted ? begun : begun - DAY);
+  };
   const drawClimb = draws(climbBox, (w, y) => {
     if (!desk) return [];
     const all = D.of(desk.earned.total),
@@ -77,11 +83,7 @@ export function makeGroup() {
       base = cents(all - sum),
       about = desk.earned.today.about,
       there = credited();
-    if (!days.length) {
-      // The day whose count comes next, and so the same one that the words above name.
-      const begun = Date.parse(today()) - (isEnding() ? DAY : 0);
-      return firstDay({ from: Math.max(Date.parse(desk.openedAt), begun), now: now() })(w, y);
-    }
+    if (!days.length) return firstDay({ from: firstFrom(), now: now() })(w, y);
     return [
       T(0, 9, 'All of it, day by day'),
       climb({
@@ -114,9 +116,6 @@ export function makeGroup() {
     drawBars();
   };
   const closes = () => soon(Date.parse(after(today())) + HOUR, now());
-  /** Whether the day that ended at the last midnight UTC is still to be counted: for about an hour after it, and only if this group was there. */
-  const isEnding = () =>
-    now() < Date.parse(today()) + HOUR && Date.parse(desk.openedAt) < Date.parse(today()) && desk.closeToday?.next !== today();
   /** A day is a UTC day for everybody, because the exchange counts by it. Whoever lives by another clock reads when that is. */
   const runs = () => {
     const at = clock(Date.parse(today()));
@@ -323,9 +322,7 @@ export function makeGroup() {
     put(
       r.sub,
       !n
-        ? isEnding()
-          ? `The day that ended at ${clock(Date.parse(today()))} is counted about ${clock(Date.parse(today()) + HOUR)}`
-          : `Counted when the day closes, about ${closes()}`
+        ? `Counted when the day closes, about ${soon(firstCount(firstFrom()), now())}`
         : `${n} day${n > 1 ? 's' : ''} closed${days.length ? `, ${how}` : ''}${fromMadeUp(d.earned)}`,
     );
     r.monthBox.hidden = d.earned.month === d.earned.total;

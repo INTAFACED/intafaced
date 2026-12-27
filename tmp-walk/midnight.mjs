@@ -21,7 +21,7 @@ try {
   if (/the day began/.test(await b.text('.hero')) || !/link made/.test(await b.text('.hero'))) b.ok('the line shows the day that is counted next', !/link made/.test(await b.text('.hero'))); else b.say('the line still shows the day of the link');
   { const said = await a.text('.hero'), other = await b.text('.hero');
     a.say('before nine, one who sold yesterday:', said); b.say('before nine, one who only has a link:', other);
-    a.ok('the words and the line name the same count, this morning', /The day that ended at 08:00 is counted about 09:00/.test(said) && /within the hour/.test(said), said);
+    a.ok('the words and the line name the same count, this morning', /Counted when the day closes, about 09:00(?! tomorrow)/.test(said) && /within the hour/.test(said), said);
     b.ok('and the other one tomorrow, in both', /about 09:00 tomorrow/.test(other) && !/within the hour/.test(other), other); }
   await pressA.click(); await pay(a, first); await wait(500); a.ok(`the exact pay ${first} of the day before`, /Matched/.test(await a.text('.really')), await a.text('.really')); await a.shot('closed');
   a.say('hero:', await a.text('.hero')); a.say('really:', await a.text('.really'));
