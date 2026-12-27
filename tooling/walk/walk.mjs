@@ -1,0 +1,294 @@
+#!/usr/bin/env node
+/**
+ * Walks the app in a browser on GitHub's machines, with TEST funds, and never on ours or on the beta.
+ *
+ *   walk.mjs start [<folder for pictures>] [--branch <pushed branch> | --at <commit>]   a signed-in tester, ready in about 2 minutes: g<n>
+ *   walk.mjs do g<n> <<'JS' ... JS       one step on its open page, with t, page, user, open, home, kit and print
+ *   walk.mjs stop g<n>
+ *   walk.mjs run <file.js> [more ...] [--branch <branch>] [--into <folder>]   each file on a machine of its own, all at once
+ *
+ * A tester's steps are commits on its own branch walks/<this computer>-<n>, and its answers are artifacts of that run
+ * (.github/workflows/walk.yml). Both are public, so a step names nobody and holds nothing private.
+ */
+import { execFile, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+
+const REPO = 'INTAFACED/intafaced';
+const HOME = process.env.WALKS_HOME ?? path.join(os.homedir(), '.intafaced', 'walks');
+const GIT = path.join(HOME, 'repo.git');
+const MOST = 40;
+const HOST = 'app.local-test.invalid';
+const wait = promisify(setTimeout);
+const at = (n, ...rest) => path.join(HOME, n, ...rest);
+const readJson = (file) => {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+};
+const git = async (args, { input, env } = {}) => {
+  const run = promisify(execFile)('git', ['-C', GIT, ...args], { maxBuffer: 1 << 26, env: { ...process.env, ...env } });
+  if (input !== undefined) run.child.stdin.end(input);
+  return (
+    await run.catch((e) =>
+      Promise.reject(
+        new Error(
+          String(e.stderr || e.message)
+            .trim()
+            .slice(-600),
+        ),
+      ),
+    )
+  ).stdout.trim();
+};
+
+let token = null;
+/** Reads GitHub. An answer that didn't change costs nothing of the hourly limit. */
+const seen = new Map();
+async function api(route, { raw = false } = {}) {
+  token ??= spawnSync('gh', ['auth', 'token'], { encoding: 'utf8' }).stdout.trim();
+  const known = seen.get(route);
+  const res = await fetch(route.startsWith('https:') ? route : `https://api.github.com/repos/${REPO}${route}`, {
+    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', ...(known && { 'if-none-match': known.etag }) },
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (res.status === 304) return known.body;
+  if (!res.ok) throw new Error(`GitHub answered ${res.status} to ${route}`);
+  if (raw) return Buffer.from(await res.arrayBuffer());
+  const body = await res.json();
+  seen.set(route, { etag: res.headers.get('etag'), body });
+  return body;
+}
+const patient = async (ask) => {
+  for (let go = 1; ; go++) {
+    try {
+      return await ask();
+    } catch (e) {
+      if (go === 5 || /answered 4(?!29)/.test(e.message)) throw e;
+      await wait(go * 1500);
+    }
+  }
+};
+
+/** A small copy of the repository for the walks alone: no files, one commit deep. */
+async function ready() {
+  fs.mkdirSync(HOME, { recursive: true, mode: 0o700 });
+  const mine = path.join(HOME, 'name');
+  if (!fs.existsSync(mine)) fs.writeFileSync(mine, randomBytes(2).toString('hex'));
+  if (fs.existsSync(path.join(GIT, 'HEAD'))) return;
+  const tmp = `${GIT}.${process.pid}`;
+  fs.mkdirSync(tmp, { recursive: true });
+  const sh = (...args) => {
+    const r = spawnSync('git', ['-C', tmp, ...args], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(r.stderr.trim());
+  };
+  sh('init', '-q', '--bare');
+  sh('remote', 'add', 'origin', `https://github.com/${REPO}.git`);
+  try {
+    fs.renameSync(tmp, GIT);
+  } catch {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+const remote = (branch) => `refs/remotes/origin/${branch}`;
+const has = (ref) => git(['rev-parse', '-q', '--verify', ref]).catch(() => null);
+const fetchRef = (branch) =>
+  git(['fetch', '-q', '--depth=1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${branch}:${remote(branch)}`]);
+
+/** What a step may say in public. Our beta's address becomes the walk's own. */
+export function toSend(code) {
+  if (/[?&]try=/.test(code)) throw new Error('?try= opens a build on our own box. Start the tester with --branch <that branch> instead.');
+  const out = code
+    .replaceAll('beta.intafaced.com', HOST)
+    .replaceAll('beta\\.intafaced\\.com', HOST.replaceAll('.', '\\.'))
+    .replaceAll(os.homedir(), '/tmp/home');
+  const other = /\b(?!app\b)[a-z-]+\.intafaced\.com/.exec(out);
+  if (other) throw new Error(`${other[0]} runs only on our own box.`);
+  const secret = process.env.WALK_PRIVATE && new RegExp(process.env.WALK_PRIVATE, 'iu').exec(out);
+  if (secret) throw new Error(`"${secret[0]}" may not go into a public walk. Say it another way.`);
+  return out;
+}
+
+/** The tree of a walks/ branch: the walk's own files as `tool` has them, START and the step. */
+async function commit(files, tool, parent, message) {
+  const blob = (text) => git(['hash-object', '-w', '--stdin'], { input: text });
+  const tree = (lines) => git(['mktree', '--missing'], { input: `${lines.join('\n')}\n` });
+  const [walkDir, flow] = await Promise.all([
+    git(['rev-parse', `${tool}:tooling/walk`]),
+    git(['rev-parse', `${tool}:.github/workflows/walk.yml`]),
+  ]);
+  const flows = await tree([`100644 blob ${flow}\twalk.yml`]);
+  const [github, tooling] = [await tree([`040000 tree ${flows}\tworkflows`]), await tree([`040000 tree ${walkDir}\twalk`])];
+  const lines = [`040000 tree ${github}\t.github`, `040000 tree ${tooling}\ttooling`];
+  for (const [name, text] of Object.entries(files)) lines.push(`100644 blob ${await blob(text)}\t${name}`);
+  const who = { GIT_AUTHOR_NAME: 'walk', GIT_AUTHOR_EMAIL: 'walk@local-test.invalid' };
+  return git(['commit-tree', await tree(lines), '-p', parent, '-m', message], {
+    env: { ...who, GIT_COMMITTER_NAME: who.GIT_AUTHOR_NAME, GIT_COMMITTER_EMAIL: who.GIT_AUTHOR_EMAIL },
+  });
+}
+async function push(sha, branch) {
+  await git(['push', '-q', 'origin', `${sha}:refs/heads/${branch}`]);
+  await git(['update-ref', remote(branch), sha]);
+}
+
+async function claim() {
+  for (let i = 1; i <= MOST; i++) {
+    const n = `g${i}`;
+    fs.mkdirSync(at(n), { recursive: true, mode: 0o700 });
+    const held = at(n, 'held');
+    try {
+      fs.writeFileSync(held, `${process.pid}`, { flag: 'wx' });
+      return n;
+    } catch {}
+    // Held by a tester whose machine has ended, or by a start that never got one.
+    const run = readJson(at(n, 'tester.json'))?.run;
+    const old = Date.now() - fs.statSync(held).mtimeMs > 20 * 60_000;
+    if (old && (!run || (await patient(() => api(`/actions/runs/${run}`))).status === 'completed')) {
+      fs.writeFileSync(held, `${process.pid}`);
+      return n;
+    }
+  }
+  throw new Error(`all ${MOST} testers are taken`);
+}
+
+/** Waits for one answer of the run and puts its pictures into `out`. */
+async function answer(run, name, out) {
+  for (let i = 0; ; i++) {
+    const found = (await patient(() => api(`/actions/runs/${run}/artifacts?per_page=5&name=${name}`))).artifacts?.[0];
+    if (found) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walk-answer-'));
+      try {
+        fs.writeFileSync(path.join(dir, 'a.zip'), await patient(() => api(found.archive_download_url, { raw: true })));
+        await promisify(execFile)('unzip', ['-q', '-o', '-j', 'a.zip', '-d', 'in'], { cwd: dir });
+        const said = readJson(path.join(dir, 'in', 'answer.json'));
+        const files = fs.readdirSync(path.join(dir, 'in')).filter((f) => f !== 'answer.json');
+        fs.mkdirSync(out, { recursive: true });
+        for (const f of files) fs.copyFileSync(path.join(dir, 'in', f), path.join(out, f));
+        return { ...said, files };
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+    if (i % 5 === 4) {
+      const now = await patient(() => api(`/actions/runs/${run}`));
+      if (now.status === 'completed') throw new Error(`the machine has ended (${now.conclusion}): ${now.html_url}`);
+    }
+    await wait(1000);
+  }
+}
+
+async function start({ out, branch, commit: wanted, first = null, say = console.log }) {
+  await ready();
+  const tool = process.env.WALK_TOOL || 'main';
+  await Promise.all([...new Set(['walks/root', tool, ...(branch ? [branch] : [])])].map(fetchRef));
+  const app = wanted ?? (await git(['rev-parse', remote(branch ?? 'main')]));
+  if (!/^[0-9a-f]{40}$/.test(app)) throw new Error('--at needs a whole commit id');
+  const n = await claim();
+  try {
+    const mine = `walks/${fs.readFileSync(path.join(HOME, 'name'), 'utf8')}-${n.slice(1)}`;
+    const parent = (await has(remote(mine))) ?? (await git(['rev-parse', remote('walks/root')]));
+    const files = { START: `${JSON.stringify({ app, first: first !== null, at: new Date().toISOString() })}\n`, STEP: first ?? '' };
+    const sha = await commit(files, remote(tool), parent, app);
+    await push(sha, mine);
+    let run = null;
+    for (let i = 0; !run; i++) {
+      if (i > 60) throw new Error('GitHub did not start a machine within a minute');
+      await wait(1000);
+      run = (await patient(() => api(`/actions/runs?head_sha=${sha}&event=push&per_page=5`))).workflow_runs?.find((r) => r.name === 'Walk');
+    }
+    const tester = { n, run: run.id, link: run.html_url, branch: mine, tip: sha, app, tool: remote(tool), files, out };
+    fs.writeFileSync(at(n, 'tester.json'), JSON.stringify(tester, null, 2));
+    const got = await answer(run.id, 'ready', out);
+    if (!got.ok) throw new Error(`${got.said}${got.files.join(' ')}\n${run.html_url}`);
+    say(
+      `READY: tester ${n} on a GitHub machine, on ${branch ?? 'the version'} ${app.slice(0, 7)}, a new person with ${got.said.trim()} play dollars. ` +
+        `Next: do ${n}. It closes itself after 15 minutes without a step. Pictures: ${out}. ${run.html_url}`,
+    );
+    return tester;
+  } catch (e) {
+    fs.rmSync(at(n, 'held'), { force: true });
+    throw e;
+  }
+}
+
+/** A picture whose whole path under /tmp stands in the step goes there too, as it would on this computer. */
+function putBack(code, files, out) {
+  for (const f of files) {
+    const where = [...code.matchAll(/\/tmp\/[\w./-]+/g)].map((m) => m[0]).find((p) => path.basename(p) === f);
+    if (!where || path.resolve(where) === path.join(out, f)) continue;
+    fs.mkdirSync(path.dirname(where), { recursive: true });
+    fs.copyFileSync(path.join(out, f), where);
+  }
+}
+
+async function step(n, code) {
+  const tester = readJson(at(n, 'tester.json'));
+  if (!tester || !fs.existsSync(at(n, 'held'))) throw new Error(`tester ${n} is not open: start one`);
+  const sending = toSend(code);
+  const sha = await commit({ ...tester.files, STEP: sending }, tester.tool, tester.tip, 'step');
+  await push(sha, tester.branch);
+  fs.writeFileSync(at(n, 'tester.json'), JSON.stringify({ ...tester, tip: sha }, null, 2));
+  const got = await answer(tester.run, sha.slice(0, 12), tester.out);
+  putBack(code, got.files, tester.out);
+  return got;
+}
+
+async function stop(n) {
+  const tester = readJson(at(n, 'tester.json'));
+  if (tester) await promisify(execFile)('gh', ['api', '-X', 'POST', `repos/${REPO}/actions/runs/${tester.run}/cancel`]).catch(() => {});
+  fs.rmSync(at(n, 'held'), { force: true });
+}
+
+async function runFiles(files, { branch, commit: wanted, into }) {
+  const codes = files.map((f) => toSend(fs.readFileSync(f, 'utf8')));
+  await ready();
+  const all = await Promise.all(
+    files.map(async (file, i) => {
+      const out = path.join(into, path.basename(file).replace(/\.\w+$/, ''));
+      try {
+        const tester = await start({ out, branch, commit: wanted, first: codes[i], say: () => {} });
+        const got = await answer(tester.run, tester.tip.slice(0, 12), out).finally(() => stop(tester.n));
+        return { file, ...got, link: tester.link, out };
+      } catch (e) {
+        return { file, ok: false, said: `ERROR ${e.message}\n`, out };
+      }
+    }),
+  );
+  for (const r of all)
+    console.log(
+      `== ${r.ok ? 'DONE' : 'FAILED'} ${r.file} ${r.seconds ? `(${Math.round(r.seconds)} s)` : ''} ${r.link ?? ''} ${r.out}\n${r.said}`,
+    );
+  return all.every((r) => r.ok);
+}
+
+async function main(argv) {
+  const take = (name) => {
+    const i = argv.indexOf(name);
+    return i < 0 ? null : argv.splice(i, 2)[1];
+  };
+  const [branch, commit, into] = [take('--branch'), take('--at'), take('--into')];
+  const [cmd, ...rest] = argv;
+  const stamp = () => path.join(HOME, 'pictures', new Date().toISOString().replace(/\W/g, ''));
+  if (cmd === 'start') return void (await start({ out: path.resolve(rest[0] ?? stamp()), branch, commit }));
+  if (cmd === 'do' && rest[0]) {
+    const got = await step(rest[0], fs.readFileSync(0, 'utf8'));
+    return void process.stdout.write(got.said);
+  }
+  if (cmd === 'stop' && rest[0]) return void (await stop(rest[0]), console.log(`tester ${rest[0]} is closed`));
+  if (cmd === 'run' && rest.length)
+    return void ((await runFiles(rest, { branch, commit, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1));
+  throw new Error(
+    "walk.mjs: start [folder] [--branch b | --at commit] | do g<n> <<'JS' … JS | stop g<n> | run <file.js> … [--branch b] [--into folder]",
+  );
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === import.meta.filename)
+  main(process.argv.slice(2)).catch((e) => {
+    console.error(e.message);
+    process.exitCode = 1;
+  });

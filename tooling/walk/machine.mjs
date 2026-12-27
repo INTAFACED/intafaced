@@ -1,0 +1,230 @@
+// The part of a walk that runs on GitHub's machine (.github/workflows/walk.yml). `settings` prints how the stack starts;
+// as the action's main it opens a signed-in tester, then takes one step after another from its walks/ branch.
+import { spawn, spawnSync } from 'node:child_process';
+import { X509Certificate, createHash } from 'node:crypto';
+import { cpSync, globSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import * as kit from './kit.mjs';
+
+const IDLE_MIN = 15;
+const STEP_MIN = 9;
+const app = (file) => import(pathToFileURL(path.resolve(file)).href);
+const sh = (cmd, args, opts = {}) => {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, ...opts });
+  if (r.status !== 0) throw new Error(`${cmd} ${args[0]}: ${(r.stderr || '').trim().slice(0, 300)}`);
+  return r.stdout.trim();
+};
+
+/** The beta's own settings, read from the version being walked, with a name that leads nowhere and wallets at the TEST provider. */
+async function settings() {
+  const { stackEnv } = await app('tooling/beta/beta-host.mjs');
+  const env = {
+    ...stackEnv({ state: process.env.LOCAL_STACK_STATE }, {}, false, null),
+    LOCAL_STACK_PUBLIC_ORIGIN: kit.PUBLIC,
+    LOCAL_STACK_USER_VENUE: 'practice',
+    LOCAL_STACK_PG_DURABLE: '0',
+    BETA_PUSH_GATEWAY: 'off',
+  };
+  delete env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS;
+  for (const [name, value] of Object.entries(env)) console.log(`${name}=${value}`);
+}
+
+/** Stands where the beta's front stands: TLS under the app's public name, on this machine only. */
+async function door(ports) {
+  const dir = path.join(process.env.RUNNER_TEMP, 'door');
+  mkdirSync(dir, { recursive: true });
+  const [key, cert] = [path.join(dir, 'key.pem'), path.join(dir, 'cert.pem')];
+  const made = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-keyout', key, '-out', cert];
+  sh('openssl', ['req', '-x509', ...made, '-subj', `/CN=${kit.HOST}`, '-addext', `subjectAltName=DNS:${kit.HOST}`]);
+  const { appRequestHeaders } = await app('tooling/beta/beta-front.mjs');
+  const site = { upstreamHost: `localhost:${ports.customer}`, upstreamOrigin: `http://localhost:${ports.customer}` };
+  const headers = (req, upgrade) =>
+    appRequestHeaders(req.headers, { upgrade, peer: req.socket.remoteAddress, site, publicOrigin: kit.PUBLIC });
+  const server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
+    const up = http.request(
+      { host: '127.0.0.1', port: ports.customer, method: req.method, path: req.url, headers: headers(req, false) },
+      (from) => {
+        res.writeHead(from.statusCode, from.headers);
+        from.pipe(res);
+      },
+    );
+    up.on('error', () => (res.headersSent ? res.destroy() : res.writeHead(502).end('the app does not answer')));
+    res.on('close', () => up.destroy());
+    req.pipe(up);
+  });
+  server.on('upgrade', (req, socket, head) => {
+    const up = net.connect(ports.customer, '127.0.0.1', () => {
+      const lines = Object.entries(headers(req, true)).flatMap(([name, value]) => [].concat(value).map((one) => `${name}: ${one}`));
+      up.write(`${[`${req.method} ${req.url} HTTP/1.1`, ...lines].join('\r\n')}\r\n\r\n`);
+      if (head.length) up.write(head);
+      up.pipe(socket).pipe(up);
+    });
+    for (const [a, b] of [
+      [up, socket],
+      [socket, up],
+    ])
+      a.on('error', () => b.destroy()).on('close', () => b.destroy());
+  });
+  await new Promise((up) => server.listen(0, '127.0.0.1', up));
+  const spki = new X509Certificate(readFileSync(cert)).publicKey.export({ type: 'spki', format: 'der' });
+  return { door: `127.0.0.1:${server.address().port}`, spki: createHash('sha256').update(spki).digest('base64') };
+}
+
+/** Sends a folder as an artifact of this run, with the pinned upload action the workflow already brought. */
+function sender(env) {
+  const pinned = path.join(env.RUNNER_WORKSPACE, '..', '_actions', 'actions', 'upload-artifact');
+  const main = globSync('*/dist/upload/index.js', { cwd: pinned }).map((file) => path.join(pinned, file))[0];
+  if (!main) throw new Error('the workflow no longer brings actions/upload-artifact');
+  return async (name, dir) => {
+    for (let go = 1; ; go++) {
+      const input = { NAME: name, PATH: dir, 'IF-NO-FILES-FOUND': 'error', 'RETENTION-DAYS': 1, 'COMPRESSION-LEVEL': 1, OVERWRITE: go > 1 };
+      const inputs = Object.fromEntries(
+        Object.entries({ 'INCLUDE-HIDDEN-FILES': false, ...input }).map(([k, v]) => [`INPUT_${k}`, `${v}`]),
+      );
+      const child = spawn(process.execPath, [main], { env: { ...env, ...inputs }, stdio: ['ignore', 'pipe', 'pipe'] });
+      let said = '';
+      for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (said += d));
+      const code = await new Promise((end) => child.on('close', end));
+      if (code === 0) return;
+      if (go === 3) throw new Error(`the answer could not be sent: ${said.slice(-400)}`);
+      await kit.wait(1000);
+    }
+  };
+}
+
+/** Pictures and notes a step wrote under /tmp by itself come back with its answer. */
+function strays(since, into) {
+  const seen = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, e.name);
+      if (e.isDirectory() && !/^(playwright|\.|snap|systemd|puppeteer)/.test(e.name)) seen(file);
+      else if (e.isFile() && /\.(png|jpe?g|webp|webm|json|txt|md|csv|html)$/.test(e.name) && statSync(file).mtimeMs >= since)
+        cpSync(file, path.join(into, e.name));
+    }
+  };
+  try {
+    seen('/tmp');
+  } catch {}
+}
+
+async function stand() {
+  const env = { ...process.env };
+  for (const name of Object.keys(process.env)) if (/TOKEN|ACTIONS_(RUNTIME|RESULTS|CACHE)|SANCTIONS/.test(name)) delete process.env[name];
+  const walk = path.resolve('.walk');
+  const { STACK_PORTS } = await app('tooling/scripts/local-test-facts.mjs');
+  const send = sender(env);
+  const root = path.join(env.RUNNER_TEMP, 'answers');
+  const start = JSON.parse(readFileSync(path.join(walk, 'START'), 'utf8'));
+  Object.assign(kit.here, { sha: start.app, state: env.LOCAL_STACK_STATE, exchange: `http://127.0.0.1:${STACK_PORTS['test-venue']}` });
+  Object.assign(kit.here, await door(STACK_PORTS));
+  const answer = async (name, work) => {
+    const dir = path.join(root, name);
+    mkdirSync(dir, { recursive: true });
+    kit.here.out = dir;
+    const began = Date.now();
+    let said = '';
+    const print = (...all) => (said += `${all.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`);
+    const ok = await work(print);
+    strays(began, dir);
+    writeFileSync(path.join(dir, 'answer.json'), JSON.stringify({ ok, seconds: (Date.now() - began) / 1000, said }));
+    console.log(`${name}: ${ok ? 'done' : 'failed'} in ${Math.round((Date.now() - began) / 1000)} s`);
+    await send(name, dir);
+    rmSync(dir, { recursive: true, force: true });
+    return ok;
+  };
+
+  const who = kit.freshTester();
+  const opened = {};
+  const open = async (size = 'laptop') => {
+    if (opened[size]) return opened[size];
+    const from = size === 'laptop' ? null : await (await open()).keep();
+    if (from) from.state.cookies = from.state.cookies.filter((c) => c.name !== 'ifc_rt');
+    return (opened[size] = await kit.openTester({ size, ...from }));
+  };
+  const home = async (size = 'laptop') => {
+    const t = await open(size);
+    await t.page.goto(`${kit.PUBLIC}/`);
+    await t.settle();
+    if (await kit.vis(kit.btn(t.page, 'Sign in').first())) await kit.signIn(t, who);
+    return t;
+  };
+  let user = null;
+  const screens = async (print) => {
+    for (const [size, t] of Object.entries(opened)) print(`the ${size} screen then: ${await t.snap(`error-${Date.now()}`).catch(kit.why)}`);
+  };
+  const ready = await answer('ready', async (print) => {
+    try {
+      const t = await open();
+      await kit.signUp(t, who);
+      user = (await kit.getFunded(t)).address.toLowerCase();
+      print(Number((await kit.venueMoney(user)) / 10n ** 14n) / 1e4);
+      return true;
+    } catch (e) {
+      print(`ERROR ${String(e?.message ?? e).slice(0, 1200)}`);
+      await screens(print);
+      return false;
+    }
+  });
+  if (!ready) return (process.exitCode = 1);
+
+  const Step = stand.constructor;
+  const step = (code) => async (print) => {
+    let timer;
+    const late = new Promise((_, no) => (timer = setTimeout(() => no(Error(`step exceeded ${STEP_MIN} min`)), STEP_MIN * 60_000)));
+    try {
+      const t = await open();
+      const run = new Step('t', 'page', 'user', 'open', 'home', 'kit', 'print', code);
+      const said = await Promise.race([run(t, t.page, user, open, home, kit, print), late]);
+      if (said !== undefined) print(said);
+      return true;
+    } catch (e) {
+      print(`ERROR ${String(e?.message ?? e).slice(0, 1200)}`);
+      await screens(print);
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const git = (...args) => sh('git', ['-C', walk, ...args]);
+  const url = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}.git`;
+  let at = env.GITHUB_SHA;
+  let last = Date.now();
+  const take = async (sha) => {
+    await answer(sha.slice(0, 12), step(git('show', `${sha}:STEP`)));
+    last = Date.now();
+  };
+  if (start.first) await take(at);
+  while (Date.now() - last < IDLE_MIN * 60_000) {
+    let tip = at;
+    try {
+      tip = git('ls-remote', url, env.GITHUB_REF).split('\t')[0] || at;
+      if (tip !== at) {
+        git('fetch', '-q', '--depth=30', url, env.GITHUB_REF);
+        for (const sha of git('rev-list', '--reverse', `${at}..FETCH_HEAD`).split('\n').filter(Boolean)) {
+          at = sha;
+          await take(sha);
+        }
+      }
+    } catch (e) {
+      console.log(`looking for the next step: ${kit.why(e)}`);
+    }
+    await promisify(setTimeout)(Date.now() - last < 120_000 ? 700 : 2000);
+  }
+  console.log(`closed after ${IDLE_MIN} min without a step`);
+}
+
+process.on('unhandledRejection', (e) => console.log(`a step left something unanswered: ${kit.why(e)}`));
+if (process.argv[2] === 'settings') await settings();
+else {
+  process.chdir(process.env.GITHUB_WORKSPACE);
+  await stand().catch((e) => {
+    console.log(kit.why(e));
+    process.exitCode = 1;
+  });
+  process.exit();
+}
