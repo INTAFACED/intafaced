@@ -14,7 +14,13 @@ const install = async (p) => {
   });
   return rig;
 };
-const ph = await home('phone');
-const rig = await install(ph.page);
-await ph.page.waitForTimeout(3000);
-await ph.snap('home');
+const ph = await home('phone'); const p = ph.page;
+await p.getByText('1.64884 SOL').first().tap(); await p.waitForTimeout(4000);
+await p.getByRole('button',{name:/Set auto-sell/}).first().tap(); await p.waitForTimeout(4000);
+await ph.snap('autosell-read'); print(await p.evaluate(()=>JSON.stringify(history.state)?.slice(0,300)));
+const rig = await install(p);
+rig.fail = /\/api\/v1\/venue\/(balances|account-summary)/;
+await p.reload(); await p.waitForTimeout(20000);
+print([...rig.hits]);
+await ph.snap('autosell-trading-unread');
+print((await p.locator('body').innerText()).match(/How much[^\n]*|You have no[^\n]*|couldn’t be read[^\n]*/g));
