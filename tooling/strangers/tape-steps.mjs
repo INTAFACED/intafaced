@@ -309,7 +309,16 @@ export async function runStep(page, step, { locale = 'en-US', timeoutMs = 12_000
         (await findControl(page, step.text, { loose, within: step.within })) ??
         (await findControl(page, 'Keep holding until it is full', { loose: false }));
       if (step.action === 'hold_text') {
-        const loc = await waitFor(button, timeoutMs);
+        // It takes no hold while it is off (a review that isn't read yet), and a hand that came down before that has to leave first.
+        let off = false;
+        const loc = await waitFor(async (loose) => {
+          const el = await button(loose);
+          const on = el !== null && (await el.isEnabled().catch(() => false));
+          off = el !== null && !on;
+          return on ? el : null;
+        }, timeoutMs);
+        if (off) throw new StepStopped('app', `"${step.text}" is there but stays switched off`);
+        await loc?.waitForElementState('stable', ASK).catch(() => {});
         await loc?.scrollIntoViewIfNeeded(ASK).catch(() => {});
         const box = loc && (await loc.boundingBox().catch(() => null));
         if (!box) throw await absent(step.text);
