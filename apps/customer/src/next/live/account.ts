@@ -111,6 +111,11 @@ export const summary = own(
   (from, one, signal) => from.accountSummary(one, signal),
 );
 const SLOW_MS = 15_000;
+/**
+ * What came, went and moved at the exchange. Its answer is kept for fifteen seconds for whoever asks again (`READ_FRESH_MS.heavy`), so asked every fifteen
+ * a list could be the same one twice and half a minute behind. Asked this often, it never says something older than 28 seconds.
+ */
+export const MOVES_MS = 13_000;
 const TERMS_MS = 60_000;
 /** The exchange answers each of these with the whole record and counts it dear. What an account is worth now comes from other reads. */
 const HISTORY_MS = 60_000;
@@ -161,7 +166,7 @@ export const arrivals = own<VenueArrival[]>(
     );
     return { ok: true, data: { value, asOf: landed.data.asOf } };
   },
-  SLOW_MS,
+  MOVES_MS,
 );
 /** What the venue takes for a withdrawal, for each of the two dollars an account can hold. */
 export const terms = perKey((asset) =>

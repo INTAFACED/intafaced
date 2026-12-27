@@ -6,7 +6,7 @@
 import { add, compare, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Time } from '../../plug';
 
-/** After this long both were read again more than once. What still doesn't agree then is news of the past, and counts. */
+/** After this long both were read again more than once. What still doesn't agree then is news of the past, and counts, if a list could tell of it at all. */
 export const WAIT_MS = 60_000;
 /** A page that opens asks for everything at once, and on a slow line an answer takes some seconds: so far apart two first answers are of one moment. */
 const AT_ONCE_MS = 5_000;
@@ -45,6 +45,9 @@ function createSince() {
  *
  * `readAt`: when the lists were read. With it no wait ends by itself: what lies there and no list explains counts only once the lists were read after it
  * came, also on the first look. Without it nobody says so, and the first look is believed.
+ *
+ * Even then a list can miss for one read what lies there already: the exchange may write it down later than it pays it out. So a past can come out wrong
+ * until the next read. When a list then tells of the coin to the last one, there is nothing left to wait for, and that past goes at once.
  */
 export function createBehind(
   little: Scaled,
@@ -81,7 +84,11 @@ export function createBehind(
 
     const known = before.find((one) => isSame(one.rest, rest));
     const first = before.length === 0;
-    if (!known && !(first && (readAt === undefined || isSame(rest, NOTHING)))) {
+    /** All that is new since then is that a list tells of coins that lay there already. */
+    const explained = ({ rest: was }: { readonly rest: Amounts }) =>
+      toldAt > layAt &&
+      isSame(new Map([...rest].map(([asset, amount]) => [asset, amount === ZERO ? (was.get(asset) ?? ZERO) : amount])), was);
+    if (!known && !(first && (readAt === undefined || isSame(rest, NOTHING))) && !before.some(explained)) {
       since ??= now;
       const waits =
         readAt === undefined
