@@ -5,10 +5,13 @@ const words = async (p = page) => (await p.locator('body').innerText()).replace(
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const errors = []; const hears = (p) => { p.on('pageerror', (e) => errors.push('ERR ' + String(e).slice(0, 200))); p.on('console', (m) => m.type() === 'error' && errors.push('console ' + m.text().slice(0, 160))); };
 hears(page);
-await page.goto('https://app.local-test.invalid/home').catch(() => {}); await wait(4000);
-const box = async (p, q) => { await p.keyboard.press('Control+k'); await wait(700); await p.keyboard.type(q, { delay: 25 }); await wait(2500); return (await words(p)).slice(0, 700); };
-print('HOME ' + (await words()).slice(0, 200)); print('ASK ' + await box(page, 'buy 50 of btc')); print(await t.snap('try-19524-ask'));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.go('/trade/futures'); await wait(2500); print('DESK ' + (await words()).slice(0, 200)); print('ASK2 ' + (await box(page, 'close btc if it falls 5%')).slice(0, 500));
-const ph = await home('phone'); hears(ph.page); await ph.go('/home'); await wait(3000); print(await ph.snap('try-19524-phone'));
+const HOME='https://app.local-test.invalid/home';
+await page.goto(HOME, { waitUntil: 'commit' }).catch(() => {});
+// typed at once, before what the line finds can be there
+await page.waitForSelector('input, [role=combobox], textarea', { timeout: 15000 }); await page.keyboard.press('Control+k'); await page.keyboard.type('bitcoin', { delay: 15 });
+const field = await page.evaluate(() => document.activeElement?.value ?? document.activeElement?.textContent); await wait(2500);
+print('EARLY typed: ' + field + ' | now ' + await page.evaluate(() => document.activeElement?.value ?? document.activeElement?.textContent) + ' | ' + (await words()).slice(0, 420)); print(await t.snap('try-19527-early'));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await wait(1500);
+for (const q of ['Am I safe?', 'fees']) { await page.keyboard.press('Control+k'); await wait(400); await page.keyboard.type(q, { delay: 20 }); await wait(2000); print('Q ' + q + ': ' + (await words()).slice(0, 360)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await wait(700); }
+await page.keyboard.press('Control+k'); await wait(400); await page.keyboard.type('eth', { delay: 20 }); await wait(1500); await page.keyboard.press('Enter'); await wait(2500); print('ENTER eth -> ' + page.url());
 print('ERRORS ' + JSON.stringify(errors));
