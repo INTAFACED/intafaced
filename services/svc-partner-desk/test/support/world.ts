@@ -86,7 +86,12 @@ export class World {
       await admin.end();
       return performance.now();
     };
-    const [migrated, venue] = await Promise.all([database(), startFakeVenue(0, '', inject('fakeVenue'))]);
+    const starting = startFakeVenue(0, '', inject('fakeVenue'));
+    const [migrated, venue] = await Promise.all([database(), starting]).catch(async (error: unknown) => {
+      // Without a database there is no world to close, so the venue ends here.
+      await starting.then(({ process: started }) => started.kill()).catch(() => undefined);
+      throw error;
+    });
     // Both at once: what the venue took is what it took longer.
     steps.push(migrated, Math.max(migrated, performance.now()));
     const sql = postgres(databaseUrl, { max: 4, onnotice: () => undefined });
@@ -216,11 +221,7 @@ export class World {
     const over = () => this.service.ended || this.service.output.includes('STOPPED_AT');
     const asked = async () =>
       (await this.venueState()).requests.some((r) => r.type === 'exchangeStatus' && !r.fromTest && !r.fromCopy && r.at > since);
-    await until(
-      'the service to ask for the time',
-      async () => over() || (await asked()),
-      (is) => is,
-    );
+    await until('the service to ask for the time', async () => over() || (await asked()), { good: (is) => is, everyMs: 10 });
   }
   /** One more connection to the same database. Whoever opens it ends it. */
   connection = (): postgres.Sql => postgres(this.databaseUrl, { max: 1, onnotice: () => undefined });

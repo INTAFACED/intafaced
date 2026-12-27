@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'esbuild';
@@ -18,9 +18,9 @@ export default async function setup(project: TestProject): Promise<() => Promise
     const built = spawnSync(process.execPath, args, { cwd: SERVICE_DIR, encoding: 'utf8' });
     if (built.status !== 0) throw new Error(`${args[0]} does not build:\n${built.stdout}${built.stderr}`);
   }
-  const folder = mkdtempSync(join(tmpdir(), 'partner-desk-run-'));
-  const remove = (): void => rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  // However this ends, also when the set-up fails or somebody presses Ctrl+C.
+  const folder = folderOfThisRun();
+  const remove = (): void => clear(folder);
+  // However this ends, also when the set-up fails.
   process.once('exit', remove);
   const [fakeVenue, compiled] = [join(folder, 'fake-venue.mjs'), join(folder, 'compiled')];
   const postgres = await startPostgres();
@@ -52,6 +52,25 @@ export default async function setup(project: TestProject): Promise<() => Promise
     await postgres.stop();
     remove();
   };
+}
+
+const FOLDER = /^partner-desk-run-(\d+)-/;
+const clear = (folder: string): void => rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+const alive = (pid: number): boolean => {
+  try {
+    return process.kill(pid, 0);
+  } catch (error) {
+    // Somebody else's program is alive too.
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+/** Its name says whose it is. What a killed run has left goes now, as `startPostgres` does it with its own. */
+function folderOfThisRun(): string {
+  for (const name of readdirSync(tmpdir())) {
+    const pid = FOLDER.exec(name)?.[1];
+    if (pid && !alive(Number(pid))) clear(join(tmpdir(), name));
+  }
+  return mkdtempSync(join(tmpdir(), `partner-desk-run-${process.pid}-`));
 }
 
 /**

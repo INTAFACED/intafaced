@@ -15,7 +15,7 @@ let world: World;
 afterEach(() => world?.close());
 
 /** "Not placed" and a difference each take two looks, this far apart or twice that. What the exchange shows does not change in between, so they can follow soon. */
-const TWO_LOOKS_SOON = { VENUE_LAG_MS: '1000' };
+const TWO_LOOKS_SOON = { VENUE_LAG_MS: '500' };
 const BLIND = ['orderStatus', 'frontendOpenOrders', 'historicalOrders', 'userFillsByTime', 'userFills'];
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
