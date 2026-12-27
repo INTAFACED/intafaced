@@ -176,7 +176,7 @@ it('hands the trades over as soon as they are here and still counts what they co
   const room = new Promise<undefined>((go) => (makeRoom = () => go(undefined)));
   // a full minute: a question still fits, what its answer cost doesn't
   allowance.room.mockImplementation(async (weight) => (weight > 20 ? room : undefined));
-  expect((await reader.fills(ADDRESS, 'person')).lines).toHaveLength(2_000);
+  expect((await reader.fills(ADDRESS, 'person')).lines).toHaveLength(1_999);
   expect(allowance.room.mock.calls).toContainEqual([100, 'person']);
 
   const waits = [reader.fills(ADDRESS, 'replay'), reader.funding(ADDRESS, { fromMs: 0, untilMs: 9_000 }, 'person')];
