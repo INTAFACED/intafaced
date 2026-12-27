@@ -108,7 +108,8 @@ async function presses(page, prices, screen, size) {
 /** Runs in the page before anything of the app: the light behind the glass is asked for as always, and no point of it is painted. */
 function unlit() {
   for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
-    if (kind) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
+    if (kind)
+      for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
 }
 
 async function visit({ chromium, dist, recording, size, screen, line, wait, slow, query, profile, pressing, dark }) {
