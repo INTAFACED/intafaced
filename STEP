@@ -1,8 +1,6 @@
-page.setDefaultTimeout(10000);
-const all=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
-await page.getByRole('button',{name:'See it on the leader’s side',exact:true}).click(); await page.waitForTimeout(3000);
-print('before', (await all()).slice(0,700));
-print(await kit.clock('2026-12-28T01:20:00Z'));
-const t0=Date.now(); let s='';
-while(Date.now()-t0<55000){ await page.goto('https://desks.local-test.invalid/#group').catch(e=>print(String(e).slice(0,100))); await page.reload().catch(()=>{}); await page.waitForTimeout(5000); s=await all().catch(()=>''); if(/0\.149|adds? up|matched/i.test(s.slice(0,2500))) break; }
-print('after',Math.round((Date.now()-t0)/1000),'s',s.slice(0,3200)); await t.snap('leader-closed-day');
+t=await home('phone'); const p=t.page; p.setDefaultTimeout(10000);
+await p.goto('https://desks.local-test.invalid/#group'); await p.waitForTimeout(5000);
+const s=(await p.locator('body').innerText()).replace(/\s+/g,' ');
+print(s.slice(0,500)); print(s.match(/The trades add up to.{0,160}/)?.[0]); print('overflow',await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth));
+await t.snap('phone-leader');
+await p.getByText('The trades add up to').scrollIntoViewIfNeeded(); await t.snap('phone-proof');
