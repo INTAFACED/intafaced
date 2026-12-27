@@ -1,7 +1,4 @@
-const t2 = await home('phone'); const p = t2.page;
-const seen = [];
-p.on('request', r => { const u = new URL(r.url()); if (/\.(js|css|png|svg|woff2?)$/.test(u.pathname)) return; seen.push(r.method()+' '+u.host+u.pathname+(r.method()==='POST' ? ' '+(r.postData()||'').slice(0,90) : '')); });
-await p.reload(); await p.waitForTimeout(9000);
-print([...new Set(seen)].slice(0,60).join('\n'));
-await t2.snap('home');
-print((await p.locator('body').innerText()).slice(0,1500));
+const p = page;
+await p.getByText('Money', {exact:true}).last().click(); await p.waitForTimeout(3000);
+await t.snap('money');
+print((await p.locator('body').innerText()).slice(0,1800));
