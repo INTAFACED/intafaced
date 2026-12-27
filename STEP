@@ -1,13 +1,10 @@
-await page.keyboard.press('Enter');
-const b = page.getByRole('button',{name:/^Hold to/i}).last();
-await b.waitFor({timeout:8000}); await page.waitForTimeout(500);
-await t.snap('09-close-half-review');
-const dtx = await page.locator('[role=dialog]:visible').last().innerText();
-print('REVIEW:', dtx.slice(0,1100)); print('BUTTON', await b.innerText());
-const bx = await b.boundingBox(); await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2);
-await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up();
-let bk; for (let i=0;i<16;i++){ bk=await kit.venueBook(user); if(bk.positions[0]?.size==='0.0158') break; await page.waitForTimeout(250);}
-await page.waitForTimeout(900);
-await t.snap('10-half-closed');
-print('LINE', kit.bookLine(bk)); print('stop amount', bk.orders.map(o=>o.amount+' '+o.trigger?.price+' ro='+o.reduceOnly).join(';'), 'money', String(await kit.venueMoney(user)));
-print('AFTER:', (await page.locator('[role=dialog]:visible').last().innerText()).slice(0,700));
+let bk=await kit.venueBook(user); print('BOOK NOW', kit.bookLine(bk), new Date().toISOString());
+print('SIZES', JSON.stringify(kit.SIZES), 'open', String(open).slice(0,200), 'home', String(home).slice(0,120));
+await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+if (await page.locator('[role=dialog]:visible').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+await t.snap('11-home-half');
+const body=await page.locator('body').innerText(); const i=body.indexOf('Everything you have'); print('HOME', body.slice(i,i+80).replace(/\n/g,' ')); const j=body.indexOf('Open trades'); print('TRADES', body.slice(j,j+130).replace(/\n/g,' | ')); const c=body.indexOf('Comes next'); print('NEXT', body.slice(c,c+110).replace(/\n/g,' | ')); const l=body.indexOf('In the last 24 hours'); print('24H', body.slice(l,l+110).replace(/\n/g,' | '));
+await page.getByText(/Short 20×/).or(page.getByText('No target')).first().click({timeout:5000});
+await page.waitForTimeout(1500);
+await t.snap('12-trade-opened');
+const d=page.locator('[role=dialog]:visible').last(); if(await d.count()) { print('DIALOG', (await d.innerText()).slice(0,1500)); print('BTNS', (await d.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).filter(Boolean).join(' | ')); }
