@@ -1,3 +1,22 @@
 const { spawnSync } = await import('node:child_process');
-const sh=(c,t=560000)=>{const s=Date.now();const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print((r.stdout+r.stderr).split('\n').filter((x)=>!/npm warn|act\(|stderr|An update to/.test(x)).join('\n').trim().slice(-1500)+' ('+Math.round((Date.now()-s)/1000)+' s)');};
-sh(`git fetch -q --depth 1 origin claude/fix-19730; git fetch -q --depth 1 origin main; git reset -q --hard; git checkout -q --detach FETCH_HEAD; git fetch -q --depth 1 origin claude/fix-19730; git checkout -q --detach FETCH_HEAD; git log --oneline -1; git checkout -q origin/main -- apps/customer/src/next/ui/desk/index.tsx apps/customer/src/next/ui/glass/index.tsx; git diff --cached --stat | tail -3; cd apps/customer; npx vitest run src/next/laws-told.test.tsx src/next/ui/desk/market-address.test.tsx 2>&1 | tail -25; git reset -q --hard`);
+const sh=(c,t=300000)=>{const s=Date.now();const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print((r.stdout+r.stderr).split('\n').filter((x)=>!/npm warn/.test(x)).join('\n').trim().slice(-900)+' ('+Math.round((Date.now()-s)/1000)+' s)');};
+sh(`git fetch -q --depth 1 origin claude/fix-19730; git reset -q --hard; git checkout -q --detach FETCH_HEAD; git log --oneline -1; pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1; pnpm turbo run build --filter=@intafaced/customer 2>&1 | grep -E "Tasks|rror"; S=tooling/scripts/local-test-stack.mjs; node $S customer-dist --clear | tail -1; grep -c . apps/customer/dist/index.html`);
+const words = async (p = page) => (await p.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ');
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const errors = []; const hears = (p) => { p.on('pageerror', (e) => errors.push('ERR ' + String(e).slice(0, 200))); p.on('console', (m) => m.type() === 'error' && errors.push('console ' + m.text().slice(0, 160))); };
+hears(page);
+await page.unrouteAll().catch(() => {});
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP').catch(() => {}); await wait(4000);
+print('LONG ' + JSON.stringify(await t.long('ETH', 151, { stop: false }).catch((e) => String(e).slice(0, 300))).slice(0, 160));
+const seen = async (l) => print(l + ' | ' + (await words()).slice(0, 700));
+await wait(1500); const read = () => page.evaluate(() => [...document.querySelectorAll('.box, .panel')].map((e) => (e.querySelector('b')?.textContent ?? '') + ':' + e.textContent.replace(/\s+/g, ' ').length).join(' ')); print('BOXES ' + (await read()).slice(0, 500)); print(await t.snap('try-19751-desk'));
+// what waits for a figure must not stay so
+print('READING ' + JSON.stringify((await words()).match(/.{0,40}(Reading|Loading|checking…).{0,40}/g)));
+// a window and back; the desk's own settings; two rooms and back; a new price goes on
+await page.keyboard.press('?'); await wait(500); print('KEYS ' + await page.evaluate(() => document.querySelector('.workArea')?.hasAttribute('inert'))); await page.keyboard.press('Escape'); await wait(500); print('KEYS GONE ' + await page.evaluate(() => document.querySelector('.workArea')?.hasAttribute('inert')));
+const kept = () => page.evaluate(() => Object.entries(localStorage).filter(([k]) => /\.desk$|:desk$|desk"?$/.test(k)).map(([k, v]) => k + '=' + v.slice(0, 120)).join(' ; ')); print('SETTINGS ' + await kept());
+await t.go('/home'); await wait(1500); await seen('HOME'); await t.go('/trade/futures'); await wait(1500);
+const price = () => page.evaluate(() => document.title); const a = await price(); await wait(6000); print('PRICE ' + a + ' -> ' + await price());
+const nums = () => page.evaluate(() => (document.querySelector('.panel.positions, [data-box=positions]')?.innerText ?? [...document.querySelectorAll('.panel')].find((e) => /Positions/.test(e.innerText))?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 300)); const n1 = await nums(); await wait(6000); print('TRADE ' + n1 + '\n   -> ' + await nums());
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(() => {}); await wait(3500); print('OTHER COIN ' + await price()); print(await t.snap('try-19751-btc'));
+print('CLOSE ' + JSON.stringify(await t.close('ETH').catch((e) => String(e).slice(0, 300))).slice(0, 160)); await wait(2500); print('AFTER ' + await nums()); print(await t.snap('try-19751-after')); print('ERRORS ' + JSON.stringify(errors).slice(0, 500));
