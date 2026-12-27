@@ -250,7 +250,7 @@ if (!reachable) {
         expect(indexer.halted).not.toBeNull();
         expect(indexer.halted!.reason).toContain('Reorg deeper than retained history');
 
-        const idle = await timedSync(indexer);
+        const idle = await indexer.sync();
         expect(idle.idle).toBe('halted');
         expect(idle.blocksApplied).toBe(0);
       }, 120_000);
