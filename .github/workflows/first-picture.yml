@@ -53,15 +53,14 @@ jobs:
           - {
               os: windows-latest,
               screen: laptop,
-              size: '1920,1080',
-              flags: '--headless=new --force-device-scale-factor=1.25',
+              size: '1536,864',
+              flags: '["--headless=new","--screen-info={1920x1080 devicePixelRatio=1.25}"]',
             }
-          - { os: macos-latest, screen: mac, size: '1512,945', flags: '--headless=new' }
           - {
               os: macos-latest,
               screen: macbook,
-              size: '3024,1890',
-              flags: '--headless=new --force-device-scale-factor=2',
+              size: '1512,945',
+              flags: '["--headless=new","--screen-info={3024x1964 devicePixelRatio=2}"]',
             }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,7 +79,7 @@ jobs:
         env:
           HOW: ahead
           SIZE: ${{ matrix.size }}
-          FLAGS: ${{ matrix.flags }}
+          FLAGS_JSON: ${{ matrix.flags }}
         run: |
           for w in old new; do mkdir -p dist/$w; tar -xzf fronts/$w.tgz -C dist/$w; done
           node measure/many.mjs dist measure/rec.json out

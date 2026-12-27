@@ -25,6 +25,7 @@
         changed,
         all,
         canvases: document.querySelectorAll('canvas').length,
+        screen: [screen.width, screen.height, innerWidth, innerHeight, devicePixelRatio].join('/'),
         text: (document.body?.innerText ?? '').length,
         sheets: [...document.querySelectorAll('canvas')].map((c) => {
           const b = c.closest('.box'),

@@ -28,7 +28,7 @@ const c = spawn(
     '--disable-component-update',
     '--disable-background-networking',
     `--window-size=${size}`,
-    ...(process.env.FLAGS ?? '').split(' ').filter(Boolean),
+    ...(JSON.parse(process.env.FLAGS_JSON ?? 'null') ?? (process.env.FLAGS ?? '').split(' ').filter(Boolean)),
     `http://127.0.0.1:${s.port}/film${how === 'cold' ? '?cold' : ''}`,
   ],
   { stdio: ['ignore', 'ignore', 'pipe'] },
@@ -124,7 +124,9 @@ const from = seen ? (how === 'cold' ? 0 : seen.activation) : 0,
 const fcp = seen?.all.find((x) => x[1] === 'paint' && x[2][0] === 'first-contentful-paint')?.[2][1];
 console.error(
   'said',
-  s.said.map((x) => [x.kind, x.ahead, Math.round(x.activation), Math.round(x.changed ?? 0), x.canvases, x.text, x.why]).join(' | '),
+  s.said
+    .map((x) => [x.screen, x.kind, x.ahead, Math.round(x.activation), Math.round(x.changed ?? 0), x.canvases, x.text, x.why])
+    .join(' | '),
 );
 const result = {
   browser: info.product,
