@@ -461,7 +461,7 @@ if (process.env.RULER_MODE === 'heap') {
   const dir = path.join(STATE, 'ruler-heap');
   fs.mkdirSync(dir, { recursive: true });
   await stack(['stop']);
-  await stack(['start', '--no-admin'], { NODE_OPTIONS: `--require=${here}heap-hook.cjs`, RULER_HEAP_DIR: dir });
+  await stack(['start', '--no-admin']);
   const procs = running();
   for (const room of ROOMS) { await t.page.goto(`${kit.PUBLIC}${room}`).catch(() => {}); await wait(2500); }
   await t.page.goto(`${kit.PUBLIC}/trade/futures`).catch(() => {});
@@ -469,9 +469,26 @@ if (process.env.RULER_MODE === 'heap') {
   say(JSON.stringify(Object.fromEntries(Object.entries(memory(procs)).map(([n, m]) => [n, m.pssMb]))));
   for (const [name, pid] of procs) {
     if (!['trade', 'edge', 'test-venue', 'shared host', 'customer'].includes(name)) continue;
-    process.kill(pid, 'SIGUSR2');
     const file = `${dir}/${pid}`;
-    for (let i = 0; i < 90 && !fs.existsSync(`${file}.json`); i += 1) await wait(1000);
+    // Node opens its inspector on this signal, on one port for all: each closes it again before the next.
+    process.kill(pid, 'SIGUSR1');
+    await wait(1500);
+    const [{ webSocketDebuggerUrl }] = await (await fetch('http://127.0.0.1:9229/json/list')).json();
+    const ws = new WebSocket(webSocketDebuggerUrl);
+    await new Promise((ok) => (ws.onopen = ok));
+    const said = new Promise((ok) => (ws.onmessage = ({ data }) => ok(String(data).slice(0, 400))));
+    const expression = `(() => {
+      const v8 = process.getBuiltinModule('node:v8'); const fs = process.getBuiltinModule('node:fs'); const inspector = process.getBuiltinModule('node:inspector');
+      const before = process.memoryUsage();
+      v8.writeHeapSnapshot(${JSON.stringify(`${file}.heapsnapshot`)});
+      fs.writeFileSync(${JSON.stringify(`${file}.json`)}, JSON.stringify({ before, after: process.memoryUsage(), code: v8.getHeapCodeStatistics(), spaces: v8.getHeapSpaceStatistics().map((s) => [s.space_name, s.space_size, s.space_used_size]) }));
+      setTimeout(() => inspector.close(), 300);
+      return 'written';
+    })()`;
+    ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } }));
+    say(name, await Promise.race([said, wait(90_000).then(() => 'no answer')]));
+    ws.close();
+    await wait(1500);
     if (!fs.existsSync(`${file}.json`)) { say(name, 'wrote nothing'); continue; }
     const { before, after, code, spaces } = JSON.parse(fs.readFileSync(`${file}.json`, 'utf8'));
     const mbs = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v / 104857.6) / 10])));
