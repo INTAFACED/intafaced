@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** The desk's search, asked what was paid. TEST figures. */
+import './no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -170,14 +171,14 @@ test('the answer comes by itself when the account has been read', async () => {
 test('"Am I safe?" gets the same answer as on Home', async () => {
   await import('../glass/stage-told');
   await type('Am I safe?');
-  await vi.waitFor(() => expect(says()).toContain('Nothing of yours needs you now'));
+  await vi.waitFor(() => expect(says()).toContain('Nothing of yours needs you now'), { interval: 1 });
   dangers = {
     is: 'known',
     value: [{ kind: 'closed market', words: 'Apple is closed until Monday', cost: null, fix: null, market: 'AAPL-PERP' }],
     at: 0,
   };
   await type('am I in danger?');
-  await vi.waitFor(() => expect(says()).toContain('One thing to know'));
+  await vi.waitFor(() => expect(says()).toContain('One thing to know'), { interval: 1 });
   expect(says()).toContain('Apple is closed until Monday');
   expect(says()).not.toContain('No matches');
 });
@@ -190,7 +191,9 @@ test('the question in the empty line is asked with Tab, and with a press', async
   expect(field().placeholder).toBe('Am I safe?');
   await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })));
   expect(field().value).toBe('Am I safe?');
-  await vi.waitFor(() => expect(says()).toContain('Yes. Nothing is invested now, so price drops can’t lower your dollars'));
+  await vi.waitFor(() => expect(says()).toContain('Yes. Nothing is invested now, so price drops can’t lower your dollars'), {
+    interval: 1,
+  });
   await act(async () => root.unmount());
   root = createRoot(document.getElementById('root')!);
   await type('');
@@ -218,7 +221,7 @@ test('"What happened while I was away?" tells what became of it, and what closed
   });
   try {
     await type('What happened while I was away?');
-    await vi.waitFor(() => expect(says()).toBe('Reading your account…'));
+    await vi.waitFor(() => expect(says()).toBe('Reading your account…'), { interval: 1 });
     await act(async () => {
       sum.now = {
         is: 'known',
@@ -237,7 +240,7 @@ test('"What happened while I was away?" tells what became of it, and what closed
       };
       for (const run of tell) run();
     });
-    await vi.waitFor(() => expect(says()).toContain('since you left, 3 h ago'));
+    await vi.waitFor(() => expect(says()).toContain('since you left, 3 h ago'), { interval: 1 });
     expect(says()).toContain('In the meantime, each trade since it openedETH long stopped−$12.40');
     expect(says()).not.toContain('99');
     own.mode = 'watching';

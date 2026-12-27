@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Between Ctrl K and the open search no letter may reach the desk's own keys, however late its files are. TEST figures. */
+import './no-owner-stacks.testkit.ts';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -142,6 +143,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  vi.useRealTimers();
 });
 /** No key of the desk acted: no side was chosen, nothing was reviewed or sent. */
 const quiet = () => {
@@ -168,16 +170,18 @@ test('letters typed right after Ctrl K stand in the search, also before its file
 
 // Catches: a press on Confirm by the first space, or a key of the desk, on the way from an open review to the search.
 test('from an open review Ctrl K and what is typed at once send nothing', async () => {
+  // Its first moment asleep passes on the test's own clock.
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   await show();
   await act(async () => document.querySelector<HTMLButtonElement>('[data-review]')!.click());
   // Its Confirm is awake, so the first space would press it.
   const confirm = () => document.querySelector<HTMLButtonElement>('dialog.review button.primary:not(:disabled)');
   await vi.waitFor(
     async () => {
-      await act(async () => {});
+      await act(async () => void vi.advanceTimersByTime(100));
       expect(confirm()).toBeTruthy();
     },
-    { timeout: 10_000 },
+    { timeout: 10_000, interval: 1 },
   );
   expect(confirm()?.textContent).toContain('Confirm');
   reviews.mockClear();

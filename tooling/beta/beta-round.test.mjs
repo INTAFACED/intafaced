@@ -27,6 +27,9 @@ import {
 } from './beta-host.mjs';
 import * as host from './beta-host.mjs';
 import { holdOf } from './beta-front.mjs';
+import { ownTemp } from '../scripts/own-temp.test-util.mjs';
+
+process.env.TMPDIR = ownTemp();
 
 const OLD = 'a'.repeat(40);
 const CEILING = 400;
@@ -745,17 +748,13 @@ test('the journeys run ends red when a machine sent no report or was red', () =>
   assert.doesNotMatch(step, /continue-on-error/);
   assert.match(step, /FOUND: \$\{\{ steps\.merge\.outputs\.found \}\}/, 'it counts what the merge read');
   const script = step.split('run: |\n')[1];
-  const ends = (reports, shards, { last = null, own = 'success', early = 'success', build = 'success', first = 'success' } = {}) => {
+  const merged = new Map();
+  /** What the machines sent, merged once: the cases below differ mostly in how the machines ended. */
+  const merge = (reports, last) => {
+    const key = JSON.stringify([reports, last]);
+    if (merged.has(key)) return merged.get(key);
     const temp = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-shards-')));
-    const said = {
-      SHARDS_RESULT: shards,
-      OWN_RESULT: own,
-      EARLY_RESULT: early,
-      BUILD_RESULT: build,
-      FIRST_RESULT: first,
-      SHARD_COUNT: '3',
-    };
-    const env = { ...process.env, ...said, RUNNER_TEMP: temp, GITHUB_OUTPUT: path.join(temp, 'output') };
+    const env = { ...process.env, RUNNER_TEMP: temp, GITHUB_OUTPUT: path.join(temp, 'output') };
     for (let i = 1; i <= reports; i++) {
       const at = path.join(temp, 'shards', `real-app-journeys-shard-${i}`);
       fs.mkdirSync(at, { recursive: true });
@@ -766,7 +765,19 @@ test('the journeys run ends red when a machine sent no report or was red', () =>
       env,
     });
     const output = fs.existsSync(env.GITHUB_OUTPUT) ? fs.readFileSync(env.GITHUB_OUTPUT, 'utf8') : '';
-    env.FOUND = /^found=(\d+)$/m.exec(output)?.[1] ?? '';
+    merged.set(key, { ...env, FOUND: /^found=(\d+)$/m.exec(output)?.[1] ?? '' });
+    return merged.get(key);
+  };
+  const ends = (reports, shards, { last = null, own = 'success', early = 'success', build = 'success', first = 'success' } = {}) => {
+    const said = {
+      SHARDS_RESULT: shards,
+      OWN_RESULT: own,
+      EARLY_RESULT: early,
+      BUILD_RESULT: build,
+      FIRST_RESULT: first,
+      SHARD_COUNT: '3',
+    };
+    const env = { ...merge(reports, last), ...said };
     return spawnSync('bash', ['-e', '-c', script], { env }).status;
   };
   assert.equal(ends(3, 'success'), 0);
@@ -1261,97 +1272,90 @@ const waitReady = (child) =>
 
 function makeFakeDocker(root) {
   const binDir = path.join(root, 'bin');
-  const dbFile = path.join(root, 'docker-containers.json');
+  const rowsDir = path.join(root, 'docker-containers');
   const dockerPath = path.join(binDir, 'docker');
+  const program = path.join(binDir, 'docker-run.mjs');
   fs.mkdirSync(binDir, { recursive: true });
-  fs.writeFileSync(dbFile, '[]');
-  const script = `#!${process.execPath}
-import fs from 'node:fs';
+  fs.mkdirSync(rowsDir, { recursive: true });
+  const script = `import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
-const db = ${JSON.stringify(dbFile)};
-const read = () => { try { return JSON.parse(fs.readFileSync(db, 'utf8')); } catch { return []; } };
-const write = (rows) => fs.writeFileSync(db, JSON.stringify(rows));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const args = process.argv.slice(2);
-if (args[0] === 'image' && args[1] === 'inspect') process.exit(0);
-if (args[0] === 'run') {
-  const labels = {};
-  for (let i = 1; i < args.length; i++) {
-    if (args[i] === '--label' && args[i + 1]) {
-      const kv = args[++i];
-      const eq = kv.indexOf('=');
-      if (eq > 0) labels[kv.slice(0, eq)] = kv.slice(eq + 1);
-    }
-  }
-  const cmd = args.at(-1) ?? '';
-  const m = /--port\\s+(\\d+)/.exec(cmd);
-  if (!m) { console.error('missing --port'); process.exit(2); }
-  const port = Number(m[1]);
-  const child = spawn(
-    process.execPath,
-    [
-      '-e',
-      'import("node:net").then((n) => { const s = n.createServer(); s.once("error", (e) => { process.stdout.write("FAILED " + e.code); process.exit(1); }); s.listen(' +
-        port +
-        ', "127.0.0.1", () => process.stdout.write("READY " + s.address().port)); })',
-    ],
-    { detached: true, stdio: ['ignore', 'pipe', 'ignore'] },
-  );
-  child.stdout.once('data', (chunk) => {
-    const m = /READY (\\d+)/.exec(String(chunk));
-    if (!m) { process.stdout.write(String(chunk)); process.exit(1); }
-    child.stdout.destroy();
-    child.unref();
-    const id = crypto.randomBytes(6).toString('hex');
-    const rows = read().filter((r) => alive(r.pid));
-    rows.push({ id, pid: child.pid, labels, port: Number(m[1]) });
-    write(rows);
-    process.stdout.write('READY ' + m[1]);
-  });
-  const stop = () => { try { process.kill(child.pid, 'SIGKILL'); } catch {} process.exit(0); };
-  process.on('SIGTERM', stop).on('SIGINT', stop);
-  setInterval(() => { if (!alive(child.pid)) process.exit(0); }, 100);
-} else if (args[0] === 'ps') {
-  const want = [];
-  for (let i = 1; i < args.length; i++) {
-    if (args[i] === '--filter' && args[i + 1]?.startsWith('label=')) {
-      const kv = args[++i].slice('label='.length);
-      const eq = kv.indexOf('=');
-      if (eq > 0) want.push([kv.slice(0, eq), kv.slice(eq + 1)]);
-    }
-  }
-  const live = read().filter((r) => alive(r.pid));
-  write(live);
-  for (const r of live) {
-    if (want.every(([k, v]) => r.labels?.[k] === v)) console.log(r.id);
-  }
-  process.exit(0);
-} else if (args[0] === 'rm') {
-  const ids = new Set(args.slice(1).filter((a) => !a.startsWith('-')));
-  const rows = read();
-  const keep = [];
-  for (const r of rows) {
-    if (ids.has(r.id)) {
-      try { process.kill(r.pid, 'SIGKILL'); } catch {}
-      const until = Date.now() + 2000;
-      while (alive(r.pid) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-      console.log(r.id);
-    } else if (alive(r.pid)) {
-      keep.push(r);
-    }
-  }
-  write(keep);
-  process.exit(0);
-} else {
-  process.exit(1);
-}
+const labels = [];
+for (let i = 1; i < args.length; i++) if (args[i] === '--label' && args[i + 1]) labels.push(args[++i]);
+const cmd = args.at(-1) ?? '';
+const m = /--port\\s+(\\d+)/.exec(cmd);
+if (!m) { console.error('missing --port'); process.exit(2); }
+const port = Number(m[1]);
+const child = spawn(
+  process.execPath,
+  [
+    '-e',
+    'import("node:net").then((n) => { const s = n.createServer(); s.once("error", (e) => { process.stdout.write("FAILED " + e.code); process.exit(1); }); s.listen(' +
+      port +
+      ', "127.0.0.1", () => process.stdout.write("READY " + s.address().port)); })',
+  ],
+  { detached: true, stdio: ['ignore', 'pipe', 'ignore'] },
+);
+child.stdout.once('data', (chunk) => {
+  const m = /READY (\\d+)/.exec(String(chunk));
+  if (!m) { process.stdout.write(String(chunk)); process.exit(1); }
+  child.stdout.destroy();
+  child.unref();
+  const id = crypto.randomBytes(6).toString('hex');
+  fs.writeFileSync(${JSON.stringify(rowsDir)} + '/' + id, [child.pid + ' ' + m[1], ...labels, ''].join('\\n'));
+  process.stdout.write('READY ' + m[1]);
+});
+const stop = () => { try { process.kill(child.pid, 'SIGKILL'); } catch {} process.exit(0); };
+process.on('SIGTERM', stop).on('SIGINT', stop);
+setInterval(() => { if (!alive(child.pid)) process.exit(0); }, 100);
 `;
-  fs.writeFileSync(dockerPath, script);
+  fs.writeFileSync(program, script);
+  // One file for each container: its pid and port, then its labels. Only a container that runs needs a Node.
+  fs.writeFileSync(
+    dockerPath,
+    `#!/bin/sh
+cd '${rowsDir}' || exit 1
+# One that ended but was not collected yet holds no port any more.
+alive() { kill -0 "$1" 2>/dev/null && ! grep -qs '^State:.Z' "/proc/$1/status"; }
+case "$1" in
+image) [ "$2" = inspect ] ;;
+run) exec '${process.execPath}' '${program}' "$@" ;;
+ps)
+  for id in *; do
+    [ -f "$id" ] || continue
+    read -r pid port < "$id"
+    alive "$pid" || { rm -f "$id"; continue; }
+    named=1
+    for arg in "$@"; do
+      case "$arg" in label=*) grep -qxF -e "\${arg#label=}" "$id" || named=0 ;; esac
+    done
+    [ "$named" = 0 ] || echo "$id"
+  done ;;
+rm)
+  shift
+  for id in "$@"; do
+    [ -f "$id" ] || continue
+    read -r pid port < "$id"
+    kill -9 "$pid" 2>/dev/null
+    tries=100
+    while alive "$pid" && [ "$tries" -gt 0 ]; do sleep 0.02; tries=$((tries - 1)); done
+    rm -f "$id"
+    echo "$id"
+  done ;;
+*) exit 1 ;;
+esac
+`,
+  );
   fs.chmodSync(dockerPath, 0o755);
   const env = { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ''}` };
   const sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', env, timeout: 10_000 });
-  const containers = () => JSON.parse(fs.readFileSync(dbFile, 'utf8'));
+  const containers = () =>
+    fs.readdirSync(rowsDir).map((id) => {
+      const [pid, port] = fs.readFileSync(path.join(rowsDir, id), 'utf8').split('\n')[0].split(' ').map(Number);
+      return { id, pid, port };
+    });
   const cleanup = () => {
     for (const c of containers()) {
       try {
