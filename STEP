@@ -1,14 +1,16 @@
+const done = async () => { const d = page.locator('button').filter({ hasText: /^Done/ }).first(); if (await d.count()) { await d.click({ timeout: 4000 }).catch(() => {}); await page.waitForTimeout(700); } };
 const order = async (size) => {
   const tk = page.locator('.ticket:visible').first();
   await tk.locator('.method button').filter({ hasText: /market/i }).first().click({ timeout: 3000 }).catch(() => {});
-  const box = tk.locator('[data-label="Size"] input').first();
-  await box.fill(String(size)); await page.waitForTimeout(900);
+  await tk.locator('[data-label="Size"] input').first().fill(String(size)); await page.waitForTimeout(900);
   await tk.locator('button.cta').first().click(); await page.waitForTimeout(1200);
   await page.locator('button.primary').filter({ hasText: /Confirm/ }).first().click();
-  await page.waitForTimeout(6000);
-  print(size, '->', (await page.locator('.ticket:visible').first().innerText()).replace(/\n+/g, ' | ').slice(0, 260));
-  print('reviews', await page.locator('button.primary').filter({ hasText: /Confirm/ }).count());
+  await page.locator('button').filter({ hasText: /^Done/ }).first().waitFor({ timeout: 15000 });
+  await done();
+  print(size, 'filled');
 };
-if (await page.locator('button.primary').filter({ hasText: /Confirm/ }).count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(800); }
-for (const s of [1000, 900, 1200]) await order(s);
-await t.snap('after3');
+await done();
+for (const s of [900, 1200]) await order(s);
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(3500);
+print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 1500));
+await t.snap('money2');
