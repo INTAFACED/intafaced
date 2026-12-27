@@ -8,9 +8,9 @@ import { act, type JSX, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cell } from './live/cell.ts';
-import type { Account, Draft, Known, Market, Order, Plug, Position, Quote, Trade, Holding, Dec } from './plug.ts';
+import type { Account, Bill, Draft, Known, Market, Order, Plug, Position, Quote, Trade, Holding, Dec } from './plug.ts';
 import type { Asset, Figures, SwapAsk } from './plug/markets.ts';
-import type { Day, Drawn, Line, Money, Move, Place, Way } from './plug/money.ts';
+import type { Day, Drawn, Line, Money, Move, Place, Statement, Way, Year } from './plug/money.ts';
 import { midnight, monday } from './ui/glass/activity-look.ts';
 import type { Page } from './ui/columns/trail.ts';
 import { ColIs, HouseIs, type House } from './ui/columns/kit.tsx';
@@ -21,6 +21,7 @@ import { GlassHome } from './ui/glass/home.tsx';
 import { MarketsRoom } from './ui/glass/markets.tsx';
 import { MoneyRoom } from './ui/glass/money.tsx';
 import { ActivityRoom } from './ui/glass/activity.tsx';
+import { Tuner } from './ui/glass/tuner.tsx';
 import { PhoneHome } from './ui/phone/home.tsx';
 import { MarketsRoom as PhoneMarkets } from './ui/phone/room-markets.tsx';
 import { MoneyRoom as PhoneMoney } from './ui/phone/room-money.tsx';
@@ -90,6 +91,8 @@ const assets = COINS.map(([id, name]): Asset => ({
   about: null,
 }));
 const priceOf = (m: string) => COINS.find(([c]) => m.startsWith(c))![2];
+/** Another price for every step from the one of now. */
+const stepped = (m: string, n: number): Dec => String((Number(priceOf(m)) * (1000 + n)) / 1000);
 const quotes = Object.fromEntries(
   markets.map((m, i) => [
     m.id,
@@ -153,7 +156,13 @@ const order = (id: string, base: string, price: string, side: 'buy' | 'sell' = '
   at: NOW - HOUR,
   role: 'entry',
 });
-const orders = [order('o1', 'BTC', '51000'), order('o2', 'BTC', '52000'), order('o3', 'SOL', '111'), order('o4', 'BTC', '53000')];
+const orders = [
+  order('o1', 'BTC', '51000'),
+  order('o2', 'BTC', '52000'),
+  order('o3', 'SOL', '111'),
+  order('o4', 'BTC', '53000'),
+  order('o5', 'ETH', '2222', 'sell'),
+];
 const holding = (asset: string, where: Holding['where'], value: string): Holding => ({
   asset,
   name: COINS.find(([c]) => c === asset)?.[1] ?? 'US dollars',
@@ -171,6 +180,7 @@ const holdings = [
   holding('SOL', 'trading', '150'),
   holding('BTC', 'wallet', '60000'),
   holding('DOGE', 'wallet', '20'),
+  { ...holding('USDC', 'wallet', '70'), aside: true as const },
 ];
 const trade = (id: string, base: string, ago: number, result: string): Trade => ({
   id,
@@ -201,11 +211,17 @@ const line = (id: string, base: string | null, words: string, ago: number, more:
     where: 'trading',
     ...more,
   });
+const bills: readonly Bill[] = [
+  { id: 'b1', name: 'Rent', amount: '900', dueDays: 9 },
+  { id: 'b2', name: 'Phone bill', amount: '30', dueDays: 3 },
+];
 const lines = [
   line('l1', 'SOL', 'SOL long closed', 2, { trade: 'c1' }),
   line('l2', 'BTC', 'BTC long closed', 30, { trade: 'c2' }),
   line('l3', null, 'Dollars came in', 40, { move: 'm1' }),
   line('l4', 'DOGE', 'DOGE long closed', 60, { trade: 'c3' }),
+  line('l5', 'BTC', 'BTC funding', 41, { what: 'funding' }),
+  line('l6', 'ETH', 'ETH funding', 42, { what: 'funding' }),
 ];
 const move = (id: string, words: string, amount: Dec, state: Move['state']): Move =>
   partial<Move>({
@@ -321,6 +337,20 @@ const account = partial<Account>({
 const sizeOf = (d: Draft): Dec | undefined =>
   'size' in d && d.size && typeof d.size === 'object' && 'amount' in d.size ? d.size.amount : undefined;
 const calls: string[] = [];
+const figure = {
+  start: '1',
+  in: '2',
+  out: '3',
+  trading: '4',
+  coins: '5',
+  funding: '6',
+  fees: '7',
+  end: '8',
+  closed: '9',
+  booked: '1',
+  won: 1,
+  lost: 1,
+};
 function plugOf(): Plug {
   const parts = once((k) => {
     const [id = '', what = ''] = k.split('|');
@@ -337,6 +367,14 @@ function plugOf(): Plug {
   });
   const activityOf = (ask: { id?: string; what?: string } = {}) =>
     parts(`${ask.id ?? ''}|${ask.what && ask.what !== 'all' ? ask.what : ''}`) as never;
+  const owed = live(bills),
+    bills_ = {
+      ...owed,
+      set: (next: readonly Bill[]) => {
+        calls.push(`bills ${next.map((b) => b.name).join(', ')}`);
+        owed.set(known(next));
+      },
+    };
   const fields: Partial<Plug> = {
     who: live({ as: 'person', name: 'Ada', blocked: null }),
     markets: live(markets),
@@ -353,8 +391,20 @@ function plugOf(): Plug {
     account: live(account),
     watchlist: { ...live(['BTC-PERP', 'SOL-PERP']), set: () => undefined },
     quote: once((m) => live(quotes[m]!)),
-    book: once(() => live({ bids: [], asks: [] })),
-    prints: once(() => live([])),
+    book: once((m) =>
+      live({
+        bids: [1, 2, 3].map((n) => ({ price: stepped(m, -n), size: String(n) })),
+        asks: [1, 2, 3].map((n) => ({ price: stepped(m, n), size: String(n + 3) })),
+      }),
+    ),
+    prints: once((m) =>
+      live(
+        [4, 5, -4].map(
+          (n) => ({ id: `p${n}`, at: NOW - n * 1000 - 9000, price: stepped(m, n), size: '1', side: n > 0 ? 'buy' : 'sell' }) as const,
+        ),
+      ),
+    ),
+    bills: bills_,
     candles: once(() => ({ ...live([]), older: async () => false })),
     seen: partial<NonNullable<Plug['seen']>>({
       account: live(account),
@@ -456,8 +506,24 @@ function plugOf(): Plug {
       trades: live(trades),
       hasTraded: live(true),
       untold: live([]),
-      statements: live([]),
-      years: live([]),
+      statements: live(
+        ['December', 'November'].map((name, i) =>
+          partial<Statement>({
+            ...figure,
+            id: `2026-${12 - i}`,
+            name: `${name} 2026`,
+            from: NOW - (i + 1) * 720 * HOUR,
+            to: NOW - i * 720 * HOUR,
+            running: !i,
+          }),
+        ),
+      ),
+      years: live(['2026', '2025'].map((id, i) => partial<Year>({ ...figure, id, running: !i }))),
+      // Nobody gets a file here: what was asked for is all there is to see.
+      file: async (of) => {
+        opened.push({ k: 'paper', id: 'statement' in of ? of.statement : 'year' in of ? of.year : '' });
+        return { refused: 'TEST', words: 'No file here' };
+      },
       fees: live({ trading: [], volume: null, next: null, agreed: null }),
       days: once(() => live([])),
       results: once(() =>
@@ -792,6 +858,12 @@ const SCREENS: Screen[] = [
   ['mac home', null, (p) => mac(<GlassHome dock={null} under={false} />, p)],
   ['mac markets', 'BTC', (p) => mac(<MarketsRoom trail={[]} {...way0} />, p)],
   ['mac money', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, p)],
+  ...([{ k: 'place', where: 'trading' }, { k: 'place', where: 'wallet' }, { k: 'people' }] as Page[]).map((x): Screen => [
+    `mac money ${say(x)}`,
+    null,
+    (p) => mac(<MoneyRoom trail={[x]} {...way0} />, p),
+  ]),
+  ['mac colours', null, (p) => mac(<Tuner shut={way0.shut} />, p)],
   ['mac activity', null, (p) => mac(<ActivityRoom trail={[]} {...way0} />, p)],
   ...[...LISTS, ...FORMS].map((x): Screen => [
     `mac ${say(x)}`,
@@ -869,9 +941,14 @@ const THINGS: Thing[] = [
   ['order', 'o2', /\b52,?000/],
   ['order', 'o4', /\b53,?000/],
   ['order', 'o3', /\b111\b/],
+  ['order', 'o5', /\b2,?222\b/],
   ['move', 'm1', /\$25\.00/],
   ['move', 'm2', /\$35\.00/],
   ...lines.map((l): Thing => ['line', l.id, new RegExp(l.words)]),
+  ['paper', '2026-12', /December 2026/],
+  ['paper', '2026-11', /November 2026/],
+  ['paper', '2026', /(?<!December |November )\b2026\b/],
+  ['paper', '2025', /\b2025\b/],
   ['somebody', '0x' + '1'.repeat(40), /\bGrace\b/],
   ['somebody', '0x' + '2'.repeat(40), /\bAlan\b/],
 ];
@@ -889,12 +966,12 @@ function about(d: Dest): [string, string][] {
     market = d.market ?? d.draft?.market;
   if (market) out.push(['coin', market.split('-')[0]!]);
   else if (d.id && COINS.some(([c]) => c === d.id)) out.push(['coin', d.id]);
-  if (d.k === 'order' || d.k === 'move' || d.k === 'line') out.push([d.k, d.id!]);
+  if (d.id && ['order', 'move', 'line', 'paper'].includes(d.k!)) out.push([d.k!, d.id]);
   if (d.k === 'order') out.push(['coin', COIN_OF[d.id!]!]);
   if (d.k === 'send') out.push(['somebody', d.to!]);
   return out;
 }
-const KINDS = ['coin', 'order', 'move', 'line', 'somebody'];
+const KINDS = ['coin', 'order', 'move', 'line', 'paper', 'somebody'];
 /** For each kind what the nearest words around the button name, and for a coin after all of them what the page is about. Words of half a page name nothing. */
 function named(b: Element, page: string | null): Record<string, string[]> {
   const out: Record<string, string[]> = {};
@@ -948,6 +1025,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^(In the last 24 hours|What moved lately|Your trades and other fees|\d+ earlier)\b/, is('activity')],
   [/^Comes next\b/, is('next')],
   [/^Look at\b/, is('coin')],
+  [/^Your own\b.*counted here/, is('money')],
 ];
 /** What a word sends to the account's own lists and alerts. */
 const SENDS: [RegExp, RegExp][] = [
@@ -955,6 +1033,9 @@ const SENDS: [RegExp, RegExp][] = [
   [/^New list\b/, /^make /],
   [/^(Confirm removal|Remove list|Delete list)\b/, /^drop /],
   [/^(Add to|Put on|Follow|Watch)\b/, /^change .*"add"/],
+  // Whatever goes is the one that was named, and the others stay.
+  [/^Remove Rent$/, /^bills Phone bill$/],
+  [/^Remove Phone bill$/, /^bills Rent$/],
   [/^(Take off|Unfollow|Stop watching|Remove .* from)\b/, /^change .*"remove"/],
 ];
 /** A held button says so itself, “Last” puts in the last price, which can stand there already, and a button that tells what was done has done it. */
@@ -1081,6 +1162,9 @@ async function pressAll(page: string | null): Promise<string[]> {
     const changed = (await press(b)) || (await changes(() => act(async () => void vi.advanceTimersByTime(100))));
     for (const d of opened as Dest[]) {
       if (!d) continue;
+      // A price that is taken over is the one that stands there.
+      if (d.price && !says.replace(/,/g, '').includes(String(d.price).replace(/\.?0+$/, '')))
+        wrong.push(`“${says}” takes ${String(d.price)}`);
       for (const [kind, id] of about(d))
         if (want[kind] && !want[kind].includes(id)) wrong.push(`“${says}” names ${want[kind]!.join(', ')} and opens ${JSON.stringify(d)}`);
       const mean = MEANS.find(([w]) => w.test(says));
@@ -1332,7 +1416,7 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 // ---- the laws
 /** What may wait although everything is known: for something typed or chosen first, or at the end of a way. */
 const WAITS =
-  /^(Type how much|Review$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it)/;
+  /^(Type how much|Review$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Reset$)/;
 /** How often each law had something to look at: one that never has holds nothing. */
 const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, rows: 0 };
 // Catches: a button that opens another coin, order, move, line or person than it names, keeps the one from before, stays dead after what it waited for came, or a second press, Enter, Escape or an arrow that does something else; the types are right either way, and the tests of one screen press only their own buttons.
@@ -1465,6 +1549,50 @@ it('the desk: what a menu says of the boxes is what they become', async () => {
   await escape(document.querySelector<HTMLElement>('[data-open-popover]'));
   await pick('DOGE');
   expect(marks()).toBe(true);
+});
+// Catches: a desk that is saved, renamed, opened, deleted or brought back under another name than the one that was pressed, or an undo that takes back something else.
+it('the desk: a desk of one’s own is saved, renamed, opened, deleted and brought back by its name', async () => {
+  await show(desktop(plugOf()));
+  const menu = (): HTMLElement => document.querySelector<HTMLElement>('[data-open-popover]')!,
+    open = async (): Promise<void> => {
+      if (!document.querySelector('[data-open-popover]')) await press(button('Desks'));
+      await settle();
+    },
+    does = async (says: string | RegExp): Promise<void> => {
+      await open();
+      await press(button(says, menu()));
+      await settle();
+    },
+    write = async (field: string, words: string): Promise<void> => {
+      await open();
+      const f = here(`input[aria-label="${field}"]`)[0] as HTMLInputElement;
+      await typeIn(f, words);
+      if (await key(f, 'Enter')) await act(async () => f.form!.requestSubmit());
+      await settle();
+    },
+    names = async (): Promise<string[]> => {
+      await open();
+      return here('button[aria-label^="Rename "]').map((b) => b.getAttribute('aria-label')!.slice(7));
+    },
+    on = (): string[] => here('button[aria-pressed=true][title]').map(wordsOf);
+  await write('Name for this desk', 'Morning');
+  await write('Name for this desk', 'Evening');
+  expect(await names()).toEqual(['Morning', 'Evening']);
+  for (const name of ['Morning', 'Chart focus', 'Evening']) {
+    await does(name);
+    expect(on().some((w) => w.includes(name))).toBe(true);
+  }
+  await does('Rename Morning');
+  await write('Name', 'Noon');
+  expect(await names()).toEqual(['Noon', 'Evening']);
+  await does('Undo');
+  expect(await names()).toEqual(['Morning', 'Evening']);
+  await does('Redo');
+  expect(await names()).toEqual(['Noon', 'Evening']);
+  await does('Delete Noon');
+  expect(await names()).toEqual(['Evening']);
+  await does(/^Noon Bring back/);
+  expect((await names()).sort()).toEqual(['Evening', 'Noon']);
 });
 /** The rows of a list, which of them is chosen, and the arrows that go from one to the next. */
 const WALKS: [string, Draw, string, (row: HTMLElement) => boolean][] = [
