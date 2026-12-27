@@ -1,8 +1,6 @@
-const seen = []; page.on('request', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api')||u.pathname.startsWith('/__')) seen.push(r.method()+' '+u.pathname.slice(0,200)+(u.pathname.includes('trpc')?'':u.search.slice(0,60))) });
-await page.getByRole('link',{name:'Activity',exact:true}).first().click().catch(async e=>print(String(e).slice(0,100)));
-await page.waitForTimeout(8000);
+const row = page.locator('*').filter({hasText:/^SolanaSOL/}).filter({has: page.getByRole('button',{name:'Buy'})}).last();
+await row.getByRole('button',{name:'Buy'}).click();
+await page.waitForTimeout(3000);
+await t.snap('buy-sol');
 print(page.url());
-print((await page.locator('main').innerText().catch(async()=>await page.locator('body').innerText())).slice(0,1800));
-await page.reload(); await page.waitForTimeout(12000);
-print([...new Set(seen)].join('\n'));
-await t.snap('activity-start')
+print(await page.locator('body').ariaSnapshot().then(s=>s.split('\n').filter(l=>/textbox|button|dialog|heading|spinbutton/.test(l)).slice(0,80).join('\n')));
