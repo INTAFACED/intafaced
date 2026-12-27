@@ -1,7 +1,5 @@
-const body=()=>page.locator('.overview .m-body').first().innerText().then(s=>s.replace(/\n/g,' ').slice(0,400));
-const top=()=>page.locator('.overview .w-head').first().innerText().then(s=>s.replace(/\n/g,' '));
-await page.getByRole('tab',{name:'Yours',exact:true}).click();
-await page.waitForTimeout(3000);
-print('TOP',await top()); print('BODY',await body()); print('rows', await page.locator('.overview .m-row').count());
-print(await t.snap('yours-default'));
-print(await page.locator('.overview .m-row').first().evaluate(e=>e.outerHTML.slice(0,900)));
+await page.getByRole('button',{name:'Close'}).first().click().catch(e=>print('close: '+e.message.slice(0,100)));
+await page.getByRole('button',{name:'Markets',exact:true}).first().click().catch(async e=>{print('btn: '+e.message.slice(0,150)); await page.getByText('Markets',{exact:true}).first().click()});
+await page.waitForTimeout(4000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+print(await t.snap('markets-room'));
