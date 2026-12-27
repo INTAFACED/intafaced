@@ -698,13 +698,29 @@ say('rules', 'next-coin-pairs:ann', {
   ],
 });
 const NO_RULE = { venue: { id: 'v', name: 'Hyperliquid', test: true }, owner: ME, asset: 'USDC', active: null, pending: null };
-say('rules', /^next-day-(limit|loss|loss-slow):/, {
-  ...NO_RULE,
-  active: { limit: '500', mode: 'blocking' },
-  today: { loss: '118.4', since: ago(754), asOf: ago(0), resetsAt: ago(-686), reached: false, reachedAt: null },
-});
-say('rules', /^next-pause:/, { ...NO_RULE, cooling: null, held: null });
-say('rules', /^next-trade-count:/, { ...NO_RULE, countsFrom: null, counted: null });
+say(
+  'rules',
+  /^next-day-(limit|loss|loss-slow):/,
+  {
+    ...NO_RULE,
+    active: { limit: '500', mode: 'blocking' },
+    today: { loss: '118.4', since: ago(754), asOf: ago(0), resetsAt: ago(-686), reached: false, reachedAt: null },
+  },
+  true,
+);
+say('rules', /^next-pause:/, { ...NO_RULE, cooling: null, held: null }, true);
+say(
+  'rules',
+  /^next-trade-count:/,
+  {
+    ...NO_RULE,
+    active: { perHour: 6, perDay: 14, mode: 'advisory' },
+    countsFrom: null,
+    counted: { hour: { count: 2, clearsAt: ago(-41) }, day: { count: 5, resetsAt: ago(-686) } },
+  },
+  true,
+);
+say('worth', /^next-share:/, `p${'f'.repeat(22)}`);
 say('deal', /^next-own-actions:/, { venueId: 'v', actions: [], more: false, asOf: ago(0) });
 /** Two trades of others behind a link: one stands in a record, the other is only what its link says. */
 const THEIRS = (
@@ -2910,14 +2926,14 @@ glass if close half → 15 15 6 10 10 4 4 2 0 0 0 0 0 3 5 0 0
 glass if close, stop to entry → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 glass if close at a price → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 glass if close all → 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 0 0
-glass if flip → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
+glass if flip → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1
 glass if protect → 15 15 6 10 10 4 4 2 0 0 0 0 0 3 5 0 0
 glass if no stop → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
-glass if open → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
-glass if open without a stop → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
-glass if add → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
+glass if open → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1
+glass if open without a stop → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1
+glass if add → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1
 glass if buy a coin → 15 15 6 10 10 4 5 2 2 1 0 0 2 3 5 0 0
-glass if ladder → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
+glass if ladder → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1
 glass if cancel → 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 0 0
 glass if change → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 0 0
 glass if -0.1 → 3 3 3 3 1 3 1 3 3 3 0 0 0 3 1 1 1
@@ -2937,6 +2953,7 @@ glass home → 18 25 17 21 31 23 17 15 16 15 17 14 17 18 16 47 15
 phone home → 5 7 7 12 13 8 26 1 2 2 1 1 2 2 6 1 2
 glass own home → 14 14 5 9 9 3 5 2 1 1 0 0 1 3 5 0 0
 phone own home → 2 2 2 7 8 3 6 0 2 1 0 0 1 4 6 0 0
+phone there BTC 52000 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1
 phone there BTC 46900 → 0 0 0 1 1 0 1 0 0 0 0 0 0 1 0 0 1
 phone there SOL 160 → 0 0 0 1 1 0 1 0 0 0 0 0 0 1 0 0 0
 phone there ETH 2900 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1
@@ -3052,13 +3069,13 @@ desk trades ETH-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 desk ticket BTC-PERP → 1 1 1 1 6 1 6 1 0 0 0 0 0 0 1 1 2
 desk ticket SOL-PERP → 1 1 1 1 6 1 6 1 0 0 0 0 0 0 6 0 0
 desk ticket ETH-PERP → 1 1 1 1 2 2 0 1 0 0 0 0 0 0 7 0 1
-desk holding BTC-PERP → 0 0 0 1 1 1 1 1 1 1 1 1 1 1 0 0 0
-desk holding SOL-PERP → 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+desk holding BTC-PERP → 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+desk holding SOL-PERP → 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0
 desk market BTC-PERP → 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
 desk market ETH-PERP → 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
 desk risks → 2 2 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1
 desk leaving → 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
-desk first → 0 0 0 0 0 0 3 0 3 3 3 3 3 3 2 2 6
+desk first → 0 0 0 0 0 0 3 0 3 3 3 3 3 3 2 2 12
 desk shared ETH-PERP → 1 1 1 0 2 2 0 0 0 0 0 0 0 1 0 0 0
 desk shared BTC-PERP → 1 1 1 0 0 0 0 0 0 0 0 0 0 1 0 0 0
 desk answer what did i pay in fees → 1 1 1 1 2 1 0 0 0 0 0 0 0 0 0 0 0
@@ -3067,7 +3084,7 @@ desk answer what happened while i was away → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 desk answer how much funding did i pay this week → 1 1 1 1 2 1 0 0 0 0 0 0 0 0 0 0 0
 desk watchlist → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 desk account → 1 1 1 1 0 0 0 0 0 0 0 0 0 1 0 0 0
-desk positions → 1 1 2 6 5 0 5 0 0 0 0 0 0 1 5 0 3
+desk positions → 1 1 2 6 5 0 5 0 0 0 0 0 0 1 5 0 5
 desk orders → 1 1 1 1 1 3 0 0 0 0 3 0 0 0 3 3 3
 desk history → 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0
 desk funding → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
