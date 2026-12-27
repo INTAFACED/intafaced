@@ -9,11 +9,12 @@ import { listing } from './services';
 const reply = (status: number, body: object) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-// Catches: an open account view asking for private markets every five seconds even after sign-out.
+// Catches: a visitor's page that asks for the same prices twice, once for each of the two that show them (#19721), and an open account view asking for private markets every five seconds even after sign-out.
 it('keeps public quotes live while private markets wait for sign-in and resume on return', async () => {
   vi.useFakeTimers();
   const session = { userId: '11111111-1111-4111-8111-111111111111', accessToken: 'TEST', expiresAt: '2099-01-01T00:00:00.000Z' } as Session;
   let markets = 0;
+  let prices = 0;
   let mark = '100';
   vi.stubGlobal('fetch', async (url: string) => {
     const read = (value: unknown) => reply(200, { venueId: 'TEST', asOf: new Date().toISOString(), test: true, value });
@@ -22,6 +23,7 @@ it('keeps public quotes live while private markets wait for sign-in and resume o
       return read([]);
     }
     if (String(url).includes('/venue/tickers')) {
+      prices++;
       const row = {
         symbol: 'AAA',
         mark,
@@ -44,6 +46,15 @@ it('keeps public quotes live while private markets wait for sign-in and resume o
     await vi.advanceTimersByTimeAsync(12_000);
     expect(markets).toBe(0);
     expect(quotes.read()).toMatchObject({ value: { AAA: { mark } } });
+    expect(prices).toBe(1);
+
+    // Each half minute one question more, and its new price is there.
+    for (const next of [2, 3, 4]) {
+      mark = `10${next}`;
+      await vi.advanceTimersByTimeAsync(32_000);
+      expect(prices).toBe(next);
+      expect(quotes.read()).toMatchObject({ value: { AAA: { mark } } });
+    }
 
     pageSession.commit(session);
     await vi.advanceTimersByTimeAsync(100);

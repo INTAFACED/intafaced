@@ -7,6 +7,7 @@ import {
 } from '@intafaced/contracts/trade-venue-door';
 import { MOST_PAST_MARKETS, PAST_STEPS, TRADE_PAST_PRICES, type PastPrices } from '@intafaced/contracts/trade-past-prices-procedures';
 import { dec, ratio, str, sub, times, ZERO } from '../../data/decimal';
+import { defaultPoller } from '../../data/poll';
 import {
   venueMarketStatesSource,
   venueModeOf,
@@ -46,7 +47,67 @@ const states = keptList('markets', polled(venueMarketStatesSource, 'The list of 
   const now = venueMarketStatesSchema.safeParse(was);
   return now.success ? now.data : null;
 });
-const tickers = keptList('prices', polled(venueTickersSource, 'The prices could not be read.'), (was) => {
+
+interface AskedPrices {
+  readonly answer: Promise<ApiResult<VenueTickersRead>>;
+  readonly signal: AbortSignal | undefined;
+  readonly at: number;
+  open: boolean;
+  /** The moving prices have it, so the next time they need a newer one. */
+  taken: boolean;
+}
+/** The newest question for the public prices. Only the shared source asks it, and the moving prices take the same answer: one question for both. */
+let askedPrices: AskedPrices | null = null;
+const onAsked = new Set<() => void>();
+/** The two ask at nearly the same moment. An answer to a question from before that isn't new. */
+const SAME_MOMENT_MS = 5_000;
+
+const pricesSource: typeof venueTickersSource = (env) =>
+  venueTickersSource({
+    ...env,
+    api: {
+      ...env.api,
+      rest(path, schema, options) {
+        const answer = api.read().rest(path, schema, options);
+        // The source asks for nothing but the prices.
+        const prices = answer as Promise<ApiResult<unknown>> as Promise<ApiResult<VenueTickersRead>>;
+        const one: AskedPrices = { answer: prices, signal: options?.signal, at: Date.now(), open: true, taken: false };
+        const done = () => void (one.open = false);
+        answer.then(done, done);
+        askedPrices = one;
+        for (const tell of Array.from(onAsked)) tell();
+        return answer;
+      },
+    },
+  });
+
+/** The answer to the question that is on its way. Without one the shared source asks now, and counts its half minute from here. */
+async function samePrices(signal: AbortSignal): Promise<ApiResult<VenueTickersRead>> {
+  for (;;) {
+    signal.throwIfAborted();
+    const one = askedPrices;
+    if (one && !one.signal?.aborted && (one.open || (!one.taken && Date.now() - one.at < SAME_MOMENT_MS))) {
+      one.taken = true;
+      const answer = await one.answer;
+      // Broken off, because the line came back or the page was seen again: then the source asked anew.
+      if (!one.signal?.aborted) return answer;
+      continue;
+    }
+    const asked = new Promise<void>((go) => {
+      const end = () => {
+        onAsked.delete(end);
+        signal.removeEventListener('abort', end);
+        go();
+      };
+      onAsked.add(end);
+      signal.addEventListener('abort', end);
+    });
+    defaultPoller().refresh('venue-tickers');
+    await asked;
+  }
+}
+
+const tickers = keptList('prices', polled(pricesSource, 'The prices could not be read.'), (was) => {
   const now = venueTickersReadSchema.safeParse(was);
   return now.success ? now.data : null;
 });
@@ -72,16 +133,9 @@ export const publicMarks: LiveRead<VenueTickersRead> = {
   },
 };
 /** Whoever isn't signed in has no listing of their own, so the exchange's live marks go into the prices that anybody may read. */
-const movingPrices = read(
-  'next-public-prices',
-  (signal) => api.read().rest('/venue/tickers', venueTickersReadSchema, { signal }),
-  30_000,
-  publicMarks,
-  undefined,
-  true,
-);
+const movingPrices = read('next-public-prices', samePrices, 30_000, publicMarks, undefined, true);
 function dayPrices(get: Get): Answer<VenueTickersRead> {
-  // Read for everybody, so that whoever signs in goes on from the prices of now and not from those of when they came.
+  // Read for everybody, so that whoever signs in goes on from the prices of now and not from those of when they came. First, because it alone asks.
   const listed = get(tickers);
   if (get(firstStep) === null) return listed;
   const { data, failure, at } = get(movingPrices);
