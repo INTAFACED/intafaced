@@ -1,4 +1,11 @@
-const urls = await t.page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).flatMap((n) => new URL(n).searchParams.getAll('ask')).filter((q, i, all) => all.indexOf(q) === i && /venue\/(fills|funding|orders\/open|orders\/history|status|balances)/.test(q)));
-const run = async (what) => { const times = await t.page.evaluate(async ({ urls, auth }) => { const out = {}; const end = performance.now() + 45000; while (performance.now() < end) { await Promise.all(urls.map(async (u) => { const at = performance.now(); const a = await fetch(u, { headers: { authorization: auth } }); await a.text(); (out[u] ??= []).push([Math.round(performance.now() - at), a.status, Math.round(at / 1000)]); })); await new Promise((d) => setTimeout(d, 1000)); } return out; }, { urls, auth: globalThis.auth });
-for (const [u, all] of Object.entries(times)) { const ms = all.map((x) => x[0]).sort((a, b) => a - b); print(what, u.replace(/owner=[^&]*&?/, '').slice(14, 70), all.length, 'times: middle', ms[ms.length >> 1], 'worst', ms.slice(-3).join(' '), 'codes', [...new Set(all.map((x) => x[1]))].join(), 'slow at', all.filter((x) => x[0] > 500).map((x) => x[2]).slice(0, 8).join(' ')); } };
-await run('A'); await run('B');
+print('here', Object.keys(kit.here).join(' '));
+const ex = kit.here.exchange;
+const probe = async (name, ask, ms) => { const all = []; const end = Date.now() + ms; while (Date.now() < end) { const at = performance.now(); try { await ask(); } catch (e) { all.push(-1); await kit.wait(200); continue; } all.push(Math.round(performance.now() - at)); await kit.wait(150); } all.sort((a, b) => a - b); return `${name}: ${all.length} times, middle ${all[all.length >> 1]}, worst ${all.slice(-4).join(' ')}, failed ${all.filter((x) => x < 0).length}`; };
+const get = (u, h) => async () => { const r = await fetch(u, { headers: h ?? {}, signal: AbortSignal.timeout(40000) }); await r.text(); };
+const both = async (what) => print(what, (await Promise.all([probe('exchange', get(ex + '/venue'), 30000), probe('service, no question to the exchange', async () => { const r = await t.page.evaluate(async (a) => { const at = performance.now(); await (await fetch('/api/trade/trpc/keptMonths.list?input=%7B%7D', { headers: { authorization: a } })).text(); return performance.now() - at; }, globalThis.auth); return r; }, 30000), probe('the page file', async () => t.page.evaluate(async () => { await (await fetch('/customer-deployment.json?x=' + Math.random())).text(); }), 30000)])).join(' | '));
+await both('page open on Money');
+await t.page.goto('about:blank'); await kit.wait(3000);
+await t.page.goto(kit.PUBLIC + '/customer-deployment.json'); await kit.wait(2000);
+await both('no page open');
+const { execSync } = await import('node:child_process');
+print(execSync('ps -eo pcpu,pmem,etimes,args --sort=-pcpu | cut -c1-140 | head -14').toString()); print(execSync('nproc; uptime').toString());
