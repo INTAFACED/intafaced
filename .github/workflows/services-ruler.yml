@@ -1,0 +1,60 @@
+# Planted mistakes and many random runs for the change of the market reader's connection. It lives on this branch alone and is no check of any pull request.
+name: Services ruler (temporary)
+on:
+  push:
+    branches: ['bench/services-ruler*']
+    paths: [RULER.json]
+
+permissions:
+  contents: read
+
+jobs:
+  planted:
+    name: ${{ matrix.what }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [planted, wide-1, wide-2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tooling/services-ruler
+            .node-version
+      - name: The version it tries
+        run: echo "head=$(python3 -c 'import json;print(json.load(open("RULER.json"))["head"])')" >> "$GITHUB_OUTPUT"
+        id: at
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: line/repo
+          ref: ${{ steps.at.outputs.head }}
+          persist-credentials: false
+          sparse-checkout: packages
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Install the test tools
+        run: |
+          cp tooling/services-ruler/line/* line/
+          cd line && npm ci --no-audit --no-fund --silent
+          ln -s ../node_modules repo/node_modules
+          sed -i "s#/private/tmp/x10-line/repo#$PWD/repo#" vitest.config.mjs
+      - name: Planted mistakes
+        if: matrix.what == 'planted'
+        run: cd line && python3 planted.py repo
+      - name: Many random runs
+        if: matrix.what != 'planted'
+        run: |
+          cd line
+          python3 - "${{ matrix.what }}" <<'P'
+          import sys
+          t='repo/packages/market-reader/src/changeover.test.ts'
+          s=open(t).read(); at=int(sys.argv[1][-1])*10000
+          for a in ('it.each([1, 2, 3, 4, 5, 6])','it.each([21, 22, 23])'):
+              assert a in s; s=s.replace(a,f'it.each(Array.from({{ length: 400 }}, (_, i) => {at} + i))'); at+=1000
+          open(t.replace('changeover','wide'),'w').write(s)
+          P
+          node_modules/.bin/vitest run --config vitest.config.mjs packages/market-reader/src/wide.test.ts -t "nobody notices: nothing|people open" 2>&1 | grep -v "^$" | tail -60

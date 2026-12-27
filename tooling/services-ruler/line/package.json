@@ -1,0 +1,26 @@
+{
+  "name": "x10-line",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@nktkas/hyperliquid": "^0.33.3",
+    "@types/node": "^22.20.8",
+    "fastify": "^5.12.10",
+    "pino": "^10.4.0",
+    "postgres": "^4.4.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "viem": "^2.58.14",
+    "vitest": "^4.1.12",
+    "zod": "^4.6.7"
+  }
+}
