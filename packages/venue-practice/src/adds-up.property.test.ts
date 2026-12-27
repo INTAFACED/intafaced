@@ -1,14 +1,13 @@
 import { DatabaseSync } from 'node:sqlite';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
-import { a, BTC, exit, f, key, market, order, person, type Person, type World } from './practice.testkit.js';
-import { profiled } from './profile.testkit.js';
-import { randomRun, sendKnown as send } from './random-run.testkit.js';
+import type { Person, World } from './practice.testkit.js';
+import { practiceForRandomRuns } from './random-run.testkit.js';
 
-vi.mock(import('./signing.js'), async (real) => (await import('./known-signatures.testkit.js')).withKnownSignatures(await real()));
+const { a, BTC, exit, f, key, market, order, person, send, world } = await practiceForRandomRuns();
 
-/** The same run for the same seed, so that a failure can be played again. */
+/** The same run for the same seed, so a failure can be played again. */
 function dice(seed: number) {
   let s = seed >>> 0;
   const next = () => {
@@ -98,7 +97,7 @@ const said = ({ dollars, coins }: Held) => ({
 
 async function play(seed: number) {
   const d = dice(seed);
-  const w = randomRun();
+  const w = world();
   const people = [person(`a${seed}`), person(`b${seed}`)];
   const at = new Map(COINS.map((c) => [c.coin, c.from]));
   const price = (c: (typeof COINS)[number], away: number) => Number((at.get(c.coin)! * (1 + away)).toPrecision(5)).toString();
@@ -279,7 +278,6 @@ async function play(seed: number) {
 
 // Catches: a rounding, a failed step, a restart, a liquidation or a funding hour that makes or loses practice money. The store checks each
 // commit against its own entries; this adds the fills, fees and funding up on their own and must reach the same balance.
-profiled('adds-up');
 describe('money adds up after any mix of orders, coins, deposits, withdrawals, prices, liquidations, funding and restarts', () => {
   const total = { fills: 0, liquidated: 0, coinTrades: 0, coinWaited: 0, wentOut: 0 };
   it.each(Array.from({ length: 12 }, (_, i) => i + 1))(
