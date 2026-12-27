@@ -13,17 +13,17 @@ export const LATE_MS = 6_000;
 
 /** `framed`: the desk's frame stands there, and the words belong in its middle. */
 export const watchFiles = `function (framed) {
-  var line, asked, over;
+  var line, asked, over, looked = Infinity;
   function stands() {
     var root = document.getElementById('root');
     return over || (root && root.firstChild) || document.getElementById('stopped');
   }
-  /** The files that this page asked for and doesn't have, and when the last one came. */
+  /** The files that this page asked for and doesn't have, and when the last one came. What the app fetches at rest, long after the one that hangs, isn't it. */
   function files() {
     var ours = /[/]assets[/]/, came = {}, last = 0, missing = [];
     performance.getEntriesByType('resource').forEach(function (one) {
       if (one.initiatorType === 'fetch' || !ours.test(one.name)) return;
-      last = Math.max(last, one.responseEnd);
+      if (!(one.startTime > looked)) last = Math.max(last, one.responseEnd);
       came[one.name] = !(one.responseStatus > 399);
     });
     document.querySelectorAll('link,script').forEach(function (one) {
@@ -61,6 +61,7 @@ export const watchFiles = `function (framed) {
   function look() {
     if (stands()) return;
     var now = files(), wait = now.last + Math.max(${LATE_MS}, now.last) - performance.now();
+    looked = performance.now();
     if (wait > 0) return void setTimeout(look, wait);
     // With all of them here it is the app's turn.
     if (!now.missing.length) return;

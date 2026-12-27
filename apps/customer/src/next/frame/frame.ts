@@ -32,6 +32,8 @@ export interface Frame {
   sign(who: Who): string;
   /** An empty desk in place of the one that stood. */
   room(): { summit: HTMLElement; main: HTMLElement; measure(): Frame['area'] };
+  /** Goes on with it when that holds nothing up: at once while files of the app are still on their way, and later only when the page rests. */
+  spare(go: () => void): void;
   /** How much room its boxes have. */
   area: { w: number; h: number };
   /** The size it had when that was measured. */
