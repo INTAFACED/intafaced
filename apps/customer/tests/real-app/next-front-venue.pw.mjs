@@ -29,13 +29,16 @@ import {
 } from './next-front.mjs';
 import { answersOf, asksOf } from './gathered.mjs';
 
-// The page tells what came in once the exchange has recorded it, half a minute later. So this wallet gets its TEST money first of all.
-let paidIn;
+// A page opened in the first 15 seconds after money came says that nothing came in, and says it until it reads again 20 seconds later.
+// So this wallet gets its TEST money first of all, and its sums are opened once that time is over.
+let paidIn, paidAt;
 const run = frontVenue('front', {
   ready: async () => {
     paidIn = await wallet('ETH-PERP');
+    paidAt = Date.now();
   },
 });
+const told = () => expect.poll(() => Date.now() - paidAt, { timeout: 20_000, intervals: [250] }).toBeGreaterThan(16_000);
 
 /** The one open position on the page has the size, the entry and the stop of the exchange's record. */
 async function honestPosition(page, owner, { market, size, stop }) {
@@ -184,6 +187,7 @@ test('the stop of a position moves, half of it closes under that stop, and closi
   await honestAccount(page, owner);
   // Catches: a cent lost, or the fee counted twice, in the rooms people read. The exact breakdown below has its own rendering.
   await afterClosing(page, owner, START);
+  await told();
   await honestMoney(page, owner);
 });
 
