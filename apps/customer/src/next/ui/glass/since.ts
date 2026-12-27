@@ -125,7 +125,7 @@ export function told(
   };
 }
 
-/** When the person came back to this page: what happened after it, they saw. */
+/** When the person came back to this page: what happened after it, they saw, so it isn't told under "Since you left". */
 let came = Date.now();
 if (typeof document !== 'undefined')
   document.addEventListener('visibilitychange', () => {
@@ -135,7 +135,7 @@ if (typeof document !== 'undefined')
 export function useSince(): {
   from: number;
   away: boolean;
-  came: number;
+  /** Up to when things are told. The last 24 hours go up to now: what somebody just did is in their sum. */ came: number;
   is: Became | null;
   /** From when that is: the last day that was known, while the newest is read. Null: it is of now. */ last: string | null;
   /** It can't be known now, and this is the reason, in words. */ why: string | null;
@@ -158,7 +158,7 @@ export function useSince(): {
   return {
     from,
     away: !!away,
-    came,
+    came: away ? came : Infinity,
     is,
     last: kept && is ? (at ? `As of ${at}` : 'Reading the newest…') : null,
     why: change.is === 'unknown' ? change.why : !is && change.is === 'known' ? 'Some prices of that time are missing.' : null,
