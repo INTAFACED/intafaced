@@ -15,6 +15,10 @@ async function inAWorldOfItsOwn(name: string, test: (w: World) => Promise<void>)
   const { url, drop } = await copyOf(inject('ready')!);
   const w = await World.create(url, {}, true);
   try {
+    // While a server is waited for, the chain goes only as fast as that server reads (`stopped`). On a slow computer it would fall behind the
+    // clock, and with a newest block that is two minutes old the desk rightly sends nothing. So it begins a quarter of an hour ahead.
+    await w.chain.client.increaseTime({ seconds: 900 });
+    await w.chain.client.mine({ blocks: 1 });
     await test(w);
   } catch (err) {
     // A server that stands still at its stop point holds its locks. What a test that failed has left is kept.
@@ -155,8 +159,7 @@ describe.concurrent(`${PEOPLE} people, with the server killed at each point`, ()
           await w.approveAll(firm, asked);
         })().catch(unanswered);
         try {
-          // To be only seen, no more blocks may come: on a busy machine a scan can take longer than the few that make it count.
-          await w.stopped(doomed, stopAt, !waits && stopAt !== 'scan.seen');
+          await (waits ? w.stopped(doomed, stopAt, false) : w.stopped(doomed, stopAt));
         } finally {
           if (waits) await client.setAutomine(true);
         }

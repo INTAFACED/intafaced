@@ -1317,8 +1317,9 @@ setInterval(() => { if (!alive(child.pid)) process.exit(0); }, 100);
     dockerPath,
     `#!/bin/sh
 cd '${rowsDir}' || exit 1
-# One that ended but was not collected yet holds no port any more.
-alive() { kill -0 "$1" 2>/dev/null && ! grep -qs '^State:.Z' "/proc/$1/status"; }
+# One that ended but was not collected yet holds no port any more, once the last of its threads is gone.
+ended() { grep -qs '^State:.Z' "/proc/$1/status" && grep -qs '^Threads:.1$' "/proc/$1/status"; }
+alive() { kill -0 "$1" 2>/dev/null && ! ended "$1"; }
 case "$1" in
 image) [ "$2" = inspect ] ;;
 run) exec '${process.execPath}' '${program}' "$@" ;;
