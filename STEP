@@ -1,4 +1,2 @@
-print(page.url(), await page.title());
-await t.snap('01-first-screen');
-const txt = await page.evaluate(() => document.body.innerText);
-print(txt.slice(0, 3500));
+const btns = await page.evaluate(() => [...document.querySelectorAll('a,button,[role=tab],input')].filter(e=>e.offsetParent).slice(0,90).map(e => `${e.tagName}|${e.getAttribute('aria-label')||''}|${(e.innerText||e.placeholder||'').replace(/\s+/g,' ').slice(0,50)}|${e.getAttribute('href')||''}`));
+print(btns.join('\n'));
