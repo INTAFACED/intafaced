@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The whole way once, in this machine's real Chrome against the practice stack: the desk the film ends on, a reload, the recorded trade and its two ends, a
+// The whole way once, in this machine's real Chrome against the practice stack: the desk the film ends on, a reload, the way to one's own trades, a
 // new account made from there, an order in one sentence, "Am I safe?", and out again. Test accounts and play data of this machine only.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -139,18 +139,12 @@ const code = async (to) => {
   throw new Error('no code came');
 };
 
-await step(
-  'desk',
-  () => page.goto(`${front}/trade/futures?from=film&place=charts&exit=target&layout=2`),
-  /have no (?:stop|auto-sell)[\s\S]*Take over this trade/,
-);
+const signedOut = /No account open[\s\S]*Create an account[\s\S]*Use my own trades/;
+await step('desk', () => page.goto(`${front}/trade/futures?from=film&place=charts&exit=target&layout=2`), signedOut);
 say('    ', await desk());
-await step('reload', () => page.reload(), /have no (?:stop|auto-sell)[\s\S]*Take over this trade/);
+await step('reload', () => page.reload(), signedOut);
 say('    ', await desk());
-await step('the-hour', () => press(/^Take over this trade/), /What do you do/);
-await step('decide', () => press(/^Close$/, true), /Do nothing/);
-await step('the-difference', async () => {}, /Closing (everything )?(would have )?saved[^|]{0,30}\$/, 25_000);
-await step('own-trades', () => press(/^Now with my own trades/), /public Hyperliquid address/);
+await step('own-trades', () => press(/^Use my own trades/), /public( Hyperliquid)? address/i);
 await step('back-on-the-desk', () => press(/^(Open the desk|Desk)$/), /Create an account/);
 say('    ', await desk());
 
@@ -193,7 +187,12 @@ if (/Allow trading/.test(await words())) await step('allow', () => press(/^Allow
 await step('order-receipt', () => page.keyboard.press('Enter'), /Receipt|accepted|filled/i, 30_000);
 await escape();
 await step('position', async () => {}, /Long \d+×/, 20_000);
-await step('am-i-safe', () => search('Am I safe?'), /If (the|both|all|your)[^|]{0,60}(?:stop|auto-sell|auto-close)|You (would|can) lose|No\.|Yes\./, 15_000);
+await step(
+  'am-i-safe',
+  () => search('Am I safe?'),
+  /If (the|both|all|your)[^|]{0,60}(?:stop|auto-sell|auto-close)|You (would|can) lose|No\.|Yes\./,
+  15_000,
+);
 say('    ', (await words()).slice(-500));
 await escape();
 const size = page.viewportSize();
