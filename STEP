@@ -1,3 +1,4 @@
+const fs = await import('node:fs');
 const { spawnSync } = await import('node:child_process');
 fs.writeFileSync('/tmp/x10-graph.mjs', `
 import { build, loadConfigFromFile, mergeConfig } from 'vite';
