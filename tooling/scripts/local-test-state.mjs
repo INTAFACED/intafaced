@@ -29,6 +29,7 @@ export function localPgOsUser(env = process.env, uid = process.getuid?.()) {
 
 import { localStackState } from './local-test-facts.mjs';
 import { profileOff } from './local-stack-profile.mjs';
+import { builtFileOf } from './one-file.mjs';
 
 export { localStackState };
 
@@ -173,7 +174,7 @@ export function assertStackOwnership({
             [path.join(marker.repo, 'tooling', 'scripts', 'local-test-stack.mjs'), '__serve-customer'],
           ]
         : [[path.join(marker.repo, 'services', `svc-${name}`, 'dist', 'index.js')]];
-    const args = record?.argv?.slice(1) ?? [];
+    const args = (record?.argv?.slice(1) ?? []).map((arg) => builtFileOf(marker.repo, arg));
     const rustBinary = path.join(marker.repo, 'crates', `svc-${name}`, 'dist', `svc-${name}`);
     const ownBinary = record?.argv?.length === 1 && record.argv[0] === rustBinary;
     const hostEntry = [path.join(marker.repo, 'tooling', 'scripts', 'local-test-host.mjs'), stateDir];
