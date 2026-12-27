@@ -1,5 +1,6 @@
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const words = async (p = page) => (await p.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ');
-print(page.url() + ' ' + (await words()).slice(0, 120));
-let mark = 0; for (let i = 0; i < 20 && !mark; i++) { mark = Number(((await words()).match(/Bitcoin(?: \| )?BTC \| ([\d,]+)/)?.[1] ?? '0').replace(/,/g, '')); await wait(300); } const stop = mark - 12; print('mark ' + mark + ' stop ' + stop);
-if (mark > 1000) { await t.long('BTC', 3000, { stop }); await wait(1500); print(page.url()); print(await t.snap('w3-open')); print((await words()).match(/Positions.{0,260}/)?.[0]); }
+await page.goto('https://app.local-test.invalid/home').catch(() => {}); await wait(3000);
+let done = false; for (let i = 0; i < 95 && !done; i++) { const w = await words(); if (/Your auto-sell sold/.test(w)) { done = true; print('LINE ' + w.match(/.{0,120}Your auto-sell sold.{0,260}/)[0]); } else await wait(4000); }
+print((await words()).slice(0, 700)); print(await t.snap('w4-home'));
+if (done) { const ph = await home('phone'); await ph.page.goto('https://app.local-test.invalid/home'); await wait(4000); print('PHONE ' + (await words(ph.page)).match(/.{0,120}Your auto-sell sold.{0,200}/)?.[0]); print(await ph.snap('w4-phone')); }
