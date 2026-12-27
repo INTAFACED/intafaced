@@ -5,7 +5,10 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 
-export const HOST = 'app.local-test.invalid';
+export const ZONE = 'local-test.invalid';
+export const HOST = `app.${ZONE}`;
+/** The name a page beside the app has here. */
+export const nameHere = (text) => text.replaceAll('.intafaced.com', `.${ZONE}`);
 export const PUBLIC = `https://${HOST}`;
 export const LONG = 60_000;
 export const SIZES = {
@@ -104,7 +107,12 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
   const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
   browser ??= await chromium.launch({
     channel: 'chromium',
-    args: ['--disable-gpu', `--host-resolver-rules=MAP ${HOST}:443 ${here.door}`, `--ignore-certificate-errors-spki-list=${here.spki}`],
+    // Our own addresses don't exist here, however a step puts one together.
+    args: [
+      '--disable-gpu',
+      `--host-resolver-rules=MAP *.${ZONE}:443 ${here.door}, MAP *.intafaced.com 127.0.0.1:1`,
+      `--ignore-certificate-errors-spki-list=${here.spki}`,
+    ],
   });
   const ctx = await browser.newContext({ ...SIZES[size], ...(state && { storageState: state }) });
   const page = await ctx.newPage();

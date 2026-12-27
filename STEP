@@ -1,25 +1,29 @@
-const { spawnSync } = await import('node:child_process');
+const { spawnSync } = await import('node:child_process'); const fs=await import('node:fs');
 const sh=(c,keep=9000,t=520000)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28}); print((r.stdout+r.stderr).slice(-keep));};
-sh('pip install -q --user --break-system-packages fonttools brotli 2>&1 | tail -2');
-const fs=await import('node:fs');
-fs.writeFileSync('/tmp/f.py',`
-import sys
+fs.writeFileSync('/tmp/g.py',`
 from fontTools.ttLib import TTFont
-import io
-for f in ['apps/customer/src/next/ui/glass/glass.woff2','apps/customer/src/next/base/fonts/inter.woff2','apps/customer/src/next/base/fonts/geist.woff2','apps/customer/src/next/ui/desk/look/fonts/instrument-sans.woff2']:
-    t=TTFont(f); cm=t.getBestCmap()
-    print('\\n##',f, 'glyphs',len(t.getGlyphOrder()),'signs',len(cm))
-    if 'fvar' in t: print('axes',[(a.axisTag,a.minValue,a.defaultValue,a.maxValue) for a in t['fvar'].axes])
-    print('tables',sorted([(len(t.getTableData(k)) if k in t.reader.tables or True else 0,k) for k in t.keys() if k!='GlyphOrder'],reverse=True)[:9])
-    r=[];ps=sorted(cm)
-    s=ps[0];p=s
-    for c in ps[1:]+[None]:
-        if c!=p+1 if c else True:
-            r.append(f'{s:x}-{p:x}' if s!=p else f'{s:x}'); s=c
-        p=c
-    print('ranges',' '.join(r)[:900])
-    if 'GSUB' in t: print('gsub',sorted({x.FeatureTag for x in t['GSUB'].table.FeatureList.FeatureRecord}))
-    if 'GPOS' in t: print('gpos',sorted({x.FeatureTag for x in t['GPOS'].table.FeatureList.FeatureRecord}))
+from fontTools.varLib import instancer
+from fontTools import subset
+import io,logging
+logging.disable(logging.WARNING)
+def w(t):
+    b=io.BytesIO(); t.flavor='woff2'; t.save(b); return len(b.getvalue())
+G='apps/customer/src/next/ui/glass/glass.woff2'; I='apps/customer/src/next/base/fonts/inter.woff2'; S='apps/customer/src/next/base/fonts/geist.woff2'; N='apps/customer/src/next/ui/desk/look/fonts/instrument-sans.woff2'
+def sub(t,core=True,feat=None):
+    o=subset.Options(); o.layout_features=feat or ['*']; o.notdef_outline=True; o.name_IDs=['*']; o.glyph_names=False
+    u=[c for c in t.getBestCmap() if (0x20<=c<=0x7e or c in (0xa0,0xb7,0xd7,0xb1,0xb0,0xa3,0xa7) or c>=0x2000)] if core else list(t.getBestCmap())
+    s=subset.Subsetter(o); s.populate(unicodes=u); s.subset(t); return t
+def L(f,**k): 
+    t=TTFont(f); return instancer.instantiateVariableFont(t,k) if k else t
+print('glass as is again',w(L(G)))
+print('glass no names',w(sub(L(G),False)))
+for k in [dict(wdth=(100,104)),dict(wdth=(100,104),wght=(400,700)),dict(wdth=(100,104),wght=(200,700)),dict(wdth=100,wght=(400,700)),dict(wght=(400,700))]:
+    print('glass',k,w(sub(L(G,**k),False)),'core',w(sub(L(G,**k))))
+print('glass core only',w(sub(L(G))))
+print('inter as is',w(L(I)),'no names',w(sub(L(I),False)),'core',w(sub(L(I))))
+for k in [dict(wght=(400,700)),dict(wght=(400,700),opsz=(14,24))]:
+    print('inter',k,w(sub(L(I,**k),False)),'core',w(sub(L(I,**k))))
+print('geist',w(L(S)),'no names',w(sub(L(S),False)),'core',w(sub(L(S))), '400-700',w(sub(L(S,wght=(400,700)),False)),'core',w(sub(L(S,wght=(400,700)))))
+print('instr',w(L(N)),'no names',w(sub(L(N),False)),'core',w(sub(L(N))),'91-100',w(sub(L(N,wdth=(91,100)),False)))
 `);
-sh('python3 /tmp/f.py');
-sh("grep -rhoE 'font-feature-settings:[^;}]*|font-variant-numeric:[^;}]*|font-stretch:[^;}]*|font-variation-settings:[^;}]*|font-variant-[a-z]*:[^;}]*' apps/customer/src/next --include=*.css --include=*.tsx | sort | uniq -c | sort -rn | head -30; grep -rhoE '(font-weight:|fontWeight:) *[0-9a-z]+' apps/customer/src/next | sort | uniq -c | sort -rn | head -40");
+sh('python3 /tmp/g.py');

@@ -9,6 +9,9 @@
  *
  * WALK_WITHIN=<seconds>: a start that takes longer gives up.
  *
+ * The pages beside the app (partner desks, payouts, the trader's record) run there as on the beta, on their practice networks. A step opens
+ * them under the beta's own addresses, which become names of that machine on the way.
+ *
  * The person has allowed trading already, as somebody who used the app before. With --untouched they have only signed up.
  *
  * A tester's steps are commits on its own branch walks/<this computer>-<n>, and its answers are artifacts of that run
@@ -26,7 +29,10 @@ const REPO = 'INTAFACED/intafaced';
 const HOME = process.env.WALKS_HOME ?? path.join(os.homedir(), '.intafaced', 'walks');
 const GIT = path.join(HOME, 'repo.git');
 const MOST = 40;
-const HOST = 'app.local-test.invalid';
+/** The pages beside the app that a walk's machine opens too, each under its own name. */
+export const BESIDE = ['desks', 'payouts', 'record'];
+/** One of these names, or none where a step puts the address together from pieces. */
+const OURS = new RegExp(String.raw`(?<![\w-])(beta|${BESIDE.join('|')}|)(\\?\.)intafaced\\?\.com`, 'g');
 const at = (n, ...rest) => path.join(HOME, n, ...rest);
 const readJson = (file) => {
   try {
@@ -122,14 +128,13 @@ async function fetchRefs(branches) {
   }
 }
 
-/** What a step may say in public. Our beta's address becomes the walk's own. */
+/** What a step may say in public. The addresses of our beta become the walk's own. */
 export function toSend(code) {
   if (/[?&]try=/.test(code)) throw new Error('?try= opens a build on our own box. Start the tester with --branch <that branch> instead.');
   const out = code
-    .replaceAll('beta.intafaced.com', HOST)
-    .replaceAll('beta\\.intafaced\\.com', HOST.replaceAll('.', '\\.'))
+    .replace(OURS, (_, name, dot) => [name === 'beta' ? 'app' : name, 'local-test', 'invalid'].join(dot))
     .replaceAll(os.homedir(), '/tmp/home');
-  const other = /\b(?!app\b)[a-z-]+\.intafaced\.com/.exec(out);
+  const other = /\b(?!app\b)[\w-]+\\?\.intafaced\\?\.com/.exec(out);
   if (other) throw new Error(`${other[0]} runs only on our own box.`);
   const secret = process.env.WALK_PRIVATE && new RegExp(process.env.WALK_PRIVATE, 'iu').exec(out);
   if (secret) throw new Error(`"${secret[0]}" may not go into a public walk. Say it another way.`);
@@ -238,6 +243,7 @@ async function start({ out, branch, commit: wanted, untouched, first = null, say
     const dollars = said.pop();
     say(
       `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${dollars} play dollars. ` +
+        `The pages beside the app stand there too: ${BESIDE.map((name) => `https://${name}.intafaced.com`).join(', ')} (payouts needs a minute). ` +
         `Next: do ${n}, with await t.snap('name') for a picture and t = await home('phone') for the phone. It closes itself after 15 minutes without a step. Pictures: ${out}. ${run.html_url}`,
     );
     if (said.length) say(`The first person didn't get in, which can be a fault of the app:\n${said.join('\n')}`);
