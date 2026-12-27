@@ -70,8 +70,8 @@ const isRoot = (): boolean => process.platform === 'linux' && process.getuid?.()
 /** Postgres refuses to run as root, as everything does in Claude's cloud. There it runs as `nobody`, whom every Linux has. */
 async function withoutRights(): Promise<User | undefined> {
   if (!isRoot()) return undefined;
-  const [uid, gid] = await Promise.all(['-u', '-g'].map(async (which) => Number((await run('id', [which, 'nobody'])).stdout)));
-  return { uid: uid!, gid: gid! };
+  const id = async (which: '-u' | '-g'): Promise<number> => Number((await run('id', [which, 'nobody'])).stdout);
+  return { uid: await id('-u'), gid: await id('-g') };
 }
 
 function alive(pid: number): boolean {
