@@ -1193,6 +1193,22 @@ describe('a visitor sees an account and gets none', () => {
       expect(whole.tradesFrom).toBeNull();
     }
     expect(funding).not.toHaveBeenCalled();
+    // One list doesn't come. Then that is told, the newest trades stay, and after a minute it is asked for again.
+    w.now += 61_000;
+    const away = await looks('away');
+    const page = { tradesFrom: new Date(fromMs), closed: [{ result: a('12') }], fills: [{ id: '4:sell' }, { id: '3:buy' }] };
+    fills.mockRejectedValueOnce(new Error('TEST: away'));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      expect(await away()).toMatchObject({ state: 'coming', ...page });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await away()).toMatchObject({ state: 'missing', ...page });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await away()).toMatchObject({ state: 'coming', ...page });
+    } finally {
+      vi.useRealTimers();
+    }
+    await soon(async () => expect((await away()).state).toBe('here'));
     // The others get the whole list as soon as a minute has room for it.
     expect((await people[9]!()).state).toBe('coming');
     w.now += 61_000;
@@ -1781,6 +1797,19 @@ it.each([
   if (!accountValue.known) throw new Error('the line is not known');
   // 960 of the 1,100 came after the copy.
   expect(f(accountValue.value[0]!.value)).toBe(first);
+});
+
+// Catches: a slice traded behind the reading that nobody hears of, because at the reading there was none and the list of them was taken for whole. The copy's
+// line would then begin beside the truth by as much as that slice made.
+it('a past asks for both lists of trades anew, however whole they were when the account was read', async () => {
+  const lists = { fills: { fromMs: null, lines: [] }, slices: { fromMs: null, lines: [] } };
+  const fills = vi.fn(async (_address: string, _turn?: string, _how?: FillsOptions): Promise<RealLines<RealFill>> => ({ fromMs: null, lines: [] }));
+  const w = start({ ...reads(there({ dollars: '9600', newest: lists })), fills });
+  const who = person('slices');
+  await pasted(w, who);
+  await soon(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here' }));
+  expect(fills).toHaveBeenCalled();
+  for (const [, , how] of fills.mock.calls) expect(how?.newest).toBeUndefined();
 });
 
 // Catches: a withdrawal the exchange lists minutes after its dollars left putting them back on the line, or ending it there.

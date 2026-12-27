@@ -219,8 +219,9 @@ export interface AccountTradeBefore {
  */
 export interface AccountBefore {
   /**
-   * `coming`: nothing is known yet while the lists are empty. Once trades stand in them no more will come, and only what holding the newest one cost is
-   * still being read. `missing`: the exchange didn't tell it. `too_often`: too many ask right now. Both can be asked again a minute later.
+   * `coming`: something is still being read. What stands in the lists is right and stays: with `tradesFrom` they hold every trade since then, and older
+   * ones follow. So an empty `closed` never says that no trade closed. `missing`: the exchange didn't tell it, or nothing older than what stands here.
+   * `too_often`: too many ask right now. Both can be asked again a minute later.
    */
   readonly state: 'coming' | 'here' | 'missing' | 'too_often';
   readonly lent: boolean;
