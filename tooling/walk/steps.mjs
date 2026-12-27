@@ -43,8 +43,11 @@ export function everyday(t, user) {
     await press(button(form, side === 'long' ? 'Buy / Long' : 'Sell / Short'));
     await press(button(form, limit === undefined ? 'market' : 'limit'));
     if (leverage) await front.ticketLeverage(page, leverage);
-    await front.sizeIn(form, 'quote');
-    if (worth) await box('Size').fill(String(worth));
+    // Without a size the one stays that the desk suggests.
+    if (worth) {
+      await front.sizeIn(form, 'quote');
+      await box('Size').fill(String(worth));
+    }
     if (limit !== undefined) await box('Limit price').fill(String(limit));
     if (stop !== undefined) {
       await form.getByRole('checkbox', { name: /^Auto-(sell|close)$/ }).setChecked(Boolean(stop));
