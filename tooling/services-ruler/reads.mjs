@@ -22,7 +22,7 @@ if (process.argv[3] === 'exchange') {
     'over an open line': await HttpUserVenue.connect({ baseUrl, timeoutMs: 10_000 }),
   };
   const [first] = Object.values(ways);
-  const account = { venueId: first.venue.id, owner: '0x1111111111111111111111111111111111111111' };
+  const account = { venueId: first.venue.id, owner: '0x1111111111111111111111111111111111111111', subAccount: null };
   const symbol = (await first.markets(account)).value.find((m) => /^BTC/.test(m.symbol))?.symbol ?? (await first.markets(account)).value[0].symbol;
   const desk = (v) => [
     v.balances(account), v.openOrders(account), v.positions(account), v.accountSummary(account), v.fills(account, new Date(0)),

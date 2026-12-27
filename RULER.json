@@ -1,14 +1,7 @@
 {
  "runs": [],
- "pairs": [
-  {
-   "name": "reads-line-1",
-   "before": "711a600f5fb0f81614662ccca8a6b944b174bad3",
-   "after": "x10/reads-line",
-   "mode": "set"
-  }
- ],
+ "pairs": [],
  "past": "x10/reads-line",
  "script": "reads.mjs",
- "at": 1798353238
+ "at": 1798353449
 }
