@@ -645,11 +645,11 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, hoverBus, follows, m
   const cell = (k: Key): ReactNode => {
     switch (k) {
       case 'line':
-        return <Small path={path} m={m} tone={tone(f?.day, 4) as 'up'} />;
+        return <Small path={path} m={m} tone={tone(dayIn(f).move, 4) as 'up'} />;
       case 'price':
         return <Price id={a.main} />;
       case 'day':
-        return <Moved id={a.main} />;
+        return <Moved id={a.main} hangs />;
       case 'times':
         return f?.times ? (
           <span className={Number(f.times) >= 2 ? 'much' : Number(f.times) >= 1 ? '' : 'low'}>{Number(f.times).toFixed(1)}</span>

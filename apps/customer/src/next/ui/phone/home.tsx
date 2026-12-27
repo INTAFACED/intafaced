@@ -78,7 +78,7 @@ import { told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
 import { Track } from '../glass/parts.tsx';
-import { Small } from '../glass/small.tsx';
+import { Small, useSinceTone } from '../glass/small.tsx';
 import { useFreshLeverage, useWould, type TradeThen } from '../glass/would.ts';
 import { useOpens, type Any } from './opens.ts';
 import { Pane } from './pool.tsx';
@@ -1345,7 +1345,8 @@ const Fresh = ({ t, fresh }: { t: TradeThen; fresh: NonNullable<TradeThen['fresh
 );
 const useFresh = (): TradeThen | null => useWould((x) => [...x.trades.values()].find((y) => y.fresh) ?? null);
 const First = ({ id, name, symbol, main }: { id: string; name: string; symbol: string; main: MarketId }): JSX.Element => {
-  const path = useKnown(usePlug().daily?.paths?.('1D'))?.[id];
+  const path = useKnown(usePlug().daily?.paths?.('1D'))?.[id],
+    ink = useSinceTone(main);
   return (
     <Line
       to={{ k: 'coin', id }}
@@ -1353,7 +1354,7 @@ const First = ({ id, name, symbol, main }: { id: string; name: string; symbol: s
       face={<Face of={symbol} />}
       name={name}
       sub={symbol}
-      mid={<Small path={path} hand={still} />}
+      mid={<Small path={path} hand={still} tone={ink} />}
       b={<Price id={main} />}
       d={<Moved id={main} />}
     />
@@ -1412,7 +1413,8 @@ export const Tile = memo(function Tile({
   const plug = usePlug(),
     open = useOpens(),
     a = useKnown(plug.daily?.asset(id)),
-    path = useKnown(plug.daily?.paths?.(back))?.[id];
+    path = useKnown(plug.daily?.paths?.(back))?.[id],
+    ink = useSinceTone(a?.main ?? '');
   if (!a) return null;
   return (
     <Pane as="button" className="tile" r={10} edge={12} lift={12} press={() => open({ k: 'coin', id }, -1)}>
@@ -1428,7 +1430,7 @@ export const Tile = memo(function Tile({
           <b>{a.name ?? a.symbol}</b>
         )}
       </span>
-      <Small path={path} kind="tile" hand={still} {...(far ? { tone: tone(far, 4) as 'up' } : {})} />
+      <Small path={path} kind="tile" hand={still} tone={far ? (tone(far, 4) as 'up') : ink} />
       <span className="t-foot">
         <b>
           <Price id={a.main} />

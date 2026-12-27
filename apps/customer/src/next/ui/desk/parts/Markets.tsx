@@ -340,14 +340,14 @@ const WatchRow = memo(function WatchRow({
       onBlur={hide}
     >
       <b>{m.base}</b>
-      {trend ? <RowTrend id={id} change={q?.change24h} mark={s.is === 'known' ? q?.mark : undefined} live={live} day={day} /> : <i />}
+      {trend ? <RowTrend id={id} change={move} mark={s.is === 'known' ? q?.mark : undefined} live={live} day={day} /> : <i />}
       {q ? (
         <>
           <span>{price(q.mark, m)}</span>
           {p.replayAt === undefined ? (
             <span className={s.is === 'old' ? 'past' : tone(move, 'percent')}>
               {pct(move)}
-              <NyMark closed={closed} />
+              <NyMark closed={closed} hangs />
             </span>
           ) : (
             <span />

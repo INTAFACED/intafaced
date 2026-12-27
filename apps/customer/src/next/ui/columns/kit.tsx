@@ -263,7 +263,7 @@ export const Price = memo(function Price({ id, live }: { id: MarketId; live?: bo
   return <span>{p ? priced(m, p) : p === undefined ? '…' : '–'}</span>;
 });
 /** Both parts of one reading, so that a figure never stands under the label of another. */
-function useDay(id: MarketId, live: boolean | undefined): DayMove {
+export function useDay(id: MarketId, live?: boolean): DayMove {
   const k = quoteOf(id, live, (q) => {
       const { move, closed } = dayOf(q);
       return `${move ?? ''}|${closed ?? ''}`;
@@ -271,12 +271,12 @@ function useDay(id: MarketId, live: boolean | undefined): DayMove {
     [move, closed] = (k ?? '|').split('|');
   return { move: move || null, closed: closed ? Number(closed) : null };
 }
-export const Moved = memo(function Moved({ id, live }: { id: MarketId; live?: boolean }): JSX.Element {
+export const Moved = memo(function Moved({ id, live, hangs }: { id: MarketId; live?: boolean; hangs?: boolean }): JSX.Element {
   const { move, closed } = useDay(id, live);
   return (
     <span className={tone(move, 4)}>
       {move ? pct(move) : '–'}
-      <NyMark closed={closed} />
+      <NyMark closed={closed} hangs={hangs} />
     </span>
   );
 });

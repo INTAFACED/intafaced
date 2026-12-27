@@ -134,7 +134,7 @@ function RangeRow({ id, kept, live }: { id: string; kept: readonly Candle[] | un
         ) : (
           !!bars?.length && (
             <div className="rangeSpark">
-              <Spark points={bars} color={trendInk(q?.change24h)} />
+              <Spark points={bars} color={trendInk(move)} />
             </div>
           )
         )}

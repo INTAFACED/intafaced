@@ -10,7 +10,7 @@ import { Face, Moved, Price, biggest, pct, tone, useKnown, usePlug } from '../co
 import { Why, useGap, useWhy } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
-import { Small } from '../glass/small.tsx';
+import { Small, useSinceTone } from '../glass/small.tsx';
 import { Line, Tile, still } from './home.tsx';
 import { useOpens } from './opens.ts';
 import { apart } from './place.ts';
@@ -356,7 +356,8 @@ const MarketRow = memo(function MarketRow({
   /** What it did in the week or the month; null while the list shows the day, which moves with the price. */ far: Dec | null;
 }): JSX.Element {
   const open = useOpens(),
-    place = apart(usePlug(), a);
+    place = apart(usePlug(), a),
+    ink = useSinceTone(marketOf(a, buy));
   return (
     <Line
       className="have"
@@ -364,7 +365,7 @@ const MarketRow = memo(function MarketRow({
       face={<Face of={a.symbol} share={a.group === 'stock'} />}
       name={a.name ?? a.symbol}
       sub={<span data-open>{`${a.symbol}${place ? ` ${place}` : ''}${says ? `, ${says}` : ''}`}</span>}
-      mid={<Small path={path} hand={still} {...(back !== '1D' && far ? { tone: tone(far, 4) as 'up' } : {})} />}
+      mid={<Small path={path} hand={still} tone={far === null ? ink : back !== '1D' && far ? (tone(far, 4) as 'up') : undefined} />}
       b={<Price id={marketOf(a, buy)} />}
       d={far === null ? <Moved id={marketOf(a, buy)} /> : <span className={tone(far || null, 4)}>{far ? pct(far) : '–'}</span>}
     />
