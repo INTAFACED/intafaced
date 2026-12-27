@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
-import { quotes } from './market';
+import { publicState, quote, quotes } from './market';
 
 const feed = vi.hoisted(() => {
   const input = (value: unknown) => ({ read: () => value, set: (next: unknown) => void (value = next) });
@@ -107,4 +107,60 @@ it('gives what a share did since New York closed, to US shares alone and from th
     } else expect(one, symbol).not.toHaveProperty('sinceClose');
   }
   expect(asked).not.toHaveBeenCalled();
+});
+
+/** TEST listings that count how often somebody looks at a name in them. */
+function counted(count: number) {
+  const steps = { taken: 0 };
+  const named = <T extends object>(symbol: string, rest: T) =>
+    Object.defineProperty({ ...rest } as T & { readonly symbol: string }, 'symbol', {
+      enumerable: true,
+      get: () => (steps.taken++, symbol),
+    });
+  const names = Array.from({ length: count }, (_, at) => `M${at}-PERP`);
+  return { steps, named, names };
+}
+const own = (mark: string, last?: string) => ({
+  mark: { known: true, value: mark },
+  feed: last ? { known: true, value: { state: 'stale', lastOracleUpdateAt: last } } : { known: false },
+  funding: { known: false },
+});
+
+// Catches: every coin on the screen going through both lists of 340 markets at each new price, which made typing slow on a cheap laptop.
+it('finds a market by its name: each new list is gone through once, however many coins are on the screen', () => {
+  const { steps, named, names } = counted(340);
+  feed.firstStep.set(null);
+  feed.markets.set({ value: { value: { venue: { practice: true }, markets: names.map((name) => named(name, {})) } }, at: 1 });
+  feed.prices.set({ value: { value: Object.fromEntries(names.map((name) => [name, { mark: '90', bid: '89', open: '100' }])) }, at: 1 });
+  let rows = names.map((name) => named(name, own('100')));
+  const shown = names.slice(-30);
+  steps.taken = 0;
+  for (let price = 1; price <= 50; price++) {
+    const moved = 310 + (price % 30);
+    rows = rows.with(moved, named(names[moved]!, own(String(100 + price))));
+    feed.listing.set({ data: { value: rows }, at: price });
+    for (const name of shown) expect(quote(name).read().is).toBe('known');
+    expect(quote(names[moved]!).read()).toMatchObject({ at: price, value: { mark: String(100 + price) } });
+  }
+  // the person's own list once at each price, and the list of markets once
+  expect(steps.taken).toBeLessThanOrEqual(340 * 50 + 340);
+});
+
+// Catches: a market that only one of the two lists has losing its price, or not saying that the price is one of before.
+it('says the same for a market that is missing in one of the two lists', () => {
+  const away = '2026-12-24T18:00:00.000Z';
+  const [state, mine] = [
+    { symbol: 'ONLY-STATE', pricesOf: away },
+    { symbol: 'ONLY-OWN', ...own('7', away) },
+  ];
+  feed.firstStep.set(null);
+  feed.markets.set({ value: { value: { venue: { practice: true }, markets: [state] } }, at: 1 });
+  feed.prices.set({ value: { value: { 'ONLY-STATE': { mark: '5' }, NEITHER: { mark: '6' } } }, at: 1 });
+  feed.listing.set({ data: { value: [mine] }, at: 2 });
+  expect(quote('ONLY-STATE').read()).toMatchObject({ is: 'old', at: Date.parse(away), value: { mark: '5' } });
+  expect(quote('ONLY-OWN').read()).toMatchObject({ is: 'old', at: Date.parse(away), value: { mark: '7' } });
+  expect(quote('NEITHER').read()).toMatchObject({ is: 'known', at: 2, value: { mark: '6' } });
+  expect(quote('NOWHERE').read()).toMatchObject({ is: 'unknown' });
+  expect(publicState('ONLY-STATE').read()).toBe(state);
+  expect(publicState('ONLY-OWN').read()).toBeNull();
 });
