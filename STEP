@@ -1,18 +1,12 @@
-const { spawnSync } = await import('node:child_process'); const fs=await import('node:fs');
-fs.writeFileSync('apps/customer/x-letters.mjs', `
-import { chromium } from '@playwright/test'; import fs from 'node:fs'; import { openBrowser } from './speed/replay.mjs';
-import { execSync } from 'node:child_process';
-const F=[['Glass','ui/glass/glass',560,100],['Glass','ui/glass/glass',480,104],['Inter','base/fonts/inter',460,100],['Geist','base/fonts/geist',500,100],['Instrument Sans','ui/desk/look/fonts/instrument-sans',460,91]];
-const get=(ref,f)=>execSync('git show '+ref+':apps/customer/src/next/'+f+'.woff2',{maxBuffer:1<<26}).toString('base64');
-execSync('git fetch -q origin main x10/lighter-letters');
-const NEW=execSync('git rev-parse origin/x10/lighter-letters 2>/dev/null || git ls-remote origin x10/lighter-letters | cut -f1').toString().trim(), OLD=execSync('git merge-base '+NEW+' '+NEW+'~1').toString().trim();
-const LINE='₿ 0.0125 · Ä ä ö ü ß é è ç ñ ø å Ł ő ş ž · Zoë Müller, José Peña · Việt Nam, Nguyễn Văn Đức · Привет, Иван · Ελλάδα · 你好 · عربي · € £ ¥ ₫ ₽ ≈ ≥ → ↑ ↓ −5% × ½ “x” … ™';
-const css=(side,ref)=>F.map(([n,f],i)=>'@font-face{font-family:"'+side+i+'";src:url(data:font/woff2;base64,'+get(ref,f)+');font-weight:100 900;font-stretch:75% 125%}').join('');
-const html='<style>body{margin:0;background:#0b0c0c;color:#eee;width:1500px}p{margin:0;padding:6px 14px;font-size:17px;white-space:nowrap}small{font:11px monospace;color:#8a8;padding-left:14px}'+css('old',OLD)+css('new',NEW)+'</style>'+F.map(([n,,w,s],i)=>'<small>'+n+' '+w+(s===100?'':' '+s+'%')+' before, then after</small>'+['old','new'].map(k=>'<p class="'+k+'" style="font-family:'+"'"+k+i+"'"+',system-ui,sans-serif;font-weight:'+w+';font-stretch:'+s+'%">'+LINE+'</p>').join('')).join('');
-const b=await openBrowser(chromium); const p=await b.newPage({viewport:{width:1500,height:480}}); await p.setContent(html); await p.evaluate(()=>document.fonts.ready); await p.waitForTimeout(500);
-await p.screenshot({path:'/tmp/letters-line.png'});
-const cdp=await p.context().newCDPSession(p); await cdp.send('DOM.enable'); await cdp.send('CSS.enable'); const {root}=await cdp.send('DOM.getDocument',{depth:-1});
-for (const k of ['old','new']) { const {nodeIds}=await cdp.send('DOM.querySelectorAll',{nodeId:root.nodeId,selector:'p.'+k}); for (const [i,id] of nodeIds.entries()) { const {fonts}=await cdp.send('CSS.getPlatformFontsForNode',{nodeId:id}); console.log(k,F[i][0],F[i][3],fonts.map(f=>f.familyName+(f.isCustomFont?'*':'')+' '+f.glyphCount).sort().join(', ')); } }
-const boxes=await p.evaluate(()=>[...document.querySelectorAll('p')].map(e=>{const r=document.createRange(); r.selectNodeContents(e); return [e.className, r.getBoundingClientRect().width]})); console.log(JSON.stringify(boxes)); console.log('fonts of', OLD.slice(0,9), NEW.slice(0,9)); await b.close();
-`);
-const r=spawnSync('node',['x-letters.mjs'],{cwd:'apps/customer',encoding:'utf8',maxBuffer:1<<28}); print(r.stdout, r.stderr.slice(-900)); fs.unlinkSync('apps/customer/x-letters.mjs');
+const fsx = await import('node:fs'); const { spawnSync } = await import('node:child_process');
+{ const raw={'phone home':[]}; for (let i=0;i<6;i++){ spawnSync('node',['apps/customer/speed/time.mjs','--dist','/tmp/x10-plain','--only','phone home','--profile','/tmp/prof5'],{encoding:'utf8'}); raw['phone home'].push(JSON.parse(fsx.readFileSync('/tmp/prof5/phone-home.cpuprofile','utf8'))); } fsx.writeFileSync('/tmp/x10-profiles.raw',JSON.stringify(raw)); }
+const fs = await import('node:fs'); const d='/tmp/x10-plain/assets/';
+const V={}; 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c,i)=>V[c]=i);
+const maps={}; const table=(file)=>{ if(maps[file]!==undefined) return maps[file]; if(!fs.existsSync(d+file+'.map')) return maps[file]=null; const m=JSON.parse(fs.readFileSync(d+file+'.map','utf8')); let s=0,ol=0; const rows=[]; for(const row of m.mappings.split(';')){ let first=null; if(row) for(const seg of row.split(',')){ const n=[];let v=0,sh=0; for(const c of seg){const x=V[c]; v|=(x&31)<<sh; if(x&32) sh+=5; else {n.push(v&1?-(v>>1):v>>1); v=0; sh=0;}} if(n.length>3){s+=n[1];ol+=n[2]; first??=[s,ol+1];} } rows.push(first);} return maps[file]={rows,sources:m.sources.map(x=>x.replace(/^(\.\.\/)+/,'').replace(/^.*node_modules\/(?!.*node_modules\/)/,'~').replace(/^.*?(apps\/customer\/src|packages)\//,(_, a)=>a==='packages'?'packages/':''))}; };
+const where=(cf)=>{ const f=cf.url.split('/').pop(); const t=f&&table(f); if(!t) return cf.functionName.startsWith('(')?cf.functionName:(f||'native')+' '; for(let l=cf.lineNumber;l<cf.lineNumber+6;l++) if(t.rows[l]) return t.sources[t.rows[l][0]]+':'+t.rows[l][1]; return f; };
+const all=JSON.parse(fs.readFileSync('/tmp/x10-profiles.raw','utf8'));
+for (const [name,runs] of Object.entries(all)) { const mods={}, inc={}, self={}; let total=0;
+  for (const p of runs.slice(1)) { const by=new Map(p.nodes.map(n=>[n.id,n])); const t=new Map(); p.samples.forEach((id,i)=>t.set(id,(t.get(id)??0)+p.timeDeltas[i]/1000)); const parent=new Map(); for(const n of p.nodes) for(const c of n.children??[]) parent.set(c,n.id);
+    for (const [id,ms] of t) { const n=by.get(id); const w=where(n.callFrame); if(/^\((idle|program|root)/.test(n.callFrame.functionName)) continue; total+=ms; const mod=w.replace(/:\d+$/,''); mods[mod]=(mods[mod]??0)+ms; const key=n.callFrame.functionName+' '+w; self[key]=(self[key]??0)+ms; const seen=new Set(); for(let x=id;x!==undefined;x=parent.get(x)){ const c=by.get(x).callFrame; const k=(c.functionName||'·')+' '+where(c); if(!seen.has(k)){seen.add(k); inc[k]=(inc[k]??0)+ms;} } } }
+  const k=runs.length-1; const top=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n).map(([x,ms])=>(ms/k).toFixed(1).padStart(7)+' '+x.slice(0,120)).join('\n');
+  print('\n######## '+name+' busy '+(total/k).toFixed(0)+' ms'); print('-- self by module\n'+top(mods,45)); print('-- with everything below\n'+top(inc,170)); if(/prices/.test(name)) print('-- self by function\n'+top(self,18)); }
