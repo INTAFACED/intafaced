@@ -10,11 +10,11 @@ const asks = `(async () => {
   const out = {}, host = document.createElement('div'); document.body.append(host);
   const put = (html) => { host.innerHTML = html; return host.querySelector('.x'); };
   const wide = (html) => put(html).getBoundingClientRect().width;
-  // 1 is right, 2 says that the engine compares the enlarged width with the length as it was written.
-  const cq = (size, q, zoom) => { put('<style>.x{width:1px}@container (' + q + '){.x{width:7px}}</style><div style="zoom:' + zoom + ';width:' + size + 'px;font-size:10px;container-type:inline-size"><div class="x"></div></div>'); return getComputedStyle(host.querySelector('.x')).width; };
-  out.containerPx = [cq(20, 'width > 30px', 1), cq(20, 'width > 30px', 2)];
-  out.containerEm = [cq(100, 'width > 15em', 1), cq(100, 'width > 15em', 2)];
-  const root = document.documentElement; root.style.zoom = '2'; out.containerPxRoot = cq(20, 'width > 30px', 1); out.containerEmRoot = cq(100, 'width > 15em', 1); root.style.zoom = '';
+  // 'yes' where the rule holds. The box is 20 px as it is written; the question is about 15 (yes), 30 (no; yes says that the engine asks the enlarged box).
+  const cq = (type, q, where, size) => { const z = 'zoom:2;', root = document.documentElement; root.style.zoom = where === 'root' ? '2' : '';
+    put('<style>.k{container:k/' + type + ';' + size + '}.x{width:1px;height:1px}@container k (' + q + '){.x{width:7px}}</style><div style="' + (where === 'above' ? z : '') + '"><div class="k" style="font-size:10px;' + (where === 'itself' ? z : '') + '"><div class="x"></div></div></div>');
+    const is = getComputedStyle(host.querySelector('.x')).width; root.style.zoom = ''; return parseFloat(is) > 3 ? 'yes' : 'no'; };
+  for (const type of ['inline-size', 'size']) for (const [q, size] of [['min-width:15px', 'width:20px;height:20px'], ['min-width:30px', 'width:20px;height:20px'], ['width > 30px', 'width:20px;height:20px'], ['max-width:30px', 'width:20px;height:20px'], ['min-width:3em', 'width:20px;height:20px'], ['max-width:3em', 'width:20px;height:20px'], ...(type === 'size' ? [['max-height:30px', 'width:20px;height:20px']] : [])]) out['box ' + type + ' ' + q] = ['none', 'itself', 'above', 'root'].map((w) => w + ' ' + cq(type, q, w, size)).join(', ');
   const ls = (v, z) => wide('<span class="x" style="zoom:' + z + ';display:inline-block;font:10px monospace;letter-spacing:' + v + '">aaaaaaaaaa</span>');
   out.letterEm = [ls('-.1em', 1), ls('-.1em', 2)]; out.letterCalc = [ls('calc(-.1em)', 1), ls('calc(-.1em)', 2)]; out.letterPx = [ls('-1px', 1), ls('-1px', 2)];
   const still = (z, how) => { const x = put('<div style="zoom:' + z + ';position:relative;display:flex;align-items:center;height:64px;width:200px"><div class="x" style="position:absolute;height:28px;width:10px;' + how + '"></div></div>'); return x.getBoundingClientRect().top - x.parentElement.getBoundingClientRect().top; };
@@ -27,12 +27,19 @@ const asks = `(async () => {
     const d = x.getImageData(0, 0, W, W).data; let sum = 0; for (let i = 0; i < d.length; i += 4) sum += 255 - d[i]; return Math.round((sum / 255 / z / z) * 10) / 10;
   };
   const line = (how, box = 20) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" style="display:block;width:' + box + 'px;height:' + box + 'px"><path d="M0 10H20" stroke="#000" ' + how + '/></svg>';
-  for (const [name, how] of Object.entries({ attr: 'stroke-width="2"', css: 'style="stroke-width:2"', cssPx: 'style="stroke-width:2px"', cssHalf: 'style="stroke-width:1"', cssCalc: 'style="stroke-width:calc(2)"', dashAttr: 'stroke-width="2" stroke-dasharray="2 6"', dashCss: 'stroke-width="2" style="stroke-dasharray:2 6"', dashOffCss: 'stroke-width="2" stroke-dasharray="4 16" style="stroke-dashoffset:-14"', dashOffAttr: 'stroke-width="2" stroke-dasharray="4 16" stroke-dashoffset="-14"' })) out['line ' + name] = [await ink(line(how), 1, 20), await ink(line(how), 2, 20)];
-  const c = new OffscreenCanvas(400, 400), x = c.getContext('2d'); for (let n = 0; n < 400; n++) { x.fillStyle = 'rgb(' + (n % 90) + ',0,0)'; x.fillRect(n, 0, 1, 400); }
-  const data = await new Promise(async (go) => { const r = new FileReader(); r.onload = () => go(r.result); r.readAsDataURL(await c.convertToBlob({ type: 'image/png' })); });
-  const img = '<img src="' + data + '" style="display:block;width:20px;height:20px"/>';
-  out.imageOnce = await ink(img, 2, 20); out.imageTwiceAtOnce = await ink(img, 2, 20, 2); out.imageTwiceAfter1 = await ink(img, 2, 20, 2, 1); out.imageTwiceAfter50 = await ink(img, 2, 20, 2, 50);
-  out.webp = (await c.convertToBlob({ type: 'image/webp', quality: 1 })).type;
+  const outer = (how) => '<style>.s{' + (how.css ?? '') + '}</style><svg class="s" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" ' + (how.attr ?? '') + ' width="20" height="20" style="display:block"><path d="M0 10H20" stroke="#000"/></svg>';
+  for (const [name, how] of Object.entries({ attr: { attr: 'stroke-width="2"' }, css: { css: 'stroke-width:2' }, cssPx: { css: 'stroke-width:2px' }, cssCalc: { css: 'stroke-width:calc(2)' }, dashAttr: { attr: 'stroke-width="2" stroke-dasharray="2 6"' }, dashCss: { attr: 'stroke-width="2"', css: 'stroke-dasharray:2 6' } })) try { out['outer ' + name] = [await ink(outer(how), 1, 20), await ink(outer(how), 2, 20)]; } catch (e) { out['outer ' + name] = String(e); }
+  for (const [name, how] of Object.entries({ attr: 'stroke-width="2"', css: 'style="stroke-width:2"', cssPx: 'style="stroke-width:2px"', cssHalf: 'style="stroke-width:1"', cssCalc: 'style="stroke-width:calc(2)"', dashAttr: 'stroke-width="2" stroke-dasharray="2 6"', dashCss: 'stroke-width="2" style="stroke-dasharray:2 6"', dashOffCss: 'stroke-width="2" stroke-dasharray="4 16" style="stroke-dashoffset:-14"', dashOffAttr: 'stroke-width="2" stroke-dasharray="4 16" stroke-dashoffset="-14"' })) try { out['line ' + name] = [await ink(line(how), 1, 20), await ink(line(how), 2, 20)]; } catch (e) { out['line ' + name] = String(e); }
+  const step = async (name, f) => { try { out[name] = await f(); } catch (e) { out[name] = 'FAILED ' + e; } };
+  await step('off.context', async () => !!new OffscreenCanvas(9, 9).getContext('2d')); await step('off.contextNoAlpha', async () => !!new OffscreenCanvas(9, 9).getContext('2d', { alpha: false }));
+  await step('off.blob', async () => { const c = new OffscreenCanvas(9, 9), x = c.getContext('2d'); x.fillRect(0, 0, 9, 9); return (await c.convertToBlob({ type: 'image/webp', quality: 1 })).type; });
+  await step('off.drawn', async () => { const i = new Image(); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><foreignObject width="9" height="9"><b xmlns="http://www.w3.org/1999/xhtml">a</b></foreignObject></svg>'); await i.decode(); const c = new OffscreenCanvas(9, 9), x = c.getContext('2d'); x.drawImage(i, 0, 0); return (await c.convertToBlob({ type: 'image/webp', quality: 1 })).type; });
+  await step('canvas.drawn', async () => { const i = new Image(); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><foreignObject width="9" height="9"><b xmlns="http://www.w3.org/1999/xhtml">a</b></foreignObject></svg>'); await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 9; c.getContext('2d').drawImage(i, 0, 0); return (await new Promise((go) => c.toBlob(go))).type; });
+  await step('images', async () => {
+    const c = document.createElement('canvas'); c.width = c.height = 400; const x = c.getContext('2d'); for (let n = 0; n < 400; n++) { x.fillStyle = 'rgb(' + (n % 90) + ',0,0)'; x.fillRect(n, 0, 1, 400); }
+    const img = '<img src="' + c.toDataURL() + '" style="display:block;width:20px;height:20px"/>';
+    return { once: await ink(img, 2, 20), twiceAtOnce: await ink(img, 2, 20, 2), after1: await ink(img, 2, 20, 2, 1), after50: await ink(img, 2, 20, 2, 50) };
+  });
   try { const s = new CSSStyleSheet(); s.replaceSync('b{color:red}'); out.sheet = true; } catch (e) { out.sheet = String(e); }
   return JSON.stringify(out);
 })()`;
