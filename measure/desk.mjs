@@ -8,15 +8,36 @@ const [dists, out] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
 const SIZES = { win: { viewport: { width: 1536, height: 730 }, deviceScaleFactor: 1.25 }, mac: { viewport: { width: 1710, height: 980 }, deviceScaleFactor: 2 } };
 const only = (process.env.SIZES ?? 'win,mac').split(','), LINES = (process.env.LINES_MBIT ?? '50,10,4').split(',').map(Number), TIMES = +(process.env.TIMES ?? 5);
-const probe = fs.readFileSync(new URL('./page.js', import.meta.url), 'utf8').replace('__THEN__', String(recording.at));
+const probe = fs.readFileSync(new URL('./page.js', import.meta.url), 'utf8').replace('__THEN__', String(recording.at)).replace('__LIGHT__', String(process.env.PART === 'back'));
 const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-background-networking'] });
 const servers = {};
 for (const which of ['old', 'new']) if (fs.existsSync(path.join(dists, which))) servers[which] = await serve(path.join(dists, which));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const soon = (ms, what) => Promise.race([what, wait(ms).then(() => null)]);
+// A browser on a screen that really has that many dots lays out in them. One that only plays such a screen lays out in CSS pixels, and texts stand up to a dot elsewhere.
+const REAL = process.env.PART === 'real', browsers = {};
+async function realContext(size, server) {
+  const { viewport: { width, height }, deviceScaleFactor } = SIZES[size];
+  const b = (browsers[size] ??= await chromium.launch({ channel: 'chrome', args: ['--disable-background-networking', `--force-device-scale-factor=${deviceScaleFactor}`, `--window-size=${width},${height}`] }));
+  const context = await b.newContext({ viewport: null, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
+  await context.addInitScript(([w, h]) => { for (const [k, x] of Object.entries({ width: w, height: h, availWidth: w, availHeight: h })) Object.defineProperty(Screen.prototype, k, { configurable: true, get: () => x }); }, [width, height + 134]);
+  return context;
+}
+async function fit(page, size) {
+  const { viewport: { width, height } } = SIZES[size], cdp = await page.context().newCDPSession(page);
+  for (let n = 0; n < 4; n++) {
+    const [w, h] = await page.evaluate(() => [innerWidth, innerHeight]);
+    if (w === width && h === height) return;
+    const { windowId, bounds } = await cdp.send('Browser.getWindowForTarget');
+    await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width: bounds.width + width - w, height: bounds.height + height - h } });
+    await wait(300);
+  }
+  console.log('the window has', await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]));
+}
 async function open(which, size, line, { film, hold, trace, server = servers[which], context, again } = {}) {
-  context ??= await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
+  context ??= REAL ? await realContext(size, server) : await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
   const page = await context.newPage(), errors = [];
+  if (REAL) await fit(page, size);
   page.on('pageerror', (e) => errors.push(String(e.stack ?? e).slice(0, 400)));
   page.on('console', (c) => c.type() === 'error' && errors.push(c.text().slice(0, 200)));
   await livePrices(page, recording, () => recording.at).ready;
@@ -111,7 +132,8 @@ if (does('back')) {
   for (const [which, s] of Object.entries(people)) console.log(which, 'not recorded:', [...s.missing].slice(0, 12)), s.close();
 }
 const all = [];
-if (does('first')) {
+if (does('first') || REAL) {
+if (!REAL) {
 const NAMES = ['first-paint', 'boot in', 'frame', 'words', 'words seen', 'over', 'desk seen', 'whole seen', 'start in', 'letters in', 'candles', 'lcp'];
 for (const size of only) for (const line of LINES) {
   const got = { old: [], new: [] };
@@ -128,6 +150,7 @@ for (const size of only) for (const line of LINES) {
   for (const which of ['old', 'new']) if (got[which].length) console.log(`RESULT ${process.platform} ${size} ${line ? 'new version, ' + line + ' Mbit/s' : 'all in the cache'} ${which}: ` + NAMES.map((name) => `${name} ${mid(got[which].map((x) => x[name])) ?? '-'}`).join(', ') + `   [first paint ${got[which].map((x) => Math.round(x['first-paint'])).join(' ')}; whole ${got[which].map((x) => Math.round(x['whole seen'])).join(' ')}]`);
 }
 fs.writeFileSync(path.join(out, 'all.json'), JSON.stringify(all, null, 1));
+}
 // Whether anything moves: the frame's words and boxes beside the desk's own in the moment it takes over.
 for (const size of only) {
   const { page, context, errors, release } = await open('new', size, 0, { hold: true });
@@ -154,8 +177,58 @@ for (const size of only) {
   await context.close();
 }
 }
+// Their last picture beside the desk it is of, and the way back, on a real screen.
+if (REAL) for (const size of only) {
+  const server = await serve(path.join(dists, 'new'), { visitor: false }), first = await open('new', size, 0, { server });
+  await first.page.waitForFunction(() => window.__m?.at.candles && window.__m.at.money, null, { timeout: 15000, polling: 100 }).catch(() => console.log('first visit lacks something'));
+  await wait(4000);
+  const took = await first.page.evaluate(async () => {
+    const name = () => Object.keys(localStorage).find((k) => k.endsWith('.last-picture')), t = performance.now();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    while (!name() && performance.now() - t < 6000) await new Promise((r) => setTimeout(r, 20));
+    return name() ? JSON.parse(localStorage[name()]) : null;
+  });
+  const shot = path.join(out, `${size}-picture-desk.png`);
+  await first.page.screenshot({ path: shot });
+  if (took) {
+    fs.writeFileSync(path.join(out, `${size}-picture.webp`), Buffer.from(took.url.split(',')[1], 'base64'));
+    const moved = await first.page.evaluate(async ([a, b]) => {
+      const px = async (src) => { const i = new Image(); i.src = src; await i.decode(); const c = new OffscreenCanvas(i.naturalWidth, i.naturalHeight), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); return { w: c.width, h: c.height, d: g.getImageData(0, 0, c.width, c.height).data }; };
+      const A = await px('data:image/png;base64,' + a), B = await px(b), d = devicePixelRatio, off = [];
+      let same = 0;
+      for (const e of document.querySelectorAll('#root .summit *')) {
+        if (![...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim()) || e.closest('[popover],.ticket,.foot')) continue;
+        const range = document.createRange(); range.selectNodeContents(e);
+        const r = range.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+        if (r.width < 4 || r.height < 4 || !document.elementsFromPoint(x, y).includes(e)) continue;
+        const x0 = Math.max(2, Math.floor(r.x * d)), y0 = Math.max(2, Math.floor(r.y * d)), x1 = Math.min(A.w - 2, Math.ceil(r.right * d)), y1 = Math.min(A.h - 2, Math.ceil(r.bottom * d));
+        let best = [Infinity];
+        for (const [dx, dy] of [[0, 0], ...[-2, -1, 0, 1, 2].flatMap((dy) => [-2, -1, 0, 1, 2].map((dx) => [dx, dy]))]) { let sum = 0;
+          for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) sum += Math.abs(Math.max(...A.d.subarray((y * A.w + x) * 4, (y * A.w + x) * 4 + 3)) - Math.max(...B.d.subarray(((y + dy) * B.w + x + dx) * 4, ((y + dy) * B.w + x + dx) * 4 + 3)));
+          if (sum < best[0]) best = [sum, dx, dy]; }
+        if (best[1] || best[2]) off.push(`${e.closest('[data-box]')?.dataset.box} "${e.textContent.trim().slice(0, 20)}" ${best[1]},${best[2]}`); else same++;
+      }
+      return { desk: [A.w, A.h], picture: [B.w, B.h], same, off };
+    }, [fs.readFileSync(shot).toString('base64'), took.url]);
+    console.log(`SAME ${process.platform} ${size}: dots ${moved.desk} and ${moved.picture}, ${moved.same} texts stand where they stood, ${moved.off.length} elsewhere ${JSON.stringify(moved.off.slice(0, 12))}`);
+  } else console.log(`SAME ${process.platform} ${size}: no picture`);
+  await first.page.goto('about:blank');
+  await first.page.close();
+  for (const line of [0, 10]) {
+    const { page, frames } = await open('new', size, line, { server, context: first.context, film: true, again: line > 0 });
+    await wait(line ? 4500 : 3000);
+    const { zero, at } = await page.evaluate(() => ({ zero: performance.timeOrigin, at: window.__m.at })), dir = path.join(out, `last-${size}-${line}`);
+    fs.mkdirSync(dir, { recursive: true });
+    frames.forEach(([t, data], i) => fs.writeFileSync(path.join(dir, `${String(i).padStart(3, '0')}-${Math.round(t - zero)}.jpg`), Buffer.from(data, 'base64')));
+    console.log(`LAST ${process.platform} ${size} ${line || 'cache'}: ${JSON.stringify(at)}`);
+    await page.close();
+  }
+  await first.context.close();
+  server.close();
+}
 // A file that never comes: what stands there, and when the desk does after all.
-const once = (wanted) => { const had = new Set(); return (name) => wanted.test(name) && !had.has(name) && had.add(name); };
+const once = (wanted) => { let had = false; return (name) => wanted.test(name) && !had && (had = true); };
 const HANGS = {
   'the largest file': () => once(/\/assets\/start-.*js$/), 'the first file': () => once(/\/assets\/index-.*js$/), "the desk's own file": () => once(/\/assets\/page-desk-(?!frame).*js$/),
   "the frame's other half": () => once(/\/assets\/frame-.*js$/), 'every file, on every connection': (server) => (name) => server.is.pages < 2 && !/index[.]html|boot-/.test(name), 'nothing, on 0.5 Mbit/s': () => null,
@@ -197,6 +270,6 @@ if (does('first')) for (const which of ['old', 'new']) if (servers[which]) {
   await context.close();
 }
 for (const [which, s] of Object.entries(servers)) console.log(which, 'not recorded:', [...s.missing].slice(0, 12));
-await soon(5000, browser.close());
+await soon(5000, Promise.all([browser, ...Object.values(browsers)].map((b) => b.close())));
 for (const s of Object.values(servers)) s.close();
 process.exit(0);

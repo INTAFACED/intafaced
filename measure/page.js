@@ -35,7 +35,7 @@
   new MutationObserver(() => {
     const desk = document.querySelector('#root .summit');
     if (desk) mark('desk');
-    if (desk && !desk.querySelector('.box:not([hidden]) > .boxHost > .pending')) { mark('whole'); if (!m.real) m.real = window.__collect(desk); }
+    if (desk && !desk.querySelector('.box:not([hidden]) > .boxHost > .pending')) { mark('whole'); if (!__LIGHT__ && !m.real) m.real = window.__collect(desk); }
     if (desk?.querySelector('.chart canvas')) mark('canvas');
     if (desk?.querySelector('.ohlc')) mark('candles');
     if (/\d[\d,]*\.\d\d/.test(desk?.querySelector('.box[data-box^=account]')?.textContent ?? '')) mark('money');
