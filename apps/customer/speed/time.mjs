@@ -8,6 +8,8 @@
  *     --answer <ms>      how long the services take for an answer (default 40)      --slow <n>   a processor n times slower
  *     --query <words>    behind the address, such as from=film
  *     --profile <folder>   a .cpuprofile of each screen, for Chrome's flame chart
+ *     --unlit            without painting the light behind the glass: a machine without a graphics card paints it with the processor, which no phone does
+ *     --files            also each file and answer until it stands: when it was asked for, when it was there, and its bytes
  *     --presses          how long each press takes instead: until the next picture answers it, and until what it opened stands still
  */
 import fs from 'node:fs';
@@ -41,9 +43,12 @@ const kindOf = (name) => KINDS.find(([, is]) => is.test(name))?.[0] ?? 'other';
 /** Runs in the page: notes the moment at which all the words stand there. */
 function watch(words) {
   const all = words.map((one) => new RegExp(one));
+  // Asking what a person can read lays the page out. So it is asked only once all the words are in the page at all, or the look itself would cost a tenth of the time.
+  const about = words.map((one) => new RegExp(one.replace(/ |\\s\+/g, '\\s*')));
   window.__seen = [];
   const look = () => {
-    const text = document.body?.innerText ?? '';
+    const there = document.body?.textContent ?? '';
+    const text = about.every((one) => one.test(there)) ? document.body.innerText : '';
     if (all.every((one) => one.test(text))) {
       performance.mark('ruler-stands');
       window.__stands = performance.now();
@@ -100,7 +105,13 @@ async function presses(page, prices, screen, size) {
   return all;
 }
 
-async function visit({ chromium, dist, recording, size, screen, line, wait, slow, query, profile, pressing }) {
+/** Runs in the page before anything of the app: the light behind the glass is asked for as always, and no point of it is painted. */
+function unlit() {
+  for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext])
+    if (kind) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
+}
+
+async function visit({ chromium, dist, recording, size, screen, line, wait, slow, query, profile, pressing, dark }) {
   const server = await replay({ dist, recording, now: Date.now, wait });
   const browser = await openBrowser(chromium);
   try {
@@ -122,7 +133,10 @@ async function visit({ chromium, dist, recording, size, screen, line, wait, slow
     const asked = new Map();
     cdp.on('Network.requestWillBeSent', ({ requestId, request, timestamp }) => asked.set(requestId, { url: request.url, from: timestamp }));
     for (const end of ['Network.loadingFinished', 'Network.loadingFailed'])
-      cdp.on(end, ({ requestId, timestamp }) => Object.assign(asked.get(requestId) ?? {}, { to: timestamp }));
+      cdp.on(end, ({ requestId, timestamp, encodedDataLength = 0 }) =>
+        Object.assign(asked.get(requestId) ?? {}, { to: timestamp, bytes: encodedDataLength }),
+      );
+    if (dark) await page.addInitScript(unlit);
     await page.addInitScript(
       watch,
       screen.stands.map((one) => one.source),
@@ -192,7 +206,7 @@ function split(events, asked, stands) {
   }
   close(Infinity);
   // The network's clock runs in seconds from the same beginning as the record's.
-  const lines = asked.map((one) => ({ url: one.url, from: one.from * 1e6, to: (one.to ?? Infinity) * 1e6 }));
+  const lines = asked.map((one) => ({ url: one.url, bytes: one.bytes ?? 0, from: one.from * 1e6, to: (one.to ?? Infinity) * 1e6 }));
   const isAnswer = (one) => /\/(api|__test-wallet-provider)\//.test(one.url);
   let at = from;
   const gap = (start, end) => {
@@ -211,6 +225,9 @@ function split(events, asked, stands) {
     took,
     files: lines.filter((one) => !isAnswer(one) && one.from < to).length,
     answers: lines.filter((one) => isAnswer(one) && one.from < to).length,
+    list: lines
+      .filter((one) => one.from < to)
+      .map((one) => ({ ...one, from: (one.from - from) / 1000, to: one.to > to ? null : (one.to - from) / 1000 })),
   };
 }
 
@@ -229,6 +246,7 @@ const how = {
   query: given('query', ''),
   profile,
   pressing: process.argv.includes('--presses'),
+  dark: process.argv.includes('--unlit'),
 };
 const NAMES = [
   'waits for files',
@@ -275,4 +293,9 @@ for (const [size, screens] of Object.entries(SCREENS))
     console.log(
       `${`${size} ${screen.name}`.padEnd(18)}${cells.map((n, i) => `${Math.round(n)}`.padStart(Math.max(9, names[i].length + 2))).join('')}`,
     );
+    if (process.argv.includes('--files'))
+      for (const { url, bytes, from, to } of all[0].list)
+        console.log(
+          `  ${`${Math.round(from)}`.padStart(6)} ${(to === null ? 'later' : `${Math.round(to)}`).padStart(6)} ms ${`${bytes}`.padStart(8)} bytes  ${new URL(url).pathname.slice(0, 110)}`,
+        );
   }

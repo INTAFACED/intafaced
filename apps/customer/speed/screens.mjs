@@ -43,7 +43,7 @@ export const SCREENS = {
     {
       name: 'desk',
       path: '/trade/futures',
-      stands: [/Order book/, /Long\s+0\.02/, /Review/, /4\d,\d{3}\s+\d+\.\d{5}/],
+      stands: [/Order book/, /Long\s+0\.02/, /Allow trading/, /4\d,\d{3}\s+\d+\.\d{5}/],
       live: 10,
       presses: [
         ['another market', button(/^ETH\s+1,5/)],
@@ -54,8 +54,9 @@ export const SCREENS = {
         ['Sell', button('Sell / Short')],
         ['Buy', button('Buy / Long')],
         ['an amount', { fill: { role: 'textbox', name: /./, within: 'form' }, text: '50' }],
-        ['Review', { submit: 'form' }],
-        ['Close Review', { key: 'Escape' }],
+        // The recorded person hasn't allowed this browser to trade: no key is in a public recording. Closing shows its review all the same.
+        ['half of a trade', button(/^Close half of/), 'first'],
+        ['Close the review', { key: 'Escape' }],
         ['Search', { key: 'Control+K' }],
         ['the first letter', { key: 's' }],
         ['Close Search', { key: 'Escape' }],
