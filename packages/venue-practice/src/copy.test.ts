@@ -1111,8 +1111,19 @@ describe('a visitor sees an account and gets none', () => {
   // And those who see theirs taking the quick places of somebody who doesn't.
   it('ten people in a minute see their last trade at once, and who has to wait for the whole list goes before them', async () => {
     const trade = (n: number, more: Partial<RealFill>): RealFill => ({
-      ...{ id: String(n), orderId: String(n), coin: 'BTC', side: 'buy', price: a('100000'), size: a('0.5'), before: ZERO, made: null },
-      ...{ taker: true, fee: a('0.25'), feeCoin: 'USDC', liquidates: false, atMs: Date.parse('2026-12-20T09:00:00Z') + n * 60_000 },
+      id: String(n),
+      orderId: String(n),
+      coin: 'BTC',
+      side: 'buy',
+      price: a('100000'),
+      size: a('0.5'),
+      before: ZERO,
+      made: null,
+      taker: true,
+      fee: a('0.25'),
+      feeCoin: 'USDC',
+      liquidates: false,
+      atMs: Date.parse('2026-12-20T09:00:00Z') + n * 60_000,
       ...more,
     });
     const ends = (n: number) => trade(n, { side: 'sell', before: a('0.5'), made: a('12.5') });
@@ -1143,7 +1154,7 @@ describe('a visitor sees an account and gets none', () => {
       const { id } = (await asked(w, one))!;
       return async () => (await w.venue.visitorBefore(one, id)).value!;
     };
-    const people = [];
+    const people: Awaited<ReturnType<typeof looks>>[] = [];
     for (let i = 0; i < 10; i++) people.push(await looks(`person ${i}`));
     for (const before of people) {
       const told = await before();

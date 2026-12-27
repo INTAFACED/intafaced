@@ -164,11 +164,8 @@ it('tells every fill from the moment on at which both lists are whole, and count
 // Catches: the third person in a minute waiting 31 to 57 s to see their own last trade (measured, 27 Dec 2026). A stretch told as whole that lacks a
 // trade of the other list. And an account that nobody can see because one of its trades can't be read.
 it('the newest trades come with the account, cost no question, and say from when on nothing is missing', async () => {
-  const fill = (time: number, more: object = {}) => ({
-    ...{ coin: 'BTC', side: 'B', px: '100.0', sz: '1.0', startPosition: '0.0', dir: 'Open Long', closedPnl: '0.0', crossed: true },
-    ...{ fee: '0.01', feeToken: 'USDC', tid: time, oid: time, time },
-    ...more,
-  });
+  const usual = { coin: 'BTC', side: 'B', px: '100.0', sz: '1.0', startPosition: '0.0', dir: 'Open Long', closedPnl: '0.0', crossed: true };
+  const fill = (time: number, px = usual.px) => ({ ...usual, px, fee: '0.01', feeToken: 'USDC', tid: time, oid: time, time });
   const { exchange, allowance, reader } = reading({ open: [position()], coins: [usdc('6100.0')] });
   const newest = async (fills: ReturnType<typeof fill>[], slices: ReturnType<typeof fill>[]) => {
     exchange.trades = { fills, slices: slices.map((one) => ({ twapId: 1, fill: one })) };
@@ -180,7 +177,7 @@ it('the newest trades come with the account, cost no question, and say from when
   // Each list is cut somewhere among the trades of its first moment.
   expect(await newest(three, [])).toEqual({ fromMs: 1_001, lines: [2_000, 3_000], unsliced: true });
   expect(await newest(three, [fill(2_000), fill(2_500)])).toEqual({ fromMs: 2_001, lines: [2_500, 3_000], unsliced: false });
-  expect(await newest([...three, fill(4_000, { px: 'much' })], [])).toBeUndefined();
+  expect(await newest([...three, fill(4_000, 'much')], [])).toBeUndefined();
   expect(exchange.asked.map(({ body }) => body.type)).toEqual(['allPerpMetas']);
 
   // Whoever knows that there are no slices doesn't pay for asking.
