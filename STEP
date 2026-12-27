@@ -1,4 +1,0 @@
-const cp=process.getBuiltinModule('node:child_process'), fs=process.getBuiltinModule('node:fs');
-print(process.cwd(), cp.execSync('git log -1 --format=%h').toString().trim());
-const run=(dir,file,name)=>new Promise(r=>cp.execFile('npx',['vitest','run',file,'-t',name,'--reporter=verbose'],{cwd:dir,timeout:100000,maxBuffer:1<<26},(e,o,x)=>r(`${dir} exit ${e?.code??0}\n`+(o+x).replace(/\x1b\[[0-9;]*m/g,'').split('\n').filter(l=>/✓|×|FAIL|Tests|Error|No test/.test(l)).slice(-12).join('\n'))));
-print((await Promise.all([run('packages/venue-hyperliquid','src/venue.test.ts','funding payments name the coin'),run('apps/customer','src/next/live/money/activity.test.ts','names the coin')])).join('\n'));
