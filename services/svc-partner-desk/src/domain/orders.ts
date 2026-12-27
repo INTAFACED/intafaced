@@ -37,7 +37,7 @@ const CONTRADICTIONS: Record<Contradiction, string> = {
   open: 'Hyperliquid has this order: it stood among your open orders. What became of it is not known yet.',
   position: "Hyperliquid's lists do not show this order, but your position there does not fit without it.",
   unclear: "Hyperliquid's lists do not show this order, but your position and your other trades there do not rule it out either.",
-  hole: 'More trades happened in one millisecond than Hyperliquid hands out, and this order can be among them.',
+  hole: 'More trades happened there than Hyperliquid hands out or than we can read, and this order can be among them.',
   wallet: 'The trading key that signed this order belongs to another account at Hyperliquid now. This order can be in that account.',
 };
 /**
