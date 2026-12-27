@@ -1312,10 +1312,9 @@ describe('whose money it is', () => {
     account('0xann', 'ann', '10000');
     history('0xann');
     w.answers.set('next-arrivals:0xann', ok([]));
-    const line = (value: string) => ({
-      known: true,
-      value: [5_000, 0].map((ago) => ({ at: new Date(Date.now() - ago).toISOString(), value })),
-    });
+    // both lines of the record have the same moments
+    const moments = [5_000, 0].map((ago) => new Date(Date.now() - ago).toISOString());
+    const line = (value: string) => ({ known: true, value: moments.map((at) => ({ at, value })) });
     for (const range of ['day', 'week', 'month', 'all'])
       w.answers.set(`perps-account-history:0xann:${range}`, ok({ pnl: line('0'), accountValue: line('10000') }));
     const up = { venue: { id: 'v', displayName: 'Practice', practice: true }, chainId: 84532, deposit: null };
