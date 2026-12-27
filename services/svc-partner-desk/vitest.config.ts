@@ -6,7 +6,7 @@ import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
 const viem = createRequire(createRequire(import.meta.url).resolve('viem'));
 
 /**
- * What a change would break first, in less than ten minutes: the rules alone, the whole way, what a leader is told, what is refused, a lost order, a day that is
+ * What a change would break first, in some ten minutes: the rules alone, the whole way, what a leader is told, what is refused, a lost order, a day that is
  * closed, a kill, and two copies side by side. `PARTNER_DESK_SHORT= pnpm test` stops the service at every point where it can stop.
  */
 export default defineConfig({
@@ -24,7 +24,7 @@ export default defineConfig({
     include: [
       'src/**/*.test.ts',
       'page/**/*.test.ts',
-      'test/e2e/{break,close-today,crash,door,elsewhere,flow,leader,practice,refusals,two-copies}.test.ts',
+      'test/e2e/{between,break,close-today,crash,door,early,elsewhere,fewer,flow,leader,meanwhile,old-answers,practice,proof,refusals,two-copies}.test.ts',
     ],
     globalSetup: ['test/support/global-setup.ts'],
     // Each file starts servers and a venue of its own, one after the other.

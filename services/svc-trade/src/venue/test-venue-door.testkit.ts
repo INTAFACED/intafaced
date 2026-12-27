@@ -67,6 +67,20 @@ export function ethPerp(clientOrderKey: string, over: Partial<PlaceUserOrderInte
   };
 }
 
+/** The makers' resting orders only stand in the book for a test to trade against, so they go in unsigned: signing and checking them took most of its time. */
+export const seedTestVenueUnsigned = (sim: TestVenueSimulator) =>
+  seedTestVenue(sim, {
+    act: async (venue, name, intent) => {
+      const owner = privateKeyToAccount(keccak256(toHex(`intafaced TEST venue maker ${name}`))).address.toLowerCase();
+      const outcome = venue.testApplyUnsigned(
+        { venueId: venue.venue.id, owner, subAccount: null },
+        { role: 'owner', address: owner },
+        intent,
+      );
+      if (!outcome.definite || !outcome.accepted) throw new Error(`TEST seed: ${name} ${intent.kind} was not accepted`);
+    },
+  });
+
 export class TestVenueDoor {
   readonly principal = principal;
   readonly wallet = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet venue door')));
@@ -96,7 +110,7 @@ export class TestVenueDoor {
       mergesSameId: false,
       ...(bothModes ? { positionModes: ['one_way', 'hedge'] } : { realVenue: HYPERLIQUID_NOT_OFFERED }),
     });
-    await seedTestVenue(sim);
+    await seedTestVenueUnsigned(sim);
     const kit = new TestVenueDoor(server, sim, url);
     sim.deposit(kit.account, 'USDC', a('100000'), 'deposit:test:venue-door');
     await kit.onVenue({ kind: 'approve_agent', agentAddress: kit.agent.address.toLowerCase(), agentName: 'door', validUntil: null });

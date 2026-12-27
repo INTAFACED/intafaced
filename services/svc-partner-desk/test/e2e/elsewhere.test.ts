@@ -79,6 +79,8 @@ it('an order that never reached the exchange ends as not placed and is never sen
   const told = await sendElsewhere(world, { member, desk, leader });
   const lost = `0x${'f'.repeat(32)}`;
   await tell({ ...told, orders: [...told.orders, { ...told.orders[0]!, cloid: lost, venueOrderId: null, outcome: 'unknown' }] });
+  // Its deadline is a minute away, and the service looks less and less often while nothing happens. So the exchange's clock goes past it.
+  await world.set({ clockOffsetMs: Date.parse(told.expiresAt) + 10_000 - Date.now() });
   await until(
     'the end of the lost order',
     () => world.sql<{ state: string }[]>`SELECT state FROM partner_desk.order_intents WHERE cloid = ${lost}`,

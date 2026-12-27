@@ -20,7 +20,11 @@ env:
 
 jobs:
   gates:
-    name: Doctrine gates
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false # a red part must not hide what the others found
+      matrix:
+        part: ['Doctrine gates', 'Tooling tests (1/2)', 'Tooling tests (2/2)']
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -54,21 +58,15 @@ jobs:
             exit 1
           fi
           echo "judging $head merged onto main $(git rev-parse HEAD^1)"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - id: install
-        run: pnpm install --frozen-lockfile
-      - name: Doctrine gates
-        timeout-minutes: 10 # a hung gate stops here
-        run: pnpm gates --without-tooling-tests
-      # A step here and no job of its own: setting a machine up took longer than the tests. The merge seal asks for it by name.
-      - name: Tooling tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        timeout-minutes: 10
-        run: node tooling/scripts/tooling-tests.mjs
+      - uses: ./.github/actions/node-modules
+      # One step for all three: a part whose name says nothing known ends red instead of green with nothing run.
+      - name: This part
+        timeout-minutes: 10 # a hung one stops here
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$PART" = 'Doctrine gates' ]; then pnpm gates --without-tooling-tests
+          else piece=${PART#Tooling tests (} && node tooling/scripts/tooling-tests.mjs --shard "${piece%)}"; fi
 
   rules:
     name: Rules from main
@@ -322,11 +320,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
+      - uses: ./.github/actions/node-modules
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version && cargo clippy --version
       - name: Which crates
@@ -374,7 +368,6 @@ jobs:
           key: ${{ steps.scope.outputs.cache_key }}
       - name: The ledger's recorded gate tables match packages/ledger-client
         run: |
-          pnpm install --frozen-lockfile
           pnpm --filter "@intafaced/ledger-client^..." build
           TZ=UTC node --import tsx crates/svc-ledger/scripts/record-posting.mjs --check
           TZ=UTC node --import tsx crates/svc-ledger/scripts/record-post-recipe.mjs --check
@@ -389,12 +382,9 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '0' }}
           filter: ${{ github.event_name == 'pull_request' && '' || 'blob:none' }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/node-modules
         with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          save: true
       - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -538,12 +528,7 @@ jobs:
       - name: Main's tip
         if: matrix.shard != 'changed'
         run: git fetch --no-tags --quiet --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node-modules
       - uses: ./.github/actions/test-infra
         if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
         with:
@@ -565,10 +550,11 @@ jobs:
             fi
             node tooling/ci/ci-affected.mjs --filters > "$RUNNER_TEMP/filters.txt"
             if [ "$CHAIN" = true ]; then echo 'protocol=true' >> "$GITHUB_OUTPUT"; fi
-          elif [ "$SHARD" = next ]; then
+          elif [[ "$SHARD" == "next "* ]]; then
             # The app's own tests, and the door it opens through (ci-affected.mjs)
             echo '@intafaced/customer' > "$RUNNER_TEMP/filters.txt"
             echo 'src/next/ src/app/next-door.test.ts' > "$RUNNER_TEMP/only.txt"
+            echo "${SHARD#next }" > "$RUNNER_TEMP/piece.txt"
           else
             node tooling/ci/test-shards.mjs --shard "$SHARD" > "$RUNNER_TEMP/filters.txt"
             node tooling/ci/test-shards.mjs --vitest-shard "$SHARD" > "$RUNNER_TEMP/piece.txt"
@@ -646,7 +632,7 @@ jobs:
           if [ "$ONLY" = true ]; then extra+=(--only); fi
           piece=()
           if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
-          if [ -s "$RUNNER_TEMP/only.txt" ]; then read -ra paths < "$RUNNER_TEMP/only.txt"; piece=(-- "${paths[@]}"); fi
+          if [ -s "$RUNNER_TEMP/only.txt" ]; then read -ra paths < "$RUNNER_TEMP/only.txt"; piece+=("${paths[@]}"); fi
           pnpm test --continue --concurrency=3 --summarize "${extra[@]}" "${filters[@]}" "${piece[@]}" 2>&1 | tee "$RUNNER_TEMP/test-output.log"
       - name: Record this job's test results
         id: record

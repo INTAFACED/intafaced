@@ -3,6 +3,7 @@
  * tick changes (the last candle, the prices beside the chart), `over` what the pointer changes. One loop draws them all.
  */
 import type { Alert } from '../../../plug/markets.ts';
+import { opensAhead } from '../../../../data/page-away.ts';
 import { onBlank } from '../../../base/blank.ts';
 import { ifClosed } from '../../../base/at-price.ts';
 import { cmp, fromPixel, toPixel, toStep } from '../../../base/dec.ts';
@@ -346,9 +347,13 @@ export class Stage implements Drawn {
         if (!this.pointer) this.lay('over');
       }),
     );
+    // It also speaks once at the start. The chart may stand by then: only if its size is another one is it drawn again (`measure`).
+    let heard = false;
     const size = new ResizeObserver(() => {
       this.needMeasure = true;
-      this.redraw();
+      if (heard) this.redraw();
+      else wake(this, this.win);
+      heard = true;
     });
     size.observe(host);
     this.ends.push(() => size.disconnect(), this.listen());
@@ -792,7 +797,9 @@ export class Stage implements Drawn {
       else more = true;
       this.back = this.live = this.over = true;
     }
-    const near = (ms: number) => (this.ears.still ? 1 : 1 - Math.exp(-passed / ms));
+    // Before somebody sees the page nothing walks to its place: it stands there.
+    const still = this.ears.still || opensAhead();
+    const near = (ms: number) => (still ? 1 : 1 - Math.exp(-passed / ms));
     if (this.bar !== this.barTo) {
       const next = this.bar * (this.barTo / this.bar) ** near(45);
       this.bar = Math.abs(next / this.barTo - 1) < 0.0008 ? this.barTo : next;
@@ -841,7 +848,7 @@ export class Stage implements Drawn {
     // The last candle walks to its new price instead of jumping there.
     const target = this.lastPrice();
     if (target === target && this.price !== target) {
-      const by = this.price === this.price && !this.ears.still ? near(38) : 1;
+      const by = this.price === this.price && !still ? near(38) : 1;
       this.price += Number.isFinite(this.price) ? (target - this.price) * by : 0;
       if (!Number.isFinite(this.price) || by === 1 || Math.abs(this.yAt(this.price) - this.yAt(target)) < 0.25) this.price = target;
       else more = true;

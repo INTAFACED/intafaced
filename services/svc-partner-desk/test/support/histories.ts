@@ -43,12 +43,24 @@ export interface Story {
   readonly honest: boolean;
 }
 
+/** What happened, and what there is to ask about it. Nothing in it depends on an answer, so it is made up once and asked by every test. */
+type Happened = Omit<Story, 'verdicts'> & { ask(twist: (q: Question) => Question): Told[] };
+const known = new Map<number, Happened>();
+
+/** A test can `twist` what the judge is asked, to see whether these histories would notice a fault. */
+export function story(seed: number, twist: (q: Question) => Question = (q) => q): Story {
+  const happened = known.get(seed) ?? happenedIn(seed);
+  // As many as the planted faults are asked about. A long run goes through many thousands, each of them once.
+  if (known.size < 800) known.set(seed, happened);
+  const { ask, ...rest } = happened;
+  return { ...rest, verdicts: ask(twist) };
+}
+
 /**
  * Three days of one address: what really happened at the venue, and what a service that asks every few seconds saw of it, from lists
- * that show trades late and in the wrong order, and from totals that can be minutes old. A test can `twist` what the judge is asked, to
- * see whether these histories would notice a fault.
+ * that show trades late and in the wrong order, and from totals that can be minutes old.
  */
-export function story(seed: number, twist: (q: Question) => Question = (q) => q): Story {
+function happenedIn(seed: number): Happened {
   const r = randomFrom(seed);
   const between = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
   const chance = (p: number) => r() < p;
@@ -320,7 +332,7 @@ export function story(seed: number, twist: (q: Question) => Question = (q) => q)
   readings.sort((a, b) => a.begunNo! - b.begunNo!);
   if (still) readings.splice(0, readings.length, ...readings.filter((x) => x.begunNo! < still.from || x.begunNo! >= still.to));
 
-  const askedAt = (now: number, from: number, to: number, closed: boolean): Told => {
+  const askedAt = (twist: (q: Question) => Question, now: number, from: number, to: number, closed: boolean): Told => {
     const since = orders
       .filter((o, n) => {
         if (o.prepared > now) return false;
@@ -359,23 +371,29 @@ export function story(seed: number, twist: (q: Question) => Question = (q) => q)
     );
     return { verdict, from, to, now, closed };
   };
-  const verdicts: Told[] = [];
+  // When somebody asks, about which days. Drawn here, so that the same moments are asked about whatever the answers are.
   const first = firstMidnight - DAY;
+  const days: { from: number; looks: number[]; closing: number }[] = [];
   for (let day = first; day + DAY < end; day += DAY) {
     // Somebody looks at the day between its end and its closing.
-    for (let n = 0; n < 2; n += 1) verdicts.push(askedAt(day + DAY + between(0, CLOSE_AFTER), day, day + DAY, false));
-    // Asked again and again until the answer is final. That one is stored.
-    let told = askedAt(day + DAY + CLOSE_AFTER + between(1_000, 60_000), day, day + DAY, true);
-    for (let n = 0; n < 24 && !told.verdict.final; n += 1) told = askedAt(told.now + 5 * MINUTE, day, day + DAY, true);
-    verdicts.push(told);
+    const looks = [day + DAY + between(0, CLOSE_AFTER), day + DAY + between(0, CLOSE_AFTER)];
+    days.push({ from: day, looks, closing: day + DAY + CLOSE_AFTER + between(1_000, 60_000) });
   }
-  for (let n = 0; n < 6; n += 1) {
-    const now = between(start + 1, end);
-    verdicts.push(askedAt(now, first, now + 1, false));
-  }
-  verdicts.push(askedAt(end + 7_200_000, first, end + 7_200_001, false));
+  const soFar = [...Array.from({ length: 6 }, () => between(start + 1, end)), end + 7_200_000];
+  const ask = (twist: (q: Question) => Question): Told[] => {
+    const verdicts: Told[] = [];
+    for (const { from, looks, closing } of days) {
+      for (const now of looks) verdicts.push(askedAt(twist, now, from, from + DAY, false));
+      // Asked again and again until the answer is final. That one is stored.
+      let told = askedAt(twist, closing, from, from + DAY, true);
+      for (let n = 0; n < 24 && !told.verdict.final; n += 1) told = askedAt(twist, told.now + 5 * MINUTE, from, from + DAY, true);
+      verdicts.push(told);
+    }
+    for (const now of soFar) verdicts.push(askedAt(twist, now, first, now + 1, false));
+    return verdicts;
+  };
   return {
-    verdicts,
+    ask,
     trades,
     outside,
     totalAt,

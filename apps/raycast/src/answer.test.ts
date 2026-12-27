@@ -14,7 +14,7 @@ vi.mock('@raycast/api', () => ({
 const { ask } = await import('./answer');
 const seen =
   (reading: () => Reading): Look =>
-  async () => ({ reading: reading(), worstDays: new Map() });
+  async (_address, _notes, compareOf) => ({ compare: compareOf(reading()), worstDays: new Map(), failed: false });
 const { keepAddress, keepKnown } = await import('./keep');
 const { failedText, haveText, hurtText, plain, safeText } = await import('./words');
 

@@ -83,11 +83,21 @@ real, prices move, and what happened is kept over restarts, so a leader sees the
 | ----------------- | -------------------------------------------------------------------------- |
 | `pnpm local`      | Page, service, database and the stand-in for the exchange on this computer |
 | `pnpm test`       | What a change would break first, with a Postgres of its own                |
+| `pnpm test:long`  | The situations that `pnpm test` leaves out, and a kill at every point      |
 | `pnpm db:migrate` | Migrations, only forward                                                   |
 
-**Not in this repository:** more than 200 further tests, about an hour, among them the measurements below, with real waits and with a
-browser. Their authors report them green for the version this one was made from. Whoever changes what decides about "not placed"
-(`src/domain/settle.ts`, `src/domain/chain.ts`, `src/domain/look.ts`) asks for them to be run again first.
+**Before you change what decides about an order or a day** (`src/domain/settle.ts`, `look.ts`, `chain.ts`, `judge.ts`, `statement.ts`), run
+`pnpm test:long`. No check does it, because it takes too long for every change. What only runs there stays because it caught a mistake planted
+in the code that nothing in `pnpm test` had caught.
+
+**The random desks and more than 100 further tests** stand in git at the tag `desks-all-tests-2026-12-27`. The random desks trade at an
+exchange that loses answers, shows trades late or never and pays too little, while the service is killed. On 27 December 2026,
+800 of them were right and the other tests green. `capacity` and `share-size` measure speed by hand and were not run. In a branch of your own they run against the newest code:
+
+```sh
+git checkout desks-all-tests-2026-12-27 -- services/svc-partner-desk/test services/svc-partner-desk/vitest.long.config.ts
+RANDOM_RUNS=400 RANDOM_SEED=1 pnpm test:long test/e2e/random.test.ts
+```
 
 ## What a leader is told
 
