@@ -17,7 +17,7 @@ export async function opsDatabase(): Promise<Pick<TestDatabase, 'url' | 'sql' | 
   // The name and the stamp are those of `createTestDatabase`, so its sweep also finds a copy that a killed run left behind.
   const database = `itf_run_ops_${process.pid}_${randomBytes(5).toString('hex')}_test`;
   try {
-    // The files are copied as they are. The default writes every page to the log as well, which takes about twice as long.
+    // Copies the files as they are. The default also writes every page to the log.
     await admin.unsafe(`CREATE DATABASE "${database}" TEMPLATE "${template}" STRATEGY FILE_COPY`);
     await admin.unsafe(`COMMENT ON DATABASE "${database}" IS 'intafaced-test-run ${new Date().toISOString()}'`);
   } catch (error) {
