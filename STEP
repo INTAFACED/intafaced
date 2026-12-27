@@ -29,7 +29,5 @@ const closeIt = async (coin, name) => {
   const h = await hold(/^Hold to (close|sell|buy)/i); await w(700); await t.snap(name + '-2-closed'); await w(6500);
   print('held', h, '|', (await text(6000)).match(/[^.]{0,60}is closed.{0,160}/)?.[0], '| HEARD', await heard());
 };
-const room = async () => { await p.goto(base + '/trade'); };
-const see = async (name) => { const x = await text(20000); print(name, '|', (await buttons()).match(/All[^|]*\|.{0,120}/)?.[0], '| says:', (x.match(/(Reading your list[^ ]*|Your list can.t be read right now\.?|Nothing here yet[^.]*\.[^.]*\.|None of your markets[^.]*\.|Nothing of this kind[^.]*\.|No day here can[^.]*\.)/g) ?? []).join(' // ')); await t.snap('n-' + name); };
-let mode = 'ok'; await p.route(/trade\.watchlists/, async (r) => { if (mode === 'late') await new Promise((d) => setTimeout(d, 6000)); if (mode === 'down') return r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); await r.continue().catch(() => {}); });
-for (const m of ['ok', 'late', 'down']) { mode = m; await room(); await w(m === 'late' ? 3200 : 4500); await hit(/^Yours/); await w(700); await see(m); if (m === 'late') { await w(6500); await see('late-then'); } }
+await p.unrouteAll?.({ behavior: 'ignoreErrors' }); await p.goto(base + '/home'); await w(2500); const r = await rowOf('SOL'); await r.click(); await w(1300); await hit(/^Close$/); await w(1200); { const x = await text(1000); print('review laptop:', x.slice(-330)); } await t.snap('n-close-laptop');
+t = await home('phone'); { const p = t.page ?? page; await p.goto(base + '/coin/SOL'); await p.waitForTimeout(2300); const c = p.getByRole('button', { name: /^Close$/ }).last(); await c.click(); await p.waitForTimeout(1200); const x = (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' '); print('review phone:', x.slice(-420)); await t.snap('n-close-phone'); }
