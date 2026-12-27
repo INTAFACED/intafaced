@@ -1,3 +1,0 @@
-const { spawnSync } = await import('node:child_process');
-const sh=(c,t=300000)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28}); print((r.stdout+r.stderr).slice(-5000));};
-sh(`cat apps/customer/dist/customer-deployment.json | head -c 600; echo; git status --short | head -30; node tooling/scripts/local-test-stack.mjs customer-dist 2>&1 | tail -5; P=$(node -e "import('./tooling/scripts/local-test-facts.mjs').then(m=>console.log(JSON.stringify(m.PORTS??Object.keys(m))))" ); echo $P | head -c 600; for f in /tmp/line-dist /tmp/m-dist /tmp/tmore-dist /tmp/q1-dist; do grep -l one-line-room $f/*.css $f/assets/*.css; done; grep -l one-line-room apps/customer/dist/*.css`);
