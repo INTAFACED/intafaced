@@ -60,7 +60,7 @@ const PART = process.env.PART ?? 'all', does = (part) => PART === 'all' || PART 
 if (does('back')) {
   const people = {};
   for (const which of Object.keys(servers)) people[which] = await serve(path.join(dists, which), { visitor: false });
-  const NAMES = ['session', 'first-paint', 'words seen', 'desk seen', 'money seen', 'rows seen', 'watch seen', 'candles seen', 'lcp'];
+  const NAMES = ['session', 'first-paint', 'words seen', 'last seen', 'last over seen', 'desk seen', 'money seen', 'rows seen', 'watch seen', 'candles seen', 'lcp'];
   // 0: everything lies in the browser's cache. Otherwise a new version came out since, so all files come again over that line.
   for (const size of only) for (const line of [0, ...LINES]) {
     const got = { old: [], new: [] };
@@ -69,6 +69,23 @@ if (does('back')) {
       await first.page.waitForFunction(() => window.__m?.at.candles && window.__m.at.money, null, { timeout: 15000, polling: 100 }).catch(async () => console.log('first visit lacks something', which, size, await first.page.evaluate(() => window.__m?.at)));
       await wait(2500);
       if (n === 1 && !line) await first.page.screenshot({ path: path.join(out, `${size}-${which}-left.png`) });
+      // They look at another tab, and the desk takes its picture.
+      const took = await first.page.evaluate(async () => {
+        const name = () => Object.keys(localStorage).find((k) => k.endsWith('.last-picture')), long = [], see = new PerformanceObserver((l) => l.getEntries().forEach((e) => long.push(Math.round(e.duration))));
+        see.observe({ type: 'longtask' });
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+        const t = performance.now();
+        document.dispatchEvent(new Event('visibilitychange'));
+        while (!name() && performance.now() - t < 6000) await new Promise((r) => setTimeout(r, 20));
+        const ms = Math.round(performance.now() - t);
+        await new Promise((r) => setTimeout(r, 300));
+        return { ms, long, kB: Math.round((localStorage[name()]?.length ?? 0) / 1000), picture: name() ? JSON.parse(localStorage[name()]) : null };
+      });
+      if (n === 1 && !line && took.picture) {
+        const { url, ...rest } = took.picture;
+        fs.writeFileSync(path.join(out, `${size}-${which}-kept.webp`), Buffer.from(url.split(',')[1], 'base64'));
+        console.log('PICTURE', process.platform, size, which, JSON.stringify({ ms: took.ms, long: took.long, kB: took.kB, ...rest, account: undefined }));
+      } else if (n <= 3 && which === 'new' && !line) console.log('PICTURE', process.platform, size, which, JSON.stringify({ ms: took.ms, long: took.long, kB: took.kB }));
       await first.page.goto('about:blank');
       await first.page.close();
       const { page, context, frames } = await open(which, size, line, { server: people[which], context: first.context, film: n === 1, again: line > 0, trace: n === 2 && !line && size === 'win' ? path.join(out, `trace-back-${which}.json`) : undefined });

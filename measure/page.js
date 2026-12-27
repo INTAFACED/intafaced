@@ -29,7 +29,7 @@
   };
   // The frame lies in a shadow tree, so it says itself when it stands (`performance.mark`).
   new PerformanceObserver((l) => l.getEntries().forEach((e) => {
-    const name = { 'desk-frame': 'frame', 'desk-frame-words': 'words', 'desk-frame-over': 'over' }[e.name];
+    const name = { 'desk-frame': 'frame', 'desk-frame-words': 'words', 'desk-frame-over': 'over', 'desk-frame-last': 'last', 'desk-frame-last-over': 'last over' }[e.name];
     if (name) { m.at[name] = e.startTime; requestAnimationFrame(() => setTimeout(() => (m.at[name + ' seen'] = performance.now()))); }
   })).observe({ type: 'mark', buffered: true });
   new MutationObserver(() => {
