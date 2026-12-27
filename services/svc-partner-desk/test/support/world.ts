@@ -74,29 +74,46 @@ export class World {
     private readonly realDefaults: boolean,
   ) {}
 
-  private static ahead: { settings: string; next: Promise<World> } | null = null;
-  /**
-   * From here on the world for the next test starts while this one runs, so that nobody waits for it. Every test still gets one of its own,
-   * and one with other settings is made when it is asked for. Whoever calls this calls `endAhead` after the last test.
-   */
-  static startAhead(settings: Record<string, string> = {}): void {
+  private static readonly ahead = new Map<string, Promise<World>>();
+  private static others: Record<string, string>[] = [];
+  private static usual = '';
+  private static begin(settings: Record<string, string>): void {
     const next = World.make({ ...settings }, false);
     // Whoever takes it, or ends it, is told.
     next.catch(() => undefined);
-    World.ahead = { settings: JSON.stringify(settings), next };
+    World.ahead.set(JSON.stringify(settings), next);
+  }
+  private static beginOther(): void {
+    const next = World.others.shift();
+    if (next) World.begin(next);
+  }
+  /**
+   * From here on the worlds for the next tests start while this one runs, so that nobody waits for them: one with the usual settings, and one
+   * of `others`, in the order the tests open them. Every test still gets one of its own, and one that isn't there is made when it is asked
+   * for. Not for settings that count from the start of the service. Whoever calls this calls `endAhead` after the last test.
+   */
+  static startAhead(usual: Record<string, string> = {}, others: Record<string, string>[] = []): void {
+    World.others = [...others];
+    World.usual = JSON.stringify(usual);
+    World.begin(usual);
+    World.beginOther();
   }
   static async endAhead(): Promise<void> {
-    const left = World.ahead;
-    World.ahead = null;
-    await (await left?.next)?.close();
+    const left = [...World.ahead.values()];
+    World.ahead.clear();
+    World.others = [];
+    for (const world of left) await (await world).close();
   }
 
   /** With `realDefaults`, every wait, cache and limit is what a real service has. */
   static async open(settings: Record<string, string> = {}, realDefaults = false): Promise<World> {
-    const { ahead } = World;
-    if (realDefaults || ahead?.settings !== JSON.stringify(settings)) return World.make(settings, realDefaults);
-    World.startAhead(settings);
-    return ahead.next;
+    const key = JSON.stringify(settings);
+    const ready = realDefaults ? undefined : World.ahead.get(key);
+    if (!ready) return World.make({ ...settings }, realDefaults);
+    World.ahead.delete(key);
+    if (key === World.usual) World.begin(settings);
+    else World.beginOther();
+    return ready;
   }
 
   private static async make(settings: Record<string, string>, realDefaults: boolean): Promise<World> {

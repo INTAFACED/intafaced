@@ -13,8 +13,6 @@ import type { FullStatement } from '../../src/domain/full-statement.js';
 
 let world: World;
 afterEach(() => world?.close());
-beforeAll(() => World.startAhead());
-afterAll(() => World.endAhead());
 
 /** "Not placed" and a difference each take two looks, this far apart or twice that. What the exchange shows does not change in between, so they can follow soon. */
 const TWO_LOOKS_SOON = { VENUE_LAG_MS: '500' };
@@ -29,6 +27,14 @@ const checked = (leader: Person, deskId: string): Promise<FullStatement> =>
     (s) => s.result !== 'pending',
   );
 const addRewards = (address: string, amount: string) => call(world.venueUrl, 'POST', '/_fake/user', { address, addRewards: amount });
+const TWO_LOOKS_FAR_APART = { VENUE_LAG_MS: '8000' };
+const SHORT_PAGES = { HL_FILLS_PAGE: '3' };
+const CLOSES_LATE = { CLOSE_AFTER_MS: String(3 * HOUR) };
+const HIGH_FEE = { PARTNER_DESK_APP_FEE_TENTHS_BP: '100' };
+beforeAll(() =>
+  World.startAhead({}, [TWO_LOOKS_FAR_APART, TWO_LOOKS_SOON, SHORT_PAGES, SHORT_PAGES, CLOSES_LATE, TWO_LOOKS_SOON, HIGH_FEE]),
+);
+afterAll(() => World.endAhead());
 const refusedWith = (code: string) => expect.objectContaining({ code });
 
 describe('1. "not placed" needs proof', () => {
@@ -77,7 +83,7 @@ describe('1. "not placed" needs proof', () => {
   });
 
   it('one full look is not enough: it is "unconfirmed" first, and a second look later finds it', async () => {
-    const { member, order } = await filledWithoutASign({ VENUE_LAG_MS: '8000' });
+    const { member, order } = await filledWithoutASign(TWO_LOOKS_FAR_APART);
     const waiting = await until(
       'the first look',
       () => member.order(order.id),
@@ -126,7 +132,7 @@ describe('1. "not placed" needs proof', () => {
 
 describe('2. many fills in one millisecond', () => {
   it('a page full of one millisecond holds nothing back: later fills are read, and the statement adds up', async () => {
-    world = await World.open({ HL_FILLS_PAGE: '3' });
+    world = await World.open(SHORT_PAGES);
     const { leader, desk, member } = await world.desk();
     await world.set({ pieces: 5, fillsPage: 3 });
     const first = await member.trade('five-at-once');
@@ -147,7 +153,7 @@ describe('2. many fills in one millisecond', () => {
   });
 
   it('more than the venue ever hands out: later fills are still read, and the statement says it is not complete and does not close', async () => {
-    world = await World.open({ HL_FILLS_PAGE: '3' });
+    world = await World.open(SHORT_PAGES);
     const { leader, desk, member } = await world.desk();
     await world.set({ pieces: 9, fillsPage: 3 });
     const first = await member.trade('nine-at-once');
@@ -268,7 +274,7 @@ describe('5. closing a day', () => {
   // Catches: a day that names an order it has nothing to do with, so its leader reads of an exception that is none; the judge's own tests see
   // one address at a time and never what the whole statement names.
   it('an order from just after midnight that pays somebody else is no exception to the day before, and is named in its own', async () => {
-    world = await World.open({ CLOSE_AFTER_MS: String(3 * HOUR) });
+    world = await World.open(CLOSES_LATE);
     const { leader, desk, member } = await world.desk();
     await member.trade('open', { size: '0.02' });
     await checked(leader, desk.id);
@@ -551,7 +557,7 @@ describe('venue_reached says whether the statement is up to date', () => {
 
 describe('9 to 11', () => {
   it('9. a lower maximum the venue never took is not "confirmed", and the member is told what Hyperliquid holds', async () => {
-    world = await World.open({ PARTNER_DESK_APP_FEE_TENTHS_BP: '100' });
+    world = await World.open(HIGH_FEE);
     const { desk, member, leader } = await world.desk();
     await member.leave(desk.id);
     world.settings.PARTNER_DESK_APP_FEE_TENTHS_BP = '50';
