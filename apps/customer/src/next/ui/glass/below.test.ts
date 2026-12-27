@@ -15,3 +15,10 @@ it('says nothing where all of them fit once the line itself is gone, so it never
   expect(outOf(rows, { from: 0, to: 445 }, 27)).toBeNull();
   expect(outOf([], { from: 0, to: 10 }, 0)).toBeNull();
 });
+// Catches: "Long 20×, $7,816" faded away under "2 more below SUI, ADA", which didn't name that trade, and a fifth trade cut with no line at all (seen on the beta at 1536×697 and 1512×868).
+it('names a row as soon as its second line is no longer whole', () => {
+  const low = rows.slice(0, 5);
+  expect(outOf(low, { from: 0, to: 132 }, 27)).toEqual({ below: true, hidden: [2, 3, 4] });
+  expect(outOf(low, { from: 0, to: 225 }, 0)).toEqual({ below: true, hidden: [4] });
+  expect(outOf(low, { from: 0, to: 232 }, 0)).toBeNull();
+});

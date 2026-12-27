@@ -1050,9 +1050,6 @@ body {
   .home :is(.have, .soon) {
     max-height: 46px;
   }
-  .home .trades .trade {
-    min-height: 54px;
-  }
   .home .tile .item {
     max-height: none;
   }
@@ -1102,8 +1099,23 @@ body {
 .home .trades {
   flex: 0 1 auto;
   min-height: 120px;
+  /* Where not all have room, the rows move closer together before one is cut off. */
+  & .list {
+    display: flex;
+    flex-direction: column;
+    & > * {
+      flex: none;
+    }
+    & > .trade {
+      flex: 0 1 47px;
+      min-height: 38px;
+    }
+  }
+  /* The fade begins under the last row that stands there whole (`below.tsx`). */
+  & .list[data-cut] {
+    mask: linear-gradient(#000 var(--whole, calc(100% - 18px)), transparent);
+  }
   & .trade {
-    min-height: 47px;
     gap: 12px;
   }
   & .trade > .face,
