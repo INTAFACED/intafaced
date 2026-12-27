@@ -69,21 +69,15 @@ const json = (res: ServerResponse, status: number, body: unknown, headers: Recor
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 };
 
-/** Two free ports. Both are held until both are known, so that they are never the same one. */
-async function freePorts(): Promise<[number, number]> {
-  const hold = () =>
-    new Promise<Server>((resolve, reject) => {
-      const probe = createServer();
-      probe.once('error', reject);
-      probe.listen(0, '127.0.0.1', () => resolve(probe));
-    });
-  const release = (probe: Server) =>
-    new Promise<number>((resolve) => {
+async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
       const { port } = probe.address() as AddressInfo;
       probe.close(() => resolve(port));
     });
-  const [one, two] = await Promise.all([hold(), hold()]);
-  return Promise.all([release(one), release(two)]);
+  });
 }
 
 function edgeKeys(): Record<string, string> {
@@ -135,14 +129,14 @@ interface Edge {
   readonly env: Record<string, string | undefined>;
 }
 
-async function bootEdge(port: number, upstreams: Record<string, string | undefined>): Promise<Edge> {
+async function bootEdge(upstreams: Record<string, string | undefined>): Promise<Edge> {
+  const port = await freePort();
   const env = edgeEnv(port, upstreams);
   const child = spawn(process.execPath, [entrypoint.file], {
     cwd: join(HERE, '..'),
     env: defined(env),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  children.push(child);
   await new Promise<void>((resolve, reject) => {
     let output = '';
     const onData = (d: Buffer) => {
@@ -202,7 +196,6 @@ let bank: StandIn;
 let pay: StandIn;
 let protocol: StandIn;
 let edge: Edge;
-let unwiredEdge: Edge;
 const children: ChildProcess[] = [];
 let sandboxToken = '';
 
@@ -271,9 +264,13 @@ beforeAll(async () => {
   });
   protocol = await standIn((_seen, res) => json(res, 200, { result: { data: { ok: true } } }));
 
-  const upstreams = { IDENTITY_URL: identity.url, BANK_URL: bank.url, PAY_URL: pay.url, PROTOCOL_URL: protocol.url };
-  const [port, unwiredPort] = await freePorts();
-  [edge, unwiredEdge] = await Promise.all([bootEdge(port, upstreams), bootEdge(unwiredPort, upstreams)]);
+  edge = await bootEdge({
+    IDENTITY_URL: identity.url,
+    BANK_URL: bank.url,
+    PAY_URL: pay.url,
+    PROTOCOL_URL: protocol.url,
+  });
+  children.push(edge.child);
 }, 120_000);
 
 afterAll(async () => {
