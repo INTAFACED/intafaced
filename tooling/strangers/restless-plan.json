@@ -1,40 +1,22 @@
 {
   "runners": [
     {
-      "name": "again 1",
+      "name": "group 1",
       "os": "windows-latest",
       "engine": "chrome",
-      "args": "--lively 1 --from 9548 --count 1 --at-once 1 --shape \"phone\""
+      "args": "--lively 1 --from 9541 --count 12 --at-once 3 --shape \"phone\""
     },
     {
-      "name": "again 2",
+      "name": "group 2",
       "os": "windows-latest",
       "engine": "chrome",
-      "args": "--lively 1 --from 9548 --count 1 --at-once 1 --shape \"phone\""
+      "args": "--lively 1 --from 9541 --count 12 --at-once 3 --shape \"phone\""
     },
     {
-      "name": "again 3",
+      "name": "group 3",
       "os": "windows-latest",
       "engine": "chrome",
-      "args": "--lively 1 --from 9548 --count 1 --at-once 1 --shape \"phone\""
-    },
-    {
-      "name": "again 4",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "args": "--lively 1 --from 9548 --count 1 --at-once 1 --shape \"phone\""
-    },
-    {
-      "name": "again 5",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "args": "--lively 1 --from 9548 --count 1 --at-once 1 --shape \"phone\""
-    },
-    {
-      "name": "again 6",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "args": "--lively 1 --from 9548 --count 1 --at-once 1 --shape \"phone\""
+      "args": "--lively 1 --from 9541 --count 12 --at-once 3 --shape \"phone\""
     }
   ]
 }
