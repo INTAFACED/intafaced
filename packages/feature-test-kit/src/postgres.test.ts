@@ -71,11 +71,21 @@ it('runs under a user without rights, also when the tests run as root, and ends 
 it('reports a slow statement, a long wait for a lock and a deadlock, and only when it is asked to', async () => {
   const said: string[] = [];
   const spy = vi.spyOn(process.stderr, 'write').mockImplementation((text) => said.push(String(text)) > 0);
+  const LIMITS = ['deadlock_timeout', 'log_lock_waits', 'log_min_duration_statement'];
+  let limits: Iterable<Record<string, unknown>> = [];
+  const limitsNow = () => Object.fromEntries([...limits].map((row) => [row.name, row.value]));
   /** Two that want what the other one holds. Postgres ends one of them. */
   const quarrel = async (reports?: boolean): Promise<string[]> => {
     said.length = 0;
     const server = await startPostgres('feature-test-kit', reports === undefined ? {} : { reports });
-    const sql = postgres(await server.database('try_me'), { max: 2 });
+    const url = await server.database('try_me');
+    const settings = postgres(url, { max: 1 });
+    // What the kit has set is whole seconds, and is compared below. This one database then gets less, so that nobody has to sit them out.
+    limits = await settings`SELECT name, current_setting(name) AS value FROM pg_settings WHERE name IN ${settings(LIMITS)} ORDER BY name`;
+    await settings`ALTER DATABASE try_me SET deadlock_timeout = '50ms'`;
+    await settings`ALTER DATABASE try_me SET log_min_duration_statement = '250ms'`;
+    await settings.end({ timeout: 5 });
+    const sql = postgres(url, { max: 2 });
     try {
       await sql`CREATE TABLE rows (id int PRIMARY KEY, n int)`;
       await sql`INSERT INTO rows VALUES (1, 0), (2, 0)`;
@@ -100,7 +110,11 @@ it('reports a slow statement, a long wait for a lock and a deadlock, and only wh
       await sql.begin(async (tx) => {
         await tx`UPDATE rows SET n = 3 WHERE id = 1`;
         const waits = sql`UPDATE rows SET n = 4 WHERE id = 1`.execute();
-        await tx`SELECT pg_sleep(3.5)`;
+        await until('the other one to wait for the row', async () => (await tx`SELECT 1 FROM pg_locks WHERE NOT granted`).length, {
+          good: (n) => n > 0,
+          everyMs: 5,
+        });
+        await tx`SELECT pg_sleep(0.5)`;
         void waits;
       });
     } finally {
@@ -112,7 +126,9 @@ it('reports a slow statement, a long wait for a lock and a deadlock, and only wh
   try {
     const lines = (await quarrel(true)).join('');
     for (const what of ['deadlock detected', 'still waiting for', 'duration: ']) expect(lines).toContain(what);
+    expect(limitsNow()).toEqual({ deadlock_timeout: '2s', log_lock_waits: 'on', log_min_duration_statement: '3s' });
     expect(await quarrel()).toEqual([]);
+    expect(limitsNow()).toEqual({ deadlock_timeout: '1s', log_lock_waits: 'off', log_min_duration_statement: '-1' });
   } finally {
     spy.mockRestore();
   }
@@ -201,6 +217,3 @@ it.each([
   expect(existsSync(dir)).toBe(false);
   expect((await postgresProcesses()).filter((p) => p.pid === server || p.parent === server || p.command.includes(name))).toEqual([]);
 });
-// Measuring the time before the change, run 1.
-// Measuring the time before the change, run 2.
-// Measuring the time before the change, run 3.
