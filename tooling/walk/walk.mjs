@@ -198,11 +198,11 @@ async function answer(run, name, out, until = Infinity) {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     }
-    if (i % 5 === 4) {
+    if (i % 12 === 11) {
       const now = await patient(() => api(`/actions/runs/${run}`));
       if (now.status === 'completed') throw new Error(`the machine has ended (${now.conclusion}): ${now.html_url}`);
     }
-    await wait(1000);
+    await wait(name === 'ready' ? 1000 : 300);
   }
 }
 
@@ -236,7 +236,7 @@ async function start({ out, branch, commit: wanted, untouched, first = null, say
     if (!got.ok) throw new Error(`${got.said}${got.files.join(' ')}\n${run.html_url}`);
     say(
       `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${got.said.trim()} play dollars. ` +
-        `Next: do ${n}. It closes itself after 15 minutes without a step. Pictures: ${out}. ${run.html_url}`,
+        `Next: do ${n}, with await t.snap('name') for a picture and t = await home('phone') for the phone. It closes itself after 15 minutes without a step. Pictures: ${out}. ${run.html_url}`,
     );
     return tester;
   } catch (e) {
