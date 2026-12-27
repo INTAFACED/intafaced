@@ -127,11 +127,12 @@ let root = null;
 let opening = Promise.resolve();
 /** The pictures of all pages go one after the other: two at once and the browser's graphics process ends itself. */
 let turn = Promise.resolve();
-let asleep = false;
 const pages = new Map();
-async function start() {
+/** Starts the browser with its first window: one that keeps on disk what it has compiled, so that a page opened again costs a third less. */
+async function start(options) {
   const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
-  browser = await chromium.launch({
+  const ctx = await chromium.launchPersistentContext('', {
+    ...options,
     // Our own addresses don't exist here, however a step puts one together.
     args: [
       '--disable-gpu',
@@ -146,14 +147,18 @@ async function start() {
       `--ignore-certificate-errors-spki-list=${here.spki}`,
     ],
   });
+  browser = ctx.browser();
+  browser.once('disconnected', () => ((browser = root = null), pages.clear(), (stopped = [])));
   root = await browser.newBrowserCDPSession();
   // Every call a step makes goes through here, so this is where it shows which page somebody uses.
   const calls = browser._connection;
   const send = calls.sendMessageToServer.bind(calls);
   calls.sendMessageToServer = async (object, method, ...more) => {
-    if (object._type === 'CDPSession' || method === 'waitForTimeout') return send(object, method, ...more);
+    if (object._type === 'CDPSession') return send(object, method, ...more);
     const page = object._type === 'Page' ? object : (object._page ?? object._frame?._page);
     const used = page ? [pages.get(page)].filter(Boolean) : [...pages.values()];
+    for (const one of used) if (one.asleep) await one.goesOn();
+    if (method === 'waitForTimeout') return send(object, method, ...more);
     // What waited for a picture happens before anybody asks about the page.
     await Promise.all(used.filter((one) => !one.moves()).map((one) => one.frame().catch(noop)));
     for (const one of used) one.calls++;
@@ -166,52 +171,74 @@ async function start() {
       }
     }
   };
+  return ctx;
 }
 /** A window of its own whose pictures wait to be asked for. */
 async function windowOf(options) {
-  if (!browser) await start();
+  const first = !browser && !options.storageState ? await start(options) : null;
+  if (!browser) await (await start({})).pages()[0]?.close();
   const known = async () => (await root.send('Target.getBrowserContexts')).browserContextIds;
   const before = await known();
-  const ctx = await browser.newContext(options);
+  const ctx = first ?? (await browser.newContext(options));
   const browserContextId = (await known()).find((id) => !before.includes(id));
+  const empty = ctx.pages();
   const [page] = await Promise.all([
     ctx.waitForEvent('page'),
-    root.send('Target.createTarget', { url: 'about:blank', browserContextId, enableBeginFrameControl: true }),
+    root.send('Target.createTarget', { url: 'about:blank', ...(browserContextId && { browserContextId }), enableBeginFrameControl: true }),
   ]);
+  await Promise.all(empty.map((one) => one.close()));
   const cdp = await ctx.newCDPSession(page);
-  const one = { calls: 0, last: Date.now(), fps: 0 };
-  one.moves = () => !asleep && (one.fps > 0 || one.calls > 0 || Date.now() - one.last < AFTER);
+  const one = { cdp, calls: 0, last: Date.now(), fps: 0, asleep: false, pid: 0 };
+  one.moves = () => !one.asleep && (one.fps > 0 || one.calls > 0 || Date.now() - one.last < AFTER);
   one.frame = () => (turn = turn.catch(noop).then(() => cdp.send('HeadlessExperimental.beginFrame')));
+  one.goesOn = async () => {
+    one.asleep = false;
+    signal([one.pid], 'SIGCONT');
+    await settlePage(page, 3000);
+  };
   pages.set(page, one);
   (async () => {
     for (; !page.isClosed(); await wait(1000 / (one.fps || FPS))) if (one.moves()) await one.frame().catch(noop);
     pages.delete(page);
   })();
   // For whoever judges a motion: this many pictures a second until it is told 0, also while nobody calls.
-  return { ctx, page, cdp, draws: (fps) => (one.fps = fps) };
+  return { ctx, page, cdp, one, draws: (fps) => (one.fps = fps) };
 }
 let stopped = [];
-function signal(name) {
-  for (const id of stopped)
+function signal(ids, name) {
+  for (const id of ids)
     try {
-      process.kill(id, name);
+      if (id > 1) process.kill(id, name);
     } catch {}
+}
+/** Which process a page lives in shows by who works when it is told to work for a moment. */
+async function processOf(cdp, renderers) {
+  const spent = () => renderers.map((id) => Number(readFileSync(`/proc/${id}/schedstat`, 'utf8').split(' ')[0]));
+  const before = spent();
+  await cdp.send('Runtime.evaluate', { expression: 'for (const end = performance.now() + 15; performance.now() < end; );' });
+  const more = spent().map((now, i) => now - before[i]);
+  return renderers[more.indexOf(Math.max(...more))];
 }
 /** Between two steps nobody looks: the browser stands still and costs nothing. */
 export async function rest() {
   if (!root || stopped.length) return;
-  asleep = true;
   await turn.catch(noop);
-  stopped = (await root.send('SystemInfo.getProcessInfo')).processInfo.map((p) => p.id).filter((id) => id > 1);
-  signal('SIGSTOP');
+  const all = (await root.send('SystemInfo.getProcessInfo')).processInfo;
+  const renderers = all.filter((p) => p.type === 'renderer').map((p) => p.id);
+  for (const one of pages.values()) if (!one.asleep) one.pid = pages.size > 1 ? await processOf(one.cdp, renderers).catch(() => 0) : 0;
+  for (const one of pages.values()) one.asleep = true;
+  await turn.catch(noop);
+  stopped = all.map((p) => p.id);
+  signal(stopped, 'SIGSTOP');
 }
-/** It goes on, and the step begins when its pages have caught up with what they missed. */
+/** It goes on, and the step begins when the page used last has caught up with what it missed. Another one stands still until it is used. */
 export async function wake() {
   if (!stopped.length) return;
-  signal('SIGCONT');
+  const [now, ...others] = [...pages.values()].sort((a, b) => b.last - a.last);
+  const wait = others.map((one) => one.pid).filter((id) => id && id !== now.pid);
+  signal(stopped.filter((id) => !wait.includes(id)), 'SIGCONT');
   stopped = [];
-  asleep = false;
-  await Promise.all([...pages.keys()].map((page) => settlePage(page, 3000)));
+  await Promise.all([now, ...others].filter((one) => one && !wait.includes(one.pid)).map((one) => one.goesOn()));
 }
 /** One person's browser at one size. `state` and `credentials` come from another one's keep(). */
 export async function openTester({ size = 'laptop', state = null, credentials = [], shotName = (x) => `${size}-${x}.webp` } = {}) {
@@ -340,8 +367,7 @@ export async function comeIn(t, who) {
 }
 /** The tester's Home at one size, signed in. */
 export async function home(t, who) {
-  await t.page.goto(`${PUBLIC}/`);
-  await t.settle();
+  await go(t.page, '/home');
   if (await vis(btn(t.page, 'Sign in').first())) await signIn(t, who);
   return t;
 }
@@ -375,7 +401,7 @@ export async function allowTrading(t) {
     if ((units(fee?.value) ?? 0n) > 0n) given = true;
   };
   t.page.on('response', hears);
-  await t.page.goto(`${PUBLIC}/trade/futures`);
+  await go(t.page, '/trade/futures');
   const ticket = t.page.getByRole('form', { name: /^Order for / });
   const ask = ticket.getByRole('button', { name: /^(Allow|Agree to the fee)/ }).first();
   for (const end = Date.now() + LONG; !given || (await vis(ask)); await wait(200)) {
