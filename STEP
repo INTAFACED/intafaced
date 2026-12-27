@@ -1,3 +1,3 @@
 t = await home('phone'); page = t.page;
-await page.getByRole('button',{name:/See it/}).tap(); await page.waitForTimeout(2000); await t.snap('p02-see-it');
-print((await page.evaluate(() => (document.querySelector('[role=dialog]')||document.body).innerText)).slice(0,900));
+await page.getByRole('button',{name:/^Review/}).tap(); await page.waitForTimeout(2200); await t.snap('p03-review');
+print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog]')].map(d=>d.innerText.slice(0,900)).join('\n---\n')));
