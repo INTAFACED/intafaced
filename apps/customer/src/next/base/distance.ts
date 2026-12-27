@@ -90,3 +90,29 @@ export function pricedOf(lines: readonly Priced[], tall: number, now: number): S
   say();
   return out;
 }
+
+/**
+ * How far a chart of prices from `lo` to `hi` opens for lines beside it: on each side by at most six tenths of what the prices themselves need. It counts
+ * from the prices alone, or each order of a long row would open it for the next one, until the candles are a flat line.
+ */
+export function opened(lo: number, hi: number, lines: readonly number[]): { lo: number; hi: number } {
+  const far = (hi - lo || 1) * 0.6,
+    held = lines.filter((v) => v > lo - far && v < hi + far);
+  return { lo: held.reduce((a, v) => Math.min(a, v), lo), hi: held.reduce((a, v) => Math.max(a, v), hi) };
+}
+/**
+ * Which lines without a price of their own are drawn, by their place in the list, for lines that stand from above to below: none nearer than `room` to the
+ * one above it. Hundreds of them on the same few pixels would be a solid block over the candles.
+ */
+export function drawnOf(lines: readonly { at: number }[], written: ReadonlySet<number>, room: number): Set<number> {
+  const out = new Set<number>();
+  let above = -Infinity;
+  lines.forEach((q, i) => {
+    if (written.has(i)) above = q.at;
+    else if (q.at - above >= room) {
+      out.add(i);
+      above = q.at;
+    }
+  });
+  return out;
+}

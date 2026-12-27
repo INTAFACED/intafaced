@@ -3,7 +3,7 @@ import { dateWords } from '../columns/locale.ts';
 import { memo, useCallback, useContext, useEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
 import { onBlank } from '../../base/blank.ts';
-import { highestFirst, namesOf } from '../../base/distance.ts';
+import { highestFirst, namesOf, opened } from '../../base/distance.ts';
 import type { Candle, Dec, Market, MarketId } from '../../plug.ts';
 import { WAY, hearCandles, steps, together, words, type Mark, type Span } from '../columns/chart.tsx';
 import { day, hour, usePlug } from '../columns/kit.tsx';
@@ -107,14 +107,11 @@ export const PhoneCandles = memo(function PhoneCandles({
       bars = together(all, ms * by, by).slice(-count),
       pitch = plot / Math.max(count, Math.ceil(want / by)),
       body = Math.max(2, Math.min(11, snap(pitch * 0.62)));
-    let lo = Math.min(now, ...bars.map((b) => b.l)),
-      hi = Math.max(now, ...bars.map((b) => b.h));
-    const r0 = hi - lo || 1;
-    for (const q of marks) {
-      const v = toPixel(q.price);
-      if (v < lo && v > lo - r0 * 0.6) lo = v;
-      if (v > hi && v < hi + r0 * 0.6) hi = v;
-    }
+    let { lo, hi } = opened(
+      Math.min(now, ...bars.map((b) => b.l)),
+      Math.max(now, ...bars.map((b) => b.h)),
+      marks.map((q) => toPixel(q.price)),
+    );
     if (still.current) ({ lo, hi } = still.current);
     // Over a chart that is only looked at, the words of the finger have a strip of their own, in which nothing else is written.
     const head = drag ? 10 : 31,

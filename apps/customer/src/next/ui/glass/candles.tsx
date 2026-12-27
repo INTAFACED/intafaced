@@ -3,7 +3,7 @@ import { dateWords } from '../columns/locale.ts';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, type JSX } from 'react';
 import { useAskAhead } from '../../base/ask-ahead.ts';
 import { fromPixel, toPixel } from '../../base/dec.ts';
-import { highestFirst, namesOf, pricedOf } from '../../base/distance.ts';
+import { drawnOf, highestFirst, namesOf, opened, pricedOf } from '../../base/distance.ts';
 import type { Candle, Dec, Market, MarketId, Step } from '../../plug.ts';
 import { onBlank } from '../../base/blank.ts';
 import { uncovered } from '../../base/veil.ts';
@@ -154,14 +154,11 @@ export const Candles = memo(function Candles({
       body = (odd ? (full + 2 <= pitch * k ? full + 1 : Math.max(dot, full - 1)) : full) / k,
       wick = (body * k - dot) / 2 / k;
     // the scale never jumps: it flows to where everything of yours fits in, also where the price never moves, and it stands still while a line lies in the hand
-    let toLo = Math.min(now, ...bars.map((b) => b.l)),
-      toHi = Math.max(now, ...bars.map((b) => b.h));
-    const r0 = toHi - toLo || 1;
-    for (const q of lines) {
-      const v = toPixel(q.price);
-      if (v < toLo && v > toLo - r0 * 0.6) toLo = v;
-      if (v > toHi && v < toHi + r0 * 0.6) toHi = v;
-    }
+    const { lo: toLo, hi: toHi } = opened(
+      Math.min(now, ...bars.map((b) => b.l)),
+      Math.max(now, ...bars.map((b) => b.h)),
+      lines.map((q) => toPixel(q.price)),
+    );
     const key = `${market}|${span}|${step}`,
       t = performance.now(),
       was = view.current,
@@ -263,6 +260,7 @@ export const Candles = memo(function Candles({
         tall,
         now,
       ),
+      faint = drawnOf(stand, written, tall / 3),
       // Three orders or more in one place share a name, so that a stack of them doesn't cover the newest candles. A line in hand keeps its own.
       called = namesOf(
         stand.map((q) => ({ at: q.at, kind: q.bright ? 'new' : q.kind, word: q.out ? '' : q.word })),
@@ -270,7 +268,7 @@ export const Candles = memo(function Candles({
         3,
       );
     // what is written at the right, each line with room for itself
-    const quiet = stand.flatMap((q, i) => (written.has(i) ? [] : [{ ...q, name: q.out ? undefined : called.get(i) }])),
+    const quiet = stand.flatMap((q, i) => (written.has(i) ? [] : [{ ...q, name: q.out ? undefined : called.get(i), faint: faint.has(i) }])),
       tags = stand.flatMap((q, i) => {
         if (!written.has(i)) return [];
         // Outside the picture one price stands for all that wait there.
@@ -379,7 +377,7 @@ export const Candles = memo(function Candles({
     g.setLineDash([5, 4]);
     g.globalAlpha = 0.24;
     for (const q of quiet) {
-      if (q.out) continue;
+      if (q.out || !q.faint) continue;
       g.strokeStyle = q.color;
       g.beginPath();
       g.moveTo(0, q.at + px / 2);
