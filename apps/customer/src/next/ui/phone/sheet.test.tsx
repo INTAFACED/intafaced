@@ -372,7 +372,7 @@ it.each([true, false])('stands in its place at once when it is the first picture
 });
 
 // Catches: a sheet mounted behind the sign-in door staying unblurred, running its Lens WebGL reflection, and animating while covered.
-it('rests in place, blurs via .under, and pauses Lens when mounted behind the door (top=false)', () => {
+it('rests in place, blurs via .beneath, and pauses Lens when mounted behind the door (top=false)', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   lensProps.length = 0;
   const animate = vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ currentTime: 0, cancel() {} }) as Animation);
@@ -398,7 +398,7 @@ it('rests in place, blurs via .under, and pauses Lens when mounted behind the do
       ),
     );
     const sheet = box.querySelector<HTMLElement>('.sh')!;
-    expect(sheet.classList.contains('under')).toBe(true);
+    expect(sheet.classList.contains('beneath')).toBe(true);
     expect(sheet.hasAttribute('data-still')).toBe(true);
     expect(document.activeElement).not.toBe(sheet);
     expect(animate).not.toHaveBeenCalled();
