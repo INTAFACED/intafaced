@@ -24,10 +24,6 @@ const takeOut = async (much) => {
   await page.waitForTimeout(1000);
   await page.locator('input[placeholder="0"]:visible').first().fill(String(much)); await page.waitForTimeout(900); await hold();
 };
-await money();
-await page.locator('button:visible').filter({ hasText: /^Add money$/ }).first().click(); await page.waitForTimeout(800);
-await page.locator('button:visible').filter({ hasText: /You have it already/ }).first().click(); await page.waitForTimeout(1500);
-await page.locator('button:visible').filter({ hasText: /^All$/ }).first().click(); await page.waitForTimeout(1200); await hold();
-await page.waitForTimeout(32000); await desk('ETH'); await read('money back'); await kept();
-await takeOut(3333.33); await desk('ETH'); await read('3333.33 out');
+await order(800); await desk('ETH'); await read('after the third larger one'); await kept(); await t.snap('answered');
+await takeOut(400); await kept(); await desk('ETH'); await read('400 more out');
 print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/Me \| Trading \| \$[\d,.]+/)?.[0]);
