@@ -1,1 +1,2 @@
-await page.mouse.click(1388,133); await page.waitForTimeout(1200); await t.snap('unit3');
+await page.mouse.click(1384,171); await page.waitForTimeout(800);
+const inp=page.locator('input:visible').last(); await inp.fill('4'); await page.waitForTimeout(3000); await t.snap('size');
