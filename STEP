@@ -1,3 +1,4 @@
-t = await home('phone'); page = t.page;
-await t.snap('p-home');
-print((await page.locator('body').innerText()).slice(0,1500));
+await page.getByText('Bitcoin', {exact:true}).first().click(); await t.settle();
+print(page.url()); print((await page.locator('body').innerText()).slice(0,900));
+await t.snap('p-btc');
+print(await page.getByRole('button').allInnerTexts());
