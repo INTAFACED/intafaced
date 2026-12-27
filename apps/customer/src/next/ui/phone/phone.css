@@ -270,6 +270,10 @@ body {
     opacity: 0.25;
   }
 }
+/* A visitor's first card stands there before the app does (`frame/rooms.ts`). */
+.ph:not([data-met]) .home .ft-entry:has(.ft-visitor) {
+  animation: none;
+}
 .ph .home .needs {
   animation-delay: 0.08s;
 }

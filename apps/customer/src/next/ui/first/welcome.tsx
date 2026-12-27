@@ -6,6 +6,7 @@ import { baseOf } from '../columns/trail.ts';
 import { type First } from './entry.ts';
 import { Risk } from './risk.tsx';
 import { What } from './what.tsx';
+import { MOVE } from './words.ts';
 import './first.css';
 
 /** `beside`: what stands next to it for somebody without an account. Every sum of the other half begins with a balance, and they have none. */
@@ -69,7 +70,7 @@ export function Welcome({
       <div className="ft-intro">
         {named ? <What /> : null}
         <div className="ft-row">
-          <h2>{beside === undefined ? 'Your trades, copied here' : 'What could a 5% move cost you?'}</h2>
+          <h2>{beside === undefined ? 'Your trades, copied here' : MOVE}</h2>
           {beside === undefined ? (
             <button type="button" className="ft-link" onClick={first.leave}>
               Skip
