@@ -42,15 +42,27 @@ jobs:
           retention-days: 1
           compression-level: 0
   measure:
-    name: Measure ${{ matrix.how }} on ${{ matrix.os }}
+    name: Measure ${{ matrix.screen }} on ${{ matrix.os }}
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
-        how: [ahead, cold]
+        include:
+          - { os: windows-latest, screen: wide, size: '1920,1080', flags: '' }
+          - {
+              os: windows-latest,
+              screen: laptop,
+              size: '1536,864',
+              flags: '--force-device-scale-factor=1.25',
+            }
+          - {
+              os: macos-latest,
+              screen: macbook,
+              size: '1512,945',
+              flags: '--force-device-scale-factor=2',
+            }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,13 +78,15 @@ jobs:
       - name: Measure
         shell: bash
         env:
-          HOW: ${{ matrix.how }}
+          HOW: ahead
+          SIZE: ${{ matrix.size }}
+          FLAGS: ${{ matrix.flags }}
         run: |
           for w in old new; do mkdir -p dist/$w; tar -xzf fronts/$w.tgz -C dist/$w; done
           node measure/many.mjs dist measure/rec.json out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: out-${{ matrix.os }}-${{ matrix.how }}
+          name: out-${{ matrix.screen }}
           path: out
           retention-days: 2
