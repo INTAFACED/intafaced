@@ -1,3 +1,6 @@
-const body = await page.locator('body').innerText();
-const pick = (re) => [...new Set(body.split('\n').filter(l => re.test(l)))].slice(0,20);
-return JSON.stringify({ cut: pick(/at most 100|could be a stop/i), unread: pick(/couldn.t be read/i), was: pick(/trading while/i), none: (body.match(/No auto-sell|No auto-close|has no auto/g)||[]).length, buttons: await page.locator('.ft-accept, .ft-row').allInnerTexts().then(a => a.slice(0,8)) });
+await page.locator('.ft-accept').first().scrollIntoViewIfNeeded().catch(()=>{});
+const n = await page.locator('.ft-accept').count();
+const txt = n ? await page.locator('.ft-accept').first().innerText() : null;
+const s = await page.locator('small').allInnerTexts();
+await t.snap('after-copy-accept');
+return JSON.stringify({ n, txt, small: s.slice(0,20) });
