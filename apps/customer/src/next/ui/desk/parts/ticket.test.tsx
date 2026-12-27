@@ -533,6 +533,38 @@ test('adding to a position labels both whole-position estimates from entry', asy
   expect(shown).toContain('At target from entry+$18.50');
 });
 
+// Catches: "At auto-sell" over a short's auto-close, because the word followed the buy that closes it (#19688). Both words are text to a type.
+test.each([
+  ['short', 'long', 'At auto-close from now−$4.05'],
+  ['long', 'short', 'At auto-sell from now−$4.05'],
+] as const)('taking part of a %s off names its own protection, whichever way the order goes', async (held, order, words) => {
+  const [stop, target] = held === 'short' ? ['102', '96'] : ['98', '104'];
+  const position = partial<Position>({
+    market: market.id,
+    side: held,
+    size: '1',
+    guardsRead: 'known',
+    entry: '100',
+    mark: '100',
+    stop: { orderId: 'stop', trigger: stop, result: '-4.05', open: '-4', ahead: '-4.05' },
+    target: { orderId: 'target', trigger: target, result: '3.95', open: '4', ahead: '3.95' },
+  });
+  says = { effect: 'shrinks', ifStop: '-4.05', ifTarget: '3.95', aheadIfStop: '-4.05', aheadIfTarget: '3.95' };
+  await showTicket([position]);
+  await press('limit');
+  await press(order === 'long' ? 'Buy / Long' : 'Sell / Short');
+  await act(async () =>
+    [...document.querySelectorAll('label')]
+      .find((one) => one.textContent === 'Reduce only')!
+      .querySelector('input')!
+      .click(),
+  );
+  expect(asked.at(-1)).toMatchObject({ do: 'close', kind: 'limit', share: '0.5' });
+  const form = document.querySelector('form')!;
+  expect(form.querySelector('.wholeRisk')!.textContent).toContain(words);
+  expect(form.textContent!.toLowerCase()).not.toContain(held === 'short' ? 'auto-sell' : 'auto-close');
+});
+
 // Catches: "Margin $6,737.19" for an order of $4,838.16, because what already waits keeps 1,900 more at its leverage.
 test('what waiting orders keep more is a line of its own, and all of it adds up', async () => {
   says = {
