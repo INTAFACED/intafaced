@@ -13,7 +13,7 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-bac
 const servers = {};
 for (const which of ['old', 'new']) if (fs.existsSync(path.join(dists, which))) servers[which] = await serve(path.join(dists, which));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function open(which, size, line, { film, hold, trace, server = servers[which], context } = {}) {
+async function open(which, size, line, { film, hold, trace, server = servers[which], context, again } = {}) {
   context ??= await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(String(e.stack ?? e).slice(0, 400)));
@@ -27,6 +27,7 @@ async function open(which, size, line, { film, hold, trace, server = servers[whi
   }
   const cdp = await context.newCDPSession(page);
   await cdp.send('Network.enable');
+  if (again) await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
   if (line) await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: (line * 1e6) / 8, uploadThroughput: 1e6 });
   const frames = [];
   if (film) {
@@ -58,21 +59,23 @@ if (process.env.BACK) {
   const people = {};
   for (const which of Object.keys(servers)) people[which] = await serve(path.join(dists, which), { visitor: false });
   const NAMES = ['session', 'first-paint', 'words seen', 'desk seen', 'money seen', 'rows seen', 'watch seen', 'candles seen', 'lcp'];
-  for (const size of only) for (const line of LINES) {
+  // 0: everything lies in the browser's cache. Otherwise a new version came out since, so all files come again over that line.
+  for (const size of only) for (const line of [0, ...LINES]) {
     const got = { old: [], new: [] };
     for (let n = 1; n <= TIMES; n++) for (const which of n % 2 ? ['old', 'new'] : ['new', 'old']) {
       const first = await open(which, size, 0, { server: people[which] });
       await first.page.waitForFunction(() => window.__m?.at.candles && window.__m.at.money, null, { timeout: 15000, polling: 100 }).catch(async () => console.log('first visit lacks something', which, size, await first.page.evaluate(() => window.__m?.at)));
       await wait(2500);
-      if (n === 1 && line === LINES[0]) await first.page.screenshot({ path: path.join(out, `${size}-${which}-left.png`) });
+      if (n === 1 && !line) await first.page.screenshot({ path: path.join(out, `${size}-${which}-left.png`) });
       await first.page.goto('about:blank');
       await first.page.close();
-      const { page, context, frames } = await open(which, size, line, { server: people[which], context: first.context, film: n === 1 });
+      const { page, context, frames } = await open(which, size, line, { server: people[which], context: first.context, film: n === 1, again: line > 0, trace: n === 2 && !line && size === 'win' ? path.join(out, `trace-back-${which}.json`) : undefined });
       await page.waitForFunction(() => window.__m?.at['candles seen'] && window.__m.at['money seen'], null, { timeout: 15000, polling: 100 }).catch(() => {});
+      if (n === 2 && !line && size === 'win') await browser.stopTracing();
       await wait(n === 1 ? 1500 : 300);
       const at = await page.evaluate(() => { const { at } = window.__m, s = performance.getEntriesByType('resource').find((e) => e.name.includes('auth.refresh')); at.session = s?.responseEnd; return { ...at, kept: Object.keys(localStorage).map((k) => k + ' ' + localStorage[k].length) }; });
       if (n === 1) {
-        console.log('kept', which, size, at.kept.join(', '));
+        if (!line) console.log('kept', which, size, at.kept.join(', '));
         const zero = await page.evaluate(() => performance.timeOrigin), dir = path.join(out, `back-${size}-${line}-${which}`);
         fs.mkdirSync(dir, { recursive: true });
         frames.forEach(([t, data], i) => fs.writeFileSync(path.join(dir, `${String(i).padStart(3, '0')}-${Math.round(t - zero)}.jpg`), Buffer.from(data, 'base64')));
@@ -80,7 +83,7 @@ if (process.env.BACK) {
       got[which].push(at);
       await context.close();
     }
-    for (const which of ['old', 'new']) console.log(`BACK ${process.platform} ${size} ${line} Mbit/s ${which}: ` + NAMES.map((name) => `${name} ${mid(got[which].map((x) => x[name])) ?? '-'}`).join(', '));
+    for (const which of ['old', 'new']) console.log(`BACK ${process.platform} ${size} ${line ? 'new version, ' + line + ' Mbit/s' : 'all in the cache'} ${which}: ` + NAMES.map((name) => `${name} ${mid(got[which].map((x) => x[name])) ?? '-'}`).join(', '));
   }
   for (const [which, s] of Object.entries(people)) console.log(which, 'not recorded:', [...s.missing].slice(0, 12)), s.close();
 }
@@ -98,7 +101,7 @@ for (const size of only) for (const line of LINES) {
     all.push({ which, size, line, n, ...m, errors });
     await context.close();
   }
-  for (const which of ['old', 'new']) if (got[which].length) console.log(`RESULT ${process.platform} ${size} ${line} Mbit/s ${which}: ` + NAMES.map((name) => `${name} ${mid(got[which].map((x) => x[name])) ?? '-'}`).join(', ') + `   [first paint ${got[which].map((x) => Math.round(x['first-paint'])).join(' ')}; whole ${got[which].map((x) => Math.round(x['whole seen'])).join(' ')}]`);
+  for (const which of ['old', 'new']) if (got[which].length) console.log(`RESULT ${process.platform} ${size} ${line ? 'new version, ' + line + ' Mbit/s' : 'all in the cache'} ${which}: ` + NAMES.map((name) => `${name} ${mid(got[which].map((x) => x[name])) ?? '-'}`).join(', ') + `   [first paint ${got[which].map((x) => Math.round(x['first-paint'])).join(' ')}; whole ${got[which].map((x) => Math.round(x['whole seen'])).join(' ')}]`);
 }
 fs.writeFileSync(path.join(out, 'all.json'), JSON.stringify(all, null, 1));
 // Whether anything moves: the frame's words and boxes beside the desk's own in the moment it takes over.

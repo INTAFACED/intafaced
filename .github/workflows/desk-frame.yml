@@ -63,7 +63,7 @@ jobs:
     name: Measure on ${{ matrix.os }} ${{ matrix.stress && 'many times' || '' }}
     needs: build
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix: { os: [ubuntu-24.04, windows-latest, macos-latest], stress: [''], include: [{ os: macos-latest, stress: 'yes' }] }

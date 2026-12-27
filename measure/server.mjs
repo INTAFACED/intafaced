@@ -15,6 +15,8 @@ export async function serve(dist, { visitor = true } = {}) {
     if (visitor && / \/api\/identity\/trpc\/auth\.refresh/.test(part)) return recording.nobody;
     const found = (visitor && recording.visitor[part]) || recording.answers[part] || alike(part);
     if (!found) missing.add(part.slice(0, 140));
+    // The recording leaves out what looks like an address, and then the app can't read what the exchange says of itself.
+    if (/venue\/status/.test(part)) return { ...found, body: JSON.parse(JSON.stringify(found.body).replaceAll('"token":"TEST-left-out"', `"token":"0x${'0'.repeat(38)}aa"`)) };
     return found ?? { status: 404, body: { error: { code: 'speed.not_recorded' } } };
   };
   // A visitor's charts ask at other doors than the person's who was recorded, for the same answers.
