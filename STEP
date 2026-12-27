@@ -1,49 +1,5 @@
-// installs, on a page's context, reads that fail or come late
-const install = async (p) => {
-  const ctx = p.context();
-  if (ctx.rig) return ctx.rig;
-  const rig = (ctx.rig = { fail: null, slow: [], hits: new Set() });
-  await ctx.route((u) => u.pathname.startsWith('/api/'), async (route) => {
-    const u = new URL(route.request().url()), path = u.pathname + decodeURIComponent(u.search);
-    const on = rig.fail || rig.slow.length;
-    if (on && u.pathname.endsWith('/api/v1/together')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
-    if (rig.fail?.test(path)) { rig.hits.add('fail ' + u.pathname); return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"unavailable"}' }); }
-    const s = rig.slow.find((x) => x.re.test(path));
-    if (s) { rig.hits.add(`slow ${s.ms} ${u.pathname}`); await new Promise((r) => setTimeout(r, s.ms)); }
-    return route.fallback().catch(() => {});
-  });
-  return rig;
-};
-// every change of the loss that stands visibly on the screen
-const watchSeen = async (p) => {
-  const ctx = p.context();
-  if (ctx.watchingSeen) return;
-  ctx.watchingSeen = true;
-  await ctx.addInitScript(() => {
-    const t0 = performance.now(); window.seen = []; let last = '';
-    setInterval(() => {
-      const now = new Set();
-      if (document.body) { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
-        while ((n = w.nextNode())) { if (!/would close your/.test(n.textContent)) continue;
-          if (n.parentElement.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) now.add(n.textContent.trim().replace(/^.*?(A \d+%|[A-Z]+[’']s worst)/, '$1')); } }
-      const said = [...now].join(' | ');
-      if (said !== last) window.seen.push([Math.round((performance.now() - t0) / 100) / 10, (last = said) || '(nothing)']);
-    }, 100);
-  });
-};
-const short = (x) => x.map(([t, s]) => `${t}s ${s.replace(/SOL.s worst day this year would close your trade, costing /, 'worst-day ')}`).join(' ; ');
-const year = /pastPrices|dayLines|marketDays|candles\?[^ ]*interval=1d/i;
-const go = async (who, p, name, url, slow, fail) => {
-  await watchSeen(p); const rig = p.context().rig; rig.slow = slow; rig.fail = fail; rig.hits.clear();
-  await p.goto('https://app.local-test.invalid' + url); await p.waitForTimeout(30000);
-  print(who, name, short(await p.evaluate(() => window.seen)) || '(never shown)', [...rig.hits].map(x=>x.split(' ').slice(0,-1).join(' ')+' '+x.split('/').pop()).slice(0,8));
-};
-await go('desk', page, 'year unreadable', '/trade/perps?symbol=SOL-PERP', [], year);
-await t.snap('desk-10pct');
-await go('computer home', page, 'year unreadable', '/home', [], year);
-await go('desk', page, 'year late', '/trade/perps?symbol=SOL-PERP', [{ re: year, ms: 9000 }], null);
-const ph = await home('phone');
-await go('phone', ph.page, 'year unreadable', '/home', [], year);
-await ph.snap('phone-10pct');
-await go('phone', ph.page, 'year late', '/home', [{ re: year, ms: 9000 }], null);
-ph.page.context().rig.fail = null; ph.page.context().rig.slow = []; page.context().rig.fail = null; page.context().rig.slow = [];
+page.context().rig.slow=[]; page.context().rig.fail=null;
+await page.goto('https://app.local-test.invalid/trade/perps?symbol=SOL-PERP'); await page.waitForTimeout(12000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(1500);
+await page.keyboard.type('if sol closes the hour below 57, close half'); await page.waitForTimeout(4000);
+await t.snap('plan-typed');
