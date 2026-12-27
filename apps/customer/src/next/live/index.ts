@@ -890,10 +890,13 @@ function startPushOwnerGuard(): () => void {
 }
 
 /**
- * Somebody without a sign-in trades in the account of their browser, wherever the exchange trades with test money at the real prices. Not while nobody
- * knows yet who they are: somebody signed in never sees it for a moment.
+ * Somebody without a sign-in trades in the account of their browser, wherever the exchange trades with test money at the real prices and the owner has
+ * said how far an order may fill. Not while nobody knows yet who they are: somebody signed in never sees it for a moment.
  */
-const mayBeHere = derive((get) => get(userId) === null && !get(asking) && !get(signIn).restoreFailed && get(market.prices) === 'real');
+const mayBeHere = derive(
+  (get) =>
+    get(userId) === null && !get(asking) && !get(signIn).restoreFailed && get(market.prices) === 'real' && get(market.limits) !== null,
+);
 function startHere(): () => void {
   fedBy(market.feed);
   const sync = () => offerHere(mayBeHere.read());

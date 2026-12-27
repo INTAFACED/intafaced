@@ -14,6 +14,7 @@ const state = (symbol: string, over: Partial<VenueMarketState> = {}): VenueMarke
   session: { known: false },
   listing: { opensAt: '2026-01-01T00:00:00.000Z', delistsAt: null, routing: 'show', open: true, delisted: false },
   maxLeverage: '40',
+  marginModes: ['cross', 'isolated'],
   funding: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: '2026-12-27T04:00:00.000Z' },
   ...over,
 });
@@ -29,6 +30,7 @@ export function pretendMarket() {
   };
   const real: RealMarket = {
     markets: () => markets,
+    limits: () => ({ marketSlippageBps: 50, closeSlippageBps: 1000 }),
     price: (symbol) => {
       const now = prices.get(symbol);
       return now ? { mark: now.mark, index: now.mark, live: true } : null;

@@ -25,7 +25,7 @@ import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
 import { answered, api, firstStep, listing, personListing, polled, read, trader, venue, type Reading } from './services';
-import { marketFeed } from './play/feed';
+import { limitsOf, marketFeed } from './play/feed';
 import { keepCandles, keptCandles } from './candles-kept';
 import { keptList } from './lists-kept';
 import { PRICE_LIVES_MS } from './orders/facts';
@@ -199,6 +199,12 @@ export const publicState = perKey((symbol) =>
 export const prices = derive((get): 'real' | 'test' => {
   const now = get(states);
   return has(now) && now.value.value.venue.practice === true ? 'real' : 'test';
+});
+
+/** How far an order sent through us may fill from the price, as the owner set it. Null: it isn't set, or hasn't come. */
+export const limits = derive((get) => {
+  const now = get(states);
+  return has(now) ? limitsOf(now.value.value) : null;
 });
 
 /** A list from before may name a funding that was long ago, and its rate is not the coming one. The list of now is read every half minute. */

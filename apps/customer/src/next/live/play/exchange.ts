@@ -8,12 +8,19 @@ import type { VenueBookRead, VenueMarketState } from '@intafaced/contracts/trade
 import { parseAmount } from '../../../shared/money';
 import type { Kept } from './keeps';
 import { TRADE, VENUE, type Question } from './stays';
-import { BUILDER, BUILDER_FEE_BPS, CHAIN_ID, CLOSE_SLIPPAGE_BPS, MARKET_SLIPPAGE_BPS, START } from './terms';
+import { BUILDER, BUILDER_FEE_BPS, CHAIN_ID, START } from './terms';
 
+/** The owner's two limits, as our service publishes them, in basis points from the price: a market order, and a close or a stop. */
+export interface Limits {
+  readonly marketSlippageBps: number;
+  readonly closeSlippageBps: number;
+}
 /** What everybody may read of the real market, as this page has it. */
 export interface RealMarket {
   /** Every market as the public list has it. Null: it hasn't come. */
   markets(): readonly VenueMarketState[] | null;
+  /** Null: they aren't set, or haven't come. Then there is no account to trade with. */
+  limits(): Limits | null;
   /** The newest price of a market, and whether it is one of now. */
   price(symbol: string): { readonly mark: string; readonly index: string | null; readonly live: boolean } | null;
   /** The levels nearest to the price, for as long as somebody watches. Null: they can't be read now. */
@@ -47,13 +54,19 @@ const ASKED_KEPT = 6;
 
 const coinOf = (symbol: string): string => symbol.slice(0, -PERP.length);
 const decimalsOf = (step: string): number => (step.includes('.') ? step.split('.')[1]!.replace(/0+$/, '').length : 0);
-/** A market with a name in front belongs to somebody else's list on the real exchange, and takes margin of its own only. */
+/** A market with a name in front belongs to somebody else's list on the real exchange. */
 const listOf = (coin: string): string | null => (coin.includes(':') ? coin.split(':')[0]!.toUpperCase() : null);
-function listedCoin({ symbol, lotSize, maxLeverage }: VenueMarketState): ListedCoin | null {
+function listedCoin({ symbol, lotSize, maxLeverage, marginModes }: VenueMarketState): ListedCoin | null {
   if (!symbol.endsWith(PERP) || !maxLeverage) return null;
   const coin = coinOf(symbol);
-  const dex = listOf(coin);
-  return { coin, dex, szDecimals: decimalsOf(lotSize), maxLeverage: Number(maxLeverage), onlyIsolated: dex !== null, marginTiers: [] };
+  return {
+    coin,
+    dex: listOf(coin),
+    szDecimals: decimalsOf(lotSize),
+    maxLeverage: Number(maxLeverage),
+    onlyIsolated: !marginModes?.includes('cross'),
+    marginTiers: [],
+  };
 }
 /** A coin trades at the price and the book of its own future. */
 const futureOf = (symbol: string): string => (symbol.endsWith(PERP) ? symbol : `${symbol.split('-')[0]}${PERP}`);
@@ -93,7 +106,7 @@ export function openExchange({
     };
   };
 
-  const make = () => {
+  const make = (first: Limits) => {
     const venue = new PracticeVenue({
       id: 'intafaced-here',
       displayName: 'INTAFACED',
@@ -113,8 +126,13 @@ export function openExchange({
       seal,
       terms: {
         builder: { address: BUILDER, feeBps: BUILDER_FEE_BPS },
-        marketSlippageBps: MARKET_SLIPPAGE_BPS,
-        closeSlippageBps: CLOSE_SLIPPAGE_BPS,
+        // As they are now: a page can stay open while the owner changes one.
+        get marketSlippageBps() {
+          return (real.limits() ?? first).marketSlippageBps;
+        },
+        get closeSlippageBps() {
+          return (real.limits() ?? first).closeSlippageBps;
+        },
       },
       clock,
       onGrid: venueBound,
@@ -195,8 +213,9 @@ export function openExchange({
   };
   const start = () => {
     list();
-    if (now || listFrom === null) return;
-    now = make();
+    const limits = real.limits();
+    if (now || listFrom === null || !limits) return;
+    now = make(limits);
     holds();
     for (const go of Array.from(listWaits)) go();
   };
