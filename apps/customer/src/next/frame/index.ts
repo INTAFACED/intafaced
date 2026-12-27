@@ -158,8 +158,8 @@ export default function frame({ sheets, letters, asked }: Given): void {
       const same = who === userId;
       who = userId;
       said = true;
-      // A visitor's desk already stands. A person's may have names that they gave, and those are written only now.
-      if (!over && !(same && who === null)) draw();
+      // Before its words are here the desk of the same person already stands as it will.
+      if (!over && (dressed || !same)) draw();
     };
   void come.then(
     () => {
