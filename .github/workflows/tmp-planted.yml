@@ -1,0 +1,88 @@
+# Temporary (project-state#5738): plants one mistake at a time and asks which tests notice it. Deleted with its branch.
+name: Planted mistakes (temporary)
+on:
+  push:
+    branches: ['walk/planted*']
+permissions:
+  contents: read
+concurrency:
+  group: planted-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  planted:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        id:
+          [
+            p01,
+            p02,
+            p03,
+            p04,
+            p05,
+            p06,
+            p07,
+            p08,
+            p09,
+            p10,
+            p11,
+            p12,
+            q01,
+            q02,
+            q03,
+            q04,
+            q05,
+            q06,
+            q07,
+            q08,
+            q09,
+            q10,
+            q11,
+          ]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - if: ${{ startsWith(matrix.id, 'q') }}
+        uses: ./.github/actions/anvil
+        with:
+          path: ${{ runner.temp }}/anvil
+      - if: ${{ startsWith(matrix.id, 'q') }}
+        run: |
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/solc" https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v0.8.28+commit.7893614a
+          echo "9a0fb7e0db2c0641dbae1c5cc645dc686820c83af516226abb1c0a2f76636f25  $RUNNER_TEMP/solc" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/solc"
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm --filter "@intafaced/svc-payout-desk^..." --filter "@intafaced/svc-partner-desk^..." run build
+      - name: Test
+        env:
+          ID: ${{ matrix.id }}
+          ANVIL: ${{ runner.temp }}/anvil
+          SOLC: ${{ runner.temp }}/solc
+        run: |
+          mkdir -p /tmp/out
+          node services/planted.mjs plant "$ID" | tee /tmp/out/result.txt
+          runs=$(node services/planted.mjs runs "$ID")
+          case "$ID" in p*) cd services/svc-partner-desk;; q*) cd services/svc-payout-desk;; esac
+          part() {
+            name=$1; shift
+            NO_COLOR=1 "$@" > "/tmp/out/$name.txt" 2>&1 && says=GREEN || says=RED
+            echo "$ID $name: $says $(grep -hE '^ +Tests |^ +Duration' "/tmp/out/$name.txt" | cut -c1-60 | tr -s ' ' | tr '\n' ' ')" | tee -a /tmp/out/result.txt
+            grep -hE '^ +(×|FAIL) |^Error:|does not build' "/tmp/out/$name.txt" | cut -c1-220 | sort -u | head -12 | tee -a /tmp/out/result.txt
+          }
+          part ordinary npx vitest run --reporter=verbose
+          for r in $runs; do part "$r" npx vitest run -c vitest.long.config.ts --reporter=verbose "test/e2e/$r.test.ts"; done
+          case "$ID" in p*) RANDOM_RUNS=50 RANDOM_SEED=1 RANDOM_LANES=4 RANDOM_LOG=/tmp/out/random.log part random npx vitest run -c vitest.long.config.ts --reporter=verbose test/e2e/random.test.ts;; esac
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: out-${{ matrix.id }}
+          path: /tmp/out
+          if-no-files-found: ignore
