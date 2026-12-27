@@ -243,7 +243,9 @@ export class AccountCopies {
     (shared ?? (shown ? read() : this.readLentPast(address, real, read))).then(
       async (lines) => {
         const before = beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs });
-        job.before = shown ? await this.withFunding(address, before) : before;
+        // Its trades are here, so nobody waits with them for what holding the newest one cost.
+        job.before = shown ? { ...before, state: 'coming' } : before;
+        if (shown) job.before = await this.withFunding(address, before);
       },
       (error: unknown) => {
         job.before = told('missing');

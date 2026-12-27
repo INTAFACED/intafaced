@@ -231,7 +231,8 @@ export class AddressReader {
     this.line.close();
   }
 
-  private async ask(question: Question, turn: Turn = 'person', opts?: ReadOptions): Promise<Json> {
+  /** `alone`: no question of the same chain follows, so what its answer cost holds up only the questions of others, never the answer itself. */
+  private async ask(question: Question, turn: Turn = 'person', opts?: ReadOptions & { readonly alone?: true }): Promise<Json> {
     const { allowance } = this.options;
     const signal = opts?.signal;
     const timeoutMs = opts?.timeoutMs ?? (turn === 'replay' ? REPLAY_ANSWER_MS : undefined);
@@ -257,7 +258,8 @@ export class AddressReader {
       });
       if (answer !== undefined) {
         const more = Array.isArray(answer) && Object.hasOwn(LINES_MOST, question.of) ? Math.ceil(answer.length / LINES_FOR_ONE) : 0;
-        if (more && !signal?.aborted) await takeRoom(more);
+        if (more && opts?.alone) void allowance.room(more, turn).catch(() => undefined);
+        else if (more && !signal?.aborted) await takeRoom(more);
         return answer;
       }
       if (status === 429) allowance.held(HELD_MS);
@@ -344,7 +346,8 @@ export class AddressReader {
   async fills(address: string, turn: Turn = 'past', opts?: ReadOptions): Promise<RealLines<RealFill>> {
     const told = await Promise.all(
       (['fills', 'slices'] as const).map(async (of) => {
-        const lines = await this.parsed(this.ask({ of, address }, turn, opts), (answer) => read.fillsOf(answer, address));
+        const answer = this.ask({ of, address }, turn, turn === 'replay' ? opts : { ...opts, alone: true });
+        const lines = await this.parsed(answer, (rows) => read.fillsOf(rows, address));
         // A full answer ends somewhere among the fills of its first moment.
         return { lines, fromMs: lines.length < LINES_MOST[of] ? 0 : (lines[0]?.atMs ?? 0) + 1 };
       }),
