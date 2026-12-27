@@ -358,7 +358,7 @@ result.machine.calibrationMs = calibration();
 say('machine', JSON.stringify(result.machine));
 
 const alone = { LOCAL_STACK_HOST: 'off' };
-if (process.env.RULER_MODE !== 'try') {
+if (!process.env.RULER_MODE) {
   say('\n== the very first start, as every new copy goes through it');
   const timeline = {};
   const whole = await stack(['start', '--no-admin'], {}, timeline);
@@ -428,6 +428,21 @@ say('processor ms a minute, one desk open', JSON.stringify(result.deskOpen));
 say('memory MB', JSON.stringify(result.memory));
 say('what one open desk asks in 45 s', JSON.stringify(result.deskAsks));
 
+if (process.env.RULER_MODE === 'record') {
+  for (const [name, seconds] of [['test-venue', 75], ['trade', 60]]) {
+    const how = howItRuns(procs.get(name));
+    await stopAlone(procs.get(name));
+    const ear = path.join(import.meta.dirname, 'record-in.mjs');
+    how.env = { ...how.env, RECORD_TO: path.join(OUT, `heard-by-${name}.jsonl`) };
+    procs.set(name, (await startAlone(name, how, ['--import', pathToFileURL(ear).href])).pid);
+    await fresh(`${kit.PUBLIC}/trade/futures`);
+    await wait(seconds * 1000);
+    for (const q of questions) await ask(q).catch(() => {});
+  }
+  fs.writeFileSync(path.join(OUT, 'questions.json'), JSON.stringify(questions.map((q) => ({ name: q.name, times: q.times, auth: q.auth })), null, 1));
+  await t.browser.close();
+  process.exit(0);
+}
 if (process.env.RULER_MODE === 'try') {
   const { trials } = await import('./trials.mjs');
   await trials({ OUT, REPO, PORTS, STATE, app, say, wait, at, round, result, save, procs, t, kit, fresh, cpuMs, memoryMb, howItRuns, startAlone, stopAlone, familyOf });
