@@ -1,0 +1,10 @@
+const frames = (p) => Promise.race([p.evaluate(() => new Promise((done) => { let n = 0; const s = performance.now(); const go = () => { n++; performance.now() - s < 1500 ? requestAnimationFrame(go) : done(n); }; requestAnimationFrame(go); setTimeout(() => done('stuck at ' + n), 4000); })), kit.wait(9000).then(() => 'no answer')]);
+print('laptop before', await frames(t.page));
+await t.page.setViewportSize({ width: 390, height: 844 }); print('laptop at 390', await frames(t.page));
+await t.page.goto(kit.PUBLIC + '/coin/BTC'); await kit.wait(1500); print('laptop at 390, coin', await frames(t.page));
+await t.page.setViewportSize({ width: 1440, height: 900 }); print('laptop back', await frames(t.page));
+const ph = await home('phone'); print('phone', await frames(ph.page), 'laptop beside', await frames(t.page));
+await ph.page.setViewportSize({ width: 360, height: 844 }); print('phone at 360', await frames(ph.page));
+await ph.page.goto(kit.PUBLIC + '/coin/ETH'); await kit.wait(1500); print('phone at 360, coin', await frames(ph.page), 'laptop beside', await frames(t.page));
+await t.page.setViewportSize({ width: 390, height: 844 }); print('laptop at 390 beside the phone', await frames(t.page));
+await t.page.goto(kit.PUBLIC + '/coin/BTC'); await kit.wait(1500); print('coin', await frames(t.page)); await t.page.bringToFront(); print('front', await frames(t.page));
