@@ -1,0 +1,5 @@
+await page.goto('https://payouts.local-test.invalid/desk'); await page.waitForTimeout(5000);
+print(page.url(), new Date().toISOString());
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
+print(await page.locator('button:visible').allInnerTexts(), await page.locator('input:visible').count());
+await t.snap('1-door');
