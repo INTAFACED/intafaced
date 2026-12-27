@@ -2,10 +2,11 @@
 /** The line at the top before what it finds is here: no letter is lost, nothing is pressed that nobody saw, and a file that doesn't come is told and asked for again. TEST figures. */
 import { Profiler, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
 import { cell } from '../../live/cell.ts';
 import type { Known, Market, Plug } from '../../plug.ts';
 import type { House } from '../columns/kit.tsx';
+import type { Page } from '../columns/trail.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 /** The file of what the line finds, as the network has it: it comes when `come` says so, or not at all. */
@@ -27,9 +28,9 @@ vi.mock('../columns/later.tsx', async (original) => {
 const partial = <T,>(some: Partial<T>): T => some as T;
 const known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
 const market = (base: string): Market =>
-  partial<Market>({ id: `${base}-PERP`, base, name: null, kind: 'perp', group: 'crypto', priceStep: '0.1', sizeStep: '0.001' });
+  partial<Market>({ id: `${base}-PERP`, base, name: null, kind: 'perp', group: 'crypto', priceStep: () => '0.1', sizeStep: '0.001' });
 
-let box: HTMLDivElement, root: Root, open: ReturnType<typeof vi.fn>, plug: Plug, draws: number;
+let box: HTMLDivElement, root: Root, open: Mock<(p: Page) => void>, plug: Plug, draws: number;
 let line: typeof import('./palette.tsx'), first: typeof import('../first/entry.ts');
 beforeEach(async () => {
   vi.useFakeTimers();
@@ -45,7 +46,7 @@ beforeEach(async () => {
   // so that only the network decides when it is here, and not this machine
   await import('./found.tsx');
   const empty = cell(known([]));
-  open = vi.fn();
+  open = vi.fn<(p: Page) => void>();
   plug = partial<Plug>({
     mode: 'test',
     markets: cell(known([market('BTC'), market('BTCX'), market('ETH')])),
