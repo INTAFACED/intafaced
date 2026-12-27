@@ -58,6 +58,8 @@ const LATE_TICK_MS = 5_000;
 const HEALTHY_MS = 60_000;
 const RETRY_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
+/** No book is remembered as newer than this from now, so that a single wrong time never closes a market for good. */
+const CLOCKS_APART_MS = 60_000;
 const LISTING_MS = 300_000;
 const LISTING_AGAIN_MS = 10_000;
 const MARKETS_FRESH_MS = 60_000;
@@ -119,6 +121,8 @@ interface Coin {
   renewAtMs: number;
   /** The whole book was asked for and has not come yet. */
   awaitsWhole: boolean;
+  /** The exchange's own time of the newest book, also over a cut: an older one is never passed on. */
+  newestMs: number;
   renewals: number;
   wholeAtMs: number;
 }
@@ -248,6 +252,7 @@ export class MarketReader {
         trades: new NewTrades(),
         renewAtMs: NEVER,
         awaitsWhole: false,
+        newestMs: Number.NEGATIVE_INFINITY,
         renewals: 0,
         wholeAtMs: this.clock(),
       });
@@ -818,17 +823,22 @@ export class MarketReader {
         return;
       }
     }
+    if (before !== null && book.timeMs < before.timeMs) return;
     const problem = problemOf(book);
     if (problem !== null) {
       this.loseOne(coin, problem);
       return;
     }
-    const moved = before === null || !sameLevels(before, book);
+    const moved = before === null || before.timeMs < coin.newestMs || !sameLevels(before, book);
     if (moved) link.movedMs = now;
     if (before === null) coin.wholeAtMs = now;
     coin.book = book;
+    // After a cut the line can lead to a server that is a moment behind. Its book waits for the change that makes it the newest.
+    const behind = book.timeMs < coin.newestMs;
     if ('whole' in message) coin.awaitsWhole = false;
-    if (!coin.awaitsWhole) coin.renewAtMs = now + QUIET_BOOK_MS;
+    if (!coin.awaitsWhole) coin.renewAtMs = now + (behind ? RETRY_MS : QUIET_BOOK_MS);
+    if (behind) return;
+    coin.newestMs = Math.min(book.timeMs, now + CLOCKS_APART_MS);
     if (!moved) return;
     coin.toldAway = false;
     const side = (at: 0 | 1) => book.sides[at].map(({ px, sz }) => ({ px, sz }));
