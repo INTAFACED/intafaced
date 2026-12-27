@@ -8,7 +8,6 @@ import { everyDay, everySlice } from '../markets/pasts';
 import { lastVisit, type Seen } from '../markets/visit';
 import { answered, userId } from '../services';
 import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type Get } from '../store';
-import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { copyReadAt } from './copied';
@@ -41,7 +40,7 @@ import {
 } from './past';
 import { spending, wallet } from './reads';
 import { isHere, whichOne } from './settled';
-import { unlisted } from './unlisted';
+import { unlisted, walletBehind } from './unlisted';
 
 /** `recorded`: everything but Spending, whose past nobody keeps. For what has to be exact on paper. */
 export type Of = Counted | 'recorded';
@@ -370,33 +369,6 @@ interface Records {
   readonly moved: readonly Moved[];
   readonly one: boolean;
 }
-const inWallet = perObject((moved: readonly Moved[]) =>
-  moved.flatMap(({ at, legs }) => legs.flatMap((leg) => (leg.where === 'wallet' ? [{ ...leg, at }] : []))),
-);
-const isBehind = createBehind(ONE);
-let turn = { whose: '', count: 0 };
-/** Another person stands here, also one whose past nobody can read: what was remembered of the wallet goes, even when the one before comes back. */
-const turns = derive((get): number => {
-  const whose = whichOne(get);
-  if (turn.whose !== whose) turn = { whose, count: turn.count + 1 };
-  return turn.count;
-});
-/** The wallet and the lists of what moved in it don't agree yet: one of them knows of a move before the other. */
-const behind = derive((get): boolean => {
-  const [lists, seen] = [get(listed), answer(get(have))];
-  if (!has(lists) || !has(seen) || seen.value.copied) return false;
-  // a wallet that doesn't answer hasn't changed
-  if (seen.value.gaps.some((one) => one.where === 'wallet' && one.amount === null && !one.id.startsWith('leaves-'))) return false;
-  const lies = seen.value.holdings.flatMap(({ where, asset, amount, value }) => {
-    const [much, worth] = [dec(amount) ?? ZERO, dec(value)];
-    if (where !== 'wallet' || worth === null) return [];
-    return [{ asset, amount: much, each: isDollar(asset) ? ONE : much > ZERO ? ratio(worth, much) : null }];
-  });
-  // a list that answers for the first time brings its whole past along, and that is no move
-  const silent = lists.value.gaps.map((one) => one.words);
-  const seenAt = Math.min(...wallet(get).flatMap(({ coins }) => (has(coins) ? [coins.at] : [])));
-  return isBehind([get(turns), ...silent].join('\n'), lies, inWallet(lists.value.moved), undefined, seenAt);
-});
 /**
  * Everything the lists tell has to explain the dollars that lie in the trading account now: what nothing explains of them, and null when a move is missing.
  * `traded`: what was bought and sold since the exchange's record, for the result of that isn't in it yet.
@@ -550,21 +522,25 @@ function groundNow(key: string, firstOnly: boolean) {
     };
   });
 }
-const OLDER = 'What moved at the exchange was read before your balance changed, so what changed it isn’t known.';
+const older = (where: string) => `What moved ${where} was read before your balance changed, so what changed it isn’t known.`;
 function groundFor(key: string, firstOnly = false) {
   const [now, of] = [groundNow(key, firstOnly), key.split(' ')[1] as Of];
   if (of === 'trading') return now;
   let last: { readonly whose: string; readonly is: Extract<Answer<Ground>, { value: Ground }> } | null = null;
   return derive((get): Answer<Ground> => {
-    // the coins and whose turn it is are asked first and always: they remember since when each lies there, and for whom
-    const [coins, , is, whose] = [get(coinsBehind), get(turns), get(now), whichOne(get)];
+    // the coins are asked first and always: they remember since when each lies there
+    const [coins, is, whose] = [get(coinsBehind), get(now), whichOne(get)];
+    if (!has(is)) {
+      last = null;
+      return is;
+    }
     // the wallet only once there is a past, also while the coins wait: before that nobody was told anything that has to stand
-    const lags = has(is) && !atExchange(of) && get(behind);
-    const waits = has(is) && (coins || lags);
-    if (waits && coins === 'over') return { missing: 'unread', why: OLDER, over: true };
+    const waits = [coins, !atExchange(of) && get(walletBehind)];
+    const over = waits.indexOf('over');
+    if (over >= 0) return { missing: 'unread', why: older(['at the exchange', 'in your wallet'][over]!), over: true };
     // what was known before something moved is still true of every moment before it
-    if (waits) return last?.whose !== whose ? LOADING : coins === 'late' ? { ...last.is, late: true } : last.is;
-    last = has(is) ? { whose, is } : null;
+    if (waits.some(Boolean)) return last?.whose !== whose ? LOADING : waits.includes('late') ? { ...last.is, late: true } : last.is;
+    last = { whose, is };
     return is;
   });
 }

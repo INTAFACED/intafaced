@@ -6,10 +6,12 @@ import type { Time } from '../../plug';
 import * as account from '../account';
 import { owner, venueSays } from '../services';
 import { derive, has, perObject, type Answer, type Get } from '../store';
+import { createByBlock, createWait, LONG_AGO, NOT_YET, type Behind } from './behind';
 import { have } from './index';
-import { apart, askPassages, departed, listed, passages } from './lists';
+import { apart, askPassages, departed, listed } from './lists';
 import type { Moved } from './moved';
-import { byPrice, cameIn, driftOf, isDollar, listedSince } from './past';
+import { isFlying } from './moves';
+import { byPrice, cameIn, driftOf, isDollar, listedSince, touches } from './past';
 import { whichOne } from './settled';
 import { answer } from './then';
 
@@ -51,39 +53,6 @@ export function createNewer(ask: () => void): (whose: string, lies: Lies) => boo
     }
     if (!before && told < (since ?? lay) + GIVEN_AGAIN_MS) return true;
     last = { whose, old: left, since: null };
-    return false;
-  };
-}
-
-interface Coin {
-  readonly asset: string;
-  /** What the lists don't explain of how much of it lies there. */
-  readonly left: Scaled;
-  /** What one of it is worth. Null: not known, and then it is in no sum either. */
-  readonly each: Scaled | null;
-}
-/**
- * The same for the wallet, which is read every ten seconds, and its list every twenty: "$0 came in" for ten seconds beside $249 that did (a walk, 28 Dec
- * 2026). What the first look finds is believed: both were read at that moment, and not every list goes back to the wallet's first day. From then on it
- * waits where more lies there than the lists had explained before, by a dollar at least. What left the wallet is told by this browser itself.
- */
-export function createCame(ask: () => void): (whose: string, coins: readonly Coin[], lay: Time, told: Time) => boolean {
-  let last: { readonly whose: string; readonly most: ReadonlyMap<string, Scaled>; readonly since: Time | null } | null = null;
-  return (whose, coins, lay, told) => {
-    const was = last?.whose === whose ? last : null;
-    const over = ({ asset, left }: Coin) => sub(left, was?.most.get(asset) ?? ZERO);
-    const isMuch = (amount: Scaled, each: Scaled | null) =>
-      each !== null && compare(times(amount < ZERO ? -amount : amount, each), ONE) >= 0;
-    // whatever lay there before, nothing is left to wait for once the lists explain all of it
-    const isMore = was !== null && coins.some((one) => over(one) > ZERO && isMuch(over(one), one.each) && isMuch(one.left, one.each));
-    if (isMore && was.since === null) {
-      last = { ...was, since: lay };
-      ask();
-    }
-    if (isMore && told < (was.since ?? lay) + GIVEN_AGAIN_MS) return true;
-    // the list can also be the first to tell. Then less lies there for a moment, and what comes after it is nothing new
-    const higher = was ? coins.filter((one) => over(one) > ZERO) : coins;
-    last = { whose, most: new Map([...(was?.most ?? []), ...higher.map((one) => [one.asset, one.left] as const)]), since: null };
     return false;
   };
 }
@@ -172,31 +141,37 @@ export const unlisted = derive((get): boolean => {
   });
 });
 
-/** What the lists say went into the wallet less what went out of it, of each coin. */
-const inWallet = perObject((moved: readonly Moved[]): ReadonlyMap<string, Scaled> => {
-  const all = new Map<string, Scaled>();
-  for (const { legs } of moved)
-    for (const { where, asset, amount } of legs) if (where === 'wallet') all.set(asset, add(all.get(asset) ?? ZERO, amount));
-  return all;
-});
-const isCame = createCame(() => queueMicrotask(askPassages));
-/** Money came into the wallet that its list doesn't tell of yet. */
-export const unlistedInWallet = derive((get): boolean => {
+const inWallet = perObject((moved: readonly Moved[]) => moved.filter((one) => touches(one, ['wallet'])));
+/** So long money that Spending sent can still be on its way: nothing else says whether the wallet has it. */
+const SENT_MS = 60_000;
+/** Whether the wallet or the lists of what moved in it know of a move before the other. */
+function inWalletNow(get: Get, isBehind: ReturnType<typeof createByBlock>): Behind {
   const [lists, seen] = [get(listed), answer(get(have))];
-  if (!has(lists) || !has(seen) || seen.value.copied || lists.value.gaps.length > 0) return false;
+  if (!has(lists) || !has(seen) || seen.value.copied) return false;
+  const { holdings, gaps, flying, blocks } = seen.value;
   // a wallet that doesn't answer hasn't changed
-  if (seen.value.gaps.some((one) => one.where === 'wallet' && one.amount === null && !one.id.startsWith('leaves-'))) return false;
-  const moved = inWallet(lists.value.moved);
-  const lies = seen.value.holdings.filter((one) => one.where === 'wallet');
-  const coins = [...new Set([...moved.keys(), ...lies.map((one) => one.asset)])].map((asset): Coin => {
-    const of = lies.filter((one) => one.asset === asset);
-    const amount = sumOf(of.map((one) => dec(one.amount) ?? ZERO));
-    const priced = of.find((one) => one.value !== null && (dec(one.amount) ?? ZERO) > ZERO);
-    const each = isDollar(asset) ? ONE : priced ? ratio(dec(priced.value) ?? ZERO, dec(priced.amount)!) : null;
-    return { asset, left: sub(amount, moved.get(asset) ?? ZERO), each };
+  if (gaps.some((one) => one.where === 'wallet' && one.amount === null && !one.id.startsWith('leaves-'))) return false;
+  const lies = holdings.flatMap(({ where, asset, amount, value, onItsWay: flies }) => {
+    const [much, worth] = [dec(amount) ?? ZERO, dec(value)];
+    if (where !== 'wallet' || worth === null) return [];
+    return [{ asset, amount: much, each: isDollar(asset) ? ONE : much > ZERO ? ratio(worth, much) : null, flies }];
   });
-  const [now, cash] = [account.summary(get), account.balances(get)];
-  const lay = Math.max(has(now) ? now.at : -Infinity, has(cash) ? cash.at : -Infinity);
-  const told = passages(get).flatMap(({ now }) => (has(now) ? [now.at] : []));
-  return isCame(whichOne(get), coins, lay, Math.min(...told));
+  const moves = inWallet(lists.value.moved).flatMap(({ id, at, on, block, where, legs }) => {
+    const untold = isFlying(id, flying) || (where === 'spending' && at > Date.now() - SENT_MS) ? NOT_YET : LONG_AGO;
+    return legs.flatMap((leg) => (leg.where === 'wallet' ? [{ ...leg, on, block: block ?? untold }] : []));
+  });
+  const reads = lists.value.passages.flatMap(({ network: on, to }) => (to === null ? [] : [{ on, to, block: blocks?.[on] }]));
+  // a list that answers for the first time brings its whole past along, and that is no move
+  return isBehind([whichOne(get), ...lists.value.gaps.map((one) => one.words)].join('\n'), lies, moves, reads);
+}
+// each has its own memory: a past is only worked out once the exchange's record is there, and its first look is of that moment
+const [forPast, forSums, waited] = [createByBlock(ONE), createByBlock(ONE), createWait()];
+export const walletBehind = derive((get) => waited(get, whichOne(get), inWalletNow(get, forPast) !== false));
+let asked = false;
+/** Money came into the wallet that its list doesn't tell of yet: "$0 came in" beside $249 that did (a walk, 28 Dec 2026). Asks for that list at once. */
+export const unlistedInWallet = derive((get): boolean => {
+  const came = inWalletNow(get, forSums) === 'came';
+  // whoever is being told isn't told again in the middle of it
+  if (came && !asked) queueMicrotask(askPassages);
+  return (asked = came);
 });

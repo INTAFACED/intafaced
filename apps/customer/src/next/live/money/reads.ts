@@ -257,6 +257,7 @@ export function wallet(get: Get): Network[] {
     const late = state.late || state.value.kept === true;
     return {
       ...none({ value: coins, at: state.value.keptAt ?? state.at, ...(late ? { late } : {}) }),
+      ...(state.value.kept ? {} : { block: Number(state.value.block) }),
       unread: [...state.value.unread, ...unlisted],
     };
   });

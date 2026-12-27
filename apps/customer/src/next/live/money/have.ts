@@ -41,6 +41,8 @@ export interface Network {
   readonly chainId: number;
   readonly name: string;
   readonly coins: Answer<readonly Coin[]>;
+  /** The block in which all of these coins lie there. Left out: some of them are of an earlier one. */
+  readonly block?: number;
   /** Coins that were asked for there and not answered. */
   readonly unread: readonly string[];
   /** Its own coin, which pays for every move there. */
@@ -86,6 +88,8 @@ export interface Have {
   readonly gaps: readonly Gap[];
   /** The moves between two places that the new one doesn't show yet, by the id of each. */
   readonly flying: readonly string[];
+  /** The block each network of the wallet was read at, by its name. */
+  readonly blocks?: Readonly<Record<string, number | undefined>>;
   readonly copied: boolean;
   /**
    * The places behind these gaps had answered and don't now. In the rows, and so in `everything`, stands what they said. The sum to show is the last
@@ -344,5 +348,6 @@ export function haveOf(seen: Seen, now: number): Have {
   const sum = sumOf(counted.flatMap((one) => dec(one.value) ?? []));
   // "$0.00" beside a place that nobody could read looks like money that is gone
   const nobody = from.every((one) => one.read === 'unknown') || (sum === ZERO && from.some((one) => one.read === 'unknown'));
-  return { holdings, places, gaps, flying: seen.between.flying ?? [], copied, everything: incomplete || nobody ? null : str(sum) };
+  const blocks = Object.fromEntries(seen.wallet.map(({ name, block }) => [name, block]));
+  return { holdings, places, gaps, flying: seen.between.flying ?? [], blocks, copied, everything: incomplete || nobody ? null : str(sum) };
 }

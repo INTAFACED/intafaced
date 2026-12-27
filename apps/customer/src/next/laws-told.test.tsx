@@ -688,9 +688,10 @@ say('fees', `next-fee-tier:${ME}`, FEES);
 say('rules', `next-journal:${ME}`, []);
 say('spending', 'next-money-spaces:ann', null);
 say('rules', 'next-money-pools:ann', null);
-say('moves', /^next-passage:/, { network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows: [], costs: [] });
+say('moves', /^next-passage:/, { network: 'Base Sepolia', chainId: 84532, from: 0, to: 1, coins: null, rows: [], costs: [] });
 say('coins', /^next-wallet:/, {
   ok: true,
+  block: '1',
   unread: [],
   rows: [
     { symbol: 'USDC', token: UP.deposit.token, amount: '717.17' },
@@ -970,7 +971,7 @@ function nothingYet(): void {
   ])
     w.tell(of(list), []);
   w.tell(of('next-coin-stops'), []);
-  w.tell('next-wallet:', { ok: true, unread: [], rows: [] });
+  w.tell('next-wallet:', { ok: true, block: '1', unread: [], rows: [] });
   w.tell('ask:fees', FEES);
   w.tell('next-day-limit:TEST', { ...NO_RULE, today: null });
   has('0', '0', '0', [
@@ -1021,7 +1022,7 @@ function calm(): void {
     { asset: 'USDC', free: '4256.4', locked: '1005', total: '5261.4' },
     { asset: 'SOL', free: '0.9', locked: '0', total: '0.9' },
   ]);
-  w.tell('next-wallet:', { ok: true, unread: [], rows: [{ symbol: 'USDC', token: UP.deposit.token, amount: '250.75' }] });
+  w.tell('next-wallet:', { ok: true, block: '1', unread: [], rows: [{ symbol: 'USDC', token: UP.deposit.token, amount: '250.75' }] });
   w.tell('ask:positions', [
     {
       symbol: 'BTC-PERP',
@@ -1105,7 +1106,12 @@ function withGaps(): void {
   );
   w.tell('ask:fills', (known('ask:fills') as object[]).slice(0, 3));
   w.tell('ask:fees', { account: null, schedule: { tiers: [], volumeAsset: 'USDC', volumeDays: 14 } });
-  w.tell('next-wallet:TEST', { ok: true, unread: ['ETH'], rows: [{ symbol: 'USDC', token: UP.deposit.token, amount: '717.17' }] });
+  w.tell('next-wallet:TEST', {
+    ok: true,
+    block: '1',
+    unread: ['ETH'],
+    rows: [{ symbol: 'USDC', token: UP.deposit.token, amount: '717.17' }],
+  });
   w.tell('next-day-limit:TEST', { ...NO_RULE, active: { limit: '500', mode: 'blocking' }, today: null });
 }
 

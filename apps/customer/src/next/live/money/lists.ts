@@ -53,6 +53,8 @@ export interface Passage {
   readonly chainId: number;
   /** From when on everything that moved there is listed. Null: nobody reads this network, so what moved there isn't known. */
   readonly from: Time | null;
+  /** The last block of which everything is listed. Null: as above. */
+  readonly to: number | null;
   /** The coins that are looked for there. Null: all of them. */
   readonly coins: readonly string[] | null;
   readonly rows: readonly Passed[];
@@ -64,15 +66,14 @@ type Row = ExplorerAddressTxsPage['rows'][number];
 
 const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
 const unitsOf = (amount: string, decimals: number) => exactUnits(BigInt(amount), decimals);
+const whereIn = (row: Row, network: string) => ({ hash: low(row.hash), at: row.timestamp * 1000, block: row.blockHeight, network });
 /** What it cost the wallet. Nothing where somebody else sent it, or where the list doesn't know. */
 export const costOf = (row: Row, network: string, native: { symbol: string; decimals: number } | null): Cost[] =>
   !native || !row.fee || row.fee === '0'
     ? []
     : [
         {
-          hash: low(row.hash),
-          at: row.timestamp * 1000,
-          network,
+          ...whereIn(row, network),
           asset: native.symbol,
           amount: unitsOf(row.fee, native.decimals),
           failed: row.status !== 'success',
@@ -85,7 +86,7 @@ export function passedOf(
   native: { symbol: string; decimals: number } | null,
   sure: { readonly has: ReadonlySet<string>; readonly name: string },
 ): Passed[] {
-  const base = { hash: low(row.hash), at: row.timestamp * 1000, network, failed: row.status !== 'success', link: null };
+  const base = { ...whereIn(row, network), failed: row.status !== 'success', link: null };
   const known = (token: string) => sure.has.has(low(token));
   return [
     ...row.transfers.flatMap((one, k): Passed[] =>
@@ -135,10 +136,13 @@ const passageOn = perKey((key) => {
       const rows: Row[] = [];
       let cursor: ExplorerAddressTxsPage['nextCursor'] = null;
       let last: ExplorerAddressTxsPage | null = null;
+      let to: number | null = null;
       for (let page = 0; page < PAGES && (page === 0 || cursor); page++) {
         const now = await explorer.addressTxs(chainId, address, signal, cursor ?? undefined);
         if (!now.ok) return now;
         rows.push(...now.data.rows);
+        // the first page has the newest rows, and may know less than one that was read after it
+        if (page === 0) to = now.data.asOfHeight;
         [cursor, last] = [now.data.nextCursor, now.data];
       }
       // a page that is still to come hides everything older than the last row
@@ -150,7 +154,8 @@ const passageOn = perKey((key) => {
           value: {
             network: name,
             chainId,
-            from: last === null || last.asOfHeight === null ? null : reach,
+            from: to === null ? null : reach,
+            to,
             coins: last?.coverage?.tokens ?? null,
             rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
             costs: rows.flatMap((row) => costOf(row, name, coin)),

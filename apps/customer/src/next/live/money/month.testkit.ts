@@ -61,6 +61,7 @@ export const passed = (way: 'in' | 'out', asset: string, amount: string, days: n
   id: `wallet:${tx}:${asset}`,
   hash: tx,
   at: ago(days),
+  block: 1,
   network: 'Arbitrum',
   asset,
   amount,
@@ -74,6 +75,7 @@ export const passed = (way: 'in' | 'out', asset: string, amount: string, days: n
 export const cost = (tx: string, amount: string, days: number, more: Partial<Cost> = {}): Cost => ({
   hash: tx,
   at: ago(days),
+  block: 1,
   network: 'Arbitrum',
   asset: 'ETH',
   amount,

@@ -38,8 +38,9 @@ export interface Moved {
   readonly where: Where | null;
   /** What it added to and took from each place, its fee included. Empty for `perp` and `funding`, and for what never happened. */
   readonly legs: readonly Leg[];
-  /** The network on which the wallet's part of it moved, where a list says it. */
+  /** The network on which the wallet's part of it moved, and in which block, where a list says it. */
   readonly on?: string;
+  readonly block?: number;
   /** What it cost, above zero, and where that was taken. Below zero was given back. */
   readonly fee: Leg | null;
   /** What it cost isn't told. `never answered`: nobody knows either whether it left, and the exchange books nothing until it did. */
@@ -132,6 +133,8 @@ export interface Passed {
   readonly id: string;
   readonly hash: string;
   readonly at: Time;
+  /** The block of the network it is in. */
+  readonly block: number;
   readonly network: string;
   readonly asset: string;
   readonly amount: Dec;
@@ -145,6 +148,7 @@ export interface Passed {
 export interface Cost {
   readonly hash: string;
   readonly at: Time;
+  readonly block: number;
   readonly network: string;
   readonly asset: string;
   readonly amount: Dec;
@@ -304,7 +308,7 @@ export function movedOf(all: Lists): Moved[] {
     for (const one of list) if (!used.has(one.id)) return one;
     return undefined;
   };
-  const net = (one: Passed | undefined) => (one ? { on: one.network } : {});
+  const net = (one: Passed | undefined) => (one ? { on: one.network, block: one.block } : {});
   const proof = (one: Passed | undefined, value?: string) =>
     one
       ? { proof: { words: `On ${one.network}`, value: one.hash, link: one.link } }
@@ -743,6 +747,7 @@ export function movedOf(all: Lists): Moved[] {
       legs: [took],
       fee,
       on: one.network,
+      block: one.block,
       proof: { words: `On ${one.network}`, value: one.hash, link: null },
     });
   }
