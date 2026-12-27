@@ -1,5 +1,5 @@
 const T = await open('phone'); const p = T.page;
-await p.getByRole('tab', {name:'Money'}).filter({visible:true}).first().click(); await p.waitForTimeout(3000);
+await p.locator('button:visible, a:visible').filter({hasText:/^Money$/}).last().click(); await p.waitForTimeout(3000);
 await T.snap('money');
 print((await p.locator('body').innerText()).slice(0,1800));
 print(await p.locator('button:visible').allInnerTexts());
