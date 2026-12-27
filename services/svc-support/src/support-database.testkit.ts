@@ -19,7 +19,7 @@ const DEFAULT_URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:i
 const isMissing = (err: unknown): boolean => err instanceof Error && 'code' in err && err.code === '3D000';
 
 /** Migrates one database and gives it the template's name only when it is whole, so that nobody copies half of one. */
-async function makeTemplate(url: string): Promise<void> {
+export async function makeTemplate(url = DEFAULT_URL): Promise<void> {
   const admin = postgres(url, { max: 1, onnotice: () => undefined });
   try {
     await admin`SELECT pg_advisory_lock(hashtext(${TEMPLATE}))`;
@@ -36,15 +36,29 @@ async function makeTemplate(url: string): Promise<void> {
   }
 }
 
-/** A database of its own with every migration of the service in it. They run once, in the first file that asks; every other one gets a copy. */
+/** A database of its own with every migration of the service in it: a copy of the one that `support-template.testkit.ts` starts to make. `drop` begins and doesn't wait, because PostgreSQL writes everything to disk before it drops a database; the end of the run waits for what is left. */
 export async function createSupportDatabase(url = DEFAULT_URL): Promise<TestDatabase> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await createTestDatabase({ service: 'support', url, template: TEMPLATE });
+      const db = await createTestDatabase({ service: 'support', url, template: TEMPLATE });
+      return { ...db, drop: async () => void db.drop() };
     } catch (err) {
       if (!isMissing(err) || attempt === 3) throw err;
       await makeTemplate(url);
     }
+  }
+}
+
+/** Drops what this run's files began to drop and had not finished. */
+export async function dropLeftDatabases(url = DEFAULT_URL): Promise<void> {
+  const admin = postgres(url, { max: 1, onnotice: () => undefined });
+  try {
+    const left = await admin<{ name: string }[]>`
+      SELECT datname AS name FROM pg_database WHERE starts_with(datname, ${`itf_run_support_${process.pid}_`}) AND datname LIKE '%\\_test'
+    `;
+    for (const { name } of left) await admin.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`).catch(() => undefined);
+  } finally {
+    await admin.end({ timeout: 5 });
   }
 }
 

@@ -106,6 +106,7 @@ function there({ dollars = '0', coins = [], open = [], elsewhere = [], ...more }
     lists: [{ list: '', token: DOLLAR, worth: ZERO, positions: open }, ...elsewhere],
     coins: [...(total === ZERO ? [] : [{ token: DOLLAR, name: 'USDC', total }]), ...coins],
     orders: [],
+    ordersCut: false,
     sliced: [],
     leverage: new Map(),
     atMs: Date.parse('2026-12-22T10:10:00Z'),
@@ -462,6 +463,16 @@ it('is a person’s own from then on: a trade is closed and a stop moved, and it
   );
   // The trade it came with had cost 0.1 at 96,000.
   expect((await coinsOf(w, who))['USDC']).toBe(f(a('5000') + brought - a('9600')));
+});
+
+// Catches: a copy made of the first hundred orders that says nothing of the others, so that the app calls a trade unprotected (#19580).
+it('hands on that the exchange named only a part of the orders, before the copy and after it, and counts none it does not know', async () => {
+  const orders = Array.from({ length: 100 }, (_, i) => waits({ price: a(String(80_000 + i)), size: a('0.001') }));
+  const account = there({ dollars: '900000', open: [long('BTC', '0.1', { from: '96000', now: '100000' })], orders });
+  const cut = await pasted(start(reads({ ...account, ordersCut: true })), person('cut'));
+  for (const told of [cut.reading?.found, cut.copy]) expect(told).toMatchObject({ ordersCut: true, leftInAll: 0 });
+  const whole = await pasted(start(reads(account)), person('whole'));
+  for (const told of [whole.reading?.found, whole.copy]) expect(told).not.toHaveProperty('ordersCut');
 });
 
 // Catches: what nobody can own here going missing without a word, or counting as nothing where the exchange has a price for it.
@@ -993,7 +1004,8 @@ describe('a visitor sees an account and gets none', () => {
     expect(await before('1-999')).toBeNull();
   });
 
-  // Catches: a funding that never comes keeping the whole past from somebody, or told as nothing. And the account we lend asked about by its address.
+  // Catches: a funding that never comes keeping the whole past from somebody, or told as nothing, and the trades waiting for it. A trade that began
+  // before the list told with a part of what it made. And the account we lend asked about by its address.
   it.each([
     [
       'its hours',
@@ -1022,14 +1034,27 @@ describe('a visitor sees an account and gets none', () => {
       did('1', {}),
       did('2', { side: 'sell', before: a('0.031'), made: a('12.5'), fee: a('0.5'), atMs: Date.parse('2026-12-20T10:42:08.456Z') }),
     ];
-    const funding = vi.fn(async (): Promise<readonly RealFunding[] | null> => answers());
-    const w = start({ ...reads(there({ dollars: '9000' })), fills: async () => ({ fromMs: null, lines }), funding });
+    let answer = (): void => undefined;
+    const held = new Promise<void>((go) => (answer = go));
+    const funding = vi.fn(async (): Promise<readonly RealFunding[] | null> => held.then(answers));
+    const fromMs = Date.parse('2026-12-19T00:00:00.000Z');
+    // its first line is the end of a trade that began before the list
+    const older = did('0', { coin: 'HYPE', side: 'sell', before: a('0.031'), made: a('700'), atMs: fromMs });
+    const w = start({ ...reads(there({ dollars: '9000' })), fills: async () => ({ fromMs, lines: [older, ...lines] }), funding });
     await w.venue.visitorReading(ME, { address: OTHER });
     await done(w);
     const { id } = (await asked(w))!;
     const before = async () => (await w.venue.visitorBefore(ME, id)).value;
-    await before();
+    expect(await before()).toMatchObject({ state: 'coming', tradesFrom: null, closed: [], fills: [] });
+    // its trades are told while that cost is still being read, and nothing but that cost changes afterwards
+    await soon(async () => expect((await before())!.closed).toHaveLength(1));
+    const first = (await before())!;
+    expect(first).toMatchObject({ state: 'coming', tradesFrom: new Date(fromMs) });
+    expect(first.fills.map(({ id }) => id)).toEqual(['2:sell', '1:buy', '0:sell']);
+    expect(first.closed[0]!.trade).not.toHaveProperty('fundingTotal');
+    answer();
     await soon(async () => expect((await before())!.state).toBe('here'));
+    expect(await before()).toEqual({ ...first, state: 'here', closed: [expect.objectContaining({ result: first.closed[0]!.result })] });
     expect((await before())!.closed).toEqual([
       {
         symbol: BTC,

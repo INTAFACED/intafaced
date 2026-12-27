@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dec } from '../../data/decimal';
 import type { VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
-import type { VenueArrival } from '../../features/trade/venue-api';
+import type { VenueArrival, VenuePosition } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 
 const w = vi.hoisted(() => {
@@ -51,7 +51,7 @@ vi.mock('./services', async (importOriginal) => {
 });
 
 import { waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
-import { eventsOf, mode, risked } from './account';
+import { eventsOf, mode, openOrders, orderSent, positionOf, risked } from './account';
 import { totalOf } from './moves/owned';
 import { derive, has } from './store';
 
@@ -191,6 +191,46 @@ it('reads what they set for a market where an order waits to open a trade, and f
     });
     expect([...new Set(w.asked)]).toEqual(['XRP-PERP']);
   } finally {
+    stop();
+  }
+});
+
+// Catches: "SOL auto-sell can't be read right now." on Home for a second after every close of a trade without a stop, while nothing had failed (seen on the beta, 27 December).
+it('says that newer orders are on their way right after an order left, and that they are unknown once they stay away', async () => {
+  const long: VenuePosition = {
+    symbol: 'BTC-PERP',
+    side: 'long',
+    size: '1',
+    entryPrice: '1000',
+    markPrice: '1040',
+    unrealisedPnl: '40',
+    marginMode: 'cross',
+    margin: '52',
+    leverageBps: 200_000,
+    liquidationPrice: { known: false },
+  };
+  const read = derive((get) => openOrders(get));
+  const stop = read.watch(() => {});
+  try {
+    await vi.waitFor(() => expect(has(read.read())).toBe(true));
+    const before = read.read();
+    if (!has(before)) throw new Error('expected orders');
+    const told = (orders: typeof before) => {
+      const { guardsRead, guardsCome } = positionOf(long, orders, null, undefined, null);
+      return [guardsRead, guardsCome];
+    };
+    expect(told(before)).toEqual(['known', undefined]);
+
+    orderSent('BTC-PERP');
+    expect(told(before)).toEqual(['unknown', true]);
+    expect(told({ ...before, late: true })).toEqual(['unknown', undefined]);
+    expect(told({ ...before, at: before.at + 1 })).toEqual(['known', undefined]);
+
+    const now = performance.now();
+    vi.spyOn(performance, 'now').mockReturnValue(now + 5_001);
+    expect(told(before)).toEqual(['unknown', undefined]);
+  } finally {
+    vi.restoreAllMocks();
     stop();
   }
 });

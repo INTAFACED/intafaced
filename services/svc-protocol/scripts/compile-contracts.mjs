@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import {
@@ -17,8 +18,29 @@ import {
 const require = createRequire(import.meta.url);
 const solc = require('solc');
 
+/**
+ * External: CI names a folder here to keep the compiler's answers in. An answer's name is the hash of the compiler's version
+ * and its whole input, so a changed source or setting never finds an old one. What is committed is still compared with it
+ * byte for byte. Without the folder everything is compiled afresh.
+ */
+const cacheDir = process.env.CONTRACTS_CACHE ? join(process.env.CONTRACTS_CACHE, 'solc') : null;
+let reused = 0;
+
+function solcOutput(input) {
+  if (!cacheDir) return solc.compile(input);
+  const file = join(cacheDir, `${createHash('sha256').update(`${solc.version()}\n${input}`).digest('hex')}.json`);
+  if (existsSync(file)) {
+    reused += 1;
+    return readFileSync(file, 'utf8');
+  }
+  const output = solc.compile(input);
+  mkdirSync(cacheDir, { recursive: true });
+  writeFileSync(file, output, 'utf8');
+  return output;
+}
+
 function compile(sources, settings) {
-  const output = JSON.parse(solc.compile(JSON.stringify({ language: 'Solidity', sources, settings })));
+  const output = JSON.parse(solcOutput(JSON.stringify({ language: 'Solidity', sources, settings })));
   return {
     output,
     errors: (output.errors ?? []).filter((e) => e.severity === 'error'),
@@ -116,6 +138,7 @@ for (const suite of SUITES) {
   }
 }
 
+if (cacheDir) console.log(`\n${reused} of ${SUITES.length} suites answered from the compiler's kept output, the rest compiled now`);
 if (failed) process.exit(1);
 
 if (process.argv.includes('--check')) {

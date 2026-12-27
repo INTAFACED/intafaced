@@ -74,11 +74,40 @@
       "licence": "CC0-1.0",
       "kind": "equity"
     },
+    "AMZN": {
+      "file": "share-amzn.svg",
+      "source": "twbs/icons:icons/amazon.svg",
+      "commit": "6cfbca3118744b2f112eec7620aaf6fd0ec11465",
+      "licence": "MIT",
+      "kind": "equity"
+    },
+    "ANDURIL": {
+      "file": "share-anduril.svg",
+      "source": "https://www.anduril.com/assets/images/sprite.xxUz7Lb-gT.svg",
+      "sourcePath": "sprite-anduril-logo",
+      "retrieved": "2026-12-27",
+      "licence": "project-published",
+      "kind": "equity"
+    },
     "ANIME": {
       "file": "anime.webp",
       "source": "trustwallet/assets:blockchains/ethereum/assets/0x4DC26fC5854e7648a064a4ABD590bBE71724C277/logo.png",
       "licence": "MIT",
       "kind": "crypto"
+    },
+    "ANT": {
+      "file": "share-ant.svg",
+      "source": "simple-icons/simple-icons (the icon is named in /NOTICE)",
+      "commit": "bdb4f106a53f2468024038146b41b590200caa87",
+      "licence": "CC0-1.0",
+      "kind": "equity"
+    },
+    "ANTH": {
+      "file": "share-ant.svg",
+      "source": "simple-icons/simple-icons (the icon is named in /NOTICE)",
+      "commit": "bdb4f106a53f2468024038146b41b590200caa87",
+      "licence": "CC0-1.0",
+      "kind": "equity"
     },
     "APE": {
       "file": "ape.svg",
@@ -266,6 +295,15 @@
       "licence": "MIT",
       "kind": "crypto"
     },
+    "CASHCAT": {
+      "file": "cashcat.webp",
+      "source": "https://cashcat.cc/",
+      "sourcePath": "assets/cashcat.png",
+      "retrieved": "2026-12-27",
+      "contract": "robinhood:0x020bfc650a365f8bb26819deaabf3e21291018b4",
+      "licence": "project-published",
+      "kind": "crypto"
+    },
     "CAT": {
       "file": "cat.svg",
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/CAT.svg",
@@ -303,6 +341,15 @@
       "source": "HatScripts/circle-flags:flags/ch.svg",
       "licence": "MIT",
       "kind": "fx"
+    },
+    "CHIP": {
+      "file": "chip.svg",
+      "source": "https://usd.ai/images/brand/usdai-brand-kit-2026-11-09.zip",
+      "sourcePath": "usdai-brand-kit/SVG/01-Preferred/Token-Logos/CHIP/chip-token-full-color.svg",
+      "retrieved": "2026-12-27",
+      "contract": "ethereum:0x0c1c1c109fe34733fca54b82d7b46b75cfb71f6e",
+      "licence": "project-published",
+      "kind": "crypto"
     },
     "CL": {
       "file": "cl.svg",
@@ -354,6 +401,13 @@
       "licence": "MIT",
       "kind": "crypto"
     },
+    "CRWV": {
+      "file": "share-crwv.svg",
+      "source": "gilbarbara/logos:logos/coreweave-icon.svg",
+      "commit": "875d71c5a8e4aa90a33f8b3ea15b8945de9cc183",
+      "licence": "CC0-1.0",
+      "kind": "equity"
+    },
     "DAI": {
       "file": "dai.svg",
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/DAI.svg",
@@ -385,6 +439,13 @@
       "licence": "MIT",
       "kind": "crypto"
     },
+    "DRAM": {
+      "file": "share-dram.svg",
+      "source": "https://www.roundhillinvestments.com/assets/img/dram_fund_logo.svg",
+      "retrieved": "2026-12-27",
+      "licence": "project-published",
+      "kind": "fund"
+    },
     "DROP": {
       "file": "drop.svg",
       "source": "spothq/cryptocurrency-icons:svg/color/drop.svg",
@@ -395,6 +456,14 @@
       "file": "dydx.svg",
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/DYDX.svg",
       "licence": "MIT",
+      "kind": "crypto"
+    },
+    "DYM": {
+      "file": "dym.svg",
+      "source": "https://dymension.xyz/_next/static/media/dymension-logo.709c5330.svg",
+      "retrieved": "2026-12-27",
+      "contract": "dymension:native",
+      "licence": "project-published",
       "kind": "crypto"
     },
     "EBAY": {
@@ -445,6 +514,20 @@
       "source": "spothq/cryptocurrency-icons:svg/color/eur.svg",
       "licence": "CC0-1.0",
       "kind": "crypto"
+    },
+    "EWJ": {
+      "file": "flag-jp.svg",
+      "source": "HatScripts/circle-flags:flags/jp.svg",
+      "commit": "0f94d537e974943ed747e05f9f2c97b4320f85b4",
+      "licence": "MIT",
+      "kind": "fund"
+    },
+    "EWY": {
+      "file": "flag-kr.svg",
+      "source": "HatScripts/circle-flags:flags/kr.svg",
+      "commit": "0f94d537e974943ed747e05f9f2c97b4320f85b4",
+      "licence": "MIT",
+      "kind": "fund"
     },
     "FARM": {
       "file": "farm.svg",
@@ -611,6 +694,13 @@
       "licence": "MIT",
       "kind": "crypto"
     },
+    "HOOD": {
+      "file": "share-hood.svg",
+      "source": "simple-icons/simple-icons:icons/robinhood.svg",
+      "commit": "bdb4f106a53f2468024038146b41b590200caa87",
+      "licence": "CC0-1.0",
+      "kind": "equity"
+    },
     "HOP": {
       "file": "hop.svg",
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/HOP.svg",
@@ -656,6 +746,14 @@
       "licence": "MIT",
       "kind": "crypto"
     },
+    "INIT": {
+      "file": "init.svg",
+      "source": "https://initia.xyz/images/initia_logo.svg",
+      "retrieved": "2026-12-27",
+      "contract": "initia:uinit",
+      "licence": "project-published",
+      "kind": "crypto"
+    },
     "INJ": {
       "file": "inj.svg",
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/INJ.svg",
@@ -687,6 +785,13 @@
       "commit": "8bfa5320cbdd23ae5160ec5bb74e8464d1f48480",
       "licence": "CC0-1.0",
       "kind": "equity"
+    },
+    "JP225": {
+      "file": "flag-jp.svg",
+      "source": "HatScripts/circle-flags:flags/jp.svg",
+      "commit": "0f94d537e974943ed747e05f9f2c97b4320f85b4",
+      "licence": "MIT",
+      "kind": "index"
     },
     "JPY": {
       "file": "jpy.svg",
@@ -723,6 +828,34 @@
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/KITTY.svg",
       "licence": "MIT",
       "kind": "crypto"
+    },
+    "KORU": {
+      "file": "flag-kr.svg",
+      "source": "HatScripts/circle-flags:flags/kr.svg",
+      "commit": "0f94d537e974943ed747e05f9f2c97b4320f85b4",
+      "licence": "MIT",
+      "kind": "fund"
+    },
+    "KR200": {
+      "file": "flag-kr.svg",
+      "source": "HatScripts/circle-flags:flags/kr.svg",
+      "commit": "0f94d537e974943ed747e05f9f2c97b4320f85b4",
+      "licence": "MIT",
+      "kind": "index"
+    },
+    "KRAK": {
+      "file": "share-kraken.svg",
+      "source": "0xa3k5/web3icons:raw-svgs/exchanges/branded/kraken.svg",
+      "commit": "a894e5907b2ecb96802ccf743e439ac8806e7e86",
+      "licence": "MIT",
+      "kind": "equity"
+    },
+    "KRAKEN": {
+      "file": "share-kraken.svg",
+      "source": "0xa3k5/web3icons:raw-svgs/exchanges/branded/kraken.svg",
+      "commit": "a894e5907b2ecb96802ccf743e439ac8806e7e86",
+      "licence": "MIT",
+      "kind": "equity"
     },
     "LAUNCH": {
       "file": "launch.svg",
@@ -1105,6 +1238,14 @@
       "licence": "MIT",
       "kind": "crypto"
     },
+    "PONS": {
+      "file": "pons.webp",
+      "source": "https://ponsfamily.com/pons-logo.png",
+      "retrieved": "2026-12-27",
+      "contract": "robinhood:0x39dbed3a2bd333467115de45665cc57f813c4571",
+      "licence": "project-published",
+      "kind": "crypto"
+    },
     "POPCAT": {
       "file": "popcat.svg",
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/POPCAT.svg",
@@ -1243,6 +1384,20 @@
       "licence": "MIT",
       "kind": "crypto"
     },
+    "SKHX": {
+      "file": "share-skhynix.svg",
+      "source": "gilbarbara/logos:logos/sk-hynix.svg",
+      "commit": "875d71c5a8e4aa90a33f8b3ea15b8945de9cc183",
+      "licence": "CC0-1.0",
+      "kind": "equity"
+    },
+    "SKHY": {
+      "file": "share-skhynix.svg",
+      "source": "gilbarbara/logos:logos/sk-hynix.svg",
+      "commit": "875d71c5a8e4aa90a33f8b3ea15b8945de9cc183",
+      "licence": "CC0-1.0",
+      "kind": "equity"
+    },
     "SKY": {
       "file": "sky.webp",
       "source": "trustwallet/assets:blockchains/ethereum/assets/0x56072C95FAA701256059aa122697B133aDEd9279/logo.png",
@@ -1257,10 +1412,23 @@
       "licence": "CC0-1.0",
       "kind": "equity"
     },
+    "SMH": {
+      "file": "semiconductors.svg",
+      "source": "INTAFACED original vector emblem",
+      "licence": "INTAFACED-original",
+      "kind": "fund"
+    },
     "SMSN": {
       "file": "share-smsn.svg",
       "source": "simple-icons/simple-icons:icons/samsung.svg",
       "commit": "8bfa5320cbdd23ae5160ec5bb74e8464d1f48480",
+      "licence": "CC0-1.0",
+      "kind": "equity"
+    },
+    "SNDK": {
+      "file": "share-sndk.svg",
+      "source": "glincker/thesvg:public/icons/sandisk/default.svg",
+      "commit": "066b478145f23b4ebc4993865dcb5fb3b2920b48",
       "licence": "CC0-1.0",
       "kind": "equity"
     },
@@ -1290,18 +1458,30 @@
       "licence": "MIT",
       "kind": "crypto"
     },
-    "SPCX": {
-      "file": "share-spcx.svg",
-      "source": "simple-icons/simple-icons:icons/spacex.svg",
-      "commit": "8bfa5320cbdd23ae5160ec5bb74e8464d1f48480",
-      "licence": "CC0-1.0",
-      "kind": "equity"
+    "SOXL": {
+      "file": "semiconductors.svg",
+      "source": "INTAFACED original vector emblem",
+      "licence": "INTAFACED-original",
+      "kind": "fund"
+    },
+    "SOXS": {
+      "file": "semiconductors.svg",
+      "source": "INTAFACED original vector emblem",
+      "licence": "INTAFACED-original",
+      "kind": "fund"
     },
     "SP500": {
       "file": "sp500.svg",
       "source": "INTAFACED original vector emblem",
       "licence": "INTAFACED-original",
       "kind": "index"
+    },
+    "SPCX": {
+      "file": "share-spcx.svg",
+      "source": "simple-icons/simple-icons:icons/spacex.svg",
+      "commit": "8bfa5320cbdd23ae5160ec5bb74e8464d1f48480",
+      "licence": "CC0-1.0",
+      "kind": "equity"
     },
     "SPH": {
       "file": "sph.svg",
@@ -1322,6 +1502,13 @@
       "commit": "4087af940ce828302449f6c560e3704a065d40ef",
       "licence": "MIT",
       "kind": "crypto"
+    },
+    "STRIPE": {
+      "file": "share-stripe.svg",
+      "source": "simple-icons/simple-icons:icons/stripe.svg",
+      "commit": "bdb4f106a53f2468024038146b41b590200caa87",
+      "licence": "CC0-1.0",
+      "kind": "equity"
     },
     "STRK": {
       "file": "strk.svg",
@@ -1365,6 +1552,15 @@
       "file": "syrup.webp",
       "source": "trustwallet/assets:blockchains/ethereum/assets/0x643C4E15d7d62Ad0aBeC4a9BD4b001aA3Ef52d66/logo.png",
       "licence": "MIT",
+      "kind": "crypto"
+    },
+    "TAO": {
+      "file": "tao.svg",
+      "source": "https://www.bittensor.com/",
+      "sourcePath": "the mark in the header",
+      "retrieved": "2026-12-27",
+      "contract": "bittensor:native",
+      "licence": "project-published",
       "kind": "crypto"
     },
     "TCNT": {
