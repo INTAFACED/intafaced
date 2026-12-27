@@ -1,11 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 import {
   bytesToHex,
   decodeAbiParameters,
   encodeAbiParameters,
   getAddress,
-  hexToBytes,
   keccak256,
   parseAbiItem,
   toHex,
@@ -15,6 +13,7 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact, type ArtifactName } from '../chain/artifacts.js';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients, type DevChainClients } from '../../scripts/dev-chain.js';
+import { PQ_SEND_GAS, pqSign, pqTestKey } from '../../scripts/pq-test-keys.mjs';
 import {
   readPqAccount,
   readWithdrawalAddresses,
@@ -40,12 +39,9 @@ const CORE_WRITER: Address = '0x3333333333333333333333333333333333333333';
 const RAW_ACTION = parseAbiItem('event RawAction(address indexed user, bytes data)');
 const DELAY = 60n;
 const DAY_LIMIT = 50n * 10n ** 8n;
-const pqKey = (seedByte: number) => slh_dsa_sha2_128s.keygen(new Uint8Array(48).fill(seedByte));
-const MAIN = pqKey(21);
-const BACKUP = pqKey(22);
-const STRANGER = pqKey(23);
-const sign = (digest: string, key: { secretKey: Uint8Array }) =>
-  bytesToHex(slh_dsa_sha2_128s.sign(hexToBytes(digest as Hex), key.secretKey));
+const MAIN = pqTestKey(21);
+const BACKUP = pqTestKey(22);
+const STRANGER = pqTestKey(23);
 const someAddress = () => privateKeyToAccount(generatePrivateKey()).address;
 
 describe('the venue USDC amounts a withdrawal signs (J-wallet-27 #6)', () => {
@@ -77,6 +73,7 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
       chain: clients.walletClient.chain,
       to,
       data,
+      gas: PQ_SEND_GAS,
     });
     return { status: 200, body: { hash } };
   };
@@ -104,7 +101,7 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
       to,
       deadline: signed.deadline,
       by: 'main',
-      signature: sign(signed.digest, MAIN),
+      signature: await pqSign(signed.digest, MAIN),
     });
   };
 
@@ -173,7 +170,7 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
         ),
       ),
     );
-    const signature = sign(signed.digest, BACKUP);
+    const signature = await pqSign(signed.digest, BACKUP);
     const done = await send({ to: usable, amount: '20', deadline: signed.deadline, by: 'backup', signature });
     expect(done).toMatchObject({ account, to: usable, amount: '20', nonce: signed.nonce });
     expect(BigInt(done.sentAt)).toBeGreaterThan(0n);
@@ -207,11 +204,11 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
   it('the account itself refuses a stranger’s signature, a changed amount or address, and more than is left today; nothing is sent', async () => {
     const before = await left();
     const signed = await prepare(usable, '5');
-    const good = sign(signed.digest, MAIN);
+    const [good, strangers] = await Promise.all([pqSign(signed.digest, MAIN), pqSign(signed.digest, STRANGER)]);
     const count = sent.length;
-    await expect(
-      send({ to: usable, amount: '5', deadline: signed.deadline, by: 'main', signature: sign(signed.digest, STRANGER) }),
-    ).rejects.toThrow(/^protocol\.pq_signature:/);
+    await expect(send({ to: usable, amount: '5', deadline: signed.deadline, by: 'main', signature: strangers })).rejects.toThrow(
+      /^protocol\.pq_signature:/,
+    );
     await expect(send({ to: usable, amount: '6', deadline: signed.deadline, by: 'main', signature: good })).rejects.toThrow(
       /^protocol\.pq_signature:/,
     );
@@ -230,14 +227,14 @@ describe.skipIf(!reachable)('PqAccount withdrawal on chain (J-wallet-27 #6)', ()
     const room = weiOfUsdc(before)!;
     const most = usdcOfWei(room);
     const all = await prepare(usable, most);
-    const allSig = sign(all.digest, MAIN);
     const small = await prepare(usable, '1');
+    const [allSig, smallSig] = await Promise.all([pqSign(all.digest, MAIN), pqSign(small.digest, MAIN)]);
     await send({ to: usable, amount: most, deadline: all.deadline, by: 'main', signature: allSig });
     expect(await left()).toBe('0');
     const after = sent.length;
-    await expect(
-      send({ to: usable, amount: '1', deadline: small.deadline, by: 'main', signature: sign(small.digest, MAIN) }),
-    ).rejects.toThrow(/^protocol\.pq_withdraw_over_limit:.*\b0 USDC left/);
+    await expect(send({ to: usable, amount: '1', deadline: small.deadline, by: 'main', signature: smallSig })).rejects.toThrow(
+      /^protocol\.pq_withdraw_over_limit:.*\b0 USDC left/,
+    );
     expect(sent).toHaveLength(after);
   }, 360_000);
 });
