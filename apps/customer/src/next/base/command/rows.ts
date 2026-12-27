@@ -26,6 +26,7 @@ import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
+import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
 import { amountOf, describe, meaning } from './words.ts';
@@ -56,6 +57,8 @@ export interface Host {
   places?: readonly Place[] | (() => readonly Place[]);
   /** Reads the whole text as something of the product itself: on the desk, "btc 1m 15m 4h with book". Null when it isn't that. */
   says?(text: string): Place | null;
+  /** Puts these markets on the charts beside the main one, in this order. `off` says why it can't. Without it the box only lists them. */
+  beside?(markets: readonly Market[]): Place & { off?: string };
   /** Goes to a room, also to a part of it. Without it only the rooms in `places` open, and only as a whole. */
   visit?(to: Visit): void;
   /** The product's own review for a move of money. Without it the box shows what `plug.money.review` says as a sheet. */
@@ -127,6 +130,8 @@ export interface Row {
   acts?: readonly Act[];
   /** It was read from exactly the typed text: an answer, an alert, a move of money. */
   typed?: true;
+  /** The text only names several markets, and this row belongs to that: no other answer to the same names takes its place. */
+  named?: true;
   /** Is the figure in the title good or bad for the person? Never the only sign: it carries + or − too. */
   tone?: 'up' | 'down';
   /** The markets its figure follows. The box keeps it fresh by itself. */
@@ -765,6 +770,14 @@ export function find(s: Seen, words: string): readonly Group[] {
   if (question) return [{ title: 'Answer', rows: [question] }];
   const first = nothingYet(s, text);
   if (first) return [{ title: 'Answer', rows: [first] }];
+  const many = several(s, names, raw);
+  if (many && 'markets' in many) {
+    const at = s.host.beside?.(many.markets);
+    return [
+      ...(at ? [{ title: TITLES.said, rows: [besideRow(s, at, many.markets)] }] : []),
+      { title: TITLES.markets, rows: many.markets.map((m) => ({ ...marketRow(s, m, names.by), named: true as const })) },
+    ];
+  }
   if (ADDRESS.test(text.trim()))
     return [
       {
@@ -1073,6 +1086,10 @@ export function find(s: Seen, words: string): readonly Group[] {
       if (found.some((g) => g.title !== TITLES.help)) return found;
     }
   }
+  if (many && 'unknown' in many && !hits.some((h) => h.part !== 'help' && h.part !== 'markets')) {
+    const why = `No market here is called “${many.unknown}”.`;
+    return [{ title: 'Check', rows: [{ ...row(s, 'step:none', text.trim(), '', { is: 'step' }, `unknown|${why}`, why), named: true }] }];
+  }
   // On the desk of an account that they only look at no order is read, because none can be sent. The words for one lead to where their own can be.
   if (s.plug.borrowed && !hits.some((h) => h.part !== 'help') && ORDERS.test(typed) && !soundsLikeQuestion(text)) {
     const enter = offers.find((x) => x.row.id === 'do:in')?.row,
@@ -1247,6 +1264,11 @@ function saidRow(s: Seen, text: string): Row | null {
   return p
     ? { ...row(s, 'said', p.title, p.now?.() ?? '', { is: 'place', place: p }, `said|${text.trim().toLowerCase()}`), word: null }
     : null;
+}
+function besideRow(s: Seen, p: Place & { off?: string }, markets: readonly Market[]): Row {
+  const note = p.now?.() ?? '',
+    means = `beside|${markets.map((m) => m.id).join()}|${note}`;
+  return { ...row(s, 'beside', p.title, note, { is: 'place', place: p }, means, p.off ?? null), word: null, named: true };
 }
 /** Things the person made stand among what is theirs. */
 const PART: Readonly<Record<string, Part>> = {
@@ -1653,7 +1675,12 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       if (t.danger.market) act('open', `Open ${t.market?.base ?? t.danger.market}`, open(t.danger.market));
       break;
     case 'place':
-      act('go', t.place.stays ? 'Change it' : 'Open', { to: t.place.stays ? 'stay' : 'go', run: () => t.place.go() });
+      act(
+        'go',
+        t.place.stays ? 'Change it' : 'Open',
+        { to: t.place.stays ? 'stay' : 'go', run: () => t.place.go() },
+        r.off ? { off: r.off } : {},
+      );
       break;
     case 'look':
       act('look', 'See this account', seeAccount(plug, t.address));
@@ -1702,7 +1729,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       break;
     }
   }
-  if (t.is === 'market' || t.is === 'place' || /^(do|set):/.test(r.id)) {
+  if (t.is === 'market' || (t.is === 'place' && r.id !== 'beside') || /^(do|set):/.test(r.id)) {
     act('alias', r.word ? 'Change its short word…' : 'Give it a short word…', { to: 'ask', ask: askAlias(s, r) });
     if (r.word) act('unword', 'Forget its short word', { to: 'stay', run: () => s.mine.drop(r.word!) });
   }
