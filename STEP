@@ -9,11 +9,12 @@ const go = async (cmd, name) => {
   await shut();
   { const v = t.page.viewportSize() ?? { width: 390, height: 844 }; await t.page.mouse.click(v.width / 2, v.height * 0.897); } await t.page.waitForTimeout(600);
   await t.page.keyboard.type(cmd, { delay: 15 }); await t.page.waitForTimeout(1100); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(1800);
+  const allow = t.page.locator('button:visible').filter({ hasText: /^\s*Allow trading\s*$/ }).last(); if (await allow.count()) { await allow.click({ timeout: 2000 }); await t.page.waitForTimeout(3500); }
   const hold = t.page.locator('button:visible').filter({ hasText: /Hold to/ }).last(), what = await hold.innerText({ timeout: 3000 }).catch(() => null);
   if (!what) { await t.snap(name + '-nohold'); print(cmd, 'no hold button'); return false; }
   const b = await hold.boundingBox(); await t.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await t.page.mouse.down(); await t.page.waitForTimeout(1500);
   await t.page.evaluate(() => window.__line.push([Math.round(performance.now()), '=== held'])); await t.page.mouse.up(); await t.page.waitForTimeout(4200); await t.snap(name);
   print(cmd, '->', what, JSON.stringify(await t.page.evaluate(() => window.__line.splice(0)))); return true;
 };
-print('url', t.page.url());
+print('url', t.page.url()); await t.page.goto(new URL('/home', t.page.url()).href); await t.page.waitForTimeout(3000); await t.page.evaluate(() => { const log = (window.__line = []); let was = null; const look = () => { const now = [...document.querySelectorAll('.one-line-copy')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' || '); if (now !== was) { log.push([Math.round(performance.now()), now]); was = now; } }; new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true }); window.__l = 1; look(); });
 if (await go('long eth $50000 20x no stop', 'p-open')) await go('close eth', 'p-close');
