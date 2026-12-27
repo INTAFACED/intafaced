@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
+import type { CopyNow, CopyPart } from '../../plug/copy.ts';
 import { Command } from './command.ts';
 
 type Daily = NonNullable<Plug['daily']>;
@@ -380,4 +381,63 @@ it('leads "show my trades" to where a visitor pastes an address, and on the desk
         .read()
         .rows.map((r) => r.id),
     ]).not.toEqual([text, ['position:BTC-PERP']]);
+});
+
+// Catches: a wallet that is opened before the press, or asked for a signature; a no in the wallet that ends in nothing; and an address that comes
+// after somebody signed in, which would be copied into their account.
+it('asks a visitor\u2019s own wallet for the address only on the press, and reads it like a pasted one', async () => {
+  const address = `0x${'aB'.repeat(20)}`,
+    asked = vi.fn(async (): Promise<string | null> => address),
+    read = vi.fn(async () => ({ at: 'read', visiting: true }) as unknown as CopyNow),
+    visit = vi.fn(),
+    who = { as: 'visitor' as 'visitor' | 'person', name: null, blocked: null };
+  const out = partial<Plug>({
+    ...plug,
+    who: { read: () => ({ is: 'known', value: who, at: 0 }), watch: () => () => undefined } as Plug['who'],
+    copy: partial<CopyPart>({ now: live<CopyNow>({ at: 'none' }), read }),
+    ownWallets: () => [{ name: 'Walle', address: asked }],
+  });
+  const box = (owns: boolean, text = 'show my trades') => {
+    const one = new Command(out, {
+      here: () => null,
+      open: () => undefined,
+      own: () => undefined,
+      visit,
+      ...(owns ? { owns: true as const } : {}),
+    });
+    one.open();
+    one.type(text);
+    return one;
+  };
+  const said = async (one: Command) => {
+    one.run(one.read().rows[0]!);
+    await vi.waitFor(() => expect(one.read().working).toBe(false));
+  };
+  for (const [owns, room] of [
+    [false, 'desk'],
+    [true, 'home'],
+  ] as const) {
+    const one = box(owns);
+    expect(one.read().rows.map((r) => r.title)).toEqual(['Ask Walle for your address', 'Paste your address', 'Sign in']);
+    expect(asked).not.toHaveBeenCalled();
+    await said(one);
+    expect([read.mock.calls, visit.mock.calls, one.read().open]).toEqual([[[{ address }]], [[{ room }]], false]);
+    // A pasted one opens in the same place, in one line.
+    const pasted = box(owns, address);
+    expect(pasted.read().rows.map((r) => r.title)).toEqual(['See this account']);
+    await said(pasted);
+    expect([read.mock.calls.length, visit.mock.calls.at(-1)]).toEqual([2, [{ room }]]);
+    for (const one of [asked, read, visit]) one.mockClear();
+  }
+  asked.mockResolvedValueOnce(null);
+  const no = box(false);
+  await said(no);
+  expect([no.read().open, no.read().hint, read.mock.calls]).toEqual([true, 'Walle gave no address. You can paste one instead.', []]);
+  asked.mockImplementationOnce(async () => {
+    who.as = 'person';
+    return address;
+  });
+  const late = box(false);
+  await said(late);
+  expect(read).not.toHaveBeenCalled();
 });

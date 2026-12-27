@@ -118,7 +118,10 @@ export function createRoomCommand({
     told: (words, good) => to({ k: 'told', words, good }),
     person: (act) => to({ k: 'account', act }),
     visit: (v) => visit(v, to, looking),
-    ...(own && plug.copy ? { own } : {}),
+    // Whether an address can be read here is known a moment after the page stands.
+    get own() {
+      return plug.copy ? own : undefined;
+    },
   });
   /** What stands to be read and confirmed once, such as a day limit. Null: nothing does. */
   const reads = (): Ask | null => {
