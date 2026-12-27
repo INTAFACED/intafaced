@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { add, div, mul, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   decodeVenueWire,
@@ -33,13 +33,17 @@ import {
   positionOf,
   send,
   signed,
-  world,
+  world as worldIn,
   type Person,
   type World,
 } from './practice.testkit.js';
 import type { RealHistory } from './engine.js';
+import { freshFiles } from './fresh-file.testkit.js';
 import { PracticeStore } from './store.js';
 
+const freshFile = freshFiles();
+/** A world on a file of its own. */
+const world = (over: Parameters<typeof worldIn>[0] = {}): World => worldIn({ path: freshFile(), ...over });
 const ann = person('ann');
 const ben = person('ben');
 
@@ -1388,7 +1392,11 @@ describe('a position', () => {
     w.opens.push({ openMs: at('09:00'), open: '100900', high: '100950', low: '99000.25', close: '99100', volume: '1' });
     w.live('HYPE', { bid: '30', ask: '30.1' });
     w.silent.add('HYPE');
-    const told = (await w.venue.pastPrices(['HYPE-PERP', 'BTC-PERP', 'NOBODY-PERP'], '1h', 24)).value;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const asked = w.venue.pastPrices(['HYPE-PERP', 'BTC-PERP', 'NOBODY-PERP'], '1h', 24);
+    // The one that never comes is waited for 300 ms, and no longer.
+    await vi.advanceTimersByTimeAsync(300).finally(() => vi.useRealTimers());
+    const told = (await asked).value;
     const own = (await w.venue.candles('BTC-PERP', '1h', 24)).value;
     expect(told).toEqual([
       {
@@ -2040,4 +2048,3 @@ describe('client order id uniqueness, replace_order, and opposite-side margin ho
     expect(f((await positionOf(w, ann))!.size)).toBe('0.7');
   });
 });
-// baseline run 3
