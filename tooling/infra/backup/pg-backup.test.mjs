@@ -1,4 +1,5 @@
 // tooling-tests: first.
+import './timing-probe.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
@@ -163,7 +164,7 @@ before(async () => {
 
 after(async () => {
   await promtoolRuns?.catch(() => {});
-  if (containers.length) run(['rm', '-f', '-t', '0', ...containers]);
+  if (containers.length) run(['rm', '-f', ...containers]);
   run(['volume', 'rm', '-f', VOLUME]);
   // Its files belong to the containers' users, whom only podman may act for.
   if (memory) spawnSync('podman', ['unshare', 'rm', '-rf', memory]);
