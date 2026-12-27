@@ -97,6 +97,11 @@ jobs:
           sparse-checkout: tooling/services-ruler
           persist-credentials: false
       - run: echo .ruler >> .git/info/exclude
+      - name: Join what is still open
+        run: bash .ruler/tooling/services-ruler/join.sh . "$JOIN" "$EDIT"
+        env:
+          JOIN: ${{ join(matrix.run.join, ' ') }}
+          EDIT: ${{ matrix.run.edit }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -182,6 +187,15 @@ jobs:
           sparse-checkout: tooling/services-ruler
           persist-credentials: false
       - run: printf '.ruler\n.before\n' >> .git/info/exclude && mv .before "$RUNNER_TEMP/before" && mkdir /tmp/pair
+      - name: Join what is still open
+        run: |
+          bash .ruler/tooling/services-ruler/join.sh . "$AFTER" "$AFTER_EDIT"
+          bash .ruler/tooling/services-ruler/join.sh "$RUNNER_TEMP/before" "$BEFORE" "$BEFORE_EDIT"
+        env:
+          AFTER: ${{ join(matrix.pair.afterJoin, ' ') }}
+          AFTER_EDIT: ${{ matrix.pair.afterEdit }}
+          BEFORE: ${{ join(matrix.pair.beforeJoin, ' ') }}
+          BEFORE_EDIT: ${{ matrix.pair.beforeEdit }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

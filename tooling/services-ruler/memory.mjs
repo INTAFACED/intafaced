@@ -2,13 +2,17 @@
 // Each way: the set starts anew, somebody signed in goes through the app's rooms and stays at a desk, and then everything is counted.
 import fs from 'node:fs';
 export async function memoryTrials({ stack, say, wait, result, save, round, sum, running, memory, window, t, kit, rooms, STATE }) {
+  const here = new URL('.', import.meta.url).pathname;
+  const engine = (more) => ({ NODE_OPTIONS: `--require=${here}tidy.cjs`, ...more });
+  const ONE = { MALLOC_ARENA_MAX: '1' };
+  const BACK = { ...ONE, MALLOC_TRIM_THRESHOLD_: '65536', MALLOC_MMAP_THRESHOLD_: '65536', MALLOC_TOP_PAD_: '0' };
   const WAYS = {
     today: {},
-    'one arena': { MALLOC_ARENA_MAX: '1' },
-    'two arenas': { MALLOC_ARENA_MAX: '2' },
-    'gives back early': { MALLOC_ARENA_MAX: '1', MALLOC_TRIM_THRESHOLD_: '131072', MALLOC_MMAP_THRESHOLD_: '65536' },
-    'fewer helpers': { NODE_OPTIONS: '--v8-pool-size=1', UV_THREADPOOL_SIZE: '2' },
-    'one arena, fewer helpers': { MALLOC_ARENA_MAX: '1', NODE_OPTIONS: '--v8-pool-size=1', UV_THREADPOOL_SIZE: '2' },
+    'one arena': ONE,
+    'one arena, gives back': BACK,
+    'for size': engine({ RULER_V8: '--optimize-for-size' }),
+    'tidied once': engine({ RULER_TIDY_MS: '20000' }),
+    'all of it': engine({ ...BACK, RULER_V8: '--optimize-for-size', RULER_TIDY_MS: '20000' }),
   };
   result.memoryWays = {};
   const spaces = (pid) => {
@@ -28,7 +32,7 @@ export async function memoryTrials({ stack, say, wait, result, save, round, sum,
   for (let go = 0; go < 3; go += 1)
     for (const [way, env] of Object.entries(WAYS)) {
       await stack(['stop']);
-      await stack(['start', '--no-admin'], env);
+      await stack(['start', '--no-admin'], { RULER_ENV: JSON.stringify(env) });
       const procs = running();
       for (const room of rooms) { await t.page.goto(`${kit.PUBLIC}${room}`).catch(() => {}); await wait(2500); }
       await t.page.goto(`${kit.PUBLIC}/trade/futures`).catch(() => {});
