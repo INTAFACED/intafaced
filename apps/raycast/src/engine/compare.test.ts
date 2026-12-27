@@ -19,7 +19,7 @@ const DAYS: readonly WorstDayMove[] = [
 it('an answer is the final one, or says that trades are missing', () => {
   const wrong: unknown[] = [];
   const seen = { final: 0, early: 0, open: 0 };
-  for (let i = 0; i < 320; i += 1) {
+  for (let i = 0; i < 120; i += 1) {
     const x = random(KINDS[i % KINDS.length]!);
     if (i % 3 > 0) x.stops = [];
     x.closes = [];
@@ -30,23 +30,29 @@ it('an answer is the final one, or says that trades are missing', () => {
     const final = tell(reading, RUN, Object.fromEntries([...all].map(([coin, move]) => [symbolOf(coin), move]))).safe;
     const have = new Map<string, WorstDayMove>();
     const asked = new Set<string>();
-    for (;;) {
-      const { told, sofar } = compare.answer(have);
-      const next = compare.next(have, asked);
+    const check = (some: ReadonlyMap<string, WorstDayMove>) => {
+      const { told, sofar } = compare.answer(some);
       if (sofar === null) {
-        if (JSON.stringify(told.safe) !== JSON.stringify(final)) wrong.push({ i, have: [...have], said: told.safe, final });
-        seen[have.size < all.size ? 'early' : 'final'] += 1;
-      } else {
-        if (sofar.here !== have.size || sofar.of !== all.size || next === null) wrong.push({ i, sofar, next });
-        // A figure that nobody read is never said: a trade without its worst day is told with the flat 10%.
-        const named = compare.coins.find((coin) => [coin, symbolOf(coin)].includes(told.safe.market ?? ''));
-        if (/worst (?:drop|rise|day)/.test(told.safe.why) && !have.has(named ?? '')) wrong.push({ i, said: told.safe.why });
-        seen.open += 1;
+        if (JSON.stringify(told.safe) !== JSON.stringify(final)) wrong.push({ i, have: [...some], said: told.safe, final });
+        seen[some.size < all.size ? 'early' : 'final'] += 1;
+        return;
       }
-      if (next === null) break;
-      asked.add(next);
-      have.set(next, all.get(next)!);
+      if (sofar.here !== some.size || sofar.of !== all.size || compare.next(some, new Set()) === null) wrong.push({ i, sofar });
+      // A figure that nobody read is never said: a trade without its worst day is told with the flat 10%.
+      const named = compare.coins.find((coin) => [coin, symbolOf(coin)].includes(told.safe.market ?? ''));
+      if (/worst (?:drop|rise|day)/.test(told.safe.why) && !some.has(named ?? '')) wrong.push({ i, said: told.safe.why });
+      seen.open += 1;
+    };
+    // The way a look goes, and any others that were kept from before.
+    for (let next: string | null = ''; next !== null; next = compare.next(have, asked)) {
+      if (next !== '') {
+        asked.add(next);
+        have.set(next, all.get(next)!);
+      }
+      check(have);
     }
+    for (let some = 1; some < 2 ** all.size - 1; some += Math.ceil(2 ** all.size / 8))
+      check(new Map([...all].filter((_, n) => (some >> n) % 2 === 1)));
   }
   expect(wrong).toEqual([]);
   // `early`: final although a history is missing.

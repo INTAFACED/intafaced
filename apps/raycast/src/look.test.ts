@@ -282,28 +282,6 @@ describe('one look at a real account', () => {
     expect(words(await shown())).toMatch(/Your ETH trade has no auto-sell; this year’s worst drop would cost \$12,000[^]*(?<!minute\.)$/);
   });
 
-  // Catches: one missing trade that hides another. At its worst DOGE would cost most, and the app can't name it. ETH costs more than BTC.
-  it('takes no answer for the final one while any single missing trade could still be named', async () => {
-    await keepAddress(ME);
-    wire.equity = 53_609;
-    wire.btc = false;
-    wire.more = [
-      { ...BTC, size: 0.8398, worst: 0.1376 },
-      { coin: 'DOGE', size: 157_920.5641, mark: 0.2, worst: 0.2876, most: 10 },
-      { coin: 'HYPE', size: 124.0432, mark: 30, worst: 0.2944, most: 10 },
-      { coin: 'ADA', size: -23_134.1228, mark: 0.8, worst: 0.2482, most: 10 },
-      { coin: 'XRP', size: -737.7115, mark: 2, worst: 0.1542, most: 20 },
-      { ...ETH, size: 20.1156, worst: 0.2978, own: 15_789.14 },
-    ];
-    const said: unknown[] = [];
-    for (let i = 0; i < 4; i++) {
-      said.push(words(await shown()));
-      await pass(60_000);
-    }
-    expect(said.at(-1)).toMatch(/Your ETH trade has no auto-sell; this year’s worst drop would cost \$11,981/);
-    expect(said.filter((one) => !String(one).includes('So far') && one !== said.at(-1))).toEqual([]);
-  });
-
   it('asks no more for a history that can’t change the answer, and says nothing about it', async () => {
     await keepAddress(ME);
     // Whatever ETH did: with 1,000 set apart for it alone, it can't cost more than that, and BTC costs 7,000.
