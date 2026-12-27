@@ -20,7 +20,7 @@ const openIt = async (coin, side, amount, stop) => {
   const h = await hold(/^Hold to/); await w(3000);
   print('opened', coin, side, JSON.stringify(names), 'review', r, 'hold', h, '|', /(long|short) is open|It didn.t go out|Protected now [^.]*?(?= This)|(Auto-sell|Auto-close)[^$]{0,40}none/i.exec(await text(900))?.[0], '|', (await text(420)));
 };
-const rowOf = async (coin) => { const l = p.locator('button, a, [role=button], tr, li').filter({ hasText: new RegExp('^\\s*' + coin + '\\b') }).filter({ hasText: /Long|Short/ }); for (let i = 0; i < (await l.count()); i++) if (await l.nth(i).isVisible().catch(() => false)) return l.nth(i); return null; };
+const rowOf = async (coin) => { const l = p.locator('button, a, [role=button]').filter({ hasText: new RegExp('^\\s*' + coin) }).filter({ hasText: /Long|Short/ }); for (let i = 0; i < (await l.count()); i++) if (await l.nth(i).isVisible().catch(() => false)) return l.nth(i); return null; };
 const closeIt = async (coin, name) => {
   await p.goto(base + '/home'); await w(2500); const x = await text(6000); const at = x.search(new RegExp('Open trades|Your trades (?!and)')); print(name, 'home:', x.slice(at, at + 170), '|', /[^.]*would close your trade[^.]*\.[^.]*\./.exec(x)?.[0]);
   await listen(); const r = await rowOf(coin); if (!r) return print('no row', coin, (await buttons()).slice(0, 600));
@@ -29,5 +29,4 @@ const closeIt = async (coin, name) => {
   const h = await hold(/^Hold to (close|sell|buy)/i); await w(700); await t.snap(name + '-2-closed'); await w(6500);
   print('held', h, '|', (await text(6000)).match(/[^.]{0,60}is closed.{0,160}/)?.[0], '| HEARD', await heard());
 };
-await openIt('XRP', 'Long', 700, false);
 await closeIt('XRP', 'l1');
