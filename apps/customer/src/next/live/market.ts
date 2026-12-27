@@ -92,6 +92,15 @@ function dayPrices(get: Get): Answer<VenueTickersRead> {
 const ownListing = (get: Get): Answer<readonly VenueMarket[]> =>
   get(firstStep) === 'sign-in' ? { missing: 'unread', why: 'Sign in to see it.' } : answered(get(listing));
 
+const byNames = new WeakMap<object, ReadonlyMap<MarketId, unknown>>();
+/** A list by the names in it: made once for each new list, for everybody who looks a market up there. A list is never changed in place. */
+function byName<T extends { readonly symbol: MarketId }>(list: readonly T[]): ReadonlyMap<MarketId, T> {
+  let names = byNames.get(list) as ReadonlyMap<MarketId, T> | undefined;
+  if (!names) byNames.set(list, (names = new Map(list.map((one) => [one.symbol, one]))));
+  return names;
+}
+const NOBODY: readonly never[] = [];
+
 // ---------------------------------------------------------------- the markets
 
 const CLOSED: Record<Exclude<VenueModeKey, 'OPEN' | 'LIMIT_ONLY'>, string> = {
@@ -189,7 +198,7 @@ function makeMarket(state: VenueMarketState, own: Listed | undefined, away: bool
 export const publicState = perKey((symbol) =>
   derive((get): VenueMarketState | null => {
     const now = get(states);
-    return has(now) ? (now.value.value.markets.find((one) => one.symbol === symbol) ?? null) : null;
+    return has(now) ? (byName(now.value.value.markets).get(symbol) ?? null) : null;
   }),
 );
 
@@ -206,7 +215,7 @@ const comingFunding = (state: VenueMarketState | undefined): NonNullable<VenueMa
 const everywhere = () => '';
 export const markets: Live<readonly Market[]> = live(everywhere, (get) => {
   const own = ownListing(get);
-  const mine = new Map(has(own) ? own.value.map((one) => [one.symbol, one]) : []);
+  const mine = byName(has(own) ? own.value : NOBODY);
   return map(get(states), (now) =>
     now.value.markets.map((state) => {
       const listed = mine.get(state.symbol);
@@ -253,8 +262,8 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   const prior = previousQuotes;
   previousQuotes = undefined;
   if (!has(day)) return day;
-  const mine = new Map(has(own) ? own.value.map((one) => [one.symbol, one]) : []);
-  const facts = new Map(has(now) ? now.value.value.markets.map((one) => [one.symbol, one]) : []);
+  const mine = byName(has(own) ? own.value : NOBODY);
+  const facts = byName(has(now) ? now.value.value.markets : NOBODY);
   const value: Record<MarketId, Quote> = {};
   const away: (number | null)[] = [];
   for (const symbol of new Set([...Object.keys(day.value.value), ...mine.keys()])) {
@@ -406,8 +415,8 @@ export const quote = perKey((market): Live<Quote> =>
       const [own, now] = [ownListing(get), get(states)];
       const since = awaySince(
         get,
-        has(now) ? now.value.value.markets.find((state) => state.symbol === market) : undefined,
-        has(own) ? own.value.find((listed) => listed.symbol === market) : undefined,
+        has(now) ? byName(now.value.value.markets).get(market) : undefined,
+        has(own) ? byName(own.value).get(market) : undefined,
       );
       const late = since === null ? {} : { at: since, late: true as const };
       if (front.is !== 'known' || front.value !== market) return { ...every, value: one, ...late };
