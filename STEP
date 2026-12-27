@@ -1,16 +1,20 @@
 t = await home('phone');
 const p = t.page;
-await t.ctx.unrouteAll?.({ behavior: 'ignoreErrors' }); await p.unrouteAll({ behavior: 'ignoreErrors' });
-await p.reload(); await p.waitForTimeout(3000);
+await p.reload(); await p.waitForTimeout(3500);
 const q = p.getByPlaceholder(/am i safe|search|ask/i).first();
 await q.click(); await q.fill('long sol $500 no stop');
-await p.getByRole('button', { name: 'Review', exact: true }).last().click();
-const allow = p.getByRole('button', { name: /Allow trading/ });
-const hold = p.getByRole('button', { name: /Hold to/ }).first();
-await Promise.race([allow.waitFor({ timeout: 9000 }), hold.waitFor({ timeout: 9000 })]).catch(() => 0);
-if (await allow.isVisible()) await allow.click();
-await hold.waitFor({ timeout: 9000 });
-const press = async (name) => { const off = await hold.getAttribute('aria-disabled'); const b = await hold.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(200); const said = await p.getByRole('button', { name: /Hold to|Not ready/ }).first().innerText().catch(() => 'gone'); await t.snap(name); await p.mouse.up(); return { off, said }; };
-const first = await press('hold-first');
-await p.waitForTimeout(800);
-print(JSON.stringify({ first, now: await p.locator('[role=dialog]').last().innerText().catch(() => '') }).slice(0, 900));
+const review = p.getByRole('button', { name: 'Review', exact: true }).last();
+await review.waitFor({ timeout: 8000 });
+await p.route(/venue|info|together/, () => {}); // reads that never answer
+await review.click();
+const out = [];
+for (const n of [1, 2, 3]) {
+  const b = p.locator('[role=dialog] button').last(); const name = await b.innerText().catch(() => '-'); const off = await b.getAttribute('aria-disabled').catch(() => '-');
+  const box = await b.boundingBox();
+  if (box && off === 'true') { await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.waitForTimeout(150); const said = await b.innerText(); await t.snap('hold-off-' + n); await p.mouse.up(); out.push({ name, off, said }); break; }
+  out.push({ name, off }); await p.waitForTimeout(700);
+}
+await p.unrouteAll({ behavior: 'ignoreErrors' });
+await p.waitForTimeout(4000);
+await t.snap('hold-later');
+print(JSON.stringify({ out, text: (await p.locator('[role=dialog]').last().innerText().catch(() => '')).slice(0, 400) }));
