@@ -1,4 +1,4 @@
-// tooling-tests: first. Writes a test, runs it in a process and a Chromium of its own, and does so four times (~20 s on CI).
+// tooling-tests: first. Writes a test, runs it in a process and a Chromium of its own, and does so four times (~10 s on CI, half of it a cold Chromium).
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -7,31 +7,31 @@ import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { promisify } from 'node:util';
 import { emitRegressionTest } from './beta-rewind-emit-test.mjs';
-import { besideEachOther, makeBaseTape, makeTempDir, removeTempDirs, withPressTimeUp, writeDistApp } from './beta-rewind-fixtures.mjs';
+import { makeBaseTape, makeTempDir, removeTempDirs, withPressTimeUp, writeDistApp } from './beta-rewind-fixtures.mjs';
 import { formatReport, launchReplayBrowser, main as rewindMain, replayTape, runCompare } from './beta-rewind.mjs';
 
-// Most of the time goes to starting a process and a Chromium, so what doesn't need another's answer starts beside it.
+// Runs that take no picture stand beside each other: most of their time is a process and a Chromium that start.
 const node = (args, options) => promisify(execFile)(process.execPath, args, options);
-const { beside, begin } = besideEachOther(test, 2);
 let sharedBrowser = null;
 
-before(() => {
-  sharedBrowser = launchReplayBrowser();
-  sharedBrowser.catch(() => {}); // told by the test that uses it
-  begin();
+before(async () => {
+  sharedBrowser = await launchReplayBrowser();
 });
 
 after(async () => {
-  try {
-    await (await sharedBrowser).close();
-  } catch {}
+  if (sharedBrowser) {
+    try {
+      await sharedBrowser.close();
+    } catch {}
+    sharedBrowser = null;
+  }
   removeTempDirs();
 });
 
 // ============================================================================
 // 7. --emit-test End-to-End Proof (FAILS on buggy build, PASSES on repaired!)
 // ============================================================================
-beside('emitRegressionTest produces zero-leak private test that FAILS on buggy build and PASSES on repaired build', async () => {
+test('emitRegressionTest produces zero-leak private test that FAILS on buggy build and PASSES on repaired build', async () => {
   const buggyDist = writeDistApp(`<!doctype html>
 <html data-money-mode="test">
 <body>
@@ -63,28 +63,20 @@ beside('emitRegressionTest produces zero-leak private test that FAILS on buggy b
   ]);
 
   const missingButton = writeDistApp('<!doctype html><html data-money-mode="test"><body></body></html>');
-  const coveredButton = writeDistApp(
-    '<!doctype html><html data-money-mode="test"><body><button data-testid="submit-btn">Place Order</button><div style="position:fixed;inset:0"></div></body></html>',
-  );
-  const [cmp, incomplete, covered] = await Promise.all([
+  const [cmp, incomplete] = await Promise.all([
     runCompare({
       tape,
       recordedDistDir: buggyDist,
       todayDistDir: repairedDist,
       captureScreenshots: false,
     }),
-    sharedBrowser.then((browser) =>
-      runCompare({
-        tape,
-        recordedDistDir: buggyDist,
-        todayDistDir: missingButton,
-        browser,
-        captureScreenshots: false,
-      }),
-    ),
-    sharedBrowser.then((browser) =>
-      withPressTimeUp(() => replayTape({ tape, distDir: coveredButton, browser, outDir: makeTempDir('rewind-covered-') })),
-    ),
+    runCompare({
+      tape,
+      recordedDistDir: buggyDist,
+      todayDistDir: missingButton,
+      browser: sharedBrowser,
+      captureScreenshots: false,
+    }),
   ]);
 
   // Verify runCompare detects the fix cleanly!
@@ -97,6 +89,12 @@ beside('emitRegressionTest produces zero-leak private test that FAILS on buggy b
   assert.equal(incomplete.fixed, false);
 
   // A press that something covers is told as a difference, and the picture of the moment is still made.
+  const coveredButton = writeDistApp(
+    '<!doctype html><html data-money-mode="test"><body><button data-testid="submit-btn">Place Order</button><div style="position:fixed;inset:0"></div></body></html>',
+  );
+  const covered = await withPressTimeUp(() =>
+    replayTape({ tape, distDir: coveredButton, browser: sharedBrowser, outDir: makeTempDir('rewind-covered-') }),
+  );
   assert.deepEqual(
     covered.divergences.map((d) => d.kind),
     ['ui_action_failed'],
@@ -160,7 +158,7 @@ beside('emitRegressionTest produces zero-leak private test that FAILS on buggy b
 });
 
 // Catches: a second swap in the generated test undoing the race that triggered the fault, or another build shown as the recorded moment.
-beside('a repair test runs the changed order exactly once and rejects a missing press', async () => {
+test('a repair test runs the changed order exactly once and rejects a missing press', async () => {
   const dir = makeTempDir('rewind-swap-test-');
   const cli = path.join(import.meta.dirname, 'beta-rewind.mjs');
   const tape = makeBaseTape([
