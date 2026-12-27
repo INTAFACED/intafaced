@@ -1,12 +1,10 @@
-const base = new URL(page.url()).origin;
-const txt = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
-await page.keyboard.press('Escape'); const b = await txt();
-await page.getByRole('button', { name: 'Desk settings' }).first().click({ timeout: 2500 }).catch(() => print('no')); await page.waitForTimeout(900);
-const a = await txt(); print('DESK SETTINGS', a.split(' | ').filter(z => !b.split(' | ').includes(z) && !/^[\d.,+−%$\s\tK]+$/.test(z)).slice(0, 60).join(' | ')); await t.snap('d-settings');
-await page.keyboard.press('Escape');
-await page.goto(base + '/trade', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(5000);
-const r = await page.evaluate(() => {
-  const out = { img: 0, letters: [] };
-  for (const e of document.querySelectorAll('*')) { const w = e.offsetWidth, h = e.offsetHeight; if (w >= 14 && w <= 44 && Math.abs(w - h) < 3) { const s = getComputedStyle(e); if (parseFloat(s.borderRadius) >= w / 2 - 2 || s.borderRadius.includes('50%')) { const x = e.innerText?.trim(); if (e.querySelector('img,svg') || e.tagName === 'IMG') out.img++; else if (x && x.length <= 3) out.letters.push(x + ':' + (e.parentElement?.innerText || '').replace(/\n+/g, ' ').slice(0, 26)); } } } return out; });
-print('LOGOS pictures', r.img, 'letters', r.letters.length, r.letters.slice(0, 40)); await t.snap('e-markets');
-print('ROWS', (await txt()).length);
+const base = new URL(page.url()).origin; const br = page.context().browser();
+const see = async (size, path, name) => {
+  const c = await br.newContext(size === 'phone' ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, ignoreHTTPSErrors: true } : { viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
+  const p = await c.newPage(); await p.goto(base + path, { waitUntil: 'domcontentloaded' }).catch(e => print(String(e).slice(0, 100))); await p.waitForTimeout(6000);
+  print('##', size, path, '->', p.url().replace(base, '')); print((await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 700));
+  await kit.wait(1); const f = '/tmp/' + name + '.png'; await p.screenshot({ path: f }).catch(() => {}); return { c, p };
+};
+const a = await see('laptop', '/', 'x1'); const d = await see('phone', '/', 'x2');
+page.__x = 1;
+for (const [o, n] of [[a, 'f-new-laptop'], [d, 'f-new-phone']]) { const buf = await o.p.screenshot({ type: 'jpeg', quality: 60 }); await page.context().newPage().then(async q => { await q.setViewportSize(o === a ? { width: 1440, height: 900 } : { width: 390, height: 844 }); await q.setContent('<body style="margin:0"><img style="width:100%" src="data:image/jpeg;base64,' + buf.toString('base64') + '">'); await q.waitForTimeout(400); const old = t.page; t.page = q; await t.snap(n).catch(e => print('snap', String(e).slice(0, 120))); t.page = old; await q.close(); }); await o.c.close(); }
