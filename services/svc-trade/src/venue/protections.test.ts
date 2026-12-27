@@ -17,7 +17,7 @@ import {
   type UserVenueFill,
 } from '@intafaced/venue-contracts';
 import { breakevenAnswerSchema, triggerMoveAnswerSchema } from '@intafaced/contracts/trade-venue-door';
-import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { PracticeStore, PracticeVenue, type ListedCoin } from '@intafaced/venue-practice';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
@@ -31,9 +31,9 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore, MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { requestLane } from './venue-lane.js';
+import { seedTestVenueUnsigned } from './test-venue-door.testkit.js';
 import { watchedVenue } from './watched-venue.test-harness.js';
 
-// Measured on GitHub before the change (#19401).
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 let testNowMs = TEST_NOW_MS;
 const tickClock = (ms = 1_000) => {
@@ -97,7 +97,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       chainId: 84532,
       mergesSameId: false,
     }));
-    await seedTestVenue(sim);
+    await seedTestVenueUnsigned(sim);
   });
   afterAll(
     () =>
@@ -171,7 +171,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     busDown = false;
     sim.setMark(ETH, a('3000'));
     sim.setIndex(ETH, a('3000'));
-    await seedTestVenue(sim);
+    await seedTestVenueUnsigned(sim);
     door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
     identity = 'basic';
     freeze = new MemoryFreezeRead();
@@ -179,25 +179,21 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     build();
   });
 
+  /** Leverage and the builder fee only prepare the account, so they go in unsigned, as does the order `flat` clears it with. */
+  function allowTrading(account: UserVenueAccount) {
+    for (const intent of [
+      { kind: 'update_leverage', symbol: ETH, leverageBps: 50_000, marginMode: 'isolated' },
+      { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+    ] as const)
+      expect(sim.testApplyUnsigned(account, { role: 'owner', address: owner }, intent)).toMatchObject({ definite: true, accepted: true });
+  }
+
   async function long(size: string) {
     tickClock(1_000);
     const entryKey = `order:${owner}:${id('open')}`;
     const account = await door.account(owner);
     sim.deposit(account, 'USDC', a('100000'), `chain:protections:${id('d')}`);
-    const lev = await door.prepare(person, {
-      owner,
-      signer: { role: 'owner', address: owner },
-      intent: { kind: 'update_leverage', symbol: ETH, leverageBps: 50_000, marginMode: 'isolated' },
-      actionKey: `leverage:${owner}:${id('lev')}`,
-    });
-    await send(lev);
-    const fee = await door.prepare(person, {
-      owner,
-      signer: { role: 'owner', address: owner },
-      intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
-      actionKey: `builder-fee:${owner}:${id('fee')}`,
-    });
-    await send(fee);
+    allowTrading(account);
     const opened = await door.prepare(person, {
       owner,
       signer: { role: 'owner', address: owner },
@@ -221,20 +217,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   async function short(size: string) {
     const account = await door.account(owner);
     sim.deposit(account, 'USDC', a('100000'), `chain:protections:${id('d')}`);
-    const lev = await door.prepare(person, {
-      owner,
-      signer: { role: 'owner', address: owner },
-      intent: { kind: 'update_leverage', symbol: ETH, leverageBps: 50_000, marginMode: 'isolated' },
-      actionKey: `leverage:${owner}:${id('lev')}`,
-    });
-    await send(lev);
-    const fee = await door.prepare(person, {
-      owner,
-      signer: { role: 'owner', address: owner },
-      intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
-      actionKey: `builder-fee:${owner}:${id('fee')}`,
-    });
-    await send(fee);
+    allowTrading(account);
     const opened = await door.prepare(person, {
       owner,
       signer: { role: 'owner', address: owner },
@@ -259,10 +242,10 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const account = await door.account(owner);
     const pos = (await sim.positions(account)).value.find((x) => x.symbol === ETH);
     if (!pos) return;
-    const close = await door.prepare(person, {
-      owner,
-      signer: { role: 'owner', address: owner },
-      intent: {
+    sim.testApplyUnsigned(
+      account,
+      { role: 'owner', address: owner },
+      {
         kind: 'place_order',
         symbol: ETH,
         side: pos.side === 'long' ? 'sell' : 'buy',
@@ -274,8 +257,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         clientOrderKey: `order:${owner}:${id('flat')}`,
         builderFee: null,
       },
-    });
-    await send(close);
+    );
   }
 
   const base = (over: Record<string, unknown>) => ({
