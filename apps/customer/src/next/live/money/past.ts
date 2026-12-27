@@ -354,10 +354,16 @@ export interface WayKept {
 /**
  * As far back as the lists explain the dollars in the wallet. Before that they say that less than nothing lay there: more came in than is there or is
  * listed as gone, and whoever counts on takes it off that day: a month began with −$1,871.01 (the beta, 27 Dec 2026).
+ * On which day they left nobody knows, so what is told of the time since can be too low, and the words say so.
  */
 function heldBy(inWallet: Scaled, way: Way): Way {
   const unsaid = way.steps.findIndex(({ wallet }) => add(inWallet, wallet) <= -SMALL);
-  return unsaid < 0 ? way : { steps: way.steps.slice(0, unsaid), stopped: 'Some dollars left your wallet in a way no list shows.' };
+  return unsaid < 0
+    ? way
+    : {
+        steps: way.steps.slice(0, unsaid),
+        stopped: 'Some dollars left your wallet in a way no list shows, so you may have had more then.',
+      };
 }
 
 /** The first moments have to be ones the exchange recorded: only there is it known what the open trades had made. */

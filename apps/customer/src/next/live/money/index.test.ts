@@ -1255,7 +1255,7 @@ describe('whose money it is', () => {
   // money went on from there, and the wallet's list begins later or lost it. Then the way in counted alone. Nothing but the figures shows it.
   it.each([
     ['begins later', 3, [400, 420.5], 'What moved in your wallet on Base Sepolia before then isn’t listed.'],
-    ['lost it', null, [400, 400, 420.5], 'Some dollars left your wallet in a way no list shows.'],
+    ['lost it', null, [400, 400, 420.5], 'Some dollars left your wallet in a way no list shows, so you may have had more then.'],
   ])('counts nothing back past a payment to an empty wallet whose list %s', async (_what, days, line, why) => {
     account('0xann', 'ann', '420.5');
     history('0xann');
