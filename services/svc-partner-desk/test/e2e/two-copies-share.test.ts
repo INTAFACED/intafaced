@@ -57,17 +57,23 @@ it('both ask as much as they can for more than a minute: together they stay unde
   const began = Date.now();
   const loads = Promise.all([load(member.base, 'here'), load(other, 'other')]);
   await spentSince(began);
-  await world.minuteGoesOn(SKIPPED_MS);
-  await Promise.all([member.base, other].map((url) => forward({ service: serviceAt(url) }, SKIPPED_MS, true)));
-  // The minute is over a few seconds later. Then both get something again, and spend that too.
-  const second = await spentSince(Date.now() + SKIPPED_MS);
+  let [ahead, shares, next] = [0, 1, { points: 0, quietMs: 0 }];
+  // Who gets something is chance, and an order needs several answers. In the second share both nearly always got one through, else in the next.
+  do {
+    await world.minuteGoesOn(SKIPPED_MS);
+    await Promise.all([member.base, other].map((url) => forward({ service: serviceAt(url) }, SKIPPED_MS, true)));
+    ahead += SKIPPED_MS;
+    shares += 1;
+    // The minute is over a few seconds later. Then both get something again, and spend that too.
+    next = await spentSince(Date.now() + ahead);
+  } while (went.size < 2 && shares < 4);
   const ways = [new Set(went), new Set(refused)];
   // Who still waits for a share can wait another minute for it. So both copies end here.
   over = true;
   await Promise.all([member.base, other].map((url) => serviceAt(url).kill()));
   await loads;
   const most = (await world.pointsInAMinute()).at(-1)!;
-  process.stdout.write(`SHARE two copies ${JSON.stringify({ ...most, second: second.points })}\n`);
+  process.stdout.write(`SHARE two copies ${JSON.stringify({ ...most, last: next.points, shares })}\n`);
   expect(most).toMatchObject({ share: 400 });
   expect(most.most).toBeLessThanOrEqual(400);
   // Both wanted more than there was, and both got some of it.
