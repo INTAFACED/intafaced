@@ -145,8 +145,9 @@ const passageOn = perKey((key) => {
         if (page === 0) to = now.data.asOfHeight;
         [cursor, last] = [now.data.nextCursor, now.data];
       }
-      // a page that is still to come hides everything older than the last row
-      const reach = cursor ? (rows.at(-1)?.timestamp ?? 0) * 1000 : (last?.coverage?.since ?? 0) * 1000;
+      // a page that is still to come hides everything older than the last row, and maybe more of the same second
+      const since = cursor ? (rows.at(-1)?.timestamp ?? 0) + 1 : (last?.coverage?.since ?? 0);
+      const all = rows.filter((row) => !cursor || row.timestamp >= since);
       const sure = { has: new Set(tokens), name: dollar };
       return {
         ok: true,
@@ -154,11 +155,11 @@ const passageOn = perKey((key) => {
           value: {
             network: name,
             chainId,
-            from: to === null ? null : reach,
+            from: to === null ? null : since * 1000,
             to,
             coins: last?.coverage?.tokens ?? null,
-            rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
-            costs: rows.flatMap((row) => costOf(row, name, coin)),
+            rows: all.flatMap((row) => passedOf(row, name, coin, sure)),
+            costs: all.flatMap((row) => costOf(row, name, coin)),
           },
           asOf: last?.asOf ?? new Date().toISOString(),
         },

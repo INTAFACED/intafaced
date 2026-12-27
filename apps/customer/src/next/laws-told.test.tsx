@@ -688,7 +688,8 @@ say('fees', `next-fee-tier:${ME}`, FEES);
 say('rules', `next-journal:${ME}`, []);
 say('spending', 'next-money-spaces:ann', null);
 say('rules', 'next-money-pools:ann', null);
-say('moves', /^next-passage:/, { network: 'Base Sepolia', chainId: 84532, from: 0, to: 1, coins: null, rows: [], costs: [] });
+const passed = (...rows: object[]) => ({ network: 'Base Sepolia', chainId: 84532, from: 0, to: 1, coins: null, rows, costs: [] });
+say('moves', /^next-passage:/, passed());
 say('coins', /^next-wallet:/, {
   ok: true,
   block: '1',
@@ -895,6 +896,9 @@ function badHour(): void {
     { ...out, nonce: '8', amount: '88.8', askedAt: ago(33), status: 'failed' },
     { ...out, nonce: '9', amount: '147.25', askedAt: ago(4), status: 'pending', destination: `0x${'b2'.repeat(20)}` },
   ]);
+  // The first of them lay in the wallet from the first look on, and by now its list tells of it too. Without that nobody knows where it is.
+  const came = { id: 'came', hash: '0x71', at: Date.parse(ago(61)), block: 1, network: 'Base Sepolia', asset: 'USDC', amount: '60.5' };
+  w.tell('next-passage:', passed({ ...came, way: 'in', with: `0x${'c3'.repeat(20)}`, sure: true, failed: false, link: null }));
   const lands = { asset: 'USDC', confirmations: 3, required: 10 };
   w.tell(of('next-deposits'), [
     { ...lands, txHash: '0x81', depositRef: 'd1', amount: '73.4', status: 'confirming', seenAt: ago(2), arrivesAt: ago(-3) },
@@ -972,6 +976,7 @@ function nothingYet(): void {
     w.tell(of(list), []);
   w.tell(of('next-coin-stops'), []);
   w.tell('next-wallet:', { ok: true, block: '1', unread: [], rows: [] });
+  w.tell('next-passage:', passed());
   w.tell('ask:fees', FEES);
   w.tell('next-day-limit:TEST', { ...NO_RULE, today: null });
   has('0', '0', '0', [

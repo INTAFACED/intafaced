@@ -539,6 +539,7 @@ function groundFor(key: string, firstOnly = false) {
     const over = waits.indexOf('over');
     if (over >= 0) return { missing: 'unread', why: older(['at the exchange', 'in your wallet'][over]!), over: true };
     // what was known before something moved is still true of every moment before it
+    if (waits.includes('wrong')) last = null;
     if (waits.some(Boolean)) return last?.whose !== whose ? LOADING : waits.includes('late') ? { ...last.is, late: true } : last.is;
     last = { whose, is };
     return is;

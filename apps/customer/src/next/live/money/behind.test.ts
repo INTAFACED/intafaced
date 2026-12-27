@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dec } from '../../../data/decimal';
-import { createBehind, createByBlock, LONG_AGO, NOT_YET } from './behind';
+import { createBehind, createByBlock } from './behind';
 
 /** `at`: when it moved. Long ago, where the test doesn't say. */
 const of = (asset: string, amount: string, at = 0) => ({ asset, amount: dec(amount)!, at });
@@ -10,10 +10,10 @@ describe('a wallet whose balance and list say their block', () => {
     { ...of('USDC', dollars), each: dec('1')! },
     { ...of('ETH', eth), each: dec('1564')! },
   ];
-  const paid = (amount: string, block: number, on = 'Base') => ({ ...of('USDC', amount), on, block });
+  const paid = (amount: string, block: number, on = 'Base') => ({ ...of('USDC', amount), id: `${on}:${block}`, on, block });
   const came = [paid('99', 10), paid('24', 20)];
-  /** The balance was read in one block, and the list tells everything until another. */
-  const at = (block: number | undefined, to: number, on = 'Base') => [{ on, block, to }];
+  /** The balance was read in one block, and the list says that it tells everything until another. */
+  const at = (block: number | undefined, to: number, on = 'Base') => [{ on, block, to, coins: null, from: 0 }];
   const wallet = () => createByBlock(dec('1')!);
 
   // Catches: "It began with $9,996.46" for some seconds after $5 was sent, where it was $10,001.54 (the beta, 25 Dec 2026).
@@ -41,19 +41,77 @@ describe('a wallet whose balance and list say their block', () => {
     expect(behind('ann', lies('118'), came, at(120, 100))).toBe('went');
     expect(behind('ann', lies('118'), sent, at(120, 110))).toBe(false);
   });
-  it('counts at once what no payment explains, when the list has reached the balance', () => {
+  // Catches: $0 at the start of the week, as known, where it was $5, because a list said that it knew the block of a payment and lacked it (an outside
+  // reader, 28 Dec 2026): the head was read from one machine, and the payments from another one that was five blocks behind.
+  it('goes on waiting for a payment that the list lacks, whatever block it says it knows', () => {
     const behind = wallet();
-    behind('ann', lies('123'), came, at(100, 100));
-    expect(behind('ann', lies('130'), came, at(110, 100))).toBe('came');
-    expect(behind('ann', lies('130'), came, at(130, 110))).toBe(false);
-    // and what the list tells only now, though it was long before
-    expect(behind('ann', lies('130'), [...came, paid('40', 15)], at(130, 110))).toBe(false);
+    const week = paid('-5', 30);
+    expect(behind('ann', lies('496'), [week], at(100, 100))).toBe(false);
+    expect(behind('ann', lies('491'), [week], at(110, 112))).toBe('went');
+    expect(behind('ann', lies('491'), [week], at(120, 132))).toBe('went');
+    expect(behind('ann', lies('491'), [week, paid('-5', 108)], at(140, 152))).toBe(false);
+    // the next one of the same amount came in, and is told to have gone nowhere
+    expect(behind('ann', lies('496'), [week, paid('-5', 108)], at(160, 172))).toBe('came');
+    expect(behind('ann', lies('496'), [week, paid('-5', 108), paid('5', 155)], at(170, 192))).toBe(false);
+  });
+  it('believes no list that lacks what one told before, unless it begins later', () => {
+    const behind = wallet();
+    const week = [paid('-5', 30), paid('-7', 95)];
+    expect(behind('ann', lies('489'), week, at(100, 100))).toBe(false);
+    expect(behind('ann', lies('489'), week.slice(0, 1), at(110, 120))).toBe('went');
+    expect(behind('ann', lies('489'), week, at(120, 140))).toBe(false);
+    // ten pages are full, and the oldest payment stands on none of them any more
+    expect(
+      behind(
+        'ann',
+        lies('489'),
+        week.slice(1),
+        at(130, 160).map((one) => ({ ...one, from: 1 })),
+      ),
+    ).toBe(false);
+  });
+  it('goes on from a balance of an earlier block, as after a test network began anew', () => {
+    const behind = wallet();
+    expect(behind('ann', lies('123'), came, at(100, 100))).toBe(false);
+    expect(behind('ann', lies('99'), came, at(15, 100))).toBe('coins');
+    expect(behind('ann', lies('123'), came, at(110, 110))).toBe(false);
+    // $5 went out in between, so that balance is no older than the first one of these
+    expect(behind('ann', lies('118'), came, at(120, 130))).toBe('went');
+    // no payment from before is on that network any more
+    expect(behind('ann', lies('60'), [], at(5, 6))).toBe(false);
+    expect(behind('ann', lies('55'), [paid('-5', 7)], at(8, 9))).toBe(false);
+  });
+  it('believes the first look until a list has reached its balance, and says so when that was wrong', () => {
+    const behind = wallet();
+    expect(behind('ann', lies('491'), [], at(100, 90))).toBe(false);
+    expect(behind('ann', lies('491'), [], at(140, 95))).toBe(false);
+    // $5 went out before the first look, and $5 more since then, which the list doesn't tell yet
+    expect(behind('ann', lies('486'), [paid('-5', 98)], at(150, 110))).toBe('wrong');
+    expect(behind('ann', lies('486'), [paid('-5', 98), paid('-5', 145)], at(150, 150))).toBe(false);
+    // what was told since then is right
+    expect(behind('ann', lies('481'), [paid('-5', 98), paid('-5', 145)], at(160, 150))).toBe('went');
+  });
+  // Catches: a wait that never ends for a coin that no list looks for or that counts for nothing, such as one without a price.
+  it('waits for no coin without a price, nor for one that the list doesn’t look for', () => {
+    const [behind, reads] = [wallet(), (block: number) => at(block, block).map((one) => ({ ...one, coins: ['ETH', 'USDC'] }))];
+    const [dai, hat] = [
+      { ...of('DAI', '50'), each: dec('1')! },
+      { ...of('HAT', '5000'), each: null },
+    ];
+    expect(behind('ann', lies('123'), came, reads(100))).toBe(false);
+    expect(behind('ann', [...lies('123'), dai, hat], came, reads(110))).toBe(false);
+    expect(behind('ben', lies('123'), came, at(100, 100))).toBe(false);
+    expect(behind('ben', [...lies('123'), hat], came, at(110, 110))).toBe(false);
+    expect(behind('ben', [...lies('123'), hat, dai], came, at(110, 110))).toBe('came');
+    // its price is there now, and by then its list told of it too
+    const told = [...came, { ...paid('5000', 105), asset: 'HAT' }, { ...paid('50', 106), asset: 'DAI' }];
+    expect(behind('ben', [...lies('123'), { ...hat, each: dec('2')! }, dai], told, at(120, 120))).toBe(false);
   });
   it('keeps nothing of one person for another', () => {
     const behind = wallet();
     behind('ann', lies('123'), came, at(100, 100));
-    expect(behind('ben', lies('7'), [], at(110, 100))).toBe(false);
-    expect(behind('ann', lies('118'), came, at(110, 100))).toBe(false);
+    expect(behind('ben', lies('7'), [], at(110, 110))).toBe(false);
+    expect(behind('ann', lies('118'), came, at(110, 110))).toBe(false);
   });
   // Catches: "loading", or $5 too much, for a minute after the wallet and its list agreed, because the first look was at a list that knew of a payment
   // before the wallet did (an outside reader, 28 Dec 2026).
@@ -87,7 +145,8 @@ describe('a wallet whose balance and list say their block', () => {
   it('goes on at once when the list tells of what this wallet had from the first look on', () => {
     const behind = wallet();
     expect(behind('ann', lies('118'), came, at(100, 90))).toBe(false);
-    expect(behind('ann', lies('118'), [...came, paid('-5', 95)], at(110, 100))).toBe(false);
+    // it was paid in the very block that this balance was read at
+    expect(behind('ann', lies('118'), [...came, paid('-5', 100)], at(110, 100))).toBe(false);
   });
   // Catches: $2 at the start and a payment missing, for more than a minute after both agreed: three payments of one amount in a minute, on a network whose
   // clock is a second behind (an outside reader, 28 Dec 2026). A block for each second: $3 came in at 53 and at 58, the page opens at 60.
@@ -107,7 +166,7 @@ describe('a wallet whose balance and list say their block', () => {
     const [eth, dollars] = [{ ...of('ETH', '0.1'), each: dec('1600')! }, lies('123', '0')];
     for (const first of ['list', 'coins']) {
       const behind = wallet();
-      const told = [...came, { ...of('ETH', '0.1'), on: 'Base', block: 105 }];
+      const told = [...came, { ...paid('0.1', 105), asset: 'ETH' }];
       expect(behind('ann', dollars, came, at(100, 100))).toBe(false);
       if (first === 'list') expect(behind('ann', dollars, told, at(100, 110))).toBe('coins');
       else expect(behind('ann', [...dollars, eth], came, at(110, 100))).toBe('came');
@@ -120,19 +179,45 @@ describe('a wallet whose balance and list say their block', () => {
     const flies = [...lies('123'), { ...of('USDC', '7'), each: dec('1')!, flies: true }];
     // this browser sent it, and no list tells of it yet, however far the wallet's own reaches
     expect(behind('ann', flies, came, at(110, 110))).toBe('coins');
-    const told = [...came, { ...of('USDC', '7'), block: NOT_YET }];
-    expect(behind('ann', flies, told, at(110, 110))).toBe(false);
+    const sent = { ...of('USDC', '7'), id: 'withdrawal:1', flies: true };
+    expect(behind('ann', flies, [...came, sent], at(110, 110))).toBe(false);
     // it is there by now: told by the place it left, and then by the wallet's list too
-    expect(behind('ann', lies('130'), [...came, { ...of('USDC', '7'), block: LONG_AGO }], at(120, 110))).toBe(false);
-    expect(behind('ann', lies('130'), [...came, paid('7', 115)], at(130, 120))).toBe(false);
+    expect(behind('ann', lies('130'), [...came, { ...sent, flies: false }], at(120, 110))).toBe(false);
+    expect(behind('ann', lies('130'), [...came, { ...paid('7', 115), id: sent.id }], at(130, 120))).toBe(false);
   });
-  it('waits with two networks until each list has reached its own balance, and believes no block of a balance that is only in part of it', () => {
+  it('takes what no list of the wallet tells of, and what was there from the first look on, for a part of that', () => {
     const behind = wallet();
-    const both = (base: number | undefined, other: number) => [...at(base, 110), ...at(5_000, other, 'Test')];
-    expect(behind('ann', lies('123'), came, both(100, 5_000))).toBe(false);
-    expect(behind('ann', lies('128'), came, both(undefined, 5_000))).toBe('came');
-    expect(behind('ann', lies('128'), came, both(108, 4_999))).toBe('came');
-    expect(behind('ann', lies('128'), [...came, paid('5', 4_998, 'Test')], both(108, 5_000))).toBe(false);
+    const old = { ...of('USDC', '7'), id: 'withdrawal:1', flies: false };
+    expect(behind('ann', lies('130'), [...came, old], at(100, 100))).toBe(false);
+    expect(behind('ann', lies('130'), [...came, { ...paid('7', 90), id: old.id }], at(110, 110))).toBe(false);
+    // the same, but the money came after the first look
+    expect(behind('ben', lies('123'), [...came, old], at(100, 100))).toBe(false);
+    expect(behind('ben', lies('130'), [...came, { ...paid('7', 105), id: old.id }], at(110, 110))).toBe(false);
+  });
+  it('doesn’t take money that is told now and lies nowhere for some that is there', () => {
+    const behind = wallet();
+    const old = { ...of('USDC', '7'), id: 'withdrawal:1', flies: false };
+    expect(behind('ann', lies('130'), [...came, old], at(100, 100))).toBe(false);
+    expect(behind('ann', lies('130'), [...came, old, { ...old, id: 'withdrawal:2' }], at(120, 120))).toBe('went');
+  });
+  it('waits with two networks until the coins come to the same', () => {
+    const behind = wallet();
+    const both = (block: number, to: number) => [...at(100, 110), ...at(block, to, 'Test')];
+    expect(behind('ann', lies('123'), came, both(5_000, 5_000))).toBe(false);
+    expect(behind('ann', lies('128'), came, both(5_009, 5_003))).toBe('came');
+    expect(behind('ann', lies('128'), came, both(5_009, 5_020))).toBe('came');
+    expect(behind('ann', lies('128'), [...came, paid('5', 5_004, 'Test')], both(5_009, 5_030))).toBe(false);
+  });
+  // Catches: a balance that is believed because its block isn't known: one coin didn't answer, and stands there as it was read before.
+  it('holds a balance of more than one block against the first one too', () => {
+    const behind = wallet();
+    expect(behind('ann', lies('123'), came, at(100, 100))).toBe(false);
+    expect(behind('ann', lies('123', '0.01'), came, at(undefined, 110))).toBe('came');
+    expect(behind('ann', lies('123', '0.01'), [...came, { ...paid('0.009', 105), asset: 'ETH' }], at(undefined, 130))).toBe(false);
+    // the list has both payments, and the balance only that of the dollars
+    const told = [...came, { ...paid('0.009', 105), asset: 'ETH' }, paid('-5', 140), { ...paid('0.01', 141), asset: 'ETH' }];
+    expect(behind('ann', lies('118', '0.01'), told, at(undefined, 150))).not.toBe(false);
+    expect(behind('ann', lies('118', '0.02'), told, at(160, 150))).toBe(false);
   });
 });
 

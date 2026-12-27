@@ -20,6 +20,8 @@ const w = vi.hoisted(() => {
     answers,
     api: store<unknown>({}),
     readings: new Map<string, ReturnType<typeof store<unknown>>>(),
+    /** How each of them is asked for. */
+    loads: new Map<string, (signal: AbortSignal) => Promise<unknown>>(),
     userId: store<string | null>('ann'),
     listing: store<unknown>(null),
     venueStatus: store<{ up: unknown; closed: string | null }>({ up: null, closed: null }),
@@ -27,6 +29,7 @@ const w = vi.hoisted(() => {
     owner: store<{ address: string | null; unknown: boolean }>({ address: '0xann', unknown: false }),
     walletNow: store<unknown>(null),
     tickers: {} as Record<string, unknown>,
+    polls: [] as ReturnType<typeof store<unknown>>[],
     askedAgain: [] as string[],
   };
 });
@@ -37,7 +40,8 @@ vi.mock('../../../features/trade/venue/shared-read', async (real) => ({
 
 vi.mock('../services', () => {
   const nothing = { data: null, failure: null, at: 0 };
-  const read = (key: string) => {
+  const read = (key: string, load: (signal: AbortSignal) => Promise<unknown>) => {
+    w.loads.set(key, load);
     if (!w.readings.has(key))
       w.readings.set(key, w.store(w.answers.get(/^next-(passage|wallet|months):/.exec(key)?.[1] ?? key) ?? nothing));
     return w.readings.get(key);
@@ -56,7 +60,11 @@ vi.mock('../services', () => {
     venueStatus: w.venueStatus,
     venueSays: w.venueSays,
     madeWallet: () => w.store({ data: { value: { wallet: null, provider: null } }, failure: null, at: 1 }),
-    polled: () => w.store({ value: { value: { ...w.tickers, markets: [] } }, at: 1 }),
+    polled: () => {
+      const one = w.store<unknown>({ value: { value: { ...w.tickers, markets: [] } }, at: 1 });
+      w.polls.push(one);
+      return one;
+    },
     read,
     answered: (one: { data: { value: unknown } | null; failure: { message: string } | null; at: number }) =>
       one.data
@@ -125,6 +133,9 @@ beforeEach(() => {
   w.answers.clear();
   w.answers.set('months', ok({ opening: null, months: [] }));
   w.readings.clear();
+  w.loads.clear();
+  w.polls.length = 0;
+  w.api.set({});
   w.tickers = {};
   w.askedAgain.length = 0;
   w.userId.set('ann');
@@ -187,6 +198,32 @@ describe('whose money it is', () => {
       ['USDC', true],
       ['USDC', false],
     ]);
+  });
+
+  // Catches: a payment that is missing without a word, because ten pages were full in the middle of the second in which it was made.
+  it('begins a list that was cut off after the second of its last row', async () => {
+    const { passages } = await import('./lists');
+    const [chain, asked] = [passages((one) => one.read()), [] as unknown[]];
+    expect(chain).toMatchObject([{ chainId: 84532 }]);
+    const row = {
+      blockHeight: 7,
+      status: 'success',
+      transfers: [],
+      fee: '1',
+      native: [{ direction: 'in', from: '0xb', to: '0xann', amount: '1' }],
+    };
+    // the last two pages end in the same second
+    const at = [90, 80, 70, 60, 50, 40, 30, 20, 11, 11];
+    const call = (_: unknown, { cursor = 0 }: { cursor?: number }) => {
+      asked.push(cursor);
+      const rows = [{ ...row, hash: `0x${cursor}`, timestamp: at[cursor] }];
+      return Promise.resolve({ ok: true, data: { rows, nextCursor: cursor + 1, asOfHeight: 9 - cursor, asOf: 'now', traced: true } });
+    };
+    w.api.set({ call });
+    const [load] = [...w.loads].flatMap(([key, one]) => (key.startsWith('next-passage:') ? [one] : []));
+    const { value } = ((await load!(new AbortController().signal)) as { data: { value: Record<'rows' | 'costs', { at: number }[]> } }).data;
+    expect([asked.length, value]).toMatchObject([10, { from: 12_000, to: 9 }]);
+    for (const all of [value.rows, value.costs]) expect(all.map((one) => one.at)).toEqual(at.slice(0, 8).map((second) => second * 1_000));
   });
 
   // Catches: a fee nobody could read, or one that somebody else paid, told as a cost of theirs, and one rounded on its way here.
@@ -1893,6 +1930,12 @@ describe('whose money it is', () => {
     expect(all.read()).toMatchObject({ value: { sums: null, coming: ['What came in or went out just now is still being read'] } });
     await Promise.resolve();
     expect(w.askedAgain).toEqual([reading('next-passage:')[0]]);
+    // the next reads change nothing, so nobody asks for it once more, whatever block the list says it knows
+    reading('next-wallet:')[1].set(lies('249', '9'));
+    reading('next-passage:')[1].set(ok({ ...passage, to: 8, rows: [] }));
+    expect(all.read()).toMatchObject({ value: { sums: null } });
+    await Promise.resolve();
+    expect(w.askedAgain).toHaveLength(1);
     const row = {
       hash: '0xa',
       id: 'w',
@@ -1905,8 +1948,13 @@ describe('whose money it is', () => {
       with: '0xb',
       sure: true,
     };
-    reading('next-passage:')[1].set(ok({ ...passage, to: 5, rows: [{ ...row, failed: false, link: null }] }));
+    reading('next-passage:')[1].set(ok({ ...passage, to: 9, rows: [{ ...row, failed: false, link: null }] }));
     expect(all.read()).toMatchObject({ value: { sums: { in: '1249', out: '0' } } });
+    // the next payment is another one
+    reading('next-wallet:')[1].set(lies('259', '12'));
+    expect(all.read()).toMatchObject({ value: { sums: null } });
+    await Promise.resolve();
+    expect(w.askedAgain).toHaveLength(2);
   });
   // Catches: half a minute of "still being read" for everybody who just got their play money: it is there from the start, and no list ever tells of it.
   it('doesn’t wait for a list of the play money that an account begins with, and does for what came after it', async () => {
@@ -2133,11 +2181,12 @@ describe('whose money it is', () => {
   });
   /**
    * The page is open for `seconds`. `wallet`: its dollars and the block they were read in, `list`: the block it reaches, both only in a second in which
-   * they are read; there is a block for each second. `paid`: when, and how much. Whatever the week says anew, after the second in which it does.
+   * they are read; there is a block for each second. `paid`: when, and how much, and from which second on the list tells it, though it says before that it
+   * knows its block. Whatever the week says anew, after the second in which it does.
    */
   const through = async (
     seconds: number,
-    paid: readonly (readonly [number, number])[],
+    paid: readonly (readonly [number, number, number?])[],
     wallet: (second: number) => readonly [string, number] | false,
     list: (second: number) => number | false,
     record = 0,
@@ -2149,14 +2198,15 @@ describe('whose money it is', () => {
     beside('0xann');
     const now = (value: unknown) => ({ ...ok(value), at: Date.now() });
     const { value } = (w.answers.get('passage') as { data: { value: { rows: Record<string, unknown>[] } } }).data;
-    const rows = paid.map(([second, amount]) => {
+    const rows = paid.map(([second, amount, told = 0]) => {
       const [hash, at, way] = [`0x${second}`, Date.now() + second * 1_000, amount < 0 ? 'out' : 'in'];
-      return { ...value.rows[0], id: hash, hash, at, block: 100 + second, amount: String(Math.abs(amount)), way, with: '0xben' };
+      return { told, ...value.rows[0], id: hash, hash, at, block: 100 + second, amount: String(Math.abs(amount)), way, with: '0xben' };
     });
     const reads = (second: number) => {
       const [lies, to] = [wallet(second), list(second)];
       const coins = lies && { block: String(100 + lies[1]), rows: [{ symbol: 'USDC', token: '0xdollar', amount: lies[0] }], unread: [] };
-      const told = to !== false && { ...value, to: 100 + to, rows: [...value.rows, ...rows.filter((one) => one.block <= 100 + to)] };
+      const its = rows.filter((one) => to !== false && one.block <= 100 + to && one.told <= second);
+      const told = to !== false && { ...value, to: 100 + to, rows: [...value.rows, ...its] };
       return Object.entries({ wallet: coins, passage: told }).flatMap(([key, one]) => (one ? [[key, now(one)] as const] : []));
     };
     for (const [key, one] of reads(0)) w.answers.set(key, one);
@@ -2186,7 +2236,7 @@ describe('whose money it is', () => {
     async (_, record, from) => {
       // the first balance was read before the payment, and stands until it is read again
       const wallet = (second: number) => (second === 0 ? (['496', -5] as const) : second % 10 === 5 && (['491', second] as const));
-      const said = await through(56, [[-1, -5]], wallet, (second) => second === 0 && 0, record);
+      const said = await through(56, [[-1, -5]], wallet, (second) => second % 20 === 0 && second, record);
       expect(said).toEqual([0, 'loading', from, ['known', '5', '-5']]);
     },
   );
@@ -2200,14 +2250,70 @@ describe('whose money it is', () => {
       [-2, 3],
       [56, -3],
     ] as const;
-    // the list of the first look knew of neither payment, as on every page that opens in that moment
-    expect(await through(140, paid, wallet, list)).toEqual([0, ['known', '8', '0'], 10, ['known', '5', '0'], 65, ['known', '5', '-3']]);
+    // the list of the first look knew of neither payment, as on every page that opens in that moment. The next one proves that wrong
+    expect(await through(140, paid, wallet, list)).toEqual([
+      0,
+      ['known', '8', '0'],
+      5,
+      ['old', '8', '0'],
+      10,
+      ['known', '5', '0'],
+      65,
+      ['known', '5', '-3'],
+    ]);
   });
+  const WHY = 'What moved in your wallet was read before your balance changed, so what changed it isn’t known.';
   it('says after a minute that the past isn’t known where the wallet’s list never reaches its balance', async () => {
     const wallet = (second: number) => second % 10 === 0 && ([second >= 60 ? '493' : '496', second] as const);
-    const why = 'What moved in your wallet was read before your balance changed, so what changed it isn’t known.';
     const said = await through(130, [[56, -3]], wallet, (second) => second <= 40 && second % 20 === 0 && second);
-    expect(said).toEqual([0, ['known', '5', '0'], 90, ['old', '5', '0'], 120, why]);
+    expect(said).toEqual([0, ['known', '5', '0'], 90, ['old', '5', '0'], 120, WHY]);
+  });
+  // Catches: $0 at the start of the week, as known, for 40 seconds, where it was $5: the lists of seconds 12 and 32 said that they knew the block of a
+  // payment and lacked it (an outside reader, 28 Dec 2026).
+  it.each([
+    ['until it tells it', 52, 60, [40, ['old', '5', '0']]],
+    ['and says after a minute that nobody knows it', 92, 100, [40, ['old', '5', '0'], 70, WHY]],
+  ])(
+    'keeps what the week began with while the list says that it knows the block of a payment and lacks it, %s',
+    async (_, told, end, then) => {
+      const wallet = (second: number) => second % 10 === 0 && ([second >= 10 ? '491' : '496', second] as const);
+      const said = await through(end, [[8, -5, told]], wallet, (second) => (second === 0 || second % 20 === 12) && second);
+      expect(said).toEqual([0, ['known', '5', '0'], ...then, told, ['known', '5', '-5']]);
+    },
+  );
+  // Catches: a week that is old for a minute, and then not known, because the price of a coin came later than the coin.
+  it('waits for nothing when a coin in the wallet gets its price', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    beside('0xann');
+    alwaysAt('ETH-USDC', '2000');
+    const { value } = (w.answers.get('passage') as { data: { value: { rows: object[] } } }).data;
+    const [gift, dollars] = [
+      { ...value.rows[1], id: 'eth', hash: '0xe', asset: 'ETH', amount: '0.5' },
+      { symbol: 'USDC', token: '0xdollar', amount: '491' },
+    ];
+    w.answers.set('passage', ok({ ...value, rows: [...value.rows, gift] }));
+    w.answers.set('wallet', ok({ block: '2', rows: [dollars, { symbol: 'ETH', token: null, amount: '0.5' }], unread: [] }));
+    const week = (await import('./then')).change('1W', 'everything');
+    onTestFinished(week.watch(() => undefined));
+    const said = () => {
+      const now = week.read();
+      return 'value' in now ? [now.is, now.value.from, now.value.to] : now;
+    };
+    expect(said()).toMatchObject({ is: 'unknown', why: 'What ETH was worth when it moved isn’t known.' });
+    for (const one of w.polls)
+      one.set({ value: { value: { 'ETH-USDC': { mark: '2000', last: '2000', changePct: '0' }, markets: [] } }, at: 2 });
+    expect(said()).toEqual(['known', '0', '2520.5']);
+  });
+  // Catches: a first look that a list has proven wrong by now, and that stands on because the same list lacks the next payment.
+  it('takes back what it said at first as soon as a list proves it wrong', async () => {
+    const wallet = (second: number) => second % 10 === 0 && ([second >= 20 ? '486' : '491', second] as const);
+    const paid = [
+      [-3, -5],
+      [15, -5, 40],
+    ] as const;
+    const said = await through(60, paid, wallet, (second) => second % 20 === 0 && (second || -9));
+    expect(said).toEqual([0, ['known', '0', '0'], 20, ['old', '0', '0'], 40, ['known', '5', '-10']]);
   });
   // Catches: "Money arrives +$1,023.01, late" on Home and "on its way" in Money for a transfer that arrived hours ago, as soon as a public account was
   // copied (seen on the beta, 25 Dec 2026): the copy never got it, and the wallet still lists it. After "Clear" the same for what went into the copy.

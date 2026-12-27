@@ -6,6 +6,7 @@
 import { add, compare, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Time } from '../../plug';
 import { reached, type Get } from '../store';
+import { isDollar } from './past';
 
 /** After this long both were read again more than once. */
 const WAIT_MS = 60_000;
@@ -69,52 +70,95 @@ export function createWait() {
   };
 }
 
-/** One network of the wallet. `block`: the one its coins were read at, where that is one. `to`: the last one of which its list tells everything. */
+/** One network of the wallet. `block`: the one its coins were read at, where that is one. `to`: the last one that its list says it knows. */
 interface Reads {
   readonly on: string;
   readonly block: number | undefined;
   readonly to: number;
+  /** The coins that list looks for, null for all, and since when. */
+  readonly coins: readonly string[] | null;
+  readonly from: Time | null;
 }
-/** In every balance, however old, and in none: for a move that no list of the wallet tells. */
-export const [LONG_AGO, NOT_YET] = [0, Infinity] as const;
-/** Which of the two is behind: the wallet's coins, or its list, of money that went or that `came`. */
-export type Behind = false | 'coins' | 'went' | 'came';
+/** What a list says of one coin. `block` left out: only the place it came from tells of it, and `flies`, that it is still on its way. */
+interface Listed extends Line {
+  readonly id: string;
+  readonly on?: string | undefined;
+  readonly block?: number | undefined;
+  readonly flies?: boolean;
+}
+/** A balance, the block it was read at on each network, and the lines without a block of which it had the money. */
+interface Balance {
+  readonly here: Amounts;
+  readonly at: ReadonlyMap<string | undefined, number>;
+  readonly had: ReadonlySet<string>;
+}
+/**
+ * Which of the two is behind: the wallet's coins, or its list, of money that went or that `came`. `wrong`: one of them is, and by now a list says that
+ * what was told before that can't have been right.
+ */
+export type Behind = false | 'wrong' | 'coins' | 'went' | 'came';
 
 /**
  * For the wallet. A network counts its blocks, its coins are read in one of them, and its list says of every payment in which it is. So whether a balance
  * has a payment isn't guessed: two whole numbers say it, whichever of the two was read first, however many payments of one amount there are.
  *
- * What lay there before any list begins is a balance without all that was paid until its block, and the list has to reach that block. No payment changes
- * it. So as long as the coins without everything that is listed come to something else, one of the two is behind. Until a list has reached a balance for
- * the first time, the first look is believed.
+ * What lay there before any list begins is a balance without all that was paid until its block. No payment changes it. So it is worked out from the first
+ * balance, and every later one has to come to the same. While one doesn't, one of the two is behind, or the list lacks a payment, also of a block that it
+ * says it knows: a node is many machines, and one that is behind may not say so. That is also why a list that lacks what one told before proves nothing.
+ * Until a list has reached the first balance, the first look is believed.
  *
  * Remembers for one person at a time. `lies`: the coins there; those on their way into it `fly`, and lie in no block. `little`: less than this, in
  * dollars, isn't waited for: the network's own fee, which not every list tells.
  */
 export function createByBlock(little: Scaled) {
   let person: string | null = null;
-  let start: Amounts | null = null;
-  /** The balance, and the blocks it was seen in first: a list reaches those sooner than the last ones. */
-  let seen: { readonly here: Amounts; readonly first: readonly Reads[] } | null = null;
+  /** The first balance, and what lay there before any list begins: as it looked at first, and once a list has reached that balance. */
+  let [first, begun, start]: [Balance | null, Amounts | null, Amounts | null] = [null, null, null];
+  /** So many lines of what that balance had were told already, by lists that began then, and what they came to when nobody was behind. */
+  let told: { lines: number; since: string; right: Amounts | null } = { lines: 0, since: '', right: null };
   const small = createSmall(little);
   return (
     whose: string,
     lies: readonly (Coin & { readonly flies?: boolean | undefined })[],
-    listed: readonly (Line & { readonly on?: string | undefined; readonly block: number })[],
+    listed: readonly Listed[],
     reads: readonly Reads[],
   ): Behind => {
-    if (person !== whose) [person, start, seen] = [whose, null, null];
-    const [isSmall, here, rest] = [small(lies), totals(lies.filter((one) => !one.flies)), without(totals(lies), listed)];
-    if (!seen || !isSame(seen.here, here)) seen = { here, first: reads };
-    const until = new Map<string | undefined, number>();
-    for (const { on, to } of reads)
-      for (const { on: its, block = NOT_YET } of [...seen.first, ...reads]) if (its === on && block <= to) until.set(on, block);
-    const whole = reads.every(({ on }) => until.has(on));
-    if (whole) start = without(here, listed, ({ on, block }) => block <= (until.get(on) ?? LONG_AGO));
-    start ??= rest;
-    if (isSame(rest, start, isSmall)) return false;
-    if (whole) return 'coins';
-    return isSame(rest, start, (asset, by) => by < ZERO || isSmall(asset, by)) ? 'went' : 'came';
+    if (person !== whose) [person, first, begun, start, told] = [whose, null, null, null, { lines: 0, since: '', right: null }];
+    // no list looks into the wallet at all
+    if (reads.length === 0) return false;
+    const [isSmall, rest] = [small(lies), without(totals(lies), listed)];
+    const now: Balance = {
+      here: totals(lies.filter((one) => !one.flies)),
+      at: new Map(reads.flatMap(({ on, block }) => (block === undefined ? [] : [[on, block]]))),
+      had: new Set(listed.flatMap(({ id, block, flies }) => (block === undefined && !flies ? [id] : []))),
+    };
+    const isReached = ({ at }: Balance) => reads.every(({ on, to }) => to >= (at.get(on) ?? Infinity));
+    const inside = ({ at, had }: Balance) =>
+      listed.filter(({ id, on, block }) => (block === undefined ? had.has(id) : block <= (at.get(on) ?? 0)));
+    // one of an earlier block checks as much and more, and is all there is once a test network has begun anew
+    const earliest = reads.every(({ on }) => first?.at.has(on)) ? first?.at : undefined;
+    if (reads.every(({ on, block = Infinity }) => block < (earliest?.get(on) ?? Infinity))) [first, told] = [now, { ...told, lines: 0 }];
+    if (first) {
+      const [its, since] = [inside(first), reads.map((one) => one.from).join()];
+      const lines = its.filter((one) => one.block !== undefined).length;
+      if (since !== told.since || lines >= told.lines) {
+        told = { lines, since, right: told.since === '' || since === told.since ? told.right : null };
+        if (isReached(first)) start = without(first.here, its);
+      }
+    }
+    const was = start ?? (begun ??= rest);
+    /** Nothing is said of a coin without a price, nor of one that a list doesn't look for. */
+    const isNothing = (asset: string, by: Scaled) =>
+      isSmall(asset, by) ||
+      lies.some((one) => one.asset === asset && one.each === null) ||
+      reads.some(({ coins }) => coins && !isDollar(asset) && !coins.includes(asset));
+    if (isSame(rest, was, isNothing)) {
+      told.right = was;
+      return false;
+    }
+    if (told.right && !isSame(told.right, was, isNothing)) return 'wrong';
+    if (isReached(now) && isSame(without(now.here, inside(now)), was, isNothing)) return 'coins';
+    return isSame(rest, was, (asset, by) => by < ZERO || isNothing(asset, by)) ? 'went' : 'came';
   };
 }
 

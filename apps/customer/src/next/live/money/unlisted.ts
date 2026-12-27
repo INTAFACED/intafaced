@@ -6,7 +6,7 @@ import type { Time } from '../../plug';
 import * as account from '../account';
 import { owner, venueSays } from '../services';
 import { derive, has, perObject, type Answer, type Get } from '../store';
-import { createByBlock, createWait, LONG_AGO, NOT_YET, type Behind } from './behind';
+import { createByBlock, createWait, type Behind, type Wait } from './behind';
 import { have } from './index';
 import { apart, askPassages, departed, listed } from './lists';
 import type { Moved } from './moved';
@@ -153,24 +153,33 @@ function inWalletNow(get: Get, isBehind: ReturnType<typeof createByBlock>): Behi
   if (gaps.some((one) => one.where === 'wallet' && one.amount === null && !one.id.startsWith('leaves-'))) return false;
   const lies = holdings.flatMap(({ where, asset, amount, value, onItsWay: flies }) => {
     const [much, worth] = [dec(amount) ?? ZERO, dec(value)];
-    if (where !== 'wallet' || worth === null) return [];
-    return [{ asset, amount: much, each: isDollar(asset) ? ONE : much > ZERO ? ratio(worth, much) : null, flies }];
+    // one that isn't known by its contract has no lines either, and may go by the name of one that is
+    if (where !== 'wallet' || (worth === null && !gaps.some(({ id }) => id === `price-wallet-${asset}`))) return [];
+    return [{ asset, amount: much, each: isDollar(asset) ? ONE : worth !== null && much > ZERO ? ratio(worth, much) : null, flies }];
   });
   const moves = inWallet(lists.value.moved).flatMap(({ id, at, on, block, where, legs }) => {
-    const untold = isFlying(id, flying) || (where === 'spending' && at > Date.now() - SENT_MS) ? NOT_YET : LONG_AGO;
-    return legs.flatMap((leg) => (leg.where === 'wallet' ? [{ ...leg, on, block: block ?? untold }] : []));
+    const flies = isFlying(id, flying) || (where === 'spending' && at > Date.now() - SENT_MS);
+    return legs.flatMap((leg) => (leg.where === 'wallet' ? [{ ...leg, id, on, block, flies }] : []));
   });
-  const reads = lists.value.passages.flatMap(({ network: on, to }) => (to === null ? [] : [{ on, to, block: blocks?.[on] }]));
+  const reads = lists.value.passages.flatMap(({ network: on, to, coins, from }) =>
+    to === null ? [] : [{ on, to, coins, from, block: blocks?.[on] }],
+  );
   // a list that answers for the first time brings its whole past along, and that is no move
   return isBehind([whichOne(get), ...lists.value.gaps.map((one) => one.words)].join('\n'), lies, moves, reads);
 }
 // each has its own memory: a past is only worked out once the exchange's record is there, and its first look is of that moment
 const [forPast, forSums, waited] = [createByBlock(ONE), createByBlock(ONE), createWait()];
-export const walletBehind = derive((get) => waited(get, whichOne(get), inWalletNow(get, forPast) !== false));
+/** `wrong`: what was told of the past until now isn't right either. */
+export const walletBehind = derive((get): Wait | 'wrong' => {
+  const behind = inWalletNow(get, forPast);
+  const wait = waited(get, whichOne(get), behind !== false);
+  return behind === 'wrong' && wait !== 'over' ? behind : wait;
+});
 let asked = false;
 /** Money came into the wallet that its list doesn't tell of yet: "$0 came in" beside $249 that did (a walk, 28 Dec 2026). Asks for that list at once. */
 export const unlistedInWallet = derive((get): boolean => {
-  const came = inWalletNow(get, forSums) === 'came';
+  const now = inWalletNow(get, forSums);
+  const came = now === 'came' || now === 'wrong';
   // whoever is being told isn't told again in the middle of it
   if (came && !asked) queueMicrotask(askPassages);
   return (asked = came);
