@@ -1,25 +1,19 @@
 t = await home('phone');
 const p = t.page;
-await p.waitForTimeout(1500);
-print(await p.evaluate(() => {
-  const w = document.createTreeWalker(document.querySelector('.ph .dock'), NodeFilter.SHOW_TEXT);
-  const out = [];
-  while (w.nextNode()) { const e = w.currentNode.parentElement; const s = getComputedStyle(e); out.push(`${w.currentNode.data.slice(0, 30)} · ${e.tagName}.${e.className} select:${s.userSelect || s.webkitUserSelect} pointer:${s.pointerEvents}`); }
-  const at = document.elementFromPoint(69, 839);
-  return JSON.stringify({ out, strip: at?.outerHTML.slice(0, 120), dock: document.querySelector('.ph .dock').getBoundingClientRect() });
-}));
-const sel = () => p.evaluate(() => getSelection().toString().slice(0, 80));
-await p.touchscreen.tap(69, 839); await p.waitForTimeout(1200);
-print('one tap in the strip', new URL(p.url()).pathname, '|', await sel());
-await p.touchscreen.tap(69, 839); await p.waitForTimeout(60); await p.touchscreen.tap(69, 839); await p.waitForTimeout(800);
-print('two taps', new URL(p.url()).pathname, '|', await sel());
-await p.mouse.click(69, 839); await p.waitForTimeout(1200);
-print('a mouse', new URL(p.url()).pathname, '|', await sel());
-const c = await p.context().newCDPSession(p);
-for (const [x, y, n] of [[150, 757, 'long on the search line'], [69, 839, 'long in the strip'], [60, 815, 'long on Home'], [90, 420, 'long on Open trades']]) {
-  await p.goto(new URL('/home', p.url()).href); await p.waitForTimeout(2500);
-  await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await p.waitForTimeout(900);
-  await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(700);
-  print(n, new URL(p.url()).pathname, '|', await sel());
-}
-await t.snap('phone-long');
+const sel = () => p.evaluate(() => { const s = getSelection(); return `${s.type} ${s.rangeCount} "${s.toString().slice(0, 60)}" from ${s.anchorNode?.parentElement?.className ?? '-'} to ${s.focusNode?.parentElement?.className ?? '-'}`; });
+await p.goto(new URL('/coin/XRP', p.url()).href, { waitUntil: 'domcontentloaded' });
+await p.waitForTimeout(3500);
+await p.getByRole('button', { name: 'Long', exact: true }).last().tap();
+await p.waitForTimeout(900);
+const none = p.getByRole('button', { name: 'None' }).last();
+const b = await none.boundingBox();
+print('None at', JSON.stringify(b));
+await p.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+await p.waitForTimeout(400);
+print('after a double click', await sel());
+for (let i = 0; i < 2; i++) { await p.getByRole('button', { name: 'Close this page' }).last().tap(); await p.waitForTimeout(500); }
+print('home', new URL(p.url()).pathname, await sel());
+await t.snap('phone-sel');
+const at = await p.evaluate(() => document.elementFromPoint(69, 839)?.closest('button')?.innerText.replace(/\s+/g, ' '));
+await p.touchscreen.tap(69, 839); await p.waitForTimeout(1500);
+print('tap on', at, '->', new URL(p.url()).pathname, await sel());
