@@ -1,0 +1,28 @@
+const say = () => page.evaluate(() => { const a = document.activeElement; return a.tagName + '.' + a.className + '|' + (a.getAttribute('aria-label') || a.textContent || '').slice(0, 40); });
+const run = async (kind) => {
+  const names = await page.evaluate(() => [...document.querySelectorAll('main button, .room button, .scene button')].filter((b) => b.offsetParent).map((b) => (b.getAttribute('aria-label') || b.textContent || '').trim().slice(0, 30)));
+  print(kind, JSON.stringify(names.slice(0, 40)));
+  const OVER = '.stage[role=dialog],.sh.on';
+  for (const word of ['What you own', 'Bitcoin', 'Comes next', 'Next', 'Buy', 'Add'])
+    for (const how of ['Escape', 'cross', 'Back']) {
+      const b = await page.evaluateHandle((w) => [...document.querySelectorAll('main button, .room button')].find((x) => x.offsetParent && !x.disabled && !x.closest('[inert]') && ((x.getAttribute('aria-label') || '') + x.textContent).includes(w)) ?? null, word);
+      if (!b.asElement()) { print(kind, word, 'not here'); break; }
+      await b.asElement().focus();
+      await page.keyboard.press('Enter');
+      const came = await page.waitForSelector(OVER, { timeout: 5000 }).catch(() => null);
+      if (!came) { print(kind, word, 'opens no page over'); break; }
+      await page.waitForTimeout(700);
+      const inside = await page.evaluate((o) => !!document.activeElement.closest(o), OVER);
+      if (how === 'Escape') await page.keyboard.press('Escape');
+      else if (how === 'cross') await page.locator('.stage[role=dialog] .x,.sh.on .sh-x').last().press('Enter');
+      else await page.goBack();
+      await page.waitForTimeout(900);
+      const same = await b.asElement().evaluate((x) => x === document.activeElement), open = await page.locator(OVER).count();
+      print(kind, word, how, 'inside:', inside, 'open after:', open, 'back on opener:', same, same ? '' : await say());
+    }
+};
+await run('Mac');
+t = await home('phone');
+await page.waitForTimeout(1500);
+await run('phone');
+await t.snap('phone');
