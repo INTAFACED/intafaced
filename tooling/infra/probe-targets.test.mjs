@@ -1,7 +1,7 @@
 // tooling-tests: first. Fetches the pinned blackbox-exporter and promtool (~3 s on CI).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, openSync, mkdtempSync, readFileSync, writeFileSync, copyFileSync, rmSync, chmodSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,6 +41,34 @@ const tempDir = (prefix) => {
 const DIRECT = process.platform === 'linux';
 const promtoolBin = DIRECT && programsOf(imageOf('prometheus'), tempDir('probe-promtool-'), 'bin/promtool');
 const exporterBin = DIRECT && programsOf(imageOf('blackbox-exporter'), tempDir('probe-exporter-'));
+
+// promtool forces its small working files out to the disk, which has the same wait as `docker pull`: in memory it has none.
+// It ends within a second or two, so it needn't clean up its own memory either (GOGC).
+const MEMORY = { GOGC: 'off', ...(existsSync('/dev/shm') ? { TMPDIR: '/dev/shm' } : {}) };
+const promtool = async (dir, args) => {
+  const [cmd, all, options] = DIRECT
+    ? [join(await promtoolBin, 'promtool'), args, { cwd: dir, env: { ...process.env, ...MEMORY } }]
+    : ['docker', ['run', '--rm', '--entrypoint', 'promtool', '-v', `${dir}:/cfg:ro`, '-w', '/cfg', imageOf('prometheus'), ...args], {}];
+  return new Promise((done, fail) => {
+    const child = execFile(cmd, all, { encoding: 'utf8', ...options }, (_, stdout, stderr) =>
+      child.exitCode === null
+        ? fail(new Error(`promtool did not run to its end: ${stderr}`))
+        : done({ status: child.exitCode, stdout, stderr }),
+    );
+  });
+};
+const plantedRun = async () => {
+  const dir = tempDir('alerts-probe-planted-');
+  copyFileSync(join(INFRA, 'prometheus-alerts.test.yaml'), join(dir, 'prometheus-alerts.test.yaml'));
+  const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');
+  const planted = rules.replace(/(expr: up\{job!~"prometheus\|app-health"\} == 0) or probe_success\{job="app-health"\} == 0\n/, '$1\n');
+  assert.notEqual(planted, rules, 'the plant did not apply');
+  writeFileSync(join(dir, 'prometheus-alerts.yaml'), planted);
+  return promtool(dir, ['test', 'rules', 'prometheus-alerts.test.yaml']);
+};
+// Runs beside the tests before its own, which reads the answer and throws what went wrong.
+const planted = plantedRun();
+planted.catch(() => {});
 
 test('probe-targets.json is what docker-compose.apps.yml gives today, and holds every service with a healthcheck', () => {
   const config = composeConfig();
@@ -164,22 +192,8 @@ test('each probe module passes a live target and fails a dead one, in the pinned
   assert.equal(probe('evm_rpc', `http://${live}/cgi-bin/rpc-error`), 0);
 });
 
-// promtool forces its small working files out to the disk, which has the same wait as `docker pull`: in memory it has none.
-// It ends within a second or two, so it needn't clean up its own memory either (GOGC).
-const MEMORY = { GOGC: 'off', ...(existsSync('/dev/shm') ? { TMPDIR: '/dev/shm' } : {}) };
-const promtool = async (dir, args) =>
-  DIRECT
-    ? spawnSync(join(await promtoolBin, 'promtool'), args, { encoding: 'utf8', cwd: dir, env: { ...process.env, ...MEMORY } })
-    : run(['run', '--rm', '--entrypoint', 'promtool', '-v', `${dir}:/cfg:ro`, '-w', '/cfg', imageOf('prometheus'), ...args]);
-
 test('the rule tests fail on a planted fault: ServiceDown no longer reading the probes', async () => {
-  const dir = tempDir('alerts-probe-planted-');
-  copyFileSync(join(INFRA, 'prometheus-alerts.test.yaml'), join(dir, 'prometheus-alerts.test.yaml'));
-  const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');
-  const planted = rules.replace(/(expr: up\{job!~"prometheus\|app-health"\} == 0) or probe_success\{job="app-health"\} == 0\n/, '$1\n');
-  assert.notEqual(planted, rules, 'the plant did not apply');
-  writeFileSync(join(dir, 'prometheus-alerts.yaml'), planted);
-  const r = await promtool(dir, ['test', 'rules', 'prometheus-alerts.test.yaml']);
+  const r = await planted;
   assert.notEqual(r.status, 0, 'promtool passed a planted fault');
   assert.match(r.stdout + r.stderr, /svc-bank is down/);
 });
