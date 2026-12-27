@@ -1,0 +1,25 @@
+t = await home('phone');
+await t.long('ETH', 1000);
+const p = t.page;
+await p.goto(new URL('/coin/ETH', p.url()).href);
+await p.waitForTimeout(4000);
+const open = () => p.evaluate(() => [...document.querySelectorAll('.sh.on')].map((e) => `${e.getAttribute('aria-label')}${'still' in e.dataset ? '' : ' (coming)'}`));
+const b = p.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).last();
+print('at first:', JSON.stringify(await open()));
+for (const gap of [40, 90, 140]) {
+  const r = await b.boundingBox({ timeout: 5000 });
+  const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+  await p.touchscreen.tap(x, y);
+  await p.waitForTimeout(gap);
+  const mid = await open();
+  await p.touchscreen.tap(x, y);
+  await p.waitForTimeout(1500);
+  const after = await open();
+  print(`gap ${gap}, y ${Math.round(y)}: between ${JSON.stringify(mid)}, after ${JSON.stringify(after)}`);
+  if (after.length > 1) {
+    const top = await p.locator('.sh.on').last().boundingBox();
+    await p.touchscreen.tap(195, Math.max(12, top.y / 2));
+    await p.waitForTimeout(1200);
+    print('  a tap beside the standing sheet:', JSON.stringify(await open()));
+  }
+}
