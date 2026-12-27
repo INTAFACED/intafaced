@@ -14,18 +14,32 @@ const install = async (p) => {
   });
   return rig;
 };
-// every loss the screen tells of this trade, from the first moment of a load
-const record = async (p) => {
+// every change of the loss that stands visibly on the screen
+const watchSeen = async (p) => {
   const ctx = p.context();
-  if (ctx.recording) return;
-  ctx.recording = true;
+  if (ctx.watchingSeen) return;
+  ctx.watchingSeen = true;
   await ctx.addInitScript(() => {
-    const t0 = performance.now(); window.said = [];
+    const t0 = performance.now(); window.seen = []; let last = '';
     setInterval(() => {
-      for (const m of (document.body?.textContent ?? '').match(/(?:A \d+% (?:fall|rise)|[A-Z]{2,6}[’']s worst day this year)[^$.]{0,60}\$[\d,]+(?:\.\d\d)?/g) ?? [])
-        if (!window.said.some((x) => x[1] === m)) window.said.push([Math.round((performance.now() - t0) / 100) / 10, m]);
-    }, 50);
+      const now = new Set();
+      if (document.body) { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+        while ((n = w.nextNode())) { if (!/would close your/.test(n.textContent)) continue;
+          if (n.parentElement.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) now.add(n.textContent.trim().replace(/^.*?(A \d+%|[A-Z]+[’']s worst)/, '$1')); } }
+      const said = [...now].join(' | ');
+      if (said !== last) window.seen.push([Math.round((performance.now() - t0) / 100) / 10, (last = said) || '(nothing)']);
+    }, 100);
   });
 };
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(14000);
-print(await page.evaluate(() => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (n.textContent.includes('9,862.84')) { let e = n.parentElement, path = []; const box = e.getBoundingClientRect(), vis = e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }); for (let i = 0; e && i < 6; i++, e = e.parentElement) path.push(e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ').join('.') : '') + (e.getAttribute('role') ? `[${e.getAttribute('role')}]` : '') + (e.getAttribute('aria-live') ? '[live]' : '')); out.push({ text: n.textContent.slice(0, 140), vis, box: [Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)], path: path.join(' < ') }); } return out; }));
+const short = (x) => x.map(([t, s]) => `${t}s ${s.replace(/SOL.s worst day this year would close your trade, costing /, 'worst-day ')}`).join(' ; ');
+const year = /pastPrices|dayLines|marketDays|candles\?[^ ]*interval=1d/i, worth = /\/venue\/(account-summary|balances)/;
+const ph = await home('phone');
+for (const [who, p] of [['computer', page], ['phone', ph.page]]) {
+  await watchSeen(p); const rig = p.context().rig;
+  for (const [name, slow] of [['plain', []], ['plain again', []], ['year late', [{ re: year, ms: 9000 }]], ['worth late', [{ re: worth, ms: 9000 }]]]) {
+    rig.slow = slow; rig.fail = null;
+    await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(18000);
+    print(who, name, short(await p.evaluate(() => window.seen)));
+  }
+  rig.slow = [];
+}
