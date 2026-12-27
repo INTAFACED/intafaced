@@ -1,0 +1,3 @@
+await page.waitForTimeout(1500);
+print(await page.evaluate(()=>({url:location.pathname, w:innerWidth, h:innerHeight, opens:[...document.querySelectorAll('[data-opens]')].map(e=>e.getAttribute('data-opens')+':'+e.tagName+':'+(e.innerText||e.getAttribute('aria-label')||'').slice(0,30).replace(/\n/g,' ')), dialogs:[...document.querySelectorAll('[role=dialog]')].map(e=>e.className)})));
+await t.snap('home');
