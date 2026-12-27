@@ -97,7 +97,7 @@ import {
 } from './local-test-facts.mjs';
 import { agentStart, cloudSession, memoryShort, onGithub, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
-import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
+import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts, WARM_OPTIONS } from './stack-switch.mjs';
 import { packScripts } from './static-encoding.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
@@ -2582,6 +2582,36 @@ export function portDecision({ owned, healthy, portInUse }) {
   return portInUse ? 'refuse' : 'start';
 }
 
+const loadsIn = (name) => path.join(P.run, `${name}-loads`);
+const loadedAhead = new Map();
+/**
+ * Whoever waits for others at a start loads its files meanwhile, and begins when `startNodeService` gets to it. If this script ends
+ * before that, so does the process (warm-start.mjs).
+ */
+async function loadAhead(def) {
+  await oneFiles.made;
+  if (ownedAlive(readProcs()[def.name])) return;
+  const { argv, env, cwd, extra } = servicePart(def);
+  const at = loadsIn(def.name);
+  for (const end of ['ready', 'go']) fs.rmSync(`${at}.${end}`, { force: true });
+  const NODE_OPTIONS = [env.NODE_OPTIONS, WARM_OPTIONS].filter(Boolean).join(' ');
+  loadedAhead.set(def.name, spawnProc(def.name, argv, { ...env, NODE_OPTIONS, STACK_WARM_AT: at }, cwd, extra));
+}
+
+/** The process that loaded this very server ahead begins; there is none when it is another by now. */
+function beginLoaded(name, argv, extra) {
+  const rec = loadedAhead.get(name);
+  loadedAhead.delete(name);
+  if (!rec || !ownedAlive(rec)) return null;
+  if (rec.argv.join(' ') !== argv.join(' ') || rec.build !== extra.build || rec.settings !== extra.settings) {
+    process.kill(rec.pid, 'SIGKILL');
+    return null;
+  }
+  keepProc(name, rec);
+  fs.writeFileSync(`${loadsIn(name)}.go`, '');
+  return rec.pid;
+}
+
 async function startNodeService(def, { stop = stopForNewBuild, standalone = false } = {}) {
   const env = def.env();
   const port = Number(env.HTTP_PORT);
@@ -2612,7 +2642,7 @@ async function startNodeService(def, { stop = stopForNewBuild, standalone = fals
     await waitHealthy(def.name, url, rec.pid);
     return;
   }
-  const pid = startProc(def.name, argv, env, cwd, extra);
+  const pid = beginLoaded(def.name, argv, extra) ?? startProc(def.name, argv, env, cwd, extra);
   await waitHealthy(def.name, url, pid);
 }
 
@@ -3990,6 +4020,8 @@ async function cmdStart(flags) {
     await startNats();
     await ensureStreams();
   })();
+  // The last two to come up, where each has a process of its own.
+  for (const def of wanted.filter(({ name }) => ['trade', 'edge'].includes(name) && !runsInHost(name))) loadAhead(def).catch(() => {});
   const chainUp = (async () =>
     on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets, { afterPostgres: pgReady }) : [])();
   const venuesUp = chainUp.then(() => {

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // Not as an argument: the stack's tools know a service by the exact command it runs.
-const WARM_OPTIONS = `--import ${new URL('./warm-start.mjs', import.meta.url).href}`;
+export const WARM_OPTIONS = `--import ${new URL('./warm-start.mjs', import.meta.url).href}`;
 
 const isCode = (name) => !/\.(map|d\.ts|tsbuildinfo)$/.test(name) && !/\.test\.m?js$/.test(name);
 
