@@ -1,4 +1,4 @@
-t = await home('laptop');
+t = await home('phone');
 const p = t.page ?? page; p.setDefaultTimeout(5000);
 const base = new URL(p.url()).origin, w = (ms) => p.waitForTimeout(ms);
 const seen = async (re, sel = 'button, summary, a, [role=button], [role=radio], [role=tab], label') => { const l = p.locator(sel).filter({ hasText: re }); for (let i = (await l.count()) - 1; i >= 0; i--) { const o = l.nth(i); if ((await o.isVisible().catch(() => false)) && !(await o.evaluate((e) => !!e.closest('[inert]') || e.disabled).catch(() => true))) return o; } return null; };
@@ -29,5 +29,5 @@ const closeIt = async (coin, name) => {
   const h = await hold(/^Hold to (close|sell|buy)/i); await w(700); await t.snap(name + '-2-closed'); await w(6500);
   print('held', h, '|', (await text(6000)).match(/[^.]{0,60}is closed.{0,160}/)?.[0], '| HEARD', await heard());
 };
-await p.unrouteAll?.({ behavior: 'ignoreErrors' }); await p.goto(base + '/home'); await w(2500); const r = await rowOf('SOL'); await r.click(); await w(1300); await hit(/^Close$/); await w(1200); { const x = await text(1000); print('review laptop:', x.slice(-330)); } await t.snap('n-close-laptop');
-t = await home('phone'); { const p = t.page ?? page; await p.goto(base + '/coin/SOL'); await p.waitForTimeout(2300); const c = p.getByRole('button', { name: /^Close$/ }).last(); await c.click(); await p.waitForTimeout(1200); const x = (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' '); print('review phone:', x.slice(-420)); await t.snap('n-close-phone'); }
+print('allow', await hit(/^Allow trading/)); await w(3500); print((await text(700))); await t.snap('n-close-phone-2');
+t = await home('laptop'); { const p = t.page ?? page; await p.route(/trade(\.|%2E)watchlists/i, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{}' })); await p.goto(base + '/trade'); await p.waitForTimeout(4000); const y = p.getByRole('button', { name: /^Yours/ }).or(p.getByRole('radio', { name: /^Yours/ })).or(p.getByRole('tab', { name: /^Yours/ })).last(); await y.click().catch(() => print('no Yours')); for (let i = 0; i < 5; i++) { await p.waitForTimeout(1500); const x = (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' '); print(i, x.match(/[^.]{0,20}(list|Nothing|star)[^.]{0,70}\./gi)?.join(' // ')); } await t.snap('n-down-2'); }
