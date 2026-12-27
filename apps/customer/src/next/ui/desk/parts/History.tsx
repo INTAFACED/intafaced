@@ -29,6 +29,7 @@ import {
 import { abs, cmp, isDec, isZero, neg } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { dayDate } from '../../../base/shared';
+import { NONE_CLOSED_YET, OLDER } from '../../../base/borrowed';
 import { booked, listed } from '../../columns/cents.ts';
 import { usePlayed, Picture, Why } from '../after';
 import { snapped } from '../chart/snap';
@@ -331,7 +332,7 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
     closed = useMemo(() => still<Before['closed']>('value' in known ? { ...known, value: known.value.closed } : known), [known]);
   // While older ones are read, the day would say too much: earlier on the same day more may have closed.
   const since = before?.from == null || before.older ? '' : ` since ${lent ? utcDay(before.from) : day(before.from)}`,
-    more = before?.older ? 'reading older ones' : since.trim();
+    more = before?.older ? OLDER[before.older].toLowerCase() : since.trim();
   return (
     <>
       <div className="historyNav">
@@ -339,7 +340,7 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
         {before && tab === 'Closed trades' ? (
           <small className="muted">After fees, before funding{more ? ` · ${more}` : null}</small>
         ) : before?.older ? (
-          <small className="muted">Reading older ones</small>
+          <small className="muted">{OLDER[before.older]}</small>
         ) : null}
       </div>
       {tab === 'Fills' ? (
@@ -347,7 +348,7 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
       ) : (
         <Table
           source={closed}
-          empty={before?.older ? 'Closed trades are still being read. The newest fills are here already.' : `No trade closed${since}`}
+          empty={before?.older ? NONE_CLOSED_YET[before.older] : `No trade closed${since}`}
           cols={['Market', 'Side', 'Result', lent ? 'Day (UTC)' : 'Closed']}
           row={(r) => (
             <tr key={r.id}>
