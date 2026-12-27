@@ -60,4 +60,5 @@ export const TEST_BUDGET = Object.freeze({
   globalSetup: [fileURLToPath(new URL('../scripts/ensure-built.mjs', import.meta.url))],
   ...workspaceExternalDeps(),
   sequence: { sequencer: TimedShardSequencer },
+  setupFiles: [fileURLToPath(new URL('./tick.mjs', import.meta.url))],
 });
