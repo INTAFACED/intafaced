@@ -67,14 +67,13 @@ const loading: Partial<Record<NextPage, Promise<void>>> = {};
 const warmDeskFonts = (): Promise<void> => {
   const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
   if (!fonts?.load) return Promise.resolve();
-  // Avoid blank-text first frame on Desk's font-display:block faces without ever stalling or rejecting navigation.
+  // Avoid blank-text first frame on Desk's font-display:block face without ever stalling or rejecting navigation. One file holds every weight of it, and
+  // the desk is written in no other: the letters of its two other finishes would be 87 kB that nobody sees.
   try {
-    const load = Promise.allSettled([
-      fonts.load('400 12px Inter'),
-      fonts.load('500 12px Inter'),
-      fonts.load('400 12px Geist'),
-      fonts.load('460 12px "Instrument Sans"'),
-    ]).then(() => undefined);
+    const load = fonts.load('400 12px Inter').then(
+      () => undefined,
+      () => undefined,
+    );
     return Promise.race([load, new Promise<void>((r) => setTimeout(r, 120))]);
   } catch {
     return Promise.resolve();
