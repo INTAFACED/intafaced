@@ -14,9 +14,7 @@ const install = async (p) => {
   });
   return rig;
 };
-const rig = await install(page);
-rig.fail = /\/api\/v1\/venue\/(balances|account-summary)/;
-await page.reload(); await page.waitForTimeout(20000);
-print([...rig.hits]);
-await t.snap('autosell-trading-unread');
-print((await page.locator('body').innerText()).match(/How much[^\n]*|You have no[^\n]*|couldn’t be read[^\n]*/g));
+const ph = await home('phone');
+const rig = await install(ph.page);
+await ph.page.waitForTimeout(3000);
+await ph.snap('home');
