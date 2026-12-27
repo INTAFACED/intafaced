@@ -7,7 +7,7 @@ import { inject } from 'vitest';
 import type { DeskView, OrderView } from '@intafaced/partner-desk-contract';
 import type { StopPoint } from '../../src/env.js';
 import { Person, addressOf, call, newWallet } from './client.js';
-import { freePort, startFakeVenue, startService, type Running } from './processes.js';
+import { startFakeVenue, startOnFreePort, type Running } from './processes.js';
 
 let databases = 0;
 
@@ -190,56 +190,38 @@ export class World {
       })().catch(() => req.socket.destroy());
     });
     await new Promise<void>((r) => gate.listen(0, '127.0.0.1', r));
-    const port = await freePort();
-    const service = startService(this.environment(port, { HL_API_URL: `http://127.0.0.1:${(gate.address() as AddressInfo).port}` }));
+    let [service, url]: [Running | undefined, string] = [undefined, ''];
     this.copies.push({
       stop: async () => {
-        await service.kill();
+        await service?.kill();
         gate.closeAllConnections();
         await new Promise((r) => gate.close(r));
       },
     });
-    const url = `http://127.0.0.1:${port}`;
-    await until(
-      'the copy to start',
-      () =>
-        call(url, 'GET', '/health').then(
-          () => true,
-          () => {
-            if (service.ended) throw new Error(`the copy did not start:\n${service.output}`);
-            return false;
-          },
-        ),
-      { good: (up) => up, seconds: 180 },
+    const venue = `http://127.0.0.1:${(gate.address() as AddressInfo).port}`;
+    await startOnFreePort(
+      (port) => this.environment(port, { HL_API_URL: venue }),
+      (begun, at) => ([service, url] = [begun, at]),
     );
     return url;
   }
 
   /** Starts the service, or starts it again after a kill, on the same database and venue. */
-  async start(stopAt?: StopPoint, tries = 5): Promise<void> {
-    const port = await freePort();
+  async start(stopAt?: StopPoint): Promise<void> {
     const share = Number(this.settings.VENUE_WEIGHT_PER_MINUTE ?? (this.realDefaults ? OWNER : FAST).VENUE_WEIGHT_PER_MINUTE);
     if (this.shares.at(-1)?.share !== share) {
       // What was set up without a limit is not what this share is about.
       if (this.shares.length > 0) await this.sql`DELETE FROM partner_desk.request_blocks`.catch(() => undefined);
       this.shares.push({ at: Date.now(), share });
     }
-    this.service = startService(this.environment(port, stopAt ? { PARTNER_DESK_STOP_AT: stopAt } : {}));
-    this.serviceUrl = `http://127.0.0.1:${port}`;
-    for (const person of this.people) person.base = this.serviceUrl;
-    const answers = async (): Promise<boolean> => {
-      if (this.service.ended) return true;
-      return call(this.serviceUrl, 'GET', '/health').then(
-        () => true,
-        () => false,
-      );
-    };
-    // On a PC with a full disk line a start can take more than a minute.
-    await until('the service to start', answers, { good: (is) => is, seconds: 180, everyMs: 10, told: () => this.service.output });
-    if (!this.service.ended) return;
-    // Somebody else on this PC took the port in the meantime.
-    if (tries > 1 && this.service.output.includes('EADDRINUSE')) return this.start(stopAt, tries - 1);
-    throw new Error(`the service did not start:\n${this.service.output}`);
+    await startOnFreePort(
+      (port) => this.environment(port, stopAt ? { PARTNER_DESK_STOP_AT: stopAt } : {}),
+      (service, url) => {
+        this.service = service;
+        this.serviceUrl = url;
+        for (const person of this.people) person.base = url;
+      },
+    );
   }
 
   async restart(stopAt?: StopPoint): Promise<void> {
@@ -371,10 +353,34 @@ export class World {
     if (passed !== null) throw new Error(`THE SHARE WAS PASSED: ${passed}`);
   }
 
+  /** When the minute that the points are counted in was put forward, and by how much. */
+  private readonly skipped: { at: number; ms: number }[] = [];
+  /**
+   * The minute that every copy of the service counts its points in goes on by this much, as if so much time had passed: in the database, where
+   * the copies count, and here, where the venue's count is held against it. Points taken within the last two seconds go on counting from now,
+   * since their question may still be on its way to the venue.
+   */
+  async minuteGoesOn(ms: number): Promise<void> {
+    await this.sql.begin(async (sql) => {
+      // Nobody takes any while this runs: see `take_points`.
+      await sql`SELECT pg_advisory_xact_lock(hashtext('partner_desk.request_blocks'))`;
+      await sql`UPDATE partner_desk.request_blocks SET taken_at = taken_at - ${ms} * interval '1 millisecond'
+        WHERE answered OR taken_at < clock_timestamp() - interval '2 seconds'`;
+      this.skipped.push({ at: Date.now(), ms });
+    });
+  }
+
+  /** What the service and its copies asked the venue, by the time of the minute it is counted in. */
+  async asked(): Promise<VenueState['requests']> {
+    const { requests } = await this.venueState();
+    const later = (at: number): number => this.skipped.reduce((sum, s) => (at >= s.at ? sum + s.ms : sum), 0);
+    return requests.filter((r) => !r.fromTest).map((r) => ({ ...r, at: r.at + later(r.at) }));
+  }
+
   /** The most points in any minute, as the venue counted them, for each share that was set. Others ask from the same address too. */
   async pointsInAMinute(): Promise<{ share: number; most: number }[]> {
     if (this.shares.every((s) => s.share >= 1_000_000)) return [];
-    const all = (await this.venueState()).requests.filter((r) => !r.fromTest);
+    const all = await this.asked();
     return this.shares.map(({ at, share }, n) => {
       const own = all.filter((r) => r.at >= at && r.at < (this.shares[n + 1]?.at ?? Number.POSITIVE_INFINITY));
       let [most, sum, first] = [0, 0, 0];

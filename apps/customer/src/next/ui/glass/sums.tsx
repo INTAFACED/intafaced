@@ -26,10 +26,15 @@ function useProjection(plug: Plug, page: Page, inputs: readonly unknown[], previ
 }
 
 const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' };
-/** What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. */
+/**
+ * What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. Null while that place is
+ * still being read, or where it couldn't be: a sum of what nobody read is no zero.
+ */
 export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: string; before: Dec; after: Dec } | null {
-  const all = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === asset && h.where === where && !h.onItsWay);
-  if (!all.length && (by.startsWith('-') || isUnread(plug, where, asset))) return null;
+  const read = known(plug.holdings.read());
+  if (!read || isUnread(plug, where, asset)) return null;
+  const all = read.filter((h) => h.asset === asset && h.where === where && !h.onItsWay);
+  if (!all.length && by.startsWith('-')) return null;
   const before = all.reduce<Dec>((n, h) => add(n, h.amount), '0'),
     after = by.startsWith('-') ? sub(before, neg(by)) : add(before, by);
   return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: after.startsWith('-') ? '0' : after };

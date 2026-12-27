@@ -172,3 +172,12 @@ export function decisionGerund(decision: ReplayDecision, fallback?: string): str
 export function plainEventWords(words: string): string {
   return plainNames(words.replace(/^(?:Future\s+)?[AB]\s*·\s*/i, ''));
 }
+
+/** Where two names stand between `top` and `bottom`: near their lines and never less than `gap` apart. At an edge both move, not only the one that meets it. */
+export function keptApart(upper: number, lower: number, gap: number, top: number, bottom: number): readonly [number, number] {
+  const within = (y: number, to: number): number => Math.max(top, Math.min(to, y));
+  const [a, b] = [within(upper, bottom), within(lower, bottom)];
+  if (b - a >= gap) return [a, b];
+  const first = within((a + b - gap) / 2, bottom - gap);
+  return [first, first + gap];
+}

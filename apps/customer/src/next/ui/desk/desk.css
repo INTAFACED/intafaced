@@ -564,7 +564,8 @@
     /* The longest name, BRENTOIL, needs 61 px of the narrowest list. */
     grid-template-columns: minmax(62px, 1fr) 0 68px 60px;
     text-align: right;
-    padding: 0 12px;
+    /* At its end "NY" stands beside a share's figure. */
+    padding: 0 17px 0 12px;
     height: var(--watch-row, 28px);
     gap: 0;
     align-items: baseline;
@@ -1703,6 +1704,9 @@
     width: 52px;
     text-align: right;
   }
+  & .longStep .grouping {
+    width: 60px;
+  }
   & .watch .head select {
     appearance: none;
   }
@@ -2049,7 +2053,7 @@
     padding-right: calc(10px - var(--bar, 0px));
   }
   & .watch > .scroll .watchrow {
-    padding-right: calc(12px - var(--bar, 0px));
+    padding-right: calc(17px - var(--bar, 0px));
   }
   & .watch .subhead {
     height: round(down, 20px, var(--px, 1px));

@@ -237,7 +237,10 @@ export const Track = memo(function Track({
     S = Number(stop) || null,
     T = Number(target) || null,
     [state = '', freshness, split] = read.split(':'),
-    unsure = k.is === 'old' || freshness === 'unknown' || freshness === 'old',
+    // an account that somebody only looks at was read once: its exits are that reading's, however old the prices are, and nothing asks for them again
+    readOnce = plug.mode === 'watching',
+    aged = k.is === 'old' && !readOnce,
+    unsure = aged || freshness === 'unknown' || freshness === 'old',
     reach = Math.max(S ? Math.abs(now - S) : 0, T ? Math.abs(T - now) : 0, Math.abs(now - e) * 1.25, now * 0.02);
   /** Its stop closes only this much of it, or comes after the liquidation. */
   const part = state.startsWith('part ') ? state.slice(5) : '';
@@ -257,14 +260,14 @@ export const Track = memo(function Track({
       <i className="in" style={{ left: `${xe}%` }} />
       <i className="bead" style={{ left: `${x}%` }} />
       {unsure && !S && !T ? (
-        // neither is known yet, and the engine goes on asking: one line for both
-        <small className="both">Checking exits</small>
+        // neither is known: one line for both, short enough for the narrowest row. Of their own account the engine goes on asking.
+        <small className="both">{readOnce ? 'Exits not read' : 'Checking exits'}</small>
       ) : (
         <>
           {/* A dash, not "not known": both ends have to fit into the narrow line of a phone. */}
           <small className={S && !part && !unsure ? '' : 'warn'}>
             {unsure && !would
-              ? S && (k.is === 'old' || freshness === 'old')
+              ? S && (aged || freshness === 'old')
                 ? `${priced(m, stop)}, not checked`
                 : `${stopCap(side)} –`
               : S
