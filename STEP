@@ -1,4 +1,4 @@
-const p=t.page;
+t = await home('phone'); const p=t.page; await p.waitForTimeout(1500);
 const lines=['put 200 bucks on eth going up and get me out if it drops 3 percent','two hundred on sol and two hundred on eth','weck mich wenn bitcoin unter vierzigtausend fällt','long btc with 500 at 10x'];
 await p.getByRole('button',{name:'Search or say what to do'}).filter({visible:true}).last().tap(); await p.waitForTimeout(900);
 for (const [i,l] of lines.entries()) {
