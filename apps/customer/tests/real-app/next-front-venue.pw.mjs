@@ -51,14 +51,19 @@ async function honestPosition(page, owner, { market, size, stop }) {
  * With nothing open: what came in, what closing made and what it cost are what the exchange has on record, and together they are what lies there now. The
  * parts of what changed add up to the last digit.
  */
-async function honestMoney(page, owner) {
-  const t0 = Date.now();
-  const lab = (words) => console.log(`LABM +${((Date.now() - t0) / 1000).toFixed(1)} ${words}`);
+const t0 = Date.now();
+function watchAll(page) {
   page.on('response', async (r) => {
     if (!r.url().includes('/api/')) return;
-    const body = r.request().method() === 'GET' || /batch|gather/.test(r.url()) ? (await r.text().catch(() => '')).length : 0;
-    lab(`${r.status()} ${r.request().method()} ${r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 260)} ${body}`);
+    const text = await r.text().catch(() => '');
+    const asks = [...new URL(r.url()).searchParams.getAll('ask'), new URL(r.url()).pathname].map((one) => one.split('/').at(-1).split('?')[0] + (/since=([^&]*)/.exec(one)?.[1] ?? '').slice(0, 24));
+    let at = text.search(/deposit"/i);
+    lab(`${r.status()} ${asks.join(' ')} ${text.length} ${r.request().timing().responseEnd.toFixed(0)}ms ${at < 0 ? '' : 'DEP ' + text.slice(Math.max(0, at - 160), at + 120)}`);
   });
+}
+const lab = (words) => console.log(`LABM +${((Date.now() - t0) / 1000).toFixed(1)} ${words}`);
+async function honestMoney(page, owner) {
+  lab('money begins');
   const off = async () => {
     const [shown, summary, fills] = await Promise.all([
       moneyShown(page),
@@ -162,6 +167,8 @@ test('the stop of a position moves, half of it closes under that stop, and closi
   test.setTimeout(240_000);
   const trade = { market: 'ETH-PERP', size: '0.2', stop: '2850' };
   const { privateKey, owner } = await wallet(trade.market);
+  watchAll(page);
+  lab('deposited');
   await openToTrade(page, run.read().listed, privateKey);
   await open(page, owner, trade);
   await honestPosition(page, owner, trade);
