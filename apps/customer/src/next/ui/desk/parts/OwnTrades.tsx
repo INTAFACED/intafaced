@@ -2,7 +2,7 @@
  * Somebody's own trades on the desk, read from the public address they gave: the last finished one, from the first fill to what was left, and what is
  * still open. Nothing here can be sent. One button leads back to the play money as they left it.
  */
-import { useEffect, useEffectEvent, useMemo } from 'react';
+import { useEffect, useEffectEvent, useMemo, useSyncExternalStore } from 'react';
 import { BACK_TO_PLAY } from '../../../base/play-words';
 import { still } from '../../../base/known';
 import { fillLines, lastTradeOf, type FillLine, type LastTrade } from '../../../base/last-trade';
@@ -11,7 +11,7 @@ import { tradesHere } from '../../../base/outside';
 import { clockTime } from '../../../base/shared';
 import type { Live, Market } from '../../../plug';
 import type { Before } from '../../../plug/copy';
-import { cash, day, Icon, Pair, price, time, tone, units, useFeed, usePlug, useShell, val } from '../core';
+import { base, Buffered, cash, day, doneAt, Icon, Pair, price, time, tone, units, useFeed, usePlug, useShell, val } from '../core';
 import { useLook } from '../look-up';
 import { Head } from '../look';
 import './own-trades.css';
@@ -23,16 +23,32 @@ export function useOwnView(): boolean {
     who = val(useFeed(p.who));
   return p.mode === 'watching' && !!p.borrowed?.address && tradesHere(who);
 }
+/** The finished trade they pressed in the list. Another account has other ones, so each list begins without. */
+let chosen: string | null = null;
+const watchers = new Set<() => void>();
+const choose = (id: string | null): void => {
+  chosen = id;
+  for (const tell of watchers) tell();
+};
+const useChosen = () =>
+  useSyncExternalStore(
+    (tell) => {
+      watchers.add(tell);
+      return () => void watchers.delete(tell);
+    },
+    () => chosen,
+  );
 /** `market` absent: the newest of all. Undefined: nobody knows yet. */
 export function useLastTrade(market?: string): LastTrade | null | undefined {
   const p = usePlug(),
     own = useOwnView(),
     before = useFeed((own && p.borrowed?.before) || NOT_READ),
-    markets = val(useFeed(p.markets));
+    markets = val(useFeed(p.markets)),
+    id = useChosen();
   return useMemo(() => {
     if (!own || !markets || before.is === 'loading') return undefined;
-    return lastTradeOf(val(before), (id) => markets.some((m) => m.id === id), market);
-  }, [own, before, markets, market]);
+    return lastTradeOf(val(before), (one) => markets.some((m) => m.id === one), market, market === undefined ? null : id);
+  }, [own, before, markets, market, id]);
 }
 /** Where their last trade was, there the desk goes, once and only while nobody has pressed anything. */
 export function ToLastTrade() {
@@ -46,6 +62,7 @@ export function ToLastTrade() {
   }, [at]);
   useEffect(() => {
     pressed = false;
+    choose(null);
     const press = () => void (pressed = true);
     window.addEventListener('pointerdown', press, true);
     window.addEventListener('keydown', press, true);
@@ -118,7 +135,7 @@ export function OwnTicket({ m, of }: { m: Market; of: LastTrade }) {
     open = val(useFeed(p.positions))?.find((one) => one.market === m.id);
   return (
     <section className="panel ticket">
-      <Head name="Last closed trade" />
+      <Head name={of.newest ? 'Last closed trade' : 'Closed trade'} />
       <div className="scroll orderForm ownTrade">
         <div className="ownLeft">
           <b className={tone(of.left)}>{cash(of.left, true)}</b>
@@ -157,5 +174,77 @@ export function OwnTicket({ m, of }: { m: Market; of: LastTrade }) {
         <BackToPlay />
       </div>
     </section>
+  );
+}
+/** For an account whose finished trades nobody can tell, or a market without one: what is open there, and the way back. */
+export function OwnFoot() {
+  const at = usePlug().borrowed?.at;
+  if (!useOwnView() || at === undefined) return null;
+  return (
+    <div className="ownTrade">
+      <small className="viewOnly">View only · Read {time(at)}</small>
+      <BackToPlay />
+    </div>
+  );
+}
+/** Their finished trades, the newest first. A press puts one on the chart and in the panel beside it. */
+export function ClosedTrades() {
+  const p = usePlug(),
+    { go, market } = useShell(),
+    before = useFeed(p.borrowed?.before ?? NOT_READ),
+    markets = val(useFeed(p.markets)),
+    stands = useLastTrade(market),
+    all = val(before)?.closed ?? [],
+    known = (id: string) => markets?.find((m) => m.id === id);
+  return (
+    <div className="study closedTrades">
+      <div className="studyHead">
+        <b>Closed trades</b>
+        <small>After fees, before funding</small>
+        <i className="grow" />
+      </div>
+      <Buffered of={before}>
+        {all.length ? (
+          <table>
+            <thead>
+              <tr>
+                {['Market', 'Side', 'Size', 'Entry', 'Average exit', 'Result', 'Closed'].map((name) => (
+                  <th key={name}>{name}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {all.slice(0, 40).map((one) => {
+                const m = known(one.market);
+                return (
+                  <tr key={one.id} className={stands?.id === one.id ? 'selected' : ''}>
+                    <td>
+                      <button
+                        type="button"
+                        disabled={!m || !one.trade}
+                        onClick={() => {
+                          choose(one.id);
+                          go('desk', one.market);
+                        }}
+                      >
+                        {base(one.market)}
+                      </button>
+                    </td>
+                    <td className={one.side === 'long' ? 'pos' : 'neg'}>{one.side === 'long' ? '▲ Long' : '▼ Short'}</td>
+                    <td>{one.trade ? units(one.trade.size) : '—'}</td>
+                    <td>{one.trade ? price(one.trade.entry, m) : '—'}</td>
+                    <td>{one.trade ? price(one.trade.exit, m) : '—'}</td>
+                    <td className={tone(one.result)}>{cash(one.result, true)}</td>
+                    <td>{doneAt(one.at)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
+          <p className="muted">No trade closed{val(before)?.from ? ` since ${day(val(before)!.from!)}` : ''}</p>
+        )}
+      </Buffered>
+    </div>
   );
 }

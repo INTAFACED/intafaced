@@ -9,6 +9,8 @@ import { centsTo } from './total.ts';
 
 export interface LastTrade {
   readonly id: string;
+  /** The last one of its market. */
+  readonly newest: boolean;
   readonly market: MarketId;
   readonly side: Side;
   readonly size: Dec;
@@ -28,9 +30,15 @@ export interface LastTrade {
   /** The first one first. */
   readonly fills: readonly Fill[];
 }
-/** `market`: only one of this market. `known`: whether this app has the market at all, or its chart could not be opened. */
-export function lastTradeOf(before: Before | null | undefined, known: (id: MarketId) => boolean, market?: MarketId): LastTrade | null {
-  const one = before?.closed.find((x) => x.trade && known(x.market) && (market === undefined || x.market === market));
+/** `market`: only one of this market. `known`: whether this app has the market at all, or its chart could not be opened. `id`: the one they chose. */
+export function lastTradeOf(
+  before: Before | null | undefined,
+  known: (id: MarketId) => boolean,
+  market?: MarketId,
+  id?: string | null,
+): LastTrade | null {
+  const all = before?.closed.filter((x) => x.trade && known(x.market) && (market === undefined || x.market === market)),
+    one = all?.find((x) => x.id === id) ?? all?.[0];
   if (!before || !one?.trade) return null;
   const { openedAt, size, entry, exit, made, fees, fills: count, funding } = one.trade,
     exact = funding === null ? one.result : add(one.result, funding),
@@ -38,6 +46,7 @@ export function lastTradeOf(before: Before | null | undefined, known: (id: Marke
     [inMade, inFees, inFunding] = centsTo([made, neg(fees), funding ?? '0'], left);
   return {
     id: one.id,
+    newest: one === all![0],
     market: one.market,
     side: one.side,
     size,

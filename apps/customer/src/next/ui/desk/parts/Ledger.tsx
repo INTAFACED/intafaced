@@ -20,6 +20,7 @@ import { AfterLine } from '../after';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { recordedOffered } from '../../../base/recorded';
+import { ClosedTrades, useOwnView } from './OwnTrades';
 import { TakeOver, useGuest, useHere } from './TakeOver';
 import { Decide } from '../recorded/Decide';
 import { useRecorded } from '../recorded/now';
@@ -286,6 +287,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   const guest = useGuest(),
     stranger = val(useFeed(p.who))?.as === 'visitor',
     playsHere = useHere(),
+    ownView = useOwnView(),
     recorded = useRecorded();
   const [rows, extend] = useState(32);
   const [held, freeze] = useState<string[] | null>(null);
@@ -458,7 +460,11 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
             <FirstSteps orders />
           ) : type === 'Positions' ? (
             ps && !ps.length ? (
-              <FirstSteps orders={false} guest={stranger} age={account.is === 'known' ? <State of={visible} /> : null} />
+              ownView ? (
+                <ClosedTrades />
+              ) : (
+                <FirstSteps orders={false} guest={stranger} age={account.is === 'known' ? <State of={visible} /> : null} />
+              )
             ) : openThen ? (
               <LastVisit now={visible} none="No positions" table={openThen.value.length > 0 && <LastPositions rows={openThen.value} />} />
             ) : (
@@ -546,7 +552,12 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
           ) : null}
         </div>
         {recorded && isPositions && !!ps?.length && <Decide />}
-        {playsHere && !isPositions && !!os?.length && os.length + waits.length < 4 && (
+        {ownView && isPositions && !!ps?.length && ps.length <= 4 && (
+          <div className="scroll remainder">
+            <ClosedTrades />
+          </div>
+        )}
+        {(playsHere || ownView) && !isPositions && !!os?.length && os.length + waits.length < 4 && (
           <div className="scroll remainder">
             <FirstSteps orders />
           </div>

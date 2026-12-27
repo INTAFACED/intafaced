@@ -1,3 +1,4 @@
+import { ClosedTrades, useOwnView } from './OwnTrades';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Candle, Dec, Fill, Live, MarketId } from '../../../plug';
 import type { Before } from '../../../plug/copy';
@@ -324,7 +325,8 @@ const utcDay = (at: number): string => dayDate(at, 'UTC');
  * sides of each, so anything exact would tell whose account it is.
  */
 function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
-  const [tab, choose] = useState('Closed trades'),
+  const own = useOwnView(),
+    [tab, choose] = useState(own ? 'Fills' : 'Closed trades'),
     known = useFeed(of),
     before = val(known),
     // Of one answer always the same list, or the page would begin at its top with every price.
@@ -333,13 +335,20 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
   return (
     <>
       <div className="historyNav">
-        <Tabs items={['Closed trades', ...(lent ? [] : ['Fills'])]} value={tab} onChange={choose} kind="under" />
-        {before && tab === 'Closed trades' ? (
+        <Tabs
+          items={own ? ['Fills', 'Closed trades'] : ['Closed trades', ...(lent ? [] : ['Fills'])]}
+          value={tab}
+          onChange={choose}
+          kind="under"
+        />
+        {before && !own && tab === 'Closed trades' ? (
           <small className="muted">After fees, before funding{since ? ` ·${since}` : null}</small>
         ) : null}
       </div>
       {tab === 'Fills' ? (
         <Fills why={`No fills${since}`} />
+      ) : own ? (
+        <ClosedTrades />
       ) : (
         <Table
           source={closed}

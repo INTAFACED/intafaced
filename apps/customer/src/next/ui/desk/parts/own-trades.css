@@ -45,6 +45,9 @@
       }
     }
   }
+  & .fillList > .spread {
+    padding-bottom: 3px;
+  }
   & .fillLine {
     display: grid;
     grid-template-columns: 1fr 1.35fr auto;

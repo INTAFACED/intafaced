@@ -52,7 +52,7 @@ import {
   Buffered,
 } from '../core';
 
-import { OwnTicket, useLastTrade } from './OwnTrades';
+import { OwnFoot, OwnTicket, useLastTrade } from './OwnTrades';
 import { PlayOrder, PlayPosition } from './PlaySums';
 import { usePlan, valid, shifted, type Plan } from './plan';
 import { Band, Count, rungColumns, Rungs } from './Ladder';
@@ -155,6 +155,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
             )}
           </Buffered>
         </div>
+        <OwnFoot />
       </div>
     </section>
   );

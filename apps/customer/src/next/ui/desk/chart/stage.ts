@@ -2004,6 +2004,7 @@ export class Stage implements Drawn {
   private trade(c: CanvasRenderingContext2D, told: Told): void {
     const [x0, y0, x1, y1] = [this.xAt(told.from), this.yAt(told.entry), this.xAt(told.to), this.yAt(told.exit)];
     if (x1 < PAD || x0 > this.X) return;
+    const drawn: { x: number; y: number; side: string }[] = [];
     this.clip(c, 0, this.bottom + 8, () => {
       c.save();
       c.strokeStyle = thin(ink.last, 0.72);
@@ -2014,7 +2015,6 @@ export class Stage implements Drawn {
       c.lineTo(x1, y1);
       c.stroke();
       c.setLineDash([]);
-      const drawn: { x: number; y: number; side: string }[] = [];
       for (const { t, p, side } of told.fills) {
         const x = this.xAt(t),
           y = this.yAt(p);
@@ -2039,7 +2039,10 @@ export class Stage implements Drawn {
           up = i ? rises : !rises,
           w = Math.ceil(this.width(text, type)) + 14,
           left = Math.max(PAD, Math.min(this.X - w - 4, near ? (i ? x + 9 : x - w - 9) : x - w / 2)),
-          top = Math.max(this.top - 20, Math.min(this.bottom - 14, y + (up ? -28 : 10))),
+          // Beyond every fill that would lie under the words.
+          beside = drawn.filter((one) => one.side === side && one.x > left - 6 && one.x < left + w + 6).map((one) => one.y),
+          edge = up ? Math.min(y, ...beside) : Math.max(y, ...beside),
+          top = Math.max(this.top - 20, Math.min(this.bottom - 14, edge + (up ? -26 : 8))),
           color = side === 'buy' ? ink.up : ink.down;
         c.beginPath();
         c.roundRect(this.crisp(left), this.crisp(top), w, 18, corner());
@@ -2439,6 +2442,8 @@ export class Stage implements Drawn {
     // Stay at the quoted price while crossing the short gap into the card.
     // A vertical move on the canvas still walks prices one tick at a time.
     const at = this.card.read();
+    // Over the sums of a trade nobody asks about the price behind them.
+    if (!h && (e.target as Element).closest?.('.told')) return this.leave();
     if (!h && at?.is === 'point') {
       const el = this.host.querySelector<HTMLElement>('.atPointer:has(.pointActions)');
       if (el && el.style.visibility !== 'hidden') {
