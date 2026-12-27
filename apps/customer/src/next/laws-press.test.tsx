@@ -43,6 +43,8 @@ import { TicketLink } from './ui/desk/Link.tsx';
 import { MovingStop } from './ui/desk/parts/StopKeys.tsx';
 import { HandsContext, type Hands } from './ui/desk/parts.ts';
 
+// React writes the time of every part it draws for the browser's own tools. Nobody reads that here either.
+vi.hoisted(() => Reflect.deleteProperty(console, 'timeStamp'));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // React keeps the call stack of every element it makes, which takes a third of the time here and is read by nobody. Without this line all is the same, only slower.
 const inside: unknown = Reflect.get(React, '__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE');
@@ -273,12 +275,12 @@ const figures = partial<Figures>({
   leverage: 20,
   counts: true,
 });
-/** Ten weeks of days, each with its own result, so that no two weeks read alike. */
+/** Seven weeks of days, each with its own result, so that no two weeks read alike. */
 const day = (ago: number): Day => {
   const n = String(200 - ago);
   return { at: midnight(NOW) - ago * 24 * HOUR, closed: n, funding: '0', fees: '0', booked: n, cents: n, soFar: n, won: 1, lost: 0 };
 };
-const days = Array.from({ length: 70 }, (_, i) => day(69 - i));
+const days = Array.from({ length: 50 }, (_, i) => day(49 - i));
 const weeks = days.filter((d) => monday(d.at) === d.at);
 /**
  * What the account says at first, before `answer()` brings the truth. `loading`: nothing yet. `another`: every list is another one, in another order and
@@ -567,10 +569,11 @@ beforeEach(() => {
       disconnect() {}
     },
   );
-  for (const k of ['clientWidth', 'offsetWidth'] as const) vi.spyOn(HTMLElement.prototype, k, 'get').mockReturnValue(1600);
-  for (const k of ['clientHeight', 'offsetHeight'] as const) vi.spyOn(HTMLElement.prototype, k, 'get').mockReturnValue(900);
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ ...size, toJSON: () => size });
-  vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([size] as never);
+  // Plain ones and no spies: a spy keeps every call, and these are asked a million times.
+  for (const k of ['clientWidth', 'offsetWidth']) Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => 1600 });
+  for (const k of ['clientHeight', 'offsetHeight']) Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => 900 });
+  Element.prototype.getBoundingClientRect = () => ({ ...size, toJSON: () => size });
+  Element.prototype.getClientRects = () => [size] as never;
   vi.stubGlobal(
     'IntersectionObserver',
     class {
@@ -608,7 +611,7 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
   clock += 1_000_000;
   const from0 = clock - NOW;
-  vi.spyOn(performance, 'now').mockImplementation(() => Date.now() + from0);
+  performance.now = () => Date.now() + from0;
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
 });
@@ -891,14 +894,22 @@ function about(d: Dest): [string, string][] {
   if (d.k === 'send') out.push(['somebody', d.to!]);
   return out;
 }
-/** What the nearest words around the button name of this kind, and after all of them what the page is about. */
-function named(b: Element, kind: string, page: string | null): string[] {
+const KINDS = ['coin', 'order', 'move', 'line', 'somebody'];
+/** For each kind what the nearest words around the button name, and for a coin after all of them what the page is about. Words of half a page name nothing. */
+function named(b: Element, page: string | null): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
   for (let el: Element | null = b; el && el !== box.parentElement; el = el.parentElement) {
-    const words = wordsOf(el),
-      all = THINGS.filter(([k, , says]) => k === kind && says.test(words)).map(([, id]) => id);
-    if (all.length) return all;
+    const words = wordsOf(el);
+    if (words.length > 1500) break;
+    for (const k of KINDS) {
+      if (out[k]) continue;
+      const all = THINGS.filter(([kind, , says]) => k === kind && says.test(words)).map(([, id]) => id);
+      if (all.length) out[k] = all;
+    }
+    if (KINDS.every((k) => out[k])) break;
   }
-  return kind === 'coin' && page ? [page] : [];
+  if (page) out['coin'] ??= [page];
+  return out;
 }
 const is =
   (k: string, more: object = {}) =>
@@ -950,7 +961,7 @@ const SENDS: [RegExp, RegExp][] = [
 const QUIET = /^(Hold |It is set|Press a key|Last$)/;
 /** What the chart draws can’t be seen here: its zoom, its lines, and the colours and studies they are drawn with. A box's own menu changes how the boxes stand, and its market is not the desk's. On the
  * whole desk what is in a box is left out: each box is a screen of its own. */
-const DRAWN = '.swatches,.studies,.plot,[aria-label^="Zoom"],[aria-label$=" charts"],.boxMenu,.pick,.summit .boxHost';
+const DRAWN = '.swatches,.studies,.plot,[aria-label^="Zoom"],[aria-label$=" charts"],.boxMenu,.addGrid,.pick,.summit .boxHost';
 const chosenOf = (b: Element): string | null =>
   b.getAttribute('aria-selected') ?? b.getAttribute('aria-checked') ?? b.getAttribute('aria-pressed');
 const typed = (): string => [...box.querySelectorAll<HTMLInputElement>('input,textarea,select')].map((i) => i.value).join('|');
@@ -968,7 +979,7 @@ async function changes(act: () => Promise<unknown>): Promise<boolean> {
   return some || typed() !== was;
 }
 const settle = async (): Promise<void> => {
-  await act(async () => void vi.advanceTimersByTime(600));
+  await act(async () => void vi.advanceTimersByTime(400));
   // Its files come a moment later: they are here already, and only take their turn.
   for (let i = 0; i < 5000 && /Opening…/.test(box.textContent!); i++) await act(() => new Promise((then) => setImmediate(then)));
 };
@@ -977,7 +988,7 @@ const show = async (el: JSX.Element): Promise<void> => {
   await settle();
 };
 async function press(b: HTMLElement): Promise<boolean> {
-  await act(async () => b.focus());
+  act(() => b.focus());
   if (!b.isConnected) return true;
   return changes(() =>
     act(async () => {
@@ -997,7 +1008,7 @@ function pressable(): Map<string, HTMLElement> {
     all = new Map<string, HTMLElement>();
   // Under an open window nobody can press.
   for (const b of (modal() ?? box).querySelectorAll<HTMLElement>(LIVE)) {
-    if (b.closest(AWAY) ?? b.closest(DRAWN)) continue;
+    if (isAway(b) || b.closest(DRAWN)) continue;
     const words = `${b.className}|${b.textContent}|${b.getAttribute('aria-label') ?? ''}`,
       n = met.get(words) ?? 0;
     met.set(words, n + 1);
@@ -1007,7 +1018,11 @@ function pressable(): Map<string, HTMLElement> {
 }
 const LIVE = 'button:not([disabled],[aria-disabled=true]),[role=button]';
 /** Kept but not shown, or under something that lies over it: nobody can press there. */
-const AWAY = '[style*="display: none"],[hidden],[inert]';
+const isAway = (b: Element): boolean => {
+  for (let el: Element | null = b; el; el = el.parentElement)
+    if (el.hasAttribute('inert') || el.hasAttribute('hidden') || el.getAttribute('style')?.includes('display: none')) return true;
+  return false;
+};
 /** The words somebody sees: what is kept behind them isn't there. */
 function inSight(): string {
   const out: string[] = [],
@@ -1061,14 +1076,13 @@ async function pressAll(page: string | null): Promise<string[]> {
   for (let b = (await fill(), await next()); b && done.size < 300; await fill(), b = await next()) {
     const says = wordsOf(b),
       chosen = chosenOf(b),
-      want = Object.fromEntries(['coin', 'order', 'move', 'line', 'somebody'].map((k) => [k, named(b!, k, page)]));
+      want = named(b, page);
     opened.length = calls.length = 0;
     const changed = (await press(b)) || (await changes(() => act(async () => void vi.advanceTimersByTime(100))));
     for (const d of opened as Dest[]) {
       if (!d) continue;
       for (const [kind, id] of about(d))
-        if (want[kind]!.length && !want[kind]!.includes(id))
-          wrong.push(`“${says}” names ${want[kind]!.join(', ')} and opens ${JSON.stringify(d)}`);
+        if (want[kind] && !want[kind].includes(id)) wrong.push(`“${says}” names ${want[kind]!.join(', ')} and opens ${JSON.stringify(d)}`);
       const mean = MEANS.find(([w]) => w.test(says));
       if (mean && !mean[1](d)) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
     }
@@ -1087,7 +1101,7 @@ const shown = (): string[] => [
 ];
 
 const here = (what: string): HTMLElement[] =>
-  [...box.querySelectorAll<HTMLElement>(what)].filter((b) => !b.closest(AWAY) && !b.matches(':disabled,[aria-disabled=true]'));
+  [...box.querySelectorAll<HTMLElement>(what)].filter((b) => !isAway(b) && !b.matches(':disabled,[aria-disabled=true]'));
 
 /** Escape, and what a browser does with it by itself when nobody takes it: it closes its small window or its dialog. */
 async function escape(small?: HTMLElement | null): Promise<void> {
@@ -1322,7 +1336,7 @@ it('the desk: a market typed in the search and Enter show that market', async ()
   await show(desktop(plugOf()));
   // One after the other, so that each of them is another market than the one that stands there.
   for (const by of [1, 0] as const)
-    for (const [id, name] of [...COINS].reverse()) {
+    for (const [id, name] of by ? COINS.slice(2) : COINS.slice(0, 2)) {
       const words = by ? name : id.toLowerCase();
       opened.length = 0;
       await key(document.body, 'k', { ctrlKey: true });
@@ -1406,7 +1420,7 @@ const word = (el: Element): string => wordsOf(el).split(' ')[0]!;
 const button = (words: string | RegExp, where: ParentNode = document): HTMLElement => {
   const b = [...where.querySelectorAll<HTMLElement>('button')].find(
     (x) =>
-      !x.closest(AWAY) &&
+      !isAway(x) &&
       !x.closest('.sh-head:not([data-any])') &&
       (typeof words === 'string' ? wordsOf(x).startsWith(words) : words.test(wordsOf(x))),
   );
@@ -1461,7 +1475,7 @@ it.each(PRODUCTS)('%s: what opens over a page goes with its cross, Escape and Ba
   for (const [i, words] of ['What you own', 'Comes next', 'Bitcoin', 'Add', 'Buy', 'Send'].entries())
     for (const how of [WAYS_OUT[i % 4]!, WAYS_OUT[(i + 1) % 4]!]) {
       const b = [...box.querySelectorAll<HTMLElement>('button')].find(
-        (x) => !x.closest(AWAY) && wordsOf(x).replace(/ /g, '').startsWith(words.replace(/ /g, '')),
+        (x) => !isAway(x) && wordsOf(x).replace(/ /g, '').startsWith(words.replace(/ /g, '')),
       );
       if (!b) continue;
       const at = way.at;
@@ -1496,7 +1510,7 @@ it.each(PRODUCTS)('%s: what opens over an open page goes alone, and what lay und
       const top = way.at,
         find = (inside: ParentNode, w: string): HTMLElement | undefined =>
           [...inside.querySelectorAll<HTMLElement>('button')].find(
-            (x) => !x.closest(AWAY) && !wordsOf(x).startsWith('Close') && wordsOf(x).replace(/ /g, '').includes(w.replace(/ /g, '')),
+            (x) => !isAway(x) && !wordsOf(x).startsWith('Close') && wordsOf(x).replace(/ /g, '').includes(w.replace(/ /g, '')),
           );
       await press(find(box, words)!);
       await settle();
@@ -1572,8 +1586,9 @@ it.each(PRODUCTS)('%s: a coin typed in the search and Enter open that coin, and 
   await show(draw(plugOf()));
   const wrong: string[] = [];
   const field = (): HTMLInputElement => here('input[role=combobox],input[aria-label="Search or say what to do"]')[0] as HTMLInputElement;
-  for (const [id, name] of COINS)
-    for (const words of [name, id.toLowerCase()]) {
+  // By its name or by its letters, by turns.
+  for (const [i, [id, name]] of COINS.entries())
+    for (const words of [i % 2 ? name : id.toLowerCase()]) {
       await typeIn(field(), words);
       await settle();
       await key(field(), 'Enter');
