@@ -33,6 +33,7 @@ export class HyperliquidWalletReads extends HyperliquidReads {
         appEnv: 'test',
         fetch: options.fetch,
         shareReads: true,
+        historySideBySide: 4,
         warn: options.warn,
         ...(options.clock ? { clock: options.clock } : {}),
         ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),

@@ -198,6 +198,8 @@ export interface HyperliquidTestnetOptions {
   /** External: A wallet refuses an EIP-712 domain on any chain other than the one it is on when it signs a user-signed action. */
   readonly walletChainId?: number;
   readonly shareReads?: boolean;
+  /** How many pages of somebody's whole history are asked for at once. Left out: one, as many people share one allowance. */
+  readonly historySideBySide?: number;
   readonly ownRead?: () => boolean;
   readonly marketStream?:
     | true

@@ -116,6 +116,7 @@ import {
 import { accountFeeRates } from './fee-rates.js';
 import { homeTermsAt } from './home-hours.js';
 import { freeOfSeparate, freeOfUnified, heldApart, MAIN_LIST, oneBalanceOf, type OneBalance, type Resting } from './free-margin.js';
+import { LongLists } from './long-lists.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
 import {
   BUILDER_FEE_CAP_BPS,
@@ -156,6 +157,13 @@ const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 const LEDGER_UPDATES_SURELY_WHOLE = 500;
 const LISTED_WITHDRAWALS_KEPT = 10_000;
 const LONG_LEDGERS_KEPT = 50;
+/** A trade never changes once the venue lists it. This long a late one may still come. */
+const FILLS_SETTLE_MS = 2 * 24 * HOUR_MS;
+/**
+ * External: Hyperliquid sums a day's funding up in one line once it is 8 to 20 days old (seventeen accounts, 27 Dec 2026). Such a line
+ * stands at 00:00 UTC and says of how many hours it is (`nSamples`).
+ */
+const FUNDING_SETTLE_MS = 14 * 24 * HOUR_MS;
 const ORDER_HISTORIES_KEPT = 50;
 
 interface ListedWithdrawal {
@@ -303,10 +311,16 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   /** Withdrawals the venue has listed, by account and signed nonce. */
   private readonly listedWithdrawals = new Map<string, ListedWithdrawal>();
   private readonly longLedgers = new Map<string, LongLedger>();
+  private readonly longLists: LongLists<{ [key: string]: Json }>;
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
 
   protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
     super(options, openStream);
+    this.longLists = new LongLists({
+      now: () => this.clock().getTime(),
+      sideBySide: options.historySideBySide ?? 1,
+      keeps: options.shareReads === true,
+    });
   }
 
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
@@ -1610,34 +1624,22 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       readonly fresh?: boolean;
     },
   ): Promise<Map<string, { [key: string]: Json }>> {
-    const seen = new Map<string, { [key: string]: Json }>();
-    const paged = new Set<string>();
     const sinceMs = since.getTime();
     const user = this.user(account);
     const how = query.fresh === undefined ? {} : { fresh: query.fresh };
-    let startTime = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
-    for (;;) {
-      const page = arr(await this.info(query.request(user, startTime), how), query.what);
-      let added = 0;
-      let lastTime = startTime;
-      for (const entry of page) {
-        const f = query.unwrap(entry);
-        const id = fillIdOf(f);
-        const time = int(f.time, 'fill time');
-        lastTime = Math.max(lastTime, time);
-        if (!paged.has(id)) {
-          paged.add(id);
-          added += 1;
-          if (time >= sinceMs) seen.set(id, f);
-        }
-      }
-      if (page.length < FILLS_PAGE_CAP || added === 0) break;
-      if (lastTime === startTime) {
-        throw refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} ${query.what} at ${startTime}: cannot page past them`);
-      }
-      startTime = lastTime;
-    }
-    return seen;
+    const lines = await this.longLists.read({
+      key: `${query.what}:${user}`,
+      from: Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS,
+      cap: FILLS_PAGE_CAP,
+      ask: async ({ from, to }) =>
+        arr(await this.info({ ...query.request(user, from), ...(to === null ? {} : { endTime: to }) }, how), query.what).map((entry) => {
+          const row = query.unwrap(entry);
+          return { id: fillIdOf(row), time: int(row.time, 'fill time'), row };
+        }),
+      stuck: (at) => refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} ${query.what} at ${at}: cannot page past them`),
+      opens: (_lines, now) => now - FILLS_SETTLE_MS,
+    });
+    return new Map(lines.flatMap(({ id, time, row }) => (time >= sinceMs ? [[id, row] as const] : [])));
   }
 
   private fillsSince(
@@ -1713,36 +1715,29 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async fundingPayments(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
-    const seen = new Map<string, { readonly time: number; readonly delta: { [key: string]: Json } }>();
     const sinceMs = since.getTime();
-    let startTime = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
-    for (;;) {
-      const page = arr(await this.info({ type: 'userFunding', user: this.user(account), startTime }), 'funding');
-      let added = 0;
-      let lastTime = startTime;
-      for (const entry of page) {
-        const e = obj(entry, 'funding entry');
-        const time = int(e.time, 'funding time');
-        const delta = obj(e.delta, 'funding delta');
-        if (delta.type !== 'funding') continue;
-        const id = `${time}:${str(delta.coin, 'funding coin')}`;
-        lastTime = Math.max(lastTime, time);
-        if (!seen.has(id)) {
-          added += 1;
-          if (time >= sinceMs) seen.set(id, { time, delta });
-        }
-      }
-      if (page.length < FUNDING_PAGE_CAP || added === 0) break;
-      if (lastTime === startTime)
-        throw refusal(
-          this.venue.id,
-          'venue_rejected',
-          `more than ${FUNDING_PAGE_CAP} funding payments at ${startTime}: cannot page past them`,
-        );
-      startTime = lastTime;
-    }
+    const user = this.user(account);
+    const lines = await this.longLists.read({
+      key: `funding:${user}`,
+      from: Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS,
+      cap: FUNDING_PAGE_CAP,
+      ask: async ({ from, to }) => {
+        const page = await this.info({ type: 'userFunding', user, startTime: from, ...(to === null ? {} : { endTime: to }) });
+        return arr(page, 'funding').map((entry) => {
+          const e = obj(entry, 'funding entry');
+          const [time, row] = [int(e.time, 'funding time'), obj(e.delta, 'funding delta')];
+          return { id: `${time}:${row.type === 'funding' ? str(row.coin, 'funding coin') : JSON.stringify(row)}`, time, row };
+        });
+      },
+      stuck: (at) =>
+        refusal(this.venue.id, 'venue_rejected', `more than ${FUNDING_PAGE_CAP} funding payments at ${at}: cannot page past them`),
+      // An hour's line becomes part of its day's line some day, so nothing from the first hour on is settled.
+      opens: (paid, now) =>
+        paid.reduce((open, { time, row }) => (typeof row.nSamples === 'number' ? open : Math.min(open, time)), now - FUNDING_SETTLE_MS),
+    });
     const list: UserVenueFundingPayment[] = [];
-    for (const [paymentId, { time, delta }] of seen) {
+    for (const { id: paymentId, time, row: delta } of lines) {
+      if (delta.type !== 'funding' || time < sinceMs) continue;
       const coin = str(delta.coin, 'funding coin');
       const m = await this.marketOfCoin(coin);
       const szi = amt(delta.szi, 'funding szi');
