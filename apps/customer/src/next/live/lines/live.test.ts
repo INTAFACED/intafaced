@@ -215,6 +215,47 @@ describe('createLines live engine', () => {
     for (const off of offs) off();
   });
 
+  // Catches: Home keeping no place for a sentence that is on its way, so that it pushes the trades down, or keeping one for good though nothing follows.
+  it('says whether a sentence still follows: it comes, it may come, or nothing does', () => {
+    const { deps, positions, dangers } = makeDeps();
+    const { lines } = createLines(deps);
+    const soon = () => {
+      const is = lines.soon!.read();
+      return is.is === 'known' ? is.value : is.is;
+    };
+    expect(soon()).toBe('no');
+
+    // Nobody knows yet whether there is a trade.
+    positions.set({ is: 'loading' });
+    expect(soon()).toBe('maybe');
+
+    // A trade without a stop, and what it could lose isn't read.
+    positions.set({ is: 'known', at: NOW, value: [BARE_BTC] });
+    dangers.set({ is: 'loading' });
+    expect(soon()).toBe('comes');
+    expect(lines.now.read()).toMatchObject({ value: null });
+
+    // It is there, and then there is nothing to say.
+    dangers.set({ is: 'known', at: NOW, value: [] });
+    expect(soon()).toBe('no');
+    expect(lines.now.read()).toMatchObject({ value: { moment: 'leave' } });
+
+    // Can't be read is an answer: nothing is on its way.
+    positions.set({ is: 'unknown', why: 'unavailable' });
+    expect(soon()).toBe('no');
+  });
+
+  // Catches: a sentence somebody has silenced holding a place that stays empty, or one they haven't being told to nobody.
+  it('knows that a sentence comes while it is still read whether this person silenced it', () => {
+    const { deps } = makeDeps({ positions: [BARE_BTC] });
+    const silence = cell<typeof EMPTY_SILENCE>({ is: 'loading' });
+    const { lines } = createLines({ ...deps, silence: { ...deps.silence, read: silence.read, watch: silence.watch } });
+    expect(lines.soon!.read()).toMatchObject({ value: 'comes' });
+    silence.set({ is: 'known', at: NOW, value: EMPTY_SILENCE });
+    expect(lines.soon!.read()).toMatchObject({ value: 'no' });
+    expect(lines.now.read()).toMatchObject({ value: { moment: 'leave' } });
+  });
+
   it('never blocks a closing draft in withDraft even when the daily limit is reached', () => {
     const { deps } = makeDeps({
       on: true,

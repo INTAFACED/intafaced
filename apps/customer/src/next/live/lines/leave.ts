@@ -308,6 +308,12 @@ function positionCandidate(
   };
 }
 
+/** A trade lacks a part of its protection, and what it could lose is still being read: its sentence follows in a moment. */
+export function leaveComes(facts: Facts): boolean {
+  const positions = facts.mode === 'watching' ? null : val(facts.positions);
+  return !!positions?.some((pos) => isDec(pos.size) && sign(pos.size) > 0 && coverOf(pos).is !== 'whole' && lossComes(pos.market, facts));
+}
+
 /** Exact dollar stake of waiting entry orders that could open a position while away. */
 function waitingEntryStake(orders: readonly Order[], facts: Facts): Dec | null {
   const quotes = val(facts.quotes);

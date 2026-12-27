@@ -155,6 +155,13 @@ test('waitMsFor polls fast for early tries then backs off to the slow interval',
   assert.ok(WAIT_FAST_MS < WAIT_SLOW_MS);
 });
 
+// Catches: a pull request into another branch, which never gets a seal, waited for until its run ends red; and one into main left out.
+test('seal-again.yml asks for no seal where the pull request is into another branch', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/seal-again.yml', import.meta.url), 'utf8');
+  const pulls = 'github.event.workflow_run.pull_requests';
+  assert.ok(yml.includes(`(!${pulls}[0] || contains(${pulls}.*.base.ref, github.event.repository.default_branch)) &&`));
+});
+
 // Catches: a skipped ci-review completion queueing in the same concurrency group and cancelling a real pending seal rerun.
 test('seal-again.yml skips skipped ci-review runs and isolates them in their own concurrency group', () => {
   const yml = readFileSync(new URL('../../.github/workflows/seal-again.yml', import.meta.url), 'utf8');
