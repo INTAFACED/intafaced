@@ -211,8 +211,8 @@ export default defineConfig(({ mode }) => {
       ...(fastFront ? { minify: false, cssMinify: false } : {}),
       assetsInlineLimit,
       rolldownOptions: {
-        // The rest of that picture: the page asks for it by itself, without waiting for the app.
-        input: { index: 'index.html', frame: 'src/next/frame/run.ts' },
+        // The rest of that picture, and what shows a returning person their own last one: the page asks for them by itself, without waiting for the app.
+        input: { index: 'index.html', frame: 'src/next/frame/run.ts', last: 'src/next/frame/last-run.ts' },
         output: {
           codeSplitting: {
             groups: appChunks(),
