@@ -38,7 +38,7 @@ it.each([
   vi.stubGlobal('location', { pathname, search: '' });
   vi.stubGlobal('screen', { width: 1440, height: 900 });
   vi.stubGlobal('innerWidth', width);
-  const fetched = vi.fn((_: string) => Promise.resolve(new Response('{}')));
+  const fetched = vi.fn<(list: string) => Promise<Response>>(() => Promise.resolve(new Response('{}')));
   vi.stubGlobal('fetch', fetched);
   new Function(bootScript(FILES))();
   expect(turns).toHaveBeenCalledOnce();
