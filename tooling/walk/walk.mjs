@@ -47,22 +47,30 @@ const git = async (args, { input, env } = {}) => {
   ).stdout.trim();
 };
 
-let token = null;
-/** Reads GitHub. An answer that didn't change costs nothing of the hourly limit. */
+/** Reads GitHub through `gh`, which keeps the login to itself. An answer that didn't change costs nothing of the hourly limit. */
 const seen = new Map();
-async function api(route, { raw = false } = {}) {
-  token ??= spawnSync('gh', ['auth', 'token'], { encoding: 'utf8' }).stdout.trim();
+const gh = (args, encoding = 'utf8') =>
+  promisify(execFile)('gh', ['api', ...args], { encoding, maxBuffer: 1 << 28 }).catch((e) => ({
+    failed: String(e.stderr),
+    stdout: e.stdout,
+  }));
+async function api(route) {
   const known = seen.get(route);
-  const res = await fetch(route.startsWith('https:') ? route : `https://api.github.com/repos/${REPO}${route}`, {
-    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', ...(known && { 'if-none-match': known.etag }) },
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (res.status === 304) return known.body;
-  if (!res.ok) throw new Error(`GitHub answered ${res.status} to ${route}`);
-  if (raw) return Buffer.from(await res.arrayBuffer());
-  const body = await res.json();
-  seen.set(route, { etag: res.headers.get('etag'), body });
+  const r = await gh(['-i', ...(known ? ['-H', `If-None-Match: ${known.etag}`] : []), `repos/${REPO}${route}`]);
+  const [, status] = /^HTTP\/\S+ (\d+)/.exec(r.stdout) ?? [];
+  if (status === '304') return known.body;
+  if (r.failed) throw new Error(`GitHub answered ${status ?? r.failed.trim().slice(0, 200)} to ${route}`);
+  const cut = r.stdout.search(/\r?\n\r?\n/);
+  const body = JSON.parse(r.stdout.slice(cut));
+  seen.set(route, { etag: /^etag: (.+?)\r?$/im.exec(r.stdout.slice(0, cut))?.[1], body });
   return body;
+}
+/** An artifact's zip, or null while the machine is sending it once more. */
+async function zipOf(id) {
+  const r = await gh([`repos/${REPO}/actions/artifacts/${id}/zip`], 'buffer');
+  if (!r.failed) return r.stdout;
+  if (/HTTP 404/.test(r.failed)) return null;
+  throw new Error(r.failed.trim().slice(0, 200));
 }
 const patient = async (ask) => {
   for (let go = 1; ; go++) {
@@ -170,12 +178,7 @@ async function claim() {
 async function answer(run, name, out) {
   for (let i = 0; ; i++) {
     const found = (await patient(() => api(`/actions/runs/${run}/artifacts?per_page=5&name=${name}`))).artifacts?.[0];
-    // Gone again: the machine is sending it once more.
-    const zip =
-      found &&
-      (await patient(() => api(found.archive_download_url, { raw: true })).catch((e) =>
-        /answered 404/.test(e.message) ? null : Promise.reject(e),
-      ));
+    const zip = found && (await patient(() => zipOf(found.id)));
     if (zip) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walk-answer-'));
       try {
@@ -243,13 +246,27 @@ function putBack(code, files, out) {
 }
 
 async function step(n, code) {
-  const tester = readJson(at(n, 'tester.json'));
-  if (!tester || !fs.existsSync(at(n, 'held'))) throw new Error(`tester ${n} is not open: start one`);
   const sending = toSend(code);
-  const sha = await commit({ ...tester.files, STEP: sending }, tester.tool, tester.tip, 'step');
-  await push(sha, tester.branch);
+  const known = () => readJson(at(n, 'tester.json'));
+  if (!known() || !fs.existsSync(at(n, 'held'))) throw new Error(`tester ${n} is not open: start one`);
+  let [sha, tester] = [null, null];
+  for (let go = 1; !sha; go++) {
+    tester = known();
+    const next = await commit({ ...tester.files, STEP: sending }, tester.tool, tester.tip, 'step');
+    try {
+      await push(next, tester.branch);
+      sha = next;
+    } catch (e) {
+      // Another step went in between: this one comes after it.
+      if (go === 5 || !/fetch first|non-fast-forward|cannot lock|stale/.test(e.message)) throw e;
+      await wait(1500);
+    }
+  }
   fs.writeFileSync(at(n, 'tester.json'), JSON.stringify({ ...tester, tip: sha }, null, 2));
-  const got = await answer(tester.run, sha.slice(0, 12), tester.out);
+  const got = await answer(tester.run, sha.slice(0, 12), tester.out).catch((e) => {
+    if (/has ended/.test(e.message)) fs.rmSync(at(n, 'held'), { force: true });
+    throw e;
+  });
   putBack(code, got.files, tester.out);
   return got;
 }
