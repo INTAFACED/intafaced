@@ -1,6 +1,6 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { questionsOn } from '../../base/command/account-question.ts';
+import { questionsOn } from '../../base/command/suggestion.ts';
 import { soundsLikeQuestion } from '../../base/command/question-words.ts';
 import type { Change, Live, Plug } from '../../plug';
 import type { Away } from '../../plug/markets';

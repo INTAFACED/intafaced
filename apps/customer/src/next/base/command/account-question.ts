@@ -4,7 +4,7 @@ import type { Line } from '../../plug/lines.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
 import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
-import { oneLineOn, urgencyOf } from '../one-line.ts';
+import { urgencyOf } from '../one-line.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
@@ -18,33 +18,12 @@ import { soundsLikeQuestion } from './question-words.ts';
 import { lookedAtAnswer } from './looked-at.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
+import { current, questionsOn } from './suggestion.ts';
 
-const current = <T>(source?: Live<T>): T | null => {
-  const read = source?.read();
-  return read?.is === 'known' ? read.value : null;
-};
 /** Its answer of now is on its way: the first one, or a newer one than what stands there. Every read is asked again by itself. */
 const coming = (source?: Live<unknown>): boolean => ['loading', 'old'].includes(source?.read().is ?? '');
 /** It has never answered. Where the last answer is good enough, only this is worth waiting for. */
 const first = (source?: Live<unknown>): boolean => source?.read().is === 'loading';
-export function questionsOn(p: Plug): boolean {
-  try {
-    return p.lines?.on ?? oneLineOn();
-  } catch {
-    return false;
-  }
-}
-
-export function suggestionFor(p: Plug): string | null {
-  if (!questionsOn(p)) return null;
-  const who = current(p.who);
-  if (who?.as !== 'person' || who.next?.wallet || p.mode === 'watching') return null;
-  if (current(p.dangers)?.some((d) => d.market)) return 'Which trade needs attention?';
-  if (current(p.positions)?.length) return 'Can I sleep?';
-  if (current(p.bills)?.length) return 'Are my bills covered?';
-  if (current(p.orders)?.length) return 'How many orders are waiting?';
-  return 'Am I safe?';
-}
 
 function span(q: Question, now: number): ActivityAsk {
   const d = new Date(now);

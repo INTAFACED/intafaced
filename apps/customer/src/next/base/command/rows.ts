@@ -1,6 +1,7 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
 import type { AccountPicture } from './account-picture.ts';
-import { accountQuestion, questionsOn } from './account-question.ts';
+import { accountQuestion } from './account-question.ts';
+import { questionsOn } from './suggestion.ts';
 import { soundsLikeQuestion } from './question-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
 import { waitingSize } from '../distance.ts';
