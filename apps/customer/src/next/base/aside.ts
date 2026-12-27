@@ -2,19 +2,20 @@
  * What is missing when more has to be set aside than there is. The exchange asks for the margin of every open trade at the price of now, so after a move against
  * them that can be more than the account is worth: then nothing is free, and two figures that can't both be true stand under each other until somebody says so.
  */
-import type { Account, Dec, MarketId, Short } from '../plug.ts';
+import type { Account, Dec, MarketId, Position, Short } from '../plug.ts';
 import { add, cmp, round, sub } from './dec.ts';
 
 /** Worth, free and set aside of the whole account. Where each list of markets has money of its own, of all of them together. */
 export const wholeOf = (a: Account): Short => a.together ?? a;
-/** What it is worth. Null: nobody knows, and then `equity` holds no answer. */
-export const wholeEquity = (a: Account): Dec | null => (a.unread?.includes('equity') ? null : wholeOf(a).equity);
 /** What the money is worth that shares the margin of a cross trade in this market. Null: that isn't known. */
 export function worthBehind(a: Account, market?: MarketId): Dec | null {
-  if (a.unread?.includes('equity')) return null;
   const list = /^([^:]+):/.exec(market ?? '')?.[1] ?? '';
   return a.together ? (a.together.lists.find((one) => one.list === list)?.equity ?? null) : a.equity;
 }
+
+/** The same for each of these trades. */
+export const behindEach = (a: Account | null, open: readonly Pick<Position, 'market'>[]): Record<MarketId, Dec | null> =>
+  Object.fromEntries(open.map(({ market }) => [market, a && worthBehind(a, market)]));
 
 /** What a review calls the first of the three. Where the market has money of its own, it is that alone, and never the whole account. */
 export const worthName = ({ before, after }: { before: Short; after: Short }, whole: string): string =>

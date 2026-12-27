@@ -137,7 +137,8 @@ export interface Who {
 export interface Account {
   /** Whether the person ever placed an order here, excluding orders inherited with a copy. */
   hasPlacedOrder?: boolean;
-  equity: Dec;
+  /** Null: the exchange doesn't say what the account is worth. What it says of a part of it never stands here. */
+  equity: Dec | null;
   /** What a new trade may use. Null: the exchange says too little to know it. For one market, ask `freeIn` (`base/free-in.ts`). */
   free: Dec | null;
   /** The same for a trade with margin of its own, where the exchange lets it use less. */
@@ -159,7 +160,7 @@ export interface Account {
   /** From outside and not yet here, or gone to somebody and not yet there: counted in no other figure here. Between own places it is in `everything`. */
   moving?: { in: Dec; out: Dec };
   /** The exchange didn't say it; the field then holds no answer. */
-  unread?: readonly ('withdrawable' | 'equity')[];
+  unread?: readonly 'withdrawable'[];
   /** All that lies in the trading account, its coins too: the same figure as `money.places` has for trading. Null until it is known; not there where nobody counts it. */
   inTrading?: Dec | null;
   /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */

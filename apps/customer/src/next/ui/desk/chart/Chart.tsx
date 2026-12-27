@@ -3,7 +3,7 @@ import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
 import { useAskAhead } from '../../../base/ask-ahead';
 import { alertStateShort, isOpen } from '../../../base/alerts';
-import { wholeEquity } from '../../../base/aside';
+import { wholeOf } from '../../../base/aside';
 import { atThat } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget, winsAt } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -1261,7 +1261,7 @@ function Curve({ stage, m, at, equity, pos }: { stage: Stage; m: Market; at: Dec
       a = Math.min(...ys),
       b = Math.max(...ys),
       account = val(plug.account.read()),
-      own = account && wholeEquity(account),
+      own = account && wholeOf(account).equity,
       now = own == null ? a : toPixel(own);
     return { d: (v: number) => ((v - lo) / (hi - lo)) * 200, y: (e: number) => (b === a ? 18 : 33 - ((e - a) / (b - a)) * 30), pts, now };
   };

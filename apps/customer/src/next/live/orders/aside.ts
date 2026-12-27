@@ -26,7 +26,8 @@ export const liesApart = (now: Pick<VenueAccountSummary, 'asset' | 'whole'>): bo
   now.asset === 'USDC-PERP' && now.whole === undefined;
 /** What a review of this market counts: worth, free and set aside of the same part. One balance behind everything stays as it is. */
 export function behindMarket(now: VenueAccountSummary, symbol: string): Money {
-  if (!liesApart(now)) return now;
+  // Where the exchange gives no figure for the whole account, `equity` is that of a part.
+  if (!liesApart(now)) return now.whole?.known === false ? { ...now, equity: null } : now;
   const part = partOf(symbol);
   const { dexEquity, freeOn, freeIsolated, ...rest } = now;
   if (part === '') return { ...rest, ...(freeIsolated === undefined ? {} : { freeIsolated }), part };

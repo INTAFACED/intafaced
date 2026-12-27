@@ -162,7 +162,7 @@ export function day(facts: Facts): Line | null {
   if (rules.dayLoss.coming !== null || facts.dayLimitOffered) return null;
 
   const account = val(facts.account);
-  if (!account || account.unread?.includes('equity') || !isDec(account.equity) || sign(account.equity) <= 0) return null;
+  if (!account || account.equity === null || !isDec(account.equity) || sign(account.equity) <= 0) return null;
 
   // Only the sum that the limit itself goes by. What is open in all, or the last 24 hours, are other sums, and neither is what today cost.
   const lostToday = rules.today.lost;

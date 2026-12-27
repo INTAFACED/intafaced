@@ -283,8 +283,24 @@ describe('whose money it is', () => {
       ok({ asset: 'USDC', equity: '100', free: null, usedMargin: '20', whole: { known: false } }),
     );
     const money = await import('./index');
-    expect(money.ownAccount.read()).toMatchObject({ value: { free: null, marginUsed: '20', unread: ['equity', 'withdrawable'] } });
+    expect(money.ownAccount.read()).toMatchObject({ value: { equity: null, free: null, marginUsed: '20', unread: ['withdrawable'] } });
     expect(money.mayLeave.read()).toEqual({ is: 'unknown', why: 'What may leave can’t be read right now.' });
+  });
+
+  // Catches: "Your trades need $100 set aside, $100 more than you have" for somebody whose 25 HYPE, worth $1,000, stand behind them: the exchange gives no
+  // worth for such an account, and the part it does give was taken for all of it.
+  it('says nothing is missing while the exchange doesn’t say what the account is worth', async () => {
+    account('0xann', 'ann', '0');
+    w.answers.set(
+      'perps-account-summary:0xann',
+      ok({ asset: 'USDC', equity: '0', free: null, usedMargin: '100', whole: { known: false } }),
+    );
+    w.answers.set('perps-balances:0xann', ok([{ asset: 'HYPE', free: '25', locked: '0', total: '25' }]));
+    w.answers.set('quote:HYPE-USDC', ok({ mark: '40' }));
+    const [money, { wholeMissingSays, wholeOf }] = [await import('./index'), await import('../../base/aside')];
+    const read = money.ownAccount.read();
+    if (!('value' in read)) throw new Error(read.is);
+    expect([wholeOf(read.value).equity, wholeOf(read.value).marginUsed, wholeMissingSays(read.value, String)]).toEqual([null, '100', null]);
   });
 
   // Catches: 268 told as behind open orders where the exchange holds 180, the larger side, for both of them.

@@ -274,11 +274,10 @@ export function listsOf(get: Get, now: VenueAccountSummary): Account['together']
 export const account: Live<Account> = live(whose, (get) =>
   all([summary(get), heldPositions(get)], (now, positions) => {
     const [leaves, worth] = [withdrawable(get, now), worthNow(now)];
-    const unread = [...(worth === null ? (['equity'] as const) : []), ...(leaves === null ? (['withdrawable'] as const) : [])];
     const together = listsOf(get, now);
     return {
       ...(now.hasPlacedOrder === undefined ? {} : { hasPlacedOrder: now.hasPlacedOrder }),
-      equity: worth ?? now.equity,
+      equity: worth,
       free: now.free,
       ...(now.freeIsolated === undefined ? {} : { freeIsolated: now.freeIsolated }),
       ...(now.freeOn ? { freeOn: now.freeOn } : {}),
@@ -287,7 +286,7 @@ export const account: Live<Account> = live(whose, (get) =>
       marginUsed: now.usedMargin,
       openProfit: str(sumOf(positions.map((one) => dec(one.unrealisedPnl) ?? ZERO))),
       ...(together ? { together } : {}),
-      ...(unread.length > 0 ? { unread } : {}),
+      ...(leaves === null ? { unread: ['withdrawable'] as const } : {}),
     };
   }),
 );

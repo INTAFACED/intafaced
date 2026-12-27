@@ -102,14 +102,25 @@ const MONEY_BESIDE: Said = {
   ],
 };
 
+/** An account whose coins stand behind its futures: the exchange names the margin in use, and only a part of what the account is worth. */
+const NO_WORTH = {
+  asset: 'USDC',
+  equity: '0',
+  whole: { known: false },
+  free: null,
+  usedMargin: '100',
+  maintenanceMargin: '50',
+  marginRatio: { known: false },
+};
+
 /** A small purchase as the form shows it, from the answers as our service passes them on. */
-async function reviewed(one: Said, market = one.market, service: 'now' | 'before this' = 'now') {
+async function reviewed(one: Said, market = one.market, service: 'now' | 'before this' | 'no worth' = 'now') {
   const { markets } = await recordedVenueAccount('J-derivatives-03-hl-venue');
   const asOf = new Date().toISOString();
   const read = (value: unknown) => ({ venueId: 'hyperliquid', asOf, value });
   const [equity, usedMargin, free] = one.main;
   const [own, used, may] = one.xyz;
-  const names = (margin: string) => (service === 'now' ? { usedMargin: margin } : {});
+  const names = (margin: string) => (service === 'before this' ? {} : { usedMargin: margin });
   const rule = { owner: OWNER, venue: { id: 'hyperliquid', name: 'Hyperliquid', test: true }, active: null, pending: null };
   const orders = one.orders.map(([side, price, amount], i) => ({
     venueOrderId: String(i + 1),
@@ -158,7 +169,7 @@ async function reviewed(one: Said, market = one.market, service: 'now' | 'before
     '/venue/best-prices': { ...read({ symbol: market, bid: one.price, ask: one.price }), slippageCapBps: { known: false } },
     '/venue/positions': read([trade]),
     '/venue/orders/open': read(orders),
-    '/venue/account-summary': read(summary),
+    '/venue/account-summary': read(service === 'no worth' ? NO_WORTH : summary),
     '/venue/leverage': read(null),
     '/venue/protection-agent': { agentAddress: OWNER, agentName: 'protections', approved: false, validUntil: null },
     '/trpc/entryExits.list': { result: { data: { exits: [] } } },
@@ -209,4 +220,11 @@ it('a review in the main list counts nothing of the others', async () => {
 it('a service that doesn’t name the margin of that list leaves it unknown', async () => {
   const { before } = await reviewed(TRADES_ONLY, undefined, 'before this');
   expect(before).toEqual({ equity: '373773.054503', free: '152604.010576', marginUsed: null, apart: true });
+});
+
+// Catches: "Your trades need $100 set aside, $100 more than you have" in the review of somebody whose coins, worth $1,000, stand behind their trades.
+it('where the exchange gives no worth for the account, the review names none and says nothing is missing', async () => {
+  const { before, after } = await reviewed(TRADES_ONLY, 'BTC-PERP', 'no worth');
+  expect([before.equity, after.equity]).toEqual([null, null]);
+  expect(missingSays({ before, after }, cash)).toBeNull();
 });

@@ -521,7 +521,7 @@ describe('THE NUMBER: 10,000 made-up situations proof', () => {
         /:(?:no-stop|late-stop|part-stop)$/.test(winner.id) &&
         !winner.unread &&
         facts.account.is === 'known' &&
-        cmp(winner.stake, facts.account.value.equity) > 0
+        cmp(winner.stake, facts.account.value.equity ?? '0') > 0
       ) {
         unprovableWording += 1;
       }

@@ -1,7 +1,7 @@
 /** What is said when more has to be set aside than there is, for one market and for the whole account (#19585). */
 import { describe, expect, it } from 'vitest';
 import type { Account, Short } from '../plug.ts';
-import { missingSays, wholeEquity, wholeMissingSays, wholeOf, worthBehind, worthName } from './aside.ts';
+import { behindEach, missingSays, wholeMissingSays, wholeOf, worthBehind, worthName } from './aside.ts';
 
 const cash = (x: string): string => `$${x}`;
 const three = (equity: string | null, marginUsed: string | null, free: string | null): Short => ({ equity, marginUsed, free });
@@ -27,7 +27,7 @@ describe('one balance behind everything', () => {
       'Your trades need $100 set aside, $10 more than you have. Nothing new can be opened.',
     );
     expect(wholeMissingSays(short, cash)).toBe(missingSays({ before: short, after: short }, cash));
-    expect([wholeOf(short), wholeEquity(short), worthBehind(short, 'xyz:TSLA-PERP')]).toEqual([short, '90', '90']);
+    expect([wholeOf(short), worthBehind(short, 'xyz:TSLA-PERP')]).toEqual([short, '90']);
     expect(worthName({ before: short, after: short }, 'Trading account')).toBe('Trading account');
   });
 });
@@ -57,8 +57,12 @@ describe('each list of markets with money of its own', () => {
   });
 
   it('what isn’t known is said by nobody', () => {
-    const some = { ...account({ ...three(null, null, null), lists: [main] }) };
-    expect([wholeEquity(some), wholeMissingSays(some, cash)]).toEqual([null, null]);
-    expect(wholeEquity({ ...some, unread: ['equity'] })).toBeNull();
+    const some = account({ ...three(null, null, null), lists: [main] });
+    expect([wholeOf(some).equity, wholeMissingSays(some, cash)]).toEqual([null, null]);
+    // Catches: "Your trades need $100 set aside, $100 more than you have" where the exchange gives no worth at all.
+    const unread: Account & Short = { ...account(), equity: null, marginUsed: '100', free: null };
+    expect([wholeMissingSays(unread, cash), worthBehind(unread, 'BTC-PERP')]).toEqual([null, null]);
+    expect(missingSays({ before: unread, after: unread }, cash)).toBeNull();
+    expect(behindEach(null, [{ market: 'BTC-PERP' }])).toEqual({ 'BTC-PERP': null });
   });
 });

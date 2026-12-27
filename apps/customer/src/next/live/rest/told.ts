@@ -139,7 +139,7 @@ function leave(reads: ToldReads, topic: Topic | null): Told | null {
     return { title: `${usd(all)} can leave now`, lines: laid(lines), go: MONEY, topic, about };
   }
   const now = valueOf(reads.account);
-  if (!now || now.unread?.includes('withdrawable')) return null;
+  if (!now || now.equity === null || now.unread?.includes('withdrawable')) return null;
   const held = str(sub(scaled(now.equity), scaled(now.withdrawable)));
   const lines: Line[] = [
     { words: 'In your trading account', amount: now.equity },

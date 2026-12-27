@@ -145,7 +145,7 @@ export function Wallet() {
     lies = v && inTrading(v),
     sums = v && wholeOf(v),
     // with coins beside the dollars, the dollars alone would tell a coin that was bought as a loss
-    coins = !!v && !!lies?.all && cmp(lies.all, v.equity) !== 0;
+    coins = !!v && !!lies?.all && (v.equity === null || cmp(lies.all, v.equity) !== 0);
   const history = useDisplay(useFeed(useMemo(() => p.worth('1D', coins ? 'place' : 'trading'), [p, coins]))),
     points = val(history),
     // the one count of a day that every room shows
