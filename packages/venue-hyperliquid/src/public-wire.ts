@@ -1,5 +1,5 @@
 /** The readers of the venue's public answers, and nothing else. Nothing here may load a module that signs. */
-import { inflateRawSync } from 'node:zlib';
+import { inflateText } from './inflate.js';
 import { l2Message as read, type L2Message } from './l2-book.js';
 import { obj, str, type Json } from './wire-json.js';
 
@@ -15,13 +15,10 @@ const LONGEST_CHANGE = 1 << 20;
 const LONGEST_FAST_CTXS = 4 * 1024 * 1024;
 
 /** The app's own copy of the desk's reader runs in a browser, which has no `node:zlib`: only this door unpacks by itself. */
-export const l2Message = (data: Json): L2Message =>
-  read(data, (base64) => inflateRawSync(Buffer.from(base64, 'base64'), { maxOutputLength: LONGEST_CHANGE }).toString('utf8'));
+export const l2Message = (data: Json): L2Message => read(data, (base64) => inflateText(base64, LONGEST_CHANGE));
 
 export const fastAssetCtxsMessage = (data: Json): { [key: string]: Json } => {
-  const text = inflateRawSync(Buffer.from(str(data, 'fastAssetCtxs'), 'base64'), {
-    maxOutputLength: LONGEST_FAST_CTXS,
-  }).toString('utf8');
+  const text = inflateText(str(data, 'fastAssetCtxs'), LONGEST_FAST_CTXS);
   const parsed: Json = JSON.parse(text);
   return obj(parsed, 'fastAssetCtxs');
 };
