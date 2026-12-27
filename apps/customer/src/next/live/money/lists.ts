@@ -272,6 +272,12 @@ const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names 
 export const tradingReads = (get: Get): readonly Answer<unknown>[] =>
   [allFills, allFunding, account.arrivals, departed, apart].map((one) => one(get));
 
+/** When the lists that tell how a coin came into the trading account, or left it, were read: the one that was read longest ago. */
+export function coinsReadAt(get: Get): Time {
+  const reads: Answer<unknown>[] = [account.arrivals(get), departed(get), apart(get), account.readFills(get)];
+  return Math.min(...reads.flatMap((one) => (has(one) ? [one.at] : [])));
+}
+
 /** May give a list that doesn't answer what it said before. `words`: the name of the list. */
 export type Recall = <T>(one: Answer<T>, words: string) => Answer<T>;
 const asIs: Recall = (one) => one;

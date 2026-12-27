@@ -8,11 +8,11 @@ import { everyDay, everySlice } from '../markets/pasts';
 import { lastVisit, type Seen } from '../markets/visit';
 import { answered, userId } from '../services';
 import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type Get } from '../store';
-import { createBehind } from './behind';
+import { createBehind, WAIT_MS } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { copyReadAt } from './copied';
-import { have, holdings as own } from './index';
+import { coinsBehind, have, holdings as own } from './index';
 import { listed, type Listed } from './lists';
 import { pinnedIn, type Pins } from './months';
 import { pins } from './months-kept';
@@ -499,14 +499,24 @@ function groundNow(key: string, firstOnly: boolean) {
     };
   });
 }
+const OLDER = 'What moved at the exchange was read before your balance changed, so what changed it isn’t known.';
 function groundFor(key: string, firstOnly = false) {
-  const now = groundNow(key, firstOnly);
-  if (atExchange(key.split(' ')[1] as Of)) return now;
-  let last: { readonly whose: string; readonly is: Answer<Ground> } | null = null;
+  const [now, of] = [groundNow(key, firstOnly), key.split(' ')[1] as Of];
+  if (of === 'trading') return now;
+  let last: { readonly whose: string; readonly is: Extract<Answer<Ground>, { value: Ground }> } | null = null;
+  let since: Time | null = null;
   return derive((get): Answer<Ground> => {
-    const [is, whose] = [get(now), whichOne(get)];
-    // what was known before the wallet changed is still true of every moment before it
-    if (has(is) && get(behind)) return last?.whose === whose ? last.is : LOADING;
+    // the coins are asked first: they remember since when each lies there
+    const [coins, is, whose] = [get(coinsBehind), get(now), whichOne(get)];
+    const waits = has(is) && (coins || (!atExchange(of) && get(behind)));
+    if (waits) {
+      since ??= Date.now();
+      const long = Date.now() - since > WAIT_MS;
+      // what was known before something moved is still true of every moment before it
+      if (last?.whose === whose) return long ? { ...last.is, late: true } : last.is;
+      return long ? { missing: 'unread', why: OLDER } : LOADING;
+    }
+    since = null;
     last = has(is) ? { whose, is } : null;
     return is;
   });
