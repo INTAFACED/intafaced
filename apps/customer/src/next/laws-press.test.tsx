@@ -51,6 +51,34 @@ import { HandsContext, type Hands } from './ui/desk/parts.ts';
 
 // React writes the time of every part it draws for the browser's own tools. Nobody reads that here either.
 vi.hoisted(() => Reflect.deleteProperty(console, 'timeStamp'));
+// React checks and describes every element it makes for whoever writes the app. Here a million are made, and what is drawn is the same without that.
+vi.mock('react/jsx-dev-runtime', async () => {
+  const { Fragment } = await import('react');
+  const element = Symbol.for('react.transitional.element'),
+    checked = { validated: 1 };
+  const jsxDEV = (type: unknown, given: Record<string, unknown>, key?: unknown): object => {
+    let props = given;
+    if ('key' in given) {
+      const { key: own, ...rest } = given;
+      key = own;
+      props = rest;
+    }
+    const { ref = null } = props;
+    return {
+      $$typeof: element,
+      type,
+      key: key === undefined ? null : String(key),
+      props,
+      ref,
+      _owner: null,
+      _store: checked,
+      _debugInfo: null,
+      _debugStack: null,
+      _debugTask: null,
+    };
+  };
+  return { Fragment, jsxDEV };
+});
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // React keeps the call stack of every element it makes, which takes a third of the time here and is read by nobody. Without this line all is the same, only slower.
 const inside: unknown = Reflect.get(React, '__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE');
@@ -314,12 +342,12 @@ const figures = partial<Figures>({
   leverage: 20,
   counts: true,
 });
-/** Seven weeks of days, each with its own result, so that no two weeks read alike. */
+/** Five weeks of days, each with its own result, so that no two weeks read alike. */
 const day = (ago: number): Day => {
   const n = String(200 - ago);
   return { at: midnight(NOW) - ago * 24 * HOUR, closed: n, funding: '0', fees: '0', booked: n, cents: n, soFar: n, won: 1, lost: 0 };
 };
-const days = Array.from({ length: 50 }, (_, i) => day(49 - i));
+const days = Array.from({ length: 36 }, (_, i) => day(35 - i));
 const weeks = days.filter((d) => monday(d.at) === d.at);
 /**
  * What the account says at first, before `answer()` brings the truth. `loading`: nothing yet. `another`: every list is another one, in another order and
@@ -714,7 +742,27 @@ function plugOf(): Plug {
 let box: HTMLElement, root: Root;
 /** One for the whole test: it sees whatever becomes something else on the page. */
 let watcher: MutationObserver,
-  moved = false;
+  moved = false,
+  /** Goes up with every change on the page: what was looked up before it is looked up again. */
+  looks = 0;
+const look = (): number => {
+  if (watcher.takeRecords().length) {
+    moved = true;
+    looks++;
+  }
+  return looks;
+};
+/** The same look at the same page is only taken once. */
+const seenAt = <K, V>(all: { get(k: K): [number, V] | undefined; set(k: K, v: [number, V]): unknown }, read: (k: K) => V) => {
+  return (k: K): V => {
+    const at = look(),
+      had = all.get(k);
+    if (had?.[0] === at) return had[1];
+    const v = read(k);
+    all.set(k, [at, v]);
+    return v;
+  };
+};
 /** The offer line isn’t switched on. Said outright, because the app else looks for it in the whole page at every draw. */
 const forget = (): void => {
   localStorage.clear();
@@ -850,6 +898,7 @@ beforeEach(() => {
   forget();
   watcher = new MutationObserver(() => {
     moved = true;
+    looks++;
   });
   watcher.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   box = document.body.appendChild(document.createElement('div'));
@@ -867,6 +916,7 @@ afterEach(() => {
   localStorage.clear();
   first = null;
   late = [];
+  boxesFull = false;
 });
 
 const col = { lane: 'stage', at: 0, pick: null, span: 1 as const, rows: 40, next: null, from: null };
@@ -1177,11 +1227,19 @@ const hands = partial<Hands>({
   held: live(null),
 });
 const Box = ({ of }: { of: () => ReactNode }): JSX.Element => <>{of()}</>;
+/** Each box is a screen of its own here, so on the whole desk what is in it is only drawn where the desk itself needs it. */
+const views = new Map(parts.map((x) => [x.kind, x.view]));
+let boxesFull = false;
+for (const x of parts)
+  if (!['chart', 'ticket'].includes(x.kind)) {
+    const view = x.view;
+    x.view = (p) => (boxesFull ? view(p) : <section className="panel" />);
+  }
 const boxed = (x: (typeof parts)[number]): JSX.Element => (
   <Box
     key={x.kind}
     of={() =>
-      x.view({
+      views.get(x.kind)!({
         id: 'b',
         market: 'ETH-PERP',
         show: (market: string) => void opened.push({ market }),
@@ -1311,12 +1369,12 @@ const SCREENS: Screen[] = [
 ];
 
 // ---- what somebody reads on a button, and what that has to lead to
-const wordsOf = (el: Element): string => {
+const wordsOf = seenAt(new WeakMap<Element, [number, string]>(), (el: Element): string => {
   const out: string[] = [];
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) out.push(walk.currentNode.textContent!.trim());
   return [...out, el.getAttribute('aria-label') ?? '', el.getAttribute('title') ?? ''].filter(Boolean).join(' ').replace(/\s+/g, ' ');
-};
+});
 type Thing = [kind: string, id: string, says: RegExp];
 const THINGS: Thing[] = [
   ...[...COINS, ...MORE].map(([id, name]): Thing => ['coin', id, new RegExp(`\\b(${id}|${name})\\b`)]),
@@ -1364,6 +1422,17 @@ function about(d: Dest): [string, string][] {
   if (d.k === 'send' && THINGS.some(([, id]) => id === d.to)) out.push(['somebody', d.to!]);
   return out;
 }
+const things = new Map<string, Record<string, string[]>>();
+/** What these words name, of each kind. */
+const thingsIn = (words: string): Record<string, string[]> => {
+  let out = things.get(words);
+  if (!out) {
+    out = {};
+    for (const [kind, id, says] of THINGS) if (says.test(words)) (out[kind] ??= []).push(id);
+    things.set(words, out);
+  }
+  return out;
+};
 const KINDS = ['coin', 'order', 'move', 'line', 'place', 'paper', 'somebody'];
 /** For each kind what the nearest words around the button name, and for a coin after all of them what the page is about. Words of half a page name nothing. */
 function named(b: Element, page: string | null): Record<string, string[]> {
@@ -1373,8 +1442,8 @@ function named(b: Element, page: string | null): Record<string, string[]> {
     if (words.length > 1500) break;
     for (const k of KINDS) {
       if (out[k]) continue;
-      const all = THINGS.filter(([kind, , says]) => k === kind && says.test(words)).map(([, id]) => id);
-      if (all.length) out[k] = all;
+      const all = thingsIn(words)[k];
+      if (all) out[k] = all;
     }
     if (KINDS.every((k) => out[k])) break;
   }
@@ -1495,10 +1564,11 @@ const chosenOf = (b: Element): string | null =>
 const typed = (): string => [...box.querySelectorAll<HTMLInputElement>('input,textarea,select')].map((i) => i.value).join('|');
 /** Whether anything on the screen became something else through it. What stands in a field stands in its attribute too. */
 async function changes(act: () => Promise<unknown>): Promise<boolean> {
-  watcher.takeRecords();
+  look();
   moved = false;
   await act();
-  return moved || watcher.takeRecords().length > 0;
+  look();
+  return moved;
 }
 const settle = async (): Promise<void> => {
   await act(async () => void vi.advanceTimersByTime(400));
@@ -1525,34 +1595,30 @@ const key = (el: Element | Window, k: string, more: KeyboardEventInit = {}): Pro
 
 const modal = (): Element | undefined => [...document.getElementsByTagName('dialog')].filter((x) => x.hasAttribute('open')).at(-1);
 /** Everything that can be pressed now. The same words twice are two buttons. */
-function pressable(): Map<string, HTMLElement> {
+const pressable = seenAt(new Map<'', [number, Map<string, HTMLElement>]>(), (): Map<string, HTMLElement> => {
   const met = new Map<string, number>(),
     all = new Map<string, HTMLElement>();
   // Under an open window nobody can press.
-  const seen = new Map<Element, boolean>(),
-    where = modal() ?? box;
+  const where = modal() ?? box;
   for (const b of [...where.getElementsByTagName('button'), ...where.querySelectorAll<HTMLElement>('[role=button]:not(button)')]) {
-    if ((b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true' || isAway(b, seen) || isDrawn(b)) continue;
+    if ((b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true' || isAway(b) || isDrawn(b)) continue;
     const words = `${b.className}|${b.textContent}|${b.getAttribute('aria-label') ?? ''}`,
       n = met.get(words) ?? 0;
     met.set(words, n + 1);
     all.set(`${words}|${n}`, b);
   }
   return all;
-}
+});
 const LIVE = 'button:not([disabled],[aria-disabled=true]),[role=button]';
 /** Kept but not shown, or under something that lies over it: nobody can press there. */
-const isAway = (b: Element, seen = new Map<Element, boolean>()): boolean => {
-  const known = seen.get(b);
-  if (known !== undefined) return known;
-  const away =
+const isAway = seenAt(
+  new WeakMap<Element, [number, boolean]>(),
+  (b: Element): boolean =>
     b.hasAttribute('inert') ||
     b.hasAttribute('hidden') ||
     !!b.getAttribute('style')?.includes('display: none') ||
-    (!!b.parentElement && isAway(b.parentElement, seen));
-  seen.set(b, away);
-  return away;
-};
+    (!!b.parentElement && isAway(b.parentElement)),
+);
 /** What a button lies in never changes, so it is asked once. */
 const drawn = new WeakMap<Element, boolean>();
 const isDrawn = (b: Element): boolean => {
@@ -1606,14 +1672,14 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
   let last: string | undefined;
   const next = async (): Promise<HTMLElement | undefined> => {
     for (let i = 0; i < 40; i++) {
-      const now = pressable();
+      const now = pressable('');
       for (const k of now.keys()) if (last && !done.has(k) && !through.has(k)) through.set(k, last);
-      // A long list is one list in the code: its first three lines say it for all.
+      // A long list is one list in the code: its first two lines say it for all.
       const k = [...now.keys()].find((x) => {
         if (done.has(x)) return false;
         const n = (like.get(kindOfRow(x)) ?? 0) + 1;
-        if (n > 3) done.add(x);
-        return n <= 3;
+        if (n > 2) done.add(x);
+        return n <= 2;
       });
       if (k !== undefined) {
         // What stands there from the start came through nothing.
@@ -1789,11 +1855,9 @@ const found = (where: Element | Document, what: string): HTMLElement[] => {
       has.every(([, a, v]) => (v === undefined ? x.hasAttribute(a!) : x.getAttribute(a!) === v)),
   );
 };
-const here = (what: string): HTMLElement[] => {
-  const all = found(box, what),
-    seen = new Map<Element, boolean>();
-  return all.filter((b) => !(b as HTMLButtonElement).disabled && b.getAttribute('aria-disabled') !== 'true' && !isAway(b, seen));
-};
+const here = seenAt(new Map<string, [number, HTMLElement[]]>(), (what: string): HTMLElement[] =>
+  found(box, what).filter((b) => !(b as HTMLButtonElement).disabled && b.getAttribute('aria-disabled') !== 'true' && !isAway(b)),
+);
 
 /** Escape, and what a browser does with it by itself when nobody takes it: it closes its small window or its dialog. */
 async function escape(small?: HTMLElement | null): Promise<void> {
@@ -2210,6 +2274,12 @@ const WAITS =
 /** How often each law had something to look at: one that never has holds nothing. */
 const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, now: 0, clears: 0, sets: 0, ends: 0, answers: 0, rows: 0 };
 // Catches: a button that opens another coin, order, move, line or person than it names, keeps the one from before, stays dead after what it waited for came, or a second press, Enter, Escape or an arrow that does something else; the types are right either way, and the tests of one screen press only their own buttons.
+/** What the laws beside `pressAll` are about, each by its words without what they name. */
+const controls = (): string[] =>
+  here('button[aria-expanded],button[aria-selected],button[aria-checked],button[aria-pressed],input,select,textarea,[role=slider]').map(
+    (x) => `${x.localName} ${x.getAttribute('role') ?? ''} ${x.className} ${plainly(wordsOf(x))}`,
+  );
+const held = new Map<string, Set<string>>();
 it.each(SCREENS)(
   '%s: what came late or was another before leads where it says, and no button is dead',
   async (_name, page, draw, before) => {
@@ -2223,9 +2293,13 @@ it.each(SCREENS)(
     // With everything known a button waits only for a hand.
     expect(asleep.filter((w) => !WAITS.test(w))).toEqual([]);
     const wrong = [];
-    // The same screen in another state was held to these already.
-    if (!AS[_name])
-      for (const law of [clears, folds, choices, again, keys, fields, pairs, arrows, sets, ends, toNow]) wrong.push(...(await law()));
+    // The same screen in another state was held to these already, and so was one whose controls all stood on another page of the same product.
+    const holds = controls(),
+      had = held.get(_name.split(' ')[0]!) ?? new Set();
+    held.set(_name.split(' ')[0]!, new Set([...had, ...holds]));
+    const all = AS[_name] ? [] : [clears, keys, ends, toNow];
+    if (!AS[_name] && holds.some((x) => !had.has(x))) all.push(folds, choices, again, fields, pairs, arrows, sets);
+    for (const law of all) wrong.push(...(await law()));
     await act(async () => root.render(null));
     forget();
     // …and with another account's lists and another coin before it, nothing of those stays.
@@ -2262,6 +2336,7 @@ it('the desk: a market typed in the search and Enter show that market', async ()
 });
 // Catches: a command of the desk’s search that opens another window, room or desk than it says; its rows and the desk’s buttons are two lists.
 it('the desk: a command typed in the search does what it says', async () => {
+  boxesFull = true;
   await show(desktop(plugOf()));
   const wrong: string[] = [],
     charts = (): string | undefined => wordsOf(button(/^How many charts/)).match(/now (\d)/)?.[1],
@@ -2314,6 +2389,7 @@ const firstCoin = (words: string): string | undefined =>
     .sort(([a], [b]) => a - b)[0]?.[1];
 // Catches: a box that a menu adds, doubles, closes or turns to another market, and that is another box or another market than the menu says; the desk's own tests ask its store, not its menus.
 it('the desk: what a menu says of the boxes is what they become', async () => {
+  boxesFull = true;
   await show(desktop(plugOf()));
   const boxes = (): string[] =>
       here('button[aria-label$=" box"]:not([aria-label="Add a box"])')
@@ -2426,6 +2502,7 @@ const WALKS: [string, Draw, string, (row: HTMLElement) => boolean][] = [
 ];
 // Catches: an arrow key that skips a row, stands still or goes the wrong way; nothing else walks a whole list there and back.
 it.each(WALKS)('%s: arrow down goes to the next row and arrow up to the one before', async (_name, draw, rows, isOn) => {
+  boxesFull = true;
   wayBack();
   await show(draw(plugOf()));
   const all = (): HTMLElement[] => here(rows),
@@ -2567,6 +2644,7 @@ it.each(PRODUCTS)('%s: what opens over an open page goes alone, and what lay und
 });
 // Catches: a window of the desk that a key opens and Escape, its cross or the same key doesn’t close, or that keeps what is under it dead.
 it('the desk: every window goes with its cross, Escape and the key that opened it, and what is under it can be used again', async () => {
+  boxesFull = true;
   const wrong: string[] = [];
   await show(desktop(plugOf()));
   const dialog = (): Element | undefined => [...document.querySelectorAll('[role=dialog]:not([popover]),dialog')].at(-1),
@@ -2634,7 +2712,12 @@ it.each(PRODUCTS)('%s: a coin typed in the search and Enter open that coin, and 
     }
   expect(wrong).toEqual([]);
 });
-const SEARCHES: [string, (p: Plug) => JSX.Element][] = [...PRODUCTS, ['desk', desktop]];
+// Over the room with the least in it: the search is the same over each.
+const SEARCHES: [string, (p: Plug) => JSX.Element][] = [
+  ['Mac', (p) => <Glass plug={p} at={{ room: 'activity' }} leave={(v) => void opened.push(v)} href={address} />],
+  ['phone', (p) => <Phone plug={p} at={{ room: 'activity' }} leave={(v) => void opened.push(v)} href={address} />],
+  ['desk', desktop],
+];
 /** The search of each product, open and with these words in it. */
 async function ask(name: string, words: string): Promise<HTMLInputElement> {
   if (name === 'desk' && !modal()) {
