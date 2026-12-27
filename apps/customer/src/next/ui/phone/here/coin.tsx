@@ -44,10 +44,12 @@ export function CoinIs({ id, at }: { id: string; at: number }): JSX.Element {
   return here && a?.future ? <HereCoin a={a} future={a.future} at={at} /> : <PhoneCoin id={id} at={at} />;
 }
 /** Under this page lies Home, so its button says so. */
-export function HomeInstead({ of, children }: { of: Any; children: ReactNode }): ReactNode {
+export const HomeInstead = ({ of, children }: { of: Any; children: ReactNode }): ReactNode =>
+  of.k === 'coin' ? <ToHome>{children}</ToHome> : children;
+function ToHome({ children }: { children: ReactNode }): ReactNode {
   const here = tradesHere(useKnown(usePlug().who)),
     open = useOpens();
-  return here && of.k === 'coin' ? (
+  return here ? (
     <button type="button" className="sh-home" onClick={() => open({ k: 'home' }, -1)}>
       <svg viewBox="0 0 18 18" aria-hidden>
         <path d="M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4" />

@@ -112,8 +112,8 @@
     }
   }
 }
-/* Beside the market of the day, as wide as a figure and a row need. */
-.hb-beside {
+/* Beside the market of the day, as wide as a figure and a row need. Each room takes every margin away first, so these are said more strongly. */
+:is(.glass, .ph) .hb-beside {
   display: grid;
   grid-template-columns: minmax(300px, 0.72fr) 1fr;
   gap: 36px;
@@ -122,12 +122,12 @@
   padding: 14px 18px 14px 24px;
 }
 @container (max-width: 780px) {
-  .hb-beside {
+  :is(.glass, .ph) .hb-beside {
     grid-template-columns: 1fr;
     gap: 14px;
   }
 }
-.hb-phone {
+:is(.glass, .ph) .hb-phone {
   padding: 13px 16px 16px;
   & .hb-name {
     width: 84px;

@@ -61,7 +61,7 @@ async function told({ venue }: World, { account }: Person): Promise<string> {
     await venue.openOrders(account),
     await venue.fills(account, all),
     await venue.fundingPayments(account, all),
-    await venue.orderHistory(account, { limit: 100 }),
+    await venue.orderHistory(account),
     await venue.accountHistory(account, 'all'),
     await venue.liquidations(account, all),
     await venue.leverage(account, BTC),
