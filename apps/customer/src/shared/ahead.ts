@@ -19,6 +19,8 @@ interface Ahead {
   readonly who: Promise<string | null>;
   at: number;
   readonly of: Record<string, Promise<Answer | null> | undefined>;
+  /** What the app asked by itself already: somebody who comes back is known here, with their wallet, before our server has said it. */
+  readonly gone: Record<string, true>;
   statusTaken?: true;
 }
 
@@ -30,17 +32,27 @@ const OWN = [
   ['deposits', 'withdrawals'],
   ['fee-tier', 'builder-fee-approval', 'protection-agent'],
 ];
-const CALLS: Readonly<Record<string, readonly (readonly [path: string, input?: object])[]>> = {
-  identity: [
-    ['me'],
-    ['preferences.get', { namespace: 'money.safe' }],
-    ['kyc.status', { limit: 1 }],
-    ['preferences.get', { namespace: 'trade.watchlists' }],
-  ],
-  bank: [['spaces.list', { limit: 200 }], ['payYourself.summary'], ['ownMoves.list', { limit: 100 }]],
-};
-const PAIRS = '/api/protocol/trpc/amm.pairs';
-const WALLET = '/api/protocol/trpc/embeddedWallet.status';
+type Call = readonly [path: string, input?: object];
+const door = (module: string, [path, input]: Call): string =>
+  `/api/${module}/trpc/${path}${input ? `?input=${encodeURIComponent(JSON.stringify(input))}` : ''}`;
+/** These go in one question, as in `trpc-batch.ts`. */
+const PERSON: readonly Call[] = [
+  ['me'],
+  ['preferences.get', { namespace: 'money.safe' }],
+  ['kyc.status', { limit: 1 }],
+  ['preferences.get', { namespace: 'trade.watchlists' }],
+];
+const PERSON_TOGETHER = `/api/identity/trpc/${PERSON.map(([path]) => path).join(',')}?batch=1&input=${encodeURIComponent(
+  JSON.stringify(Object.fromEntries(PERSON.flatMap(([, input], i) => (input ? [[i, input]] : [])))),
+)}`;
+/** And these each by itself: the bank's service takes no two at once. */
+const ALONE = [
+  door('bank', ['spaces.list', { limit: 200 }]),
+  door('bank', ['payYourself.summary']),
+  door('bank', ['ownMoves.list', { limit: 100 }]),
+  door('protocol', ['amm.pairs']),
+];
+const WALLET = door('protocol', ['embeddedWallet.status']);
 /** The app asks for this twice at its start: once to show it, once before it reads the own account. */
 const STATUS = `${VENUE}status`;
 
@@ -49,14 +61,14 @@ const STATUS = `${VENUE}status`;
  * browser that asks the exchange itself never tells us that address.
  */
 export const askAhead = `function (signIn) {
-      var of = {}, who = signIn.then(function (answer) {
+      var of = {}, gone = {}, who = signIn.then(function (answer) {
         return answer.ok ? answer.clone().json() : null;
       }).then(function (body) {
         window.${NAME}.at = performance.now();
         setTimeout(function () { delete window.${NAME}; }, ${GOOD_MS});
         return body && body.result.data.accessToken;
       }).catch(function () { return null; });
-      window.${NAME} = { who: who, at: performance.now(), of: of };
+      window.${NAME} = { who: who, at: performance.now(), of: of, gone: gone };
       function read(url, may) {
         return Promise.all([who, may]).then(function (is) {
           var token = is[1] !== false && is[0];
@@ -74,30 +86,24 @@ export const askAhead = `function (signIn) {
           of[url] = part(all, function (body) { return body.answers && body.answers[i]; });
         });
       }
-      function calls(module, asks) {
-        var input = {}, door = '/api/' + module + '/trpc/';
-        asks.forEach(function (ask, i) { if (ask[1]) input[i] = ask[1]; });
-        var all = read(door + asks.map(function (ask) { return ask[0]; }).join(',') + '?batch=1&input=' + encodeURIComponent(JSON.stringify(input)));
-        asks.forEach(function (ask, i) {
-          of[door + ask[0] + (ask[1] ? '?input=' + encodeURIComponent(JSON.stringify(ask[1])) : '')] = part(all, function (body) {
-            return body[i] && body[i].result && { status: 200, body: body[i] };
-          });
-        });
-      }
-      together(${JSON.stringify(MARKETS.map((one) => VENUE + one))});
-      ${Object.entries(CALLS)
-        .map(([module, asks]) => `calls('${module}', ${JSON.stringify(asks)});`)
-        .join('\n      ')}
-      of['${PAIRS}'] = read('${PAIRS}');
+      // what the next questions wait for goes first: a browser may keep all but six of them waiting
       var wallet = (of['${WALLET}'] = read('${WALLET}')), status = (of['${STATUS}'] = read('${STATUS}'));
+      together(${JSON.stringify(MARKETS.map((one) => VENUE + one))});
+      var person = read(${JSON.stringify(PERSON_TOGETHER)});
+      ${JSON.stringify(PERSON.map((one) => door('identity', one)))}.forEach(function (url, i) {
+        of[url] = part(person, function (body) { return body[i] && body[i].result && { status: 200, body: body[i] }; });
+      });
+      ${JSON.stringify(ALONE)}.forEach(function (url) { of[url] = read(url); });
       wallet.then(function (said) {
         var made = said.body.result.data.wallet, whose = '?owner=' + made.address.toLowerCase(), may = status.then(function (up) {
           return !!up && up.status === 200 && up.body.enabled && up.body.available && !up.body.walletReads;
         });
         ${JSON.stringify(OWN)}.forEach(function (lane) {
-          together(lane.map(function (one) { return '${VENUE}' + one + whose; }), may);
+          var urls = lane.map(function (one) { return '${VENUE}' + one + whose; }).filter(function (url) { return !gone[url]; });
+          if (urls.length) together(urls, may);
         });
-        of['${VENUE}session' + whose] = read('${VENUE}session' + whose, may);
+        var session = '${VENUE}session' + whose;
+        if (!gone[session]) of[session] = read(session, may);
       }).catch(function () {});
     }`;
 
@@ -107,7 +113,10 @@ export function takeAhead(url: string, token: string | undefined): Promise<Respo
   const ahead = page[NAME];
   if (!ahead || !token || performance.now() - ahead.at > GOOD_MS) return undefined;
   const answer = ahead.of[url];
-  if (!answer) return undefined;
+  if (!answer) {
+    ahead.gone[url] = true;
+    return undefined;
+  }
   // Whoever asks the same while it is on its way shares it, as in `together.ts`. The next one asks anew.
   if (url !== STATUS || ahead.statusTaken) void answer.then(() => void delete ahead.of[url]);
   else ahead.statusTaken = true;

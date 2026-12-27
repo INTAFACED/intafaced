@@ -15,6 +15,7 @@ import { createVenueAccountApi } from '../features/protocol/venue-wallet/venue-a
 import { venueApi } from '../features/trade/venue-api';
 import { askAhead } from '../shared/ahead';
 import { createApiClient } from '../shared/api';
+import { TRPC_BATCH_MODULES } from '../shared/trpc-batch';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
 const STATUS = {
@@ -48,6 +49,8 @@ function services({ status = STATUS as object, wallet = { address: OWNER.toUpper
           ? at.pathname.split('/').at(-1)!.split(',')
           : [url];
     asked.push({ url, bearer: new Headers(init?.headers).get('authorization'), parts });
+    // a service that takes no two at once refuses them, as the bank's does
+    if (batch && !TRPC_BATCH_MODULES.has(url.split('/')[2]!)) return json({}, 400);
     if (url.startsWith('/api/v1/together')) return json({ answers: parts.map((part) => ({ status: 200, body: one(part) })) });
     return json(batch ? parts.map((part) => one(`/trpc/${part}`)) : one(url));
   });
@@ -166,6 +169,19 @@ describe('what the desk asks for while its code is still on the way', () => {
     expect(await mine.read(`/venue/balances?owner=${OWNER}`)).toMatchObject({ ok: false });
     vi.mocked(performance.now).mockRestore();
     expect(mine.asked).toHaveLength(4);
+  });
+
+  // Catches: every question about the account asked twice when somebody comes back, whose wallet the app still knows and asks about at once.
+  it('leaves out what the app asked by itself already', async () => {
+    const theirs = services();
+    head(Promise.resolve(signedIn('TEST-1')));
+    const mine = app('TEST-1');
+    await mine.read(`/venue/deposits?owner=${OWNER}`);
+    expect(mine.asked).toHaveLength(1);
+    await settled();
+    const early = theirs.flatMap((one) => one.parts);
+    expect(early).toContain(`/api/v1/venue/withdrawals?owner=${OWNER}`);
+    expect(early).not.toContain(`/api/v1/venue/deposits?owner=${OWNER}`);
   });
 
   // Catches: the app asking a second time because it was quicker than the answer about who this is.
