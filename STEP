@@ -1,5 +1,4 @@
-const seen=[]; page.on('request', r=>{const u=new URL(r.url()); if(/trpc|api|info|exchange/.test(u.pathname)) seen.push(r.method()+' '+u.host+u.pathname.slice(0,200))});
-await t.go('/'); await page.waitForTimeout(6000);
-await t.snap('home-new');
-print((await page.locator('main').first().innerText().catch(async()=>await page.locator('body').innerText())).slice(0,1500));
-print([...new Set(seen)].slice(0,40).join('\n'));
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,1500));
+await t.go('/trade'); await page.waitForTimeout(8000); await t.snap('trade');
+print((await page.locator('body').innerText()).slice(0,2500));
