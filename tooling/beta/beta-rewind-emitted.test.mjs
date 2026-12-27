@@ -1,4 +1,4 @@
-// tooling-tests: first. Writes a test, runs it in a process and a Chromium of its own, and does so four times (~10 s on CI, half of it a cold Chromium).
+// tooling-tests: first. Writes a test, runs it in a process and a Chromium of its own, and does so four times (10 to 21 s on CI, up to 9 of them a cold Chromium).
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
