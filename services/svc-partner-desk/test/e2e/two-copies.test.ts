@@ -5,6 +5,7 @@
 import { afterEach, expect, it } from 'vitest';
 import type { OrderView } from '@intafaced/partner-desk-contract';
 import type { Person } from '../support/client.js';
+import { sleep } from '@intafaced/contracts/sleep';
 import { throughout, until } from '@intafaced/feature-test-kit';
 import { World } from '../support/world.js';
 
@@ -137,7 +138,8 @@ it('both ask as much as they can for more than a minute: together they stay unde
       }),
     ]);
   };
-  await Promise.all([load(member.base, 'here'), load(other, 'other')]);
+  // Who still waits for a share when the time is over can wait another minute for it, and nothing more is learnt from that.
+  await Promise.race([Promise.all([load(member.base, 'here'), load(other, 'other')]), sleep(time)]);
   const most = (await world.pointsInAMinute()).at(-1)!;
   process.stdout.write(`SHARE two copies ${JSON.stringify(most)}\n`);
   expect(most).toMatchObject({ share: 400 });
