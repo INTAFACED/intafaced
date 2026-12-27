@@ -338,7 +338,11 @@ export const PLANTS = {
               continue;
             }
             step('press', { name: `Your wallet, ${times}, at ${width}x${height}` });
-            await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { clickCount: times }).catch(() => {});
+            // On a page that stands still a press never comes back.
+            await Promise.race([
+              page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { clickCount: times }).catch(() => {}),
+              wait(4000),
+            ]);
             await wait(700);
             if (!(await alive(`${round} ${width}x${height} pressed ${times} time(s)`))) return;
             const rows = await page.evaluate(() => {

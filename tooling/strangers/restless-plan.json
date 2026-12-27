@@ -1,25 +1,11 @@
 {
   "runners": [
     {
-      "name": "clock linux",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "plants": ["a clock that runs ahead"],
-      "args": "--from 9201 --count 2 --at-once 2 --shape \"laptop 1366\" --kind \"only looks\" --deed \"money to the wallet\""
-    },
-    {
-      "name": "clock windows",
-      "os": "windows-latest",
-      "engine": "chrome",
-      "plants": ["a clock that runs ahead"],
-      "args": "--from 9211 --count 2 --at-once 2 --shape \"laptop 1536\" --kind \"only looks\" --deed \"money to the wallet\""
-    },
-    {
-      "name": "clock right",
+      "name": "bar 3",
       "os": "ubuntu-24.04",
       "engine": "chrome",
       "plants": ["the bar on Money"],
-      "args": "--from 9221 --count 2 --at-once 2 --shape \"laptop 1366\" --kind \"only looks\" --deed \"money to the wallet\""
+      "args": "--from 9001 --count 3 --at-once 3 --shape \"laptop 1366\" --kind \"only looks\" --deed \"money to the wallet\""
     }
   ]
 }
