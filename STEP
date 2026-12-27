@@ -1,56 +1,71 @@
-const fs = await import('node:fs'), path = await import('node:path'), net = await import('node:net'), http = await import('node:http'), os = await import('node:os'), { fork } = await import('node:child_process');
-const TICK = 100, dir = path.join(process.env.RUNNER_TEMP, 'ruler'); fs.mkdirSync(dir, { recursive: true });
-const kinds = new Map(), last = new Map();
-const kindOf = (pid) => { let c = kinds.get(pid); if (c === undefined) { try { const a = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); const j = a.join(' '); const ty = /--type=([\w-]+)/.exec(j)?.[1], sub = /--utility-sub-type=(\S+)/.exec(j)?.[1]; c = !/chrom|headless/i.test(a[0]) ? 'driver' : ty ? (sub ? sub.split('.').at(-1) : ty) : 'browser'; if (c === 'zygote') return 'zygote'; } catch { c = 'gone'; } kinds.set(pid, c); } return c; };
-const readAll = () => { const all = new Map(); for (const e of fs.readdirSync('/proc')) { if (!/^\d+$/.test(e)) continue; try { const s = fs.readFileSync(`/proc/${e}/stat`, 'utf8'), r = s.slice(s.lastIndexOf(')') + 2).split(' '); all.set(Number(e), { ppid: Number(r[1]), t: Number(r[11]) + Number(r[12]) }); } catch {} } return all; };
-/** Processor seconds of a process and all below it, by kind. A process that ends keeps what it was last seen with. */
-const cpu = (root, kept) => { const all = readAll(); const below = new Set([root]); for (let grew = true; grew;) { grew = false; for (const [p, x] of all) if (!below.has(p) && below.has(x.ppid)) { below.add(p); grew = true; } } for (const p of below) if (all.has(p)) kept.set(p, { t: all.get(p).t, k: p === root ? 'driver' : kindOf(p) }); const out = {}; for (const { t, k } of kept.values()) out[k] = (out[k] ?? 0) + t / TICK; return out; };
-const proxy = async (to) => { const n = { bytes: 0 }; const s = net.createServer((a) => { const [h, p] = to.split(':'); const b = net.connect(Number(p), h); a.on('data', (d) => (n.bytes += d.length)); b.on('data', (d) => (n.bytes += d.length)); a.pipe(b).pipe(a); for (const [x, y] of [[a, b], [b, a]]) x.on('error', () => y.destroy()).on('close', () => y.destroy()); }); await new Promise((ok) => s.listen(0, '127.0.0.1', ok)); n.at = `127.0.0.1:${s.address().port}`; n.close = () => s.close(); return n; };
-const pics = (d) => fs.readdirSync(d).filter((x) => /\.(png|jpe?g|webp)$/.test(x)).reduce((a, x) => a + fs.statSync(path.join(d, x)).size, 0);
-const { appRequestHeaders } = await import(process.cwd() + '/tooling/beta/beta-front.mjs');
-/** The app over plain HTTP under its public name, as the beta's front stands on its box. */
-const plain = async () => { const n = { bytes: 0 }, site = { upstreamHost: `localhost:${FRONT}`, upstreamOrigin: `http://localhost:${FRONT}` };
-  const headers = (q, upgrade) => appRequestHeaders({ ...q.headers, host: kit.HOST, ...(upgrade && { origin: kit.PUBLIC }) }, { upgrade, peer: q.socket.remoteAddress, site, publicOrigin: kit.PUBLIC });
-  const s = http.createServer((q, a) => { const up = http.request({ host: '127.0.0.1', port: FRONT, method: q.method, path: q.url, headers: headers(q, false) }, (r) => { a.writeHead(r.statusCode, r.headers); r.pipe(a); }); up.on('error', () => a.destroy()); a.on('close', () => up.destroy()); q.pipe(up); });
-  s.on('connection', (c) => c.on('close', () => (n.bytes += c.bytesRead + c.bytesWritten)));
-  s.on('upgrade', (q, c, head) => { const up = net.connect(FRONT, '127.0.0.1', () => { const l = Object.entries(headers(q, true)).flatMap(([k, v]) => [].concat(v).map((x) => `${k}: ${x}`)); up.write(`${[`${q.method} ${q.url} HTTP/1.1`, ...l].join('\r\n')}\r\n\r\n`); if (head.length) up.write(head); up.pipe(c).pipe(up); }); for (const [x, y] of [[up, c], [c, up]]) x.on('error', () => y.destroy()).on('close', () => y.destroy()); });
-  await new Promise((ok) => s.listen(0, '127.0.0.1', ok)); n.at = `127.0.0.1:${s.address().port}`; n.close = () => s.close(); return n; };
-/** The same by thread name, for the kinds that weigh most. */
-const threads = (root, kept) => { for (const [p] of kept) { let k = p === root ? 'driver' : kindOf(p); if (!/renderer|gpu|browser/.test(k)) continue; k = k.slice(0, 3); try { for (const x of fs.readdirSync(`/proc/${p}/task`)) { const s = fs.readFileSync(`/proc/${p}/task/${x}/stat`, 'utf8'), e = s.lastIndexOf(')'), r = s.slice(e + 2).split(' '); kept.th.set(`${p}:${x}`, [`${k}/${s.slice(s.indexOf('(') + 1, e).replace(/[\d#]+$/, '')}`, (Number(r[11]) + Number(r[12])) / TICK]); } } catch {} } };
-async function look(name, n, kitFile, { routed = false, env = {}, ...more } = {}) {
-  const out = path.join(dir, `${name}-${n}`); fs.mkdirSync(out, { recursive: true });
-  const door = await proxy(kit.here.door), front = await plain(), kept = new Map(), rows = []; let prev = null, seen = null, err = null;
-  const c = fork(path.join(dir, 'child.mjs'), [], { env: { ...process.env, ...env, RULER_FRONT: `http://${front.at}`, RULER: JSON.stringify({ kit: kitFile, person, ...more, routed: routed && path.join(dir, 'routed.mjs'), here: { ...kit.here, door: door.at, out } }) }, stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
-  let bad = ''; c.stderr.on('data', (d) => (bad += d));
-  kept.th = new Map(); let thp = {}; const poll = setInterval(() => { cpu(c.pid, kept); threads(c.pid, kept); }, 400);
-  c.on('message', (m) => { if ('say' in m) { if (typeof m.say === 'string') err = m.say; else seen = m.say; return; }
-    const now = { at: m.at, cpu: cpu(c.pid, kept), th: (threads(c.pid, kept), [...kept.th.values()].reduce((a, [k, v]) => ((a[k] = (a[k] ?? 0) + v), a), {})), net: door.bytes + front.bytes, pipe: m.pipe.in + m.pipe.out, pics: pics(out) };
-    if (prev && m.step !== 'end') { const by = {}; for (const [k, v] of Object.entries(now.cpu)) { const d = v - (prev.cpu[k] ?? 0); if (d > 0.04) by[k] = +d.toFixed(2); } rows.push({ step: m.step, s: +((now.at - prev.at) / 1000).toFixed(1), cpu: +Object.values(by).reduce((a, b) => a + b, 0).toFixed(2), net: now.net - prev.net, pipe: now.pipe - prev.pipe, pics: now.pics - prev.pics, by, th: Object.fromEntries(Object.entries(now.th).map(([k, v]) => [k, +(v - (prev.th[k] ?? 0)).toFixed(2)]).filter(([, v]) => v > 0.09).sort((a, b) => b[1] - a[1]).slice(0, 12)) }); }
-    prev = now; c.send({ id: m.id }); });
-  await new Promise((ok) => c.on('exit', ok)); clearInterval(poll); door.close(); front.close();
-  const sum = (k) => +rows.reduce((a, r) => a + r[k], 0).toFixed(2), by = {}; for (const r of rows) for (const [k, v] of Object.entries(r.by)) by[k] = +((by[k] ?? 0) + v).toFixed(2);
-  const res = { name, n, s: sum('s'), cpu: sum('cpu'), net: sum('net'), pipe: sum('pipe'), pics: sum('pics'), by, seen, err: err ?? (!seen ? bad.slice(-400) : undefined), ...(env.DEBUG && { bad: bad.split('\n').filter((x) => /MARK|verlapping|crashed|Goodbye/.test(x)).map((x) => (/MARK/.test(x) ? x : `${x.slice(14, 23)} ${/overlapping|crashed \d+|Goodbye/.exec(x)?.[0]}`)).join(' | ') }), rows }; print(JSON.stringify(res)); return res;
+const fs = await import('node:fs'), path = await import('node:path'), { createRequire } = await import('node:module');
+const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
+const H = kit.here, TICK = 100, base = ['--disable-gpu', `--host-resolver-rules=MAP ${kit.HOST}:443 ${H.door}`, `--ignore-certificate-errors-spki-list=${H.spki}`];
+const type = (p) => { try { const a = fs.readFileSync(`/proc/${p}/cmdline`, 'utf8'); return /--type=(\w+)/.exec(a)?.[1] ?? 'browser'; } catch { return 'gone'; } };
+const kept = new Map();
+const tree = () => { const all = new Map(); for (const e of fs.readdirSync('/proc')) if (/^\d+$/.test(e)) try { const s = fs.readFileSync(`/proc/${e}/stat`, 'utf8'), r = s.slice(s.lastIndexOf(')') + 2).split(' '); all.set(+e, { p: +r[1], t: +r[11] + +r[12] }); } catch {} const b = new Set([process.pid]); for (let g = 1; g;) { g = 0; for (const [p, x] of all) if (!b.has(p) && b.has(x.p)) { b.add(p); g = 1; } } for (const p of b) if (all.has(p)) kept.set(p, { t: all.get(p).t / TICK, k: p === process.pid ? 'driver' : type(p) }); const o = { all: 0 }; for (const { t, k } of kept.values()) { o.all += t; o[k] = (o[k] ?? 0) + t; } return o; };
+const poll = setInterval(tree, 300);
+const res = {};
+const cost = async (variant, step, f) => { const a = tree(), s = Date.now(); let ok = true; try { await f(); } catch (e) { ok = false; print(variant, step, 'ERR', String(e.message).slice(0, 200)); } const b = tree(); ((res[variant] ??= {})[step] ??= []).push([+(b.all - a.all).toFixed(2), +((Date.now() - s) / 1000).toFixed(2), +((b.renderer ?? 0) - (a.renderer ?? 0)).toFixed(2), +((b.gpu ?? 0) - (a.gpu ?? 0)).toFixed(2)]); return ok; };
+const med = (v) => v.slice().sort((a, b) => a - b)[v.length >> 1];
+const table = () => { for (const [v, steps] of Object.entries(res)) print(v.padEnd(26), 'TOTAL', Object.values(steps).reduce((a, r) => a + med(r.map((x) => x[0])), 0).toFixed(2), Object.entries(steps).map(([s, r]) => `${s} ${med(r.map((x) => x[0]))}c ${med(r.map((x) => x[1]))}s (ren ${med(r.map((x) => x[2]))} gpu ${med(r.map((x) => x[3]))})`).join(' | ')); };
+/** A page whose frames come only when they are asked for. */
+const stage = async (b, ctxo, fps) => { const ctx = await b.newContext(ctxo); if (!fps) return { ctx, page: await ctx.newPage(), rate() {}, stop() {} }; const B = await b.newBrowserCDPSession(), ids = (await B.send('Target.getBrowserContexts')).browserContextIds, comes = ctx.waitForEvent('page', { timeout: 15000 }); await B.send('Target.createTarget', { url: 'about:blank', browserContextId: ids.at(-1), enableBeginFrameControl: true }); const page = await comes, cdp = await ctx.newCDPSession(page); let on = true, rate = fps, turn = Promise.resolve(); const frame = (o = {}) => (turn = turn.catch(() => {}).then(() => cdp.send('HeadlessExperimental.beginFrame', o))); (async () => { while (on) { if (rate) await frame().catch(() => {}); await kit.wait(1000 / (rate || 10)); } })(); return { ctx, page, cdp, frame, rate: (n) => (rate = n), stop() { on = false; } }; };
+const BFC = ['--enable-begin-frame-control', '--run-all-compositor-stages-before-draw'];
+let state = (await t.keep()).state; await t.browser.close();
+const LAP = { viewport: { width: 1440, height: 900 } };
+const os = await import('node:os');
+const PH = { width: 390, height: 844, deviceScaleFactor: 3, mobile: true };
+const U = kit.PUBLIC;
+let st = state;
+const putState = async (ctx, page) => { await ctx.addCookies(st.cookies); await page.goto(`${U}/favicon.ico`).catch(() => {}); for (const o of st.origins) if (o.origin === U) await page.evaluate((all) => { for (const { name, value } of all) localStorage.setItem(name, value); }, o.localStorage); };
+const flow = async (v, { persist, args = [], fresh = true }) => {
+  const dirp = `/tmp/prof-${persist}`; if (persist && fresh) fs.rmSync(dirp, { recursive: true, force: true });
+  let ctx, b, mk;
+  const all = [...base, ...BFC, ...args];
+  const pump = (page, cdp) => { let turn = Promise.resolve(); let on = true, moving = true; (async () => { while (on) { if (moving) await (flow.turn = flow.turn.catch(() => {}).then(() => cdp.send('HeadlessExperimental.beginFrame'))).catch(() => {}); await kit.wait(125); } })(); return { page, cdp, move: (x) => (moving = x), stop: () => (on = false) }; };
+  flow.turn = Promise.resolve();
+  let lap, ph;
+  await cost(v, 'start', async () => {
+    if (persist) { ctx = await chromium.launchPersistentContext(dirp, { headless: true, viewport: null, args: all }); b = ctx.browser() ?? { close: () => ctx.close() }; }
+    else b = await chromium.launch({ args: all });
+  });
+  const target = async (c, phone, o = {}) => {
+    const B = persist ? await ctx.newCDPSession(ctx.pages()[0]) : await b.newBrowserCDPSession();
+    if (!persist) c = await b.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, storageState: o.state } : { ...LAP, storageState: o.state });
+    const id = persist ? undefined : (await B.send('Target.getBrowserContexts')).browserContextIds.at(-1);
+    const comes = c.waitForEvent('page', { timeout: 15000 });
+    await B.send('Target.createTarget', { url: 'about:blank', ...(id && { browserContextId: id }), enableBeginFrameControl: true });
+    const page = await comes, cdp = await c.newCDPSession(page);
+    if (persist) { await cdp.send('Emulation.setDeviceMetricsOverride', phone ? PH : { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); if (phone) { await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 }); } }
+    return { ...pump(page, cdp), ctx: c };
+  };
+  const go = async (t, to, more = 2500) => { t.move(true); await t.page.goto(U + to); await kit.wait(more); t.move(false); await kit.wait(200); };
+  const words = {};
+  try {
+    await cost(v, 'state', async () => { lap = await target(ctx, false, { state: st }); if (persist && fresh) await putState(ctx, lap.page); });
+    await cost(v, 'home', () => go(lap, '/home')); words.home = await lap.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 60));
+    await cost(v, 'desk', () => go(lap, '/trade/futures'));
+    await cost(v, 'home2', () => go(lap, '/home'));
+    await cost(v, 'desk2', () => go(lap, '/trade/futures')); words.desk = await lap.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 60));
+    await cost(v, 'phone', async () => {
+      let s2 = null; if (!persist) { s2 = await lap.ctx.storageState(); }
+      ph = await target(ctx, true, { state: s2 }); await go(ph, '/home', 3500); });
+    words.phone = await ph.page.evaluate(() => [innerWidth, devicePixelRatio, matchMedia('(pointer: coarse)').matches, navigator.maxTouchPoints, document.body.innerText.replace(/\s+/g, ' ').slice(0, 60)].join(' '));
+    await cost(v, 'phone markets', () => go(ph, '/trade'));
+    words.lapAfter = await lap.page.evaluate(() => [innerWidth, devicePixelRatio, matchMedia('(pointer: coarse)').matches, navigator.maxTouchPoints].join(' '));
+    if (persist) fs.writeFileSync(path.join(kit.here.out, `${v.replace(/\W/g, '-')}-phone.png`), Buffer.from((await ph.cdp.send('HeadlessExperimental.beginFrame', { screenshot: { format: 'png' } })).screenshotData ?? '', 'base64'));
+    st = await (persist ? ctx : ph.ctx).storageState();
+  } catch (e) { print(v, 'ERR', String(e.stack).slice(0, 500)); }
+  lap?.stop(); ph?.stop(); await flow.turn.catch(() => {}); await b.close().catch(() => {});
+  if (persist) { let n = 0, files = 0; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else { n += fs.statSync(f).size; files++; } } }; try { walk(dirp); print(v, 'profile', Math.round(n / 1024), 'k', files, fs.readdirSync(dirp).join(','), fs.existsSync(dirp + '/Default') ? fs.readdirSync(dirp + '/Default').join(',') : ''); } catch {} }
+  print(v, JSON.stringify(words));
+};
+print(os.cpus()[0].model);
+for (let i = 0; i < 2; i++) {
+  await flow('own contexts', {});
+  await flow('one profile', { persist: 'a' });
+  await flow('code cache at once', { persist: 'b', args: ['--blink-settings=v8CacheOptions=3'] });
+  await flow('the same, warm', { persist: 'b', fresh: false, args: ['--blink-settings=v8CacheOptions=3'] });
 }
-const began = Date.now();
-const FRONT = (await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs')).STACK_PORTS.customer;
-const person = path.join(dir, 'person.json');
-
-const LIGHT = path.join(process.cwd(), '.walk/tooling/walk/kit.mjs'), STOCK = path.join(process.cwd(), 'tooling/walk/kit.mjs'), lightSrc = fs.readFileSync(LIGHT, 'utf8');
-/** The light kit with something changed. */
-const vary = (name, ...pairs) => { let s = lightSrc; for (const [a, b] of pairs) { if (!s.includes(a)) print(`!! ${name}: nothing to change at ${a}`); s = s.replace(a, b); } const f = LIGHT.replace('kit.mjs', `kit-${name.replace(/\W/g, '')}.mjs`); fs.writeFileSync(f, s); return f; };
-const newPerson = async () => { await t.browser.close(); const k = await import(STOCK + '?own'); Object.assign(k.here, kit.here); const a = await k.another('laptop', 'x'); fs.writeFileSync(person, JSON.stringify({ who: a.who, kept: await a.keep() })); await a.browser.close(); print(os.cpus().length, os.cpus()[0].model); };
-const keepPictures = (...all) => { for (const n of all) for (const x of fs.readdirSync(path.join(dir, n))) fs.copyFileSync(path.join(dir, n, x), path.join(kit.here.out, `${n}-${x}`)); };
-
-fs.writeFileSync(path.join(dir, 'child.mjs'), "// One look, the same every time. Run as a child of the ruler; everything is measured from outside.\nimport fs from 'node:fs';\nimport path from 'node:path';\nimport { pathToFileURL } from 'node:url';\nconst cfg = JSON.parse(process.env.RULER);\nconst kit = await import(pathToFileURL(cfg.kit).href);\nObject.assign(kit.here, cfg.here);\nconst { chromium } = (await import('node:module')).createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');\n// What crosses the pipe between Playwright and the browser.\nconst pipe = { out: 0, in: 0 };\nconst wrap = !cfg.noWrap;\nconst launch = chromium.launch.bind(chromium);\nlet launched = 0;\nchromium.launch = async (o = {}) => {\n  if (cfg.routed) delete o.channel;\n  const b = await launch({ ...o, ...cfg.launch, args: [...(o.args ?? []).filter((x) => !(cfg.without ?? []).includes(x)), ...(cfg.args ?? [])] });\n  launched++;\n  if (wrap) try {\n    const impl = b._connection.toImpl(b), tr = impl._connection._transport;\n    const send = tr.send.bind(tr); tr.send = (m) => { pipe.out += JSON.stringify(m).length; return send(m); };\n    const on = tr.onmessage; tr.onmessage = (m) => { pipe.in += JSON.stringify(m).length; return on.call(tr, m); };\n  } catch (e) { pipe.error = String(e).slice(0, 200); }\n  return b;\n};\nlet id = 0; const waits = new Map();\nprocess.on('message', (m) => { waits.get(m.id)?.(m); waits.delete(m.id); });\nconst mark = (step) => new Promise((ok) => { if (process.env.DEBUG) console.error(`MARK ${step} ${new Date().toISOString().slice(14, 23)}`); const n = ++id; waits.set(n, ok); process.send({ id: n, step, pipe: { ...pipe }, at: Date.now() }); });\nconst say = (x) => process.send({ say: x });\nconst f = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-front.mjs'));\nconst file = cfg.person;\nconst saved = JSON.parse(fs.readFileSync(file, 'utf8'));\nconst extra = cfg.routed ? (await import(pathToFileURL(cfg.routed).href)).route : async () => {};\nconst seen = { loads: {}, asks: {}, urls: [] }, opened = {};\nconst open = (size = 'laptop') => (opening[size] ??= openOnce(size));\nconst opening = {};\nconst openOnce = async (size) => {\n  const from = size === 'laptop' ? saved.kept : await (await open()).keep();\n  if (size !== 'laptop') from.state.cookies = from.state.cookies.filter((c) => c.name !== 'ifc_rt');\n  const t = await kit.openTester({ size, ...from });\n  await extra(t, kit);\n  t.page.on('load', () => (seen.loads[size] = (seen.loads[size] ?? 0) + 1)); t.page.on('request', (r) => (seen.asks[r.isNavigationRequest() ? 'page' : /assets/.test(r.url()) ? 'files' : 'api'] = (seen.asks[r.isNavigationRequest() ? 'page' : /assets/.test(r.url()) ? 'files' : 'api'] ?? 0) + 1));\n  if (size !== 'laptop' && kit.comeIn) seen.comesIn = await kit.comeIn(t, saved.who);\n  return (opened[size] = t);\n};\nconst home = async (size = 'laptop') => {\n  const t = await open(size);\n  if (kit.home) return kit.home(t, saved.who);\n  await t.page.goto(`${kit.PUBLIC}/`);\n  await t.settle();\n  if (await kit.vis(kit.btn(t.page, 'Sign in').first())) await kit.signIn(t, saved.who);\n  return t;\n};\nconst go = async (t, to) => { if (t.go && cfg.go !== false) return t.go(to); await t.page.goto(kit.PUBLIC + to); await t.settle(); };\n/** What an agent does between two steps, for as long as it was seen to (cfg.think seconds): nothing. */\nconst done = async (step) => { await mark(step); seen.urls.push(`${step}: ${Object.values(opened).map((t) => t.page.url().replace(kit.PUBLIC, '')).join(' ')} loads ${JSON.stringify(seen.loads)} asks ${JSON.stringify(seen.asks)}`); if (!cfg.think) return; await kit.rest?.(); await kit.wait(cfg.think * 1000); await kit.wake?.(); await mark('thinking'); };\ntry {\n  await mark(null);\n  const s0 = Date.now();\n  const stands = cfg.noStands ? null : open().then(async (t) => { while (!(await t.page.evaluate(() => { const i = document.body?.innerText.replace(/\\s/g, '') ?? ''; return i.includes('Yourmoney') && !i.includes('Signin') && i.includes('10,000.00'); }).catch(() => false))) { if (Date.now() - s0 > 12000) return 'never'; await kit.wait(60); } return Date.now() - s0; }).catch((e) => String(e).slice(0, 100));\n  let t = await home(); seen.home = Date.now() - s0; seen.stands = await stands;\n  await done('open');\n  await t.snap('home'); await done('home');\n  await go(t, '/trade/futures'); await t.snap('desk'); await done('desk');\n  await t.page.waitForTimeout(10_000); await t.snap('desk-live'); await done('desk 10 s live');\n  await go(t, '/trade'); await t.snap('markets'); await done('markets');\n  await t.page.mouse.move(300, 700);\n  for (let i = 0; i < 12; i++) { await t.page.mouse.wheel(0, 250); await t.page.waitForTimeout(100); if (i % 4 === 3) await t.snap(`scroll-${i}`); }\n  await done('scroll');\n  await go(t, '/trade/futures');\n  await f.fillTicket(t.page, { market: 'BTC-PERP', side: 'long', size: '0.001', stop: '45000' });\n  const r = await f.review(f.theTrade(t.page)); seen.review = r.sends; seen.words = r.words.slice(0, 160);\n  await t.snap('review'); await f.windowsAway(t.page); await done('review');\n  await go(t, '/money'); await t.snap('money', { fullPage: true }); await done('money, whole page');\n  const p = await home('phone'); await p.snap('home'); await done('phone home');\n  await go(p, '/trade'); await p.snap('markets'); await done('phone markets');\n  saved.kept = await t.keep();\n  fs.writeFileSync(file, JSON.stringify(saved));\n} catch (e) { say(`ERROR ${String(e?.stack ?? e).slice(0, 1500)}`); try { await opened.laptop.snap('error'); } catch {} }\nseen.launched = launched; seen.pipeError = pipe.error;\nawait mark('end'); say(seen);\nfor (const t of Object.values(opened)) await t.browser.close().catch(() => {});\nprocess.exit(0);\n");
-fs.writeFileSync(path.join(dir, 'routed.mjs'), "// The other way in: every request of the page passes through Playwright, and every price of its sockets too.\nexport async function route(t, kit) {\n  const FRONT = process.env.RULER_FRONT, HOST = kit.HOST, files = (globalThis.__files ??= new Map()), noop = () => {};\n  const asset = (p) => { if (!files.has(p)) files.set(p, (async () => { const r = await fetch(FRONT + p), body = Buffer.from(await r.arrayBuffer()); return { status: r.status, contentType: r.headers.get('content-type') ?? undefined, body }; })()); return files.get(p); };\n  await t.ctx.route(`${kit.PUBLIC}/**`, async (rt) => {\n    const q = rt.request(), u = new URL(q.url());\n    try {\n      if (u.pathname.startsWith('/assets/')) return await rt.fulfill(await asset(u.pathname));\n      const r = await rt.fetch({ url: FRONT + u.pathname + u.search, headers: { ...q.headers(), host: HOST }, maxRedirects: 0, timeout: 60000 });\n      let res; try { res = { status: r.status(), headers: r.headers(), body: await r.body() }; } finally { await r.dispose().catch(noop); }\n      await rt.fulfill(res);\n    } catch { await rt.abort().catch(noop); }\n  });\n  await t.ctx.routeWebSocket(new RegExp(`^wss://${HOST.replaceAll('.', '\\\\.')}/`), (w) => {\n    const u = new URL(w.url()), up = new WebSocket(FRONT.replace(/^http/, 'ws') + u.pathname + u.search), q = [];\n    w.onMessage((m) => (up.readyState === 1 ? up.send(m) : q.push(m)));\n    w.onClose(() => { try { up.close(); } catch {} w.close().catch(noop); });\n    up.onopen = () => q.splice(0).forEach((m) => up.send(m)); up.onmessage = (e) => w.send(e.data); up.onclose = () => w.close().catch(noop);\n  });\n}\n");
-await newPerson();
-const ini = path.join(process.cwd(), 'SwiftShader.ini');
-for (const n of [1, 2]) {
-  fs.rmSync(ini, { force: true });
-  await look('light', n, LIGHT, { think: 1 });
-  fs.writeFileSync(ini, '[Processor]\nThreadCount=1\n');
-  await look('one-thread', n, LIGHT, { think: 1 });
-  fs.rmSync(ini, { force: true });
-  await look('stock', n, STOCK, { think: 1 });
-}
-keepPictures('light-1', 'stock-1');
+table(); clearInterval(poll);
