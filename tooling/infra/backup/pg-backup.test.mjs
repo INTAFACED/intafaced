@@ -1,8 +1,19 @@
 // tooling-tests: first.
+import './timing-probe.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, copyFileSync, rmSync, chmodSync } from 'node:fs';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  copyFileSync,
+  rmSync,
+  chmodSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -71,7 +82,7 @@ async function inMemory() {
   const files = join(memory, 'files');
   for (const dir of ['', 'layers', 'postgres', 'promtool']) mkdirSync(join(files, dir));
   const fileOf = (l) => `/files/layers/${l.digest.slice(7)}`;
-  const store = (image, layer) => image.layerTo(layer, join(memory, fileOf(layer)));
+  const store = (image, layer) => image.layerTo(layer, createWriteStream(join(memory, fileOf(layer))));
   // Postgres's own Alpine layer is the container that unpacks the rest.
   const base = `localhost/pg-backup-base:${tag}`;
   const unpack = (script) =>
@@ -82,9 +93,22 @@ async function inMemory() {
   const pg = await imageFiles(PG_IMAGE);
   const alpine = store(pg, pg.layers[0]).then(() => docker(['import', '-q', join(memory, fileOf(pg.layers[0])), base]));
   const postgres = async () => {
-    await Promise.all([alpine, ...pg.layers.slice(1).map((l) => store(pg, l))]);
-    // In the image's own order, because a later layer replaces files of an earlier one.
-    await unpack(['cd /files/postgres', ...pg.layers.map((l) => `tar -xf ${fileOf(l)}; rm ${fileOf(l)}`)]);
+    // The biggest layer goes through a pipe, so that it is unpacked while it arrives. `cat` writes it, because a process can be
+    // stopped when nobody reads the pipe.
+    const big = pg.layers.reduce((a, b) => (b.size > a.size ? b : a));
+    const pipe = join(memory, fileOf(big));
+    execFileSync('mkfifo', [pipe]);
+    const writer = spawn('sh', ['-c', 'exec cat > "$0"', pipe], { stdio: ['pipe', 'ignore', 'inherit'] });
+    const sent = pg.layerTo(big, writer.stdin);
+    sent.catch(() => writer.kill());
+    try {
+      await Promise.all([alpine, ...pg.layers.filter((l) => l !== pg.layers[0] && l !== big).map((l) => store(pg, l))]);
+      // In the image's own order, because a later layer replaces files of an earlier one.
+      await unpack(['cd /files/postgres', ...pg.layers.map((l) => `tar -xf ${fileOf(l)}`)]);
+    } finally {
+      writer.kill();
+    }
+    await sent;
     const { Env, Entrypoint } = await pg.config;
     assert.equal(Entrypoint.length, 1);
     postgresImage = [...Env.flatMap((e) => ['-e', e]), '--entrypoint', Entrypoint[0], '--rootfs', `${join(files, 'postgres')}:O`];
@@ -95,7 +119,7 @@ async function inMemory() {
     assert.notEqual(step, -1, 'no layer holds promtool');
     const layer = prom.layers[step];
     await Promise.all([alpine, store(prom, layer)]);
-    await unpack([`tar -xf ${fileOf(layer)} -C /files/promtool; rm ${fileOf(layer)}`]);
+    await unpack([`tar -xf ${fileOf(layer)} -C /files/promtool`]);
     promtoolImage = ['--entrypoint', '/bin/promtool', '--tmpfs', '/tmp', '--rootfs', `${join(files, 'promtool')}:O`];
     startPromtool();
   };
