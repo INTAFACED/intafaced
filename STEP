@@ -1,0 +1,8 @@
+const read = async (what) => { await page.goto('/trade/futures?symbol=ETH-PERP'); await t.settle(); await kit.wait(1500); const f = page.getByRole('form', { name: 'Order for ETH-PERP' }); print(what, '| size', await f.getByRole('textbox', { name: 'Size', exact: true }).inputValue(), '|', (await f.locator('.offer').allInnerTexts()).join()); };
+for (const worth of [1000, 900, 1200]) await t.long('BTC', worth);
+await read('nothing left yet');
+await t.out(5000); await read('5000 out'); await t.snap('suggested');
+await t.long('ETH'); await read('after one order');
+await t.back(); await read('money back');
+await t.out(3333.33); await read('3333.33 out');
+for (const n of [1, 2, 3]) { await t.long('ETH'); await read(`after order ${n}`); }
