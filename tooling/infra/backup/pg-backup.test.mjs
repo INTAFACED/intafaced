@@ -1,3 +1,5 @@
+// tooling-tests: first.
+import './timing-probe.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -5,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, copyFi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { checkLayer, imageFiles, plainLayer } from './image-files.mjs';
+import { imageFiles } from './image-files.mjs';
 
 const INFRA = join(import.meta.dirname, '..');
 const COMPOSE = readFileSync(join(INFRA, '..', '..', 'docker-compose.yml'), 'utf8');
@@ -81,36 +83,34 @@ async function inMemory(pgFiles, promFiles) {
   // Postgres's own Alpine layer is the container that unpacks the rest.
   const [alpine, ...others] = pg.layers;
   const base = `localhost/pg-backup-base:${tag}`;
-  const based = pg
-    .download([alpine], layers)
-    .then(() => checkLayer(alpine, layers))
-    .then(() => docker(['import', '-q', join(layers, alpine.digest.slice(7)), base]));
+  const based = pg.download([alpine], layers).then(() => docker(['import', '-q', join(layers, alpine.digest.slice(7)), base]));
   based.catch(() => {});
-  /** Runs `container`, which unpacks /files/layers/<name> while Node unzips `layer` into it: 1 s where its own tar takes 3. */
-  const withPipe = async (layer, name, container) => {
+  /** Sends `layer` through the pipe /files/layers/<name> to `container`, which unpacks it: Node unzips 3 times faster than its tar. */
+  const withPipe = (image, layer, name, container) => {
     const pipe = join(layers, name);
     execFileSync('mkfifo', [pipe]);
-    const running = container();
-    const written = plainLayer(layer, layers, pipe);
-    // Without a reader the pipe would never open: a container that failed leaves that to `cat`.
-    const failed = running.catch((e) => {
+    const written = image.layerTo(layer, pipe);
+    written.catch(() => {});
+    const running = based.then(container);
+    // Without a reader the pipe never opens and Node would wait for ever: after a failure `cat` reads it.
+    running.catch(() => {
       const reader = spawn('cat', [pipe], { stdio: 'ignore' });
-      return written.catch(() => {}).then(() => (reader.kill(), Promise.reject(e)));
+      written.catch(() => {}).then(() => reader.kill());
     });
-    await Promise.all([failed, written]);
-    return running;
+    return Promise.all([running, written]).then(([result]) => result);
   };
   const postgres = async () => {
     const big = others.reduce((a, b) => (b.size > a.size ? b : a));
     const small = others.filter((l) => l !== big);
-    await Promise.all([based, pg.download(others, layers)]);
-    await Promise.all(small.map((l) => checkLayer(l, layers)));
+    const stored = pg.download(small, layers);
+    stored.catch(() => {});
     // In the image's own order, because a later layer replaces files of an earlier one.
     const steps = pg.layers.map((l) => (l === big ? 'tar -xf /files/layers/postgres' : `tar -xzf /files/layers/${l.digest.slice(7)}`));
     const script = ['cd /files/postgres', ...steps].join('\n');
-    await withPipe(big, 'postgres', () =>
-      docker(['run', '--rm', ...ALONE, '-v', `${files}:/files`, '--entrypoint', 'sh', base, '-ec', script]),
-    );
+    await withPipe(pg, big, 'postgres', async () => {
+      await stored;
+      await docker(['run', '--rm', ...ALONE, '-v', `${files}:/files`, '--entrypoint', 'sh', base, '-ec', script]);
+    });
     const { Env, Entrypoint } = await pg.config;
     assert.equal(Entrypoint.length, 1);
     postgresImage = [...Env.flatMap((e) => ['-e', e]), '--entrypoint', Entrypoint[0], '--rootfs', `${join(files, 'postgres')}:O`];
@@ -119,9 +119,8 @@ async function inMemory(pgFiles, promFiles) {
     const prom = await promFiles;
     const step = (await prom.steps).findIndex((s) => s.includes(' /bin/promtool '));
     assert.notEqual(step, -1, 'no layer holds promtool');
-    await Promise.all([based, prom.download([prom.layers[step]], layers)]);
     const unpack = 'tar -xf /files/layers/promtool -C /tmp\nPATH=/tmp/bin:$PATH';
-    promtoolRuns = withPipe(prom.layers[step], 'promtool', () => runPromtool(['-v', `${files}:/files:ro`, base], unpack));
+    promtoolRuns = withPipe(prom, prom.layers[step], 'promtool', () => runPromtool(['-v', `${files}:/files:ro`, base], unpack));
     promtoolRuns.catch(() => {});
   };
   const all = await Promise.allSettled([postgres(), promtool()]);
