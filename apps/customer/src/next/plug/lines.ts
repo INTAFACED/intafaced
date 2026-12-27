@@ -1,7 +1,7 @@
 /**
- * ONE LINE: one short sentence with one button at the seven moments that matter, and silence otherwise.
+ * ONE LINE: one short sentence with one button at the eight moments that matter, and silence otherwise.
  *
- * Shared pure types live here in `plug/` so `base/` (⌘K / ASK), `ui/` (Desk, Home, Phone), and `live/` (the seven
+ * Shared pure types live here in `plug/` so `base/` (⌘K / ASK), `ui/` (Desk, Home, Phone), and `live/` (the eight
  * speakers and arbitrator) all speak the same contract without breaking the one-way layer wall (`wall.test.ts`).
  *
  * Re-exported alongside the arbitrator (`pick`) from `live/lines/index.ts`.
@@ -20,8 +20,8 @@ export interface WorstDayMove {
   readonly up: Dec | null;
 }
 
-/** The seven moments at which the app may speak one short sentence. */
-export type Moment = 'start' | 'before' | 'open' | 'day' | 'loss' | 'win' | 'leave';
+/** The eight moments at which the app may speak one short sentence. */
+export type Moment = 'start' | 'before' | 'open' | 'day' | 'loss' | 'win' | 'leave' | 'sold';
 
 /**
  * Strict priority order when two moments want to speak at once:
@@ -30,8 +30,9 @@ export type Moment = 'start' | 'before' | 'open' | 'day' | 'loss' | 'win' | 'lea
  *   3. `day-limit`   — the day's limit (reached or offered once)
  *   4. `safe-money`  — money that must stay safe (start, before a trade, or after a loss)
  *   5. `win`         — moving profit to safe money
+ *   6. `told`        — what a stop sold, and that the price is lower now: nothing has to be done, so everything else speaks first
  */
-export type Urgency = 'forced' | 'unprotected' | 'day-limit' | 'safe-money' | 'win';
+export type Urgency = 'forced' | 'unprotected' | 'day-limit' | 'safe-money' | 'win' | 'told';
 
 /** Moving money between a person's own places (always reviewed and signed by the person, never the trading key). */
 export type MoneyMove = MoneyDraft;

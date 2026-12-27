@@ -365,6 +365,38 @@ export async function rulesFrom(ref, fallbackDir, cwd = ROOT) {
 
 const POSITIVE_INT = /^[1-9]\d*$/u;
 
+/**
+ * The linter of this checkout, or null. A light clone without packages brings the pinned version alone, once for all of its worktrees:
+ * on 26 and 27 December 2026 the linter was all that stopped 15 of 391 changes, 23 minutes each until their next green push.
+ * CI has the packages, and never takes this way.
+ */
+export function oxlintHere({ root = ROOT, env = process.env, bring = npmInstall } = {}) {
+  const own = join(root, 'node_modules', '.bin', 'oxlint');
+  if (existsSync(own)) return own;
+  const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).devDependencies?.oxlint;
+  const shared = gitCommonDir(root);
+  if (env.CI || !shared || !/^\d+\.\d+\.\d+$/u.test(version ?? '')) return null;
+  const dir = join(shared, 'intafaced-oxlint', version);
+  const oxlint = join(dir, 'node_modules', '.bin', 'oxlint');
+  if (existsSync(oxlint)) return oxlint;
+  mkdirSync(dirname(dir), { recursive: true });
+  // Beside its place first: one that broke off halfway, or two at once, never leave a half linter there.
+  const fresh = mkdtempSync(`${dir}-`);
+  try {
+    if (bring(fresh, `oxlint@${version}`)) renameSync(fresh, dir);
+  } catch (e) {
+    if (!existsSync(oxlint)) throw e;
+  } finally {
+    rmSync(fresh, { recursive: true, force: true });
+  }
+  return existsSync(oxlint) ? oxlint : null;
+}
+
+function npmInstall(dir, what) {
+  const args = ['install', '--prefix', dir, '--no-audit', '--no-fund', '--no-package-lock', '--ignore-scripts', what];
+  return spawnSync('npm', args, { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'], timeout: 60_000 }).status === 0;
+}
+
 export function oxlintThreadArgs(env = process.env) {
   if (env.CI) return [];
   const explicit = env.OXLINT_THREADS?.trim();
@@ -601,8 +633,8 @@ export async function run(argv = process.argv.slice(2)) {
     return 1;
   }
   const head = arg('--head') ?? 'HEAD';
-  const oxlint = join(ROOT, 'node_modules', '.bin', 'oxlint');
-  if (!existsSync(oxlint)) {
+  const oxlint = oxlintHere();
+  if (!oxlint) {
     console.error('✖ lint-ratchet: node_modules/.bin/oxlint is missing; run pnpm install');
     return 1;
   }

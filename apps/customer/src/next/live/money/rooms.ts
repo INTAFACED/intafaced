@@ -34,7 +34,7 @@ import {
 } from './activity';
 import { copyStands } from './copied';
 import { flying, gaps, mayLeave, places } from './index';
-import { listed, type Listed } from './lists';
+import { listed, passing, type Listed } from './lists';
 import { keep, keptMonths } from './months-kept';
 import { recalled } from './recalled';
 import { keptAlone, monthsOf } from './months';
@@ -332,6 +332,9 @@ const statements = part((get): Answer<readonly Statement[]> => {
   const { statements: told, next, corrected } = monthsNow({ past: past.value, months: own?.months ?? null });
   const value = standingNow(`${whichOne(get)} ${own?.months?.months.at(-1)?.id ?? ''}`, corrected, told);
   if (value !== told) return { ...past, value, late: true };
+  // whoever has a first month that is kept has months: an empty list would tell them that no money ever came
+  if (told.length === 0 && own?.months?.opening)
+    return { missing: 'unread', why: past.value.stopped ?? past.value.note ?? 'Some prices of that time are missing.' };
   if (own?.months && next && !past.late && !past.value.partial) keep(own.whose, next);
   return { ...past, value };
 });
@@ -352,6 +355,10 @@ const years = part((get): Answer<readonly Year[]> => {
 // ---------------------------------------------------------------- moving
 
 const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get))));
+/** Without the trades, which can take a while: those of the exchange's lists that say what came into trading and what left it, or nothing. */
+const crossed = part((get): Answer<readonly Move[]> =>
+  map(get(passing), (rows) => movesOf(rows, Date.now()).filter((one) => one.from.where === 'trading' || one.to.where === 'trading')),
+);
 const moveOn = perKey((id): Live<Move | null> =>
   part((get) => map(answer(get(moves)), (rows) => rows.find((one) => one.id === id) ?? null)),
 );
@@ -524,6 +531,7 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   gaps,
   ways,
   moves,
+  crossed,
   move: moveOn,
   people,
   name: call,

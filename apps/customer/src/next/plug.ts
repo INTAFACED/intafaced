@@ -11,7 +11,7 @@
 import type { CopyPart } from './plug/copy.ts';
 import type { ReplayPart } from './plug/replay.ts';
 import type { Deal } from './plug/deal.ts';
-import type { MarketsPart } from './plug/markets.ts';
+import type { Done, MarketsPart } from './plug/markets.ts';
 import type { Drawn, Money, Sums, Where } from './plug/money.ts';
 import type { PersonHere } from './plug/person.ts';
 import type { Reading } from './plug/reading.ts';
@@ -309,6 +309,16 @@ export interface Fill {
   /** The same after this fill's own fee: what a review of a part promised as `earns`. */
   brings?: Dec | null;
   at: Time;
+}
+/** Kept for one trading account from the moment money leaves it: what an order of theirs usually came to until then (`base/smaller-next.ts`). */
+export interface UsualKept {
+  readonly asset: string;
+  /** Money that moved after this counts. */
+  readonly since: Time;
+  /** Null: they answered at `since`, and what left before that says nothing any more. */
+  readonly usual: Dec | null;
+  /** How often a larger size than the suggested one went out. */
+  readonly larger: number;
 }
 /**
  * One order, told from the exchange's own lists and never from the page that sent it: a receipt, a line in a list, a page that was loaded again and
@@ -1240,7 +1250,8 @@ export interface Plug {
   told?: Live<readonly Told[]>;
   /** The same list for a screen that only says that there is an answer, and not which: watching this one never counts as heard. */
   became?: Live<readonly Told[]>;
-  watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
+  /** `set` shows at once. Where it is saved with the account it answers whether that worked, and a refused change is taken back. */
+  watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void | Promise<Done> };
   /** Upcoming bills over the next 45 days that this person wants kept safe while trading. Empty until entered; scoped per account. */
   bills?: Live<readonly Bill[]> & { set(next: readonly Bill[]): void };
 
@@ -1268,6 +1279,8 @@ export interface Plug {
    * or too few are known. `base/usual-stop.ts` says when they are and turns it into a price. Only an offer: it never fills in or sends.
    */
   usualStop?: Live<Dec | null>;
+  /** In this browser, for the trading account that stands here. Its time is 0 while nobody knows which one that is, and then nothing is written. */
+  usualSize?: Live<UsualKept | null> & { set(next: UsualKept | null): void };
   /** The free money in each of these markets now, for a list. Cheap enough for forty rows at every price. `side` is long when absent. */
   fits?(markets: readonly MarketId[], leverage: Dec, side?: Side): readonly Fit[];
   /** Null: too little is known, or it is less than one step of the market. `since` is the opening time of one of that step's candles. Cheap. */

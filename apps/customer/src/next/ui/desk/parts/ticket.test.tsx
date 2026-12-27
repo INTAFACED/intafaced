@@ -5,7 +5,24 @@ import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { NOT_YET } from '../../../base/known';
-import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Preview, Quote, Setting, Who } from '../../../plug';
+import { ONE_LINE_STORAGE_KEY } from '../../../base/one-line';
+import type {
+  Account,
+  Draft,
+  Known,
+  Live,
+  Market,
+  Order,
+  OrderRecord,
+  Plug,
+  Position,
+  Preview,
+  Quote,
+  Setting,
+  UsualKept,
+  Who,
+} from '../../../plug';
+import type { Move } from '../../../plug/money';
 import type { Rules } from '../../../plug/rest';
 import { SEEN } from '../../columns/meant';
 import { DeskEvents, type DeskEventState, Engine, Shell, useDeskEvents } from '../core';
@@ -138,6 +155,8 @@ function Accepts() {
 }
 /** What a test's own market says differently. */
 let rules: Partial<Market> = {};
+/** The orders and the money moves that a test's own person has behind them. */
+let left: Partial<Plug> = {};
 async function showTicket(
   positions: Position[] = [],
   orders: Order[] = [],
@@ -160,6 +179,7 @@ async function showTicket(
     ...(previewChanges ? { previewChanges } : {}),
     ...(ownRules ? { rest: partial<NonNullable<Plug['rest']>>({ rules: ownRules }) } : {}),
     ...(now ? { setting: () => now } : {}),
+    ...left,
     kept: keeps as NonNullable<Plug['kept']>,
     send: sendToExchange,
     preview: (draft: Draft) => {
@@ -1349,4 +1369,114 @@ test('what was typed is still there after the desk was away', async () => {
   await desk('visible');
   expect(box().value).toBe('37');
   expect(document.querySelector('.orderAction button[type=submit]')!.textContent).toMatch(/short/i);
+});
+
+// Catches: money left trading and the size to begin with stays what it was, one that the free money can't carry, one that takes the place of what
+// somebody typed, one that is forgotten while the money is away, or one that comes again and again after three larger orders.
+test('while money is away from trading the size begins with the usual one made smaller, and three larger ones end it', async () => {
+  localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+  const at = Date.now();
+  const ordered = [1000, 900, 5000].map((worth, i) =>
+    partial<OrderRecord>({ did: 'opened', from: at - 3_600_000 * (i + 1), size: String(worth), price: '1' }),
+  );
+  const took = (amount: string) =>
+    partial<Move>({
+      asset: 'USDC',
+      amount,
+      arrives: amount,
+      state: 'arrived',
+      from: { where: 'trading' },
+      to: { where: 'wallet' },
+      startedAt: at - 60_000,
+      endedAt: at,
+    });
+  let usual: Known<UsualKept | null> = { is: 'known', value: null, at };
+  const heard = new Set<() => void>();
+  const usualSize: NonNullable<Plug['usualSize']> = {
+    read: () => usual,
+    watch(run) {
+      heard.add(run);
+      return () => void heard.delete(run);
+    },
+    set(value) {
+      usual = { is: 'known', value, at };
+      for (const run of heard) run();
+    },
+  };
+  const shown = () => document.querySelector('.orderForm .smallerLine')?.textContent;
+  const smaller = () => document.querySelector<HTMLButtonElement>('.orderForm .smallerLine button')!;
+  const chosen = () => smaller().getAttribute('aria-pressed');
+  const anew = async (some: Partial<Plug> = {}) => {
+    await act(async () => root.unmount());
+    root = createRoot(document.getElementById('root')!);
+    left = { ...left, ...some };
+    return showTicket();
+  };
+  const suggested = () => asked.findLast((draft) => draft.do === 'open' && draft.stop !== 'none');
+  try {
+    // $1,234.79 is there and $411.60 left: three quarters stayed.
+    const money = partial<NonNullable<Plug['money']>>({ crossed: live([took('411.6')]) });
+    left = { records: live(ordered), money, usualSize };
+    await showTicket();
+    expect(box().value).toBe('749');
+    expect(shown()).toBe('You took out $411.60.Your usual $1,000 is now$749');
+    expect(chosen()).toBe('true');
+    expect(suggested()).toMatchObject({ size: { in: 'quote', amount: '749' } });
+    act(() => box().focus());
+    await typeIntoFocus('1000');
+    expect(box().value).toBe('1000');
+    expect(chosen()).toBe('false');
+    await act(async () => smaller().click());
+    expect(suggested()).toMatchObject({ size: { in: 'quote', amount: '749' } });
+    expect(chosen()).toBe('true');
+    // While the lists are read, nothing stands there that would change by itself a moment later. If it takes long, it begins as for everybody.
+    const newer = ordered.map((one) => ({ ...one, from: at }));
+    let moves: Known<readonly Move[]> = { is: 'loading' };
+    const told = new Set<() => void>();
+    const slow: Live<readonly Move[]> = { read: () => moves, watch: (run) => (told.add(run), () => void told.delete(run)) };
+    vi.useFakeTimers();
+    for (const late of [false, true]) {
+      moves = { is: 'loading' };
+      await anew({ records: live(newer), money: { ...money, crossed: slow } });
+      expect(box().value).toBe('');
+      expect(shown()).toBe('');
+      if (late) await act(async () => vi.advanceTimersByTime(2_000));
+      expect(box().value).toBe(late ? '100' : '');
+      moves = money.crossed!.read();
+      await act(async () => told.forEach((run) => run()));
+      expect(box().value).toBe(late ? '100' : '749');
+      // its two rows stand there from the start
+      expect(shown()).toBe(late ? '' : 'You took out $411.60.Your usual $1,000 is now$749');
+    }
+    vi.useRealTimers();
+    // A week on the exchange lists none of the orders from before the money left.
+    left = { ...left, records: live(newer) };
+    let sent = 0;
+    for (const typed of ['749', '1000', '1000', '1000']) {
+      const render = await anew({ money });
+      expect(box().value).toBe('749');
+      act(() => box().focus());
+      await typeIntoFocus(typed);
+      await send();
+      await render({ accepted: review.mock.lastCall![0] as Draft });
+      // The field stays empty after an order. The line offers it again, until the third larger one.
+      expect(box().value).toBe('');
+      if (++sent < 4) expect(chosen()).toBe('false');
+      else expect(shown()).toBeUndefined();
+    }
+    await anew();
+    expect(box().value).toBe('100');
+    expect(shown()).toBeUndefined();
+    // Their usual $60,000 needs more than is free at this leverage: then it begins as it does for everybody, with the line under it.
+    usualSize.set(null);
+    await anew({ records: live(ordered.map((one) => ({ ...one, size: '60000' }))) });
+    expect(box().value).toBe('100');
+    expect(shown()).toMatch(/Your usual \$60,000 is now\$44,999$/);
+    expect(chosen()).toBe('false');
+    expect(usual.value?.usual).toBe('60000');
+  } finally {
+    vi.useRealTimers();
+    left = {};
+    localStorage.removeItem(ONE_LINE_STORAGE_KEY);
+  }
 });

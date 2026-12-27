@@ -7,6 +7,7 @@ import { cmp, neg } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { oneLineOn } from '../../base/one-line.ts';
+import { sentBeside } from '../../base/use-smaller-next.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
@@ -85,13 +86,14 @@ interface OrderAsk {
   draft: Draft;
   at: number;
   said?: string | undefined;
+  beside?: Dec | undefined;
 }
 export const PhoneSure = (p: OrderAsk): JSX.Element => (
   <Anew>
     <Order {...p} />
   </Anew>
 );
-function Order({ draft: asked, at, said }: OrderAsk): JSX.Element {
+function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
   const plug = usePlug(),
     /** Made smaller here, so that it endangers nothing else. What was typed no longer says this order. */ [cut, cutTo] =
       useState<Draft | null>(null),
@@ -130,6 +132,7 @@ function Order({ draft: asked, at, said }: OrderAsk): JSX.Element {
       () => put('sending'),
       (out, words, d, times) => {
         put('sent');
+        if (beside && out.result === 'accepted') sentBeside(plug, beside, d, r.preview.value);
         afterLift(() => open({ k: 'done', draft: d, out, words, ...times }, at));
       },
     );
