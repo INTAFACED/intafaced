@@ -1,7 +1,8 @@
 // tooling-tests: alone. It takes the checkout's index.lock, and finds a free port that a child then binds, which a file
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -16,6 +17,17 @@ function homeEnv(home, extra = {}) {
   return { ...env, ...extra, HOME: home };
 }
 const script = resolve(here, 'local-test-stack.mjs');
+
+/** The TEST profile files are read from the disk once: every list of service settings below reads all of them many times over. */
+const profileDir = resolve(here, '..', 'profiles', 'test-owner-values');
+const readFromDisk = fs.readFileSync;
+const profileTexts = new Map();
+fs.readFileSync = (file, options) => {
+  if (options !== 'utf8' || typeof file !== 'string' || dirname(file) !== profileDir) return readFromDisk(file, options);
+  if (!profileTexts.has(file)) profileTexts.set(file, readFromDisk(file, options));
+  return profileTexts.get(file);
+};
+syncBuiltinESMExports();
 
 /** Runs the script to its end beside this file, so that calls that don't need each other go side by side. */
 function runScript(args, env) {
@@ -112,15 +124,13 @@ async function planIsClean() {
   }
 }
 
-async function servesOnlyTheBuild() {
-  const distHome = mkdtempSync(join(tmpdir(), 'local-test-stack-dist-'));
+const customerDist = (home, dir) => runScript(['customer-dist', dir], homeEnv(home, { LOCAL_STACK_CUSTOMER_DIST: '' }));
+const savedDist = (home) => join(home, '.intafaced', 'local-test-stack', 'customer-dist.json');
+
+async function refusesOtherFolders() {
+  const distHome = mkdtempSync(join(tmpdir(), 'local-test-stack-refused-'));
   const outside = mkdtempSync(join(tmpdir(), 'local-test-stack-outside-'));
   try {
-    const run = (args) => runScript(args, homeEnv(distHome, { LOCAL_STACK_CUSTOMER_DIST: '' }));
-    const saved = join(distHome, '.intafaced', 'local-test-stack', 'customer-dist.json');
-    const good = join(distHome, 'review', 'dist');
-    mkdirSync(good, { recursive: true });
-    writeFileSync(join(good, 'index.html'), '<html><body>redesign</body></html>');
     writeFileSync(join(outside, 'index.html'), '<html></html>');
     symlinkSync(outside, join(distHome, 'sneaky'));
     const sourceDir = join(distHome, 'src-folder');
@@ -141,17 +151,31 @@ async function servesOnlyTheBuild() {
       [hiddenDir, /hidden folder \(\.intafaced\)/],
       [dotParent, /hidden folder \(\.ssh\)/],
     ];
-    const answers = await Promise.all(refusals.map(([arg]) => run(['customer-dist', arg])));
+    const answers = await Promise.all(refusals.map(([arg]) => customerDist(distHome, arg)));
     for (const [i, [arg, re]] of refusals.entries()) {
       const r = answers[i];
       assert.equal(r.status, 1, `${arg}: ${r.stdout}${r.stderr}`);
       assert.match(r.stderr, re, arg);
-      assert.equal(existsSync(saved), false, `${arg}: must not be saved`);
+      assert.equal(existsSync(savedDist(distHome)), false, `${arg}: must not be saved`);
     }
+  } finally {
+    rmSync(distHome, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+}
 
-    const r = await run(['customer-dist', good]);
+async function servesOnlyTheBuild() {
+  const distHome = mkdtempSync(join(tmpdir(), 'local-test-stack-dist-'));
+  const outside = mkdtempSync(join(tmpdir(), 'local-test-stack-outside-'));
+  try {
+    const good = join(distHome, 'review', 'dist');
+    mkdirSync(good, { recursive: true });
+    writeFileSync(join(good, 'index.html'), '<html><body>redesign</body></html>');
+    writeFileSync(join(outside, 'index.html'), '<html></html>');
+
+    const r = await customerDist(distHome, good);
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(statSync(saved).mode & 0o777, 0o600);
+    assert.equal(statSync(savedDist(distHome)).mode & 0o777, 0o600);
     writeFileSync(join(good, 'app.js'), 'console.log(1)');
     mkdirSync(join(good, '.git'));
     writeFileSync(join(good, '.git', 'config'), 'secret');
@@ -214,7 +238,13 @@ async function servesOnlyTheBuild() {
 }
 
 // These run the script as a program and mostly wait for it, so they go beside the rest of this file. Each is awaited in its place below.
-const [records, restarts, plan, build] = [refusesRecords(), refusesRestarts(), planIsClean(), servesOnlyTheBuild()];
+const [records, restarts, plan, folders, build] = [
+  refusesRecords(),
+  refusesRestarts(),
+  planIsClean(),
+  refusesOtherFolders(),
+  servesOnlyTheBuild(),
+];
 
 await records;
 console.log('local-test-stack: a TEST record is refused before anything is posted, unless this is a running TEST stack');
@@ -585,6 +615,7 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
 await plan;
 console.log('local-test-stack: the plan names no secret and binds every service to this machine');
 
+await folders;
 await build;
 
 {

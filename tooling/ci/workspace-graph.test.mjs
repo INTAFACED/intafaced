@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { classify, SHARD_COUNT, shardMatrix } from './ci-affected.mjs';
@@ -22,21 +23,34 @@ const turboProgram = () => {
   }
 };
 const TURBO_BIN = turboProgram();
+
+/**
+ * The workspace as turbo's graph sees it: every manifest, turbo.json and the lockfile, and no source. In the checkout itself, two
+ * thirds of turbo's time went into hashing files, which no answer below holds.
+ */
+const GRAPH = mkdtempSync(join(tmpdir(), 'workspace-graph-'));
+after(() => rmSync(GRAPH, { recursive: true, force: true }));
+const graphFiles = ['package.json', '**/package.json', 'turbo.json', '**/turbo.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'];
+const listed = execFileSync('git', ['ls-files', '-z', '--', ...graphFiles.map((f) => `:(glob)${f}`)], { cwd: ROOT, encoding: 'utf8' });
+for (const f of listed.split('\0').filter((f) => f && existsSync(join(ROOT, f)))) cpSync(join(ROOT, f), join(GRAPH, f));
+
 const run = promisify(execFile);
 const runTurbo = async (args) => {
   const [bin, all] = existsSync(TURBO_BIN) ? [TURBO_BIN, args] : ['pnpm', ['-s', 'turbo', ...args]];
-  return (await run(bin, all, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })).stdout;
+  return (await run(bin, all, { cwd: GRAPH, encoding: 'utf8', maxBuffer: 64 << 20 })).stdout;
 };
+const dryRun = async (task, dir) => JSON.parse(await runTurbo(['run', task, '--dry-run=json', `--filter=...{./${dir}}`]));
+const ASKED = ['packages/ui', 'packages/money-math', 'apps/customer', 'services/svc-protocol', 'packages/db'];
+/** None of these questions needs another's answer, so turbo works on all of them while this file reads the workspace itself. */
+const turboAnswers = Promise.all(ASKED.map((dir) => Promise.all([dryRun('test', dir), dryRun('build', dir)])));
+
 const ws = loadWorkspace(ROOT);
 const crossReads = scanFileExactCrossReads(ROOT, ws);
 
 // Catches: pure-Node workspace-graph.mjs diverging from turbo's reverse-dependency graph and dropping a dependent package from CI.
 test('workspace-graph matches turbo --dry-run=json 1:1 on test tasks and customer build reach', async () => {
-  const dirs = ['packages/ui', 'packages/money-math', 'apps/customer', 'services/svc-protocol', 'packages/db'];
-  const dryRun = async (task, dir) => JSON.parse(await runTurbo(['run', task, '--dry-run=json', `--filter=...{./${dir}}`]));
-  // None of these questions needs another's answer, so turbo is asked all of them at once.
-  const answers = await Promise.all(dirs.map((dir) => Promise.all([dryRun('test', dir), dryRun('build', dir)])));
-  for (const [i, dir] of dirs.entries()) {
+  const answers = await turboAnswers;
+  for (const [i, dir] of ASKED.entries()) {
     const [dry, dryBuild] = answers[i];
     const ours = affectedPackagesForTask([`${dir}/src/index.ts`], { root: ROOT, ws, task: 'test', crossReads: [] }).packages;
     const turboPkgs = [

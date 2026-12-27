@@ -22,12 +22,12 @@ function wrapper(args, { cwd, env }) {
   });
 }
 
-/** A package of one file. `skipLibCheck` as in tsconfig.base.json: without it, TypeScript's own files were most of the work. */
+/** A package of one file, with `skipLibCheck` and `lib` as in tsconfig.base.json: TypeScript's own files were most of the work. */
 function onePackage(t, name, compilerOptions = {}, text = 'export const a: number = 1;\n') {
   const pkg = mkdtempSync(join(tmpdir(), name));
   t.after(() => rmSync(pkg, { recursive: true, force: true }));
   mkdirSync(join(pkg, 'src'));
-  const options = { strict: true, skipLibCheck: true, module: 'nodenext', ...compilerOptions };
+  const options = { strict: true, skipLibCheck: true, lib: ['ES2023'], module: 'nodenext', ...compilerOptions };
   writeFileSync(join(pkg, 'tsconfig.json'), JSON.stringify({ compilerOptions: options, include: ['src'] }));
   writeFileSync(join(pkg, 'src', 'a.ts'), text);
   return pkg;
