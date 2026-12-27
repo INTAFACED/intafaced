@@ -985,6 +985,64 @@ describe('a visitor sees an account and gets none', () => {
     expect(await before('1-999')).toBeNull();
   });
 
+  // Catches: a funding that never comes keeping the whole past from somebody, or told as nothing. And the account we lend asked about by its address.
+  it.each([
+    [
+      'its hours',
+      async () => [{ coin: 'BTC', size: a('0.031'), rate: ZERO, amount: a('-0.35'), atMs: Date.parse('2026-12-20T10:00:00.026Z') }],
+      '-0.35',
+    ],
+    ['nothing', async () => Promise.reject(new Error('the exchange is silent')), null],
+  ])('the newest finished trade of a pasted account says what holding it cost when the exchange tells %s', async (_, answers, told) => {
+    const did = (id: string, more: Partial<RealFill>): RealFill => ({
+      id,
+      orderId: id,
+      coin: 'BTC',
+      side: 'buy',
+      price: a('100000'),
+      size: a('0.031'),
+      before: ZERO,
+      made: null,
+      taker: true,
+      fee: a('0.25'),
+      feeCoin: 'USDC',
+      liquidates: false,
+      atMs: Date.parse('2026-12-20T09:41:07.123Z'),
+      ...more,
+    });
+    const lines = [
+      did('1', {}),
+      did('2', { side: 'sell', before: a('0.031'), made: a('12.5'), fee: a('0.5'), atMs: Date.parse('2026-12-20T10:42:08.456Z') }),
+    ];
+    const funding = vi.fn(async (): Promise<readonly RealFunding[] | null> => answers());
+    const w = start({ ...reads(there({ dollars: '9000' })), fills: async () => ({ fromMs: null, lines }), funding });
+    await w.venue.visitorReading(ME, { address: OTHER });
+    await done(w);
+    const { id } = (await asked(w))!;
+    const before = async () => (await w.venue.visitorBefore(ME, id)).value;
+    await before();
+    await vi.waitFor(async () => expect((await before())!.state).toBe('here'));
+    expect((await before())!.closed).toEqual([
+      {
+        symbol: BTC,
+        side: 'long',
+        result: a('11.75'),
+        filledAt: new Date('2026-12-20T10:42:08.456Z'),
+        trade: {
+          openAt: new Date('2026-12-20T09:41:07.123Z'),
+          size: a('0.031'),
+          entryPrice: a('100000'),
+          closePrice: a('100000'),
+          pricePnl: a('12.5'),
+          feesTotal: a('0.75'),
+          fills: 2,
+          ...(told !== null && { fundingTotal: a(told) }),
+        },
+      },
+    ]);
+    expect(funding).toHaveBeenCalledTimes(1);
+  });
+
   // Catches: a person who opens the past and waits a minute for it behind nobody (the beta, 26 Dec 2026), and a crowd that takes the charts' share.
   it('the past of the first two in a minute is read at once, of the next ones behind everybody, and of a lent account an hour later too', async () => {
     const fills = vi.fn(async (_address: string, _turn?: string): Promise<RealLines<RealFill>> => ({ fromMs: null, lines: [] }));
