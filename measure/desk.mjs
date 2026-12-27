@@ -1,0 +1,95 @@
+// node measure/desk.mjs <folder with old and new> <out>: a visitor's first opening of the desk, both builds in turns.
+import fs from 'node:fs';
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+import { livePrices } from '../apps/customer/speed/replay.mjs';
+import { recording, serve } from './server.mjs';
+const [dists, out] = process.argv.slice(2);
+fs.mkdirSync(out, { recursive: true });
+const SIZES = { win: { viewport: { width: 1536, height: 730 }, deviceScaleFactor: 1.25 }, mac: { viewport: { width: 1710, height: 980 }, deviceScaleFactor: 2 } };
+const only = (process.env.SIZES ?? 'win,mac').split(','), LINES = (process.env.LINES_MBIT ?? '50,10,4').split(',').map(Number), TIMES = +(process.env.TIMES ?? 5);
+const probe = fs.readFileSync(new URL('./page.js', import.meta.url), 'utf8').replace('__THEN__', String(recording.at));
+const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-background-networking'] });
+const servers = {};
+for (const which of ['old', 'new']) if (fs.existsSync(path.join(dists, which))) servers[which] = await serve(path.join(dists, which));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function open(which, size, line, { film, hold } = {}) {
+  const context = await browser.newContext({ ...SIZES[size], baseURL: servers[which].origin, locale: 'en-US', timezoneId: 'UTC' });
+  const page = await context.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(String(e.stack ?? e).slice(0, 400)));
+  page.on('console', (c) => c.type() === 'error' && errors.push(c.text().slice(0, 200)));
+  await livePrices(page, recording, () => recording.at).ready;
+  await page.addInitScript(probe);
+  let release = () => {};
+  if (hold) {
+    const free = new Promise((r) => (release = r));
+    await page.route(/\/assets\/(?!boot-|no-eval)[^/]+\.js$/, async (route) => (await free, route.continue()));
+  }
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Network.enable');
+  if (line) await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: (line * 1e6) / 8, uploadThroughput: 1e6 });
+  const frames = [];
+  if (film) {
+    cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => (frames.push([metadata.timestamp * 1000, data]), cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})));
+    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1, maxWidth: SIZES[size].viewport.width, maxHeight: SIZES[size].viewport.height });
+  }
+  await page.goto('/trade/futures', { waitUntil: 'commit' });
+  return { page, context, frames, errors, release };
+}
+const mid = (a) => { const s = a.filter((x) => x !== undefined).sort((x, y) => x - y); return s.length ? Math.round(s[s.length >> 1]) : null; };
+const all = [];
+const NAMES = ['first-paint', 'frame', 'words seen', 'desk seen', 'whole seen', 'over', 'candles', 'lcp'];
+for (const size of only) for (const line of LINES) {
+  const got = { old: [], new: [] };
+  for (let n = 1; n <= TIMES; n++) for (const which of n % 2 ? ['old', 'new'] : ['new', 'old']) {
+    if (!servers[which]) continue;
+    const { page, context, errors } = await open(which, size, line);
+    await page.waitForFunction(() => window.__m?.at.candles && window.__m.at['whole seen'], null, { timeout: 40000 }).catch(() => console.log('never whole', which, size, line, errors.slice(0, 3)));
+    await wait(300);
+    const m = await page.evaluate(() => { const { at, shift, lcpIs } = window.__m; return { at, shift, lcpIs }; });
+    got[which].push(m.at);
+    all.push({ which, size, line, n, ...m, errors });
+    await context.close();
+  }
+  for (const which of ['old', 'new']) if (got[which].length) console.log(`RESULT ${process.platform} ${size} ${line} Mbit/s ${which}: ` + NAMES.map((name) => `${name} ${mid(got[which].map((x) => x[name])) ?? '-'}`).join(', ') + `   [first paint ${got[which].map((x) => Math.round(x['first-paint'])).join(' ')}; whole ${got[which].map((x) => Math.round(x['whole seen'])).join(' ')}]`);
+}
+fs.writeFileSync(path.join(out, 'all.json'), JSON.stringify(all, null, 1));
+// Whether anything moves: the frame's words and boxes beside the desk's own in the moment it takes over.
+for (const size of only) {
+  const { page, context, errors, release } = await open('new', size, 0, { hold: true });
+  const stood = await page.waitForFunction(() => window.__m?.at['words seen'], null, { timeout: 15000 }).then(() => true, () => false);
+  await wait(200);
+  await page.screenshot({ path: path.join(out, `${size}-frame.png`) });
+  const frame = await page.evaluate(() => { const s = document.getElementById('desk-frame')?.shadowRoot; return s ? window.__collect(s) : []; });
+  release();
+  await page.waitForFunction(() => window.__m.real, null, { timeout: 20000 }).catch(() => {});
+  const real = await page.evaluate(() => window.__m.real ?? []);
+  const later = await page.evaluate(async () => (await new Promise((r) => setTimeout(r, 1500)), window.__collect(document.querySelector('#root .summit'))));
+  await page.screenshot({ path: path.join(out, `${size}-desk.png`) });
+  const off = [], look = [];
+  for (const one of frame) {
+    const same = [...real, ...later].filter((x) => x.is === one.is);
+    const near = same.map((x) => [Math.max(...x.b.map((v, i) => Math.abs(v - one.b[i]))), x]).sort((a, b) => a[0] - b[0])[0];
+    if (!near || near[0] > 0.02) off.push(`${one.is} ${one.b} ${near ? 'real ' + near[1].b : 'not in the desk'}`);
+    else if (near[1].look !== one.look) look.push(`${one.is}: ${one.look} | ${near[1].look}`);
+  }
+  console.log(`MOVES ${process.platform} ${size}: stood ${stood}, ${frame.length} things in the frame, ${off.length} stand elsewhere, ${look.length} look different; errors ${JSON.stringify(errors.slice(0, 3))}`);
+  for (const x of off.slice(0, 40)) console.log('  off  ' + x);
+  for (const x of look.slice(0, 20)) console.log('  look ' + x);
+  fs.writeFileSync(path.join(out, `${size}-things.json`), JSON.stringify({ frame, real, later }));
+  await context.close();
+}
+for (const size of only) for (const which of ['old', 'new']) {
+  if (!servers[which]) continue;
+  const line = +(process.env.FILM_MBIT ?? 10), { page, context, frames } = await open(which, size, line, { film: true });
+  await wait(4000);
+  const zero = await page.evaluate(() => performance.timeOrigin), dir = path.join(out, `film-${size}-${which}`);
+  // performance.timeOrigin is the true clock; the page's own Date isn't.
+  fs.mkdirSync(dir, { recursive: true });
+  frames.forEach(([at, data], i) => fs.writeFileSync(path.join(dir, `${String(i).padStart(3, '0')}-${Math.round(at - zero)}.jpg`), Buffer.from(data, 'base64')));
+  console.log(`FILM ${size} ${which} at ${line} Mbit/s: ${frames.map(([at]) => Math.round(at - zero)).join(' ')}`);
+  await context.close();
+}
+for (const [which, s] of Object.entries(servers)) console.log(which, 'not recorded:', [...s.missing].slice(0, 12));
+await browser.close();
+for (const s of Object.values(servers)) s.close();
