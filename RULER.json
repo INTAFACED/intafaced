@@ -1,0 +1,13 @@
+{
+ "runs": [
+  {
+   "name": "memory-ways",
+   "ref": "944c2a7ecf5c57e184b4cc3d56163f5fea4c2c4d",
+   "mode": "memory"
+  }
+ ],
+ "pairs": [],
+ "past": "",
+ "script": "past.mjs",
+ "at": 1798368872
+}
