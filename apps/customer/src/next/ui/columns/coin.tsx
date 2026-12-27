@@ -13,7 +13,7 @@ import { atLiquidation } from '../../base/at-price.ts';
 import { atExit } from '../../base/exits.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Live, MarketId, Owned, Position } from '../../plug.ts';
+import type { Dec, Exit, Live, MarketId, Owned, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark } from './chart.tsx';
 import {
@@ -74,9 +74,11 @@ const stopWord = (p: Position, line = false): string => {
     case 'none':
       return noStopStatus(p.side);
     case 'whole':
-      return !line && p.stop?.ahead ? `${stopCap(p.side)}, from now` : stopCap(p.side);
+      return stopCap(p.side);
   }
 };
+/** What its result is counted from, as `atExit` chose it. Nothing where no result stands beside it. */
+const countedFrom = (e: Exit | null | undefined): string => (e?.ahead ? ', from now' : atExit(e) ? ', from entry' : '');
 function coinStop(coin: Owned): string {
   if (coin.stopsRead !== 'known') return coin.stop && coin.stopsRead === 'old' ? 'Last auto-sell, not checked' : 'Auto-sell not read';
   if (!coin.stop) return noStopStatus('coin');
@@ -155,7 +157,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
   const used =
     (mine.length ? 1 + mine.length * 2 : 0) +
     (coin ? 2 : 0) +
-    (p ? 9 : 0) +
+    (p ? 10 : 0) +
     (orders.length ? 1 + waits.shown.length + (waits.left ? 1 : 0) : 0) +
     (alerts.length ? 1 + alerts.length : 0) +
     (did ? 4 : 0) +
@@ -237,24 +239,36 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                 </span>
               </>
             }
-            a="at"
-            b="from entry"
-            c="from now"
           />
           <Fact
-            name="So far"
+            name="So far, from entry"
             c={<span className={tone(p.share, 3)}>{pct(p.share, 1)}</span>}
             b={<span className={tone(madeInCents(p))}>{cash(madeInCents(p), true)}</span>}
           >
             {undefined}
           </Fact>
           <Fact name="Size and worth" b={cash(p.value)} c="">{`${many(p.size)} ${a.symbol}`}</Fact>
+          {p.carry ? (
+            <Fact
+              name="Next funding"
+              b={<span className={tone(p.carry.amount)}>{cash(p.carry.amount, true)}</span>}
+              c={<Left to={p.carry.next} />}
+            />
+          ) : null}
+          {p.paid ? (
+            <Fact
+              name="Fees and funding so far"
+              b={<span className="down">{cash(neg(add(p.paid.fees, p.paid.funding)), true)}</span>}
+              c=""
+            />
+          ) : null}
+          <Part name="Its prices" a="at" b="result" c="away" />
           <Line name="Entry" market={p.market} at={p.entry} />
           <Row
             id="do:stop"
             to={{ k: 'exit', id: a.id, market: p.market, what: 'stop' }}
             warn={cover?.is !== 'whole'}
-            name={stopWord(p)}
+            name={stopWord(p) + (stop && cover?.is !== 'late' ? countedFrom(stop) : '')}
             a={
               stop
                 ? priced(m, stop.trigger)
@@ -278,7 +292,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Row
             id="do:target"
             to={{ k: 'exit', id: a.id, market: p.market, what: 'target' }}
-            name={p.target ? (p.target.ahead ? 'Target, from now' : 'Target') : p.guardsRead === 'known' ? 'No target' : 'Target not read'}
+            name={p.target ? `Target${countedFrom(p.target)}` : p.guardsRead === 'known' ? 'No target' : 'Target not read'}
             a={p.target ? priced(m, p.target.trigger) : ''}
             b={
               p.target ? (
@@ -293,7 +307,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           />
           {p.liquidation ? (
             <Line
-              name={end && !end.first && cmp(p.taken ?? '0', '0') !== 0 ? 'Liquidation, in all' : 'Liquidation'}
+              name={!end || end.first ? 'Liquidation' : cmp(p.taken ?? '0', '0') !== 0 ? 'Liquidation, in all' : 'Liquidation, from entry'}
               market={p.market}
               at={p.liquidation}
               b={end?.first ? <>after its {stopNoun(p.side)}</> : <span className={tone(end?.makes)}>{makes(end?.makes)}</span>}
@@ -301,20 +315,6 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           ) : (
             <Fact name="Liquidation">{p.noLiquidation ? 'No price reaches it' : 'Not known'}</Fact>
           )}
-          {p.carry ? (
-            <Fact
-              name="Next funding"
-              b={<span className={tone(p.carry.amount)}>{cash(p.carry.amount, true)}</span>}
-              c={<Left to={p.carry.next} />}
-            />
-          ) : null}
-          {p.paid ? (
-            <Fact
-              name="Fees and funding so far"
-              b={<span className="down">{cash(neg(add(p.paid.fees, p.paid.funding)), true)}</span>}
-              c=""
-            />
-          ) : null}
           {plug.deal ? (
             <Row id="deal" to={{ k: 'deal', market: p.market, id: null }} face={<Sign of="line" />} name="Everything that happened to it" />
           ) : null}
