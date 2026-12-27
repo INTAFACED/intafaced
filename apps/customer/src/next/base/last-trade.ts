@@ -25,6 +25,8 @@ export interface LastTrade {
   readonly fees: Dec;
   /** Null: not known to the last hour. Never shown as nothing. */
   readonly funding: Dec | null;
+  /** The rest of what this account did is still being read, and the funding of its newest trade with it. */
+  readonly reading: boolean;
   /** How many fills it had, also those the list no longer holds. */
   readonly count: number;
   /** The first one first. */
@@ -58,8 +60,40 @@ export function lastTradeOf(
     made: inMade!,
     fees: inFees!,
     funding: funding === null ? null : inFunding!,
+    reading: before.older === true && one === before.closed[0],
     count,
     fills: (before.fills ?? []).filter((f) => f.market === one.market && f.at >= openedAt && f.at <= one.at).reverse(),
+  };
+}
+
+/** A trade that is over, and whose beginning isn't among the fills there are: so nobody can say yet what it came to. */
+export interface Ended {
+  readonly market: MarketId;
+  readonly at: Time;
+  /** Those that are there, the first one first. */
+  readonly fills: readonly Fill[];
+  /** What is older is on its way. */
+  readonly reading: boolean;
+}
+/**
+ * The newest fill in a future where nothing is open ended a trade. When no finished trade reaches up to it, that trade is the last one all the same, and
+ * the finished one before it must not take its place. `open`: where the account held something when it was read.
+ */
+export function endedOf(
+  before: Before | null | undefined,
+  { future, open, market }: { future: (id: MarketId) => boolean; open: (id: MarketId) => boolean; market?: MarketId | undefined },
+): Ended | null {
+  const newest = before?.fills?.find((f) => (market === undefined || f.market === market) && future(f.market) && !open(f.market));
+  if (!before?.fills || !newest) return null;
+  // Another market's trade may have ended later, and that one is known.
+  const since = before.closed.find((x) => x.market === newest.market)?.at ?? -Infinity,
+    later = market === undefined && before.closed.some((x) => x.at >= newest.at);
+  if (since >= newest.at || later) return null;
+  return {
+    market: newest.market,
+    at: newest.at,
+    fills: before.fills.filter((f) => f.market === newest.market && f.at > since).reverse(),
+    reading: before.older === true,
   };
 }
 

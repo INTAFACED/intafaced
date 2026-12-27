@@ -5,11 +5,11 @@
 import { useEffect, useEffectEvent, useMemo, useSyncExternalStore } from 'react';
 import { BACK_TO_PLAY } from '../../../base/play-words';
 import { still } from '../../../base/known';
-import { fillLines, lastTradeOf, type FillLine, type LastTrade } from '../../../base/last-trade';
+import { endedOf, fillLines, lastTradeOf, type Ended, type FillLine, type LastTrade } from '../../../base/last-trade';
 import { madeInCents } from '../../../base/total';
 import { tradesHere } from '../../../base/outside';
 import { clockTime } from '../../../base/shared';
-import type { Live, Market } from '../../../plug';
+import type { Fill, Live, Market } from '../../../plug';
 import type { Before } from '../../../plug/copy';
 import { base, Buffered, cash, day, doneAt, Icon, Pair, price, time, tone, units, useFeed, usePlug, useShell, val } from '../core';
 import { useLook } from '../look-up';
@@ -50,11 +50,30 @@ export function useLastTrade(market?: string): LastTrade | null | undefined {
     return lastTradeOf(val(before), (one) => markets.some((m) => m.id === one), market, market === undefined ? null : id);
   }, [own, before, markets, market, id]);
 }
+/** Their last trade, when its beginning isn't there yet, or isn't there at all. `market` absent: of all of them. */
+export function useEnded(market?: string): Ended | null {
+  const p = usePlug(),
+    own = useOwnView(),
+    before = val(useFeed((own && p.borrowed?.before) || NOT_READ)),
+    held = val(useFeed(p.positions)),
+    markets = val(useFeed(p.markets)),
+    id = useChosen(),
+    open = held?.map((one) => one.market).join(' ');
+  return useMemo(() => {
+    if (!own || !markets || open === undefined || (market !== undefined && id !== null)) return null;
+    return endedOf(before, {
+      market,
+      future: (one) => markets.some((m) => m.id === one && m.kind === 'perp'),
+      open: (one) => open.split(' ').includes(one),
+    });
+  }, [own, before, markets, market, id, open]);
+}
 /** Where their last trade was, there the desk goes, once and only while nobody has pressed anything. */
 export function ToLastTrade() {
   const last = useLastTrade(),
+    ended = useEnded(),
     { go } = useShell(),
-    at = last?.market;
+    at = ended?.market ?? last?.market;
   const arrive = useEffectEvent((market: string) => go('desk', market));
   useEffect(() => {
     if (!at) return;
@@ -93,17 +112,25 @@ export function Sums({ of }: { of: LastTrade }) {
         <span className={tone(of.made)}>{cash(of.made, true)}</span>
       </Pair>
       <Pair name="Fees">{cash(of.fees, true)}</Pair>
-      <Pair name="Funding">{of.funding === null ? 'Not known' : cash(of.funding, true)}</Pair>
+      <Pair name="Funding">{of.funding !== null ? cash(of.funding, true) : of.reading ? 'Being read' : 'Not known'}</Pair>
     </>
   );
 }
 /** More than so many lines and the middle ones go: how it began and how it ended is what they look for. */
 const LINES = 7,
   FIRST = 2;
-export function Fills({ of, m }: { of: LastTrade; m: Market | undefined }) {
-  const lines = useMemo(() => fillLines(of.fills), [of.fills]),
+export function Fills({
+  fills,
+  count,
+  m,
+}: {
+  fills: readonly Fill[];
+  /** Null: nobody knows how many there were. */ count: number | null;
+  m: Market | undefined;
+}) {
+  const lines = useMemo(() => fillLines(fills), [fills]),
     long = lines.length > LINES,
-    days = day(of.openedAt) !== day(of.closedAt),
+    days = !!fills.length && day(fills[0]!.at) !== day(fills.at(-1)!.at),
     row = ({ key, at, side, size, price: paid }: FillLine) => (
       <div key={key} className="fillLine">
         <time dateTime={new Date(at).toISOString()}>{(days ? day(at) + ' ' : '') + clockTime(at, undefined, { bare: true })}</time>
@@ -117,11 +144,12 @@ export function Fills({ of, m }: { of: LastTrade; m: Market | undefined }) {
     <div className="levels fillList">
       <div className="spread">
         <b>
-          {of.count} {of.count === 1 ? 'fill' : 'fills'}
+          {count === null ? 'Its last ' : null}
+          {count ?? fills.length} {(count ?? fills.length) === 1 ? 'fill' : 'fills'}
         </b>
         <small>Price</small>
       </div>
-      {of.fills.length < of.count && <small>The list holds the last {of.fills.length} of them.</small>}
+      {count !== null && fills.length < count && <small>The list holds the last {fills.length} of them.</small>}
       {(long ? lines.slice(0, FIRST) : lines).map(row)}
       {long && <small>{lines.length - LINES + 1} more lines</small>}
       {long && lines.slice(FIRST - LINES + 1).map(row)}
@@ -151,7 +179,7 @@ export function OwnTicket({ m, of }: { m: Market; of: LastTrade }) {
         <div className="levels">
           <Sums of={of} />
         </div>
-        <Fills of={of} m={m} />
+        <Fills fills={of.fills} count={of.count} m={m} />
         {open && (
           <div className="levels">
             <Pair name={<b>Open position</b>}>
@@ -176,12 +204,44 @@ export function OwnTicket({ m, of }: { m: Market; of: LastTrade }) {
     </section>
   );
 }
+/** Their last trade, as far as it is there. A result made of a part of it would be a wrong one, so there is none. */
+export function EndedTicket({ m, of }: { m: Market; of: Ended }) {
+  return (
+    <section className="panel ticket">
+      <Head name="Last closed trade" />
+      <div className="scroll orderForm ownTrade">
+        <div className="ownLeft" role="status">
+          <b>{of.reading ? 'Being read' : 'Result not known'}</b>
+          <small>
+            {of.reading
+              ? 'It began earlier than the fills that are here so far.'
+              : 'It began earlier than the oldest fill that can be read.'}
+          </small>
+        </div>
+        <div className="sizing">
+          <Pair name="Closed">{doneAt(of.at)}</Pair>
+          <Pair name="Last price">{price(of.fills.at(-1)!.price, m)}</Pair>
+        </div>
+        <Fills fills={of.fills} count={null} m={m} />
+        <OwnFoot />
+      </div>
+    </section>
+  );
+}
 /** For an account whose finished trades nobody can tell, or a market without one: what is open there, and the way back. */
 export function OwnFoot() {
-  const at = usePlug().borrowed?.at;
+  const { borrowed } = usePlug(),
+    at = borrowed?.at,
+    before = useFeed(borrowed?.before ?? NOT_READ);
   if (!useOwnView() || at === undefined) return null;
   return (
     <div className="ownTrade">
+      {before.is === 'loading' && (
+        <small className="muted" role="status">
+          Reading your last trade…
+        </small>
+      )}
+      {before.is === 'unknown' && <small className="muted">{before.why}</small>}
       <small className="viewOnly">View only · Read {time(at)}</small>
       <BackToPlay />
     </div>
@@ -202,6 +262,7 @@ export function ClosedTrades() {
         <b>Closed trades</b>
         <small>After fees, before funding</small>
         <i className="grow" />
+        {val(before)?.older && <small role="status">Older ones are still being read</small>}
       </div>
       <Buffered of={before}>
         {all.length ? (

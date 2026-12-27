@@ -3,15 +3,17 @@ import { useEffect, useState } from 'react';
 import type { Trade } from '../../../plug';
 import { canCopy, canSave, copy, SIZES, useCard, type Shape } from '../../../base/card';
 import { base, usePlug } from '../core';
+import { useHere } from '../parts/TakeOver';
 import { ink } from '../look/ink';
 import { Switch, Tabs, Window } from '../look';
 
 const SHAPES = ['Wide', 'Tall'] as const;
-/** Somebody else's account that is only watched makes no pictures. */
+/** Somebody else's account that is only watched makes no pictures, and neither does play money: out in the world it would look like a real trade. */
 export function Picture({ trade, short }: { trade: Trade; /** In a row that is that trade already. */ short?: boolean }) {
   const p = usePlug(),
+    here = useHere(),
     [open, set] = useState(false);
-  if (p.mode === 'watching') return null;
+  if (p.mode === 'watching' || here) return null;
   return (
     <>
       <button

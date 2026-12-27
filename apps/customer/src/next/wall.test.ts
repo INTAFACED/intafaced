@@ -746,6 +746,16 @@ describe('the words on the screens', () => {
   it('never call the app a trial', () => {
     expect(trialWords(SRC)).toEqual([]);
   });
+
+  // Catches: the name of the browser's own account on any other screen, or a third text beside the two that may carry it.
+  it('except for the money of a browser’s own account, in its two texts and its one file', () => {
+    const texts = "export const A = 'Play money';\nexport const B = 'Back to play money';\n";
+    expect(trialWords(plant({ 'base/play-words.ts': texts }))).toEqual([]);
+    expect(trialWords(plant({ 'base/play-words.ts': texts + "export const C = 'Your play money';\n" }))).toHaveLength(1);
+    expect(trialWords(plant({ 'base/play-words.ts': texts, 'ui/home/x.tsx': 'export const X = () => <b>Play money</b>;\n' }))).toHaveLength(
+      1,
+    );
+  });
 });
 
 describe('the clean ground', () => {

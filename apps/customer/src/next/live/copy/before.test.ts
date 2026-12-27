@@ -60,3 +60,55 @@ it('says why it isn’t known, and goes on asking unless that reading is gone', 
   await pass(300_000);
   expect(ask).toHaveBeenCalledTimes(4);
 });
+
+const fill = {
+  id: '1:sell',
+  symbol: 'ETH-PERP',
+  side: 'sell' as const,
+  size: '1',
+  price: '3000',
+  fee: '1',
+  made: '4',
+  at: '2026-12-27T04:00:00.000Z',
+};
+const over = (closedAt: string, result = '3') => ({ symbol: 'ETH-PERP', side: 'long' as const, result, closedAt });
+
+// Catches: a busy account's last trade held back for half a minute until its whole history is read, or taken away again when the rest doesn't come.
+it('shows the newest page at once, says that older ones are coming, and keeps it whatever becomes of them', async () => {
+  const page = { from: '2026-12-27T03:00:00.000Z', closed: [over(fill.at)], fills: [fill] };
+  const { live } = asks(
+    told({ state: 'coming' }),
+    told({ state: 'coming', ...page }),
+    told({ state: 'coming', ...page }),
+    LOST,
+    told({ state: 'too_often' }),
+    told({ from: null, closed: [over(fill.at), over('2026-12-20T00:00:00.000Z')], fills: [fill] }),
+  );
+  let changes = 0;
+  live.watch(() => void (changes += 1));
+  await pass(100);
+  expect(is(live.read())).toBe('loading');
+  await pass(700);
+  const first = live.read();
+  expect(first).toMatchObject({ is: 'known', value: { older: true, from: Date.parse(page.from), closed: [{ result: '3' }] } });
+  const name = first.is === 'known' ? first.value.closed[0]!.id : '';
+  changes = 0;
+  for (const ms of [700, 700, 5_000]) await pass(ms);
+  // The same page again, no answer, and an answer that says "later": what is on the screen stays, as the same thing.
+  expect(live.read()).toBe(first);
+  expect(changes).toBe(0);
+  await pass(61_000);
+  const all = live.read();
+  expect(all).toMatchObject({ is: 'known', value: { from: null, closed: [{ id: name }, {}] } });
+  expect(all.is === 'known' && all.value.older).toBeUndefined();
+});
+
+// Catches: "older ones are still being read" for ever, after our service has forgotten the reading.
+it('doesn’t promise older ones that nobody reads any more', async () => {
+  const { live } = asks(told({ state: 'coming', from: fill.at, fills: [fill] }), GONE);
+  live.watch(() => undefined);
+  await pass(1_000);
+  const known = live.read();
+  expect(known).toMatchObject({ is: 'known', value: { fills: [{ price: '3000' }] } });
+  expect(known.is === 'known' && known.value.older).toBeUndefined();
+});

@@ -52,7 +52,7 @@ import {
   Buffered,
 } from '../core';
 
-import { OwnFoot, OwnTicket, useLastTrade } from './OwnTrades';
+import { EndedTicket, OwnFoot, OwnTicket, useEnded, useLastTrade } from './OwnTrades';
 import { PlayOrder, PlayPosition } from './PlaySums';
 import { usePlan, valid, shifted, type Plan } from './plan';
 import { Band, Count, rungColumns, Rungs } from './Ladder';
@@ -233,8 +233,10 @@ const RISKS = [
 type TicketProps = { m: Market; orderLine?: ReactNode };
 export function Ticket({ m, orderLine }: TicketProps) {
   const watching = usePlug().mode === 'watching',
-    last = useLastTrade(m.id);
+    last = useLastTrade(m.id),
+    ended = useEnded(m.id);
   if (!watching) return <OrderTicket m={m} orderLine={orderLine} />;
+  if (ended) return <EndedTicket m={m} of={ended} />;
   return last ? <OwnTicket m={m} of={last} /> : <WatchTicket m={m} />;
 }
 function WatchTicket({ m }: { m: Market }) {
