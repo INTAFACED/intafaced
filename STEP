@@ -1,4 +1,5 @@
-const shape=(v,d=0)=>Array.isArray(v)?[v.length?shape(v[0],d+1):null]:v&&typeof v==='object'?(d>5?'{}':Object.fromEntries(Object.entries(v).map(([k,x])=>[k,shape(x,d+1)]))):typeof v+(typeof v==='string'?v.length:'');
-const got={}; const on=async r=>{const u=new URL(r.url()); if(/^\/(api|__test)/.test(u.pathname)&&!got[u.pathname]) { got[u.pathname]=1; const b=await r.text().catch(()=>''); if(/auth.refresh|together|embeddedWallet.status/.test(u.pathname)){ print(u.pathname, r.headers()['content-type'], r.headers()['content-encoding'], b[0]==='{'||b[0]==='['?JSON.stringify(shape(JSON.parse(b))).slice(0,900):b.slice(0,0)+'text '+b.length); } } };
-page.on('response',on); await page.goto(kit.PUBLIC+'/home'); await t.settle(); page.off('response',on); await t.snap('home3');
-print(JSON.stringify((await t.ctx.cookies()).map(c=>[c.name,c.path,c.httpOnly])), JSON.stringify(await page.evaluate(()=>Object.fromEntries(Object.entries(localStorage).map(([k,v])=>[k,v.length])))), JSON.stringify(await page.evaluate(async()=>(await indexedDB.databases()).map(d=>d.name))));
+const list = p => p.evaluate(() => [...document.querySelectorAll('button,a[href],[role=tab],input,[role=combobox]')].filter(e=>e.getClientRects().length&&e.checkVisibility()).map(e=>(e.tagName[0]+':'+(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim().slice(0,38))).filter((x,i,a)=>a.indexOf(x)===i).slice(0,75).join(' | '));
+const rooms={home:'/home',markets:'/trade',money:'/money',activity:'/money/activity',account:'/uc/account',coin:'/coin/BTC',desk:'/trade/futures'};
+for (const [n,u] of Object.entries(rooms)) { await page.goto(kit.PUBLIC+u); await t.settle(); await t.snap('r-'+n); print('L',n,await list(page)); }
+const ph = await home('phone');
+for (const [n,u] of Object.entries(rooms)) { await ph.page.goto(kit.PUBLIC+u); await ph.settle(); await ph.snap('r-'+n); print('P',n,await list(ph.page)); }
