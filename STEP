@@ -1,3 +1,15 @@
-const { spawnSync } = await import('node:child_process');
+const { spawnSync } = await import('node:child_process'); const fs=await import('node:fs');
 const sh=(c,keep=9000,t=530000)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28}); print((r.stdout+r.stderr).slice(-keep));};
-sh(`cp /tmp/letters/glass-a.woff2 /tmp/font-dist/assets/glass-BoUiMBD0.woff2; ls -la /tmp/font-dist/assets/*.woff2 | awk '{print $5,$9}'; rm -rf /tmp/l/font /tmp/l/font.txt; for w in home sign-in; do node apps/customer/speed/ruler.mjs --dist /tmp/font-dist --only "$w" --pictures /tmp/l/font >> /tmp/l/font.txt 2>&1; done; node apps/customer/speed/pictures.mjs /tmp/l/base /tmp/l/font`);
+sh(`python3 - <<'E'
+s=open('/tmp/h.py').read().split("make('ui/glass")[0]
+exec(s)
+make('ui/glass/glass.woff2','g125.woff2',wdth=(100,125))
+make('ui/glass/glass.woff2','g125b.woff2',wdth=(100,125),wght=(200,900))
+E
+rm -rf /tmp/l/again; node apps/customer/speed/ruler.mjs --dist /tmp/base-dist --only "laptop home" --pictures /tmp/l/again >/dev/null 2>&1; node apps/customer/speed/pictures.mjs /tmp/l/base /tmp/l/again
+python3 -c "import PIL" || pip install -q --user --break-system-packages pillow
+python3 - <<'E'
+from PIL import Image
+a=Image.open('/tmp/l/base/phone-home-0-opened.png').convert('RGB').crop((50,200,560,330)); b=Image.open('/tmp/l/font/phone-home-0-opened.png').convert('RGB').crop((50,200,560,330))
+o=Image.new('RGB',(1530,800),(60,0,0)); o.paste(a.resize((1530,390),0),(0,0)); o.paste(b.resize((1530,390),0),(0,400)); o.save('/tmp/total.png')
+E`);
