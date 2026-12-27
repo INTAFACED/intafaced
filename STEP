@@ -1,1 +1,1 @@
-const fs=await import('node:fs'); const d='apps/customer/dist/assets/'; const f=fs.readdirSync(d).find(x=>x.startsWith('boot-')); const t=fs.readFileSync(d+f,'utf8'); const i=t.search(/page-desk/); print(t.length, i, t.slice(Math.max(0,i-500), i+300)); print(t.slice(-900));
+const fs=await import('node:fs'); const d='apps/customer/dist/assets/'; const f=fs.readdirSync(d).find(x=>x.startsWith('boot-')); const tx=fs.readFileSync(d+f,'utf8'); const i=tx.search(/page-desk/); print(tx.length, i, tx.slice(Math.max(0,i-300), i+300));
