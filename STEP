@@ -1,5 +1,17 @@
-// exact minified bytes of every module, from the source maps
-const fs = await import('node:fs'); const path = await import('node:path');
+const fs = await import('node:fs'); const { spawnSync } = await import('node:child_process');
+fs.writeFileSync('apps/customer/x10.config.ts', `
+import base from './vite.config';
+import fs from 'node:fs';
+const all: any = {};
+export default async (env: any) => {
+  const c: any = await (typeof base === 'function' ? (base as any)(env) : base);
+  c.build.sourcemap = true; c.build.outDir = '/tmp/x10-dist'; c.build.emptyOutDir = true;
+  c.plugins.push({ name: 'graph', buildEnd(this: any) { for (const id of this.getModuleIds()) { const i = this.getModuleInfo(id); all[id] = [i.importedIds, i.dynamicallyImportedIds]; } fs.writeFileSync('/tmp/x10-graph.json', JSON.stringify(all)); } });
+  return c;
+};`);
+const r = spawnSync('node_modules/.bin/vite', ['build', '--config', 'x10.config.ts'], { cwd: 'apps/customer', encoding: 'utf8', maxBuffer: 1 << 27, env: { ...process.env, NODE_ENV:'production' } });
+print(r.status, (r.stdout || '').slice(-200), (r.stderr || '').slice(-600)); fs.rmSync('apps/customer/x10.config.ts');
+const path = await import("node:path");
 const dir='/tmp/x10-dist/assets';
 const V={}; 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c,i)=>V[c]=i);
 const out={};
