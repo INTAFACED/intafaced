@@ -1,0 +1,16 @@
+page.setDefaultTimeout(12000);
+const place = async (words) => {
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.keyboard.press('Control+k'); await page.waitForTimeout(1000);
+  await page.keyboard.type(words, { delay: 15 }); await page.waitForTimeout(3000); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+  const main = page.locator('button:visible').filter({ hasText: /Enter$/ }).last(); let allowed = 0;
+  for (let i = 0; i < 20; i++) {
+    const w = (await main.innerText().catch(() => '')).replace(/\s+/g, ' ');
+    if (/^Allow trading/.test(w) && !allowed) { allowed = 1; await main.click(); }
+    else if (/^(Buy|Sell|Long|Short|Confirm|Place)/.test(w)) { print('press', w); print(await t.snap('review-' + words.split(' ')[2])); await main.click(); await page.waitForTimeout(6000); return; }
+    await page.waitForTimeout(1500);
+  }
+  print('not placed:', words, (await page.evaluate(() => document.body.innerText)).slice(0, 500));
+};
+await place('buy $20000 me at 5x no stop'); await place('short $20000 fogo at 5x no stop');
+await page.keyboard.press('Escape'); await page.waitForTimeout(3000);
+print((await page.evaluate(() => document.body.innerText)).slice(0, 1500)); print(await t.snap('two-open'));
