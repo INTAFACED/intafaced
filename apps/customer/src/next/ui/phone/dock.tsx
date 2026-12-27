@@ -28,6 +28,7 @@ import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
 import { NOTHING } from '../../base/nowhere.ts';
 import { baseOf, coinOf, idOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
 import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from '../glass/asked.tsx';
+import { FIRST as RECORDED } from '../../base/recorded.ts';
 import { createRoomCommand } from '../room-command.ts';
 import { GoIs } from '../glass/read-told.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
@@ -109,7 +110,7 @@ export function Dock({
         else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
         else if (v.room === 'money') to(v.part === 'safe' ? { k: 'money' } : { k: 'worth' });
         else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
-        else if (v.room === 'desk' && !v.part)
+        else if (v.room === 'desk' && v.part !== RECORDED)
           to({ k: 'told', words: 'The desk needs a big screen. Here you trade from each coin’s own page.', good: false });
         else if (v.room === 'door' || v.room === 'replay' || v.room === 'desk') {
           field.current?.blur();
