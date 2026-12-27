@@ -1,0 +1,4 @@
+await t.snap('home');
+const list = () => page.evaluate(()=>[...document.querySelectorAll('button,a[href],[tabindex="0"]')].filter(e=>e.offsetParent!==null||e.getClientRects().length).map((e,i)=>`${e.tagName}.${String(e.className).slice(0,30)}:${(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').slice(0,40)}`).slice(0,60).join(' | '));
+print(page.viewportSize(), await list());
+t = await home('phone'); page = t.page; await t.snap('home'); print(page.viewportSize(), await list());
