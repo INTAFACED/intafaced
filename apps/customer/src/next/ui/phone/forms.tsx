@@ -14,6 +14,7 @@ import { still } from '../../base/still.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
+import { stopFor } from '../../base/their-stop.ts';
 import {
   useEffect,
   useId,
@@ -581,7 +582,11 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     offer = useKept([up, m?.id, !!mark, limit, offered], () => (from && m ? away(from, m, Number(offered), up) : null)),
     automatic = byLoss && m ? lossStop(m, quote.is === 'known' ? quote.value : undefined, limit ?? mark, side, lever) : null,
     stopAt: Dec | 'none' | null =
-      less || stop === 'none' ? 'none' : stop === null ? (same?.stop?.trigger ?? (byLoss ? automatic : offer)) : good(stop),
+      less || stop === 'none'
+        ? 'none'
+        : stop === null
+          ? (stopFor(same?.stop?.trigger, side, limit) ?? (byLoss ? automatic : offer))
+          : good(stop),
     targetAt = less || target === 'none' ? null : target === null ? (same?.target?.trigger ?? null) : good(target),
     /** Something stands there that is no price: nothing else is put in its place. */ unread = less
       ? null
