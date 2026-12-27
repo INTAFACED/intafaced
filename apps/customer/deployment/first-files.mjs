@@ -18,7 +18,8 @@ export const LIMITS = path.join(HERE, 'first-files.json');
 export const ROOM = 0.01;
 
 const packed = (bytes) => zlib.brotliCompressSync(bytes, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }).length;
-const own = (html, what) => [...html.matchAll(what)].map((found) => found[1]).filter((name) => name.startsWith('/') || name.startsWith('./'));
+const own = (html, what) =>
+  [...html.matchAll(what)].map((found) => found[1]).filter((name) => name.startsWith('/') || name.startsWith('./'));
 
 /** `{ desk: { packed, scripts }, … }`: bytes over the line, and bytes of script that the browser has to read. */
 export function firstFiles(dist = DIST) {
@@ -27,19 +28,27 @@ export function firstFiles(dist = DIST) {
   const every = new Set([...own(html, /<script[^>]*\ssrc="([^"]+)"/g), ...own(html, /<link[^>]*\shref="([^"]+\.(?:js|css))"/g)]);
   const boot = [...every].find((name) => /\/boot-[0-9a-f]+\.js$/.test(name));
   if (!boot) throw new Error('first-files: index.html names no boot file, so nobody knows what a page asks for');
-  const list = /var files = (\{.*?\});/.exec(read(boot).toString());
-  if (!list) throw new Error('first-files: the boot file holds no list of files');
+  // The packer shortens the names around it, but the pages and their addresses stay: desk:[`/assets/…`]
+  const list = [
+    ...read(boot)
+      .toString()
+      .matchAll(/\b(desk|home|phone|door)["'`]?:\s*\[(["'`]\/[^\]]*)\]/g),
+  ];
+  if (list.length !== 4) throw new Error(`first-files: the boot file names the files of ${list.length} pages and not of four`);
   const weights = new Map();
   const weigh = (name) => {
     if (!weights.has(name)) {
       const bytes = read(name);
-      weights.set(name, { packed: /\.(js|css|html)$/.test(name) ? packed(bytes) : bytes.length, scripts: name.endsWith('.js') ? bytes.length : 0 });
+      weights.set(name, {
+        packed: /\.(js|css|html)$/.test(name) ? packed(bytes) : bytes.length,
+        scripts: name.endsWith('.js') ? bytes.length : 0,
+      });
     }
     return weights.get(name);
   };
   return Object.fromEntries(
-    Object.entries(JSON.parse(list[1])).map(([page, more]) => {
-      const all = ['index.html', ...new Set([...every, ...more])].map(weigh);
+    list.map(([, page, more]) => {
+      const all = ['index.html', ...new Set([...every, ...[...more.matchAll(/['"`]([^"'`]+)['"`]/g)].map((one) => one[1])])].map(weigh);
       return [page, { packed: all.reduce((sum, one) => sum + one.packed, 0), scripts: all.reduce((sum, one) => sum + one.scripts, 0) }];
     }),
   );

@@ -32,8 +32,19 @@ function built(files) {
 const words = (n) => Array.from({ length: n }, (_, i) => `var a${i * 7919}=${i ** 3};`).join('');
 
 test('it counts what every page starts with, what the page asks for beside it, and nothing twice', () => {
-  const list = { desk: ['/assets/desk.js', '/assets/start.js', '/assets/one.woff2'], home: ['/assets/home.js'] };
-  const texts = { 'start.js': words(400), 'desk.js': words(200), 'home.js': words(100), 'one.woff2': 'x'.repeat(900), 'nobody.js': words(900) };
+  const list = {
+    desk: ['/assets/desk.js', '/assets/start.js', '/assets/one.woff2'],
+    home: ['/assets/home.js'],
+    phone: ['/assets/home.js'],
+    door: ['/assets/home.js'],
+  };
+  const texts = {
+    'start.js': words(400),
+    'desk.js': words(200),
+    'home.js': words(100),
+    'one.woff2': 'x'.repeat(900),
+    'nobody.js': words(900),
+  };
   const dist = built({ list, texts });
   try {
     const now = firstFiles(dist);
@@ -41,6 +52,8 @@ test('it counts what every page starts with, what the page asks for beside it, a
     assert.equal(now.desk.scripts, texts['start.js'].length + texts['desk.js'].length + boot);
     assert.equal(now.home.scripts, texts['start.js'].length + texts['home.js'].length + boot);
     assert.ok(now.desk.packed > 900 && now.desk.packed < now.desk.scripts);
+    delete list.door;
+    assert.throws(() => firstFiles(built({ list, texts })), /of 3 pages/);
   } finally {
     fs.rmSync(dist, { recursive: true });
   }
