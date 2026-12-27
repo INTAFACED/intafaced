@@ -566,7 +566,7 @@ export function TradeForm({
       <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={asks}>
         {draft || unread || blocked ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
       </Press>
-      {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account)} /> : null}
+      {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account, market)} /> : null}
       <TradeCard market={market} a={a} quiet />
       {a ? <Usual a={a} /> : null}
     </Form>
@@ -1212,7 +1212,7 @@ function One({
       <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={stepOf(trouble)}>
         <Fresh market={market}>{action}</Fresh>
       </Press>
-      {a && p.value ? <Could a={a} worth={p.value} short={!up} least={p.coin ? null : mostLost(account, held)} /> : null}
+      {a && p.value ? <Could a={a} worth={p.value} short={!up} least={p.coin ? null : mostLost(account, market, held)} /> : null}
       {p.coin ? null : <TradeCard market={market} a={a} quiet />}
       {a ? <Usual a={a} /> : null}
     </>

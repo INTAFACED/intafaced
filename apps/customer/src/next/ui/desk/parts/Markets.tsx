@@ -4,6 +4,7 @@ import { madeInCents } from '../../../base/total.ts';
 import { EquityCurve } from './Equity';
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Candle, Market, MarketId } from '../../../plug';
+import { wholeOf } from '../../../base/aside';
 import { cmp, div, toPixel } from '../../../base/dec';
 import { madeBy, madeUntil } from '../../../base/made';
 import {
@@ -142,8 +143,9 @@ export function Wallet() {
     a: typeof now = last ? { is: 'known', value: last.value, at: 0 } : current,
     v = val(a),
     lies = v && inTrading(v),
+    sums = v && wholeOf(v),
     // with coins beside the dollars, the dollars alone would tell a coin that was bought as a loss
-    coins = !!v && !!lies?.all && cmp(lies.all, v.equity) !== 0;
+    coins = !!v && !!lies?.all && (v.equity === null || cmp(lies.all, v.equity) !== 0);
   const history = useDisplay(useFeed(useMemo(() => p.worth('1D', coins ? 'place' : 'trading'), [p, coins]))),
     points = val(history),
     // the one count of a day that every room shows
@@ -238,9 +240,12 @@ export function Wallet() {
                   <Cash of={of} says={cents} />
                 </Pair>
               ))}
-              <Pair name="Available">{unread ?? <Cash of={v.free} />}</Pair>
+              <Pair name="Available">{unread ?? <Cash of={sums!.free} />}</Pair>
               <Pair name="Margin used">
-                {unread ?? (cmp(v.equity, '0') > 0 ? pct(div(v.marginUsed, v.equity, 'half-up'), 1, false) : cash(v.marginUsed))}
+                {unread ??
+                  (sums!.equity !== null && sums!.marginUsed !== null && cmp(sums!.equity, '0') > 0
+                    ? pct(div(sums!.marginUsed, sums!.equity, 'half-up'), 1, false)
+                    : cash(sums!.marginUsed))}
               </Pair>
             </>
           )}

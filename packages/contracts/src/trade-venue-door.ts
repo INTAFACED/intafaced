@@ -632,7 +632,15 @@ export const venueAccountSummarySchema = z.object({
   whole: maybeKnown(signedDecimalSchema).optional(),
   dexEquity: maybeKnown(
     z
-      .array(z.object({ dex: z.string().min(1), asset: z.string().min(1), equity: signedDecimalSchema }))
+      .array(
+        z.object({
+          dex: z.string().min(1),
+          asset: z.string().min(1),
+          equity: signedDecimalSchema,
+          /** Not there: a service from before this field answered, so it isn't known. */
+          usedMargin: decimalSchema.optional(),
+        }),
+      )
       .refine((rows) => new Set(rows.map((row) => row.dex)).size === rows.length),
   ).optional(),
   cross: z

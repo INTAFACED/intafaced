@@ -1043,12 +1043,14 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           const asset = dexEquityAssets.get(dex);
           if (!asset) throw new Error(`unverified collateral on ${dex}`);
           const state = obj(raw, 'clearinghouseState');
-          const equity = amt(obj(state.marginSummary, 'marginSummary').accountValue, 'accountValue');
-          return { dex, asset, equity, free: amt(state.withdrawable, 'withdrawable'), state };
+          const summary = obj(state.marginSummary, 'marginSummary');
+          const equity = amt(summary.accountValue, 'accountValue');
+          const usedMargin = amt(summary.totalMarginUsed, 'totalMarginUsed');
+          return { dex, asset, equity, usedMargin, free: amt(state.withdrawable, 'withdrawable'), state };
         }),
       );
       return {
-        dexEquity: { known: true, value: value.map(({ dex, asset, equity }) => ({ dex, asset, equity })) },
+        dexEquity: { known: true, value: value.map(({ dex, asset, equity, usedMargin }) => ({ dex, asset, equity, usedMargin })) },
         freeOn: value.map(({ dex, free }) => ({ dex, free })),
         states: value.map(({ dex, state }) => [dex, state]),
       };

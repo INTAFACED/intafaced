@@ -7,6 +7,7 @@ import { dayDate, shownZone } from '../shared.ts';
 import { urgencyOf } from '../one-line.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
+import { behindEach } from '../aside.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
 import { askNoStopButton, stopAction } from '../stop-words.ts';
 import type { Shelf } from './markets.ts';
@@ -187,6 +188,7 @@ function read(s: Seen, q: Question): Row {
     facts.orders = current(p.orders);
     facts.dangers = current(p.dangers);
     facts.equity = a?.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading;
+    facts.backingEquity = behindEach(a, facts.positions ?? []);
     facts.withdrawable = p.money ? current(p.money.mayLeave) : accountAmount(a, 'withdrawable');
     if (q.intent === 'bills' || q.intent === 'runway') {
       from = p.safeMoney?.status;
@@ -236,6 +238,8 @@ function read(s: Seen, q: Question): Row {
       const worst = current(p.lines?.worstDay);
       never =
         [p.positions, p.orders, p.dangers, p.lines?.now, p.holds, p.rest?.rules, safe].some(first) ||
+        // What a trade on shared money can cost at most stands in the account.
+        (facts.positions?.some((one) => one.marginMode !== 'isolated') === true && first(p.account)) ||
         current(safe)?.coming === true ||
         // What a trade could cost is told by its coin's worst day. Said by 10% first, the amount would change under the reader.
         (worst !== null && facts.positions?.some((one) => !Object.hasOwn(worst, one.market)) === true);

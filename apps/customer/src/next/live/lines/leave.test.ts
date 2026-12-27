@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Danger, Market, Position } from '../../plug.ts';
 import type { Facts } from '../../plug/lines.ts';
 import { isValidLine } from '../../base/one-line.ts';
+import { behindEach } from '../../base/aside.ts';
+import { unprotected } from '../../base/command/questions.ts';
 import { leave, leaveComes } from './leave.ts';
 
 const MORNING = Date.UTC(2026, 11, 26, 9, 15, 0);
@@ -125,7 +127,41 @@ describe('leave ("Before you go")', () => {
     });
     const unread = 'Your BTC trade has no auto-sell on drops. What a bad move would cost can’t be read right now.';
     expect(said({ account: { is: 'unknown', why: 'TEST' } })).toMatchObject({ words: unread, stake: '0', unread: true });
-    expect(said(holds({ unread: ['equity'] }))).toMatchObject({ words: unread, stake: '0', unread: true });
+    expect(said(holds({ equity: null }))).toMatchObject({ words: unread, stake: '0', unread: true });
+  });
+
+  describe('a trade in a list of markets that has money of its own', () => {
+    const market = 'xyz:TSLA-PERP';
+    const pos = makePosition({ market, size: '0.0652', mark: '50000', value: '3260', liquidation: '42000', room: '0.16' });
+    const worstDay = { [market]: { down: '0.2107', up: '0.2' } };
+    const list = (name: string, equity: string | null) => ({ list: name, equity, free: null, marginUsed: null });
+    const holding = (own: string | null) => ({
+      equity: '10000',
+      free: null,
+      withdrawable: '0',
+      marginUsed: '0',
+      openProfit: '0',
+      together: { equity: null, free: null, marginUsed: null, lists: [list('', '10000'), list('xyz', own)] },
+    });
+
+    // Catches: a loss of $687 for a trade whose list holds $120, because only the exchange's own list was looked at.
+    it('is counted with the money of that list, and named without a loss where that is not known', () => {
+      const said = (own: string | null) => {
+        const account = { is: 'known', at: MORNING, value: holding(own) } as const;
+        const line = leave(baseFacts({ account, positions: { is: 'known', at: MORNING, value: [pos] }, worstDay }))!;
+        return [line.words, line.stake];
+      };
+      expect(said('120')).toEqual(['TSLA’s worst day this year would close your trade, costing up to $120.', '120']);
+      expect(said('900')).toEqual(['TSLA’s worst day this year would close your trade, costing $687.', '687']);
+      expect(said(null)).toEqual(['Your TSLA trade has no auto-sell on drops. What a bad move would cost can’t be read right now.', '0']);
+    });
+    it('costs the same in the search', () => {
+      const cost = (own: string | null) => {
+        const backingEquity = behindEach(holding(own), [pos]);
+        return unprotected(market, { now: MORNING, equity: '10000', positions: [pos], worstDay, backingEquity })!.cost;
+      };
+      expect(['120', '900', null].map(cost)).toEqual(['120', '687', null]);
+    });
   });
 
   it('speaks at any hour (morning, noon, night) using the coin worst day this year, capped at max real loss', () => {

@@ -44,7 +44,7 @@ import { recordOf } from './parts/shared-link';
 import { OVERDUE_MS } from './overdue';
 import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
-import { missingSays } from '../../base/aside';
+import { missingSays, worthName } from '../../base/aside';
 import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
 import { whatGoes } from '../../base/reviews';
 import { dollars, noLess, shownOpenSums } from '../../base/dollars';
@@ -211,9 +211,12 @@ function Details({ sealed }: { sealed: Reviewed }) {
         d.do === 'margin' ||
         (d.do === 'close' && (v.liquidation.after || v.noLiquidationAfter))) && <Liquidation v={v} />}
       {d.do !== 'ladder' && <SetAside v={v} />}
-      <Pair name="Equity">
-        {cash(v.before.equity)} → {cash(v.after.equity)}
-      </Pair>
+      {/* What lies beside a coin isn't worked out where that side has money of its own, so this line says nothing there. */}
+      {v.before.equity === null && v.before.apart ? null : (
+        <Pair name={worthName(v, 'Equity')}>
+          {cash(v.before.equity)} → {cash(v.after.equity)}
+        </Pair>
+      )}
     </div>
   );
 }

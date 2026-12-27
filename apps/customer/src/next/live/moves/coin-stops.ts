@@ -57,7 +57,7 @@ export interface CoinStopsDeps {
   readonly glance: (market: string) => CoinNow | { readonly why: string };
   /** The same, asked again: for a review. */
   readonly fresh: (owner: string, market: string) => Promise<CoinNow | Refusal>;
-  readonly standing: () => Short;
+  readonly standing: (market: string) => Short;
   readonly allow: (what: 'stops' | 'fee' | 'stops and fee') => { readonly words: string; readonly next: NonNullable<Problem['next']> };
   readonly moved?: () => void;
   readonly locks?: Pick<LockManager, 'request'>;
@@ -165,7 +165,7 @@ export function createCoinStops(deps: CoinStopsDeps) {
     }
 
     const sold = at === null || size <= ZERO ? null : soldAt(size, dec(at)!, now);
-    const standing = deps.standing();
+    const standing = deps.standing(draft.market);
     const words =
       at === null
         ? `Take the stop at ${wasWords} away. Nothing sells your ${shown(str(size))} ${base} then when its price falls.`

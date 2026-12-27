@@ -140,6 +140,7 @@ const short = (f: Facts, mode?: Mode): Short => ({
   equity: f.summary?.equity ?? null,
   free: freeFor(f, mode),
   marginUsed: setAside(f),
+  ...(f.summary?.part === undefined ? {} : { apart: true }),
 });
 
 /** An account that isn't known stays unknown, and so does one that a cost nobody knows comes off. */
