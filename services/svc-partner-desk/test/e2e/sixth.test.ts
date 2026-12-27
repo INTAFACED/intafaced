@@ -306,13 +306,16 @@ describe('2b. a reduce-only order whose size nobody can explain, and a trade of 
         () => world.sql`SELECT 1 FROM partner_desk.order_intents WHERE id = ${close.id} AND size_unsure`,
         (rows) => rows.length === 1,
       );
-      // An order of any other desk is told without its account, also when that desk is of the same leader.
+      const known = where !== 'somebody else';
       const sizes = { coin: 'BTC', venueSize: '0.02', listedSize: '0', at: expect.any(String) };
       const own =
         where === 'here'
           ? [{ account: closer.address, orders: 1, since: expect.any(String), named: [{ orderId: close.id, ...sizes }] }]
           : [];
-      const others = where === 'here' ? [] : [{ address: leader.address, account: null, orderId: null, ...sizes }];
+      const others =
+        where === 'here'
+          ? []
+          : [{ address: leader.address, account: known ? closer.address : null, orderId: known ? close.id : null, ...sizes }];
       await at(first + DAY + 2 * HOUR);
       const closed = await until(
         'the day',
@@ -325,6 +328,7 @@ describe('2b. a reduce-only order whose size nobody can explain, and a trade of 
       expect(closed.recipients[0]!.check).toMatchObject({ result: 'matched', difference: '0', othersPaid: false });
       expect(closed.recipients[0]!.check.reason).toContain(CONDITION_EXCEPT);
       const csv = await leader.get<string>(`/v1/desks/${desk.id}/statement${day(first)}&format=csv`);
+      // The leader's file says that there is an exception. Whose order it is stays in the service.
       expect(csv).toContain('One exception: we could not rule out that something was traded');
       expect([csv.includes(closer.address), csv.includes(close.id)]).toEqual([false, false]);
 
@@ -381,6 +385,8 @@ describe('3 and 5. what we know of an approval', () => {
     const seen = async () => (await leader.desk(desk.id)).members[0];
     await hour(2);
     await until('the member', seen, (m) => m?.feeSigned === true);
+    // So that the approval was read just now, and the next order goes out by that number.
+    expect((await member.trade('filled')).state).toBe('filled');
     await world.set({ approve: { user: member.address, builder: world.builder, max: 0 } });
     expect((await member.trade('refused')).state).toBe('rejected');
     // What members do is told by the hour, so that nobody can watch a wallet. By then it was read again by itself.
@@ -422,7 +428,7 @@ describe('6. an answer that is only `null`', () => {
       );
       if (said) {
         expect(said).toMatchObject({ status: 503, code: 'venue.unavailable' });
-        expect(said.message).toMatch(/Hyperliquid answered something that we cannot read: .* Nothing was sent\.$/);
+        expect(said.message).toMatch(/Hyperliquid answered something that we cannot read\. .*Nothing was sent\.$/);
       }
       await leader.get(`/v1/desks/${desk.id}`);
       await leader.statement(desk.id).catch((e: ApiError) => expect(e.status).toBe(503));

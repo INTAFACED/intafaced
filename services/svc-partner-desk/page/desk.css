@@ -539,6 +539,9 @@
 .earn .month .field {
   flex: 1;
 }
+.earn .twice {
+  margin: -3px 0 9px;
+}
 .earn .gets {
   display: flex;
   align-items: baseline;
@@ -803,6 +806,8 @@
   line-height: 16px;
   color: var(--w3);
   font-weight: 520;
+  white-space: normal;
+  text-wrap: pretty;
 }
 .glass .side-fig {
   text-align: right;
@@ -984,6 +989,18 @@
 }
 .members .gone > * {
   opacity: 0.5;
+}
+.members:has(.made) .item .name,
+.members:has(.made) .head-row .name {
+  width: 122px;
+}
+.members .name small {
+  margin-left: 6px;
+  font-size: 11.5px;
+  color: var(--w3);
+}
+.members .made .share i {
+  opacity: 0.45;
 }
 .members .newest {
   border-radius: 5px;
@@ -1891,6 +1908,15 @@
   .glass .earn .lens button {
     padding: 0 7px;
   }
+  .members:has(.made) .item .name,
+  .members:has(.made) .head-row .name {
+    width: 72px;
+  }
+  .members .name small {
+    display: block;
+    margin: 0;
+    line-height: 13px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .glass *,
@@ -2260,8 +2286,15 @@
     width: 78px;
   }
   .members .item .name,
-  .members .head-row .name {
+  .members .head-row .name,
+  .members:has(.made) .item .name,
+  .members:has(.made) .head-row .name {
     width: 72px;
+  }
+  .members .name small {
+    display: block;
+    margin: 0;
+    line-height: 13px;
   }
   .members .share {
     min-width: 24px;

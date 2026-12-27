@@ -18,21 +18,8 @@ jobs:
       max-parallel: 8
       matrix:
         run:
-          - payout random 1
-          - payout random 61
-          - payout random 121
-          - payout random 181
-          - payout attack
-          - payout chain
           - payout desk
-          - payout contract safe whole
-          - payout flow
-          - payout kill
-          - payout sim
-          - record attacks many-servers proofs
-          - record gaps
-          - record kill recovery
-          - record delete flow own-link settings service
+          - record attacks
           - record sim
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

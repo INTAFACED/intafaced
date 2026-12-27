@@ -58,10 +58,12 @@ describe('the same thing twice', () => {
     const second = await w.create(firm, people);
     expect(second.problems.map((p) => p.code)).toEqual(['same_list_as_before', 'paid_before', 'paid_before']);
     expect(second.lines.every((l) => !l.newAddress)).toBe(true);
-    const ask = (acceptWarnings: number) =>
-      w.call('POST', `/v1/payouts/${second.id}/request`, { key: firm.key, body: { version: 1, acceptWarnings } });
+    const ask = (acceptWarnings: number, payAgainFor?: string) =>
+      w.call('POST', `/v1/payouts/${second.id}/request`, { key: firm.key, body: { version: 1, acceptWarnings, payAgainFor } });
     expect(await refusal(ask(0))).toBe('409 warnings_not_accepted');
-    expect((await ask(3)).status).toBe(200);
+    // To accept them is not enough to pay the same people once more: the firm says what the new payment is for.
+    expect(await refusal(ask(3))).toBe('409 pays_again');
+    expect((await ask(3, 'January 2027')).status).toBe(200);
   });
 
   it('a list that is changed and changed back within one block is a new thing to sign, and is paid once', async () => {

@@ -111,8 +111,9 @@ describe('what a person reads', () => {
   });
 
   it('a group cannot carry our name or the one of the exchange', async () => {
-    for (const name of ['INTAFACED', 'Hyperliquid Support', 'іntаfасеd'])
+    for (const name of ['INTAFACED', 'Hyperliquid Support', 'іntаfасеd', 'ɪɴᴛᴀꜰᴀᴄᴇᴅ', 'Official exchange support'])
       await expect(leader.createDesk(name, to())).rejects.toEqual(refused('desk.name_not_yours'));
+    expect((await leader.createDesk('(VIP)', to())).name, 'a bracket at the front is harmless').toBe('(VIP)');
   });
 
   it.each([

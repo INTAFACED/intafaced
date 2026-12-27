@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 130
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: 12
       matrix:
         run:
           - random 1
@@ -26,6 +26,15 @@ jobs:
           - random 251
           - random 301
           - random 351
+          - random 401
+          - random 451
+          - random 501
+          - random 551
+          - random 601
+          - random 651
+          - random 701
+          - random 751
+          - same 284
           - proof
           - standstill
           - crash
@@ -44,7 +53,10 @@ jobs:
           - fewer
           - count warnings
           - limit
-          - judge
+          - judge 1
+          - judge 2001
+          - judge 4001
+          - judge 6001
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -62,8 +74,9 @@ jobs:
           mkdir -p /tmp/out
           case "$RUN" in
             random*) export RANDOM_RUNS=50 RANDOM_SEED=${RUN#random } RANDOM_LANES=4 RANDOM_LOG=/tmp/out/random.log; FILES=test/e2e/random.test.ts;;
+            same*) export RANDOM_RUNS=40 RANDOM_STEP=0 RANDOM_SEED=${RUN#same } RANDOM_LANES=4 RANDOM_LOG=/tmp/out/random.log; FILES=test/e2e/random.test.ts;;
             limit) export LIMIT_RUNS=6; FILES=test/e2e/limit.test.ts;;
-            judge) FILES=src/domain/judge.test.ts;;
+            judge*) export JUDGE_FIRST=${RUN#judge }; FILES=src/domain/judge.test.ts;;
             *) FILES=$(for f in $RUN; do echo "test/e2e/$f.test.ts"; done);;
           esac
           set -o pipefail

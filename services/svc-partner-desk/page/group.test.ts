@@ -17,9 +17,10 @@ const desk = (openedAt: string, next: string): Partial<DeskView> => ({
   members: [],
   group: { members: 0, feeSigned: 0, trading: 0 },
   joinedFrom: [],
-  earned: { today: { about: null, until: null, words: '' }, month: '0', total: '0', closedDays: 0, lastClosedDay: null },
+  earned: { today: { about: null, until: null, words: '' }, month: '0', total: '0', madeUp: '0', closedDays: 0, lastClosedDay: null },
   leaderPart: null,
-  closeToday: { state: 'ready', upTo: null, next },
+  closeToday: { state: 'ready', upTo: null, waitsUntil: null, next },
+  madeUp: null,
 });
 
 beforeEach(() => {
@@ -72,4 +73,13 @@ it.each([
   ['nobody traded on it, so today is the first', '2026-12-27T00:18:00Z', '2026-12-27', 'about 09:00 tomorrow', 'about 09:00, in 24 hours'],
 ])('the headline and the line name the same first count: %s', async (_, now, next, headline, line) => {
   expect(await words(now, desk('2026-12-26T22:00:00.000Z', next))).toEqual({ headline: `Counted when the day closes, ${headline}`, line });
+});
+
+// Catches: a group in which nobody has traded for days, where the first count is said to be one that has long gone by.
+it('without a close by hand, the count that both name is still to come', async () => {
+  const group = { ...desk('2026-12-20T22:00:00.000Z', ''), closeToday: null };
+  expect(await words('2026-12-27T05:00:00Z', group)).toEqual({
+    headline: 'Counted when the day closes, about 09:00 tomorrow',
+    line: 'about 09:00, in 20 hours',
+  });
 });

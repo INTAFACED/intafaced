@@ -152,6 +152,8 @@ describe('2. two tabs of one member', () => {
     if (answer instanceof Error || answer === null) expect(shared.kept.get(entry!.key)).toEqual(entry);
     else expect(answer.id).toBe(entry!.id);
     expect(await orders()).toBe(1);
+    // An answer about it goes away only once somebody has read it.
+    if (!(answer instanceof Error) && answer !== null) a.page.told(answer);
     expect(b.page.unclear() === null).toBe(!(answer instanceof Error) && answer !== null);
   });
 

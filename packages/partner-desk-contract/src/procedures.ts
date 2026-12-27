@@ -16,6 +16,7 @@ import {
   membershipSchema,
   orderSchema,
   postMark,
+  MADE_UP_PEOPLE,
   preparedOrderSchema,
   prepareOrderSchema,
   readySchema,
@@ -213,6 +214,7 @@ export const PARTNER_DESK_JOIN = defineProcedure({
     'invite.terms_changed',
     'member.earns_from_desk',
     'member.already_in_a_desk',
+    'member.place_taken',
     'venue.unavailable',
     'owner.request_share_unset',
   ),
@@ -223,12 +225,15 @@ export const PARTNER_DESK_JOIN = defineProcedure({
     walletChainId: z.number().int().positive().optional(),
     /** The mark of the post whose link they opened, if it had one. */
     trade: postMark.optional(),
+    /** In practice alone: this is one of the people who aren't real, and this is their place among them. Each place is taken once. */
+    madeUp: z.number().int().min(1).max(MADE_UP_PEOPLE).optional(),
   }),
   output: membershipSchema,
   samples: [
     { verdict: 'accept', input: { inviteCode: 'abc123', splitVersion: 1 } },
     { verdict: 'accept', input: { inviteCode: 'abc123', splitVersion: 1, trade: 'k7Qd' } },
     { verdict: 'refuse', input: { inviteCode: 'abc123', splitVersion: 1, trade: 'a wallet' } },
+    { verdict: 'refuse', input: { inviteCode: 'abc123', splitVersion: 1, madeUp: 7 } },
     { verdict: 'refuse', input: {} },
   ],
 });

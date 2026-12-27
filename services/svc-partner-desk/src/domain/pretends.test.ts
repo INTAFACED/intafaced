@@ -20,6 +20,13 @@ it.each([
   'Нуреrliquid',
   'ｈｙｐｅｒｌｉｑｕｉｄ',
   'Hyperliguid',
+  'ɪɴᴛᴀꜰᴀᴄᴇᴅ',
+  'INTAFΛCΞD',
+  'ΙΝΤΔFΔCΣD',
+  'ʜʏᴘᴇʀʟɪQᴜɪᴅ',
+  'Official exchange support',
+  'Exchange 0fficial',
+  'Customer support',
 ])('a member would take %s for us or for the exchange', (name) => expect(pretendsToBeUs(name)).toBe(true));
 
 it.each([
@@ -33,6 +40,11 @@ it.each([
   '夜のグループ',
   'Face to face 24/7',
   'Hyperion liquidity',
+  '(VIP)',
+  'VIP (Official)',
+  'Support and resistance',
+  'Ομάδα Λάμδα',
+  'Ελλάδα Ξένια',
 ])('%s is a name of their own', (name) => expect(pretendsToBeUs(name)).toBe(false));
 
 it.each([

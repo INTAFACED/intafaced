@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readdir, writeFile } from 'node:fs/promises';
+import { readdir, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
@@ -36,6 +36,36 @@ it('starts, takes a table, and leaves neither a process nor a folder', async () 
   expect(await stillThere(pids)).toEqual([]);
   expect(existsSync(dir)).toBe(false);
   await sql.end({ timeout: 1 });
+});
+
+// Catches: a database that cannot start, or is only ended by force, where everything runs as root (#19310); CI is not root, so nothing else sees it.
+it('runs under a user without rights, also when the tests run as root, and ends in its own way', async () => {
+  const server = await startPostgres('feature-test-kit-user');
+  const sql = postgres(await server.database('try_me'), { max: 1 });
+  try {
+    const { dir } = await running('feature-test-kit-user');
+    // Windows has no such numbers.
+    if (process.platform !== 'win32') {
+      const mine = process.getuid!();
+      const { uid } = await stat(join(dir, 'data'));
+      if (mine === 0) expect(uid).not.toBe(0);
+      else expect(uid).toBe(mine);
+      expect((await stat(dir)).uid).toBe(uid);
+    }
+    const kill = vi.spyOn(process, 'kill');
+    try {
+      await sql.end({ timeout: 5 });
+      await server.stop();
+      // Force is only for what Postgres's own way has left.
+      if (process.platform !== 'win32') expect(kill.mock.calls.filter(([, signal]) => signal === 'SIGKILL')).toEqual([]);
+    } finally {
+      kill.mockRestore();
+    }
+    expect(existsSync(dir)).toBe(false);
+  } finally {
+    await sql.end({ timeout: 1 });
+    await server.stop();
+  }
 });
 
 it('reports a slow statement, a long wait for a lock and a deadlock, and only when it is asked to', async () => {
