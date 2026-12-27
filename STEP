@@ -1,9 +1,4 @@
-const f = await import(process.cwd()+'/apps/customer/tests/real-app/next-front.mjs');
-const trades=[
- { market:'ETH-PERP', side:'long', size:'0.5', stop:'1500' },
- { market:'SOL-PERP', side:'short', size:'8', stop:'64' },
- { market:'HYPE-PERP', side:'long', size:'6', stop:'65' },
-];
-for (const x of trades) { try { const s=Date.now(); await page.goto(kit.PUBLIC+'/trade/futures/'+x.market); await t.settle(); await f.fillTicket(page, x); const a=f.theTrade(page); const r=await f.review(a); if(!r.sends){print(x.market,'no:',r.words.slice(0,200)); continue;} await f.send(a); const w=await f.answer(a); print(x.market,w.result,Date.now()-s); await f.windowsAway(page);} catch(e){ print(x.market,'ERR',kit.why(e)); await t.snap('err-'+x.market); } }
-try { const a=f.closeAll(page,'SOL-PERP'); const r=await f.review(a); if(r.sends){await f.send(a); print('close', (await f.answer(a)).result);} else print('close no', r.words);} catch(e){print('ERR',kit.why(e));}
-print(kit.bookLine(await kit.venueBook(user))); await t.snap('filled'); await page.goto(kit.PUBLIC+'/home'); await t.settle(); await t.snap('home2');
+const shape=(v,d=0)=>Array.isArray(v)?[v.length?shape(v[0],d+1):null]:v&&typeof v==='object'?(d>5?'{}':Object.fromEntries(Object.entries(v).map(([k,x])=>[k,shape(x,d+1)]))):typeof v+(typeof v==='string'?v.length:'');
+const got={}; const on=async r=>{const u=new URL(r.url()); if(/^\/(api|__test)/.test(u.pathname)&&!got[u.pathname]) { got[u.pathname]=1; const b=await r.text().catch(()=>''); if(/auth.refresh|together|embeddedWallet.status/.test(u.pathname)){ print(u.pathname, r.headers()['content-type'], r.headers()['content-encoding'], b[0]==='{'||b[0]==='['?JSON.stringify(shape(JSON.parse(b))).slice(0,900):b.slice(0,0)+'text '+b.length); } } };
+page.on('response',on); await page.goto(kit.PUBLIC+'/home'); await t.settle(); page.off('response',on); await t.snap('home3');
+print(JSON.stringify((await t.ctx.cookies()).map(c=>[c.name,c.path,c.httpOnly])), JSON.stringify(await page.evaluate(()=>Object.fromEntries(Object.entries(localStorage).map(([k,v])=>[k,v.length])))), JSON.stringify(await page.evaluate(async()=>(await indexedDB.databases()).map(d=>d.name))));
