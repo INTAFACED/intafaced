@@ -24,7 +24,10 @@ export async function serve(dist, { visitor = true } = {}) {
     const one = recording.answers[is] ?? recording.answers[is.replace(/symbol=.*/, 'symbol=BTC-PERP')];
     return one && /chart-candles/.test(part) ? { ...one, body: { ...one.body, depth: 5000, test: true } } : one;
   };
+  const open = new Map();
   const server = http.createServer((req, res) => {
+    open.set(req, [req.url.slice(-60), Date.now()]);
+    res.on('close', () => open.delete(req));
     const url = new URL(req.url, 'http://x'), chunks = [];
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
@@ -49,5 +52,5 @@ export async function serve(dist, { visitor = true } = {}) {
     });
   });
   await new Promise((up) => server.listen(0, '127.0.0.1', up));
-  return { origin: `http://localhost:${server.address().port}`, missing, close: () => (server.closeAllConnections(), server.close()) };
+  return { origin: `http://localhost:${server.address().port}`, missing, open: () => [...open.values()], close: () => (server.closeAllConnections(), server.close()) };
 }

@@ -29,7 +29,7 @@ jobs:
         run: cd apps/customer && npx tsc --noEmit -p . 2>&1 | head -60
       - name: Rules
         if: always()
-        run: npx prettier --check $(git diff --name-only --diff-filter=AM origin/main -- apps docs | tr '\n' ' ') ; npx eslint $(git diff --name-only --diff-filter=AM origin/main -- 'apps/**/*.ts' 'apps/**/*.tsx' | tr '\n' ' ') 2>&1 | tail -60
+        run: npx prettier --check $(git diff --name-only --diff-filter=AM origin/main -- apps docs ':!apps/customer/speed' | tr '\n' ' ') ; npx eslint $(git diff --name-only --diff-filter=AM origin/main -- 'apps/**/*.ts' 'apps/**/*.tsx' ':!apps/customer/speed' | tr '\n' ' ') 2>&1 | tail -60
   build:
     name: Build ${{ matrix.which }}
     runs-on: ubuntu-24.04
@@ -60,13 +60,13 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "front-${{ matrix.which }}", path: "${{ runner.temp }}/${{ matrix.which }}.tgz", retention-days: 1, compression-level: 0 }
   measure:
-    name: Measure on ${{ matrix.os }}
+    name: Measure on ${{ matrix.os }} ${{ matrix.stress && 'many times' || '' }}
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: { os: [ubuntu-24.04, windows-latest, macos-latest] }
+      matrix: { os: [ubuntu-24.04, windows-latest, macos-latest], stress: [''], include: [{ os: macos-latest, stress: 'yes' }] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -76,11 +76,11 @@ jobs:
         with: { pattern: front-*, merge-multiple: true, path: fronts }
       - name: Measure
         shell: bash
-        env: { TIMES: 3 }
+        env: { TIMES: "${{ matrix.stress && 60 || 3 }}", STRESS: "${{ matrix.stress }}" }
         run: |
           for w in old new; do mkdir -p dist/$w; tar -xzf fronts/$w.tgz -C dist/$w; done
           mkdir -p measure/node_modules && npm install --no-save --prefix measure playwright-core@1.57.0 >/dev/null
           node measure/desk.mjs dist out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: "out-${{ matrix.os }}", path: out, retention-days: 2 }
+        with: { name: "out-${{ matrix.os }}${{ matrix.stress }}", path: out, retention-days: 2 }

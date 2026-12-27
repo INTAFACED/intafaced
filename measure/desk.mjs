@@ -38,6 +38,21 @@ async function open(which, size, line, { film, hold, trace } = {}) {
   return { page, context, frames, errors, release };
 }
 const mid = (a) => { const s = a.filter((x) => x !== undefined).sort((x, y) => x - y); return s.length ? Math.round(s[s.length >> 1]) : null; };
+if (process.env.STRESS) {
+  // Whether the desk comes every time: a machine that stalls does so for both builds.
+  const never = { old: [], new: [] };
+  for (let n = 1; n <= TIMES; n++) for (const which of n % 2 ? ['old', 'new'] : ['new', 'old']) {
+    const { page, context, errors } = await open(which, n % 4 < 2 ? 'mac' : 'win', 50);
+    if (!(await page.waitForFunction(() => window.__m?.at.whole, null, { timeout: 15000, polling: 100 }).then(() => true, () => false))) {
+      const more = await page.evaluate(() => ({ at: window.__m?.at, now: performance.now(), files: performance.getEntriesByType('resource').map((e) => [e.name.slice(-40), Math.round(e.startTime), Math.round(e.responseEnd)]) })).catch(String);
+      never[which].push([n, more, errors, servers[which].open()]);
+    }
+    await context.close();
+  }
+  console.log(`STRESS ${process.platform}: of ${TIMES} each, never whole: old ${never.old.length}, new ${never.new.length}`);
+  console.log(JSON.stringify(never, null, 1).slice(0, 9000));
+  process.exit(0);
+}
 const all = [];
 const NAMES = ['first-paint', 'boot in', 'frame', 'words', 'words seen', 'over', 'desk seen', 'whole seen', 'start in', 'letters in', 'candles', 'lcp'];
 for (const size of only) for (const line of LINES) {
