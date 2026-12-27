@@ -1,4 +1,0 @@
-t = await home('phone'); const P = t.page; const l = async () => { const all = (await P.locator('body').innerText()).split('\n').map((x) => x.trim()).filter(Boolean), i = all.indexOf('In the last 24 hours'); return all.slice(i, i + 16).join(' | '); };
-await kit.wait(1500); print('PHONE', await l()); await t.snap('home');
-const say = async (w, re) => { await P.getByLabel('Search or say what to do').first().tap(); await kit.wait(500); await P.keyboard.type(w); await kit.wait(1200); await P.keyboard.press('Enter'); await kit.wait(1500); const r = P.getByRole('button', { name: /^Review/ }).last(); if (await kit.vis(r)) await r.tap(); await kit.wait(1500); print((await P.getByRole('button').allInnerTexts()).slice(-6)); };
-await say('sell all dogecoin'); await t.snap('sell');
