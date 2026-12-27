@@ -369,6 +369,10 @@ export function splitVenueMarket<M extends WholeMarket>(market: M) {
 }
 
 const MARKET_FIELDS = venueMarketSchema.keyof().options;
+type FieldsOfOneHalf = Omit<VenueMarket, 'feed'>;
+function putField<F extends keyof FieldsOfOneHalf>(to: Partial<VenueMarket>, from: Partial<FieldsOfOneHalf>, field: F): void {
+  to[field] = from[field];
+}
 const isWholeMarket = (market: Partial<VenueMarket>): market is VenueMarket => market.symbol !== undefined && market.feed !== undefined;
 
 /** The two halves as the one market they came from, its fields in the order `venueMarketSchema` reads them. Null where they aren't of one market. */
@@ -385,10 +389,12 @@ export function joinVenueMarket(rules: VenueMarketRules, figures: VenueMarketFig
           },
         }
       : { known: false };
-  const whole: VenueMarket = { ...rules, ...figures, feed };
   const market: Partial<VenueMarket> = {};
-  const put = <F extends keyof VenueMarket>(field: F) => (market[field] = whole[field]);
-  for (const field of MARKET_FIELDS) if (field in whole) put(field);
+  for (const field of MARKET_FIELDS) {
+    if (field === 'feed') market.feed = feed;
+    else if (field in figures) putField(market, figures, field);
+    else if (field in rules) putField(market, rules, field);
+  }
   return isWholeMarket(market) ? market : null;
 }
 
