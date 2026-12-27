@@ -1,7 +1,21 @@
-await page.keyboard.press('e');
-await page.waitForTimeout(700);
-await t.snap('e-pressed');
-print('E row: ' + (await page.evaluate(() => document.querySelector('.workArea tr[data-market="BTC-PERP"]')?.innerText)));
-print('notice: ' + (await page.locator('.notice').innerText().catch(() => 'none')));
-print(JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.workArea tr[data-market="BTC-PERP"] td')].map((td) => { const r = td.getBoundingClientRect(); const k = td.firstElementChild?.getBoundingClientRect(); return [td.className, Math.round(r.left), Math.round(r.right), k && Math.round(k.left), k && Math.round(k.right), td.firstElementChild?.className, getComputedStyle(td).textAlign]; }))));
-await page.keyboard.press('Escape');
+// Wait for the price to pass the costs, up to four minutes, then put the stop at the entry with fees.
+const mark = async () => Number((await page.locator('.watch button.watchrow', { hasText: 'BTC' }).first().locator('span').first().innerText()).replace(/,/g, ''));
+let done = false;
+for (let i = 0; i < 240 && !done; i++) {
+  if ((await mark()) > 49846) {
+    await page.keyboard.press('e');
+    await page.waitForTimeout(400);
+    done = await page.evaluate(() => !!document.querySelector('.workArea tr[data-moving]'));
+    if (!done) await page.keyboard.press('Escape');
+  }
+  if (!done) await page.waitForTimeout(1000);
+}
+print('taken: ' + done + ' at mark ' + (await mark()));
+if (done) {
+  await t.snap('e-moved');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(2500);
+  print((await page.locator('dialog,[role=dialog]').last().innerText().catch(() => 'no dialog')).slice(0, 500));
+  await t.snap('e-review');
+  await page.keyboard.press('Escape');
+}
