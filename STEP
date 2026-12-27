@@ -41,7 +41,7 @@ for (const { market, side, size, under, over, at, closes } of trades) {
   await desk.send(all);
   print(market, 'closed:', (await desk.answer(all)).result);
 }
-const phone = await open('phone');
+const phone = await home('phone');
 const [laptopVisitor, phoneVisitor] = [await kit.openTester({ size: 'laptop' }), await kit.openTester({ size: 'phone' })];
 const recording = await record({
   pages: { laptop: page, phone: phone.page },
