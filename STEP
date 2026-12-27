@@ -1,13 +1,23 @@
 const base = new URL(page.url()).origin;
-const p = await page.context().newPage();
-await p.setViewportSize({ width: 1536, height: 730 });
-await p.goto(base + '/?from=film&place=charts&layout=2');
-await p.waitForSelector('.summit .box canvas', { timeout: 20000 });
-await p.waitForTimeout(2500);
-const all = await p.getByText('Home', { exact: true }).evaluateAll((l) => l.map((e) => [e.tagName, e.className, JSON.stringify(e.getBoundingClientRect())]));
-print(JSON.stringify(all));
-await p.getByText('Home', { exact: true }).first().click();
-await p.waitForTimeout(3000);
-print(p.url(), JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('.glass,.summit')].map((e) => [e.className.slice(0, 60), e.getClientRects().length]))));
-await p.screenshot({ path: 'x.png' }).catch(() => {});
-await p.close();
+const one = async (armed) => {
+  const p = await page.context().newPage();
+  try {
+    await p.setViewportSize({ width: 1536, height: 730 });
+    const to = base + '/?from=film&place=charts&layout=2';
+    if (armed) { await p.goto(base + '/robots.txt').catch(() => {}); await p.evaluate((t) => { location.href = t; }, to); }
+    else await p.goto(to);
+    await p.waitForSelector('.summit .box canvas', { timeout: 15000 });
+    await p.waitForTimeout(2000);
+    const before = await p.evaluate(() => {
+      window.look = [];
+      const t0 = performance.now();
+      setInterval(() => { const g = document.querySelector('.glass'), s = document.querySelector('.summit'); const now = [location.pathname, !!(g && g.getClientRects().length), !!(s && s.getClientRects().length)].join(); if (window.look.at(-1)?.[1] !== now) window.look.push([Math.round(performance.now() - t0), now]); }, 20);
+      addEventListener('click', () => window.look.push([Math.round(performance.now() - t0), 'CLICK']), true);
+      return [history.length, navigation.canGoBack];
+    });
+    await p.getByText('Home', { exact: true }).first().click();
+    await p.waitForTimeout(3500);
+    return JSON.stringify([before, await p.evaluate(() => [history.length, window.look])]);
+  } catch (e) { return String(e.message).split('\n')[0]; } finally { await p.close(); }
+};
+for (let i = 0; i < 4; i++) { print('plain', await one(false)); print('guard', await one(true)); }
