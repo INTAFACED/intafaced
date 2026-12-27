@@ -1,25 +1,37 @@
 const fs = await import('node:fs'), path = await import('node:path');
 let kept = await t.keep(); await t.browser.close();
-const src0 = fs.readFileSync('.walk/tooling/walk/kit.mjs', 'utf8');
+let src = fs.readFileSync('.walk/tooling/walk/kit.mjs', 'utf8');
 const a = "one.frame = () => (turn = turn.catch(noop).then(() => cdp.send('HeadlessExperimental.beginFrame')));";
-const VARS = { 'as it is': (s) => s, 'no waiting for all stages': (s) => s.replace("      '--run-all-compositor-stages-before-draw',\n", ''), 'and no surface deadline': (s) => s.replace("'--run-all-compositor-stages-before-draw'", "'--run-all-compositor-stages-before-draw', '--disable-features=PaintHolding', '--deadline-to-synchronize-surfaces=8'") };
-let v = 0;
-for (const [name, f] of Object.entries(VARS)) {
-  let src = f(src0); if (name !== 'as it is' && src === src0) print('!! unchanged', name);
-  src = src.replace(a, `one.frame = () => (turn = turn.catch(noop).then(async () => { const s = Date.now(); const slow = setTimeout(() => globalThis.SAY('HANG', page.url()), 2500); try { globalThis.N.n++; return await cdp.send('HeadlessExperimental.beginFrame'); } catch (e) { globalThis.N.fail++; globalThis.N.why = String(e.message).slice(0, 120); throw e; } finally { clearTimeout(slow); const d = Date.now() - s; globalThis.N.ms += d; globalThis.N.most = Math.max(globalThis.N.most, d); } }));`);
-  const file = path.resolve(`.walk/tooling/walk/kit-dbg${v++}.mjs`); fs.writeFileSync(file, src);
-  const T0 = Date.now(); globalThis.SAY = (...x) => print('  ', ((Date.now() - T0) / 1000).toFixed(2), ...x); globalThis.N = { n: 0, fail: 0, ms: 0, most: 0 };
-  let hangs = 0, rounds = 0;
-  outer: for (let again = 0; again < 3; again++) {
-    const k = await import(file + '?' + again); Object.assign(k.here, kit.here);
-    const q = await k.openTester({ ...kept });
-    await q.page.goto(kit.PUBLIC + '/home'); await q.settle();
-    for (let i = 0; i < 4; i++) { for (const to of ['/trade/futures', '/home', '/trade/futures', '/trade', '/money', '/money/activity']) {
-      let err = ''; await Promise.race([q.go(to), kit.wait(6000).then(() => { throw Error('late'); })]).catch((e) => (err = e.message.slice(0, 80)));
-      if (err) { SAY(to, err); hangs++; kept = { ...kept, state: await Promise.race([q.ctx.storageState(), kit.wait(2000).then(() => kept.state)]) }; await Promise.race([q.browser.close(), kit.wait(2000)]); continue outer; }
-      if (i === 0 && again === 0 && to !== '/home') { q.page.screenshot && await q.snap(`${v}-${to.replace(/\W/g, '')}`); }
-    } rounds++; }
-    kept = await q.keep(); await q.browser.close(); 
-  }
-  print(name, 'rounds', rounds, 'hangs', hangs, JSON.stringify(globalThis.N));
+if (!src.includes(a)) print('!!');
+src = src.replace(a, `one.frame = () => (turn = turn.catch(noop).then(async () => { const slow = setTimeout(() => globalThis.HANG?.(page.url()), 2000); try { return await cdp.send('HeadlessExperimental.beginFrame'); } finally { clearTimeout(slow); } }));`);
+const file = path.resolve('.walk/tooling/walk/kit-dbg.mjs'); fs.writeFileSync(file, src);
+const T0 = Date.now(), SAY = (...x) => print('  ', ((Date.now() - T0) / 1000).toFixed(2), ...x);
+for (let again = 0; again < 4; again++) {
+  const k = await import(file + '?' + again); Object.assign(k.here, kit.here);
+  const q = await k.openTester({ ...kept });
+  await q.page.goto(kit.PUBLIC + '/home'); await q.settle();
+  const root = await q.browser.newBrowserCDPSession();
+  await root.send('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { recordMode: 'recordContinuously', traceBufferSizeInKb: 200000, includedCategories: ['cc', 'viz', 'gpu', 'benchmark', 'disabled-by-default-cc.debug.scheduler', 'disabled-by-default-viz.surface_dependencies', 'disabled-by-default-viz.surface_lifetime', 'blink'] } });
+  let hung = null; const stuck = new Promise((ok) => (globalThis.HANG = (u) => { hung = u; ok('hang'); }));
+  for (let i = 0; i < 8 && !hung; i++) for (const to of ['/trade/futures', '/home', '/trade/futures', '/trade', '/money', '/money/activity']) { const r = await Promise.race([q.go(to).catch((e) => String(e.message).slice(0, 60)), stuck]); if (hung) break; }
+  if (!hung) { SAY('no hang in 8 rounds'); kept = await q.keep(); await q.browser.close(); continue; }
+  SAY('hang at', hung);
+  const done = new Promise((ok) => root.on('Tracing.tracingComplete', ok)); await root.send('Tracing.end'); const { stream } = await done;
+  let out = ''; for (;;) { const r = await root.send('IO.read', { handle: stream, size: 1 << 20 }); out += r.base64Encoded ? Buffer.from(r.data, 'base64') : r.data; if (r.eof) break; }
+  const all = JSON.parse(out).traceEvents; const last = Math.max(...all.map((e) => e.ts || 0));
+  const meta = all.filter((e) => e.ph === 'M'), near = all.filter((e) => e.ph !== 'M' && e.ts > last - 4.5e6);
+  fs.writeFileSync(path.join(kit.here.out, 'trace.json'), JSON.stringify({ traceEvents: [...meta, ...near] }));
+  SAY('events', all.length, near.length);
+  const cdp = await q.ctx.newCDPSession(q.page);
+  const quick = (p, ms = 2500) => Promise.race([p.then(() => 'ok', (e) => String(e.message).slice(0, 160)), kit.wait(ms).then(() => 'no answer')]);
+  const alive = async () => { const n = await quick(cdp.send('Runtime.evaluate', { expression: 'new Promise((ok) => requestAnimationFrame(() => ok(1)))', awaitPromise: true }), 2000); return n; };
+  SAY('before', await alive());
+  SAY('second frame', await quick(cdp.send('HeadlessExperimental.beginFrame')), await alive());
+  SAY('wait 5 s'); await kit.wait(5000); SAY('then', await alive());
+  SAY('size', await quick(cdp.send('Emulation.setDeviceMetricsOverride', { width: 1441, height: 900, deviceScaleFactor: 1, mobile: false })), await alive());
+  SAY('frame', await quick(cdp.send('HeadlessExperimental.beginFrame')), await alive());
+  SAY('front', await quick(cdp.send('Page.bringToFront')), await alive());
+  SAY('frozen', await quick(cdp.send('Page.setWebLifecycleState', { state: 'frozen' })), await quick(cdp.send('Page.setWebLifecycleState', { state: 'active' })), await alive());
+  SAY('frame', await quick(cdp.send('HeadlessExperimental.beginFrame')), await alive());
+  await quick(q.browser.close()); return;
 }
