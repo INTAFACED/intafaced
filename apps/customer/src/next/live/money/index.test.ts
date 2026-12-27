@@ -87,7 +87,9 @@ function account(owner: string, user: string, equity: string) {
 
 /** 1,000 came in five days ago, and trading made 20.50 of it since. */
 function history(owner: string) {
-  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  // Both lines of the exchange's record have the same moments, however long it takes to write them down here.
+  const now = Date.now();
+  const ago = (days: number) => new Date(now - days * 86_400_000).toISOString();
   const line = (...of: [number, string][]) => ({ known: true, value: of.map(([days, value]) => ({ at: ago(days), value })) });
   const record = ok({ pnl: line([6.9, '0'], [2, '0'], [0, '20.5']), accountValue: line([6.9, '0'], [2, '1000'], [0, '1020.5']) });
   for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:${owner}:${range}`, record);
@@ -1592,10 +1594,8 @@ describe('whose money it is', () => {
     // $279.50 that no list has, and the exchange's own record knew them an hour ago already
     vi.resetModules();
     w.readings.clear();
-    const hours = (value: string) => ({
-      known: true,
-      value: [2, 1].map((ago) => ({ at: new Date(Date.now() - ago * 3_600_000).toISOString(), value })),
-    });
+    const moments = [2, 1].map((ago) => new Date(Date.now() - ago * 3_600_000).toISOString());
+    const hours = (value: string) => ({ known: true, value: moments.map((at) => ({ at, value })) });
     w.answers.set('perps-account-history:0xann:all', ok({ pnl: hours('20.5'), accountValue: hours('1300') }));
     all = (await import('./rooms')).moneyWith().activity({ what: 'all' });
     expect(all.read()).toMatchObject({ value: { sums: { in: '1000', out: '0' } } });
@@ -1631,7 +1631,8 @@ describe('whose money it is', () => {
     account('0xann', 'ann', '10000');
     traded();
     for (const key of ['next-arrivals:0xann', 'f:0xann:origins']) w.answers.set(key, ok([]));
-    const line = (value: string) => ({ known: true, value: [just(), new Date().toISOString()].map((at) => ({ at, value })) });
+    const moments = [just(), new Date().toISOString()];
+    const line = (value: string) => ({ known: true, value: moments.map((at) => ({ at, value })) });
     w.answers.set('perps-account-history:0xann:all', ok({ pnl: line('0'), accountValue: line('10000') }));
     const up = { venue: { id: 'v', displayName: 'Practice', practice: true }, chainId: 84532, deposit: null };
     w.venueSays.set({ value: up, at: 1 });
