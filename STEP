@@ -1,1 +1,29 @@
-const open = 3, look = 4; print('own names work', open + look); await t.go('/trade/futures'); page.setDefaultTimeout(3000); await page.getByRole('button', { name: 'Home', exact: true }).click();
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const who = kit.freshTester();
+const t2 = await kit.openTester({ shotName: (x) => `new-${x}.webp` });
+await kit.signUp(t2, who);
+let money = 0n;
+for (const end = Date.now() + 120000; money === 0n && Date.now() < end; await wait(150)) {
+  const made = t2.madeWallet();
+  if (made) money = await kit.venueMoney(made.address).catch(() => 0n);
+}
+if (money === 0n) kit.fail('no money came');
+const t0 = Date.now();
+print(`money is there: ${money / 10n ** 18n}`);
+const look = await t2.ctx.newPage();
+look.goto(`${kit.PUBLIC}/money`).catch(() => null);
+const month = () => look.evaluate(() => {
+  const all = document.body.innerText.replace(/\s+/g, ' ');
+  return `all ${(/All your money (\$[\d,.]+)/.exec(all) ?? [])[1] ?? '-'}; ${(document.querySelector('section[aria-label="Month by month"]')?.innerText ?? '-').replace(/\s+/g, ' ').slice(0, 220)}`;
+}).catch(() => 'not there yet');
+let was = '', n = 0;
+while (Date.now() - t0 < 60000) {
+  const now = await month();
+  if (now !== was) {
+    was = now;
+    const s = ((Date.now() - t0) / 1000).toFixed(1);
+    print(`${s} s: ${now}`);
+    if (n < 9 && !/not there|; -$/.test(now)) await look.screenshot({ type: 'png', path: `${kit.here.out}/month-${n++}-${s}s.png` });
+  }
+  await wait(200);
+}
