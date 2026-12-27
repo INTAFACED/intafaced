@@ -1,13 +1,35 @@
-// Reads each open trade's profit every few seconds for up to 50 seconds; stops early at the first one $75 or more ahead.
-const want = 75;
+// Watches for up to 50 seconds. The first trade far enough ahead to be a $50 win after fees is closed through the app's own review.
+const dialogText = async () => {
+  const text = await page.getByRole('dialog').last().innerText().catch(() => 'closed');
+  return text.split('\n').filter(Boolean).join(' / ').slice(0, 900);
+};
 const end = Date.now() + 50_000;
+let winner = null;
 let last = '';
 for (;;) {
   const { positions } = await kit.venueBook(user);
-  const each = positions.map((p) => `${p.symbol} ${p.side} ${Number(p.unrealisedPnl ?? p.unrealizedPnl ?? NaN).toFixed(2)}`);
-  last = new Date().toISOString().slice(11, 19) + ' ' + each.join(', ');
-  const ahead = positions.some((p) => Number(p.unrealisedPnl ?? p.unrealizedPnl) >= want);
-  if (ahead || Date.now() > end) break;
-  await page.waitForTimeout(5000);
+  const rows = positions.map((p) => ({ coin: p.symbol.split('-')[0], side: p.side, made: Number(p.unrealisedPnl ?? p.unrealizedPnl), worth: Number(p.size) * Number(p.markPrice ?? p.entryPrice) }));
+  last = new Date().toISOString().slice(11, 19) + ' ' + rows.map((r) => `${r.coin} ${r.side} ${r.made.toFixed(2)}`).join(', ');
+  winner = rows.find((r) => r.made >= 58 + Math.abs(r.worth) * 0.001) ?? null;
+  if (winner || Date.now() > end) break;
+  await page.waitForTimeout(3000);
 }
 print(last);
+if (winner) {
+  for (let i = 0; i < 4 && (await page.getByRole('dialog').count()); i++) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+  }
+  await page.keyboard.press('Control+k');
+  await page.waitForTimeout(400);
+  await page.keyboard.type(`close ${winner.coin}`);
+  await page.waitForTimeout(1000);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(900);
+  print('REVIEW: ' + (await dialogText()));
+  const button = page.getByRole('dialog').getByRole('button', { name: /^Confirm/ }).last();
+  await button.click({ timeout: 5000 });
+  await page.waitForTimeout(3500);
+  print('CLOSED: ' + (await dialogText()));
+  print(kit.bookLine(await kit.venueBook(user)));
+}
