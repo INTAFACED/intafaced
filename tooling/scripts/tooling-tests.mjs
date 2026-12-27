@@ -287,7 +287,7 @@ async function main() {
     );
     process.exit(1);
   }
-  // measuring only, taken out again before the pull request: run last-1
+  // measuring only, taken out again before the pull request: run last-2
   for (const r of results)
     if (/local-test-host|local-test-stack|scripts\/tsc\.|workspace-graph/.test(r.file))
       console.log(
