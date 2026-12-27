@@ -120,7 +120,7 @@ describe('the waiting list answers every address the same (in memory)', () => {
           waited = ms;
         },
       };
-      const waitlist = new WaitlistService(new MemoryWaitlistStore(), { drop: '0' }, undefined, clock);
+      const waitlist = new WaitlistService(new MemoryWaitlistStore(), { drop: '0' }, { clock });
       await waitlist.enroll({ email: 'a@example.com', ...(referralCode ? { referralCode } : {}) }).catch(() => undefined);
       return took + waited;
     };

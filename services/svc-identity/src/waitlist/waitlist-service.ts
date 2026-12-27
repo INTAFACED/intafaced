@@ -68,8 +68,7 @@ export class WaitlistService {
   constructor(
     private readonly store: WaitlistStore,
     private readonly flags: FlagContext,
-    private readonly waveSize?: number,
-    private readonly clock: AnswerClock = realClock,
+    private readonly settings: { readonly waveSize?: number | undefined; readonly clock?: AnswerClock } = {},
   ) {}
 
   async enroll(input: { email: string; referralCode?: string | undefined }): Promise<{ accepted: true }> {
@@ -106,7 +105,7 @@ export class WaitlistService {
   async waves(): Promise<WaitlistWaves> {
     this.assertWaitlist();
     const [waves, waiting] = await Promise.all([this.store.waves(), this.store.waitingCount()]);
-    return { waveSize: this.waveSize ?? null, nextWave: waves.length + 1, waiting, waves };
+    return { waveSize: this.settings.waveSize ?? null, nextWave: waves.length + 1, waiting, waves };
   }
 
   async release(
@@ -114,7 +113,7 @@ export class WaitlistService {
     authorize: (size: number) => Promise<{ approverId: string }>,
   ): Promise<{ wave: WaitlistWave; created: boolean }> {
     this.assertWaitlist();
-    const size = this.waveSize;
+    const size = this.settings.waveSize;
     if (!size) throw new WaitlistError('The wave size is not set; no wave is released', 'drop.wave_unset');
     const [waves, waiting] = await Promise.all([this.store.waves(), this.store.waitingCount()]);
     const existing = waves.find((w) => w.waveNumber === input.waveNumber);
@@ -154,13 +153,14 @@ export class WaitlistService {
   }
 
   private async answerOnTheStep<T>(work: () => Promise<T>): Promise<T> {
-    const started = this.clock.now();
+    const clock = this.settings.clock ?? realClock;
+    const started = clock.now();
     try {
       return await work();
     } finally {
-      const took = this.clock.now() - started;
+      const took = clock.now() - started;
       const answerAt = Math.max(1, Math.ceil(took / ENROLL_ANSWER_STEP_MS)) * ENROLL_ANSWER_STEP_MS;
-      await this.clock.wait(answerAt - took);
+      await clock.wait(answerAt - took);
     }
   }
 

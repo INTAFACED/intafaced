@@ -1040,7 +1040,7 @@ describe('kyc.getDocument is compliance-only bytes, never a public/user read', (
 describe('waitlist waves — second-person release', () => {
   function wavesRouter(waveSize: number | undefined, approvals?: Parameters<typeof createIdentityRouter>[2]['actionApprovals']) {
     const store = new MemoryWaitlistStore();
-    const waitlist = new WaitlistService(store, { drop: '0' }, waveSize);
+    const waitlist = new WaitlistService(store, { drop: '0' }, { waveSize });
     const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, waitlist, actionApprovals: approvals });
     return { api, store };
   }
