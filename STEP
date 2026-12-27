@@ -14,13 +14,6 @@ const install = async (p) => {
   });
   return rig;
 };
-const read = async (p) => (await p.locator('body').innerText()).match(/Nothing has happened yet[^\n]*|Nothing yet|Nothing fits[^\n]*|Still reading[^\n]*|\b\d+ lines?\b|one line|couldn’t be read[^\n]*/g);
-const ph = await home('phone'); const p = ph.page;
-const r2 = await install(p); r2.fail = /\/api\/v1\/venue\/fills/;
-await p.goto('https://app.local-test.invalid/money/activity'); await p.waitForTimeout(12000);
-await p.getByText('Funding',{exact:true}).first().tap(); await p.waitForTimeout(5000);
-print('phone funding', await read(p));
-await ph.snap('activity-funding');
-await page.getByText('Funding',{exact:true}).last().click(); await page.waitForTimeout(5000);
-print('laptop funding', await read(page));
-await t.snap('activity-funding');
+await page.goto('https://app.local-test.invalid/trade/perps?symbol=SOL-PERP'); await page.waitForTimeout(12000);
+await t.snap('desk');
+print((await page.locator('body').ariaSnapshot()).split('\n').filter(l=>/tab|History|Funding|Trades/.test(l)).slice(0,40).join('\n'));
