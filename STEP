@@ -1,30 +1,19 @@
-// Sends the offered move once (hold the button), then reads: liquidation prices before and after, what arrived, and whether the offer is gone.
-const origin = new URL(page.url()).origin;
-const flat = async (p) => (await p.locator('body').innerText()).split('\n').map((x) => x.trim()).filter(Boolean);
-const book = async () => (await kit.venueBook(user)).positions.map((p) => `${p.symbol} ${p.marginMode} liq ${JSON.stringify(p.liquidationPrice)}`).join(' | ');
-print('BEFORE: ' + (await book()));
-let hold = page.getByRole('button', { name: /^Hold to withdraw/ }).last();
-if (!(await hold.isVisible().catch(() => false))) {
-  await page.goto(origin + '/').catch(() => {});
-  const go = page.getByRole('button', { name: /^Move \$/ }).first();
-  await go.waitFor({ timeout: 9000 });
-  await go.click();
-  hold = page.getByRole('button', { name: /^Hold to withdraw/ }).last();
-  await hold.waitFor({ timeout: 6000 });
+// Closes every open trade through the app's own search line, one by one, and reads the exchange afterwards.
+const names = (await kit.venueBook(user)).positions.map((p) => p.symbol.split('-')[0]);
+for (const coin of names) {
+  for (let i = 0; i < 4 && (await page.getByRole('dialog').count()); i++) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+  }
+  await page.keyboard.press('Control+k');
+  await page.waitForTimeout(400);
+  await page.keyboard.type(`close ${coin}`);
+  await page.waitForTimeout(1000);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(900);
+  const button = page.getByRole('dialog').getByRole('button', { name: /^Confirm/ }).last();
+  const ok = await button.click({ timeout: 5000 }).then(() => 'confirmed', (e) => 'not confirmed: ' + e.message.slice(0, 100));
+  await page.waitForTimeout(2800);
+  print(`${coin}: ${ok}`);
 }
-const box = await hold.boundingBox();
-await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-await page.mouse.down();
-await page.waitForTimeout(3200);
-await page.mouse.up();
-await page.waitForTimeout(9000);
-print('AFTER HOLD: ' + (await flat(page)).join(' / ').slice(-700));
-await t.snap('win-sent');
-await page.waitForTimeout(9000);
-await page.goto(origin + '/money').catch(() => {});
-await page.waitForTimeout(6000);
-const lines = await flat(page);
-print('MONEY: ' + lines.join(' / ').slice(0, 1500));
-print('offer still there: ' + lines.some((x) => x.includes('profit from trading')));
-print('AFTER: ' + (await book()));
-await t.snap('win-money-after');
+print(kit.bookLine(await kit.venueBook(user)));
