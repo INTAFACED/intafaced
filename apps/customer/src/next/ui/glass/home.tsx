@@ -189,7 +189,9 @@ function GlassBody({
     oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
     [laterId, setLaterId] = useState<string | null>(null),
     pushOffer = usePushOffer(plug),
-    oneLine = oneLineMode && rawOneLine && laterId !== rawOneLine.id ? rawOneLine : null,
+    // What a stop sold asks for nothing, so it never stands in the place of what does.
+    oneLine =
+      oneLineMode && rawOneLine && laterId !== rawOneLine.id && !(rawOneLine.moment === 'sold' && need.length > 0) ? rawOneLine : null,
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
   const coins = useKept([holdings && lines(holdings)], () =>
@@ -553,11 +555,13 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
       house.finds.say(line.press.most ? `day limit ${line.press.most}` : 'day limit ');
     }
   };
+  const sold = line.moment === 'sold',
+    title = sold ? 'Last trade' : 'Needs you';
   return (
-    <Pane className="needs warm one-line-pane" needs label="Needs you">
+    <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
       <Title
         more={
-          urgencyOf(line) !== 'forced' && line.press !== null ? (
+          urgencyOf(line) !== 'forced' && line.press !== null && !sold ? (
             <button
               type="button"
               className="dim"
@@ -571,7 +575,7 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
           ) : null
         }
       >
-        Needs you
+        {title}
       </Title>
       <div className="one-line-body">
         <p className="one-line-copy">{line.words}</p>

@@ -1,0 +1,114 @@
+// @vitest-environment happy-dom
+/** What a stop sold, on Home and on the phone. TEST figures. */
+import '../desk/no-owner-stacks.testkit.ts';
+import { act, type JSX } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, test, vi } from 'vitest';
+import { cell } from '../../live/cell.ts';
+import type { Hold, Known, Live, Plug } from '../../plug.ts';
+import type { Line as Sentence } from '../../plug/lines.ts';
+import { GlassHome } from '../glass/home.tsx';
+import { PhoneHome } from '../phone/home.tsx';
+import { Line } from '../sheet/moment.ts';
+import { HouseIs, type House } from './kit.tsx';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T;
+const live = <T,>(value: T): Live<T> => {
+  const now: Known<T> = { is: 'known', value, at: 0 };
+  return { read: () => now, watch: () => () => undefined };
+};
+const LOADING = { is: 'loading' } as const;
+const nothing: Live<never> = { read: () => LOADING, watch: () => () => undefined };
+
+const SOLD = partial<Sentence>({
+  id: 'sold:0xstop',
+  moment: 'sold',
+  words: 'Your auto-sell sold at $49,000. The price is now $240.00 lower for your 1.5 BTC.',
+  button: 'OK',
+  press: { open: 'dismiss' },
+  stake: '240',
+  until: null,
+  market: 'BTC-PERP',
+});
+
+// Catches: "Needs you" over a sentence that asks for nothing, a sentence that can't be put away, and one that stands where an order without an answer should.
+test.each<[string, JSX.Element]>([
+  ['laptop', <GlassHome under={false} dock={null} />],
+  ['phone', <PhoneHome under={false} />],
+])('%s: what a stop sold is said under “Last trade”, goes with OK, and waits behind what needs somebody', async (_, page) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const line = cell<Sentence | null>({ is: 'known', value: SOLD, at: 0 }),
+    holds = cell<readonly Hold[]>({ is: 'known', value: [], at: 0 }),
+    plug = partial<Plug>({
+      mode: 'test',
+      who: live({ as: 'person', name: null, blocked: null }) as never,
+      account: nothing,
+      positions: live([]),
+      holdings: live([]),
+      orders: live([]),
+      trades: live([]) as never,
+      fills: live([]),
+      past: live([]) as never,
+      previewChanges: nothing,
+      events: live([]) as never,
+      quotes: live({}) as never,
+      worth: () => nothing,
+      change: () => nothing,
+      candles: () => nothing as never,
+      daily: partial<NonNullable<Plug['daily']>>({
+        todo: live([]) as never,
+        asset: () => nothing,
+        assets: live([]) as never,
+        board: nothing as never,
+        alerts: nothing as never,
+      }),
+      dangers: live([]),
+      markets: live([]),
+      watchlist: live([]) as never,
+      leaving: nothing,
+      told: live([]),
+      holds,
+      became: live([]),
+      quote: () => nothing,
+      lines: partial<NonNullable<Plug['lines']>>({
+        on: true,
+        now: line,
+        ignore: () => undefined,
+        dismiss: () => line.set({ is: 'known', value: null, at: 1 }),
+      }),
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    said = () => box.querySelector('[aria-label="Last trade"]')?.textContent ?? null;
+  try {
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider
+          value={partial<House>({
+            plug,
+            open: () => undefined,
+            times: partial<NonNullable<House['times']>>({ line: new Line(), word: () => '' }),
+          })}
+        >
+          {page}
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(said()).toBe(`Last trade${SOLD.words}OK`);
+    expect(box.textContent).not.toContain('Needs you');
+
+    const lost = partial<Hold>({ market: 'ETH-PERP', since: Date.now() - 60_000, words: 'TEST' });
+    await act(async () => holds.set({ is: 'known', value: [lost], at: 1 }));
+    expect(box.textContent).toContain('ETH: no answer yet');
+    expect(said()).toBeNull();
+    await act(async () => holds.set({ is: 'known', value: [], at: 2 }));
+
+    await act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'OK')!.click());
+    expect(box.textContent).not.toContain(SOLD.words);
+  } finally {
+    await act(async () => root.unmount());
+    box.remove();
+    vi.unstubAllGlobals();
+  }
+});
