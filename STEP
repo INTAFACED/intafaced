@@ -1,6 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.locator('button:visible',{hasText:/^Withdraw$/}).first().click(); await page.waitForTimeout(2000);
-await page.locator('button:visible',{hasText:/^\$100$/}).first().click(); await page.waitForTimeout(2000);
+await page.locator('button:visible',{hasText:/^25%$/}).first().click(); await page.waitForTimeout(2000);
 await t.snap('wd-cross-preview');
 print('preview: ' + /close them sooner/.test(await page.locator('body').innerText()));
 await page.locator('button:visible',{hasText:/^Review/}).first().click(); await page.waitForTimeout(4000);
