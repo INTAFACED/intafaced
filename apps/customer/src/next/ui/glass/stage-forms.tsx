@@ -1,5 +1,5 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
-import { alertSubtext } from '../../base/alerts.ts';
+import { alertSubtext, hasPlace, isOpen } from '../../base/alerts.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
@@ -1372,7 +1372,9 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     [text, set] = useState<string | null>(at ?? null),
     [note, write] = useState(''),
     [said, tell] = useState<{ words: string; good: boolean } | null>(null),
-    [took, gone] = useState(false);
+    [took, gone] = useState(false),
+    [saves, save] = useState(false),
+    /** Counts what is typed, so that a late answer about another price doesn't stand under this one. */ typed = useRef(0);
   const by = (x: number): Dec => (mark && m ? toStep(mul(mark, String(1 + x), 'half-up'), m.priceStep(mark), 'half-up') : ''),
     offer = useRef(''),
     value = text ?? (offer.current ||= by(0.05)),
@@ -1382,6 +1384,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     stands = !!said?.good && !took,
     door = useDoor(),
     put = (v: string): void => {
+      typed.current += 1;
       set(v);
       tell(null);
       gone(false);
@@ -1389,14 +1392,17 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
   useShown({
     lines: [
       ...others(all),
-      ...(price && !stands ? [{ id: 'new:alert', price, word: 'Tell me', kind: 'new' as const, bright: true, drag: put }] : []),
+      ...(price && !stands && !saves ? [{ id: 'new:alert', price, word: 'Tell me', kind: 'new' as const, bright: true, drag: put }] : []),
     ],
   });
   const go = async (): Promise<void> => {
     if (door) return door.start();
-    if (!price || look?.problem || !plug.daily) return;
+    if (!price || look?.problem || !plug.daily || saves) return;
     gone(false);
-    const r = await plug.daily.alerts.make({ market, price, note: note.trim() || null });
+    tell(null);
+    save(true);
+    const asked = typed.current,
+      r = await plug.daily.alerts.make({ market, price, note: note.trim() || null }).finally(() => save(false));
     if (!('refused' in r)) {
       const { alerts } = plug.daily;
       did(plug, {
@@ -1415,6 +1421,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
         },
       });
     }
+    if (!('refused' in r) && typed.current !== asked) return;
     tell(
       'refused' in r
         ? { words: r.words, good: false }
@@ -1492,13 +1499,19 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
       {look?.problem && !said ? <Say warn>{look.problem}</Say> : null}
       {door ? (
         <Say>Sign in first. An alert is kept with your account.</Say>
-      ) : said ? (
-        <Say warn={!said.good} lead={said.good}>
-          {said.words}
-        </Say>
-      ) : null}
-      <Press press={() => void go()} off={!price || !!look?.problem || stands} step={door}>
-        {stands ? 'It is set' : 'Set it'}
+      ) : (
+        <div role="status" className="alert-said">
+          {saves ? (
+            <Say>Being saved. It doesn’t watch yet.</Say>
+          ) : said ? (
+            <Say warn={!said.good} lead={said.good}>
+              {said.words}
+            </Say>
+          ) : null}
+        </div>
+      )}
+      <Press press={() => void go()} off={!price || !!look?.problem || stands || saves} step={door}>
+        {saves ? 'Being saved…' : stands ? 'It is set' : 'Set it'}
       </Press>
       {alerts?.watched === 'while open' ? <Say>We watch only while this page is open.</Say> : null}
       {mine.length ? (
@@ -1506,13 +1519,12 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
           {mine.slice(0, 16).map((x) => {
             const b = baseOf(plug, x.market),
               k = marketsBy(plug).get(x.market) ?? null,
-              on = x.state === 'watching',
+              on = hasPlace(x),
               more = alertSubtext(x);
             return (
               <Line
                 key={x.id}
-                press={() => void drop(x)}
-                title="Take it away"
+                {...(isOpen(x) ? {} : { press: () => void drop(x), title: 'Take it away' })}
                 warn={x.state === 'blind'}
                 face={<Face of={b} share={k?.group === 'stock'} />}
                 name={

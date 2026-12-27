@@ -1321,6 +1321,10 @@
   display: flex;
   align-items: center;
 }
+/* Stands there also while it is empty, so that a screen reader hears what comes into it. */
+.glass .alert-said {
+  display: contents;
+}
 .glass .say-so {
   font-size: 12px;
   line-height: 18px;

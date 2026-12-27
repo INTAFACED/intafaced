@@ -187,9 +187,11 @@ export interface ListChange {
 
 /**
  * `watching`: it will ring. `blind`: it is on, but there is no price to watch now, so it can't ring: say so loudly, with `why`.
+ * `saving`: our service hasn't answered yet, so it may not watch at this price: never show it as one that does. `leaving`: the same while it is taken
+ * away, so it can still ring. `unsure`: no answer came, and nobody knows yet which it is, with `why`.
  * `rang`: it did its work once. `paused`: by hand. `stopped`: we paused it because it rang too often. `ended`: its last day passed.
  */
-export type AlertState = 'watching' | 'blind' | 'rang' | 'paused' | 'stopped' | 'ended';
+export type AlertState = 'watching' | 'blind' | 'rang' | 'paused' | 'stopped' | 'ended' | 'saving' | 'leaving' | 'unsure';
 /**
  * What an alert listens to when it isn't a price. `move`: how far the price went within 24 hours, up or down, as a share.
  * `funding`: what a long of 1,000 dollars pays in a day; below zero it listens for being paid. `liquidation`: how near the
@@ -213,6 +215,8 @@ export interface Alert {
   again: boolean;
   until: Time | null;
   state: AlertState;
+  /** It is being made and stands in no list of ours yet, so it can't be moved or taken away before its answer. */
+  fresh?: true;
   why: string | null;
   /** The last time it rang, and the price it saw then. */
   rang: { at: Time; price: Dec } | null;
@@ -376,9 +380,9 @@ export interface MarketsPart {
 
   alerts: Live<Alerts> & {
     look(ask: AlertAsk): AlertLook;
-    /** The alert as it was saved, never as it was asked. Without an answer the engine reads the list again before it says anything. */
+    /** The alert as it was saved, never as it was asked: until then the list has it as `saving`. Without an answer the engine reads the list again before it says anything. */
     make(ask: AlertAsk): Promise<Alert | Refused>;
-    /** Another price turns on one that rang. */
+    /** Another price turns on one that rang. The list has it at once, as `saving`. A second change before the answer goes after the first. */
     change(id: string, what: Partial<Omit<AlertAsk, 'market'>>): Promise<Alert | Refused>;
     pause(id: string, paused: boolean): Promise<Done>;
     remove(id: string): Promise<Done>;

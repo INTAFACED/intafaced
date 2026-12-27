@@ -4,7 +4,7 @@ import { stopRisk } from '../../base/held.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
-import { alertStateLabel } from '../../base/alerts.ts';
+import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import type { Alerts } from '../../plug/markets.ts';
 import type { Gap, Move } from '../../plug/money.ts';
 import { arrived, listed } from './cents.ts';
@@ -248,13 +248,13 @@ export function soon(plug: Plug): Soon[] {
         });
     }
   for (const a of known(plug.daily?.alerts.read())?.list ?? [])
-    if (a.state === 'watching' && !a.on)
+    if (hasPlace(a) && !a.on)
       out.push({
         id: `alert:${a.id}`,
         near: far(a.market, a.price),
         market: a.market,
         face: <Sign of="bell" />,
-        name: `Tells you: ${baseOf(plug, a.market)}`,
+        name: isOpen(a) ? `Alert ${alertStateShort(a)}: ${baseOf(plug, a.market)}` : `Tells you: ${baseOf(plug, a.market)}`,
         page: coinOf(plug, a.market),
         at: a.price,
         brings: null,
