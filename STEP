@@ -1,4 +1,3 @@
-await page.evaluate(()=>sessionStorage.removeItem('look-mode')); await page.reload(); await page.waitForTimeout(8000);
-const p=await home('phone'); await p.page.waitForTimeout(12000); await p.snap('phone-home');
-const x=await p.page.locator('body').innerText();
-print(x.match(/[^\n]*(worst day|bad move|no auto-sell on)[^\n]*/i)?.[0]); print(x.match(/(Everything you have|What you had at [\d:]+)[\s\S]{0,40}/)?.[0]?.replace(/\n/g,' '));
+await t.go('/').catch(()=>{}); await page.waitForTimeout(4000);
+await page.keyboard.press('Control+K'); await page.waitForTimeout(800);
+await page.keyboard.type('close half BTC'); await page.waitForTimeout(3000); await t.snap('cmd-close');
