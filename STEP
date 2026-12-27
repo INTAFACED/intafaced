@@ -1,12 +1,9 @@
 const f = await import(process.cwd()+'/apps/customer/tests/real-app/next-front.mjs');
-await page.goto(kit.PUBLIC+'/trade/futures'); await t.settle();
 const trades=[
- { market:'BTC-PERP', side:'long', size:'0.02', stop:'47000', target:'53000' },
  { market:'ETH-PERP', side:'long', size:'0.5', stop:'1500' },
  { market:'SOL-PERP', side:'short', size:'8', stop:'64' },
  { market:'HYPE-PERP', side:'long', size:'6', stop:'65' },
- { market:'BTC-PERP', side:'long', size:'0.01', price:'48000', stop:'46500' },
 ];
-for (const x of trades) { try { const s=Date.now(); await f.fillTicket(page, x); const a=f.theTrade(page); const r=await f.review(a); if(!r.sends){print(x.market,'no:',r.words.slice(0,200)); continue;} await f.send(a); const w=await f.answer(a); print(x.market,w.result,Date.now()-s); await f.windowsAway(page);} catch(e){ print(x.market,'ERR',kit.why(e)); await t.snap('err-'+x.market); } }
+for (const x of trades) { try { const s=Date.now(); await page.goto(kit.PUBLIC+'/trade/futures/'+x.market); await t.settle(); await f.fillTicket(page, x); const a=f.theTrade(page); const r=await f.review(a); if(!r.sends){print(x.market,'no:',r.words.slice(0,200)); continue;} await f.send(a); const w=await f.answer(a); print(x.market,w.result,Date.now()-s); await f.windowsAway(page);} catch(e){ print(x.market,'ERR',kit.why(e)); await t.snap('err-'+x.market); } }
 try { const a=f.closeAll(page,'SOL-PERP'); const r=await f.review(a); if(r.sends){await f.send(a); print('close', (await f.answer(a)).result);} else print('close no', r.words);} catch(e){print('ERR',kit.why(e));}
-print(kit.bookLine(await kit.venueBook(user))); await t.snap('filled');
+print(kit.bookLine(await kit.venueBook(user))); await t.snap('filled'); await page.goto(kit.PUBLIC+'/home'); await t.settle(); await t.snap('home2');
