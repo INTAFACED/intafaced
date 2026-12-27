@@ -27,15 +27,18 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Build the app
+      - name: Build main and the change
         env:
           VITE_MONEY: test
           LOCAL_STACK_FAST_FRONT: '1'
+          CHANGE: t3/home-asks-at-once
         run: |
-          pnpm --filter @intafaced/customer... build
-          ls apps/customer/dist | head
           mkdir -p "$RUNNER_TEMP/site"
-          tar -cf "$RUNNER_TEMP/site/site.tar" -C "$(dirname "$(find apps/customer/dist -name index.html | head -1)")" .
+          pack() { tar -cf "$RUNNER_TEMP/site/$1.tar" -C "$(dirname "$(find apps/customer/dist -name index.html | head -1)")" .; }
+          git fetch --depth=1 origin main && git checkout -q -f FETCH_HEAD && pnpm install --frozen-lockfile --prefer-offline > /dev/null
+          pnpm --filter @intafaced/customer... build && pack main
+          git fetch --depth=1 origin "$CHANGE" && git checkout -q -f FETCH_HEAD
+          pnpm --filter @intafaced/customer build && pack early
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site
@@ -64,8 +67,8 @@ jobs:
       - name: Open Home from nothing
         shell: bash
         run: |
-          cd site && tar -xf site.tar && cd ..
-          node tooling/strangers/home-cold.mjs main=site "$RUNNER_TEMP/cold-out" 8
+          for one in main early; do mkdir -p "sites/$one" && tar -xf "site/$one.tar" -C "sites/$one"; done
+          node tooling/strangers/home-cold.mjs main=sites/main,early=sites/early "$RUNNER_TEMP/cold-out" 8
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

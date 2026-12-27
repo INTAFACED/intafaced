@@ -76,12 +76,14 @@ server.on('upgrade', (q, s) => {
   s.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   s.on('error', () => {});
 });
-await new Promise((ok) => server.listen(0, 'localhost', ok));
-const HERE = `https://localhost:${server.address().port}`;
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+// By number: looking up a name costs Windows half a second that no visitor of the beta waits for.
+const HERE = `https://127.0.0.1:${server.address().port}`;
 
 const WATCH = `(() => { if (location.protocol !== 'https:') return; const T = (window.__t = {}); let had = 0, n = 0; const see = (k, t) => { T[k] ??= Math.round(t); };
   new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.duration > 90) (T.long ??= []).push(Math.round(e.startTime) + '+' + Math.round(e.duration)); }).observe({ type: 'longtask', buffered: true });
   const go = (t) => { n++; const all = document.querySelectorAll('.tile canvas.small').length, drawn = document.querySelectorAll('.tile canvas.small[data-drawn]').length;
+    const nav = performance.getEntriesByType('navigation')[0]; if (nav && nav.responseEnd) T.nav ??= [nav.connectStart, nav.connectEnd, nav.responseStart, nav.responseEnd].map(Math.round).join(' ');
     if (document.querySelector('.ft-input input')) see('question', t); if (all) see('boxes', t); if (drawn) see('first', t); if (all && drawn === all) { see('last', t); T.big = all; }
     if ([...document.querySelectorAll('.movers canvas.small')].length) see('rows', t); T.frames = n; T.now = Math.round(t); if (t < 25000) requestAnimationFrame(go); }; requestAnimationFrame(go); })()`;
 
