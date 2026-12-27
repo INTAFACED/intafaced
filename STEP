@@ -4,7 +4,7 @@ const cut = () => t.page.evaluate(() => [...document.querySelectorAll('.sh .row 
 const tall = () => t.page.evaluate(() => [...document.querySelectorAll('.sh .row')].filter((e) => e.offsetHeight > 46).map((e) => e.offsetHeight + ' ' + e.textContent.slice(0, 70)));
 const at = (n) => t.page.getByRole('button', { name: n, exact: true }).last();
 
-for (const [w, coin] of [[390, 'BTC']]) {
+for (const [w, coin] of [[360, 'ETH']]) {
   await t.page.setViewportSize({ width: w, height: 844 });
   await t.page.goto(new URL('/coin/' + coin, t.page.url()).href);
   await t.page.waitForTimeout(1500); print(t.page.url() + ' ' + (await t.page.getByRole('button', { name: 'Long', exact: true }).count())); await t.page.locator('.c-bar button').filter({ hasText: /^Long$/ }).last().click({ timeout: 8000 });
