@@ -203,7 +203,15 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" = Linux ]; then pnpm exec playwright install --with-deps webkit; else pnpm exec playwright install webkit; fi
+      - name: A real iPhone simulator
+        if: matrix.run.iphone
+        shell: bash
+        run: |
+          export LOCAL_STACK_STATE="$RUNNER_TEMP/s"
+          mkdir -p "$LOCAL_STACK_STATE" "$RUNNER_TEMP/restless"
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/iphone-look.mjs --out "$RUNNER_TEMP/restless"
       - name: The traders
+        if: ${{ !matrix.run.iphone }}
         shell: bash
         run: |
           export LOCAL_STACK_STATE="$RUNNER_TEMP/s" RESTLESS_PLANT='${{ matrix.run.plant }}'
