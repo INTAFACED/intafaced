@@ -1,85 +1,41 @@
-// When do Money and Activity stand for somebody with 2,000 trades, and when for somebody with a few? Same machine, in turns.
-const ex = kit.here.exchange;
-const call = async (at, body) => {
-  const r = await fetch(ex + at, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
-  if (!r.ok) throw new Error(`${at} ${r.status}`);
-  return r.json();
-};
-const info = async (body) => {
-  const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  return r.ok ? r.json() : null;
-};
-const venueId = (await call('/venue')).venue.id;
-const copyInto = async (owner, fits) => {
-  const account = { venueId, owner, subAccount: null };
-  const seen = new Set();
-  for (const coin of ['DOGE','XRP','SUI','LINK','AVAX','LTC','ADA','NEAR','SOL','HYPE','ETH','BTC']) for (const one of (await info({ type: 'recentTrades', coin })) ?? []) for (const u of one.users ?? []) seen.add(u);
-  let picked = null;
-  for (const u of [...seen].slice(0, 160)) {
-    const state = await info({ type: 'clearinghouseState', user: u });
-    const open = state?.assetPositions?.length ?? 0;
-    if (!(Number(state?.marginSummary?.accountValue ?? 0) > 60) || open < 1 || open > 12) continue;
-    const n = (await info({ type: 'userFills', user: u }))?.length ?? 0;
-    await kit.wait(120);
-    if (fits(n)) { picked = { u, n, open }; break; }
-  }
-  if (!picked) throw new Error('nobody fits');
-  let copy = (await call('/read-for-copy', { account, from: { address: picked.u } })).value;
-  for (let i = 0; i < 120 && copy.reading?.state !== 'done'; i++) { await kit.wait(500); copy = (await call('/account-copy', { account })).value; if (copy.reading?.state === 'failed') throw new Error(copy.reading.failure); }
-  await call('/copy-account', { account, wanted: { reading: copy.reading.id, over: true } });
-  for (let i = 0; i < 60; i++) { const p = (await call('/account-copy', { account })).value.copy?.past; if (p?.state === 'here' && !p.older) break; await kit.wait(1500); }
-  return `${picked.n} trades told, ${picked.open} open`;
-};
-const few = globalThis.few ?? (globalThis.few = await kit.another('laptop', 'few'));
-print('few: a new person with play money and no trade');
+const few = globalThis.few;
 const people = { many: t, few };
-const watch = () => {
-  const said = (window.__said = {});
-  const look = () => {
-    for (const [name, box] of [['money', '.m-all'], ['activity', '.a-made']]) {
-      const el = document.querySelector(box);
-      if (!el) continue;
-      const [head, sum] = [el.querySelector('h2')?.textContent ?? '', el.querySelector('strong')?.textContent ?? ''];
-      const is = !/\$\s?[\d,]/.test(sum) ? 'waits' : /until|was|had|last/i.test(head) || (name === 'money' && head !== 'All your money') ? 'old' : 'now';
-      const all = (said[name] ??= []);
-      if (all.at(-1)?.[0] !== is) all.push([is, Math.round(performance.now())]);
-    }
-    requestAnimationFrame(look);
-  };
-  requestAnimationFrame(look);
-};
-const lines = {};
-for (const [name, p] of Object.entries(people)) {
-  if (!p.watched) { await p.page.addInitScript(watch); p.watched = true; }
-  p.cdp ??= await p.ctx.newCDPSession(p.page);
-  await p.cdp.send('Performance.enable');
-  await p.cdp.send('Network.enable');
-}
-const WAYS = {
-  'laptop, nothing slowed': { cpu: 1, net: { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 } },
-  'phone-like: processor 4 times slower, 10 Mbit, 100 ms': { cpu: 4, net: { offline: false, latency: 100, downloadThroughput: 1_250_000, uploadThroughput: 500_000 } },
-  'weak line: processor 4 times slower, 1.6 Mbit, 150 ms': { cpu: 4, net: { offline: false, latency: 150, downloadThroughput: 200_000, uploadThroughput: 90_000 } },
-};
-const script = async (p) => Object.fromEntries((await p.cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
-for (const [way, { cpu, net }] of Object.entries(WAYS)) {
+const NET = (latency, down) => ({ offline: false, latency, downloadThroughput: down, uploadThroughput: down });
+const WAYS = { 'laptop': [1, NET(0, -1)], 'phone, 10 Mbit, 100 ms': [4, NET(100, 1_250_000)], 'phone, 1.6 Mbit, 150 ms': [4, NET(150, 200_000)] };
+const median = (all) => { const s = all.filter((x) => x !== null).sort((a, b) => a - b); return s.length ? Math.round(s[Math.floor(s.length / 2)]) : null; };
+for (const [way, [cpu, net]] of Object.entries(WAYS)) {
   for (const path of ['/money', '/money/activity']) {
+    const key = path === '/money' ? 'money' : 'activity';
     const got = { many: [], few: [] };
-    for (let run = 0; run < 3; run++) {
-      for (const name of run % 2 ? ['few', 'many'] : ['many', 'few']) {
-        const p = people[name];
-        await p.cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
-        await p.cdp.send('Network.emulateNetworkConditions', net);
-        await p.page.goto('about:blank');
-        await p.page.goto(kit.PUBLIC + path, { waitUntil: 'commit' });
-        const key = path === '/money' ? 'money' : 'activity';
-        await p.page.waitForFunction((k) => window.__said?.[k]?.at(-1)?.[0] === 'now', key, { timeout: 40_000, polling: 100 }).catch(() => {});
-        await kit.wait(1500);
-        const said = await p.page.evaluate((k) => window.__said?.[k] ?? [], key);
-        const m = await script(p);
-        got[name].push({ now: said.find(([is]) => is === 'now')?.[1] ?? null, first: said.find(([is]) => is !== 'waits')?.[1] ?? null, script: Math.round(m.ScriptDuration * 1000), heap: Math.round(m.JSHeapUsedSize / 1e6), seq: said.map(([is, at]) => `${is} ${at}`).join(' > ') });
-        await p.cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-      }
+    for (let run = 0; run < 4; run++) for (const name of run % 2 ? ['few', 'many'] : ['many', 'few']) {
+      const p = people[name];
+      await p.cdp.send('Network.enable');
+      await p.cdp.send('Network.emulateNetworkConditions', net);
+      await p.cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
+      await p.page.goto(kit.PUBLIC + path, { waitUntil: 'commit' });
+      await p.page.waitForFunction((k) => window.__said?.[k]?.at(-1)?.[0] === 'now', key, { timeout: 30_000, polling: 100 }).catch(() => {});
+      await kit.wait(1200);
+      got[name].push(await p.page.evaluate(async (k) => {
+        const stood = window.__said?.[k]?.find(([is]) => is === 'now')?.[1] ?? null;
+        const history = performance.getEntriesByType('resource').filter((e) => /1970-01-01/.test(decodeURIComponent(e.name)));
+        const from = Math.min(...history.map((e) => e.requestStart || e.startTime));
+        const first = Math.max(...history.map((e) => e.responseStart));
+        const end = Math.max(...history.map((e) => e.responseEnd));
+        const at = performance.now();
+        await fetch('/customer-deployment.json?x=' + Math.random()).then((r) => r.text());
+        return { stood, asked: from, answered: first, here: end, bytes: history.reduce((n, e) => n + e.encodedBodySize, 0), raw: history.reduce((n, e) => n + e.decodedBodySize, 0), trip: performance.now() - at };
+      }, key));
+      await p.cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     }
-    for (const name of ['many', 'few']) print(`${way} | ${path} | ${name} | now ${got[name].map((g) => g.now).join(' ')} | first figure ${got[name].map((g) => g.first).join(' ')} | script ms ${got[name].map((g) => g.script).join(' ')} | heap MB ${got[name].map((g) => g.heap).join(' ')} | ${got[name][1].seq}`);
+    for (const name of ['many', 'few']) {
+      const of = (k) => median(got[name].map((g) => (Number.isFinite(g[k]) ? g[k] : null)));
+      print(`${way} | ${path} | ${name} | stands ${of('stood')} (${got[name].map((g) => g.stood).join(' ')}) | history asked at ${of('asked')}, first byte ${of('answered')}, all here ${of('here')} | ${of('bytes')} B, raw ${of('raw')} | one empty trip ${of('trip')} ms`);
+    }
   }
 }
+// what reading it costs in this browser, by itself
+const cost = await t.page.evaluate(async () => {
+  const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => /1970-01-01/.test(decodeURIComponent(n)));
+  return url ? url.length : null;
+});
+print('length of the question', cost);
