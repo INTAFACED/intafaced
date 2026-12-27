@@ -1,5 +1,10 @@
-await page.getByRole('button', { name: /Open desk/ }).first().click();
-await page.waitForTimeout(8000);
-await t.snap('visitor-desk');
+const origin = new URL(page.url()).origin;
+await page.goto(origin + '/home');
+await page.waitForTimeout(5000);
+if (await page.getByPlaceholder('Public address').count()) { await page.getByPlaceholder('Public address').fill('0x010461c14e146ac35fe42271bdc1134ee31c703a'); await page.getByPlaceholder('Public address').press('Enter'); await page.waitForTimeout(12000); }
+await page.keyboard.press('Control+k');
+await page.keyboard.type('Am I safe?');
+await page.waitForTimeout(4000);
+await t.snap('visitor-safe');
 const body = await page.locator('body').innerText();
-return JSON.stringify({ url: page.url().replace(/^https?:\/\/[^/]+/,''), lines: [...new Set(body.split('\n').filter(l => /100 waiting|could be a stop|couldn.t|no auto|has no|isn.t known|unknown/i.test(l)))].slice(0,20), none: (body.match(/No auto-sell|No auto-close|has no auto/g)||[]).length });
+return JSON.stringify({ lines: [...new Set(body.split('\n').filter(l => /couldn.t|no auto|has no|unknown|verified|BTC/i.test(l)))].slice(0,14), head: body.slice(0,900) });
