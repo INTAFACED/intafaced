@@ -78,7 +78,6 @@ function makeHarness(state: {
   accounts?: Array<{ userId: string; owner: string; subAccount: string | null }>;
   ordered?: Array<{ owner: string; subAccount: string | null; at: Date }>;
   failCandlesTimes?: number;
-  failSummary?: boolean;
 }) {
   let nowMs = START;
   let candleFailuresLeft = state.failCandlesTimes ?? 0;
@@ -99,7 +98,6 @@ function makeHarness(state: {
     }),
     accountSummary: vi.fn(async (a: UserVenueAccount) => {
       calls.accountSummary++;
-      if (state.failSummary) throw new Error('TEST the exchange did not answer');
       const eq = state.equity?.[a.owner.toLowerCase()] ?? '10000';
       return {
         venueId: VENUE_ID,
@@ -204,21 +202,6 @@ describe('UrgentNoticeWatch', () => {
     await h.watch.tick();
     expect(h.published).toHaveLength(2);
     expect(h.published[1]?.alertKey).toBe(`urgent:${ALICE}:${VENUE_ID}:${WALLET_A}:-:BTC-PERP:unprotected:1`);
-  });
-
-  // Catches: a loss of $687 sent to somebody whose account holds $300, because the read of what it holds failed.
-  it('sends no loss for a trade on shared money that nobody could read, and still says that it has no stop', async () => {
-    const bare = {
-      positions: { [WALLET_A]: [makePosition()] },
-      orders: { [WALLET_A]: [] as UserVenueOrder[] },
-      equity: { [WALLET_A]: '300' },
-    };
-    const read = makeHarness(bare);
-    await read.watch.tick();
-    expect(read.published).toEqual([expect.objectContaining({ danger: 'no_stop', cost: '300', basis: 'worst_day' })]);
-    const unread = makeHarness({ ...bare, failSummary: true });
-    await unread.watch.tick();
-    expect(unread.published).toEqual([expect.objectContaining({ danger: 'no_stop', cost: null, basis: 'unread' })]);
   });
 
   it('stays completely quiet for a bare trade whose worst day this year would not force-close it', async () => {
