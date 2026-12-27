@@ -1,5 +1,11 @@
-const strip = (e) => e.outerHTML.replace(/<svg.*?<\/svg>/gs, '').replace(/ (style|id|aria-describedby|title|spellcheck|autocomplete|popovertarget|data-[a-z-]+)="[^"]*"/g, '').replace(/ class="[^"]*"/g, '');
-const ph = await home('phone'); const p = ph.page; const list = () => p.getByRole('button').filter({ visible: true }).evaluateAll((x) => x.filter((b) => !b.closest('[inert]')).map((b) => b.ariaLabel ?? b.innerText.replace(/\s+/g, ' ')).join(' | '));
-await p.goto(kit.PUBLIC + '/coin/ETH'); await ph.settle(); print(p.url(), await list());
-await p.getByRole('button', { name: 'Long', exact: true }).filter({ visible: true }).last().tap(); await kit.wait(1200); await ph.snap('long'); print('LONG', await list(), 'dialogs', await p.getByRole('dialog').evaluateAll((x) => x.map((d) => d.ariaLabel)), await p.getByRole('dialog').last().evaluate(strip));
-await t.go('/money'); const pane = page.getByRole('region', { name: 'Move, send, add' }); print('BACK', (await pane.innerText()).replace(/\s+/g, ' ').slice(0, 400)); await t.snap('m3');
+const path = await import('node:path'); const get = (x) => import(path.resolve('apps/customer/tests/real-app', x));
+const s0 = Date.now(); const m = await get('next-hl-money.mjs'); const ph1 = await get('next-phone.mjs'); print('load', Date.now() - s0);
+const ph = await home('phone'); const p = ph.page; const list = () => p.getByRole('button').filter({ visible: true }).evaluateAll((x) => x.filter((b) => !b.closest('[inert]')).map((b) => (b.ariaLabel ?? b.innerText.replace(/\s+/g, ' ')) + (b.disabled || b.ariaDisabled === 'true' ? ' (off)' : '')).join(' | '));
+await p.goto(kit.PUBLIC + '/coin/ETH'); await ph.settle(); await p.getByRole('button', { name: 'Long', exact: true }).filter({ visible: true }).last().tap();
+const sheet = p.getByRole('dialog', { name: 'Long Ethereum', exact: true }); await sheet.getByRole('textbox', { name: 'Worth' }).fill('300'); 
+await sheet.getByRole('button', { name: 'At a price' }).tap(); await kit.wait(500); print('price fields', await sheet.getByRole('textbox').evaluateAll((x) => x.map((i) => i.ariaLabel + '=' + i.value))); await sheet.getByRole('button', { name: 'Now', exact: true }).tap();
+const asked = new Set(); const s = Date.now(); await ph1.openReview(sheet, sheet.getByRole('button', { name: 'Review', exact: true }), asked); print('review', Date.now() - s, [...asked]); await kit.wait(500); print(await list(), await p.getByRole('dialog').evaluateAll((x) => x.map((d) => d.ariaLabel)));
+const hold = p.getByRole('button', { name: /^Hold to / }).last(); print(await hold.innerText()); print('sheet says', (await p.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 500));
+await hold.click({ delay: 1200 }); for (let i = 0; i < 5; i++) { await kit.wait(700); print(Date.now() - s, kit.bookLine(await kit.venueBook(user)), await p.getByRole('dialog').evaluateAll((x) => x.map((d) => d.ariaLabel)), (await p.getByRole('dialog').last().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)); } await ph.snap('bought');
+await p.goto(kit.PUBLIC + '/coin/ETH'); await ph.settle(); print(await list());
+await t.go('/money'); const s2 = Date.now(); await m.chooseWay(page, 'Your wallet', 'Trading'); print('way', Date.now() - s2, (await page.getByRole('region', { name: 'Move, send, add' }).innerText()).replace(/\s+/g, ' ').slice(0, 300));
