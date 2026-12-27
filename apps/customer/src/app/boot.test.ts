@@ -114,6 +114,7 @@ it('is late only once somebody waits for it, not while Chrome holds it out of si
   vi.useFakeTimers();
   vi.stubGlobal('navigator', {});
   vi.stubGlobal('location', { pathname: '/trade/futures', search: '?from=film&place=charts&layout=2' });
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('TEST: no line')));
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
   Object.assign(document, { prerendering: true });
   document.body.innerHTML = '<div class="opening"><img />Opening</div>';
