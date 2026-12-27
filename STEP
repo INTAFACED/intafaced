@@ -1,2 +1,2 @@
-print(await page.evaluate(async () => { const s = Object.keys(sessionStorage).concat(Object.keys(localStorage)).join(' '); return s.slice(0,300); }));
-await page.goto('https://app.local-test.invalid/wallet'); await new Promise((r) => setTimeout(r, 4000)); print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+const sees = []; const spy = setInterval(async () => { const x = await page.evaluate(() => [...document.querySelectorAll('.hold,[role=dialog]')].map((e) => e.textContent.replace(/\s+/g, ' ').slice(0, 260) + (e.getAttribute('aria-disabled') ? ' [OFF]' : '')).join(' || ')).catch(() => ''); if (x && sees.at(-1) !== x) sees.push(x); }, 250);
+let r; try { r = await t.out(400); } catch (e) { r = String(e).slice(0, 200); } clearInterval(spy); print(JSON.stringify(r)?.slice(0, 200)); print(sees.join('\n'));
