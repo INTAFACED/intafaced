@@ -6,7 +6,22 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { NOT_YET } from '../../../base/known';
 import { ONE_LINE_STORAGE_KEY } from '../../../base/one-line';
-import type { Account, Draft, Known, Live, Market, Order, OrderRecord, Plug, Position, Preview, Quote, Setting, Who } from '../../../plug';
+import type {
+  Account,
+  Draft,
+  Known,
+  Live,
+  Market,
+  Order,
+  OrderRecord,
+  Plug,
+  Position,
+  Preview,
+  Quote,
+  Setting,
+  UsualKept,
+  Who,
+} from '../../../plug';
 import type { Move } from '../../../plug/money';
 import type { Rules } from '../../../plug/rest';
 import { SEEN } from '../../columns/meant';
@@ -1310,8 +1325,9 @@ test('what was typed is still there after the desk was away', async () => {
   expect(document.querySelector('.orderAction button[type=submit]')!.textContent).toMatch(/short/i);
 });
 
-// Catches: money left trading and the size to begin with stays what it was, one that the free money can't carry, or one that takes the place of what somebody typed.
-test('after money left trading the size begins with the usual one made smaller, and a typed size stands', async () => {
+// Catches: money left trading and the size to begin with stays what it was, one that the free money can't carry, one that takes the place of what
+// somebody typed, one that is forgotten while the money is away, or one that comes again and again after three larger orders.
+test('while money is away from trading the size begins with the usual one made smaller, and three larger ones end it', async () => {
   localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
   const at = Date.now();
   const ordered = [1000, 900, 5000].map((worth, i) =>
@@ -1328,11 +1344,31 @@ test('after money left trading the size begins with the usual one made smaller, 
       startedAt: at - 60_000,
       endedAt: at,
     });
+  let usual: Known<UsualKept | null> = { is: 'known', value: null, at };
+  const heard = new Set<() => void>();
+  const usualSize: NonNullable<Plug['usualSize']> = {
+    read: () => usual,
+    watch(run) {
+      heard.add(run);
+      return () => void heard.delete(run);
+    },
+    set(value) {
+      usual = { is: 'known', value, at };
+      for (const run of heard) run();
+    },
+  };
   const shown = () => document.querySelector('.orderForm .offer')?.textContent;
+  const anew = async (some: Partial<Plug> = {}) => {
+    await act(async () => root.unmount());
+    root = createRoot(document.getElementById('root')!);
+    left = { ...left, ...some };
+    return showTicket();
+  };
   const suggested = () => asked.findLast((draft) => draft.do === 'open' && draft.stop !== 'none');
   try {
     // $1,234.79 is there and $411.60 left: three quarters stayed.
-    left = { records: live(ordered), money: partial<NonNullable<Plug['money']>>({ moves: live([took('411.6')]) }) };
+    const money = partial<NonNullable<Plug['money']>>({ moves: live([took('411.6')]), movesWhole: live(true) });
+    left = { records: live(ordered), money, usualSize };
     await showTicket();
     expect(box().value).toBe('749');
     expect(shown()).toBe('$411.60 less in trading, so this is smaller than your usual $1,000.');
@@ -1341,13 +1377,30 @@ test('after money left trading the size begins with the usual one made smaller, 
     await typeIntoFocus('1000');
     expect(box().value).toBe('1000');
     expect(shown()).toBeUndefined();
-    await act(async () => root.unmount());
-    root = createRoot(document.getElementById('root')!);
-    // Their usual $60,000 needs more than is free at this leverage: then it begins as it does for everybody.
-    left = { ...left, records: live(ordered.map((one) => ({ ...one, size: '60000' }))) };
-    await showTicket();
+    // As long as a list of moves is missing, nothing is said and nothing forgotten.
+    const newer = ordered.map((one) => ({ ...one, from: at }));
+    await anew({ records: live(newer), money: { ...money, moves: live([]), movesWhole: live(false) } });
+    expect(shown()).toBeUndefined();
+    // A week on the exchange lists none of the orders from before the money left.
+    left = { ...left, records: live(newer) };
+    for (const typed of ['749', '1000', '1000', '1000']) {
+      const render = await anew({ money });
+      expect(box().value).toBe('749');
+      act(() => box().focus());
+      await typeIntoFocus(typed);
+      await send();
+      await render({ accepted: review.mock.lastCall![0] as Draft });
+      expect(box().value).toBe('');
+    }
+    await anew();
     expect(box().value).toBe('100');
     expect(shown()).toBeUndefined();
+    // Their usual $60,000 needs more than is free at this leverage: then it begins as it does for everybody.
+    usualSize.set(null);
+    await anew({ records: live(ordered.map((one) => ({ ...one, size: '60000' }))) });
+    expect(box().value).toBe('100');
+    expect(shown()).toBeUndefined();
+    expect(usual.value?.usual).toBe('60000');
   } finally {
     left = {};
     localStorage.removeItem(ONE_LINE_STORAGE_KEY);

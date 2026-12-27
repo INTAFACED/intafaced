@@ -537,6 +537,8 @@ export interface Money {
   ways: Live<readonly Way[]>;
   /** Open ones first, then the newest. */
   moves: Live<readonly Move[]>;
+  /** False while one of the exchange's lists behind `moves` can't be read, so that one of them may be missing there. */
+  movesWhole?: Live<boolean>;
   move(id: string): Live<Move | null>;
   /** Everybody they sent money to, the last one first, then those they only named: `times` 0 and `lastSent` null. */
   people: Live<readonly Somebody[]>;

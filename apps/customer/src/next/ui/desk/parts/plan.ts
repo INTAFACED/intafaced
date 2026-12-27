@@ -208,11 +208,16 @@ export function usePlan(m: Market) {
         : freeAt(anyFree, m.id, { orders, set: setting?.leverage ?? null, picked: lev, side, adds: p.mode === 'practice' });
   // Only a proposal to begin with, a small part of the account: it also stands while nobody can say yet what its leverage leaves free.
   const proposed = free ?? anyFree,
-    usual = useSmallerNext(p, m.quote, a?.equity, m.kind === 'perp' && size === null && unit === 'quote' && !laddered && !reduce),
+    usual = useSmallerNext(p, m.quote, a?.equity, m.kind === 'perp' && !laddered && !reduce),
     /** Money left trading, so the size to begin with is their usual one made smaller. Only where the exchange takes it and what is free carries it. */
     smaller =
-      usual && proposed && cmp(usual.next, leastOf(m)) >= 0 && cmp(usual.next, mul(mul(proposed, lev, 'floor'), '0.96', 'floor')) <= 0
-        ? usual
+      size === null &&
+      unit === 'quote' &&
+      proposed &&
+      usual.smaller &&
+      cmp(usual.smaller.next, leastOf(m)) >= 0 &&
+      cmp(usual.smaller.next, mul(mul(proposed, lev, 'floor'), '0.96', 'floor')) <= 0
+        ? usual.smaller
         : null,
     sizeText = size ?? (proposed && unit === 'quote' ? (smaller?.next ?? suggested(proposed, m)) : '');
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
@@ -347,10 +352,23 @@ export function usePlan(m: Market) {
       sizeTo('');
     }
   }, [reduce, pos]);
+  /** The smaller size that stood here since the last order went out, also under a typed one. */
+  const offered = useRef<Dec | null>(null);
+  useEffect(() => {
+    if (smaller) offered.current = smaller.next;
+  }, [smaller]);
+  const sentWith = useEffectEvent((d: Draft) => {
+    // Only a size in dollars or in the coin can be compared with it.
+    const size = d.do === 'open' ? d.size : null;
+    const worth = size?.in === 'quote' ? size.amount : size?.in === 'base' && mark ? mul(size.amount, mark, 'floor') : null;
+    if (offered.current && worth && cmp(worth, offered.current) > 0) usual.larger();
+    offered.current = null;
+  });
   const processed = useRef(events.accepted);
   useEffect(() => {
     const d = events.accepted;
     if (d && d !== processed.current && (d.do === 'open' || d.do === 'ladder' || d.do === 'close') && d.market === m.id) {
+      sentWith(d);
       sizeTo('');
       limitTo(null);
       restTo(null);

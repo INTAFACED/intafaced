@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { OrderRecord } from '../plug.ts';
+import type { OrderRecord, UsualKept } from '../plug.ts';
 import type { End, Move } from '../plug/money.ts';
-import { smallerNext } from './smaller-next.ts';
+import { keptAfter, largerSent, smallerNext } from './smaller-next.ts';
 
 const order = (from: number, worth: string, did: OrderRecord['did'] = 'opened') => ({ from, did, size: worth, price: '1' }) as OrderRecord;
 const move = (startedAt: number, amount: string, from: End['where'], to: End['where'], over: Partial<Move> = {}) =>
@@ -19,7 +19,8 @@ const move = (startedAt: number, amount: string, from: End['where'], to: End['wh
 const out = (at: number, amount: string, over?: Partial<Move>) => move(at, amount, 'trading', 'wallet', over);
 const back = (at: number, amount: string, over?: Partial<Move>) => move(at, amount, 'wallet', 'trading', over);
 const habit = [order(5, '1000'), order(4, '900'), order(3, '5000')];
-const told = (orders: OrderRecord[], moves: Move[], equity: string) => smallerNext(orders, moves, equity, 'USDC');
+const told = (orders: OrderRecord[], moves: Move[], equity: string, was: UsualKept | null = null) =>
+  smallerNext(keptAfter(was, orders, moves, 'USDC'), moves, equity, 'USDC');
 
 describe('the next order after money left trading', () => {
   // Catches: a suggestion above the share that stayed, or one worked out on money that never left. It is an amount somebody sends with one press.
@@ -37,28 +38,50 @@ describe('the next order after money left trading', () => {
     expect(told(habit, [out(10, '500', { asset: 'HYPE' })], '1000')).toBeNull();
   });
 
-  // Catches: somebody held to a smaller size after their money came back or after three orders, or a smaller order taken for their usual one.
-  it('ends after three orders or when the money is back, and counts only what really came back', () => {
-    const since = [order(13, '1'), order(12, '1'), order(11, '1')];
-    expect(told([...since.slice(1), ...habit], [out(10, '500')], '500')).toEqual({ usual: '1000', less: '500', next: '500' });
-    expect(told([...since, ...habit], [out(10, '500')], '500')).toBeNull();
-    expect(told(habit, [out(10, '500'), back(11, '250')], '750')).toEqual({ usual: '1000', less: '250', next: '750' });
-    expect(told(habit, [out(10, '500'), back(11, '500')], '1000')).toBeNull();
-    expect(told(habit, [out(10, '500'), back(11, '500', { state: 'moving' })], '500')?.next).toBe('500');
-    expect(told(habit, [out(10, '500'), back(11, '500', { elsewhere: true })], '500')?.next).toBe('500');
+  // Catches: the suggestion gone while the money is still away, or a size that was already made smaller taken for the usual one and made smaller again.
+  it('lasts for as long as the money is away, also when the exchange no longer lists the orders before it', () => {
+    const kept = keptAfter(null, habit, [out(10, '500')], 'USDC');
+    const smaller = Array.from({ length: 12 }, (_, i) => order(30 - i, '500'));
+    for (const orders of [[...smaller, ...habit], smaller, []]) {
+      expect(told(orders, [out(10, '500')], '500', kept)).toEqual({ usual: '1000', less: '500', next: '500' });
+      expect(told(orders, [out(10, '500'), out(31, '250')], '250', kept)).toEqual({ usual: '1000', less: '750', next: '250' });
+      expect(told(orders, [out(10, '500'), back(31, '250')], '750', kept)?.next).toBe('750');
+    }
+    expect(keptAfter(kept, smaller, [out(10, '500')], 'USDC')).toBe(kept);
+    // nothing was kept and the week doesn't show it: nobody guesses
+    expect(told(smaller, [out(10, '500')], '500')).toBeNull();
+    expect(told(habit, [out(10, '500')], '500', { asset: 'USDC', since: 1, usual: 'NaN', larger: 0 })?.usual).toBe('1000');
   });
 
-  // Catches: money that came back for one withdrawal taken off the next one as well, so its suggestion ends an order too early.
-  it('counts money that came back once, for what left shortly before it', () => {
-    const twice = [out(10, '5000'), back(12, '4999'), out(13, '3000')];
-    const orders = [order(11, '800'), ...habit];
-    expect(told(orders, twice, '7000')).toEqual({ usual: '1000', less: '3001', next: '699' });
-    expect(told([order(15, '1'), order(14, '1'), ...orders], twice, '7000')).toEqual({ usual: '900', less: '3000', next: '630' });
-    expect(told([order(16, '1'), order(15, '1'), order(14, '1'), ...orders], twice, '7000')).toBeNull();
-    // three orders after a withdrawal, what comes in is new money: more is in trading than when they were placed
-    const late = [order(13, '1'), order(12, '1'), order(11, '1'), ...habit];
-    expect(told(late, [out(10, '500'), back(14, '500'), out(15, '300')], '700')).toBeNull();
-    expect(told(late, [out(10, '500'), back(14, '100'), out(15, '300')], '300')?.less).toBe('200');
+  // Catches: somebody held to a smaller size after their money came back, or money that came back for one withdrawal taken off the next one as well.
+  it('ends when the money is back, less the fees, and three orders later their size is their own again', () => {
+    const [left, home] = [out(10, '500'), back(20, '499')];
+    const kept = keptAfter(null, habit, [left], 'USDC');
+    expect(told(habit, [left, home], '999', kept)).toBeNull();
+    // out again at once: the size from before all of it still counts, and only what is away now
+    const again = [left, home, out(23, '300')];
+    expect(told([order(22, '700'), ...habit], again, '700', kept)).toEqual({ usual: '1000', less: '301', next: '699' });
+    const since = [order(22, '700'), order(21.5, '700'), order(21, '700'), ...habit];
+    expect(keptAfter(kept, since, [left, home], 'USDC')).toBeNull();
+    expect(told(since, again, '700', kept)).toEqual({ usual: '700', less: '300', next: '490' });
+    expect(told(habit, [left, back(20, '500', { state: 'moving' })], '500', kept)?.next).toBe('500');
+    expect(told(habit, [left, back(20, '500', { elsewhere: true })], '500', kept)?.next).toBe('500');
+    // new money that came in just before is no part of the habit
+    expect(told(habit, [back(9, '500'), out(10, '300')], '1200')).toBeNull();
+    // it never left after all
+    expect(told([order(13, '1'), order(12, '1'), order(11, '1'), ...habit], [], '1000', kept)).toBeNull();
+  });
+
+  // Catches: somebody asked again and again after they have said three times that they want more.
+  it('ends once a larger size went out three times, until money leaves again', () => {
+    const moves = [out(10, '500')];
+    let kept = keptAfter(null, habit, moves, 'USDC')!;
+    for (const at of [11, 12]) kept = largerSent(kept, at);
+    expect(told(habit, moves, '500', kept)?.next).toBe('500');
+    kept = largerSent(kept, 13);
+    expect(told(habit, moves, '500', kept)).toBeNull();
+    expect(keptAfter(kept, habit, moves, 'USDC')).toBe(kept);
+    expect(told(habit, [...moves, out(14, '250')], '250', kept)).toEqual({ usual: '1000', less: '250', next: '500' });
   });
 
   it('says nothing with too few orders to call one usual, with next to nothing gone, or with nothing left', () => {

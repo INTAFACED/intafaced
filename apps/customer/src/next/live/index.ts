@@ -11,7 +11,7 @@ import { venueApi } from '../../features/trade/venue-api';
 import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
-import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
+import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { oneLineOn } from '../base/one-line';
 import { worstDayFromPastPrices, worstDayFromVenueCandles, type WorstDayMove } from '../base/worst-day';
@@ -696,6 +696,8 @@ const devicePushWays: Live<readonly NoticeWay[]> = derive((get): Known<readonly 
   return { ...state, value };
 });
 const lineKept = keeper(riskScope, { visitor: false });
+/** What their orders usually came to, from the moment money left trading. */
+const usualSize = lineKept<UsualKept | null>('usual-size', null);
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
   account: money.ownAccount,
@@ -783,6 +785,7 @@ const plug: Plug = {
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
   usualStop,
+  usualSize,
   reading: lazyLive(() =>
     import('./reading').then(({ createReading }) => createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined))),
   ),

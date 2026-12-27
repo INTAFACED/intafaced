@@ -7,6 +7,7 @@ import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, 
 import { add, apportion, div, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
 import { useLive } from '../../base/use-live.ts';
+import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { Gap, Place, Where } from '../../plug/money.ts';
 import { inCents, placesRead, pricesRead } from '../../base/total.ts';
@@ -105,6 +106,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
     };
   return (
     <HouseIs.Provider value={inner}>
+      <KeepUsual plug={plug} />
       <div className={`money${quiet ? ' quiet' : ''}`}>
         <Picture plan={plan} pour={pour} to={t.who?.address ?? null}>
           <Total />

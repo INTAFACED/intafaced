@@ -7,6 +7,7 @@ import { still } from '../../base/still.ts';
 import { useCovered } from '../../base/veil.ts';
 import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
@@ -520,6 +521,7 @@ export function MoneyRoom(): JSX.Element {
           ' '
         )}
       </Lead>
+      <KeepUsual plug={plug} />
       <Presses />
       {waits.length ? (
         <Pane className="warm" needs label="Needs you">

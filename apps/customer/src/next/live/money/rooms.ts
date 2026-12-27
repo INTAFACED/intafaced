@@ -352,6 +352,7 @@ const years = part((get): Answer<readonly Year[]> => {
 // ---------------------------------------------------------------- moving
 
 const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get))));
+const movesWhole = part((get): Answer<boolean> => map(get(listed), ({ gaps: unread }) => !unread.some((one) => one.of === 'trading')));
 const moveOn = perKey((id): Live<Move | null> =>
   part((get) => map(answer(get(moves)), (rows) => rows.find((one) => one.id === id) ?? null)),
 );
@@ -524,6 +525,7 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   gaps,
   ways,
   moves,
+  movesWhole,
   move: moveOn,
   people,
   name: call,

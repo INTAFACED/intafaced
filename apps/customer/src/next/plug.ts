@@ -301,6 +301,16 @@ export interface Fill {
   brings?: Dec | null;
   at: Time;
 }
+/** Kept for one trading account from the moment money leaves it: what an order of theirs usually came to until then (`base/smaller-next.ts`). */
+export interface UsualKept {
+  readonly asset: string;
+  /** Money that moved after this counts. */
+  readonly since: Time;
+  /** Null: they answered at `since`, and what left before that says nothing any more. */
+  readonly usual: Dec | null;
+  /** How often a larger size than the suggested one went out. */
+  readonly larger: number;
+}
 /**
  * One order, told from the exchange's own lists and never from the page that sent it: a receipt, a line in a list, a page that was loaded again and
  * another device all say the same. One without an answer is in `holds`, and what became of it in `told`.
@@ -1259,6 +1269,8 @@ export interface Plug {
    * or too few are known. `base/usual-stop.ts` says when they are and turns it into a price. Only an offer: it never fills in or sends.
    */
   usualStop?: Live<Dec | null>;
+  /** In this browser, for the trading account that stands here. Its time is 0 while nobody knows which one that is, and then nothing is written. */
+  usualSize?: Live<UsualKept | null> & { set(next: UsualKept | null): void };
   /** The free money in each of these markets now, for a list. Cheap enough for forty rows at every price. `side` is long when absent. */
   fits?(markets: readonly MarketId[], leverage: Dec, side?: Side): readonly Fit[];
   /** Null: too little is known, or it is less than one step of the market. `since` is the opening time of one of that step's candles. Cheap. */
