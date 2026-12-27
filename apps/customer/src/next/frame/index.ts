@@ -171,17 +171,22 @@ export default function frame({ sheets, letters, asked }: Given): void {
   );
 }
 
-/**
- * Brings the desk's own sheets and letters. A letter that is asked for like this goes ahead of the app's scripts on the line, where one that is only
- * hinted at would wait behind all of them.
- */
+/** Brings the desk's own sheets and letters. */
 async function words(shade: ShadowRoot, sheets: readonly string[], letters: string | undefined): Promise<void> {
   const links = sheets.map((href) => h('link', { rel: 'stylesheet', crossorigin: 'anonymous', href }) as HTMLLinkElement),
-    come = links.map((link) => new Promise((here, gone) => ((link.onload = here), (link.onerror = gone)))),
-    inter = letters && new FontFace('Inter', `url(${letters})`, { weight: '100 900' });
+    come: Promise<unknown>[] = links.map((link) => new Promise((here, gone) => ((link.onload = here), (link.onerror = gone))));
   shade.prepend(...links);
-  if (inter) document.fonts.add(inter);
-  await Promise.all([...come, inter && inter.load()]);
+  if (letters) {
+    // A word that needs them, though nobody sees it, brings them ahead of the app's scripts. One hinted at waits behind those, and for a hint or a
+    // `load()` Chrome holds back the page's first picture, up to 100 ms.
+    const inter = new FontFace('Inter', `url(${letters})`, { weight: '100 900' }),
+      word = h('i', { style: 'position:absolute;visibility:hidden;font:12px Inter' }, 'a');
+    document.fonts.add(inter);
+    shade.append(word);
+    void word.offsetWidth;
+    come.push(inter.loaded.then(() => word.remove()));
+  }
+  await Promise.all(come);
   // The signs on the keys are this computer's own letters. A sheet in a shadow tree brings none, so the page gets them from it.
   for (const { sheet } of links)
     for (const rule of sheet?.cssRules ?? [])

@@ -50,7 +50,7 @@ it.each([
 
 // Catches: the desk's frame over another page, on a phone or over the film's last picture; a desk without letters, or with letters that wait behind the
 // app's scripts; and a frame that breaks and takes the page's files with it.
-const FRAME = 'var deskFrame = function (is) { framed(is); };';
+const FRAME = 'var deskFrame = function (is) { drawFrame(is); };';
 it.each([
   ['/trade/futures', '', 1440, true],
   ['/trade/futures/', '?symbol=ETH-PERP', 1440, true],
@@ -59,16 +59,16 @@ it.each([
   ['/', '', 1440, false],
   ['/login', '', 1440, false],
 ])('draws the desk before its files are here: %s%s in a window of %i, %s', (pathname, search, width, drawn) => {
-  const framed = vi.fn(() => {
+  const draw = vi.fn(() => {
     throw new Error('broken');
   });
-  vi.stubGlobal('framed', framed);
+  vi.stubGlobal('drawFrame', draw);
   vi.stubGlobal('navigator', {});
   vi.stubGlobal('location', { pathname, search });
   vi.stubGlobal('screen', { width: 1440, height: 900 });
   vi.stubGlobal('innerWidth', width);
   new Function(bootScript(FILES, FRAME, ['/start.css', '/desk.css']))();
-  expect(framed.mock.calls).toEqual(drawn ? [[{ sheets: ['/start.css', '/desk.css'], letters: '/desk.woff2', asked: undefined }]] : []);
+  expect(draw.mock.calls).toEqual(drawn ? [[{ sheets: ['/start.css', '/desk.css'], letters: '/desk.woff2', asked: undefined }]] : []);
   const hints = [...document.head.querySelectorAll('link:not(#film-held)')].map((one) => one.getAttribute('href')!);
   expect(hints).toHaveLength(drawn ? 2 : 3);
   expect(hints.includes('/desk.woff2')).toBe(!drawn && pathname.startsWith('/trade') && width > 1000);
@@ -86,7 +86,7 @@ it.each([
   vi.stubGlobal('location', { pathname: '/trade/futures', search: '' });
   vi.stubGlobal('innerWidth', 1440);
   const tell = vi.fn();
-  vi.stubGlobal('framed', ({ asked }: { asked: { tell?: typeof tell } }) => (asked.tell = tell));
+  vi.stubGlobal('drawFrame', ({ asked }: { asked: { tell?: typeof tell } }) => (asked.tell = tell));
   new Function(bootScript(FILES, FRAME))();
   await new Promise((go) => setTimeout(go, 20));
   expect(tell.mock.calls).toEqual(told === undefined ? [] : [[told]]);

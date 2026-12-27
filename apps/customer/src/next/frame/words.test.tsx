@@ -40,6 +40,9 @@ const plug = new Proxy(
     holds: live([]) as never,
     watchlist: live(['BTC-PERP']) as never,
     kept: (<T,>(_: string, first: T) => live(first)) as never,
+    daily: { lists: live([]), alerts: live({ list: [] }) } as never,
+    preview: () => ({ problems: [] }) as never,
+    whatIf: () => ({ equity: null, openProfit: '0', free: null, positions: [] }) as never,
   }),
   {
     get: (all, name) =>
@@ -47,7 +50,7 @@ const plug = new Proxy(
         ? all[name as keyof Plug]
         : /^(account|fills|holdings|trades|activity|events)$/.test(String(name))
           ? live()
-          : /^(quote|book|prints|candles|preview)$/.test(String(name))
+          : /^(quote|book|prints|candles|worth|change)$/.test(String(name))
             ? () => live()
             : undefined,
   },
