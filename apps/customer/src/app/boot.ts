@@ -79,7 +79,7 @@ export const STILL = `function (desk, narrow, W, H) {
  * What runs in the head, before any file of the app is there: it asks who is signed in, and asks for the files of the page that this address opens.
  * Each file names the next one only once it runs, a step to the server every time, so all of them are asked for here, in one.
  */
-export const bootScript = (files: PageFiles, frame = '', sheets: readonly string[] = [], rest?: string) => `(function () {
+export const bootScript = (files: PageFiles, frame = '', sheets: readonly string[] = [], rest?: string, last?: string) => `(function () {
   try {${askEarly}
   } catch (e) {}
   var files = ${JSON.stringify(files)};
@@ -180,6 +180,7 @@ export const bootScript = (files: PageFiles, frame = '', sheets: readonly string
       sheets: ${JSON.stringify(sheets)},
       letters: own.find(function (href) { return font.test(href); }),
       rest: ${JSON.stringify(rest)},
+      last: ${JSON.stringify(last)},
       version: (document.currentScript || {}).src,
       asked: asked,
     });
@@ -209,6 +210,8 @@ const NEXT_PAGE: Readonly<Record<NextPage, RegExp>> = {
 };
 /** What the desk's frame has beside its first picture. The head script asks for it, and no other file. */
 const REST = /\/src\/next\/frame\/run\.ts$/;
+/** What shows somebody their own last picture. Only where one is kept, so a first visit never loads it. */
+const LAST = /\/src\/next\/frame\/last-run\.ts$/;
 
 /** The letters each page writes with. Until they are there it shows no figure, and by itself a browser asks for them only once the first word is laid out. */
 const LETTERS: Readonly<Record<NextPage, readonly string[]>> = {
@@ -398,9 +401,11 @@ export function pageBoot(small: (script: string) => string = (script) => script,
       const [rest] = filesOf(bundle, REST).scripts;
       const late = filesOf(bundle, REST).scripts.find((name) => start.includes(base + name));
       if (late) return this.error(`page-boot: the desk's frame needs ${late}, so it would stand no sooner than the app itself`);
+      const lasts = filesOf(bundle, LAST).scripts;
+      if (lasts.length > 1) return this.error(`page-boot: the last picture needs ${lasts.join(', ')}, so it would come a step later`);
       // In the order in which the desk loads them: those of every page first.
       const sheets = [...start, ...pages.desk].filter((name) => name.endsWith('.css'));
-      const source = small(bootScript(pages, await frame(), sheets, rest && base + rest));
+      const source = small(bootScript(pages, await frame(), sheets, rest && base + rest, lasts[0] && base + lasts[0]));
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });
       // Every page needs these, so they stand in the page itself: a browser asks for them before any script has run.

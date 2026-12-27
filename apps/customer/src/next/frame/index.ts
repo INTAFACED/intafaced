@@ -42,6 +42,7 @@ export default function dress(frame: Frame): void {
   let dressed = false,
     stands: Known | undefined;
   const draw = (): void => {
+    if (frame.shown) return;
     const { who } = frame,
       { summit, main, measure } = frame.room(),
       area = measure(),
@@ -81,14 +82,17 @@ export default function dress(frame: Frame): void {
     if (who === undefined || !area.w || frame.drawn !== frame.size()) return;
     const boxes = boxesOf(deskAt(desksOn(deskOf(who)), area.w, area.h, kinds), area.w, area.h).map(([, { x, y, w, h }]) => [x, y, w, h]);
     try {
-      localStorage.setItem(`intafaced.next.${who ?? 'visitor'}.desk:stood`, JSON.stringify({ sign: frame.sign(who), area, boxes }));
+      localStorage.setItem(
+        `intafaced.next.${who ?? 'visitor'}.desk:stood`,
+        JSON.stringify({ sign: `${frame.rest} ${frame.sign(who)}`, area, boxes }),
+      );
     } catch {
       // the next visit draws them a moment later
     }
   });
 
   frame.told = (same) => {
-    if (same && !dressed) return;
+    if ((same && !dressed) || frame.shown) return;
     const { who } = frame;
     // The desk of somebody who was expected already stands as it will. Only their bar may say more now.
     if (same && who !== null && stands) shade.querySelector('.topbar')!.replaceWith(bar({ ...stands, who }, frame.film()));
@@ -99,7 +103,7 @@ export default function dress(frame: Frame): void {
     .then(() => new Promise((go) => setTimeout(go)))
     .then(
       () => {
-        if (frame.over) return;
+        if (frame.over || frame.shown) return;
         keysOf(frame.links);
         dressed = true;
         shade.querySelector('style')?.remove();

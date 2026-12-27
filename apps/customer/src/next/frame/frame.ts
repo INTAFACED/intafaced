@@ -12,6 +12,8 @@ export interface Frame {
   said: boolean;
   /** The real desk is here. */
   over: boolean;
+  /** Their last picture stands over all of it. */
+  shown: boolean;
   /** Draws the first picture, once. */
   begin(): void;
   /** It had the boxes. */
@@ -26,6 +28,8 @@ export interface Frame {
   own(who: Who, name: string): string | null;
   /** The desk the film leads to, for whoever sits there. */
   film(): string | null;
+  /** The file with the other half. With another one the boxes may stand elsewhere. */
+  readonly rest: string | undefined;
   /** The size of the window and of the page in it. */
   size(): string;
   /** Two visits with the same one have their boxes in the same places. */
@@ -39,6 +43,10 @@ export interface Frame {
   place(box: HTMLElement, at: Rect): void;
   /** Hears who this is, and whether that is who was likely. */
   told?: (same: boolean) => void;
+  /** Hears that the server has said who this is (`last.ts`). */
+  known?: () => void;
+  /** The real desk is whole. True when it goes on standing there for a moment and leaves by itself. */
+  stays?: (desk: Element) => boolean;
 }
 declare global {
   interface Window {
