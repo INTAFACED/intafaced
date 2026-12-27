@@ -202,3 +202,4 @@ it.each([
   expect((await postgresProcesses()).filter((p) => p.pid === server || p.parent === server || p.command.includes(name))).toEqual([]);
 });
 // Measuring the time before the change, run 1.
+// Measuring the time before the change, run 2.
