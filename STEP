@@ -1,35 +1,19 @@
-await page.unrouteAll({ behavior: 'ignoreErrors' });
 await page.reload(); await page.waitForTimeout(6000);
-print('card back:', await page.locator('.ft-risk').count());
-const held = [];
-let release;
-const gate = new Promise((r) => (release = r));
+const held = []; let release; const gate = new Promise((r) => (release = r));
 const handler = async (route) => {
   const u = decodeURIComponent(route.request().url());
   if (!/builder-fee-approval|fee-tier/.test(u) || /venue\/fills/.test(u)) return route.fallback();
-  held.push((u.match(/ask=\/api\/[a-z0-9]+\/(?:venue\/|trpc\/)?[^?&]+/gi) || [u.slice(-60)]).join(' ')); await gate; await route.fallback().catch(() => {});
+  held.push(1); await gate; await route.fallback().catch(() => {});
 };
 await page.route('**/api/v1/**', handler);
-await page.reload();
-const card = async (what) => {
-  const c = page.locator('.ft-risk');
-  if (!(await c.count())) return print(what, 'no card', held.length, held[0]);
-  print(what, held.length, JSON.stringify({
-    figs: await c.locator('.ft-figures b').allInnerTexts(),
-    busy: await c.locator('.ft-figures').getAttribute('aria-busy'),
-    said: await c.locator('.ft-result small[role=status]').innerText(),
-    h: Math.round((await c.boundingBox()).height),
-  }));
-};
-await page.waitForTimeout(4000); await card('held 4 s');
-await page.waitForTimeout(9000); await card('held 13 s');
-print(await t.snap('fees-held'));
-if (await page.locator('.ft-risk button.ft-query').count()) {
-  await page.locator('.ft-risk button.ft-query').click(); await page.waitForTimeout(2500);
-  print('review while held:', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 500));
-  print(await t.snap('fees-held-review'));
-  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-}
-release(); await page.waitForTimeout(6000); await card('released');
+await page.reload(); await page.waitForTimeout(5000);
+await page.locator('.ft-risk button.ft-query').click(); await page.waitForTimeout(2000);
+const rv = page.getByRole('button', { name: /^Review/ }).first();
+print('review button disabled:', await rv.isDisabled(), await rv.getAttribute('aria-disabled'), 'held', held.length);
+await rv.click({ force: true }); await page.waitForTimeout(3000);
+print('after pressing Review:', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 400));
+print(await t.snap('held-pressed-review'));
+release(); await page.waitForTimeout(3000);
+print('released:', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 500));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 await page.unroute('**/api/v1/**', handler);
-print(held);
