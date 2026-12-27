@@ -1,5 +1,8 @@
-await page.getByRole('button',{name:'Allow trading'}).click(); await page.waitForTimeout(8000);
-await page.getByText(/Cross · 10×/).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'20×',exact:true}).click(); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Apply now'}).click(); await page.waitForTimeout(8000);
-await t.snap('lev20');
+await page.getByRole('button',{name:'Review leverage'}).click(); await page.waitForTimeout(3000);
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/Confirm|Hold|Apply/i.test(x)));
+const b = page.getByRole('button',{name:/Confirm/}).last(); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up(); await page.waitForTimeout(8000);
+const done = page.getByRole('button',{name:/^Done/}); if (await done.count()) await done.first().click();
+await page.waitForTimeout(3000);
+const rev = page.getByRole('button',{name:/Review · add/}); await rev.click(); await page.waitForTimeout(3000);
+const c = page.getByRole('button',{name:/Confirm/}).last(); await c.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up(); await page.waitForTimeout(8000);
+await t.snap('added');
