@@ -1,4 +1,59 @@
-const T = async (name, f) => { const s = Date.now(); try { const r = await f(); print(`${name}: ok ${Date.now() - s} ms: ${r}`); } catch (e) { print(`${name}: FAILED ${Date.now() - s} ms: ${String(e.message).slice(0, 500)}`); } };
-await T('long BTC 1000', () => t.long('BTC', 1000)); t = await home('phone');
-await T('phone out 500', () => t.out(500)); await t.snap('out'); await T('phone back all', () => t.back());
-await T('phone out 700 review', () => t.out(700, { send: false })); await T('phone out all', () => t.out('all'));
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const plain = async (p) =>
+  p.evaluate(() => {
+    const of = (name) => document.querySelector(`[data-bare="${name}"]`)?.innerText ?? '-';
+    const said = [...document.querySelectorAll('section[aria-label="Activity"] p')].map((x) => x.innerText).filter((x) => /still being read/.test(x));
+    const rows = [...document.querySelectorAll('tr')].map((x) => x.innerText.replace(/\s+/g, ' '));
+    const place = (name) => rows.find((x) => x.startsWith(name))?.split(' ').at(-3) ?? '-';
+    const lines = [...document.querySelectorAll('section[aria-label="Activity"] li')].slice(0, 3).map((x) => x.innerText).join(' / ');
+    return `trading ${place('Trading')}, wallet ${place('Your wallet')}; came in ${of('sum-in')}, went out ${of('sum-out')}, net ${of('sum-net')}; trading all time: from ${of('trading-from')}, in ${of('trading-deposits')}, out ${of('trading-withdrawals')}, to ${of('trading-to')}; ${said.join(' ')} [${lines}]`;
+  }).catch(() => 'page not there yet');
+async function watch(name, everySec, forSec, picture) {
+  const t0 = Date.now(), pages = [], last = [];
+  while (Date.now() - t0 < forSec * 1000) {
+    const s = (Date.now() - t0) / 1000;
+    if (pages.length < everySec.length && s >= everySec[pages.length]) {
+      const p = await t.ctx.newPage();
+      p.goto(`${kit.PUBLIC}/home?plain`).catch(() => null);
+      pages.push(p);
+    }
+    for (const [i, p] of pages.entries()) {
+      const words = await plain(p);
+      if (/trading -|not there/.test(words) || last[i] === words) continue;
+      last[i] = words;
+      print(`${name}: ${((Date.now() - t0) / 1000).toFixed(1)} s, page opened at ${everySec[i]} s: ${words}`);
+    }
+    await wait(250);
+  }
+  if (picture) await pages.at(-1).screenshot({ type: 'png', path: `${kit.here.out}/${picture}.png`, fullPage: true });
+  for (const p of pages) await p.close();
+}
+const look = await t.ctx.newPage();
+await look.goto(`${kit.PUBLIC}/money`);
+await wait(6000);
+const room = () => look.evaluate(() => {
+  const box = [...document.querySelectorAll('section, article, div')].filter((x) => /^What moved lately/.test(x.innerText ?? '')).sort((a, b) => a.innerText.length - b.innerText.length)[0];
+  return (box?.innerText ?? '-').replace(/\s+/g, ' ').slice(0, 260);
+}).catch(() => '-');
+const wallet = () => look.evaluate(() => (/Your wallet Only you have the key (\$[\d,.]+)/.exec(document.body.innerText.replace(/\s+/g, ' ')) ?? [])[1] ?? '-').catch(() => '-');
+const other = await import(`${process.cwd()}/apps/customer/tests/real-app/venue.mjs`);
+const sent = await other.otherTraderRun(`sender-${Date.now()}`, { kind: 'withdraw', asset: 'USDC', amount: '250', destination: user, withdrawalKey: `w${Date.now()}` }).catch((e) => String(e).slice(0, 600));
+print(`somebody else sent 250 to the wallet: ${JSON.stringify(sent).slice(0, 200)}`);
+const t0 = Date.now();
+const both = watch('from somebody else', [0, 4, 8], 45);
+let was = '', n = 0;
+while (Date.now() - t0 < 45000) {
+  const now = `wallet ${await wallet()}; ${await room()}`;
+  if (now !== was) {
+    was = now;
+    const sec = ((Date.now() - t0) / 1000).toFixed(1);
+    print(`Money, open before: ${sec} s: ${now}`);
+    if (n < 9) await look.screenshot({ type: 'png', path: `${kit.here.out}/room-${n++}-${sec}s.png` });
+  }
+  await wait(200);
+}
+await both;
+print(await t.out(500));
+await watch('to their own wallet', [0, 6], 45);
+print(await t.back(300));
+await watch('back into trading', [0, 6], 50, 'back-end');
