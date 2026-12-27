@@ -1,6 +1,3 @@
-print(page.url());
-await page.goto(new URL('/desk', page.url()).href); await page.waitForTimeout(6000);
+await page.locator('a,button').filter({ hasText: /^Trading$/ }).first().click(); await page.waitForTimeout(6000);
 print(page.url(), (await page.locator('.ticket').first().innerText().catch(() => 'no ticket')).slice(0, 900));
-await t.snap('desk');
-const names = await page.evaluate(() => [...document.querySelectorAll('nav a, header a, header button')].slice(0, 40).map((x) => (x.getAttribute('aria-label') || x.textContent || '').trim() + ' ' + (x.getAttribute('href') || '')));
-print(names.join(' | '));
+await t.snap('desk1');
