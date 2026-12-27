@@ -77,8 +77,8 @@ export function withMoves(money: Money, { rows, verified, coins }: Moving): Mone
   const crossed =
     listed &&
     live(account.whose, (get): Answer<readonly Move[]> => {
-      const [all, own] = [answer(get(listed)), answer(get(rows))];
-      return has(all) && has(own) ? map(all, (said) => together(said, own.value)) : has(all) ? own : all;
+      const own = answer(get(rows));
+      return has(own) ? map(answer(get(listed)), (said) => together(said, own.value)) : own;
     });
   const one = perKey((id) =>
     live<Move | null>(account.whose, (get) => {
