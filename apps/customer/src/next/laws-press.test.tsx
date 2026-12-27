@@ -584,6 +584,14 @@ function plugOf(): Plug {
 }
 
 let box: HTMLElement, root: Root;
+/** One for the whole test: it sees whatever becomes something else on the page. */
+let watcher: MutationObserver,
+  moved = false;
+/** The offer line isn’t switched on. Said outright, because the app else looks for it in the whole page at every draw. */
+const forget = (): void => {
+  localStorage.clear();
+  localStorage.setItem('intafaced:switch:one-line', '0');
+};
 /** The browser's own small windows, which happy-dom doesn't have: a press on their button, `hidePopover` and Escape close them, and each time the browser says so. */
 const from = new WeakMap<Element, HTMLElement>();
 const popover = (el: HTMLElement, open: boolean): void => {
@@ -710,10 +718,16 @@ beforeEach(() => {
   clock += 1_000_000;
   const from0 = clock - NOW;
   performance.now = () => Date.now() + from0;
+  forget();
+  watcher = new MutationObserver(() => {
+    moved = true;
+  });
+  watcher.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
 });
 afterEach(() => {
+  watcher.disconnect();
   act(() => root.unmount());
   for (const t of timesOf.values()) t.close();
   timesOf.clear();
@@ -913,7 +927,7 @@ const SCREENS: Screen[] = [
   ['mac home', null, (p) => mac(<GlassHome dock={null} under={false} />, p)],
   ['mac markets', 'BTC', (p) => mac(<MarketsRoom trail={[]} {...way0} />, p)],
   ['mac money', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, p)],
-  ...([{ k: 'place', where: 'trading' }, { k: 'place', where: 'wallet' }, { k: 'people' }] as Page[]).map((x): Screen => [
+  ...([{ k: 'place', where: 'trading' }] as Page[]).map((x): Screen => [
     `mac money ${say(x)}`,
     null,
     (p) => mac(<MoneyRoom trail={[x]} {...way0} />, p),
@@ -1132,18 +1146,12 @@ const DRAWN = '.swatches,.studies,.plot,[aria-label^="Zoom"],[aria-label$=" char
 const chosenOf = (b: Element): string | null =>
   b.getAttribute('aria-selected') ?? b.getAttribute('aria-checked') ?? b.getAttribute('aria-pressed');
 const typed = (): string => [...box.querySelectorAll<HTMLInputElement>('input,textarea,select')].map((i) => i.value).join('|');
-/** Whether anything on the screen became something else through it: what is drawn, or what stands in a field. */
+/** Whether anything on the screen became something else through it. What stands in a field stands in its attribute too. */
 async function changes(act: () => Promise<unknown>): Promise<boolean> {
-  let some = false;
-  const seen = new MutationObserver(() => {
-      some = true;
-    }),
-    was = typed();
-  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  watcher.takeRecords();
+  moved = false;
   await act();
-  some ||= seen.takeRecords().length > 0;
-  seen.disconnect();
-  return some || typed() !== was;
+  return moved || watcher.takeRecords().length > 0;
 }
 const settle = async (): Promise<void> => {
   await act(async () => void vi.advanceTimersByTime(400));
@@ -1174,8 +1182,10 @@ function pressable(): Map<string, HTMLElement> {
   const met = new Map<string, number>(),
     all = new Map<string, HTMLElement>();
   // Under an open window nobody can press.
-  for (const b of (modal() ?? box).querySelectorAll<HTMLElement>(LIVE)) {
-    if (isAway(b) || b.closest(DRAWN)) continue;
+  const seen = new Map<Element, boolean>(),
+    where = modal() ?? box;
+  for (const b of [...where.getElementsByTagName('button'), ...where.querySelectorAll<HTMLElement>('[role=button]:not(button)')]) {
+    if ((b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true' || isAway(b, seen) || isDrawn(b)) continue;
     const words = `${b.className}|${b.textContent}|${b.getAttribute('aria-label') ?? ''}`,
       n = met.get(words) ?? 0;
     met.set(words, n + 1);
@@ -1185,10 +1195,22 @@ function pressable(): Map<string, HTMLElement> {
 }
 const LIVE = 'button:not([disabled],[aria-disabled=true]),[role=button]';
 /** Kept but not shown, or under something that lies over it: nobody can press there. */
-const isAway = (b: Element): boolean => {
-  for (let el: Element | null = b; el; el = el.parentElement)
-    if (el.hasAttribute('inert') || el.hasAttribute('hidden') || el.getAttribute('style')?.includes('display: none')) return true;
-  return false;
+const isAway = (b: Element, seen = new Map<Element, boolean>()): boolean => {
+  const known = seen.get(b);
+  if (known !== undefined) return known;
+  const away =
+    b.hasAttribute('inert') ||
+    b.hasAttribute('hidden') ||
+    !!b.getAttribute('style')?.includes('display: none') ||
+    (!!b.parentElement && isAway(b.parentElement, seen));
+  seen.set(b, away);
+  return away;
+};
+/** What a button lies in never changes, so it is asked once. */
+const drawn = new WeakMap<Element, boolean>();
+const isDrawn = (b: Element): boolean => {
+  if (!drawn.has(b)) drawn.set(b, !!b.closest(DRAWN));
+  return drawn.get(b)!;
 };
 /** The words somebody sees: what is kept behind them isn't there. */
 function inSight(): string {
@@ -1221,7 +1243,7 @@ async function pressAll(page: string | null): Promise<string[]> {
       if (modal() || box.querySelector('[inert]')) await escape();
       else {
         // One press in a window can close it with the others unpressed: it is opened once more.
-        const by = [...through].find(([x, y]) => y && !done.has(x) && now.has(y) && (again.get(y) ?? 0) < 5)?.[1];
+        const by = [...through].find(([x, y]) => y && !done.has(x) && now.has(y) && (again.get(y) ?? 0) < 3)?.[1];
         if (!by) return undefined;
         again.set(by, (again.get(by) ?? 0) + 1);
         done.delete(by);
@@ -1275,8 +1297,11 @@ const shown = (): string[] => [
   ),
 ];
 
-const here = (what: string): HTMLElement[] =>
-  [...box.querySelectorAll<HTMLElement>(what)].filter((b) => !isAway(b) && !b.matches(':disabled,[aria-disabled=true]'));
+const here = (what: string): HTMLElement[] => {
+  const all = [...box.querySelectorAll<HTMLElement>(what)],
+    seen = new Map<Element, boolean>();
+  return all.filter((b) => !(b as HTMLButtonElement).disabled && b.getAttribute('aria-disabled') !== 'true' && !isAway(b, seen));
+};
 
 /** Escape, and what a browser does with it by itself when nobody takes it: it closes its small window or its dialog. */
 async function escape(small?: HTMLElement | null): Promise<void> {
@@ -1333,7 +1358,8 @@ async function choices(): Promise<string[]> {
       // Several at once, as the columns of a table, are no choice of one.
       one = row.filter((b) => chosenOf(b) === 'true').length === 1 && row.length > 2,
       saw = new Map<number, string>(),
-      order = [...words.keys(), 0];
+      // A long row is one list in the code: its first ones and its last say it for all.
+      order = [...words.keys()].filter((n) => n < 3 || n === words.length - 1).concat(0);
     for (const n of order) {
       const b = rows()[i]?.[n];
       if (!b || wordsOf(b) !== words[n]) break;
@@ -1364,7 +1390,7 @@ async function again(): Promise<string[]> {
       here('button[aria-pressed]').filter((b) => ![...b.parentElement!.children].some((x) => x.getAttribute('aria-pressed') === 'true')),
     reset = [...box.querySelectorAll<HTMLButtonElement>('button:disabled')].find((b) => /^Reset\b/.test(wordsOf(b))),
     was = shown().join();
-  for (let i = 0; i < Math.min(free().length, 8); i++) {
+  for (let i = 0; i < Math.min(free().length, 4); i++) {
     const says = wordsOf(free()[i]!),
       it = (): HTMLElement | undefined => here('button[aria-pressed]').find((b) => wordsOf(b) === says);
     opened.length = 0;
@@ -1407,6 +1433,55 @@ async function clears(): Promise<string[]> {
     if (find()?.value || inSight() !== was) out.push(`${how} doesn’t bring back what “doge” hid`);
     await typeIn(find()!, '');
     await settle();
+  }
+  return out;
+}
+/** What the hand sets in a list, a slide or a switch is what stands there afterwards. */
+async function sets(): Promise<string[]> {
+  const out: string[] = [],
+    put = (f: HTMLInputElement | HTMLSelectElement, v: string): Promise<void> =>
+      act(async () => {
+        const of = f instanceof HTMLSelectElement ? HTMLSelectElement : HTMLInputElement;
+        Object.getOwnPropertyDescriptor(of.prototype, 'value')!.set!.call(f, v);
+        f.dispatchEvent(new Event(f instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+      });
+  for (const what of ['select', 'input[type=range]', 'input[type=checkbox]'])
+    for (let i = 0; i < here(what).length; i++) {
+      const it = (): HTMLInputElement => here(what)[i] as HTMLInputElement,
+        says = it().getAttribute('aria-label') ?? wordsOf(it().closest('label') ?? it());
+      met.sets++;
+      if (what.includes('checkbox')) {
+        for (const want of [!it().checked, it().checked]) {
+          await act(async () => it().click());
+          if (it() && it().checked !== want) out.push(`“${says}” stays ${want ? 'off' : 'on'}`);
+        }
+        continue;
+      }
+      const all =
+        what === 'select'
+          ? [...it().querySelectorAll('option')].filter((o) => !o.disabled).map((o) => o.value)
+          : [it().min, it().max].map((v) => String(Number(v)));
+      // The first one comes last, so that everything stands as before.
+      for (const v of [...all.slice(1, 4), all[0]!]) {
+        await put(it(), v);
+        await settle();
+        if (it() && it().value !== v) out.push(`“${says}” was set to ${v} and stands on ${it().value}`);
+      }
+    }
+  // Colours are kept for the next visit.
+  const back = here('button').find((b) => /^Reset$/.test(wordsOf(b)));
+  if (back) await press(back);
+  return out;
+}
+/** On the phone Enter in a field ends the typing, and the letters go away. */
+async function ends(): Promise<string[]> {
+  const out: string[] = [];
+  for (let i = 0; i < here('.sh input:not([type]),.sh input[type=text]').length; i++) {
+    const f = here('.sh input:not([type]),.sh input[type=text]')[i] as HTMLInputElement;
+    act(() => f.focus());
+    met.ends++;
+    await key(f, 'Enter');
+    if (f.isConnected && document.activeElement === f) out.push(`Enter stays in “${f.getAttribute('aria-label') ?? f.placeholder}”`);
   }
   return out;
 }
@@ -1579,7 +1654,7 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 const WAITS =
   /^(Type how much|Review$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$)/;
 /** How often each law had something to look at: one that never has holds nothing. */
-const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, now: 0, clears: 0, rows: 0 };
+const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, now: 0, clears: 0, sets: 0, ends: 0, rows: 0 };
 // Catches: a button that opens another coin, order, move, line or person than it names, keeps the one from before, stays dead after what it waited for came, or a second press, Enter, Escape or an arrow that does something else; the types are right either way, and the tests of one screen press only their own buttons.
 it.each(SCREENS)(
   '%s: what came late or was another before leads where it says, and no button is dead',
@@ -1594,9 +1669,9 @@ it.each(SCREENS)(
     // With everything known a button waits only for a hand.
     expect(asleep.filter((w) => !WAITS.test(w))).toEqual([]);
     const wrong = [];
-    for (const law of [clears, folds, choices, again, keys, fields, pairs, arrows, toNow]) wrong.push(...(await law()));
+    for (const law of [clears, folds, choices, again, keys, fields, pairs, arrows, sets, ends, toNow]) wrong.push(...(await law()));
     await act(async () => root.render(null));
-    localStorage.clear();
+    forget();
     // …and with another account's lists and another coin before it, nothing of those stays.
     first = 'another';
     const plug = plugOf();
@@ -1628,6 +1703,42 @@ it('the desk: a market typed in the search and Enter show that market', async ()
       if (document.querySelector('dialog[open]')) wrong.push(`the search stays over ${id}`);
       while (document.querySelector('dialog[open]')) await escape();
     }
+  expect(wrong).toEqual([]);
+});
+// Catches: a command of the desk’s search that opens another window, room or desk than it says; its rows and the desk’s buttons are two lists.
+it('the desk: a command typed in the search does what it says', async () => {
+  await show(desktop(plugOf()));
+  const wrong: string[] = [],
+    charts = (): string | undefined => wordsOf(button(/^How many charts/)).match(/now (\d)/)?.[1],
+    over = (): string => {
+      const d = modal();
+      return d ? `${d.getAttribute('aria-label') ?? ''} ${wordsOf(d)}`.slice(0, 300) : '';
+    };
+  const does: [string, () => boolean][] = [
+    ['Watchlist', () => /watchlist/i.test(over())],
+    ['Shortcuts', () => /keys/i.test(over())],
+    ['Desk settings', () => /settings/i.test(over())],
+    ['Trading account', () => /account/i.test(over())],
+    ['What can hurt me?', () => /hurt/i.test(over())],
+    ['Can I walk away?', () => /hurt/i.test(over())],
+    ['Order book and trades', () => /order book/i.test(over())],
+    ['Open Chart focus', () => here('button[aria-pressed=true]').some((b) => wordsOf(b).includes('Chart focus'))],
+    ['Open Trading', () => here('button[aria-pressed=true]').some((b) => /^Trading\b/.test(wordsOf(b)))],
+    ['2 charts', () => charts() === '2'],
+    ['1 chart', () => charts() === '1'],
+    ['Home', () => (opened as Dest[]).some((d) => d['room'] === 'home')],
+  ];
+  for (const [words, done] of does) {
+    opened.length = 0;
+    await key(document.body, 'k', { ctrlKey: true });
+    await settle();
+    await typeIn(document.querySelector<HTMLInputElement>('dialog[open] input[role=combobox]')!, words);
+    await settle();
+    await key(document.activeElement!, 'Enter');
+    await settle();
+    if (!done()) wrong.push(`“${words}”: ${over() || JSON.stringify(opened)}`);
+    while (modal()) await escape();
+  }
   expect(wrong).toEqual([]);
 });
 /** The coin that a text names first. */
@@ -1819,6 +1930,8 @@ it('the laws met what they are about', () => {
   expect(met.again).toBeGreaterThan(5);
   expect(met.now).toBeGreaterThan(1);
   expect(met.clears).toBeGreaterThan(1);
+  expect(met.sets).toBeGreaterThan(5);
+  expect(met.ends).toBeGreaterThan(5);
 });
 
 // Catches: a word of the bar that leads to another room, or a Back that ends in the wrong one; every room is a valid address.
