@@ -287,6 +287,10 @@ async function main() {
     );
     process.exit(1);
   }
+  for (const r of results.filter((x) => /beta-(front|rooms|round)\.test|pre-push-hook\.test/.test(x.file))) {
+    console.log(`MEASURED ${r.file} ${r.ms} ms, ${tapCounts(r.output)?.tests} tests`);
+    for (const m of r.output.matchAll(/^ok \d+ - (.*)\n {2}---\n {2}duration_ms: ([\d.]+)/gm)) if (Number(m[2]) > 100) console.log(`MEASURED   ${Math.round(m[2])} ms ${m[1].slice(0, 90)}`);
+  }
   const slowest = [...results]
     .sort((a, b) => b.ms - a.ms)
     .slice(0, 4)
