@@ -1,4 +1,40 @@
-const b = page.getByRole('button',{name:/Confirm/});
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
-await page.waitForTimeout(8000);
-await t.snap('long-open');
+// installs, on a page's context, reads that fail or come late
+const install = async (p) => {
+  const ctx = p.context();
+  if (ctx.rig) return ctx.rig;
+  const rig = (ctx.rig = { fail: null, slow: [], hits: new Set() });
+  await ctx.route((u) => u.pathname.startsWith('/api/'), async (route) => {
+    const u = new URL(route.request().url()), path = u.pathname + decodeURIComponent(u.search);
+    const on = rig.fail || rig.slow.length;
+    if (on && u.pathname.endsWith('/api/v1/together')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+    if (rig.fail?.test(path)) { rig.hits.add('fail ' + u.pathname); return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"unavailable"}' }); }
+    const s = rig.slow.find((x) => x.re.test(path));
+    if (s) { rig.hits.add(`slow ${s.ms} ${u.pathname}`); await new Promise((r) => setTimeout(r, s.ms)); }
+    return route.fallback().catch(() => {});
+  });
+  return rig;
+};
+// every loss the screen tells of this trade, from the first moment of a load
+const record = async (p) => {
+  const ctx = p.context();
+  if (ctx.recording) return;
+  ctx.recording = true;
+  await ctx.addInitScript(() => {
+    const t0 = performance.now(); window.said = [];
+    setInterval(() => {
+      for (const m of (document.body?.textContent ?? '').match(/(?:A \d+% (?:fall|rise)|[A-Z]{2,6}[’']s worst day this year)[^$.]{0,60}\$[\d,]+(?:\.\d\d)?/g) ?? [])
+        if (!window.said.some((x) => x[1] === m)) window.said.push([Math.round((performance.now() - t0) / 100) / 10, m]);
+    }, 50);
+  });
+};
+await record(page);
+const rig = await install(page);
+const runs = { plain: [], year: [{ re: /pastPrices|dayLines|marketDays|candles\?[^ ]*interval=1d/i, ms: 9000 }], worth: [{ re: /\/venue\/(account-summary|balances)/, ms: 9000 }], markets: [{ re: /\/venue\/(markets|market-states)/, ms: 9000 }] };
+for (const [name, slow] of Object.entries(runs)) {
+  rig.slow = slow; rig.hits.clear();
+  await page.evaluate(() => { try { localStorage.clear(); } catch {} });
+  await page.goto('https://app.local-test.invalid/trade/perps?symbol=SOL-PERP'); await page.waitForTimeout(28000);
+  print(name, await page.evaluate(() => window.said), [...rig.hits].filter(x=>x.startsWith('slow')).slice(0,6));
+}
+rig.slow = [];
+await t.snap('desk-after-slow');
