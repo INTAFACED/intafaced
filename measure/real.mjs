@@ -40,11 +40,11 @@ const probe = `(() => {
     await tell(is); await wait(2500);
     const key = () => Object.keys(localStorage).find((k) => /\\.(last|home)-picture$/.test(k)), from = performance.now();
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange'));
-    while (!key() && performance.now() - from < 15000) await wait(50);
+    while (!key() && performance.now() - from < 90000) await wait(50);
     const why = { secure: isSecureContext, caches: typeof caches };
     try { const c = await caches.open('__try'); await c.put('/kept/x', new Response(new Blob(['x']))); why.put = !!(await caches.match('/kept/x', { cacheName: '__try' })); await caches.delete('__try'); } catch (e) { why.put = String(e); }
     const one = document.createElement('i'); one.textContent = 'a'; one.style.cssText = 'position:absolute;visibility:hidden;zoom:2;font-size:10px'; document.body.append(one); why.wide = ['1em', '10px', '0px'].map((v) => { one.style.letterSpacing = v; return one.getBoundingClientRect().width; }); one.remove();
-    for (const chunk of CHUNKS) try { const m = await import('/assets/' + chunk); if (m.take) { const from = performance.now(), got = await m.take(() => true); why[chunk.slice(0, 14)] = got ? [got.picture ? got.picture.type + ' ' + got.picture.size : Object.keys(got).join(), Math.round(performance.now() - from)] : 'null'; if (got && got.picture) await tell({ is: 'taken', type: got.picture.type, data: await read(got.picture) }); } } catch (e) { why[chunk.slice(0, 14)] = String(e && e.stack || e).slice(0, 300); }
+    if (!${JSON.stringify(process.env.STRESS ?? '')}) {} else for (const chunk of CHUNKS) try { const m = await import('/assets/' + chunk); if (m.take) { const from = performance.now(), got = await m.take(() => true); why[chunk.slice(0, 14)] = got ? [got.picture ? got.picture.type + ' ' + got.picture.size : Object.keys(got).join(), Math.round(performance.now() - from)] : 'null'; if (got && got.picture) await tell({ is: 'taken', type: got.picture.type, data: await read(got.picture) }); } } catch (e) { why[chunk.slice(0, 14)] = String(e && e.stack || e).slice(0, 300); }
     why.stands = [...document.querySelectorAll('.home, .who > .live, .feed.live, [inert], .ft-reading')].map((e) => e.className).slice(0, 8);
     const kept = { is: 'kept', why, key: (key() || 'NONE').slice(-14), after: Math.round(performance.now() - from), errors };
     if (key()) { const note = JSON.parse(localStorage[key()]), blob = await (await caches.match(note.in[1], { cacheName: note.in[0] })).blob(); Object.assign(kept, { type: blob.type, size: blob.size, data: await read(blob) }); }
@@ -67,7 +67,8 @@ async function go(name, address, open, shot) {
     const first = heard('first', 120_000); open(`http://localhost:${port}${address}`);
     if (!(await first)) console.log('REAL', name, 'never told of its first visit');
     await wait(300); shot(path.join(out, `real-${name}-live.png`));
-    const back = await heard('back', 60_000); if (!back) console.log('REAL', name, 'never came back');
+    let shots = 0, on = true; const film = (async () => { const kept = await heard('kept', 110_000); for (; on && kept && shots < 14; shots++) shot(path.join(out, `real-${name}-back-${String(shots).padStart(2, '0')}.png`)); })();
+    await film; const back = await heard('back', 60_000); on = false; if (!back) console.log('REAL', name, 'never came back');
     shot(path.join(out, `real-${name}-back.png`));
   } catch (e) { console.log('REAL', name, 'failed', String(e).slice(0, 400)); }
   sockets.close(); server.close();
