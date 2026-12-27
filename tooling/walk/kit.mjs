@@ -137,6 +137,11 @@ async function start() {
       '--disable-gpu',
       '--enable-begin-frame-control',
       '--run-all-compositor-stages-before-draw',
+      // With these the browser waits for every part of a picture, and once in ten changes of room it waited for ever: a colour that moves beside
+      // the page's own thread held the picture up, and the picture held the colour up.
+      '--disable-threaded-animation',
+      '--disable-threaded-scrolling',
+      '--disable-checker-imaging',
       `--host-resolver-rules=MAP *.${ZONE}:443 ${here.door}, MAP *.intafaced.com 127.0.0.1:1`,
       `--ignore-certificate-errors-spki-list=${here.spki}`,
     ],
@@ -266,7 +271,7 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
   };
 }
 /** The rooms by the buttons that lead there. */
-const ROOMS = { '/home': 'Home', '/trade': 'Markets', '/money': 'Money', '/money/activity': 'Activity', '/trade/futures': 'Desk' };
+const ROOMS = { '/home': 'Home', '/trade': 'Markets', '/money': 'Money', '/money/activity': 'Activity', '/trade/futures': 'Open the desk' };
 /** Walks to a room as a person does, by its button and from the desk over Home, for a third of what a page costs that loads anew. Where no button leads there it loads. */
 async function go(page, to) {
   const press = async (room) => {
