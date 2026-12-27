@@ -27,12 +27,5 @@ const record = async (p) => {
     }, 50);
   });
 };
-await page.goto('https://app.local-test.invalid/home');
-await page.waitForFunction(() => window.said?.some((x) => x[1].includes('9,862.84')), null, { timeout: 20000, polling: 50 }).catch(() => print('not seen this load'));
-await t.snap('home-partial');
-print(await page.evaluate(() => window.said.slice(0, 4)));
-const ph = await home('phone'); const p = ph.page; const r = p.context().rig; r.slow = []; r.fail = null;
-for (let i = 1; i <= 3; i++) {
-  await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(16000);
-  print('phone load', i, await p.evaluate(() => window.said.slice(0, 4)));
-}
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(14000);
+print(await page.evaluate(() => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (n.textContent.includes('9,862.84')) { let e = n.parentElement, path = []; const box = e.getBoundingClientRect(), vis = e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }); for (let i = 0; e && i < 6; i++, e = e.parentElement) path.push(e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ').join('.') : '') + (e.getAttribute('role') ? `[${e.getAttribute('role')}]` : '') + (e.getAttribute('aria-live') ? '[live]' : '')); out.push({ text: n.textContent.slice(0, 140), vis, box: [Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)], path: path.join(' < ') }); } return out; }));
