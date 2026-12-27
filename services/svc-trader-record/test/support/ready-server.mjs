@@ -32,5 +32,9 @@ const settings = new Promise((resolve) => {
 const server = pathToFileURL(`${process.cwd()}/dist/index.js`);
 for (const [, from] of readFileSync(server, 'utf8').matchAll(/^import .* from '(.+)';$/gm))
   await import(from.startsWith('.') ? new URL(from, server).href : pathToFileURL(createRequire(server).resolve(from)).href);
+// Fastify loads half of itself only when the first one is made, and Node its `fetch` when it is first used. This one serves nobody, and this
+// address leads nowhere.
+createRequire(server)('fastify')({ logger: { level: 'silent' } });
+await (await fetch('data:application/json,{}')).json();
 Object.assign(process.env, await settings);
 await import(server.href);

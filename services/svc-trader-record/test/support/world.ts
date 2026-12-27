@@ -153,13 +153,13 @@ export class World {
       .join('\n');
   }
   async finished(id: string): Promise<TraderRecord> {
+    const how = { seconds: 1_000, told: () => this.told() };
+    // The table is asked first, because every look through the service is work for the server that is making the record.
+    const isBeingRead = async (): Promise<boolean> =>
+      (await this.sql`SELECT 1 FROM records WHERE id = ${id} AND state = 'reading'`).length > 0;
+    await until(`record ${id} to be made`, isBeingRead, { ...how, good: (is) => !is, everyMs: 5 });
     const read = async (): Promise<TraderRecord> => (await this.call(`/v1/records/${id}`)).body;
-    return until(`record ${id} to be finished`, read, {
-      good: (r) => r.state !== 'reading',
-      seconds: 1_000,
-      everyMs: 10,
-      told: () => this.told(),
-    });
+    return until(`record ${id} to be finished`, read, { ...how, good: (r) => r.state !== 'reading' });
   }
   async result(address: string, more: object = {}): Promise<RecordResult & { id: string }> {
     const id = await this.ask(address, more);
@@ -190,4 +190,3 @@ export class World {
     return (await this.call('/v1/verify', { fileBase64: file.toString('base64') })).body;
   }
 }
-// Measuring, run 3 of 3.
