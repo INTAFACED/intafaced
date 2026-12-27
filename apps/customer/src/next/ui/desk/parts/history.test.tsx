@@ -439,13 +439,17 @@ test('History of a lent account has closed trades with their day, and of a paste
 
   // The newest page stands while older ones are read, and says so in both lists. It never says that no trade closed.
   const note = () => document.querySelector('.historyNav small')?.textContent;
-  await shown(`0x${'c0'.repeat(20)}`, { older: true, closed: [] });
+  await shown(`0x${'c0'.repeat(20)}`, { older: 'coming', closed: [] });
   expect(note()).toBe('Reading older ones');
   await act(async () => document.querySelector<HTMLButtonElement>('.historyNav button')!.click());
   expect(note()).toBe('After fees, before funding · reading older ones');
   expect(document.querySelector('.historyEmpty')?.textContent).toBe(
     'Closed trades are still being read. The newest fills are here already.',
   );
+  // The older ones didn't come: that is said too, and it is still no "none".
+  await shown(`0x${'c0'.repeat(20)}`, { older: 'missing', closed: [] });
+  expect(document.querySelector('.historyNav small')?.textContent).toMatch(/older ones can’t be read right now$/i);
+  expect(document.body.textContent).not.toContain('No trade closed');
 });
 
 // Catches: on a wide screen, and beside a recorded trade, Open orders and an empty History stood next to each other with the same price ranges in both.

@@ -39,7 +39,7 @@ const nameOf = (closed: Told['closed'], i: number): string => {
   return `${symbol} ${closedAt} ${same}`;
 };
 const toldOf = ({ state, from, closed, fills, lent }: Told): Before => ({
-  ...(state === 'coming' && { older: true as const }),
+  ...((state === 'coming' || state === 'missing') && from !== null && { older: state }),
   from: from === null ? null : Date.parse(from),
   closed: closed.map(({ symbol, closedAt, ...one }, i) => ({
     ...one,
@@ -71,20 +71,17 @@ export function beforeOf(reading: string, ask: AskBefore): Live<Before> {
       return { known: { ...so, value }, next: null };
     }
     if (before.state === 'here') return { known: { is: 'known', value: toldOf(before), at: Date.now() }, next: null };
-    if (before.state === 'coming') {
-      // The newest page comes with the account. A long history takes our service minutes in a busy hour, and nobody waits for that.
-      const told = before.from !== null && before.closed.length + before.fills.length > 0 ? JSON.stringify(before) : page;
-      const more = told !== page;
+    const next = before.state !== 'coming' ? LATER_MS : asked < SOON_ASKED ? SOON_MS : COMING_MS;
+    // The newest page comes with the account. A long history takes our service minutes in a busy hour, or doesn't come, and nobody waits for that.
+    if (before.closed.length + before.fills.length > 0) {
+      const told = JSON.stringify(before);
+      const same = told === page && so.is === 'known';
       page = told;
-      return {
-        known: more ? { is: 'known', value: toldOf(before), at: Date.now() } : so.is === 'known' ? so : { is: 'loading' },
-        next: asked < SOON_ASKED ? SOON_MS : COMING_MS,
-      };
+      return { known: same ? so : { is: 'known', value: toldOf(before), at: Date.now() }, next };
     }
-    return {
-      known: so.is === 'known' ? so : { is: 'unknown', why: before.state === 'missing' ? BEFORE_MISSING : BEFORE_MANY },
-      next: LATER_MS,
-    };
+    if (so.is === 'known') return { known: so, next };
+    if (before.state === 'coming') return { known: { is: 'loading' }, next };
+    return { known: { is: 'unknown', why: before.state === 'missing' ? BEFORE_MISSING : BEFORE_MANY }, next };
   }
   async function follow(): Promise<void> {
     if (asking || over) return;

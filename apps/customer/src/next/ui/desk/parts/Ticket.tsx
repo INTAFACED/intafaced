@@ -30,6 +30,7 @@ import type { Before } from '../../../plug/copy.ts';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
 import { abs, cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
+import { OLDER } from '../../../base/borrowed';
 import { dollars, shownOpenSums } from '../../../base/dollars';
 import {
   called,
@@ -152,7 +153,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
                 </Pair>
               ))
             ) : (
-              <Pair name={m.base}>{older ? 'Reading older ones' : 'None'}</Pair>
+              <Pair name={m.base}>{older ? OLDER[older] : 'None'}</Pair>
             )}
           </Buffered>
         </div>

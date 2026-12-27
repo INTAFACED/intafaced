@@ -87,3 +87,11 @@ export function borrowedNow(plug: Plug): Plug | null {
     found = copy ? standing(copy.now.read(), roomsOf(copy)) : null;
   return found && copy?.desk ? copy.desk(plug, found) : null;
 }
+
+/** What becomes of a looked-at account's trades before the newest ones. */
+export const OLDER = { coming: 'Reading older ones', missing: 'Older ones can’t be read right now' } as const;
+/** Among the newest ones no trade closed. Whether an older one did, nobody knows yet. */
+export const NONE_CLOSED_YET = {
+  coming: 'Closed trades are still being read. The newest fills are here already.',
+  missing: 'Closed trades can’t be read right now. The newest fills are here, and we keep asking.',
+} as const;
