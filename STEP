@@ -9,7 +9,9 @@ const homeSays = async () => { const b=(await P.locator('body').innerText()); fo
 const cash = async () => print('exchange:', kit.bookLine(await kit.venueBook(user)), '| money', (Number(await kit.venueMoney(user))/1e18).toFixed(6));
 const touchHold = async () => { const b = P.getByRole('button',{name:/^Hold to/i}).last(); await b.waitFor(); const x = await b.boundingBox(); print('HOLDING', await b.innerText()); const c = await P.context().newCDPSession(P); const pt=[{x:x.x+x.width/2,y:x.y+x.height/2}]; await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:pt}); await P.waitForTimeout(2200); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); await P.waitForTimeout(1500); };
 const dtext = async (n=700) => (await P.locator('[role=dialog]:visible').count()) ? (await D().innerText()).replace(/\n+/g,' | ').slice(-n) : '(no dialog)';
-await P.getByRole('button',{name:/^Allow trading/}).last().tap();
-await P.getByRole('button',{name:/^Hold to/i}).last().waitFor({timeout:12000}).catch(()=>print('no hold button after allow'));
-await T.snap('35-allowed'); print('AFTER ALLOW', await dtext(700));
-await touchHold(); await T.snap('36-short-open'); print('AFTER HOLD', await dtext(500)); await cash();
+await shut(); await P.waitForTimeout(500); await T.snap('37-home-with-short');
+const b=(await P.locator('body').innerText()).replace(/\n+/g,' | '); print('HOME', b.slice(0,420));
+await P.getByText('No target').first().tap(); await P.waitForTimeout(1300); await T.snap('38-trade'); print('TRADE', (await dtext(4000)).slice(0,600));
+await P.getByRole('button',{name:/^Close half/}).last().tap(); await P.waitForTimeout(1300); await T.snap('39-half-review'); print('HALF', await dtext(800));
+await touchHold(); await T.snap('40-half-done'); print('AFTER', await dtext(420)); await cash();
+const bk=await kit.venueBook(user); print('stop amount', bk.orders.map(o=>o.amount).join(), 'position', bk.positions.map(o=>o.size).join());
