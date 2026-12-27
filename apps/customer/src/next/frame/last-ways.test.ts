@@ -319,6 +319,27 @@ it.each(WHEN)('goes when the window changes, which has other places: %s', async 
   send('resize');
   await goesOn(when);
 });
+// Catches: somebody's old amounts that go on standing there when the app hears that it is somebody else's page now, or nobody's; and a picture that comes
+// back because the app says once more who this is.
+it.each(WHEN.slice(1))('follows what the app says about who this is: %s', async (when) => {
+  for (const who of [BEN, null]) {
+    await open(when);
+    window.__ifcFrame!.tell(ANN);
+    expect(seen()).toBe(true);
+    window.__ifcFrame!.tell(who);
+    expect(seen()).toBe(false);
+    await passes(5);
+    expect(seen()).toBe(false);
+    app.stop();
+    host()?.remove();
+  }
+  await open(when);
+  app.hidden.set(true);
+  expect(seen()).toBe(false);
+  localStorage.setItem(nameOf(ANN), '{}');
+  window.__ifcFrame!.tell(ANN);
+  await goesOn(when);
+});
 // Catches: a picture that a browser's own "resize" of the same size, or another tab's own notes, take away long before the desk is there.
 it.each(WHEN.slice(1))('stays when nothing of it changed: %s', async (when) => {
   await open(when);

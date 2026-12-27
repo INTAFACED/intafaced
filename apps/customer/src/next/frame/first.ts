@@ -32,7 +32,7 @@ interface Given {
   last?: string | undefined;
   /** The name of this version: no two with the same one ask for other files. */
   version?: string | undefined;
-  /** Whoever the head script asked. It tells who this is as soon as the server has said so. */
+  /** Whoever the head script asked. It tells who this is as soon as the server has said so, unless the app asked first (`Frame.tell`). */
   asked: Told | undefined;
 }
 /** A real desk that isn't whole after this long is seen as it is. */
@@ -147,6 +147,18 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     drawn: '',
     size,
     sign,
+    tell(userId) {
+      const same = frame.who === userId;
+      if (same && frame.said) return;
+      if (!same) frame.away?.();
+      frame.who = userId;
+      frame.said = true;
+      if (frame.over) return;
+      lastOne();
+      frame.known?.();
+      if (frame.told) frame.told(same);
+      else if (!same && begun) draw();
+    },
     unpack(note) {
       if (ahead?.note === note) return ahead;
       const image = new Image(),
@@ -250,16 +262,6 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     else soon ??= setTimeout(() => leave(desk), WHOLE_MS);
   });
   eye.observe(page, { childList: true, subtree: true });
-  if (asked)
-    asked.tell = (userId) => {
-      const same = frame.who === userId;
-      frame.who = userId;
-      frame.said = true;
-      if (frame.over) return;
-      lastOne();
-      frame.known?.();
-      if (frame.told) frame.told(same);
-      else if (!same && begun) draw();
-    };
+  if (asked) asked.tell = frame.tell;
   return !known;
 }

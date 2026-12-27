@@ -235,7 +235,8 @@ it('shows how a person set up their desk, and says its name only to them', async
   expect(shade()!.textContent).toContain('Create an account');
 });
 
-// Catches: a visitor's frame without a way to sign in, because its words were there before the server's answer.
+// Catches: a visitor's frame without a way to sign in, because its words were there before the server's answer; and one that is drawn again while the desk
+// waits for the machine, because the app says once more what the page itself has heard (`features/session/page-session.ts`).
 it('says that nobody is signed in once the server has said so, and not before', async () => {
   const asked = open();
   await vi.waitFor(() => expect(shade()!.textContent).toContain('Markets'));
@@ -243,6 +244,9 @@ it('says that nobody is signed in once the server has said so, and not before', 
   asked.tell!(null);
   expect(shade()!.querySelector('.topbar')!.textContent).toContain('Sign in');
   expect(shade()!.querySelector('.wallet')!.textContent).toContain('Create an account');
+  const drawn = shade()!.querySelector('.topbar');
+  window.__ifcFrame!.tell(null);
+  expect(shade()!.querySelector('.topbar')).toBe(drawn);
 });
 
 // Catches: somebody who opens the desk every day and pays for what only a first visit needs, a page without words because their files are gone from the

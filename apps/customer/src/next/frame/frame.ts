@@ -25,6 +25,11 @@ export interface Frame {
   finger?: number;
   /** Draws the first picture, once. */
   begin(): void;
+  /**
+   * The server has said who this is, null for a visitor. The head script asks it (`shared/early-question.ts`), but where all files are in the cache the app
+   * is often quicker and asks by itself. So the app says it too, each time somebody signs in or out (`features/session/page-session.ts`).
+   */
+  tell(userId: string | null): void;
   /** It had the boxes. */
   stands: boolean;
   /** The keys that open the search, as they are printed on this keyboard: the first on its cap, and both in a line. */
