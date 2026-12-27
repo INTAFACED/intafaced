@@ -1,0 +1,98 @@
+# What the practice exchange hears from the real one while a walk's first tester gets in. It lives on this branch alone and is no check of any
+# pull request.
+name: Services ruler (temporary)
+on:
+  push:
+    branches: ['bench/services-ruler*']
+    paths: [START]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: services-ruler-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  walk:
+    name: Walk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        one: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+    steps:
+      # The commit that starts a walk names the version in its message (tooling/walk/walk.mjs).
+      - name: The version it walks
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 080bc38b2dc9f8caf62d365fd42a1a447fb7292b
+          persist-credentials: false
+      - name: The walk's own files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .walk
+          persist-credentials: false
+      - run: echo .walk >> .git/info/exclude
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/journey-runner
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: The Rust builds' key
+        id: rust
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "bins=stack-bins-$RUNNER_OS-$id"; echo "release=stack-rust-release-$RUNNER_OS-$id"; } >> "$GITHUB_OUTPUT"
+      - name: Main's Rust builds
+        id: bins
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.rust.outputs.bins }}
+          restore-keys: stack-bins-${{ runner.os }}-
+      - name: Main's Rust packages, when the Rust code changed
+        if: steps.bins.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/stack-state/cargo-target/release/deps
+            ${{ runner.temp }}/stack-state/cargo-target/release/build
+            ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
+          key: ${{ steps.rust.outputs.release }}
+          restore-keys: stack-rust-release-${{ runner.os }}-
+      - name: Install the browser
+        timeout-minutes: 5
+        uses: ./.github/actions/browser
+      - name: The beta's settings, under a name that leads nowhere
+        run: node .walk/tooling/walk/machine.mjs settings | tee -a "$GITHUB_ENV"
+      - name: Build
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: node tooling/scripts/local-test-stack.mjs build --no-admin
+      - name: Start the app (TEST funds only)
+        env:
+          INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+          INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+        run: |
+          node tooling/scripts/local-test-stack.mjs start --no-admin
+          node tooling/scripts/local-test-gates.mjs apply
+      - name: Walk
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: ./.walk/tooling/walk
+      - name: What the practice exchange heard
+        if: always()
+        run: node .walk/tooling/services-ruler/heard-at-start.mjs "$RUNNER_TEMP/stack-state/logs"
