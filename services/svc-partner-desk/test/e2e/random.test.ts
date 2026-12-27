@@ -85,6 +85,7 @@ class Lane {
   rough = new Set<number>();
   /** Honest desks: the total is read before the clock jumps on, as a service does that reads it once a minute. */
   reads = false;
+  steps: string[] = [];
   async open(rounding: string): Promise<void> {
     this.world = await World.open();
     this.offset = 0;
@@ -237,6 +238,7 @@ async function run(lane: Lane, seed: number): Promise<void> {
   lane.reads = honest;
   lane.rough.clear();
   const steps: string[] = [];
+  lane.steps = steps;
   const attempt = async <T>(what: string, act: () => Promise<T>): Promise<T | null> => {
     steps.push(what);
     try {
@@ -558,6 +560,16 @@ it(`${RUNS} random runs, seeds ${FIRST} to ${FIRST + (RUNS - 1) * STEP}`, { time
           used += 1;
           await run(lane, seed).catch((error: unknown) => {
             wrong.push(`seed ${seed}: the run itself failed: ${(error as Error).stack ?? String(error)}`.slice(0, 1_500));
+            if (LOG) {
+              const orders = await lane.world
+                .sql`SELECT o.*, (SELECT sum(size) FROM partner_desk.fills f WHERE f.order_id = o.id) AS traded FROM partner_desk.order_intents o ORDER BY prepared_ms DESC LIMIT 12`;
+              const splits = await lane.world.sql`SELECT * FROM partner_desk.desk_splits ORDER BY created_at DESC LIMIT 6`.catch(() => []);
+              const to = await lane.world.sql`SELECT * FROM partner_desk.desk_split_recipients`;
+              appendFileSync(
+                LOG,
+                `FAILED seed ${seed} ${JSON.stringify({ steps: lane.steps, message: (error as Error).message, orders, splits, to }, (_k, v: unknown) => (typeof v === 'bigint' ? String(v) : v))}\n`,
+              );
+            }
           });
           if (LOG) appendFileSync(LOG, `done ${seed} ${JSON.stringify(count)}\n`);
         }
