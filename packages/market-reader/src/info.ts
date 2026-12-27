@@ -382,7 +382,7 @@ export class InfoLine {
   }
 }
 
-function waitWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+export function waitWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.reject(new MarketReaderError('aborted', 'the read was cancelled'));
   return new Promise((ready, refuse) => {
     const onAbort = () => {

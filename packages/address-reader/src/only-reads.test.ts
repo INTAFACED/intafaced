@@ -102,7 +102,13 @@ it('every read goes to one of two fixed addresses', async () => {
   const exchange = new FakeExchange([{ coins: [] }]);
   const reader = new gives.AddressReader({
     ...exchange,
-    allowance: { room: async () => undefined, spent: () => undefined, held: () => undefined },
+    allowance: {
+      room: async () => undefined,
+      spent: () => undefined,
+      held: () => undefined,
+      quiet: async () => undefined,
+      said: () => undefined,
+    },
   });
   await reader.account(ADDRESS);
   expect(exchange.urls).toEqual(['wss://api.hyperliquid.xyz/ws']);

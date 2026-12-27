@@ -218,7 +218,10 @@ class Line {
   private open: Promise<void> = Promise.resolve();
   private readonly listening = new Map<string, Listening>();
 
-  constructor(private readonly connect: (url: string) => AddressSocket) {}
+  constructor(
+    private readonly connect: (url: string) => AddressSocket,
+    private readonly said: (messages: number) => void,
+  ) {}
 
   async join(address: string, who: Listening): Promise<void> {
     this.listening.set(address, who);
@@ -241,7 +244,9 @@ class Line {
   }
 
   say(method: 'subscribe' | 'unsubscribe', stream: Stream): void {
-    this.socket?.send(streamMessage(method, stream));
+    if (!this.socket) return;
+    this.said(1);
+    this.socket.send(streamMessage(method, stream));
   }
 
   leave(address: string): void {
@@ -275,7 +280,7 @@ export class AddressReader {
   private readonly trades = new Map<string, { readonly untilMs: number; readonly lists: Map<Trades, Promise<RealLines<RealFill>>> }>();
 
   constructor(private readonly options: AddressReaderOptions) {
-    this.line = new Line(options.connect ?? platformSocket);
+    this.line = new Line(options.connect ?? platformSocket, (messages) => options.allowance.said(messages));
     this.fetchImpl = options.fetch ?? platformFetch;
     this.clock = options.clock ?? Date.now;
   }
@@ -388,7 +393,10 @@ export class AddressReader {
     const socket = openLine(this.options.connect ?? platformSocket);
     await new Promise<void>((done) => {
       const over = setTimeout(done, TRADERS_MS);
-      socket.onopen = () => coins.forEach((coin) => socket.send(marketMessage('subscribe', { of: 'trades', coin })));
+      socket.onopen = () => {
+        this.options.allowance.said(coins.length);
+        coins.forEach((coin) => socket.send(marketMessage('subscribe', { of: 'trades', coin })));
+      };
       socket.onmessage = ({ data }) => tradersOf(data).forEach((one) => many.set(one, (many.get(one) ?? 0) + 1));
       socket.onclose = () => {
         clearTimeout(over);
@@ -596,12 +604,21 @@ export class AddressReader {
     return this.parsed(this.ask({ of: 'total', address }, turn, opts), read.recordOf);
   }
 
-  /** The whole account at one moment: read until two readings agree. Two people who ask for the same one get the same reading. */
-  account(address: string, opts?: { readonly signal?: AbortSignal }): Promise<RealAccount> {
-    if (opts?.signal?.aborted) return Promise.reject(new AddressReaderError('aborted', 'account read was cancelled'));
-    const running = this.reading.get(address) ?? this.read(address).finally(() => this.reading.delete(address));
+  /**
+   * The whole account at one moment: read until two readings agree. Two people who ask for the same one get the same reading. `past`: nobody waits
+   * for it, so it lets everybody else go first and leaves out the newest trades.
+   */
+  async account(
+    address: string,
+    { turn = 'person', signal }: { readonly turn?: 'person' | 'past'; readonly signal?: AbortSignal } = {},
+  ): Promise<RealAccount> {
+    if (!signal?.aborted && !this.reading.has(address))
+      await this.options.allowance.quiet(turn, signal).catch((error: unknown) => {
+        if (!signal?.aborted) throw error;
+      });
+    if (signal?.aborted) throw new AddressReaderError('aborted', 'account read was cancelled');
+    const running = this.reading.get(address) ?? this.read(address, turn).finally(() => this.reading.delete(address));
     this.reading.set(address, running);
-    const signal = opts?.signal;
     if (!signal) return running;
     return new Promise<RealAccount>((resolve, reject) => {
       const onAbort = () => reject(new AddressReaderError('aborted', 'account read was cancelled'));
@@ -619,7 +636,7 @@ export class AddressReader {
     });
   }
 
-  private async read(address: string): Promise<RealAccount> {
+  private async read(address: string, turn: 'person' | 'past'): Promise<RealAccount> {
     const paidIn = () => this.parsed(this.keep('lists', LISTS_KEPT_MS), read.tokensOf);
     // It is awaited below. Until then a refusal has to wait there and not end the process.
     const known = paidIn();
@@ -643,7 +660,7 @@ export class AddressReader {
     const next = (): Promise<Required<Round>> => {
       round = {};
       const answer = new Promise<Required<Round>>((take) => (whole = take));
-      const asks = newest.take();
+      const asks = turn === 'past' ? [] : newest.take();
       for (const old of streams) if (isPart(old.of) || asks.some((of) => of === old.of)) drop(old);
       // No reading waits for the newest trades. They are told once, and again only when something was traded since.
       for (const of of [...asks, ...PARTS]) listen({ of, address });
@@ -663,7 +680,7 @@ export class AddressReader {
         },
         gone: () => lost(new AddressReaderError('down', 'the connection to the exchange ended')),
       });
-      listen({ of: 'paid', address });
+      if (turn === 'person') listen({ of: 'paid', address });
       const first = await next();
       let tokens = await known;
       if (this.isNew(first, tokens)) {
