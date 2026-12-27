@@ -12,6 +12,10 @@ const link = page.getByRole('button', { name: 'Open the approval page' }).or(pag
 await link.click(); await page.waitForTimeout(2500);
 const a = page.context().pages().at(-1);
 const yes = a.getByRole('button', { name: /^Approve [\d,.]+ USDC/ }); print('PRESS', await yes.innerText()); await yes.click();
-const began = Date.now(); await a.getByText(/^Paid/).first().waitFor({ timeout: 180000 });
-print('PAID after', Math.round((Date.now() - began) / 1000), 's:', (await a.locator('body').innerText()).replace(/0x[0-9a-fA-F]{8,}/g, '0x…').replace(/\s+/g, ' ').slice(0, 700));
+const began = Date.now(), text = async () => (await a.locator('body').innerText()).replace(/0x[0-9a-fA-F]{8,}/g, '0x…').replace(/\s+/g, ' ');
+for (let last = ''; Date.now() - began < 150000; await a.waitForTimeout(1000)) {
+  const now = (await text()).match(/Approved ?\d of \d.{0,120}/)?.[0]; if (now !== last) print(Math.round((Date.now() - began) / 1000), 's', last = now);
+  if (/Final ?(Dec|\d|at)/.test(now)) break;
+}
 await a.screenshot({ path: '/tmp/paid.png' });
+await page.goto('https://payouts.local-test.invalid/desk'); await page.waitForTimeout(4000); print('DESK', (await page.locator('body').innerText()).replace(/\s+/g, ' ').match(/(Payouts Title|Title Made|It holds).{0,300}/)?.[0]); await t.snap('desk');
