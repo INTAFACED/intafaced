@@ -104,7 +104,10 @@ describe('leave ("Before you go")', () => {
         value: { equity: '3402', free: '0', withdrawable: '0', marginUsed: '0', openProfit: '0', ...more },
       } as const,
     });
-    expect(said(holds({}))).toMatchObject({ words: 'BTC’s worst day this year would close your trade, costing $3,402.', stake: '3402' });
+    expect(said(holds({}))).toMatchObject({
+      words: 'BTC’s worst day this year would close your trade, costing up to $3,402.',
+      stake: '3402',
+    });
     const unread = 'Your BTC trade has no auto-sell on drops. What a bad move would cost can’t be read right now.';
     expect(said({ account: { is: 'unknown', why: 'TEST' } })).toMatchObject({ words: unread, stake: '0', unread: true });
     expect(said(holds({ unread: ['equity'] }))).toMatchObject({ words: unread, stake: '0', unread: true });
