@@ -1070,7 +1070,7 @@ function Others({ of, open, turn }: { of: readonly (readonly [string, string])[]
           </span>
         )
       }
-      name={open ? 'Show fewer' : `${of.length} more coins`}
+      name={open ? 'Show fewer' : `${of.length} more ${of.length === 1 ? 'coin' : 'coins'}`}
       sub={open ? '' : fit(of.map(([, n]) => n))}
       {...(open ? {} : { b: worth ? cash(worth) : '–', d: did ? <span className={tone(did)}>{cash(did, true)}</span> : '' })}
     />
@@ -1154,7 +1154,7 @@ function Rest({ of, open, turn }: { of: readonly MarketId[]; open: boolean; turn
           </span>
         )
       }
-      name={open ? 'Show fewer' : `${of.length} more trades`}
+      name={open ? 'Show fewer' : `${of.length} more ${of.length === 1 ? 'trade' : 'trades'}`}
       sub={open ? '' : fit(of.map((m) => baseOf(plug, m)))}
       {...(open ? {} : { b: made ? <span className={tone(made)}>{trim(made, true)}</span> : '–', d: 'together' })}
     />
