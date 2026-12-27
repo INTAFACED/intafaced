@@ -1,3 +1,4 @@
-t = await home('phone'); page = t.page;
-await page.getByRole('button',{name:/^Review/}).tap(); await page.waitForTimeout(2200); await t.snap('p03-review');
-print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog]')].map(d=>d.innerText.slice(0,900)).join('\n---\n')));
+t = await open('phone'); page = t.page; page.setDefaultTimeout(4000);
+await page.getByRole('button',{name:/See it/}).tap(); await page.waitForTimeout(1500);
+await page.getByText('Review',{exact:true}).last().tap(); await page.waitForTimeout(2200); await t.snap('p03-review');
+const h = page.getByRole('button',{name:/Hold to/}).last(); const b = await h.boundingBox(); print(JSON.stringify(b));
