@@ -226,17 +226,20 @@ export async function play(
     if (navigator.credentials)
       for (const name of ['get', 'create']) Object.defineProperty(navigator.credentials, name, { configurable: true, value: no });
   });
-  // A part that comes and goes by itself, for ever: how often something is put in or taken out, and where.
+  // A part that comes and goes by itself, for ever: how often the same thing is put in at the same place.
   await ctx.addInitScript(() => {
-    const turns = { n: 0, where: new Map() };
+    const turns = { n: 0, same: new Map() };
     globalThis.__turns = turns;
     const name = (el) => (el?.tagName ? `${el.tagName.toLowerCase()}${[...(el.classList ?? [])].map((c) => `.${c}`).join('')}` : '');
     const watch = () =>
       new MutationObserver((all) => {
         turns.n += all.length;
-        const at = all[0].target;
-        const k = `${name(at.parentElement)}>${name(at)}`;
-        if (turns.where.size < 200) turns.where.set(k, (turns.where.get(k) ?? 0) + all.length);
+        if (turns.same.size > 400) return;
+        for (const { target, addedNodes } of all)
+          for (const one of addedNodes) {
+            const k = `${name(target.parentElement)}>${name(target)}|${name(one)} ${(one.textContent ?? '').trim().slice(0, 40)}`;
+            turns.same.set(k, (turns.same.get(k) ?? 0) + 1);
+          }
       }).observe(document.documentElement, { childList: true, subtree: true });
     if (document.documentElement) watch();
     else document.addEventListener('readystatechange', watch, { once: true });
@@ -428,30 +431,35 @@ export async function play(
     ask(() => {
       const t = globalThis.__turns;
       if (!t) return null;
-      const said = { n: t.n, where: [...t.where].sort((a, b) => b[1] - a[1])[0] ?? null };
+      const said = { n: t.n, most: [...t.same].sort((a, b) => b[1] - a[1])[0] ?? null };
       t.n = 0;
-      t.where.clear();
+      t.same.clear();
       return said;
     });
   let countedAt = Date.now();
-  /** Nobody presses anything, and still parts of the page come and go more than a hundred times a second. */
+  /** Nobody presses anything, and still the same part of the page comes and goes many times a second. */
   async function comesToRest() {
     const busy = await turnsNow();
-    const since = (Date.now() - countedAt) / 1000;
+    const since = Math.max(0.3, (Date.now() - countedAt) / 1000);
     countedAt = Date.now();
-    if (!busy || busy.n / Math.max(0.3, since) < 100) return;
+    if (!busy?.most || busy.most[1] / since < 4) return;
     await wait(1500);
     await turnsNow();
     await wait(1000);
     const still = await turnsNow();
     countedAt = Date.now();
-    rec.notes.turns = Math.max(rec.notes.turns ?? 0, still?.n ?? 0);
-    if (still && still.n > 100)
-      await fault('the page never comes to rest', {
-        where: still.where?.[0] ?? '',
-        words: `${still.n} parts came or went in one second`,
-        same: 'never rests',
-      });
+    // Lists of empty places put the same nothing in many times at once: only what goes on for a second longer counts.
+    if (!still?.most || still.most[1] < 6) return;
+    await wait(1000);
+    const again = await turnsNow();
+    countedAt = Date.now();
+    if (!again?.most || again.most[1] < 6 || again.most[0] !== still.most[0]) return;
+    const [where, what] = again.most[0].split('|');
+    await fault('the page never comes to rest', {
+      where,
+      words: `"${what}" came ${again.most[1]} times in one second`,
+      same: `never rests ${plain(what)}`,
+    });
   }
   /** One look, and a second one for whatever is new: only what both saw is a fault. */
   async function see() {
