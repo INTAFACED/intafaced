@@ -7,6 +7,7 @@ import { recording, serve } from './server.mjs';
 const [build, only] = process.argv.slice(2);
 if (only === 'why') await import('./why.mjs');
 if (only === 'walk') await import('./walk.mjs');
+if (only === 'unseen') await import('./unseen.mjs');
 const b = await chromium.launch({ channel: process.env.CI ? 'chrome' : undefined, args: ['--disable-background-networking'] }), server = await serve(build, { visitor: false });
 const probe = fs.readFileSync(new URL('./page.js', import.meta.url), 'utf8').replace('__THEN__', String(recording.at)).replace('__LIGHT__', 'true');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
