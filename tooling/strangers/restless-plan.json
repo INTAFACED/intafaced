@@ -1,0 +1,5 @@
+{
+  "runners": [
+    { "name": "phone", "os": "ubuntu-24.04", "engine": "chrome", "args": "--lively 1 --from 1 --count 3 --at-once 3 --shape \"phone\"" }
+  ]
+}
