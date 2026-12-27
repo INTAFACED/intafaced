@@ -171,6 +171,23 @@ export function lingering<T>(one: Store<T>, forMs: number): Store<T> {
   };
 }
 
+/**
+ * Whether that moment has come, and whoever watches hears of it then. For what stands only for a while: nothing else that is read has to change when that
+ * while is over, so without this the figure would go on standing.
+ */
+export const reached = (at: Time): Store<boolean> => ({
+  read: () => Date.now() >= at,
+  watch(onChange) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const again = () => {
+      const left = at - Date.now();
+      if (left > 0) timer = setTimeout(() => (Date.now() >= at ? onChange() : again()), left);
+    };
+    again();
+    return () => clearTimeout(timer);
+  },
+});
+
 const unheard = new Set<() => void>();
 const listening = new Map<() => void, number>();
 function hear() {
@@ -331,8 +348,12 @@ export function perKeyLately<T extends Store<unknown>>(make: (key: string) => T,
   };
 }
 
-/** What one reading of the services says. `late`: this is the last good answer, and the newest read failed. */
-export type Answer<T> = { value: T; at: Time; late?: boolean } | { missing: 'loading' } | { missing: 'unread'; why: string };
+/**
+ * What one reading of the services says. `late`: this is the last good answer, and the newest read failed. `over`: what was known before can't be true
+ * any more, so it doesn't stay either.
+ */
+export type Answer<T> =
+  { value: T; at: Time; late?: boolean } | { missing: 'loading' } | { missing: 'unread'; why: string; over?: boolean };
 
 export const LOADING = { missing: 'loading' } as const;
 export const has = <T>(one: Answer<T>): one is { value: T; at: Time; late?: boolean } => 'value' in one;
@@ -340,7 +361,7 @@ export const has = <T>(one: Answer<T>): one is { value: T; at: Time; late?: bool
 /**
  * An answer as a screen gets it. Once there was a good one it never goes away because a read is slow or fails: it stays,
  * as `old`, with the time it was true. `whose` says what it is about (a person's wallet, a market): when that changes,
- * the last answer was about something else and is gone.
+ * the last answer was about something else and is gone. It also goes where the answer itself says that it is `over`.
  */
 export function live<T>(whose: (get: Get) => string, work: (get: Get) => Answer<T>, pace?: Pace): Live<T> {
   let last: { whose: string; value: T; at: Time } | null = null;
@@ -352,6 +373,7 @@ export function live<T>(whose: (get: Get) => string, work: (get: Get) => Answer<
       last = { whose: about, value: now.value, at: now.at };
       return { is: now.late ? 'old' : 'known', value: now.value, at: now.at };
     }
+    if (now.missing === 'unread' && now.over) last = null;
     if (last) return { is: 'old', value: last.value, at: last.at };
     return now.missing === 'loading' ? { is: 'loading' } : { is: 'unknown', why: now.why };
   }, pace);

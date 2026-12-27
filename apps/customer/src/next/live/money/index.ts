@@ -3,7 +3,7 @@ import { coinName } from '@intafaced/contracts/coin-name';
 import { add, dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import { coinFullName } from '../../../shared/coin-names';
-import type { Account, Dec, Holding, Known, Live, Quote } from '../../plug';
+import type { Account, Dec, Holding, Known, Live, Quote, Time } from '../../plug';
 import type { Gap, Place, Where } from '../../plug/money';
 import * as account from '../account';
 import { quotes } from '../market';
@@ -11,19 +11,24 @@ import { its } from '../moves/sending/own';
 import { keepers } from '../orders/aside';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
-import { all, derive, has, live, LOADING, map, type Answer, type Get } from '../store';
+import { all, derive, has, live, LOADING, map, perObject, reached, type Answer, type Get, type Store } from '../store';
+import { createBehind, SOON_MS, WAIT_MS } from './behind';
 import { behindOf, written } from './cents';
 import { boughtOf, dayOf, soldInADay } from './coins';
 import { copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
-import { landedIn, listed } from './lists';
+import { coinsReadAt, landedIn, listed } from './lists';
+import type { Moved } from './moved';
 import { createOnce, type Lying, type Way } from './once';
+import { cameIn, isDollar } from './past';
 import { credits, depositRoute, intoSpending, spending, wallet } from './reads';
+import { whichOne } from './settled';
 import { createStands } from './stands';
 
 const asAnswer = <T>(one: Known<T>): Answer<T> => {
   if (one.is === 'known' || one.is === 'old') return { value: one.value, at: one.at, ...(one.is === 'old' ? { late: true } : {}) };
-  return one.is === 'loading' ? LOADING : { missing: 'unread', why: one.why };
+  // it stays as long as it can by itself, so nothing that stands on it does so longer
+  return one.is === 'loading' ? LOADING : { missing: 'unread', why: one.why, over: true };
 };
 const short = (symbol: string) => symbol.replace(/^[a-z0-9]+:/i, '').replace(/-PERP$/, '');
 const positive = (amount: string) => (dec(amount) ?? ZERO) > ZERO;
@@ -284,12 +289,45 @@ const standing = createStands();
 export const have: Live<Have> = live(account.whose, (get) => standing(account.whose(get), seenNow(get)));
 const part = <T>(pick: (all: Have) => T): Live<T> => live(account.whose, (get) => map(asAnswer(get(have)), pick));
 
+const CENT = dec('0.01')!;
+const isBehind = createBehind(CENT);
+let waiting: { readonly whose: string; readonly since: Time } | null = null;
+const coinsMoved = perObject((moved: readonly Moved[]) =>
+  cameIn(moved).flatMap((one) => one.legs.filter((leg) => leg.where === 'trading' && !isDollar(leg.asset))),
+);
+/**
+ * What lies in trading and the exchange's lists don't agree yet: a coin came or went that the lists can't tell of, because they were read before it did.
+ * Counted together they say that it always lay there. Dollars have a check of their own (`driftOf`).
+ *
+ * `waits`: the next read of the lists tells. `late`: it should have come by now. `over`: a minute went by and none came that can, so nobody knows it.
+ */
+export const coinsBehind: Store<false | 'waits' | 'late' | 'over'> = derive((get) => {
+  const [cash, now, lists, prices] = [account.balances(get), asAnswer(get(have)), get(listed), asAnswer(get(quotes))];
+  if (!has(cash) || (has(now) && now.value.copied)) return false;
+  const priced = has(prices) ? prices.value : {};
+  // until the total is there, only since when it lies there is remembered
+  const lying = has(now)
+    ? now.value.holdings.filter((one) => one.where === 'trading' && !one.onItsWay)
+    : cash.value.map(({ asset, total }) => ({ asset: coinName(asset), amount: total }));
+  const lies = lying.flatMap(({ asset, amount }) =>
+    isDollar(asset) ? [] : [{ asset, amount: dec(amount) ?? ZERO, each: dec(priced[`${asset}-USDC`]?.mark) }],
+  );
+  const silent = has(lists) ? lists.value.gaps.flatMap((one) => (one.of === 'trading' ? [one.words] : [])) : [];
+  const [whose, told] = [whichOne(get), has(now) && has(lists) ? coinsMoved(lists.value.moved) : null];
+  const waits = isBehind([whose, ...silent].join('\n'), lies, told, coinsReadAt(get));
+  if (!waits || told === null) waiting = null;
+  else if (waiting?.whose !== whose) waiting = { whose, since: Date.now() };
+  if (!waits || !waiting) return waits && 'waits';
+  if (get(reached(waiting.since + WAIT_MS))) return 'over';
+  return get(reached(waiting.since + SOON_MS)) ? 'late' : 'waits';
+});
+
 /** The coins, each with what it did in a day and since it was bought, where the lists of what happened tell it. */
 export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
-  const [there, lists] = [asAnswer(get(have)), get(listed)];
+  const [there, lists, waits] = [asAnswer(get(have)), get(listed), get(coinsBehind)];
   return map(there, (all) => {
     const rows = written(all).holdings;
-    const whole = has(lists) && lists.value.gaps.length === 0 ? lists.value.moved : null;
+    const whole = has(lists) && lists.value.gaps.length === 0 && !waits ? lists.value.moved : null;
     return rows.map((one) => {
       if (whole === null) return { ...one, day: null };
       const bought = boughtOf(one, whole);

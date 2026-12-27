@@ -295,13 +295,15 @@ describe('the withdrawals an account signed', () => {
     delta: { type: 'withdraw', usdc: '9.0', nonce: nonce * 1000, fee: '1.0' },
   });
 
-  function account(ledgers: Record<string, { time: number }[]>) {
+  /** `takes`: how long the venue takes for an answer. */
+  function account(ledgers: Record<string, { time: number }[]>, takes = 0) {
     let now = START;
     const starts: number[] = [];
     const fetch: FetchLike = async (_url, init) => {
       const { user, startTime } = JSON.parse(init.body) as { user: string; startTime: number };
       starts.push(startTime);
       const listed = (ledgers[user] ?? []).filter((e) => e.time >= startTime).sort((x, y) => x.time - y.time);
+      now += takes;
       return { ok: true, status: 200, text: async () => JSON.stringify(listed.slice(0, VENUE_CUTS_AT)) };
     };
     const venue = new Probe({ appEnv: 'test', fetch, clock: () => new Date(now), shareReads: true });
@@ -385,6 +387,24 @@ describe('the withdrawals an account signed', () => {
     expect(later[0]?.seenAt).toEqual(new Date(START - 500));
     expect(new Set(later.map((d) => d.depositRef)).size).toBe(busy.length + 2);
     expect(s.starts).toHaveLength(4);
+  });
+
+  // Catches: a list from before a reward came, handed out as if it were of now: whoever counts back through it takes the reward for owned all along.
+  it('say when they were asked for, also when the answer was kept', async () => {
+    const s = account({ [OWNER]: [deposit(START - 4_000)] }, 3_000);
+    const who = { venueId: s.venue.venue.id, owner: OWNER, subAccount: null };
+    const read = async () =>
+      (await Promise.all([s.venue.ownMoves(who), s.venue.departures(who), s.venue.arrivals(who), s.venue.deposits(who)])).map(({ asOf }) =>
+        asOf.getTime(),
+      );
+    // what happened while it was on its way may be missing from it
+    expect(await read()).toEqual([START, START, START, START]);
+    s.tick(READ_FRESH_MS.heavy - 1);
+    expect(await read()).toEqual([START, START, START, START]);
+    s.tick(1);
+    const again = START + 3_000 + READ_FRESH_MS.heavy;
+    expect(await read()).toEqual([again, again, again, again]);
+    expect(s.starts).toEqual([0, 0]);
   });
 
   // Catches: a list that can't be read to its end shown as if it were whole, or asked for again and again.
