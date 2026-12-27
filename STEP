@@ -16,7 +16,7 @@ const install = async (p) => {
 };
 const ph = await home('phone'); const p = ph.page;
 await p.getByText('1.64884 SOL').first().tap(); await p.waitForTimeout(4000);
-await p.getByRole('button',{name:/Set auto-sell/}).first().tap(); await p.waitForTimeout(4000);
+await p.getByText('Set one').first().tap(); await p.waitForTimeout(5000);
 await ph.snap('autosell-read'); print(await p.evaluate(()=>JSON.stringify(history.state)?.slice(0,300)));
 const rig = await install(p);
 rig.fail = /\/api\/v1\/venue\/(balances|account-summary)/;
