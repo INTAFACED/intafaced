@@ -31,7 +31,7 @@ async function look(name, n, kitFile, { routed = false, env = {}, ...more } = {}
     prev = now; c.send({ id: m.id }); });
   await new Promise((ok) => c.on('exit', ok)); clearInterval(poll); door.close(); front.close();
   const sum = (k) => +rows.reduce((a, r) => a + r[k], 0).toFixed(2), by = {}; for (const r of rows) for (const [k, v] of Object.entries(r.by)) by[k] = +((by[k] ?? 0) + v).toFixed(2);
-  const res = { name, n, s: sum('s'), cpu: sum('cpu'), net: sum('net'), pipe: sum('pipe'), pics: sum('pics'), by, seen, err: err ?? (!seen ? bad.slice(-400) : undefined), rows }; print(JSON.stringify(res)); return res;
+  const res = { name, n, s: sum('s'), cpu: sum('cpu'), net: sum('net'), pipe: sum('pipe'), pics: sum('pics'), by, seen, err: err ?? (!seen ? bad.slice(-400) : undefined), ...(env.DEBUG && { bad: bad.replace(/^.*(dbus|DEPRECATED|gcm|font).*$/gim, '').slice(-3500) }), rows }; print(JSON.stringify(res)); return res;
 }
 const FRONT = (await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs')).STACK_PORTS.customer;
 const person = path.join(dir, 'person.json');
@@ -42,5 +42,5 @@ const STOCK = path.join(process.cwd(), 'tooling/walk/kit.mjs'), LIGHT = path.joi
 await t.browser.close();
 await (async () => { const k = await import(STOCK + '?own'); Object.assign(k.here, kit.here); const a = await k.another('laptop', 'x'); fs.writeFileSync(person, JSON.stringify({ who: a.who, kept: await a.keep() })); await a.browser.close(); })();
 print(os.cpus().length, os.cpus()[0].model);
-await look("light", 1, LIGHT, { think: 6 });
+await look("light", 1, LIGHT, { think: 6, env: { DEBUG: "pw:browser*" } });
 for (const n of ["light-1"]) for (const x of fs.readdirSync(path.join(dir, n))) fs.copyFileSync(path.join(dir, n, x), path.join(kit.here.out, `${n}-${x}`));
