@@ -149,6 +149,12 @@ const dots = (side: number): number => Math.ceil(side * devicePixelRatio - 0.01)
 /** Without loss as long as it is no larger than this, because it holds letters and lines. A large screen's is a little rougher then. */
 const MOST = 1_100_000;
 const LATER_MS = 500;
+/** Every browser does but Safari. */
+async function writesWebp(): Promise<boolean> {
+  const one = new OffscreenCanvas(1, 1);
+  one.getContext('2d');
+  return (await one.convertToBlob({ type: 'image/webp' })).type === 'image/webp';
+}
 export async function photo(room: HTMLElement, change: (copy: HTMLElement) => void, more = ''): Promise<Blob> {
   if (!enlarges()) throw new Error('not exact');
   const sharp = devicePixelRatio,
@@ -175,13 +181,16 @@ export async function photo(room: HTMLElement, change: (copy: HTMLElement) => vo
     text = new XMLSerializer().serializeToString(page);
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${size}><foreignObject ${size}>${text}</foreignObject></svg>`)}`;
   await image.decode();
-  // Safari, which writes no WebP, looks for the pictures inside only once it draws this one, and has them a moment later. Nothing says when.
-  const first = new OffscreenCanvas(1, 1);
-  first.getContext('2d')!.drawImage(image, 0, 0);
-  if ((await first.convertToBlob({ type: 'image/webp' })).type !== 'image/webp') await new Promise((go) => setTimeout(go, LATER_MS));
-  const canvas = new OffscreenCanvas(w, h);
-  canvas.getContext('2d', { alpha: false })!.drawImage(image, 0, 0);
-  // Safari writes no WebP. What it gives then is without loss too, and larger.
+  const canvas = new OffscreenCanvas(w, h),
+    paper = canvas.getContext('2d', { alpha: false })!;
+  paper.drawImage(image, 0, 0);
+  // Safari looks for the pictures inside only once it draws them, and has them a moment later. Nothing says when.
+  if (!(await writesWebp())) {
+    await new Promise((go) => setTimeout(go, LATER_MS));
+    paper.clearRect(0, 0, w, h);
+    paper.drawImage(image, 0, 0);
+  }
+  // What Safari gives instead of WebP is without loss too, and larger.
   for (const [type, quality] of [
     ['image/webp', 1],
     ['image/webp', 0.9],
