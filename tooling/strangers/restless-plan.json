@@ -1,65 +1,40 @@
 {
   "runners": [
     {
-      "name": "windows 1",
+      "name": "again 1",
       "os": "windows-latest",
       "engine": "chrome",
-      "args": "--lively 1 --from 9401 --count 12 --at-once 3"
+      "args": "--lively 1 --from 9548 --count 1 --at-once 1 --shape \"phone\""
     },
     {
-      "name": "windows 2",
+      "name": "again 2",
       "os": "windows-latest",
       "engine": "chrome",
-      "args": "--lively 1 --from 9421 --count 12 --at-once 3"
+      "args": "--lively 1 --from 9548 --count 1 --at-once 1 --shape \"phone\""
     },
     {
-      "name": "linux",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "args": "--lively 1 --from 9441 --count 12 --at-once 3"
-    },
-    {
-      "name": "any size",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "args": "--lively 1 --from 9461 --count 12 --at-once 3 --sizes any --shape \"laptop 1366\""
-    },
-    {
-      "name": "linux safari",
-      "os": "ubuntu-24.04",
-      "engine": "webkit",
-      "args": "--lively 1 --from 9481 --count 12 --at-once 3"
-    },
-    {
-      "name": "mac",
-      "os": "macos-15",
-      "engine": "webkit",
-      "args": "--lively 1 --from 9501 --count 12 --at-once 2"
-    },
-    {
-      "name": "small phone",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "args": "--lively 1 --from 9521 --count 12 --at-once 3 --shape \"small phone\""
-    },
-    {
-      "name": "phone",
+      "name": "again 3",
       "os": "windows-latest",
       "engine": "chrome",
-      "args": "--lively 1 --from 9541 --count 12 --at-once 3 --shape \"phone\""
+      "args": "--lively 1 --from 9548 --count 1 --at-once 1 --shape \"phone\""
     },
     {
-      "name": "phone in Safari",
-      "os": "ubuntu-24.04",
-      "engine": "webkit",
-      "args": "--lively 1 --from 9561 --count 12 --at-once 3 --shape \"phone in Safari\""
-    },
-    {
-      "name": "every window",
+      "name": "again 4",
       "os": "ubuntu-24.04",
       "engine": "chrome",
-      "plants": ["every window"],
-      "args": "--from 9300 --count 3 --at-once 3 --shape \"laptop 1366\" --kind \"only looks\" --limit 2400"
+      "args": "--lively 1 --from 9548 --count 1 --at-once 1 --shape \"phone\""
+    },
+    {
+      "name": "again 5",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "args": "--lively 1 --from 9548 --count 1 --at-once 1 --shape \"phone\""
+    },
+    {
+      "name": "again 6",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "args": "--lively 1 --from 9548 --count 1 --at-once 1 --shape \"phone\""
     }
   ]
 }
