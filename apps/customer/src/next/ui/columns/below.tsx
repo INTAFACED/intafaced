@@ -9,7 +9,7 @@ import { SoonRow, useSoon } from './home.tsx';
 import { Away, Fact, Face, Part, Row, Sign, cash, day, marketsBy, priced, tone, useKnown, usePlug, when, Left } from './kit.tsx';
 import { outcomeOf } from './outcome.ts';
 import { useNoMoves } from './state.tsx';
-import { baseOf, idOf, needs } from './trail.ts';
+import { baseOf, idOf, otherNeeds } from './trail.ts';
 import { useKept } from './kept.ts';
 
 /** Every open trade and where it ends by itself, and what all of that comes to. `now`: how one of them stands after this review. */
@@ -90,11 +90,11 @@ export function Stops({
   );
 }
 /** What else waits for the person, so that one repair leads to the next. */
-export function Others({ but }: { but: MarketId | null }): JSX.Element | null {
+export function Others({ but, ended = null }: { but: MarketId | null; ended?: MarketId | null }): JSX.Element | null {
   const plug = usePlug();
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
-  const all = needs(plug).filter((n) => n.market !== but || !but);
+  const all = otherNeeds(plug, but, ended);
   return all.length ? (
     <>
       <Part name="Also needs you" tone="warn" />

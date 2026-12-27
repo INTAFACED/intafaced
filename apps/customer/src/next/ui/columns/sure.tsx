@@ -866,7 +866,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
             <Row id="waiting" to={{ k: 'sure', draft: waiting.left.cancel }} face={<Sign of="clock" />} name={waiting.left.name} />
           </>
         ) : null}
-        <Others but={draft.do === 'protect' ? market : null} />
+        <Others but={draft.do === 'protect' ? market : null} ended={became === 'closed' ? market : null} />
         {winOffer ? (
           <>
             <Words>{winOffer.words}</Words>

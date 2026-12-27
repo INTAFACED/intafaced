@@ -59,7 +59,7 @@ import {
   useWatchBook,
   type Going,
 } from '../columns/sure.tsx';
-import { baseOf, coinOf, known, needs, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, known, otherNeeds, type Page } from '../columns/trail.ts';
 import { others, useShown } from './stage-lines.ts';
 import { Hold } from './hold.tsx';
 import { Group, Line, Press, Say, Tell, useAfter, useGoing } from './stage-parts.tsx';
@@ -599,11 +599,11 @@ export function Slip({
   );
 }
 /** What else waits for the person, so that one repair leads to the next. */
-function Others({ but }: { but: string | null }): JSX.Element | null {
+function Others({ but, ended }: { but: string | null; ended: string | null }): JSX.Element | null {
   const plug = usePlug();
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
-  const all = needs(plug).filter((n) => n.market !== but || !but);
+  const all = otherNeeds(plug, but, ended);
   return all.length ? (
     <Group name="Also needs you" className="warm">
       {all.map((n) => (
@@ -828,7 +828,7 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
         ) : null}
         <Line to={{ k: 'next' }} face={<Sign of="clock" />} name="What comes next" />
       </div>
-      <Others but={draft.do === 'protect' ? market : null} />
+      <Others but={draft.do === 'protect' ? market : null} ended={became === 'closed' ? market : null} />
     </div>
   );
 }
