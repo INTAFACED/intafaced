@@ -1,0 +1,30 @@
+# How far apart two connections to the real exchange are. It lives on this branch alone and is no check of any pull request.
+name: Services ruler (temporary)
+on:
+  push:
+    branches: ['bench/services-ruler*']
+    paths: [RULER.json]
+
+permissions:
+  contents: read
+
+jobs:
+  two:
+    name: Two ${{ matrix.one }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        one: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tooling/services-ruler
+            .node-version
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node tooling/services-ruler/two-lines.mjs
