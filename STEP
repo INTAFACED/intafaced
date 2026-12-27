@@ -1,1 +1,0 @@
-t = await home('phone'); await t.page.goto('/coin/ETH'); await t.page.getByRole('button', { name: 'Long', exact: true }).last().tap(); await t.page.getByRole('button', { name: 'Long now' }).tap({ timeout: 2000 });

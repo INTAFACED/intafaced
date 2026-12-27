@@ -58,7 +58,7 @@ export const pressable = (page) =>
     const seen = (e) => e.checkVisibility() && !e.closest('[inert]');
     const top = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter(seen).at(-1) ?? document.body;
     const name = (e) => (e.ariaLabel || e.labels?.[0]?.innerText || e.innerText || e.placeholder || '').replace(/\s+/g, ' ').trim();
-    const kind = (e) => e.role ?? (e.matches('a') ? 'link' : e.matches('input, textarea') ? 'field' : 'button');
+    const kind = (e) => e.role ?? (e.matches('a') ? 'link' : e.matches('input, textarea') ? 'textbox' : 'button');
     const all = [...top.querySelectorAll('button, a[href], input, textarea, select, [role=button], [role=tab], [role=option]')].filter(
       seen,
     );
@@ -225,6 +225,8 @@ async function start(options) {
   };
   return ctx;
 }
+/** The page a step was busy with. */
+export const usedLast = () => [...pages.entries()].sort(([, a], [, b]) => b.last - a.last)[0]?.[0] ?? null;
 /** From here on this page's pictures wait to be asked for. */
 async function watch(page) {
   const cdp = await page.context().newCDPSession(page);
