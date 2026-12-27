@@ -91,7 +91,7 @@ describe('what the order of a fill was', () => {
     const steps: string[] = [];
     const slowly = async <T>(what: string, answer: () => T): Promise<T> => {
       steps.push(what);
-      await new Promise((go) => setTimeout(go, 5));
+      await Promise.resolve();
       steps.push(`${what} here`);
       return answer();
     };
