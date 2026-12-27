@@ -1,11 +1,10 @@
-const say = async (w) => print(w + ' ' + await t.page.evaluate(() => JSON.stringify([...document.querySelectorAll('.rp-chart-box > svg > g > text')].filter((x) => x.getAttribute('y') === '-4' || x.getAttribute('y') === '12').map((x) => { const r = x.getBoundingClientRect(); return [x.textContent, Math.round(r.y), Math.round(r.bottom)]; }))));
-const press = async (re, wait = 900) => { await t.page.locator('button').filter({ hasText: re }).last().click({ timeout: 6000 }); await t.page.waitForTimeout(wait); };
-await press(/^Set a stop/, 1200);
-await press(/Skip to receipt/).catch(() => print('no skip'));
-await t.page.waitForTimeout(1200);
-await say('stop');
-await t.snap('83-stop');
-await press(/Try another decision/).catch(() => print('no other'));
-await t.page.waitForTimeout(1200);
-await t.snap('83-again');
-print(await t.page.evaluate(() => JSON.stringify([...document.querySelectorAll('button')].filter((b) => b.offsetWidth).map((b) => b.textContent.trim().slice(0, 40)).filter(Boolean).slice(0, 60))));
+const say = async (w) => print(w + ' ' + await t.page.evaluate(() => JSON.stringify([...document.querySelectorAll('.rp-chart-box > svg > g > text')].filter((x) => ['-4', '12'].includes(x.getAttribute('y'))).map((x) => { const r = x.getBoundingClientRect(); return [x.textContent, Math.round(r.y), Math.round(r.bottom)]; }))));
+const minus = t.page.locator('button').filter({ hasText: /^−$/ }).last();
+print('inputs ' + await t.page.evaluate(() => JSON.stringify([...document.querySelectorAll('input')].filter((i) => i.offsetWidth).map((i) => [i.getAttribute('aria-label'), i.value]))));
+for (let i = 0; i < 30 && (await minus.isEnabled()); i++) await minus.click({ timeout: 3000 });
+print((await t.page.locator('body').innerText()).split('\n').filter((x) => /48,|49,0|stop/i.test(x)).slice(0, 8).join(' | '));
+await t.page.locator('button').filter({ hasText: /^Set this stop/ }).last().click({ timeout: 5000 });
+for (let i = 0; i < 22; i++) { await t.page.waitForTimeout(700); const skip = t.page.locator('button').filter({ hasText: /Skip to/ }); if (await skip.count()) await skip.last().click({ timeout: 2000 }).catch(() => {}); if (await t.page.getByText('Try another decision').count()) break; }
+await t.page.waitForTimeout(900);
+await say('end');
+await t.snap('83-end');
