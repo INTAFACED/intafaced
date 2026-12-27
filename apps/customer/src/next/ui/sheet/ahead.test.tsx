@@ -21,7 +21,7 @@ function told<T>(first: Known<T> = { is: 'loading' }) {
     live: { read: () => now, watch: (f) => (all.add(f), () => void all.delete(f)) } as Live<T>,
     say(value: T): void {
       now = { is: 'known', value, at: Date.now() };
-      for (const f of [...all]) f();
+      for (const f of Array.from(all)) f();
     },
   };
 }
@@ -101,7 +101,7 @@ function home(Page: ComponentType) {
     trades: told({ is: 'known', value: [], at: NOW }).live as Plug['trades'],
     worth: () => worth.live,
     change: () => told<Change>().live,
-    candles: () => told<never>().live as unknown as ReturnType<Plug['candles']>,
+    candles: () => ({ ...told<never>().live, older: () => Promise.resolve(false) }),
     whatIf,
   });
   const times = new Times(plug),
