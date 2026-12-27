@@ -4,6 +4,7 @@ import { memo, useCallback, useContext, useEffect, useRef, type JSX } from 'reac
 import { fromPixel, toPixel } from '../../base/dec.ts';
 import { onBlank } from '../../base/blank.ts';
 import { highestFirst, namesOf } from '../../base/distance.ts';
+import type { FillLine } from '../../base/last-trade.ts';
 import type { Candle, Dec, Market, MarketId } from '../../plug.ts';
 import { WAY, hearCandles, steps, together, words, type Mark, type Span } from '../columns/chart.tsx';
 import { day, hour, usePlug } from '../columns/kit.tsx';
@@ -35,6 +36,7 @@ export const PhoneCandles = memo(function PhoneCandles({
   marks,
   drag,
   grip: grips,
+  fills,
   height,
 }: {
   market: MarketId;
@@ -43,6 +45,7 @@ export const PhoneCandles = memo(function PhoneCandles({
   marks: readonly Mark[];
   drag?: ((p: Dec) => void) | undefined;
   /** The new line can be taken, also on a chart whose times can be read. */ grip?: boolean;
+  /** A finished trade, each fill where it was: the first one first. */ fills?: readonly FillLine[] | undefined;
   height: number;
 }): JSX.Element {
   const plug = usePlug(),
@@ -109,6 +112,12 @@ export const PhoneCandles = memo(function PhoneCandles({
       body = Math.max(2, Math.min(11, snap(pitch * 0.62)));
     let lo = Math.min(now, ...bars.map((b) => b.l)),
       hi = Math.max(now, ...bars.map((b) => b.h));
+    /** Those of the trade that this picture reaches. */
+    const theirs = (fills ?? []).filter((f) => bars.length && f.at >= bars[0]!.t && f.at < bars.at(-1)!.t + ms * by);
+    for (const f of theirs) {
+      lo = Math.min(lo, toPixel(f.price));
+      hi = Math.max(hi, toPixel(f.price));
+    }
     const r0 = hi - lo || 1;
     for (const q of marks) {
       const v = toPixel(q.price);
@@ -149,8 +158,15 @@ export const PhoneCandles = memo(function PhoneCandles({
     const hand = lineOf(marks);
     // what is written at the right, each line with room for itself
     const tags = highestFirst([
-      ...marks.map((q) => ({ v: toPixel(q.price), word: q.word, color: color(q.kind), kind: q.kind as string, hand: q === hand })),
-      { v: now, word: '', color: '#fff', kind: 'last', hand: false },
+      ...marks.map((q) => ({
+        v: toPixel(q.price),
+        word: q.word,
+        color: q.says ? (/^−/.test(q.says) ? DOWN : /[1-9]/.test(q.says) ? UP : tint('t1')) : color(q.kind),
+        kind: q.kind as string,
+        hand: q === hand,
+        says: q.says,
+      })),
+      { v: now, word: '', color: '#fff', kind: 'last', hand: false, says: undefined },
     ]).map((q) => ({ ...q, at: q.v > hi ? head : q.v < lo ? bottom - 10 : y(q.v), out: q.v > hi ? '↑ ' : q.v < lo ? '↓ ' : '' }));
     // A low chart has no room for every tag. Alerts go first, then waiting orders, then the entry; the price, the stop, the target and the line in hand always stay.
     const goes = (kind: string): number =>
@@ -214,6 +230,30 @@ export const PhoneCandles = memo(function PhoneCandles({
       g.fill();
     }
     g.globalAlpha = 1;
+    // Their trade: one line from its first fill to its last, and a ring for each, with the ground in it so that no candle shows through.
+    if (theirs.length) {
+      const spots = theirs.map((f) => ({
+        X: Math.max(5, plot - bars.length * pitch + ((f.at - bars[0]!.t) / (ms * by)) * pitch),
+        Y: y(toPixel(f.price)),
+        ink: f.side === 'buy' ? UP : DOWN,
+      }));
+      g.strokeStyle = tint('t1', 0.62);
+      g.lineWidth = 1;
+      g.setLineDash([3.5, 3.5]);
+      g.beginPath();
+      spots.forEach((s, i) => (i ? g.lineTo(s.X, s.Y) : g.moveTo(s.X, s.Y)));
+      g.stroke();
+      g.setLineDash([]);
+      for (const s of spots) {
+        g.beginPath();
+        g.arc(s.X, s.Y, 4, 0, Math.PI * 2);
+        g.fillStyle = tint('g1');
+        g.fill();
+        g.lineWidth = 1.8;
+        g.strokeStyle = s.ink;
+        g.stroke();
+      }
+    }
     // The words stand at the left, where the price is old; two that are close stand beside each other. The newest prices stay free.
     // A word takes the first place on its line that no candle needs, and keeps it until one does.
     const said: { at: number; from: number; end: number }[] = [],
@@ -279,14 +319,26 @@ export const PhoneCandles = memo(function PhoneCandles({
       const Y = place[i]!,
         last = q.kind === 'last',
         fresh = q.kind === 'new',
-        text = words(q.v, m);
+        text = q.says ?? words(q.v, m);
       g.fillStyle = q.color;
       g.font = last || fresh ? '620 11px Glass, sans-serif' : '540 11px Glass, sans-serif';
       const grip = q.hand && (!!drag || !!grips),
         w = g.measureText(text).width + (grip ? 27 : 14),
         X = W - 9 - w;
-      if (last || fresh) leadPlate(g, '#fff', X, Y - (grip ? 11 : 9), w, grip ? 22 : 18);
-      else {
+      if (last || (fresh && !q.says)) leadPlate(g, '#fff', X, Y - (grip ? 11 : 9), w, grip ? 22 : 18);
+      else if (q.says) {
+        // An amount has a plate of its own, so that it is never read as a price.
+        g.beginPath();
+        g.roundRect(X, Y - 11, w, 22, round(4));
+        g.fillStyle = tint('g2', 0.94);
+        g.fill();
+        g.globalAlpha = 0.5;
+        g.lineWidth = 1;
+        g.strokeStyle = q.color;
+        g.stroke();
+        g.globalAlpha = 1;
+        g.fillStyle = q.color;
+      } else {
         g.beginPath();
         g.roundRect(X, Y - (grip ? 11 : 9), w, grip ? 22 : 18, round(4));
         g.globalAlpha = 0.17;
@@ -300,7 +352,7 @@ export const PhoneCandles = memo(function PhoneCandles({
       if (grip) {
         seen.grip = { left: X, top: Y - 11, bottom: Y + 11 };
         const c = X + 10.5;
-        g.strokeStyle = fresh ? '#fff' : q.color;
+        g.strokeStyle = fresh && !q.says ? '#fff' : q.color;
         g.lineWidth = 1.4;
         g.lineCap = 'round';
         g.lineJoin = 'round';

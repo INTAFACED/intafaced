@@ -166,7 +166,12 @@ function Says({ a, market, at }: Where & { at: Dec }): JSX.Element {
   return <>{pct(x.move, 1)} from now</>;
 }
 
-export function There({ a, market, spot }: Where & { spot: Spot }): JSX.Element {
+export function There({
+  a,
+  market,
+  spot,
+  ask,
+}: Where & { spot: Spot; /** Stands there while no price is pointed at, in place of the invitation. */ ask?: ReactNode }): JSX.Element {
   const plug = usePlug(),
     at = useSpot(spot),
     points = at !== null,
@@ -190,9 +195,10 @@ export function There({ a, market, spot }: Where & { spot: Spot }): JSX.Element 
   if (at) return <Card a={a} market={market} at={at} shut={() => spot.set(null)} />;
   return (
     <p className="t-ask">
-      {market && quote.is === 'known' && trades.is === 'known' && !trades.value
-        ? 'Touch the price where you’d be wrong. It sizes the trade.'
-        : 'Touch a price to see what you’d have there.'}
+      {ask ??
+        (market && quote.is === 'known' && trades.is === 'known' && !trades.value
+          ? 'Touch the price where you’d be wrong. It sizes the trade.'
+          : 'Touch a price to see what you’d have there.')}
     </p>
   );
 }

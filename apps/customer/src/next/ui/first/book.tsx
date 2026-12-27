@@ -1,4 +1,6 @@
 /** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
+import { tradesHere } from '../../base/outside.ts';
+import { BACK_TO_PLAY } from '../../base/play-words.ts';
 import {
   createContext,
   useContext,
@@ -386,8 +388,9 @@ function Reading({
 }
 
 export function Source({ phone = false }: { phone?: boolean }) {
-  const { first, state, info, made, snapshot, focus, prices } = useReading()!;
-  const moves = prices !== null && !!info && prices > info.at;
+  const { first, state, info, made, snapshot, focus, prices, original } = useReading()!;
+  const moves = prices !== null && !!info && prices > info.at,
+    here = tradesHere(useKnown(original.who));
   const house = useContext(HouseIs),
     open = useOpen();
   const read = state?.at === 'read' ? state : null;
@@ -450,8 +453,13 @@ export function Source({ phone = false }: { phone?: boolean }) {
               Leave
             </button>
           ) : (
-            <button type="button" aria-label="Close reading" className="ft-link ft-close" onClick={first.leave}>
-              ×
+            <button
+              type="button"
+              aria-label={here ? undefined : 'Close reading'}
+              className={here ? 'ft-link' : 'ft-link ft-close'}
+              onClick={first.leave}
+            >
+              {here ? BACK_TO_PLAY : '×'}
             </button>
           )}
         </div>

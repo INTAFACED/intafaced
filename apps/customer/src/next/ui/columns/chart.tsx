@@ -18,6 +18,10 @@ export interface Mark {
   kind: 'entry' | 'stop' | 'target' | 'buy' | 'sell' | 'alert' | 'end' | 'new';
   /** The market it ends something in, when it can be moved: a trade and the coin itself may each have a stop on the same chart. */
   of?: MarketId;
+  /** What the trade comes to there. It stands at the axis in the place of the price. */
+  says?: string;
+  /** It can be taken by its word: what a finger moves is a new line, and this one stays until that is confirmed. */
+  grab?: true;
 }
 const INK = { rise: '#28ed39', fall: '#e7491a', text: '#c9cecf', dim: '#727a7c', line: '#1a1d1f', ground: '#0b0c0d', last: '#deeee5' };
 

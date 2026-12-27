@@ -8,6 +8,9 @@ import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { Around, CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
+import { HereBox } from '../first/here-box.tsx';
+import { PLAY_MONEY } from '../../base/play-words.ts';
+import { tradesHere } from '../../base/outside.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /**
  * Home on the phone: in three seconds what you have, what needs you and how your trades stand; then what is yours, the world, and what comes
@@ -365,7 +368,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug),
     stranger = useVisits(under),
     visits = stranger && !reading,
-    recorded = useTen(plug, visits && !scenario),
+    /** The money of this browser: its own box says what there is. */ here = visits && tradesHere(who),
+    recorded = useTen(plug, visits && !scenario && !here),
     rawOneLine = useHomeOneLine(plug),
     // Until the wallet opens, Needs carries its button even when there is no warning.
     oneLineMode = Boolean(plug.lines?.on) && !who?.next?.wallet && !visits && !reading?.snapshot && !first.previewing && !scenario,
@@ -418,13 +422,17 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         </header>
       ) : (
         <Around>
-          <Top plug={reading?.original ?? plug} visitor={stranger} />
+          <Top plug={reading?.original ?? plug} visitor={stranger} here={here} />
         </Around>
       )}
       {visits && !scenario ? (
         <>
           {recorded.first ? <Offer ten={recorded.ten} /> : null}
-          {first.copy ? (
+          {here ? (
+            <Pane label={PLAY_MONEY} className="ft-entry">
+              <HereBox phone go={(_market, id) => open({ k: 'coin', id }, -1)} />
+            </Pane>
+          ) : first.copy ? (
             <Pane label="Your own account" className="ft-entry">
               <Welcome first={first} phone named={!recorded.first} beside={null} />
             </Pane>
@@ -529,7 +537,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <Why what={holdingsTitle} of={[plug.holdings]} />
         </Pane>
       ) : null}
-      {holdings?.length ? (
+      {holdings?.length && !(here && !coins.length) ? (
         <Pane className="coins" label={holdingsTitle}>
           <Title
             to={reading?.snapshot ? undefined : { k: 'worth' }}
@@ -590,7 +598,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
 }
 
 const QUOTE_STATUS = (): number => 0;
-function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
+function Top({ plug, visitor, here }: { plug: Plug; visitor: boolean; here: boolean }): JSX.Element {
   // Top only displays quote connection/staleness state — avoid re-rendering the header on every 200-market price tick.
   const p = usePrices(usePart(plug.quotes, QUOTE_STATUS), useUnsure(plug)),
     who = useKnown(plug.who),
@@ -603,12 +611,12 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
       </span>
       <span className={`feed ${p.live ? 'live' : p.quiet ? '' : 'warn'}`}>
         <i />
-        {p.live ? 'Live' : p.say}
+        {p.live ? (here ? PLAY_MONEY : 'Live') : p.say}
       </span>
       {visitor ? (
         <button
           type="button"
-          className="to-door"
+          className={here ? 'to-door quiet' : 'to-door'}
           onClick={() =>
             who?.next
               ? void who.next.start()
@@ -635,6 +643,11 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
           account={plug.person ? () => open({ k: 'account' }, -1) : null}
         />
       )}
+      {here ? (
+        <button type="button" className="to-main" onClick={() => open({ k: 'coin', id: 'BTC' }, -1)}>
+          Bitcoin
+        </button>
+      ) : null}
     </header>
   );
 }

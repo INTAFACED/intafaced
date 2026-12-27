@@ -69,8 +69,8 @@ import { notYet } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
 import { GuestDoor, useHere, useVisits } from './parts/TakeOver';
-import { briefOf, isBrief } from './glass/brief';
-import { GlassReceipt, isWaiting } from './glass/Receipt';
+import { briefOf, isBrief, isWaiting } from '../../base/brief';
+import { GlassReceipt } from './glass/Receipt';
 import { Return } from './glass/Return';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
@@ -82,6 +82,8 @@ import { Card, Window } from './card';
 import { HoldingCost, memory, TradeReceipt } from './after';
 import { isTrade, type Kept } from './after/receipt';
 import { ENTER } from '../../base/keys.ts';
+
+const FIGURES = { base, cash, makes, price, units };
 export { Card, Window };
 /** An order that ends says the day, the year and the second. */
 const untilWhen = (at: number) => `${dayDate(at, shownZone(), Date.now(), { year: true })}, ${time(at)}`;
@@ -489,7 +491,7 @@ function Confirm({
   const reviewGuard = reviewSide ? stopNoun(reviewSide) : MIXED_STOP;
   const reviewGuardCap = reviewSide ? stopCap(reviewSide) : MIXED_STOP_CAP;
   const reviewNoStop = reviewSide ? noStopStatus(reviewSide) : `No ${MIXED_STOP}`;
-  const inBrief = glass ? briefOf(d, v, m, last ?? null) : null;
+  const inBrief = glass ? briefOf(d, v, m, last ?? null, FIGURES) : null;
   const button = (
     <button
       ref={go}

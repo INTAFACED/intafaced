@@ -7,6 +7,9 @@ import { idea, useExample, useFirstLine } from '../first/entry.ts';
 import { composing } from '../../base/keys.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { isZero } from '../../base/dec.ts';
+import { tradesHere } from '../../base/outside.ts';
+import { askForTrades } from '../../base/own-line.ts';
+import { FIRST_MARKET } from '../../base/play-sums.ts';
 import { question, usePriceCommand } from '../first/scenario.tsx';
 import {
   useContext,
@@ -107,7 +110,10 @@ export function Dock({
       own: () => {
         field.current?.blur();
         clear();
-        toOwnTrades(plug, () => walk.current('home'), true);
+        if (tradesHere(known(plug.who.read()))) {
+          askForTrades();
+          open(coinOf(plug, FIRST_MARKET), 99);
+        } else toOwnTrades(plug, () => walk.current('home'), true);
       },
       visit: (v, to, looking) => {
         if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });

@@ -3,6 +3,9 @@ import { useFirst } from '../first/entry.ts';
 import { useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
+import { HereBox } from '../first/here-box.tsx';
+import { tradesHere } from '../../base/outside.ts';
+import { PLAY_MONEY } from '../../base/play-words.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { numberWords } from '../columns/locale.ts';
@@ -185,6 +188,8 @@ function GlassBody({
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     standing = need.filter(isStanding),
     visits = useVisits(under) && !reading,
+    /** The money of this browser: its own box says what there is. */ here = visits && tradesHere(useKnown(plug.who)),
+    house = useContext(HouseIs),
     rawOneLine = useHomeOneLine(plug),
     oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
     [laterId, setLaterId] = useState<string | null>(null),
@@ -231,10 +236,19 @@ function GlassBody({
       {visits && !scenario ? (
         <Pane
           className={first.copy ? 'hero ft-entry' : 'hero'}
-          label={first.copy ? 'Your Hyperliquid account' : 'The market today'}
+          label={here ? PLAY_MONEY : first.copy ? 'Your Hyperliquid account' : 'The market today'}
           edge={20}
         >
-          {first.copy ? <Welcome first={first} beside={<Today />} /> : <Today />}
+          {here ? (
+            <div className="hb-beside ft-visitor">
+              <HereBox go={(market) => house.desk(market)} />
+              <Today />
+            </div>
+          ) : first.copy ? (
+            <Welcome first={first} beside={<Today />} />
+          ) : (
+            <Today />
+          )}
         </Pane>
       ) : reading ? (
         <Pane className="hero" label="Account value" edge={20}>

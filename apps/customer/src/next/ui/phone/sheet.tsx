@@ -10,7 +10,8 @@ import { PageOf } from '../columns/pages.tsx';
 import { Times } from '../columns/times.tsx';
 import type { Page } from '../columns/trail.ts';
 import { AddMoney } from './add.tsx';
-import { CoinSlim, PhoneCoin } from './coin.tsx';
+import { CoinSlim } from './coin.tsx';
+import { CoinIs, HomeInstead } from './here/coin.tsx';
 import { PhoneDeal } from './deal.tsx';
 import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
@@ -484,9 +485,11 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         </div>
         <div className="sh-head" inert={!on}>
           <i className="grab" />
-          <button type="button" className="sh-x" aria-label="Close this page" onClick={close}>
-            <Sign of="shut" />
-          </button>
+          <HomeInstead of={p}>
+            <button type="button" className="sh-x" aria-label="Close this page" onClick={close}>
+              <Sign of="shut" />
+            </button>
+          </HomeInstead>
         </div>
         <HouseIs.Provider value={sheetHouse}>
           <Opens.Provider value={sheetOpen}>
@@ -528,7 +531,7 @@ function canScroll(x: HTMLElement | null, box: HTMLElement): boolean {
 function body(p: Any, at: number): JSX.Element {
   switch (p.k) {
     case 'coin':
-      return <PhoneCoin id={p.id} at={at} />;
+      return <CoinIs id={p.id} at={at} />;
     case 'deal':
       return <PhoneDeal {...p} at={at} />;
     case 'sure':

@@ -16,6 +16,9 @@ import { What } from '../first/what.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { later, useIntent, Waits } from '../columns/later.tsx';
 import { HouseIs, seenOf, useOpen, type House } from '../columns/kit.tsx';
+import { useBorrowed } from '../../base/borrowed.ts';
+import { tradesHere } from '../../base/outside.ts';
+import { PLAY_MONEY } from '../../base/play-words.ts';
 import { sharesOf } from '../columns/home.tsx';
 import { useArrives } from '../columns/taken.ts';
 import { Times } from '../columns/times.tsx';
@@ -410,17 +413,19 @@ function Who({
 }): JSX.Element {
   const open = useOpen(),
     who = known(useLive(plug.who)),
-    p = usePrices(useLive(plug.quotes), useUnsure(plug));
+    p = usePrices(useLive(plug.quotes), useUnsure(plug)),
+    // While somebody's address is read their account stands on the page, and the words of that say so.
+    here = !useBorrowed(plug) && tradesHere(who);
   return (
     <div className="who">
       <span className={p.live ? 'live' : p.quiet ? '' : 'warn'}>
         <i />
-        {p.live ? 'Live' : p.say}
+        {p.live ? (here ? PLAY_MONEY : 'Live') : p.say}
       </span>
       {who?.as === 'visitor' ? (
         <button
           type="button"
-          className="to-door"
+          className={here ? 'to-door quiet' : 'to-door'}
           onClick={() =>
             who.next
               ? void who.next.start()
@@ -445,6 +450,11 @@ function Who({
           {...(nearAccount ? { near: nearAccount } : {})}
         />
       )}
+      {tradesHere(who) && leave ? (
+        <button type="button" className="to-main" onClick={() => leave({ room: 'desk' })}>
+          Trading desk
+        </button>
+      ) : null}
     </div>
   );
 }

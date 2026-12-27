@@ -2,25 +2,17 @@
  * What the order or the open trade of the account in this browser comes to, in the few figures that decide it: both fees, what is left, and the one
  * loss at the stop, counted from the price that stands beside it. The same order with an account of ours has every figure, also the worst fill.
  */
-import type { Dec, Market, Position, Preview, Side } from '../../../plug';
+import type { Dec, Market, Position, Preview } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
-import { abs, cmp, mul, round, sub } from '../../../base/dec';
+import { abs, cmp, mul } from '../../../base/dec';
 import { shownOpenSums } from '../../../base/dollars';
+import { feesOf } from '../../../base/play-sums';
 import { madeInCents } from '../../../base/total';
 import { stopNoun } from '../../../base/stop-words';
 import { cash, Cash, makes, Pair, price, tone, units } from '../core';
 import { coverage } from '../protection';
 import type { Plan } from './plan';
 
-const minus = (a: Dec) => (cmp(a, '0') < 0 ? '0' : a);
-/** Both fees of a trade that got in and out at these two prices and made this, and the part of them the way out costs. */
-export function feesOf(v: Pick<Preview, 'size' | 'price' | 'fee'>, side: Side, exit: Dec, made: Dec): { both: Dec; out: Dec } | null {
-  if (!v.size || !v.price || v.fee == null) return null;
-  const move = side === 'long' ? sub(exit, v.price) : sub(v.price, exit),
-    both = round(minus(sub(mul(v.size, move, 'half-up'), made)), 2, 'half-up'),
-    into = round(v.fee, 2, 'ceil');
-  return { both, out: minus(sub(both, into)) };
-}
 const Result = ({ name, made }: { name: string; made: Dec }) => (
   <Pair name={<b>{name}</b>}>
     <b className={tone(made)}>{makes(made)}</b>

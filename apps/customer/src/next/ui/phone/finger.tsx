@@ -31,8 +31,8 @@ export interface Seen {
   still: { current: { lo: number; hi: number } | null };
   again(): void;
 }
-/** The line in hand: the first one marked `new`. */
-export const lineOf = (marks: readonly Mark[]): Mark | undefined => marks.find((q) => q.kind === 'new');
+/** The line in hand: the first one marked `new`, or else the one that can be taken where it stands. */
+export const lineOf = (marks: readonly Mark[]): Mark | undefined => marks.find((q) => q.kind === 'new') ?? marks.find((q) => q.grab);
 /** How near the line a finger takes it, in px, and how far beside its price. */
 const NEAR = 30,
   BESIDE = 11;

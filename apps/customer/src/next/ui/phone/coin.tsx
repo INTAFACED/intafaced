@@ -27,14 +27,14 @@ import { apart, placeOf } from './place.ts';
 import { RollPrice } from './roll.tsx';
 import { There, ThereActs, ThereSays, makeSpot, useSpot, type Spot } from './there.tsx';
 
-const SPANS: readonly (readonly [Span, string])[] = [
+export const SPANS: readonly (readonly [Span, string])[] = [
   ['1D', 'Day'],
   ['1W', 'Week'],
   ['1M', 'Month'],
   ['1Y', 'Year'],
 ];
 /** A long phone gives its chart more. */
-const HIGH = Math.round(Math.max(220, Math.min(300, innerHeight * 0.29)));
+export const HIGH = Math.round(Math.max(220, Math.min(300, innerHeight * 0.29)));
 const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const NO_BOARD: Live<import('../../plug/markets.ts').Board> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 const coinOf = (x: Owned | undefined): string | null => (x ? `${x.market}|${x.stop?.trigger ?? ''}|${x.stopsRead}` : null);
@@ -45,15 +45,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     [spot] = useState(makeSpot),
     [more, turn] = useState(false),
     open = useOpens(),
-    plug = usePlug(),
-    rowId = a?.id ?? id;
-  usePart(plug.daily?.board ?? NO_BOARD, (b) => {
-    const r = b.rows[rowId];
-    return r
-      ? `${r.day}|${r.week}|${r.month}|${r.quarter}|${r.times}|${r.volume}|${r.usual}|${r.counts}|${r.range?.low}|${r.range?.high}`
-      : '';
-  });
-  const row = known(plug.daily?.board?.read())?.rows[rowId];
+    plug = usePlug();
   const mine = usePart(plug.positions, (all) => {
       const x = all.find((y) => !!a?.markets.includes(y.market));
       return x
@@ -71,9 +63,6 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const wallet = known(
     usePart(plug.holdings, (all) => all.some((x) => x.asset === a?.symbol && x.where === 'wallet' && cmp(x.amount, '0') > 0)),
   );
-  const lo = known(usePart(plug.quote(a?.main ?? ''), (x) => x.low24h)),
-    hi = known(usePart(plug.quote(a?.main ?? ''), (x) => x.high24h)),
-    day = usePart(plug.quote(a?.main ?? ''), (x) => x.change24h);
   // A touch anywhere else puts the further presses away.
   useEffect(() => {
     if (!more) return;
@@ -144,48 +133,10 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ['Alert', { k: 'alert', id: a.id, market: a.main }],
       ]
     : [...ends, ...own.slice(3), ['Alert', { k: 'alert', id: a.id, market: a.main }]];
-  const cells: [string, string, string][] = [
-    ['Week', pct(row?.week, 1), tone(row?.week, 3)],
-    ['Month', pct(row?.month, 1), tone(row?.month, 3)],
-    ['3 months', pct(row?.quarter, 1), tone(row?.quarter, 3)],
-    ['Usual day', row?.usual ? `±${pct(row.usual, 1, false)}` : '–', ''],
-    ['Last 24h', row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
-    ['Traded', row?.volume ? `$${short(row.volume)}` : '–', ''],
-    ['From its top', row?.top ? pct(row.top.below, 0) : '–', ''],
-    ['Long $1,000', row?.carry ? `${cash(neg(row.carry), true)} a day` : '–', row?.carry ? tone(neg(row.carry)) : ''],
-  ];
   return (
     <>
       <div className="sh-body">
-        <div className="c-head">
-          <span className="c-face">
-            <Face of={a.symbol} share={a.group === 'stock'} />
-          </span>
-          <span className="c-name">
-            <b>{a.name ?? a.symbol}</b>
-            <small>
-              {a.symbol}
-              {contractOf(a, m?.kind, apart(plug, a))}
-            </small>
-          </span>
-        </div>
-        <div className="c-now">
-          <strong>{day.is === 'unknown' ? 'No price right now' : <RollPrice id={a.main} />}</strong>
-          {known(day) ? (
-            <small>
-              <Moved live id={a.main} /> in 24h
-            </small>
-          ) : null}
-          <span>
-            {lo && hi ? (
-              <>
-                <small>{priced(m, lo)}</small>
-                <Between id={a.main} />
-                <small>{priced(m, hi)}</small>
-              </>
-            ) : null}
-          </span>
-        </div>
+        <CoinHead a={a} />
         <Risk a={a} at={at} primary={market} />
         <div className="c-chart">
           <Picture a={a} market={future} span={span} spot={spot} />
@@ -202,14 +153,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             <Sign of="bell" />
           </button>
         </div>
-        <dl className="cells">
-          {cells.map(([w, v, t]) => (
-            <div key={w} data-open={w === 'Traded' || w.startsWith('Long ') || undefined}>
-              <dt>{w}</dt>
-              <dd className={t}>{v}</dd>
-            </div>
-          ))}
-        </dl>
+        <CoinCells a={a} />
         {market ? (
           <Mine a={a} market={market} go={go} />
         ) : blind && !visitor ? (
@@ -274,6 +218,78 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     </>
   );
 }
+/** Its name, its price, and where that stands in the day. */
+export function CoinHead({ a }: { a: Asset }): JSX.Element {
+  const plug = usePlug(),
+    m = useMarket(a.main),
+    lo = known(usePart(plug.quote(a.main), (x) => x.low24h)),
+    hi = known(usePart(plug.quote(a.main), (x) => x.high24h)),
+    day = usePart(plug.quote(a.main), (x) => x.change24h);
+  return (
+    <>
+      <div className="c-head">
+        <span className="c-face">
+          <Face of={a.symbol} share={a.group === 'stock'} />
+        </span>
+        <span className="c-name">
+          <b>{a.name ?? a.symbol}</b>
+          <small>
+            {a.symbol}
+            {contractOf(a, m?.kind, apart(plug, a))}
+          </small>
+        </span>
+      </div>
+      <div className="c-now">
+        <strong>{day.is === 'unknown' ? 'No price right now' : <RollPrice id={a.main} />}</strong>
+        {known(day) ? (
+          <small>
+            <Moved live id={a.main} /> in 24h
+          </small>
+        ) : null}
+        <span>
+          {lo && hi ? (
+            <>
+              <small>{priced(m, lo)}</small>
+              <Between id={a.main} />
+              <small>{priced(m, hi)}</small>
+            </>
+          ) : null}
+        </span>
+      </div>
+    </>
+  );
+}
+export function CoinCells({ a }: { a: Asset }): JSX.Element {
+  const plug = usePlug(),
+    rowId = a.id;
+  usePart(plug.daily?.board ?? NO_BOARD, (b) => {
+    const r = b.rows[rowId];
+    return r
+      ? `${r.day}|${r.week}|${r.month}|${r.quarter}|${r.times}|${r.volume}|${r.usual}|${r.counts}|${r.range?.low}|${r.range?.high}`
+      : '';
+  });
+  const row = known(plug.daily?.board?.read())?.rows[rowId];
+  const cells: [string, string, string][] = [
+    ['Week', pct(row?.week, 1), tone(row?.week, 3)],
+    ['Month', pct(row?.month, 1), tone(row?.month, 3)],
+    ['3 months', pct(row?.quarter, 1), tone(row?.quarter, 3)],
+    ['Usual day', row?.usual ? `±${pct(row.usual, 1, false)}` : '–', ''],
+    ['Last 24h', row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
+    ['Traded', row?.volume ? `$${short(row.volume)}` : '–', ''],
+    ['From its top', row?.top ? pct(row.top.below, 0) : '–', ''],
+    ['Long $1,000', row?.carry ? `${cash(neg(row.carry), true)} a day` : '–', row?.carry ? tone(neg(row.carry)) : ''],
+  ];
+  return (
+    <dl className="cells">
+      {cells.map(([w, v, t]) => (
+        <div key={w} data-open={w === 'Traded' || w.startsWith('Long ') || undefined}>
+          <dt>{w}</dt>
+          <dd className={t}>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 /** The chart with what is his on it, and the price he points at. Only this is drawn again while the finger moves. */
 function Picture({ a, market, span, spot }: { a: Asset; market: string | null; span: Span; spot: Spot }): JSX.Element {
   const m = useMarket(a.main),
@@ -287,7 +303,7 @@ function Picture({ a, market, span, spot }: { a: Asset; market: string | null; s
   );
 }
 /** What may go wrong with his trade here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
-function Risk({ a, at, primary }: { a: Asset; at: number; primary: string | undefined }): JSX.Element | null {
+export function Risk({ a, at, primary }: { a: Asset; at: number; primary: string | undefined }): JSX.Element | null {
   useLeft();
   const plug = usePlug(),
     open = useOpens(),
