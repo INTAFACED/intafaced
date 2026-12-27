@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import postgres from 'postgres';
-import { opsDatabase } from '../test/support/ops-database.js';
+import { opsDatabase } from './testing/ops-database.js';
 import { migrateOutreach } from './db/migrate.js';
 import { createPgRestoreStore, stampFingerprint } from './restore-store.js';
 import type { WatermarkStamp } from './operator-desks.js';

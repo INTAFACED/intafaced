@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { OutreachCaptureInput } from '@intafaced/contracts';
-import { opsDatabase } from '../../test/support/ops-database.js';
+import { opsDatabase } from '../testing/ops-database.js';
 import { OutreachCrm } from './crm.js';
 
 const founders: [string, string] = [randomUUID(), randomUUID()];

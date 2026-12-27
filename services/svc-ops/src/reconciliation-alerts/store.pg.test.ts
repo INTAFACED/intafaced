@@ -4,7 +4,7 @@ import type { Principal } from '@intafaced/auth';
 import { postgresAvailable } from '@intafaced/db';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import type { ReconciliationEvaluation, ReconciliationEvaluationFeed } from '@intafaced/contracts/ledger-reconciliation';
-import { opsDatabase } from '../../test/support/ops-database.js';
+import { opsDatabase } from '../testing/ops-database.js';
 import { createOpsRouter } from '../router.js';
 import type { EvaluationFeedPort, EvaluationFeedRead } from './feed-client.js';
 import { ingestReconciliationEvaluations } from './ingest.js';

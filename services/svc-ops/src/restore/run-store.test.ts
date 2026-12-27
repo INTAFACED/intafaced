@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 import { postgresAvailable } from '@intafaced/db';
-import { opsDatabase } from '../../test/support/ops-database.js';
+import { opsDatabase } from '../testing/ops-database.js';
 import { migrateOutreach } from '../db/migrate.js';
 import { createPgRestoreRunStore, runFingerprint, type RestoreOutboxEntry, type RestoreStepRow } from './run-store.js';
 

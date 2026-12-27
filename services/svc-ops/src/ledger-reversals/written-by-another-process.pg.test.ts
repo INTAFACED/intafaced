@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import postgres, { type Sql } from 'postgres';
-import { opsDatabase } from '../../test/support/ops-database.js';
+import { opsDatabase } from '../testing/ops-database.js';
 import { SqlReversalStore } from './store.js';
 
 let database: Awaited<ReturnType<typeof opsDatabase>>;

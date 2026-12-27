@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from 'vitest';
 import type { Context } from '@intafaced/contracts';
-import { opsDatabase } from '../../test/support/ops-database.js';
+import { opsDatabase } from '../testing/ops-database.js';
 import { OutreachCrm } from './crm.js';
 import { OutreachError } from './config.js';
 import { createOutreachRouter } from './router.js';

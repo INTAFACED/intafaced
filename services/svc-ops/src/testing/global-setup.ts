@@ -10,7 +10,7 @@ declare module 'vitest' {
 /** Runs the service's real migrations once for the whole run. Its packages are imported late: `ensure-built` makes them first. */
 export default async function setup(project: TestProject): Promise<(() => Promise<void>) | undefined> {
   const { createTestDatabase } = await import('@intafaced/db');
-  const { migrateOutreach } = await import('../../src/db/migrate.js');
+  const { migrateOutreach } = await import('../db/migrate.js');
   const template = await createTestDatabase({ service: 'ops' }).catch(() => null);
   if (!template) {
     // Each test then opens Postgres itself and says what is wrong.

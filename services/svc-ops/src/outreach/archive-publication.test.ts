@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { beforeAll, afterAll, describe, it, expect, vi } from 'vitest';
-import { opsDatabase } from '../../test/support/ops-database.js';
+import { opsDatabase } from '../testing/ops-database.js';
 import { OutreachCrm } from './crm.js';
 import { archiveDigest, createArchiveClient } from './archive-publication.js';
 import { createArchiveReceiver, migrateArchiveReceiver } from './archive-receiver.js';

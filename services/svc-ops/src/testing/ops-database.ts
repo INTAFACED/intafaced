@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { createTestDatabase, resolveTestDatabaseUrl, type TestDatabase } from '@intafaced/db';
 import postgres from 'postgres';
 import { inject } from 'vitest';
-import { migrateOutreach } from '../../src/db/migrate.js';
+import { migrateOutreach } from '../db/migrate.js';
 
 const ADMIN_URL = resolveTestDatabaseUrl(undefined, 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test');
 const NO_SUCH_DATABASE = '3D000';
