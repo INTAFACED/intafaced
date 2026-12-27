@@ -3415,6 +3415,32 @@ body {
     padding: 0 14px;
   }
 }
+/* The usual size made smaller. Two rows from the start: an answer that comes late moves nothing. */
+.ph .smallerLine {
+  height: 59px;
+  padding: 4px var(--pad) 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--w2);
+  white-space: nowrap;
+  & > span {
+    display: block;
+  }
+  & .f-chips {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+  }
+  & .f-chips button {
+    flex: none;
+    padding: 0 14px;
+  }
+  /* its frame is part of the 36, so a pixel more on each side makes the 44 */
+  & .f-chips button::before {
+    inset-block: -5px;
+  }
+}
 .ph .f-row {
   display: flex;
   align-items: center;

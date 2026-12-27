@@ -73,8 +73,8 @@ export type Page =
   | { k: 'people'; asset?: string; amount?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
   | { k: 'shift'; from: Where; to: Where; amount?: string }
-  /** `said`: what was typed for it, where it came from a typed line. */
-  | { k: 'sure'; draft: Draft; said?: string }
+  /** `said`: what was typed for it, where it came from a typed line. `beside`: the smaller size it was offered beside, after money left trading. */
+  | { k: 'sure'; draft: Draft; said?: string; beside?: Dec }
   | { k: 'suremoney'; draft: MoneyDraft }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
