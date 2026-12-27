@@ -1,7 +1,6 @@
-page.setDefaultTimeout(8000);
-const read = async () => { const x = await page.evaluate(() => document.body.innerText); const i = x.indexOf('Open trades'); return x.slice(i, i + 330).replace(/\n+/g, ' '); };
-const pnl = (s, c) => { const m = new RegExp(c + '.*?No target ([−+]?)\\$([\\d,.]+)').exec(s); return m ? (m[1] === '−' ? -1 : 1) * Number(m[2].replace(/,/g, '')) : NaN; };
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(6000);
-let win = null, s = ''; const end = Date.now() + 6.5 * 60000;
-while (Date.now() < end) { s = await read(); const a = { FOGO: pnl(s, 'FOGO'), ME: pnl(s, 'ME') }; if (a.FOGO >= 85) win = 'FOGO'; else if (a.ME >= 85) win = 'ME'; if (win) break; await page.waitForTimeout(3000); }
-print(new Date().toISOString(), win ?? 'neither is up $85 yet', s);
+page.setDefaultTimeout(10000);
+await page.goto(new URL('/home', page.url()).href); await page.getByRole('button', { name: 'Set auto-close', exact: true }).first().waitFor({ timeout: 30000 }).catch(() => {}); await page.waitForTimeout(3000);
+const t0 = Date.now(); await page.locator('button.one-line-cta').first().click().then(() => print('pressed after ms', Date.now() - t0), (e) => print('press failed', String(e).slice(0, 300)));
+await page.waitForTimeout(4000); print(await t.snap('cta')); print('BUTTONS:', (await page.locator('button:visible').allInnerTexts()).filter(Boolean).slice(-8).join(' | ').replace(/\n/g, ' '));
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000); const x = await page.evaluate(() => document.body.innerText); const i = x.indexOf('Needs you'); print('STILL OPEN, NOTHING SENT:', x.slice(i, i + 170).replace(/\n+/g, ' ')); 
+await page.getByRole('button', { name: 'Later', exact: true }).first().click(); await page.waitForTimeout(3000); const y = await page.evaluate(() => document.body.innerText); const j = y.search(/Needs you|Risk by trade|things? needs? you/i); print('AFTER LATER:', y.slice(j, j + 260).replace(/\n+/g, ' ')); print(await t.snap('two-later'));
