@@ -1,0 +1,4 @@
+const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
+const sh=(c,t=500000)=>{const s=Date.now(); const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<27}); print('$',c.slice(0,140),'->',r.status,Math.round((Date.now()-s)/1000)+' s'); print((r.stdout+r.stderr).slice(-7000));};
+sh('git status -s | head -5; git log --oneline -1; pnpm turbo run build --filter=@intafaced/customer 2>&1 | tail -3; du -sh apps/customer/dist');
+sh('node apps/customer/speed/ruler.mjs --only "laptop desk" --runs 3 --json /tmp/x10-desk3.json');
