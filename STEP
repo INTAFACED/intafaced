@@ -1,0 +1,6 @@
+page.on('request', r => { const u = r.url(); if (/funding|\/info$/.test(u)) print('REQ', r.method(), u.replace(/owner=[^&]+/,'owner=x'), (r.postData()||'').match(/"type":"\w+"/)?.[0] ?? ''); });
+await page.goto('https://app.local-test.invalid/activity').catch(e=>print(e.message));
+await page.waitForTimeout(8000);
+print(page.url().replace(/0x\w+/g,''));
+await t.snap('01-activity');
+print((await page.locator('body').innerText()).slice(0,1500));
