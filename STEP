@@ -1,0 +1,7 @@
+await t.go('/trade/futures'); await t.snap('desk');
+const phone = await open('phone');
+for (const [name, w] of [['laptop', t], ['phone', phone]]) for (let i = 0; i < 3; i++) {
+  await w.page.addInitScript(() => { if (window.__seen) return; window.__seen = []; let on = 0; const look = () => { const e = [...document.querySelectorAll('p,span,div')].find((x) => !x.children.length && /fees aren.t known/.test(x.textContent) && x.checkVisibility()); if (e && !on) on = performance.now(); if (!e && on) { window.__seen.push([Math.round(on), Math.round(performance.now() - on)]); on = 0; } setTimeout(look, 20); }; look(); });
+  await w.page.goto(kit.PUBLIC + '/home'); await kit.wait(6000); print(name, 'load', i, 'the sentence stood [from ms, for ms]', JSON.stringify(await w.page.evaluate(() => window.__seen)));
+}
+await t.snap('home'); const p = await kit.another('phone', 'friend'); await p.go('/home'); await p.snap('home'); print('second person on the phone', p.user.length);
