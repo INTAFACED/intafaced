@@ -1,4 +1,4 @@
-const seen={}; const h=async r=>{const u=new URL(r.url()); if(/venue|trpc\/(trade|bank)/.test(u.pathname)) { let b=''; try{b=(await r.text())}catch{}; seen[u.pathname]=b.slice(0, /account|summary|risk/.test(u.pathname)?900:80)} };
-page.on('response',h);
-await page.reload(); await page.waitForTimeout(15000); page.off('response',h);
-print(Object.entries(seen).map(([k,v])=>k+' => '+v.replace(/0x[0-9a-fA-F]{40}/g,'0x…')).join('\n\n').slice(0,4000));
+const seen=new Set(); const h=r=>{const u=new URL(r.url()); if(!/\.(js|css|woff2|png|svg|webp|json)$/.test(u.pathname)) seen.add(r.method()+' '+u.pathname.replace(/0x[0-9a-fA-F]{6,}/g,'0x')+' '+(r.postData()?.match(/"type":"\w+"/)?.[0]??''))};
+page.on('request',h); const ws=[]; page.on('websocket',w=>ws.push(new URL(w.url()).pathname));
+await page.reload(); await page.waitForTimeout(20000); page.off('request',h);
+print([...seen].join('\n')); print(ws);
