@@ -429,7 +429,7 @@ it('resets step to list when typing out of an ask sheet without clobbering an in
   sendingBox.open();
   sendingBox.type('close half');
   sendingBox.run(sendingBox.read().rows[0]!);
-  await vi.waitFor(() => expect(sendingBox.read().review?.state).toBe('ready'));
+  await vi.waitFor(() => expect(sendingBox.read().review?.state).toBe('ready'), { interval: 1 });
   sendingBox.drawn('rev-1');
   now += 1_000;
   sendingBox.confirm();

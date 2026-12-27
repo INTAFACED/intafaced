@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { TURBO_FILE, checkTurbo, referencedDirs, writeTurbo } from './cross-package-reads.mjs';
+import { TURBO_FILE, checkTurbo, namesFile, referencedDirs, writeTurbo } from './cross-package-reads.mjs';
 
 const eq = (a, b, m) => assert.deepEqual(a, b, m);
 
@@ -16,6 +16,44 @@ test('referencedDirs finds reads of other packages by literal path, segments and
   eq(t("join(__dirname, '../../../packages/lib/src/x.ts')"), ['packages/lib'], 'hop to group');
   eq(t("readFileSync('services/svc-a/src/x.ts')"), [], 'own package ignored');
   eq(t("import x from '../helpers'"), [], 'plain relative import ignored');
+});
+
+// Catches: a script or test that reads a file of ours and isn't asked, and a change that runs the tests of packages that never read it.
+test('namesFile: every way to name a file counts, and only what surely means another one does not', () => {
+  const files = new Set(['tooling/lint/plugin/index.js', 'tooling/scripts/slots.json', 'tooling/walk/index.js', 'services/svc-a/src/index.ts']);
+  const isThere = (path) => files.has(path) || files.has(path.replace(/js$/, 'ts'));
+  const slots = (text, bare) => namesFile(text, 'tooling/scripts/slots.json', 'tooling/scripts/run.mjs', isThere, bare);
+  for (const text of [
+    "readFileSync(new URL('./slots.json', import.meta.url))",
+    "import '../scripts/slots.json'",
+    "read('tooling/scripts/slots.json')",
+    'read(`${ROOT}/tooling/scripts/slots.json`)',
+    'read(`${DIR}/slots.json`)',
+    'cat "$DIR/slots.json"',
+    'cat "$DIR/scripts/slots.json"',
+    "['--volume', '/inside/slots.json']",
+    "run('node ./gone/slots.json || cat ../slots.json')",
+    '// slots.json\nread("scripts/slots.json")',
+  ])
+    eq(slots(text, false), true, text);
+  eq(slots("join(DIR, 'slots.json')"), true, 'a bare name in a test');
+  eq(slots("join(DIR, 'slots.json')", false), false, 'a bare name in a script');
+  for (const text of [
+    '// tooling/scripts/slots.json',
+    ' * See tooling/scripts/slots.json.',
+    '# tooling/scripts/slots.json',
+    "read('tooling/other/slots.json')",
+    "read('tooling/scripts/old-slots.json')",
+    "read('tooling/scripts/slots.json5')",
+  ])
+    eq(slots(text), false, text);
+
+  const plugin = (text, at) => namesFile(text, 'tooling/lint/plugin/index.js', at, isThere);
+  eq(plugin("import { x } from './index.js'", 'services/svc-a/src/x.test.ts'), false, 'the index beside the test');
+  eq(plugin("import { x } from '../../../tooling/lint/plugin/index.js'", 'services/svc-a/src/x.test.ts'), true, 'the plugin itself');
+  eq(plugin("import './index.js'", 'tooling/walk/x.mjs'), false, 'the index beside the script');
+  eq(plugin("import './index.js'", 'tooling/voice/x.mjs'), true, 'nothing of that name is there, so nobody knows');
+  eq(plugin("load('packages/lib/dist/index.js')", 'tooling/walk/x.mjs'), false, 'the index of another folder');
 });
 
 test('turbo inputs: the known-good tree passes and each planted fault fails', () => {

@@ -452,9 +452,8 @@ export class Times {
       q = toPixel(this.engine.now.quotes[market]?.mark ?? p.mark);
     return b === null ? none : say((q * b - Number(p.entry)) * toPixel(p.size) * (p.side === 'long' ? 1 : -1));
   }
-  /** Which moment it is, in words. */
-  word(): string {
-    const m = this.at;
+  /** Which moment it is, in words. What draws with the line itself names the line's own moment: `at` follows only with the next frame. */
+  word(m: Moment = this.at): string {
     return m.is === 'then' ? stamp(m.t, this.line.span) : m.is === 'if' ? moveWord(m.move, m.only?.symbol) : '';
   }
 }

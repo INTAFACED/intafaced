@@ -17,6 +17,8 @@ const ETH = partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', name: 
 type Daily = NonNullable<Plug['daily']>;
 type Value<L> = L extends Live<infer T> ? T : never;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
+/** Looks again after a millisecond: what is waited for is there at once, and vitest's own pause of 50 was all these tests did. */
+const soon = <T>(look: () => T | Promise<T>): Promise<T> => vi.waitFor(look, { interval: 1 });
 const DRAFTS: Record<string, Draft> = {
   'close half': { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' },
   'stop to entry': { do: 'protect', market: 'ETH-PERP', stop: 'entry', target: 'keep' },
@@ -224,7 +226,7 @@ it('copies the account behind a typed address, also after the account changed wh
   box.type(address);
   const row = box.read().rows.find((one) => one.title === 'Copy its trades into your account');
   box.run(row);
-  await vi.waitFor(() => expect(read).toHaveBeenCalledWith({ address }));
+  await soon(() => expect(read).toHaveBeenCalledWith({ address }));
   expect(box.read().hint).not.toMatch(/just changed|isn’t there/);
 });
 
@@ -246,7 +248,7 @@ it('asks on the line itself where the box has no window, and only the next press
   box.type('clear the copied account');
   const first = line();
   box.run(first);
-  await vi.waitFor(() => expect(box.read().hint).toBe('You have traded on this copy.'));
+  await soon(() => expect(box.read().hint).toBe('You have traded on this copy.'));
   box.run(first);
   expect(box.read().hint).toMatch(/just changed/);
   expect(clear.mock.calls).toEqual([[false]]);
@@ -254,7 +256,7 @@ it('asks on the line itself where the box has no window, and only the next press
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_000);
   expect(line()).toMatchObject({ title: 'Clear the copy, and what you did on it', note: 'You have traded on this copy.' });
   box.run(line());
-  await vi.waitFor(() => expect(clear.mock.calls).toEqual([[false], [true]]));
+  await soon(() => expect(clear.mock.calls).toEqual([[false], [true]]));
 });
 
 // Catches: somebody without an account asked to put a copy in place of an account they don't have, again after every yes, with no way on.
@@ -276,7 +278,7 @@ it('shows a visitor the account behind a typed address on Home, and asks them no
     box.type(typed);
     expect(box.read().rows.map((one) => one.title)).not.toContain('Copy its trades into your account');
     box.run(box.read().rows.find((one) => one.title === 'See this account'));
-    await vi.waitFor(() => expect(visit).toHaveBeenCalledWith({ room: 'home' }));
+    await soon(() => expect(visit).toHaveBeenCalledWith({ room: 'home' }));
     expect(box.read()).toMatchObject({ open: false, ask: null });
   }
   expect(read).toHaveBeenCalledWith({ address });
@@ -299,7 +301,7 @@ it('offers the yes to a reading only under the address it was sent for', async (
   box.open();
   box.type(key);
   box.run(box.read().rows.find((one) => one.title === 'Copy its trades into your account'));
-  await vi.waitFor(() => expect(box.read().hint).toBe('You have already traded here.'));
+  await soon(() => expect(box.read().hint).toBe('You have already traded here.'));
   box.type(other);
   expect(titles()).toContain('Copy its trades into your account');
   expect(titles()).not.toContain('Copy it in place of your account');
@@ -344,13 +346,13 @@ it('offers the trades of the wallet somebody signs in with', async () => {
   const lines = () => box.read().rows.filter(({ title }) => title.includes('0x8888…8888') && title.includes(' of '));
   expect(lines().map(({ title }) => title)).toEqual(['Use the trades of 0x8888…8888']);
   box.run(lines()[0]);
-  await vi.waitFor(() => expect(box.read().hint).toBe('You have already traded here.'));
+  await soon(() => expect(box.read().hint).toBe('You have already traded here.'));
   expect(read.mock.calls).toEqual([[{ address: wallet }]]);
 
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_000);
   expect(lines()).toMatchObject([{ title: 'Copy 0x8888…8888 in place of your account', note: 'You have already traded here.' }]);
   box.run(lines()[0]);
-  await vi.waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+  await soon(() => expect(done).toHaveBeenCalledTimes(1));
   expect(read).toHaveBeenCalledTimes(1);
 });
 
@@ -377,7 +379,7 @@ it('throws the switch of what we tell somebody, and opens no page for it', async
   const line = box.read().rows.find(({ title }) => title === 'Tell me about Orders, stops and low margin');
   expect(line).toMatchObject({ note: 'in the app' });
   box.run(line);
-  await vi.waitFor(() => expect(order).toHaveBeenCalledWith({ do: 'tell me about', id: 'orders', way: 'app', on: false }));
+  await soon(() => expect(order).toHaveBeenCalledWith({ do: 'tell me about', id: 'orders', way: 'app', on: false }));
   expect(page).not.toHaveBeenCalled();
 });
 
@@ -398,7 +400,7 @@ it('asks for the address on the line itself where there is no window, and takes 
   box.type(`${box.read().text}${address}`);
   expect(box.read().rows.map(({ title }) => title)).toEqual(['Copy its trades into your account']);
   box.run(box.read().rows[0]);
-  await vi.waitFor(() => expect(read).toHaveBeenCalledWith({ address }));
+  await soon(() => expect(read).toHaveBeenCalledWith({ address }));
 });
 
 // Catches: a line about margin that never reaches the reader because its first words start no trade, so that Enter opens the coin
@@ -630,7 +632,7 @@ it('closing ⌘K while working invalidates the turn so reopening does not get hi
   expect(box.read().text).toBe('ethereum');
   resolvers.shift()!({ at: 'failed', why: 'nothing there', words: 'Stale A failed.', others: [], made: null });
   // Stale result A must go to host.told instead of mutating the reopened box's hint/state.
-  await vi.waitFor(() => expect(told).toHaveBeenCalledWith('Stale A failed.', false));
+  await soon(() => expect(told).toHaveBeenCalledWith('Stale A failed.', false));
   expect(box.read().hint).toBeNull();
   expect(box.read().text).toBe('ethereum');
 
@@ -650,12 +652,12 @@ it('closing ⌘K while working invalidates the turn so reopening does not get hi
 
   // Resolve A while B is still pending: B's working flag must stay true!
   resolvers.shift()!({ at: 'failed', why: 'nothing there', words: 'Stale A2.', others: [], made: null });
-  await vi.waitFor(() => expect(told).toHaveBeenCalledWith('Stale A2.', false));
+  await soon(() => expect(told).toHaveBeenCalledWith('Stale A2.', false));
   expect(box.read().working).toBe(true);
 
   // Resolve B: now working clears and B's hint appears in the open box.
   resolvers.shift()!({ at: 'failed', why: 'nothing there', words: 'B finished.', others: [], made: null });
-  await vi.waitFor(() => expect(box.read().hint).toBe('B finished.'));
+  await soon(() => expect(box.read().hint).toBe('B finished.'));
   expect(box.read().working).toBe(false);
 });
 
@@ -877,7 +879,7 @@ it('borrows a public account by what somebody types, and goes Home before it sho
   }
   box.run(box.read().rows[0]!);
   expect(box.read().hint).toContain('takes a few seconds');
-  await vi.waitFor(() => expect(done).toEqual(['home', 'shown']));
+  await soon(() => expect(done).toEqual(['home', 'shown']));
   expect(borrow).toHaveBeenCalledWith('/trade/futures?symbol=ETH-PERP');
   expect(box.read().open).toBe(false);
   // What was there before is still found by its own words.
@@ -918,7 +920,7 @@ it('leaves a borrowed account on Home by its word, and only while one stands the
   box.type('leave');
   expect(box.read().rows[0]).toMatchObject({ title: 'Back to your own account' });
   box.run(box.read().rows[0]!);
-  await vi.waitFor(() => expect(went).toHaveLength(1));
+  await soon(() => expect(went).toHaveLength(1));
   expect(look).toHaveBeenCalledWith(null);
 
   now = { at: 'none' };
@@ -945,7 +947,7 @@ it('on a borrowed desk offers nothing to get ready, and goes back to the page th
   expect(box.read().rows.map((r) => r.title)).not.toContain('Allow trading');
   const back = box.read().rows.find((r) => r.title === 'Back to your own account')!;
   box.run(back);
-  await vi.waitFor(() => expect(went).toEqual([{ room: 'markets' }]));
+  await soon(() => expect(went).toEqual([{ room: 'markets' }]));
   expect(look).toHaveBeenCalledWith(null);
   vi.unstubAllGlobals();
 });

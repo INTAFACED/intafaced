@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
+import { allEdges, namesFile, pathReadEdges, thereIn } from './cross-package-reads.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { building } from './phase.mjs';
 import { SPLIT, WHOLE_SHARD_SECONDS, needsEvm, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
@@ -60,9 +60,10 @@ export function outsideReaders(files, root = ROOT) {
     .split('\n')
     .filter((f) => /\.(?:m?js|sh)$/.test(f) && !f.includes('.test.'))
     .map((f) => [f, readFileSync(`${root}/${f}`, 'utf8')]);
+  const isThere = thereIn(root);
   const read = new Set(files);
-  for (const f of read) for (const [script, text] of scripts) if (text.includes(`/${f.split('/').pop()}`)) read.add(script);
-  return Object.fromEntries(Object.keys(pathReadEdges([...read], root)).map((reader) => [reader, files]));
+  for (const f of read) for (const [script, text] of scripts) if (namesFile(text, f, script, isThere, false)) read.add(script);
+  return Object.fromEntries(Object.keys(pathReadEdges([...read], root, isThere)).map((reader) => [reader, files]));
 }
 const isOutside = (f) => !PRODUCT_DIRS.test(f) && !isRustFile(f) && (/^(?:tooling|\.github)\//.test(f) || isGateFile(f));
 const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_TRIGGERS.some((t) => matchesPrefix(f, t)));
