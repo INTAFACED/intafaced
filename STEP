@@ -1,11 +1,11 @@
-const p = page; let mode = 'hold'; const held = [];
+const p = page; await p.keyboard.press('Escape'); let mode = 'hold'; const held = [];
 await p.route('**/__test-wallet-provider/client/rpc', async route => { const m = route.request().postData()||''; if (/eth_call|eth_getBalance/.test(m)) { if (mode==='hold') { held.push(route); return; } } return route.continue(); });
 await p.reload(); await p.waitForTimeout(3000);
 const ask = p.getByRole('textbox', {name:/Search or say/}).or(p.getByRole('combobox', {name:/Search or say/})).filter({visible:true}).first();
-await ask.click(); await ask.fill('move 6 from wallet to trading'); await p.waitForTimeout(2000); await p.keyboard.press('Enter'); await p.waitForTimeout(3000);
-await t.snap('laptop-move-loading');
-const body = async () => { const x = (await p.locator('body').innerText()).replace(/\n/g,' | '); const i = x.indexOf('Leaves |'); return i<0 ? 'no Leaves found: '+x.slice(0,900) : x.slice(Math.max(0,i-500), i+400); };
-print('LOADING:', await body());
+await ask.click(); await ask.fill('move 6 from wallet to trading'); await p.waitForTimeout(3000);
+await t.snap('laptop-bar-loading');
+const body = async () => { const x = (await p.locator('body').innerText()).replace(/\n/g,' | '); const i = x.lastIndexOf('Do | '); return i<0 ? x.slice(-600) : x.slice(i, i+500); };
+print('BAR LOADING:', await body());
 mode='pass'; for (const h of held.splice(0)) await h.continue().catch(()=>{}); await p.waitForTimeout(6000);
-await t.snap('laptop-move-read'); print('READ:', await body());
-await p.unroute('**/__test-wallet-provider/client/rpc');
+await t.snap('laptop-bar-read'); print('BAR READ:', await body());
+await p.keyboard.press('Escape'); await p.unroute('**/__test-wallet-provider/client/rpc');
