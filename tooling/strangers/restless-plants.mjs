@@ -272,6 +272,20 @@ export const PLANTS = {
       writeFileSync(`${dir}/rooms.txt`, said.join('\n\n'));
     },
   },
+  /** A computer whose clock runs 45 seconds ahead, as many do. What takes ten seconds is then due before it began. */
+  'a clock that runs ahead': {
+    page: script(() => {
+      const AHEAD = 45_000;
+      const Real = Date;
+      const now = () => Real.now() + AHEAD;
+      globalThis.Date = new Proxy(Real, {
+        construct: (of, args) => (args.length ? Reflect.construct(of, args) : new of(now())),
+        apply: () => new Real(now()).toString(),
+        get: (of, key) => (key === 'now' ? now : Reflect.get(of, key)),
+      });
+    }),
+    tour: (given) => PLANTS['the bar on Money'].tour(given),
+  },
   /** Session 7114 stood still for good after two presses on "Your wallet", three seconds after money had left. Every window, once and twice. */
   'the bar on Money': {
     async tour({ page, step, wait, see, trade, makeAccount, dir, press, ask, handles }) {
@@ -300,7 +314,9 @@ export const PLANTS = {
         return false;
       };
       await makeAccount();
-      await trade();
+      const went = trade().catch(() => {});
+      await Promise.race([went, wait(100_000)]);
+      if (!(await alive('right after the money left'))) return;
       for (let round = 0; round < 3; round++) {
         for (const [width, height] of [
           [1366, 641],
