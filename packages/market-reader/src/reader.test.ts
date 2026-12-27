@@ -1,6 +1,6 @@
 import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeSocket, OWN_CTXS, ctx, fakeFetch, listings, type Answers } from './fake-exchange.testkit.js';
+import { FakeSocket, OWN_CTXS, fakeFetch, listings, type Answers } from './fake-exchange.testkit.js';
 import { MarketReader, type KeptCandles, type KeptChart, type RealCandle } from './index.js';
 
 const START = 1_797_960_000_000;
@@ -208,7 +208,7 @@ describe('the books somebody needs', () => {
     const many = Array.from({ length: 60 }, (_, i) => `M${i}`);
     const universe = many.map((name) => ({ name, szDecimals: 1, maxLeverage: 20, marginTableId: 20 }));
     const { last, reader } = await following(many, [], (body) =>
-      body.type === 'metaAndAssetCtxs' ? [{ universe, marginTables: [] }, many.map(() => ctx('1.0'))] : undefined,
+      body.type === 'metaAndAssetCtxs' ? [{ universe, marginTables: [] }, many.map(() => OWN_CTXS[0])] : undefined,
     );
     reader.followBooks(['M0']);
     last().onclose?.();
