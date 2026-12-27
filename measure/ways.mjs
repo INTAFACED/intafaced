@@ -43,7 +43,7 @@ const again = (words) => other.evaluate(async ([{ all, name, note, data }, words
   await (await caches.open(note.in[0])).put(note.in[1], new Response(await (await fetch(data)).blob()));
 }, [kept, words]);
 const state = (page) => page.evaluate(() => {
-  const host = document.getElementById('desk-frame'), image = host?.shadowRoot?.querySelector('img');
+  const host = document.getElementById('desk-frame'), image = host?.shadowRoot?.querySelector('img[style*="pointer-events"]');
   return { seen: !!image && getComputedStyle(image).opacity !== '0', there: !!image, over: window.__ifcFrame?.over, clip: image ? image.style.clipPath.slice(0, 7) : '', desk: !!document.querySelector('#root .summit') };
 });
 // `when`: alone (the desk's own files are held back), coming (the desk is on the page, one box still loads), half (cut).
@@ -55,6 +55,7 @@ async function visit(when, happens, { full = false, press = true, on = 'close' }
     // What the desk's own listeners hear, behind the picture's.
     window.__hear = () => { for (const what of ['keydown', 'keyup', 'click', 'mousedown']) document.addEventListener(what, (e) => { const t = e.composedPath()[0], b = t.closest?.('button'); if (what !== 'click' && what !== 'mousedown') log.push(what + ' ' + e.code + (e.repeat ? ' again' : '')); else if (b) log.push(what + ' BUTTON ' + (b.getAttribute('aria-label') ?? b.textContent).slice(0, 24)); }, true); for (const what of ['pointerdown', 'pointerup']) addEventListener(what, (e) => (window.__press ??= []).push([what.slice(7), Math.round(performance.now()), Math.round(e.timeStamp)]), true); addEventListener('keydown', (e) => (window.__key ??= Math.round(e.timeStamp)), true); };
     window.__hear();
+    addEventListener('storage', () => (window.__stored ??= performance.timeOrigin + performance.now()));
     window.__came = []; for (const what of ['resize', 'storage', 'visibilitychange', 'blur']) addEventListener(what, (e) => window.__came.push(what + (e.key ? ' ' + e.key.slice(-14) : '') + ' ' + innerWidth + 'x' + innerHeight + ' ' + Math.round(performance.now())), true);
     // One box goes on loading as long as this says so.
     window.__hold = ${JSON.stringify(when === 'coming')};
@@ -66,7 +67,7 @@ async function visit(when, happens, { full = false, press = true, on = 'close' }
   const errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
   const cdp = await c.newCDPSession(page);
   const at = await page.waitForFunction(([when, on]) => {
-    const f = window.__ifcFrame, image = document.getElementById('desk-frame')?.shadowRoot?.querySelector('img');
+    const f = window.__ifcFrame, image = document.getElementById('desk-frame')?.shadowRoot?.querySelector('img[style*="pointer-events"]');
     if (!f || !image) return null;
     const desk = document.querySelector('#root .summit');
     if (when === 'alone') return desk ? { late: true } : { x: 700, y: 690 };
@@ -92,8 +93,10 @@ const enter = async ({ page, cdp }) => { await key(cdp, 'down', 'Enter'); await 
 const wheel = async ({ page, cdp, at }) => { for (let n = 0; n < 6; n++) { await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: 60 }); await wait(16); } const during = await state(page); await wait(900); return during; };
 const elsewhere = (change, down) => async ({ page, cdp, at, other }) => {
   if (down) await touch(cdp, 'touchStart', at.x, at.y);
-  await other.evaluate(change, kept.name); await wait(60);
-  const during = await state(page);
+  const from = await other.evaluate(([change, name]) => (new Function('name', `(${change})(name)`)(name), performance.timeOrigin + performance.now()), [String(change), kept.name]);
+  // A page hears of another tab only between two of its own tasks. From then on nothing may be seen any more.
+  const heard = await page.waitForFunction(() => window.__stored, null, { timeout: 2000, polling: 10 }).then((h) => h.jsonValue(), () => null);
+  const during = { ...(await state(page)), heardAfter: heard && Math.round(heard - from) };
   if (down) { await wait(200); await touch(cdp, 'touchEnd'); }
   await wait(900); return during;
 };
@@ -110,7 +113,7 @@ let bad = 0, tries = 0;
 const say = (words) => console.log(words.slice(0, 900));
 for (const when of ['alone', 'coming', 'half']) for (const [name, happens] of Object.entries(WAYS)) for (const on of /finger \d|mouse 60/.test(name) && when !== 'alone' ? ['close', 'order'] : ['close']) {
   if (only && !`${when} ${name}`.startsWith(only)) continue;
-  let r; for (let n = 0; n < 8; n++) { r = await visit(when, happens, { on }); r.early = typeof r.got !== 'string' && !r.got.there && r.gone?.[0] < (r.presses?.[0]?.[2] ?? r.keys ?? 0); if (r.early) say(`early ${when} ${name}: marks ${r.marks} came ${r.came} presses ${JSON.stringify(r.presses)}`); if (typeof r.got !== 'string' && !r.early) break; }
+  let r; for (let n = 0; n < 8; n++) { r = await visit(when, happens, { on }); r.early = typeof r.got !== 'string' && !r.got.there && r.gone?.[0] < (r.presses?.[0]?.[2] ?? r.keys ?? 0); if (r.early) say(`early ${when} ${name}: marks ${r.marks} came ${r.came} presses ${JSON.stringify(r.presses)}`); if (typeof r.got !== 'string' && !r.early) break; if (typeof r.got === 'string') say(`${r.got} ${when} ${name}: marks ${r.marks} came ${r.came}`); }
   const through = (r.log ?? []).filter((x) => /BUTTON/.test(x)).length || r.open?.length, still = r.end?.there, keyed = /Shift|Enter/.test(name) && r.log?.some((x) => /keydown/.test(x)) && when !== 'alone', seen = name.startsWith('nothing') ? false : when !== 'alone' || /another tab/.test(name) ? r.got.seen : false;
   const fault = typeof r.got === 'string' || through || keyed || seen || (still && !/2\.6/.test(name)) || r.errors.length;
   if (fault) bad++;
