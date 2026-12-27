@@ -1,4 +1,4 @@
-// tooling-tests: first. It takes about 30 s on CI (#14528).
+// tooling-tests: first. It is one of the slower files on CI (#14528).
 // The lint ratchet on planted pull requests in a throwaway repository: a rise fails and names the rule, a rise paid for
 // in the same file passes, a change that switches the rule off in its own .oxlintrc.json is still judged by main's, a
 // moved function passes, no rule only prints (a printOnly key left in ratchet.json excuses nothing), a new fixed wait
@@ -6,7 +6,19 @@
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,28 +61,25 @@ const writeIn = (dir) => (files) => {
     writeFileSync(join(dir, path), typeof text === 'string' ? text : JSON.stringify(text, null, 2));
   }
 };
-const runScript = (dir, env) =>
+const start = (command, args, dir, env) =>
   new Promise((done) => {
-    execFile(process.execPath, [SCRIPT], { cwd: dir, env, encoding: 'utf8' }, (err, stdout, stderr) =>
+    execFile(command, args, { cwd: dir, env, encoding: 'utf8' }, (err, stdout, stderr) =>
       done({ code: err ? err.code : 0, out: `${stdout}${stderr}` }),
     );
   });
 
 // A repository with the same main is built once; every test gets a copy of its own.
 const made = new Map();
-after(() => {
-  for (const dir of made.values()) rmSync(dir, { recursive: true, force: true });
-});
+const remove = (dir) => rm(dir, { recursive: true, force: true });
+after(() => Promise.all([...made.values()].map(remove)));
 function madeOnce(starts, config, onMain) {
   const key = JSON.stringify([starts, config, onMain]);
   if (made.has(key)) return made.get(key);
   const dir = mkdtempSync(join(tmpdir(), 'lint-ratchet-main-'));
   made.set(key, dir);
   const git = gitIn(dir);
-  git('init', '-q', '-b', 'main');
-  git('config', 'user.email', 'test@example.invalid');
-  git('config', 'user.name', 'test');
-  git('config', 'commit.gpgsign', 'false');
+  git('init', '-q', '-b', 'main', '--template=');
+  appendFileSync(join(dir, '.git', 'config'), '[user]\n\temail = test@example.invalid\n\tname = test\n[commit]\n\tgpgsign = false\n');
   cpSync(join(ROOT, 'tooling', 'lint', 'oxlint-plugin-garden'), join(dir, 'tooling', 'lint', 'oxlint-plugin-garden'), { recursive: true });
   symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
   writeIn(dir)({
@@ -93,23 +102,28 @@ function copyOf(from) {
   const git = gitIn(dir);
   const write = writeIn(dir);
   return {
-    pr(files, env = ENV) {
+    async pr(files, env = ENV) {
       write(files);
-      git('add', '-A');
-      git('commit', '-q', '--no-verify', '-m', 'pr');
-      return runScript(dir, env);
+      for (const args of [
+        ['add', '-A'],
+        ['commit', '-q', '--no-verify', '-m', 'pr'],
+      ]) {
+        const { code, out } = await start('git', args, dir, ENV);
+        assert.equal(code, 0, `git ${args[0]}: ${out}`);
+      }
+      return start(process.execPath, [SCRIPT], dir, env);
     },
     dir,
     git,
     write,
-    done: () => rmSync(dir, { recursive: true, force: true }),
+    done: () => remove(dir),
   };
 }
 const repo = (starts, config = CONFIG, onMain = {}) => copyOf(madeOnce(starts, config, onMain));
 const ENFORCING = {};
 
 // Each test has a repository of its own and mostly waits for the script it starts, so they go side by side.
-describe('the lint ratchet', { concurrency: 4 }, () => {
+describe('the lint ratchet', { concurrency: 8 }, () => {
   test('a pull request adding one `as unknown as` fails and names the rule', skip, async () => {
     const r = repo(ENFORCING);
     try {
@@ -118,7 +132,7 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
       assert.match(out, /garden\/no-double-cast rose from 0 to 1/u);
       assert.match(out, /src\/b\.ts:1 {2}`as unknown as` turns type checking off here: narrow with a type guard/u);
     } finally {
-      r.done();
+      await r.done();
     }
   });
 
@@ -131,7 +145,7 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
       assert.equal(code, 0, out);
       assert.match(out, /garden\/no-double-cast \| 2 \| 2 \| held/u);
     } finally {
-      r.done();
+      await r.done();
     }
   });
 
@@ -145,7 +159,7 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
       assert.equal(code, 1, out);
       assert.match(out, /garden\/no-double-cast rose/u);
     } finally {
-      r.done();
+      await r.done();
     }
   });
 
@@ -158,7 +172,7 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
       });
       assert.equal(code, 0, out);
     } finally {
-      r.done();
+      await r.done();
     }
   });
 
@@ -167,15 +181,7 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
   const OLD = 'services/svc-x/src/old.ts';
   const OLD_TEXT =
     'export function old(a: number, b: number, c: number, d: number) {\n  console.log(a);\n  const m = new Map<number, number>();\n  return (m.get(b)! + c + d) as number;\n}\n';
-  // The four rules start from the same pull request with nothing to find: it is judged once, and each goes on from a copy.
-  let clean;
-  const cleanOnce = () =>
-    (clean ??= (async () => {
-      const r = repo(REAL_STARTS, REAL_CONFIG, { [OLD]: OLD_TEXT });
-      made.set('the clean pull request', r.dir);
-      return { ...(await r.pr({ 'services/svc-x/src/new.ts': 'export const ok = 1;\n' })), dir: r.dir };
-    })());
-  for (const [rule, line, fix] of [
+  const FAULTS = [
     ['eslint/no-console', 'export function f() {\n  console.log("x");\n}\n', /fix: log through the service's structured logger/u],
     [
       'eslint/max-params',
@@ -188,23 +194,40 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
       /fix: don't cast: parse the value at its boundary.*`satisfies T`/u,
     ],
     ['typescript/no-non-null-assertion', 'export const f = (m: Map<string, number>) => m.get("a")!;\n', /fix: don't assert with `!`/u],
-  ]) {
+  ];
+  // What the four rules must let pass is judged once for all of them: a pull request with nothing to find, and on a copy of
+  // it one test file with each rule's fault, which passes only when every one of them stays off there.
+  const once = (work) => {
+    let answer;
+    return () => (answer ??= work());
+  };
+  const clean = once(async () => {
+    const r = repo(REAL_STARTS, REAL_CONFIG, { [OLD]: OLD_TEXT });
+    made.set('clean', r.dir);
+    return { ...(await r.pr({ 'services/svc-x/src/new.ts': 'export const ok = 1;\n' })), dir: r.dir };
+  });
+  const faultsInTests = once(async () => {
+    const r = copyOf((await clean()).dir);
+    made.set('faults in tests', r.dir);
+    return r.pr(Object.fromEntries(FAULTS.map(([, line], i) => [`services/svc-x/src/new-${i}.test.ts`, line])));
+  });
+  for (const [rule, line, fix] of FAULTS) {
     test(
       `${rule}: a new finding in a touched service file fails and names the fix; an untouched file's old ones do not`,
       skip,
       async () => {
-        const before = await cleanOnce();
+        const before = await clean();
+        assert.equal(before.code, 0, before.out);
         const r = copyOf(before.dir);
         try {
-          assert.equal(before.code, 0, before.out);
           const { code, out } = await r.pr({ 'services/svc-x/src/new.ts': line });
           assert.equal(code, 1, out);
           assert.match(out, new RegExp(`${rule.replace('/', '\\/')} rose from 0 to 1`, 'u'));
           assert.match(out, fix);
-          const inTest = await r.pr({ 'services/svc-x/src/new.ts': 'export const ok = 1;\n', 'services/svc-x/src/new.test.ts': line });
+          const inTest = await faultsInTests();
           assert.equal(inTest.code, 0, `${rule} stays off in tests: ${inTest.out}`);
         } finally {
-          r.done();
+          await r.done();
         }
       },
     );
@@ -224,7 +247,7 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
       assert.match(out, /services\/svc-x\/src\/new\.ts:2 {2}a suppression silences this rule here/u);
       assert.match(out, /fix: fix the finding instead of silencing it/u);
     } finally {
-      r.done();
+      await r.done();
     }
   });
 
@@ -256,7 +279,7 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
         });
         assert.equal(other.code, 0, other.out);
       } finally {
-        r.done();
+        await r.done();
       }
     },
   );
@@ -278,21 +301,21 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
   test('lintSide and wholeTree forward bounded --threads off CI and omit it on CI', (t) => {
     const root = mkdtempSync(join(tmpdir(), 'lint-ratchet-threads-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
-    const logFile = join(root, 'argv.json');
-    const script = join(root, 'fake-oxlint.mjs');
-    writeFileSync(
-      script,
-      `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(logFile)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ diagnostics: [] }));\n`,
-    );
-    chmodSync(script, 0o755);
-    const bin =
-      process.platform === 'win32'
-        ? (() => {
-            const cmd = join(root, 'fake-oxlint.cmd');
-            writeFileSync(cmd, `@"${process.execPath}" "${script}" %*\r\n`);
-            return cmd;
-          })()
-        : script;
+    const logFile = join(root, 'argv.txt');
+    // The stand-in linter writes down its arguments, one to a line, and reports nothing.
+    const windows = process.platform === 'win32';
+    const bin = join(root, windows ? 'fake-oxlint.cmd' : 'fake-oxlint');
+    if (windows) {
+      const script = join(root, 'fake-oxlint.mjs');
+      writeFileSync(
+        script,
+        `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(logFile)}, process.argv.slice(2).join('\\n'));\nprocess.stdout.write('{"diagnostics":[]}');\n`,
+      );
+      writeFileSync(bin, `@"${process.execPath}" "${script}" %*\r\n`);
+    } else {
+      writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' "$@" > '${logFile}'\nprintf '{"diagnostics":[]}'\n`);
+      chmodSync(bin, 0o755);
+    }
 
     const saved = {
       CI: process.env.CI,
@@ -305,7 +328,7 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
         else process.env[k] = next[k];
       }
     };
-    const readArgs = () => JSON.parse(readFileSync(logFile, 'utf8'));
+    const readArgs = () => readFileSync(logFile, 'utf8').trim().split('\n');
 
     try {
       for (const [env, expected] of [
@@ -351,7 +374,7 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
       const sharedBox = await r.pr({ 'src/clean2.ts': 'export const ok = 2;\n' }, { ...localEnv, INTAFACED_LOCAL_JOBS: '2' });
       assert.equal(sharedBox.code, 0, sharedBox.out);
     } finally {
-      r.done();
+      await r.done();
     }
   });
 
@@ -368,7 +391,7 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
     assert.throws(() => lintSidePlan({ INTAFACED_LOCAL_JOBS: '0' }, true), /INTAFACED_LOCAL_JOBS must be a whole number/);
   });
 
-  test('readBlobs batches multi-byte UTF-8 and missing specs in one git cat-file call', () => {
+  test('readBlobs batches multi-byte UTF-8 and missing specs in one git cat-file call', async () => {
     const r = repo(ENFORCING, CONFIG, { 'src/utf8.ts': 'export const msg = "✖ café — ok";\n' });
     try {
       const [present, missing, empty] = readBlobs(['main:src/utf8.ts', 'main:src/does-not-exist.ts', 'main:.gitignore'], r.dir);
@@ -377,7 +400,7 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
       assert.equal(empty, 'node_modules\n');
       assert.deepEqual(readBlobs([], r.dir), []);
     } finally {
-      r.done();
+      await r.done();
     }
   });
 
@@ -421,7 +444,7 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
     } finally {
       rmSync(tmp1, { recursive: true, force: true });
       rmSync(tmp2, { recursive: true, force: true });
-      r.done();
+      await r.done();
     }
   });
 
@@ -442,11 +465,11 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
       assert.doesNotMatch(`${out.stdout}${out.stderr}`, /nothing to judge with/u);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
-      r.done();
+      await r.done();
     }
   });
 
-  test('changedFiles handles filenames containing quotes without git C-quoting corruption', () => {
+  test('changedFiles handles filenames containing quotes without git C-quoting corruption', async () => {
     const r = repo(ENFORCING);
     try {
       r.write({ 'src/a"b.ts': 'export const ok = 1;\n' });
@@ -455,7 +478,7 @@ describe('the lint ratchet', { concurrency: 4 }, () => {
       const files = changedFiles('origin/main', 'HEAD', r.dir);
       assert.deepEqual(files, [{ base: null, head: 'src/a"b.ts' }]);
     } finally {
-      r.done();
+      await r.done();
     }
   });
 });
