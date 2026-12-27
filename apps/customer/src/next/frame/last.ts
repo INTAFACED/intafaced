@@ -59,9 +59,11 @@ export function reads(box: Element): boolean {
   }
   return false;
 }
-/** A canvas that nobody has drawn on yet has no width of its own. */
+/** Those that somebody sees: one further down is drawn when it is needed. A canvas that nobody has drawn on yet has no width of its own. */
 export const inksOf = (box: Element): number =>
-  [...box.querySelectorAll<HTMLElement>('canvas[width]:not(.pool)')].filter((one) => one.offsetWidth).length;
+  [...box.querySelectorAll<HTMLElement>('canvas[width]:not(.pool)')].filter(
+    (one) => one.offsetWidth && one.getBoundingClientRect().top < innerHeight,
+  ).length;
 /** As much is written in it as there was, as many small charts are drawn, and a large one has its candles. */
 function full(box: Element, { words, inks }: Part): boolean {
   if ((box.textContent?.length ?? 0) < words * 0.7 || waits(box)) return false;

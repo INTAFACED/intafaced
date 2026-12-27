@@ -52,10 +52,11 @@ it.each<[string, () => HTMLElement, boolean]>([
 });
 
 // Catches: a picture that goes by other rules than the one it was taken by, so it leaves while something is still being read or drawn, or late.
-it('counts the small charts, and what is still being read, as the picture does', () => {
+it('counts the small charts somebody sees, and what is still being read, as the picture does', () => {
   const home = glass(
-    '<canvas width="9"></canvas><canvas></canvas><canvas class="pool" width="9"></canvas><i hidden><canvas width="9"></canvas></i>',
+    '<canvas width="9"></canvas><canvas></canvas><canvas class="pool" width="9"></canvas><i hidden><canvas width="9"></canvas></i><canvas width="9" class="below"></canvas>',
   );
+  home.querySelector('.below')!.getBoundingClientRect = () => new DOMRect(0, innerHeight + 40, 90, 30);
   expect(inksOf(home)).toBe(1);
   expect([String(inksOf), String(reads)]).toEqual([String(shown.inksOf), String(shown.reads)]);
 });

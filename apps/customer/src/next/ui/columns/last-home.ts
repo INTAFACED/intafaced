@@ -21,7 +21,9 @@ export function reads(box: Element): boolean {
   return false;
 }
 export const inksOf = (box: Element): number =>
-  [...box.querySelectorAll<HTMLElement>('canvas[width]:not(.pool)')].filter((one) => one.offsetWidth).length;
+  [...box.querySelectorAll<HTMLElement>('canvas[width]:not(.pool)')].filter(
+    (one) => one.offsetWidth && one.getBoundingClientRect().top < innerHeight,
+  ).length;
 const FLOATS = 'dialog,[popover],[role=tooltip],script,style';
 /** Where money goes to or comes from, and a person's letters: nobody needs them for the first moment. */
 const PRIVATE = /0x[\da-f]{3}|@/i;
