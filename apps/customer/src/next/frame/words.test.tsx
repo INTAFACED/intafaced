@@ -85,7 +85,7 @@ beforeEach(() => {
     ['clientHeight', 807],
   ] as const)
     Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => size });
-  Object.assign(document, { fonts: { add: vi.fn(), load: () => Promise.resolve([]) } });
+  Object.assign(document, { fonts: { add: vi.fn(), ready: Promise.resolve() } });
   localStorage.clear();
   document.body.innerHTML = '<div id="root"></div><div id="beside"></div>';
   root = createRoot(document.getElementById('beside')!);

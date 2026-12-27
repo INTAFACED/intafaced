@@ -124,6 +124,7 @@ export default function frame({ sheets, letters, asked }: Given): void {
 
   shade.append(plain);
   page.append(host);
+  const come = words(shade, sheets, letters);
   draw();
   performance.mark(FRAME);
 
@@ -154,12 +155,13 @@ export default function frame({ sheets, letters, asked }: Given): void {
 
   if (asked)
     asked.tell = (userId) => {
-      if (over) return;
+      const same = who === userId;
       who = userId;
       said = true;
-      draw();
+      // A visitor's desk already stands. A person's may have names that they gave, and those are written only now.
+      if (!over && !(same && who === null)) draw();
     };
-  void words(shade, sheets, letters).then(
+  void come.then(
     () => {
       if (over) return;
       dressed = true;
@@ -177,13 +179,12 @@ async function words(shade: ShadowRoot, sheets: readonly string[], letters: stri
     come: Promise<unknown>[] = links.map((link) => new Promise((here, gone) => ((link.onload = here), (link.onerror = gone))));
   shade.prepend(...links);
   if (letters) {
-    // A word that needs them, though nobody sees it, brings them ahead of the app's scripts. One hinted at waits behind those, and for a hint or a
-    // `load()` Chrome holds back the page's first picture, up to 100 ms.
+    // A word that needs them, though nobody sees it, brings them with the first drawing and ahead of the app's scripts. A hint waits behind those, and
+    // for a hint or a `load()` Chrome holds back the page's first picture, up to 100 ms.
     const inter = new FontFace('Inter', `url(${letters})`, { weight: '100 900' }),
       word = h('i', { style: 'position:absolute;visibility:hidden;font:12px Inter' }, 'a');
     document.fonts.add(inter);
     shade.append(word);
-    void word.offsetWidth;
     come.push(inter.loaded.then(() => word.remove()));
   }
   await Promise.all(come);

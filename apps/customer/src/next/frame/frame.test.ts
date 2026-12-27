@@ -55,7 +55,7 @@ beforeEach(() => {
     ['clientHeight', 'h'],
   ] as const)
     Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => area[side] });
-  Object.assign(document, { fonts: { add: vi.fn(), load: () => Promise.resolve([]) } });
+  Object.assign(document, { fonts: { add: vi.fn(), ready: Promise.resolve() } });
   document.body.innerHTML = '<div id="root"></div>';
   localStorage.clear();
   sessionStorage.clear();
