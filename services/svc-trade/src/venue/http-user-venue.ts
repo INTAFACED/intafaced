@@ -337,8 +337,12 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     const client = new HttpUserVenue(info.venue, info.chainId, opts, info.depositRoute, info.walletReads);
     const reads = userVenueReads((path, body) => client.read(path, body));
     return Object.assign(client, reads, {
-      fills: (account: UserVenueAccount, since: Date, past = false) =>
-        readFillPages(info.venue.id, (from) => client.readFillsPage({ account, since: from, past }), since),
+      fills: (account: UserVenueAccount, since: Date, past = false, opts?: { readonly fresh?: boolean }) =>
+        readFillPages(
+          info.venue.id,
+          (from) => client.readFillsPage({ account, since: from, past, ...(opts?.fresh === true ? { opts: { fresh: true } } : {}) }),
+          since,
+        ),
     });
   }
 
@@ -646,14 +650,19 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     return this.singleflight(this.inFlightReads, key, () => this.sendRead<unknown>({ path, bodyJson, lane, accountKey }));
   }
 
-  private readFillsPage(body: { account: UserVenueAccount; since: Date; past: boolean }): Promise<UserVenueFillsPage> {
+  private readFillsPage(body: {
+    readonly account: UserVenueAccount;
+    readonly since: Date;
+    readonly past: boolean;
+    readonly opts?: { readonly fresh: true };
+  }): Promise<UserVenueFillsPage> {
     const lane = requestLane();
     const bodyJson = JSON.stringify(encodeVenueWire(body));
     const accountKey = accountKeyOf(body.account);
-    const key = this.singleflightKey({ accountKey, lane, path: '/fills', bodyJson });
-    return this.singleflight(this.inFlightFills, key, () =>
-      this.sendRead<UserVenueFillsPage>({ path: '/fills', bodyJson, lane, accountKey }),
-    );
+    const send = () => this.sendRead<UserVenueFillsPage>({ path: '/fills', bodyJson, lane, accountKey });
+    // Fresh fills were asked for after this request, even if the same page is on its way to somebody else.
+    if (body.opts) return send();
+    return this.singleflight(this.inFlightFills, this.singleflightKey({ accountKey, lane, path: '/fills', bodyJson }), send);
   }
 
   watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
