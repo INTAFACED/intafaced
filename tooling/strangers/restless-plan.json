@@ -1,0 +1,20 @@
+{
+  "runners": [
+    {
+      "name": "one trade laptop",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "plants": ["a thousand orders against one trade"],
+      "args": "--lively 1 --from 10101 --count 1 --at-once 1 --shape \"laptop 1536\" --kind \"only looks\" --limit 900",
+      "plant": "a thousand orders against one trade"
+    },
+    {
+      "name": "one trade phone",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "plants": ["a thousand orders against one trade"],
+      "args": "--lively 1 --from 10111 --count 1 --at-once 1 --shape \"phone\" --kind \"only looks\" --limit 900",
+      "plant": "a thousand orders against one trade"
+    }
+  ]
+}
