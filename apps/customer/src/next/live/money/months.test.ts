@@ -18,6 +18,16 @@ function dice(seed: number) {
   };
 }
 const amount = (value: number, digits: number) => d(value.toFixed(digits));
+/** The same question has the same answer, so it is worked out once. */
+function once<K, V>(of: (key: K) => V): (key: K) => V {
+  const known = new Map<K, V>();
+  return (key) => {
+    if (!known.has(key)) known.set(key, of(key));
+    return known.get(key)!;
+  };
+}
+const isoOnce = once(iso);
+const parsed = once((at: string) => Date.parse(at));
 
 interface Booked {
   readonly at: number;
@@ -28,11 +38,8 @@ interface Booked {
   readonly size: Scaled;
 }
 const OPENED = Date.UTC(2026, 9, 3, 9, 12);
-/**
- * Somebody who always has a trade open and some coins, from October until March: what they had at any moment is known to the last digit. `midnights`: the
- * exchange keeps a point at midnight itself, as our own does. Without it there is a point every four hours for thirty days, and one a week before.
- */
-function somebody(seed: number, midnights: boolean) {
+/** Somebody who always has a trade open and some coins, from October until March: what they had at any moment is known to the last digit. */
+const lived = once((seed: number) => {
   const roll = dice(seed);
   const wave = [roll() * 9, 3 + roll() * 5, roll() * 9, 17 + roll() * 20] as const;
   const cost = (base: number) => (at: number) =>
@@ -80,26 +87,35 @@ function somebody(seed: number, midnights: boolean) {
   }
   const until = (at: number) => booked.filter((one) => one.at <= at);
   const total = (rows: readonly Booked[], of: 'dollars' | 'coins' | 'made' | 'size') => sumOf(rows.map((one) => one[of]));
-  const made = (at: number) => add(total(until(at), 'made'), times(total(until(at), 'size'), future(at)));
-  const dollars = (at: number) => add(total(until(at), 'dollars'), made(at));
-  const worth = (at: number) => add(dollars(at), times(total(until(at), 'coins'), coin(at)));
-
+  const made = once((at: number) => add(total(until(at), 'made'), times(total(until(at), 'size'), future(at))));
+  const dollars = once((at: number) => add(total(until(at), 'dollars'), made(at)));
+  const coins = once((at: number) => total(until(at), 'coins'));
+  const worth = once((at: number) => add(dollars(at), times(coins(at), coin(at))));
+  const point = once((at: number) => ({ at: isoOnce(at), value: str(made(at)) }));
+  return { lists, coin: once(coin), dollars, coins, worth, point };
+});
+/**
+ * One of them, as an exchange tells of them. `midnights`: it keeps a point at midnight itself, as our own does. Without it there is a point every four
+ * hours for thirty days, and one a week before.
+ */
+function somebody(seed: number, midnights: boolean) {
+  const { lists, coin, dollars, coins, worth, point } = lived(seed);
   const record = (now: number) => {
     const at = new Set([OPENED - MINUTE, OPENED, now]);
     for (let t = OPENED + 7 * DAY; t < now; t += 7 * DAY) at.add(t);
     for (let t = OPENED + 97 * MINUTE; t < now; t += 4 * HOUR) if (t > now - 30 * DAY) at.add(t);
     if (midnights) for (let t = Date.UTC(2026, 9, 4); t <= now; t += DAY) at.add(t);
-    return [...at].sort((a, b) => a - b).map((t) => ({ at: iso(t), value: str(made(t)) }));
+    return [...at].sort((a, b) => a - b).map(point);
   };
   /** As the page counts it. `found`: money that lay there from the first day, and that no list tells the coming of. `silent`: a place didn't answer. */
   const read = (now: number, kept: KeptMonths, more: { readonly found?: Scaled; readonly silent?: string } = {}) => {
-    const seen = { ...lists, fills: lists.fills.filter((one) => Date.parse(one.filledAt) <= now) };
-    const moved = movedOf({ ...seen, arrivals: lists.arrivals.filter((one) => Date.parse(one.arrivedAt) <= now) });
+    const fills = lists.fills.filter((one) => parsed(one.filledAt) <= now);
+    const moved = movedOf({ ...lists, fills, arrivals: lists.arrivals.filter((one) => parsed(one.arrivedAt) <= now) });
     const line = record(now);
     const end = dec(line.at(-1)!.value)!;
     const has = [
       { where: 'trading' as const, asset: 'USDC', amount: dollars(now) },
-      { where: 'trading' as const, asset: 'HYPE', amount: total(until(now), 'coins') },
+      { where: 'trading' as const, asset: 'HYPE', amount: coins(now) },
       ...(more.found ? [{ where: 'wallet' as const, asset: 'USDC', amount: more.found }] : []),
     ];
     const pins = pinsOf(kept);
@@ -130,10 +146,14 @@ function keeping(kept: KeptMonths, next: ReturnType<typeof monthsOf>['next']): K
   return { opening: kept.opening ?? next.opening, months };
 }
 const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees', 'corrected'] as const;
+const IN_CENTS = /^-?\d+(\.\d{1,2})?$/;
+/** Every line of every statement is looked at. `expect` is only asked for one that doesn't hold, because asking takes longer than the sum itself. */
 function addUp(all: readonly Statement[]) {
   for (const one of all) {
-    expect(str(sumOf([one.start, ...LINES.map((line) => one[line] ?? '0')].map(d))), one.name).toBe(one.end);
-    for (const line of ['start', 'end', ...LINES] as const) expect(one[line] ?? '0').toMatch(/^-?\d+(\.\d{1,2})?$/);
+    const end = str(sumOf([one.start, ...LINES.map((line) => one[line] ?? '0')].map(d)));
+    if (end !== one.end) expect(end, one.name).toBe(one.end);
+    for (const line of ['start', 'end', ...LINES] as const)
+      if (!IN_CENTS.test(one[line] ?? '0')) expect(one[line] ?? '0').toMatch(IN_CENTS);
   }
   for (let k = 1; k < all.length; k++) expect([all[k]!.end, all[k]!.to]).toEqual([all[k - 1]!.start, all[k - 1]!.from]);
 }
@@ -257,4 +277,3 @@ describe('the months on paper', () => {
     expect(one.read(COARSER, kept, wallet).statements[0]).toMatchObject({ id: '2026-12', running: true, start: kept.months[1]!.end });
   });
 });
-// measured as it stands on main (#19407)

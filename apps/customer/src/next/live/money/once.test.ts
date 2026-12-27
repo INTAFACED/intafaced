@@ -32,24 +32,33 @@ const IN: Truth = {
 const QUICK: Truth = { ...OUT, wallet: (t) => at(t, [-99, 0], [4, 99]), list: (t) => (t < 5 ? null : true) };
 const QUICK_IN: Truth = { ...IN, trading: (t) => at(t, [-99, 9_900], [4, 10_000]), list: (t) => (t < 5 ? null : true) };
 
-/** The page reads each of them in its own time. Every sum it shows, with the second. */
-function shown(
-  { trading, wallet, list, sent }: Truth,
-  way: Omit<Way, 'there'>,
-  phase: { trading: number; wallet: number; list: number; worth?: number },
-) {
-  const once = createOnce();
-  const read = <T>(of: (t: number) => T, every: number, from: number, t: number): T => of(from + Math.floor((t - from) / every) * every);
-  const sums: { t: number; sum: number }[] = [];
-  for (let t = -20; t <= 45; t += 0.5) {
-    vi.setSystemTime(1_800_000_000_000 + t * 1000);
+const TICKS = Array.from({ length: 131 }, (_, i) => -20 + i / 2);
+
+/** What the page has of one answer at every moment, when it reads it in its own time: every so many seconds, from `from` on. */
+const readEvery = <T>(of: (t: number) => T, every: number, from: number): readonly T[] =>
+  TICKS.map((t) => {
+    const last = from + Math.floor((t - from) / every) * every;
     // after a move signed here everything is read again at once
-    const now = <T>(of: (t: number) => T, every: number, from: number): T =>
-      t >= 1 && from + Math.floor((t - from) / every) * every < 1 ? of(1) : read(of, every, from, t);
-    const [inTrading, inWallet] = [now(trading, 2, phase.trading), now(wallet, 10, phase.wallet)];
-    const said = now(list, 15, phase.list);
-    const makes = (at: number) => trading(at) + (Math.round(Math.abs(at) * 7) % 19) - 9;
-    const worth = phase.worth === undefined ? inTrading : now(makes, 2, phase.worth);
+    return of(t >= 1 && last < 1 ? 1 : last);
+  });
+interface Heard {
+  readonly trading: readonly number[];
+  readonly wallet: readonly number[];
+  readonly list: readonly ReturnType<Truth['list']>[];
+  /** What trading is worth: another read than its cash. */
+  readonly worth: readonly number[];
+}
+
+/** Every sum the page shows, with the second. */
+function sumsOf(heard: Heard, way: Omit<Way, 'there'>, sent: boolean) {
+  const once = createOnce();
+  const sums: { t: number; sum: number }[] = [];
+  let clock = 0;
+  // `vi.setSystemTime` makes several dates for each of the many thousand moments, and nothing here asks for more than the time
+  Date.now = () => clock;
+  TICKS.forEach((t, i) => {
+    const [inTrading, inWallet, said, worth] = [heard.trading[i]!, heard.wallet[i]!, heard.list[i]!, heard.worth[i]!];
+    clock = 1_800_000_000_000 + t * 1000;
     const lies = (id: 'trading' | 'wallet', n: number): Lying => ({
       id,
       where: id,
@@ -61,8 +70,42 @@ function shown(
     const between = once('ann', [lies('trading', inTrading), lies('wallet', inWallet)], { value: ways, at: Date.now() });
     const flies = 'value' in between ? between.value.reduce((sum, one) => sum + Number(one.amount), 0) : 0;
     sums.push({ t, sum: between.apart ? sums.at(-1)!.sum : worth + inWallet + flies });
-  }
+  });
   return sums;
+}
+
+/**
+ * Many phases give the page exactly the same to read at every moment. What it shows of that is worked out once for each test, and compared for every
+ * phase.
+ */
+function showing(truth: Truth, way: Omit<Way, 'there'>) {
+  const makes = (at: number) => truth.trading(at) + (Math.round(Math.abs(at) * 7) % 19) - 9;
+  const reads = {
+    trading: remembered((from) => readEvery(truth.trading, 2, from)),
+    wallet: remembered((from) => readEvery(truth.wallet, 10, from)),
+    list: remembered((from) => readEvery(truth.list, 15, from)),
+    worth: remembered((from) => readEvery(makes, 2, from)),
+  };
+  const known = new Map<string, ReturnType<typeof sumsOf>>();
+  return (phase: { trading: number; wallet: number; list: number; worth?: number }) => {
+    const trading = reads.trading(phase.trading);
+    const [wallet, list] = [reads.wallet(phase.wallet), reads.list(phase.list)];
+    const worth = phase.worth === undefined ? trading : reads.worth(phase.worth);
+    const key = [trading.key, wallet.key, list.key, worth.key].join(';');
+    const heard = { trading: trading.all, wallet: wallet.all, list: list.all, worth: worth.all };
+    const sums = known.get(key) ?? sumsOf(heard, way, truth.sent === true);
+    known.set(key, sums);
+    return sums;
+  };
+}
+function remembered<T>(of: (from: number) => readonly T[]) {
+  const known = new Map<number, { readonly all: readonly T[]; readonly key: string }>();
+  return (from: number) => {
+    const all = known.get(from)?.all ?? of(from);
+    const one = known.get(from) ?? { all, key: all.join() };
+    known.set(from, one);
+    return one;
+  };
 }
 
 describe('money on its way is counted once', () => {
@@ -78,10 +121,11 @@ describe('money on its way is counted once', () => {
     ['one into trading before its list knows of it', QUICK_IN, into, 10_000],
   ] as const)('%s, however the reads fall', (_, truth, way, end) => {
     vi.useFakeTimers({ toFake: ['Date'] });
+    const shown = showing(truth, way);
     for (let trading = -20; trading > -22; trading -= 0.5)
       for (let wallet = -20; wallet > -30; wallet--)
         for (let list = -20; list > -35; list--) {
-          const sums = shown(truth, way, { trading, wallet, list });
+          const sums = shown({ trading, wallet, list });
           const phase = JSON.stringify({ trading, wallet, list });
           expect(Math.max(...sums.map((one) => one.sum)), phase).toBeLessThanOrEqual(10_000);
           expect(sums.at(-1)!.sum, phase).toBe(end);
@@ -97,10 +141,11 @@ describe('money on its way is counted once', () => {
     ['one into trading before its list knows of it', QUICK_IN, into, 10_000],
   ] as const)('%s is never missing where this browser sent it', (_, truth, way, least) => {
     vi.useFakeTimers({ toFake: ['Date'] });
+    const shown = showing({ ...truth, sent: true }, way);
     for (let trading = -20; trading > -22; trading -= 0.5)
       for (let wallet = -20; wallet > -30; wallet--)
         for (let list = -20; list > -35; list--) {
-          const sums = shown({ ...truth, sent: true }, way, { trading, wallet, list }).map((one) => one.sum);
+          const sums = shown({ trading, wallet, list }).map((one) => one.sum);
           const phase = JSON.stringify({ trading, wallet, list });
           expect(Math.max(...sums), phase).toBeLessThanOrEqual(10_000);
           expect(Math.min(...sums), phase).toBeGreaterThanOrEqual(least);
@@ -113,10 +158,11 @@ describe('money on its way is counted once', () => {
     ['into trading', IN, into, 10_000],
   ] as const)('%s, while trading’s two reads come one after the other and trades go on', (_, truth, way, least) => {
     vi.useFakeTimers({ toFake: ['Date'] });
+    const shown = showing({ ...truth, sent: true }, way);
     for (let trading = -20; trading > -22; trading -= 0.5)
       for (let worth = -20; worth > -22; worth -= 0.5)
         for (let wallet = -20; wallet > -30; wallet -= 3) {
-          const sums = shown({ ...truth, sent: true }, way, { trading, wallet, list: -20, worth });
+          const sums = shown({ trading, wallet, list: -20, worth });
           const phase = JSON.stringify({ trading, worth, wallet });
           // its open trades make and lose up to 9 dollars
           expect(Math.max(...sums.map((one) => one.sum)), phase).toBeLessThanOrEqual(10_009);
@@ -182,4 +228,3 @@ describe('money on its way is counted once', () => {
       expect(once('ben', lies, { value: [{ ...out, there: true }], at: 1 })).toMatchObject({ value: [], flying: [] });
   });
 });
-// measured as it stands on main (#19407)
