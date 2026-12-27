@@ -266,7 +266,7 @@ export function showAhead(): void {
       for (const at of pictures) if (alive.delete(at)) URL.revokeObjectURL(at);
     };
   try {
-    // The film hears that a desk is on its way, and waits for it before it builds its own.
+    // The film hears that a desk is on its way. It doesn't wait for it: its own stands ready in any case.
     say();
   } catch {
     return; // nothing can be said to the film here
