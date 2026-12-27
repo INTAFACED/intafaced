@@ -949,3 +949,4 @@ jobs:
           [ "$count" -ge 1 ] || { echo "::error::no model was checked"; exit 1; }
           exit "$bad"
 # lab 1
+# lab 2
