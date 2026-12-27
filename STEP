@@ -1,4 +1,9 @@
-const { spawnSync } = await import('node:child_process');
-const sh=(c,t=100000)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28}); print((r.stdout+r.stderr).slice(-9000));};
-sh(`cd apps/customer/tests/real-app; grep -n "ladder-mid\\|set-mark" -B2 -A6 *.mjs | head -60; grep -n "winHandled\\|profit from trading" -r ../../src/next/live/lines/safe/engine.ts | head; grep -n "leftRead\\|left:" -r ../../src/next/live/index.ts ../../src/next/live/money/*.ts | head -20; grep -n "async function testVenueAt\\|function testVenueAt" -A22 venue.mjs`);
-print(await t.book());
+const path = await import('node:path');
+const v = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/venue.mjs'));
+const stand = async (price) => { for (const p of ['/test/ladder-mid', '/test/set-mark']) print(p, (await v.testVenue(p, { symbol: 'BTC-PERP', price })).status); };
+print(await t.long('BTC', 6000, { stop: false }));
+await stand('66200');
+print(await t.close('BTC'));
+print(await t.snap('win-1'));
+print(await t.out(300));
+print(await t.snap('win-out'));
