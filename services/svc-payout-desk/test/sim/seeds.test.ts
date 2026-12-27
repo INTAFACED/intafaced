@@ -48,7 +48,7 @@ const count = (what: string, n = 1): void => {
 
 /** So many sequences run side by side, each with a database to itself: most of the time one only waits for its database. */
 const LANES = 4;
-let lanes: Awaited<ReturnType<typeof simDatabase>>[] = [];
+const lanes: Awaited<ReturnType<typeof simDatabase>>[] = [];
 beforeAll(async () => {
   for (let i = 0; i < LANES; i++) lanes.push(await simDatabase());
 });
