@@ -18,6 +18,9 @@ function nativeKey(secretKey) {
   }
 }
 
+// Named, not estimated: the node runs the whole signature check many times over to find it (50 ms a send).
+export const PQ_SEND_GAS = 10_000_000n;
+
 export function pqTestKey(seedByte) {
   const { publicKey, secretKey } = slh_dsa_sha2_128s.keygen(new Uint8Array(48).fill(seedByte));
   return { publicKey, secretKey, native: nativeKey(secretKey) };

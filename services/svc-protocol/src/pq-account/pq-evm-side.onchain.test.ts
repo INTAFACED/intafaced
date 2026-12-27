@@ -14,7 +14,7 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact, type ArtifactName } from '../chain/artifacts.js';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients, type DevChainClients } from '../../scripts/dev-chain.js';
-import { pqSign, pqTestKey } from '../../scripts/pq-test-keys.mjs';
+import { PQ_SEND_GAS, pqSign, pqTestKey } from '../../scripts/pq-test-keys.mjs';
 import {
   moveToEvmToSign,
   readPqAccount,
@@ -66,6 +66,7 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
       chain: clients.walletClient.chain,
       to,
       data,
+      gas: PQ_SEND_GAS,
     });
     return { status: 200, body: { hash } };
   };

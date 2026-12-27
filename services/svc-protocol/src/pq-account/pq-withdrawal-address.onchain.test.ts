@@ -3,7 +3,7 @@ import { bytesToHex, encodeAbiParameters, getAddress, keccak256, toHex, type Add
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact, type ArtifactName } from '../chain/artifacts.js';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients, type DevChainClients } from '../../scripts/dev-chain.js';
-import { pqSign, pqTestKey } from '../../scripts/pq-test-keys.mjs';
+import { PQ_SEND_GAS, pqSign, pqTestKey } from '../../scripts/pq-test-keys.mjs';
 import {
   readPqAccount,
   readWithdrawalAddresses,
@@ -44,6 +44,7 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
       chain: clients.walletClient.chain,
       to,
       data,
+      gas: PQ_SEND_GAS,
     });
     return { status: 200, body: { hash } };
   };

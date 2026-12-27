@@ -8,6 +8,8 @@ export interface PqTestKey {
   readonly native: KeyObject | null;
 }
 
+/** Room for any send that checks a signature; those take under 3.5 million. */
+export const PQ_SEND_GAS: bigint;
 /** The key made from one repeated byte. */
 export function pqTestKey(seedByte: number): PqTestKey;
 /** A real SLH-DSA-SHA2-128s signature. */
