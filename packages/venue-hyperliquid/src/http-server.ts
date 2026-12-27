@@ -94,9 +94,38 @@ function madeOnce<T>(kept: WeakMap<object, T>, of: unknown, make: () => T): T {
   return made;
 }
 const wires = new WeakMap<object, unknown>();
-const texts = new WeakMap<object, string>();
+const texts = new WeakMap<object, string | undefined>();
 
-const wireOf = (value: unknown): unknown => madeOnce(wires, value, () => Object.freeze(encodeVenueWire(value)));
+const MAX_NAMES_KEPT = 1_000;
+const keepsWhatItIs = new Map<string, boolean>();
+/** Whether the wire carries what stands under this name as it is. The wire's own list of those names decides, asked once for each name. */
+function passesAsItIs(key: string): boolean {
+  let passes = keepsWhatItIs.get(key);
+  if (passes === undefined) {
+    const probe = new Date(0);
+    const packed = encodeVenueWire({ [key]: probe });
+    passes = packed !== null && typeof packed === 'object' && Reflect.get(packed, key) === probe;
+    if (keepsWhatItIs.size < MAX_NAMES_KEPT) keepsWhatItIs.set(key, passes);
+  }
+  return passes;
+}
+
+const isLasting = (value: unknown): value is object => value !== null && typeof value === 'object' && Object.isFrozen(value);
+
+/** The same as `encodeVenueWire`, and a frozen part of a frozen value is packed once too: a market that moved keeps what didn't. */
+const wireOf = (value: unknown): unknown =>
+  madeOnce(wires, value, () => {
+    if (value === null || typeof value !== 'object' || value instanceof Date) return encodeVenueWire(value);
+    if (Array.isArray(value)) return Object.freeze(value.map(wireOf));
+    // A copy that is then changed takes about half the time of one that is built up name by name.
+    const out: Record<string, unknown> = { ...value };
+    for (const key of Object.keys(out)) {
+      const inner = out[key];
+      if (inner === undefined) delete out[key];
+      else if ((typeof inner === 'bigint' || (typeof inner === 'object' && inner !== null)) && !passesAsItIs(key)) out[key] = wireOf(inner);
+    }
+    return Object.freeze(out);
+  });
 
 const AS_OF_KEYS: ReadonlySet<string> = new Set(['venueId', 'account', 'value', 'asOf', 'reportedAt']);
 const MAX_ETAG_SCOPES = 4_096;
@@ -174,34 +203,61 @@ function aroundFrozen(answer: unknown): readonly [string, unknown][] | null {
   if (answer === null || typeof answer !== 'object' || Object.isFrozen(answer) || !('value' in answer)) return null;
   const { value } = answer;
   if (value === null || typeof value !== 'object' || !Object.isFrozen(value)) return null;
-  return Object.entries(answer).filter(([, inner]) => inner !== undefined);
+  return fieldsOf(answer);
 }
+const fieldsOf = (answer: object): [string, unknown][] => Object.entries(answer).filter(([, inner]) => inner !== undefined);
 
-/** A new fill changes the list. Reuse the encoded rows that the exchange kept frozen across the two lists. */
-function fillsWire(rows: readonly unknown[]): unknown {
-  return madeOnce(wires, rows, () => Object.freeze(rows.map(wireOf)));
-}
-
-function answerWire(answer: unknown, path?: string): unknown {
+function answerWire(answer: unknown): unknown {
   const fields = aroundFrozen(answer);
   if (!fields) return wireOf(answer);
-  return Object.fromEntries(
-    fields.map(([key, inner]) => [key, path === '/fills' && key === 'value' && Array.isArray(inner) ? fillsWire(inner) : wireOf(inner)]),
-  );
+  return Object.fromEntries(fields.map(([key, inner]) => [key, wireOf(inner)]));
+}
+
+function written(value: unknown): string | undefined {
+  try {
+    return JSON.stringify(value);
+  } catch (err) {
+    // An answer that still holds a bigint: a function called for every value is slow, so only such an answer pays for it.
+    if (!(err instanceof TypeError)) throw err;
+    return JSON.stringify(value, (_key, inner: unknown) => (typeof inner === 'bigint' ? inner.toString() : inner));
+  }
+}
+
+/** The same as `written`. Of a frozen list the rows that are frozen too are written once, whatever list they stand in next. */
+const rowsWritten = (rows: readonly unknown[]): string[] =>
+  rows.map((row) => (isLasting(row) ? madeOnce(texts, row, () => written(row)) : written(row)) ?? 'null');
+
+const fieldsWritten = (fields: readonly (readonly [string, unknown])[]): string[] =>
+  fields.map(([key, inner]) => `${JSON.stringify(key)}:${userVenueAnswerJson(inner)}`);
+
+/** A frozen answer around a frozen list. A long list is copied once: its rows and the fields around it have the same comma between them. */
+function listWritten(answer: object, rows: readonly unknown[]): string {
+  const fields = fieldsOf(answer);
+  const at = fields.findIndex(([key]) => key === 'value');
+  const before = fieldsWritten(fields.slice(0, at));
+  const after = fieldsWritten(fields.slice(at + 1));
+  const [first = '', ...rest] = rowsWritten(rows);
+  const parts = [...before, `"value":[${first}`, ...rest];
+  parts[parts.length - 1] += ']';
+  parts.push(...after);
+  parts[0] = `{${parts[0]}`;
+  parts[parts.length - 1] += '}';
+  return parts.join(',');
 }
 
 export function userVenueAnswerJson(payload: unknown): string {
-  const fields = aroundFrozen(payload);
-  if (fields) return `{${fields.map(([key, inner]) => `${JSON.stringify(key)}:${userVenueAnswerJson(inner)}`).join(',')}}`;
-  return madeOnce(texts, payload, () => {
-    try {
-      return JSON.stringify(payload);
-    } catch (err) {
-      // An answer that still holds a bigint: a function called for every value is slow, so only such an answer pays for it.
-      if (!(err instanceof TypeError)) throw err;
-      return JSON.stringify(payload, (_key, value: unknown) => (typeof value === 'bigint' ? value.toString() : value));
-    }
-  });
+  if (!isLasting(payload)) {
+    const fields = aroundFrozen(payload);
+    return fields ? `{${fieldsWritten(fields).join(',')}}` : (written(payload) ?? '');
+  }
+  return (
+    madeOnce(texts, payload, () => {
+      if (Array.isArray(payload)) return payload.some(isLasting) ? `[${rowsWritten(payload).join(',')}]` : written(payload);
+      return 'value' in payload && Array.isArray(payload.value) && isLasting(payload.value) && payload.value.some(isLasting)
+        ? listWritten(payload, payload.value)
+        : written(payload);
+    }) ?? ''
+  );
 }
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -258,7 +314,7 @@ export async function answerUserVenue(
       venue,
       read.args.map((name) => body[name]),
     );
-    return [200, answerWire(value, path)];
+    return [200, answerWire(value)];
   } catch (err) {
     if (err instanceof VenueRefusalError) return [422, { refusal: err.refusal }];
     if (err instanceof VenueWireError) return [400, { error: err.message }];

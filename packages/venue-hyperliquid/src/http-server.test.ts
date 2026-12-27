@@ -78,6 +78,46 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     rows = Object.freeze([Object.freeze({ ...first, amount: parseAmount('7') })]);
     expect((await read())[0]).not.toBe(before[0]);
   });
+  // Catches: a market that moved sent with its old price or in another shape, and one that stayed still packed again for every new list.
+  it('writes only the markets that moved, and the whole list exactly as if every one had been written anew', async () => {
+    const base = recorded();
+    const at = new Date(RECORDED_ORDER_NOW_MS);
+    const rule = Object.freeze({ known: true, value: at });
+    const row = (symbol: string, price: string) =>
+      Object.freeze({
+        symbol,
+        mark: { known: true, value: parseAmount(price) },
+        tickSize: parseAmount('0.1'),
+        markRule: rule,
+        oracleRule: Object.freeze({ known: true, value: 7n }),
+        feeTerms: Object.freeze({ known: true, value: Object.freeze({ feeTimes: parseAmount('1'), left: undefined }) }),
+        orderTypes: Object.freeze(['limit', undefined, null]),
+        index: undefined,
+        maxOrderQty: null,
+      });
+    const still = row('BTC-PERP', '100000');
+    const answer = (value: readonly unknown[]) =>
+      Object.freeze({ venueId: base.venue.id, account: undefined, value: Object.freeze(value), asOf: at, reportedAt: at });
+    let list = answer([still, row('ETH-PERP', '1576.6'), { symbol: 'open', mark: 1n }]);
+    const venue = Object.assign(base, { markets: async () => list });
+    const plain = (value: unknown) =>
+      JSON.stringify(encodeVenueWire(value), (_key, inner: unknown) => (typeof inner === 'bigint' ? inner.toString() : inner));
+    const read = async () => {
+      const [status, wire] = await post(venue, '/markets', { account: null });
+      expect(status).toBe(200);
+      expect(userVenueAnswerJson(wire)).toBe(plain(list));
+      expect(userVenueAnswerJson(wire)).toBe(plain(list));
+      return (wire as { value: readonly unknown[] }).value;
+    };
+    const before = await read();
+    list = answer([still, row('ETH-PERP', '1576.7')]);
+    const after = await read();
+    expect(after[0]).toBe(before[0]);
+    expect(after[1]).toMatchObject({ mark: { value: '1576.7' } });
+    list = answer([]);
+    expect(await read()).toEqual([]);
+  });
+
   it("the scheduled-cancel read takes svc-trade's record of the signed ones over the wire, its times as times (#13209)", async () => {
     const at = new Date(RECORDED_ORDER_NOW_MS + 60_000);
     const signed = { unanswered: false, accepted: [{ preparedAt: new Date(RECORDED_ORDER_NOW_MS), cancelsAt: at }] };
