@@ -954,6 +954,15 @@
     min-height: 36px;
   }
 }
+/* Upright it takes two lines, and the dot between the halves would stand alone at the end of one or the start of the other. */
+@media (max-width: 560px) {
+  .ph .ft-source .ft-whose {
+    display: block;
+  }
+  .ph .ft-source .ft-dot {
+    display: none;
+  }
+}
 .ph .home.ft-reading .ft-read {
   padding: 0 5px;
   & > [role='status'] {

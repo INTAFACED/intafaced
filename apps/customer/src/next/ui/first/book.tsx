@@ -404,6 +404,7 @@ export function Source({ phone = false }: { phone?: boolean }) {
   const time = info?.at;
   const label =
     info && snapshot ? accountWord(info.address) : info?.address ? 'Hyperliquid' : made?.past ? 'Copied account' : accountWord(null);
+  const withheld = snapshot && !info?.address;
   const [clear, confirm] = useState(false),
     [pending, wait] = useState(false);
   const restore = async (approved = false) => {
@@ -429,8 +430,13 @@ export function Source({ phone = false }: { phone?: boolean }) {
           ) : (
             <>
               {/* Whose it is was the first question of three who came for the first time. */}
-              {snapshot && !info?.address ? 'A public Hyperliquid account, address\u00a0withheld' : label}
-              {time ? (snapshot ? ' · Read ' : ' · ') + hour(time) : ''}
+              {withheld ? <span className="ft-whose">A public Hyperliquid account, address withheld</span> : label}
+              {time ? (
+                <>
+                  <span className={withheld ? 'ft-dot' : undefined}> · </span>
+                  {(snapshot ? 'Read ' : '') + hour(time)}
+                </>
+              ) : null}
               {snapshot ? (moves ? ' · Prices\u00a0live' : '') : ' · Your copy'}
               {snapshot && (read?.asks || read?.visiting) ? ' · Look\u00a0only' : ''}
             </>
