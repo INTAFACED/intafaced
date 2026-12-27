@@ -131,6 +131,15 @@ describe('the judge', () => {
     expect(count.ordinaryNotMatched / count.ordinaryDays).toBeLessThan(0.01);
   }, 1_500_000);
 
+  // Catches: too much is called missing when two payments are, and a payment "from somebody else" is made up later to make up for it; the
+  // ordinary run doesn't reach these days, and simpler ones don't show it.
+  it.each([2286, 2394, 6395, 7298])(
+    'drawn day %i: two payments are missing while every total is old, and no more than that is said',
+    (seed) => {
+      expect(examine(seed, 1).wrong).toEqual([]);
+    },
+  );
+
   // If these histories were too kind to notice a fault that was really there, 0 wrong ones above would say little.
   it.each<[string, (q: Question) => Question]>([
     ['an old total is believed at once', (q) => ({ ...q, confirmMs: 0 })],
@@ -380,7 +389,8 @@ describe('single histories', () => {
     expect(ask([reading(10, 0n), ...old, ...last], trades)).toMatchObject({ result: 'matched', final: true, othersPaid: false });
     // The third trade is never paid: said as soon as a total is newer than the trades, and all that is missing is that one.
     const unpaid = trades[2]!.shares[0]!;
-    const lacks = [...old, ...last, reading(HOUR + 52 * MINUTE, upTo(30))].map((r, n) => (n > 3 ? { ...r, total: r.total - unpaid } : r));
+    const all = [...old, ...last, reading(HOUR + 52 * MINUTE, upTo(30))];
+    const lacks = all.map((r, n) => (n > 2 ? { ...r, total: r.total - unpaid } : r));
     expect(ask([reading(10, 0n), ...lacks], trades)).toMatchObject({
       result: 'mismatch',
       final: true,
@@ -388,6 +398,28 @@ describe('single histories', () => {
       othersPaid: false,
       changes: [{ kind: 'less', amount: unpaid }],
     });
+  });
+
+  // Catches: the same when the newest trade carries an earlier time than the one before it and is listed first, so that only the moments
+  // they were sent say which one an old total lacks (seed 1568 of the random histories, which the ordinary run doesn't reach).
+  it('a trade that is stamped early and listed first is still the newest: a total that lacks only that one is an old answer', () => {
+    const pairs = Array.from({ length: 12 }, (_, n) => {
+      const at = HOUR + 2 * n * MINUTE;
+      return [
+        trade(at, { shares: four(quarter + BigInt(2 * n)), seenNo: at + 25_000 }),
+        trade(at + 20_000 - 50_000, {
+          shares: four(quarter + BigInt(2 * n + 1)),
+          sent: at + 20_000,
+          sentNo: at + 20_000,
+          seenNo: at + 21_000,
+        }),
+      ];
+    });
+    const trades = pairs.flat();
+    const paid = (n: number) => total(trades.slice(0, n).map((t) => t.shares[0]!));
+    const old = pairs.map((_, n) => reading(HOUR + 2 * n * MINUTE + 30_000, paid(2 * n + 1)));
+    const readings = [reading(10, 0n), ...old, reading(HOUR + 40 * MINUTE, paid(24)), reading(26 * HOUR, paid(24))];
+    expect(ask(readings, trades)).toMatchObject({ result: 'matched', final: true, othersPaid: false });
   });
 
   it('a total that is smaller than one before it is an old answer, also when it fits all trades we know', () => {

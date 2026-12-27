@@ -7,7 +7,7 @@ import type { Candle, Known, Live, Market, Plug, Quote } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { PhoneCandles } from './candles.tsx';
 import { Liquid, shown } from './liquid.ts';
-import { BehindSheet, Pool } from './pool.tsx';
+import { BehindSheet, Pane, Pool } from './pool.tsx';
 import { Roll } from './roll.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -408,4 +408,40 @@ it('Pool defers WebGL2 Liquid until first uncovered, then keeps it mounted while
   expect(shown.liquid).toBe(instance);
   expect(instance?.held).toBe(true);
   expect(box.querySelector('.page')?.classList.contains('bare')).toBe(false);
+});
+
+// Catches: the glass lying beside its frame for good, where the graphics took longer to start than a pane has to come up and nothing flows that would look again; types, lint and the tests above miss where the last look was taken.
+it('Pool looks at a pane until it stands, however late the first picture came', () => {
+  const frames = makeFrames(),
+    gl = makeGl();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((id) => (id === 'webgl2' ? (gl.gl as never) : null));
+  vi.stubGlobal('matchMedia', () => partial<MediaQueryList>({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  const { root, box } = mount();
+  act(() =>
+    root.render(
+      <Pool held={false} name="home" over={() => {}}>
+        <Pane>Glass</Pane>
+      </Pool>,
+    ),
+  );
+  const pane = box.querySelector<HTMLElement>('.pane')!;
+  let y = 36,
+    running = true;
+  pane.getBoundingClientRect = () => partial<DOMRect>({ x: 10, y, width: 300, height: 200 });
+  pane.getAnimations = () => (running ? [partial<Animation>({ playState: 'running', effect: null })] : []);
+  const drawn = (): number | undefined => shown.liquid?.panes.get(pane)?.y;
+
+  // The first picture comes long after the pane was added, and it waits for its turn.
+  frames.runNext(3000);
+  frames.runNext(16);
+  frames.runNext(16);
+  expect(drawn()).toBe(36);
+  y = 44;
+  frames.runNext(16);
+  y = 50;
+  running = false;
+  for (let i = 0; i < 4; i++) frames.runNext(16);
+  expect(drawn()).toBe(50);
+  // And then it rests.
+  expect(frames.pending).toBe(0);
 });

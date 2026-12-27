@@ -35,6 +35,8 @@ jobs:
           - random 701
           - random 751
           - same 284
+          - same 466
+          - break
           - proof
           - standstill
           - crash

@@ -283,7 +283,7 @@ it('8. every line of the file has as many cells as its first one, whatever stand
   await clockAt(start + DAY + 2 * HOUR);
   expect((await closing(leader, desk.id, start)).result).toBe('mismatch');
   const rows = parseCsv(await leader.get<string>(`/v1/desks/${desk.id}/statement${day(start)}&format=csv`));
-  expect(new Set(rows.map((row) => row.length))).toEqual(new Set([10]));
+  expect(new Set(rows.map((row) => row.length))).toEqual(new Set([11]));
   const cell = (name: string) => rows[1]![rows[0]!.indexOf(name)];
   expect([cell('paid_to'), cell('earned'), cell('credited_by_hyperliquid'), cell('difference'), cell('result')]).toEqual([
     leader.address,
