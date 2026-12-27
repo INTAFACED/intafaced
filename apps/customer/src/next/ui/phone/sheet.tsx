@@ -475,9 +475,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     return () => box.removeEventListener('scroll', f, true);
   }, []);
   const p = sheet.page,
-    on = !sheet.out,
-    // One that opens over it, or a step of its own way, changes nothing on the page itself.
-    page = useMemo(() => body(p, at), [p, at]);
+    on = !sheet.out;
   return (
     <>
       <div ref={veil} className={`sh-veil${on ? ' on' : ''}`} onClick={top ? close : undefined} style={{ zIndex: 20 + z * 2 }} />
@@ -506,7 +504,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
             <ColIs.Provider value={col}>
               <div className={`sh-in${p.k === 'coin' ? ' coinpage' : ''}`} data-open={FORMS.has(p.k) || undefined} inert={!on}>
                 <BehindSheet.Provider value={!top}>
-                  <Guard close={close}>{page}</Guard>
+                  <Guard close={close}>{body(p, at)}</Guard>
                 </BehindSheet.Provider>
               </div>
             </ColIs.Provider>

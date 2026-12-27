@@ -9,11 +9,9 @@ import { Opens } from './opens.ts';
 import type { Sheet } from './sheet.tsx';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-const seen = vi.hoisted(() => ({ home: 0 }));
 vi.mock('./home.tsx', () => ({
   PhoneHome: () => {
     const open = useContext(Opens);
-    seen.home++;
     return (
       <>
         <button onClick={() => open({ k: 'swap', id: 'BTC', way: 'buy' })}>Buy</button>
@@ -63,8 +61,7 @@ const taps = (el: HTMLElement) =>
 const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 // Catches: on a cheap phone Buy, Long and Close showed nothing for up to a third of a second, because the whole sheet was drawn before the first picture (#19728).
-it('lights a press at once, opens one sheet for two quick ones, and draws no room again for it', async () => {
-  const drawn = seen.home;
+it('lights a press at once, and opens one sheet for two quick ones', async () => {
   await taps(button('Buy'));
   expect(sheets()).toEqual([]);
   expect(button('Buy').dataset).toHaveProperty('down');
@@ -76,7 +73,6 @@ it('lights a press at once, opens one sheet for two quick ones, and draws no roo
   expect(sheets()).toEqual(['swap']);
   expect(button('Buy').dataset).not.toHaveProperty('down');
   expect(button('Long').dataset).not.toHaveProperty('down');
-  expect(seen.home).toBe(drawn);
 });
 
 // Catches: a page that draws no pictures, as one that is put away, would keep somebody's sheet waiting for good.

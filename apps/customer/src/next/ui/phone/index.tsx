@@ -450,10 +450,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   // Keep visited rooms alive in hidden <Activity>.
   // Drop hidden rooms synchronously on sign-out or account switch (`scope` bump).
   const [visited, setVisited] = useState<{ scope: number; rooms: readonly PhoneRoom[] }>(() => ({ scope, rooms: [room] }));
-  const mounted = useMemo(
-    () => (visited.scope === scope ? (visited.rooms.includes(room) ? visited.rooms : [...visited.rooms, room]) : [room]),
-    [visited, scope, room],
-  );
+  const mounted = visited.scope === scope ? (visited.rooms.includes(room) ? visited.rooms : [...visited.rooms, room]) : [room];
   useEffect(() => {
     setVisited((prev) => {
       if (prev.scope !== scope) return { scope, rooms: [room] };
@@ -486,32 +483,6 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     });
   }, [room, under, scope, visited, plug]);
 
-  // A sheet that comes or goes changes nothing in the rooms, so none of them is drawn again for it.
-  const trade = hour.current,
-    rooms = useMemo(
-      () =>
-        mounted.map((r) => (
-          <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
-            <Guard>
-              {r === 'home' ? (
-                <PhoneHome under={under} />
-              ) : r === 'markets' ? (
-                <MarketsRoom />
-              ) : r === 'money' ? (
-                <MoneyRoom />
-              ) : r === 'replay' ? (
-                <ReplayRoom plug={plug} back={() => visit('home')} toTrades={() => visit('activity')} phone leave={leave} />
-              ) : r === 'ten' ? (
-                <TenRoom plug={plug} id={trade} part={part} turn={turn} back={home} />
-              ) : (
-                <ActivityRoom />
-              )}
-            </Guard>
-          </Activity>
-        )),
-      [mounted, room, under, plug, leave, visit, home, trade, part],
-    );
-
   const covered = live.length > 0 || under;
 
   return (
@@ -521,7 +492,25 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
           <div className={`ph${asks ? ' asks' : ''}`} ref={box} inert={under}>
             <div className={`scene${(SheetIs && live.length) || under ? ' back' : ''}`} ref={scene} inert={covered}>
               <Pool held={covered} name={room} over={over}>
-                {rooms}
+                {mounted.map((r) => (
+                  <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
+                    <Guard>
+                      {r === 'home' ? (
+                        <PhoneHome under={under} />
+                      ) : r === 'markets' ? (
+                        <MarketsRoom />
+                      ) : r === 'money' ? (
+                        <MoneyRoom />
+                      ) : r === 'replay' ? (
+                        <ReplayRoom plug={plug} back={() => visit('home')} toTrades={() => visit('activity')} phone leave={leave} />
+                      ) : r === 'ten' ? (
+                        <TenRoom plug={plug} id={hour.current} part={part} turn={turn} back={home} />
+                      ) : (
+                        <ActivityRoom />
+                      )}
+                    </Guard>
+                  </Activity>
+                ))}
               </Pool>
               {!bare(room) ? (
                 <>
