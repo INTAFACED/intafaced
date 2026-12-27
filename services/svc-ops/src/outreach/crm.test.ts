@@ -1,8 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { OutreachCaptureInput } from '@intafaced/contracts';
-import { migrateOutreach } from '../db/migrate.js';
+import { opsDatabase } from '../testing/ops-database.js';
 import { OutreachCrm } from './crm.js';
 
 const founders: [string, string] = [randomUUID(), randomUUID()];
@@ -26,12 +25,11 @@ const contact = {
 const captureInput = (): OutreachCaptureInput => ({ requestId: randomUUID(), continuationToken: token(), contact });
 const enabled = Boolean(process.env.TEST_DATABASE_URL);
 describe.runIf(enabled)('durable outreach PostgreSQL boundary', () => {
-  let db: TestDatabase;
+  let db: Awaited<ReturnType<typeof opsDatabase>>;
   let crm: OutreachCrm;
   let now: Date;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'ops' });
-    await migrateOutreach(db.sql);
+    db = await opsDatabase();
   });
   beforeEach(async () => {
     await db.sql`TRUNCATE ops.crm_contacts,ops.crm_organisations,ops.crm_rate_windows CASCADE`;

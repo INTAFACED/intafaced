@@ -1336,10 +1336,10 @@ test("the report names the parts that are not the person's screen when the copie
     const result = await replayTape({ tape: { events, httpByRid }, distDir, browser: sharedBrowser });
     return { mode: result.finalBelief.mode, report: formatReport(result) };
   };
-  const copied = await replayed('copied', { ...none, copy: { address: null } });
+  // Both wait real seconds for an answer that doesn't come, so they wait together.
+  const [copied, own] = await Promise.all([replayed('copied', { ...none, copy: { address: null } }), replayed('own', none)]);
   assert.equal(copied.mode, 'unread');
   assert.match(copied.report, /NOT THE PERSON'S SCREEN: the total, the account boxes, the chart of everything, What you own/);
-  const own = await replayed('own', none);
   assert.equal(own.mode, 'figures');
   assert.doesNotMatch(own.report, /NOT THE PERSON'S SCREEN/);
 });
