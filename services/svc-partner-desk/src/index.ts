@@ -8,7 +8,7 @@ import { forgetUnseen } from './domain/elsewhere.js';
 import { keepTheHour } from './domain/for-leader.js';
 import { finishClosing, recipientsToRead, takeReadings } from './domain/statement.js';
 import { readEnv } from './env.js';
-import { answerParent } from './parent.js';
+import { answerParent, tellParentItListens } from './parent.js';
 import { VenueClient } from './venue/client.js';
 import { sure } from '@intafaced/feature-kit';
 
@@ -133,6 +133,7 @@ const passes = (async () => {
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 app.log.info({ port: env.HTTP_PORT, venue: env.HL_API_URL }, 'svc-partner-desk ready');
+tellParentItListens();
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const)
   process.once(signal, () => {

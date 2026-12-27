@@ -52,7 +52,7 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
 
   const who = () => ({ userId: kit.principal.userId, venueId: kit.account.venueId, owner: kit.owner });
   const allow = () =>
-    kit.onVenue({
+    kit.stands({
       kind: 'approve_agent',
       agentAddress: keys
         .derive({ kind: 'protections', userId: kit.principal.userId, owner: kit.owner, generation: 0 })
@@ -102,7 +102,7 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
 
   // Catches: a limit that a waiting order gets past while nobody looks, a way out that goes with it, and a loss that is forgotten once it got smaller.
   it('cancels what waits to open something once the limit is reached, and nothing that gets them out', async () => {
-    await allow();
+    allow();
     await trading();
     await limit('blocking', '200');
     await later();
@@ -119,7 +119,7 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
 
   // Catches: an order whose price somebody changed, which then looks like one that was not placed here and stays.
   it('knows an order again after its price was changed', async () => {
-    await allow();
+    allow();
     await place('order:watch:bid', { amount: a('0.5'), price: a('2000') });
     const [bid] = (await kit.sim.openOrders(kit.account)).value;
     const { actionKey, prepared } = await door.prepare(kit.principal, {
@@ -141,7 +141,7 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
   });
 
   it('cancels nothing for a limit that only warns, and nothing that our door did not place', async () => {
-    await allow();
+    allow();
     await trading();
     await limit('advisory', '200');
     kit.sim.setMark(ETH, a('2700'));
@@ -164,7 +164,7 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
     const before = kit.sends;
     await later();
     expect([kit.sends - before, await waits()]).toEqual([0, ['buy 0.1 at 2000']]);
-    await allow();
+    allow();
     kit.wire = 'never arrives';
     await later();
     await later();

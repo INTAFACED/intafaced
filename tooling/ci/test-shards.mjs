@@ -11,11 +11,12 @@ export function readSeconds(root = ROOT) {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).seconds : {};
 }
 
-// A test job sets itself up for about 45 seconds, so it gets about 70 seconds of tests: with 66 jobs of 16 seconds each, a
-// change waited for the setting up (project-state decision PR #5549). The seconds are the ones in test-seconds.json.
-export const PIECE_SECONDS = 70;
+// A test job sets itself up for about 25 seconds, and longer when it has to build what changed, so it gets about 45 seconds of
+// tests: then every group ends within two minutes of the push, also on a slow machine. Machines are not short: up to 209 of our
+// jobs ran at once on 27 December 2026, and nine in ten got one within 3 seconds. The seconds are the ones in test-seconds.json.
+export const PIECE_SECONDS = 45;
 
-export const WHOLE_SHARD_SECONDS = 70;
+export const WHOLE_SHARD_SECONDS = 45;
 
 export const NO_SERVICES = new Set([
   '@intafaced/admin',

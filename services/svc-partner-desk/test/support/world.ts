@@ -7,7 +7,7 @@ import { inject } from 'vitest';
 import type { DeskView, OrderView } from '@intafaced/partner-desk-contract';
 import type { StopPoint } from '../../src/env.js';
 import { Person, addressOf, call, newWallet } from './client.js';
-import { freePort, startFakeVenue, startService, type Running } from './processes.js';
+import { startFakeVenue, startOnFreePort, type Running } from './processes.js';
 
 let databases = 0;
 
@@ -190,56 +190,38 @@ export class World {
       })().catch(() => req.socket.destroy());
     });
     await new Promise<void>((r) => gate.listen(0, '127.0.0.1', r));
-    const port = await freePort();
-    const service = startService(this.environment(port, { HL_API_URL: `http://127.0.0.1:${(gate.address() as AddressInfo).port}` }));
+    let [service, url]: [Running | undefined, string] = [undefined, ''];
     this.copies.push({
       stop: async () => {
-        await service.kill();
+        await service?.kill();
         gate.closeAllConnections();
         await new Promise((r) => gate.close(r));
       },
     });
-    const url = `http://127.0.0.1:${port}`;
-    await until(
-      'the copy to start',
-      () =>
-        call(url, 'GET', '/health').then(
-          () => true,
-          () => {
-            if (service.ended) throw new Error(`the copy did not start:\n${service.output}`);
-            return false;
-          },
-        ),
-      { good: (up) => up, seconds: 180 },
+    const venue = `http://127.0.0.1:${(gate.address() as AddressInfo).port}`;
+    await startOnFreePort(
+      (port) => this.environment(port, { HL_API_URL: venue }),
+      (begun, at) => ([service, url] = [begun, at]),
     );
     return url;
   }
 
   /** Starts the service, or starts it again after a kill, on the same database and venue. */
-  async start(stopAt?: StopPoint, tries = 5): Promise<void> {
-    const port = await freePort();
+  async start(stopAt?: StopPoint): Promise<void> {
     const share = Number(this.settings.VENUE_WEIGHT_PER_MINUTE ?? (this.realDefaults ? OWNER : FAST).VENUE_WEIGHT_PER_MINUTE);
     if (this.shares.at(-1)?.share !== share) {
       // What was set up without a limit is not what this share is about.
       if (this.shares.length > 0) await this.sql`DELETE FROM partner_desk.request_blocks`.catch(() => undefined);
       this.shares.push({ at: Date.now(), share });
     }
-    this.service = startService(this.environment(port, stopAt ? { PARTNER_DESK_STOP_AT: stopAt } : {}));
-    this.serviceUrl = `http://127.0.0.1:${port}`;
-    for (const person of this.people) person.base = this.serviceUrl;
-    const answers = async (): Promise<boolean> => {
-      if (this.service.ended) return true;
-      return call(this.serviceUrl, 'GET', '/health').then(
-        () => true,
-        () => false,
-      );
-    };
-    // On a PC with a full disk line a start can take more than a minute.
-    await until('the service to start', answers, { good: (is) => is, seconds: 180, everyMs: 10, told: () => this.service.output });
-    if (!this.service.ended) return;
-    // Somebody else on this PC took the port in the meantime.
-    if (tries > 1 && this.service.output.includes('EADDRINUSE')) return this.start(stopAt, tries - 1);
-    throw new Error(`the service did not start:\n${this.service.output}`);
+    await startOnFreePort(
+      (port) => this.environment(port, stopAt ? { PARTNER_DESK_STOP_AT: stopAt } : {}),
+      (service, url) => {
+        this.service = service;
+        this.serviceUrl = url;
+        for (const person of this.people) person.base = url;
+      },
+    );
   }
 
   async restart(stopAt?: StopPoint): Promise<void> {
