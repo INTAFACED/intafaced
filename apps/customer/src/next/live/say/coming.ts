@@ -7,6 +7,7 @@ import { sleep } from '@intafaced/contracts/sleep';
 import { WAIT_LONGEST_MS } from '@intafaced/contracts/alert-wait';
 import { soundsLikeQuestion } from '../../base/command/question-words';
 import { stoodAt } from '../../base/first-picture';
+import { withoutForeign } from '../../base/foreign-money';
 import { freeMoments } from '../../base/free';
 import type { Known, Live, Plug, Said } from '../../plug';
 import type { WaitLook } from '../../plug/waits';
@@ -34,6 +35,8 @@ const TRADES =
   /^\s*(?:please\s+)?(?:long|short|buy|sell|close|exit|reduce|trim|flip|reverse|add|margin|set|move|stop|target|withdraw|leverage|kauf\w*|verkauf\w*|schlie\S+)(?:\s|$)/i;
 /** "Buy 500 of eth, actually no": it may say that nothing is left of it. */
 const TAKES_BACK = /\b(?:no|nah|nope|wait|actually|never ?mind|forget|scratch|cancel|sorry|nein|doch|warte)\b/i;
+/** Another country's money: the form asks what is meant, and no line is kept. */
+const foreign = (text: string): boolean => withoutForeign(text) !== text.replace(/\s+/g, ' ').trim();
 const ASKS = /^\s*(?:what\b|when\s+(?:did|do|does|is|was|were|will|can|should)\b)/i;
 
 export function createComing(load: () => Promise<Whole>) {
@@ -75,6 +78,7 @@ export function createComing(load: () => Promise<Whole>) {
   }
 
   return {
+    /** Now, for a page that shows a sentence nobody typed. */
     ask,
     say(deps: SayDeps): Plug['say'] {
       let read: Plug['say'] | null = null;
@@ -86,7 +90,7 @@ export function createComing(load: () => Promise<Whole>) {
           draft: null,
           // With a word that it knows the search draws the line, off and with the reason.
           parts:
-            !soundsLikeQuestion(text) && (words === FAILED || (TRADES.test(text) && !TAKES_BACK.test(text)))
+            !soundsLikeQuestion(text) && (words === FAILED || (TRADES.test(text) && !TAKES_BACK.test(text) && !foreign(text)))
               ? [{ text, means: 'not read yet' }]
               : [],
           problems: [{ field: 'market', words, weight: 'stops' }],
@@ -130,13 +134,12 @@ export function createComing(load: () => Promise<Whole>) {
         },
       };
     },
-    /** `soon`: true where a sentence is shown to somebody who typed nothing, so that it comes with the page. */
-    start(soon: (yes: () => void) => () => void): () => void {
+    /** From now on it comes by itself. What this returns ends the waiting for it. */
+    start(): () => void {
       const over = new AbortController(),
         { signal } = over;
       for (const kind of ['keydown', 'pointerdown', 'input']) addEventListener(kind, ask, { capture: true, passive: true, signal });
       const free = freeMoments(signal);
-      const stop = soon(ask);
       void (async () => {
         const since = performance.now();
         while (!signal.aborted && stoodAt() === null && performance.now() - since < AT_MOST_MS) await sleep(LOOKS_MS);
@@ -146,10 +149,7 @@ export function createComing(load: () => Promise<Whole>) {
         await free();
         if (!signal.aborted) ask();
       })();
-      ends = () => {
-        stop();
-        over.abort();
-      };
+      ends = () => over.abort();
       return ends;
     },
   };

@@ -451,17 +451,15 @@ const alerts = createAlerts({
 });
 /** What reads a typed line comes after the page. Both that need it share the one file. */
 const reader = createComing(() => import('./say/whole'));
-/** Home shows a sentence and what it would do to somebody with nothing open, who has typed none: there the reader comes with the page. */
-function showsSentence(yes: () => void): () => void {
-  if (visitAt(location).room !== 'home') return () => undefined;
-  const look = () => {
+/** Home shows somebody with nothing open a sentence and what it would do, without a letter from them. As soon as Home reads that, the reader is on its way. */
+const openTrades: Plug['positions'] = {
+  ...account.positions,
+  read() {
     const now = account.positions.read();
-    if ('value' in now && now.value.length === 0) yes();
-  };
-  const stop = account.positions.watch(look);
-  look();
-  return stop;
-}
+    if ('value' in now && now.value.length === 0 && visitAt(location).room === 'home') reader.ask();
+    return now;
+  },
+};
 const waiting = createWaits({
   api: () => api.read(),
   venue: () => venue.read(),
@@ -773,7 +771,7 @@ const plug: Plug = {
     const last = access.status() ? null : copied.seen.read();
     return practice() || (last && 'value' in last && last.value.at === 'copied') ? copied : undefined;
   },
-  positions: account.positions,
+  positions: openTrades,
   orders: account.orders,
   fills: account.fills,
   trades,
@@ -897,7 +895,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
     access.start(),
     orders.start(),
     waiting.start(),
-    reader.start(showsSentence),
+    reader.start(),
     day.start(),
     sending.start(),
     oneLine.start(),

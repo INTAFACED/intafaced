@@ -7,6 +7,7 @@ import '../../ui/desk/no-owner-stacks.testkit.ts';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { letSee } from '../../base/first-picture';
 import { Command } from '../../base/command/index.ts';
 import type { Account, Holding, Known, Live, Market, Plug, Position, Preview, Quote } from '../../plug';
 import type { Asset, MarketsPart } from '../../plug/markets';
@@ -165,6 +166,16 @@ it.each(TRADES)('reads "%s" as soon as the reader is there, without another lett
   }
 });
 
+// Catches: "It isn't there any more" at the top over the form that asks which money is meant.
+it('leaves no dead line where the reader takes the sentence for no trade', async () => {
+  const { tries, box, straightBox } = page();
+  const [late, same] = [box(), straightBox()];
+  for (const one of [late, same]) one.type('buy 100 euros of bitcoin');
+  tries[0]!.arrive();
+  await settle();
+  expect(heads(late)).toEqual(heads(same));
+});
+
 // Catches: a form that opens with 500 because the words that took it back weren't read yet, and a list that never hears that they were.
 it.each([...TRADES, 'send 50 to alex', 'buy 500 of eth', 'buy 500 of eth, actually no'])(
   'opens no form for "%s" before, and the right one after',
@@ -204,7 +215,7 @@ it.each(WAITING)('never takes "%s" for a trade of now', async (line) => {
 
 it('says that the reader didn’t come, and asks for it again at the next letter and not before', async () => {
   const { coming, tries, box } = page();
-  stop = coming.start(() => () => undefined);
+  stop = coming.start();
   const late = box();
   const letter = (text: string) => {
     window.dispatchEvent(new Event('input'));
@@ -227,7 +238,7 @@ it('says that the reader didn’t come, and asks for it again at the next letter
 
 it('comes at the first touch, and by itself once the page rests, and tells nobody who didn’t ask', async () => {
   const touched = page();
-  stop = touched.coming.start(() => () => undefined);
+  stop = touched.coming.start();
   expect(touched.tries).toHaveLength(0);
   window.dispatchEvent(new Event('pointerdown'));
   expect(touched.tries).toHaveLength(1);
@@ -238,9 +249,13 @@ it('comes at the first touch, and by itself once the page rests, and tells nobod
   await settle();
   expect([told.mock.calls.length, touched.plug.markets.read() === before]).toEqual([0, true]);
   stop();
-  const shown = page();
-  stop = shown.coming.start((yes) => (yes(), () => undefined));
-  expect(shown.tries).toHaveLength(1);
+  vi.useFakeTimers();
+  const rests = page();
+  stop = rests.coming.start();
+  letSee();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(rests.tries).toHaveLength(1);
+  vi.useRealTimers();
 });
 
 it('works out the example that a newcomer sees without a letter, and the desk’s own reader hears too', async () => {
