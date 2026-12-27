@@ -41,6 +41,7 @@ import {
 import { dealAfter, trades } from '../columns/landed.ts';
 import {
   GOING,
+  NOT_READY,
   arrives,
   closesWhat,
   doneTitle,
@@ -435,7 +436,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
             {null}
           </Press>
         ) : (
-          <Hold off={!r || !awake || state !== 'read'} red={red} go={go}>
+          <Hold off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} red={red} go={go}>
             {state === 'read' ? `Hold to ${low(title)}` : GOING[state]}
           </Hold>
         )}
@@ -528,7 +529,7 @@ function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
             {null}
           </Press>
         ) : (
-          <Hold off={!r || !awake || state !== 'read'} go={go}>
+          <Hold off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} go={go}>
             {state === 'sending'
               ? 'Selling…'
               : state === 'sent'
