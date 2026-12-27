@@ -21,7 +21,7 @@ const person = async (address) => {
   const fills = page && b.state === 'here' ? JSON.stringify(page) === JSON.stringify(b.fills.slice(0, page.length)) : null;
   return { read, shown, fills, ended: b?.closed.length ? 1 : 0, state: b?.state, first, whole: Date.now() - t0, state: b?.state, later, closed: b?.closed.length, same: first === null ? null : last === JSON.stringify(b.closed[0]?.closedAt) + b.closed[0]?.symbol + b.closed[0]?.result };
 };
-for (const [n, list] of sets.slice(0, 2).entries()) {
+for (const [n, list] of sets.slice(2).entries()) {
   const at = Date.now(), charts = [];
   const all = await Promise.all(list.map(async (address, i) => { await kit.wait(i * 5000); charts.push(chart(COINS[nth++ % COINS.length])); return person(address); }));
   const c = await Promise.all(charts);
