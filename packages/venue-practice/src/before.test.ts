@@ -99,7 +99,7 @@ describe('how a closed trade went', () => {
       const all = wholeOf(fills);
       for (const { result, trade } of all) expect(trade.pricePnl - trade.feesTotal).toBe(result);
       expect(all.reduce((sum, { trade }) => sum + trade.feesTotal, ZERO)).toBe(fills.reduce((sum, { fee }) => sum + fee, ZERO));
-      expect(all.map(({ trade: _, ...one }) => one)).toEqual(closedOf(fills));
+      expect(closedOf(fills)).toEqual(all.map(({ symbol, side, result, filledAt }) => ({ symbol, side, result, filledAt })));
     }
   });
 });

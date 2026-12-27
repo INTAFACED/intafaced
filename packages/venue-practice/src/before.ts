@@ -36,7 +36,8 @@ interface Sum {
 export type WholeTrade = AccountClosedTrade & { readonly trade: AccountTradeBefore };
 
 /** Every trade in futures that began and ended in this list, the oldest end first. Each fee goes to the trade it was paid for. */
-export const closedOf = (fills: readonly RealFill[]): AccountClosedTrade[] => wholeOf(fills).map(({ trade: _, ...one }) => one);
+export const closedOf = (fills: readonly RealFill[]): AccountClosedTrade[] =>
+  wholeOf(fills).map(({ symbol, side, result, filledAt }) => ({ symbol, side, result, filledAt }));
 
 /** The same trades with their prices and fees. What holding them cost isn't in a fill, so it isn't known here. */
 export function wholeOf(fills: readonly RealFill[]): WholeTrade[] {
