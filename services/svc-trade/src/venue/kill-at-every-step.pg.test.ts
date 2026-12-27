@@ -33,6 +33,7 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { UserVenueRouter } from './venue-router.js';
 
+// Measured on GitHub before the change (#19370).
 const THIS_FILE = fileURLToPath(import.meta.url);
 const HERE = dirname(THIS_FILE);
 const PKG = join(HERE, '..', '..');
