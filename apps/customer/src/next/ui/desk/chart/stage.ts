@@ -478,19 +478,32 @@ export class Stage implements Drawn {
     this.told = told;
     this.redraw();
   }
-  /** The trade fills the chart. While the present fits beside it, the present stays at the edge, as on every chart. */
+  /** The trade fills the chart as soon as its candles are here and the chart has its size. Whoever moves the chart first keeps what they look at. */
   showTrade({ from, to }: Pick<Told, 'from' | 'to'>): void {
-    const list = this.feed.list;
-    if (!list.length) return;
-    const a = placeOf(list, from, this.setup.iv),
+    this.wants = { from, to };
+    this.redraw();
+  }
+  private wants: Pick<Told, 'from' | 'to'> | null = null;
+  private bringTrade(): void {
+    const list = this.feed.list,
+      want = this.wants;
+    if (!want || !list.length || this.state.read().is === 'loading') return;
+    if ((list[0] as Candle).t > want.from) {
+      // Older candles come in pieces. A trade from before all of them has no place here.
+      if (this.feed.begins) this.wants = null;
+      else void this.feed.older();
+      return;
+    }
+    this.wants = null;
+    const a = placeOf(list, want.from, this.setup.iv),
       n = list.length - 1,
       wide = (this.X - PAD) / FIRST;
-    if (n - a > wide * 1.35) return this.show(from, to);
+    if (n - a > wide * 1.35) return this.show(want.from, want.to);
+    // The present fits beside it, and stays at the edge as on every chart.
     this.follow = true;
     this.anchor = null;
     this.manual = null;
-    this.barTo = Math.max(THIN, Math.min(14, (this.X - PAD) / Math.max(24, (n - a) * 1.16 + 2)));
-    this.bar = this.barTo;
+    this.bar = this.barTo = Math.max(THIN, Math.min(14, (this.X - PAD) / Math.max(24, (n - a) * 1.16 + 2)));
     this.right = this.homeRight(this.bar);
     this.redraw();
   }
@@ -701,6 +714,7 @@ export class Stage implements Drawn {
     this.back = this.live = this.over = true;
   }
   home = (): void => {
+    this.wants = null;
     this.follow = true;
     this.manual = null;
     this.throwing = 0;
@@ -709,6 +723,7 @@ export class Stage implements Drawn {
     this.redraw();
   };
   zoom = (by: number, x = this.X): void => {
+    this.wants = null;
     this.barTo = Math.max(THIN, Math.min(WIDE, this.barTo * by));
     this.anchor = this.follow && x >= this.X - 30 ? null : { x, place: this.placeOfX(x) };
     if (this.anchor) this.follow = false;
@@ -716,6 +731,7 @@ export class Stage implements Drawn {
     this.redraw();
   };
   slide(px: number): void {
+    this.wants = null;
     this.right -= px / this.bar;
     this.anchor = null;
     this.follow = false;
@@ -752,6 +768,7 @@ export class Stage implements Drawn {
     let more = this.needMeasure;
     if (!this.w || !this.h) return more;
     this.fill();
+    this.bringTrade();
     if (this.throwing) {
       this.right -= (this.throwing * passed) / this.bar;
       this.throwing *= Math.exp(-passed / 260);

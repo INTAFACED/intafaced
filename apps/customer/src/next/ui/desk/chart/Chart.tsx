@@ -1305,7 +1305,7 @@ function AtAnother({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
       </div>
       <div className="worth">
         <b className={tone(result)}>{makes(result)}</b>
-        <span>P&amp;L of the whole position, before fees</span>
+        <span>open P&amp;L, before fees</span>
       </div>
       <div className="pair">
         <span>From the price now</span>
