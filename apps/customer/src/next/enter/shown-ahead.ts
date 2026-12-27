@@ -6,16 +6,20 @@
  * The picture shows somebody's own account. It lives only in this browser's memory and under an address (`blob:`) that only pages of this site here can
  * open. It is gone as soon as this page is seen or closed. Only that address and the places of the boxes are written down, never what stands in them.
  *
+ * Once anything about the person changes, in any tab (they sign in or out, or hide their amounts), the picture is gone for good, with one that is still being
+ * made (`base/film-picture.ts`). This page makes no other, for out of sight it doesn't hear who is here now. The film opens the desk anew.
+ *
  * If anything is missing or goes wrong, there is no picture. The film then ends on its own desk, and this one opens as ever.
  */
 import { opensAhead } from '../../data/page-away.ts';
+import { pageSession } from '../../features/session/page-session';
+import { onceSomebodyElse, pictureGone, SHOWS } from '../base/film-picture';
 import { stoodAt } from '../base/first-picture';
 import { onceSeen } from '../base/windows';
 import type { Drawn } from './load';
 
-/** This page says that its picture is there, and the film asks for a newer one shortly before it lands. */
-export const SHOWS = 'intafaced.next.film.shows',
-  ASKS = 'intafaced.next.film.asks';
+/** The film asks for a newer picture shortly before it lands. */
+export const ASKS = 'intafaced.next.film.asks';
 /** So often it looks whether the desk is whole, and for so long. */
 const LOOKS_MS = 200,
   LOOKS = 300;
@@ -249,59 +253,85 @@ function places(): Omit<Shows, 'id' | 'n' | 'at'> {
 export function showAhead(): void {
   if (!opensAhead() || !fromFilm(document.referrer, location.origin) || dots(innerWidth) * dots(innerHeight) > MOST_DOTS) return;
   const id = crypto.randomUUID();
+  const alive = new Set<string>();
   let css: string | null = null,
-    at = '',
     n = 0,
     looks = 0,
-    busy = false;
+    busy = false,
+    over = false,
+    timer: ReturnType<typeof setTimeout> | undefined;
+  const say = (shows: object = {}): void => localStorage.setItem(SHOWS, JSON.stringify({ id, n, ...shows })),
+    goesOn = (): boolean => !over && opensAhead(),
+    letGo = (pictures: Iterable<string> = alive): void => {
+      for (const at of pictures) if (alive.delete(at)) URL.revokeObjectURL(at);
+    };
   try {
     // The film hears that a desk is on its way, and waits for it before it builds its own.
-    localStorage.setItem(SHOWS, JSON.stringify({ id, n }));
+    say();
   } catch {
     return; // nothing can be said to the film here
   }
   const take = async (): Promise<void> => {
-    if (busy || !opensAhead()) return;
     busy = true;
     try {
       css ??= await look();
-      if (!opensAhead()) return;
+      if (!goesOn()) return;
       const where = places(),
         is = await picture(css);
-      if (!opensAhead()) return;
-      const before = at;
-      at = URL.createObjectURL(is);
+      if (!goesOn()) return;
+      const before = [...alive],
+        at = URL.createObjectURL(is);
+      alive.add(at);
       n += 1;
-      localStorage.setItem(SHOWS, JSON.stringify({ id, n, at, ...where } satisfies Shows));
+      say({ at, ...where } satisfies Omit<Shows, 'id' | 'n'>);
       // The film may still be opening the one before.
-      if (before) setTimeout(() => URL.revokeObjectURL(before), 2_000);
+      setTimeout(() => letGo(before), 2_000);
     } catch {
-      // the film ends on its own desk
+      failed();
     } finally {
       busy = false;
     }
   };
-  const soon = (): void => {
-    if (!opensAhead()) return;
-    if (whole()) void take();
-    else if (++looks < LOOKS) setTimeout(soon, LOOKS_MS);
+  /** No picture is better than an old one: the film lets go of it too, and ends on its own desk. */
+  const failed = (): void => {
+    if (!goesOn()) return;
+    letGo();
+    try {
+      say();
+    } catch {
+      pictureGone();
+    }
   };
-  const asked = (e: StorageEvent): void => {
-    if (e.key === ASKS && e.newValue === id) void take();
+  /** Every picture is of a desk on which everything stands, a newer one as well. */
+  const soon = (): void => {
+    if (!goesOn() || busy) return;
+    if (whole()) void take();
+    else if (++looks < LOOKS) timer = setTimeout(soon, LOOKS_MS);
+    else failed();
   };
   const gone = (): void => {
-    window.removeEventListener('storage', asked);
-    if (at) URL.revokeObjectURL(at);
-    at = '';
+    if (over) return;
+    over = true;
+    clearTimeout(timer);
+    letGo();
+    for (const stop of stops) stop();
+    pictureGone();
     try {
-      localStorage.removeItem(SHOWS);
       localStorage.removeItem(ASKS);
     } catch {
       // nothing was written down
     }
   };
-  window.addEventListener('storage', asked);
+  const heard = (e: StorageEvent): void => {
+    if (e.key === null || (e.key === SHOWS && e.newValue === null)) return gone();
+    if (e.key !== ASKS || e.newValue !== id || busy) return;
+    clearTimeout(timer);
+    looks = 0;
+    soon();
+  };
+  window.addEventListener('storage', heard);
   window.addEventListener('pagehide', gone, { once: true });
+  const stops = [() => window.removeEventListener('storage', heard), onceSomebodyElse(pageSession, gone)];
   onceSeen(gone);
-  setTimeout(soon, LOOKS_MS);
+  timer = setTimeout(soon, LOOKS_MS);
 }

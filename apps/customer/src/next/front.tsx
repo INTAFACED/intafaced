@@ -39,6 +39,7 @@ import { askPublic, publicRead } from './base/figures';
 import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
 import { filmBehind } from './enter/film-behind';
+import { onceSomebodyElse, pictureGone } from './base/film-picture';
 import { seatAgain, takeFromFilm, type FromFilm } from './enter/from-film';
 import { opensAhead } from '../data/page-away.ts';
 import { lastOfTheFilm } from './enter/last-of-the-film';
@@ -606,6 +607,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
 
 /** What the page needs first is asked for before anything is drawn. */
 export function begin(): void {
+  onceSomebodyElse(pageSession, pictureGone);
   const signedIn = pageSession.getState().session !== null,
     came = hearFilm();
   seat = came?.seat ?? seatAgain();
