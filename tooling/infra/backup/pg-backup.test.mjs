@@ -1,12 +1,13 @@
 // tooling-tests: first.
+import './timing-probe.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile, spawn, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, copyFileSync, rmSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { imageFiles } from './image-files.mjs';
+import { checkLayer, imageFiles, plainLayer } from './image-files.mjs';
 
 const INFRA = join(import.meta.dirname, '..');
 const COMPOSE = readFileSync(join(INFRA, '..', '..', 'docker-compose.yml'), 'utf8');
@@ -65,7 +66,8 @@ async function prepare() {
     }
     await Promise.all(images.map((image) => docker(['pull', '-q', image])));
   }
-  startPromtool([PROM_IMAGE]);
+  promtoolRuns = runPromtool([PROM_IMAGE]);
+  promtoolRuns.catch(() => {});
   await docker(['volume', 'create', VOLUME]);
 }
 
@@ -76,19 +78,41 @@ async function inMemory(pgFiles, promFiles) {
   for (const dir of ['', 'layers', 'postgres']) mkdirSync(join(files, dir));
   backupsAt = join(memory, 'backups');
   mkdirSync(backupsAt);
-  const fileOf = (l) => `/files/layers/${l.digest.slice(7)}`;
-  const store = (image, layer) => image.layerTo(layer, join(memory, fileOf(layer)));
-  // Postgres's own Alpine layer is the container that unpacks the rest.
-  const base = `localhost/pg-backup-base:${tag}`;
-  const unpack = (script) =>
-    docker(['run', '--rm', ...ALONE, '-v', `${files}:/files`, '--entrypoint', 'sh', base, '-ec', script.join('\n')]);
-
+  const layers = join(files, 'layers');
   const pg = await pgFiles;
-  const alpine = store(pg, pg.layers[0]).then(() => docker(['import', '-q', join(memory, fileOf(pg.layers[0])), base]));
+  // Postgres's own Alpine layer is the container that unpacks the rest.
+  const [alpine, ...others] = pg.layers;
+  const base = `localhost/pg-backup-base:${tag}`;
+  const based = pg
+    .download([alpine], layers)
+    .then(() => checkLayer(alpine, layers))
+    .then(() => docker(['import', '-q', join(layers, alpine.digest.slice(7)), base]));
+  based.catch(() => {});
+  /** Runs `container`, which unpacks /files/layers/<name> while Node unzips `layer` into it: 1 s where its own tar takes 3. */
+  const withPipe = async (layer, name, container) => {
+    const pipe = join(layers, name);
+    execFileSync('mkfifo', [pipe]);
+    const running = container();
+    const written = plainLayer(layer, layers, pipe);
+    // Without a reader the pipe would never open: a container that failed leaves that to `cat`.
+    const failed = running.catch((e) => {
+      const reader = spawn('cat', [pipe], { stdio: 'ignore' });
+      return written.catch(() => {}).then(() => (reader.kill(), Promise.reject(e)));
+    });
+    await Promise.all([failed, written]);
+    return running;
+  };
   const postgres = async () => {
-    await Promise.all([alpine, ...pg.layers.slice(1).map((l) => store(pg, l))]);
+    const big = others.reduce((a, b) => (b.size > a.size ? b : a));
+    const small = others.filter((l) => l !== big);
+    await Promise.all([based, pg.download(others, layers)]);
+    await Promise.all(small.map((l) => checkLayer(l, layers)));
     // In the image's own order, because a later layer replaces files of an earlier one.
-    await unpack(['cd /files/postgres', ...pg.layers.map((l) => `tar -xf ${fileOf(l)}; rm ${fileOf(l)}`)]);
+    const steps = pg.layers.map((l) => (l === big ? 'tar -xf /files/layers/postgres' : `tar -xzf /files/layers/${l.digest.slice(7)}`));
+    const script = ['cd /files/postgres', ...steps].join('\n');
+    await withPipe(big, 'postgres', () =>
+      docker(['run', '--rm', ...ALONE, '-v', `${files}:/files`, '--entrypoint', 'sh', base, '-ec', script]),
+    );
     const { Env, Entrypoint } = await pg.config;
     assert.equal(Entrypoint.length, 1);
     postgresImage = [...Env.flatMap((e) => ['-e', e]), '--entrypoint', Entrypoint[0], '--rootfs', `${join(files, 'postgres')}:O`];
@@ -97,9 +121,10 @@ async function inMemory(pgFiles, promFiles) {
     const prom = await promFiles;
     const step = (await prom.steps).findIndex((s) => s.includes(' /bin/promtool '));
     assert.notEqual(step, -1, 'no layer holds promtool');
-    const layer = prom.layers[step];
-    await Promise.all([alpine, store(prom, layer)]);
-    startPromtool(['-v', `${files}:/files:ro`, base], `tar -xf ${fileOf(layer)} -C /tmp\nPATH=/tmp/bin:$PATH`);
+    await Promise.all([based, prom.download([prom.layers[step]], layers)]);
+    const unpack = 'tar -xf /files/layers/promtool -C /tmp\nPATH=/tmp/bin:$PATH';
+    promtoolRuns = withPipe(prom.layers[step], 'promtool', () => runPromtool(['-v', `${files}:/files:ro`, base], unpack));
+    promtoolRuns.catch(() => {});
   };
   const all = await Promise.allSettled([postgres(), promtool()]);
   const failed = all.find((r) => r.status === 'rejected');
@@ -333,13 +358,8 @@ test('only the newest KEEP backups are kept, and a leftover .partial is cleared'
   );
 });
 
-function startPromtool(image, before = '') {
-  promtoolRuns = runPromtool(image, before);
-  promtoolRuns.catch(() => {});
-}
-
 /** promtool's three runs, side by side in one container of `image`, after the shell lines `before`. */
-async function runPromtool(image, before) {
+async function runPromtool(image, before = '') {
   copyFileSync(join(INFRA, ALERT_TESTS), join(PLANTED, ALERT_TESTS));
   const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');
   const planted = rules.replace(
@@ -352,7 +372,7 @@ async function runPromtool(image, before) {
   const lines = [
     before,
     'export GOGC=off',
-    'one() { cd "$2"; n=/tmp/$1; shift 2; promtool "$@" >$n.out 2>$n.err; echo $? >$n.status; }',
+    'one() { cd "$2"; n=/tmp/$1; shift 2; s=0; promtool "$@" >$n.out 2>$n.err || s=$?; echo $s >$n.status; }',
     'one config /cfg check config prometheus.yaml &',
     `one tested /cfg test rules ${ALERT_TESTS} &`,
     `one faulty /planted test rules ${ALERT_TESTS} &`,

@@ -1,11 +1,13 @@
 // The files of an image on Docker Hub, for pg-backup.test.mjs: Node downloads and unzips them in about 1 s, where a pull
 // takes podman 5 s of work for each image. Everything read here is checked against its digest. Nothing is unpacked on this
 // machine itself: a container does that.
-import { spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createWriteStream } from 'node:fs';
-import { Readable, Transform } from 'node:stream';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { join } from 'node:path';
+import { Readable, Transform, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { promisify } from 'node:util';
 import { createGunzip } from 'node:zlib';
 
 const ACCEPT = [
@@ -41,7 +43,7 @@ export async function imageFiles(ref) {
     return Readable.fromWeb(r.body);
   };
   const base = `https://registry-1.docker.io/v2/${repo}`;
-  const read = async (what, digest) => {
+  const get = async (what, digest) => {
     const parts = await (await open(`${base}/${what}/${digest}`)).pipe(checked(digest)).toArray();
     return Buffer.concat(parts);
   };
@@ -51,21 +53,26 @@ export async function imageFiles(ref) {
   const arch = { x64: 'amd64', arm64: 'arm64' }[process.arch];
   const entry = index.manifests?.find((m) => m.platform.os === 'linux' && m.platform.architecture === arch);
   if (!entry) throw new Error(`${ref} has no image for ${arch}`);
-  const manifest = JSON.parse(await read('manifests', entry.digest));
-  const settings = read('blobs', manifest.config.digest).then((text) => JSON.parse(text));
+  const manifest = JSON.parse(await get('manifests', entry.digest));
+  const settings = get('blobs', manifest.config.digest).then((text) => JSON.parse(text));
   settings.catch(() => {});
   return {
     layers: manifest.layers,
     config: settings.then((s) => s.config),
     steps: settings.then((s) => s.history.filter((h) => !h.empty_layer).map((h) => h.created_by)),
-    /** Writes one layer to `file`, as a plain tar. curl fetches it, because `fetch` keeps Node's one thread busy for seconds. */
-    layerTo: async ({ digest }, file) => {
-      const args = ['-fsSL', '--max-time', '60', '-H', `Authorization: ${headers.authorization}`, `${base}/blobs/${digest}`];
-      const curl = spawn('curl', args, { stdio: ['ignore', 'pipe', 'inherit'] });
-      const ended = new Promise((resolve, reject) => curl.once('error', reject).once('close', resolve));
-      const written = pipeline(curl.stdout, checked(digest), createGunzip({ chunkSize: 1 << 20 }), createWriteStream(file));
-      const [status] = await Promise.all([ended, written]);
-      if (status !== 0) throw new Error(`curl ended with ${status} for ${digest}`);
+    /** Downloads `layers` into `dir`. By curl, because `fetch` keeps Node's one thread busy for seconds with a big one. */
+    download: async (layers, dir) => {
+      const files = layers.flatMap(({ digest }) => ['-o', fileIn(dir, digest), `${base}/blobs/${digest}`]);
+      await promisify(execFile)('curl', ['-fsSLZ', '--max-time', '60', '-H', `Authorization: ${headers.authorization}`, ...files]);
     },
   };
 }
+
+const fileIn = (dir, digest) => join(dir, digest.slice(7));
+const read = (dir, digest) => createReadStream(fileIn(dir, digest), { highWaterMark: 1 << 20 });
+/** Checks a downloaded layer against its digest. */
+export const checkLayer = ({ digest }, dir) =>
+  pipeline(read(dir, digest), checked(digest), new Writable({ write: (_, __, done) => done() }));
+/** Checks it and writes it to `to` as a plain tar, at once. */
+export const plainLayer = ({ digest }, dir, to) =>
+  pipeline(read(dir, digest), checked(digest), createGunzip({ chunkSize: 1 << 20 }), createWriteStream(to));
