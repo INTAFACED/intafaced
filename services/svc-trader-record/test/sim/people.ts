@@ -13,24 +13,40 @@ const MARKETS: Record<string, { px: number; digits: number; size: [number, numbe
 };
 export const COINS = Object.keys(MARKETS);
 
+type Noise = (x: number) => number;
+/** A line from one random point to the next. Mostly the next moment asked for lies between the same two, so those are kept. */
+function noise(world: number, coin: string, layer: number): Noise {
+  const seed = Math.imul(world ^ (coin.charCodeAt(0) * 7_919 + layer * 104_729), 0x9e3779b1);
+  const at = (i: number): number => {
+    let h = seed ^ Math.imul(i, 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+    h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+    return ((h ^ (h >>> 15)) >>> 0) / 2 ** 32 - 0.5;
+  };
+  let [known, from, to] = [NaN, 0, 0];
+  return (x) => {
+    const i = Math.floor(x);
+    if (i !== known) {
+      from = known === i - 1 ? to : at(i);
+      to = at(i + 1);
+      known = i;
+    }
+    return from + (to - from) * (x - i);
+  };
+}
 /** Prices that go on without anybody in particular: everybody in a world trades at the same ones, and so the last of a day matters. */
 export class Market {
   private readonly days = new Map<string, [string, string, string]>();
   /** By coin and minute. The same ones are asked for again and again. */
   private readonly raws = new Map<string, Map<number, number>>(COINS.map((coin) => [coin, new Map()]));
   private readonly prices = new Map<string, Map<number, bigint>>(COINS.map((coin) => [coin, new Map()]));
-  constructor(private readonly seed: number) {}
-
-  private noise(coin: string, layer: number, x: number): number {
-    const at = (i: number): number => {
-      let h = Math.imul(this.seed ^ (coin.charCodeAt(0) * 7_919 + layer * 104_729), 0x9e3779b1) ^ Math.imul(i, 0x85ebca6b);
-      h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-      h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-      return ((h ^ (h >>> 15)) >>> 0) / 2 ** 32 - 0.5;
-    };
-    const i = Math.floor(x);
-    return at(i) + (at(i + 1) - at(i)) * (x - i);
+  /** Of days that aren't over: the lowest and highest price up to each five minutes. */
+  private readonly ranges = new Map<string, [number, number][]>();
+  private readonly noises: ReadonlyMap<string, Noise[]>;
+  constructor(seed: number) {
+    this.noises = new Map(COINS.map((coin) => [coin, [1, 2, 3].map((layer) => noise(seed, coin, layer))]));
   }
+
   /** The last trade up to a moment. There is one every minute. */
   private raw(coin: string, t: number): number {
     const minute = Math.floor(t / MINUTE);
@@ -41,8 +57,8 @@ export class Market {
   }
   private rawAt(coin: string, at: number): number {
     const { px } = MARKETS[coin]!;
-    const slow = 1 + 0.5 * this.noise(coin, 1, at / (5 * DAY));
-    return px * slow * (1 + 0.1 * this.noise(coin, 2, at / (9 * HOUR))) * (1 + 0.04 * this.noise(coin, 3, at / (25 * MINUTE)));
+    const [slow, middle, fast] = this.noises.get(coin) as [Noise, Noise, Noise];
+    return px * (1 + 0.5 * slow(at / (5 * DAY))) * (1 + 0.1 * middle(at / (9 * HOUR))) * (1 + 0.04 * fast(at / (25 * MINUTE)));
   }
   text(coin: string, t: number): string {
     return str(num(this.raw(coin, t).toFixed(MARKETS[coin]!.digits)));
@@ -70,11 +86,14 @@ export class Market {
     const key = `${coin} ${day}`;
     const known = whole ? this.days.get(key) : undefined;
     if (known) return known;
-    let [low, high] = [Infinity, 0];
-    for (let t = day * DAY; t <= until; t += 5 * MINUTE) {
-      const price = this.raw(coin, t);
+    const ranges = whole ? [] : (this.ranges.get(key) ?? this.ranges.set(key, []).get(key)!);
+    const steps = Math.floor((until - day * DAY) / (5 * MINUTE));
+    let [low, high] = ranges[Math.min(steps, ranges.length - 1)] ?? [Infinity, 0];
+    for (let i = ranges.length; i <= steps; i++) {
+      const price = this.rawAt(coin, day * DAY + i * 5 * MINUTE);
       if (price < low) low = price;
       if (price > high) high = price;
+      if (!whole) ranges.push([low, high]);
     }
     const { digits } = MARKETS[coin]!;
     const out: [string, string, string] = [low.toFixed(digits), high.toFixed(digits), this.text(coin, until)];
