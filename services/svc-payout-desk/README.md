@@ -194,7 +194,9 @@ The beta's guests have no wallet and no test money. With `PAYOUT_DESK_PRACTICE=o
 
 `pnpm test` takes about ten minutes and needs neither Foundry nor a browser: the rules alone, random sequences against a chain in memory, and the real server with a real Postgres on `packages/pretend-chain`. `pnpm test:sim` runs random sequences only: `SEQUENCES=600 SEED=1 pnpm test:sim`.
 
-**Green here is no proof for the contract itself.** The service was also run for 50 minutes on Anvil on 25 December 2026, with Circle's, Safe's and our own contracts and with a browser. That suite needs Foundry and Chrome, which our CI does not have, so it is not in this repository. **It has to run again before the contract or anything in `src/chain/` changes, and before real money.** The pretend network is kinder than a real one:
+**Green here is no proof for the contract itself.** `pnpm test:long` runs against Anvil with Circle's, Safe's and our own real contracts. It needs Anvil and solc 0.8.28 on this computer, or named in `ANVIL` and `SOLC`, and fails without them. Every situation stays there because a mistake planted in the code was caught by it and by nothing in `pnpm test`.
+
+**Before the contract or anything in `src/chain/` changes, and before real money, the whole suite has to run again.** It stands in git at the tag `desks-all-tests-2026-12-27` and takes about an hour: replaced blocks, nodes that leave things out, stopped servers and random sequences. It was green against this service on 27 December 2026. The pretend network is kinder than a real one:
 
 - **Our contract is written a second time there,** in TypeScript. What the real one does with 400 people, with bad signatures or with too little gas only Anvil shows.
 - **Gas costs next to nothing and never runs out,** and everybody has enough of it. Limits for fees, raised fees and failed transactions need Anvil too.
