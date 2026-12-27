@@ -1,11 +1,12 @@
-// tooling-tests: first. Takes ~28 s on CI (run 49468002666).
+// tooling-tests: first.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, copyFileSync, rmSync, chmodSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, copyFileSync, rmSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { imageFiles } from './image-files.mjs';
 
 const INFRA = join(import.meta.dirname, '..');
 const COMPOSE = readFileSync(join(INFRA, '..', '..', 'docker-compose.yml'), 'utf8');
@@ -18,31 +19,110 @@ const PG_IMAGE = imageOf('pg-backup');
 const PROM_IMAGE = imageOf('prometheus');
 const tag = randomBytes(4).toString('hex');
 const VOLUME = `pg-backup-test-${tag}`;
+const ALERT_TESTS = 'prometheus-alerts.test.yaml';
 const containers = [];
 
-const T0 = Date.now();
-const LOG = [];
-const timed = (args, f) => { const t = Date.now(); const end = () => LOG.push(`${t - T0} +${Date.now() - t}ms ${args.join(' ').replace(/\s+/g, ' ').replace(/-e \S+ /g, '').slice(0, 90)}`); const r = f(); if (r?.then) r.then(end, end); else end(); return r; };
-const docker = (args, opts = {}) => timed(args, () => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }));
+const docker = (args, opts = {}) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
 const dockerAsync = (args) =>
-  timed(args, () => new Promise((resolve, reject) => {
+  new Promise((resolve, reject) => {
     execFile('docker', args, { encoding: 'utf8' }, (err, stdout, stderr) =>
       err ? reject(new Error(stderr || stdout || err.message)) : resolve(stdout),
     );
-  }));
-const run = (args) => timed(args, () => spawnSync('docker', args, { encoding: 'utf8' }));
-const ensureImage = async (image) => {
-  if (run(['image', 'inspect', image]).status === 0) return;
-  await dockerAsync(['pull', '-q', image]);
+  });
+const run = (args) => spawnSync('docker', args, { encoding: 'utf8' });
+const runAsync = (args) =>
+  new Promise((resolve) => {
+    execFile('docker', args, { encoding: 'utf8' }, (err, stdout, stderr) => resolve({ status: err ? (err.code ?? 1) : 0, stdout, stderr }));
+  });
+const FILES = mkdtempSync(join(tmpdir(), 'pg-backup-images-'));
+chmodSync(FILES, 0o755);
+const images = [];
+const volumes = [VOLUME];
+const has = async (image) => (await runAsync(['image', 'inspect', image])).status === 0;
+/** Gets an image from its own files, or by a pull when that cannot be done. */
+const orPull = async (image, fromFiles) => {
+  try {
+    return await fromFiles(await imageFiles(image));
+  } catch (e) {
+    console.error(`${image}: pulled, because its files could not be used: ${e.message}`);
+    await dockerAsync(['pull', '-q', image]);
+    return [image];
+  }
 };
 
-function startPostgres(name, db) {
-  const id = docker([
+/** The `docker run` arguments for Postgres: the image this machine has, else one with /usr in a volume. */
+async function postgresImage() {
+  if (await has(PG_IMAGE)) return [PG_IMAGE];
+  return orPull(PG_IMAGE, async (files) => {
+    const name = `pg-backup-test-postgres:${tag}`;
+    const usr = `pg-backup-usr-${tag}`;
+    const unpacker = `pg-backup-unpack-${tag}`;
+    images.push(name);
+    volumes.push(usr);
+    await files.loadSmall(name, join(FILES, 'postgres'));
+    assert.equal(files.big.length, 1, 'one big layer');
+    containers.push(unpacker);
+    await files.unpack(files.big[0], [
+      'run',
+      '-i',
+      '--name',
+      unpacker,
+      '--entrypoint',
+      '/bin/busybox',
+      '-v',
+      `${usr}:/usr`,
+      name,
+      'tar',
+      '-xz',
+      '-C',
+      '/',
+    ]);
+    // The big layer also changes a few small files outside /usr (bash, /etc): the commit keeps those.
+    const { Entrypoint, Cmd } = JSON.parse(docker(['image', 'inspect', name]))[0].Config;
+    const keep = ['--change', `ENTRYPOINT ${JSON.stringify(Entrypoint)}`, '--change', `CMD ${JSON.stringify(Cmd)}`];
+    await dockerAsync(['commit', ...keep, unpacker, name]);
+    return ['-v', `${usr}:/usr:ro`, name];
+  });
+}
+
+/** A container that holds promtool, and the program's path in it. */
+async function promtoolContainer(mounts) {
+  const name = `pg-backup-promtool-${tag}`;
+  const start = (image) =>
+    dockerAsync(['run', '-d', '--rm', '--name', name, '--user', 'root', '--entrypoint', 'sleep', ...mounts, image, '600']);
+  containers.push(name);
+  const small = `pg-backup-test-promtool:${tag}`;
+  let image = PROM_IMAGE;
+  if (!(await has(PROM_IMAGE)))
+    [image] = await orPull(PROM_IMAGE, async (files) => {
+      images.push(small);
+      const layer = files.big.find((l) => l.step.includes(' /bin/promtool '));
+      assert.ok(layer, 'no layer with promtool');
+      await files.loadSmall(small, join(FILES, 'promtool'));
+      await start(small);
+      await files.unpack(layer, ['exec', '-i', name, 'tar', '-xz', '-C', '/']);
+      return [small];
+    });
+  if (image !== small) {
+    run(['rm', '-f', name]); // one that its files could not fill
+    await start(image);
+  }
+  return name;
+}
+
+// The data folder lives in memory and initdb does not sync it: these servers never outlive the test.
+async function startPostgres(name, db, image) {
+  containers.push(`${name}-${tag}`);
+  const id = await dockerAsync([
     'run',
     '-d',
     '--rm',
     '--name',
     `${name}-${tag}`,
+    '--tmpfs',
+    '/var/lib/postgresql/data',
+    '-e',
+    'POSTGRES_INITDB_ARGS=--no-sync',
     '-e',
     'POSTGRES_USER=intafaced',
     '-e',
@@ -53,16 +133,16 @@ function startPostgres(name, db) {
     `${VOLUME}:/backups`,
     '-v',
     `${import.meta.dirname}:/backup-bin:ro`,
-    PG_IMAGE,
+    ...image,
     '-c',
     'fsync=off',
     '-c',
     'synchronous_commit=off',
     '-c',
     'full_page_writes=off',
-  ]).trim();
-  containers.push(id);
-  return id;
+  ]);
+  await ready(id.trim());
+  return id.trim();
 }
 
 async function ready(id) {
@@ -82,28 +162,44 @@ const script = (id, args, env = []) => run(['exec', ...ENV, ...env, id, 'sh', '/
 const psql = (id, db, sql) => docker(['exec', ...ENV, id, 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-d', db, '-c', sql]).trim();
 const backups = (id) => docker(['exec', id, 'sh', '-c', 'ls -1 /backups']).split('\n').filter(Boolean).sort();
 
-const snapshot = (id) => ({
-  ledger: psql(id, 'intafaced', "SELECT md5(string_agg(t::text, ',' ORDER BY id)) || ':' || count(*) FROM svc_book.entries t"),
-  sum: psql(id, 'intafaced', 'SELECT sum(amount)::text FROM svc_book.entries'),
-  owner: psql(id, 'intafaced', "SELECT schema_owner FROM information_schema.schemata WHERE schema_name = 'svc_book'"),
-  seq: psql(id, 'intafaced', 'SELECT last_value FROM svc_book.entries_id_seq'),
-  test: psql(id, 'intafaced_test', 'SELECT note FROM marker'),
-  login: psql(id, 'postgres', "SELECT rolcanlogin FROM pg_roles WHERE rolname = 'svc_book'"),
-  dbs: psql(id, 'postgres', "SELECT string_agg(datname, ',' ORDER BY datname) FROM pg_database WHERE NOT datistemplate"),
-});
+const SNAPSHOT = {
+  ledger: ['intafaced', "SELECT md5(string_agg(t::text, ',' ORDER BY id)) || ':' || count(*) FROM svc_book.entries t"],
+  sum: ['intafaced', 'SELECT sum(amount)::text FROM svc_book.entries'],
+  owner: ['intafaced', "SELECT schema_owner FROM information_schema.schemata WHERE schema_name = 'svc_book'"],
+  seq: ['intafaced', 'SELECT last_value FROM svc_book.entries_id_seq'],
+  test: ['intafaced_test', 'SELECT note FROM marker'],
+  login: ['postgres', "SELECT rolcanlogin FROM pg_roles WHERE rolname = 'svc_book'"],
+  dbs: ['postgres', "SELECT string_agg(datname, ',' ORDER BY datname) FROM pg_database WHERE NOT datistemplate"],
+};
+/** Every answer of SNAPSHOT in one psql, which connects to each database in turn. */
+const snapshot = (id) => {
+  const input = Object.values(SNAPSHOT)
+    .map(([db, sql]) => `\\connect ${db}\n${sql};\n`)
+    .join('');
+  const args = ['exec', '-i', ...ENV, id, 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres'];
+  const answers = docker(args, { input, stdio: ['pipe', 'pipe', 'pipe'] })
+    .trimEnd()
+    .split('\n');
+  const keys = Object.keys(SNAPSHOT);
+  assert.equal(answers.length, keys.length, `one answer each: ${answers}`);
+  return Object.fromEntries(keys.map((key, i) => [key, answers[i]]));
+};
 
 let source;
 let fresh;
-let promImageReady;
+let promtoolRuns;
 
 before(async () => {
-  // Pull PROM_IMAGE in the background while PG_IMAGE and the Postgres backup/restore tests run.
-  promImageReady = ensureImage(PROM_IMAGE);
-  promImageReady.catch(() => {});
-  await Promise.all([dockerAsync(['volume', 'create', VOLUME]), ensureImage(PG_IMAGE)]);
-  source = startPostgres('pg-backup-source', 'intafaced');
-  fresh = startPostgres('pg-backup-fresh', 'postgres');
-  await Promise.all([ready(source), ready(fresh)]);
+  // promtool's three runs need nothing of Postgres, so they go on beside it, and their tests read the answers.
+  promtoolRuns = runPromtool();
+  promtoolRuns.catch(() => {});
+  // In memory too: both servers hold it, so it lasts exactly as long as they do.
+  const volume = dockerAsync(['volume', 'create', '--opt', 'type=tmpfs', '--opt', 'device=tmpfs', VOLUME]);
+  const [image] = await Promise.all([postgresImage(), volume]);
+  [source, fresh] = await Promise.all([
+    startPostgres('pg-backup-source', 'intafaced', image),
+    startPostgres('pg-backup-fresh', 'postgres', image),
+  ]);
   psql(
     source,
     'intafaced',
@@ -120,9 +216,12 @@ before(async () => {
   psql(source, 'intafaced_test', "CREATE TABLE marker (note text); INSERT INTO marker VALUES ('second database');");
 });
 
-after(() => {
-  if (containers.length) run(['rm', '-f', ...containers]);
-  run(['volume', 'rm', '-f', VOLUME]);
+after(async () => {
+  await promtoolRuns?.catch(() => {});
+  run(['rm', '-f', ...containers]);
+  run(['volume', 'rm', '-f', ...volumes]);
+  if (images.length) run(['image', 'rm', '-f', ...images]);
+  rmSync(FILES, { recursive: true, force: true });
 });
 
 test('a backup restores into a fresh server with every row, role and database', () => {
@@ -211,62 +310,36 @@ test('only the newest KEEP backups are kept, and a leftover .partial is cleared'
   );
 });
 
-const promtool = (dir, args) => run(['run', '--rm', '--entrypoint', 'promtool', '-v', `${dir}:/cfg:ro`, '-w', '/cfg', PROM_IMAGE, ...args]);
+async function runPromtool() {
+  const dir = join(FILES, 'planted');
+  mkdirSync(dir);
+  copyFileSync(join(INFRA, ALERT_TESTS), join(dir, ALERT_TESTS));
+  const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');
+  const planted = rules.replace(
+    /(expr: up\{job!~"prometheus\|app-health"\} == 0 or probe_success\{job="app-health"\} == 0\n\s+for: )2m/,
+    '$110m',
+  );
+  writeFileSync(join(dir, 'prometheus-alerts.yaml'), planted);
+  const id = await promtoolContainer(['-v', `${INFRA}:/cfg:ro`, '-v', `${dir}:/planted:ro`]);
+  const promtool = (cwd, args) => runAsync(['exec', '-u', 'nobody', '-w', cwd, id, '/bin/promtool', ...args]);
+  const [config, tested, faulty] = await Promise.all([
+    promtool('/cfg', ['check', 'config', 'prometheus.yaml']),
+    promtool('/cfg', ['test', 'rules', ALERT_TESTS]),
+    promtool('/planted', ['test', 'rules', ALERT_TESTS]),
+  ]);
+  return { config, tested, faulty, rules, planted };
+}
 
 test('promtool loads prometheus.yaml with its alert rules, and the rules pass their unit tests', async () => {
-  await promImageReady;
-  const config = promtool(INFRA, ['check', 'config', 'prometheus.yaml']);
+  const { config, tested } = await promtoolRuns;
   assert.equal(config.status, 0, config.stdout + config.stderr);
   assert.match(config.stdout, /SUCCESS: 7 rules found/);
-  const rules = promtool(INFRA, ['test', 'rules', 'prometheus-alerts.test.yaml']);
-  assert.equal(rules.status, 0, rules.stdout + rules.stderr);
+  assert.equal(tested.status, 0, tested.stdout + tested.stderr);
 });
 
 test('the rule tests fail on a planted fault: a down service waiting 10 minutes instead of 2', async () => {
-  await promImageReady;
-  const dir = mkdtempSync(join(tmpdir(), 'alerts-planted-'));
-  chmodSync(dir, 0o755);
-  try {
-    copyFileSync(join(INFRA, 'prometheus-alerts.test.yaml'), join(dir, 'prometheus-alerts.test.yaml'));
-    const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');
-    const planted = rules.replace(
-      /(expr: up\{job!~"prometheus\|app-health"\} == 0 or probe_success\{job="app-health"\} == 0\n\s+for: )2m/,
-      '$110m',
-    );
-    assert.notEqual(planted, rules, 'the plant did not apply');
-    writeFileSync(join(dir, 'prometheus-alerts.yaml'), planted);
-    const r = promtool(dir, ['test', 'rules', 'prometheus-alerts.test.yaml']);
-    assert.notEqual(r.status, 0, 'promtool passed a planted fault');
-    assert.match(r.stdout + r.stderr, /alertname: ServiceDown/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-// TEMPORARY PROBE (never merged): where the time goes on GitHub's machine.
-after(async () => {
-  const { appendFileSync, readFileSync: rf } = await import('node:fs');
-  let pid = process.pid;
-  while (pid > 1 && !rf(`/proc/${pid}/cmdline`, 'utf8').includes('tooling-tests.mjs')) pid = Number(/^PPid:\s+(\d+)/m.exec(rf(`/proc/${pid}/status`, 'utf8'))[1]);
-  const say = (s) => { if (pid > 1) appendFileSync(`/proc/${pid}/fd/1`, `PROBE ${s}\n`); else console.log(`PROBE ${s}`); };
-  for (const l of LOG) say(l);
-  const sh = (name, c) => { const t = Date.now(); const r = spawnSync('bash', ['-c', c], { encoding: 'utf8' }); say(`${name}: ${Date.now() - t}ms exit ${r.status} ${(r.stdout + r.stderr).trim().replace(/\s+/g, ' ').slice(0, 400)}`); };
-  sh('host', 'nproc; docker info 2>/dev/null | grep -E "Server Version|Storage Driver|driver-type|Root Dir"; docker images -q | wc -l; ls /usr/lib/postgresql; df -h / /mnt | tail -2; which pigz unpigz igzip zstd skopeo crane; cat /etc/docker/daemon.json');
-  const tok = (r) => `T=$(curl -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${r}:pull" | jq -r .token)`;
-  const PG = 'sha256:f13777ce9bf70', PT = 'sha256:6e463c39e3fee';
-  const man = (r, v) => `${tok(r)}; H="Authorization: Bearer $T"; A="Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"; U=https://registry-1.docker.io/v2/${r}; D=$(curl -s -H "$H" -H "$A" $U/manifests/${v} | jq -r '.manifests[]|select(.platform.architecture=="amd64" and .platform.os=="linux").digest'); M=$(curl -s -H "$H" -H "$A" $U/manifests/$D)`;
-  const layer = (p) => `L=$(echo "$M" | jq -r '.layers[].digest' | grep ${p})`;
-  sh('manifest pg', `${man('library/postgres', '16-alpine')}; echo "$M" | jq -r '.layers|length'`);
-  sh('blob pg download', `mkdir -p /tmp/probe; ${man('library/postgres', '16-alpine')}; ${layer(PG)}; curl -sL -H "$H" $U/blobs/$L -o /tmp/probe/pg.gz -w '%{time_starttransfer} %{time_total} %{speed_download}'`);
-  sh('blob promtool download', `${man('prom/prometheus', 'v3.0.1')}; ${layer(PT)}; curl -sL -H "$H" $U/blobs/$L -o /tmp/probe/pt.gz -w '%{time_starttransfer} %{time_total} %{speed_download}'`);
-  sh('gunzip pg to null', 'gzip -dc /tmp/probe/pg.gz | wc -c');
-  sh('untar pg', 'mkdir -p /tmp/probe/pg && tar -xzf /tmp/probe/pg.gz -C /tmp/probe/pg; du -sm /tmp/probe/pg; find /tmp/probe/pg | wc -l');
-  sh('untar promtool', 'mkdir -p /tmp/probe/pt && tar -xzf /tmp/probe/pt.gz -C /tmp/probe/pt; ls -l /tmp/probe/pt/bin');
-  sh('native promtool rules', `cd ${INFRA} && /tmp/probe/pt/bin/promtool test rules prometheus-alerts.test.yaml`);
-  sh('rm images', `docker image rm -f ${PG_IMAGE} ${PROM_IMAGE} | wc -l`);
-  sh('pull pg alone', `docker pull -q ${PG_IMAGE}`);
-  sh('pull prom alone', `docker pull -q ${PROM_IMAGE}`);
-  sh('rm images', `docker image rm -f ${PG_IMAGE} ${PROM_IMAGE} | wc -l`);
-  sh('gcr mirror pull pg', `docker pull -q mirror.gcr.io/library/${PG_IMAGE}`);
-  sh('ecr pull pg', `docker image rm -f mirror.gcr.io/library/${PG_IMAGE} >/dev/null; docker pull -q public.ecr.aws/docker/library/${PG_IMAGE}`);
+  const { faulty, rules, planted } = await promtoolRuns;
+  assert.notEqual(planted, rules, 'the plant did not apply');
+  assert.notEqual(faulty.status, 0, 'promtool passed a planted fault');
+  assert.match(faulty.stdout + faulty.stderr, /alertname: ServiceDown/);
 });
