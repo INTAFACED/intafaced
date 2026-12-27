@@ -138,6 +138,21 @@ import {
 
 /** External: the coin Hyperliquid's `nativeTokenFee` is in. */
 const NATIVE_TOKEN = 'HYPE';
+/** What each `operation` of the exchange's own lending does to the account. */
+const LENDS: ReadonlyMap<unknown, Pick<UserVenueOwnMove, 'with' | 'direction'>> = new Map([
+  ['supply', { with: 'lending', direction: 'out' }],
+  ['withdraw', { with: 'lending', direction: 'in' }],
+  ['borrow', { with: 'loan', direction: 'in' }],
+  ['repay', { with: 'loan', direction: 'out' }],
+]);
+/** What the exchange gave or took itself, by the kind it lists. */
+const AT_THE_EXCHANGE: ReadonlyMap<unknown, UserVenueOwnMove['with']> = new Map([
+  ['rewardsClaim', 'reward'],
+  ['spotGenesis', 'airdrop'],
+  ['accountActivationGas', 'opening'],
+  ['deployGasAuction', 'auction'],
+  ['gossipPriorityGasAuction', 'auction'],
+]);
 
 interface AccountCredit {
   readonly kind: UserVenueArrival['kind'];
@@ -2090,6 +2105,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * part and the cost of closing. A `vaultDistribution` is what a vault that closes pays out, and can be zero. A `vaultLeaderCommission`
    * is left out: Hyperliquid counts it in the account's own result already. A vault lists the moves of its followers too, which aren't
    * this account's. Shapes and sums as the testnet answers them (24 Dec 2026).
+   *
+   * And what went between the account and the exchange, in the coin itself, on the side where coins lie. A claimed reward (`rewardsClaim`, dollars
+   * without a `token`) raises the account's worth and not its own result, so it has to be told. What a new coin gives out (`spotGenesis`) comes
+   * before its first trade: the exchange counts it for nothing then, and all it is worth later as result. It is below zero for who put dollars
+   * into it, and zero for who got none. With `borrowLend` something is lent out and comes back with its interest in `amount`, or is borrowed and
+   * paid back with it: no balance here has what is lent, or takes off what is owed. `accountActivationGas` and the two auctions are costs.
+   * Left out: `activateDexAbstraction`, which brings what lay in a separate futures account to the rest of the same account (worth and result
+   * stay as they were), and `reserveRequestWeight`, which the account's own result counts already. Read on public accounts on 27 Dec 2026; of
+   * the costs only the shapes are published, and none was seen there.
    */
   async ownMoves(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>> {
     const user = this.user(account);
@@ -2100,6 +2124,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const e = obj(entry, 'ledger update');
       const delta = obj(e.delta, 'ledger delta');
       let move: Pick<UserVenueOwnMove, 'with' | 'direction' | 'place' | 'amount'> & { readonly asset?: string };
+      const does = AT_THE_EXCHANGE.get(delta.type);
       if (delta.type === 'subAccountTransfer') {
         const from = str(delta.user, 'subAccountTransfer user').toLowerCase();
         const to = str(delta.destination, 'subAccountTransfer destination').toLowerCase();
@@ -2134,6 +2159,20 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           place: '',
           asset: str(delta.token, 'cStakingTransfer token'),
           amount: amt(delta.amount, 'cStakingTransfer amount'),
+        };
+      } else if (delta.type === 'borrowLend') {
+        const lent = LENDS.get(delta.operation);
+        if (!lent) throw new Error('venue answer: borrowLend does not say what it did');
+        move = { ...lent, place: '', asset: str(delta.token, 'borrowLend token'), amount: amt(delta.amount, 'borrowLend amount') };
+      } else if (does !== undefined) {
+        const listed = amt(delta.amount, `${String(delta.type)} amount`);
+        const took = does === 'opening' || does === 'auction' || listed < ZERO;
+        move = {
+          with: does,
+          direction: took ? 'out' : 'in',
+          place: '',
+          asset: delta.type === 'rewardsClaim' ? String(delta.token || PERP_QUOTE) : str(delta.token, `${String(delta.type)} token`),
+          amount: listed < ZERO ? sub(ZERO, listed) : listed,
         };
       } else continue;
       const fee = delta.type === 'vaultCreate' && typeof delta.fee === 'string' ? amt(delta.fee, 'vaultCreate fee') : ZERO;

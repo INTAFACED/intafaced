@@ -1222,6 +1222,82 @@ describe('whose money it is', () => {
       value: { lines: [{ words: 'HYPE moved to staking', more: null, coin: '-9', effect: '-360' }, { words: 'USDC deposited' }], gaps: [] },
     });
   });
+  // Catches: every day before a reward told too high by the reward, because the coins that are held now counted as owned all along (#19172).
+  it.each([
+    // what was given, and the worth 5.2, 4, 2.1 and 1 day ago
+    ['a reward in a coin', [], '10000', [0, 10_000, 10_000, 10_080], { deposits: '10080', fees: '0', coins: '0' }],
+    [
+      'an airdrop, a reward in dollars and the fee for opening the account',
+      [
+        { moveId: 'o', with: 'opening', direction: 'out', asset: 'USDC', amount: '1', movedAt: 4.9 },
+        { moveId: 'a', with: 'airdrop', direction: 'in', asset: 'PURR', amount: '100', movedAt: 2.2 },
+        { moveId: 'd', with: 'reward', direction: 'in', asset: 'USDC', amount: '50', movedAt: 1.5 },
+      ],
+      '10049',
+      [0, 9_999, 10_009, 10_139],
+      { deposits: '10130', fees: '-1', coins: '10' },
+    ],
+    [
+      'coins that were lent out, and dollars that were borrowed',
+      [
+        { moveId: 'l', with: 'lending', direction: 'out', asset: 'USDC', amount: '1000', movedAt: 3 },
+        { moveId: 'b', with: 'loan', direction: 'in', asset: 'USDC', amount: '500', movedAt: 1.5 },
+      ],
+      '9500',
+      [0, 10_000, 9_000, 9_580],
+      { deposits: '10080', apart: '-500', fees: '0', coins: '0' },
+    ],
+  ])('knows what lay there before the exchange gave them %s', async (_, more, dollars, was, change) => {
+    account('0xann', 'ann', dollars);
+    history('0xann');
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const pnl = [5.5, 4, 2.1, 1, 0].map((days) => ({ at: at(days), value: '0' }));
+    const record = ok({ pnl: { known: true, value: pnl }, accountValue: { known: false } });
+    for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+    w.answers.set('next-arrivals:0xann', ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '10000', arrivedAt: at(5) }]));
+    const reward = { moveId: 'r', with: 'reward', direction: 'in', asset: 'HYPE', amount: '2', movedAt: 2 };
+    w.answers.set('next-own-moves:0xann', ok([reward, ...more].map((one) => ({ ...one, place: '', movedAt: at(one.movedAt) }))));
+    const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
+    const given = more.some((one) => one.asset === 'PURR');
+    w.answers.set('b:0xann', ok([lies('USDC', dollars), lies('HYPE', '2'), ...(given ? [lies('PURR', '100')] : [])]));
+    w.tickers = { 'HYPE-USDC': { mark: '40', last: '40', changePct: '0' }, 'PURR-USDC': { mark: '0.1', last: '0.1', changePct: '0' } };
+    for (const [market, price] of [
+      ['HYPE-USDC', '40'],
+      ['PURR-USDC', '0.1'],
+    ] as const)
+      for (const [step, minutes] of [
+        ['30m', 30],
+        ['1d', 1440],
+      ] as const) {
+        const last = Math.floor(Date.now() / (minutes * 60_000)) * minutes * 60_000;
+        const candles = Array.from({ length: 372 }, (_, i) => ({
+          openAt: new Date(last - (371 - i) * minutes * 60_000).toISOString(),
+          openPrice: price,
+          closePrice: price,
+          highPrice: price,
+          lowPrice: price,
+        }));
+        w.answers.set(`next-past:${market} ${step}`, { ...ok(candles), at: Date.now() });
+      }
+    const then = await import('./then');
+    const line = then.worth('1W', 'everything').read();
+    const worth = (days: number) => ('value' in line ? line.value.findLast((one) => one.t <= Date.parse(at(days)))?.v : null);
+    expect([5.2, 4, 2.1, 1].map(worth)).toEqual(was);
+    expect(then.change('1W', 'everything').read()).toMatchObject({ value: change });
+    const { moneyWith } = await import('./rooms');
+    const told = moneyWith().activity({ what: 'money' }).read();
+    const lines = 'value' in told ? told.value.lines.map(({ words, more: beside, effect }) => [words, beside, effect]) : [];
+    const ROWS: Record<string, readonly (string | null)[]> = {
+      r: ['HYPE reward claimed', 'From the exchange', '80'],
+      o: ['Fee for opening your account', 'Taken once', '-1'],
+      a: ['PURR airdrop received', 'Given out before anybody could trade it', '0'],
+      d: ['USDC reward claimed', 'From the exchange', '50'],
+      l: ['USDC lent out', null, '-1000'],
+      b: ['USDC borrowed', null, '500'],
+    };
+    for (const { moveId } of [reward, ...more]) expect(lines).toContainEqual(ROWS[moveId]);
+    expect(lines).toHaveLength(2 + more.length);
+  });
   // Catches: the first trade's fee counted twice where the exchange's record begins after it, and an unread wallet that nobody names.
   it('counts what trading made from nothing, and names a place that it can’t read', async () => {
     account('0xann', 'ann', '1020.5');

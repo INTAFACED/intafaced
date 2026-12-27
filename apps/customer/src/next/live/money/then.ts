@@ -281,6 +281,13 @@ const positive = (one: Scaled) => (one < ZERO ? -one : one);
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
 /** Nobody keeps what lay in it before, so on paper it is a place outside, and the sums have to say so. */
 const WITHOUT_SPENDING = 'Spending isn’t in here: what you move there counts as gone out.';
+/** What is no part of the total, though it is theirs or owed by them, for whoever ever moved something there. */
+const NOT_COUNTED: Readonly<Record<string, readonly NonNullable<Moved['beside']>[]>> = {
+  'Money in a sub-account or a vault isn’t counted here.': ['sub_account', 'vault'],
+  'Coins in staking aren’t counted here.': ['staking'],
+  'What is lent out at the exchange isn’t counted here.': ['lending'],
+  'What is borrowed there isn’t taken off here.': ['loan'],
+};
 const PASSES: ReadonlySet<Moved['kind']> = new Set(['in', 'out', 'own', 'swap']);
 /** When money last went from one place to another. Null: it never did. */
 const lastPassed = perObject((moved: readonly Moved[]): Time | null =>
@@ -489,10 +496,9 @@ function groundNow(key: string, firstOnly: boolean) {
           notes: [
             ...(atExchange(of) ? [] : [...unread, ...empty.map((one) => `${one.words}, so it isn’t counted here.`)]),
             ...(without ? [WITHOUT_SPENDING] : silent ? [SPENDING_AS_NOW] : []),
-            ...(moved.some((one) => one.kind === 'apart' && isDollar(one.asset))
-              ? ['Money in a sub-account or a vault isn’t counted here.']
-              : []),
-            ...(moved.some((one) => one.kind === 'apart' && !isDollar(one.asset)) ? ['Coins in staking aren’t counted here.'] : []),
+            ...Object.entries(NOT_COUNTED).flatMap(([words, places]) =>
+              moved.some((one) => one.beside !== undefined && places.includes(one.beside)) ? [words] : [],
+            ),
           ],
           ...only,
         },
