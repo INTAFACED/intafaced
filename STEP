@@ -1,3 +1,6 @@
+t = await home('phone');
 const names = async () => (await t.page.locator('button:visible, a:visible, input:visible').evaluateAll((l) => l.map((e) => (e.getAttribute('aria-label') || e.innerText || e.placeholder || '').replace(/\s+/g, ' ').trim()).filter(Boolean))).join(' · ');
-await t.page.getByText('Ethereum', { exact: true }).first().tap(); await t.page.waitForTimeout(1800);
-print('coin', t.page.url(), (await names()).slice(0, 700)); await t.snap('phone-coin');
+print('home', (await names()).slice(0, 500));
+const row = t.page.locator('button:visible, a:visible').filter({ hasText: /Ethereum/ }).first();
+await row.click({ timeout: 5000 }); await t.page.waitForTimeout(2000);
+print('coin', t.page.url(), (await names()).slice(0, 800)); await t.snap('phone-coin');
