@@ -1,2 +1,2 @@
-await t.snap('desk'); 
-const b=await page.locator('button:visible').allInnerTexts(); print(b.map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500));
+await page.getByText(/Cross · 1×/).first().click(); await page.waitForTimeout(1500); await t.snap('lev');
+await page.getByText('$ Loss').first().click().catch(()=>{}); 
