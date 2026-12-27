@@ -1,22 +1,6 @@
-await page.unroute('**/api/v1/**').catch(()=>{});
-await page.addInitScript(()=>{
-  const real=window.fetch.bind(window);
-  window.fetch=async(input,init)=>{
-    const url=String(input?.url??input);
-    const mode=sessionStorage.getItem('look-mode');
-    const res=await real(input,init);
-    if(!mode||!url.includes('account-summary')) return res;
-    const u=new URL(url,location.origin), asks=u.searchParams.getAll('ask');
-    const body=await res.clone().text(); let j; try{j=JSON.parse(body)}catch{return res}
-    const change=(one)=>{ if(one?.value){ if(mode==='whole') one.value.whole={known:false,reason:'TEST'}; window.__hit=(window.__hit||0)+1; } };
-    if(j.answers){ for(let i=0;i<asks.length;i++) if(asks[i].includes('account-summary')){ const a=j.answers[i]; if(mode==='fail') { j.answers[i]={status:503,body:{code:'ExchangeNotAvailable',message:'TEST',intafacedCode:'trade.venue.venue_down'}}; window.__hit=(window.__hit||0)+1; } else { change(a?.body); if(a) delete a.etag; } } }
-    else if(mode==='fail') return new Response(JSON.stringify({code:'ExchangeNotAvailable',message:'TEST',intafacedCode:'trade.venue.venue_down'}),{status:503,headers:{'content-type':'application/json'}}); else change(j);
-    return new Response(JSON.stringify(j),{status:res.status,headers:res.headers});
-  };
-});
-await page.evaluate(()=>sessionStorage.setItem('look-mode','whole'));
-await page.reload();
+const read=async()=>{const x=await page.locator('body').innerText(); return {line:x.match(/[^\n]*(worst day|bad move|drop would|no auto-sell on)[^\n]*/i)?.[0]??null, have:x.match(/(Everything you have|What you had at [\d:]+)\n\$[\d,]+\n?\.\d+/)?.[0]?.replace(/\n/g,' ')??null, dollars:x.match(/Dollars in trading\n\$[\d,.]+/)?.[0]?.replace('\n',' ')??null}};
+print('now',await read());
+await page.evaluate(()=>sessionStorage.setItem('look-mode','fail')); await page.reload();
 const seen=[];
-for(let i=0;i<25;i++){ await page.waitForTimeout(1000); const s=(await page.locator('body').innerText()).match(/[^\n]*(worst day|bad move|drop would|no auto-sell;|no auto-sell on)[^\n]*/i)?.[0]; if(s&&seen.at(-1)!==s) seen.push(s); }
-print('answers changed:',await page.evaluate(()=>window.__hit||0)); print(seen);
-await t.snap('home-unread-whole');
+for(let i=0;i<30;i++){ await page.waitForTimeout(1000); const s=(await read()).line; if(seen.at(-1)!==s) seen.push(s); }
+print(seen); print('then',await read()); await t.snap('home-unread-fail');
