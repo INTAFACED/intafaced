@@ -1,14 +1,15 @@
 // tooling-tests: first. Runs headless Chromium replay fixtures (~20 s on CI).
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createECDH, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
+import { promisify } from 'node:util';
 import { buildAnswers } from './beta-rewind-answers.mjs';
-import { makeBaseTape, makeTempDir, removeTempDirs, writeDistApp } from './beta-rewind-fixtures.mjs';
+import { besideEachOther, makeBaseTape, makeTempDir, removeTempDirs, writeDistApp } from './beta-rewind-fixtures.mjs';
 import { loadFlightEngine, readTapeFile, sessionRecordToFlightTape } from './beta-rewind-flight.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { actorHash, assertZeroLeaks, scrubTogetherResponse, syntheticUserId } from './beta-rewind-scrub.mjs';
@@ -28,18 +29,22 @@ import {
   runWhatIf,
 } from './beta-rewind.mjs';
 
+// Most of a replay is Chromium opening a window, on one thread for each browser. So the two races of twenty have one each,
+// and the replays of the other tests stand beside them.
+const { beside, begin } = besideEachOther(test, 5);
 let sharedBrowser = null;
+let raceBrowser = null;
 
 before(async () => {
-  sharedBrowser = await launchReplayBrowser();
+  [sharedBrowser, raceBrowser] = await Promise.all([launchReplayBrowser(), launchReplayBrowser()]);
+  begin();
 });
 
 after(async () => {
-  if (sharedBrowser) {
+  for (const browser of [sharedBrowser, raceBrowser]) {
     try {
-      await sharedBrowser.close();
+      await browser?.close();
     } catch {}
-    sharedBrowser = null;
   }
   removeTempDirs();
 });
@@ -127,7 +132,7 @@ test('parseCliArgs, parseRelativeTime, and refuseLiveFilesUnderTest work cleanly
 // ============================================================================
 // 1. 20/20 DETERMINISTIC OUT-OF-ORDER RACE TESTS (Go/No-Go gate!)
 // ============================================================================
-test('20/20 deterministic race: stale http.body vs newer ws.in fill reproduces 20/20 and disappears under --swap', async () => {
+beside('20/20 deterministic race: stale http.body vs newer ws.in fill reproduces 20/20 and disappears under --swap', async () => {
   const raceDist = writeDistApp(`<!doctype html>
 <html data-money-mode="test">
 <body>
@@ -244,8 +249,10 @@ test('20/20 deterministic race: stale http.body vs newer ws.in fill reproduces 2
   assert.equal(swapped.finalBelief?.positions?.[0]?.size, '2');
 });
 
-test('20/20 deterministic race: http.headers order A,B with reversed http.body order B,A reproduces 20/20 and fixes with --swap', async () => {
-  const headersBodyRaceDist = writeDistApp(`<!doctype html>
+beside(
+  '20/20 deterministic race: http.headers order A,B with reversed http.body order B,A reproduces 20/20 and fixes with --swap',
+  async () => {
+    const headersBodyRaceDist = writeDistApp(`<!doctype html>
 <html data-money-mode="test">
 <body>
   <div id="out"></div>
@@ -287,70 +294,71 @@ test('20/20 deterministic race: http.headers order A,B with reversed http.body o
 </body>
 </html>`);
 
-  const tape = makeBaseTape([
-    { kind: 'http.start', seq: 1, tMs: 10, rid: 'rA', method: 'GET', path: '/api/v1/venue/positions?tab=A' },
-    { kind: 'http.start', seq: 2, tMs: 11, rid: 'rB', method: 'GET', path: '/api/v1/venue/positions?tab=B' },
-    { kind: 'http.headers', seq: 3, tMs: 20, rid: 'rA', status: 200, ok: true, contentType: 'application/json' },
-    { kind: 'http.headers', seq: 4, tMs: 25, rid: 'rB', status: 200, ok: true, contentType: 'application/json' },
-    { kind: 'http.body', seq: 5, tMs: 30, rid: 'rB', status: 200, ok: true, body: { size: '2' } },
-    { kind: 'http.body', seq: 6, tMs: 40, rid: 'rA', status: 200, ok: true, body: { size: '1' } },
-    {
-      kind: 'belief',
-      seq: 7,
-      tMs: 50,
-      route: '/desk',
-      product: 'desk',
-      mode: 'A,B|B,A',
-      signedIn: true,
-      account: { equity: '1000', cash: '1000', free: '1000' },
-      positions: [{ symbol: 'ETH-PERP', side: 'long', size: '1', entry: '3000', mark: '3010', unrealisedPnl: '10' }],
-      ordersCount: 0,
-      openOrderIds: [],
-      holdsCount: 0,
-      copyAt: 'none',
-      market: 'ETH-PERP',
-      quote: { symbol: 'ETH-PERP', mark: '3010', bid: '3009', ask: '3011' },
-    },
-  ]);
+    const tape = makeBaseTape([
+      { kind: 'http.start', seq: 1, tMs: 10, rid: 'rA', method: 'GET', path: '/api/v1/venue/positions?tab=A' },
+      { kind: 'http.start', seq: 2, tMs: 11, rid: 'rB', method: 'GET', path: '/api/v1/venue/positions?tab=B' },
+      { kind: 'http.headers', seq: 3, tMs: 20, rid: 'rA', status: 200, ok: true, contentType: 'application/json' },
+      { kind: 'http.headers', seq: 4, tMs: 25, rid: 'rB', status: 200, ok: true, contentType: 'application/json' },
+      { kind: 'http.body', seq: 5, tMs: 30, rid: 'rB', status: 200, ok: true, body: { size: '2' } },
+      { kind: 'http.body', seq: 6, tMs: 40, rid: 'rA', status: 200, ok: true, body: { size: '1' } },
+      {
+        kind: 'belief',
+        seq: 7,
+        tMs: 50,
+        route: '/desk',
+        product: 'desk',
+        mode: 'A,B|B,A',
+        signedIn: true,
+        account: { equity: '1000', cash: '1000', free: '1000' },
+        positions: [{ symbol: 'ETH-PERP', side: 'long', size: '1', entry: '3000', mark: '3010', unrealisedPnl: '10' }],
+        ordersCount: 0,
+        openOrderIds: [],
+        holdsCount: 0,
+        copyAt: 'none',
+        market: 'ETH-PERP',
+        quote: { symbol: 'ETH-PERP', mark: '3010', bid: '3009', ask: '3011' },
+      },
+    ]);
 
-  let hits = 0;
-  for (let wave = 0; wave < 4; wave += 1) {
-    const batch = await Promise.all(
-      Array.from({ length: 5 }, () =>
-        replayTape({
-          tape,
-          distDir: headersBodyRaceDist,
-          browser: sharedBrowser,
-          captureScreenshots: false,
-        }),
-      ),
-    );
-    for (const res of batch) {
-      if (res.verdict.reproduced && res.finalBelief?.mode === 'A,B|B,A' && res.finalBelief?.positions?.[0]?.size === '1') {
-        hits += 1;
+    let hits = 0;
+    for (let wave = 0; wave < 4; wave += 1) {
+      const batch = await Promise.all(
+        Array.from({ length: 5 }, () =>
+          replayTape({
+            tape,
+            distDir: headersBodyRaceDist,
+            browser: raceBrowser,
+            captureScreenshots: false,
+          }),
+        ),
+      );
+      for (const res of batch) {
+        if (res.verdict.reproduced && res.finalBelief?.mode === 'A,B|B,A' && res.finalBelief?.positions?.[0]?.size === '1') {
+          hits += 1;
+        }
       }
     }
-  }
-  assert.equal(hits, 20, `expected 20/20 headers(A,B)/body(B,A) micro-interleaving, got ${hits}/20`);
+    assert.equal(hits, 20, `expected 20/20 headers(A,B)/body(B,A) micro-interleaving, got ${hits}/20`);
 
-  // Swap seq 5 and seq 6 so body A resolves before body B (fresh B wins!)
-  const fixed = await replayTape({
-    tape,
-    distDir: headersBodyRaceDist,
-    perturbations: [{ kind: 'swap', seqA: 5, seqB: 6 }],
-    browser: sharedBrowser,
-    captureScreenshots: false,
-  });
-  assert.equal(fixed.finalBelief?.mode, 'A,B|A,B');
-  assert.equal(fixed.finalBelief?.positions?.[0]?.size, '2');
-  assert.equal(fixed.verdict.reproduced, false);
-});
+    // Swap seq 5 and seq 6 so body A resolves before body B (fresh B wins!)
+    const fixed = await replayTape({
+      tape,
+      distDir: headersBodyRaceDist,
+      perturbations: [{ kind: 'swap', seqA: 5, seqB: 6 }],
+      browser: raceBrowser,
+      captureScreenshots: false,
+    });
+    assert.equal(fixed.finalBelief?.mode, 'A,B|A,B');
+    assert.equal(fixed.finalBelief?.positions?.[0]?.size, '2');
+    assert.equal(fixed.verdict.reproduced, false);
+  },
+);
 
 // ============================================================================
 // 2. Throwaway trading key + agentAddress rewrite + dynamic ID learning +
 //    synthetic auth projection + trpc-batch (?batch=1) + status 304
 // ============================================================================
-test('throwaway trading key, agentAddress rewrite, dynamic ID learning, synthetic auth, trpc-batch, and 304', async () => {
+beside('throwaway trading key, agentAddress rewrite, dynamic ID learning, synthetic auth, trpc-batch, and 304', async () => {
   const salt = randomBytes(32);
   const synUid = syntheticUserId(salt, `user_${randomBytes(6).toString('hex')}`);
   const recordedOldOrderId = randomUUID();
@@ -534,7 +542,7 @@ test('throwaway trading key, agentAddress rewrite, dynamic ID learning, syntheti
 // ============================================================================
 // 3. AbortSignal.timeout Virtual Clock & Hold-to-Close (ui.hold)
 // ============================================================================
-test('AbortSignal.timeout virtual clock and 600ms hold-to-close replay 60s virtual time deterministically', async () => {
+beside('AbortSignal.timeout virtual clock and 600ms hold-to-close replay 60s virtual time deterministically', async () => {
   const holdDist = writeDistApp(`<!doctype html>
 <html data-money-mode="test">
 <body>
@@ -650,7 +658,7 @@ test('AbortSignal.timeout virtual clock and 600ms hold-to-close replay 60s virtu
 // ============================================================================
 // 4. Strict Offline Isolation (external HTTP & WS blocked)
 // ============================================================================
-test('strict offline isolation blocks external HTTP and WebSocket requests cleanly', async () => {
+beside('strict offline isolation blocks external HTTP and WebSocket requests cleanly', async () => {
   const exfilDist = writeDistApp(`<!doctype html>
 <html data-money-mode="test">
 <body>
@@ -740,7 +748,7 @@ test('strict offline isolation blocks external HTTP and WebSocket requests clean
 // ============================================================================
 // 5. Unmatched Request & Barrier Timeout on Repaired Code (no hang!)
 // ============================================================================
-test('repaired code skipping old request finishes promptly with honest divergence and reproduced=false', async () => {
+beside('repaired code skipping old request finishes promptly with honest divergence and reproduced=false', async () => {
   const repairedDist = writeDistApp(`<!doctype html>
 <html data-money-mode="test">
 <body>
@@ -872,7 +880,7 @@ test("the owner's last moment is their own, on the tab they used", () => {
 // ============================================================================
 // 6. Honest warmStart Slicing + RewindStore Bridge + Session Resolution
 // ============================================================================
-test('RewindStore bridge synthesizes server-only httpByRid, slices long sessions with warmStart=true, and verifies beliefs', async () => {
+beside('RewindStore bridge synthesizes server-only httpByRid, slices long sessions with warmStart=true, and verifies beliefs', async () => {
   const rewindDir = makeTempDir('rewind-store-');
   const store = new RewindStore({ dir: rewindDir });
   const salt = store.getSalt();
@@ -1005,7 +1013,7 @@ test('RewindStore bridge synthesizes server-only httpByRid, slices long sessions
 // 8. Artifacts (before.png / fault.png / end.png / verdict.json / timeline.json),
 //    Real-Money Refusal, CLI --list, and Wall-Clock Budget (< 15s)
 // ============================================================================
-test('captures before/fault/end PNGs + zero-leak verdict/timeline well under 60s budget and refuses real-money builds', async () => {
+beside('captures before/fault/end PNGs + zero-leak verdict/timeline well under 60s budget and refuses real-money builds', async () => {
   const realMoneyDist = writeDistApp(`<!doctype html><html data-money-mode="real"><body>real</body></html>`);
   await assert.rejects(
     () => replayTape({ tape: makeBaseTape([]), distDir: realMoneyDist, browser: sharedBrowser, captureScreenshots: false }),
@@ -1092,7 +1100,7 @@ test('probe error and rejection signatures match the driver, preserving the faul
 });
 
 // Catches: joined server bytes resolving before a browser rejection, or a failed read rejecting fetch itself.
-test('retry delay arrives with headers, a socket price arrives next and only then do reads reject', async () => {
+beside('retry delay arrives with headers, a socket price arrives next and only then do reads reject', async () => {
   const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><script>
     const log = [];
     let equity = null;
@@ -1158,7 +1166,7 @@ test('retry delay arrives with headers, a socket price arrives next and only the
 });
 
 // Catches: losing a 304 validator and forcing the customer to fetch a new price instead of refreshing its clock.
-test('the customer batch reader reuses the exact price with the new time on a cached answer', async () => {
+beside('the customer batch reader reuses the exact price with the new time on a cached answer', async () => {
   const js = (file) => stripTypeScriptTypes(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
   const distDir = writeDistApp(
     `<!doctype html><html data-money-mode="test">
@@ -1209,7 +1217,7 @@ test('the customer batch reader reuses the exact price with the new time on a ca
 
 // Catches: a replayed page that groups its reads otherwise than the recorded one and so gets no answer, another market's
 // chart, or an answer from after the moment (project-state#5648).
-test('every question of a bundled read gets its own answer, however the replayed page groups them', async () => {
+beside('every question of a bundled read gets its own answer, however the replayed page groups them', async () => {
   const js = (file) => stripTypeScriptTypes(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
   const distDir = writeDistApp(
     `<!doctype html><html data-money-mode="test">
@@ -1308,7 +1316,7 @@ test('every question of a bundled read gets its own answer, however the replayed
 });
 
 // Catches: a report that lets "can't be read" pass for what the person saw, where the replay alone lacks the copied account (#19243).
-test("the report names the parts that are not the person's screen when the copied account is not on the tape", async () => {
+beside("the report names the parts that are not the person's screen when the copied account is not on the tape", async () => {
   const url = '/api/trade/trpc/accountCopy.get';
   const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><script type="module">
       let mode = 'loading';
@@ -1336,17 +1344,16 @@ test("the report names the parts that are not the person's screen when the copie
     const result = await replayTape({ tape: { events, httpByRid }, distDir, browser: sharedBrowser });
     return { mode: result.finalBelief.mode, report: formatReport(result) };
   };
-  const copied = await replayed('copied', { ...none, copy: { address: null } });
+  const [copied, own] = await Promise.all([replayed('copied', { ...none, copy: { address: null } }), replayed('own', none)]);
   assert.equal(copied.mode, 'unread');
   assert.match(copied.report, /NOT THE PERSON'S SCREEN: the total, the account boxes, the chart of everything, What you own/);
-  const own = await replayed('own', none);
   assert.equal(own.mode, 'figures');
   assert.doesNotMatch(own.report, /NOT THE PERSON'S SCREEN/);
 });
 
 // Catches: the Reconnecting screen instead of the moment, for a person with a second tab open: that tab asked who is signed in,
 // so this one's tape lacks the question. And another market's candles on a page that asks its reads one by one (#19192).
-test('a tape without the sign-in question replays as the person was, and a chart never gets another market', async () => {
+beside('a tape without the sign-in question replays as the person was, and a chart never gets another market', async () => {
   const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><script type="module">
       const said = {};
       globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ signedIn: said.who === 200, mode: JSON.stringify(said) }));
@@ -1381,7 +1388,7 @@ test('a tape without the sign-in question replays as the person was, and a chart
 });
 
 // Catches: a replay whose press hits another market than the person's did, handed over as the moment (project-state#5648).
-test('the starred markets come back, and a press that lands elsewhere is called out', async () => {
+beside('the starred markets come back, and a press that lands elsewhere is called out', async () => {
   const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><body><script type="module">
     const ask = (names, input) => fetch('/api/identity/trpc/' + names + '?input=' + encodeURIComponent(JSON.stringify(input)));
     const stars = { namespace: 'trade.watchlists' };
@@ -1479,7 +1486,7 @@ test('a chart that came back as its last bar stands on the chart before it, or n
 });
 
 // Catches: a projected partial notification failure going to the other caller if their requests swap order.
-test('the customer notification batcher receives the projected per-procedure result and error', async () => {
+beside('the customer notification batcher receives the projected per-procedure result and error', async () => {
   const js = (file) => stripTypeScriptTypes(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
   const distDir = writeDistApp(
     `<!doctype html><html data-money-mode="test">
@@ -1513,7 +1520,7 @@ test('the customer notification batcher receives the projected per-procedure res
 });
 
 // Catches: advancing to release before the pointer leaves, or dispatching a price change before the press that preceded it.
-test('a hold moves out before the timer fires, receives a price and returns to its recorded release point', async () => {
+beside('a hold moves out before the timer fires, receives a price and returns to its recorded release point', async () => {
   const distDir = writeDistApp(`<!doctype html><html data-money-mode="test">
     <button style="position:absolute;left:200px;top:100px;width:100px;height:60px" data-testid="hold">Hold</button>
     <script>
@@ -1566,7 +1573,7 @@ test('a hold moves out before the timer fires, receives a price and returns to i
 });
 
 // Catches: a working replay of hand-written events hiding a broken browser-to-CLI handoff.
-test('a browser press and a price fault are found from the time alone in a cold offline CLI', async (t) => {
+beside('a browser press and a price fault are found from the time alone in a cold offline CLI', async (t) => {
   const dir = makeTempDir('rewind-moment-cli-');
   const commit = 'abcd1234';
   const build = path.join(dir, 'builds', commit);
@@ -1626,9 +1633,8 @@ test('a browser press and a price fault are found from the time alone in a cold 
   }
   assert.ok((await worker.flush()).ok);
   const cli = path.join(import.meta.dirname, 'beta-rewind.mjs');
-  const report = JSON.parse(
-    execFileSync(process.execPath, [cli, '--dir', dir, '--at', at, '--json'], { encoding: 'utf8', timeout: 60_000 }),
-  );
+  const { stdout } = await promisify(execFile)(process.execPath, [cli, '--dir', dir, '--at', at, '--json'], { timeout: 60_000 });
+  const report = JSON.parse(stdout);
   assert.equal(report.servedCommit, commit);
   assert.equal(report.distDir, build);
   assert.equal(report.verdict.reproduced, true);
