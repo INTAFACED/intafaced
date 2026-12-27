@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RealAccount, RealCoins, RealFill, RealPosition, RealRecord } from '@intafaced/address-reader';
 import { add, ZERO } from '@intafaced/ledger-client/money';
 import type { ReplayLookupState } from '@intafaced/venue-contracts';
-import { a, exit, key, market, openOf, order, person, send, world, type World } from '../practice.testkit.js';
+import { a, COINS as LISTED, exit, key, market, openOf, order, person, send, world, type World } from '../practice.testkit.js';
+import { PracticeStore } from '../store.js';
 import type { PublicReads } from '../venue.js';
 import type { ReplayAddressReads } from './from-address.js';
 import { MINUTE_MS } from './types.js';
@@ -15,9 +16,7 @@ const COINS: RealCoins = {
   named: new Map([['USDC', 0]]),
 };
 
-async function waitDone(
-  poll: () => Promise<{ readonly value: ReplayLookupState | null }>,
-): Promise<ReplayLookupState> {
+async function waitDone(poll: () => Promise<{ readonly value: ReplayLookupState | null }>): Promise<ReplayLookupState> {
   return vi.waitFor(async () => {
     const res = (await poll()).value;
     if (!res || res.state === 'waiting' || res.state === 'reading') {
@@ -371,8 +370,66 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
     expect(missing?.state).toBe('failed');
     expect(missing?.outcome?.ok).toBe(false);
     if (missing?.outcome && !missing.outcome.ok) {
-      expect(missing.outcome.words).toContain('xyz:TSLA');
+      expect(missing.outcome.words).toBe('No TSLA trade was found in your play account history for that time.');
     }
+  });
+
+  // Catches: a trade in gold, oil or a share that the app offers to replay and the replay then refuses, or a refusal that calls it "xyz:TSLA" (#19351).
+  it('replays a losing trade in a listed xyz: market whole, from its own opening to its own end, and names it as the app does when it can’t', async () => {
+    const t0 = Date.parse('2026-12-26T08:00:00Z');
+    const w = world({ now: '2026-12-26T08:00:10Z', start: '20000' });
+    worlds.push(w);
+    const trader = person('share-trade-trader');
+
+    w.live('xyz:TSLA', { bid: '400', ask: '400', mark: '400' });
+    const opened = await send(w, trader, market('buy', { symbol: 'xyz:TSLA-PERP', amount: '10', price: '410' }));
+    expect(opened.definite && opened.accepted).toBe(true);
+    const openedAt = w.now;
+    w.now = Date.parse('2026-12-26T08:09:30Z');
+    w.live('xyz:TSLA', { bid: '391', ask: '391', mark: '391' });
+    const closed = await send(w, trader, market('sell', { symbol: 'xyz:TSLA-PERP', amount: '10', price: '380', reduceOnly: true }));
+    expect(closed.definite && closed.accepted).toBe(true);
+    const closedAt = w.now;
+
+    w.opens.push(
+      ...makeBtcCandles(t0 - 60 * MINUTE_MS, 60, () => ({ o: '400', h: '400.5', l: '399.5', c: '400' })),
+      // $1 down a minute from 08:01 until it is closed, then flat.
+      ...makeBtcCandles(t0, 25, (i) => {
+        const at = (m: number) => 400 - Math.min(9, Math.max(0, m - 1));
+        return { o: String(at(i)), h: String(at(i) + 0.5), l: String(at(i + 1) - 0.5), c: String(at(i + 1)) };
+      }),
+    );
+    w.now = Date.parse('2026-12-26T08:24:00Z');
+    const trade = { symbol: 'xyz:TSLA-PERP', openedAt, closedAt };
+
+    await w.venue.replayOwnAccount('own:u9:share', trader.account, { kind: 'start', trade });
+    const settled = await waitDone(() => w.venue.replayOwnAccount('own:u9:share', trader.account, { kind: 'poll' }));
+    if (!settled.outcome?.ok) throw new Error(settled.outcome?.words ?? 'no outcome');
+    const sc = settled.outcome.scenario;
+    expect(sc).toMatchObject({ tradeScoped: true, primaryMarket: 'xyz:TSLA-PERP' });
+    // From its first full minute, with what it really held and paid then.
+    expect(sc.startMs).toBe(Date.parse('2026-12-26T08:01:00Z'));
+    expect(sc.positions).toMatchObject([
+      { symbol: 'xyz:TSLA-PERP', side: 'long', size: a('10'), entryPrice: a('400'), marginMode: 'isolated' },
+    ]);
+
+    const run = (await w.venue.replayRun('own:u9:share', { scenarioId: sc.id, decisionB: { kind: 'close_all' } })).value;
+    if (!run) throw new Error('the replay did not run');
+    expect(run.changed.refused).toBeNull();
+    expect(run.difference > ZERO).toBe(true);
+    expect(run.receipt.reduce((sum, line) => add(sum, line.cents), ZERO)).toBe(run.differenceCents);
+    // To its own end: the sale that closed it, at its real moment, price and size.
+    expect(run.actualEvents).toMatchObject([{ symbol: 'xyz:TSLA-PERP', side: 'sell', size: a('10'), price: a('391'), atMs: closedAt }]);
+
+    // The same trade once the exchange lists no such market.
+    w.restart(() => {
+      const store = new PracticeStore(w.path);
+      store.keepListing(LISTED.filter((c) => c.dex === null));
+      store.close();
+    });
+    await w.venue.replayOwnAccount('own:u9:gone', trader.account, { kind: 'start', trade });
+    const gone = await waitDone(() => w.venue.replayOwnAccount('own:u9:gone', trader.account, { kind: 'poll' }));
+    expect(gone.outcome).toMatchObject({ ok: false, words: 'One-minute prices for TSLA are not available on this exchange.' });
   });
 
   // Catches: long trade (>4h) closed many hours ago searching only the last 4 hours before now instead of inside the trade.
@@ -610,9 +667,7 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
           if (!r.body.includes('"stop_loss"')) continue;
           const parsed: unknown = JSON.parse(r.body);
           if (parsed === null || typeof parsed !== 'object') continue;
-          const stripped = Object.fromEntries(
-            Object.entries(parsed).filter(([k]) => k !== 'endedAt' && k !== 'amountHistory'),
-          );
+          const stripped = Object.fromEntries(Object.entries(parsed).filter(([k]) => k !== 'endedAt' && k !== 'amountHistory'));
           db.prepare('UPDATE orders SET body = ? WHERE account = ? AND cloid = ?').run(JSON.stringify(stripped), r.account, r.cloid);
         }
       } finally {

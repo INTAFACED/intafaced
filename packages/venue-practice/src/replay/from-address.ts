@@ -92,6 +92,9 @@ export interface TradeScopeBounds {
   readonly windowEndLimit: number;
 }
 
+/** What a person calls a market: "TSLA", without the list it comes from ("xyz:TSLA"). For words only, never for a lookup. */
+export const nameOf = (coin: string): string => coin.slice(coin.indexOf(':') + 1);
+
 const floorMinute = (ms: number): number => Math.floor(ms / MINUTE_MS) * MINUTE_MS;
 const ceilMinute = (ms: number): number => Math.ceil(ms / MINUTE_MS) * MINUTE_MS;
 
@@ -144,7 +147,7 @@ export function resolveTradeScope(args: {
   if (listedSet && !listedSet.has(tradeCoin)) {
     return {
       ok: false,
-      outcome: { ok: false, failure: 'no_window', words: `One-minute prices for ${tradeCoin} are not available on this exchange.` },
+      outcome: { ok: false, failure: 'no_window', words: `One-minute prices for ${nameOf(tradeCoin)} are not available on this exchange.` },
     };
   }
   const maxEndMs = floorMinute(nowMs);
@@ -157,7 +160,7 @@ export function resolveTradeScope(args: {
       outcome: {
         ok: false,
         failure: 'no_window',
-        words: `Your ${tradeCoin} trade opened and closed within the same minute, so there is no full minute while it was open to replay.`,
+        words: `Your ${nameOf(tradeCoin)} trade opened and closed within the same minute, so there is no full minute while it was open to replay.`,
       },
     };
   }
@@ -167,7 +170,7 @@ export function resolveTradeScope(args: {
       outcome: {
         ok: false,
         failure: 'too_old',
-        words: `Your ${tradeCoin} trade closed more than three days ago, before the available one-minute prices.`,
+        words: `Your ${nameOf(tradeCoin)} trade closed more than three days ago, before the available one-minute prices.`,
       },
     };
   }
@@ -179,7 +182,7 @@ export function resolveTradeScope(args: {
       outcome: {
         ok: false,
         failure: 'no_window',
-        words: `Your ${tradeCoin} trade does not overlap with verifiable account history.`,
+        words: `Your ${nameOf(tradeCoin)} trade does not overlap with verifiable account history.`,
       },
     };
   }
@@ -190,7 +193,7 @@ export function resolveTradeScope(args: {
       outcome: {
         ok: false,
         failure: 'no_window',
-        words: `Your ${tradeCoin} trade needs ten complete minutes from ${formatReadyUtc(searchStartFrom, nowMs)} and will work from ${formatReadyUtc(readyAtMs, nowMs)}.`,
+        words: `Your ${nameOf(tradeCoin)} trade needs ten complete minutes from ${formatReadyUtc(searchStartFrom, nowMs)} and will work from ${formatReadyUtc(readyAtMs, nowMs)}.`,
       },
     };
   }
@@ -1412,7 +1415,7 @@ export async function buildScenarioFromAddress(args: {
       for (const [idx, item] of batch.entries()) {
         if (item.status === 'rejected') {
           if (isCancelledError(item.reason, signal)) return { ok: false, cancelled: true, reason: 'cancelled' };
-          return { ok: false, reason: `1-minute prices for ${need[i + idx] ?? 'a market'} did not arrive` };
+          return { ok: false, reason: `1-minute prices for ${nameOf(need[i + idx] ?? 'a market')} did not arrive` };
         }
       }
     }
@@ -1489,8 +1492,8 @@ export async function buildScenarioFromAddress(args: {
     const unsupported = [...activeCoins].filter((c) => !listedSet.has(c)).sort();
     if (unsupported.length > 0) {
       skip(
-        `${formatUtcMoment(effectiveFrom)} held unpriced market ${unsupported.join(', ')}`,
-        `It held ${unsupported.slice(0, 3).join(', ')}${unsupported.length > 3 ? ' and more' : ''}, and we have no minute prices for that.`,
+        `${formatUtcMoment(effectiveFrom)} held unpriced market ${unsupported.map(nameOf).join(', ')}`,
+        `It held ${unsupported.slice(0, 3).map(nameOf).join(', ')}${unsupported.length > 3 ? ' and more' : ''}, and we have no minute prices for that.`,
       );
       continue;
     }
@@ -1738,7 +1741,7 @@ export async function buildScenarioFromAddress(args: {
     }
 
     if (missingCoinEntry !== null) {
-      skip(`${missingCoinEntry} entry price at ${formatUtcMoment(startMs)} is unknown in public fills`, WHY_NOT.entry);
+      skip(`${nameOf(missingCoinEntry)} entry price at ${formatUtcMoment(startMs)} is unknown in public fills`, WHY_NOT.entry);
       continue;
     }
     if (initialPositions.length === 0) continue;
@@ -1968,7 +1971,7 @@ export async function buildScenarioFromAddress(args: {
     return unavailable(notExactly(whyNot.find((why) => why !== WHY_NOT.trades) ?? WHY_NOT.trades));
   }
   if (tradeBounds) {
-    return unavailable(`No complete ten minutes were found while your ${tradeBounds.tradeCoin} trade was open.`);
+    return unavailable(`No complete ten minutes were found while your ${nameOf(tradeBounds.tradeCoin)} trade was open.`);
   }
   return unavailable('In the last three days it had no ten minutes with a loss in an open trade.');
 }
