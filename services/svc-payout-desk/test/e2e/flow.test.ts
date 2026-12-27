@@ -92,10 +92,7 @@ describe.concurrent('two approvers at the same moment', () => {
 });
 
 describe.concurrent('one person cannot be paid', () => {
-  inVitest('that money goes back, the others are paid, and a retry pays only that person', async () => {
-    // Alone, because blocks that others make would make the payment final too early.
-    const w = await newWorld({});
-    await w.start();
+  it('that money goes back, the others are paid, and a retry pays only that person', async ({ w }) => {
     const firm = await w.newFirm();
     const people = w.people(4);
     const unlucky = people[1]!;
@@ -103,7 +100,7 @@ describe.concurrent('one person cannot be paid', () => {
     // Blocked after the check and before it is sent: the only way this can happen.
     await w.chain.block(unlucky.address);
     await w.approveAll(firm, asked);
-    const paid = await w.untilState(firm, asked.id, 'paid');
+    const paid = await w.untilState(firm, asked.id, 'paid', { mine: false });
     expect(paid.result).toMatchObject({ paidPeople: 3, returnedPeople: 1, returned: unlucky.amount });
     // Until it is final that person can still be paid after all.
     expect(paid.lines.map((l) => l.state)).toEqual(['paid', 'refused', 'paid', 'paid']);
@@ -111,11 +108,6 @@ describe.concurrent('one person cannot be paid', () => {
     expect(statement.check.matches).toBe(true);
     const spent = people.filter((p) => p !== unlucky).reduce((all, p) => all + usdc(p.amount), 0n);
     expect(await w.balance(firm.wallet)).toBe(usdc(100_000) - spent);
-    // It is only shown, so the service remembers it for two seconds.
-    const left = formatAmount(parseAmount('100000') - parseAmount(statement.paid));
-    await w.until(`${left} in the firm's wallet`, async () => (await w.ok('GET', '/v1/firm', { key: firm.key })).holds === left, {
-      mine: false,
-    });
     const page = async () => (await w.ok<Receipt>('GET', `/v1/receipts/${codeOf(paid.lines[1]!.receiptUrl!)}`)).state;
     expect(await page()).toBe('refused');
 
@@ -123,7 +115,17 @@ describe.concurrent('one person cannot be paid', () => {
     const early = await w.call('POST', `/v1/payouts/${asked.id}/retry`, { key: firm.key });
     expect(early.body.error?.code).toBe('payout_desk.not_possible_now');
     expect(early.body.error?.message).toContain('15 minutes');
-    await w.untilFinal(firm, asked.id);
+    // A few blocks at a time: while a server reads many at once, it answers everybody "Try again in a moment".
+    for (let blocks = w.chain.finalAfter + 2; blocks > 0; blocks -= 4) {
+      await w.chain.client.mine({ blocks: Math.min(blocks, 4) });
+      await w.caughtUp();
+    }
+    await w.until('a final payout', async () => (await w.payout(firm, asked.id)).final, { mine: false });
+    // It is only shown, so the service remembers it for two seconds.
+    const left = formatAmount(parseAmount('100000') - parseAmount(statement.paid));
+    await w.until(`${left} in the firm's wallet`, async () => (await w.ok('GET', '/v1/firm', { key: firm.key })).holds === left, {
+      mine: false,
+    });
     expect(await page()).toBe('returned');
     const { deliveries } = await w.ok<{ deliveries: Array<{ madeBy: string }> }>('GET', '/v1/webhook-deliveries', { key: firm.key });
     expect(new Set(deliveries.map((d) => d.madeBy.toLowerCase()))).toEqual(new Set([firm.wallet.toLowerCase()]));
@@ -135,7 +137,7 @@ describe.concurrent('one person cannot be paid', () => {
     const fixed = await w.ok('POST', `/v1/payouts/${again[0]!.id}/list`, { key: firm.key, body: { version: 1, list: { lines: [other] } } });
     const second = await w.request(firm, fixed as never);
     await w.approveAll(firm, second);
-    await w.untilState(firm, second.id, 'paid');
+    await w.untilState(firm, second.id, 'paid', { mine: false });
     const { payouts } = await w.ok('GET', '/v1/payouts', { key: firm.key });
     expect(payouts.map((p: { id: string; retryOf: string | null }) => [p.id, p.retryOf])).toEqual([
       [second.id, asked.id],
