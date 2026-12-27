@@ -36,6 +36,8 @@ import { ordinaryIn } from '../../base/command/everyday';
 import { wished } from '../../base/command/wished';
 import { corrects, eitherIn } from './restate';
 import { normalizeSpoken, type SpokenOutcome } from './spoken';
+import { hear } from './talk-both';
+import { take } from './talk-words';
 
 export interface SayOptions {
   readonly pasted?: boolean;
@@ -45,6 +47,8 @@ export interface SayOptions {
   readonly alternatives?: readonly string[];
   /** "All", "the whole lot", "my coins" were said: with a trade and a coin of the same name open, both may be meant. */
   readonly whole?: boolean;
+  /** Words that are no typed line are read as a sentence, and answered in `heard`. */
+  readonly talk?: boolean;
 }
 /** Also German: alles, ganz, komplett. */
 const WHOLE =
@@ -532,7 +536,57 @@ function sayMeant(
   return res;
 }
 
+/** A close that no word asked for: "half my eth" names it, and says nothing about what to do with it. */
+const NAMED_ONLY = /^\s*(?:the |my |die |meine[nr]? )?(?:half|a third|a quarter|hälfte|\d+ ?%)\s+(?:of\s+)?(?:my\s+|the\s+)?[\w:&.-]+\s*$/i;
+/** Typed as a line, and nothing in it is open: each word is one the strict reader knows. */
+export const isLine = (said: Said, line: string): boolean =>
+  said.draft !== null &&
+  said.parts.every((p) => p.means !== null) &&
+  !said.problems.some((p) => p.weight === 'stops') &&
+  !(said.draft.do === 'close' && NAMED_ONLY.test(line));
+
+/** The trade that is open, changed: closed, turned, or with another stop. */
+const changes = (d: Draft | null, id: MarketId): boolean =>
+  !!d && (d.do === 'close' || d.do === 'protect' || d.do === 'flip' || d.do === 'leverage' || d.do === 'margin') && d.market === id;
+/**
+ * "Close half", typed over a chart by somebody with more than one trade open: only the chart says which, and that isn't what they said. It is asked, with
+ * the one on the screen first. "Close my short" says it itself where there is one short.
+ */
+function talked(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
+  const now = talkedOver(s, look, all, line, here, owns),
+    drafts = now.heard ? now.heard.wants.flatMap((w) => (w.is === 'order' && w.said.draft ? [w.said.draft] : [])) : [now.draft];
+  if (!here || s.pos.length < 2 || !drafts.some((d) => changes(d, here)) || take(line, all).coins.length) return now;
+  const free = talkedOver(s, look, all, line, null, owns),
+    [one, other] = [now, free].map((x) => JSON.stringify(x.heard?.wants.map((w) => (w.is === 'ask' ? w.words : w.line)) ?? x.draft));
+  if (one === other || (free.draft && JSON.stringify(free.draft) === JSON.stringify(now.draft))) return now;
+  const d = drafts.length === 1 ? drafts[0]! : null,
+    name = (id: MarketId): string => (all.find((m) => m.id === id)?.base ?? id).toLowerCase(),
+    part = d?.do === 'close' && !d.price && !d.stopTo && !d.targetTo ? (d.share === '1' ? '' : `${text(parse(d.share) * 100n)}% `) : null,
+    ids = [here, ...s.pos.map((p) => p.market).filter((id) => id !== here)].slice(0, 4);
+  return {
+    draft: null,
+    parts: [],
+    problems: [],
+    next: [],
+    heard: { wants: [{ is: 'ask', words: 'Which one?', next: part === null ? [] : ids.map((id) => `close ${part}${name(id)}`) }], sure: 2 },
+  };
+}
+/** What somebody typed: a line as it stands, and anything else as the sentence it is. */
+function talkedOver(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
+  const how: SayOptions = owns ? { owns } : {},
+    typed = sayCore(s, look, all, line, here, how);
+  // The strict reader alone would take "trim btc to a quarter" for a quarter less: what is asked of every line holds for this one too.
+  if (isLine(typed, line)) {
+    const whole = saySingle(s, look, all, line, here, how);
+    if (whole.draft && JSON.stringify(draftSignature(whole.draft)) === JSON.stringify(draftSignature(typed.draft!))) return typed;
+  }
+  const heard = hear(s, look, all, line, { owns, here, strict: (one) => sayCore(s, look, all, one, null, how) }),
+    first = heard?.wants[0];
+  return { draft: first?.is === 'order' ? first.said.draft : null, parts: [], problems: [], next: [], ...(heard ? { heard } : {}) };
+}
+
 export function say(s: Mine, look: Look, all: readonly Market[], line: string, here0: MarketId | null, how0: SayOptions = {}): Said {
+  if (how0.talk) return talked(s, look, all, line, here0, how0.owns === true);
   const primary = saySingle(s, look, all, line, here0, how0);
   const alts = how0.alternatives?.filter((a) => a.trim() && a.trim().toLowerCase() !== line.trim().toLowerCase()) ?? [];
   if (alts.length === 0) return primary;
@@ -661,7 +715,7 @@ export function say(s: Mine, look: Look, all: readonly Market[], line: string, h
   return primary;
 }
 
-function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here0: MarketId | null, how0: SayOptions = {}): Said {
+export function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here0: MarketId | null, how0: SayOptions = {}): Said {
   // What somebody else wrote never means the market that happens to be on screen.
   const here = how0.pasted ? null : here0;
   const book = names(all),

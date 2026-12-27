@@ -20,6 +20,7 @@ import { isZero } from '../../base/dec.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { FIRST as RECORDED } from '../../base/recorded.ts';
 import type { MarketId, Plug } from '../../plug.ts';
+import { formOf } from '../columns/heard-page.ts';
 import { useKept } from '../columns/kept.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
@@ -28,7 +29,7 @@ import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, 
 import { useAskedMove } from '../glass/if-asked.ts';
 import { Track } from '../glass/parts.tsx';
 import { GoIs } from '../glass/read-told.tsx';
-import { formsOf } from '../glass/stage-ask.ts';
+import { formsOf, type Opens as Form } from '../glass/stage-ask.ts';
 import { DraftSum, MoneySum, WhatSum } from '../glass/sums.tsx';
 import { turn } from '../glass/tuner-state.ts';
 import { useWould } from '../glass/would.ts';
@@ -140,7 +141,7 @@ export function Finds({
   const query = typed.open && on?.id !== 'question' ? typed.text : '',
     time = useAskedTime(plug, query),
     words = useKept([typed.open, typed.text, typed.rows, time], () =>
-      exact >= 0 || !typed.open ? null : asked(plug, typed.text, understood(typed.rows), typed.rows[0]),
+      exact >= 0 || !typed.open || typed.rows.some((r) => r.heard) ? null : asked(plug, typed.text, understood(typed.rows), typed.rows[0]),
     ),
     home = room === 'home' && !under && !covered,
     asks = useAskedMove(times.line.shows ?? plug, query),
@@ -152,7 +153,11 @@ export function Finds({
   /** The margin of a trade, and a coin bought or sold in words the line alone can't make an order of ("sell all my sol at 70"): the form opens with what was said in it. */
   const form = useKept([typed.open, typed.text, typed.rows, told, move, page], () =>
     typed.open && !told && move === null && !page && !understood(typed.rows)
-      ? (formsOf(plug, typed.text).find((f) => !f.which && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text))) ?? null)
+      ? on?.heard
+        ? heardForm(plug, on)
+        : typed.rows.some((r) => r.heard)
+          ? null
+          : (formsOf(plug, typed.text).find((f) => !f.which && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text))) ?? null)
       : null,
   );
   const stays = usePriceCommand(times.line, move, home, () => leave());
@@ -193,6 +198,9 @@ export function Finds({
       goes(form.page);
       return;
     }
+    // Another trade of the same sentence that still misses something.
+    const rest = formOf(plug, r);
+    if (rest) return goes(rest);
     // What isn't offered here is never done by an Enter either.
     if (!r || endsHere(r)) return;
     const p = cmd.lead(r);
@@ -206,7 +214,7 @@ export function Finds({
       !typed.open || !typed.text || asking
         ? []
         : one
-          ? typed.rows.filter((r, i) => i !== at && r.thing.is === 'line' && !r.off).slice(0, 2)
+          ? typed.rows.filter((r, i) => i !== at && (r.heard ? r.thing.is !== 'more' : r.thing.is === 'line' && !r.off)).slice(0, 4)
           : onePage(
               typed.rows.filter((r) => !endsHere(r)),
               plug,
@@ -361,6 +369,13 @@ function bothOf(plug: Plug, r: Found): { title: string; note: string } | undefin
   return both ? { title: base, note: `${name && name !== base ? `${name}, ` : ''}coin and future` } : undefined;
 }
 
+/** The form of a trade that a sentence left something out of. */
+function heardForm(plug: Plug, r: Found): Pick<Form, 'asset' | 'title' | 'note' | 'verb' | 'page'> | null {
+  const page = formOf(plug, r);
+  return page
+    ? { asset: known(plug.daily?.asset(page.id).read()) ?? null, title: plain(r.title), note: plain(r.off!), verb: 'Go on', page }
+    : null;
+}
 /** The trade as it would stand between its stop and its target. */
 function After(): JSX.Element | null {
   const id = useWould((t) => t.trades.keys().next().value ?? null),
@@ -412,8 +427,8 @@ function FoundRow({
       type="button"
       // One of a list only where they are one: beside an answer each is a button.
       {...(id ? { id, role: 'option', 'aria-selected': on } : {})}
-      aria-disabled={!!r.off || undefined}
-      className={`fr${on ? ' on' : ''}${r.off ? ' off' : ''}${on && r.wait ? ' whole' : ''}`}
+      aria-disabled={(!!r.off && !r.asks) || undefined}
+      className={`fr${on ? ' on' : ''}${r.off && !r.asks ? ' off' : ''}${on && r.wait ? ' whole' : ''}`}
       onPointerDown={(e) => e.preventDefault()}
       onClick={press}
     >

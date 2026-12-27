@@ -48,6 +48,7 @@ import { missingSays } from '../../base/aside';
 import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
 import { whatGoes } from '../../base/reviews';
 import { dollars, noLess, shownOpenSums } from '../../base/dollars';
+import { ownPart } from '../../base/own-part';
 import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { renew, soonEnough } from '../../base/use-hold.ts';
@@ -400,6 +401,7 @@ function Confirm({
   const danger = ['cancel', 'close', 'close all', 'withdraw', 'flip'].includes(d.do) || (d.do === 'protect' && d.stop === 'none');
   // What stands on the position afterwards. An order that adds to a trade with a stop has that stop, also when it names none.
   const opens = opening(d) ? d : null,
+    own = ownPart(d, v),
     cover = opens ? v.cover : undefined,
     at = !opening(d) && d.do !== 'protect' ? null : d.stop === 'none' && cover?.taken ? cover.stop : d.stop;
   // An engine that says nothing about the exits afterwards leaves what the position itself shows, never "No stop".
@@ -522,6 +524,7 @@ function Confirm({
             <SetAside v={v} />
           </>
         )}
+        {own && <Pair name={own.name}>{cash(own.amount)}</Pair>}
         {d.do === 'protect all' && v.guards && <Guards list={v.guards} />}
         {(opening(d) || d.do === 'protect') && (
           <>

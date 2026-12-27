@@ -498,6 +498,13 @@ export class Command {
       this.show({ groups: foundGroups, rows: foundRows, at: -1, menu: null });
       return;
     }
+    // The reader came, and the same words are a sentence now: what stood there for want of it goes, and a press on its way is held back.
+    if (foundRows.length && foundRows.some((r) => r.heard) !== rows.some((r) => r.heard)) {
+      for (const r of foundRows) this.changed.set(r.id, now);
+      const at1 = foundRows.findIndex((r) => r.id === rows[at]?.id);
+      this.show({ groups: foundGroups, rows: foundRows, at: Math.max(at1, 0), menu: null });
+      return;
+    }
     const byId = new Map<string, Row>();
     for (const g of foundGroups) for (const r of g.rows) byId.set(r.id, r);
     let same = true;

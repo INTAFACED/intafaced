@@ -17,7 +17,7 @@ export interface SayDeps {
   readonly quotes: Live<Readonly<Record<MarketId, Pick<Quote, 'mark' | 'bid' | 'ask'>>>>;
   readonly account: Live<Pick<Account, 'equity'> & Spendable>;
   readonly positions: Live<readonly Held[]>;
-  readonly orders: Live<readonly Rests[]>;
+  readonly orders: Live<readonly (Rests & { readonly id?: string })[]>;
   readonly holdings: Live<readonly Pick<Holding, 'asset' | 'amount' | 'where'>[]>;
   /** What of their money couldn't be read. The list of coins is there without it, and then says nothing about what lies in trading. */
   readonly gaps?: Live<readonly Gap[]>;
@@ -113,11 +113,17 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
       const market = one.where === 'trading' ? all.find((m) => m.kind === 'spot' && m.base === one.asset && m.quote === 'USDC') : undefined;
       return market && amount > ZERO ? [{ where: 'trading' as const, market: market.id, amount }] : [];
     }),
+    ordersUnread: read(deps.orders) === null,
     beside: (holdings ?? []).reduce(
       (sum, one) => (one.where !== 'trading' && one.asset === 'USDC' ? sum + (dec(one.amount) ?? ZERO) : sum),
       ZERO,
     ),
-    orders: read(deps.orders) ?? [],
+    orders: (read(deps.orders) ?? []).map((one) => ({
+      market: one.market,
+      ...(one.id && one.price && one.kind === 'limit' && !one.closesOnly && !one.trigger
+        ? { id: one.id, side: one.side, price: one.price }
+        : {}),
+    })),
     watch: read(deps.watchlist) ?? [],
     setting: (id) => {
       const one = deps.setting(id);

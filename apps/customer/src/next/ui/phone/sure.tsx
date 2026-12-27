@@ -6,6 +6,7 @@ import { missingSays } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
+import { ownPart } from '../../base/own-part.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { sentBeside } from '../../base/use-smaller-next.ts';
 import { takeReview } from '../../base/warm-review.ts';
@@ -140,6 +141,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
   const v = useFigures(draft, { r, no, step, retired }),
     sums = shownOpenSums(v),
     own = v ? marginRows(m, v) : null,
+    mine = ownPart(draft, v),
     stop = reviewStop(draft, v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
@@ -185,6 +187,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
             ? fact(draft.do === 'protect' ? 'It sells' : 'Size', `${many(v.size, 8)} ${b}`)
             : null}
           {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Worth', buys ? costs(v.value) : cash(v.value)) : null}
+          {mine ? fact(mine.name, cash(mine.amount)) : null}
           {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? fact(priceIs(draft, v), priced(m, v.price)) : null}
           {v.worst && draft.do !== 'protect' ? fact('Never worse than', priced(m, v.worst)) : null}
           {v.earns ? fact('It brings', <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>) : null}

@@ -415,7 +415,9 @@ function effectOf(d: Draft, p: Preview, m: Market): string {
       : d.stop === 'none'
         ? ' No stop.'
         : '';
-    return `${num(parse(p.size))} ${m.base}${p.price ? ` at ${num(parse(p.price))}` : ''}.${stop}`;
+    // With leverage the trade is worth more than what of their own goes into it.
+    const own = d.leverage && p.margin ? ` ${usd(parse(p.margin))} of it is your money.` : '';
+    return `${num(parse(p.size))} ${m.base}${p.price ? ` at ${num(parse(p.price))}` : ''}.${own}${stop}`;
   }
   return '';
 }

@@ -6,6 +6,7 @@ import { cmp } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { did } from '../../base/command/did.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
+import { ownPart } from '../../base/own-part.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopCap, type ExitSide } from '../../base/stop-words.ts';
@@ -308,6 +309,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     sums = shownOpenSums(v),
     ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,
+    mine = ownPart(draft, v),
     cuts = useCuts(draft, v, m?.kind === 'spot'),
     title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none'),
@@ -374,6 +376,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
             </Tell>
           ) : null}
           {v.value && sized && v.earns ? <Tell name="Worth">{cash(v.value)}</Tell> : null}
+          {mine ? <Tell name={mine.name}>{cash(mine.amount)}</Tell> : null}
           {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? (
             <Tell name={priceIs(draft, v)}>{priced(m, v.price)}</Tell>
           ) : null}

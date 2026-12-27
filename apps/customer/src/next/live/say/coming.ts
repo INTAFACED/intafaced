@@ -2,6 +2,9 @@
  * The reader of typed and spoken sentences is more than a tenth of the first script, and nobody has typed anything while a page opens. So it comes in a file of its own:
  * in the first free moment once the page stands, or at the first key, press or focus. A line that is read before that gets an answer at once, which is
  * never a trade, and whoever asked hears when the reader is there, the way they hear of the list of markets.
+ *
+ * A typed line is read as soon as it is here. A sentence said the way people talk also waits for what the model learned: without it the rules alone would
+ * offer a wrong order now and then. That file is larger than the whole page, so it comes only once somebody writes.
  */
 import { sleep } from '@intafaced/contracts/sleep';
 import { WAIT_LONGEST_MS } from '@intafaced/contracts/alert-wait';
@@ -14,6 +17,7 @@ import type { WaitLook } from '../../plug/waits';
 import type { SayDeps } from './seen-now';
 
 type Whole = typeof import('./whole');
+type Stage = 'not asked' | 'coming' | 'failed';
 
 const COMES = 'Still getting ready to read this.';
 const FAILED = 'A part of the app didn’t load, so this can’t be read yet. The next letter tries again.';
@@ -39,9 +43,14 @@ const TAKES_BACK = /\b(?:no|nah|nope|wait|actually|never ?mind|forget|scratch|ca
 const foreign = (text: string): boolean => withoutForeign(text) !== text.replace(/\s+/g, ' ').trim();
 const ASKS = /^\s*(?:what\b|when\s+(?:did|do|does|is|was|were|will|can|should)\b)/i;
 
+const writable = (at: EventTarget | null): boolean => at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement;
+
 export function createComing(load: () => Promise<Whole>) {
   let whole: Whole | null = null;
-  let is: 'not asked' | 'coming' | 'failed' = 'not asked';
+  let is: Stage = 'not asked';
+  /** The same for what the model learned. `writes`: somebody has a hand on a field, so it is wanted as soon as the reader is here. */
+  let model: Stage = 'not asked',
+    writes = false;
   /** Somebody asked before it was there. Everybody else never hears of it, so that nothing is drawn again for nothing. */
   let early = false;
   let turn = 0;
@@ -49,8 +58,10 @@ export function createComing(load: () => Promise<Whole>) {
   /** Ends the waiting for a free moment and for a hand. */
   let ends = (): void => undefined;
 
-  const tell = (): void => {
+  /** `came`: nobody is too early any more, unless they ask for the next part right away. */
+  const tell = (came: boolean): void => {
     if (!early) return;
+    if (came) early = false;
     turn += 1;
     // Who hears it may leave and come back meanwhile.
     const all = [...hear];
@@ -62,16 +73,36 @@ export function createComing(load: () => Promise<Whole>) {
     load().then(
       (came) => {
         whole = came;
-        ends();
-        tell();
-        early = false;
+        tell(true);
+        if (writes) learn();
       },
       () => {
         is = 'failed';
-        tell();
+        tell(false);
       },
     );
   }
+  function learn(): void {
+    writes = true;
+    if (!whole || model === 'coming') return;
+    if (whole.knows()) return ends();
+    model = 'coming';
+    whole.learn().then(
+      () => {
+        ends();
+        tell(true);
+      },
+      () => {
+        model = 'failed';
+        tell(false);
+      },
+    );
+  }
+  /** Somebody writes, or is about to. */
+  const written = (): void => {
+    ask();
+    learn();
+  };
   /** For a line that can't be read yet. After a failure only a hand asks again: the same line is read anew by itself, and would ask for ever. */
   function tooEarly(): string {
     early = true;
@@ -98,7 +129,14 @@ export function createComing(load: () => Promise<Whole>) {
       let read: Plug['say'] | null = null;
       return (text, here, how): Said => {
         read ??= whole?.createSay(deps) ?? null;
-        if (read) return read(text, here, how);
+        if (read) {
+          const said = read(text, here, how);
+          if (!said.heard?.wants.length || whole!.knows()) return said;
+          early = true;
+          if (model === 'not asked') learn();
+          const words = model === 'failed' ? FAILED : COMES;
+          return { draft: null, parts: [], problems: [], next: [], heard: { wants: [{ is: 'ask', words, next: [] }], sure: 2 } };
+        }
         const words = tooEarly();
         return {
           draft: null,
@@ -159,13 +197,14 @@ export function createComing(load: () => Promise<Whole>) {
     start(): () => void {
       const over = new AbortController(),
         { signal } = over;
-      for (const kind of ['keydown', 'pointerdown', 'input']) addEventListener(kind, ask, { capture: true, passive: true, signal });
+      addEventListener('pointerdown', ask, { capture: true, passive: true, signal });
+      for (const kind of ['keydown', 'input']) addEventListener(kind, written, { capture: true, passive: true, signal });
       const free = freeMoments(signal);
       void (async () => {
         const since = performance.now();
         while (!signal.aborted && stoodAt() === null && performance.now() - since < AT_MOST_MS) await sleep(LOOKS_MS);
         // The page gives a field its focus while it opens, and that is nobody's hand.
-        if (!signal.aborted) addEventListener('focusin', ask, { capture: true, signal });
+        if (!signal.aborted) addEventListener('focusin', (e) => (writable(e.target) ? written() : ask()), { capture: true, signal });
         await sleep(REST_MS);
         await free();
         if (!signal.aborted) ask();

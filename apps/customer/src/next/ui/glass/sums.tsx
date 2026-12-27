@@ -3,6 +3,7 @@ import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { add, neg, round, sub } from '../../base/dec.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
+import { ownPart } from '../../base/own-part.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
@@ -67,6 +68,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
+    own = ownPart(draft, v),
     openPos = (known(positions) ?? []).find((p) => p.market === market),
     stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot');
   useProjection(plug, { k: 'sure', draft }, [m, quote, account, positions, holdings], v);
@@ -80,6 +82,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {v.value && what !== 'protect' ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
+        {own ? <Pair name={own.name}>{cash(own.amount)}</Pair> : null}
         {v.price && what !== 'protect' ? (
           <Pair name={'kind' in draft && draft.kind === 'limit' ? 'Your price' : 'Price now'}>{priced(m, v.price)}</Pair>
         ) : null}

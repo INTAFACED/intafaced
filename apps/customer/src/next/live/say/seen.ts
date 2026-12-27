@@ -40,8 +40,11 @@ export interface Mine {
   readonly unread?: boolean;
   /** Trading itself wasn't read, so a coin that is missing below may well lie there. */
   readonly coinsUnread?: boolean;
+  /** The orders that wait weren't read. */
+  readonly ordersUnread?: boolean;
   readonly coins: readonly { readonly where: 'trading'; readonly market: MarketId; readonly amount: Amount }[];
-  readonly orders: readonly { readonly market: MarketId }[];
+  /** `price`: where a waiting buy or sell stands. Missing for a stop or a target, and where nobody needs it. */
+  readonly orders: readonly { readonly market: MarketId; readonly id?: string; readonly side?: 'buy' | 'sell'; readonly price?: Dec }[];
   readonly watch: readonly MarketId[];
   /** The leverage and margin a new trade there would use. Null: not read yet. */
   setting(id: MarketId): { readonly lev: Amount; readonly mode: 'cross' | 'isolated' } | null;

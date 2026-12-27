@@ -64,6 +64,7 @@ import { GoIs } from './read-told.tsx';
 import { Dot, Track } from './parts.tsx';
 import { useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
+import { formOf } from '../columns/heard-page.ts';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
 import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
 import { createRoomCommand } from '../room-command.ts';
@@ -242,6 +243,9 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
     /** These words mean what was done last, and never a coin that sounds like them. */ last = /^(undo|again|repeat)$/.test(q);
   // A question gets its answer from his own account, before anything that only shares a word with it.
   const allRows = groups.flatMap((g) => g.rows),
+    /** Said the way people talk: each row is one order of it, and nothing else is made of the words. */ sentence = allRows.some(
+      (r) => r.heard,
+    ),
     clear = groups.some((g) => understood(g.rows)),
     tradeChoice = allRows.some(
       (r) =>
@@ -254,8 +258,8 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
       allRows.some(
         (r) => r.thing.is === 'line' && r.off && (cmd.c.isSpoken() || (r.thing.said.parts.length === 0 && r.thing.said.next.length > 0)),
       ),
-    told = tradeChoice || (clear && cmd.c.isSpoken()) ? null : asked(plug, text, clear, allRows[0]),
-    forms = told || clear || spokenLine ? [] : formsOf(plug, text),
+    told = sentence || tradeChoice || (clear && cmd.c.isSpoken()) ? null : asked(plug, text, clear, allRows[0]),
+    forms = sentence || told || clear || spokenLine ? [] : formsOf(plug, text),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),
     /** What the line itself found wrong with a number that was said. */ why =
       forms.length && /\d/.test(text)
@@ -286,7 +290,7 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
     });
   if (allRows[0]?.id === 'question') return out;
   // Somebody he knows by that name stands before a company that only sounds like it.
-  if (q.length > 1 && !last)
+  if (q.length > 1 && !last && !sentence)
     for (const p of (known(plug.money?.people.read()) ?? []).filter((x) => x.name?.toLowerCase().startsWith(q)).slice(0, 4))
       out.push({
         key: `who:${p.id}`,
@@ -338,6 +342,23 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
       if (forms.length && (r.off || r.thing.is === 'more' || g.title === 'Do' || /^(step|act|topic):/.test(r.id))) continue;
       const t = r.thing,
         base = { key: r.id, group: g.title, off: r.gone ? 'It isn’t there any more' : r.off, row: r };
+      // Only its stop or its amount is open: the form has all the rest in it already.
+      const asked_ = formOf(plug, r);
+      if (asked_) {
+        const a = known(plug.daily?.asset(asked_.id).read());
+        out.push({
+          ...base,
+          off: null,
+          face: a ? <Face of={a.symbol} share={a.group === 'stock'} /> : <Sign of="go" />,
+          title: plain(r.title),
+          note: plain(r.off!),
+          page: asked_,
+          verb: 'Go on',
+          look: <CoinLook id={asked_.id} buys={asked_.k === 'swap'} />,
+          more: [],
+        });
+        continue;
+      }
       if (t.is === 'market') {
         const id = idOf(plug, t.market.id);
         if (seen.has(id)) continue;
@@ -657,7 +678,9 @@ function Answers({
     // What one price does is shown on Home itself, however it was said. Away from Home it stays in words, in the card.
     shows = home && !!asks?.only,
     answer = s.open && !blank && (shows || (!!on?.sum && !on.off)),
-    others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
+    others = answer
+      ? entries.filter((e, i) => i !== at && (e.row?.heard ? e.row.thing.is !== 'more' : e.row?.thing.is === 'line' && !e.off)).slice(0, 5)
+      : [],
     move = answer && (shows || !asks?.only) ? asks : null,
     lists = s.open && !answer && entries.length > 0;
   const stays = usePriceCommand(times?.line, move, home, () => shut());

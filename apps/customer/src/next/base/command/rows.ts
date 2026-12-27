@@ -25,6 +25,7 @@ import type {
   Time,
   Trade,
 } from '../../plug.ts';
+import type { Asks } from '../../plug/heard.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
 import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
@@ -45,6 +46,7 @@ import { badNumberIn, numbersIn } from './numbers.ts';
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
 import { several } from './several.ts';
+import { clashOf, heardOf, sentenceRows } from './sentence.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
 import { amountOf, describe, meaning } from './words.ts';
@@ -165,6 +167,10 @@ export interface Row {
   /** For an order that waits: everything a screen can draw of it, and whole lines to go on with. */
   wait?: WaitLook;
   next?: readonly string[];
+  /** It belongs to a sentence said the way people talk, and is read again only as a part of it. */
+  heard?: true;
+  /** What was said of a trade that still misses its stop or its amount: a form opens with all of it. */
+  asks?: Asks;
 }
 export interface Group {
   title: string;
@@ -761,7 +767,8 @@ function useRow(s: Seen, copy: NonNullable<Plug['copy']>, address: string): Row 
 function formatChoice(s: Seen, names: Shelf, raw: string, typed: Row | null): { title: string; note: string } {
   if (typed && !typed.off) return { title: dollars(typed.title), note: dollars(typed.note) };
   const how = s.host.owns ? { owns: true } : undefined;
-  const said = how ? s.plug.say(raw, s.here, how) : s.plug.say(raw, s.here);
+  const whole = wholeOf(s, raw),
+    said = whole.draft ? whole : how ? s.plug.say(raw, s.here, how) : s.plug.say(raw, s.here);
   if (said.draft && !said.problems.some((p) => p.weight === 'stops')) {
     const w = describe(said.draft, names.by, (x) => label(x, names.by));
     const title = dollars(w.title);
@@ -857,7 +864,132 @@ function ownTrades(s: Seen, names: Shelf, text: string): Group | null {
     : answer('You have no open trade.', 'no trades', [{ id: 'past', title: 'See what happened', do: room(s, 'activity') }]);
 }
 
+/** Rows that would send something, or keep an order or an alert waiting. Words that ask for nothing never lead to one. */
+const orders = (r: Row): boolean =>
+  r.thing.is === 'line' || r.do?.to === 'review' || !!r.acts?.some((a) => a.do.to === 'review') || /^(?:wait|alert)$/.test(r.id);
+/** Asked, and nothing wanted: "how do I …", "should I …", "bin ich …". */
+const ASKS =
+  /^(?:(?:so|and|hey|ok|okay|und|also|na|sag|mal) )*(?:how (?!about )|why |who |should i |shall i |am i |can i sleep|did i |do i |have i |are (?:my|all) |is my |what (?:if|is|are|was|happens|would) |whats |wie |warum |wieso |soll(?:te)? ich |bin ich |hab(?:e)? ich |sind meine |was (?:ist|sind|kostet|passiert|waere|wäre|macht) )/;
+/** "Delete the btc alert", "turn off my alerts", "lösch den Alarm". What stands between is only whose or which. */
+const ALERTS = 'alerts?|alarm(?:e|s|en)?|preisalarme?|notifications?|reminders?|benachrichtigung(?:en)?|erinnerung(?:en)?',
+  ALERT_OFF = new RegExp(
+    `^(?:(?:please|pls|bitte|can you|could you|kannst du|hey|ok|okay|and|und|just|mal) )*(?:(?:delete|remove|cancel|kill|clear|disable|drop|(?:turn|switch) off|get rid of|loesch\\w*|losch\\w*|lösch\\w*|entfern\\w*|stornier\\w*)(?: (?!and |und |orders? |set |stops? |targets? )[\\p{L}\\p{N}]+){0,4} (?:${ALERTS})(?: |$)|(?:(?:turn|switch|take|nimm|mach|schalt\\w*) )?(?:(?!and |und |orders? |set |stops? |targets? )[\\p{L}\\p{N}]+ ){0,4}(?:${ALERTS})(?: (?:for|on|fuer|für|bei|von|auf|mal|bitte|[\\p{L}\\p{N}]+)){0,3} (?:off|away|out|aus|weg|raus|loeschen|löschen|loschen|entfernen|ausschalten|abschalten|stornieren)(?: |$))`,
+    'u',
+  );
+/** The alerts that are there, each with its own "Remove it". Null: that isn't what was asked. */
+function alertsOff(s: Seen, words: string): readonly Group[] | null {
+  if (!ALERT_OFF.test(plain(words)) || signsIn(s, marketsOf(s.plug))) return null;
+  const names = marketsOf(s.plug),
+    said = ` ${plain(words)} `,
+    list = val(s.plug.daily?.alerts.read() ?? { is: 'loading' })?.list,
+    named = new Set(
+      (list ?? [])
+        .filter((a) => {
+          const m = names.by.get(a.market);
+          return m && [m.base, m.name ?? ''].some((n) => n && said.includes(` ${plain(n)} `));
+        })
+        .map((a) => `alert:${a.id}`),
+    ),
+    rows = deeds(s, names)
+      .map((x) => x.row)
+      .filter((r) => r.id.startsWith('alert:') && (!named.size || named.has(r.id)));
+  return [
+    {
+      title: 'Price alerts',
+      rows: rows.length
+        ? rows
+        : [
+            row(
+              s,
+              'step:none',
+              list ? 'No price alert waits' : 'Your alerts can’t be read right now',
+              '',
+              { is: 'step' },
+              'alerts',
+              'Nothing was changed.',
+            ),
+          ],
+    },
+  ];
+}
 export function find(s: Seen, words: string): readonly Group[] {
+  const alts = s.alternatives?.() ?? [],
+    off = alertsOff(s, words);
+  if (off) return off;
+  // A question stays one, also where another transcript of it sounds like an order.
+  if ([words, ...alts].some((w) => ASKS.test(`${plain(w)} `)) && accountQuestion(s, marketsOf(s.plug), ownMoney(words)))
+    return search(s, words);
+  const spoken = sentence(s, words, alts);
+  if (spoken?.length) return spoken;
+  const found = search(s, words, spoken !== null);
+  return spoken ? found.map((g) => ({ ...g, rows: g.rows.filter((r) => !orders(r)) })).filter((g) => g.rows.length > 0) : found;
+}
+/**
+ * Whoever isn't signed in has nothing that could be read in a moment, and nothing an alert could be kept with: there is one step to take. Beside an account
+ * they only look at, the same step brings it along: whoever makes an account has a copy of it by itself.
+ */
+function signsIn(s: Seen, names: Shelf): Row | null {
+  if (val(s.plug.who.read())?.as !== 'visitor') return null;
+  const to = deeds(s, names).find((x) => x.row.id === 'do:in')?.row;
+  return to ? { ...to, note: borrowedNow(s.plug)?.borrowed ? COMES_ALONG : 'This needs your account.' } : null;
+}
+/** The rows of a sentence. Empty: it asks for nothing. Null: it is something else, and is read as before. */
+function sentence(s: Seen, words: string, alts: readonly string[] = []): readonly Group[] | null {
+  const names = marketsOf(s.plug),
+    [first = ''] = words.trim().split(/\s+/);
+  if (s.mine.word(first) || ADDRESS.test(words.trim()) || usedIn(words)) return null;
+  const heard = heardOf(s, words);
+  if (!heard) return null;
+  // "Use my own trades": the reader has nothing but a question, and the box knows where that is.
+  if (heard.wants.length === 1 && heard.wants[0]!.is === 'ask' && !heard.wants[0]!.next.length && knownHere(s, names, words)) return null;
+  // The close of a candle and "close all" are watched for as they stand: no stop and no single order says the same.
+  const watched = heard.wants.length ? s.plug.waits?.look(words, s.here) : null;
+  if (watched?.ask && (watched.when?.is === 'close' || watched.ask.draft?.do === 'close all')) {
+    const whole = signsIn(s, names) ?? typedRow(s, names, words);
+    if (whole) return [{ title: TITLES.line, rows: [{ ...whole, heard: true }] }];
+  }
+  // "Buy 500 of eth, actually no": it says that nothing is left of it, and offers nothing else.
+  if (!heard.wants.length && heard.sure === 2)
+    return [
+      {
+        title: TITLES.line,
+        rows: [{ ...row(s, 'step:none', 'Cancelled', '', { is: 'step' }, 'cancelled', 'Nothing was prepared.'), heard: true }],
+      },
+    ];
+  if (heard.wants.some((w) => w.is === 'tell' || w.is === 'wait' || (w.is === 'ask' && /can’t be read right now/.test(w.words)))) {
+    const to = signsIn(s, names);
+    if (to) return [{ title: TITLES.line, rows: [to] }];
+  }
+  const clash = alts.length ? clashOf(s, heard, words, alts) : null;
+  if (clash)
+    return [
+      {
+        title: clash.ask,
+        rows: clash.lines.map((line) => {
+          const { title, note } = formatChoice(s, names, line, null);
+          return row(s, `more:${line}`, title, note, { is: 'more', line, ask: clash.ask });
+        }),
+      },
+    ];
+  const rows = sentenceRows(s, names, heard, words) ?? [];
+  // Teen/ten sound-alike ("or $15?") for spoken trades only, and never blocking.
+  const only = rows[0]?.rows.length === 1 ? rows[0].rows[0]! : null;
+  if (!s.spoken?.() || alts.length || !only || only.off || only.thing.is !== 'line' || !only.thing.said.draft) return rows;
+  const alike = soundAlikeFor(words, only.thing.said.draft, (l) => wholeOf(s, l), names.by);
+  return alike ? [{ ...rows[0]!, rows: [{ ...only, soundAlike: alike }] }, ...rows.slice(1)] : rows;
+}
+/** A sentence that is one order, as that order. */
+function wholeOf(s: Seen, text: string): Said {
+  const said = s.plug.say(text, s.here, { ...(s.host.owns ? { owns: true } : {}), talk: true }),
+    one = said.heard?.wants.length === 1 ? said.heard.wants[0]! : null;
+  return !said.heard ? said : one?.is === 'order' ? one.said : { draft: null, parts: [], problems: [], next: [] };
+}
+/** Their own trades, or a question about their account: words the box has an answer to by itself. */
+function knownHere(s: Seen, names: Shelf, words: string): boolean {
+  const raw = ownMoney(words);
+  return !!(ownTrades(s, names, reads(s, raw)) ?? accountQuestion(s, names, raw));
+}
+function search(s: Seen, words: string, quiet = false): readonly Group[] {
   const raw = ownMoney(words),
     text = reads(s, raw),
     names = marketsOf(s.plug),
@@ -927,7 +1059,8 @@ export function find(s: Seen, words: string): readonly Group[] {
     });
   const alts = s.alternatives?.() ?? [];
   // What somebody wants to have is a purchase, and no question what it is worth.
-  const typedDirect = wants(names, text) === text ? typedRow(s, names, expand(s, text)) : null;
+  const asTyped = wants(names, text) === text ? typedRow(s, names, expand(s, text)) : null,
+    typedDirect = asTyped && quiet && orders(asTyped) ? null : asTyped;
   const uniqueAlts = alts.length > 1 ? [...new Set([text.trim(), ...alts.map((a) => reads(s, ownMoney(a)).trim())].filter(Boolean))] : [];
   // Competing ASR transcripts for payments/transfers/alerts (e.g. "send 50 to Alex" vs "send 15 to Alex") must never silently pick the first reading.
   let typedConflict: { question: string; choices: readonly { line: string; title: string; note: string }[] } | null = null;
@@ -956,14 +1089,14 @@ export function find(s: Seen, words: string): readonly Group[] {
   // If `typedRow` refused the sentence (e.g. conditional-rule parser misreading a spoken stop clause
   // like "get me out if it drops three percent"), let `lineRow` (`plug.say`) try: when `plug.say`
   // produces a valid trade draft or spoken disambiguation choices, prefer it over the failed rule.
-  const fallbackLine = !typedConflict && typedDirect?.off ? lineRow(s, text, names) : null;
+  const fallbackLine = !typedConflict && !quiet && typedDirect?.off ? lineRow(s, text, names) : null;
   const lineWins = Boolean(
     fallbackLine &&
     fallbackLine.thing.is === 'line' &&
     ((!fallbackLine.off && fallbackLine.thing.said.draft) || (s.spoken?.() && fallbackLine.thing.said.next.length > 0)),
   );
   const typedNow = typedConflict || lineWins ? null : typedDirect,
-    line = typedConflict ? null : lineWins ? fallbackLine : typedNow ? null : lineRow(s, text, names);
+    line = typedConflict ? null : lineWins ? fallbackLine : typedNow || quiet ? null : lineRow(s, text, names);
   if (line?.id === 'step:none') return [{ title: 'Trade', rows: [line] }];
   // Spoken disambiguation: show ONLY the question heading (e.g. "$50 or $15?") and its human-readable answers,
   // with NO duplicate disabled line row and NO unrelated search noise.
@@ -983,10 +1116,9 @@ export function find(s: Seen, words: string): readonly Group[] {
   // Somebody who isn't signed in has no trades that could be read in a moment, no day whose loss a limit could count,
   // and nothing an alert could be kept with: there is one step to take.
   const signIn =
-    (typedNow?.id === 'limit' || typedNow?.id === 'alert' || (line?.off && /can’t be read right now/.test(line.off))) &&
-    val(s.plug.who.read())?.as === 'visitor'
-      ? offers.find((x) => x.row.id === 'do:in')?.row
-      : undefined;
+    typedNow?.id === 'limit' || typedNow?.id === 'alert' || (line?.off && /can’t be read right now/.test(line.off))
+      ? signsIn(s, names)
+      : null;
   if (typedNow && !signIn) {
     const typedWithAlt =
       s.spoken?.() && !alts.length && !typedNow.off
@@ -1008,11 +1140,8 @@ export function find(s: Seen, words: string): readonly Group[] {
         tier: -2,
         weight: 0,
       });
-  if (signIn) {
-    // Beside an account they only look at, the same step brings it along: whoever makes an account has a copy of it by itself.
-    const note = borrowedNow(s.plug)?.borrowed ? COMES_ALONG : 'This needs your account.';
-    hits.push({ part: 'line', row: { ...signIn, note }, tier: -2, weight: 0 });
-  } else if (line) {
+  if (signIn) hits.push({ part: 'line', row: signIn, tier: -2, weight: 0 });
+  else if (line) {
     const t = line.thing as Line;
     const isAltConflict = Boolean(line.off && alts.length > 1 && t.said.next.length >= 2);
     if (isAltConflict) {
@@ -1184,7 +1313,7 @@ export function find(s: Seen, words: string): readonly Group[] {
   if (!hits.some((h) => h.part !== 'help')) {
     const less = shorter(text);
     if (less) {
-      const found = find(s, less);
+      const found = quiet ? search(s, less, true) : find(s, less);
       if (found.some((g) => g.title !== TITLES.help)) return found;
     }
   }
@@ -1565,6 +1694,12 @@ export function byId(s: Seen, names: Shelf, id: string): Row | null {
 /** The same row as it is now, for a text that didn't change. Null: it is gone. */
 export function again(s: Seen, r: Row, raw: string): Row | null {
   const text = reads(s, raw);
+  if (r.heard)
+    return (
+      sentence(s, raw, s.alternatives?.() ?? [])
+        ?.flatMap((g) => g.rows)
+        .find((x) => x.id === r.id) ?? null
+    );
   if (r.id === 'question') return accountQuestion(s, marketsOf(s.plug), raw);
   if (r.id === 'line') {
     const now = lineRow(s, text, marketsOf(s.plug)),

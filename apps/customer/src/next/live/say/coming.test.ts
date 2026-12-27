@@ -64,11 +64,20 @@ const ACCOUNT = live(partial<Account>({ equity: '10000', free: '10000', everythi
 const asset = ({ base, name, id }: Market): Asset =>
   partial<Asset>({ id: base, symbol: base, name, group: 'crypto', main: id, markets: [id], own: null, future: id });
 
-/** A page whose reader is still on its way. `arrive` and `fail` end the newest try, `tries` counts them. */
-function page(owns = true) {
-  const tries: { arrive(): void; fail(): void }[] = [];
+/** A page whose reader is still on its way. `arrive` and `fail` end the newest try, `tries` counts them, and `lessons` the same for what its model learned. */
+function page(owns = true, learnt = true) {
+  const tries: { arrive(): void; fail(): void }[] = [],
+    lessons: typeof tries = [];
+  let knows = learnt;
+  const learn = () =>
+    new Promise<void>((resolve, reject) =>
+      lessons.push({ arrive: () => ((knows = true), resolve()), fail: () => reject(new Error('offline')) }),
+    );
   const coming = createComing(
-    () => new Promise((resolve, reject) => tries.push({ arrive: () => resolve(whole), fail: () => reject(new Error('offline')) })),
+    () =>
+      new Promise((resolve, reject) =>
+        tries.push({ arrive: () => resolve({ ...whole, learn, knows: () => knows }), fail: () => reject(new Error('offline')) }),
+      ),
   );
   const deps: SayDeps = {
     markets: live(MARKETS),
@@ -122,7 +131,7 @@ function page(owns = true) {
     box.open();
     return box;
   };
-  return { coming, tries, plug, straight, box: () => boxOf(plug), straightBox: () => boxOf(straight) };
+  return { coming, tries, lessons, plug, straight, box: () => boxOf(plug), straightBox: () => boxOf(straight) };
 }
 /** Lets the promises of a load that ended run on. */
 const settle = async () => {
@@ -237,6 +246,27 @@ it('says that the reader didn’t come, and asks for it again at the next letter
   expect(drafts(late)[0]).toMatchObject({ do: 'open', market: 'BTC-PERP', side: 'long' });
   letter('long btc 20 stop 4%');
   expect(tries).toHaveLength(2);
+});
+
+// Catches: a sentence read by the rules alone while the model's file is on its way, which now and then is another order than the one that was said.
+it('reads a typed line without the model, and a sentence only with it', async () => {
+  const { coming, tries, lessons, box } = page(true, false);
+  stop = coming.start();
+  const late = box(),
+    said = 'put 200 bucks on eth going up and get me out if it drops 3 percent';
+  late.type('long btc 20 stop 3%');
+  tries[0]!.arrive();
+  await settle();
+  expect([drafts(late)[0]?.do, lessons.length]).toEqual(['open', 0]);
+  late.type(said);
+  expect([heads(late), lessons.length]).toEqual([[['line', said, COMES, false]], 1]);
+  lessons[0]!.fail();
+  await settle();
+  expect([heads(late), lessons.length]).toEqual([[['line', said, FAILED, false]], 1]);
+  window.dispatchEvent(new Event('input'));
+  lessons[1]!.arrive();
+  await settle();
+  expect(drafts(late)).toMatchObject([{ do: 'open', market: 'ETH-PERP', side: 'long', stop: '1455' }]);
 });
 
 // Catches: a list that is read again because the reader failed asks for it again, fails again, and never stops.
