@@ -1,3 +1,5 @@
-const d = page.locator('[role=dialog][aria-label=Ethereum]').first();
-print(await d.count()); if (await d.count()) print((await d.innerText()).slice(0,2200));
-print(await t.snap('coin-laptop'));
+const ph = await home('phone'); const p = ph.page; await p.waitForTimeout(3000);
+print((await p.locator('body').innerText()).slice(0,900));
+await p.locator('button:visible, .row:visible, a:visible', {hasText:/Ethereum/}).first().click().catch(e=>print(e.message.slice(0,200))); await p.waitForTimeout(3000);
+const x=(await p.locator('body').innerText()); const i=x.indexOf('You own'); print('AFTER '+(i<0?x.slice(0,900):x.slice(i,i+500)));
+print(await ph.snap('coin-phone'));
