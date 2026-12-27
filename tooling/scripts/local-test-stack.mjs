@@ -182,6 +182,7 @@ import {
   processRecordMatches,
   readKernelStart,
   readProcessIdentity,
+  readProcessParent,
   postgresProcessMatches,
   postgresMarkFor,
   readPostgresMark,
@@ -281,6 +282,8 @@ function writePrivate(file, text) {
   fs.chmodSync(file, 0o600);
 }
 const sha256File = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+/** The same, on a thread of its own: a start does other things meanwhile. */
+const sha256Beside = async (file) => Buffer.from(await crypto.subtle.digest('SHA-256', await fs.promises.readFile(file))).toString('hex');
 
 function baseEnv() {
   return {
@@ -1091,7 +1094,7 @@ GRANT USAGE ON SCHEMA public TO svc_${s};`,
   writePrivate(P.pgRolesStamp, `${rolesHash}\n`);
 }
 
-function ensureNatsBinary() {
+async function ensureNatsBinary() {
   if (process.env.LOCAL_STACK_NATS_BIN) {
     if (!fs.existsSync(P.nats) || sha256File(P.nats) !== sha256File(process.env.LOCAL_STACK_NATS_BIN)) {
       fs.copyFileSync(process.env.LOCAL_STACK_NATS_BIN, P.nats);
@@ -1105,7 +1108,7 @@ function ensureNatsBinary() {
   }
   if (fs.existsSync(P.nats) && fs.existsSync(P.natsVerified)) {
     const rec = readJson(P.natsVerified);
-    if (sha256File(P.nats) !== rec.binarySHA256) fail(`NATS binary changed since it was verified: ${P.nats}`);
+    if ((await sha256Beside(P.nats)) !== rec.binarySHA256) fail(`NATS binary changed since it was verified: ${P.nats}`);
     return;
   }
   const src = path.join(NATS_PRIOR, 'bin', 'nats-server');
@@ -3652,6 +3655,7 @@ function agentOwner(parents = processParents, names = processNames, identity = r
   return null;
 }
 function processNames() {
+  if (readProcessParent(process.pid)) return { get: (pid) => readProcessParent(pid)?.name };
   const r = spawnSync('ps', ['-axo', 'pid=,comm='], { encoding: 'utf8' });
   if (r.status !== 0) return null;
   const out = new Map();
@@ -3672,6 +3676,7 @@ function processCwds() {
   return out;
 }
 function processParents() {
+  if (readProcessParent(process.pid)) return { get: (pid) => readProcessParent(pid)?.parent };
   const r = spawnSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' });
   if (r.status !== 0) return null;
   const out = new Map();
@@ -3836,7 +3841,8 @@ async function cmdStart(flags) {
     );
   }
   adoptEnvCustomerDist();
-  ensureNatsBinary();
+  const natsBinary = ensureNatsBinary();
+  natsBinary.catch(() => {});
   try {
     ensureFounderVaultDraft({ stateDir: STATE, marker: readJson(P.marker), edgeUrl: urlOf('edge'), log: say });
   } catch (err) {
@@ -3952,6 +3958,7 @@ async function cmdStart(flags) {
       fs.existsSync(P.hostReceipt) &&
       Object.keys(localTestHosts()).length > 0
     ) {
+      await natsBinary;
       writePrivate(P.s2sMode, `${s2sMode}\n`);
       say('');
       const [allOk] = await Promise.all([
@@ -3987,6 +3994,7 @@ async function cmdStart(flags) {
     return { toStart: started };
   })();
   const natsPromise = (async () => {
+    await natsBinary;
     await startNats();
     await ensureStreams();
   })();

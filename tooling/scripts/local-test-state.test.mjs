@@ -1,6 +1,6 @@
 // tooling-tests: alone. It takes the checkout's index.lock.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,6 +13,8 @@ import {
   composeSqlRead,
   processRecordMatches,
   postgresProcessMatches,
+  readProcessIdentity,
+  readProcessParent,
 } from './local-test-state.mjs';
 import { gatePaths } from './local-test-gates.mjs';
 
@@ -234,4 +236,20 @@ console.log('local-test-state: database, process reuse, checkout and listener ow
   const read = (m, role) => () => composeSqlRead(m, role, 'SELECT 1', { run: () => [] });
   assert.throws(read({ ...marker, ...elsewhere }, 'svc_identity'), /loopback Postgres/);
   assert.throws(read(marker, 'svc_x@db.example/'), /not a service role/, 'a role name never carries another address');
+}
+
+if (process.platform === 'linux') {
+  // Read from the kernel's files, a process is what `ps` says it is; one that has gone is nobody.
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', 'two words'], { stdio: 'ignore' });
+  const ps = (pid, what) =>
+    spawnSync('ps', ['-p', String(pid), '-o', `${what}=`], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).stdout.trim();
+  for (const pid of [child.pid, process.pid]) {
+    const { command, startedAt } = readProcessIdentity(pid);
+    assert.equal(command, ps(pid, 'command'));
+    assert.ok(Math.abs(startedAt - Date.parse(ps(pid, 'lstart'))) <= 1000);
+    assert.deepEqual(readProcessParent(pid), { name: ps(pid, 'comm'), parent: Number(ps(pid, 'ppid')) });
+  }
+  child.kill('SIGKILL');
+  await new Promise((resolve) => child.once('exit', resolve));
+  assert.equal(readProcessIdentity(child.pid), null);
 }
