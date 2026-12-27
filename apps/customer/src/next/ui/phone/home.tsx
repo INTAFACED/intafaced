@@ -688,6 +688,7 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
   const plug = usePlug();
   const open = useOpens();
   const [limit, setLimit] = useState<{ most: Dec; hard: true; from?: 'tomorrow' } | null>(null);
+  const confirmMost = limit?.most ?? null;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const page = pageForLine(plug, line);
@@ -733,7 +734,7 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
     <Pane className="needs warm one-line-pane" needs label="Needs you">
       <Title
         more={
-          urgencyOf(line) !== 'forced' && line.press !== null && !limit ? (
+          urgencyOf(line) !== 'forced' && line.press !== null && !confirmMost ? (
             <button
               type="button"
               className="dim"
@@ -749,12 +750,12 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
       >
         Needs you
       </Title>
-      {limit ? (
+      {confirmMost ? (
         <>
           <p className="words">
             {before?.refused ??
               before?.takes.join(' ') ??
-              `Set a daily loss limit of $${limit.most}${limit.from ? ' from tomorrow' : ''}. Closing always works.`}
+              `Set a daily loss limit of $${confirmMost}${limit?.from ? ' from tomorrow' : ''}. Closing always works.`}
           </p>
           {note ? <p className="words">{note}</p> : null}
           {!before?.refused ? (
@@ -762,7 +763,7 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
               className="need"
               press={() => void confirmLimit()}
               face={<Sign of="between" />}
-              name={busy ? 'Saving limit…' : `Confirm $${limit.most} daily limit${limit.from ? ' from tomorrow' : ''}`}
+              name={busy ? 'Saving limit…' : `Confirm $${confirmMost} daily limit${limit?.from ? ' from tomorrow' : ''}`}
               mid={<em className="press">Confirm</em>}
             />
           ) : null}
