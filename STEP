@@ -1,5 +1,0 @@
-const at = () => page.evaluate(()=>{const a=document.activeElement, d=a?.closest('[role=dialog]'); return {on:a?.tagName+'.'+String(a?.className).slice(0,30), text:(a?.getAttribute('aria-label')||a?.placeholder||a?.innerText||'').slice(0,20).replace(/\n/g,' '), value:a?.tagName==='INPUT'?a.value:undefined, dialog:d?(d.getAttribute('aria-label')||d.className).slice(0,40):null};});
-await page.locator('button:visible,a:visible',{hasText:/^Money$/}).first().click(); await page.waitForTimeout(2000);
-await page.locator('button:visible',{hasText:/^Move it to your wallet$/}).first().click(); await page.waitForTimeout(1500); print('Move it to your wallet', await at());
-await page.keyboard.type('12.34'); await page.waitForTimeout(800); print('typed', await at());
-await page.keyboard.press('Escape'); await page.waitForTimeout(800); await page.keyboard.press('Escape'); await page.waitForTimeout(800); print('after Escape', await at());
