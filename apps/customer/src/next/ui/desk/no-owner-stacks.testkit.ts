@@ -6,6 +6,6 @@
 import * as React from 'react';
 
 /** External: React's own count, which its renderer sets back to zero every second. */
-const inside = Object.entries(React).find(([name]) => name.startsWith('__CLIENT_INTERNALS'))?.[1] as unknown as object | undefined;
-if (inside && 'recentlyCreatedOwnerStacks' in inside)
-  Object.defineProperty(inside, 'recentlyCreatedOwnerStacks', { configurable: true, get: () => 1e4, set: () => undefined });
+const inside: unknown = Object.entries(React).find(([name]) => name.startsWith('__CLIENT_INTERNALS'))?.[1];
+if (typeof inside === 'object' && inside && 'recentlyCreatedOwnerStacks' in inside)
+  Object.defineProperty(inside, 'recentlyCreatedOwnerStacks', { configurable: true, get: () => 1e4, set() {} });
