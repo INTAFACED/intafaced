@@ -1,0 +1,6 @@
+await t.go('/home');
+await t.snap('start');
+const b = page.getByRole('button',{name:/Borrow a public account/});
+await b.first().waitFor({timeout:40000}).catch(()=>{});
+print('offers', await b.count(), (await page.locator('body').innerText()).slice(0,900));
+if (await b.count()) { await b.first().click(); await page.waitForTimeout(12000); print((await page.locator('body').innerText()).slice(0,1500)); await t.snap('first-copy'); }
