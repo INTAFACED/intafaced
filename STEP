@@ -1,3 +1,5 @@
-await page.goto('https://record.local-test.invalid/'); await page.waitForTimeout(1500);
-await page.getByText('Look at it').first().click(); await page.waitForTimeout(3000);
-print(page.url(), (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900)); await t.snap('example');
+// Somebody whose first look at the markets finds none, as right after a start
+const p2 = await kit.openTester({ shotName: (x) => `second-${x}.png` }); let empty = 0;
+await p2.page.route('**/api/v1/venue/markets*', async (r) => { if (empty++ > 1) return r.continue(); const a = await r.fetch(); const b = await a.json(); await r.fulfill({ response: a, json: { ...b, value: [] } }); });
+await kit.signUp(p2, kit.freshTester()); await kit.getFunded(p2);
+const at = Date.now(); await kit.allowTrading(p2); print('allowed after', Date.now() - at, 'ms; asked for the markets', empty, 'times'); await p2.snap('then');
