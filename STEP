@@ -1,3 +1,9 @@
-const fs = await import('node:fs'); const { execSync } = await import('node:child_process');
-print(Object.entries(process.env).filter(([k])=>/^(VITE_|LOCAL_STACK_|INTAFACED_)/.test(k)&&!/KEY|SECRET|TOKEN|PASS/.test(k)).map(([k,v])=>k+'='+v).join('\n'));
-print(execSync("ls -la apps/customer/dist | head -20; ls apps/customer/dist/assets | grep -E '^(start|door|page-home)' | head; ps aux | grep -iE 'node|chrom' | grep -v grep | awk '{print $11,$12,$13,$14}' | cut -c1-160 | sort | uniq -c | sort -rn | head -40").toString());
+// what the page asks for on the way to each room
+const p = page; const seen=[]; 
+const on = r => seen.push(r); p.on('request', on); const ws=[]; p.on('websocket', w => { ws.push(w.url()); let n=0; w.on('framereceived', f => { n++; if (n<4) ws.push('  < '+String(f.payload).slice(0,160)); }); w.on('framesent', f => ws.push('  > '+String(f.payload).slice(0,160))); });
+for (const path of ['/home','/trade/futures']) {
+  seen.length=0; ws.length=0; const t0=Date.now(); await p.goto(kit.PUBLIC+path); await kit.settlePage(p); 
+  const rows=[]; for (const r of seen){ const u=new URL(r.url()); const res=await r.response().catch(()=>null); const s=res? await r.sizes().catch(()=>null):null; rows.push([Date.now()-t0, r.method(), u.host===kit.HOST?'':u.host, (u.pathname+u.search).slice(0,170), res?.status()??'-', s?.responseBodySize??'-', (r.postData()||'').slice(0,120)].join(' ')); }
+  print('=====',path,rows.length); print(rows.map(x=>x.replace(/^\d+ /,'')).join('\n')); print(ws.slice(0,40).join('\n'));
+}
+p.off('request', on);
