@@ -1,5 +1,14 @@
 t = await home('laptop');
-const p = t.page, o = new URL(p.url()).origin; const got = [];
-const on = async (r) => { if (/dayLines/.test(r.url())) got.push(r.url().replace(o, '') + '\n' + r.status() + ' ' + (await r.text().catch(() => '')).slice(0, 1300)); };
-p.on('response', on); await p.goto(o + '/home', { waitUntil: 'commit' }); await p.waitForTimeout(5000); p.off('response', on);
-print(got.join('\n\n'));
+const p = t.page, o = new URL(p.url()).origin, out = [];
+await p.goto(o + '/trade/futures?from=film&place=charts&layout=2', { waitUntil: 'commit' });
+await p.waitForSelector('.summit .box canvas', { timeout: 20000 }); await p.waitForTimeout(1500);
+await p.keyboard.press('Control+k'); await p.waitForTimeout(400);
+await p.keyboard.type('long btc $1000 stop 2% target 4%'); await p.waitForTimeout(900); await t.snap('d1-search');
+await p.keyboard.press('Enter');
+const h = p.locator('button.hold-it, button:has-text("Hold to")').last(); await h.waitFor({ timeout: 12000 }).catch(() => out.push('no hold'));
+await p.waitForTimeout(1200); await t.snap('d2-review'); out.push((await h.innerText().catch(() => '-')));
+const x = await h.boundingBox(); if (x) { await p.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up(); }
+await p.waitForTimeout(3000); await t.snap('d3-sent');
+await p.keyboard.press('Escape'); await p.waitForTimeout(1200); await t.snap('d4-desk');
+const body = await p.locator('body').innerText(); out.push(body.slice(body.indexOf('Positions')).replace(/\n+/g, ' · ').slice(0, 700));
+print(JSON.stringify(out));
