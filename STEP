@@ -1,1 +1,0 @@
-const { execSync } = await import('node:child_process'); print(execSync('cat /tmp/compare.log').toString().slice(-3500));
