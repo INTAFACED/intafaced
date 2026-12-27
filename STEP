@@ -1,12 +1,17 @@
-const fs = await import('node:fs'); const d='/tmp/x10-plain/assets/'; const f=(n)=>fs.readdirSync(d).find(x=>x.startsWith(n+'-')&&x.endsWith('.js'));
-const V={}; 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c,i)=>V[c]=i);
-const maps={};
-const src=(name,off)=>{ const file=f(name), code=fs.readFileSync(d+file,'utf8'); maps[name]??=JSON.parse(fs.readFileSync(d+file+'.map','utf8')); const m=maps[name];
-  const line=code.slice(0,off).split('\n').length-1; let s=0,ol=0,oc=0; const rows=m.mappings.split(';'); let hit=null; for(let l=0;l<=line+2&&l<rows.length;l++){ if(rows[l]) for(const seg of rows[l].split(',')){ const n=[];let v=0,sh=0; for(const c of seg){const x=V[c]; v|=(x&31)<<sh; if(x&32) sh+=5; else {n.push(v&1?-(v>>1):v>>1); v=0; sh=0;}} if(n.length>3){s+=n[1];ol+=n[2]; if(l>=line&&!hit) hit=[m.sources[s],ol+1];} } }
-  return hit&&hit[0].replace(/^(\.\.\/)+/,'').replace(/^.*?(apps|packages|node_modules)\//,'$1/')+':'+hit[1]+'  '+code.slice(off,off+260).replace(/\s+/g,' '); };
-for (const screen of ['laptop-desk','laptop-home']) {
-  const t=fs.readFileSync('/tmp/most-'+screen+'.txt','utf8').split('\n');
-  for (const part of screen==='laptop-desk'?['10 seconds of live prices','stands','Close Review']:['stands','10 seconds of live prices','the first letter','Markets','a coin']) {
-    const at=t.findLastIndex(l=>l.trim()===screen.replace('-',' ')+': '+part); if(at<0) { print('no',part); continue; }
-    print('\n#### '+screen+' '+part); print(t[at+2].slice(0,500));
-    for (const x of t[at+1].replace(/^\s*ran: /,'').split(', ').slice(0,screen==='laptop-desk'&&part[0]==='1'?34:16)) { const g=/^(.*)@([\w-]+):(\d+) (\d+)$/.exec(x); if(!g){print(x);continue;} let w='?'; try{w=src(g[2],+g[3]);}catch(e){w=String(e).slice(0,80)} print(g[4].padStart(7),g[1],w.slice(0,230)); } } }
+const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
+fs.writeFileSync('apps/customer/speed/x-prof.mjs', `
+import fs from 'node:fs';
+import { livePrices, openBrowser, readRecording, replay } from './replay.mjs'; import { SCREENS, SIZES, press } from './screens.mjs'; import { chromium } from '@playwright/test';
+const recording=readRecording(); const b=await openBrowser(chromium); const out={};
+for (const [size,name] of [['laptop','first visit'],['laptop','desk'],['laptop','home'],['phone','home']]) for (let run=0;run<4;run++) {
+ const screen=SCREENS[size].find(s=>s.name===name); const server=await replay({dist:'/tmp/x10-plain',recording,now:Date.now,wait:40}); server.asVisitor(screen.visitor===true);
+ const c=await b.newContext({...SIZES[size],baseURL:server.origin,locale:'en-US',timezoneId:'UTC'}); const page=await c.newPage(); const prices=livePrices(page,recording,Date.now); await prices.ready;
+ const cdp=await c.newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval',{interval:200});
+ await cdp.send('Profiler.start'); await page.goto(screen.path);
+ await page.waitForFunction((all)=>all.map(x=>new RegExp(x)).every(x=>x.test(document.body?.innerText??'')), screen.stands.map(x=>x.source), {polling:50});
+ await page.waitForTimeout(300); const a=(await cdp.send('Profiler.stop')).profile; (out[size+' '+name+': opens']??=[]).push(a);
+ if(name!=='first visit'){ await page.waitForTimeout(3000); await cdp.send('Profiler.start'); const from=Date.now(); let n=0; while(Date.now()-from<8000){ prices.next?.(); n++; await page.waitForTimeout(100);} const l=(await cdp.send('Profiler.stop')).profile; (out[size+' '+name+': 8 s of prices']??=[]).push(l); if(!run) console.log(size,name,'messages',n); }
+ await c.close(); await server.close(); }
+await b.close(); fs.writeFileSync('/tmp/x10-profiles.raw', JSON.stringify(out)); console.log(Object.entries(out).map(([k,v])=>k+' '+v.length).join('; '));
+`);
+const r=spawnSync(process.execPath,['apps/customer/speed/x-prof.mjs'],{encoding:'utf8',timeout:400000,maxBuffer:1<<27}); print(r.stdout.slice(0,2000), r.stderr.slice(-1200)); fs.rmSync('apps/customer/speed/x-prof.mjs');
