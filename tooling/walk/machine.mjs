@@ -167,6 +167,10 @@ async function stand() {
       const t = await open();
       await kit.signUp(t, who);
       user = (await kit.getFunded(t)).address.toLowerCase();
+      if (!start.untouched) {
+        await kit.allowTrading(t);
+        await home();
+      }
       print(Number((await kit.venueMoney(user)) / 10n ** 14n) / 1e4);
       return true;
     } catch (e) {
