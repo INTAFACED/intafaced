@@ -1,38 +1,7 @@
-const fs = await import('node:fs'), path = await import('node:path'), os = await import('node:os');
-let kept = await t.keep(); await t.browser.close();
-const src0 = fs.readFileSync('.walk/tooling/walk/kit.mjs', 'utf8');
-const type = (p) => { try { const a = fs.readFileSync(`/proc/${p}/cmdline`, 'utf8'); return /--type=(\w+)/.exec(a)?.[1] ?? 'browser'; } catch { return 'gone'; } };
-const last = new Map(), typed = new Map();
-const tree = () => { const all = new Map(); for (const e of fs.readdirSync('/proc')) if (/^\d+$/.test(e)) try { const s = fs.readFileSync(`/proc/${e}/stat`, 'utf8'), r = s.slice(s.lastIndexOf(')') + 2).split(' '); all.set(+e, { p: +r[1], t: +r[11] + +r[12] }); } catch {} const b = new Set([process.pid]); for (let g = 1; g;) { g = 0; for (const [p, x] of all) if (!b.has(p) && b.has(x.p)) { b.add(p); g = 1; } } for (const p of b) if (all.has(p)) { last.set(p, all.get(p).t / 100); if (!typed.has(p) || typed.get(p) === 'zygote') typed.set(p, p === process.pid ? 'driver' : type(p)); } const o = {}; for (const [p, v] of last) { const k = typed.get(p); o[k] = (o[k] ?? 0) + v; } return o; };
-setInterval(tree, 250).unref();
-const FLAG = "'--disable-checker-imaging',", add = (...x) => (s) => s.replace(FLAG, `${FLAG} ${x.map((y) => JSON.stringify(y)).join(', ')},`);
-const JS = (x) => add(`--js-flags=${x}`);
-const res = {}; let v = 0;
-const run = async (name, f, { rounds = 2, prep = null } = {}) => {
-  const src = f(src0); if (src === src0 && !name.startsWith('as it is')) print('!! unchanged', name);
-  const file = path.resolve(`.walk/tooling/walk/kit-v${v++}.mjs`); fs.writeFileSync(file, src);
-  const k = await import(file); Object.assign(k.here, kit.here);
-  try {
-    const a = tree(), s = Date.now(); const q = await k.openTester({ ...kept }); prep && await prep(q);
-    await q.page.goto(kit.PUBLIC + '/home'); await q.settle(); const o = tree(), per = [];
-    for (let i = 0; i < rounds; i++) { const x = tree(); if (i) { await q.page.goto(kit.PUBLIC + '/home'); await q.settle(); } for (const to of ['/trade/futures', '/home', '/trade', '/money', '/money/activity']) { await Promise.race([q.go(to), kit.wait(12000).then(() => { throw Error('late at ' + to); })]); } await q.snap(`v${v}-${i}`); const y = tree(); per.push(Object.fromEntries(Object.keys(y).map((z) => [z, +(y[z] - (x[z] ?? 0)).toFixed(2)]))); }
-    kept = await q.keep(); await q.browser.close();
-    const all = (x) => +Object.values(x).reduce((m, n) => m + n, 0).toFixed(2);
-    (res[name] ??= []).push({ open: +(all(o) - all(a)).toFixed(2), rounds: per.map(all), by: per.at(-1), s: +((Date.now() - s) / 1000).toFixed(1) });
-  } catch (e) { print(name, 'ERR', String(e.message).slice(0, 200)); }
-};
-const tell = () => { for (const [n, r] of Object.entries(res)) print(n.padEnd(34), r.map((x) => `open ${x.open} rounds ${x.rounds.join(' ')} (${x.s} s)`).join(' | '), JSON.stringify(r.at(-1).by)); };
-print(os.cpus()[0].model);
-// Where the time goes in the page while it is used: self time by kind of work, over one round of rooms, and by thread.
-const file = path.resolve('.walk/tooling/walk/kit-prof.mjs'); fs.writeFileSync(file, src0); const k = await import(file); Object.assign(k.here, kit.here);
-const q = await k.openTester({ ...kept }); await q.page.goto(kit.PUBLIC + '/home'); await q.settle();
-const root = await q.browser.newBrowserCDPSession();
-await root.send('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { recordMode: 'recordContinuously', traceBufferSizeInKb: 400000, includedCategories: ['toplevel', 'devtools.timeline', 'v8', 'blink', 'cc', 'viz', 'gpu', 'disabled-by-default-v8.gc', 'disabled-by-default-v8.compile', 'loading', 'ipc', 'mojom'] } });
-const a = tree();
-for (const to of ['/trade/futures', '/home', '/trade', '/money', '/money/activity']) await q.go(to);
-const b = tree(); print('processor', JSON.stringify(Object.fromEntries(Object.entries(b).map(([x, v]) => [x, +(v - (a[x] ?? 0)).toFixed(2)]))));
-const done = new Promise((ok) => root.on('Tracing.tracingComplete', ok)); await root.send('Tracing.end'); const { stream } = await done; let out = ''; for (;;) { const r = await root.send('IO.read', { handle: stream, size: 1 << 20 }); out += r.base64Encoded ? Buffer.from(r.data, 'base64') : r.data; if (r.eof) break; }
-const ev = JSON.parse(out).traceEvents, names = new Map(); for (const e of ev) if (e.ph === 'M' && /^(thread|process)_name$/.test(e.name)) names.set(e.name === 'process_name' ? `${e.pid}` : `${e.pid}:${e.tid}`, e.args.name);
-const by = new Map(); for (const e of ev) if (e.ph === 'X') { const n = `${e.pid}:${e.tid}`; if (!by.has(n)) by.set(n, []); by.get(n).push(e); }
-for (const [n, all] of by) { all.sort((x, y) => x.ts - y.ts || y.dur - x.dur); const self = new Map(), stack = []; let sum = 0; const close = (e) => { const s = (e.tdur ?? e.dur ?? 0) - (e.kids ?? 0); self.set(e.name, (self.get(e.name) ?? 0) + s); sum += s; }; for (const e of all) { while (stack.length && stack.at(-1).ts + (stack.at(-1).dur ?? 0) <= e.ts) close(stack.pop()); if (stack.length) stack.at(-1).kids = (stack.at(-1).kids ?? 0) + (e.tdur ?? e.dur ?? 0); stack.push(e); } while (stack.length) close(stack.pop()); if (sum > 60_000) print(`${names.get(n.split(':')[0])}/${names.get(n)} ${(sum / 1000).toFixed(0)} ms:`, [...self].sort((x, y) => y[1] - x[1]).slice(0, 14).map(([m, v]) => `${m.slice(0, 44)} ${(v / 1000).toFixed(0)}`).join(', ')); }
-await q.browser.close();
+const t1 = Date.now();
+await t.go('/trade/futures'); print('desk', Date.now() - t1); await t.snap('desk');
+await t.page.mouse.wheel(0, 600); await t.snap('desk-scrolled');
+await t.go('/money'); print('money', await t.page.locator('main').innerText().then((x) => x.slice(0, 200)));
+await t.snap('money');
+const p = await another({ size: 'phone' }).catch((e) => (print('another', String(e.message).slice(0, 200)), null));
+if (p) { await p.go('/home'); await p.snap('phone-home'); print('phone', await p.page.title()); }
