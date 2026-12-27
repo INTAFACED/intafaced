@@ -2344,6 +2344,7 @@ BTC #, ETH # → +2.5% +2.0% | +6.4% +6.4% | +3.8% +3.8%
 BTC #, SOL # → +2.5% −3.1% | +6.4% +6.4% | +3.8% +3.8%
 BTC @ desk watchlist → 50,250 | +2.53%
 BTC @ glass activity → 0
+BTC @ glass door → 50,250 | +2.53% | 2
 BTC @ glass home → 0
 BTC @ glass markets → 50,250 | +2.53% | 0.9 | +6.4% | +3.8% | −29% | 2.8% | 100 | −$0.41 | 2025
 BTC @ phone close → 25% | 50% | 75%
@@ -3691,6 +3692,7 @@ short @ phone place → −$66.22
 somebody → $1.00
 times → −$0.36
 to → 157.00 | 2,996.7
+trades → +$215.20
 won → 1
 worth @ glass trade → $8,542.50 | $3,410.21
 worth @ phone trade → $8,542.50 | $8,713.35
@@ -5054,6 +5056,7 @@ rose @ phone markets → 0
 rose and @ glass markets → 3
 short @ glass place → −$51.48 | −$66.22
 short @ phone place → −$51.48 | −$66.22
+trades → +$0.71
 up to # → $5,942.06
 won → 3
 worst → −$280 | −$116
@@ -5213,6 +5216,7 @@ Avalanche @ glass markets → +2.15%
 Avalanche @ glass own → +2.15% | 0.8×
 B @ glass activity → +$9.00 | +$4.21
 B @ glass home → +$9 | +$4.21
+BTC @ glass door → 50,250 | +2.53% | 1
 BTC @ phone home → 1
 BTC @ phone own → 1
 BTC buy at # → 49,050
@@ -5760,6 +5764,7 @@ rose and @ glass markets → 1
 short @ glass place → −$42.42
 short @ phone place → −$42.42
 sold → +$5.66
+trade → +$9.00
 up to # → $1,005.00
 worth @ glass trade → $1,005.00
 worth @ phone trade → $1,025.10
@@ -5847,6 +5852,7 @@ Avalanche @ glass home → +2.15% | 0.8×
 Avalanche @ glass if → +2.15% | 0.8×
 Avalanche @ glass markets → +2.15%
 Avalanche @ glass own → +2.15% | 0.8×
+BTC @ glass door → 50,250 | +2.53%
 BTC · Change → +2.53%
 BTC · Interval → 1
 BTC · Rate → +0.0017%
@@ -6426,7 +6432,7 @@ glass done buy a coin → 3 3 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
 phone done buy a coin → 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
 glass done margin → 1 1 0 0 1 1 1 0 0 0 1 0 0 0 1 0 0 0 0 0 0
 desk day left → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0
-glass door → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass door → 1 1 1 0 0 0 0 0 1 0 0 1 1 1 0 0 0 1 0 1 0
 glass read → 1 1 1 1 4 4 4 1 1 1 1 1 1 1 1 0 2 1 1 1 1
 phone close BTC → 1 1 1 1 0 0 0 0 1 1 1 1 1 1 0 0 1 1 1 1 0
 phone close SOL → 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1 1 0 1 0 1 0
@@ -7194,7 +7200,12 @@ beforeAll(async () => {
   };
   await mount(views);
   // The door says what waits there once the hand is on it.
-  await act(async () => boxes.get('glass door')!.querySelector('button')!.focus());
+  await act(async () =>
+    boxes
+      .get('glass door')!
+      .querySelector('button')!
+      .dispatchEvent(new Event('pointerover', { bubbles: true })),
+  );
   /** As a new price would: a form asks for the market first, and draws what came of it with the next price. */
   const again = async (all: readonly View[]): Promise<void> => {
     await act(async () => all.forEach((one) => roots[views.indexOf(one)]!.render(one[1]())));
