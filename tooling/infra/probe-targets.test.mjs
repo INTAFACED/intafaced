@@ -2,10 +2,12 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
-import { openSync, mkdtempSync, readFileSync, writeFileSync, copyFileSync, rmSync, chmodSync, mkdirSync } from 'node:fs';
+import { existsSync, openSync, mkdtempSync, readFileSync, writeFileSync, copyFileSync, rmSync, chmodSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { once } from 'node:events';
+import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { composeConfig, render, targetsOf, OUT } from './probe-targets.mjs';
 
@@ -22,19 +24,10 @@ const blockOf = (service) => {
   return m[1];
 };
 const run = (args) => spawnSync('docker', args, { encoding: 'utf8' });
-const say = (m) => {
-  const grandparent = /^PPid:\s+(\d+)$/m.exec(readFileSync(`/proc/${process.ppid}/status`, 'utf8'))[1];
-  writeFileSync(`/proc/${grandparent}/fd/1`, `MEASURE ${Math.round(performance.now())} ${m}\n`, { flag: 'a' });
-};
-say(
-  `loaded; dirty ${/Dirty:.*/.exec(readFileSync('/proc/meminfo', 'utf8'))[0]} shm ${run(['info', '--format', '{{.Driver}}']).stdout.trim()} ${spawnSync('findmnt', ['-no', 'OPTIONS', '/dev/shm'], { encoding: 'utf8' }).stdout.trim()}`,
-);
-process.on('exit', () => say('exit'));
 const containers = [];
 const children = [];
 const dirs = [];
 after(() => {
-  say('after');
   for (const id of containers) run(['rm', '-f', id]);
   for (const c of children) c.kill('SIGKILL');
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
@@ -53,11 +46,29 @@ const DIRECT = process.platform === 'linux';
 const exec = promisify(execFile);
 const curl = async (args) => (await exec('curl', ['-fsSL', '--retry', '3', '--max-time', '60', ...args], { maxBuffer: 2 ** 24 })).stdout;
 
+// Unpacks a layer while it is still downloading. Nothing runs from it before its digest was right.
+async function unpackLayer(url, token, digest, dir, wanted) {
+  const from = spawn('curl', ['-fsSL', '--max-time', '60', '-H', `Authorization: Bearer ${token}`, url], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const to = spawn('tar', ['-xz', '-C', dir, '--no-same-owner', ...(wanted ? [wanted] : [])], { stdio: ['pipe', 'inherit', 'inherit'] });
+  const ended = Promise.all([once(from, 'close'), once(to, 'close')]);
+  const hash = createHash('sha256');
+  const tee = async function* (chunks) {
+    for await (const c of chunks) {
+      hash.update(c);
+      yield c;
+    }
+  };
+  const [[[got], [unpacked]]] = await Promise.all([ended, pipeline(from.stdout, tee, to.stdin)]);
+  assert.deepEqual([got, unpacked], [0, 0], `${url}: curl and tar ended with ${got} and ${unpacked}`);
+  assert.equal(`sha256:${hash.digest('hex')}`, digest, `${url} is not what its digest says`);
+}
+
 async function unpack(service, dir, wanted = null) {
   const [, repo, tag] =
     /^([\w.-]+\/[\w.-]+):([\w.-]+)$/.exec(imageOf(service)) ?? assert.fail(`${service}: not a Docker Hub image with a tag`);
   const { token } = JSON.parse(await curl([`https://auth.docker.io/token?service=registry.docker.io&scope=repository:${repo}:pull`]));
-  say(`${service} token`);
   const get = (path, ...args) => curl(['-H', `Authorization: Bearer ${token}`, ...args, `https://registry-1.docker.io/v2/${repo}/${path}`]);
   const checked = async (path, digest, ...args) => {
     const text = await get(`${path}/${digest}`, ...args);
@@ -77,18 +88,17 @@ async function unpack(service, dir, wanted = null) {
     assert.ok(at >= 0, `${service}: no layer brings /${wanted}`);
     layers = [layers[at]];
   }
-  say(`${service} manifests`);
-  const files = layers.map((_, i) => join(dir, `layer-${i}.tgz`));
-  await Promise.all(layers.map((digest, i) => get(`blobs/${digest}`, '-o', files[i])));
-  say(`${service} downloaded`);
-  for (const [i, digest] of layers.entries()) {
-    const [{ stdout }] = await Promise.all([
-      exec('sha256sum', [files[i]]),
-      exec('tar', ['-xzf', files[i], '-C', dir, '--no-same-owner', ...(wanted ? [wanted] : [])]),
-    ]);
-    assert.equal(`sha256:${stdout.split(' ')[0]}`, digest, `${service}: a layer is not what its digest says`);
+  // In their order, because a later layer may replace a file of an earlier one.
+  for (const digest of layers) {
+    for (let left = 2; ; left -= 1) {
+      try {
+        await unpackLayer(`https://registry-1.docker.io/v2/${repo}/blobs/${digest}`, token, digest, dir, wanted);
+        break;
+      } catch (e) {
+        if (left === 0) throw e;
+      }
+    }
   }
-  say(`${service} unpacked`);
   return join(dir, 'bin');
 }
 // Both start now, side by side. A failure is thrown in the test that awaits it.
@@ -101,7 +111,6 @@ const exporterBin = DIRECT && fetched('blackbox-exporter', tempDir('probe-export
 const promtoolBin = DIRECT && fetched('prometheus', tempDir('probe-promtool-'), 'bin/promtool');
 
 test('probe-targets.json is what docker-compose.apps.yml gives today, and holds every service with a healthcheck', () => {
-  say('test 1 starts');
   const config = composeConfig();
   assert.equal(readFileSync(OUT, 'utf8'), render(config), 'stale: run node tooling/infra/probe-targets.mjs');
   assert.ok(config.services['svc-edge'].environment.EDGE_UPSTREAMS_OFF.split(',').includes('AGENTS_URL'));
@@ -116,7 +125,6 @@ test('probe-targets.json is what docker-compose.apps.yml gives today, and holds 
 });
 
 test('a new service with a healthcheck is probed; one outside the beta is not; an unknown check refuses by name', () => {
-  say('test 2 starts');
   const node = { test: ['CMD', 'node', '/app/tooling/infra/healthcheck.mjs'] };
   const services = {
     'svc-new': { healthcheck: node, environment: { HTTP_PORT: '4099' } },
@@ -141,7 +149,6 @@ test('a new service with a healthcheck is probed; one outside the beta is not; a
 });
 
 test('Prometheus reads the probe list, the compose file mounts it, and the exporter runs in profile beta', () => {
-  say('test 3 starts');
   const prom = readFileSync(join(INFRA, 'prometheus.yaml'), 'utf8');
   const job = prom.slice(prom.indexOf('- job_name: app-health'));
   assert.match(job, /files: \['probe-targets\.json'\]/);
@@ -154,7 +161,6 @@ test('Prometheus reads the probe list, the compose file mounts it, and the expor
 });
 
 test('each probe module passes a live target and fails a dead one, in the pinned exporter', async () => {
-  say('test 4 starts');
   const www = tempDir('probe-www-');
   mkdirSync(join(www, 'cgi-bin'));
   const cgi = (name, status, body) => {
@@ -209,7 +215,6 @@ test('each probe module passes a live target and fails a dead one, in the pinned
     '-c',
     `for i in $(seq 300); do wget -qO- http://${web}/-/healthy >/dev/null 2>&1 && wget -qO- http://${live}/cgi-bin/health >/dev/null 2>&1 && exit 0; sleep 0.1; done; exit 1`,
   ]);
-  say('ready');
   assert.equal(ready.status, 0, logs());
   const probe = (module, target) => {
     const r = inside(['wget', '-qO-', `http://${web}/probe?module=${module}&target=${encodeURIComponent(target)}`]);
@@ -227,13 +232,14 @@ test('each probe module passes a live target and fails a dead one, in the pinned
   assert.equal(probe('evm_rpc', `http://${live}/cgi-bin/rpc-error`), 0);
 });
 
+// promtool forces its small working files out to the disk, which has the same wait: in memory it has none.
+const MEMORY = existsSync('/dev/shm') ? { TMPDIR: '/dev/shm' } : {};
 const promtool = async (dir, args) =>
   DIRECT
-    ? spawnSync(join(await promtoolBin, 'promtool'), args, { encoding: 'utf8', cwd: dir })
+    ? spawnSync(join(await promtoolBin, 'promtool'), args, { encoding: 'utf8', cwd: dir, env: { ...process.env, ...MEMORY } })
     : run(['run', '--rm', '--entrypoint', 'promtool', '-v', `${dir}:/cfg:ro`, '-w', '/cfg', imageOf('prometheus'), ...args]);
 
 test('the rule tests fail on a planted fault: ServiceDown no longer reading the probes', async () => {
-  say('test 5 starts');
   const dir = tempDir('alerts-probe-planted-');
   copyFileSync(join(INFRA, 'prometheus-alerts.test.yaml'), join(dir, 'prometheus-alerts.test.yaml'));
   const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');
