@@ -6,7 +6,7 @@ import type { Alert } from '../../../plug/markets.ts';
 import { opensAhead } from '../../../../data/page-away.ts';
 import { onBlank } from '../../../base/blank.ts';
 import { cmp, fromPixel, toPixel, toStep } from '../../../base/dec.ts';
-import { pricedOf } from '../../../base/distance.ts';
+import { drawnOf, pricedOf } from '../../../base/distance.ts';
 import { money, percent, price as stepped, short } from '../../../base/format.ts';
 import { sameKnown } from '../../../base/known.ts';
 import { boxOf, pointOf, rollOf, sharpOf } from '../../../base/size.ts';
@@ -1772,7 +1772,12 @@ export class Stage implements Drawn {
         GAP,
         last,
       );
-      crowd.push(...all.filter((_, i) => !written.has(i)));
+      const faint = drawnOf(
+        all.map((l) => ({ at: l.y })),
+        written,
+        GAP / 3,
+      );
+      crowd.push(...all.filter((_, i) => faint.has(i)));
       all = all.filter((_, i) => written.has(i));
     }
     all.sort((a, b) => a.y - b.y || (a.kind === 'last' ? -1 : b.kind === 'last' ? 1 : 0));

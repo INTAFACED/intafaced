@@ -484,6 +484,7 @@ function Acceptance() {
     <div className="ft-accept">
       {info.byKey ? <small>{info.byKey}</small> : null}
       {info.restless ? <small>{info.restless}</small> : null}
+      {info.ordersCut ? <small>{info.ordersCut}</small> : null}
       {different ? (
         <small>
           {/* The value above goes on with the prices. These two are of one moment, so that they can be laid side by side. */}

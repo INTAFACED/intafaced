@@ -32,7 +32,15 @@ function desk() {
       orders: 0,
       coins: 0,
     };
-    const copy = { ...none, address: null, at: new Date(COPIED), steady: true, reading: 'r', copiedAt: new Date(COPIED) };
+    const copy = {
+      ...none,
+      address: null,
+      at: new Date(COPIED),
+      steady: true,
+      ordersCut: true as const,
+      reading: 'r',
+      copiedAt: new Date(COPIED),
+    };
     now = { ...now, stands, copy: copied ? partial<AccountCopyMade>(copy) : null };
   };
   const answer = async () => ({ venueId: 'practice', value: now, asOf: new Date(), reportedAt: new Date() });
@@ -61,7 +69,8 @@ it('says once that a copy is gone, however it went', async () => {
   const first = start();
   expect(await first.get({ owner: OWNER })).toMatchObject({ paidElsewhere: ['1:0xab:0'] });
   stand('2', true);
-  await first.get({ owner: OWNER });
+  // Catches: the app never hearing that the exchange named only a part of the orders (#19580).
+  expect(await first.get({ owner: OWNER })).toMatchObject({ copy: { ordersCut: true } });
   expect(closed).not.toHaveBeenCalled();
 
   const later = start();

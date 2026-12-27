@@ -97,6 +97,25 @@ test('judgeAgain re-runs the newest seal, and waits first for one that is judgin
   await assert.rejects(ask(3), /HTTP 403 API rate limit exceeded/);
 });
 
+// Catches: a change that waited for ever, because GitHub's list had no seal for it for a moment (eleven times in one evening).
+test('judgeAgain looks again when the list has no seal, and gives up on a commit that never had one', async () => {
+  const ask = (lists, tries, waits = []) =>
+    judgeAgain({
+      repo: 'o/r',
+      sha: 'a',
+      get: async () => ({ workflow_runs: lists.shift() ?? [] }),
+      post: async () => ({ status: 201 }),
+      tries,
+      sleep: async (ms) => waits.push(ms),
+    });
+  assert.equal(await ask([[], [], [{ id: 1, status: 'completed' }]], 285), 'its seal is judged again');
+  const waits = [];
+  await assert.rejects(ask([], 285, waits), /no seal has run on this commit/);
+  const spent = waits.reduce((a, b) => a + b, 0);
+  assert.ok(spent >= 60_000 && spent <= 120_000, `gave up after ${spent} ms`);
+  await assert.rejects(ask([], 1), /no seal has run on this commit/);
+});
+
 test('waitMsFor polls fast for early tries then backs off to the slow interval', () => {
   for (let n = 1; n <= 8; n++) assert.equal(waitMsFor(n), WAIT_FAST_MS, `try ${n}`);
   for (const n of [9, 10, 285]) assert.equal(waitMsFor(n), WAIT_SLOW_MS, `try ${n}`);

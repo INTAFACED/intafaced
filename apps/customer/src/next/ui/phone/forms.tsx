@@ -560,7 +560,10 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   useEffect(() => {
     if (less) count('worth');
   }, [less]);
-  const [stop, put] = useState<string | null>(page.stop ?? null),
+  const [typed, put] = useState<string | null>(page.stop ?? null),
+    /** The stop that was offered for a loss, and the price of the order it was worked out for. Nobody typed it, so it counts for that price alone. */
+    [kept, keep] = useState<{ stop: string; at: Dec | null } | null>(null),
+    stop = typed ?? (kept?.at === limit ? kept.stop : null),
     [target, aim] = useState<string | null>(page.target ?? null),
     [edit, turn] = useState<'price' | 'stop' | 'target'>('stop'),
     better = (): string => away(mark, m, 0.02, up),
@@ -683,7 +686,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     keepLossTerms = () => {
       if (!byLoss) return;
       pull(lever);
-      if (stopAt) put(stopAt);
+      if (typed === null && stopAt) keep({ stop: stopAt, at: limit });
     },
     turnTo = (to: Basis): void => {
       if (to === by) return;
@@ -1913,6 +1916,7 @@ function MoneyFacts({
   const plug = usePlug(),
     sum = (x: Dec | null | undefined): string => (x === null || x === undefined ? '–' : usd ? cash(x) : `${many(x, 8)} ${asset}`),
     m = useMarket(v?.risk?.market);
+  useLive(plug.holdings);
   return (
     <div className="facts">
       <Fact name="Fee">{v ? feeAhead(v) : '–'}</Fact>

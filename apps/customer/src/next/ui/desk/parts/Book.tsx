@@ -38,6 +38,11 @@ function depthRows(levels: readonly Level[]) {
   return levels.map((l) => ({ ...l, total: (sum = add(sum, l.size)) }));
 }
 type Depth = ReturnType<typeof depthRows>;
+/** All that waits on one side, for the line that says both beside their numbers. From six figures on it is said short, or the coin's name is cut. */
+function sumOf(rows: Depth): string {
+  const all = rows.at(-1)?.total ?? '0';
+  return cmp(all, '100000') < 0 ? number(toPixel(all), 3, 1) : short(all);
+}
 /** Of a coin that costs a fraction of a cent the sums are nine figures long and run into the sizes beside them. Then they are said short. */
 const LONG_SUM = 10_000_000;
 /** In a book narrower than this the sizes and sums of a coin such as Ether have no room for all of their figures. */
@@ -315,7 +320,7 @@ export function Book({ m }: { m: Market }) {
                   </div>
                   <Pair name={asks.length === bids.length ? count + ' levels' : bids.length + ' bids · ' + asks.length + ' asks'}>
                     <span data-open>
-                      {number(b, 3, 1)} / {number(a, 3, 1)} {m.base}
+                      {sumOf(bids)} / {sumOf(asks)} {m.base}
                     </span>
                   </Pair>
                   {extra >= 150 && (

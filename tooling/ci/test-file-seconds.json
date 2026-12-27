@@ -556,7 +556,7 @@
       "test/e2e/practice.test.ts": 4689,
       "test/e2e/proof.test.ts": 3868,
       "test/e2e/refusals.test.ts": 18781,
-      "test/e2e/two-copies-share.test.ts": 78000,
+      "test/e2e/two-copies-share.test.ts": 21000,
       "test/e2e/two-copies.test.ts": 22000
     },
     "services/svc-payout-desk": {
