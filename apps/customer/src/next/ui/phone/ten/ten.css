@@ -276,7 +276,10 @@
     transform: translateY(10px);
   }
 }
-/* What it lies over can still be pushed up from under it. */
+/* Nothing is read through it, and what it lies over can still be pushed up from under it. */
+.ph .c-acts:has(.tn-line:not([hidden]))::before {
+  height: calc(var(--foot) + 140px);
+}
 .ph .sh-body:has(~ .c-acts .tn-line:not([hidden])) .sh-end.tall {
   padding-bottom: 64px;
 }

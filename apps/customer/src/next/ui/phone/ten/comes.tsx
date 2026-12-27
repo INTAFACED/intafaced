@@ -7,7 +7,8 @@ import { useContext, useEffect, useRef, useState, type JSX } from 'react';
 import { DeskSeat } from '../../../base/desk-entry.ts';
 import { stoodAt } from '../../../base/first-picture.ts';
 import { mayTurn, seenRecorded } from '../../../base/recorded.ts';
-import { coin, holds, whenOf } from '../../../base/recorded-words.ts';
+import { coin, figure, whenOf } from '../../../base/recorded-words.ts';
+import { stopNoun } from '../../../base/stop-words.ts';
 import { usePart } from '../../../base/use-live.ts';
 import { onceSeen } from '../../../base/windows.ts';
 import type { Asset } from '../../../plug/markets.ts';
@@ -112,8 +113,11 @@ export function Comes({ a, hidden }: { a: Asset; hidden: boolean }): JSX.Element
     <div ref={line} className="tn-line" hidden={waits || hidden}>
       <button type="button" className="float" onClick={() => go.current(false)}>
         <span>
-          <b>{holds(here.hour)}</b>
-          <small>{whenOf(here.hour)} · the next ten minutes are hidden</small>
+          {/* Beside live prices nothing may say that somebody holds this right now. */}
+          <b>
+            {figure(here.position.size)} {coin(here.position)} and no {stopNoun(here.position.side)}
+          </b>
+          <small>{whenOf(here.hour)} · Recorded prices</small>
         </span>
         <em>Take it over</em>
       </button>
