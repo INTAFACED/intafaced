@@ -10,9 +10,8 @@ const sendIt = async () => {
   const h = pg.locator('button:visible').filter({ hasText: /^Hold/ }).last(); print((await h.innerText()).split('\n')[0]);
   const b = await h.boundingBox(); await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await pg.mouse.down(); await pg.waitForTimeout(3500); await pg.mouse.up(); await pg.waitForTimeout(5000);
 };
-await long(/Solana/); await pread('phone, form opened'); print(JSON.stringify(await pg.evaluate(() => globalThis.__f)));
-print(await q.snap('p1'));
-const b = await form.locator('.smallerLine button').boundingBox(); print('button', JSON.stringify(b), 'thumb', await pg.evaluate(() => { const e = document.querySelector('.sh[data-page="trade"] .smallerLine button'); const r = e.getBoundingClientRect(); const s = getComputedStyle(e, '::before'); return s.height + ' high, ' + s.top; }));
-await form.locator('.smallerLine button').tap(); await pg.waitForTimeout(700); await pread('pressed'); print(await q.snap('p2'));
-await form.locator('.f-amount input').first().fill('800'); await pg.waitForTimeout(500); await pread('800 typed'); print(await q.snap('p3'));
-await sendIt(); await pkept(); print(await q.snap('p4'));
+const allow = pg.locator('button:visible').filter({ hasText: /^Allow trading/ }).last();
+if (await allow.count()) { await allow.click(); await pg.waitForTimeout(6000); print((await pg.locator('.sh:visible button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).join(' | ').slice(-200)); }
+const h = pg.locator('button:visible').filter({ hasText: /^Hold/ }).last(); print((await h.innerText()).split('\n')[0]);
+const b = await h.boundingBox(); await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await pg.mouse.down(); await pg.waitForTimeout(3500); await pg.mouse.up(); await pg.waitForTimeout(5000);
+await pkept(); print(await q.snap('p4'));
