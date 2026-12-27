@@ -9,7 +9,7 @@ import type { Address } from 'viem';
 import { localAccount } from '../support/local-chain.js';
 import { codeOf, usdc, World } from '../support/world.js';
 
-/** The real server over HTTP, a real Postgres, and a local chain with Circle's and Safe's own code. */
+/** The real server over HTTP and a real Postgres, on a local chain with Circle’s and Safe’s own code. */
 let w: World;
 beforeAll(async () => {
   w = await World.create(inject('postgres'));
