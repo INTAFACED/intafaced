@@ -15,10 +15,6 @@ concurrency:
   group: merge-seal-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: false
 
-env:
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000 # as in ci.yml: a checkout that stalls asks again
-  GIT_HTTP_LOW_SPEED_TIME: 15
-
 jobs:
   seal:
     name: Judge this commit
