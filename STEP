@@ -1,4 +1,4 @@
-await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,1500));
-await t.go('/trade'); await page.waitForTimeout(8000); await t.snap('trade');
+await t.go('/'); await page.waitForTimeout(3000); await t.snap('home2');
+await page.getByRole('button',{name:'Desk',exact:true}).first().click().catch(async()=>{await page.getByRole('link',{name:'Desk'}).first().click()}); await page.waitForTimeout(8000); await t.snap('desk');
+print(page.url().replace(/https:\/\/[^/]+/,''));
 print((await page.locator('body').innerText()).slice(0,2500));
