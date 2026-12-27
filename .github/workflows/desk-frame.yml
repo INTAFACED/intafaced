@@ -29,7 +29,7 @@ jobs:
         run: cd apps/customer && npx tsc --noEmit -p . 2>&1 | head -60
       - name: Rules
         if: always()
-        run: npx prettier --check $(git diff --name-only --diff-filter=AM origin/main -- apps docs ':!apps/customer/speed' | tr '\n' ' ') ; npx eslint $(git diff --name-only --diff-filter=AM origin/main -- 'apps/**/*.ts' 'apps/**/*.tsx' ':!apps/customer/speed' | tr '\n' ' ') 2>&1 | tail -60
+        run: npx prettier --ignore-unknown --check $(git diff --name-only --diff-filter=AM origin/main -- apps docs ':!apps/customer/speed' | tr '\n' ' ') ; npx eslint $(git diff --name-only --diff-filter=AM origin/main -- 'apps/**/*.ts' 'apps/**/*.tsx' ':!apps/customer/speed' | tr '\n' ' ') 2>&1 | tail -60
   build:
     name: Build ${{ matrix.which }}
     runs-on: ubuntu-24.04
