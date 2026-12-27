@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, memo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { pageSession } from '../features/session/page-session';
@@ -11,12 +11,14 @@ import type { Account, Plug } from './plug';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock('./ui/glass', () => ({
-  default: function Home({ plug }: ProductProps) {
-    const account = useLive(plug.account);
-    return <main>{account.is === 'known' ? `You have $${account.value.equity}` : 'Sign in to see your money'}</main>;
-  },
-}));
+vi.mock('./ui/glass', () => {
+  // Like Home's own figures: it draws again only when what it shows has changed, and not because the page around it does.
+  const Sum = memo(function Sum({ of }: { of: Plug['account'] }) {
+    const account = useLive(of);
+    return account.is === 'known' ? `You have $${account.value.equity}` : 'Sign in to see your money';
+  });
+  return { default: ({ plug }: ProductProps) => <Sum of={plug.account} /> };
+});
 
 const partial = <T,>(some: Partial<T>): T => some as T;
 const known = (equity: string) => ({ is: 'known', value: partial<Account>({ equity }), at: 0 }) as const;
