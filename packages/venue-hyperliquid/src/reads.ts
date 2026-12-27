@@ -44,6 +44,7 @@ import {
   type UserVenueWithdrawalTerms,
   type UserVenueArrival,
   type UserVenueDeparture,
+  type UserVenueLoan,
   type UserVenueOwnMove,
   type UserVenueDeposit,
   type UserVenueBuilderClaim,
@@ -1903,6 +1904,42 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       startTime = lastTime;
       if (startTime > (this.longLedgers.get(user)?.startTime ?? 0)) this.keepLongLedger(user, { before, startTime });
     }
+  }
+
+  /**
+   * What the account lends out and what it owes at the exchange, with the interest until now. Its balances have neither: on 27 Dec 2026 a public
+   * account that lent out 50,000 USDC had them no more in its `total`, and one that had borrowed 11,950 had those in it like its own.
+   *
+   * External: the list of moves names every loan (`borrowLend`), and that list is read anyway for what came and left. So an account that never had one
+   * costs no question more. With portfolio margin the balances count both themselves: `total` has what is lent (`supplied`) and is below zero by
+   * what is owed (`borrowed`), as six such accounts said that day.
+   */
+  async loans(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLoan[]>> {
+    const user = this.user(account);
+    if (!(await this.hadLoans(user))) return this.asOf([]);
+    const mode = await this.reportedMode(account);
+    if (mode === 'portfolio_margin') return this.asOf([]);
+    if (mode === null) throw new Error('venue answer: the account mode is not said, so nobody knows whether its balances count its loans');
+    const [raw, { tokenNames }] = await Promise.all([this.info({ type: 'borrowLendUserState', user }), this.loadMarkets()]);
+    const value = arr(obj(raw, 'borrowLendUserState').tokenToState, 'loans').flatMap((row): UserVenueLoan[] => {
+      const [token, state] = arr(row, 'a loan');
+      const now = obj(state, 'a loan');
+      const [lent, owed] = [amt(obj(now.supply, 'lent').value, 'lent'), amt(obj(now.borrow, 'owed').value, 'owed')];
+      if (lent === ZERO && owed === ZERO) return [];
+      const asset = tokenNames.get(int(token, 'the token of a loan'));
+      if (asset === undefined) throw new Error('venue answer: a loan in a token that is not listed');
+      return [{ asset, lent, owed }];
+    });
+    return this.asOf(value.sort((a, b) => a.asset.localeCompare(b.asset)));
+  }
+
+  /** Whether the list of moves names a loan. Also yes for one too long for a single answer, as long as nobody read it to its end: that takes more than the question it would save. */
+  private async hadLoans(user: string): Promise<boolean> {
+    const isLoan = (entry: Json) => obj(obj(entry, 'ledger update').delta, 'ledger delta').type === 'borrowLend';
+    const { before, startTime } = this.longLedgers.get(user) ?? { before: [], startTime: 0 };
+    if (before.some(isLoan)) return true;
+    const last = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime }), 'ledger updates');
+    return last.length >= LEDGER_UPDATES_SURELY_WHOLE || last.some(isLoan);
   }
 
   private keepLongLedger(user: string, read: LongLedger): void {

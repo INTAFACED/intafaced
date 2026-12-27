@@ -890,6 +890,16 @@ export interface UserVenueVaultHoldings {
   readonly transfers: readonly UserVenueVaultTransfer[];
 }
 
+/**
+ * What an account lends out at the venue (`lent`) and what it owes there (`owed`) of one coin, both with the interest until now. Its balances have
+ * neither: what is borrowed lies in them like its own, and what is lent out doesn't lie in them at all.
+ */
+export interface UserVenueLoan {
+  readonly asset: string;
+  readonly lent: Amount;
+  readonly owed: Amount;
+}
+
 export interface UserVenueValidator {
   readonly address: string;
   readonly name: string;
@@ -1869,6 +1879,8 @@ export interface UserVenue {
   positionMode?(account: UserVenueAccount, symbol: string): Promise<AsOf<VenuePositionMode>>;
   vaults?(): Promise<AsOf<readonly UserVenueVault[]>>;
   vaultHoldings?(account: UserVenueAccount): Promise<AsOf<UserVenueVaultHoldings>>;
+  /** Empty: it lends nothing out and owes nothing, or its balances count both already. A venue without loans leaves it out. */
+  loans?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLoan[]>>;
   staking?(): Promise<AsOf<UserVenueStaking>>;
   stakingAccount?(account: UserVenueAccount): Promise<AsOf<UserVenueStakingAccount>>;
 

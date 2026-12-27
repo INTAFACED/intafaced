@@ -732,6 +732,10 @@ export const venueVaultHoldingsSchema = z.object({
 });
 export type VenueVaultHoldings = z.infer<typeof venueVaultHoldingsSchema>;
 
+/** What the account lends out at the exchange and what it owes there, coin by coin, with the interest until now. Its balances have neither. */
+export const venueLoansSchema = z.array(z.object({ asset: z.string().min(1), lent: decimalSchema, owed: decimalSchema }));
+export type VenueLoan = z.infer<typeof venueLoansSchema>[number];
+
 export const venueStakingSchema = z.object({
   asset: z.string(),
   validators: z.array(

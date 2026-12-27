@@ -41,6 +41,7 @@ import {
   waitingOrder,
   when,
   rough,
+  theirs,
 } from './kit.tsx';
 import { known } from './trail.ts';
 import { useKept } from './kept.ts';
@@ -133,7 +134,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
   const plug = usePlug(),
     // Somebody nobody knows yet has nothing here, and no line is needed to say so.
     stranger = useKnown(plug.who)?.as === 'visitor',
-    mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === a.symbol),
+    mine = (useKnown(theirs(plug)) ?? []).filter((h) => h.asset === a.symbol),
     p = positionsWithExits(useLive(plug.positions))?.find((x) => a.markets.includes(x.market)),
     m = useMarket(p?.market ?? a.main),
     own = useMarket(a.main),

@@ -13,6 +13,7 @@ import type {
   VenueFill,
   VenueFundingPayment,
   VenueHistoryRange,
+  VenueLoan,
   VenueMarket,
   VenueOrder,
   VenuePosition,
@@ -217,6 +218,17 @@ export const who = live<Who>(
 );
 
 // ---------------------------------------------------------------- the account
+
+const lentAndOwed = own<VenueLoan[]>(
+  (one) => `next-loans:${one}`,
+  (from, one, signal) => orNone(from.loans(one, signal)),
+  TERMS_MS,
+);
+/** What they lend out and owe at the exchange, coin by coin: in no balance, and in none of the account's figures. Play money has no loans. */
+export const loans = (get: Get): Answer<readonly VenueLoan[]> => {
+  const { up } = get(venueStatus);
+  return up?.venue.practice ? { value: [], at: Date.now() } : lentAndOwed(get);
+};
 
 /** What lies in the exchange's vaults: beside the account, and in none of its figures. */
 export const vaults = own(

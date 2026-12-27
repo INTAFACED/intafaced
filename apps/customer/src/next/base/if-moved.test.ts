@@ -55,6 +55,29 @@ describe('what waits on a coin fills on the way there', () => {
     const own = xrp('10', [{ what: 'stop', price: '0.5', size: '10' }], '0.8004');
     expect(at(own, '-0.375', '0.5').own[0]?.ends).toBe('stop');
   });
+  it('coins that are lent out keep falling, and what is owed of a coin falls with it', () => {
+    const with_ = (amount: Dec, lent: Dec) =>
+      withWaits(
+        [
+          {
+            asset: 'XRP',
+            where: 'trading',
+            amount,
+            price: '0.8',
+            value: mul(amount, '0.8', 'half-up'),
+            loan: { amount: lent, value: null },
+          },
+        ],
+        [],
+        [{ market: 'XRP-USDC', price: '0.7', size: '100' }],
+        () => 'XRP',
+        () => null,
+      )[0]!;
+    // 100 at hand are sold at 0.70, the 50 beside them stand at 0.60: 100 × −0.10 and 50 × −0.20
+    expect(at(with_('150', '50'), '-0.25')).toMatchObject({ change: '-20', own: [{ left: '50', cash: '70' }] });
+    // 100 are sold at 0.70 and 60 of them are owed: at 0.60 those cost less to give back
+    expect(at(with_('40', '-60'), '-0.25')).toMatchObject({ change: '2', own: [{ left: '-60', cash: '70' }] });
+  });
   it('coins that lie outside the trading account keep falling: nothing there can sell them', () => {
     const all = withWaits(
       [

@@ -311,7 +311,7 @@ export const Cash = ({ of, says = of }: { of: Numeric; says?: Numeric }) =>
  * What lies in trading: the same word and the same figure as on Home. `parts`: what of it stands behind futures and what buys coins, only where that
  * isn't all one sum. Every other figure of the account counts the part for futures.
  */
-export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins' | 'separateDollars' | 'together'>): {
+export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins' | 'separateDollars' | 'together' | 'loans'>): {
   all: Dec | null;
   /** `cents`: as it is written, so that together they come to `all` as it is written. */
   parts: readonly { readonly name: string; readonly of: Dec; readonly cents: Dec }[];
@@ -320,11 +320,14 @@ export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins' |
   if (all === null || a.equity === null) return { all, parts: [] };
   const futures = a.together?.equity ?? add(a.equity, a.separateDollars ?? '0');
   const dollars = a.forCoins?.all ?? '0';
-  if (cmp(all, futures) === 0 && cmp(dollars, '0') === 0) return { all, parts: [] };
+  const { lent, owed } = a.loans ?? { lent: '0', owed: '0' };
+  if (cmp(all, futures) === 0 && cmp(dollars, '0') === 0 && !a.loans) return { all, parts: [] };
   const parts = [
     ['For futures', futures],
     ['Dollars for coins', dollars],
-    ['Coins', sub(sub(all, futures), dollars)],
+    ['Coins', sub(all, add(futures, dollars, lent, sub('0', owed)))],
+    ['Lent out', lent],
+    ['Borrowed', sub('0', owed)],
   ] as const;
   // Rounded each for itself, they can miss the sum above them by a cent. So each is what the sum so far grows by in whole cents.
   let sum: Dec = '0';

@@ -95,6 +95,11 @@ export const ColIs = createContext<Col>({ lane: 'home', at: 0, pick: null, span:
 export const usePlug = (): Plug => useContext(HouseIs).plug;
 /** For drawing only: the sum and what is owned, from the last visit until the newest are there. A form, a review or a sentence takes them from the plug. */
 export const seenOf = (plug: Plug): Pick<Plug, 'account' | 'holdings'> => plug.seen ?? plug;
+/**
+ * For whoever says how much somebody has: with what is lent out at the exchange and less what is owed there, so that it comes to the sum of everything.
+ * What can be sold or sent is in `plug.holdings`. Before that is read, nothing of the last visit is told as theirs of now.
+ */
+export const theirs = (plug: Plug): Plug['holdings'] => (known(plug.holdings.read()) ? seenOf(plug).holdings : plug.holdings);
 export const useCol = (): Col => useContext(ColIs);
 /** Opens a page beside this one. */
 export function useOpen(): (id: string, page: Page | null, walk?: boolean) => void {

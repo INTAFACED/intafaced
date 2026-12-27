@@ -47,10 +47,10 @@ export function tradesInCents<T extends { readonly profit: Dec }>(rows: readonly
   return rows.map((row, i) => ({ ...row, cents: str(says[i]!) }));
 }
 
-type Written = Pick<Have, 'holdings' | 'places'>;
+type Written = Pick<Have, 'holdings' | 'places'> & Partial<Pick<Have, 'loans'>>;
 const isPar = (one: Holding): boolean => one.price === '1';
 
-function writtenOf({ holdings, places }: Written): Written {
+function writtenOf({ holdings, places, loans = [] }: Written): Written {
   const says = new Map<Holding, Scaled>();
   const tell = (rows: readonly Holding[], whole: Scaled, last: (one: Holding) => number) =>
     shared(
@@ -87,11 +87,13 @@ function writtenOf({ holdings, places }: Written): Written {
           whole,
         )[0]!
       : ZERO;
-    if (trading) {
-      const [par, other] = [rows.filter(isPar), rows.filter((one) => !isPar(one))];
-      tell(par, sub(whole, coins), () => 0);
-      tell(other, coins, () => 0);
-    } else tell(rows, whole, (one) => (isPar(one) ? 1 : 0));
+    if (trading)
+      tell(
+        rows.filter((one) => !isPar(one)),
+        coins,
+        () => 0,
+      );
+    else tell(rows, whole, (one) => (isPar(one) ? 1 : 0));
 
     // ---- what can leave, and what is held and by what. The dollars that can leave trading are in the form too, so they are touched last
     const held = place.stuck.filter((one) => one !== inCoins);
@@ -115,15 +117,54 @@ function writtenOf({ holdings, places }: Written): Written {
             );
       return { ...one, amount: str(amount), parts: one.parts.map((part, i) => ({ ...part, amount: str(each[i]!) })) };
     });
+    if (trading) {
+      // a loan has the cents of its line above, and the dollars at hand the rest
+      const lines = new Map(
+        stuck.flatMap((one) => (one.why === 'lent' || one.why === 'owed' ? (one.parts ?? []) : [])).map((one) => [one.id, one]),
+      );
+      const told = loans.map((one) => exact(lines.get(`${exact(one.amount) < ZERO ? 'owed' : 'lent'}-${one.asset}`)?.amount));
+      loans.forEach((one, i) => void says.set(one, told[i]!));
+      tell(rows.filter(isPar), sub(sub(whole, coins), sumOf(told)), () => 0);
+    }
     return { ...place, value: str(whole), mayLeave: str(may!), stuck };
   });
+  const said = (one: Holding): Holding => (one.value === null ? one : { ...one, cents: str(says.get(one) ?? cents(exact(one.value))) });
   return {
     places: written,
-    holdings: holdings.map((one) => (one.value === null ? one : { ...one, cents: str(says.get(one) ?? cents(exact(one.value))) })),
+    holdings: holdings.map(said),
+    loans: loans.map(said),
   };
 }
 
 const done = new WeakMap<object, Written>();
+/** What is there with its loans in it, coin by coin: the rows that come to everything. */
+export function withLoans({ holdings, loans = [] }: Written): readonly Holding[] {
+  const rows = [...holdings];
+  for (const one of loans) {
+    const at = rows.findIndex((row) => row.where === one.where && row.asset === one.asset && !row.onItsWay && !row.aside);
+    const loan = { amount: one.amount, value: one.value, ...(one.cents === undefined ? {} : { cents: one.cents }) };
+    const row = rows[at];
+    if (!row) rows.push({ ...one, loan });
+    else {
+      const both = (a: Dec | null | undefined, b: Dec | null | undefined) => (a == null || b == null ? null : str(add(exact(a), exact(b))));
+      const was = row.loan ?? { amount: '0', value: '0', cents: '0' };
+      const [inCents, ofLoans] = [both(row.cents, one.cents), both(was.cents, one.cents)];
+      rows[at] = {
+        ...row,
+        amount: both(row.amount, one.amount)!,
+        value: both(row.value, one.value),
+        ...(inCents === null ? {} : { cents: inCents }),
+        loan: {
+          amount: both(was.amount, one.amount)!,
+          value: both(was.value, one.value),
+          ...(ofLoans === null ? {} : { cents: ofLoans }),
+        },
+      };
+    }
+  }
+  return rows;
+}
+
 /** Shared out once for each time it was read, so that every screen has the very same figures. */
 export function written(have: Written): Written {
   const was = done.get(have);

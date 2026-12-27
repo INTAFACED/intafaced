@@ -28,6 +28,7 @@ import {
   pct,
   plain,
   priced,
+  theirs,
   tone,
   useAsset,
   useKnown,
@@ -1061,7 +1062,7 @@ function CoinLook({
     path = useKnown(plug.daily?.paths?.('1D'))?.[id],
     f = useKnown(plug.daily?.board)?.rows[id],
     p = (known(useLive(plug.positions)) ?? []).find((x) => a?.markets.includes(x.market)),
-    has = (known(useLive(plug.holdings)) ?? []).filter((h) => h.asset === a?.symbol);
+    has = (known(useLive(theirs(plug))) ?? []).filter((h) => h.asset === a?.symbol);
   useLive<unknown>(plug.money?.gaps ?? NOT_YET);
   if (!a) return null;
   const market = (buys ? a.own : p?.market) ?? a.main;

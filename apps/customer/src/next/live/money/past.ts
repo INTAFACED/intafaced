@@ -34,6 +34,8 @@ export interface PastIn {
   readonly paid?: PastIn['price'];
   /** Only the places named here. The whole of `has` and `worth` lies in them. */
   readonly only?: readonly Leg['where'][];
+  /** Coins that were borrowed once: whoever sold those had less than nothing of them. */
+  readonly owed?: ReadonlySet<string>;
   readonly notes?: readonly string[];
   /** What trading had made at the end of the record that every `made` counts to. With it each moment says what had been made until then. */
   readonly end?: Scaled;
@@ -235,7 +237,7 @@ interface Way {
   readonly stopped: string | null;
   readonly unpriced?: true;
 }
-interface WayIn extends Pick<PastIn, 'moved' | 'known' | 'price' | 'only' | 'unpriced'> {
+interface WayIn extends Pick<PastIn, 'moved' | 'known' | 'price' | 'only' | 'unpriced' | 'owed'> {
   /** The moments, the newest first. */
   readonly times: readonly Time[];
   /** What lies there now but the dollars. */
@@ -256,7 +258,7 @@ const eachOf = (moves: ReadonlyMap<string, Omit<Coin, 'worth'>> | null, worths: 
 };
 
 /** From now back through every move. */
-function wayBack({ moved, known, price, only, times: moments, coins, told, paid, unpriced = [] }: WayIn): Way {
+function wayBack({ moved, known, price, only, times: moments, coins, told, paid, unpriced = [], owed }: WayIn): Way {
   const amounts = new Map<string, Map<Leg['where'], Scaled>>();
   let [dollars, wallet]: [Scaled, Scaled] = [ZERO, ZERO];
   const put = ({ asset, where, amount }: Leg, way: 1n | -1n) => {
@@ -322,7 +324,7 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
       if (lay.some((one) => one.value === null)) return { steps, stopped: `What ${asset} was worth before then isn’t known.` };
       const value = sumOf(lay.map((one) => one.value!));
       // not every list tells a network's own fee, so a coin that paid some can come out a little under nothing
-      if (value < ZERO) {
+      if (value < ZERO && !owed?.has(asset)) {
         if (value > -SMALL) continue;
         return { steps, stopped: `Some ${asset} came in a way no list shows.` };
       }
@@ -341,6 +343,7 @@ const isSame = (a: WayIn, b: WayIn): boolean =>
   a.price === b.price &&
   a.paid === b.paid &&
   a.told === b.told &&
+  a.owed === b.owed &&
   alike(a.times, b.times, Object.is) &&
   alike(a.coins, b.coins, (x, y) => x.where === y.where && x.asset === y.asset && x.amount === y.amount) &&
   alike(a.known, b.known, (x, y) => x.from === y.from && x.words === y.words) &&
@@ -373,9 +376,20 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
   const made = recordedOf(all).reverse();
   const coins = all.has.filter((one) => !isDollar(one.asset));
   const told = all.has.every((one) => one.value !== undefined);
-  const { moved, known, price, only, unpriced, paid = price } = all;
+  const { moved, known, price, only, unpriced, owed, paid = price } = all;
   const times = made.map((one) => one.at);
-  const from: WayIn = { moved, known, price, paid, told, coins, times, ...(only ? { only } : {}), ...(unpriced ? { unpriced } : {}) };
+  const from: WayIn = {
+    moved,
+    known,
+    price,
+    paid,
+    told,
+    coins,
+    times,
+    ...(only ? { only } : {}),
+    ...(unpriced ? { unpriced } : {}),
+    ...(owed ? { owed } : {}),
+  };
   if (!kept.last || !isSame(kept.last.from, from)) kept.last = { from, is: wayBack(from) };
   const inWallet = sumOf(all.has.filter((one) => one.where === 'wallet' && isDollar(one.asset)).map((one) => one.amount));
   const { steps, stopped, unpriced: blind } = heldBy(inWallet, kept.last.is);
@@ -528,6 +542,47 @@ export function changeOf(a: Moment, b: Moment, note: string | null = null): Chan
     fees: str(part('fees')),
     ...(by ? { by } : {}),
     ...(note === null ? {} : { note }),
+  };
+}
+
+/** What the loans at the exchange did to what is theirs, and which coins were ever borrowed. */
+export interface Lending {
+  readonly moved: readonly Moved[];
+  readonly owed: ReadonlySet<string>;
+}
+const NONE: ReadonlySet<string> = new Set();
+/**
+ * The same moves where what is lent out and owed is counted now. `loans`: each such coin with its amount, below zero for one that is owed. Lending a
+ * coin or borrowing one then changes nothing: it is still theirs, or it is owed. Only the interest came or went, and the exchange says no more than what
+ * all of it comes to by now, so it counts at the last loan in that coin. They are the very same moves when there never was a loan.
+ */
+export function withoutLoans({ moved, loans }: { readonly moved: readonly Moved[]; readonly loans: string }): Lending {
+  const isLoan = (one: Moved) => one.beside === 'lending' || one.beside === 'loan';
+  const last = new Map<string, Moved>();
+  /** What the loans of each coin came to now, less all that went into them. */
+  const interest = new Map<string, Scaled>();
+  for (const one of moved) {
+    if (!isLoan(one)) continue;
+    if (one.at >= (last.get(one.asset)?.at ?? -Infinity)) last.set(one.asset, one);
+    interest.set(one.asset, add(interest.get(one.asset) ?? ZERO, sumOf(one.legs.map((leg) => leg.amount))));
+  }
+  if (last.size === 0) return { moved, owed: NONE };
+  for (const [asset, amount] of JSON.parse(loans) as [string, Dec][])
+    if (last.has(asset)) interest.set(asset, add(interest.get(asset)!, dec(amount) ?? ZERO));
+  const left = (one: Moved): Pick<Moved, 'legs' | 'fee'> => {
+    const amount = last.get(one.asset) === one ? interest.get(one.asset)! : ZERO;
+    const leg: Leg = { where: 'trading', asset: one.asset, amount };
+    if (amount === ZERO) return { legs: [], fee: null };
+    // what was paid is a cost like a fee, and what was earned is what the coin made
+    return amount > ZERO ? { legs: [leg], fee: null } : { legs: [{ ...leg, gas: true }], fee: { ...leg, amount: -amount, gas: true } };
+  };
+  return {
+    owed: new Set(moved.flatMap((one) => (one.beside === 'loan' ? [one.asset] : []))),
+    moved: moved.map((one): Moved => {
+      if (!isLoan(one)) return one;
+      const { beside: _, ...rest } = one;
+      return { ...rest, kind: 'gas', ...left(one) };
+    }),
   };
 }
 

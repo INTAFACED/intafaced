@@ -152,8 +152,8 @@ export interface Account {
   marginUsed: Dec;
   openProfit: Dec;
   /**
-   * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`, without those that are
-   * `aside`: while a copied account stands, it is that account alone. Not there
+   * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `seen.holdings`, without those that
+   * are `aside`: while a copied account stands, it is that account alone. Not there
    * while a place hasn't answered or doesn't any more: `seen.account` then has the last whole one, with its time.
    */
   everything?: Dec;
@@ -173,6 +173,11 @@ export interface Account {
    * for itself, by its name, the exchange's own as ''.
    */
   together?: Short & { lists: readonly (Short & { list: string })[] };
+  /**
+   * In dollars what is lent out at the exchange and what is owed there: both are in `inTrading` and `everything`, and in no other figure here, so `equity`
+   * has borrowed dollars in it like their own. Null: that couldn't be read. Absent where there is none.
+   */
+  loans?: { readonly lent: Dec; readonly owed: Dec } | null;
   /**
    * The margin of each trade in the cents Money writes for it, by market. Not there for a trade whose margin the account no longer covers:
    * `Position.margin` is the exact figure, and what a form works with.
@@ -447,6 +452,11 @@ export interface Holding {
   onItsWay?: true;
   /** Theirs, beside a copied account that stands in trading: a copy is `everything` by itself, so this is in no sum and in no picture of it. */
   aside?: true;
+  /**
+   * Of the figures here, what is lent out at the exchange less what is owed there, so below zero where more is owed. Only in `seen.holdings`, which
+   * come to `everything` with it: `holdings` has what is at hand, and only that can be sold or sent.
+   */
+  loan?: Pick<Holding, 'amount' | 'value' | 'cents'>;
 }
 /**
  * A coin of theirs in the trading account, with what ends it. The exchange has no stops for coins: `stop` is watched by our service, also

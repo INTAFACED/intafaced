@@ -365,6 +365,86 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     await expect(odd.ownMoves(RECORDED_ORDER_ACCOUNT)).rejects.toThrow('does not say what it did');
   });
 
+  // Catches: borrowed dollars counted as their own and lent ones as gone (#19586), a question more for everybody who never lent or borrowed, and a loan
+  // counted twice where the balances have it already. Answers of public accounts of 27 Dec 2026.
+  it('the loans read says what is lent out and owed, and asks for it only where the list of moves names a loan', async () => {
+    const NOW = RECORDED_ORDER_NOW_MS;
+    const moved = (...types: string[]) =>
+      types.map((type, n) => ({
+        time: NOW + n,
+        hash: `0x${n.toString(16).padStart(64, '0')}`,
+        delta: { type, token: 'USDC', amount: '1.0' },
+      }));
+    const lies = (basis: string, value = basis) => ({ basis, value });
+    const none = lies('0.0');
+    const LENDS = [[0, { borrow: none, supply: lies('50000.0', '50083.42301882') }]];
+    const OWES = [
+      [0, { borrow: lies('11950.0', '11968.91698505'), supply: none }],
+      [150, { borrow: none, supply: lies('678.55121399') }],
+      [268, { borrow: none, supply: none }],
+    ];
+    const tokens = Object.entries({ 0: 'USDC', 150: 'HYPE', 268: 'USDT0' }).map(([index, name]) => ({
+      name,
+      index: Number(index),
+      szDecimals: 2,
+      weiDecimals: 8,
+      tokenId: `0x${index.padStart(32, '0')}`,
+      isCanonical: true,
+    }));
+    const asked: string[] = [];
+    const answering = (ledger: unknown, loans: unknown, mode = 'unifiedAccount') => {
+      asked.length = 0;
+      return new HyperliquidTestnetUserVenue({
+        appEnv: 'test',
+        clock: () => new Date(NOW + 60_000),
+        fetch: async (_url, init) => {
+          const { type } = JSON.parse(String(init?.body)) as { type: string };
+          asked.push(type);
+          const says: Record<string, unknown> = {
+            userNonFundingLedgerUpdates: ledger,
+            borrowLendUserState: { tokenToState: loans, health: 'healthy', healthFactor: null },
+            userAbstraction: mode,
+            meta: { universe: [], marginTables: [] },
+            spotMeta: { tokens, universe: [] },
+            perpDexs: [null],
+          };
+          return { ok: true, status: 200, text: async () => JSON.stringify(says[type] ?? []) };
+        },
+      });
+    };
+    const loansOf = async (venue: HyperliquidTestnetUserVenue) => {
+      const [status, body] = await post(venue, '/loans', { account: RECORDED_ORDER_ACCOUNT });
+      expect(status).toBe(200);
+      return (body as { value: { asset: string; lent: string; owed: string }[] }).value.map((one) => [one.asset, one.lent, one.owed]);
+    };
+    expect(await loansOf(answering(moved('deposit', 'borrowLend'), LENDS))).toEqual([['USDC', '50083.42301882', '0']]);
+    expect(await loansOf(answering(moved('borrowLend'), OWES, 'disabled'))).toEqual([
+      ['HYPE', '678.55121399', '0'],
+      ['USDC', '0', '11968.91698505'],
+    ]);
+
+    // nobody who never lent or borrowed is asked for, and the list is the one that says what came and left
+    const without = answering(moved('deposit', 'send', 'withdraw'), LENDS);
+    expect(await loansOf(without)).toEqual([]);
+    expect(asked).toEqual(['userNonFundingLedgerUpdates']);
+
+    // the balances have both already
+    expect(await loansOf(answering(moved('borrowLend'), OWES, 'portfolioMargin'))).toEqual([]);
+    expect(asked).not.toContain('borrowLendUserState');
+
+    // a list too long for one answer can name a loan further on, until somebody read it to its end
+    const long = answering(moved(...Array.from({ length: 500 }, () => 'deposit')), LENDS);
+    expect(await loansOf(long)).toEqual([['USDC', '50083.42301882', '0']]);
+
+    // no answer is never an empty one
+    for (const [loans, mode] of [
+      [[[999, { borrow: lies('5.0'), supply: none }]], 'unifiedAccount'],
+      [LENDS, 'somethingNew'],
+      [undefined, 'unifiedAccount'],
+    ] as const)
+      await expect(answering(moved('borrowLend'), loans, mode).loans(RECORDED_ORDER_ACCOUNT)).rejects.toThrow('venue answer');
+  });
+
   // Catches: "not known" for good after a move to a sub-account or a vault (#17004), the leader's part of a vault counted as money that
   // came back, a move of somebody else in the same vault, and a move told as money that arrived from or went to somebody. Shapes as the testnet answers them.
   it('the own-moves read lists what went to and from sub-accounts and vaults, and the other two lists leave it out', async () => {

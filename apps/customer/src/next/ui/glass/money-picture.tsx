@@ -4,7 +4,7 @@
  * beside it is filled in.
  */
 import { memo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
-import { add, toPixel } from '../../base/dec.ts';
+import { add, toPixel, isZero, sub } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
@@ -230,8 +230,16 @@ function Vessel({
 const said = (k: Known<string>): string[] => ('value' in k ? k.value.split('|') : []);
 const summed = (all: readonly (Dec | null | undefined)[]): Dec | null =>
   all.length && all.every((x) => x) ? (all as Dec[]).reduce((a, b) => add(a, b)) : null;
+/** Only what is at hand: what is lent out and what is owed stand in lines of their own beside it. */
 const lying = (h: readonly Holding[], where: Where, asset?: string): readonly Holding[] =>
-  h.filter((x) => x.where === where && !x.onItsWay && (asset ? x.asset === asset : true));
+  h.flatMap((x) => {
+    if (x.where !== where || x.onItsWay || (asset !== undefined && x.asset !== asset)) return [];
+    if (!x.loan) return [x];
+    const { amount, value, cents } = x.loan,
+      less = (a: Dec | null | undefined, b: Dec | null | undefined): Dec | null => (a == null || b == null ? null : sub(a, b)),
+      left = less(x.amount, amount)!;
+    return isZero(left) ? [] : [{ ...x, amount: left, value: less(x.value, value), cents: less(x.cents, cents) ?? undefined }];
+  });
 /** What lies in a place, the most first, each with its size against the largest there, in thousandths. A price that changes neither draws nothing. */
 function useLying(plug: Plug, where: Where): readonly { asset: string; size: number }[] {
   const k = usePart(seenOf(plug).holdings, (h) => {
@@ -299,7 +307,12 @@ const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: 
   );
 });
 
-const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = { positions: 'Behind trades', orders: 'Behind orders' };
+const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = {
+  positions: 'Behind trades',
+  orders: 'Behind orders',
+  lent: 'Lent out',
+  owed: 'Borrowed',
+};
 /** Its coins on one side, and on the other what holds its dollars: every trade and every order with what stands behind it. */
 function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
   const plug = usePlug(),
@@ -411,7 +424,7 @@ function Held({
     open = useOpen(),
     by = marketsBy(plug),
     trades = useKnown(plug.positions) ?? [],
-    most = Math.max(1e-9, ...(parts ?? []).map((x) => toPixel(x.amount)));
+    most = Math.max(1e-9, ...(parts ?? []).map((x) => Math.abs(toPixel(x.amount))));
   return (
     <>
       <p className="v-group" title={words}>
@@ -427,7 +440,7 @@ function Held({
             type="button"
             className="item v-row"
             title={x.words}
-            style={{ '--size': toPixel(x.amount) / most } as CSSProperties}
+            style={{ '--size': Math.abs(toPixel(x.amount)) / most } as CSSProperties}
             onClick={() => open('', x.market ? coinOf(plug, x.market) : { k: 'place', where: 'trading' })}
           >
             {x.market ? <Face of={baseOf(plug, x.market)} share={by.get(x.market)?.group === 'stock'} /> : <Sign of="line" />}

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { dec, roundScaled, str, sumOf } from '../../../data/decimal';
 
 /** The services as two people see them. Each answer is under the key it was asked with, as in the real one. */
 const w = vi.hoisted(() => {
@@ -73,6 +74,7 @@ function account(owner: string, user: string, equity: string) {
     [`next-deposits:${owner}`]: ok([]),
     [`next-withdrawals:${owner}`]: ok([]),
     [`next-vaults:${owner}`]: ok([]),
+    [`next-loans:${owner}`]: ok([]),
     [`next-money-spaces:${user}`]: ok(null),
     [`next-money-pools:${user}`]: ok(null),
     [`next-money-venue:${user}`]: ok({ enabled: false }),
@@ -380,6 +382,7 @@ describe('whose money it is', () => {
 
     // the side for coins can be empty, and then the exchange doesn't list it
     w.answers.set('b:0xben', ok([futures]));
+    w.answers.set('next-loans:0xben', ok([]));
     w.answers.set(
       'perps-account-summary:0xben',
       ok({ asset: 'USDC-PERP', equity: '11.13', free: '9.13', usedMargin: '2', withdrawable: '9.13' }),
@@ -498,6 +501,77 @@ describe('whose money it is', () => {
     // One balance behind everything, and the practice exchange, have nothing to add up.
     w.readings.get(key)!.set(ok({ ...main, whole: { known: true, value: '5975.578296' }, dexEquity: { known: true, value: [stocks] } }));
     expect(together()).toBeUndefined();
+  });
+
+  // Catches: $1,000 told as $1,500 after borrowing 500 and as $600 after lending 400 out (#19586), a sale of what is lent out, and a total from an
+  // account whose loans nobody could read. The last two are public accounts of 27 Dec 2026.
+  it.each([
+    ['borrowed 500', '1500', '0', [{ asset: 'USDC', lent: '0', owed: '500' }], '1000', { lent: '0', owed: '500' }],
+    ['lent 400 out', '600', '0', [{ asset: 'USDC', lent: '400', owed: '0' }], '1000', { lent: '400', owed: '0' }],
+    [
+      'lent 50,000 dollars out',
+      '139740.490116',
+      '0',
+      [{ asset: 'USDC', lent: '50083.42301882', owed: '0' }],
+      '189823.91313482',
+      { lent: '50083.42301882', owed: '0' },
+    ],
+    [
+      'borrowed dollars and lent coins out',
+      '2714.514867',
+      '3.5',
+      [
+        { asset: 'HYPE', lent: '678.55121399', owed: '0' },
+        { asset: 'USDC', lent: '0', owed: '11968.91698505' },
+      ],
+      '18027.64644155',
+      { lent: '27142.0485596', owed: '11968.91698505' },
+    ],
+  ])('counts what somebody has who %s', async (_, dollars, hype, loans, total, inDollars) => {
+    account('0xann', 'ann', dollars);
+    const lies = (asset: string, amount: string) => ({ asset, free: amount, locked: '0', total: amount });
+    w.answers.set('b:0xann', ok([lies('USDC', dollars), ...(hype === '0' ? [] : [lies('HYPE', hype)])]));
+    w.tickers = { 'HYPE-USDC': { mark: '40', last: '40', changePct: '0' } };
+    w.answers.delete('next-loans:0xann');
+    const money = await import('./index');
+    // until the exchange says which dollars are borrowed, no sum stands
+    expect(money.have.read()).toMatchObject({ is: 'loading' });
+    expect(money.ownAccount.read()).toMatchObject({ value: { inTrading: null } });
+
+    const { totalOf } = await import('../../base/total');
+    const reads = w.readings.get('next-loans:0xann')!;
+    reads.set(ok(loans));
+    expect(money.ownAccount.read()).toMatchObject({ value: { equity: dollars, inTrading: total, everything: total, loans: inDollars } });
+    // that much is theirs, and only what is at hand can be sold or sent
+    const amount = (rows: ReturnType<typeof money.holdings.read>, asset: string) =>
+      'value' in rows ? (rows.value.find((one) => one.asset === asset)?.amount ?? null) : null;
+    expect(amount(money.holdings.read(), 'USDC')).toBe(dollars);
+    expect(amount(money.holdings.read(), 'HYPE')).toBe(hype === '0' ? null : hype);
+    const all = money.owned.read();
+    expect(str(sumOf(('value' in all ? all.value : []).map((one) => dec(one.value)!)))).toBe(total);
+    // what was borrowed may leave as well, if the exchange lets it
+    expect(money.mayLeave.read()).toMatchObject({ value: str(roundScaled(dec(dollars)!, 2)) });
+    const places = money.places.read();
+    const trading = 'value' in places ? places.value.find((one) => one.where === 'trading')! : null;
+    const beside = trading!.stuck.filter((one) => one.why === 'lent' || one.why === 'owed');
+    expect(beside.map((one) => [one.words, one.parts!.map((part) => part.words)])).toEqual([
+      ...(loans.some((one) => one.lent !== '0') ? [['Lent out at the exchange', [expect.stringMatching(/^[\d.]+ (USDC|HYPE)$/)]]] : []),
+      ...(loans.some((one) => one.owed !== '0') ? [['Borrowed from the exchange', [expect.stringMatching(/^[\d.]+ USDC$/)]]] : []),
+    ]);
+
+    // no answer is no zero
+    reads.set(no);
+    const now = money.ownAccount.read();
+    expect(now).toMatchObject({ value: { inTrading: null, loans: null } });
+    expect('value' in now && totalOf(now.value)).toBeNull();
+    expect(money.have.read()).toMatchObject({
+      value: {
+        everything: null,
+        gaps: expect.arrayContaining([
+          expect.objectContaining({ where: 'trading', words: 'What you lend out and owe at the exchange couldn’t be read' }),
+        ]),
+      },
+    });
   });
 
   // Catches: an exchange that doesn't answer shown as an account with nothing in it.
@@ -1264,8 +1338,9 @@ describe('whose money it is', () => {
         { moveId: 'b', with: 'loan', direction: 'in', asset: 'USDC', amount: '500', movedAt: 1.5 },
       ],
       '9500',
-      [0, 10_000, 9_000, 9_580],
-      { deposits: '10080', apart: '-500', fees: '0', coins: '0' },
+      // 0.50 was earned and 0.20 is owed on top of it: what is known only as it stands now counts at the last loan
+      [0, 10_000, 10_000, 10_080.3],
+      { deposits: '10080', withdrawals: '0', fees: '0', coins: '0.3', note: expect.stringContaining('What lending made') },
     ],
   ])('knows what lay there before the exchange gave them %s', async (_, more, dollars, was, change) => {
     account('0xann', 'ann', dollars);
@@ -1277,6 +1352,7 @@ describe('whose money it is', () => {
     w.answers.set('next-arrivals:0xann', ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '10000', arrivedAt: at(5) }]));
     const reward = { moveId: 'r', with: 'reward', direction: 'in', asset: 'HYPE', amount: '2', movedAt: 2 };
     w.answers.set('next-own-moves:0xann', ok([reward, ...more].map((one) => ({ ...one, place: '', movedAt: at(one.movedAt) }))));
+    if (more.some((one) => one.with === 'loan')) w.answers.set('next-loans:0xann', ok([{ asset: 'USDC', lent: '1000.5', owed: '500.2' }]));
     const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
     const given = more.some((one) => one.asset === 'PURR');
     w.answers.set('b:0xann', ok([lies('USDC', dollars), lies('HYPE', '2'), ...(given ? [lies('PURR', '100')] : [])]));

@@ -289,7 +289,9 @@ function funding(s: Seen, names: Shelf, t: string): Said | null {
 /** What they own, each coin with the stops and the orders that wait on it, as Home counts it. Null: that isn't read. */
 function ownedNow({ plug }: Seen, names: Shelf): readonly Coin[] | null {
   const read = plug.holdings.read(),
-    holdings = read.is === 'known' ? read.value : null,
+    // with what is lent out and less what is owed
+    all = read.is === 'known' ? (plug.seen?.holdings ?? plug.holdings).read() : read,
+    holdings = all.is === 'known' ? all.value : null,
     quotes = val(plug.quotes.read());
   return (
     holdings &&

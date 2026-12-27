@@ -13,7 +13,7 @@ import * as account from '../account';
 import { whatIf } from '../act';
 import { quotes } from '../market';
 import { daysOf, everyDay } from '../markets/pasts';
-import { holdings } from '../money';
+import { holdings, owned } from '../money';
 import type { Row } from '../money/activity';
 import { everyEnded } from '../money/rooms';
 import { answer } from '../money/then';
@@ -201,13 +201,13 @@ const open = derive((get): Answer<Open & { readonly settling: boolean }> => {
   // whether a trade has a stop comes first of all, so nothing is said before the orders have answered, or didn't
   if (!has(orders) && orders.missing === 'loading') return LOADING;
   const [risk, sums] = [get(account.risked), get(account.soFars)];
-  const [coins, days] = [answer(get(holdings)), get(everyDay)];
+  const [coins, all, days] = [answer(get(holdings)), answer(get(owned)), get(everyDay)];
   const fills = account.orNull(account.readFills(get));
   const positions = get(account.positions);
   return map(answer(positions), (trades) => ({
     trades: positions.is === 'old' ? trades.map(aged) : trades,
     coins: has(coins) ? coins.value : null,
-    ...(has(coins) ? { lying: lyingIn(get, coins.value) } : {}),
+    ...(has(coins) && has(all) ? { lying: lyingIn(get, all.value) } : {}),
     opening: has(risk) ? openingIn(risk.value) : [],
     settling: !has(coins) && coins.missing === 'loading',
     whatIf: (prices) => whatIf(prices),

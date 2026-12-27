@@ -866,6 +866,12 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.vaultHoldings(a);
     },
+    '/api/v1/venue/loans': async (d, _q, { account: a }) => {
+      const venue = await d.venue();
+      if (!venue.loans)
+        throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: `${venue.venue.displayName} lends nothing` });
+      return venue.loans(a);
+    },
     '/api/v1/venue/staking-account': async (d, _q, { account: a }) => {
       const venue = await d.venue();
       if (!venue.stakingAccount)
@@ -991,6 +997,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/account-mode',
     '/api/v1/venue/position-mode',
     '/api/v1/venue/vault-holdings',
+    '/api/v1/venue/loans',
     '/api/v1/venue/staking-account',
     '/api/v1/venue/liquidation',
     '/api/v1/venue/liquidations',

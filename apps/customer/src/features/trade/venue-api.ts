@@ -38,6 +38,7 @@ import {
   venueAccountHistorySchema,
   type VenueHistoryRange,
   venueAccountModeSchema,
+  venueLoansSchema,
   venueVaultHoldingsSchema,
   venueLeverageSchema,
   venueOpeningRoomSchema,
@@ -543,6 +544,8 @@ export function venueApi(api: ApiClient) {
     agents: (owner: string, signal?: AbortSignal) => ownRead('agents', '/agents', venueAgentsSchema, { owner }, signal),
     departures: (owner: string, signal?: AbortSignal) => ownRead('departures', '/departures', venueDeparturesSchema, { owner }, signal),
     ownMoves: (owner: string, signal?: AbortSignal) => ownRead('ownMoves', '/own-moves', venueOwnMovesSchema, { owner }, signal),
+    /** What they lend out and owe at the exchange. In no balance. */
+    loans: (owner: string, signal?: AbortSignal) => ownRead('loans', '/loans', asOf(venueLoansSchema), { owner }, signal),
     openOrders: (owner: string, signal?: AbortSignal) =>
       ownRead('openOrders', '/orders/open', asOf(z.array(venueOrderSchema)), { owner }, signal),
     orderHistory: (owner: string, query: VenueHistoryQuery, signal?: AbortSignal) =>

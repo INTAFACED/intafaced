@@ -37,6 +37,7 @@ import {
   waitingOrder,
   when,
   whole,
+  theirs,
 } from '../columns/kit.tsx';
 import { unreadHere } from '../columns/can.ts';
 import { SOME, hadWords, leftOut } from '../columns/state.tsx';
@@ -274,7 +275,7 @@ const notAll = (unread: Unread): string | undefined => (unread.length ? `${leftO
 /** Nothing of it was found, and a place where it could lie wasn't read: that is no "none". */
 const unsureOf = (a: Asset): string => `How much ${nameOf(a)} you own isn’t known now`;
 const mineOf = (plug: Plug, a: Asset) => {
-  const all = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === a.symbol && cmp(h.amount, '0') > 0),
+  const all = (known(theirs(plug).read()) ?? []).filter((h) => h.asset === a.symbol && cmp(h.amount, '0') > 0),
     /** One coin can be traded in several markets at once. */ ps = (known(plug.positions.read()) ?? []).filter((x) =>
       a.markets.includes(x.market),
     );
@@ -433,7 +434,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (cashOnly) {
     const no = noCoins(plug);
     if (no) return no;
-    const usdc = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === 'USDC'),
+    const usdc = (known(theirs(plug).read()) ?? []).filter((h) => h.asset === 'USDC'),
       cents = countedIn(usdc),
       unread = unreadHere(plug, 'USDC').filter((g) => !g.aside),
       sum = usd(tot(cents.map((h) => h.amount)), false);

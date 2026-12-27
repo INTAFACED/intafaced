@@ -6,8 +6,9 @@ import type { Account, Dec, Holding, Known, Position } from '../plug.ts';
 export const accountAmount = (a: Account | null, field: 'equity' | 'withdrawable'): Dec | null =>
   !a || (field === 'withdrawable' && a.unread?.includes(field)) ? null : (a[field] ?? null);
 
-/** What an account shows as its total. Null: the exchange gave no such figure, and what it gave is a part of it, so nobody may read it as the whole. */
-export const totalOf = (a: Account): Dec | null => a.everything ?? (a.forCoins && a.inTrading === null ? null : accountAmount(a, 'equity'));
+/** What an account shows as its total. Null: the exchange gave no such figure, and what it gave is a part of it or may be borrowed, so nobody may read it as the whole. */
+export const totalOf = (a: Account): Dec | null =>
+  a.everything ?? ((a.forCoins && a.inTrading === null) || a.loans === null ? null : accountAmount(a, 'equity'));
 /** What that total is made of. While a copied account stands, what they have themselves lies beside it, and is in no sum and no share. */
 export const countedIn = (all: readonly Holding[]): readonly Holding[] => all.filter((h) => !h.aside);
 /** What a coin is worth as it stands on a screen: in the cents that come to the sum above it. What is worked out from it takes the exact `value`. */

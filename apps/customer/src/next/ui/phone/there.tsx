@@ -11,7 +11,7 @@ import { countedIn, totalOf } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, MarketId, Order, Owned, Position, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
-import { cash, many, pct, plain, priced, tone, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
+import { cash, many, pct, plain, priced, tone, useKnown, useMarket, usePlug, theirs } from '../columns/kit.tsx';
 import { usePartOnly } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { atPoint, endWords, growing, onTheWay } from '../desk/chart/point.ts';
@@ -63,7 +63,7 @@ function useThere({ a, market }: Where, price: Dec) {
     positions = useLive(plug.positions),
     trades = known(positions),
     current = positions.is === 'known' && quote.is === 'known',
-    held = countedIn(useKnown(plug.holdings) ?? []).filter((x) => x.asset === a.symbol && x.value !== null),
+    held = countedIn(useKnown(theirs(plug)) ?? []).filter((x) => x.asset === a.symbol && x.value !== null),
     guards = guarding(useKnown(plug.owned ?? NONE)),
     listed = useKnown(plug.markets),
     orders: readonly Order[] = useKnown(plug.orders) ?? [],

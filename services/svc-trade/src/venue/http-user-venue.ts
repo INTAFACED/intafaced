@@ -196,6 +196,7 @@ const SINGLEFLIGHT_READS: ReadonlySet<string> = new Set([
   '/position-mode',
   '/vaults',
   '/vault-holdings',
+  '/loans',
   '/staking',
   '/staking-account',
   '/liquidation-status',

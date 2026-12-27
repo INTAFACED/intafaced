@@ -6,7 +6,7 @@
  *
  * | A person asks | The one answer |
  * |---|---|
- * | What do I have? | `account.everything`, the sum of `holdings`. Money between two of my own places is in it, marked `onItsWay` |
+ * | What do I have? | `account.everything`, the sum of `seen.holdings`. Money between two of my own places is in it, marked `onItsWay` |
  * | What is left out of that? | `money.gaps`, by name. Show it beside the total: "without your wallet on Base" |
  * | Where does it lie? | `money.places`, one for each `Holding.where` |
  * | What can a new trade use? | `account.free` |
@@ -31,7 +31,8 @@ export type Where = Holding['where'];
 
 /** Why some of the money in a place can't leave now. */
 export interface Stuck {
-  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'other';
+  /** `lent`: it isn't at hand. `owed`: below zero, for what is at hand has it in it. */
+  why: 'positions' | 'orders' | 'coins' | 'lent' | 'owed' | 'check' | 'too little' | 'other';
   /** "Behind your open positions". */
   words: string;
   amount: Dec; // in dollars
@@ -60,7 +61,7 @@ export interface Place {
   keptBy: string;
   /** The person's own address there, when there is one. */
   address: string | null;
-  /** The sum of the `holdings` that lie here and have arrived, as they are written (`Holding.cents`). */
+  /** The sum of the `holdings` that lie here and have arrived, as they are written (`Holding.cents`), with what is lent out and less what is owed. */
   value: Dec;
   mayLeave: Dec;
   stuck: readonly Stuck[];

@@ -18,7 +18,7 @@ import type { Told } from '../../plug/rest.ts';
 import { inCents } from '../../base/total.ts';
 import { unreadHere } from '../columns/can.ts';
 import { SOME } from '../columns/state.tsx';
-import { Face, Moved, Price, cash, many, marketsBy, pct, plain, priced, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { Face, Moved, Price, cash, many, marketsBy, pct, plain, priced, tone, useKnown, usePlug, theirs } from '../columns/kit.tsx';
 import { Picture } from '../safe/picture.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
@@ -395,7 +395,7 @@ const inkOf = (l: Told['lines'][number] & { good?: boolean }): string =>
 /** How much of it they own, wherever it lies. */
 function Yours({ of }: { of: string }): JSX.Element | null {
   const plug = usePlug(),
-    all = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === of && cmp(h.amount, '0') > 0);
+    all = (useKnown(theirs(plug)) ?? []).filter((h) => h.asset === of && cmp(h.amount, '0') > 0);
   useLive<unknown>(plug.money?.gaps ?? NEVER);
   if (!all.length) return null;
   return (

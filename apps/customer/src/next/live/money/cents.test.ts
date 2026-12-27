@@ -4,7 +4,7 @@ import type { Account, Dec } from '../../plug';
 import type { Place, Way, Where } from '../../plug/money';
 import { inTrading } from '../../ui/desk/core';
 import { previewOf } from '../moves/sending/ways';
-import { behindOf, shared, tradesInCents, written } from './cents';
+import { behindOf, shared, tradesInCents, withLoans, written } from './cents';
 import { haveOf, type Coin, type Have, type Kept, type Seen } from './have';
 
 const PRICES: Record<string, string> = { USDC: '1', ETH: '1703.77', BTC: '90123.45', HYPE: '27.183', SOL: '131.0049', PURR: '0.0731' };
@@ -123,6 +123,44 @@ describe('what a person has, as it is written', () => {
     }
     // rounded each for itself, many of these accounts would miss their sum
     expect(missed).toBeGreaterThan(400);
+  });
+
+  // Catches: rows that come to another sum than the total above them once something is lent out or owed (#19586), and a sale of what isn't at hand.
+  it('comes to its sum to the cent with what is lent out and less what is owed', () => {
+    let below = 0;
+    for (let seed = 0; seed < 1_500; seed++) {
+      const { amount, maybe } = dice(seed + 10_000);
+      const seen = seenOf(seed);
+      if (!('value' in seen.trading)) continue;
+      const loans = ['USDC', 'HYPE', 'ETH'].flatMap((asset) =>
+        maybe(0.6) ? [{ asset, lent: maybe(0.6) ? amount() : '0', owed: maybe(0.6) ? amount() : '0' }] : [],
+      );
+      const have = haveOf({ ...seen, trading: { ...seen.trading, value: { ...seen.trading.value, loans } } }, 1_000);
+      const says = written(have);
+      const at = `account ${seed}`;
+      const rows = withLoans(says);
+      const place = says.places[0]!;
+      const total = cents(dec(have.everything) ?? sum(rows.filter((one) => !one.aside).map((one) => one.value)));
+      same(sum(rows.filter((one) => !one.aside).map((one) => one.cents)), total, at);
+      same(sum(rows.filter((one) => one.where === 'trading' && !one.onItsWay).map((one) => one.cents)), dec(place.value), at);
+      same(add(dec(place.mayLeave)!, sum(place.stuck.map((one) => one.amount))), dec(place.value), at);
+      for (const { parts, amount: whole, words } of place.stuck)
+        if (parts) same(sum(parts.map((one) => one.amount)), dec(whole), `${at}: ${words}`);
+      // what is at hand is the very same as without a loan, and each row says how much of it isn't
+      expect(
+        says.holdings.map((one) => [one.asset, one.where, one.amount, one.value]),
+        at,
+      ).toEqual(haveOf(seen, 1_000).holdings.map((one) => [one.asset, one.where, one.amount, one.value]));
+      for (const { asset, lent, owed } of loans) {
+        const net = sub(dec(lent)!, dec(owed)!);
+        const row = rows.find((one) => one.asset === asset && one.where === 'trading' && !one.onItsWay);
+        const here = says.holdings.find((one) => one.asset === asset && one.where === 'trading' && !one.onItsWay);
+        same(dec(row?.amount) ?? ZERO, add(dec(here?.amount) ?? ZERO, net), `${at}: ${asset}`);
+        if (row?.loan) same(dec(row.loan.amount), net, `${at}: ${asset}`);
+        if (row && dec(row.amount)! < ZERO) below++;
+      }
+    }
+    expect(below).toBeGreaterThan(100);
   });
 
   it('gives a coin in trading one amount, in the list of coins and among what can’t leave', () => {

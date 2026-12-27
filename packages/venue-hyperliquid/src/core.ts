@@ -282,6 +282,8 @@ export interface MarketIndex {
   readonly dexCollateral: ReadonlyMap<string, string | null>;
   /** Only unambiguous spot tokens from this listing. Never restore a name from a DEX whose latest listing failed. */
   readonly dexEquityAssets: ReadonlyMap<string, string>;
+  /** What the venue calls each spot token, by its number. */
+  readonly tokenNames: ReadonlyMap<number, string>;
 }
 
 export function refusal(venueId: string, code: VenueRefusalCode, detail: string): VenueRefusalError {
@@ -937,7 +939,8 @@ export abstract class HyperliquidCore {
         byCoin.set(market.coin, market);
       });
     }
-    return { bySymbol, byCoin, dexCollateral, dexEquityAssets };
+    const tokenNames = new Map([...tokens].map(([index, { name }]) => [index, name]));
+    return { bySymbol, byCoin, dexCollateral, dexEquityAssets, tokenNames };
   }
 
   /** External: A HIP-3 market's asset number is 100000 + the DEX's index × 10000 + its index in the DEX's own listing (Hyperliquid's asset-ids docs). */

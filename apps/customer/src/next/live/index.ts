@@ -662,7 +662,7 @@ const withoutTrading = (get: Get): boolean => {
 };
 const seen: Plug['seen'] = {
   account: seenAccount,
-  holdings: remembered('holdings', then.holdings, {
+  holdings: remembered('holdings', then.owned, {
     stays: true,
     fill: (get, _, last) => (withoutTrading(get) ? last : null),
     keep: whole,

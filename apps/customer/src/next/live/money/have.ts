@@ -34,6 +34,8 @@ export interface Trading {
   readonly stays: boolean;
   /** What the exchange holds beside the account and we don't count. Null: whether there is any couldn't be read. */
   readonly apart: readonly { readonly asset: string; readonly amount: Dec }[] | null;
+  /** What is lent out and owed at the exchange, which `coins` don't have: what was borrowed lies in them like the rest. Null: that couldn't be read. */
+  readonly loans?: readonly { readonly asset: string; readonly lent: Dec; readonly owed: Dec }[] | null;
   readonly positions: readonly Kept[];
   readonly orders: readonly Kept[];
 }
@@ -79,8 +81,11 @@ export interface Seen {
   readonly copied?: boolean;
 }
 export interface Have {
+  /** What is at hand, and what is on its way. */
   readonly holdings: readonly Holding[];
-  /** The sum of every holding that has a value and isn't `aside`. Null: nobody knows, because nothing could be read, or a place couldn't be and the others hold nothing. */
+  /** What is lent out of each coin at the exchange, and in a row of its own below zero what is owed of it. */
+  readonly loans?: readonly Holding[];
+  /** The sum of every holding and loan that has a value and isn't `aside`. Null: nobody knows, because nothing could be read, or a place couldn't be and the others hold nothing. */
   readonly everything: Dec | null;
   readonly places: readonly Place[];
   readonly gaps: readonly Gap[];
@@ -139,6 +144,7 @@ function parts(amount: Scaled, of: readonly Kept[], rest: string): StuckPart[] {
 export function haveOf(seen: Seen, now: number): Have {
   const gaps: Gap[] = [];
   const holdings: Holding[] = [];
+  const loans: Holding[] = [];
   const copied = seen.copied === true;
   /** Beside a copy lies all that isn't in it yet, also what is on its way there. */
   const aside = (where: Where | null, onItsWay = false): { aside?: true } =>
@@ -187,6 +193,38 @@ export function haveOf(seen: Seen, now: number): Have {
       return value === null ? [] : [{ asset, value }];
     });
   const total = (rows: readonly { value: Scaled }[]) => sumOf(rows.map((one) => one.value));
+  /** Writes down what is lent out, or what is owed, as an amount below zero. */
+  const beside = (what: 'lent' | 'owed', all: NonNullable<Trading['loans']>): readonly Holding[] => {
+    const rows = all.flatMap((one): Holding[] => {
+      const amount = dec(one[what]) ?? ZERO;
+      if (amount === ZERO) return [];
+      const { asset } = one;
+      const coin: Coin = { asset, amount: str(what === 'owed' ? -amount : amount), sure: true };
+      const { price, value } = worth('trading', coin);
+      if (value === null)
+        gap(
+          `price-trading-${asset}-${what}`,
+          'trading',
+          `${str(amount)} ${asset} you ${what === 'owed' ? 'owe' : 'lend out'} has no price`,
+          asset,
+          coin.amount,
+        );
+      return [
+        {
+          asset,
+          name: seen.name(asset),
+          amount: coin.amount,
+          price,
+          value: value === null ? null : str(value),
+          change24h: seen.change(asset, 'trading'),
+          where: 'trading',
+        },
+      ];
+    });
+    loans.push(...rows);
+    return rows;
+  };
+  const worthOf = (rows: readonly Holding[]) => sumOf(rows.map((one) => dec(one.value) ?? ZERO));
 
   const places: Place[] = [];
   const place = (
@@ -220,6 +258,11 @@ export function haveOf(seen: Seen, now: number): Have {
     const dollars = sub(total(rows.filter((one) => seen.price(one.asset, 'trading') === '1')), apart);
     const coins = rows.filter((one) => seen.price(one.asset, 'trading') !== '1');
     const leaves = dec(own.leaves);
+    if (own.loans === null) gap('loans', 'trading', 'What you lend out and owe at the exchange couldn’t be read');
+    const lent = beside('lent', own.loans ?? []);
+    const owed = beside('owed', own.loans ?? []);
+    // without that answer borrowed dollars would count as their own, and without its price a debt would be left out
+    incomplete ||= own.loans === null || owed.some((one) => one.value === null);
     const stuck: Stuck[] = [
       {
         why: 'coins',
@@ -230,6 +273,21 @@ export function haveOf(seen: Seen, now: number): Have {
       },
     ];
     if (apart !== ZERO) stuck.push({ why: 'other', words: 'In separate futures accounts', amount: str(apart), until: null });
+    for (const [why, words, of] of [
+      ['lent', 'Lent out at the exchange', lent],
+      ['owed', 'Borrowed from the exchange', owed],
+    ] as const)
+      stuck.push({
+        why,
+        words,
+        amount: str(worthOf(of)),
+        until: null,
+        parts: of.flatMap(({ asset, amount, value }) =>
+          value === null
+            ? []
+            : [{ id: `${why}-${asset}`, words: `${amount.replace('-', '')} ${asset}`, market: null, amount: value, free: null }],
+        ),
+      });
     const may = leaves === null ? ZERO : least(leaves, dollars);
     // dollars below zero are a debt: they count in the value, and nothing can leave
     let left = sub(dollars, may > ZERO ? may : ZERO);
@@ -258,7 +316,15 @@ export function haveOf(seen: Seen, now: number): Have {
     if (own.apart === null) gap('vaults', 'trading', 'Whether you have money in a vault couldn’t be read');
     for (const { asset, amount } of own.apart ?? [])
       gap(`vault-${asset}`, 'trading', `${amount} ${asset} in vaults at the exchange isn’t counted`, asset, amount);
-    place('trading', keeper, seen.address, total(rows), stuck, incomplete ? 'unknown' : late ? 'old' : 'known', at);
+    place(
+      'trading',
+      keeper,
+      seen.address,
+      sumOf([total(rows), worthOf(lent), worthOf(owed)]),
+      stuck,
+      incomplete ? 'unknown' : late ? 'old' : 'known',
+      at,
+    );
   } else {
     if (seen.trading.missing === 'unread') gap('trading', 'trading', 'Your trading account couldn’t be read');
     place('trading', keeper, seen.address, ZERO, [], 'unknown', now);
@@ -340,9 +406,17 @@ export function haveOf(seen: Seen, now: number): Have {
       );
   else if (seen.between.missing === 'unread') gap('between', null, 'What is on its way between your places couldn’t be read');
 
-  const [counted, from] = [holdings.filter((one) => !one.aside), places.filter((one) => !one.aside)];
+  const [counted, from] = [[...holdings, ...loans].filter((one) => !one.aside), places.filter((one) => !one.aside)];
   const sum = sumOf(counted.flatMap((one) => dec(one.value) ?? []));
   // "$0.00" beside a place that nobody could read looks like money that is gone
   const nobody = from.every((one) => one.read === 'unknown') || (sum === ZERO && from.some((one) => one.read === 'unknown'));
-  return { holdings, places, gaps, flying: seen.between.flying ?? [], copied, everything: incomplete || nobody ? null : str(sum) };
+  return {
+    holdings,
+    ...(loans.length > 0 ? { loans } : {}),
+    places,
+    gaps,
+    flying: seen.between.flying ?? [],
+    copied,
+    everything: incomplete || nobody ? null : str(sum),
+  };
 }

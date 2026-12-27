@@ -60,6 +60,7 @@ export const USER_VENUE_READS = {
   positionMode: { path: '/position-mode', args: ['account', 'symbol'] },
   vaults: { path: '/vaults', args: [] },
   vaultHoldings: { path: '/vault-holdings', args: ['account'] },
+  loans: { path: '/loans', args: ['account'] },
   staking: { path: '/staking', args: [] },
   stakingAccount: { path: '/staking-account', args: ['account'] },
   liquidationStatus: { path: '/liquidation-status', args: ['account', 'symbol'] },

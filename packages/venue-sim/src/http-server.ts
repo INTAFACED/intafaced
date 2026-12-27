@@ -954,6 +954,8 @@ async function route(
         code: 'not_offered',
         detail: `${sim.venue.displayName} does not offer balanceGlance`,
       });
+    case '/loans':
+      throw new VenueRefusalError({ venueId: sim.venue.id, code: 'not_offered', detail: `${sim.venue.displayName} lends nothing` });
     case '/own-moves':
       return sim.ownMoves(account(body));
     case '/builder-fee-approval':

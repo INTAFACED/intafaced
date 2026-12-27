@@ -37,6 +37,7 @@ import {
   when,
   whole,
   rough,
+  theirs,
 } from '../columns/kit.tsx';
 import { inWallet, isUnread, sells } from '../columns/can.ts';
 import { leave, mayLeave, useLeft } from '../columns/left.ts';
@@ -74,10 +75,10 @@ export function Own({ id }: { id: string }): JSX.Element | null {
   if (!a) return null;
   const holdings = known(plug.holdings.read()) ?? [],
     positions = known(plug.positions.read()) ?? [];
-  const mine = holdings.filter((h) => h.asset === a.symbol && !h.onItsWay),
+  const mine = (known(theirs(plug).read()) ?? []).filter((h) => h.asset === a.symbol && !h.onItsWay),
     p = positions.find((x) => a.markets.includes(x.market)),
     can = !!a.own && a.group === 'crypto',
-    sell = sells(plug, a, mine),
+    sell = sells(plug, a, holdings),
     name = a.name ?? a.symbol;
   // A long or a short belongs to the market his own trade is in, though more of it may be traded elsewhere.
   const market = p?.market ?? a.main,
@@ -202,7 +203,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
     coin = coinsWithStops(useLive<readonly Owned[]>(plug.owned ?? NOT_YET))?.find((x) => x.asset === a.symbol),
     h = coin ? heldIn(coin.market, { positions: null, owned: [coin] }) : null,
     m = useMarket(a.main),
-    holdings = useKnown(plug.holdings),
+    holdings = useKnown(theirs(plug)),
     part = useShares().find((x) => x.id === a.symbol),
     unread = useCoinUnread(a.symbol);
   if (!holdings) return null;

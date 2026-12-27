@@ -22,7 +22,7 @@ import {
   soldOut,
 } from './month.testkit';
 import { movedOf, type Leg, type Lists, type Moved } from './moved';
-import { changeOf, driftOf, feesBefore, madeOf, pastOf, readable, within } from './past';
+import { changeOf, driftOf, feesBefore, madeOf, pastOf, readable, within, withoutLoans } from './past';
 
 const partsOf = (one: Change) =>
   str(sumOf([one.deposits, one.withdrawals, one.trading, one.coins, one.funding, one.fees].map((part) => d(part))));
@@ -405,5 +405,60 @@ describe('what each coin did in a day', () => {
       }
       expect(str(sumOf(one.by!.map((x) => d(x.made))))).toBe(str(cents(sumOf(exact.map(([, was]) => was)))));
     }
+  });
+});
+
+describe('loans at the exchange', () => {
+  const loan = (moveId: string, kind: 'lending' | 'loan', direction: 'in' | 'out', asset: string, amount: string, days: number) => ({
+    moveId,
+    with: kind,
+    direction,
+    asset,
+    amount,
+    place: '',
+    movedAt: iso(ago(days)),
+  });
+  // Catches: $20 of interest that is in no day, so the time before a loan is told too low by it, and no past at all for whoever sold a coin they had
+  // borrowed: of that they have less than nothing (#19586).
+  it('never change what somebody has, but for their interest', () => {
+    const HYPE = d('40');
+    const apart = [
+      loan('a', 'loan', 'in', 'USDC', '500', 20),
+      loan('b', 'loan', 'out', 'USDC', '200', 12),
+      loan('c', 'loan', 'in', 'HYPE', '10', 9),
+      loan('d', 'lending', 'out', 'HYPE', '2', 8),
+    ];
+    const sold = { ...fill('HYPE-USDC', 'sell', '8', '40', 7, null, '0'), builderFee: '0' };
+    const arrived = { arrivalId: 'x', kind: 'deposit' as const, asset: 'USDC', amount: '1000', arrivedAt: iso(ago(25)) };
+    const all = movedOf({ ...none, arrivals: [arrived], apart, fills: [sold] });
+    // 305 USDC are still owed with their interest, 10.1 HYPE too, and 2.05 HYPE are lent out
+    const loans = JSON.stringify([
+      ['USDC', '-305'],
+      ['HYPE', '-10.1'],
+      ['HYPE', '2.05'],
+    ]);
+    const { moved: seen, owed } = withoutLoans({ moved: all, loans });
+    expect([...owed].sort()).toEqual(['HYPE', 'USDC']);
+    const dollars = d('1620'); // 1,000 + 500 − 200 + 8 × 40
+    const hype = d('-8.05');
+    const has = [
+      { where: 'trading' as const, asset: 'USDC', amount: dollars, value: dollars },
+      { where: 'trading' as const, asset: 'USDC', amount: d('-305'), value: d('-305') },
+      { where: 'trading' as const, asset: 'HYPE', amount: hype, value: times(hype, HYPE) },
+    ];
+    const worth = sumOf(has.map((one) => one.value));
+    const made = [30, 22, 15, 10, 8.5, 5, 0].map((days) => ({ at: ago(days), until: ZERO }));
+    const counted = pastOf({ now: NOW, has, worth, made, moved: seen, owed, drift: ZERO, known: [], price: () => HYPE });
+    if ('why' in counted) throw new Error(counted.why);
+    // 1,000 all along. The 5 dollars and 0.05 HYPE of interest are gone since the last loan in each coin
+    expect(counted.moments.map((one) => str(one.worth))).toEqual(['0', '1000', '1000', '995', '995', '993', '993']);
+    const one = changeOf(counted.moments[1]!, counted.moments.at(-1)!);
+    addsUp(one);
+    expect(one).toMatchObject({ deposits: '0', withdrawals: '0', coins: '0', fees: '-7' });
+    expect(str(sumOf(one.by!.map((row) => d(row.exact))))).toBe('0');
+
+    // whoever never lent or borrowed keeps the very same list
+    const bare = movedOf({ ...none, arrivals: [arrived], fills: [sold] });
+    expect(withoutLoans({ moved: bare, loans: '[]' }).moved).toBe(bare);
   });
 });

@@ -246,6 +246,7 @@ const FREE: Record<Where, string> = { trading: 'Free in trading', wallet: 'Your 
     coins: 'Coins in trading',
     positions: 'Behind your trades',
     orders: 'Behind your orders',
+    lent: 'Lent out',
     check: 'Not known if it can',
   };
 function useSlices(): readonly Slice[] {
@@ -310,12 +311,16 @@ function Total(): JSX.Element {
     had = useHad(),
     gap = useGap(plug.account),
     beside = useBeside(plug),
+    places = useKnown(plug.money?.places) ?? [],
     slices = useSlices(),
     counted = slices.filter((x) => !x.aside),
     total = counted.reduce<Dec>((n, x) => add(n, x.amount), '0'),
     sum = toPixel(total) || 1,
     /** While a place or a price is missing, nobody knows what share of all of it the others are. */ split =
-      placesRead(useKnown(plug.money?.places) ?? []) && pricesRead(gaps),
+      placesRead(places) &&
+      pricesRead(gaps) &&
+      // borrowed dollars lie among the parts and not in the sum, so no share of it would be right
+      !places.some((p) => p.stuck.some((x) => x.why === 'owed')),
     /** In tenths of a percent, given out together: rounded one by one they could come to 99.9%. */ tenths = split
       ? apportion(
           counted.map((x) => x.amount),

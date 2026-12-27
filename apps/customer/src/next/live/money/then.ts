@@ -12,7 +12,7 @@ import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { copyReadAt } from './copied';
-import { coinsBehind, have, holdings as own } from './index';
+import { coinsBehind, have, holdings as atHand, owned as own } from './index';
 import { listed, type Listed } from './lists';
 import { pinnedIn, type Pins } from './months';
 import { pins } from './months-kept';
@@ -33,6 +33,7 @@ import {
   touches,
   unread,
   within,
+  withoutLoans,
   type Made,
   type Moment,
   type Past,
@@ -282,6 +283,7 @@ const positive = (one: Scaled) => (one < ZERO ? -one : one);
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
 /** Nobody keeps what lay in it before, so on paper it is a place outside, and the sums have to say so. */
 const WITHOUT_SPENDING = 'Spending isn’t in here: what you move there counts as gone out.';
+const INTEREST = 'What lending made and borrowing cost counts from the last time you lent or borrowed.';
 /** What is no part of the total, though it is theirs or owed by them, for whoever ever moved something there. */
 const NOT_COUNTED: Readonly<Record<string, readonly NonNullable<Moved['beside']>[]>> = {
   'Money in a sub-account or a vault isn’t counted here.': ['sub_account', 'vault'],
@@ -350,7 +352,7 @@ interface Ground {
   readonly partial: boolean;
   /** What it counts: while a copy stands, everything is what lies in the trading account. */
   readonly of: Of;
-  readonly in: Pick<PastIn, 'now' | 'has' | 'unpriced' | 'worth' | 'drift' | 'moved' | 'only' | 'notes'>;
+  readonly in: Pick<PastIn, 'now' | 'has' | 'unpriced' | 'worth' | 'drift' | 'moved' | 'only' | 'owed' | 'notes'>;
 }
 /** Nearer together than this, a price moves by cents between two reads. */
 const AT_ONCE = 1_000;
@@ -394,6 +396,7 @@ function groundNow(key: string, firstOnly: boolean) {
     return madeOf(all.map(pnlOf), pnlOf(whole), (i) => (one ? aheadOf(all[i]!, whole, moved) : ZERO));
   });
   const seenOnly = kept(readable);
+  const beyondLoans = kept(withoutLoans);
   const dollarsOf = perObject((moved: readonly Moved[]) =>
     moved.map((one) => ({ ...one, legs: one.legs.filter((leg) => isDollar(leg.asset)) })),
   );
@@ -411,7 +414,7 @@ function groundNow(key: string, firstOnly: boolean) {
     const gap = lists.value.gaps.find((one) => (!atExchange(of) || one.of === 'trading') && !empty.includes(one));
     if (gap) return { missing: 'unread', why: `${gap.words}.` };
     if (!all.value.pnl.known) return { missing: 'unread', why: 'The exchange doesn’t say what trading made.' };
-    const { everything, holdings, stands } = seen.value;
+    const { everything, holdings, stands, loans = [] } = seen.value;
     // what may leave a place is another question than what lies there
     const hidden = seen.value.gaps.filter(
       (one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-') && !stands?.without.includes(one.id),
@@ -446,8 +449,10 @@ function groundNow(key: string, firstOnly: boolean) {
     const without = of === 'recorded' && (silent || usesSpending(moved));
     const only: Pick<PastIn, 'only'> = atExchange(of) ? { only: ['trading'] } : without ? { only: ['trading', 'wallet'] } : {};
     const dark = atExchange(of) ? '[]' : darkOf(get, new Set(hidden.map((one) => one.id)));
-    const counted = of === 'trading' ? dollarsOf(there) : seenOnly({ moved: atExchange(of) ? there : moved, dark });
-    const lying = of === 'place' ? here : without ? holdings.filter((one) => one.where !== 'spending') : holdings;
+    // the futures side alone knows nothing of a loan: there it is dollars that came or went
+    const lending = of === 'trading' ? null : beyondLoans({ moved, loans: JSON.stringify(loans.map((one) => [one.asset, one.amount])) });
+    const counted = lending ? seenOnly({ moved: atExchange(of) ? cameIn(lending.moved) : lending.moved, dark }) : dollarsOf(there);
+    const lying = [...(of === 'place' ? here : without ? holdings.filter((one) => one.where !== 'spending') : holdings), ...loans];
     const aside = without ? sumOf(holdings.map((one) => (one.where === 'spending' ? (dec(one.value) ?? ZERO) : ZERO))) : ZERO;
     const counts: PastIn['has'] =
       of === 'trading'
@@ -497,11 +502,13 @@ function groundNow(key: string, firstOnly: boolean) {
           notes: [
             ...(atExchange(of) ? [] : [...unread, ...empty.map((one) => `${one.words}, so it isn’t counted here.`)]),
             ...(without ? [WITHOUT_SPENDING] : silent ? [SPENDING_AS_NOW] : []),
+            ...(lending && lending.moved !== moved ? [INTEREST] : []),
             ...Object.entries(NOT_COUNTED).flatMap(([words, places]) =>
-              moved.some((one) => one.beside !== undefined && places.includes(one.beside)) ? [words] : [],
+              (lending?.moved ?? moved).some((one) => one.beside !== undefined && places.includes(one.beside)) ? [words] : [],
             ),
           ],
           ...only,
+          ...(lending && lending.owed.size > 0 ? { owed: lending.owed } : {}),
         },
       },
       at: Math.min(lists.at, seen.at, now.at, all.at),
@@ -745,23 +752,30 @@ const lastDay = perKey((of) =>
  * The coins, each with what it did in the last 24 hours by the same count as the sum of that day, so that the two never say two things. Of one that was
  * sold in part the sum also counts the sale, and the coins that are left say only what they did.
  */
-export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
-  const [rows, day] = [answer(get(own)), get(lastDay('everything'))];
-  if (!has(rows)) return rows;
-  if (!has(day) && day.missing === 'loading') return { ...rows, value: rows.value.map((one) => ({ ...one, day: null })) };
-  const by = has(day) ? day.value?.by : undefined;
-  if (!by) return rows;
-  const at = ({ where, asset }: Pick<Holding, 'where' | 'asset'>) => `${where} ${asset}`;
-  const [count, made] = [new Map<string, number>(), new Map(by.map((one) => [at(one), one.made]))];
-  for (const one of rows.value) count.set(at(one), (count.get(at(one)) ?? 0) + 1);
-  // of a coin that is partly on its way the count is of both parts together
-  return {
-    ...rows,
-    value: rows.value.map((one) =>
-      !one.sold && count.get(at(one)) === 1 && made.has(at(one)) ? { ...one, day: made.get(at(one))! } : one,
-    ),
+const told =
+  (all: Live<readonly Holding[]>) =>
+  (get: Get): Answer<readonly Holding[]> => {
+    const [rows, day, seen] = [answer(get(all)), get(lastDay('everything')), answer(get(have))];
+    if (!has(rows)) return rows;
+    if (!has(day) && day.missing === 'loading') return { ...rows, value: rows.value.map((one) => ({ ...one, day: null })) };
+    const by = has(day) ? day.value?.by : undefined;
+    if (!by) return rows;
+    const at = ({ where, asset }: Pick<Holding, 'where' | 'asset'>) => `${where} ${asset}`;
+    const [count, made] = [new Map<string, number>(), new Map(by.map((one) => [at(one), one.made]))];
+    for (const one of rows.value) count.set(at(one), (count.get(at(one)) ?? 0) + 1);
+    // the count of the day has the loans in it, so it is of no row that leaves them out
+    if (all === atHand && has(seen)) for (const one of seen.value.loans ?? []) count.set(at(one), 2);
+    // of a coin that is partly on its way the count is of both parts together
+    return {
+      ...rows,
+      value: rows.value.map((one) =>
+        !one.sold && count.get(at(one)) === 1 && made.has(at(one)) ? { ...one, day: made.get(at(one))! } : one,
+      ),
+    };
   };
-});
+export const holdings: Live<readonly Holding[]> = live(account.whose, told(atHand));
+/** With what is lent out and less what is owed (`Holding.loan`), so that they come to everything. */
+export const owned: Live<readonly Holding[]> = live(account.whose, told(own));
 const changes = perKey((key) =>
   live<Change>(whichOne, (get): Answer<Change> => {
     const range = key.split(' ')[0] as Range;
@@ -838,6 +852,8 @@ const placed = perKey((range): Live<readonly Point[]> => {
     if (now.is !== 'unknown' || !has(seen)) return now;
     const summary = account.summary(get);
     if (has(summary) && summary.value.dexEquity) return now;
+    // that record takes what was borrowed for their own, and doesn't know what is lent out
+    if (seen.value.loans || seen.value.gaps.some((one) => one.id === 'loans')) return now;
     return seen.value.holdings.some((one) => one.where === 'trading' && !isDollar(one.asset)) ? now : get(recorded(range));
   });
 });
