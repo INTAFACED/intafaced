@@ -4,7 +4,7 @@ import type { MoneyDraft } from '../../../plug/money';
 import { accountHeard } from '../../../../shared/account-stands';
 import { LOADING } from '../../store';
 import { depositIn, rowOf } from './rows';
-import { FAST, FRIEND, into, out, OWNER, reviewed, T0, world, type Tab, type World } from './sending.testkit';
+import { FAST, FRIEND, into, out, OWNER, reviewed, T0, toFriend, world, type Tab, type World } from './sending.testkit';
 
 const MINUTE = 60_000;
 beforeEach(() => {
@@ -693,10 +693,27 @@ describe('what can’t go this way says so in one sentence', () => {
     for (const draft of [out(), into()]) expect(await words(w.tab(), draft)).toBe('reviewed');
   });
 
-  it('warns that open positions keep less behind them', () => {
-    const w = world();
+  // Catches: a review that says isolated trades may be closed sooner, when what leaves doesn't touch the margin of any of them.
+  it('warns that open positions keep less behind them only where they share the money', async () => {
+    const [own, shared] = [{ marginMode: 'isolated', size: '1' } as const, { marginMode: 'cross', size: '1' } as const];
+    const sooner = { weight: 'warns', words: expect.stringContaining('may close them sooner') };
+    const w = world({ spending: '1' });
     w.state.margin = '40';
-    expect(w.tab().preview(out()).problems).toMatchObject([{ weight: 'warns' }]);
+    w.state.outOn = 84_532;
+    const intoSpending = { ...out(), to: 'spending' } as MoneyDraft;
+    for (const draft of [out(), intoSpending, toFriend('trading')])
+      for (const [trades, said] of [
+        [[own, own], false],
+        [[own, shared], true],
+        // nobody knows how they are held
+        [null, true],
+      ] as const) {
+        w.state.trades = trades && [...trades];
+        const views = [w.tab().preview(draft), (await reviewed(w.tab(), draft)).preview];
+        for (const { problems } of views)
+          if (said) expect(problems).toContainEqual(expect.objectContaining(sooner));
+          else expect(problems).not.toContainEqual(expect.objectContaining(sooner));
+      }
   });
 });
 

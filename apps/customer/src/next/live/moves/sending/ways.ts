@@ -70,7 +70,7 @@ export interface OutFacts {
   readonly first: boolean;
   /** Their wallet shows what lies on that network. */
   readonly hidden: boolean;
-  /** Some of the money stands behind open positions. */
+  /** Some of the money stands behind open positions that share it, or nobody knows whether they do. */
   readonly held: boolean;
 }
 /** What is known about paying somebody out of the wallet. */

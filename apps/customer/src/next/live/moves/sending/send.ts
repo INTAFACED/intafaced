@@ -9,7 +9,7 @@ import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_MESSAGE } from '@intafaced/contract
 import { coinName } from '@intafaced/contracts/coin-name';
 import type { VenueDeposit, VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import { VENUE_ACTION_SETTLE } from '@intafaced/contracts/trade-venue-action-procedures';
-import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
+import type { VenuePosition, VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../../data/decimal';
 import type { confirmWithStepUp } from '../../../../features/account/plain';
 import { defaultWay, withdrawWays, WAY_CHANGED } from '../../../../features/money/move/move-flow';
@@ -125,6 +125,7 @@ export interface SendingDeps {
   readonly acting: () => Acting;
   readonly status: () => VenueUp | null;
   readonly summary: VenueApi['accountSummary'];
+  readonly positions: VenueApi['positions'];
   readonly account: () => Pick<ReturnType<typeof createVenueAccountApi>, 'status' | 'withdrawalTerms' | 'withdrawals' | 'deposits'>;
   /** Our service says whether this wallet may move money now: its connection, and the checks every deposit and withdrawal has to pass. */
   readonly allowed: (owner: string, action: 'withdraw' | 'deposit') => Promise<ApiResult<unknown>>;
@@ -308,10 +309,15 @@ export function gone(
     ...others.map((one) => add(dec(one.amount) ?? ZERO, one.fee.known ? (dec(one.fee.value) ?? ZERO) : ZERO)),
   ].reduce(add, ZERO);
 }
+/** The open trades as the exchange lists them. Null: they couldn't be read. */
+type Trades = readonly Pick<VenuePosition, 'marginMode' | 'size'>[] | null;
+/** An isolated trade keeps its own margin, so what leaves the account doesn't move its forced close. What isn't known counts as shared. */
+const shares = (trades: Trades): boolean =>
+  trades === null || trades.some((one) => one.marginMode !== 'isolated' && dec(one.size) !== ZERO);
 export function outFacts(
   summary: Extract<Awaited<ReturnType<VenueApi['accountSummary']>>, { ok: true }>['data']['value'],
   terms: VenueWithdrawalTerms,
-  { waits, exchange, hides }: { waits: Scaled; exchange: string; hides: (chainId: number) => boolean },
+  { waits, exchange, hides, trades }: { waits: Scaled; exchange: string; hides: (chainId: number) => boolean; trades: Trades },
 ): OutFacts | null {
   const may = dec(summary.withdrawable);
   if (may === null) return null;
@@ -325,7 +331,7 @@ export function outFacts(
     ways,
     first: way.id === ways[0]!.id,
     hidden: way.chainId !== null && hides(way.chainId),
-    held: (dec(summary.usedMargin) ?? ZERO) > ZERO,
+    held: (dec(summary.usedMargin) ?? ZERO) > ZERO && shares(trades),
   };
 }
 /** What a coin in the wallet can pay, or why that isn't known. */
@@ -478,9 +484,12 @@ export function createSending(deps: SendingDeps) {
   }
   async function outNow(
     owner: string,
+    /** Whether to look at the open trades too: only what is shown needs them. */
+    looks = false,
   ): Promise<{ facts: OutFacts; list: readonly Listed[]; asset: VenueWithdrawalAsset; terms: VenueWithdrawalTerms } | Refusal> {
-    const sum = await deps.summary(owner);
+    const [sum, open] = await Promise.all([deps.summary(owner), looks ? deps.positions(owner) : null]);
     if (!sum.ok) return said(sum);
+    const trades = open?.ok ? open.data.value : null;
     const { asset } = sum.data.value;
     const [cost, list] = await Promise.all([account().withdrawalTerms(owner, asset), listed(owner)]);
     if (!cost.ok) return said(cost);
@@ -490,7 +499,7 @@ export function createSending(deps: SendingDeps) {
       .list()
       .filter((one) => ofAccount(one, stands));
     const waits = gone('trading', its, list, now());
-    const facts = outFacts(sum.data.value, cost.data.value, { waits, exchange: exchange(), hides: deps.hides });
+    const facts = outFacts(sum.data.value, cost.data.value, { waits, exchange: exchange(), hides: deps.hides, trades });
     return facts ? { facts, list, asset, terms: cost.data.value } : NO_LIMIT;
   }
   async function inNow(
@@ -671,7 +680,7 @@ export function createSending(deps: SendingDeps) {
   ): Promise<Looked | Refusal> {
     // the service decides it again, but after the person has proven who they are: here it costs them nothing
     if (to !== null && (await deps.verified()) === false) return UNVERIFIED;
-    const told = await outNow(owner);
+    const told = await outNow(owner, true);
     if (isRefusal(told)) return told;
     const { facts, list, asset } = told;
     const goes = till ? outToSpending(facts, till) : wayOut(facts, to !== null);
