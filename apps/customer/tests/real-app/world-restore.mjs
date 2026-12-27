@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { ROOT, stackUrl, worldState } from './stack.mjs';
+import { ROOT, restartService, stackUrl, worldState } from './stack.mjs';
 import { declaredWorld } from './world-line.mjs';
 import { STATUS_MS, healStack } from './services.mjs';
 
@@ -14,7 +14,8 @@ import { STATUS_MS, healStack } from './services.mjs';
  * - restart: a service the file left down is started again;
  * - book: nothing. We run no order book, so no order of a TEST account rests on one.
  *
- * The TEST venue is not put back: each file gets one of its own (`ownVenueFor`, below), whatever its line says.
+ * The TEST venue is not put back: each file gets one of its own (`ownVenueFor`, below), whatever its line says. Trade's door to it is shut
+ * for a file that doesn't open it.
  *
  * Failure it prevents: J-copy-bots-otc-30 #1 left a TEST bid resting on BTC/USDT, J-ops-console-08 #7 restarted the
  * market maker over it, and J-portfolio-04 #1 timed out on main (run 1247), though its code passed alone (run 1262).
@@ -120,6 +121,15 @@ async function ownVenueFor({ up = listening, stop = stopServices, newId = freshV
   return { id, said };
 }
 
+/** Whether the file's own first hook opens trade's door to a TEST venue (venue.mjs `venueForThisFile`, by itself or through a helper). */
+export function opensDoor(file) {
+  try {
+    return /\b(venueForThisFile|hyperliquidForThisFile|frontVenue|nextVenue)\(/.test(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Entering journey file `file` in this worker: when the last file this worker ran was another one, put back what that
  * one changed first, then give the new file its own TEST venue and start its record. The same file again (a worker
@@ -134,5 +144,8 @@ export async function enterFile(file) {
   if (last.file) await restoreWorld(last.file);
   const venue = await ownVenueFor();
   for (const line of venue.said) console.log(`WORLD RESTORE before ${file.split('/').at(-1)}: ${line}`);
-  worldState.write({ file, accounts: [], venueId: venue.id });
+  // Shut for a file that doesn't open it. One that does starts trade again anyway, on its own venue.
+  const doorOpen = last.doorOpen && opensDoor(file);
+  if (last.doorOpen && !doorOpen) await restartService('trade', { LOCAL_STACK_USER_VENUE: null });
+  worldState.write({ file, accounts: [], venueId: venue.id, doorOpen });
 }
