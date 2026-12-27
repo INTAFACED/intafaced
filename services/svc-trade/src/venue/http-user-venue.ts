@@ -3,6 +3,7 @@ import {
   VenueRefusalError,
   decodeVenueWire,
   encodeVenueWire,
+  isLastingWire,
   lastingWire,
   readFillPages,
   readVenueAnswer,
@@ -309,9 +310,139 @@ function endOfList(text: string): number {
   return READ_AT.test(text.slice(end)) ? end : 0;
 }
 
+/** Where the JSON value that starts here ends, or -1. What stands inside is judged by JSON.parse; this only finds the end of it. */
+function endOfValue(text: string, start: number): number {
+  let depth = 0;
+  for (let i = start; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    if (c === 34) {
+      for (i += 1; text.charCodeAt(i) !== 34; i += 1) {
+        if (i >= text.length) return -1;
+        if (text.charCodeAt(i) === 92) i += 1;
+      }
+      if (depth === 0) return i + 1;
+    } else if (c === 123 || c === 91) depth += 1;
+    else if (c === 125 || c === 93) {
+      if (depth === 0) return i > start ? i : -1;
+      depth -= 1;
+      if (depth === 0) return i + 1;
+    } else if (c === 44 && depth === 0) return i > start ? i : -1;
+  }
+  return -1;
+}
+
+/** A row shorter than this is read out whole when it moved: looking for the part that did costs more. */
+const LONG_ROW = 512;
+/** Where each field of a row stands, counted from the row's start: its name, its value, and the sign after it, three numbers a field. */
+type RowFields = Int32Array;
+/** Every place asked for is there; the 0 is only for the type. */
+const placeOf = (places: Int32Array, i: number): number => places[i] ?? 0;
+/** Where each row of a kept list starts in its text, and one place more: what follows the sign after the last row. */
+interface ListRows {
+  readonly starts: Int32Array;
+  /** Read only once a row has moved. Null: a row that is always read out whole. */
+  readonly fields: (RowFields | null | undefined)[];
+}
+
+interface KeptList {
+  /** The text up to the end of the list, by which it is found. */
+  readonly list: string;
+  readonly read: object;
+  rows?: ListRows | null;
+}
+
+const LIST_BEGINS = /^\{"venueId":"[^"\\]*",(?:"account":"[^"\\]*",)?"value":\[(?=\{)/;
+
+/** Null for a list laid out another way: that one is always read out whole. */
+function rowsOf(list: string): ListRows | null {
+  let at = LIST_BEGINS.exec(list)?.[0].length ?? 0;
+  if (at === 0) return null;
+  const starts = [at];
+  while (at < list.length) {
+    const end = endOfValue(list, at);
+    if (end < 0) return null;
+    at = end + 1;
+    starts.push(at);
+    const after = list[end];
+    if (after === ']') return at === list.length ? { starts: Int32Array.from(starts), fields: [] } : null;
+    if (after !== ',') return null;
+  }
+  return null;
+}
+
+/** Null unless the text names exactly the fields that were read out of it, in their order: none twice, none written another way. */
+function fieldsOf(row: string, read: object): RowFields | null {
+  if (row.length < LONG_ROW || row[0] !== '{') return null;
+  const places: number[] = [];
+  let at = 1;
+  for (const key of Object.keys(read)) {
+    const name = `"${key}":`;
+    if (!row.startsWith(name, at)) return null;
+    const value = at + name.length;
+    const end = endOfValue(row, value);
+    if (end < 0) return null;
+    places.push(at, value, end);
+    at = end + 1;
+    if (row[end] === '}') return at === row.length && places.length === Object.keys(read).length * 3 ? Int32Array.from(places) : null;
+    if (row[end] !== ',') return null;
+  }
+  return null;
+}
+
+interface MovedRow {
+  readonly moved: string[];
+  readonly fields: RowFields;
+  readonly end: number;
+}
+
+/**
+ * What moved in one row: the text of its fields that did, and where all of them stand now. Null when the row holds other fields
+ * than before. Every other sign of the row was compared, so what isn't named here is the same.
+ */
+function movedFields(
+  before: { readonly list: string; readonly start: number; readonly fields: RowFields },
+  text: string,
+  start: number,
+): MovedRow | null {
+  const { list, fields } = before;
+  if (text[start] !== '{') return null;
+  const count = fields.length / 3;
+  const moved: string[] = [];
+  let now = fields;
+  /** How much further back the text stands than it did, for what has moved so far. */
+  let shift = 0;
+  const same = (from: number, to: number) => {
+    const [a, b] = [placeOf(fields, from * 3), placeOf(fields, to * 3 - 1) + 1];
+    return text.slice(start + a + shift, start + b + shift) === list.slice(before.start + a, before.start + b);
+  };
+  for (let f = 0; f < count; f += 1) {
+    // Few fields of a row move, so the next one that did is found by halving, and what lies before it is compared in one piece.
+    const first = f;
+    let last = same(f, count) ? count : count - 1;
+    while (f < last) {
+      const half = (f + last + 1) >> 1;
+      if (same(f, half)) f = half;
+      else last = half - 1;
+    }
+    if (shift !== 0) for (let i = first * 3; i < f * 3; i += 1) now[i] = placeOf(fields, i) + shift;
+    if (f === count) break;
+    const [name, value, end] = [placeOf(fields, f * 3), placeOf(fields, f * 3 + 1), placeOf(fields, f * 3 + 2)];
+    const at = start + name + shift;
+    const valueAt = at + value - name;
+    if (text.slice(at, valueAt) !== list.slice(before.start + name, before.start + value)) return null;
+    const endAt = endOfValue(text, valueAt);
+    if (endAt < 0 || text[endAt] !== list[before.start + end]) return null;
+    moved.push(text.slice(at, endAt));
+    if (now === fields && endAt !== start + end) now = fields.slice();
+    if (now !== fields) now.set([name + shift, value + shift, endAt - start], f * 3);
+    shift = endAt - (start + end);
+  }
+  return { moved, fields: now, end: start + placeOf(now, now.length - 1) + 1 };
+}
+
 export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook' | 'watchTrades' | 'watchMarks'> {
   /** The long lists read out last, by their own text up to the end of the list. They are asked for all the time, so the very same list is not read out twice. */
-  private readonly longLists = new Map<string, object>();
+  private readonly longLists = new Map<string, KeptList>();
   /** Only lists still in longLists, each with the exact request that read it. */
   private readonly fillRequests = new Map<string, string>();
   private longListsSize = 0;
@@ -435,6 +566,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       try {
         text = await res.text();
         reused = res.ok ? this.sameList(path, text) : null;
+        if (res.ok && !reused && MARKET_LISTS_KEPT.has(path)) reused = this.movedList(path, text);
         if (res.ok && !reused && path === '/fills' && this.venue.practice && text.length >= LONG_LIST)
           reused = this.appendedFills(bodyJson, text);
         if (reused !== null) {
@@ -501,13 +633,68 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   /** What was read out of the very same list, with this answer's own time. */
   private sameList(path: string, text: string): object | null {
     const end = endOfLongList(path, text);
-    const list = text.slice(0, end);
-    const read = end === 0 ? undefined : this.longLists.get(list);
-    if (!read) return null;
-    this.longLists.delete(list);
-    this.longLists.set(list, read);
-    this.usedLast(path, list);
-    return { ...read, ...decodeVenueWire<object>(JSON.parse(`{${text.slice(end + 1)}`)) };
+    const kept = end === 0 ? undefined : this.longLists.get(text.slice(0, end));
+    if (!kept) return null;
+    // From here on by its own text, not by the one that came: the very same string is found without comparing every letter.
+    this.longLists.delete(kept.list);
+    this.longLists.set(kept.list, kept);
+    this.usedLast(path, kept.list);
+    return { ...kept.read, ...decodeVenueWire<object>(JSON.parse(`{${text.slice(end + 1)}`)) };
+  }
+
+  /**
+   * A market list in which only some rows moved: those are read out, and every other row stays the object it was. The whole text is
+   * compared with the last one's, so a sign that isn't the same is either read out here or leaves the list to the ordinary reader.
+   */
+  private movedList(path: string, text: string): object | null {
+    const end = endOfLongList(path, text);
+    const last = end === 0 ? undefined : [...(this.marketVersions.get(path) ?? [])].at(-1);
+    const before = last === undefined ? undefined : this.longLists.get(last);
+    if (!before || !('value' in before.read) || !Array.isArray(before.read.value) || !isLastingWire(before.read.value)) return null;
+    const { list } = before;
+    before.rows ??= before.rows === null ? null : rowsOf(list);
+    const old: readonly object[] = before.read.value;
+    const { starts, fields } = before.rows ?? {};
+    if (!starts || !fields || starts.length !== old.length + 1 || text.slice(0, starts[0]) !== list.slice(0, starts[0])) return null;
+    const now: ListRows = { starts: starts.slice(), fields: [...fields] };
+    const moved: { readonly row: number; readonly was: object | null }[] = [];
+    const texts: string[] = [];
+    const first = placeOf(starts, 0);
+    let at = first;
+    for (const [row, was] of old.entries()) {
+      const start = placeOf(starts, row);
+      const next = placeOf(starts, row + 1);
+      if (text.slice(at, at + next - start) === list.slice(start, next)) at += next - start;
+      else {
+        const known: RowFields | null =
+          fields[row] === undefined ? (fields[row] = fieldsOf(list.slice(start, next - 1), was)) : fields[row];
+        const part: MovedRow | null = known ? movedFields({ list, start, fields: known }, text, at) : null;
+        const rowEnd = part?.end ?? endOfValue(text, at);
+        if (rowEnd < 0 || text[rowEnd] !== list[next - 1]) return null;
+        texts.push(part ? `{${part.moved.join()}}` : text.slice(at, rowEnd));
+        moved.push({ row, was: part ? was : null });
+        now.fields[row] = part?.fields;
+        at = rowEnd + 1;
+      }
+      now.starts[row + 1] = at;
+    }
+    if (at !== end) return null;
+    try {
+      const value = [...old];
+      const { value: fresh } = decodeVenueWire<{ value: object[] }>(JSON.parse(`{"value":[${texts.join()}]}`));
+      if (fresh.length !== moved.length) return null;
+      for (const [i, one] of fresh.entries()) {
+        const { row, was } = moved[i] ?? { row: old.length, was: null };
+        value[row] = was ? Object.assign({ ...was }, one) : one;
+      }
+      const times = decodeVenueWire<object>(JSON.parse(`{${text.slice(end + 1)}`));
+      const read = { ...before.read, value: lastingWire(value, text.slice(first - 1, end)), ...times };
+      this.keepList({ path, text, read, fillRequest: undefined, rows: now });
+      return read;
+    } catch {
+      // Let the ordinary reader report any malformed JSON, amounts or times.
+      return null;
+    }
   }
 
   /** Practice normally adds a few rows after a trade. Reuse only an exact match through the last old row, including
@@ -518,7 +705,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     for (const [list, key] of this.fillRequests) {
       const n = list.length - 1;
       if (key !== request || n >= end || text[n] !== ',' || text.slice(0, n) !== list.slice(0, n)) continue;
-      const before = this.longLists.get(list);
+      const before = this.longLists.get(list)?.read;
       if (!before || !('value' in before) || !Array.isArray(before.value)) continue;
       try {
         const added: unknown = JSON.parse(`[${text.slice(n + 1, end)}`);
@@ -538,13 +725,13 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     return null;
   }
 
-  private keepList(entry: { path: string; text: string; read: unknown; fillRequest: string | undefined }): void {
-    const { path, text, read, fillRequest } = entry;
+  private keepList(entry: { path: string; text: string; read: unknown; fillRequest: string | undefined; rows?: ListRows }): void {
+    const { path, text, read, fillRequest, rows } = entry;
     const end = endOfLongList(path, text);
     if (end === 0 || typeof read !== 'object' || read === null) return;
     const list = text.slice(0, end);
     if (!this.longLists.has(list)) this.longListsSize += end;
-    this.longLists.set(list, read);
+    this.longLists.set(list, { list, read, ...(rows ? { rows } : {}) });
     if (fillRequest !== undefined) this.fillRequests.set(list, fillRequest);
     this.usedLast(path, list);
     for (const oldest of this.longLists.keys()) {
