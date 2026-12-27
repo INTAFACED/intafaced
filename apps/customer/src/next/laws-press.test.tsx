@@ -1957,7 +1957,7 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       const mean = MEANS.find(([w]) => w.test(says));
       // The list one buys from leads to buying, and the one to look at to the coin.
       if (
-        /^phone markets/.test(screen) &&
+        screen.startsWith('phone markets') &&
         firstCoin(says) &&
         (d.k === 'swap') !== screen.endsWith('true') &&
         ['coin', 'swap'].includes(d.k!)
