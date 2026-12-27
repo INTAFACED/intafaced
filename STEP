@@ -1,8 +1,15 @@
-const urls = new Map();
 const h = await home('phone'); const p = h.page;
-p.on('request', r => { if (['fetch','xhr'].includes(r.resourceType())) { const u = new URL(r.url()); let extra=''; const d = r.postData(); if (d) { const m = d.match(/"(method|type)"\s*:\s*"([^"]+)"/); if (m) extra = m[2]; } const k = r.method()+' '+u.host+u.pathname.replace(/0x[0-9a-fA-F]+/g,'X').slice(0,80)+' '+extra; urls.set(k, (urls.get(k)||0)+1); } });
-p.on('websocket', ws => urls.set('WS '+new URL(ws.url()).host+new URL(ws.url()).pathname, 1));
-await p.reload(); await p.waitForTimeout(15000);
-print([...urls].map(([k,v])=>k+' x'+v).join('\n'));
-await h.snap('home-top');
-print((await p.locator('body').innerText()).slice(0,700));
+await p.waitForTimeout(3000);
+const read = () => p.evaluate(() => ({ pin: document.querySelector('.pin')?.textContent, opacity: getComputedStyle(document.querySelector('.pin')).opacity, vis: getComputedStyle(document.querySelector('.pin')).visibility, money: (document.body.innerText.match(/(Your money|What could be read)[\s\S]{0,140}/)||[''])[0] }));
+print('before scroll', await read());
+await p.mouse.move(180, 500); await p.mouse.wheel(0, 900); await p.waitForTimeout(2000);
+print('scrolled', await read());
+await h.snap('normal-scrolled');
+// make the wallet reads fail: every balance read on the test chain is dropped
+await p.route('**/__test-wallet-provider/client/rpc', async r => { const d = r.request().postData()||''; if (/eth_call|eth_getBalance/.test(d)) return r.abort(); return r.continue(); });
+await p.reload(); await p.waitForTimeout(25000);
+print('wallet blocked, top', await read());
+await h.snap('wallet-blocked-top');
+await p.mouse.move(180, 500); await p.mouse.wheel(0, 900); await p.waitForTimeout(2000);
+print('wallet blocked, scrolled', await read());
+await h.snap('wallet-blocked-scrolled');
