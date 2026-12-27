@@ -170,10 +170,16 @@ async function claim() {
 async function answer(run, name, out) {
   for (let i = 0; ; i++) {
     const found = (await patient(() => api(`/actions/runs/${run}/artifacts?per_page=5&name=${name}`))).artifacts?.[0];
-    if (found) {
+    // Gone again: the machine is sending it once more.
+    const zip =
+      found &&
+      (await patient(() => api(found.archive_download_url, { raw: true })).catch((e) =>
+        /answered 404/.test(e.message) ? null : Promise.reject(e),
+      ));
+    if (zip) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walk-answer-'));
       try {
-        fs.writeFileSync(path.join(dir, 'a.zip'), await patient(() => api(found.archive_download_url, { raw: true })));
+        fs.writeFileSync(path.join(dir, 'a.zip'), zip);
         await promisify(execFile)('unzip', ['-q', '-o', '-j', 'a.zip', '-d', 'in'], { cwd: dir });
         const said = readJson(path.join(dir, 'in', 'answer.json'));
         const files = fs.readdirSync(path.join(dir, 'in')).filter((f) => f !== 'answer.json');
