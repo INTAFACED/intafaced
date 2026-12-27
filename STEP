@@ -1,2 +1,6 @@
-page.setDefaultTimeout(4000);
-print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog]')].filter(d=>d.offsetParent!==null).map(d=>d.innerText.slice(0,900)).join('\n---\n')));
+page.setDefaultTimeout(4000); for (let i=0;i<3;i++){await page.keyboard.press('Escape'); await page.waitForTimeout(250);}
+const q = page.locator('input[aria-label="Search or say what to do"]');
+for (const [i,s] of ['Am I safe?','buy 50 dollars of bitcoin','how do I close a trade','what is leverage','short gold 200 stop 1%'].entries()) {
+  await q.fill(s); await page.waitForTimeout(1600); await t.snap('n1'+i+'-ask');
+  print('##',s,'=>',(await page.evaluate(()=>{const i=document.querySelector('input[aria-label="Search or say what to do"]'); let e=i; for(let k=0;k<7&&e.parentElement;k++){e=e.parentElement; if(e.innerText.length>60&&e.tagName!=='BODY') break;} return e.innerText.replace(/\n+/g,' / ').slice(0,700)})));
+}
