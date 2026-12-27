@@ -5,7 +5,7 @@
  * When the real desk stands, each box of the picture goes in the moment the box behind it is as full, and the foot, which says how old it is, goes last.
  */
 import type { Drawn } from '../enter/load';
-import type { Frame, Who } from './frame';
+import type { Frame, Unpacked, Who } from './frame';
 
 /** In shares of the window. */
 type Place = readonly [x: number, y: number, w: number, h: number];
@@ -58,31 +58,20 @@ export const shape = (places: readonly Place[]): string =>
     .join()})`;
 
 export default function last(frame: Frame): void {
-  const find = (who: Who): { who: Who; note: string; is: Shown; image: HTMLImageElement; here: Promise<void> } | null => {
-    if (who === undefined) return null;
+  const find = (who: Who): (Unpacked & { who: Who; is: Shown }) | null => {
+    const note = who === undefined ? null : frame.own(who, 'last-picture');
+    if (note === null) return null;
     try {
-      const note = frame.own(who, 'last-picture');
-      if (note === null) return null;
       const is = JSON.parse(note) as Shown,
         market = new URLSearchParams(location.search).get('symbol') ?? 'BTC-PERP';
       if (is.sign !== frame.sign(who) || is.market !== market || Date.now() - is.at > TOO_OLD_MS || hides()) return null;
-      const image = new Image(),
-        [cacheName, file] = is.in;
-      // Fetched and unpacked beside the page's own work.
-      const get = async (): Promise<void> => {
-        const got = await caches.match(file, { cacheName });
-        if (!got) throw new Error('gone');
-        image.src = URL.createObjectURL(await got.blob());
-        await image.decode().finally(() => URL.revokeObjectURL(image.src));
-      };
-      return { who, note, is, image, here: get() };
+      return { ...frame.unpack(note), who, is };
     } catch {
       return null;
     }
   };
   // Unpacked ahead for whoever is likely. It is on the page only once the server has said that it is them.
   let one = find(frame.who);
-  one?.here.catch(() => undefined);
   const show = (): void => {
     const { who } = frame;
     if (one?.who !== who) one = find(who);
@@ -136,7 +125,8 @@ export default function last(frame: Frame): void {
         const box = desk.querySelector(`.box:not([hidden])[data-box="${CSS.escape(is)}"]`);
         return box && near(box.getBoundingClientRect(), at) ? [{ box, at, words }] : [];
       });
-      look();
+      // The desk is drawn first, under the picture. Cutting that anew is work for the drawing after it.
+      timer = setTimeout(look);
     });
     return true;
   };

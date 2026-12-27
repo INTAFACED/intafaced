@@ -15,9 +15,10 @@ import { cap, keys } from '../base/keys';
 import { sharpOf, sizeAhead } from '../base/size';
 import { place } from '../ui/desk/boxes/place';
 import { begins } from './begins';
-import type { Frame, Told, Who } from './frame';
+import type { Frame, Told, Unpacked, Who } from './frame';
 import sheet from './frame.css?inline';
 import { h } from './h';
+import type { Shown } from './last';
 import { film, own, sign, size } from './sign';
 
 interface Given {
@@ -89,9 +90,15 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
       files.add(src);
     },
     more = (): void => load(rest),
+    // The app's own start keeps the page busy for a good while. A picture that is ready before stands there as soon as the server has said who this is.
     lastOne = (): void => {
-      if (frame.who !== undefined && own(frame.who, 'last-picture') !== null) load(last);
+      const note = frame.who === undefined ? null : own(frame.who, 'last-picture');
+      // One of another desk or another window would never be shown.
+      if (!note?.includes(JSON.stringify(sign(frame.who)))) return;
+      frame.unpack(note);
+      load(last);
     };
+  let ahead: Unpacked | undefined;
   const words = (): void => {
     if (asks || frame.over || frame.shown) return;
     asks = true;
@@ -135,6 +142,19 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     drawn: '',
     size,
     sign,
+    unpack(note) {
+      if (ahead?.note === note) return ahead;
+      const image = new Image(),
+        get = async (): Promise<void> => {
+          const [cacheName, file] = (JSON.parse(note) as Pick<Shown, 'in'>).in,
+            got = await caches.match(file, { cacheName });
+          image.src = URL.createObjectURL(await got!.blob());
+          await image.decode().finally(() => URL.revokeObjectURL(image.src));
+        };
+      ahead = { note, image, here: get() };
+      ahead.here.catch(() => undefined);
+      return ahead;
+    },
     room() {
       const sharp = sharpOf(),
         main = h('main', 'desk boxes'),

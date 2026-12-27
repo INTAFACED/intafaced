@@ -6,6 +6,11 @@ export type Who = string | null | undefined;
 export interface Told {
   tell?: (userId: string | null) => void;
 }
+export interface Unpacked {
+  readonly note: string;
+  readonly image: HTMLImageElement;
+  readonly here: Promise<void>;
+}
 export interface Frame {
   /** Whose desk stands: at first whoever is likely, and once the server has `said` it, whoever it is. */
   who: Who;
@@ -41,6 +46,8 @@ export interface Frame {
   /** The size it had when that was measured. */
   drawn: string;
   place(box: HTMLElement, at: Rect): void;
+  /** Fetches the picture that this note names and unpacks it, beside the page's own work and once for each note. */
+  unpack(note: string): Unpacked;
   /** Hears who this is, and whether that is who was likely. */
   told?: (same: boolean) => void;
   /** Hears that the server has said who this is (`last.ts`). */
