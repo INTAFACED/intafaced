@@ -43,8 +43,11 @@ export function everyday(t, user) {
     await press(button(form, side === 'long' ? 'Buy / Long' : 'Sell / Short'));
     await press(button(form, limit === undefined ? 'market' : 'limit'));
     if (leverage) await front.ticketLeverage(page, leverage);
-    await front.sizeIn(form, 'quote');
-    if (worth) await box('Size').fill(String(worth));
+    // Without a size the one stays that the desk suggests.
+    if (worth) {
+      await front.sizeIn(form, 'quote');
+      await box('Size').fill(String(worth));
+    }
     if (limit !== undefined) await box('Limit price').fill(String(limit));
     if (stop !== undefined) {
       await form.getByRole('checkbox', { name: /^Auto-(sell|close)$/ }).setChecked(Boolean(stop));
@@ -57,13 +60,19 @@ export function everyday(t, user) {
     return confirmed(front, front.theTrade(page), send, `${side} ${worth ?? 'the suggested size'} of ${coin}`);
   }
 
+  /** On the phone, after what it still asks for once in this browser. */
+  const reviewed = async (sheet, one, what) =>
+    (await recorded('next-phone.mjs'))
+      .openReview(sheet, one, new Set())
+      .catch(async () => fail(`"Review" for ${what} can't be pressed: ${await squash(sheet)}`));
   /** Opens a coin's own page and presses one of the buttons at its foot. The sheet that opens lies on top. */
   async function atCoin(coin, name) {
-    if (new URL(page.url()).pathname !== `/coin/${coin}` || (await page.getByRole('dialog').count()) > 1) {
+    const one = button(page, name);
+    // A receipt or another sheet may still lie on top of it.
+    if (new URL(page.url()).pathname !== `/coin/${coin}` || (await page.getByRole('dialog').count()) > 1 || !(await vis(one))) {
       await page.goto(`${PUBLIC}/coin/${coin}`);
       await settlePage(page);
     }
-    const one = button(page, name);
     const more = button(page, 'More');
     await there(one.or(more).first(), `"${name}" on the page of ${coin}`);
     // With a trade open its own buttons stand there, and the others behind "More".
@@ -74,9 +83,16 @@ export function everyday(t, user) {
   /** Holds the button that sends, after what the page still asks for once in this browser, until `done` says that the exchange has it. */
   async function held(name, what, done, send = true) {
     const hold = page.getByRole('button', { name }).last();
-    if (phone) await (await recorded('next-phone.mjs')).allow(topSheet(), hold, new Set());
-    await there(hold, `"Hold to …" for ${what}`);
+    if (phone) await there(hold.or(topSheet().getByRole('button', { name: /^(Allow|Agree)/ })).first(), `"Hold to …" for ${what}`);
+    // Where money leaves beside an open trade the page asks for a tick first, and until then the button can't be held.
     for (const risk of await topSheet().getByRole('checkbox').all()) await risk.check();
+    if (phone)
+      await (
+        await recorded('next-phone.mjs')
+      )
+        .allow(topSheet(), hold, new Set())
+        .catch(async () => fail(`"Hold to …" for ${what} can't be held: ${await squash(topSheet())}`));
+    await there(hold, `"Hold to …" for ${what}`);
     if (!send) return squash(phone ? topSheet() : hold.locator('xpath=ancestor::section[1]'));
     const has = await done();
     await hold.click({ delay: HOLD_MS });
@@ -97,15 +113,22 @@ export function everyday(t, user) {
     await atCoin(coin, side === 'long' ? 'Long' : 'Short');
     const sheet = page.getByRole('dialog', { name: /^(Long|Short) / }).last();
     const box = (name) => sheet.getByRole('textbox', { name });
-    await there(box('Worth'), `"Worth" in the ${side} sheet of ${coin}`);
+    // A new person's sheet begins with what they can lose. Against an open trade there is no such choice, and the app closes instead.
+    await there(button(sheet, 'Worth').or(box('Worth')).first(), `"Worth" in the ${side} sheet of ${coin}`);
+    if (!(await vis(button(sheet, 'Worth'))))
+      fail(
+        `a ${side} of ${coin} would only close the open trade the other way, for that there is t.close('${coin}'): ${await squash(sheet)}`,
+      );
+    await press(button(sheet, 'Worth'));
     await box('Worth').fill(String(worth));
+    // "None" first: for an order that waits the sheet asks for the permission for stops, and "None" stands there no more.
+    if (stop === false || stop === null) await press(button(sheet, 'None'));
     await press(button(sheet, limit === undefined ? 'Now' : 'At a price'));
     if (limit !== undefined) await box(/^At or (below|above), a price$/).fill(String(limit));
     if (leverage) await press(button(sheet, `${leverage}×`));
-    if (stop === false || stop === null) await press(button(sheet, 'None'));
-    else if (stop) await box(/^Auto-(sell|close), a price$/).fill(String(stop));
+    if (stop) await box(/^Auto-(sell|close), a price$/).fill(String(stop));
     if (target) await box('Target, a price').fill(String(target));
-    await (await recorded('next-phone.mjs')).openReview(sheet, button(sheet, 'Review'), new Set());
+    await reviewed(sheet, button(sheet, 'Review'), `${side} ${worth} of ${coin}`);
     return held(/^Hold to (long|short)/i, `${side} ${worth} of ${coin}`, otherBook, send);
   }
   const order =
@@ -139,7 +162,7 @@ export function everyday(t, user) {
       await box.blur();
       await wait(300);
     }
-    if (phone) await (await recorded('next-phone.mjs')).openReview(pane, review, new Set());
+    if (phone) await reviewed(pane, review, what);
     else await press(review);
     // Next to an open trade the free dollars move with every price, so most of the amount has to have gone or come.
     const most = ((units(amount) ?? 10n ** 18n) * 9n) / 10n;
