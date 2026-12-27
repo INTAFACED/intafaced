@@ -19,7 +19,7 @@ const { spawn } = await import('node:child_process');
 fs.writeFileSync('/tmp/crash.mjs', `
 import { createRequire } from 'node:module'; import path from 'node:path';
 const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
-const cfg = JSON.parse(process.env.CFG), wait = (n) => new Promise((r) => setTimeout(r, n));
+import fs from 'node:fs'; const cfg = JSON.parse(fs.readFileSync('/tmp/cfg.json', 'utf8')), wait = (n) => new Promise((r) => setTimeout(r, n));
 const b = await chromium.launch({ args: cfg.args }); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, storageState: cfg.state });
 const B = await b.newBrowserCDPSession(), ids = (await B.send('Target.getBrowserContexts')).browserContextIds;
 const [page] = await Promise.all([ctx.waitForEvent('page'), B.send('Target.createTarget', { url: 'about:blank', browserContextId: ids.at(-1), enableBeginFrameControl: true })]);
@@ -31,7 +31,7 @@ const U = cfg.url; const steps = { goto: async () => { for (const p of ['/', '/t
 for (const [k, f] of Object.entries(steps)) { mark(k); await f().catch((e) => console.error('ERR ' + k + ' ' + e.message.slice(0, 150))); }
 console.log(JSON.stringify({ n, slow, errs, state: await ctx.storageState().catch(() => null) })); on = false; await b.close().catch(() => {}); process.exit(0);
 `);
-const run = (name, cfg) => new Promise((ok) => { const c = spawn(process.execPath, ['/tmp/crash.mjs'], { env: { ...process.env, DEBUG: 'pw:browser*', CFG: JSON.stringify({ url: kit.PUBLIC, state, ...cfg }) } }); let e = '', o = ''; c.stderr.on('data', (d) => (e += d)); c.stdout.on('data', (d) => (o += d)); const late = setTimeout(() => c.kill(), 90000); c.on('close', () => { clearTimeout(late); const l = e.split('\n').filter((x) => /MARK|overlapping|crashed \d|Goodbye|^no |^ERR/.test(x)).map((x) => x.replace(/^.*?(MARK \w+|overlapping|crashed \d+|Goodbye|no \w+|ERR.*)/, '$1').slice(0, 150)); let j = null; try { j = JSON.parse(o); } catch {} if (j?.state) state = j.state; print(name, j && JSON.stringify({ n: j.n, slow: j.slow, errs: j.errs }), l.join(' ')); ok(); }); });
+const run = (name, cfg) => new Promise((ok) => { fs.writeFileSync('/tmp/cfg.json', JSON.stringify({ url: kit.PUBLIC, state, ...cfg })); const c = spawn(process.execPath, ['/tmp/crash.mjs'], { env: { ...process.env, DEBUG: 'pw:browser*' } }); let e = '', o = ''; c.stderr.on('data', (d) => (e += d)); c.stdout.on('data', (d) => (o += d)); const late = setTimeout(() => c.kill(), 90000); c.on('close', () => { clearTimeout(late); const l = e.split('\n').filter((x) => /MARK|overlapping|crashed \d|Goodbye|^no |^ERR/.test(x)).map((x) => x.replace(/^.*?(MARK \w+|overlapping|crashed \d+|Goodbye|no \w+|ERR.*)/, '$1').slice(0, 150)); let j = null; try { j = JSON.parse(o); } catch {} if (j?.state) state = j.state; print(name, j && JSON.stringify({ n: j.n, slow: j.slow, errs: j.errs }), l.join(' ')); ok(); }); });
 const all = [...base, ...BFC];
 await run('as in the lab', { args: all, o: {} });
 await run('interval 125', { args: all, o: { interval: 125 } });
