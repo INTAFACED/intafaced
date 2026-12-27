@@ -1816,6 +1816,8 @@ export class Stage implements Drawn {
         if (extra && fw + this.width(`${name} ${extra}`, nameFont) + 29 <= room) name = `${name} ${extra}`;
         while ((name.length > 6 || name.includes(' ')) && fw + this.width(name, nameFont) + 29 > room)
           name = name.includes(' ') ? name.slice(0, name.lastIndexOf(' ')) : name.slice(0, -1);
+        // Too narrow for "↑ 79 more": the number stays, because the arrow alone reads as one order at that price.
+        if (l.key.startsWith('more') && !/\d/.test(name)) name = arrow + l.name.split(' ')[0];
       }
       const close = hot && l.gone && !this.drag ? 15 : 0;
       const wide = Math.ceil(fw + (name ? this.width(name, nameFont) + 29 : 14)) + close,
