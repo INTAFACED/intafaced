@@ -381,14 +381,14 @@ describe('the lint ratchet', { concurrency: 8 }, () => {
     }
   });
 
-  test('lintSidePlan preserves peak thread budget while parallelizing base and head sides', () => {
+  test('lintSidePlan preserves peak thread budget: both sides at once only in CI, elsewhere one after the other', () => {
     assert.deepEqual(lintSidePlan({ CI: 'true' }, true), { parallel: true, threadArgs: [] });
     assert.deepEqual(lintSidePlan({ CI: 'true' }, false), { parallel: false, threadArgs: [] });
-    assert.deepEqual(lintSidePlan({}, true), { parallel: true, threadArgs: ['--threads=1'] });
+    assert.deepEqual(lintSidePlan({}, true), { parallel: false, threadArgs: ['--threads=2'] });
     assert.deepEqual(lintSidePlan({}, false), { parallel: false, threadArgs: ['--threads=2'] });
-    assert.deepEqual(lintSidePlan({ INTAFACED_LOCAL_JOBS: '2' }, true), { parallel: true, threadArgs: ['--threads=1'] });
+    assert.deepEqual(lintSidePlan({ INTAFACED_LOCAL_JOBS: '2' }, true), { parallel: false, threadArgs: ['--threads=1'] });
     assert.deepEqual(lintSidePlan({ INTAFACED_LOCAL_JOBS: '1' }, true), { parallel: false, threadArgs: ['--threads=1'] });
-    assert.deepEqual(lintSidePlan({ OXLINT_THREADS: '4' }, true), { parallel: true, threadArgs: ['--threads=2'] });
+    assert.deepEqual(lintSidePlan({ OXLINT_THREADS: '4' }, true), { parallel: false, threadArgs: ['--threads=4'] });
     assert.deepEqual(lintSidePlan({ OXLINT_THREADS: '1' }, true), { parallel: false, threadArgs: ['--threads=1'] });
     assert.throws(() => lintSidePlan({ OXLINT_THREADS: '0' }, true), /OXLINT_THREADS must be a whole number/);
     assert.throws(() => lintSidePlan({ INTAFACED_LOCAL_JOBS: '0' }, true), /INTAFACED_LOCAL_JOBS must be a whole number/);

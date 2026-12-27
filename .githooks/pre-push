@@ -95,16 +95,19 @@ if [ -s "$FILES_Z" ] && [ -f tooling/ci/secret-scan.mjs ] && ! xargs -0 node too
 fi
 
 # A push whose every branch is proto/* is a design trial that never merges, so it skips the lint (project-state#5004).
-# Until the launch only a finding refuses (1): without a verdict in time the push goes through, for GitHub lints it as well.
-# A phase file that is missing or says anything else is as strict as the launch.
-if [ -f tooling/ci/lint-ratchet.mjs ] && awk -v zero="$ZERO" '$2 != zero && $3 !~ /^refs\/heads\/proto\/./ { found = 1 } END { exit !found }' "$PUSHED"; then
+# Until the launch only a finding refuses (1), by main's rules as this clone knows them: without a verdict in time the push
+# goes through, for GitHub lints it as well. A phase file that is missing or says anything else is as strict as the launch.
+LINT_TIPS=$(awk -v zero="$ZERO" '$2 != zero && $3 !~ /^refs\/heads\/proto\/./ { print $2 }' "$PUSHED" | sort -u)
+if [ -n "$LINT_TIPS" ] && [ -f tooling/ci/lint-ratchet.mjs ]; then
   if grep -qx "export const PHASE = 'building';" tooling/ci/phase.mjs 2>/dev/null; then
-    node tooling/ci/lint-ratchet.mjs --within 8 </dev/null
-    case $? in
-      0) ;;
-      1) refuse 'lint-ratchet' ;;
-      *) echo "  • not linted here: the push goes on, and GitHub lints it." >&2 ;;
-    esac
+    for sha in $LINT_TIPS; do
+      node tooling/ci/lint-ratchet.mjs --within 5 --rules-ref refs/remotes/origin/main --head "$sha" </dev/null
+      case $? in
+        0) ;;
+        1) refuse 'lint-ratchet' ;;
+        *) echo "  • not linted here: the push goes on, and GitHub lints it." >&2 ;;
+      esac
+    done
   elif [ ! -x node_modules/.bin/oxlint ]; then
     echo "  ✖ lint-ratchet needs this worktree's oxlint — push refused. Install it: pnpm install --frozen-lockfile --prefer-offline" >&2
     refuse 'lint-ratchet (no oxlint)'

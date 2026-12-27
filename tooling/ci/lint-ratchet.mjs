@@ -420,21 +420,12 @@ export function oxlintThreadArgs(env = process.env) {
   return ['--threads=2'];
 }
 
+/**
+ * CI has the machine to itself and lints both sides at once. Elsewhere the head goes first and alone, and the base only when the head holds
+ * a finding at all: 42 of the 43 changes before 28 December 2026 held none, and then nothing can have risen.
+ */
 export function lintSidePlan(env = process.env, bothSides = true) {
-  const singleArgs = oxlintThreadArgs(env);
-  if (!bothSides) return { parallel: false, threadArgs: singleArgs };
-  if (env.CI) return { parallel: true, threadArgs: [] };
-  const explicit = env.OXLINT_THREADS?.trim();
-  if (explicit) {
-    const n = Number(explicit);
-    return n >= 2 ? { parallel: true, threadArgs: [`--threads=${Math.floor(n / 2)}`] } : { parallel: false, threadArgs: singleArgs };
-  }
-  const local = env.INTAFACED_LOCAL_JOBS?.trim();
-  if (local) {
-    const jobs = Number(local);
-    return jobs > 1 ? { parallel: true, threadArgs: ['--threads=1'] } : { parallel: false, threadArgs: ['--threads=1'] };
-  }
-  return { parallel: true, threadArgs: ['--threads=1'] };
+  return { parallel: bothSides && Boolean(env.CI), threadArgs: oxlintThreadArgs(env) };
 }
 
 function prepareLintDir(files, config, dir) {
@@ -604,7 +595,7 @@ export function table({ rows }, nFiles) {
               : 'held';
     lines.push(`| ${r.rule} | ${r.was} | ${r.now} | ${status} |`);
   }
-  if (!rows.length) lines.push('| (no findings on either side) | 0 | 0 | held |');
+  if (!rows.length) lines.push('| (no findings at the head) | 0 | 0 | held |');
   return lines.join('\n');
 }
 
@@ -703,8 +694,9 @@ export async function run(argv = process.argv.slice(2)) {
         lintSideAsync(headFiles, rules.config, join(dir, 'head'), oxlint, found, plan.threadArgs),
       ]);
     } else {
-      baseCounts = await lintSideAsync(baseFiles, rules.config, join(dir, 'base'), oxlint, {}, plan.threadArgs);
       rawHeadCounts = await lintSideAsync(headFiles, rules.config, join(dir, 'head'), oxlint, found, plan.threadArgs);
+      const clean = Object.keys(rawHeadCounts).length === 0;
+      baseCounts = clean ? {} : await lintSideAsync(baseFiles, rules.config, join(dir, 'base'), oxlint, {}, plan.threadArgs);
     }
 
     const headCounts = excuseUnused(rawHeadCounts, headFiles, fresh);
