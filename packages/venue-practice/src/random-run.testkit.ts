@@ -32,7 +32,7 @@ function inMemory(): string {
  *   this very digest the answer is known: that wallet. So the first signature of each wallet, and every one that no wallet of the test made
  *   (another digest, one changed character), goes through the exchange's real check. The others get its answer.
  */
-export async function practiceForRandomRuns() {
+export async function practiceForRandomRuns(): Promise<typeof Practice> {
   const digests = new Map<string, Hex>();
   /** By the wallet and the digest. */
   const signatures = new Map<string, Hex>();
