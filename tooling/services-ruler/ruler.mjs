@@ -157,7 +157,7 @@ const resetStatements = () => sql('select pg_stat_statements_reset()');
 
 // --- a person in the app ---------------------------------------------------------------------------------------------------------
 async function door() {
-  const dir = path.join(process.env.RUNNER_TEMP, 'door');
+  const dir = path.join(process.env.RUNNER_TEMP, `door-${process.env.RULER_NAME ?? ''}`);
   fs.mkdirSync(dir, { recursive: true });
   const [key, cert] = [path.join(dir, 'key.pem'), path.join(dir, 'cert.pem')];
   const made = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-keyout', key, '-out', cert];
@@ -357,7 +357,19 @@ const save = () => fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringif
 result.machine.calibrationMs = calibration();
 say('machine', JSON.stringify(result.machine));
 
-const alone = { LOCAL_STACK_HOST: 'off' };
+const SET = process.env.RULER_MODE === 'set';
+const alone = SET ? {} : { LOCAL_STACK_HOST: 'off' };
+/** Processor time of everything a start left running, from its first moment on. */
+const startCost = (state) => {
+  const pids = new Set(Object.values(readJson(stackRecordsFile(state))).map((rec) => rec?.pid).filter((pid) => pid && fs.existsSync(`/proc/${pid}`)));
+  pids.add(Number(fs.readFileSync(path.join(state, 'data', 'postgres', 'postmaster.pid'), 'utf8').split('\n')[0]));
+  return [...pids].reduce((ms, pid) => ms + cpuMs(pid), 0);
+};
+const set = SET && (await import('./set.mjs'));
+if (SET) {
+  process.on('exit', (code) => code && set.failed());
+  await set.freshStarts({ stack, STATE, result, say, save, startCost });
+}
 if (!process.env.RULER_MODE) {
   say('\n== the very first start, as every new copy goes through it');
   const timeline = {};
@@ -368,7 +380,7 @@ if (!process.env.RULER_MODE) {
   await stack(['stop']);
 }
 say('\n== every service in a process of its own');
-const first = await stack(['start', '--no-admin'], alone);
+const first = SET ? await set.inTurn('first', () => stack(['start', '--no-admin'])) : await stack(['start', '--no-admin'], alone);
 say(first.said.slice(-2600));
 const gates = spawnSync(process.execPath, ['tooling/scripts/local-test-gates.mjs', 'apply'], { encoding: 'utf8', env: { ...process.env, ...alone } });
 if (gates.status !== 0) throw new Error(`gates: ${gates.stderr.slice(-800)}`);
@@ -440,6 +452,12 @@ const fresh = async (then = 'about:blank') => {
   await t.page.goto(then);
 };
 
+if (SET) {
+  await set.wholeSet({ result, say, save, window, running, memory, measureQuestions, questions, t, kit, fresh, stack, startCost, STATE, round, sum });
+  await t.browser.close();
+  await stack(['stop']);
+  process.exit(0);
+}
 let procs = running();
 say('processes:', [...procs.keys()].join(', '));
 await t.page.goto(`${kit.PUBLIC}/trade/futures`);

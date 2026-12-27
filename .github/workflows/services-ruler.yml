@@ -23,6 +23,7 @@ jobs:
     outputs:
       runs: ${{ steps.read.outputs.runs }}
       past: ${{ steps.read.outputs.past }}
+      pairs: ${{ steps.read.outputs.pairs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,6 +31,7 @@ jobs:
       - id: read
         run: |
           echo "runs=$(jq -c .runs RULER.json)" >> "$GITHUB_OUTPUT"
+          echo "pairs=$(jq -c '.pairs // []' RULER.json)" >> "$GITHUB_OUTPUT"
           echo "past=$(jq -r '.past // ""' RULER.json)" >> "$GITHUB_OUTPUT"
 
   past:
@@ -132,6 +134,90 @@ jobs:
         if: always()
         with:
           name: ${{ matrix.run.name }}
+          path: ${{ runner.temp }}/ruler-out
+          if-no-files-found: ignore
+          retention-days: 14
+
+  pair:
+    name: ${{ matrix.pair.name }}
+    needs: plan
+    if: needs.plan.outputs.pairs != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        pair: ${{ fromJSON(needs.plan.outputs.pairs) }}
+    env:
+      INTAFACED_SANCTIONS_REGIONS: 'ZZ:not-a-real-list'
+      INTAFACED_SANCTIONS_LIST_SOURCE: 'test-fixture of the services ruler, not-a-real-list'
+      RULER_MODE: set
+      RULER_REPEAT: 10
+      RULER_PAIR: /tmp/pair
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.pair.after }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.pair.before }}
+          path: .before
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .ruler
+          sparse-checkout: tooling/services-ruler
+          persist-credentials: false
+      - run: printf '.ruler\n.before\n' >> .git/info/exclude && mv .before "$RUNNER_TEMP/before" && mkdir /tmp/pair
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/journey-runner
+      - run: pnpm install --frozen-lockfile && (cd "$RUNNER_TEMP/before" && pnpm install --frozen-lockfile)
+      - name: The Rust builds' key
+        id: rust
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "bins=stack-bins-$RUNNER_OS-$id"; echo "release=stack-rust-release-$RUNNER_OS-$id"; } >> "$GITHUB_OUTPUT"
+      - name: Main's Rust builds
+        id: bins
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.rust.outputs.bins }}
+          restore-keys: stack-bins-${{ runner.os }}-
+      - uses: ./.github/actions/browser
+        timeout-minutes: 5
+      - name: The settings our testers' copies start with
+        run: node tooling/walk/machine.mjs settings | tee -a "$GITHUB_ENV"
+      - name: Build both
+        run: |
+          for d in crates/*/dist; do mkdir -p "$RUNNER_TEMP/before/$d" && cp -R "$d/." "$RUNNER_TEMP/before/$d/"; done
+          ruler="$PWD/.ruler/tooling/services-ruler/ruler.mjs"
+          node "$ruler" patch
+          node tooling/scripts/local-test-stack.mjs build --no-admin
+          cd "$RUNNER_TEMP/before"
+          node "$ruler" patch
+          LOCAL_STACK_SLOT=5 LOCAL_STACK_STATE="$RUNNER_TEMP/before-state" node tooling/scripts/local-test-stack.mjs build --no-admin
+      - name: Measure both
+        run: |
+          ruler="$PWD/.ruler/tooling/services-ruler"
+          mkdir -p "$RUNNER_TEMP/ruler-out"
+          (cd "$RUNNER_TEMP/before" && RULER_REF="$(git rev-parse HEAD)" RULER_NAME=before LOCAL_STACK_SLOT=5 LOCAL_STACK_STATE="$RUNNER_TEMP/before-state" \
+            node "$ruler/ruler.mjs" run "$RUNNER_TEMP/ruler-out/before" > "$RUNNER_TEMP/ruler-out/before.log" 2>&1) & one=$!
+          RULER_REF="$(git rev-parse HEAD)" RULER_NAME=after node "$ruler/ruler.mjs" run "$RUNNER_TEMP/ruler-out/after" > "$RUNNER_TEMP/ruler-out/after.log" 2>&1 & two=$!
+          ok=0; wait $one || ok=1; wait $two || ok=1
+          if [ $ok = 1 ]; then tail -60 "$RUNNER_TEMP/ruler-out/before.log"; echo ==========; tail -60 "$RUNNER_TEMP/ruler-out/after.log"; exit 1; fi
+          node "$ruler/pair-table.mjs" "$RUNNER_TEMP/ruler-out/before/result.json" "$RUNNER_TEMP/ruler-out/after/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.pair.name }}
           path: ${{ runner.temp }}/ruler-out
           if-no-files-found: ignore
           retention-days: 14
