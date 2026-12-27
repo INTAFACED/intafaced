@@ -2,7 +2,7 @@ import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
 import { useAskAhead } from '../../../base/ask-ahead';
-import { alertStateLabel, isOpen } from '../../../base/alerts';
+import { alertStateShort, isOpen } from '../../../base/alerts';
 import { atThat } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget, winsAt } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -953,7 +953,7 @@ function AlertNews({ list, market }: { list: readonly Alert[]; market: MarketId 
       set = here.find((a) => a.state === 'watching' && was.some((b) => b.state === 'saving' && b.price === a.price));
     open.current = now;
     const next =
-      now.map((a) => `Alert at ${price(a.price)} ${alertStateLabel(a)}`).join('. ') || (set ? `Alert at ${price(set.price)} is set` : '');
+      now.map((a) => `Alert at ${price(a.price)} ${alertStateShort(a)}`).join('. ') || (set ? `Alert at ${price(set.price)} is set` : '');
     if (next || was.length) say(next);
   }, [list, market]);
   return (

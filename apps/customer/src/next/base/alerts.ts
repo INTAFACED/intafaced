@@ -34,7 +34,7 @@ export const hasPlace = (alert: Pick<Alert, 'state'>): boolean => alert.state ==
 
 /** The same in a word or two, for a line on a chart. */
 export const alertStateShort = (alert: Pick<Alert, 'state' | 'why'>): string =>
-  alert.state === 'unsure' ? 'not sure' : alertStateLabel(alert);
+  alert.state === 'unsure' ? 'not sure if saved' : alertStateLabel(alert);
 
 /** Combines an optional user note with the alert's non-watching state so neither hides the other. */
 export function alertSubtext(alert: Pick<Alert, 'note' | 'state' | 'why'>): string | undefined {

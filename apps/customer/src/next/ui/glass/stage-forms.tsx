@@ -1432,6 +1432,8 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     );
   };
   const drop = async (x: Alert): Promise<void> => {
+    // "You hear from us" doesn't stay beside an alert that is being taken away.
+    tell(null);
     const { alerts } = plug.daily!,
       r = await alerts.remove(x.id),
       name = `the alert on ${baseOf(plug, x.market)}`;

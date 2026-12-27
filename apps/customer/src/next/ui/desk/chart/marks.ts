@@ -1,5 +1,5 @@
 /** Everything of mine that stands at a price: what it is called, how sure it is, and what dragging it would ask for. */
-import { alertStateLabel, isOpen } from '../../../base/alerts.ts';
+import { alertStateShort, isOpen } from '../../../base/alerts.ts';
 import { madeInCents } from '../../../base/total.ts';
 import type { Alert } from '../../../plug/markets.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
@@ -213,7 +213,7 @@ export function marksOf(m: Mine): Mark[] {
         kind: 'alert',
         value: a.price,
         name: a.state === 'saving' ? 'Saving' : a.state === 'leaving' ? 'Going' : 'Not sure',
-        says: `Alert ${alertStateLabel(a)}`,
+        says: `Alert ${alertStateShort(a)}`,
         ink: 'draft',
         firm: false,
         drag: a.state !== 'leaving' && !a.fresh,
