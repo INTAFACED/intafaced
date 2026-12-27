@@ -1,6 +1,6 @@
 const p = V.page;
-await p.keyboard.press('Escape'); await kit.wait(300);
-await p.getByRole('button', { name: 'Use my own trades' }).click();
+for (let i = 0; i < 4 && await p.getByRole('dialog').count(); i++) { await p.keyboard.press('Escape'); await kit.wait(250); }
+await p.getByText('Use my own trades').click();
 await kit.wait(1500);
 print('url', p.url()); print('after press', (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
 print('fields', await p.evaluate(() => [...document.querySelectorAll('input')].filter((e) => e.checkVisibility()).map((e) => [e.ariaLabel, e.placeholder].join('|')).join('\n')));
