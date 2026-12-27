@@ -1,5 +1,8 @@
-await page.locator('button:visible, a:visible').filter({ hasText: /^Desk$/ }).first().click(); await page.waitForTimeout(6000);
 const tk = page.locator('.ticket:visible').first();
-print('size field', await tk.locator('[data-label="Size"] input').first().inputValue(), '| line:', await tk.locator('.offer').allInnerTexts());
-print((await tk.innerText()).replace(/\n+/g, ' | ').slice(0, 700));
-await t.snap('smaller');
+await tk.screenshot({ path: 'ticket-smaller.png' }).catch((e) => print(String(e).slice(0, 200)));
+const read = async (what) => print(what, '| size', await tk.locator('[data-label="Size"] input').first().inputValue(), '| line', JSON.stringify(await tk.locator('.offer').allInnerTexts()));
+await read('start');
+await tk.locator('[data-label="Size"] input').first().fill('800'); await page.waitForTimeout(700); await read('typed 800');
+await tk.locator('[data-label="Size"] input').first().fill(''); await page.waitForTimeout(700); await read('emptied');
+await tk.locator('button').filter({ hasText: /^25%$/ }).first().click(); await page.waitForTimeout(700); await read('25%');
+await page.locator('.watch button:visible, .watchlist button:visible, [class*=watch] :text("ETH")').first().click({ timeout: 4000 }).catch(() => print('no eth')); await page.waitForTimeout(2500); await read('other market ' + page.url().slice(-10));
