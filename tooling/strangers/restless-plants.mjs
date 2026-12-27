@@ -272,6 +272,21 @@ export const PLANTS = {
       writeFileSync(`${dir}/rooms.txt`, said.join('\n\n'));
     },
   },
+  'a list that comes and goes': {
+    finds: 'the page never comes to rest',
+    page: script(() => {
+      const turn = new MessageChannel();
+      let list = null;
+      turn.port1.onmessage = () => {
+        const box = document.querySelector('main, nav');
+        if (list) list.remove();
+        else box?.append((list = document.createElement('div')));
+        if (list && !list.isConnected) list = null;
+        setTimeout(() => turn.port2.postMessage(0), box ? 0 : 200);
+      };
+      turn.port2.postMessage(0);
+    }),
+  },
   /** A computer whose clock runs 45 seconds ahead, as many do. What takes ten seconds is then due before it began. */
   'a clock that runs ahead': {
     page: script(() => {

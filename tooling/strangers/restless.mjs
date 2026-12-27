@@ -159,7 +159,7 @@ export async function play(
           ['mac 1710', 3],
           ['wide 5120', 1.2],
         ]));
-  const shape = SHAPES[shapeName];
+  const usual = SHAPES[shapeName];
   const drawn = d.by([
     ['makes an account', 6],
     ['borrows first', 2],
@@ -171,6 +171,11 @@ export async function play(
   const more = dice(seed + 100_000);
   const slow = engine !== 'webkit' && more.chance(0.12);
   const secondWindow = more.chance(0.35);
+  // `--sizes any`: people pull their window to any size, and some faults stand at a few pixels only.
+  const free = arg('sizes') === 'any' && !usual.touch;
+  const anySize = () => [768 + more.up(1153), 560 + more.up(521)];
+  const [w0, h0] = free ? anySize() : [usual.width, usual.height];
+  const shape = { ...usual, width: w0, height: h0 };
   const began = Date.now();
   const at = () => +((Date.now() - began) / 1000).toFixed(1);
   const rec = {
@@ -210,7 +215,7 @@ export async function play(
         for (const [k, v] of Object.entries({ width: w, height: h, availWidth: w, availHeight: h - 40 }))
           Object.defineProperty(Screen.prototype, k, { configurable: true, get: () => v });
       },
-      [Math.max(shape.width, 1366), shape.height + 127],
+      free ? [1920, 1207] : [Math.max(shape.width, 1366), shape.height + 127],
     );
   // Nobody touches the key of this machine: a browser without a window would wait for it for ever. This person says no to it.
   await ctx.addInitScript(() => {
@@ -220,6 +225,21 @@ export async function play(
       );
     if (navigator.credentials)
       for (const name of ['get', 'create']) Object.defineProperty(navigator.credentials, name, { configurable: true, value: no });
+  });
+  // A part that comes and goes by itself, for ever: how often something is put in or taken out, and where.
+  await ctx.addInitScript(() => {
+    const turns = { n: 0, where: new Map() };
+    globalThis.__turns = turns;
+    const name = (el) => (el?.tagName ? `${el.tagName.toLowerCase()}${[...(el.classList ?? [])].map((c) => `.${c}`).join('')}` : '');
+    const watch = () =>
+      new MutationObserver((all) => {
+        turns.n += all.length;
+        const at = all[0].target;
+        const k = `${name(at.parentElement)}>${name(at)}`;
+        if (turns.where.size < 200) turns.where.set(k, (turns.where.get(k) ?? 0) + all.length);
+      }).observe(document.documentElement, { childList: true, subtree: true });
+    if (document.documentElement) watch();
+    else document.addEventListener('readystatechange', watch, { once: true });
   });
   const page = await ctx.newPage();
   page.setDefaultTimeout(12_000);
@@ -404,10 +424,40 @@ export async function play(
 
   const waiting = new Map();
   let lastPath = '';
+  const turnsNow = () =>
+    ask(() => {
+      const t = globalThis.__turns;
+      if (!t) return null;
+      const said = { n: t.n, where: [...t.where].sort((a, b) => b[1] - a[1])[0] ?? null };
+      t.n = 0;
+      t.where.clear();
+      return said;
+    });
+  let countedAt = Date.now();
+  /** Nobody presses anything, and still parts of the page come and go more than a hundred times a second. */
+  async function comesToRest() {
+    const busy = await turnsNow();
+    const since = (Date.now() - countedAt) / 1000;
+    countedAt = Date.now();
+    if (!busy || busy.n / Math.max(0.3, since) < 100) return;
+    await wait(1500);
+    await turnsNow();
+    await wait(1000);
+    const still = await turnsNow();
+    countedAt = Date.now();
+    rec.notes.turns = Math.max(rec.notes.turns ?? 0, still?.n ?? 0);
+    if (still && still.n > 100)
+      await fault('the page never comes to rest', {
+        where: still.where?.[0] ?? '',
+        words: `${still.n} parts came or went in one second`,
+        same: 'never rests',
+      });
+  }
   /** One look, and a second one for whatever is new: only what both saw is a fault. */
   async function see() {
     const one = await ask(look);
     if (!one) return null;
+    await comesToRest();
     const fresh = one.found.filter((f) => !known.has(`${f.kind}|${f.where}|${f.same}`));
     if (fresh.length) {
       await wait(1100);
@@ -541,7 +591,7 @@ export async function play(
       h.off ||
       again ||
       h.chosen ||
-      /^copied/i.test(h.name) ||
+      /^copied|copied$/i.test(h.name) ||
       (/^your account$/i.test(h.name) && /account/.test(page.url())) ||
       h.same ||
       /^(input|select|textarea|slider|combobox|searchbox|textbox)$/.test(h.role) ||
@@ -1017,7 +1067,8 @@ export async function play(
         await see();
         await page.setViewportSize(v);
       } else {
-        const [width, height] = d.pick(WINDOWS);
+        const one = d.pick(WINDOWS);
+        const [width, height] = free ? anySize() : one;
         step('window', { width, height });
         await page.setViewportSize({ width, height });
       }

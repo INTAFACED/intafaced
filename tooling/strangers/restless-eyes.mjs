@@ -70,10 +70,11 @@ export function handles() {
     if (!at) continue;
     const role = el.getAttribute('role') || el.tagName.toLowerCase();
     const type = el.tagName === 'INPUT' ? el.type : '';
-    const chosen = ['aria-pressed', 'aria-selected', 'aria-current', 'aria-checked'].some((a) => {
-      const v = el.getAttribute(a);
-      return v !== null && v !== 'false';
-    });
+    const chosen =
+      ['aria-pressed', 'aria-selected', 'aria-current', 'aria-checked'].some((a) => {
+        const v = el.getAttribute(a);
+        return v !== null && v !== 'false';
+      }) || el.classList.contains('ft-chosen');
     const s = getComputedStyle(el);
     list.push({
       name: nameOf(el),
