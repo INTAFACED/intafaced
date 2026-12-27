@@ -323,6 +323,12 @@ export const received = (plug: Plug): Need[] =>
 const NEVER: Known<never> = { is: 'loading' };
 /** First what became of an order: until somebody knows it, they may send it again. */
 export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(plug), ...repairs(plug).filter((n) => n.id !== spoken)];
+/**
+ * What else waits for them, under a receipt or a review. `but`: the market it is about. `ended`: the market of a trade that the receipt says is closed. What
+ * is known of the dangers may be from before the press, and those went with the trade; an order without an answer stays.
+ */
+export const otherNeeds = (plug: Plug, but: MarketId | null, ended: MarketId | null = null): Need[] =>
+  needs(plug).filter((n) => !n.market || (n.market !== but && (n.market !== ended || isLost(n))));
 /** The trade row already says when there is no stop. Keep the warning for a partial one even while its shortcut cannot be offered. */
 export function coinRisks(markets: readonly MarketId[], positions: readonly Position[] | null, risks: readonly Danger[]): Danger[] {
   return risks.filter((d) => {

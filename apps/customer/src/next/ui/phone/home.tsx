@@ -47,6 +47,7 @@ import {
   HouseIs,
   Left,
   Moved,
+  MovedIn,
   Price,
   Sign,
   biggest,
@@ -77,7 +78,7 @@ import { told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
 import { Track } from '../glass/parts.tsx';
-import { Small } from '../glass/small.tsx';
+import { Small, useSinceTone } from '../glass/small.tsx';
 import { useFreshLeverage, useWould, type TradeThen } from '../glass/would.ts';
 import { useOpens, type Any } from './opens.ts';
 import { Pane } from './pool.tsx';
@@ -393,7 +394,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     if (!oneLine && laterId !== null) setLaterId(null);
   }, [oneLine, laterId]);
   const pushOffer = usePushOffer(plug);
-  const phoneOneLine = oneLine && laterId !== oneLine.id ? oneLine : null;
+  // What a stop sold asks for nothing, so it never stands in the place of what does.
+  const phoneOneLine = oneLine && laterId !== oneLine.id && !(oneLine.moment === 'sold' && need.length > 0) ? oneLine : null;
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)
@@ -728,11 +730,13 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
     onPress();
   };
 
+  const sold = line.moment === 'sold',
+    title = sold ? 'Last trade' : 'Needs you';
   return (
-    <Pane className="needs warm one-line-pane" needs label="Needs you">
+    <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
       <Title
         more={
-          urgencyOf(line) !== 'forced' && line.press !== null && !confirmMost ? (
+          urgencyOf(line) !== 'forced' && line.press !== null && !sold && !confirmMost ? (
             <button
               type="button"
               className="dim"
@@ -746,7 +750,7 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
           ) : null
         }
       >
-        Needs you
+        {title}
       </Title>
       {confirmMost ? (
         <>
@@ -1344,7 +1348,8 @@ const Fresh = ({ t, fresh }: { t: TradeThen; fresh: NonNullable<TradeThen['fresh
 );
 const useFresh = (): TradeThen | null => useWould((x) => [...x.trades.values()].find((y) => y.fresh) ?? null);
 const First = ({ id, name, symbol, main }: { id: string; name: string; symbol: string; main: MarketId }): JSX.Element => {
-  const path = useKnown(usePlug().daily?.paths?.('1D'))?.[id];
+  const path = useKnown(usePlug().daily?.paths?.('1D'))?.[id],
+    ink = useSinceTone(main);
   return (
     <Line
       to={{ k: 'coin', id }}
@@ -1352,7 +1357,7 @@ const First = ({ id, name, symbol, main }: { id: string; name: string; symbol: s
       face={<Face of={symbol} />}
       name={name}
       sub={symbol}
-      mid={<Small path={path} hand={still} />}
+      mid={<Small path={path} hand={still} tone={ink} />}
       b={<Price id={main} />}
       d={<Moved id={main} />}
     />
@@ -1404,14 +1409,15 @@ export const Tile = memo(function Tile({
   far = null,
 }: {
   id: string;
-  /** One more word under it. */ more?: string;
+  /** One more word under it. `day`: how far it moved in its day. */ more?: string;
   back?: Back;
   /** What it did in that time; null for the day, which moves with the price. */ far?: Dec | null;
 }): JSX.Element | null {
   const plug = usePlug(),
     open = useOpens(),
     a = useKnown(plug.daily?.asset(id)),
-    path = useKnown(plug.daily?.paths?.(back))?.[id];
+    path = useKnown(plug.daily?.paths?.(back))?.[id],
+    ink = useSinceTone(a?.main ?? '');
   if (!a) return null;
   return (
     <Pane as="button" className="tile" r={10} edge={12} lift={12} press={() => open({ k: 'coin', id }, -1)}>
@@ -1427,14 +1433,14 @@ export const Tile = memo(function Tile({
           <b>{a.name ?? a.symbol}</b>
         )}
       </span>
-      <Small path={path} kind="tile" hand={still} {...(far ? { tone: tone(far, 4) as 'up' } : {})} />
+      <Small path={path} kind="tile" hand={still} tone={far ? (tone(far, 4) as 'up') : ink} />
       <span className="t-foot">
         <b>
           <Price id={a.main} />
         </b>
         {far === null ? <Moved id={a.main} /> : <span className={tone(far || null, 4)}>{far ? pct(far) : '–'}</span>}
       </span>
-      {more ? <small>{more}</small> : null}
+      {more ? <small>{more === 'day' ? <MovedIn id={a.main} places={1} /> : more}</small> : null}
     </Pane>
   );
 });

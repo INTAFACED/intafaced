@@ -99,14 +99,16 @@ export function AfterLine({ kind, head }: { kind: string; head?: boolean }) {
   );
   if (p.mode === 'watching' || !place || of(place.on) !== kind) return null;
   const win = oneLine?.moment === 'win' ? oneLine : null;
-  const otherLine = oneLine && !win ? oneLine : null;
-  const away = gap?.to ? <WhileAway key={gap.to} from={gap.from} to={gap.to} open={open} head={head} win={win} /> : null;
+  // Whatever else this line has to say comes first.
+  const sold = oneLine?.moment === 'sold' ? oneLine : null;
+  const otherLine = oneLine && !win && !sold ? oneLine : null;
+  const away = gap?.to ? <WhileAway key={gap.to} from={gap.from} to={gap.to} open={open} head={head} win={win} sold={sold} /> : null;
   if (head) return otherLine ? null : away;
   if (bare) return <NoStop {...bare} />;
   if (otherLine && (urgencyOf(otherLine) === 'forced' || urgencyOf(otherLine) === 'unprotected')) return <OneLineAfter line={otherLine} />;
   if (ready.first) return <Ready key={ready.first.id} wait={ready.first} more={ready.more} />;
   if (otherLine) return <OneLineAfter line={otherLine} />;
-  return away && !IN_HEAD.includes(kind) ? away : <LastTrade open={open} win={win} />;
+  return away && !IN_HEAD.includes(kind) ? away : <LastTrade open={open} win={win} sold={sold} />;
 }
 function OneLineAfter({ line }: { line: Line }) {
   const p = usePlug();
@@ -203,12 +205,14 @@ function WhileAway({
   open,
   head,
   win = null,
+  sold = null,
 }: {
   from: number;
   to: number;
   open: (kind: string) => void;
   head?: boolean | undefined;
   win?: Line | null;
+  sold?: Line | null;
 }) {
   const p = usePlug(),
     m = useMemory(),
@@ -216,7 +220,7 @@ function WhileAway({
     play = usePlayed();
   const made = m.made(to, useFeed<Dec | null>(useMemo(() => p.since?.(from) ?? nothing, [p, from])));
   const list = useMissed(from, to);
-  if (!list.length) return head ? null : <LastTrade open={open} win={win} />;
+  if (!list.length) return head ? null : <LastTrade open={open} win={win} sold={sold} />;
   return (
     <Strip head={head} done={m.forget} label="While you were away">
       <b>{age(from, to)} away</b>
@@ -247,7 +251,7 @@ function WhileAway({
   );
 }
 /** The moment a trade closes: what we said, and what it was. */
-function LastTrade({ open, win = null }: { open: (kind: string) => void; win?: Line | null }) {
+function LastTrade({ open, win = null, sold = null }: { open: (kind: string) => void; win?: Line | null; sold?: Line | null }) {
   const p = usePlug(),
     play = usePlayed(),
     trades = val(useFeed<readonly Trade[] | null>(p.trades ?? nothing)),
@@ -286,8 +290,8 @@ function LastTrade({ open, win = null }: { open: (kind: string) => void; win?: L
           </button>
         )}
       </Strip>
-    ) : win ? (
-      <OneLineAfter line={win} />
+    ) : win || sold ? (
+      <OneLineAfter line={(win ?? sold)!} />
     ) : null;
   // Closed with one press: they belong together.
   const also = trades.filter((t) => t !== last && last.closedAt - t.closedAt < 3_000 && t.closedAt >= since).length;

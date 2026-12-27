@@ -62,8 +62,10 @@ test('the last known day stands with its time until the newest is there, and nev
       holdings: cell<readonly Holding[]>({ is: 'old', value: [btc], at }),
     }),
   });
+  let until = 0;
   const Shown = () => {
-    const { is, last } = useSince();
+    const { is, last, came } = useSince();
+    until = came;
     return <>{is ? `${is.made} ${is.each.map((x) => x.name).join()} ${last ?? 'now'}` : 'none'}</>;
   };
   const box = document.createElement('div'),
@@ -80,11 +82,14 @@ test('the last known day stands with its time until the newest is there, and nev
   expect(box.textContent).toMatch(/^4 BTC, part sold As of \d/);
   act(() => change.set({ is: 'known', value: made('-1.5'), at: Date.now() }));
   expect(box.textContent).toBe('-1.5 BTC now');
+  // Catches: a trade of two minutes ago in the sum of the last 24 hours and missing under it until the page was loaded again (beta, 27 Dec 2026).
+  expect(until).toBeGreaterThan(Date.now());
   // what happened since they left was never seen before
   act(() => {
     change.set({ is: 'loading' });
     away.set({ is: 'known', value: { since: Date.now() - 9 * 3_600_000 }, at: 0 } as never);
   });
   expect(box.textContent).toBe('none');
+  expect(until).toBeLessThanOrEqual(Date.now());
   act(() => root.unmount());
 });
