@@ -34,6 +34,11 @@ const say = async (cmd, name) => {
   await t.page.waitForTimeout(2500);
   print(cmd, '->', what, JSON.stringify(await t.page.evaluate(() => window.__log.splice(0))).slice(0, 2600));
 };
-await say('close sol', 'c1');
-await say('long sol risk $50 stop 2%', 'o2');
-await say('close sol', 'c2');
+await say('long sol $5000 10x no stop', 'n1');
+for (let i = 0; i < 3 && (await t.page.locator('[role=dialog]:visible').count()); i++) { await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(350); }
+await t.page.waitForTimeout(2500); await t.snap('n1-home');
+print((await t.page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 700));
+await say('close sol', 'n2');
+for (let i = 0; i < 3 && (await t.page.locator('[role=dialog]:visible').count()); i++) { await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(350); }
+await t.page.waitForTimeout(2500); await t.snap('n2-home');
+print('after', JSON.stringify(await t.page.evaluate(() => window.__log.splice(0))).slice(0, 1500));
