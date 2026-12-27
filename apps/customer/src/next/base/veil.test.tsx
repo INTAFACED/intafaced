@@ -218,6 +218,25 @@ describe('hidden amounts', () => {
   });
 
   // Catches: bill amounts and order-danger dollar/coin cuts leaking while "Hide my amounts" is turned on.
+  // Catches: with the amounts hidden, "0.1234… BTC" stayed to be read, because "…" stood between the figure and its coin.
+  it('covers an amount that is written shortened', async () => {
+    expect(cover('You own 0.1234… BTC, worth $7.10')).toBe('You own •••• BTC, worth $••••');
+    expect(cover('Long 1,234.56…')).toBe('Long ••••');
+    expect(cover('0.1234… of 836.96… BTC filled')).toBe('•••• of •••• BTC filled');
+    expect(cover('0.1234… at 1,560')).toBe('•••• at 1,560');
+    await show(
+      <>
+        <p>
+          <b>0.1234…</b> BTC in trading
+        </p>
+        <p>
+          You have <span data-own>836.96…</span>
+        </p>
+      </>,
+    );
+    await turn(true);
+    expect(box.textContent).toBe('•••• BTC in tradingYou have ••••');
+  });
   it('covers bill amounts and order-danger cuts while keeping market liquidation prices readable', () => {
     expect(cover('$8,000.00')).toBe('$••••');
     expect(cover('Leaves $3,667.48 too little for Rent on the 1st.')).toBe('Leaves $•••• too little for Rent on the 1st.');
