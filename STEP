@@ -1,7 +1,6 @@
-globalThis.S = undefined;
 const url = 'https://app.local-test.invalid';
 const tk = page.locator('.ticket:visible').first();
-const read = async (what) => print(what, '| size', await tk.locator('[data-label="Size"] input').first().inputValue(), '| line', JSON.stringify(await tk.locator('.offer').allInnerTexts()));
+const read = async (what) => print(what, '| size', await tk.locator('[data-label="Size"] input').first().inputValue().catch(() => '?'), '| line', JSON.stringify(await tk.locator('.offer').allInnerTexts()));
 const desk = async (m = 'BTC') => { await page.goto(url + '/trade/futures?symbol=' + m + '-PERP'); await page.waitForTimeout(6000); };
 const order = async (size) => {
   await tk.locator('.method button').filter({ hasText: /market/i }).first().click({ timeout: 3000 }).catch(() => {});
@@ -11,6 +10,11 @@ const order = async (size) => {
   await page.locator('button.primary').filter({ hasText: /Confirm/ }).first().click();
   const d = page.locator('button').filter({ hasText: /^Done/ }).first(); await d.waitFor({ timeout: 15000 }); await d.click(); await page.waitForTimeout(700);
 };
-await desk();
-print((await tk.innerText()).replace(/\n+/g, ' | ').slice(0, 400));
-await t.snap('new');
+const hold = async () => {
+  await page.locator('button:visible').filter({ hasText: /^Review.*Enter$/ }).first().click(); await page.waitForTimeout(2000);
+  const h = page.locator('button:visible').filter({ hasText: /^Hold/ }).first(); print(await h.innerText());
+  const b = await h.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up(); await page.waitForTimeout(4000);
+};
+await tk.locator('.unitNow').first().click(); await page.waitForTimeout(700);
+print(await page.evaluate(() => [...document.querySelectorAll('.ticket button, [role=menu] button, [role=listbox] *')].filter((e) => e.offsetParent).map((e) => e.className + ':' + e.textContent.trim().slice(0, 30)).slice(0, 40).join(' / ')));
+await t.snap('unit');
