@@ -1,2 +1,2 @@
-print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog]')].map(d=>`[${d.getAttribute('aria-label')}|${d.offsetParent!==null}] ${d.innerText.slice(0,900)}`).join('\n---\n')));
-print('BODY', (await page.evaluate(() => document.body.innerText)).slice(0,900));
+page.setDefaultTimeout(4000); for (let i=0;i<3;i++){await page.keyboard.press('Escape'); await page.waitForTimeout(400);}
+for (const n of ['Markets','Money','Activity']) { await page.getByRole('button',{name:n,exact:true}).first().click(); await page.waitForTimeout(1700); await t.snap('10-'+n.toLowerCase()); print(n, page.url()); }
