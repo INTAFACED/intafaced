@@ -200,7 +200,7 @@ export class MarketReader {
   private readonly coins = new Map<string, Coin>();
   private readonly asked = new Map<string, Subscription>();
   /** What waits to be sent: the lists of prices and the books go before the rest. */
-  private readonly queues: Readonly<Record<'first' | 'then', Message[]>> = { first: [], then: [] };
+  private readonly queues: Readonly<Record<'first' | 'rest', Message[]>> = { first: [], rest: [] };
   private readonly warnedMs = new Map<string, number>();
   private mostTraded: readonly string[] = [];
   /** The coins whose order book is read. Null: of every coin. */
@@ -586,7 +586,7 @@ export class MarketReader {
   private dropLink(): void {
     const link = this.link;
     this.link = null;
-    this.queues.first.length = this.queues.then.length = 0;
+    this.queues.first.length = this.queues.rest.length = 0;
     for (const wanted of this.asked.values()) if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
     this.asked.clear();
     if (link === null) return;
@@ -690,7 +690,7 @@ export class MarketReader {
 
   /** All messages about the same thing stand in the same queue, so they go out in the order they came. */
   private queueOf({ type }: Subscription): Message[] {
-    return type === 'activeAssetCtx' || type === 'trades' ? this.queues.then : this.queues.first;
+    return type === 'activeAssetCtx' || type === 'trades' ? this.queues.rest : this.queues.first;
   }
 
   private ask(wanted: Subscription): void {
@@ -764,7 +764,7 @@ export class MarketReader {
     const { link } = this;
     if (link?.open !== true) return;
     while (link.unanswered < MOST_UNANSWERED && this.sends.waitMs(1, SENDS_PER_MINUTE) === 0) {
-      const next = this.queues.first.shift() ?? this.queues.then.shift();
+      const next = this.queues.first.shift() ?? this.queues.rest.shift();
       if (next === undefined) return;
       const { method, wanted } = next;
       if (!this.send(streamMessage(method, wanted))) return;
