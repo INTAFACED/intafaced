@@ -10,10 +10,11 @@ import { getAddress, type Address } from 'viem';
  * around it. "Team 2, Berlin" is in, "Berlin, 2" is not.
  */
 
-/** Small and good enough: mulberry32. What it is at is one number, so `dice(d.at())` goes on exactly where `d` stands. */
-export function dice(seed: number) {
-  let a = seed >>> 0;
+/** Small and good enough: mulberry32. `dice(seed, d.thrown())` goes on exactly where `d` stands. */
+export function dice(seed: number, thrown = 0) {
+  let a = (seed + Math.imul(thrown, 0x6d2b79f5)) >>> 0;
   const next = () => {
+    thrown++;
     a = (a + 0x6d2b79f5) >>> 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
@@ -21,7 +22,7 @@ export function dice(seed: number) {
   };
   const below = (n: number) => Math.floor(next() * n);
   return {
-    at: () => a,
+    thrown: () => thrown,
     below,
     chance: (p: number) => next() < p,
     pick: <T>(of: readonly T[]): T => of[below(of.length)]!,
@@ -147,7 +148,8 @@ export interface Written {
   ordinary: boolean;
   headed: boolean;
 }
-/** `checksum` moves no dice. Who only wants to know where the next list starts leaves it out: it takes longer than all the rest. */
+/** `checksum` moves no dice. Who only wants to know where the next list starts leaves it out: it takes longer than
+ * all the rest. */
 export function write(d: Dice, checksum: (address: Address) => Address = getAddress): Written {
   const careless = d.chance(0.5);
   const separator = careless ? ',' : d.pick([',', ',', ';', '\t']);

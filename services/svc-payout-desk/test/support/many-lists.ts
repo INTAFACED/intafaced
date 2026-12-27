@@ -12,9 +12,12 @@ import { checkList, personKey, readList, type CheckedList, type Known, type Read
 import { dice, write, type Dice } from './lists.js';
 
 /**
- * Very many random lists, on all processors. They are the lists of one row of dice, and where one starts depends on all before it. So one
- * thread goes ahead and only finds out where each piece starts, without the checksums that take most of the time. The others make the lists
- * of a piece from there, whole, and look at what is read. Nothing in here decides whether a test passes: the tests do.
+ * Very many random lists, on all processors. They are the lists of one row of dice, one after the other, so where a list starts depends on
+ * all before it. But any place in the row could be the start of a list, and two who write lists from different places soon come to the same
+ * place, after 30 lists or so, and write the same ones from then on. So a thread begins a little before its piece of the row, and `all` keeps
+ * what it found only when it began the piece exactly where the piece before it ended. Otherwise the piece is done again from there.
+ *
+ * Nothing in here decides whether a test passes: the tests do.
  */
 
 /** What would be paid, or null when the list is refused, as a whole or for one line. */
@@ -99,13 +102,13 @@ export interface Boxed {
   other: { box: string; lines: [again: unknown[][], first: unknown[][]]; checked: [again: CheckedList, first: CheckedList] }[];
 }
 
-/** `skip` throws exactly the dice of one list and does nothing else. `look` makes the lists from there and says what came of them. */
+/** `skip` throws exactly the dice of one list and does nothing else. `look` makes `most` lists, or those that start before `end`. */
 const JOBS = {
   paid: {
     skip: (d: Dice): unknown => write(d, asItIs),
-    look(d: Dice, lists: number): Paid {
-      const seen: Paid = { lists, taken: 0, ordinary: 0, wrong: [], refused: [] };
-      for (let i = 0; i < lists; i++) {
+    look(d: Dice, end: number, most: number): Paid {
+      const seen: Paid = { lists: 0, taken: 0, ordinary: 0, wrong: [], refused: [] };
+      for (; seen.lists < most && d.thrown() < end; seen.lists++) {
         const list = write(d);
         const read = paid(list.csv);
         if (read !== null) seen.taken++;
@@ -119,9 +122,9 @@ const JOBS = {
   },
   boxed: {
     skip: (d: Dice): unknown => accepted(d, asItIs),
-    look(d: Dice, lists: number): Boxed {
-      const seen: Boxed = { lists, accepted: 0, warned: 0, other: [] };
-      for (let i = 0; i < lists; i++) {
+    look(d: Dice, end: number, most: number): Boxed {
+      const seen: Boxed = { lists: 0, accepted: 0, warned: 0, other: [] };
+      for (; seen.lists < most && d.thrown() < end; seen.lists++) {
         const list = accepted(d);
         if (list === null) continue;
         const { lines, known } = list;
@@ -144,37 +147,31 @@ const JOBS = {
 type Job = keyof typeof JOBS;
 const asItIs = (address: Address): Address => address;
 
-/** Lists from the place `from` of the dice on. `end`: where the next piece starts. */
+/** The lists that start in one piece of the row of dice, from `begin` to `end`. `sure`: a list does start at `begin`. */
 interface Piece {
-  readonly nth: number;
-  readonly from: number;
-  readonly lists: number;
+  readonly job: Job;
+  readonly seed: number;
+  readonly begin: number;
   readonly end: number;
+  readonly sure: boolean;
+  readonly most: number;
 }
-type Asked =
-  { readonly job: Job; readonly ahead: { readonly seed: number; readonly lists: number } } | { readonly job: Job; readonly piece: Piece };
-type Said = { readonly piece: Piece } | { readonly ready: true } | { readonly nth: number; readonly seen: Paid | Boxed };
+interface Found<T> {
+  /** Where the first list of it starts, and where the first one after it. */
+  readonly from: number;
+  readonly to: number;
+  readonly seen: T;
+}
+/** In dice. A list takes about 120. */
+const PIECE = 250_000;
+const EARLY = 25_000;
 
-const LISTS_IN_A_PIECE = 2_000;
-function answer(asked: Asked, say: (said: Said) => void): void {
-  const { skip, look } = JOBS[asked.job];
-  if ('piece' in asked) {
-    const { nth, from, lists, end } = asked.piece;
-    const d = dice(from);
-    const seen = look(d, lists);
-    // Otherwise these would be other lists than those of one row of dice.
-    if (d.at() !== end) throw new Error(`piece ${nth} ends at ${d.at()}, and the next one starts at ${end}`);
-    say({ nth, seen });
-    return;
-  }
-  const { seed, lists } = asked.ahead;
-  const d = dice(seed);
-  for (let done = 0; done < lists; done += LISTS_IN_A_PIECE) {
-    const [from, count] = [d.at(), Math.min(LISTS_IN_A_PIECE, lists - done)];
-    for (let i = 0; i < count; i++) skip(d);
-    say({ piece: { nth: done / LISTS_IN_A_PIECE, from, lists: count, end: d.at() } });
-  }
-  say({ ready: true });
+function find({ job, seed, begin, end, sure, most }: Piece): Found<Paid | Boxed> {
+  const d = dice(seed, sure ? begin : Math.max(0, begin - EARLY));
+  while (d.thrown() < begin) JOBS[job].skip(d);
+  const from = d.thrown();
+  const seen = JOBS[job].look(d, end, most);
+  return { from, to: d.thrown(), seen };
 }
 
 /** What this file does when `start` runs it in a thread of its own. */
@@ -182,8 +179,8 @@ const THREAD = 'reads many lists';
 if (workerData === THREAD) {
   // Most lists are refused, and nobody looks at where in the code.
   Error.stackTraceLimit = 0;
-  parentPort!.on('message', (asked: Asked) => answer(asked, (said) => parentPort!.postMessage(said)));
-  parentPort!.postMessage({ ready: true } satisfies Said);
+  parentPort!.on('message', (piece: Piece) => parentPort!.postMessage(find(piece)));
+  parentPort!.postMessage('ready');
 }
 
 /** One thread for each processor, each with this file, the reader and their packages as one file of plain JavaScript: it is there at once. */
@@ -218,36 +215,46 @@ async function start(): Promise<Worker[]> {
   }
 }
 
-/** All `lists` from `seed`, in the order of the dice whichever thread was faster. */
+/** The first `lists` lists of the row of dice `seed`, piece by piece in their order. */
 async function all<T extends Paid | Boxed>(job: Job, seed: number, lists: number): Promise<T[]> {
   const threads = await start();
   try {
-    return await new Promise<T[]>((done, failed) => {
-      const waiting: Piece[] = [];
-      const idle: Worker[] = [];
-      const seen: T[] = [];
-      let answered = 0;
-      const next = (): void => {
-        while (waiting.length > 0 && idle.length > 0) idle.pop()!.postMessage({ job, piece: waiting.shift()! } satisfies Asked);
-      };
-      for (const thread of threads) {
-        thread.on('error', failed);
-        thread.on('exit', () => failed(new Error('a thread ended before all lists were read')));
-        thread.on('message', (said: Said) => {
-          if ('piece' in said) waiting.push(said.piece);
-          else idle.push(thread);
-          if ('nth' in said) {
-            seen[said.nth] = said.seen as T;
-            answered += said.seen.lists;
-          }
-          if (answered === lists) done(seen);
-          else next();
-        });
-      }
-      const [ahead, ...others] = threads;
-      idle.push(...others);
-      ahead!.postMessage({ job, ahead: { seed, lists } } satisfies Asked);
+    const broken = new Promise<never>((_, failed) => {
+      for (const thread of threads) thread.once('error', failed);
     });
+    // Also when nobody is waiting for an answer just then.
+    broken.catch(() => undefined);
+    // Each thread is given one thing after the other, and answers in that order.
+    const ask = async (thread: Worker, piece: Omit<Piece, 'job' | 'seed'>): Promise<Found<T>> => {
+      const answer = once(thread, 'message');
+      thread.postMessage({ job, seed, ...piece } satisfies Piece);
+      const [found] = (await Promise.race([answer, broken])) as [Found<T>];
+      return found;
+    };
+    const found: Found<T>[] = [];
+    let [next, at, left] = [0, 0, lists];
+    const seen: T[] = [];
+    /** Puts what is there together, as far as it goes without a gap. */
+    const join = async (thread: Worker): Promise<void> => {
+      for (let part = found[seen.length]; part !== undefined && left > 0; part = found[seen.length]) {
+        if (part.from !== at || part.seen.lists > left)
+          part = await ask(thread, { begin: at, end: (seen.length + 1) * PIECE, sure: true, most: left });
+        seen.push(part.seen);
+        at = part.to;
+        left -= part.seen.lists;
+      }
+    };
+    let joining = Promise.resolve();
+    await Promise.all(
+      threads.map(async (thread) => {
+        while (left > 0) {
+          const nth = next++;
+          found[nth] = await ask(thread, { begin: nth * PIECE, end: (nth + 1) * PIECE, sure: nth === 0, most: lists });
+          await (joining = joining.then(() => join(thread)));
+        }
+      }),
+    );
+    return seen;
   } finally {
     await Promise.all(threads.map((thread) => thread.terminate()));
   }
