@@ -1,6 +1,4 @@
 t = await open('phone'); page = t.page; page.setDefaultTimeout(3000);
-const h = page.locator('button:visible',{hasText:/Hold to/}).last(); const b = await h.boundingBox();
-const c = await page.context().newCDPSession(page); const pt={x:b.x+b.width/2,y:b.y+b.height/2};
-await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pt]}); await page.waitForTimeout(1700); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-await page.waitForTimeout(2200); await t.snap('p05-sent');
-print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog]')].filter(d=>d.getBoundingClientRect().height>50).map(d=>d.innerText.slice(0,500)).join('\n---\n')));
+await page.locator('[aria-label="Close"]:visible, button:visible:has-text("Done")').first().tap().catch(e=>print('no close', String(e).slice(0,80))); await page.waitForTimeout(1500); await t.snap('p06-home-with-trade');
+await page.evaluate(()=>window.scrollTo(0,700)); await page.waitForTimeout(500); await t.snap('p07-home-scrolled');
+await page.locator('button:visible',{hasText:/^\s*Markets\s*$/}).first().tap(); await page.waitForTimeout(1500); await t.snap('p08-markets');
