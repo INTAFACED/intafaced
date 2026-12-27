@@ -1,3 +1,4 @@
+import './planted';
 import { cameBack } from './app/came-back';
 import { stopped } from './app/stopped';
 
