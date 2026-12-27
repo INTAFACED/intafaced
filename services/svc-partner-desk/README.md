@@ -46,7 +46,7 @@ real, prices move, and what happened is kept over restarts, so a leader sees the
   The service and the database hold both limits, and outside practice the service refuses it (`statement.closes_by_itself`,
   `test/e2e/close-today.test.ts`).
   It waits for every order that the exchange has not answered about yet, and says by when that is certain. An order that was only prepared is
-  no trade, and one that goes out after the press belongs to the time after it, so neither holds it up.
+  no trade and holds nothing up. If it is sent later, it belongs to the time after the press.
 - **Times are the reader's own.** A day stays a UTC day for everybody, because the exchange counts by it, and the page says when that is on their
   clock.
 - **One person can play both sides in one window.** The browser keeps a wallet for the leader and one for the member of each group, and changes

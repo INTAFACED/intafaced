@@ -108,6 +108,22 @@ describe('closing today by hand, in practice', () => {
     expect(await told(), 'also when the next hour is over').toEqual(closed);
   });
 
+  // Catches: made-up people as cover. Whoever let them in knows what they traded, and takes it away from the rounded sum: what is left is somebody's.
+  it('made-up people don’t count towards the five that today’s number needs', async () => {
+    world = await World.open(PRACTICE);
+    const { leader, desk, member } = await world.desk();
+    const members = [member];
+    while (members.length < 5) members.push(await world.member(desk));
+    await world.sql`UPDATE partner_desk.members SET made_up = 1 WHERE account = ${member.address}`;
+    await at(tomorrow + 9 * HOUR + 60_000);
+    for (const [n, one] of members.entries()) await buy(one, `first-${n}`, '0.02');
+    await at(tomorrow + 10 * HOUR + 60_000);
+    expect((await leader.desk(desk.id)).earned.today).toMatchObject({ about: null, until: null });
+    const closed = await pressed(leader, desk.id);
+    expect(closed).toMatchObject({ earned: '1.25', result: 'matched', recipients: [{ earned: '1.25', madeUp: '0.25' }] });
+    expect((await leader.desk(desk.id)).earned).toMatchObject({ total: '1.25', madeUp: '0.25' });
+  });
+
   // Catches: a leader who presses again and again to cut the day around one trade, and one who learns from the answer when somebody traded.
   it('twenty presses at once are one, also with nothing in it, and the answer never says whether somebody traded', async () => {
     world = await World.open(PRACTICE);
