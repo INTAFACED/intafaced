@@ -953,6 +953,8 @@ export const venueTickerRowSchema = z.object({
   spread: decimalSchema.nullable(),
   mark: decimalSchema.nullable().optional(),
   index: decimalSchema.nullable().optional(),
+  /** Its live prices are away: when `mark` came, the last one. Left out while they come in. */
+  pricesOf: isoTime.optional(),
   open: decimalSchema.nullable().optional(),
   change: signedDecimalSchema.nullable().optional(),
   changePct: signedDecimalSchema.nullable().optional(),

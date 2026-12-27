@@ -588,11 +588,21 @@ export class PracticeEngine {
     m.book = bookOf(book, m.sequence);
     m.fresh.book = true;
     this.taken.delete(m.symbol);
-    this.back(m);
+    const wasAway = this.back(m);
     if (m.away) return;
+    this.meetAll(m);
+    if (wasAway) this.markAll(m);
+  }
+
+  private meetAll(m: Market): void {
     for (const tell of m.bookListeners) tell(null);
     this.queue(m);
     this.eachOn(m.symbol, 'filling', (state) => this.meetBook(m, state));
+  }
+
+  private markAll(m: Market): void {
+    this.eachOn(m.symbol, 'a stop', (state) => this.fireStops(m, state));
+    this.eachOn(m.symbol, 'the margin check', (state) => this.checkMargin(state));
   }
 
   onPrices(p: RealPrices): void {
@@ -600,6 +610,7 @@ export class PracticeEngine {
     if (!m) return;
     this.turnDay();
     const at = this.clock();
+    const first = m.prices === null;
     m.prices = {
       mark: parseAmount(p.mark),
       oracle: parseAmount(p.oracle),
@@ -619,10 +630,23 @@ export class PracticeEngine {
     sample(m.samples.mark, m.prices.mark);
     sample(m.samples.index, m.prices.oracle);
     m.fresh.prices = true;
-    this.back(m);
+    const wasAway = this.back(m);
+    if (first) this.eachOn(m.symbol, 'what waited for its price', (state) => this.meetOthers(m, state));
     if (m.away) return;
-    this.eachOn(m.symbol, 'a stop', (state) => this.fireStops(m, state));
-    this.eachOn(m.symbol, 'the margin check', (state) => this.checkMargin(state));
+    if (wasAway) this.meetAll(m);
+    this.markAll(m);
+  }
+
+  /** An entry waits until every position of its account has had a price since the start, and this may have been the last one to get it. */
+  private meetOthers(m: Market, { no, orders }: AccountState): void {
+    for (const symbol of new Set([...orders.values()].map((o) => tradedAs(o.order.symbol)))) {
+      const other = this.traded.get(symbol);
+      if (!other || other === m || other.away) continue;
+      for (const meet of [this.meetBook, this.fireStops]) {
+        const state = this.accounts.get(no);
+        if (state) meet.call(this, other, state);
+      }
+    }
   }
 
   onTrades(coin: string, trades: readonly RealTrade[]): void {
@@ -673,11 +697,15 @@ export class PracticeEngine {
     for (const tell of m.tradeListeners) tell([], refusal);
   }
 
-  /** A market is back only when both its book and its prices are new. */
-  private back(m: Market): void {
-    if (!m.away || !m.fresh.book || !m.fresh.prices) return;
+  /**
+   * A market is back only when both its book and its prices are new. True: it came back just now, so whichever of the two came first is
+   * still to be judged. The next one may already have recovered, and a stop or an order it reached would never know.
+   */
+  private back(m: Market): boolean {
+    if (!m.away || !m.fresh.book || !m.fresh.prices) return false;
     m.away = null;
     this.listingChanged();
+    return true;
   }
 
   /** A market came, went away or is back. */
