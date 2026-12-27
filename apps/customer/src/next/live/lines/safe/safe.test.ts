@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Bill, Dec, Holding, Trade, Who } from '../../../plug.ts';
 import type { Gap, Move, Place, Way } from '../../../plug/money.ts';
 import { cell } from '../../cell.ts';
+import { derive } from '../../store.ts';
 import type { Scope } from '../../kept.ts';
 import type { Have } from '../../money/have.ts';
 import { buildImpactAccount } from '../../risk/impact-adapter.ts';
@@ -773,7 +774,7 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       at: NOW,
     });
     const moves = cell<readonly Move[]>({ is: 'known', value: [], at: NOW });
-    const leftRead = cell(true);
+    const leftLists = cell<null>({ is: 'known', value: null, at: NOW });
     const trades = cell<readonly Trade[]>({
       is: 'known',
       value: [
@@ -814,7 +815,7 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       tradingStays: () => false,
       ways,
       moves,
-      leftRead,
+      leftRead: derive((get) => get(leftLists).is === 'known'),
       trades,
       platformFeeBps: () => '0',
       moneyPreview: (d) => ({ amount: d.amount === 'all' ? '2500' : d.amount }),
@@ -856,9 +857,9 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     expect(words()).toBe('Move $300 of your $900 profit from trading to your wallet?');
     // Catches: profit that was taken out offered again because the exchange's list of withdrawals failed, which leaves `moves` read but empty (#19651).
     moves.set({ is: 'known', value: [], at: NOW });
-    leftRead.set(false);
+    leftLists.set({ is: 'unknown', why: 'No answer.' });
     expect(words()).toBeNull();
-    leftRead.set(true);
+    leftLists.set({ is: 'known', value: null, at: NOW });
     trades.set({ is: 'known', value: [won!], at: NOW });
 
     // Set safe money to $2,500 -> fully covered by $2,500 in wallet -> win offer appears!
