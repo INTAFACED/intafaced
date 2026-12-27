@@ -2,21 +2,92 @@ name: CI
 on: { workflow_dispatch: {} }
 permissions: { contents: read }
 jobs:
-  shapes:
-    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] } }
+  mine:
+    strategy: { fail-fast: false, max-parallel: 24, matrix: { history: ['', '300', all], n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60] } }
     runs-on: ubuntu-24.04
     steps:
+      - run: date +%s%N > $RUNNER_TEMP/a
+      - env: { TOKEN: '${{ github.token }}', SHA: '${{ github.sha }}', HISTORY: '${{ matrix.history }}', PATIENCE: "${{ matrix.history == 'all' && '40' || '20' }}" }
+        run: |
+          set -euo pipefail
+          tries=$RUNNER_TEMP/files main=+refs/heads/main:refs/remotes/origin/main
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" && export GIT_CONFIG_VALUE_0
+          bring() {
+            git init --quiet --bare "$tries/$1" && cd "$tries/$1"
+            git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            git fetch --quiet --no-tags --depth=2 origin "$SHA" "$main"
+            if [ "$HISTORY" = all ]; then git fetch --quiet --no-tags --unshallow --filter=blob:none origin "$SHA" "$main"
+            elif [ -n "$HISTORY" ]; then git fetch --quiet --no-tags --depth="$HISTORY" --filter=blob:none origin "$SHA" "$main"; fi
+            touch "$tries/$1.done"
+          }
+          rm -rf "$tries" .git && mkdir -p "$tries"
+          won=
+          for n in 1 2 3 4 5 6 last; do
+            if [ "$n" != last ]; then bring "$n" & fi
+            for ((i = 0; ; i++)); do
+              won=$(find "$tries" -maxdepth 1 -name '*.done' | head -n 1)
+              if [ -n "$won" ]; then break 2; fi
+              if [ "$n" = last ]; then if [ -z "$(jobs -rp)" ]; then break 2; fi
+              elif [ "$i" -ge "$PATIENCE" ]; then echo "Not here after $((n * PATIENCE / 5)) seconds: asking once more beside it."; break; fi
+              sleep 0.2
+            done
+          done
+          if [ -z "$won" ]; then echo "::error title=The files::none of six connections to GitHub brought them"; exit 1; fi
+          for p in $(jobs -rp); do pkill -P "$p" || true; done
+          mv "${won%.done}" .git
+          git config core.bare false
+          git checkout --quiet --detach "$SHA"
+
       - run: |
-          set +e
-          url=https://github.com/INTAFACED/intafaced
-          one() { name=$1 secs=$2; shift 2; rm -rf r; git init -q r; git -C r remote add origin $url; a=$(date +%s%N)
-            GIT_HTTP_LOW_SPEED_LIMIT=1000000 GIT_HTTP_LOW_SPEED_TIME=$secs git -C r -c protocol.version=2 fetch -q --no-tags --no-recurse-submodules "$@" 2> err; rc=$?
-            b=$(date +%s%N); k=$(du -sk r/.git | cut -f1); c=0
-            if [ $rc = 0 ] && [[ "$*" == *blob:none* ]]; then GIT_HTTP_LOW_SPEED_LIMIT=1000000 GIT_HTTP_LOW_SPEED_TIME=$secs git -C r checkout -q --detach origin/main 2>> err; c=$?; fi
-            echo "LAB $name limit $secs rc $rc $(( (b-a)/1000000 )) ms $k kB, files rc $c $(( ($(date +%s%N)-b)/1000000 )) ms $(tail -1 err | cut -c1-90)"; }
-          for secs in 3 5 8; do for turn in 1 2 3; do
-            one whole-no-files $secs --filter=blob:none origin "+refs/heads/main:refs/remotes/origin/main"
-            one all-branches-no-files $secs --filter=blob:none origin "+refs/heads/main:refs/remotes/origin/main" "+$GITHUB_SHA:refs/remotes/pull/x/merge"
-            one last-300 $secs --depth=300 --filter=blob:none origin "+refs/heads/main:refs/remotes/origin/main"
-            one two $secs --depth=2 origin "+refs/heads/main:refs/remotes/origin/main"
-          done; done
+          echo "LAB mine [${{ matrix.history }}] $(( ($(date +%s%N) - $(cat $RUNNER_TEMP/a)) / 1000000 )) ms, files $(git ls-files | wc -l), commits $(git rev-list --count HEAD), clean $(git status --porcelain | wc -l), tries $(ls $RUNNER_TEMP/files | grep -c done) main $(git rev-parse --short origin/main) $(git log -1 --format=%h)"
+  theirs:
+    strategy: { fail-fast: false, max-parallel: 24, matrix: { depth: [2, 0], n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60] } }
+    runs-on: ubuntu-24.04
+    steps:
+      - run: date +%s%N > $RUNNER_TEMP/a
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: { GIT_HTTP_LOW_SPEED_LIMIT: 1000000, GIT_HTTP_LOW_SPEED_TIME: 5 }
+        with: { fetch-depth: 2 }
+      - if: matrix.depth == 0
+        run: bash tooling/ci/history.sh
+      - run: echo "LAB theirs [${{ matrix.depth }}] $(( ($(date +%s%N) - $(cat $RUNNER_TEMP/a)) / 1000000 )) ms, files $(git ls-files | wc -l), commits $(git rev-list --count HEAD), clean $(git status --porcelain | wc -l)"
+  slow:
+    strategy: { fail-fast: false, matrix: { plant: [1, 3, 6], n: [1, 2] } }
+    runs-on: ubuntu-24.04
+    steps:
+      - run: date +%s%N > $RUNNER_TEMP/a
+      - env: { TOKEN: '${{ github.token }}', SHA: '${{ github.sha }}', HISTORY: '', PATIENCE: '20', PLANT: '${{ matrix.plant }}' }
+        run: |
+          set -euo pipefail
+          tries=$RUNNER_TEMP/files main=+refs/heads/main:refs/remotes/origin/main
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" && export GIT_CONFIG_VALUE_0
+          bring() {
+            if [ "$PLANT" -ge "$1" ]; then sleep 40; fi
+            git init --quiet --bare "$tries/$1" && cd "$tries/$1"
+            git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            git fetch --quiet --no-tags --depth=2 origin "$SHA" "$main"
+            if [ "$HISTORY" = all ]; then git fetch --quiet --no-tags --unshallow --filter=blob:none origin "$SHA" "$main"
+            elif [ -n "$HISTORY" ]; then git fetch --quiet --no-tags --depth="$HISTORY" --filter=blob:none origin "$SHA" "$main"; fi
+            touch "$tries/$1.done"
+          }
+          rm -rf "$tries" .git && mkdir -p "$tries"
+          won=
+          for n in 1 2 3 4 5 6 last; do
+            if [ "$n" != last ]; then bring "$n" & fi
+            for ((i = 0; ; i++)); do
+              won=$(find "$tries" -maxdepth 1 -name '*.done' | head -n 1)
+              if [ -n "$won" ]; then break 2; fi
+              if [ "$n" = last ]; then if [ -z "$(jobs -rp)" ]; then break 2; fi
+              elif [ "$i" -ge "$PATIENCE" ]; then echo "Not here after $((n * PATIENCE / 5)) seconds: asking once more beside it."; break; fi
+              sleep 0.2
+            done
+          done
+          if [ -z "$won" ]; then echo "::error title=The files::none of six connections to GitHub brought them"; exit 1; fi
+          for p in $(jobs -rp); do pkill -P "$p" || true; done
+          mv "${won%.done}" .git
+          git config core.bare false
+          git checkout --quiet --detach "$SHA"
+
+      - run: echo "LAB slow first ${{ matrix.plant }} $(( ($(date +%s%N) - $(cat $RUNNER_TEMP/a)) / 1000000 )) ms, files $(git ls-files | wc -l) clean $(git status --porcelain | wc -l)"
