@@ -1,21 +1,12 @@
-globalThis.cutOn = (p) => p.evaluate(() => {
-  const out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let n; (n = walk.nextNode()); ) {
-    if (!/\d[.,]\d{3,}/.test(n.data) || /^\$/.test(n.data)) continue;
-    const r = document.createRange(); r.selectNodeContents(n); const b = r.getBoundingClientRect(); if (!b.width) continue;
-    let how = ''; for (let e = n.parentElement; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (s.overflowX === 'visible' || s.display === 'inline') continue; const c = e.getBoundingClientRect(); if (b.right > c.right + 0.6 || b.left < c.left - 0.6) { how = (s.textOverflow === 'ellipsis' ? 'ELLIPSIS' : 'CUT') + ' by .' + String(e.className?.baseVal ?? e.className).slice(0, 40); break; } }
-    out.push(`${n.data.trim().slice(0, 110)} <${n.parentElement.tagName}> ${how}`);
-  }
-  return out.filter((x) => /…|\d\.\d{4,}|CUT|ELLIPSIS/.test(x));
-});
-await t.go('/'); await page.waitForTimeout(1500);
-const row = await page.evaluate(() => { const c = [...document.querySelectorAll('.home .have')].find((x) => /Hyperliquid/.test(x.textContent)); c?.click(); return c?.textContent; });
-print('row', row); await page.waitForTimeout(2000);
-print('COIN', (await cutOn(page)).join('\n')); print(await t.snap('coin-3'));
-print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetWidth && /^(Buy|Sell)/.test(b.textContent)).map((b) => b.textContent)));
-await page.getByRole('button', { name: /^Sell/ }).first().click().catch((e) => print('no sell', String(e).slice(0, 200)));
-await page.waitForTimeout(1500);
-print('FORM', (await cutOn(page)).join('\n')); print(await t.snap('sell-3'));
+t = await home('laptop'); page = t.page;
+await page.keyboard.type('5.55'); await page.waitForTimeout(1500);
+print('TYPED', (await cutOn(page)).join('\n'));
+print('HOME ROW', await page.evaluate(() => [...document.querySelectorAll('.home .have')].map((x) => { const n = x.querySelector('.name'), s = n?.querySelector('small'); return `${x.textContent} | name ${n?.clientWidth}/${n?.scrollWidth} small ${s?.offsetWidth}`; })));
+print(await t.snap('typed-4'));
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+print('REVIEW', (await cutOn(page)).join('\n')); print(await t.snap('review-4'));
 const ph = await home('phone'), q = ph.page;
-await q.waitForTimeout(2500);
-print('PHONE HOME', (await cutOn(q)).join('\n')); print(await ph.snap('home-3'));
+await ph.go('/markets'); await q.waitForTimeout(1500);
+await q.getByText('Bitcoin', { exact: true }).first().tap(); await q.waitForTimeout(2500);
+await q.evaluate(() => [...document.querySelectorAll('.part')].find((x) => /Closed trades/.test(x.textContent))?.scrollIntoView({ block: 'center' })); await q.waitForTimeout(800);
+print('PHONE COIN', (await cutOn(q)).join('\n')); print(await ph.snap('closed-4'));
