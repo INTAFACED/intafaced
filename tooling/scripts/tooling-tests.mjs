@@ -287,6 +287,12 @@ async function main() {
     );
     process.exit(1);
   }
+  // measuring only, taken out again before the pull request: run before-1
+  for (const r of results)
+    if (/local-test-host|local-test-stack|scripts\/tsc\.|workspace-graph/.test(r.file))
+      console.log(
+        `MEASURE ${r.file} ${r.ms} ms, tests ${/^# tests (\d+)/m.exec(r.output)?.[1]}: ${[...r.output.matchAll(/duration_ms: ([\d.]+)/g)].map((m) => Math.round(m[1])).join(' ')}`,
+      );
   const slowest = [...results]
     .sort((a, b) => b.ms - a.ms)
     .slice(0, 4)
