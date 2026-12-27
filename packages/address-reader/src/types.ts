@@ -247,4 +247,8 @@ export interface Allowance {
   spent(weight: number, turn: 'first' | 'person' | 'past' | 'replay'): void;
   /** The exchange said that it was asked too often. */
   held(ms: number): void;
+  /** Waits until the open line has room for one more account. `past`: nobody waits for it, so it leaves room for everybody who does. */
+  quiet(turn: 'person' | 'past', signal?: AbortSignal): Promise<void>;
+  /** So many messages went over the open line. The exchange counts them for the whole internet address. */
+  said(messages: number): void;
 }

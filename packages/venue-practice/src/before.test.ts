@@ -175,17 +175,21 @@ describe('the newest trades of a long list, before the rest of it is here', () =
           less = before !== ZERO && before > ZERO === (side === 'sell');
         const made = less ? a(`${pick(2) ? '-' : ''}${pick(90)}.${1 + pick(999_998)}`) : null;
         const more = { coin, before, made, fee: a(`0.${1 + pick(999_998)}`), feeCoin: pick(40) ? 'USDC' : 'HYPE' };
-        fills.push({ ...fill(side, '1', '0', more), size, atMs: AT + i * HOUR });
+        // In some histories two, three or four fills share a millisecond.
+        fills.push({ ...fill(side, '1', '0', more), size, atMs: AT + Math.floor(i / (1 + (run % 4))) * HOUR });
         held.set(coin, before + (side === 'buy' ? size : -size));
       }
       const whole = beforeOf({ lines: fills, fromMs: null }, { ...about, lent: false });
       for (const count of [2, 5, 12, 29]) {
-        const lines = fills.slice(-count);
-        const newest = newestOf({ lines, fromMs: lines[0]!.atMs }, about)!;
+        // A list that is cut ends among the fills of its first moment, so it counts from behind that one.
+        const fromMs = fills.at(-count)!.atMs + 1;
+        const lines = fills.filter(({ atMs }) => atMs >= fromMs);
+        const newest = newestOf({ lines, fromMs }, about);
+        if (!newest) continue;
         seen[newest.closed.length ? 'last' : 'none'] += 1;
         expect(newest.state).toBe('coming');
         expect(newest.closed).toEqual(whole.closed.slice(0, newest.closed.length));
-        expect(newest.fills).toEqual(whole.fills.slice(0, count));
+        expect(newest.fills).toEqual(whole.fills.slice(0, lines.length));
         // From that moment on every trade that ended is among them.
         const since = whole.closed.filter(({ filledAt }) => filledAt >= newest.tradesFrom!);
         expect(newest.closed).toEqual(since);
@@ -193,6 +197,23 @@ describe('the newest trades of a long list, before the rest of it is here', () =
     }
     expect(Math.min(seen.last, seen.none)).toBeGreaterThan(200);
     expect(newestOf({ lines: [], fromMs: null }, about)).toBeNull();
+  });
+
+  // Catches: a trade that began before these lines taken for one that is told, because another one of its coin ended in the same millisecond.
+  it('miss a trade also when another one of the same coin ended in the same millisecond', () => {
+    const atMs = AT + HOUR;
+    const rest = [
+      fill('sell', '1', '1', { atMs, made: a('9.9') }),
+      fill('buy', '2', '0', { atMs }),
+      fill('sell', '2', '2', { atMs, made: a('-1') }),
+    ];
+    const about = { coins: NO_COINS, untilMs: atMs };
+    const page = newestOf({ lines: rest, fromMs: AT + 1 }, about)!;
+    expect(page.closed).toEqual([]);
+    expect(page.tradesFrom).toEqual(new Date(atMs + 1));
+    expect(page.fills).toHaveLength(3);
+    const whole = beforeOf({ lines: [fill('buy', '1', '0', { atMs: AT }), ...rest], fromMs: null }, { ...about, lent: false });
+    expect(whole.closed.map(({ result }) => result)).toEqual([a('-1.2'), a('9.7')]);
   });
 });
 

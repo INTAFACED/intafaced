@@ -136,6 +136,36 @@ describe('the price is away', () => {
 });
 
 // Catches: every open desk spending reads of its own on the book far from the price, and one market's book shown as another's.
+// Catches: prices, people and the search for accounts together sending more than the exchange takes from one internet address in a minute. It refuses the
+// rest: somebody's account doesn't come, or a market's trades are never heard.
+it('counts the messages of everybody here: the search stops first, then accounts, and the prices last', async () => {
+  const { reader, last } = await following(['BTC']);
+  const began: string[] = [];
+  const begin = (who: string, turn: 'person' | 'past') => void reader.quiet(turn).then(() => began.push(who));
+  reader.said(1_300);
+  begin('the search', 'past');
+  begin('somebody', 'person');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(began).toEqual(['somebody']);
+
+  reader.said(560);
+  begin('the next one', 'person');
+  reader.watch(['BTC', 'ETH']);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(began).toEqual(['somebody']);
+  expect(last().subscribed()).toContain('subscribe l2:ETH');
+
+  reader.said(100);
+  const before = last().subscribed().length;
+  reader.watch(['BTC']);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(last().subscribed()).toHaveLength(before);
+
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(began).toHaveLength(3);
+  expect(last().subscribed()).not.toHaveLength(before);
+});
+
 it('the book in wide steps is one read for everybody who looks within five seconds', async () => {
   let coin = 'BTC';
   const asked: unknown[] = [];

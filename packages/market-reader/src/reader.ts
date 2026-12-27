@@ -27,7 +27,7 @@ import {
   type Subscription,
 } from './door.js';
 import { Candles, type CandleAsk, type CandlesSoFar, type CandleWindow } from './candles.js';
-import { FUNDINGS_PER_READ, InfoLine, type LineReport } from './info.js';
+import { FUNDINGS_PER_READ, InfoLine, waitWithSignal, type LineReport } from './info.js';
 import { listOf, pricesOf, type MarketList } from './listing.js';
 import { MinuteBudget } from './pace.js';
 import { SeriesCache } from './series.js';
@@ -74,6 +74,12 @@ const OWN_PRICES_MS = 5_000;
 /** A price that has not changed is told again this often, so a quiet market is never taken for one whose prices stopped. */
 const SAME_PRICES_AGAIN_MS = 15_000;
 const SENDS_PER_MINUTE = 1_200;
+/** Of the 2,000 everybody here has together. Beyond them the exchange refuses, and whatever was refused is never heard. */
+const MOST_SENDS = 1_950;
+/** An account is begun only while so much of the minute is unused: first the prices, then whoever waits for their account, then the search for others. */
+const ACCOUNT_BELOW = { person: 1_850, past: 1_300 } as const;
+/** So many messages one account takes, a little more or less. */
+const SENDS_OF_AN_ACCOUNT = 40;
 const MOST_FUNDING_PAGES = 20;
 const FUNDING_SETTLE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -175,6 +181,9 @@ export class MarketReader {
   private readonly log: (message: string) => void;
   private readonly info: InfoLine;
   private readonly sends: MinuteBudget;
+  /** Those of the reader of accounts too. */
+  private readonly allSends: MinuteBudget;
+  private readonly unpaced: boolean;
   private readonly charts: Candles;
   private readonly fundingRows: SeriesCache<RealFunding>;
   private readonly wideBooks = new Map<string, { readonly atMs: number; readonly read: Promise<RealBook> }>();
@@ -207,6 +216,8 @@ export class MarketReader {
     this.log = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
     this.info = new InfoLine(options.fetch ?? platformFetch, this.clock, options.unpaced ?? false);
     this.sends = new MinuteBudget(this.clock);
+    this.allSends = new MinuteBudget(this.clock);
+    this.unpaced = options.unpaced ?? false;
     this.charts = new Candles(
       {
         ask: (want, turn, signal) => {
@@ -389,6 +400,17 @@ export class MarketReader {
 
   held(ms: number): void {
     this.info.held(ms);
+  }
+
+  /** Until the open line has room for one more account. */
+  async quiet(turn: keyof typeof ACCOUNT_BELOW, signal?: AbortSignal): Promise<void> {
+    const full = () => (this.unpaced || this.closed ? 0 : this.allSends.waitMs(SENDS_OF_AN_ACCOUNT, ACCOUNT_BELOW[turn]));
+    for (let waitMs = full(); waitMs > 0; waitMs = full()) await waitWithSignal(waitMs, signal);
+  }
+
+  /** That reader sent so many messages over a line of its own. The exchange counts them together with ours. */
+  said(messages: number): void {
+    this.allSends.spend(messages);
   }
 
   close(): void {
@@ -702,7 +724,7 @@ export class MarketReader {
   private flush(): void {
     const { link } = this;
     if (link?.open !== true) return;
-    while (this.sends.waitMs(1, SENDS_PER_MINUTE) === 0) {
+    while (this.sends.waitMs(1, SENDS_PER_MINUTE) === 0 && this.allSends.waitMs(1, MOST_SENDS) === 0) {
       const next = this.queue.shift();
       if (next === undefined) return;
       const { method, wanted } = next;
@@ -724,6 +746,7 @@ export class MarketReader {
   private send(message: string): boolean {
     try {
       this.sends.spend(1);
+      this.allSends.spend(1);
       this.link?.socket.send(message);
       return true;
     } catch (error) {

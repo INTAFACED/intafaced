@@ -143,7 +143,7 @@ export class BorrowedBooks {
       const left = [...new Set([...before, ...traders])].filter((address) => !this.deps.ours(address)).slice(0, LOOKED_AT_MOST);
       const lookOn = async (): Promise<void> => {
         for (let address = left.shift(); address !== undefined && !enough(); address = left.shift()) {
-          const real = await this.reads.account(address).catch(() => null);
+          const real = await this.reads.account(address, { turn: 'past' }).catch(() => null);
           const one = real && this.deps.look({ address, shown: false, real, coins, volume: null, record: null });
           if (!one || !suits(one)) continue;
           const markets = one.positions.map(({ symbol }) => symbol);

@@ -3,7 +3,13 @@ import { formatAmount } from '@intafaced/ledger-client/money';
 import { ADDRESS, FakeExchange, order, position, usdc, type Moment } from './fake-exchange.testkit.js';
 import { AddressReader } from './index.js';
 
-const free = () => ({ room: vi.fn(async (_weight: number, _turn: string) => undefined), spent: vi.fn(), held: vi.fn() });
+const free = () => ({
+  room: vi.fn(async (_weight: number, _turn: string) => undefined),
+  spent: vi.fn(),
+  held: vi.fn(),
+  quiet: vi.fn(async (_turn: string) => undefined),
+  said: vi.fn((_messages: number) => undefined),
+});
 const reading = (...moments: Moment[]) => {
   const exchange = new FakeExchange(moments);
   const allowance = free();
@@ -64,6 +70,30 @@ it('says that the exchange does not answer, waits when it was asked too often, a
   expect(busy.allowance.held).toHaveBeenCalled();
   const strange = reading({ open: [position({ szi: 'much' })] });
   await expect(strange.reader.account(ADDRESS)).rejects.toMatchObject({ code: 'unreadable' });
+});
+
+// Catches: messages the exchange counts and we don't, and the search for accounts to lend taking the room of somebody who waits for their own.
+it('counts every message it sends, and the search for accounts waits alone and asks for no trades', async () => {
+  const { exchange, allowance, reader } = reading({ open: [position()], orders: [order({ coin: 'ETH' })], coins: [usdc('6100.0')] });
+  exchange.trades = { fills: [], slices: [] };
+  const counted = () => allowance.said.mock.calls.reduce((all, [messages]) => all + messages, 0);
+  let room: () => void = () => undefined;
+  const later = new Promise<undefined>((ready) => (room = () => ready(undefined)));
+  allowance.quiet.mockImplementation((turn) => (turn === 'past' ? later : Promise.resolve(undefined)));
+
+  const searched = reader.account(ADDRESS, { turn: 'past' });
+  const own = await reader.account(ADDRESS);
+  expect(own.newest).toBeDefined();
+  expect(counted()).toBe(exchange.said.length);
+
+  const before = exchange.said.length;
+  room();
+  const found = await searched;
+  expect(found.newest).toBeUndefined();
+  expect(found.lists).toEqual(own.lists);
+  const asked = new Set(exchange.said.slice(before).map(({ subscription }) => subscription.type));
+  expect(['userFills', 'userTwapSliceFills', 'userFundings'].filter((type) => asked.has(type))).toEqual([]);
+  expect(counted()).toBe(exchange.said.length);
 });
 
 it('two people who paste the same address get one reading', async () => {
