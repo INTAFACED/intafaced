@@ -40,6 +40,8 @@ const STOOD = 'intafaced.next.desk-files';
 const CACHED_MS = 250;
 /** Later than this it may be something else that the desk waits for, and there is time for words. */
 const WORDS_MS = 700;
+/** Where the desk's sheets and letters are here before this, the desk is so near that nobody would read a name in the frame. */
+const NEAR_MS = 300;
 /** So often it looks whether the page has something to do, and so many times in a row it hasn't when it rests. */
 const TICK_MS = 50,
   TICKS = 6;
@@ -138,7 +140,7 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
       for (const c of `${own(who, 'desk:boxes')} ${own(who, 'desk:my-layouts')}`) n = (n * 31 + c.charCodeAt(0)) | 0;
       return [frame.size(), film(), rest, n].join(' ');
     },
-    spare: (go) => (here() ? rests(go) : go()),
+    spare: (go) => (here() || performance.now() < NEAR_MS ? rests(go) : go()),
     room() {
       const sharp = sharpOf(),
         main = h('main', 'desk boxes'),

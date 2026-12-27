@@ -323,13 +323,19 @@ it('draws the boxes alone where this version has stood before, and more only whe
 });
 
 // Catches: names that a slow machine draws while the desk waits for that very machine, and a desk without any as long as it is something else that it waits for.
-it('writes the names while files are on their way, and after that only when the page rests', async () => {
+it('writes the names where the desk is still a while away, and otherwise only when the page rests', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
   const clock = performance.now.bind(performance),
     now = vi.spyOn(performance, 'now'),
     names = () => shade()!.textContent!.includes('Markets');
   let late = 0;
   now.mockImplementation(() => clock() + late);
+  // On a fast line the desk is there before anybody has read a name.
+  open();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(names()).toBe(false);
+  document.getElementById(FRAME)!.remove();
+  await vi.advanceTimersByTimeAsync(400);
   open();
   await vi.advanceTimersByTimeAsync(10);
   expect(names()).toBe(true);
