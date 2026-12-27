@@ -273,19 +273,6 @@ jobs:
         part: ${{ fromJSON(needs.changes.outputs.rust_parts) }} # never a fallback: an empty list is a run that must stop
     runs-on: ubuntu-24.04
     timeout-minutes: 20 # one part, one after another all took about 21 min on 22 Nov; sharded parts finish in ~2 min
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: intafaced
-          POSTGRES_PASSWORD: intafaced
-          POSTGRES_DB: intafaced_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
-          --health-interval 1s
-          --health-timeout 5s
-          --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
       REQUIRE_POSTGRES: '1'
@@ -296,6 +283,9 @@ jobs:
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: *files
+      - &rust-postgres
+        name: Postgres, while the rest gets ready
+        run: bash tooling/ci/services.sh start intafaced_test
       - uses: ./.github/actions/node
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version
@@ -331,7 +321,7 @@ jobs:
         run: node tooling/ci/rust-scope.mjs --sync-mtimes
       - name: Test Postgres skips crash durability
         if: env.RUST_PART != ''
-        run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
+        run: bash tooling/ci/services.sh ready postgres && bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
       - name: This part's tests
         if: env.RUST_PART != ''
         env:
@@ -359,25 +349,13 @@ jobs:
     needs: [changes]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: intafaced
-          POSTGRES_PASSWORD: intafaced
-          POSTGRES_DB: intafaced_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
-          --health-interval 1s
-          --health-timeout 5s
-          --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
       REQUIRE_POSTGRES: '1'
       CARGO_INCREMENTAL: '0'
     steps:
       - *just-the-files
+      - *rust-postgres
       - uses: ./.github/actions/node-modules
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version && cargo clippy --version
@@ -407,7 +385,7 @@ jobs:
       - name: Sync Rust source mtimes to restored Cargo cache
         run: node tooling/ci/rust-scope.mjs --sync-mtimes
       - name: Test Postgres skips crash durability
-        run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
+        run: bash tooling/ci/services.sh ready postgres && bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
       - name: Format and clippy
         run: cargo fmt --all --check && cargo clippy $RUST_SCOPE --all-targets --locked -- -D warnings
       - name: Save main's Cargo cache
@@ -559,33 +537,15 @@ jobs:
     permissions:
       contents: read
       actions: read # main's runs on and before this pull request's base: jobs and test-results artifacts (base-failures.mjs)
-    services:
-      postgres:
-        image: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) && 'postgres:16-alpine' || '' }}
-        env:
-          POSTGRES_USER: intafaced
-          POSTGRES_PASSWORD: intafaced
-          POSTGRES_DB: intafaced
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
-          --health-interval 1s
-          --health-timeout 5s
-          --health-retries 20
-      redis:
-        image: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) && 'redis:7-alpine' || '' }}
-        ports: ['6379:6379']
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 1s
-          --health-timeout 3s
-          --health-retries 20
     steps:
       - name: The files
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HISTORY: ${{ matrix.shard == 'changed' && github.event_name != 'pull_request' && '300' || '' }} # as in "Affected tests"
         run: *files
+      - name: Postgres and Redis, while the rest gets ready
+        if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
+        run: bash tooling/ci/services.sh start intafaced redis
       - if: ${{ contains(fromJSON(needs.changes.outputs.evm || '["changed"]'), matrix.shard) }}
         run: bash tooling/ci/prepull-images.sh
       - uses: ./.github/actions/node-modules
