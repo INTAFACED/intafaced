@@ -117,7 +117,7 @@ export function Today(): JSX.Element {
             </span>
           ) : null}
           {last.by < 0 ? (
-            <span className={`td-end last${isFew ? ' beside' : ''}`} style={{ '--i': isFew ? fell : cutDown } as CSSProperties}>
+            <span className={`td-end last${isFew ? ' td-few' : ''}`} style={{ '--i': isFew ? fell : cutDown } as CSSProperties}>
               {last.name} <b className={tone(last.day)}>{pct(last.day)}</b>
             </span>
           ) : null}

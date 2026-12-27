@@ -949,6 +949,47 @@ it('answers for the account on screen while somebody only looks at it, says whos
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
 });
 
+// Catches: "You lost $0.19" over a borrowed account that is $8,419 down, from the person's own account and without a word of it (seen on a walk).
+it('says that an answer is about the own account while somebody else’s stands on the page', () => {
+  const on = (as: 'person' | 'visitor', theirs: boolean) => (question: string) => {
+    const plug = basePlug({
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+      who: live(partial<import('../../plug.ts').Who>({ as })),
+      account: live(partial<Account>({ equity: '7000', withdrawable: '6500' })),
+      ...(theirs && {
+        copy: partial<NonNullable<Plug['copy']>>({
+          now: live<CopyNow>({
+            at: 'read',
+            found: partial<Found>({ address: null, at: 0, here: '1', dollars: '1', trades: [] }),
+            asks: null,
+            refused: null,
+            made: null,
+            visiting: true,
+          }),
+          desk: (plug: Plug) => ({ ...plug, mode: 'watching' as const }),
+        }),
+      }),
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
+    box.open(question);
+    const row = box.read().rows[0];
+    box.close();
+    return `${row?.title} | ${row?.note}`;
+  };
+  for (const [question, own] of [
+    ['How much did I lose?', 'Your own account: '],
+    ['Wie viel habe ich verloren?', 'Dein eigenes Konto: '],
+    ['How much is in my account?', 'Your own account: '],
+    ['withdrawable', 'Your own account · '],
+  ] as const) {
+    const seen = on('person', true)(question);
+    expect(seen, question).toContain(own);
+    // Alone on the page there is nothing to mix it up with, and without an account there is none to speak of.
+    expect(on('person', false)(question), question).not.toContain(own);
+    expect(on('visitor', true)(question), question).not.toContain(own);
+  }
+});
+
 // Catches: "What if everything falls 10%?" pressed under "This account: …" in Markets or Money, and the person's own account answering it.
 it('answers a move for the account that somebody looks at, says whose it is, and never mixes in their own', () => {
   const falls = (change: Dec) =>

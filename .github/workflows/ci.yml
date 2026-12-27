@@ -16,8 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Now and then GitHub's server stops in the middle of a checkout and says nothing for one to three minutes (33 of 454 runs on 26 and
-  # 27 December 2026). Git gives up after 15 silent seconds, and the checkout asks again.
+  # A fetch that says nothing for 15 seconds ends.
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
   GIT_HTTP_LOW_SPEED_TIME: 15
   TURBO_TELEMETRY_DISABLED: 1
@@ -39,9 +38,15 @@ jobs:
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # About one new connection to GitHub in 300 is some fifty times slower than the others, and a checkout then took one to four minutes
+        # (27 December 2026). So it gives up below 1 MB a second for five seconds, and asks again by itself: the next one is fast.
+        env: &slow-ends
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 5
         with:
-          fetch-depth: 0
-          filter: blob:none
+          fetch-depth: 2
+      - name: The history
+        run: bash tooling/ci/history.sh
       - name: Judge on main as it is now
         if: github.event_name == 'pull_request'
         run: |
@@ -159,16 +164,18 @@ jobs:
       models: ${{ steps.models.outputs.run == 'true' && steps.models.outputs.models || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 2
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
         if: github.event_name != 'pull_request'
       # Which files changed needs main's last commits and their folders, not 2,000 branches back to the first day. A base further
       # back than this counts as none, and then everything runs.
       - name: Main's last 300 commits
         if: github.event_name != 'pull_request'
-        run: git fetch --no-tags --quiet --depth=300 --filter=blob:none origin "$GITHUB_SHA" +refs/heads/main:refs/remotes/origin/main
+        run: bash tooling/ci/history.sh 300
       - name: What main's newest green run already tested
         id: base
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -243,6 +250,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -285,6 +293,7 @@ jobs:
         if: env.RUST_PART != ''
         env:
           PART: ${{ matrix.part }}
+          RUST_TEST_THREADS: '8' # twice the cores: these tests mostly wait for Postgres (27 December: 30.1 to 25.9 s, 52.2 to 47.8 s)
         run: node tooling/ci/rust-scope.mjs --run-part "$PART" -- $RUST_PART
       - name: Save main's Cargo cache
         if: github.event_name != 'pull_request' && steps.scope.outputs.save_cache == 'true' && env.RUST_PART != '' && steps.cargo.outputs.cache-hit != 'true'
@@ -326,6 +335,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
       - uses: ./.github/actions/node-modules
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version && cargo clippy --version
@@ -385,9 +395,12 @@ jobs:
     needs: [changes]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '0' }}
-          filter: ${{ github.event_name == 'pull_request' && '' || 'blob:none' }}
+          fetch-depth: 2
+      - name: Main's last 300 commits, as in "Affected tests"
+        if: github.event_name != 'pull_request'
+        run: bash tooling/ci/history.sh 300
       - uses: ./.github/actions/node-modules
         with:
           save: true
@@ -397,8 +410,10 @@ jobs:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
-      - name: Restore this pull request's turbo cache
-        if: github.event_name == 'pull_request'
+      # A branch keeps its own under a name of its own. GitHub looks on the branch before it looks on main, so under main's name an
+      # older one from the branch would hide what main built since.
+      - name: Restore this branch's turbo cache
+        if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
@@ -407,6 +422,7 @@ jobs:
       - name: Build & typecheck
         env:
           TURBO_RUN_SUMMARY: true
+          TYPES_CHECKED_APART: 1 # by each package's `typecheck`, in this same run
           MAIN_BASE: ${{ needs.changes.outputs.main_base }}
           FULL: ${{ needs.changes.outputs.full }}
           AFFECTED: ${{ needs.changes.outputs.affected }}
@@ -448,7 +464,7 @@ jobs:
                 fi
                 [ "$seen" = false ] && extra+=("$bf")
               done
-              [ ${#extra[@]} -gt 0 ] && pnpm turbo run build "${extra[@]}"
+              [ ${#extra[@]} -gt 0 ] && TYPES_CHECKED_APART= pnpm turbo run build "${extra[@]}"
               pnpm turbo run build typecheck "${tc_filters[@]}"
             fi
           else echo "docs only: nothing to build or typecheck"; fi
@@ -468,13 +484,13 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `tasks=${keep.size}\n`);
           '
       - name: Save main's turbo cache
-        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name != 'pull_request'
+        if: steps.turbo-prune.outputs.tasks != '0' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
-      - name: Save this pull request's turbo cache
-        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name == 'pull_request'
+      - name: Save this branch's turbo cache
+        if: steps.turbo-prune.outputs.tasks != '0' && github.ref != 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
@@ -526,9 +542,12 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
         with:
-          fetch-depth: ${{ matrix.shard == 'changed' && github.event_name != 'pull_request' && '0' || '2' }}
-          filter: ${{ matrix.shard == 'changed' && github.event_name != 'pull_request' && 'blob:none' || '' }}
+          fetch-depth: 2
+      - name: Main's last 300 commits, as in "Affected tests"
+        if: matrix.shard == 'changed' && github.event_name != 'pull_request'
+        run: bash tooling/ci/history.sh 300
       - if: ${{ contains(fromJSON(needs.changes.outputs.evm || '["changed"]'), matrix.shard) }}
         run: bash tooling/ci/prepull-images.sh
       - name: Main's tip
@@ -602,8 +621,17 @@ jobs:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
+      - name: Restore this branch's turbo cache
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-pr-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-pr-${{ runner.os }}-
       - name: Build this job's packages
         id: build-deps
+        env:
+          TYPES_CHECKED_APART: 1 # by "Typecheck & build"
         run: |
           filters=()
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
@@ -751,6 +779,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
       - name: Pin gitleaks version
         id: gitleaks-pin
         run: |
@@ -821,6 +850,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
         with:
           fetch-depth: 2 # HEAD^1 is the base side of a PR's merge commit
       - name: Check whether this change touches dependencies
@@ -865,6 +895,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
         with:
           persist-credentials: false
       - name: Every model this change reaches

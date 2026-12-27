@@ -28,6 +28,8 @@ const source = {
   at: z.string(),
   /** False: the account was trading while it was read, so an order or a trade of that second may be missing. */
   steady: z.boolean(),
+  /** The exchange named only a part of the orders that wait there, so any of the others may be a stop. Absent: it named all. */
+  ordersCut: z.literal(true).optional(),
   /** What the account is worth there, and what the copy is worth here at the same prices. */
   there: amount,
   here: amount,

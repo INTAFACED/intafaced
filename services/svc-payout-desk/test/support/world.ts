@@ -243,14 +243,14 @@ export class World {
   async until<T>(
     what: string,
     look: () => Promise<T | null | undefined | false>,
-    options: { mine?: boolean; seconds?: number } = {},
+    options: { mine?: boolean | (() => Promise<boolean>); seconds?: number } = {},
   ): Promise<T> {
     const end = Date.now() + (options.seconds ?? 240) * 1000;
     for (let block = 0; ;) {
       const found = await look();
       if (found) return found;
       if (Date.now() > end) throw new Error(`waited too long for: ${what}\n${this.server.output.slice(-3000)}`);
-      if (options.mine !== false && Date.now() >= block) {
+      if (options.mine !== false && Date.now() >= block && (typeof options.mine !== 'function' || (await options.mine()))) {
         await this.chain.client.mine({ blocks: 1 });
         block = Date.now() + BLOCK_MS;
       }
@@ -258,14 +258,15 @@ export class World {
     }
   }
 
+  /** Whether the server has read everything up to this block. */
+  private async hasRead(block: bigint): Promise<boolean> {
+    const [cursor] = await this.sql<{ head: string; whole: boolean }[]>`SELECT head_number::text AS head, whole FROM scan_cursor`;
+    return cursor !== undefined && cursor.whole && BigInt(cursor.head) >= block;
+  }
   /** Waits until the server has read everything up to the block that is the newest now. */
   async caughtUp(): Promise<void> {
     const tip = await this.chain.client.getBlockNumber({ cacheTime: 0 });
-    const look = async () => {
-      const [cursor] = await this.sql<{ head: string; whole: boolean }[]>`SELECT head_number::text AS head, whole FROM scan_cursor`;
-      return cursor !== undefined && cursor.whole && BigInt(cursor.head) >= tip;
-    };
-    await this.until(`block ${tip} to be read`, look, { mine: false });
+    await this.until(`block ${tip} to be read`, () => this.hasRead(tip), { mine: false });
   }
 
   /** After a test that failed: nothing of it is left to the next one. */
@@ -275,9 +276,16 @@ export class World {
     await this.chain.client.setAutomine(true);
   }
 
-  /** Waits until a server stands still at its stop point. Requests that hang there are the caller's to let go. */
-  stopped(server: ServerProcess, name: StopPoint, mine = true): Promise<boolean> {
-    return this.until(`the stop at ${name}`, async () => server.isStoppedAt(name), { mine });
+  /**
+   * Waits until a server stands still at its stop point. Requests that hang there are the caller's to let go.
+   *
+   * The chain moves on only when the server has read its newest block. With a block every so many milliseconds, a server on a busy machine
+   * finds a payout under so many blocks that it is paid, or even final, the first time it is read, and never passes the points before that.
+   * To be only seen there may be no block on top at all, so then only the payouts themselves make blocks.
+   */
+  stopped(server: ServerProcess, name: StopPoint, mine = name !== 'scan.seen'): Promise<boolean> {
+    const whenRead = async () => this.hasRead(await this.chain.client.getBlockNumber({ cacheTime: 0 }));
+    return this.until(`the stop at ${name}`, async () => server.isStoppedAt(name), { mine: mine && whenRead });
   }
 
   async sign(wallet: PrivateKeyAccount, data: TypedData): Promise<Hex> {

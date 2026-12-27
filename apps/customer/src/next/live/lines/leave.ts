@@ -248,7 +248,9 @@ function positionCandidate(
     danger && danger.when?.startsWith('at worst') && danger.cost !== null && isDec(danger.cost) && sign(danger.cost) > 0
       ? danger.cost
       : null;
-  const maxLoss = maxRealLossForPosition(pos, bareSize, equity, liqCap);
+  // It hangs on shared money that nobody can read: without that end the sum could be more than there is, so none is said.
+  const endless = pos.marginMode === 'cross' && !pos.market.includes(':') && equity === null && liqCap === null;
+  const maxLoss = endless ? '0' : maxRealLossForPosition(pos, bareSize, equity, liqCap);
   const estimate = unprotectedLine({
     coin,
     side: pos.side,

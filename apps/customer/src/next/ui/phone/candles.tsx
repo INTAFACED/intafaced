@@ -3,7 +3,7 @@ import { dateWords } from '../columns/locale.ts';
 import { memo, useCallback, useContext, useEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
 import { onBlank } from '../../base/blank.ts';
-import { highestFirst, namesOf } from '../../base/distance.ts';
+import { highestFirst, namesOf, opened } from '../../base/distance.ts';
 import type { Candle, Dec, Market, MarketId } from '../../plug.ts';
 import { WAY, hearCandles, steps, together, words, type Mark, type Span } from '../columns/chart.tsx';
 import { day, hour, usePlug } from '../columns/kit.tsx';
@@ -107,14 +107,11 @@ export const PhoneCandles = memo(function PhoneCandles({
       bars = together(all, ms * by, by).slice(-count),
       pitch = plot / Math.max(count, Math.ceil(want / by)),
       body = Math.max(2, Math.min(11, snap(pitch * 0.62)));
-    let lo = Math.min(now, ...bars.map((b) => b.l)),
-      hi = Math.max(now, ...bars.map((b) => b.h));
-    const r0 = hi - lo || 1;
-    for (const q of marks) {
-      const v = toPixel(q.price);
-      if (v < lo && v > lo - r0 * 0.6) lo = v;
-      if (v > hi && v < hi + r0 * 0.6) hi = v;
-    }
+    let { lo, hi } = opened(
+      Math.min(now, ...bars.map((b) => b.l)),
+      Math.max(now, ...bars.map((b) => b.h)),
+      marks.map((q) => toPixel(q.price)),
+    );
     if (still.current) ({ lo, hi } = still.current);
     // Over a chart that is only looked at, the words of the finger have a strip of their own, in which nothing else is written.
     const head = drag ? 10 : 31,
@@ -152,6 +149,8 @@ export const PhoneCandles = memo(function PhoneCandles({
       ...marks.map((q) => ({ v: toPixel(q.price), word: q.word, color: color(q.kind), kind: q.kind as string, hand: q === hand })),
       { v: now, word: '', color: '#fff', kind: 'last', hand: false },
     ]).map((q) => ({ ...q, at: q.v > hi ? head : q.v < lo ? bottom - 10 : y(q.v), out: q.v > hi ? '↑ ' : q.v < lo ? '↓ ' : '' }));
+    const waits = (kind: string): number => tags.filter((q) => q.kind === kind).length,
+      every = { buy: waits('buy'), sell: waits('sell') };
     // A low chart has no room for every tag. Alerts go first, then waiting orders, then the entry; the price, the stop, the target and the line in hand always stay.
     const goes = (kind: string): number =>
       kind === 'alert' ? 3 : kind === 'entry' ? 1 : ['last', 'new', 'stop', 'target'].includes(kind) ? 0 : 2;
@@ -255,6 +254,12 @@ export const PhoneCandles = memo(function PhoneCandles({
       tags.map((q) => (q.out ? { ...q, word: '' } : q)),
       19,
     );
+    // A name that stands for several says of how many, where the others had no room.
+    for (const [i, word] of inside) {
+      const { kind } = tags[i]!;
+      if ((kind === 'buy' || kind === 'sell') && word !== tags[i]!.word && waits(kind) < every[kind])
+        inside.set(i, word.replace(' ', ` of ${every[kind]} `));
+    }
     // First every line, then every word, so that no line runs through a word.
     tags.forEach((q, i) => {
       if (q.out) return;

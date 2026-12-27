@@ -425,6 +425,7 @@ describe('ten-minute twin-future replay', () => {
       lists: [{ list: '', token: 0, worth: a('4248.62'), positions: [] }],
       coins: [{ token: 0, name: 'USDC', total: a('4248.62') }],
       orders: [],
+      ordersCut: false,
       sliced: [],
       leverage: new Map(),
       atMs: nowMs,
