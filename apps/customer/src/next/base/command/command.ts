@@ -374,6 +374,10 @@ export class Command {
     this.put({ hint: i.left.length ? `Left out: ${i.left.join('; ')}.` : 'Read from what you pasted. Check it.' });
     return true;
   }
+  /** Looks for these words as typing them would, for nobody: nothing opens, changes or is said. The browser has prepared the code by the time somebody types. */
+  rehearse(text: string): void {
+    find(this.seen, text);
+  }
   private list(text: string, choose: string | null): void {
     let groups: readonly Group[] = [],
       hint: string | null = null;

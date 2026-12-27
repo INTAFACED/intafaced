@@ -37,12 +37,14 @@ const market = (base: string): Market =>
 
 let box: HTMLDivElement, root: Root, positions: ReturnType<typeof cell<readonly Position[]>>, account: ReturnType<typeof cell<Account>>;
 const open = vi.fn(),
-  visit = vi.fn();
+  visit = vi.fn(),
+  /** Every sentence the search read, in order. */ read: string[] = [];
 beforeEach(async () => {
   vi.useFakeTimers();
   // Whether the search has come is kept for as long as the page stands, so each test opens a page of its own.
   vi.resetModules();
   files.asked = 0;
+  read.length = 0;
   files.come = () => Promise.resolve();
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
@@ -68,7 +70,10 @@ beforeEach(async () => {
       who: cell<Who>(known({ as: 'person' as const, name: null, blocked: null })),
       quotes: cell(known({})),
       quote: () => cell<Quote>(),
-      say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+      say: (text) => {
+        read.push(text);
+        return { draft: null, parts: [], problems: [], next: [] };
+      },
     });
   await act(async () =>
     root.render(
@@ -180,4 +185,83 @@ it('asks for the search once the account stands, or at once when the line is tou
 it('asks for the search when a finger comes down on the line', async () => {
   await does(() => field().dispatchEvent(new Event('pointerdown', { bubbles: true })));
   expect(files.asked).toBe(1);
+});
+
+/** Letters in one go, as they come faster than a picture. No clock runs meanwhile. */
+const quickly = (word: string): void =>
+  act(() => {
+    const el = field();
+    el.focus();
+    for (const l of word) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, el.value + l);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+/** The search is there and has rested, so what is read from now on is only what somebody types. */
+const ready = async (): Promise<void> => {
+  await does(() => field().focus());
+  await passes(6_000);
+  read.length = 0;
+};
+
+// Catches: a letter that waits for its answer before it is seen, an empty glass until then, or every letter of a quick word answered.
+it('shows the letters first, keeps its ideas until they are answered and answers only the last', async () => {
+  await ready();
+  quickly('gli');
+  expect(field().value).toBe('gli');
+  expect(read).toEqual([]);
+  expect(says()).toContain('nvidia');
+  expect(says()).not.toContain('GLINT');
+  await passes(200);
+  expect(says()).toContain('GLINT');
+  expect(says()).not.toContain('nvidia');
+  expect(read).toContain('gli');
+  expect(read).not.toContain('g');
+  expect(read).not.toContain('gl');
+});
+
+// Catches: an Enter right behind the last letter that opens what the letters before it meant, or nothing.
+it('reads all that was typed before an Enter counts', async () => {
+  await ready();
+  quickly('b');
+  await passes(200);
+  expect(says()).toContain('BTC');
+  act(() => {
+    const el = field();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, 'glint');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(says()).toContain('BTC');
+  act(() => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+  expect(open).toHaveBeenCalledOnce();
+  expect(JSON.stringify(open.mock.calls[0]![0])).toMatch(/glint/i);
+});
+
+// Catches: a finger that opens the answer to other words than those that stand in the field.
+it('does nothing for a press on an answer to the words before', async () => {
+  await ready();
+  quickly('b');
+  await passes(200);
+  act(() => {
+    const el = field();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, 'glint');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  act(() => box.querySelector<HTMLElement>('[role=option]')!.click());
+  expect(open).not.toHaveBeenCalled();
+  expect(field().value).toBe('glint');
+  expect(says()).toContain('GLINT');
+  act(() => box.querySelector<HTMLElement>('[role=option]')!.click());
+  expect(open).toHaveBeenCalledOnce();
+});
+
+// Catches: a letter that comes back into the line after it was cleared.
+it('forgets a letter that nobody has read when the line is cleared', async () => {
+  await ready();
+  quickly('g');
+  act(() => box.querySelector<HTMLElement>('.clear')!.click());
+  expect(field().value).toBe('');
+  await passes(200);
+  expect(field().value).toBe('');
+  expect(says()).toContain('nvidia');
 });

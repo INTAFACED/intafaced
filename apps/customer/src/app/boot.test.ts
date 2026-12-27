@@ -50,19 +50,21 @@ it.each([
   ]);
 });
 
-// Catches: the desk's frame over another page, on a phone or over the film's last picture; a desk without letters, or with letters that wait behind the
+// Catches: the desk's frame over another page, any frame over the door or over the film's last picture; a page without letters, or with letters that wait behind the
 // app's scripts; and a frame that breaks and takes the page's files with it.
 const FRAME = 'var deskFrame = function (is) { return drawFrame(is); };';
 it.each([
-  ['/trade/futures', '', 1440, true],
-  ['/trade/futures', '', 1440, 'as somebody who has its files'],
-  ['/trade/futures', '', 1440, 'broken'],
-  ['/trade/futures/', '?symbol=ETH-PERP', 1440, true],
-  ['/trade/futures', '?from=film&place=order', 1440, false],
-  ['/trade/futures', '', 393, false],
-  ['/', '', 1440, false],
-  ['/login', '', 1440, false],
-])('draws the desk before its files are here: %s%s in a window of %i, %s', (pathname, search, width, drawn) => {
+  ['/trade/futures', '', 1440, 'desk', true],
+  ['/trade/futures', '', 1440, 'desk', 'as somebody who has its files'],
+  ['/trade/futures', '', 1440, 'desk', 'broken'],
+  ['/trade/futures/', '?symbol=ETH-PERP', 1440, 'desk', true],
+  ['/trade/futures', '?from=film&place=order', 1440, null, false],
+  ['/', '', 393, 'phone', true],
+  ['/', '', 1440, 'home', true],
+  ['/', '', 1440, 'home', 'broken'],
+  ['/login', '', 1440, null, false],
+  ['/login', '', 393, null, false],
+])('draws a page before its files are here: %s%s in a window of %i is %s, %s', (pathname, search, width, page, drawn) => {
   const draw = vi.fn(() => {
     if (drawn === 'broken') throw new Error(drawn);
     return drawn === true;
@@ -74,16 +76,33 @@ it.each([
   vi.stubGlobal('innerWidth', width);
   const files = { ...FILES, desk: ['/rest.js', ...FILES.desk] };
   new Function(bootScript(files, FRAME, ['/start.css', '/desk.css'], '/rest.js'))();
-  expect(draw.mock.calls).toEqual(
-    drawn
-      ? [[{ sheets: ['/start.css', '/desk.css'], letters: '/desk.woff2', rest: '/rest.js', version: undefined, asked: undefined }]]
-      : [],
-  );
+  const desks = page === 'desk' ? { sheets: ['/start.css', '/desk.css'], rest: '/rest.js' } : { sheets: [] };
+  expect(draw.mock.calls).toEqual(page ? [[{ page, letters: `/${page}.woff2`, ...desks }]] : []);
   const hints = [...document.head.querySelectorAll('link:not(#film-held)')].map((one) => one.getAttribute('href')!);
   // The frame asks for its other half itself, and for the letters when it says so.
   expect(hints).toHaveLength(drawn === true ? 2 : 3);
   expect(hints).not.toContain('/rest.js');
-  expect(hints.includes('/desk.woff2')).toBe(drawn !== true && pathname.startsWith('/trade') && width > 1000);
+  expect(hints.some((one) => one.endsWith('.woff2'))).toBe(drawn !== true);
+});
+
+// Catches: a frame of Home that is seen a tenth of a second late, because the letters of its figures are asked for ahead of it; and figures without any.
+it.each([true, false])("asks for a page's other letters right after its frame, where there is one: %s", (lettered) => {
+  vi.useFakeTimers();
+  let paint = () => {};
+  vi.stubGlobal('requestAnimationFrame', (go: () => void) => (paint = go));
+  vi.stubGlobal('drawFrame', () => lettered);
+  vi.stubGlobal('navigator', {});
+  vi.stubGlobal('location', { pathname: '/home', search: '' });
+  vi.stubGlobal('screen', { width: 1440, height: 900 });
+  vi.stubGlobal('innerWidth', 1440);
+  new Function(bootScript({ ...FILES, home: [...FILES.home, '/figures.woff2'] }, FRAME))();
+  const hints = () => [...document.head.querySelectorAll('link[as=font]')].map((one) => one.getAttribute('href'));
+  expect(hints()).toEqual(lettered ? [] : ['/home.woff2', '/figures.woff2']);
+  paint();
+  expect(hints()).toHaveLength(lettered ? 0 : 2);
+  vi.advanceTimersByTime(1);
+  expect(hints()).toContain('/figures.woff2');
+  vi.useRealTimers();
 });
 
 // Catches: a desk drawn for whoever was here last, although the server has named somebody else or nobody, and one drawn for nobody because it didn't answer.
