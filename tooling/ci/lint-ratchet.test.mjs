@@ -13,6 +13,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -25,6 +26,7 @@ import {
   changedFiles,
   lintSide,
   lintSidePlan,
+  oxlintHere,
   oxlintThreadArgs,
   readBlobs,
   resolveCommit,
@@ -464,6 +466,39 @@ describe('the lint ratchet', { concurrency: 8 }, () => {
       assert.doesNotMatch(`${out.stdout}${out.stderr}`, /nothing to judge with/u);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
+      await r.done();
+    }
+  });
+
+  // Catches: a light clone that sends its change to CI unread, CI judging with a linter from the network, a half one that stays, and
+  // the version somebody else chose.
+  test('without packages the pinned linter comes alone, once, whole, and never in CI', async () => {
+    const r = repo(ENFORCING);
+    const asked = [];
+    const bring = (whole) => (dir, what) => {
+      asked.push(what);
+      mkdirSync(join(dir, 'node_modules', '.bin'), { recursive: true });
+      writeFileSync(join(dir, 'node_modules', '.bin', 'oxlint'), '');
+      return whole;
+    };
+    const here = (env, whole) => oxlintHere({ root: r.dir, env, bring: bring(whole) });
+    const pinned = (oxlint) => r.write({ 'package.json': { devDependencies: { oxlint } } });
+    const place = join(r.dir, '.git', 'intafaced-oxlint', '1.2.3', 'node_modules', '.bin', 'oxlint');
+    try {
+      rmSync(join(r.dir, 'node_modules'), { recursive: true, force: true });
+      pinned('^1.2.3');
+      assert.equal(here({}, true), null, 'a range is no pinned version');
+      pinned('1.2.3');
+      assert.equal(here({ CI: 'true' }, true), null);
+      assert.deepEqual(asked, []);
+      assert.equal(here({}, false), null, 'one that broke off halfway');
+      assert.equal(here({}, true), place);
+      assert.equal(here({}, true), place);
+      assert.deepEqual(asked, ['oxlint@1.2.3', 'oxlint@1.2.3'], 'the second whole one was there already');
+      assert.deepEqual(readdirSync(join(r.dir, '.git', 'intafaced-oxlint')), ['1.2.3']);
+      r.write({ 'node_modules/.bin/oxlint': 'its own' });
+      assert.equal(here({}, true), join(r.dir, 'node_modules', '.bin', 'oxlint'), "the checkout's own goes first");
+    } finally {
       await r.done();
     }
   });
