@@ -213,7 +213,8 @@ async function stand() {
   const home = async (size = 'laptop') => kit.home(await open(size), who);
   let user = null;
   const screens = async (print) => {
-    for (const [size, t] of Object.entries(opened)) print(`the ${size} screen then: ${await t.snap(`error-${Date.now()}`).catch(kit.why)}`);
+    for (const [size, t] of Object.entries(opened))
+      print(`the ${size} screen then: ${await kit.within(30_000, t.snap(`error-${Date.now()}`), 'no picture in 30 s').catch(kit.why)}`);
   };
   const getIn = async () => {
     const t = await open();
@@ -250,14 +251,14 @@ async function stand() {
     }
   });
   if (!ready) return (process.exitCode = 1);
-  if (!start.first) await kit.rest().catch(() => {});
+  if (!start.first) await kit.within(20_000, kit.rest(), 'late').catch(() => {});
 
   const Step = stand.constructor;
   const step = (code) => async (print) => {
     let timer;
     const late = new Promise((_, no) => (timer = setTimeout(() => no(Error(`step exceeded ${STEP_MIN} min`)), STEP_MIN * 60_000)));
     try {
-      await kit.wake();
+      await kit.within(20_000, kit.wake(), 'the browser did not wake up');
       const t = await open();
       const run = new Step('t', 'page', 'user', 'open', 'home', 'kit', 'print', code);
       const said = await Promise.race([run(t, t.page, user, open, home, kit, print), late]);
@@ -270,7 +271,9 @@ async function stand() {
     } finally {
       clearTimeout(timer);
       // Until the next step comes, half a minute on average, nobody looks.
-      await kit.rest().catch((e) => console.log(`the browser goes on between two steps: ${kit.why(e)}`));
+      await kit
+        .within(20_000, kit.rest(), 'it did not lie down')
+        .catch((e) => console.log(`the browser goes on between two steps: ${kit.why(e)}`));
     }
   };
   const git = (...args) => sh('git', ['-C', walk, ...args]);
