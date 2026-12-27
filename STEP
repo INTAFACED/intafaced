@@ -1,50 +1,13 @@
-// Browser steps for a TEST-money tester: three more isolated trades, each with the stop the app offers.
-const closeAll = async () => {
-  for (let i = 0; i < 4 && (await page.getByRole('dialog').count()); i++) {
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(200);
-  }
-};
-const dialogText = async () => {
-  const text = await page.getByRole('dialog').last().innerText().catch(() => 'closed');
-  return text.split('\n').filter(Boolean).join(' / ').slice(0, 900);
-};
-const typeIn = async (words) => {
-  await closeAll();
-  await page.keyboard.press('Control+k');
-  await page.waitForTimeout(400);
-  await page.keyboard.type(words);
-  await page.waitForTimeout(1100);
-  return dialogText();
-};
-const confirm = async () => {
-  const button = page.getByRole('dialog').getByRole('button', { name: /^(Confirm|Allow|Agree|Buy|Sell|Long|Short)/ }).last();
-  const there = await button.waitFor({ timeout: 5000 }).then(() => true, () => false);
-  if (!there) return 'no confirm button';
-  const name = await button.innerText();
-  await button.click({ timeout: 4000 });
-  return name.split('\n').join(' ');
-};
-for (const [side, coin, usd, lev] of [
-  ['short', 'ETH', 30000, 20],
-  ['long', 'SOL', 25000, 20],
-  ['short', 'HYPE', 20000, 10],
-]) {
-  await typeIn(`${coin} isolated`);
-  await page.keyboard.press('Enter');
-  print(`${coin}: ${await confirm()}`);
-  await page.waitForTimeout(1800);
-  const offered = await typeIn(`${side} ${coin} $${usd} ${lev}x`);
-  const found = offered.split(' / ').find((x) => x.includes(' stop ') && x.startsWith(side));
-  if (!found) {
-    print('no stop offered: ' + offered);
-    continue;
-  }
-  await typeIn(found);
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(1000);
-  print(`${found}: ${await confirm()}`);
-  await page.waitForTimeout(3000);
-  print('after: ' + (await dialogText()).slice(0, 220));
+// Reads each open trade's profit every few seconds for up to 50 seconds; stops early at the first one $75 or more ahead.
+const want = 75;
+const end = Date.now() + 50_000;
+let last = '';
+for (;;) {
+  const { positions } = await kit.venueBook(user);
+  const each = positions.map((p) => `${p.symbol} ${p.side} ${Number(p.unrealisedPnl ?? p.unrealizedPnl ?? NaN).toFixed(2)}`);
+  last = new Date().toISOString().slice(11, 19) + ' ' + each.join(', ');
+  const ahead = positions.some((p) => Number(p.unrealisedPnl ?? p.unrealizedPnl) >= want);
+  if (ahead || Date.now() > end) break;
+  await page.waitForTimeout(5000);
 }
-print(kit.bookLine(await kit.venueBook(user)));
+print(last);
