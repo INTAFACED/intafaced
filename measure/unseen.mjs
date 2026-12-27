@@ -38,6 +38,8 @@ async function run(name, seen) {
   await one.evaluate(() => { document.getElementById('theirs').remove(); });
   await two.locator('#root button[aria-label="Trading account"]').first().click();
   await two.locator('button.signOut').first().click();
+  // It would keep a visitor's own picture a little later, and here only the first tab is asked.
+  await wait(1200); await two.close();
   for (let t = 0; t < 24; t++) { await wait(500); const now = await notes(one); if (now.includes('intafaced.next.visitor.last-picture')) break; }
   const is = await notes(one), data = await picture(one);
   console.log(name, 'kept afterwards:', JSON.stringify(is));
