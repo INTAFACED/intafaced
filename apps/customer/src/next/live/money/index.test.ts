@@ -1307,6 +1307,22 @@ describe('whose money it is', () => {
       why: 'Your wallet on Base Sepolia couldn’t be read, so it isn’t counted here.',
     });
   });
+  // Catches: "Your first month begins when money comes in" under the $10,000 of everybody who has just got their play money.
+  it('says of a new account with money that its first month has only just begun', async () => {
+    account('0xann', 'ann', '10000');
+    history('0xann');
+    w.answers.set('next-arrivals:0xann', ok([]));
+    const line = (value: string) => ({
+      known: true,
+      value: [5_000, 0].map((ago) => ({ at: new Date(Date.now() - ago).toISOString(), value })),
+    });
+    for (const range of ['day', 'week', 'month', 'all'])
+      w.answers.set(`perps-account-history:0xann:${range}`, ok({ pnl: line('0'), accountValue: line('10000') }));
+    const up = { venue: { id: 'v', displayName: 'Practice', practice: true }, chainId: 84532, deposit: null };
+    w.venueSays.set({ value: up, at: 1 });
+    const { moneyWith } = await import('./rooms');
+    expect(moneyWith().statements.read()).toEqual({ is: 'unknown', why: 'Your first month has only just begun.' });
+  });
   it.each([
     ['holds something', ok({ rows: [{ symbol: 'ETH', token: null, amount: '1' }], unread: [] })],
     ['has a coin that can’t be read', ok({ rows: [], unread: ['USDC'] })],
