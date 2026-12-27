@@ -243,7 +243,7 @@ async function start({ out, branch, commit: wanted, untouched, first = null, say
     const dollars = said.pop();
     say(
       `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${dollars} play dollars. ` +
-        `The pages beside the app stand there too: ${BESIDE.map((name) => `https://${name}.intafaced.com`).join(', ')} (payouts needs a minute), and \`await kit.clock('<UTC time>')\` moves the machine's clock forward, to see a day end. ` +
+        `The pages beside the app stand there too: ${BESIDE.map((name) => `https://${name}.intafaced.com`).join(', ')} (payouts needs a minute). ` +
         `Next: do ${n}, with await t.snap('name') for a picture and t = await home('phone') for the phone. It closes itself after 15 minutes without a step. Pictures: ${out}. ${run.html_url}`,
     );
     if (said.length) say(`The first person didn't get in, which can be a fault of the app:\n${said.join('\n')}`);
