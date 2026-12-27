@@ -382,7 +382,8 @@ export class UrgentNoticeWatch {
             needsCrossEquity ? loadMainEquity() : Promise.resolve(null),
             this.worstDayOf(venue, pos.symbol, nowMs),
           ]);
-          unprotected = evaluateUnprotected({ position: pos, cover, mainEquity: eq, worstDay: wd.move });
+          const equityUnread = needsCrossEquity && eq === null;
+          unprotected = evaluateUnprotected({ position: pos, cover, mainEquity: eq, equityUnread, worstDay: wd.move });
           if (cover.kind === 'none' && wd.transientError && unprotected === null) {
             hadTransientWorstDayMiss = true;
           }

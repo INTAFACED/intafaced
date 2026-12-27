@@ -86,6 +86,30 @@ describe('leave ("Before you go")', () => {
     ).toBeNull();
   });
 
+  // Catches: a loss of $7,295 on an account that holds $3,402, because the read of what it holds failed.
+  it('says no loss for a trade on shared money that nobody can read, and still says that it has no stop', () => {
+    const pos = makePosition({ value: '29857.96', size: '0.3317551', room: '0.0633' });
+    const said = (over: Partial<Facts>) =>
+      leave(
+        baseFacts({
+          positions: { is: 'known', at: MORNING, value: [pos] },
+          worstDay: { 'BTC-PERP': { down: '0.2443', up: '0.2' } },
+          ...over,
+        }),
+      );
+    const holds = (more: object) => ({
+      account: {
+        is: 'known',
+        at: MORNING,
+        value: { equity: '3402', free: '0', withdrawable: '0', marginUsed: '0', openProfit: '0', ...more },
+      } as const,
+    });
+    expect(said(holds({}))).toMatchObject({ words: 'BTC’s worst day this year would close your trade, costing $3,402.', stake: '3402' });
+    const unread = 'Your BTC trade has no auto-sell on drops. What a bad move would cost can’t be read right now.';
+    expect(said({ account: { is: 'unknown', why: 'TEST' } })).toMatchObject({ words: unread, stake: '0', unread: true });
+    expect(said(holds({ unread: ['equity'] }))).toMatchObject({ words: unread, stake: '0', unread: true });
+  });
+
   it('speaks at any hour (morning, noon, night) using the coin worst day this year, capped at max real loss', () => {
     const danger: Danger = {
       kind: 'no stop',

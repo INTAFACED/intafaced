@@ -286,6 +286,8 @@ export interface UnprotectedInput {
   readonly position: UserVenuePosition;
   readonly cover: StopCover;
   readonly mainEquity: Amount | null;
+  /** The trade shares its money, and nobody could read how much that is: then no sum is said, because it could be more than there is. */
+  readonly equityUnread?: boolean;
   readonly worstDay: WorstDayMove | null;
 }
 
@@ -293,7 +295,13 @@ export interface UnprotectedInput {
  * Evaluate unprotected-trade urgency (`no_stop` / `part_stop` / `late_stop`) using the exact same
  * past-year worst-day (or explicit 10% fallback) math as the screen (`base/worst-day.ts`).
  */
-export function evaluateUnprotected({ position, cover, mainEquity, worstDay }: UnprotectedInput): UrgentFinding | null {
+export function evaluateUnprotected({
+  position,
+  cover,
+  mainEquity,
+  equityUnread = false,
+  worstDay,
+}: UnprotectedInput): UrgentFinding | null {
   if (position.size <= ZERO || cover.kind === 'whole') return null;
   const coin = coinOfSymbol(position.symbol);
   const danger: UrgentDangerKind = cover.kind === 'late' ? 'late_stop' : cover.kind === 'part' ? 'part_stop' : 'no_stop';
@@ -334,7 +342,7 @@ export function evaluateUnprotected({ position, cover, mainEquity, worstDay }: U
   }
 
   const raw = hasHistory ? mul(bareValue, historyMove, 'ceil') : div(bareValue, TEN, 'ceil');
-  const basis: UrgentNoticeBasis = hasHistory ? 'worst_day' : 'ten_pct';
+  const basis: UrgentNoticeBasis = equityUnread ? 'unread' : hasHistory ? 'worst_day' : 'ten_pct';
   const cap = maxRealLoss(position, bareSize, mainEquity);
 
   return {
@@ -343,7 +351,7 @@ export function evaluateUnprotected({ position, cover, mainEquity, worstDay }: U
     symbol: position.symbol,
     coin,
     side: position.side,
-    cost: formatCappedUsd(raw, cap),
+    cost: equityUnread ? null : formatCappedUsd(raw, cap),
     basis,
     distancePct: null,
     coveredShare,
