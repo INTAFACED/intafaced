@@ -1,24 +1,4 @@
-await page.addInitScript(()=>{
-  if(window.__guardSet) return; window.__guardSet=1;
-  const real=window.fetch.bind(window);
-  window.__g={nulled:0,dated:0};
-  window.fetch=async(input,init)=>{
-    let url=String(input?.url??input);
-    if(!sessionStorage.getItem('look-guard')||(init?.method&&init.method!=='GET')||!url.includes('/api/')) return real(input,init);
-    const u=new URL(url,location.origin); u.searchParams.delete('inm');
-    const older=sessionStorage.getItem('look-older'), about=/withdrawals|departures|own-moves|ownMoves/.test(decodeURIComponent(url));
-    const res=await real(u.toString(),init); let text=await res.clone().text();
-    if(/winHandledAt/.test(text)){ text=text.replace(/(winHandledAt\\?":)\d+/g,(m,a)=>{window.__g.nulled++; return a+'null'}); }
-    if(older&&about){ const asks=u.searchParams.getAll('ask'); if(asks.length){ const j=JSON.parse(text); asks.forEach((q,i)=>{ if(/withdrawals|departures|own-moves|ownMoves/.test(q)){ delete j.answers[i].etag; j.answers[i]=JSON.parse(JSON.stringify(j.answers[i]).replace(/2026-12-27T1[1-9]:/g,()=>{window.__g.dated++; return '2026-12-27T01:'})); } }); text=JSON.stringify(j); } else text=text.replace(/2026-12-27T1[1-9]:/g,()=>{window.__g.dated++; return '2026-12-27T01:'}); }
-    return new Response(text,{status:res.status,headers:res.headers});
-  };
-});
-const run=async(name,older,hold)=>{
-  await page.evaluate(([o,h])=>{ for(const k of Object.keys(localStorage)) if(/\.(seen|last-seen)$|safe-money$/.test(k)) localStorage.removeItem(k); sessionStorage.setItem('look-guard','1'); o?sessionStorage.setItem('look-older','1'):sessionStorage.removeItem('look-older'); h?sessionStorage.setItem('look-hold',h):sessionStorage.removeItem('look-hold'); delete window.__start; }, [older,hold]);
-  await page.reload();
-  const t0=Date.now(), seen=[]; let shot=false;
-  while(Date.now()-t0<42000){ await page.waitForTimeout(500); const x=await page.locator('body').innerText().catch(()=>''); const o=x.match(/Move \$[\d,.]+ of your \$[\d,.]+ profit[^\n]*/)?.[0]??'no offer'; const st=await page.evaluate(()=>[window.__moves?.answered.length||0,window.__moves?.asked.length||0]).catch(()=>[0,0]); const held=hold?(Date.now()-t0<24000?'list still held':'list let through'):'list not held'; const s=`${o} | ${held}`; if(seen.at(-1)?.slice(4)!==s) seen.push(`${String(Math.round((Date.now()-t0)/1000)).padStart(2)}s ${s}`); if(!shot&&Date.now()-t0>18000){shot=true; await t.snap(name);} }
-  print(name+' '+JSON.stringify(await page.evaluate(()=>window.__g))+'\n'+seen.join('\n'));
-};
-await run('withdrawn-after-the-win-held',false,'25000');
-await run('withdrawn-before-the-win-held',true,'25000');
+await page.waitForTimeout(2000); await t.snap('dbg');
+const x=await page.locator('body').innerText(); print(x.match(/Safe money[\s\S]{0,400}/)?.[0]); print(x.match(/What moved lately[\s\S]{0,300}/)?.[0]?.replace(/\n/g,' '));
+const r=await page.evaluate(async()=>{ const r=await window.fetch('/api/identity/trpc/preferences.get',{headers:{}}); return r.status+' '+(await r.text()).slice(0,900)}); print(r.replace(/0x[0-9a-fA-F]{40}/g,'0x'));
+print(await page.evaluate(()=>Object.keys(localStorage).filter(k=>/safe|switch/.test(k)).map(k=>k.replace(/^.*?\./,'')+'='+localStorage.getItem(k).slice(0,150))));
