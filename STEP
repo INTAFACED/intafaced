@@ -7,11 +7,13 @@ ${lends ? `addEventListener('storage',(e)=>{ if(e.key!==T||!e.newValue)return; c
 const s=document.createElement('script'); s.type='speculationrules'; s.textContent=JSON.stringify({prerender:[{source:'list',urls:['/home'],eagerness:'immediate'}]}); document.head.append(s);
 </script>`.replace('LOCK_', JSON.stringify(LOCK));
 const say = async (q, name) => print(name, JSON.stringify(await q.evaluate(() => ({ ahead: performance.getEntriesByType('navigation')[0]?.activationStart ?? null, words: document.body.innerText.replace(/\s+/g, ' ').slice(0, 170), signIn: /\b(Sign in|Log in|Opening the desk)\b/i.exec(document.body.innerText)?.[0] ?? null }))));
-for (const lends of [true, false]) {
+for (const lends of [true]) {
   const f = await ctx.newPage(); let asked = 0; ctx.on('request', (r) => { if (/auth\.(refresh|session)|refresh/i.test(r.url())) asked++; });
   await f.route('**/film-here', (r) => r.fulfill({ contentType: 'text/html', body: film(lends) }));
+  const c = await ctx.newCDPSession(f); await c.send('Preload.enable'); const why = []; for (const n of ['Preload.prerenderStatusUpdated','Preload.preloadEnabledStateUpdated','Preload.preloadingAttemptSourcesUpdated','Preload.ruleSetUpdated']) c.on(n, (e) => why.push(n.slice(8, 30) + ' ' + JSON.stringify(e).slice(0, 260)));
   await f.goto(base + '/film-here'); await f.waitForTimeout(400);
   const other = await ctx.newPage(); await other.goto(base + '/money'); await f.bringToFront(); await f.waitForTimeout(lends ? 9000 : 5000);
+  print(why.join('\n'));
   print('lends', lends, 'log', JSON.stringify(await f.evaluate(() => log)), 'supports', await f.evaluate(() => HTMLScriptElement.supports('speculationrules')));
   await Promise.all([f.waitForNavigation({ timeout: 8000 }).catch(() => {}), f.evaluate(() => { location.href = '/home'; })]); await f.waitForTimeout(300); await say(f, 'come in, at once'); await f.waitForTimeout(4000); await say(f, 'come in, 4 s'); await say(other, 'the other tab');
   await other.reload(); await other.waitForTimeout(3500); await say(other, 'the other tab anew'); await f.reload(); await f.waitForTimeout(3500); await say(f, 'come in, anew'); print('renewals asked', asked);
