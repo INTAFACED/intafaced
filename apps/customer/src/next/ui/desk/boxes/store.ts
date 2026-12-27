@@ -366,8 +366,13 @@ export class Store {
     const since = were && mine ? Object.entries(live).filter(([id, b]) => id in were.left && b.market !== were.left[id]) : [],
       { area, width } = this.now;
     if (since.length && !desksOn(desks).at[width]) {
-      const made = deskAt(desksOn(desks), area.w, area.h, this.kinds);
-      desks = save(desks, width, { ...made, boxes: { ...made.boxes, ...Object.fromEntries(since) } });
+      const made = deskAt(desksOn(desks), area.w, area.h, this.kinds),
+        picked = Object.fromEntries(since),
+        boxes = Object.entries(made.boxes).map(([id, b]) => [
+          id,
+          picked[id] ?? (were && id in were.left ? { ...b, market: were.desk.boxes[id]?.market ?? b.market } : b),
+        ]);
+      desks = save(desks, width, { ...made, boxes: Object.fromEntries(boxes) });
     }
     if (were?.lent && were.lent.all === this.lent) this.lent.set(step.desks.on, new Map(were.lent.picks));
     // The charts nobody chose a market for show again what they showed then.
