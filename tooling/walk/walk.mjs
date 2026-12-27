@@ -7,6 +7,8 @@
  *   walk.mjs stop g<n>
  *   walk.mjs run <file.js> [more ...] [--branch <branch>] [--into <folder>]   each file on a machine of its own, all at once
  *
+ * The person has allowed trading already, as somebody who used the app before. With --untouched they have only signed up.
+ *
  * A tester's steps are commits on its own branch walks/<this computer>-<n>, and its answers are artifacts of that run
  * (.github/workflows/walk.yml). Both are public, so a step names nobody and holds nothing private.
  */
@@ -15,6 +17,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 const REPO = 'INTAFACED/intafaced';
@@ -22,7 +25,6 @@ const HOME = process.env.WALKS_HOME ?? path.join(os.homedir(), '.intafaced', 'wa
 const GIT = path.join(HOME, 'repo.git');
 const MOST = 40;
 const HOST = 'app.local-test.invalid';
-const wait = promisify(setTimeout);
 const at = (n, ...rest) => path.join(HOME, n, ...rest);
 const readJson = (file) => {
   try {
@@ -47,22 +49,30 @@ const git = async (args, { input, env } = {}) => {
   ).stdout.trim();
 };
 
-let token = null;
-/** Reads GitHub. An answer that didn't change costs nothing of the hourly limit. */
+/** Reads GitHub through `gh`, which keeps the login to itself. An answer that didn't change costs nothing of the hourly limit. */
 const seen = new Map();
-async function api(route, { raw = false } = {}) {
-  token ??= spawnSync('gh', ['auth', 'token'], { encoding: 'utf8' }).stdout.trim();
+const gh = (args, encoding = 'utf8') =>
+  promisify(execFile)('gh', ['api', ...args], { encoding, maxBuffer: 1 << 28 }).catch((e) => ({
+    failed: String(e.stderr),
+    stdout: e.stdout,
+  }));
+async function api(route) {
   const known = seen.get(route);
-  const res = await fetch(route.startsWith('https:') ? route : `https://api.github.com/repos/${REPO}${route}`, {
-    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', ...(known && { 'if-none-match': known.etag }) },
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (res.status === 304) return known.body;
-  if (!res.ok) throw new Error(`GitHub answered ${res.status} to ${route}`);
-  if (raw) return Buffer.from(await res.arrayBuffer());
-  const body = await res.json();
-  seen.set(route, { etag: res.headers.get('etag'), body });
+  const r = await gh(['-i', ...(known ? ['-H', `If-None-Match: ${known.etag}`] : []), `repos/${REPO}${route}`]);
+  const [, status] = /^HTTP\/\S+ (\d+)/.exec(r.stdout) ?? [];
+  if (status === '304') return known.body;
+  if (r.failed) throw new Error(`GitHub answered ${status ?? r.failed.trim().slice(0, 200)} to ${route}`);
+  const cut = r.stdout.search(/\r?\n\r?\n/);
+  const body = JSON.parse(r.stdout.slice(cut));
+  seen.set(route, { etag: /^etag: (.+?)\r?$/im.exec(r.stdout.slice(0, cut))?.[1], body });
   return body;
+}
+/** An artifact's zip, or null while the machine is sending it once more. */
+async function zipOf(id) {
+  const r = await gh([`repos/${REPO}/actions/artifacts/${id}/zip`], 'buffer');
+  if (!r.failed) return r.stdout;
+  if (/HTTP 404/.test(r.failed)) return null;
+  throw new Error(r.failed.trim().slice(0, 200));
 }
 const patient = async (ask) => {
   for (let go = 1; ; go++) {
@@ -170,12 +180,7 @@ async function claim() {
 async function answer(run, name, out) {
   for (let i = 0; ; i++) {
     const found = (await patient(() => api(`/actions/runs/${run}/artifacts?per_page=5&name=${name}`))).artifacts?.[0];
-    // Gone again: the machine is sending it once more.
-    const zip =
-      found &&
-      (await patient(() => api(found.archive_download_url, { raw: true })).catch((e) =>
-        /answered 404/.test(e.message) ? null : Promise.reject(e),
-      ));
+    const zip = found && (await patient(() => zipOf(found.id)));
     if (zip) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walk-answer-'));
       try {
@@ -198,7 +203,7 @@ async function answer(run, name, out) {
   }
 }
 
-async function start({ out, branch, commit: wanted, first = null, say = console.log }) {
+async function start({ out, branch, commit: wanted, untouched, first = null, say = console.log }) {
   await ready();
   const tool = process.env.WALK_TOOL || 'main';
   await fetchRefs(['walks/root', tool, branch ?? 'main']);
@@ -208,7 +213,10 @@ async function start({ out, branch, commit: wanted, first = null, say = console.
   try {
     const mine = `walks/${fs.readFileSync(path.join(HOME, 'name'), 'utf8')}-${n.slice(1)}`;
     const parent = (await has(remote(mine))) ?? (await git(['rev-parse', remote('walks/root')]));
-    const files = { START: `${JSON.stringify({ app, first: first !== null, at: new Date().toISOString() })}\n`, STEP: first ?? '' };
+    const files = {
+      START: `${JSON.stringify({ app, first: first !== null, untouched, at: new Date().toISOString() })}\n`,
+      STEP: first ?? '',
+    };
     const sha = await commit(files, remote(tool), parent, app);
     await push(sha, mine);
     let run = null;
@@ -243,13 +251,27 @@ function putBack(code, files, out) {
 }
 
 async function step(n, code) {
-  const tester = readJson(at(n, 'tester.json'));
-  if (!tester || !fs.existsSync(at(n, 'held'))) throw new Error(`tester ${n} is not open: start one`);
   const sending = toSend(code);
-  const sha = await commit({ ...tester.files, STEP: sending }, tester.tool, tester.tip, 'step');
-  await push(sha, tester.branch);
+  const known = () => readJson(at(n, 'tester.json'));
+  if (!known() || !fs.existsSync(at(n, 'held'))) throw new Error(`tester ${n} is not open: start one`);
+  let [sha, tester] = [null, null];
+  for (let go = 1; !sha; go++) {
+    tester = known();
+    const next = await commit({ ...tester.files, STEP: sending }, tester.tool, tester.tip, 'step');
+    try {
+      await push(next, tester.branch);
+      sha = next;
+    } catch (e) {
+      // Another step went in between: this one comes after it.
+      if (go === 5 || !/fetch first|non-fast-forward|cannot lock|stale/.test(e.message)) throw e;
+      await wait(1500);
+    }
+  }
   fs.writeFileSync(at(n, 'tester.json'), JSON.stringify({ ...tester, tip: sha }, null, 2));
-  const got = await answer(tester.run, sha.slice(0, 12), tester.out);
+  const got = await answer(tester.run, sha.slice(0, 12), tester.out).catch((e) => {
+    if (/has ended/.test(e.message)) fs.rmSync(at(n, 'held'), { force: true });
+    throw e;
+  });
   putBack(code, got.files, tester.out);
   return got;
 }
@@ -260,14 +282,14 @@ async function stop(n) {
   fs.rmSync(at(n, 'held'), { force: true });
 }
 
-async function runFiles(files, { branch, commit: wanted, into }) {
+async function runFiles(files, { branch, commit: wanted, untouched, into }) {
   const codes = files.map((f) => toSend(fs.readFileSync(f, 'utf8')));
   await ready();
   const all = await Promise.all(
     files.map(async (file, i) => {
       const out = path.join(into, path.basename(file).replace(/\.\w+$/, ''));
       try {
-        const tester = await start({ out, branch, commit: wanted, first: codes[i], say: () => {} });
+        const tester = await start({ out, branch, commit: wanted, untouched, first: codes[i], say: () => {} });
         const got = await answer(tester.run, tester.tip.slice(0, 12), out).finally(() => stop(tester.n));
         return { file, ...got, link: tester.link, out };
       } catch (e) {
@@ -288,16 +310,17 @@ async function main(argv) {
     return i < 0 ? null : argv.splice(i, 2)[1];
   };
   const [branch, commit, into] = [take('--branch'), take('--at'), take('--into')];
+  const untouched = argv.includes('--untouched') && argv.splice(argv.indexOf('--untouched'), 1).length > 0;
   const [cmd, ...rest] = argv;
   const stamp = () => path.join(HOME, 'pictures', new Date().toISOString().replace(/\W/g, ''));
-  if (cmd === 'start') return void (await start({ out: path.resolve(rest[0] ?? stamp()), branch, commit }));
+  if (cmd === 'start') return void (await start({ out: path.resolve(rest[0] ?? stamp()), branch, commit, untouched }));
   if (cmd === 'do' && rest[0]) {
     const got = await step(rest[0], fs.readFileSync(0, 'utf8'));
     return void process.stdout.write(got.said);
   }
   if (cmd === 'stop' && rest[0]) return void (await stop(rest[0]), console.log(`tester ${rest[0]} is closed`));
   if (cmd === 'run' && rest.length)
-    return void ((await runFiles(rest, { branch, commit, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1));
+    return void ((await runFiles(rest, { branch, commit, untouched, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1));
   throw new Error(
     "walk.mjs: start [folder] [--branch b | --at commit] | do g<n> <<'JS' … JS | stop g<n> | run <file.js> … [--branch b] [--into folder]",
   );

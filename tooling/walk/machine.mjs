@@ -8,7 +8,6 @@ import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 import * as kit from './kit.mjs';
 
 const IDLE_MIN = 15;
@@ -168,6 +167,10 @@ async function stand() {
       const t = await open();
       await kit.signUp(t, who);
       user = (await kit.getFunded(t)).address.toLowerCase();
+      if (!start.untouched) {
+        await kit.allowTrading(t);
+        await home();
+      }
       print(Number((await kit.venueMoney(user)) / 10n ** 14n) / 1e4);
       return true;
     } catch (e) {
@@ -219,7 +222,7 @@ async function stand() {
     } catch (e) {
       console.log(`looking for the next step: ${kit.why(e)}`);
     }
-    await promisify(setTimeout)(Date.now() - last < 120_000 ? 700 : 2000);
+    await kit.wait(Date.now() - last < 120_000 ? 700 : 2000);
   }
   console.log(`closed after ${IDLE_MIN} min without a step`);
 }

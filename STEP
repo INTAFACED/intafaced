@@ -1,1 +1,12 @@
-print('two', 1+1); print(globalThis.kept = (globalThis.kept ?? 0) + 1)
+t = await home('phone'); page = t.page;
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=XRP-PERP'); await t.settle();
+await page.getByText('Long', { exact: true }).last().click(); await t.settle();
+await page.getByText('At a price', { exact: true }).last().click(); await t.settle();
+await page.getByText('2×', { exact: true }).last().click(); await t.settle();
+await page.getByText('At or below').last().click(); await t.settle();
+await page.getByLabel('At or below, a price').fill('0.76'); await t.settle();
+await page.getByLabel('Stop, a price').fill('0.74'); await t.settle();
+await page.getByText('Max', { exact: true }).last().click(); await t.settle(); await kit.wait(1000);
+await t.snap('max');
+const s = (await page.locator('body').innerText()).replace(/\s+/g,' '); print(s.match(/Long XRP You earn.{0,900}/)?.[0] ?? s.slice(-900));
+print(await page.evaluate(()=>[...document.querySelectorAll('input')].filter(x=>x.getBoundingClientRect().width).map(x=>`"${x.getAttribute('aria-label')||''}" "${x.value}"`).join(' ;; ')));

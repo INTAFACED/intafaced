@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 
 export const HOST = 'app.local-test.invalid';
 export const PUBLIC = `https://${HOST}`;
@@ -15,10 +16,10 @@ const noop = () => {};
 const fail = (why) => {
   throw new Error(why);
 };
+export { wait };
 /** Filled by machine.mjs before the first step. */
 export const here = { sha: null, state: null, exchange: null, door: null, spki: null, out: null };
 
-export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 export const why = (e) =>
   String(e?.message ?? e)
     .split('\n')[0]
@@ -204,10 +205,19 @@ export async function getFunded(t) {
   await until('no play money for the new wallet', async () => (await venueMoney(made.address).catch(() => 0n)) > 0n);
   return made;
 }
+/** The two things the desk asks a person once, before a first order: may this browser trade, and our fee. */
+export async function allowTrading(t) {
+  await t.page.goto(`${PUBLIC}/trade/futures`);
+  const ask = t.page.getByRole('button', { name: /^Allow trading/ }).first();
+  await ask.click();
+  await ask.waitFor({ state: 'hidden' });
+}
 /** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
 export async function another(size = 'laptop', name = 'second') {
   const who = freshTester();
   const t = await openTester({ size, shotName: (x) => `${name}-${size}-${x}.png` });
   await signUp(t, who);
-  return Object.assign(t, { who, user: (await getFunded(t)).address.toLowerCase() });
+  const user = (await getFunded(t)).address.toLowerCase();
+  await allowTrading(t);
+  return Object.assign(t, { who, user });
 }
