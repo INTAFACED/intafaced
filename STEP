@@ -1,6 +1,9 @@
-await t.page.goto(new URL('/markets/BTC', t.page.url()).href).catch((e) => print(e.message));
-const h = t.page.getByText('Its prices', { exact: true }).first();
-await h.waitFor({ timeout: 30000 }).catch((e) => print('none: ' + t.page.url()));
-await h.evaluate((x) => x.scrollIntoView({ block: 'center' })).catch(() => {});
-await new Promise((r) => setTimeout(r, 1500));
+t = await home('phone');
+const p = t.page ?? page;
+await p.getByRole('navigation', { name: 'Rooms' }).getByRole('button', { name: 'Markets', exact: true }).tap({ timeout: 10000 });
+await p.getByRole('region', { name: 'Markets', exact: true }).getByRole('button', { name: /^(Bitcoin|BTC)\b/ }).first().tap({ timeout: 10000 });
+const h = p.getByText('Its prices', { exact: true }).first();
+await h.waitFor({ timeout: 12000 });
+await h.evaluate((x) => x.scrollIntoView({ block: 'center' }));
+await new Promise((r) => setTimeout(r, 1000));
 await t.snap('trade');
