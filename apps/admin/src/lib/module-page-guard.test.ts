@@ -83,3 +83,4 @@ describe('page-level module guard', () => {
     expect(() => requireModulePage('tradeops', { ADMIN_MODULES: 'accounts' })).toThrow('REDIRECT:/accounts');
   });
 });
+// before, run 1
