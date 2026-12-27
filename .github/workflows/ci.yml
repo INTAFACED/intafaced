@@ -3,7 +3,7 @@ on: { workflow_dispatch: {} }
 permissions: { contents: read }
 jobs:
   kill:
-    strategy: { fail-fast: false, matrix: { hogs: [0, 3, 6, 12], n: [1, 2, 3] } }
+    strategy: { fail-fast: false, matrix: { arm: [before, after], plant: [1, 0], n: [1, 2, 3] } }
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -19,10 +19,10 @@ jobs:
           set +e
           while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
           pnpm turbo run build --filter=@intafaced/svc-payout-desk > /tmp/b 2>&1 || tail -30 /tmp/b
-          for h in $(seq 1 ${{ matrix.hogs }}); do (while :; do :; done) & done
-          cd services/svc-payout-desk; end=$((SECONDS + 840))
+          git show origin/main:services/svc-payout-desk/test/support/world.ts > /dev/null 2>&1; export PLANT=${{ matrix.plant }}; cp lab/${{ matrix.arm }}.txt services/svc-payout-desk/test/e2e/kill.test.ts
+          cd services/svc-payout-desk; end=$((SECONDS + 600))
           while [ $SECONDS -lt $end ]; do a=$SECONDS
             timeout 700 node_modules/.bin/vitest run test/e2e/kill.test.ts > /tmp/o 2>&1; rc=$?
-            echo "LAB run hogs ${{ matrix.hogs }} rc $rc $((SECONDS-a)) s"; [ $rc = 0 ] || { sed -E 's/\x1b\[[0-9;]*m//g' /tmp/o | grep -E 'LAB|AssertionError|×' | head -70 | cut -c1-280 | sed 's/^/LAB | /'; }
+            echo "LAB run ${{ matrix.arm }} plant ${{ matrix.plant }} rc $rc $((SECONDS-a)) s"; [ $rc = 0 ] || { sed -E 's/\x1b\[[0-9;]*m//g' /tmp/o | grep -E 'LAB|AssertionError|×' | head -70 | cut -c1-280 | sed 's/^/LAB | /'; }
           done
           exit 0
