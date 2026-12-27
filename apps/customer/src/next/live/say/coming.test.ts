@@ -239,6 +239,25 @@ it('says that the reader didn’t come, and asks for it again at the next letter
   expect(tries).toHaveLength(2);
 });
 
+// Catches: a list that is read again because the reader failed asks for it again, fails again, and never stops.
+it('is asked for once by a page that shows an example, also when it fails', async () => {
+  const { coming, tries, plug } = page();
+  const trades = coming.firstBy(live<readonly Position[]>([]), (now) => 'value' in now && now.value.length === 0);
+  const again = vi.fn(() => {
+    trades.read();
+    plug.say!('long eth 100 stop 3%', null);
+  });
+  plug.markets.watch(again);
+  expect(tries).toHaveLength(0);
+  again();
+  tries[0]!.fail();
+  await settle();
+  expect([tries.length, again.mock.calls.length]).toEqual([1, 2]);
+  stop = coming.start();
+  window.dispatchEvent(new Event('keydown'));
+  expect(tries).toHaveLength(2);
+});
+
 it('comes at the first touch, and by itself once the page rests, and tells nobody who didn’t ask', async () => {
   const touched = page();
   stop = touched.coming.start();

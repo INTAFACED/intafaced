@@ -452,14 +452,10 @@ const alerts = createAlerts({
 /** What reads a typed line comes after the page. Both that need it share the one file. */
 const reader = createComing(() => import('./say/whole'));
 /** Home shows somebody with nothing open a sentence and what it would do, without a letter from them. As soon as Home reads that, the reader is on its way. */
-const openTrades: Plug['positions'] = {
-  ...account.positions,
-  read() {
-    const now = account.positions.read();
-    if ('value' in now && now.value.length === 0 && visitAt(location).room === 'home') reader.ask();
-    return now;
-  },
-};
+const openTrades: Plug['positions'] = reader.firstBy(
+  account.positions,
+  (now) => 'value' in now && now.value.length === 0 && visitAt(location).room === 'home',
+);
 const waiting = createWaits({
   api: () => api.read(),
   venue: () => venue.read(),

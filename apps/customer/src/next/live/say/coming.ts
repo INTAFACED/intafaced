@@ -80,8 +80,20 @@ export function createComing(load: () => Promise<Whole>) {
   }
 
   return {
-    /** Now, for a page that shows a sentence nobody typed. */
-    ask,
+    /**
+     * The same list, for a page that shows a sentence nobody typed: reading it while `shows` says so is the first ask. Never one after a failure, because
+     * those who hear of the failure read this list again, and that would ask for ever.
+     */
+    firstBy<T>(list: Live<T>, shows: (now: Known<T>) => boolean): Live<T> {
+      return {
+        ...list,
+        read() {
+          const now = list.read();
+          if (is === 'not asked' && shows(now)) ask();
+          return now;
+        },
+      };
+    },
     say(deps: SayDeps): Plug['say'] {
       let read: Plug['say'] | null = null;
       return (text, here, how): Said => {
