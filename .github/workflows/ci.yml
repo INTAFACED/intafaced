@@ -78,4 +78,6 @@ jobs:
           npx vitest run src/next/laws-told.test.tsx --pool=forks --execArgv=--cpu-prof --execArgv=--cpu-prof-dir=/tmp/prof > /tmp/o 2>&1 || tail -30 /tmp/o
           grep Duration /tmp/o; ls -l /tmp/prof
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: prof-${{ matrix.n }}, path: /tmp/prof }
+        with:
+          name: prof-${{ matrix.n }}
+          path: /tmp/prof
