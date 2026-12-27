@@ -1,9 +1,14 @@
+globalThis.cut = 0;
+await page.context().route('**/*', async (route) => { const r = route.request(); if (r.url().includes('funding-payments') || (r.postData()||'').includes('"userFunding"')) { globalThis.cut++; return route.abort(); } return route.fallback(); });
+await page.reload(); await page.waitForTimeout(9000);
 await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-const nav = page.getByRole('navigation').getByText('Activity', { exact: true }).first();
-await nav.click(); await page.waitForTimeout(6000);
-const list = page.getByRole('region', { name: 'What happened' }).or(page.locator('.a-list')).first();
+const list = page.locator('.a-list').first();
+if (!(await list.isVisible().catch(()=>false))) { await page.getByRole('navigation').getByText('Activity', { exact: true }).first().click(); await page.waitForTimeout(8000); }
 const say = async (tag) => { print(tag, JSON.stringify((await list.innerText()).replace(/\n+/g,' | ').slice(0,700))); };
-await say('all');
-for (const k of ['Funding','Trades','Money','All']) { await list.getByRole('button', { name: k, exact: true }).or(list.getByRole('radio', { name: k, exact: true })).or(list.getByRole('tab', {name:k, exact:true})).first().click(); await page.waitForTimeout(1500); await say(k); if (k==='Funding') await t.snap('02-funding-all-read'); }
-await list.getByRole('textbox', { name: 'Filter activity' }).fill('zzzz'); await page.waitForTimeout(1500); await say('typed zzzz');
+const press = async (k) => { await list.locator('.a-tools').getByText(k, { exact: true }).click(); await page.waitForTimeout(2000); };
+await say('all'); await t.snap('03-all-funding-blocked');
+for (const k of ['Funding','Trades','Money','All']) { await press(k); await say(k); if (k!=='All') await t.snap('04-'+k+'-blocked'); }
+await list.getByRole('textbox', { name: 'Filter activity' }).fill('zzzz'); await page.waitForTimeout(2000); await say('typed zzzz'); await t.snap('05-typed-blocked');
 await list.getByRole('textbox', { name: 'Filter activity' }).fill('');
+await list.locator('.a-tools').getByText('All', { exact: true }).click();
+print('requests cut', globalThis.cut);
