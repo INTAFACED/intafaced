@@ -1,2 +1,9 @@
-await t.snap('home-start');
-print(page.url().replace(/https:\/\/[^/]+/,''), (await page.locator('body').innerText()).slice(0,1500));
+await page.context().clearCookies();
+await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+await page.goto('https://app.local-test.invalid/');
+await t.settle?.();
+await page.waitForTimeout(6000);
+await t.snap('signed-out');
+print(page.url().replace(/https:\/\/[^/]+/,''), (await page.locator('body').innerText()).slice(0,800));
+print(await page.locator('input').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder||e.name)));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.filter(Boolean).slice(0,30)));
