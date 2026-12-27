@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import * as shown from '../../frame/last';
-import { asOld, OPEN, stands, waits } from './last-picture';
+import { asOld, OPEN, stands, waits, wordsOf } from './last-picture';
 
 const AT = Date.UTC(2026, 11, 27, 6, 2);
 const desk = (inside = '', foot = 'foot') => {
@@ -52,4 +52,15 @@ it.each([
 // Catches: a picture that goes by another rule than the one it was taken by, so it covers a question or leaves before the figures are there.
 it('goes by the rules it was taken by', () => {
   expect([OPEN, String(waits)]).toEqual([shown.OPEN, String(shown.waits)]);
+});
+
+// Catches: an old list that stays over the live one until rows have come that nobody sees.
+it('counts what is written where somebody sees it', () => {
+  const box = document.createElement('div');
+  box.innerHTML = '<div class="scroll"><p data-y="0">BTC 49,312</p><p data-y="90">ETH 1,580</p><p data-y="400">EWY 128.04</p></div>';
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return this === box ? new DOMRect(0, 0, 100, 100) : new DOMRect(0, Number(this.getAttribute('data-y')), 100, 20);
+  });
+  expect(wordsOf(box)).toBe('BTC 49,312ETH 1,580'.length);
+  vi.restoreAllMocks();
 });

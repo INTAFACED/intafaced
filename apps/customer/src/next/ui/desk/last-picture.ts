@@ -54,8 +54,18 @@ export function asOld(copy: HTMLElement, at: number): void {
   if (said) said.textContent = `As of ${dayDate(at)}, ${clockTime(at)} · opening the desk…`;
 }
 
-export const wordsOf = (box: Element): number => box.textContent?.length ?? 0;
-export async function take(user: string | null, market: string): Promise<Shown | null> {
+/** How much is written where somebody sees it. A list goes on far below its edge, and those rows come late. */
+export function wordsOf(box: Element): number {
+  const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT),
+    { top, bottom } = box.getBoundingClientRect();
+  let n = 0;
+  while (words.nextNode()) {
+    const at = words.currentNode.parentElement!.getBoundingClientRect();
+    if (at.height && at.top < bottom && at.bottom > top) n += words.currentNode.nodeValue!.length;
+  }
+  return n;
+}
+export async function take(user: string | null, market: string): Promise<(Omit<Shown, 'in'> & { readonly picture: Blob }) | null> {
   const desk = document.querySelector<HTMLElement>('#root .summit');
   if (!desk?.offsetWidth || !stands(desk)) return null;
   const at = Date.now(),
@@ -68,7 +78,7 @@ export async function take(user: string | null, market: string): Promise<Shown |
       .map((one) => ({ is: one.dataset['box'] ?? '', at: place(one), words: wordsOf(one) })),
     foot = place(desk.querySelector('.foot')!),
     is = sign(user);
-  const url = await photo(desk, (copy) => asOld(copy, at));
+  const picture = await photo(desk, (copy) => asOld(copy, at));
   // The desk went on being arranged meanwhile.
-  return url !== null && is === sign(user) ? { at, sign: is, market, boxes, foot, url } : null;
+  return picture && is === sign(user) ? { at, sign: is, market, boxes, foot, picture } : null;
 }

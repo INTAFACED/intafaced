@@ -19,13 +19,15 @@ const kept = (who: string | null, is: Partial<Shown> = {}) => {
       { is: 'book1', at: [0.5, 0.1, 0.2, 0.3], words: 100 },
     ],
     foot: [0, 0.97, 1, 0.03],
-    url: `data:image/webp;base64,${who ?? 'nobody'}`,
+    in: ['store', `/last-picture/${who ?? 'nobody'}`],
     ...is,
   };
   localStorage.setItem(nameOf(who), JSON.stringify(one));
 };
+/** Files that aren't there any more. */
+const gone = new Set<string>();
 const picture = () => document.getElementById(FRAME)?.shadowRoot?.querySelector('img') ?? null;
-const turn = () => vi.advanceTimersByTimeAsync(1);
+const turn = () => vi.advanceTimersByTimeAsync(5);
 /** Opens the page. What it returns is the server saying who this is. */
 const open = () => {
   document.getElementById(FRAME)?.remove();
@@ -52,12 +54,16 @@ beforeEach(() => {
   for (const side of ['clientWidth', 'clientHeight'])
     Object.defineProperty(HTMLElement.prototype, side, { configurable: true, get: () => 900 });
   HTMLImageElement.prototype.decode = () => Promise.resolve();
+  // The browser's own store: what lies there is its name here.
+  vi.stubGlobal('caches', { match: (file: string) => Promise.resolve(gone.has(file) ? undefined : { blob: () => Promise.resolve(file) }) });
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((file) => `blob:${String(file)}`);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const [x = 0, y = 0, w = 0, h = 0] = (this.getAttribute('data-at') ?? '').split(',').map(Number);
     return new DOMRect(x * innerWidth, y * innerHeight, w * innerWidth, h * innerHeight);
   });
   localStorage.clear();
   sessionStorage.clear();
+  gone.clear();
   sizeAhead('desk');
   localStorage.setItem(`intafaced.next.${ANN}.last-seen`, '{}');
 });
@@ -96,12 +102,21 @@ it.each<[string, Partial<Shown>, (() => void)?]>([
   ['last month', { at: Date.now() - 30 * 24 * 3_600_000 }],
   ['a hidden sum', {}, () => localStorage.setItem('intafaced.customer.view.v1', '{"theme":"dark","hideBalances":true}')],
   ['a sign-out in another tab', {}, () => localStorage.removeItem(nameOf(ANN))],
+  ['another account in another tab', {}, () => kept(ANN, { in: ['store', '/last-picture/copy'] })],
 ])('shows none of %s', async (_, is, change) => {
   kept(ANN, is);
   const said = open();
   change?.();
   await said(ANN);
   expect(picture()).toBeNull();
+});
+
+it('goes on without one when the browser has thrown the file away', async () => {
+  kept(ANN);
+  gone.add(`/last-picture/${ANN}`);
+  await open()(ANN);
+  expect(picture()).toBeNull();
+  expect(document.getElementById(FRAME)).not.toBeNull();
 });
 
 // Catches: old figures that stay over live ones, a live box that is covered because the picture is of another place, and a foot that says nothing of their age.

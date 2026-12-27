@@ -16,7 +16,8 @@ export interface Shown {
   readonly market: string;
   readonly boxes: readonly { readonly is: string; readonly at: Place; readonly words: number }[];
   readonly foot: Place;
-  readonly url: string;
+  /** Where the picture lies in the browser's own store. */
+  readonly in: readonly [store: string, file: string];
 }
 /** After this long it says too little about today. */
 const TOO_OLD_MS = 7 * 24 * 3_600_000;
@@ -57,31 +58,40 @@ export const shape = (places: readonly Place[]): string =>
     .join()})`;
 
 export default function last(frame: Frame): void {
-  const find = (who: Who): { who: Who; is: Shown; image: HTMLImageElement } | null => {
+  const find = (who: Who): { who: Who; note: string; is: Shown; image: HTMLImageElement; here: Promise<void> } | null => {
     if (who === undefined) return null;
     try {
-      const is = JSON.parse(frame.own(who, 'last-picture') ?? 'null') as Shown | null,
+      const note = frame.own(who, 'last-picture');
+      if (note === null) return null;
+      const is = JSON.parse(note) as Shown,
         market = new URLSearchParams(location.search).get('symbol') ?? 'BTC-PERP';
-      if (!is || is.sign !== frame.sign(who) || is.market !== market || Date.now() - is.at > TOO_OLD_MS || hides()) return null;
-      const image = new Image();
-      image.src = is.url;
-      return { who, is, image };
+      if (is.sign !== frame.sign(who) || is.market !== market || Date.now() - is.at > TOO_OLD_MS || hides()) return null;
+      const image = new Image(),
+        [cacheName, file] = is.in;
+      // Fetched and unpacked beside the page's own work.
+      const get = async (): Promise<void> => {
+        const got = await caches.match(file, { cacheName });
+        if (!got) throw new Error('gone');
+        image.src = URL.createObjectURL(await got.blob());
+        await image.decode().finally(() => URL.revokeObjectURL(image.src));
+      };
+      return { who, note, is, image, here: get() };
     } catch {
       return null;
     }
   };
   // Unpacked ahead for whoever is likely. It is on the page only once the server has said that it is them.
   let one = find(frame.who);
-  one?.image.decode().catch(() => undefined);
+  one?.here.catch(() => undefined);
   const show = (): void => {
     const { who } = frame;
     if (one?.who !== who) one = find(who);
     const now = one;
     if (!now) return;
-    now.image.decode().then(
+    now.here.then(
       () => {
-        // Meanwhile the desk may have come, or somebody signed out or hid their amounts in another tab.
-        if (frame.over || frame.shown || frame.who !== who || frame.own(who, 'last-picture') === null || hides()) return;
+        // Meanwhile the desk may have come, or somebody signed out, changed the account or hid their amounts in another tab.
+        if (frame.over || frame.shown || frame.who !== who || frame.own(who, 'last-picture') !== now.note || hides()) return;
         now.image.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
         frame.shade.append(now.image);
         frame.shown = true;

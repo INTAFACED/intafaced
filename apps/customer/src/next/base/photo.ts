@@ -131,7 +131,7 @@ function copied(room: HTMLElement): { copy: HTMLElement; come: Promise<unknown>[
 const dots = (side: number): number => Math.ceil(side * devicePixelRatio - 0.01);
 /** Without loss as long as it is no larger than this, because it holds letters and lines. A large screen's is a little rougher then, and one that is still larger is none. */
 const MOST = 1_100_000;
-export async function photo(room: HTMLElement, change: (copy: HTMLElement) => void): Promise<string | null> {
+export async function photo(room: HTMLElement, change: (copy: HTMLElement) => void): Promise<Blob | null> {
   const sharp = devicePixelRatio,
     { width, height } = document.documentElement.getBoundingClientRect(),
     [w, h] = [dots(width), dots(height)],
@@ -161,7 +161,7 @@ export async function photo(room: HTMLElement, change: (copy: HTMLElement) => vo
   for (const quality of [1, 0.9]) {
     const blob = await canvas.convertToBlob({ type: 'image/webp', quality });
     if (blob.type !== 'image/webp') throw new Error('not packed');
-    if (blob.size <= MOST) return inBase64(blob);
+    if (blob.size <= MOST) return blob;
   }
   return null;
 }
