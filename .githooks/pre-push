@@ -101,7 +101,7 @@ LINT_TIPS=$(awk -v zero="$ZERO" '$2 != zero && $3 !~ /^refs\/heads\/proto\/./ { 
 if [ -n "$LINT_TIPS" ] && [ -f tooling/ci/lint-ratchet.mjs ]; then
   if grep -qx "export const PHASE = 'building';" tooling/ci/phase.mjs 2>/dev/null; then
     for sha in $LINT_TIPS; do
-      node tooling/ci/lint-ratchet.mjs --within 5 --rules-ref refs/remotes/origin/main --head "$sha" </dev/null
+      node tooling/ci/lint-ratchet.mjs --within 6 --rules-ref refs/remotes/origin/main --head "$sha" </dev/null >/dev/null
       case $? in
         0) ;;
         1) refuse 'lint-ratchet' ;;

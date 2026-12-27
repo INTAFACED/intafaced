@@ -493,7 +493,7 @@ describe('the lint ratchet', { concurrency: 8 }, () => {
     }
   });
 
-  // Catches: a push held up by a linter that hangs or is missing, a finding let through as if it were one, and a green push that talks.
+  // Catches: a push held up by a linter that hangs or is missing, and a finding let through as if it were one.
   test('--within: a finding is red, and a verdict that is not there in time, or cannot be had, is none', skip, async () => {
     const r = repo(ENFORCING);
     const within = async (seconds) => {
@@ -504,7 +504,9 @@ describe('the lint ratchet', { concurrency: 8 }, () => {
     try {
       const green = await r.pr({ 'src/b.ts': 'export const b = 1;\n' });
       assert.equal(green.code, 0, green.out);
-      assert.deepEqual({ ...(await within(60)), ms: 0 }, { code: 0, out: '', ms: 0 });
+      const still = await within(60);
+      assert.equal(still.code, 0, still.out);
+      assert.doesNotMatch(still.out, /✖/u);
       await r.pr({ 'src/c.ts': CAST });
       const red = await within(60);
       assert.equal(red.code, RED, red.out);

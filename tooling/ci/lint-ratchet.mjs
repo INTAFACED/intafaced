@@ -610,7 +610,7 @@ export function mainRef() {
   return gitOr(['rev-parse', '--verify', 'FETCH_HEAD^{commit}'])?.trim() ?? null;
 }
 
-export async function run(argv = process.argv.slice(2)) {
+export async function run(argv = process.argv.slice(2), { bring = npmInstall } = {}) {
   const arg = (name) => {
     const i = argv.indexOf(name);
     return i >= 0 ? argv[i + 1] : undefined;
@@ -629,10 +629,13 @@ export async function run(argv = process.argv.slice(2)) {
   }
   const head = arg('--head') ?? 'HEAD';
   const dir = mkdtempSync(join(tmpdir(), 'lint-ratchet-'));
+  // A run whose time is up never reaches its own end.
+  const clean = () => rmSync(dir, { recursive: true, force: true });
+  process.once('exit', clean);
   try {
-    const oxlint = oxlintHere();
+    const oxlint = oxlintHere({ bring });
     if (!oxlint) {
-      console.error('✖ lint-ratchet: node_modules/.bin/oxlint is missing; run pnpm install');
+      if (bring === npmInstall) console.error('✖ lint-ratchet: node_modules/.bin/oxlint is missing; run pnpm install');
       return NO_VERDICT;
     }
     const explicitBase = arg('--base');
@@ -750,31 +753,29 @@ export async function run(argv = process.argv.slice(2)) {
     console.error(`✖ lint-ratchet: ${e instanceof Error ? e.message : String(e)}`);
     return NO_VERDICT;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    clean();
   }
 }
 
 /**
- * `--within <seconds>`, for the push hook: the same verdict, or none when the time is up. The run itself goes on then, for it may be
- * bringing the linter for the next push, and it takes its own folder away. It prints only what is red.
+ * `--within <seconds>`, for the push hook: the same verdict, or none when the time is up. A clone without the linter gets it in the
+ * background, for its next push.
  */
-export function judgeWithin(seconds, args, script = fileURLToPath(import.meta.url)) {
-  return new Promise((done) => {
-    const child = spawn(process.execPath, [script, ...args], { cwd: ROOT, detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
-    let said = '';
-    child.stderr.setEncoding('utf8').on('data', (text) => (said += text));
-    const end = (code, why) => {
-      clearTimeout(timer);
-      if (code !== 0) console.error(why ?? said.trimEnd());
-      done(code);
-    };
-    const timer = setTimeout(() => end(NO_VERDICT, `✖ lint-ratchet: no verdict after ${seconds} s`), seconds * 1000);
-    child.on('error', (e) => end(NO_VERDICT, `✖ lint-ratchet: ${e.message}`));
-    child.on('close', (code) => end(code ?? NO_VERDICT));
-  });
+async function runWithin(seconds, args) {
+  const late = new Promise((done) => {
+    setTimeout(() => done(NO_VERDICT), seconds * 1000).unref();
+  }).then((code) => (console.error(`✖ lint-ratchet: no verdict after ${seconds} s`), code));
+  const bringLater = () => {
+    spawn(process.execPath, [fileURLToPath(import.meta.url), '--bring'], { cwd: ROOT, detached: true, stdio: 'ignore' }).unref();
+    console.error('✖ lint-ratchet: this clone has no linter yet; it comes now, for the next push');
+  };
+  // Nothing here waits for the network: what a light clone hasn't fetched is no verdict either.
+  process.env.GIT_NO_LAZY_FETCH = '1';
+  return Promise.race([run(args, { bring: bringLater }), late]);
 }
 
 if (isEntry(import.meta.url)) {
-  const [flag, seconds, ...rest] = process.argv.slice(2);
-  process.exit(flag === '--within' ? await judgeWithin(Number(seconds), rest) : await run());
+  const args = process.argv.slice(2);
+  if (args[0] === '--bring') process.exit(oxlintHere() ? 0 : NO_VERDICT);
+  process.exit(args[0] === '--within' ? await runWithin(Number(args[1]), args.slice(2)) : await run(args));
 }
