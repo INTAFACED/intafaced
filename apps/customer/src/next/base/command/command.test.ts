@@ -275,7 +275,7 @@ it('shows a visitor the account behind a typed address on Home, and asks them no
     box.open();
     box.type(typed);
     expect(box.read().rows.map((one) => one.title)).not.toContain('Copy its trades into your account');
-    box.run(box.read().rows.find((one) => one.title === 'See it on Home as yours'));
+    box.run(box.read().rows.find((one) => one.title === 'See this account'));
     await vi.waitFor(() => expect(visit).toHaveBeenCalledWith({ room: 'home' }));
     expect(box.read()).toMatchObject({ open: false, ask: null });
   }
