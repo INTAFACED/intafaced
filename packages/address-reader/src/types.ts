@@ -229,7 +229,10 @@ export interface RealTrades {
 export interface FillsOptions extends ReadOptions {
   /** They came with the account. A list that is known to be whole isn't asked for again. */
   readonly newest?: RealTrades | undefined;
-  /** The lists come one after the other. This hears what is known with the first of them, and says how the second one is asked for. */
+  /**
+   * The lists come one after the other. This hears what is known with the first of them, and says how the second one is asked for. Of trades that were
+   * read a moment ago it hears before each list that is asked for after all.
+   */
   readonly next?: (soFar: RealLines<RealFill>) => 'person' | 'past';
 }
 

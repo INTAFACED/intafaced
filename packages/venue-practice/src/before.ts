@@ -12,6 +12,7 @@ const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 /** Holding is paid for on the hour, and written down some milliseconds behind it. In that moment nobody can say which came first. */
 const ON_THE_HOUR_MS = 10_000;
+const WRITTEN_DOWN_MS = 60_000;
 
 interface Trip {
   readonly side: 'long' | 'short';
@@ -134,10 +135,14 @@ export function heldFor(
   return known >= least && known <= most ? sum(paid.map(({ amount }) => amount)) : null;
 }
 
-/** The newest finished trade with what holding it cost, or as it was: these lines don't say it. */
-export function withFunding(before: AccountBefore, paid: RealLines<RealFunding> | undefined): AccountBefore {
+/**
+ * The newest finished trade with what holding it cost, or as it was: these lines, read at `readMs`, don't say it. An hour is written down some time after it
+ * was paid. Whoever reads right behind it finds one too few, and at either end of a trade one more or less can be right.
+ */
+export function withFunding(before: AccountBefore, paid: RealLines<RealFunding> | undefined, readMs: number): AccountBefore {
   const [last, ...others] = before.closed.filter(isWhole);
   if (!last || !paid || (paid.fromMs ?? 0) > heldFrom(last)) return before;
+  if (readMs < Math.floor(last.filledAt.getTime() / HOUR_MS) * HOUR_MS + WRITTEN_DOWN_MS) return before;
   const its = paid.lines.filter(({ atMs }) => atMs >= heldFrom(last) && atMs <= last.filledAt.getTime());
   const fundingTotal = heldFor(last, others, its);
   return fundingTotal === null ? before : { ...before, closed: [{ ...last, trade: { ...last.trade, fundingTotal } }, ...others] };

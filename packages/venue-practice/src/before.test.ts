@@ -218,6 +218,28 @@ describe('the newest trades of a long list, before the rest of it is here', () =
 });
 
 describe('what holding the last trade cost, from the newest hours alone', () => {
+  // Catches: a sum without its last hour told as the whole, because the account was read before the exchange had written that hour down.
+  it('is not told in the minute after an hour that may still be missing', () => {
+    const noon = Date.parse('2026-12-20T12:00:00.000Z');
+    const paid = (atMs: number): RealFunding => ({ coin: 'BTC', size: a('1'), rate: ZERO, amount: a('-0.25'), atMs: atMs + 26 });
+    const trade = (openMs: number, closeMs: number) => {
+      const lines = [fill('buy', '1', '0', { atMs: openMs }), fill('sell', '1', '1', { atMs: closeMs, made: a('3') })];
+      return beforeOf({ lines, fromMs: null }, { coins: NO_COINS, lent: false, untilMs: closeMs });
+    };
+    const told = (before: ReturnType<typeof trade>, hours: readonly number[], readMs: number) =>
+      withFunding(before, { fromMs: null, lines: hours.map(paid) }, readMs).closed[0]!.trade!.fundingTotal;
+    // Closed two seconds after the hour: with that hour and without it, both could be all of them.
+    const late = trade(noon - 1.5 * HOUR, noon + 2_000);
+    expect(told(late, [noon - HOUR], noon + 5_000)).toBeUndefined();
+    expect(told(late, [noon - HOUR, noon], noon + 60_000)).toBe(a('-0.5'));
+    // Opened two seconds after an hour: then the first hour could stand in for the last one.
+    const early = trade(noon - 2 * HOUR + 2_000, noon + 20_000);
+    expect(told(early, [noon - 2 * HOUR, noon - HOUR], noon + 25_000)).toBeUndefined();
+    expect(told(early, [noon - HOUR, noon], noon + 60_000)).toBe(a('-0.5'));
+    // Closed before that hour, it never pays for it.
+    expect(told(trade(noon - 1.5 * HOUR, noon - 2_000), [noon - HOUR], noon + 5_000)).toBe(a('-0.25'));
+  });
+
   // Catches: a last trade told with a part of what holding it cost, because the hours that came with the account don't reach back to its beginning.
   it('is exactly what the whole list says, or not told', () => {
     let seed = 3;
@@ -233,27 +255,31 @@ describe('what holding the last trade cost, from the newest hours alone', () => 
         const coin = ['BTC', 'ETH'][pick(2)]!;
         const short = pick(2) === 0;
         now += (1 + pick(600)) * MINUTE + pick(MINUTE);
-        // One in three begins in the seconds in which an hour is paid.
+        // One in three begins in the seconds in which an hour is paid, and one in three ends in them.
         const opened = pick(3) ? now : (now = Math.ceil(now / HOUR) * HOUR + pick(20));
-        const closed = (now += (1 + pick(40 * 60)) * MINUTE);
+        now += (1 + pick(40 * 60)) * MINUTE;
+        const closed = pick(3) ? now : (now = Math.ceil(now / HOUR) * HOUR + pick(9_000));
         fills.push({ ...fill(short ? 'sell' : 'buy', '1', '0', { coin }), atMs: opened });
         fills.push({ ...fill(short ? 'buy' : 'sell', '1', short ? '-1' : '1', { coin, made: a('3') }), atMs: closed });
         for (let at = Math.ceil((opened - 26) / HOUR) * HOUR; at + 26 <= closed; at += HOUR)
           paid.push({ coin, size: a(short ? '-1' : '1'), rate: ZERO, amount: a(`-0.${1 + pick(999_998)}`), atMs: at + 26 });
       }
       const whole = beforeOf({ lines: fills, fromMs: null }, { ...about, lent: false });
-      const truth = withFunding(whole, { fromMs: null, lines: paid }).closed[0]!.trade!;
+      const truth = withFunding(whole, { fromMs: null, lines: paid }, now + HOUR).closed[0]!.trade!;
+      // It is read up to a minute and a half behind its end, and the exchange takes up to 50 seconds to write an hour down.
+      const readMs = now + pick(90_000);
+      const written = paid.filter(({ atMs }) => atMs + pick(50_000) <= readMs);
       for (const count of [1, 5, 25, 60]) {
-        const lines = paid.slice(-count);
-        const cut = { fromMs: count < paid.length ? (lines[0]?.atMs ?? 0) + 1 : null, lines };
+        const lines = written.slice(-count);
+        const cut = { fromMs: count < written.length ? (lines[0]?.atMs ?? 0) + 1 : null, lines };
         const page = newestOf({ lines: fills.slice(-3), fromMs: fills.at(-3)!.atMs }, about)!;
         for (const one of [whole, page]) {
-          const last = withFunding(one, cut).closed[0]!.trade!;
+          const last = withFunding(one, cut, readMs).closed[0]!.trade!;
           seen[last.fundingTotal === undefined ? 'not' : 'told'] += 1;
           if (last.fundingTotal !== undefined) expect(last).toEqual(truth);
         }
       }
-      expect(withFunding(whole, undefined)).toBe(whole);
+      expect(withFunding(whole, undefined, readMs)).toBe(whole);
     }
     expect(Math.min(seen.told, seen.not)).toBeGreaterThan(400);
   });
