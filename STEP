@@ -1,3 +1,0 @@
-await page.goto('https://desks.local-test.invalid/'); print((await page.locator('#app').innerText()).slice(0, 80).replace(/\s+/g, ' '));
-await kit.clock(new Date(Date.now() + 3 * 3600_000).toISOString()); print('now', new Date().toISOString());
-try { await kit.clock('2026-12-20T00:00:00Z'); print('BACK WORKED, WRONG'); } catch (e) { print('back refused:', e.message.slice(0, 80)); }
