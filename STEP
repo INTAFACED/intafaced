@@ -1,35 +1,18 @@
-// Watches for up to 50 seconds. The first trade far enough ahead to be a $50 win after fees is closed through the app's own review.
-const dialogText = async () => {
-  const text = await page.getByRole('dialog').last().innerText().catch(() => 'closed');
-  return text.split('\n').filter(Boolean).join(' / ').slice(0, 900);
+// After a win: is the one sentence there on the desk, Home and Money (laptop, then phone), and do its amounts agree with the 24-hour figure?
+const origin = new URL(page.url()).origin;
+const flat = async (p) => (await p.locator('body').innerText()).split('\n').map((x) => x.trim()).filter(Boolean);
+const look = async (p, size, name, path) => {
+  await p.goto(origin + path).catch(() => {});
+  const said = p.getByText(/^Move \$[\d,.]+ of your \$[\d,.]+ profit from trading/).first();
+  const there = await said.waitFor({ timeout: 9000 }).then(() => true, () => false);
+  const lines = await flat(p);
+  const day = lines.findIndex((x) => /24 ?h/i.test(x) || /last 24 hours/i.test(x));
+  print(`${size} ${name}: ${there ? await said.innerText() : 'NO SENTENCE'} | near 24h: ${lines.slice(Math.max(0, day - 2), day + 3).join(' / ')}`);
+  if (!there) print('   page: ' + lines.slice(0, 60).join(' / ').slice(0, 700));
 };
-const end = Date.now() + 50_000;
-let winner = null;
-let last = '';
-for (;;) {
-  const { positions } = await kit.venueBook(user);
-  const rows = positions.map((p) => ({ coin: p.symbol.split('-')[0], side: p.side, made: Number(p.unrealisedPnl ?? p.unrealizedPnl), worth: Number(p.size) * Number(p.markPrice ?? p.entryPrice) }));
-  last = new Date().toISOString().slice(11, 19) + ' ' + rows.map((r) => `${r.coin} ${r.side} ${r.made.toFixed(2)}`).join(', ');
-  winner = rows.find((r) => r.made >= 58 + Math.abs(r.worth) * 0.001) ?? null;
-  if (winner || Date.now() > end) break;
-  await page.waitForTimeout(3000);
-}
-print(last);
-if (winner) {
-  for (let i = 0; i < 4 && (await page.getByRole('dialog').count()); i++) {
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(200);
-  }
-  await page.keyboard.press('Control+k');
-  await page.waitForTimeout(400);
-  await page.keyboard.type(`close ${winner.coin}`);
-  await page.waitForTimeout(1000);
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(900);
-  print('REVIEW: ' + (await dialogText()));
-  const button = page.getByRole('dialog').getByRole('button', { name: /^Confirm/ }).last();
-  await button.click({ timeout: 5000 });
-  await page.waitForTimeout(3500);
-  print('CLOSED: ' + (await dialogText()));
-  print(kit.bookLine(await kit.venueBook(user)));
-}
+await look(page, 'laptop', 'desk', '/trade/futures?symbol=BTC-PERP');
+await t.snap('win-desk');
+await look(page, 'laptop', 'home', '/');
+await t.snap('win-home');
+await look(page, 'laptop', 'money', '/money');
+await t.snap('win-money');
