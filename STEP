@@ -1,9 +1,37 @@
-// Goes round the open trades until the price of one has passed its costs, then puts that stop at the entry with fees.
+await page.setViewportSize({ width: 1710, height: 980 });
+const trade = async (coin, side) => {
+  await page.goto('https://app.local-test.invalid/trade/futures/' + coin + '-PERP');
+  await page.waitForTimeout(5000);
+  const ticket = page.locator('.ticket').first();
+  if (side === 'short') await ticket.getByText('Sell / Short').first().click();
+  await ticket.locator('input').first().fill('20');
+  await page.waitForTimeout(1500);
+  await ticket.locator('.orderAction .cta').click();
+  await page.waitForTimeout(2500);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(4000);
+  print(coin + ' ' + (await page.locator('dialog,[role=dialog]').last().innerText().catch(() => 'no dialog')).slice(0, 90).replace(/\n/g, ' '));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+};
+await trade('ETH', 'short');
+await trade('ZEC', 'short');
+await trade('SOL', 'long');
+await trade('BTC', 'long');
+print((await page.locator('.openPositions').innerText()).slice(0, 600));
+
+const n = (s) => Number(String(s).replace(/[^0-9.]/g, ''));
 let done = null;
-for (let i = 0; i < 90 && !done; i++) {
+const until = Date.now() + 12 * 60_000;
+while (Date.now() < until && !done) {
   for (const coin of ['ETH', 'SOL', 'ZEC', 'BTC']) {
     await page.locator('.watch button.watchrow', { hasText: coin }).first().click();
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(900);
+    const lines = (await page.locator('.ticket').first().innerText()).split('\n').map((x) => x.trim());
+    const at = (name) => n((lines.find((x) => x.startsWith(name + '\t')) ?? '').split('\t')[1] ?? lines[lines.indexOf(name) + 1] ?? '');
+    const costs = at('Costs covered'), mark = at('Mark');
+    const long = coin === 'SOL' || coin === 'BTC';
+    if (!(costs > 0 && mark > 0) || (long ? mark - costs : costs - mark) / mark < 0.0004) continue;
     await page.keyboard.press('e');
     await page.waitForTimeout(300);
     if (await page.evaluate(() => !!document.querySelector('.workArea tr[data-moving]'))) { done = coin; break; }
@@ -14,9 +42,8 @@ if (done) {
   await t.snap('e-moved');
   print('row ' + (await page.locator('.workArea tr[data-moving]').innerText()).replace(/\s+/g, ' '));
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(2500);
-  print((await page.locator('dialog,[role=dialog]').last().innerText().catch(() => 'no dialog')).slice(0, 500));
-  await t.snap('e-review');
+  await page.waitForTimeout(1500);
+  print((await page.locator('dialog,[role=dialog]').last().innerText().catch(() => 'no dialog')).slice(0, 260));
   await page.keyboard.press('Enter');
   await page.waitForTimeout(6000);
   print('stands ' + (await page.locator('.openPositions').innerText()).replace(/\s+/g, ' ').slice(0, 500));
