@@ -1,5 +1,6 @@
-t = await home('phone');
-print(await t.long('BTC', 200, { leverage: 5, stop: 48500, target: 52000 }));
-await t.go('/markets/BTC').catch((e) => print('go: ' + e.message.slice(0, 200)));
-print(page.url());
-await t.snap('after');
+await t.page.goto(new URL('/markets/BTC', t.page.url()).href).catch((e) => print(e.message));
+const h = t.page.getByText('Its prices', { exact: true }).first();
+await h.waitFor({ timeout: 30000 }).catch((e) => print('none: ' + t.page.url()));
+await h.evaluate((x) => x.scrollIntoView({ block: 'center' })).catch(() => {});
+await new Promise((r) => setTimeout(r, 1500));
+await t.snap('trade');
