@@ -1,18 +1,27 @@
-// After a win: is the one sentence there on the desk, Home and Money (laptop, then phone), and do its amounts agree with the 24-hour figure?
+// Desk: what stands above the positions. Then the phone's Home and Money, and the review the button opens (nothing is sent).
 const origin = new URL(page.url()).origin;
 const flat = async (p) => (await p.locator('body').innerText()).split('\n').map((x) => x.trim()).filter(Boolean);
-const look = async (p, size, name, path) => {
-  await p.goto(origin + path).catch(() => {});
-  const said = p.getByText(/^Move \$[\d,.]+ of your \$[\d,.]+ profit from trading/).first();
+await page.goto(origin + '/trade/futures?symbol=BTC-PERP').catch(() => {});
+await page.waitForTimeout(6000);
+const lines = await flat(page);
+const at = lines.lastIndexOf('Positions');
+print('DESK around positions: ' + lines.slice(at, at + 45).join(' / '));
+print('DESK any "Move $": ' + JSON.stringify(lines.filter((x) => x.includes('Move $') || x.includes('profit from'))));
+await t.snap('desk-after-win');
+await page.goto(origin + '/').catch(() => {});
+const go = page.getByRole('button', { name: /^Move \$/ }).first();
+await go.waitFor({ timeout: 9000 });
+print('HOME button: ' + (await go.innerText()));
+await go.click();
+await page.waitForTimeout(2500);
+print('REVIEW at ' + new URL(page.url()).pathname + ': ' + (await flat(page)).join(' / ').slice(-1500));
+await t.snap('win-review');
+const ph = await home('phone');
+for (const [name, path] of [['home', '/'], ['money', '/money']]) {
+  await ph.page.goto(origin + path).catch(() => {});
+  const said = ph.page.getByText(/^Move \$[\d,.]+ of your \$[\d,.]+ profit from trading/).first();
   const there = await said.waitFor({ timeout: 9000 }).then(() => true, () => false);
-  const lines = await flat(p);
-  const day = lines.findIndex((x) => /24 ?h/i.test(x) || /last 24 hours/i.test(x));
-  print(`${size} ${name}: ${there ? await said.innerText() : 'NO SENTENCE'} | near 24h: ${lines.slice(Math.max(0, day - 2), day + 3).join(' / ')}`);
-  if (!there) print('   page: ' + lines.slice(0, 60).join(' / ').slice(0, 700));
-};
-await look(page, 'laptop', 'desk', '/trade/futures?symbol=BTC-PERP');
-await t.snap('win-desk');
-await look(page, 'laptop', 'home', '/');
-await t.snap('win-home');
-await look(page, 'laptop', 'money', '/money');
-await t.snap('win-money');
+  print(`phone ${name}: ${there ? await said.innerText() : 'NO SENTENCE'}`);
+  if (!there) print('   page: ' + (await flat(ph.page)).join(' / ').slice(0, 600));
+  await ph.snap('win-' + name);
+}
