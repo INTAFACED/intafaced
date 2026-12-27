@@ -7,7 +7,7 @@ await t.page.evaluate(() => {
 const shut = async () => { for (let i = 0; i < 3; i++) { const x = t.page.locator('button[aria-label="Close this page"]:visible').last(); if (!(await x.count())) return; await x.click({ timeout: 1500 }).catch(() => {}); await t.page.waitForTimeout(500); } };
 const go = async (cmd, name) => {
   await shut();
-  await t.page.getByText('Search or say what to do').last().click({ timeout: 4000 }); await t.page.waitForTimeout(600);
+  { const v = t.page.viewportSize() ?? { width: 390, height: 844 }; await t.page.mouse.click(v.width / 2, v.height * 0.897); } await t.page.waitForTimeout(600);
   await t.page.keyboard.type(cmd, { delay: 15 }); await t.page.waitForTimeout(1100); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(1800);
   const hold = t.page.locator('button:visible').filter({ hasText: /Hold to/ }).last(), what = await hold.innerText({ timeout: 3000 }).catch(() => null);
   if (!what) { await t.snap(name + '-nohold'); print(cmd, 'no hold button'); return false; }
