@@ -1,0 +1,1 @@
+print(await t.long('SOL', 700, { stop: 55 })); print(await t.close('SOL', { hold: true })); print(await t.both('/money'));
