@@ -1,0 +1,29 @@
+// Every line in the sheet whose words don't fit the place they have.
+const cut = () => t.page.evaluate(() => [...document.querySelectorAll('.sh .row .name, .sh .part .name, .sh .row .n, .tell > span')].filter((e) => e.offsetWidth && (e.scrollWidth > e.clientWidth + 1)).map((e) => e.textContent.slice(0, 70)));
+const tall = () => t.page.evaluate(() => [...document.querySelectorAll('.sh .row')].filter((e) => e.offsetHeight > 46).map((e) => e.offsetHeight + ' ' + e.textContent.slice(0, 70)));
+const at = (n) => t.page.getByRole('button', { name: n, exact: true }).last();
+t = await home('phone');
+for (const [w, coin] of [[390, 'BTC'], [360, 'ETH']]) {
+  await t.page.setViewportSize({ width: w, height: 844 });
+  await t.page.goto(new URL('/coin/' + coin, t.page.url()).href);
+  await t.page.getByRole('button', { name: 'Long', exact: true }).first().click({ timeout: 20000 });
+  await t.page.waitForTimeout(1200);
+  await at('Worth').click();
+  await t.page.locator('input[aria-label="Worth"]').fill('60');
+  await at('At a price').click();
+  await at('−2%').click();
+  await t.page.waitForTimeout(800);
+  for (const n of ['Allow stops', 'Review', 'Allow trading']) if (n === 'Review' || (await at(n).count())) { await at(n).click({ timeout: 12000 }); await t.page.waitForTimeout(3500); }
+  const go = t.page.locator('button').filter({ hasText: /hold/i }).last(), b = await go.boundingBox({ timeout: 6000 });
+  await t.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await t.page.waitForTimeout(600);
+  await t.page.mouse.down();
+  await t.page.waitForTimeout(1600);
+  await t.page.mouse.up();
+  for (let i = 0; i < 40 && !(await t.page.getByText('It waits for your price').count()); i++) await t.page.waitForTimeout(80);
+  await t.snap('82-' + w + '-first');
+  print(w + ' first: cut ' + JSON.stringify(await cut()) + ' two lines ' + JSON.stringify(await tall()));
+  await t.page.waitForTimeout(3500);
+  await t.snap('82-' + w + '-later');
+  print(w + ' later: cut ' + JSON.stringify(await cut()) + ' two lines ' + JSON.stringify(await tall()));
+}
