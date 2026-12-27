@@ -1,16 +1,13 @@
-await t.page.locator('button').filter({ hasText: /Buy \/ Long/ }).first().click(); 
-const p = t.page; const root = p.locator('[data-loss], .ticket, form').first();
-await p.locator('button').filter({ hasText: /^limit$/i }).first().click({ timeout: 10000 }); await p.waitForTimeout(600);
-const lim = p.locator('[data-label="Limit price"] input').first();
-const see = async (say) => print(say + ' ' + JSON.stringify(await p.evaluate(() => ({ f: [...document.querySelectorAll('[data-label] input')].map((i) => i.closest('[data-label]').dataset.label + '=' + i.value), says: (document.body.innerText.match(/For a (long|short)[^\n]*/) || [])[0] ?? null, foot: [...document.querySelectorAll('button')].filter((b) => /^Review · (long|short)/.test(b.textContent)).map((b) => b.textContent + ' off:' + (b.getAttribute('aria-disabled') ?? b.disabled)) }))));
-const mark = Number(await p.evaluate(() => (document.body.innerText.match(/Mark\s*\n\s*(\d[\d,]*\.\d+)\s*\n\s*Index/) || [])[1]?.replace(',', ''))); print('mark ' + mark);
+const p = t.page;
+await p.locator('[role=menuitemradio], [role=option], [role=menuitem], [popover] button').filter({ hasText: /^USDC$/ }).first().click({ timeout: 5000 }); await p.waitForTimeout(500);
+await p.locator('button').filter({ hasText: /Buy \/ Long/ }).first().click();
+const lim = p.locator('[data-label="Limit price"] input').first(), sz = p.locator('[data-label="Size"] input').first(); await sz.click(); await sz.fill('60');
+const mark = Number(await p.evaluate(() => (document.body.innerText.match(/Mark\s*\n\s*(\d[\d,]*\.\d+)\s*\n\s*Index/) || [])[1])); print('mark ' + mark);
+const see = async (say) => print(say + ' ' + JSON.stringify(await p.evaluate(() => ({ f: [...document.querySelectorAll('[data-label] input')].map((i) => i.closest('[data-label]').dataset.label + '=' + i.value), says: (document.body.innerText.match(/For a (long|short)[^\n]*/) || [])[0] ?? null, foot: [...document.querySelectorAll('button')].filter((b) => /^(Review|Allow)/.test(b.textContent)).map((b) => b.textContent + ' off:' + (b.getAttribute('aria-disabled') ?? b.disabled)) }))));
 const type = async (f) => { await lim.click(); await lim.fill((mark * f).toPrecision(4)); await p.waitForTimeout(1000); };
-const loss = p.locator('[data-label="How much can you lose?"] input').first(); await loss.click(); await loss.fill('20');
-await p.locator('summary, button').filter({ hasText: /^Details$/ }).first().click({ timeout: 3000 }).catch(() => {});
-await type(1.03); await see('Loss, long +3%'); await t.snap('85-loss-long');
-await type(0.95); await see('Loss, long -5%');
+await type(1.03); await see('USDC, long +3%'); await t.snap('85-usdc-long');
+const st = p.locator('[data-label="Auto-sell price"] input').first(); await st.click(); await p.waitForTimeout(400);
+await p.locator('button').filter({ hasText: /^−2%$/ }).first().click({ timeout: 4000 }).catch(() => print('no −2%')); await p.waitForTimeout(500); await see('  pressed −2%');
 await p.locator('button').filter({ hasText: /Sell \/ Short/ }).first().click(); await p.waitForTimeout(500);
-await type(0.97); await see('Loss, short -3%');
-
-const pick = p.locator('[data-label="How much can you lose?"] button').first(); await pick.click({ timeout: 5000 }); await p.waitForTimeout(500);
-print('units: ' + (await p.evaluate(() => [...document.querySelectorAll('[role=menuitemradio], [role=option], [role=menuitem], [popover] button')].filter((b) => b.offsetWidth).map((b) => b.textContent).join(' | '))));
+await type(0.97); await see('USDC, short -3%'); await type(1.05); await see('USDC, short +5%');
+await p.locator('button').filter({ hasText: /Buy \/ Long/ }).first().click(); await type(0.95); await see('USDC, long -5%');
