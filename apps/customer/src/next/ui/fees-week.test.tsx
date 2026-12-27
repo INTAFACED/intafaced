@@ -22,6 +22,15 @@ import { Engine, Shell } from './desk/core.tsx';
 import { Palette, useCommand } from './glass/palette.tsx';
 import { Dock, findsHere } from './phone/dock.tsx';
 
+// `answersFrom` answers from what it is handed. The app's own readers beside it bring the exchange, the wallet and the services along, and nothing here asks
+// them: they stay out, and one that is asked after all has no such export and fails the test.
+vi.mock('../live/account.ts', () => ({ whose: {} }));
+vi.mock('../live/market.ts', () => ({}));
+vi.mock('../live/money/index.ts', () => ({}));
+vi.mock('../live/money/lists.ts', () => ({}));
+vi.mock('../live/money/rooms.ts', () => ({}));
+vi.mock('../live/money/then.ts', () => ({}));
+vi.mock('../live/trades.ts', () => ({}));
 vi.mock('./phone/lens.tsx', () => ({ Lens: () => null }));
 vi.mock('./desk/ChartPreview', () => ({ ChartPreview: () => null, usePreviewMarket: () => null }));
 const DESK = vi.hoisted(() => ({ desks: { all: [] }, desk: { boxes: {}, tree: null }, undo: null, redo: null }));
