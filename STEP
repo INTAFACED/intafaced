@@ -1,0 +1,5 @@
+for (const [size, name] of [['phone', 'a'], ['phone', 'b'], ['laptop', 'c']]) {
+  const q = await kit.another(size, name);
+  await q.page.addInitScript(() => { window.__seen = []; let was = ''; const look = () => { const now = (document.body?.innerText.match(/[^\n]*fees aren.t known[^\n]*/) ?? [''])[0]; if (now !== was) window.__seen.push([Math.round(performance.now()), now.slice(0, 60)]); was = now; setTimeout(look, 30); }; look(); });
+  for (let i = 0; i < 2; i++) { await q.page.goto(kit.PUBLIC + '/home'); await kit.wait(5000); print(size, name, i, JSON.stringify(await q.page.evaluate(() => [window.__seen, /Auto-sell/.test(document.body.innerText)]))); }
+}
