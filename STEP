@@ -1,6 +1,7 @@
-await page.locator('.ft-accept').first().scrollIntoViewIfNeeded().catch(()=>{});
+await page.keyboard.press('Escape');
+t = await home('phone'); page = t.page;
+await page.waitForTimeout(8000);
+await t.snap('phone-copy');
+const body = await page.locator('body').innerText();
 const n = await page.locator('.ft-accept').count();
-const txt = n ? await page.locator('.ft-accept').first().innerText() : null;
-const s = await page.locator('small').allInnerTexts();
-await t.snap('after-copy-accept');
-return JSON.stringify({ n, txt, small: s.slice(0,20) });
+return JSON.stringify({ accept: n ? await page.locator('.ft-accept').first().innerText() : null, lines: body.split('\n').filter(l => /100 waiting|could be a stop|couldn.t be|auto-sell|auto-close/i.test(l)).slice(0,12), top: body.slice(0,900) });
