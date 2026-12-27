@@ -1,1 +1,1 @@
-const x = await kit.another('laptop', 'second'); print('somebody else', x.user.slice(0, 4), x.page.url(), await x.snap('desk')); await page.getByRole('button', { name: 'Nothing has this name' }).click({ timeout: 1500 });
+await home(); print(page.url(), 'loads', N()); await page.reload(); await t.settle(); print(await t.snap('reloaded'));
