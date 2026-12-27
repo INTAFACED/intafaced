@@ -6,8 +6,6 @@ const MINUTE = 60_000;
 const START = Date.UTC(2026, 11, 27, 4);
 const STEP = 15 * MINUTE;
 const COINS = Array.from({ length: 60 }, (_, i) => `COIN${i}`);
-/** What ten people who had a chart open ask for again. */
-const OPEN = COINS.slice(0, 10);
 
 const bar = (t: number, i: string) => ({ t, T: t + STEP - 1, s: '', i, o: '1.0', c: '1.0', h: '1.0', l: '1.0', v: '1.0', n: 1 });
 const answers: Answers = (body) => {
@@ -33,12 +31,7 @@ async function justStarted() {
   const nothing = () => {};
   const reader = new MarketReader({
     dexs: ['xyz'],
-    // the exchange takes a fifth of a second for an answer
-    fetch: async (url, init) => {
-      const answer = await fetch(url, init);
-      await new Promise((ready) => setTimeout(ready, 200));
-      return answer;
-    },
+    fetch,
     connect: (url) => {
       const socket = new FakeSocket(url);
       sockets.push(socket);
