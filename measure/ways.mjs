@@ -77,7 +77,7 @@ async function visit(when, happens, { full = false, slow = 1, on = 'close' } = {
     if (!f || !image) return f?.over ? { late: true } : null;
     const desk = document.querySelector(here.real);
     if (when === 'alone') return desk ? { late: true } : here.free;
-    const b = [...document.querySelectorAll(here[on])].find((x) => (on === 'order' ? here.note === 'last' || /^(Buy|Send)$/.test(x.textContent) : /close all|close/i.test(x.getAttribute('aria-label') ?? x.textContent)) && x.getClientRects().length);
+    const b = [...document.querySelectorAll(here[on])].find((x) => (on === 'order' ? here.note === 'last' || /^(Buy|Send)$/.test(x.textContent) : /close all|close/i.test(x.getAttribute('aria-label') ?? x.textContent)) && x.getClientRects().length && (() => { const r = x.getBoundingClientRect(); return document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).find((e) => e.id !== 'desk-frame') === x || x.contains(document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).find((e) => e.id !== 'desk-frame')); })());
     if (!b || (when === 'half' ? !image.style.clipPath.startsWith('poly') : f.over)) return f.over && when === 'coming' ? { late: true } : null;
     const r = b.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2, button: b.getAttribute('aria-label') ?? b.textContent };
