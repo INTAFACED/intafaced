@@ -41,6 +41,7 @@ import { noiseWords, normal, reached, WITHIN, type Within } from './noise';
 import { short } from '../../../base/format';
 import { Stage, type Card, type Setup, type Style } from './stage';
 import { FAVOURITES, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
+import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
 import { fit, INKS, nameOf, STUDIES, studyOf, type Used } from './studies';
 import { useBox } from './Lines';
@@ -190,10 +191,7 @@ function Boxed({ market, chosen, choose }: BoxProps<ChartChoice>) {
 }
 export const chartPart: Part<ChartChoice> = {
   kind: 'chart',
-  name: 'Chart',
-  market: true,
-  least: { w: 260, h: 160 },
-  likes: { w: 850, h: 550 },
+  ...KINDS.chart,
   first: FIRST,
   view: Boxed,
 };

@@ -41,6 +41,8 @@ export interface First {
   sharp: number;
   plain: number;
 }
+/** The sizes the owner picked: of the desk on his laptop and on his wide monitor, and of everything else. */
+export const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 } } satisfies Record<string, First>;
 const LEAST = 0.5,
   MOST = 1.6,
   STEP = 0.02;
@@ -75,13 +77,13 @@ function choose(name: string, size: number | null): void {
   }
 }
 /** `vw` and `vh` don't follow the size, so the styles take the window's width and height from here. */
-function dress(doc: Document): void {
+function dress(doc: Document, size = now): void {
   const { style } = doc.documentElement;
-  if (now === null) for (const name of ['zoom', '--vw', '--vh']) style.removeProperty(name);
+  if (size === null) for (const name of ['zoom', '--vw', '--vh']) style.removeProperty(name);
   else {
-    style.zoom = String(now);
-    style.setProperty('--vw', `calc(1vw / ${now})`);
-    style.setProperty('--vh', `calc(1vh / ${now})`);
+    style.zoom = String(size);
+    style.setProperty('--vw', `calc(1vw / ${size})`);
+    style.setProperty('--vh', `calc(1vh / ${size})`);
   }
 }
 /** A window of our own beside this one is drawn at the same size. */
@@ -117,6 +119,10 @@ export const pageSize = {
 };
 /** The size a product opens at that doesn't stand now. */
 export const sizeThen = (name: string, first: First): number => own(name) ?? first[monitor()];
+/** Before the app is here (`frame/`): the page gets the very size that `openSize` gives it later, so nothing moves then. */
+export function sizeAhead(name: keyof typeof FIRST): void {
+  dress(document, sizeThen(name, FIRST[name]));
+}
 const KEYS: Readonly<Record<string, 1 | -1 | 0>> = { '-': -1, _: -1, '=': 1, '+': 1, '0': 0 };
 /** Opens the page at the person's own size, or else at `first`. While `busy` says so, the keys belong to something else. Returns what puts it back. */
 export function openSize(name: string, first: First, busy?: () => boolean): () => void {

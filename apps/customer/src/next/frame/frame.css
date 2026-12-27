@@ -1,0 +1,40 @@
+/*
+ * What the desk's frame needs before the desk's own sheets are here: the room, the bar, the boxes and the foot, as `ui/desk/desk.css` and
+ * `ui/desk/boxes/boxes.css` have them. Those take over as soon as they have come, and only then are there words.
+ */
+@import '../ui/desk/look/tokens.css';
+.summit * {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.summit .workArea {
+  display: contents;
+}
+.summit .topbar {
+  flex: none;
+  height: round(39px, var(--px, 1px));
+}
+.summit .foot {
+  flex: none;
+  height: round(23px, var(--px, 1px));
+}
+.summit .boxes {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 4px;
+}
+.summit .box {
+  position: absolute;
+}
+.summit .boxHost,
+.summit .panel {
+  height: 100%;
+}
+.summit .panel {
+  background: var(--wash);
+  box-shadow: var(--rim);
+  border-radius: var(--corner);
+}

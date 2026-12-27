@@ -78,7 +78,7 @@ export const STILL = `function (desk, narrow, W, H) {
  * What runs in the head, before any file of the app is there: it asks who is signed in, and asks for the files of the page that this address opens.
  * Each file names the next one only once it runs, a step to the server every time, so all of them are asked for here, in one.
  */
-export const bootScript = (files: PageFiles) => `(function () {
+export const bootScript = (files: PageFiles, frame = '', sheets: readonly string[] = []) => `(function () {
   try {${askEarly}
   } catch (e) {}
   var files = ${JSON.stringify(files)};
@@ -178,6 +178,11 @@ export const bootScript = (files: PageFiles) => `(function () {
     hint.setAttribute('href', href);
     document.head.append(hint);
   });
+  // The files are on their way. Until they are here the desk's own frame stands (\`next/frame/\`), for everybody who doesn't come from the film.
+  if (page === 'desk' && !narrow && !/[?&]from=film(&|$)/.test(location.search)) try {
+    ${frame}
+    if (typeof deskFrame === 'function') deskFrame({ sheets: ${JSON.stringify(sheets)}, asked: asked });
+  } catch (e) {}
 })();
 `;
 
@@ -352,7 +357,8 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
   }));
 }
 
-export function pageBoot(small: (script: string) => string = (script) => script): Plugin {
+/** `frame`: the desk's frame as one plain script that holds the function `deskFrame` (`next/frame/`). */
+export function pageBoot(small: (script: string) => string = (script) => script, frame = async (): Promise<string> => ''): Plugin {
   let base = '/';
   return {
     name: 'intafaced:page-boot',
@@ -361,7 +367,7 @@ export function pageBoot(small: (script: string) => string = (script) => script)
     configResolved(config) {
       base = config.base;
     },
-    generateBundle(_options, bundle) {
+    async generateBundle(_options, bundle) {
       const lost = Object.entries(NEXT_PAGE).find(([, part]) => filesOf(bundle, part).scripts.length === 0);
       if (lost) return this.error(`page-boot: no file holds the app's ${lost[0]}, so it would open a step later`);
       const mute = Object.values(LETTERS)
@@ -372,7 +378,9 @@ export function pageBoot(small: (script: string) => string = (script) => script)
       if (!html || html.type !== 'asset' || typeof html.source !== 'string') return this.error('page-boot: index.html is missing');
       if (!html.source.includes('</title>')) return this.error('page-boot: index.html has no <title>');
       const { start, pages } = firstFiles(bundle, html.source, base);
-      const source = small(bootScript(pages));
+      // In the order in which the desk loads them: those of every page first.
+      const sheets = [...start, ...pages.desk].filter((name) => name.endsWith('.css'));
+      const source = small(bootScript(pages, await frame(), sheets));
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });
       // Every page needs these, so they stand in the page itself: a browser asks for them before any script has run.

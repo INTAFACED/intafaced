@@ -148,6 +148,26 @@ function noDuplicateModules(): Plugin {
   };
 }
 
+/** The desk's frame as one plain script: the page's head runs it before any file of the app is here (`src/app/boot.ts`). */
+export async function deskFrame(): Promise<string> {
+  const built = await build({
+    configFile: false,
+    root: CUSTOMER_ROOT,
+    publicDir: false,
+    logLevel: 'error',
+    build: {
+      target: 'es2022',
+      write: false,
+      minify: false,
+      lib: { entry: 'src/next/frame/index.ts', formats: ['iife'], name: 'deskFrame' },
+    },
+  });
+  const files = [built].flat().flatMap((one) => ('output' in one ? one.output : []));
+  const [script] = files;
+  if (files.length !== 1 || script?.type !== 'chunk') throw new Error(`The desk's frame is ${files.length} files. The head can run only one.`);
+  return script.code;
+}
+
 export function walkAwayPage(env: Record<string, string | undefined>): Plugin {
   return ownPage(
     'intafaced-walk-away-page',
@@ -169,7 +189,7 @@ export default defineConfig(({ mode }) => {
       noNodeBuiltins(),
       noAccountReader(),
       noDuplicateModules(),
-      pageBoot((script) => minifySync('boot.js', script).code),
+      pageBoot((script) => minifySync('boot.js', script).code, deskFrame),
       testBanner(env),
       hostDispatchReceipt(),
       walkAwayPage(env),

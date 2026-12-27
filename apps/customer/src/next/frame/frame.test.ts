@@ -1,0 +1,170 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { FRAME } from '../base/first-picture';
+import { BEGINS } from '../enter/seat-keys';
+import { type Desks, save, type Width } from '../ui/desk/boxes/desks';
+import { kinds } from '../ui/desk/boxes/kinds';
+import { groups, pull, stand } from '../ui/desk/boxes/layout';
+import { Store } from '../ui/desk/boxes/store';
+import frame from './index';
+
+const ANN = '0f6c1c5e-0000-4000-8000-00000000000a',
+  BOB = '0f6c1c5e-0000-4000-8000-00000000000b';
+let area = { w: 1821, h: 807 };
+
+const shade = () => document.getElementById(FRAME)?.shadowRoot ?? null;
+/** Each box as it stands: its first tab and its four edges. */
+const boxes = () =>
+  Object.fromEntries(
+    [...(shade()?.querySelectorAll<HTMLElement>('.box') ?? [])].map((box) => [
+      box.dataset['box'],
+      ['left', 'top', 'width', 'height'].map((side) => parseFloat(box.style.getPropertyValue(side))),
+    ]),
+  );
+const answer = <T>(value: T) => ({ read: () => ({ is: 'known' as const, value, at: 0 }), watch: () => () => {}, set: () => {} });
+/** The same by the desk itself, with what this person kept. */
+const real = (kept: unknown = null, on = 'open') => {
+  const store = new Store(kinds, answer(kept), undefined, () => [], undefined, on, area),
+    { desk } = store.read();
+  return Object.fromEntries(
+    groups(desk.tree).map((g) => {
+      const { x, y, w, h } = stand(desk.tree, { x: 0, y: 0, ...area }, store.know).groups.get(g.g)!;
+      return [g.on, [x, y, w, h]];
+    }),
+  );
+};
+/** A desk whose first edge somebody pulled, so that it is nobody else's. */
+const pulled = (by: number, on = 'trading'): Desks => {
+  const store = new Store(kinds, answer(null), undefined, () => [], undefined, on, area),
+    { desks, desk, width } = store.read(),
+    edge = stand(desk.tree, store.rect, store.know).edges.find((one) => one.dir === 'row')!;
+  return save(desks, width as Width, { ...desk, tree: pull(desk.tree, edge.path, edge.i, by, store.rect, store.know) });
+};
+const keep = (who: string, desks: Desks) => localStorage.setItem(`intafaced.next.${who}.desk:boxes`, JSON.stringify(desks));
+const signedInLast = (who: string) => localStorage.setItem(`intafaced.next.${who}.last-seen`, '{}');
+const open = () => {
+  const asked: { tell?: (userId: string | null) => void } = {};
+  frame({ sheets: [], asked });
+  return asked;
+};
+
+beforeEach(() => {
+  area = { w: 1821, h: 807 };
+  vi.stubGlobal('devicePixelRatio', 1);
+  for (const [name, side] of [
+    ['clientWidth', 'w'],
+    ['clientHeight', 'h'],
+  ] as const)
+    Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => area[side] });
+  Object.assign(document, { fonts: { add: vi.fn(), load: () => Promise.resolve([]) } });
+  document.body.innerHTML = '<div id="root"></div>';
+  localStorage.clear();
+  sessionStorage.clear();
+});
+afterEach(() => {
+  document.getElementById(FRAME)?.remove();
+  document.documentElement.removeAttribute('style');
+  vi.unstubAllGlobals();
+});
+
+// Catches: two different desks after one another, because the frame counts with other sums, sizes or kinds of boxes than the desk does.
+it.each([
+  [1052, 700],
+  [1263, 842],
+  [1821, 807],
+  [2242, 1228],
+  [3040, 1200],
+])('every box stands where the desk of %i x %i puts it, to the pixel', (w, h) => {
+  // At size 1 of the page a pixel of ours is one of the screen.
+  localStorage.setItem('intafaced.next.size.desk.plain', '1');
+  area = { w, h };
+  open();
+  expect(boxes()).toEqual(real());
+  expect(Object.keys(boxes()).length).toBeGreaterThan(3);
+});
+
+// Catches: the frame of a ready desk that jumps to the person's own a moment later, and the film's desk that one of theirs replaces.
+it('stands as the desk somebody comes back to', () => {
+  localStorage.setItem('intafaced.next.size.desk.plain', '1');
+  keep('visitor', pulled(40));
+  open();
+  expect(boxes()).toEqual(real(pulled(40)));
+  expect(boxes()).not.toEqual(real(null, 'trading'));
+  document.getElementById(FRAME)!.remove();
+
+  localStorage.removeItem('intafaced.next.visitor.desk:boxes');
+  localStorage.setItem(BEGINS, 'flow');
+  open();
+  expect(boxes()).toEqual(real(null, 'flow'));
+});
+
+// Catches: Ann's desk under Bob's name, or a name that Ann gave a desk of hers before the server has said that it is Ann.
+it('shows how a person set up their desk, and says its name only to them', async () => {
+  localStorage.setItem('intafaced.next.size.desk.plain', '1');
+  const hers = pulled(40),
+    named = { ...hers, on: 'mine', all: [...hers.all, { ...hers.all.find((one) => one.id === 'trading')!, id: 'mine', name: 'Rent money', made: null }] };
+  keep(ANN, named);
+  keep(BOB, pulled(-20));
+  signedInLast(ANN);
+  const asked = open();
+  await vi.waitFor(() => expect(shade()!.textContent).toContain('Markets'));
+  expect(boxes()).toEqual(real(named));
+  expect(shade()!.textContent).not.toContain('Rent');
+  asked.tell!(BOB);
+  expect(boxes()).toEqual(real(pulled(-20)));
+  expect(shade()!.textContent).not.toContain('Rent');
+  asked.tell!(ANN);
+  expect(shade()!.textContent).toContain('Rent money');
+  asked.tell!(null);
+  expect(boxes()).toEqual(real());
+  expect(shade()!.textContent).not.toContain('Rent');
+  expect(shade()!.textContent).toContain('Create an account');
+});
+
+// Catches: the desk of one of two people who both use this browser, shown to the other one.
+it('puts no box anywhere while two people may be the one', () => {
+  for (const who of [ANN, BOB]) {
+    keep(who, pulled(40));
+    signedInLast(who);
+  }
+  const asked = open();
+  expect(boxes()).toEqual({});
+  asked.tell!(ANN);
+  expect(Object.keys(boxes()).length).toBeGreaterThan(3);
+});
+
+// Catches: a price, an amount or a button before the desk is there, and words that a link brings along.
+it('holds no figure and nothing to press', async () => {
+  vi.stubGlobal('location', { ...location, search: '?symbol=<b>Call+us:+555' });
+  const asked = open();
+  asked.tell!(null);
+  await vi.waitFor(() => expect(shade()!.textContent).toContain('Order book'));
+  const host = document.getElementById(FRAME)!;
+  expect(host.hasAttribute('inert')).toBe(true);
+  expect(host.style.pointerEvents).toBe('none');
+  const said = shade()!.querySelector('.summit')!.cloneNode(true) as Element;
+  for (const time of said.querySelectorAll('.intervals, .ring, .watchrow.labels')) time.remove();
+  expect(said.textContent!.replace('MA 20', '')).not.toMatch(/\d|[$%]/);
+  expect(said.textContent).not.toMatch(/Call|555/);
+});
+
+// Catches: a picture without either between the frame and the desk, a frame that stays over the desk, and one that hides the door or a failure.
+it('goes in the moment the desk is whole, and at once for anything else', async () => {
+  const root = document.getElementById('root')!,
+    desk = (inside: string) => `<div class="summit"><div class="box"><div class="boxHost">${inside}</div></div></div>`;
+  open();
+  root.innerHTML = desk('<div class="pending">…</div>');
+  await Promise.resolve();
+  expect(shade()).not.toBeNull();
+  root.innerHTML = desk('<section class="panel"></section>');
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(shade()).toBeNull();
+
+  root.innerHTML = '';
+  open();
+  root.innerHTML = '<main class="waiting">You are offline</main>';
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(shade()).toBeNull();
+});
