@@ -1,0 +1,475 @@
+#!/usr/bin/env node
+/**
+ * What the services behind the app cost, on GitHub's machine, with TEST funds only. It lives on its own branch, is no check of any
+ * pull request and holds no secret.
+ *
+ *   ruler.mjs patch            lets this checkout's throwaway Postgres count statements
+ *   ruler.mjs run <out dir>    every service alone, then the whole set the way it is served
+ *
+ * A number is worth something only beside another one taken the same way on the same machine: `calibration` says how fast this one is.
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { X509Certificate, createHash } from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { topOf } from './profile.mjs';
+
+const REPO = process.cwd();
+const STATE = process.env.LOCAL_STACK_STATE;
+const STACK = 'tooling/scripts/local-test-stack.mjs';
+const PER_QUESTION = Number(process.env.RULER_REPEAT || 30);
+const STARTS = Number(process.env.RULER_STARTS || 5);
+const app = (file) => import(pathToFileURL(path.resolve(REPO, file)).href);
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+const round = (n, d = 2) => (Number.isFinite(n) ? Number(n.toFixed(d)) : null);
+const say = (...all) => console.log(...all);
+
+if (process.argv[2] === 'patch') {
+  const file = 'tooling/scripts/local-test-db-state.mjs';
+  const was = fs.readFileSync(file, 'utf8');
+  const now = was.replace(
+    "'-c shared_buffers=8MB",
+    "'-c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all -c shared_buffers=8MB",
+  );
+  if (now === was) throw new Error('the throwaway Postgres settings changed shape');
+  fs.writeFileSync(file, now);
+  process.exit(0);
+}
+
+const OUT = path.resolve(process.argv[3] ?? 'ruler-out');
+fs.mkdirSync(path.join(OUT, 'profiles'), { recursive: true });
+const { STACK_PORTS: PORTS, stackRecordsFile } = await app('tooling/scripts/local-test-facts.mjs');
+const { localPgBin } = await app('tooling/scripts/local-test-state.mjs');
+const kit = await app('tooling/walk/kit.mjs');
+const result = { version: process.env.RULER_REF, machine: { cpu: os.cpus()[0].model, cores: os.cpus().length } };
+
+// --- the machine -----------------------------------------------------------------------------------------------------------------
+/** One core's time for a fixed piece of work, so that two machines can be compared at all. */
+function calibration() {
+  const once = () => {
+    const from = process.cpuUsage();
+    let seed = Buffer.alloc(4096, 7);
+    let text = '';
+    for (let i = 0; i < 6000; i++) {
+      seed = Buffer.concat([createHash('sha256').update(seed).digest(), seed.subarray(32)]);
+      text = JSON.stringify(JSON.parse(JSON.stringify({ i, a: [1, 2, 3], s: seed.toString('hex', 0, 512) })));
+    }
+    const { user, system } = process.cpuUsage(from);
+    return text.length && (user + system) / 1000;
+  };
+  return round(Math.min(...Array.from({ length: 7 }, once)), 1);
+}
+
+const children = (pid) => {
+  try {
+    return fs.readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number);
+  } catch {
+    return [];
+  }
+};
+const familyOf = (pid) => [pid, ...children(pid).flatMap(familyOf)];
+/** Processor milliseconds of a process and everything it started, the ones that ended included. */
+function cpuMs(pid) {
+  let ms = 0;
+  for (const one of familyOf(pid)) {
+    try {
+      const f = fs.readFileSync(`/proc/${one}/stat`, 'utf8').replace(/^.*\) /, '').split(' ');
+      ms += (Number(f[13]) + Number(f[14])) * 10; // what has ended below it
+      for (const task of fs.readdirSync(`/proc/${one}/task`))
+        ms += Number(fs.readFileSync(`/proc/${one}/task/${task}/schedstat`, 'utf8').split(' ')[0]) / 1e6;
+    } catch {}
+  }
+  return ms;
+}
+function memoryMb(pid) {
+  let [pss, own] = [0, 0];
+  for (const one of familyOf(pid)) {
+    const r = spawnSync('sudo', ['cat', `/proc/${one}/smaps_rollup`], { encoding: 'utf8' });
+    pss += Number(/^Pss:\s+(\d+)/m.exec(r.stdout)?.[1] ?? 0);
+    own += Number(/^Private_Dirty:\s+(\d+)/m.exec(r.stdout)?.[1] ?? 0);
+  }
+  return { pssMb: round(pss / 1024, 1), ownMb: round(own / 1024, 1) };
+}
+
+// --- the stack -------------------------------------------------------------------------------------------------------------------
+async function stack(args, env = {}) {
+  const from = Date.now();
+  const child = spawn(process.execPath, [STACK, ...args], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let said = '';
+  for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (said += d));
+  const code = await new Promise((end) => child.on('close', end));
+  if (code !== 0) throw new Error(`stack ${args.join(' ')} ended with ${code}\n${said.slice(-3000)}`);
+  return { ms: Date.now() - from, said };
+}
+const pgPid = () => Number(fs.readFileSync(path.join(STATE, 'data', 'postgres', 'postmaster.pid'), 'utf8').split('\n')[0]);
+/** name -> process id, one entry for each process: several services can share one. */
+function running() {
+  const byPid = new Map([[pgPid(), ['postgres']]]);
+  for (const [name, rec] of Object.entries(readJson(stackRecordsFile(STATE))))
+    if (rec?.pid && fs.existsSync(`/proc/${rec.pid}`)) byPid.set(rec.pid, [...(byPid.get(rec.pid) ?? []), name]);
+  return new Map([...byPid].map(([pid, names]) => [names.length > 2 ? 'shared host' : names.join('+'), pid]));
+}
+const cpuNow = (procs) => new Map([...procs].map(([name, pid]) => [name, cpuMs(pid)]));
+const spent = (procs, before) => Object.fromEntries([...procs].map(([name, pid]) => [name, round(cpuMs(pid) - before.get(name), 1)]));
+const sum = (o) => round(Object.values(o).reduce((a, b) => a + b, 0), 1);
+
+function sql(text) {
+  const secrets = readJson(path.join(STATE, 'secrets.json'));
+  const r = spawnSync(
+    path.join(localPgBin(), 'psql'),
+    ['-h', '127.0.0.1', '-p', String(PORTS.postgres), '-U', 'local_test_admin', '-d', 'intafaced_local_test', '-tA', '-F', '\t', '-c', text],
+    { encoding: 'utf8', env: { PATH: process.env.PATH, PGPASSWORD: secrets.pgAdmin } },
+  );
+  if (r.status !== 0) throw new Error(`psql: ${r.stderr.slice(0, 400)}`);
+  return r.stdout.trim().split('\n').filter(Boolean).map((l) => l.split('\t'));
+}
+const TALK = `s.query ~* '^\\s*(begin|commit|rollback|set|savepoint|release|discard|deallocate|show)'`;
+/** Statements by service since the last reset. `talk` is begin, commit and the like: no work, still a round trip. */
+function statements() {
+  const rows = sql(
+    `select r.rolname, coalesce(sum(calls) filter (where not (${TALK})),0), coalesce(sum(calls) filter (where ${TALK}),0), round(sum(total_exec_time)::numeric,2) from pg_stat_statements s join pg_roles r on r.oid=s.userid where r.rolname like 'svc_%' group by 1`,
+  );
+  return Object.fromEntries(rows.map(([who, work, talk, ms]) => [who.slice(4), { work: Number(work), talk: Number(talk), ms: Number(ms) }]));
+}
+const resetStatements = () => sql('select pg_stat_statements_reset()');
+
+// --- a person in the app ---------------------------------------------------------------------------------------------------------
+async function door() {
+  const dir = path.join(process.env.RUNNER_TEMP, 'door');
+  fs.mkdirSync(dir, { recursive: true });
+  const [key, cert] = [path.join(dir, 'key.pem'), path.join(dir, 'cert.pem')];
+  const made = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-keyout', key, '-out', cert];
+  const r = spawnSync('openssl', ['req', '-x509', ...made, '-subj', `/CN=${kit.HOST}`, '-addext', `subjectAltName=DNS:${kit.HOST}`]);
+  if (r.status !== 0) throw new Error('openssl made no certificate');
+  const { appRequestHeaders } = await app('tooling/beta/beta-front.mjs');
+  const site = { upstreamHost: `localhost:${PORTS.customer}`, upstreamOrigin: `http://localhost:${PORTS.customer}` };
+  const headers = (req, upgrade) =>
+    appRequestHeaders(req.headers, { upgrade, peer: req.socket.remoteAddress, site, publicOrigin: kit.PUBLIC });
+  const server = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (req, res) => {
+    const up = http.request(
+      { host: '127.0.0.1', port: PORTS.customer, method: req.method, path: req.url, headers: headers(req, false) },
+      (from) => {
+        res.writeHead(from.statusCode, from.headers);
+        from.pipe(res);
+      },
+    );
+    up.on('error', () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
+    res.on('close', () => up.destroy());
+    req.pipe(up);
+  });
+  server.on('upgrade', (req, socket, head) => {
+    const up = net.connect(PORTS.customer, '127.0.0.1', () => {
+      const lines = Object.entries(headers(req, true)).flatMap(([n, v]) => [].concat(v).map((one) => `${n}: ${one}`));
+      up.write(`${[`${req.method} ${req.url} HTTP/1.1`, ...lines].join('\r\n')}\r\n\r\n`);
+      if (head.length) up.write(head);
+      up.pipe(socket).pipe(up);
+    });
+    up.on('error', () => socket.destroy()).on('close', () => socket.destroy());
+    socket.on('error', () => up.destroy()).on('close', () => up.destroy());
+  });
+  await new Promise((up) => server.listen(0, '127.0.0.1', up));
+  const spki = new X509Certificate(fs.readFileSync(cert)).publicKey.export({ type: 'spki', format: 'der' });
+  return { door: `127.0.0.1:${server.address().port}`, spki: createHash('sha256').update(spki).digest('base64') };
+}
+
+const ROOMS = [
+  '/home', '/trade', '/trade/futures', '/trade/spot', '/money', '/money/move', '/money/activity', '/uc/account', '/uc/safe',
+  '/replay', '/coin/BTC',
+];
+let bearer = null;
+const heard = new Map();
+const acts = new Map();
+/** A batch is several questions in one envelope: each is asked alone here, so that each has a number of its own. */
+function hear(room, req) {
+  const url = new URL(req.url());
+  if (url.host !== kit.HOST || !url.pathname.startsWith('/api/')) return;
+  const auth = req.headers().authorization;
+  if (auth) bearer = auth;
+  const trpc = /^\/api\/([^/]+)\/trpc\/(.+)$/.exec(url.pathname);
+  if (req.method() !== 'GET') {
+    const name = `${req.method()} ${url.pathname}`;
+    acts.set(name, (acts.get(name) ?? 0) + 1);
+    return;
+  }
+  const add = (name, route) => {
+    const known = [...heard.values()].filter((q) => q.name === name);
+    const same = heard.get(`${name} ${route}`);
+    if (same) {
+      same.times++;
+      same.rooms.add(room);
+    } else if (known.length < 2) heard.set(`${name} ${route}`, { name, route, auth: Boolean(auth), times: 1, rooms: new Set([room]) });
+    else known[0].times++;
+  };
+  if (!trpc) return add(`${url.pathname.replace(/0x[0-9a-fA-F]{40}/g, '<wallet>')}`, url.pathname + url.search);
+  const names = decodeURIComponent(trpc[2]).split(',');
+  const input = url.searchParams.get('input');
+  const batch = url.searchParams.get('batch') === '1';
+  const inputs = input === null ? {} : JSON.parse(input);
+  names.forEach((one, i) => {
+    const mine = batch ? inputs[i] : input === null ? undefined : inputs;
+    add(`${trpc[1]} ${one}`, `/api/${trpc[1]}/trpc/${one}${mine === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(mine))}`}`);
+  });
+}
+
+// --- the questions ---------------------------------------------------------------------------------------------------------------
+const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+function ask(q) {
+  return new Promise((resolve, reject) => {
+    const from = process.hrtime.bigint();
+    const headers = { accept: '*/*', 'accept-encoding': 'identity', ...(q.auth && bearer ? { authorization: bearer } : {}) };
+    const req = http.request({ host: '127.0.0.1', port: PORTS.edge, path: q.route, agent, headers }, (res) => {
+      let bytes = 0;
+      const body = createHash('sha256');
+      res.on('data', (d) => {
+        bytes += d.length;
+        body.update(d);
+      });
+      res.on('end', () => resolve({ ms: Number(process.hrtime.bigint() - from) / 1e6, status: res.statusCode, bytes, hash: body.digest('hex') }));
+    });
+    req.setTimeout(20_000, () => req.destroy(new Error('no answer in 20 s')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+const at = (all, p) => round([...all].sort((a, b) => a - b)[Math.min(all.length - 1, Math.floor(p * all.length))]);
+async function measureQuestions(questions, procs) {
+  const rows = [];
+  for (const q of questions) {
+    for (let i = 0; i < 5; i++) await ask(q);
+    resetStatements();
+    const before = cpuNow(procs);
+    const from = Date.now();
+    const got = [];
+    for (let i = 0; i < PER_QUESTION; i++) got.push(await ask(q));
+    const seconds = (Date.now() - from) / 1000;
+    const cpu = spent(procs, before);
+    const db = statements();
+    const each = (n) => round(n / PER_QUESTION);
+    rows.push({
+      name: q.name,
+      times: q.times,
+      rooms: [...q.rooms],
+      status: [...new Set(got.map((g) => g.status))].join(','),
+      p50: at(got.map((g) => g.ms), 0.5),
+      p95: at(got.map((g) => g.ms), 0.95),
+      max: at(got.map((g) => g.ms), 1),
+      bytes: got.at(-1).bytes,
+      answers: new Set(got.map((g) => g.hash)).size,
+      seconds: round(seconds),
+      cpuMs: each(sum(cpu)),
+      cpuBy: Object.fromEntries(Object.entries(cpu).filter(([, ms]) => ms / PER_QUESTION >= 0.05).map(([k, ms]) => [k, each(ms)])),
+      queries: each(Object.values(db).reduce((s, d) => s + d.work, 0)),
+      talk: each(Object.values(db).reduce((s, d) => s + d.talk, 0)),
+      queriesBy: Object.fromEntries(Object.entries(db).map(([k, d]) => [k, each(d.work)])),
+    });
+  }
+  return rows;
+}
+async function window(procs, seconds) {
+  resetStatements();
+  const before = cpuNow(procs);
+  await wait(seconds * 1000);
+  const cpu = spent(procs, before);
+  const db = statements();
+  return {
+    cpuMsPerMinute: Object.fromEntries(Object.entries(cpu).map(([k, ms]) => [k, round((ms * 60) / seconds, 0)])),
+    totalCpuMsPerMinute: round((sum(cpu) * 60) / seconds, 0),
+    queriesPerMinute: Object.fromEntries(Object.entries(db).map(([k, d]) => [k, round(((d.work + d.talk) * 60) / seconds, 0)])),
+  };
+}
+const memory = (procs) => Object.fromEntries([...procs].map(([name, pid]) => [name, memoryMb(pid)]));
+
+// --- one service, started again by itself ------------------------------------------------------------------------------------------
+function howItRuns(pid) {
+  const nul = (file) => fs.readFileSync(`/proc/${pid}/${file}`, 'utf8').split('\0').filter(Boolean);
+  const env = Object.fromEntries(nul('environ').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+  return { argv: nul('cmdline'), env, cwd: fs.readlinkSync(`/proc/${pid}/cwd`) };
+}
+const gone = async (pid) => {
+  for (const end = Date.now() + 20_000; Date.now() < end; await wait(20)) {
+    try {
+      if (/^State:\s+Z/m.test(fs.readFileSync(`/proc/${pid}/status`, 'utf8'))) return;
+    } catch {
+      return;
+    }
+  }
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {}
+};
+const healthy = (port) =>
+  new Promise((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/health', agent: false, timeout: 2000 }, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    req.on('error', () => resolve(false)).on('timeout', () => req.destroy());
+  });
+async function startAlone(name, how, flags = []) {
+  const log = fs.openSync(path.join(STATE, 'logs', `${name}.log`), 'a');
+  const from = Date.now();
+  const child = spawn(how.argv[0], [...flags, ...how.argv.slice(1)], { cwd: how.cwd, env: how.env, stdio: ['ignore', log, log], detached: true });
+  fs.closeSync(log);
+  child.unref();
+  while (!(await healthy(PORTS[name]))) {
+    if (child.exitCode !== null) throw new Error(`${name} ended at its start with ${child.exitCode}`);
+    if (Date.now() - from > 60_000) throw new Error(`${name} was not healthy after 60 s`);
+    await wait(3);
+  }
+  return { pid: child.pid, ms: Date.now() - from, cpu: round(cpuMs(child.pid), 0), child };
+}
+const stopAlone = async (pid) => {
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch {}
+  await gone(pid);
+};
+
+// ===================================================================================================================================
+const save = () => fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringify(result, null, 1));
+result.machine.calibrationMs = calibration();
+say('machine', JSON.stringify(result.machine));
+
+say('\n== every service in a process of its own');
+const alone = { LOCAL_STACK_HOST: 'off' };
+const first = await stack(['start', '--no-admin'], alone);
+say(first.said.slice(-2600));
+const gates = spawnSync(process.execPath, ['tooling/scripts/local-test-gates.mjs', 'apply'], { encoding: 'utf8', env: { ...process.env, ...alone } });
+if (gates.status !== 0) throw new Error(`gates: ${gates.stderr.slice(-800)}`);
+sql('create extension if not exists pg_stat_statements');
+
+Object.assign(kit.here, {
+  sha: process.env.RULER_REF,
+  state: STATE,
+  exchange: `http://127.0.0.1:${PORTS['test-venue']}`,
+  out: path.join(OUT, 'pictures'),
+  ...(await door()),
+});
+fs.mkdirSync(kit.here.out, { recursive: true });
+const who = kit.freshTester();
+const t = await kit.openTester({});
+let room = 'the way in';
+t.page.on('request', (r) => hear(room, r));
+try {
+  await kit.signUp(t, who);
+  await kit.getFunded(t);
+  await kit.allowTrading(t);
+} catch (e) {
+  await t.snap('error').catch(() => {});
+  throw e;
+}
+for (room of ROOMS) {
+  await t.page.goto(`${kit.PUBLIC}${room}`).catch((e) => say(`${room}: ${kit.why(e)}`));
+  await t.settle();
+  await wait(3000);
+}
+const questions = [...heard.values()].sort((a, b) => b.times - a.times);
+result.acts = Object.fromEntries(acts);
+const life = bearer && JSON.parse(Buffer.from(bearer.split('.')[1], 'base64url').toString());
+say(`\n${questions.length} questions from ${ROOMS.length} rooms; a sign-in lasts ${life ? life.exp - life.iat : '?'} s`);
+const fresh = async (then = 'about:blank') => {
+  await t.page.goto(`${kit.PUBLIC}/home`);
+  await t.settle();
+  await t.page.goto(then);
+};
+
+let procs = running();
+say('processes:', [...procs.keys()].join(', '));
+await t.page.goto(`${kit.PUBLIC}/trade/futures`);
+await t.settle();
+await wait(10_000);
+result.deskOpen = await window(procs, 45);
+await fresh();
+await wait(20_000);
+result.idle = await window(procs, 60);
+result.memory = memory(procs);
+save();
+say('\nprocessor ms a minute, nobody there', JSON.stringify(result.idle));
+say('processor ms a minute, one desk open', JSON.stringify(result.deskOpen));
+say('memory MB', JSON.stringify(result.memory));
+
+await fresh();
+result.questions = await measureQuestions(questions, procs);
+save();
+const line = (q) =>
+  `${String(q.p50).padStart(8)} ${String(q.p95).padStart(8)} ${String(q.cpuMs).padStart(8)} ${String(q.queries).padStart(7)} ${String(q.talk).padStart(6)} ${String(q.bytes).padStart(8)} ${String(q.times).padStart(5)} ${q.status.padEnd(8)} ${q.name}  ${JSON.stringify(q.cpuBy)}`;
+say('\n     p50      p95      cpu queries   talk    bytes times status   question');
+for (const q of [...result.questions].sort((a, b) => b.p50 - a.p50)) say(line(q));
+
+say('\n== each service started again by itself');
+result.starts = {};
+const services = [...procs].filter(([name]) => fs.existsSync(`services/svc-${name}`) || fs.existsSync(`crates/svc-${name}`));
+for (const [name, pid] of services) {
+  const how = howItRuns(pid);
+  const node = how.argv[0] === process.execPath;
+  await stopAlone(pid);
+  const runs = [];
+  let now;
+  for (let i = 0; i < STARTS; i++) {
+    now = await startAlone(name, how);
+    runs.push({ ms: now.ms, cpu: now.cpu });
+    await wait(300);
+    await stopAlone(now.pid);
+  }
+  if (node) {
+    const flags = ['--cpu-prof', '--cpu-prof-interval=500', `--cpu-prof-dir=${path.join(OUT, 'profiles')}`];
+    now = await startAlone(name, how, [...flags, `--cpu-prof-name=${name}-start.cpuprofile`]);
+    await stopAlone(now.pid);
+    now = await startAlone(name, how, [...flags, `--cpu-prof-name=${name}-work.cpuprofile`]);
+  } else now = await startAlone(name, how);
+  procs.set(name, now.pid);
+  result.starts[name] = { ms: at(runs.map((r) => r.ms), 0.5), cpuMs: at(runs.map((r) => r.cpu), 0.5), runs, node };
+  say(name.padEnd(12), JSON.stringify(result.starts[name]));
+}
+save();
+
+say('\n== the same questions once more, with the profiler on');
+await wait(5000);
+await fresh();
+for (let i = 0; i < 20; i++) for (const q of questions) await ask(q).catch(() => {});
+await t.page.goto(`${kit.PUBLIC}/trade/futures`);
+await wait(20_000);
+await t.page.goto('about:blank');
+await wait(20_000);
+resetStatements();
+for (const q of questions) await ask(q).catch(() => {});
+result.widestStatements = sql(
+  `select r.rolname, calls, round(total_exec_time::numeric,1), rows, left(regexp_replace(query,'\\s+',' ','g'),260) from pg_stat_statements s join pg_roles r on r.oid=s.userid where r.rolname like 'svc_%' order by total_exec_time desc limit 40`,
+);
+for (const [name] of services) await stopAlone(procs.get(name));
+save();
+for (const file of fs.readdirSync(path.join(OUT, 'profiles')).sort()) {
+  say(`\n-- ${file}`);
+  say(topOf(path.join(OUT, 'profiles', file), REPO));
+}
+say('\n-- statements by time, each question once');
+for (const row of result.widestStatements) say(row.join(' | '));
+
+say('\n== the whole set, as it is served');
+await stack(['stop'], alone).catch((e) => say(kit.why(e)));
+result.whole = { starts: [] };
+for (let i = 0; i < 3; i++) {
+  const { ms } = await stack(['start', '--no-admin']);
+  procs = running();
+  result.whole.starts.push({ ms, cpuMs: sum(Object.fromEntries([...procs].map(([n, pid]) => [n, cpuMs(pid)]))) });
+  if (i < 2) await stack(['stop']);
+}
+await wait(30_000);
+result.whole.idle = await window(procs, 60);
+result.whole.memory = memory(procs);
+result.whole.memoryTotalMb = round(Object.values(result.whole.memory).reduce((s, m) => s + m.pssMb, 0), 0);
+await fresh();
+const seconds = [];
+for (let i = 0; i < 10; i++) for (const q of questions) seconds.push((await ask(q)).ms);
+result.whole.questionsP50 = at(seconds, 0.5);
+result.whole.questionsP95 = at(seconds, 0.95);
+save();
+say(JSON.stringify(result.whole, null, 1));
+await t.browser.close();
+process.exit(0);

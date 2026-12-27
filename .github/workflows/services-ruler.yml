@@ -1,0 +1,108 @@
+# What the services behind the app cost: start, processor, memory, database questions, bytes (tooling/services-ruler/ruler.mjs).
+# It lives on this branch alone, starts by a push that changes RULER.json there, is no check of any pull request and holds no secret.
+name: Services ruler (temporary)
+on:
+  push:
+    branches: ['bench/services-ruler*']
+    paths: [RULER.json]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: services-ruler-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      runs: ${{ steps.read.outputs.runs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        run: echo "runs=$(jq -c .runs RULER.json)" >> "$GITHUB_OUTPUT"
+
+  ruler:
+    name: ${{ matrix.run.name }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    env:
+      # Neither is a real list: a stand-in, so that the app's door opens on this throwaway stack.
+      INTAFACED_SANCTIONS_REGIONS: 'ZZ:not-a-real-list'
+      INTAFACED_SANCTIONS_LIST_SOURCE: 'test-fixture of the services ruler, not-a-real-list'
+      RULER_REF: ${{ matrix.run.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.run.ref }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .ruler
+          sparse-checkout: tooling/services-ruler
+          persist-credentials: false
+      - run: echo .ruler >> .git/info/exclude
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/journey-runner
+      - run: pnpm install --frozen-lockfile
+      - name: The Rust builds' key
+        id: rust
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "bins=stack-bins-$RUNNER_OS-$id"; echo "release=stack-rust-release-$RUNNER_OS-$id"; } >> "$GITHUB_OUTPUT"
+      - name: Main's Rust builds
+        id: bins
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.rust.outputs.bins }}
+          restore-keys: stack-bins-${{ runner.os }}-
+      - name: Main's Rust packages, when the Rust code changed
+        if: steps.bins.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/stack-state/cargo-target/release/deps
+            ${{ runner.temp }}/stack-state/cargo-target/release/build
+            ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
+          key: ${{ steps.rust.outputs.release }}
+          restore-keys: stack-rust-release-${{ runner.os }}-
+      - uses: ./.github/actions/browser
+        timeout-minutes: 5
+      - name: The settings our testers' copies start with
+        run: node tooling/walk/machine.mjs settings | tee -a "$GITHUB_ENV"
+      - run: node .ruler/tooling/services-ruler/ruler.mjs patch
+      - name: Build
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: node tooling/scripts/local-test-stack.mjs build --no-admin
+      - name: Measure
+        run: node .ruler/tooling/services-ruler/ruler.mjs run "$RUNNER_TEMP/ruler-out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.run.name }}
+          path: ${{ runner.temp }}/ruler-out
+          if-no-files-found: ignore
+          retention-days: 14
