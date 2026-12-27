@@ -137,7 +137,9 @@ it('both ask as much as they can for more than a minute: together they stay unde
       }),
     ]);
   };
+  const began = Date.now();
   await Promise.all([load(member.base, 'here'), load(other, 'other')]);
+  process.stdout.write(`PROFILE two copies: load ended after ${Date.now() - began} ms\n`);
   const most = (await world.pointsInAMinute()).at(-1)!;
   process.stdout.write(`SHARE two copies ${JSON.stringify(most)}\n`);
   expect(most).toMatchObject({ share: 400 });
