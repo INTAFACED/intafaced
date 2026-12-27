@@ -181,6 +181,8 @@ export const compilerArgsOf = (args, { checker = 'tsc', env = process.env } = {}
 ];
 
 function tsc(args, cwd, { capture = false, checker = 'tsc', env = process.env } = {}) {
+  if (env.LAB_NOCHECK && !args.includes('--noEmit')) args = [...args, '--noCheck'];
+  if (env.LAB_CHECKERS) args = [...args, '--checkers', env.LAB_CHECKERS];
   const child = spawn(process.execPath, compilerArgsOf(args, { checker, env }), {
     cwd,
     env,
@@ -217,6 +219,12 @@ async function build(args, cwd, { env = process.env } = {}) {
 
 export async function run(argv, { cwd = process.cwd(), env = process.env, ensure = ensureBuilt } = {}) {
   const plan = planOf(argv, cwd, checkerOf(env), env);
+  if (env.LAB_SKIP && argv.includes('--noEmit') && plan.project && basename(plan.project) === 'tsconfig.json') {
+    const { testConfigCoversMain } = await import('../ci/test-typecheck.mjs');
+    const key = relative(REPO, dirname(plan.project)).split(/[\\/]/).join('/');
+    if (existsSync(join(dirname(plan.project), 'tsconfig.test.json')) && testConfigCoversMain(dirname(plan.project), key)) { console.log('LABSKIP ' + key); return 0; }
+    console.log('LABKEEP ' + key);
+  }
   if (!plan.buildInfo && plan.checker !== 'tsrs') {
     if (plan.project && shouldEnsureBuilt(env)) await ensure(dirname(plan.project), plan.emit ? ['build'] : undefined);
     return tsc(plan.args, cwd, { env });
