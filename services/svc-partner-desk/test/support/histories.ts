@@ -2,7 +2,7 @@ import { parseAmount, SCALE, type Amount } from '@intafaced/money-math';
 import { VenueClock } from '../../src/venue/clock.js';
 import { ROUNDINGS, judge, roundedShares, type Question, type Reading, type Verdict } from '../../src/domain/judge.js';
 
-/** The same numbers for the same seed, on every machine and in every run. */
+/** The same numbers for the same seed, in every run. */
 export function randomFrom(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
