@@ -340,6 +340,56 @@ describe('single histories', () => {
     expect(at(reading(minute(2), 0n), reading(minute(13), 0n))).toMatchObject({ result: 'mismatch', difference: -quarter });
   });
 
+  // Catches: a day on which everything was paid is closed as "less than your trades" (seed 284 of the random desks); types and the random
+  // histories miss it, because an old answer there is seldom followed by another one about a later trade.
+  it('two old answers about two different trades, and nothing read in between: no payment is missing, and one that is missing is said', () => {
+    const [first, second] = [trade(2 * HOUR, { shares: four(3n * quarter) }), trade(2 * HOUR + 16 * MINUTE)];
+    const readings = [
+      reading(10, 0n),
+      // Each was asked right after a trade, by a server that didn't have it yet.
+      reading(2 * HOUR + 5_000, 0n),
+      reading(2 * HOUR + 16 * MINUTE + 5_000, 3n * quarter),
+    ];
+    const at = (...more: Reading[]) => ask([...readings, ...more], [first, second]);
+    expect(at()).toMatchObject({ result: 'pending', changes: [] });
+    expect(at(reading(2 * HOUR + 18 * MINUTE, 4n * quarter), reading(26 * HOUR, 4n * quarter))).toMatchObject({
+      result: 'matched',
+      final: true,
+      othersPaid: false,
+    });
+    // The second one never comes: that is said as soon as no answer can be from before it, with its own amount.
+    expect(at(reading(2 * HOUR + 18 * MINUTE, 3n * quarter), reading(2 * HOUR + 24 * MINUTE, 3n * quarter))).toMatchObject({
+      result: 'mismatch',
+      changes: [{ kind: 'less', amount: quarter }],
+    });
+  });
+
+  // Catches: the same on a busy day, when each total lacks just the newest trade for longer than a difference waits; no other test trades
+  // all the while that the totals are old.
+  it('a trade every minute, and each total some seconds old: no payment is missing, and one that is missing is said', () => {
+    // No two of them bring the same.
+    const trades = Array.from({ length: 30 }, (_, n) => trade(HOUR + n * MINUTE, { shares: four(quarter + BigInt(n)) }));
+    const upTo = (n: number) => total(trades.slice(0, n).map((t) => t.shares[0]!));
+    const old = trades.map((t, n) => reading(t.filled + 5_000, upTo(n)));
+    const last = [reading(HOUR + 40 * MINUTE, upTo(30)), reading(26 * HOUR, upTo(30))];
+    for (let n = 1; n <= 30; n += 1)
+      expect(ask([reading(10, 0n), ...old.slice(0, n)], trades.slice(0, n), { now: 3 * HOUR })).toMatchObject({
+        result: 'pending',
+        changes: [],
+      });
+    expect(ask([reading(10, 0n), ...old, ...last], trades)).toMatchObject({ result: 'matched', final: true, othersPaid: false });
+    // The third trade is never paid: said as soon as a total is newer than the trades, and all that is missing is that one.
+    const unpaid = trades[2]!.shares[0]!;
+    const lacks = [...old, ...last, reading(HOUR + 52 * MINUTE, upTo(30))].map((r, n) => (n > 3 ? { ...r, total: r.total - unpaid } : r));
+    expect(ask([reading(10, 0n), ...lacks], trades)).toMatchObject({
+      result: 'mismatch',
+      final: true,
+      difference: -unpaid,
+      othersPaid: false,
+      changes: [{ kind: 'less', amount: unpaid }],
+    });
+  });
+
   it('a total that is smaller than one before it is an old answer, also when it fits all trades we know', () => {
     const readings = [reading(10, 0n), reading(HOUR, quarter), reading(HOUR + MINUTE, 0n)];
     // The trade that brought it is not stored yet, and its order is not known to be open.
