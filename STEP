@@ -29,27 +29,11 @@ const run = async (size, room, openers, ways = ['cross','Escape','Back']) => {
     print(size, room, name, out);
   }
 };
-t = await home('laptop'); page = t.page;
-for (const how of ['cross','Escape','Back']) {
-  await goRoom('Activity');
-  const b = await page.locator('button').filter({hasText:/^Buy a coin to own/}).filter({visible:true}).first().elementHandle();
-  await b.focus(); await page.keyboard.press('Enter'); await lies().waitFor(); await page.waitForTimeout(1500);
-  const next = lies().locator('button').filter({hasText:/Bitcoin/}).first();
-  await next.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
-  const inside = await lies().evaluate(n=>n.contains(document.activeElement)), title = await lies().evaluate(n=>n.getAttribute('aria-label'));
-  const steps = [];
-  for (let i = 0; i < 3 && await page.locator(SEL).count(); i++) {
-    if (how==='cross') { await lies().locator('.x,.sh-x').filter({visible:true}).first().focus(); await page.keyboard.press('Enter'); }
-    else if (how==='Escape') await page.keyboard.press('Escape'); else await page.goBack();
-    await page.waitForTimeout(1800); steps.push(await page.locator(SEL).count() + ' ' + await active());
-  }
-  print('laptop second page', how, `title=${title} inside=${inside}`, steps, 'backOnOpener=' + await b.evaluate(e=>e===document.activeElement));
-}
 t = await home('phone'); page = t.page;
 for (const how of ['cross','Escape','Back']) {
   const b = await page.locator('button').filter({hasText:/^What you own/}).filter({visible:true}).first().elementHandle();
   await b.focus(); await page.keyboard.press('Enter'); await lies().waitFor(); await page.waitForTimeout(1500);
-  const row = await lies().locator('button').filter({hasText:/Bitcoin|Dollars/}).first().elementHandle();
+  const row = await lies().locator('button:not(.sh-x):not(.x)').filter({visible:true}).first().elementHandle(); print('row', await row.evaluate(e=>(e.innerText||'').replace(/\s+/g,' ').slice(0,40)));
   await row.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
   const n = await page.locator(SEL).count(), title = await lies().evaluate(n=>n.getAttribute('aria-label'));
   const close = async () => { if (how==='cross') { await lies().locator('.x,.sh-x').filter({visible:true}).last().focus(); await page.keyboard.press('Enter'); } else if (how==='Escape') await page.keyboard.press('Escape'); else await page.goBack(); await page.waitForTimeout(1800); };
