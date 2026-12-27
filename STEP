@@ -1,5 +1,13 @@
-await page.getByRole('button',{name:'Close',exact:true}).click().catch(()=>{}); await page.waitForTimeout(1000);
-await page.getByText('Desk',{exact:true}).last().click(); await page.waitForTimeout(6000);
-print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print(await page.$$eval('[data-pick],[data-menu]', els => els.map(e => [e.getAttribute('data-pick'), e.getAttribute('data-menu'), e.getAttribute('aria-label')].join('|'))));
-await t.snap('desk');
+const marks = async () => (await page.$$eval('[data-pick]', els => els.map(e => e.getAttribute('data-pick') + '=' + e.getAttribute('aria-label').split(',')[0]))).join(' ');
+const sym = () => new URL(page.url()).searchParams.get('symbol');
+const rows = async () => (await page.locator('button.pickRow:visible').allInnerTexts()).map(x => x.split(/\s+/)[0]);
+const state = async (what) => print(what, 'url', sym(), '|', await marks(), '| list open:', await page.locator('button.pickRow:visible').count());
+const viaMenu = async (box) => { await page.locator(`[data-menu="${box}"]`).click(); await page.getByRole('button', { name: 'Change market' }).click(); await page.waitForTimeout(800); };
+const viaMark = async (box) => { await page.locator(`[data-pick="${box}"]`).click(); await page.waitForTimeout(800); };
+const pickRow = async (coin) => { print('list', await rows()); await page.locator('button.pickRow:visible').filter({ hasText: new RegExp('^\\s*' + coin) }).first().click(); await page.waitForTimeout(2000); };
+await state('start');
+await viaMenu('book1'); await t.snap('menu-list'); await pickRow('SOL'); await state('book menu SOL'); await t.snap('after-book-menu-sol');
+await viaMark('book1'); await pickRow('HYPE'); await state('book mark HYPE'); await t.snap('after-book-mark-hype');
+await viaMenu('chart2'); await pickRow('ZEC'); await state('chart2 menu ZEC');
+await viaMark('chart3'); await pickRow('HYPE'); await state('chart3 mark HYPE'); await t.snap('after-own-box');
+await viaMark('book1'); await page.getByRole('textbox', { name: 'Find market' }).fill('eth'); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); await state('typed eth + Enter');
