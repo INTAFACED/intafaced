@@ -1,10 +1,8 @@
-const say = async (w) => print(w + ' ' + await t.page.evaluate(() => JSON.stringify([...document.querySelectorAll('.rp-chart-box > svg > g > text')].filter((x) => ['-4', '12'].includes(x.getAttribute('y'))).map((x) => { const r = x.getBoundingClientRect(); return [x.textContent, Math.round(r.y), Math.round(r.bottom)]; }))));
-const minus = t.page.locator('button').filter({ hasText: /^−$/ }).last();
-print('inputs ' + await t.page.evaluate(() => JSON.stringify([...document.querySelectorAll('input')].filter((i) => i.offsetWidth).map((i) => [i.getAttribute('aria-label'), i.value]))));
-for (let i = 0; i < 30 && (await minus.isEnabled()); i++) await minus.click({ timeout: 3000 });
-print((await t.page.locator('body').innerText()).split('\n').filter((x) => /48,|49,0|stop/i.test(x)).slice(0, 8).join(' | '));
-await t.page.locator('button').filter({ hasText: /^Set this stop/ }).last().click({ timeout: 5000 });
-for (let i = 0; i < 22; i++) { await t.page.waitForTimeout(700); const skip = t.page.locator('button').filter({ hasText: /Skip to/ }); if (await skip.count()) await skip.last().click({ timeout: 2000 }).catch(() => {}); if (await t.page.getByText('Try another decision').count()) break; }
-await t.page.waitForTimeout(900);
-await say('end');
-await t.snap('83-end');
+await t.page.setViewportSize({ width: 1440, height: 900 });
+await t.page.goto(new URL('/replay', t.page.url()).href);
+await t.page.waitForTimeout(1500);
+const btns = async () => print(await t.page.evaluate(() => JSON.stringify([...document.querySelectorAll('button')].filter((b) => b.offsetWidth).map((b) => b.textContent.trim().slice(0, 34)).filter(Boolean).slice(0, 70))));
+await t.page.locator('button').filter({ hasText: /Try a recorded session/ }).last().click({ timeout: 3000 }).catch(() => print('no such button'));
+await t.page.waitForTimeout(1800);
+await btns();
+await t.snap('83-wide');
