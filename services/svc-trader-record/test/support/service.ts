@@ -25,23 +25,49 @@ export interface Service {
   stop(): Promise<void>;
 }
 
-/** The real server process. */
-export async function startService(port: number, env: Record<string, string>): Promise<Service> {
-  const child: ChildProcess = spawn(process.execPath, ['dist/index.js'], {
-    cwd,
-    env: { ...process.env, LOG_LEVEL: 'info', HTTP_PORT: String(port), ...env },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+/** How often is looked again for what a server is about to do. */
+const LOOK_MS = 5;
+
+/** Servers that load their code while the last one still works. Each is a process of its own, is started once, and can be killed at any time. */
+export class ReadyServers {
+  private readonly next: ChildProcess[] = [];
+
+  take(settings: Record<string, string>): ChildProcess {
+    const child = this.next.shift() ?? this.begin();
+    while (this.next.length < 2) this.next.push(this.begin());
+    child.stdin!.end(`${JSON.stringify(settings)}\n`);
+    return child;
+  }
+  /** No server will be started any more. */
+  stop(): void {
+    for (const child of this.next.splice(0)) child.kill('SIGKILL');
+  }
+  private begin(): ChildProcess {
+    const child = spawn(process.execPath, [fileURLToPath(new URL('./ready-server.mjs', import.meta.url))], { cwd, stdio: 'pipe' });
+    // It has ended before it was told anything: whoever wants it to start hears of that by its exit.
+    child.stdin.on('error', () => undefined);
+    return child;
+  }
+}
+
+/** The real server process. `ready`: where one is taken that has loaded its code already. */
+export async function startService(port: number, env: Record<string, string>, ready?: ReadyServers): Promise<Service> {
+  const settings = { LOG_LEVEL: 'info', HTTP_PORT: String(port), ...env };
+  const child: ChildProcess =
+    ready?.take(settings) ??
+    spawn(process.execPath, ['dist/index.js'], { cwd, env: { ...process.env, ...settings }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   child.stdout?.on('data', (chunk: Buffer) => (out += chunk.toString('utf8')));
   child.stderr?.on('data', (chunk: Buffer) => (out += chunk.toString('utf8')));
-  let over = false;
-  const gone = new Promise<void>((resolve) =>
+  // One that has loaded its code long ago can have ended long ago.
+  let over = child.exitCode !== null || child.signalCode !== null;
+  const gone = new Promise<void>((resolve) => {
+    if (over) return resolve();
     child.once('exit', () => {
       over = true;
       resolve();
-    }),
-  );
+    });
+  });
   const url = `http://127.0.0.1:${port}`;
   const answers = async (): Promise<boolean> => {
     if (over) throw new Error(`the service stopped while starting:\n${out}`);
@@ -50,10 +76,12 @@ export async function startService(port: number, env: Record<string, string>): P
       () => false,
     );
   };
-  await until('the service to start', answers, { good: (is) => is, seconds: 600, told: () => out }).catch((error: unknown) => {
-    child.kill('SIGKILL');
-    throw error;
-  });
+  await until('the service to start', answers, { good: (is) => is, seconds: 600, everyMs: LOOK_MS, told: () => out }).catch(
+    (error: unknown) => {
+      child.kill('SIGKILL');
+      throw error;
+    },
+  );
   return {
     url,
     log: () => out,
@@ -63,7 +91,8 @@ export async function startService(port: number, env: Record<string, string>): P
         if (!is && over) throw new Error(`the service never got to ${point}:\n${out.slice(-3_000)}`);
         return is;
       };
-      await until(`the service to get to ${point}`, there, { good: (is) => is, seconds: 600, told: () => out.slice(-3_000) });
+      const how = { good: (is: boolean) => is, seconds: 600, everyMs: LOOK_MS, told: () => out.slice(-3_000) };
+      await until(`the service to get to ${point}`, there, how);
     },
     kill: async () => {
       child.kill('SIGKILL');
