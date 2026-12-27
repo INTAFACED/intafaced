@@ -62,6 +62,8 @@ export interface Moved {
   /** The row of the service that knows how far it is. */
   readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own };
   readonly proof?: NonNullable<Move['proof']>;
+  /** That it came out of their own wallet is what is likely (`walletTo`), and the wallet's list hasn't said so yet. No sum of what came in stands on it. */
+  readonly likely?: true;
   /** It arrived in trading while another account of theirs stood there, so nothing of it is in the one that stands there now. */
   readonly elsewhere?: true;
   /** No list has it yet, and not every list that could is read. Nobody can say that it is still on its way. */
@@ -346,6 +348,7 @@ export function movedOf(all: Lists): Moved[] {
       ),
       ...net(from),
       ...proof(from, one.kind === 'deposit' ? hash : undefined),
+      ...(own && !from ? { likely: true as const } : {}),
     });
   }
   /** Credited, though the list of what arrived doesn't show it yet: it is read apart, some seconds later. The receipt says "Arrived" by then. */

@@ -154,6 +154,7 @@ it('a list dearer than the last time: the look is broken off, nothing is conclud
     }),
     inTurn: (_account, run) => run(),
     done: async () => void (done += 1),
+    neverFits: async () => undefined,
     pauseMs: 1_000,
     warn: () => undefined,
   });

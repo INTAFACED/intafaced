@@ -223,6 +223,8 @@ const newest = perObject((moved: readonly Moved[]): readonly Moved[] => [...move
 interface Step {
   /** What every coin was worth then, less the dollars that moved since. */
   readonly rest: Scaled;
+  /** What lay in the wallet in dollars, less what lies there now. */
+  readonly wallet: Scaled;
   readonly since: Parts;
   readonly futures: Scaled;
   readonly each: Pick<Moment, 'each'>;
@@ -256,10 +258,11 @@ const eachOf = (moves: ReadonlyMap<string, Omit<Coin, 'worth'>> | null, worths: 
 /** From now back through every move. */
 function wayBack({ moved, known, price, only, times: moments, coins, told, paid, unpriced = [] }: WayIn): Way {
   const amounts = new Map<string, Map<Leg['where'], Scaled>>();
-  let dollars: Scaled = ZERO;
+  let [dollars, wallet]: [Scaled, Scaled] = [ZERO, ZERO];
   const put = ({ asset, where, amount }: Leg, way: 1n | -1n) => {
     if (isDollar(asset)) {
       dollars += way * amount;
+      if (where === 'wallet') wallet += way * amount;
       return;
     }
     const places = amounts.get(asset) ?? new Map<Leg['where'], Scaled>();
@@ -326,7 +329,7 @@ function wayBack({ moved, known, price, only, times: moments, coins, told, paid,
       worths.push(...lay.map((one) => ({ ...one, value: one.value! })));
       rest = add(rest, value);
     }
-    steps.push({ rest, since, futures, each: eachOf(moves, worths) });
+    steps.push({ rest, wallet, since, futures, each: eachOf(moves, worths) });
   }
   return { steps, stopped: null };
 }
@@ -348,6 +351,21 @@ export interface WayKept {
   last?: { readonly from: WayIn; readonly is: Way };
 }
 
+/**
+ * As far back as the lists explain the dollars in the wallet. Before that they say that less than nothing lay there: more came in than is there or is
+ * listed as gone, and whoever counts on takes it off that day: a month began with −$1,871.01 (the beta, 27 Dec 2026).
+ * On which day they left nobody knows, so what is told of the time since can be too low, and the words say so.
+ */
+function heldBy(inWallet: Scaled, way: Way): Way {
+  const unsaid = way.steps.findIndex(({ wallet }) => add(inWallet, wallet) <= -SMALL);
+  return unsaid < 0
+    ? way
+    : {
+        steps: way.steps.slice(0, unsaid),
+        stopped: 'Some dollars left your wallet in a way no list shows, so you may have had more then.',
+      };
+}
+
 /** The first moments have to be ones the exchange recorded: only there is it known what the open trades had made. */
 export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: string } {
   if (all.drift === null) return { why: 'The exchange’s list of moves doesn’t explain your balance, so what changed it isn’t known.' };
@@ -359,7 +377,8 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
   const times = made.map((one) => one.at);
   const from: WayIn = { moved, known, price, paid, told, coins, times, ...(only ? { only } : {}), ...(unpriced ? { unpriced } : {}) };
   if (!kept.last || !isSame(kept.last.from, from)) kept.last = { from, is: wayBack(from) };
-  const { steps, stopped, unpriced: blind } = kept.last.is;
+  const inWallet = sumOf(all.has.filter((one) => one.where === 'wallet' && isDollar(one.asset)).map((one) => one.amount));
+  const { steps, stopped, unpriced: blind } = heldBy(inWallet, kept.last.is);
   if (steps.length === 0 && stopped !== null) return { why: stopped };
 
   const dollars = sumOf(all.has.filter((one) => isDollar(one.asset)).map((one) => one.amount));
@@ -532,6 +551,8 @@ export const listedSince = perObject((moved: readonly Moved[]) =>
   }),
 );
 
+/** What a price can do to the open trades between two reads: a dollar, and half a percent of what is open. */
+export const byPrice = (open: Scaled): Scaled => add(SMALL, times(open, dec('0.005')!));
 /**
  * What nothing explains of the dollars in the trading account, counted from a moment when they were known: what the open trades made
  * since the exchange's last record. Null when it is more than a price can do in that time: then a move is missing from the lists.
@@ -543,6 +564,5 @@ export function driftOf(
   open: Scaled,
 ): Scaled | null {
   const left = sub(dollars, sumOf([start.worth, start.made, listedSince(moved)(String(start.at))]));
-  const most = add(SMALL, times(open, dec('0.005')!));
-  return (left < ZERO ? -left : left) <= most ? left : null;
+  return (left < ZERO ? -left : left) <= byPrice(open) ? left : null;
 }

@@ -6,6 +6,7 @@ import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueInfo, venu
 import { nextVenue, wallet } from './next-venue.mjs';
 import {
   answer,
+  expectFront,
   fillTicket,
   numbersIn,
   openToTrade,
@@ -166,4 +167,24 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   expect(decimal(fresh[0].remaining)).toBe('0.2');
   expect(decimal(fresh[0].trigger.price)).toBe('3100');
   expect(covered.some((o) => o.venueOrderId === fresh[0].venueOrderId)).toBe(false);
+
+  // Catches: S doing nothing on a desk reached from another room, whose lists stay in the page unseen (#19687). By address none is there.
+  await page.goto('/home');
+  await expectFront(page, 'next');
+  await page.getByRole('tab', { name: 'Markets', exact: true }).click();
+  const markets = page.getByRole('listbox', { name: 'Markets', includeHidden: true });
+  await expect(markets).toBeVisible(wait);
+  await page.getByRole('button', { name: 'Open the desk', exact: true }).click();
+  await position(page, '0.2', 'Short', '3,100.0 / None');
+  await expect(markets).toBeHidden();
+  await expect(markets, 'the room they left is still in the page').toBeAttached();
+  // By its market: the row hides its exits button while the stop moves.
+  const mine = page.locator('table.openPositions tr[data-market="ETH-PERP"]:visible');
+  await mine.getByRole('cell').filter({ hasText: '3,000' }).first().click();
+  await expect(mine).toBeFocused();
+  await page.keyboard.press('s');
+  await expect(mine).toContainText('Stop 3,100.0');
+  await page.keyboard.press('Escape');
+  await expect(mine).not.toContainText('Stop 3,100.0');
+  expect(await orders()).toEqual(fresh);
 });

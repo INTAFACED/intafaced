@@ -1,14 +1,30 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
 import { dayOf } from '../day.ts';
 import type { AccountPicture } from './account-picture.ts';
-import { accountQuestion, questionsOn } from './account-question.ts';
+import { accountQuestion } from './account-question.ts';
+import { questionsOn } from './suggestion.ts';
 import { soundsLikeQuestion } from './question-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
 import { waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
 import { stopAction, stopCap, stopNoun } from '../stop-words.ts';
 import { lastDid } from './did.ts';
-import type { Danger, Draft, Known, Live, Market, MarketId, Order, OwnWallet, Plug, Position, Said, Time, Trade } from '../../plug.ts';
+import type {
+  Danger,
+  Draft,
+  Known,
+  Live,
+  Market,
+  MarketId,
+  Order,
+  OwnWallet,
+  Plug,
+  Position,
+  Refused,
+  Said,
+  Time,
+  Trade,
+} from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
 import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
@@ -20,6 +36,7 @@ import { dollars } from '../dollars.ts';
 import { KEEPS, lineOf, readFor } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
+import { lastPress } from '../last-press.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, typedOf } from './match.ts';
@@ -178,7 +195,8 @@ export type Do =
   | { to: 'review'; draft: Draft }
   | { to: 'line'; text: string }
   | { to: 'go'; run(): void }
-  | { to: 'stay'; run(): void; undo?: Undo; said?: string }
+  /** Shows at once. What is only refused later comes out of `run`, and is said then. */
+  | { to: 'stay'; run(): void | Promise<Refused | null>; undo?: Undo; said?: string }
   | { to: 'ask'; ask: Ask }
   | { to: 'copy'; text: string }
   | { to: 'look'; address: string | null }
@@ -224,6 +242,7 @@ export interface Seen {
 }
 const NONE: readonly never[] = [];
 export const val = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k ? k.value : null);
+const watched = lastPress();
 const list = <T>(l: Live<readonly T[]> | undefined): readonly T[] => (l ? val(l.read()) : null) ?? NONE;
 export const marketsOf = (plug: Plug): Shelf => shelf(list(plug.markets));
 export const placesOf = (h: Host): readonly Place[] => (typeof h.places === 'function' ? h.places() : h.places) ?? NONE;
@@ -477,7 +496,7 @@ export function askWord(s: Wording, word: string, line0: string): Ask {
       return {
         to: 'stay',
         said: `Saved. Type “${w}”${/\{market\}/.test(shape) ? `, or “${w} eth”` : ''}.`,
-        run: () => s.mine.keep(next),
+        run: () => void s.mine.keep(next),
       };
     },
   };
@@ -495,7 +514,7 @@ function askAlias(s: Seen, r: Row): Ask {
       if (wrong) return { field: 'word', words: wrong };
       const next: Word = { word: w, row: r.id, title: r.title };
       if (isPersonalWord(next)) return { field: 'word', words: 'Personal details can’t be saved.' };
-      return { to: 'stay', run: () => s.mine.keep(next) };
+      return { to: 'stay', run: () => void s.mine.keep(next) };
     },
   };
 }
@@ -1599,6 +1618,11 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
   };
   const watch = (m: Market): void => {
     const now = val(plug.watchlist.read());
+    /** Of two quick ones on this market only the last says how it ended. */
+    const put = async (next: readonly MarketId[]): Promise<Refused | null> => {
+      const is = await watched(m.id, Promise.resolve(plug.watchlist.set(next)));
+      return is && 'refused' in is ? { ...is, words: `${m.base}: ${is.words}` } : null;
+    };
     if (now)
       act(
         'watch',
@@ -1607,11 +1631,11 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
           to: 'stay',
           run: () => {
             const w = list(plug.watchlist);
-            plug.watchlist.set(w.includes(m.id) ? w.filter((x) => x !== m.id) : [...w, m.id]);
+            return put(w.includes(m.id) ? w.filter((x) => x !== m.id) : [...w, m.id]);
           },
           undo: {
             words: now.includes(m.id) ? `taking ${m.base} off the watchlist` : `watching ${m.base}`,
-            do: { to: 'stay', run: () => plug.watchlist.set(now) },
+            do: { to: 'stay', run: () => put(now) },
           },
         },
         { key: 'mod+shift+f' },
@@ -1780,8 +1804,8 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         'Forget this word',
         {
           to: 'stay',
-          run: () => s.mine.drop(w.word),
-          undo: { words: `forgetting “${w.word}”`, do: { to: 'stay', run: () => s.mine.keep(w) } },
+          run: () => void s.mine.drop(w.word),
+          undo: { words: `forgetting “${w.word}”`, do: { to: 'stay', run: () => void s.mine.keep(w) } },
         },
         { danger: true },
       );
@@ -1814,11 +1838,11 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
   }
   if (t.is === 'market' || (t.is === 'place' && r.id !== 'beside') || /^(do|set):/.test(r.id)) {
     act('alias', r.word ? 'Change its short word…' : 'Give it a short word…', { to: 'ask', ask: askAlias(s, r) });
-    if (r.word) act('unword', 'Forget its short word', { to: 'stay', run: () => s.mine.drop(r.word!) });
+    if (r.word) act('unword', 'Forget its short word', { to: 'stay', run: () => void s.mine.drop(r.word!) });
   }
   // An answer is no habit: beside it Enter would throw something away instead of doing nothing.
   if (r.id !== 'question' && s.mine.points(r.id) > 0)
-    act('forget', 'Forget that I use this', { to: 'stay', run: () => s.mine.forget(r.id) });
+    act('forget', 'Forget that I use this', { to: 'stay', run: () => void s.mine.forget(r.id) });
   const keys = ['enter', 'mod+enter', 'alt+enter'] as const;
   const shown = out.map((a, i) => (i < 3 && !a.key ? { ...a, key: keys[i]! } : a));
   return r.gone ? shown.map((a) => ({ ...a, off: GONE })) : shown;

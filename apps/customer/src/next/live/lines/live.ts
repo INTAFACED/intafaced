@@ -25,13 +25,14 @@ import type {
   Time,
   Trade,
 } from '../../plug.ts';
-import type { Facts, Line, Lines, MoneyMove, Silence, Speaker, WorstDayMove } from '../../plug/lines.ts';
+import type { Facts, Line, Lines, MoneyMove, Silence, Soon, Speaker, WorstDayMove } from '../../plug/lines.ts';
 import type { Way } from '../../plug/markets.ts';
 import type { Gap, Place } from '../../plug/money.ts';
 import type { Rules } from '../../plug/rest.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { cell } from '../cell.ts';
 import { derive, type Get } from '../store.ts';
+import { leaveComes } from './leave.ts';
 import { SPEAKERS } from './speakers.ts';
 import {
   deliverBrowserNotice,
@@ -87,6 +88,12 @@ export interface LinesDeps {
 }
 
 const OFF_LIVE: Live<Line | null> = still<Line | null>({ is: 'known', value: null, at: 0 });
+
+const SOON = {
+  comes: { is: 'known', value: 'comes', at: 0 },
+  maybe: { is: 'known', value: 'maybe', at: 0 },
+  no: { is: 'known', value: 'no', at: 0 },
+} as const satisfies Record<Soon, Known<Soon>>;
 
 const readVal = <T>(k: Known<T> | undefined, fallback: T): T => (k && 'value' in k ? k.value : fallback);
 
@@ -249,6 +256,20 @@ export function createLines(deps: LinesDeps): {
     return lastKnown;
   });
 
+  const soon: Live<Soon> = derive((get): Known<Soon> => {
+    const silenceKnown = get(deps.silence);
+    const facts = snapshot(get);
+    if (facts.mode === 'watching') return SOON.no;
+    if (leaveComes(facts)) return SOON.comes;
+    const extras = deps.extraLines?.map((feed) => get(feed)) ?? [];
+    if (silenceKnown.is === 'loading') {
+      const told = extras.map((one) => readVal(one, null));
+      if (pickAllowed(facts, told, { is: 'known', value: EMPTY_SILENCE, at: 0 }, true)) return SOON.comes;
+    }
+    const deciding = [silenceKnown, facts.positions, facts.orders, facts.account, facts.dangers, ...extras];
+    return deciding.some((one) => one.is === 'loading') ? SOON.maybe : SOON.no;
+  });
+
   /** Unfiltered winner for off-screen urgent notices: pressing "Later" on screen never hides a bare trade from background alerts. */
   let lastUrgent: Known<Line | null> = { is: 'known', value: null, at: 0 };
   const liveUrgent: Live<Line | null> = derive((get) => {
@@ -339,6 +360,7 @@ export function createLines(deps: LinesDeps): {
     lines: {
       on: true,
       now: liveNow,
+      soon,
       ...(deps.worstDay ? { worstDay: deps.worstDay } : {}),
       ...(deps.stops ? { stops: deps.stops } : {}),
       withDraft,

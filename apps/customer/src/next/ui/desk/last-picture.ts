@@ -1,0 +1,87 @@
+/**
+ * The desk as it stands now, for the first moment of the next visit (`frame/last.ts`). It becomes a picture, so nothing in it can be pressed or read by the
+ * app. What is about to be decided is never in it: while a review, a window or a question is open there is none, and the ticket has no figure.
+ */
+import { photo } from '../../base/photo';
+import { clockTime, dayDate } from '../../base/shared';
+import { sign } from '../../frame/sign';
+import type { Shown } from '../../frame/last';
+import type { Drawn } from '../../enter/load';
+
+/** These two are the ones of `frame/last.ts`. The page asks for that file alone, so nothing is shared with it, and the test holds them alike. */
+export const OPEN =
+  'dialog[open],[role=dialog]:not(dialog,[popover]),[role=alertdialog]:not(dialog,[popover]),[role=menu]:not([popover]),:popover-open';
+export const waits = (box: Element): boolean =>
+  !!box.querySelector('.pending[role=status]') ||
+  [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
+// An order that is being written stands as lines on the chart too.
+const BUSY = `${OPEN},.orderForm[data-open],.later.over,.workArea[inert],.waitReady,.stopResult,.boxBroken`,
+  FLOATS = 'dialog,[popover],[role=tooltip],.notice,.foot .warn,script,style';
+
+/** What a box is. Its name says only what it once came as: every box can be changed into another one. */
+const takesOrders = (box: Element): boolean => !!box.querySelector('.ticket, .orderForm');
+const draws = (box: Element): boolean => !!box.querySelector('.chart');
+/** Everything on it is there and of now, and nobody is in the middle of something. */
+export function stands(desk: HTMLElement): boolean {
+  const boxes = [...desk.querySelectorAll<HTMLElement>('.box:not([hidden])')];
+  return (
+    boxes.length > 0 &&
+    !desk.hasAttribute('data-asleep') &&
+    !!desk.querySelector('.foot:not(.old, .waking)') &&
+    !desk.querySelector(BUSY) &&
+    !boxes.some(waits) &&
+    boxes.filter(draws).every((one) => [...one.querySelectorAll<Drawn>('canvas')].some((c) => c.candles))
+  );
+}
+
+/** How old figures look on the desk, and nothing that could be taken for one of now. */
+export function asOld(copy: HTMLElement, at: number): void {
+  for (const one of copy.querySelectorAll(FLOATS)) one.remove();
+  copy.setAttribute('data-asleep', '');
+  for (const one of copy.querySelectorAll('.ladder, .printsList')) one.classList.add('before');
+  // What somebody typed was for then.
+  for (const one of copy.querySelectorAll('input')) one.removeAttribute('value');
+  for (const ticket of copy.querySelectorAll('.box')) {
+    if (!takesOrders(ticket)) continue;
+    const words = document.createTreeWalker(ticket, NodeFilter.SHOW_TEXT);
+    // Room as wide as the figure was, so nothing moves up.
+    while (words.nextNode()) {
+      const one = words.currentNode;
+      if (/\d/.test(one.nodeValue ?? '')) one.nodeValue = one.nodeValue!.replace(/\S/g, '\u2007');
+    }
+    for (const one of ticket.querySelectorAll('[placeholder]')) one.removeAttribute('placeholder');
+  }
+  const foot = copy.querySelector('.foot'),
+    said = foot?.querySelector('.sayAll');
+  foot?.classList.add('waking');
+  if (said) said.textContent = `As of ${dayDate(at)}, ${clockTime(at)} · opening the desk…`;
+}
+
+/** How much is written where somebody sees it. A list goes on far below its edge, and those rows come late. */
+export function wordsOf(box: Element): number {
+  const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT),
+    { top, bottom } = box.getBoundingClientRect();
+  let n = 0;
+  while (words.nextNode()) {
+    const at = words.currentNode.parentElement!.getBoundingClientRect();
+    if (at.height && at.top < bottom && at.bottom > top) n += words.currentNode.nodeValue!.length;
+  }
+  return n;
+}
+export async function take(user: string | null, market: string): Promise<(Omit<Shown, 'in'> & { readonly picture: Blob }) | null> {
+  const desk = document.querySelector<HTMLElement>('#root .summit');
+  if (!desk?.offsetWidth || !stands(desk)) return null;
+  const at = Date.now(),
+    place = (one: Element): Shown['foot'] => {
+      const { x, y, width, height } = one.getBoundingClientRect();
+      return [x / innerWidth, y / innerHeight, width / innerWidth, height / innerHeight];
+    },
+    boxes = [...desk.querySelectorAll<HTMLElement>('.box:not([hidden])')]
+      .filter((one) => !takesOrders(one))
+      .map((one) => ({ is: one.dataset['box'] ?? '', at: place(one), words: wordsOf(one) })),
+    foot = place(desk.querySelector('.foot')!),
+    is = sign(user);
+  const picture = await photo(desk, (copy) => asOld(copy, at));
+  // The desk went on being arranged meanwhile.
+  return is === sign(user) ? { at, sign: is, market, boxes, foot, picture } : null;
+}

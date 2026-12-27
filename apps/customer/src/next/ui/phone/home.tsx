@@ -30,7 +30,7 @@ import { heldOnly } from '../../base/if-moved.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine, usePushOffer, type PushOfferState } from '../columns/one-line.ts';
+import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, useRoomCard, type PushOfferState } from '../columns/one-line.ts';
 import { countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
@@ -394,7 +394,11 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     if (!oneLine && laterId !== null) setLaterId(null);
   }, [oneLine, laterId]);
   const pushOffer = usePushOffer(plug);
-  const phoneOneLine = oneLine && laterId !== oneLine.id ? oneLine : null;
+  // What a stop sold asks for nothing, so it never stands in the place of what does.
+  const phoneOneLine = oneLine && laterId !== oneLine.id && !(oneLine.moment === 'sold' && need.length > 0) ? oneLine : null;
+  const { room } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null && !pushOffer.open });
+  const more = need.filter((n) => !isStanding(n)),
+    others = more.length > 0;
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)
@@ -476,6 +480,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             pushOffer.afterLater(line);
           }}
         />
+      ) : room ? (
+        others ? (
+          <Needs all={more} trades={trades.length > 0} />
+        ) : (
+          <LineRoom trades={trades.length > 0} calm={calm} beside={standing.length > 0} />
+        )
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
         <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
@@ -501,8 +511,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {!visits && !reading?.snapshot && !first.previewing ? (
         <>
           {oneLineMode ? (
-            !phoneOneLine && !pushOffer.open && need.length > standing.length ? (
-              <Needs all={need.filter((n) => !isStanding(n))} trades={trades.length > 0} />
+            !phoneOneLine && !pushOffer.open && !room && others ? (
+              <Needs all={more} trades={trades.length > 0} />
             ) : null
           ) : need.length || (!first.visible && calm) ? (
             <Needs all={need} trades={trades.length > 0} />
@@ -680,6 +690,17 @@ function Received(): JSX.Element | null {
     </Pane>
   ) : null;
 }
+/** The place of the one sentence, as high as it, until it is there. `beside`: an unanswered order or a transfer that waits stands over it, and then nothing calm may be said under that. */
+function LineRoom({ beside, ...of }: { trades: boolean; calm: boolean; beside: boolean }): JSX.Element | null {
+  const { title, words, read } = useRoomCard(usePlug(), of);
+  if (read && beside) return null;
+  return (
+    <Pane className="needs calm one-line-pane" label="What needs you">
+      <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
+      <p className="words">{words}</p>
+    </Pane>
+  );
+}
 function CalmLeaving({ but }: { but: string }): JSX.Element {
   const plug = usePlug(),
     leaving = useKnown(plug.leaving);
@@ -729,11 +750,13 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
     onPress();
   };
 
+  const sold = line.moment === 'sold',
+    title = sold ? 'Last trade' : 'Needs you';
   return (
-    <Pane className="needs warm one-line-pane" needs label="Needs you">
+    <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
       <Title
         more={
-          urgencyOf(line) !== 'forced' && line.press !== null && !confirmMost ? (
+          urgencyOf(line) !== 'forced' && line.press !== null && !sold && !confirmMost ? (
             <button
               type="button"
               className="dim"
@@ -747,7 +770,7 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
           ) : null
         }
       >
-        Needs you
+        {title}
       </Title>
       {confirmMost ? (
         <>
@@ -1524,6 +1547,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
           {!t.each.length && !moved(t.rest) && !moved(is.trades) && !did.length ? <p className="words">Nothing changed.</p> : null}
         </>
       )}
+      <Holds name="while-phone" waits={!is || !lines} />
     </Pane>
   );
 }

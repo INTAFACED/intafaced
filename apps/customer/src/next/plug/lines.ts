@@ -1,7 +1,7 @@
 /**
- * ONE LINE: one short sentence with one button at the seven moments that matter, and silence otherwise.
+ * ONE LINE: one short sentence with one button at the eight moments that matter, and silence otherwise.
  *
- * Shared pure types live here in `plug/` so `base/` (⌘K / ASK), `ui/` (Desk, Home, Phone), and `live/` (the seven
+ * Shared pure types live here in `plug/` so `base/` (⌘K / ASK), `ui/` (Desk, Home, Phone), and `live/` (the eight
  * speakers and arbitrator) all speak the same contract without breaking the one-way layer wall (`wall.test.ts`).
  *
  * Re-exported alongside the arbitrator (`pick`) from `live/lines/index.ts`.
@@ -20,8 +20,8 @@ export interface WorstDayMove {
   readonly up: Dec | null;
 }
 
-/** The seven moments at which the app may speak one short sentence. */
-export type Moment = 'start' | 'before' | 'open' | 'day' | 'loss' | 'win' | 'leave';
+/** The eight moments at which the app may speak one short sentence. */
+export type Moment = 'start' | 'before' | 'open' | 'day' | 'loss' | 'win' | 'leave' | 'sold';
 
 /**
  * Strict priority order when two moments want to speak at once:
@@ -30,8 +30,9 @@ export type Moment = 'start' | 'before' | 'open' | 'day' | 'loss' | 'win' | 'lea
  *   3. `day-limit`   — the day's limit (reached or offered once)
  *   4. `safe-money`  — money that must stay safe (start, before a trade, or after a loss)
  *   5. `win`         — moving profit to safe money
+ *   6. `told`        — what a stop sold, and that the price is lower now: nothing has to be done, so everything else speaks first
  */
-export type Urgency = 'forced' | 'unprotected' | 'day-limit' | 'safe-money' | 'win';
+export type Urgency = 'forced' | 'unprotected' | 'day-limit' | 'safe-money' | 'win' | 'told';
 
 /** Moving money between a person's own places (always reviewed and signed by the person, never the trading key). */
 export type MoneyMove = MoneyDraft;
@@ -166,11 +167,17 @@ export interface Silence {
  * Exposed on `plug.lines` so `base/command` (ASK) and `ui/` (Desk, Home, Phone) consume the single winning verdict
  * without importing `live/`. Stays behind the off-by-default switch `one-line` until turned on.
  */
+export type Soon = 'comes' | 'maybe' | 'no';
 export interface Lines {
   /** Whether the `one-line` switch is active (false by default for everybody). */
   readonly on: boolean;
   /** Single winning line for the current account state, or `null` when calm or when `on` is false. */
   readonly now: Live<Line | null>;
+  /**
+   * Whether a sentence may still follow while `now` has none, so that its place can be kept free. `comes`: there is something to say, and a sum or a
+   * choice of this person in it is still being read. `maybe`: what decides it hasn't answered yet. Absent: nothing follows.
+   */
+  readonly soon?: Live<Soon>;
   /** Each open market's worst 24-hour adverse move over the past year from daily prices, shared with search answers. */
   readonly worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>;
   /** Judge-verified wide stop prices for bare markets that hold jointly on their money, shared with search answers. */

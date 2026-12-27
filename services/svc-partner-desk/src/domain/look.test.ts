@@ -183,6 +183,14 @@ describe('what we know ourselves about the account speaks too', () => {
     venue.trades = [f];
     expect(await look()).toEqual({ kind: 'absent' });
   });
+  it('it is still missing a day after it was listed: it is gone for good, and the order can be gone with it', async () => {
+    const DAY = 86_400_000;
+    venue.known = { orders: [], trades: [{ at: 1_500, time: 1_200, key: keyOf(trade(0n, 0n, 1_200)) }] };
+    venue.now = 1_500 + DAY - 1;
+    expect(await look()).toEqual({ kind: 'too_old' });
+    venue.now = 1_500 + DAY;
+    expect(await look()).toEqual({ kind: 'against', why: 'hole' });
+  });
   it('a position that does not fit is still said', async () => {
     venue.known = order(1_500, 2n, 0n);
     venue.position = 5n;

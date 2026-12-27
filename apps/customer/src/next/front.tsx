@@ -24,11 +24,11 @@ import { changedHands, pageSession, signOut } from '../features/session/page-ses
 import type { Visit } from './base/house';
 import { useBorrowed } from './base/borrowed';
 import { DeskEntry, DeskSeat, DeskSize, listenForSearch, listenForSide, searchLine, type Entry, type Seat } from './base/desk-entry';
-import { letSee } from './base/first-picture';
+import { framed, letSee } from './base/first-picture';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
 import { outcomeWaits } from './base/recorded';
-import { openSize, pageSize, sizeThen } from './base/size';
+import { FIRST, openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
 import { onceSeen } from './base/windows';
@@ -69,14 +69,13 @@ const loading: Partial<Record<NextPage, Promise<void>>> = {};
 const warmDeskFonts = (): Promise<void> => {
   const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
   if (!fonts?.load) return Promise.resolve();
-  // Avoid blank-text first frame on Desk's font-display:block faces without ever stalling or rejecting navigation.
+  // Avoid blank-text first frame on Desk's font-display:block face without ever stalling or rejecting navigation. One file holds every weight of it, and
+  // the desk is written in no other: the letters of its two other finishes would be 87 kB that nobody sees.
   try {
-    const load = Promise.allSettled([
-      fonts.load('400 12px Inter'),
-      fonts.load('500 12px Inter'),
-      fonts.load('400 12px Geist'),
-      fonts.load('460 12px "Instrument Sans"'),
-    ]).then(() => undefined);
+    const load = fonts.load('400 12px Inter').then(
+      () => undefined,
+      () => undefined,
+    );
     return Promise.race([load, new Promise<void>((r) => setTimeout(r, 120))]);
   } catch {
     return Promise.resolve();
@@ -101,8 +100,6 @@ const FIGURES_MS = 2_000;
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
 
-/** The sizes the owner picked: of the desk on his laptop and on his wide monitor, and of everything else. */
-const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 } };
 /** Nothing keeps two fingers from enlarging it. Every field is written in 16 pixels or more, so an iPhone doesn't enlarge the page by itself. */
 const PHONE_PAGE = 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
 /** A phone stays one when it is turned on its side; a window that is drawn narrow becomes one. */
@@ -281,8 +278,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const { desk: Desk, home: Home, phone: Phone, door: AtTheDoor } = here as Pages,
     first = atDoor ? 'door' : now.is,
     missing = !here[first],
-    // Whoever comes from the film has the desk's empty boxes before them, and their quiet word, long before.
-    late = useLate(missing, film ? 16_000 : undefined);
+    // Whoever comes from the film has the desk's empty boxes before them, and their quiet word, long before. Everybody else has its frame (`frame/`).
+    late = useLate(missing, film || framed() ? 16_000 : undefined);
   useEffect(() => {
     if (!missing) return;
     let gone = false;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Danger, Market, Position } from '../../plug.ts';
 import type { Facts } from '../../plug/lines.ts';
 import { isValidLine } from '../../base/one-line.ts';
-import { leave } from './leave.ts';
+import { leave, leaveComes } from './leave.ts';
 
 const MORNING = Date.UTC(2026, 11, 26, 9, 15, 0);
 const NOON = Date.UTC(2026, 11, 26, 12, 0, 0);
@@ -70,6 +70,21 @@ const baseFacts = (over: Partial<Facts> = {}): Facts => ({
 });
 
 describe('leave ("Before you go")', () => {
+  // Catches: no place kept for the sentence while its loss is read, or one kept for a trade that is protected, or on an account that is only watched.
+  it('comes in a moment for a trade without its whole protection, as long as its loss is being read', () => {
+    const open = (...value: Position[]) => ({ positions: { is: 'known' as const, at: MORNING, value } });
+    const covered = makePosition({ stop: { orderId: 's1', trigger: '88000', result: '-400', open: '-400' } });
+    const reads = { dangers: { is: 'loading' as const } };
+    expect(leaveComes(baseFacts({ ...open(makePosition()), ...reads }))).toBe(true);
+    expect(leaveComes(baseFacts({ ...open(makePosition()), account: { is: 'loading' } }))).toBe(true);
+    expect(leaveComes(baseFacts({ ...open(makePosition()), worstDay: {} }))).toBe(true);
+    expect(leaveComes(baseFacts(open(makePosition())))).toBe(false);
+    expect(leaveComes(baseFacts({ ...open(covered), ...reads }))).toBe(false);
+    expect(leaveComes(baseFacts({ ...open(), ...reads }))).toBe(false);
+    expect(leaveComes(baseFacts({ positions: { is: 'loading' }, ...reads }))).toBe(false);
+    expect(leaveComes(baseFacts({ ...open(makePosition()), ...reads, mode: 'watching' }))).toBe(false);
+  });
+
   it('stays completely silent for calm accounts, covered positions, and watched accounts', () => {
     expect(leave(baseFacts())).toBeNull();
     const covered = makePosition({

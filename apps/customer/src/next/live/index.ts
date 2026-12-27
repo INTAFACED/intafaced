@@ -12,7 +12,7 @@ import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import { visitAt } from '../places';
-import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
+import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { oneLineOn } from '../base/one-line';
 import { worstDayFromPastPrices, worstDayFromVenueCandles, type WorstDayMove } from '../base/worst-day';
@@ -42,7 +42,7 @@ import { everyFundingKey, leftRead } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
-import { createLines, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
+import { createLines, createSoldLine, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
@@ -55,6 +55,7 @@ import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
+import { createLastPicture } from './last-picture';
 import { startListsKept } from './lists-kept';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
@@ -419,7 +420,18 @@ const own = <T>(name: string, load: (signal: AbortSignal) => Promise<ApiResult<T
     },
   };
 };
-const watched = own<AlertList>('watched', (signal) => listAlerts(api.read(), signal), WATCHED_MS, 'What waits can’t be read right now.');
+const newestWatched = cell<AlertList | null>({ is: 'known', value: null, at: 0 });
+const watched = own<AlertList>(
+  'watched',
+  async (signal) => {
+    const user = userId.read();
+    const now = await listAlerts(api.read(), signal);
+    if (now.ok && !signal.aborted && userId.read() === user) newestWatched.set({ is: 'known', value: now.data, at: Date.now() });
+    return now;
+  },
+  WATCHED_MS,
+  'What waits can’t be read right now.',
+);
 const rang = own(
   'rang',
   (signal) => listAlertTriggers(api.read(), { limit: 100 }, signal),
@@ -437,6 +449,7 @@ const alerts = createAlerts({
   api: () => api.read(),
   userId,
   kept: watched.now,
+  newest: newestWatched,
   rang: derive((get) => map(get(rang.now), ({ items }) => items)),
   quota: quota.now,
   ways: derive((get) => map(get(notifyChannels.now), alertWaysOf)),
@@ -588,6 +601,7 @@ const safeMoney = createSafeMoneyPart({
   ways: liveMoney.ways,
   moves: liveMoney.moves,
   leftRead,
+  explained: then.explained,
   trades,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
   moneyPreview: (draft) => liveMoney.preview(draft),
@@ -694,6 +708,20 @@ const person = createPerson({
   settle: () => ownWallet(api.read(), madeOne),
   trading: access,
 });
+/** How the desk looked last, for the first moment of the next visit. */
+const lastPicture = createLastPicture({
+  userId,
+  visits: derive((get) => {
+    const now = get(account.who);
+    return 'value' in now && now.value.as === 'visitor';
+  }),
+  account: riskScope,
+  hidden: derive((get) => {
+    // As long as nobody can say it, they are.
+    const now = person.settings && get(person.settings);
+    return !now || !('value' in now) || now.value.hideAmounts !== false;
+  }),
+});
 
 const liveDangers = withFailed(risk.dangers, owned);
 const devicePushWays: Live<readonly NoticeWay[]> = derive((get): Known<readonly NoticeWay[]> => {
@@ -707,6 +735,8 @@ const devicePushWays: Live<readonly NoticeWay[]> = derive((get): Known<readonly 
   return { ...state, value };
 });
 const lineKept = keeper(riskScope, { visitor: false });
+/** What their orders usually came to, from the moment money left trading. */
+const usualSize = lineKept<UsualKept | null>('usual-size', null);
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
   account: money.ownAccount,
@@ -731,8 +761,18 @@ const oneLine = createLines({
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
   noticeWays: devicePushWays,
   permission: () => readPermission(browserHost()),
-  extraLines: [safeMoney.line],
+  extraLines: [safeMoney.line, createSoldLine({ fills: account.readFills, quote: market.quote, markets: market.markets })],
 });
+
+/** Whether it had something to say, for the place that is kept for it at the next visit. */
+const said = remembered(
+  'said',
+  derive((get): Known<boolean> => {
+    const [now, soon] = [get(oneLine.lines.now), oneLine.lines.soon && get(oneLine.lines.soon)];
+    if ('value' in now && now.value) return { is: 'known', value: true, at: now.at };
+    return soon && (!('value' in soon) || soon.value !== 'no') ? { is: 'loading' } : { is: 'known', value: false, at: Date.now() };
+  }),
+);
 
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
@@ -759,10 +799,11 @@ const plug: Plug = {
   began: then.began,
   holdings: then.holdings,
   owned,
-  seen,
+  seen: { ...seen, said },
   money: liveMoney,
   safeMoney,
   ownWallets,
+  lastPicture: lastPicture.keep,
   /** Only play money can be a copy. One that stood at the last visit says so before the exchange has. */
   get copy() {
     const last = access.status() ? null : copied.seen.read();
@@ -794,6 +835,7 @@ const plug: Plug = {
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
   usualStop,
+  usualSize,
   reading: lazyLive(() =>
     import('./reading').then(({ createReading }) => createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined))),
   ),
@@ -886,6 +928,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
   watchSharedTrades();
   const stops = [
     remember(),
+    lastPicture.start(),
     startCandlesKept(),
     startListsKept(),
     startWallet(),

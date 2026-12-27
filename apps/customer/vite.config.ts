@@ -148,6 +148,28 @@ function noDuplicateModules(): Plugin {
   };
 }
 
+/** The first picture of the desk as one plain script: the page's head runs it before any file of the app is here (`src/app/boot.ts`). */
+export async function deskFrame(): Promise<string> {
+  const built = await build({
+    configFile: false,
+    root: CUSTOMER_ROOT,
+    publicDir: false,
+    logLevel: 'error',
+    build: {
+      target: 'es2022',
+      write: false,
+      minify: false,
+      cssMinify: true,
+      lib: { entry: 'src/next/frame/first.ts', formats: ['iife'], name: 'deskFrame' },
+    },
+  });
+  const files = [built].flat().flatMap((one) => ('output' in one ? one.output : []));
+  const [script] = files;
+  if (files.length !== 1 || script?.type !== 'chunk')
+    throw new Error(`The desk's frame is ${files.length} files. The head can run only one.`);
+  return script.code;
+}
+
 export function walkAwayPage(env: Record<string, string | undefined>): Plugin {
   return ownPage(
     'intafaced-walk-away-page',
@@ -169,7 +191,7 @@ export default defineConfig(({ mode }) => {
       noNodeBuiltins(),
       noAccountReader(),
       noDuplicateModules(),
-      pageBoot((script) => minifySync('boot.js', script).code),
+      pageBoot((script) => minifySync('boot.js', script).code, deskFrame),
       testBanner(env),
       hostDispatchReceipt(),
       walkAwayPage(env),
@@ -189,7 +211,8 @@ export default defineConfig(({ mode }) => {
       ...(fastFront ? { minify: false, cssMinify: false } : {}),
       assetsInlineLimit,
       rolldownOptions: {
-        input: 'index.html',
+        // The rest of that picture, and what shows a returning person their own last one: the page asks for them by itself, without waiting for the app.
+        input: { index: 'index.html', frame: 'src/next/frame/run.ts', last: 'src/next/frame/last-run.ts' },
         output: {
           codeSplitting: {
             groups: appChunks(),
