@@ -194,7 +194,8 @@ it('the newest trades come with the account, cost no question, and say from when
   const next = vi.fn((_soFar: object) => 'past' as const);
   const whole = async (slices: Fill[]) => {
     allowance.room.mockClear();
-    const { fromMs, lines } = await reader.fills(ADDRESS, 'person', { newest: await newest(three, slices), next });
+    const anew = new AddressReader({ ...exchange, allowance });
+    const { fromMs, lines } = await anew.fills(ADDRESS, 'person', { newest: await newest(three, slices), next });
     return { fromMs, lines: lines.map(({ atMs }) => atMs), asked: allowance.room.mock.calls };
   };
   expect(await whole([])).toEqual({ fromMs: null, lines: [1_000, 2_000, 3_000], asked: [[20, 'person']] });
@@ -239,7 +240,7 @@ it('what was read of its trades a moment ago serves again, exactly when nothing 
   const seen = { again: 0, one: 0, anew: 0 };
   for (let run = 0; run < 300; run += 1) {
     const { exchange, allowance, reader } = reading({ coins: [usdc('5.0')] });
-    const all = { fills: [] as object[], slices: [] as object[] };
+    const all: Record<'fills' | 'slices', NonNullable<FakeExchange['trades']>['fills'][number][]> = { fills: [], slices: [] };
     const when: number[] = [];
     let now = 1_000;
     // Now and then two of them in the same moment.
