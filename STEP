@@ -1,4 +1,5 @@
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(8000);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(1500);
-await page.keyboard.type('what happened'); await page.waitForTimeout(3000);
-await t.snap('search-happened');
+await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
+await t.snap('col-activity');
+await page.getByText('Funding',{exact:true}).last().click(); await page.waitForTimeout(6000);
+await t.snap('col-activity-funding');
+print(page.url(), (await page.locator('body').innerText()).match(/Nothing has happened yet[^\n]*|Nothing fits[^\n]*|Still reading[^\n]*|couldn’t be read[^\n]*|didn’t answer[^\n]*/g));
