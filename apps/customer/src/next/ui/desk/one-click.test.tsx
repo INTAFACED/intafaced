@@ -122,6 +122,7 @@ Object.defineProperties(plug, { positions: { get: () => positions }, holds: { ge
 
 const tell = vi.fn();
 let show: (market: Market) => void;
+let press: ReturnType<typeof useSending>['begin'];
 /** The desk's own shell in small: one window at a time, and beside it the one order that has none. */
 function Desk() {
   const [m, to] = useState(market),
@@ -130,6 +131,7 @@ function Desk() {
     [took, take] = useState<{ draft: Draft; atOnce: boolean } | null>(null);
   show = to;
   const { once, begin, loud, end } = useSending();
+  press = begin;
   const review = useCallback((draft: Draft, _hold?: unknown, still?: StillMeant) => (still ? begin(draft, still) : ask(draft)), [begin]);
   const sending = once && !once.loud ? once.draft : null;
   const shell = {
@@ -358,15 +360,44 @@ describe('one-click trading on perpetuals', () => {
     expect(sent).toEqual([]);
   });
 
-  // Catches: this page still sending after it was switched off in another tab.
-  it('opens the review once it was switched off in another tab', async () => {
+  // Catches: this page still sending after it was switched off in another tab, before the press or while the order is checked.
+  it.each(['before the press', 'while the order is checked'])(
+    'opens the review once it was switched off in another tab %s',
+    async (when) => {
+      const off = () =>
+        localStorage.setItem(
+          Object.keys(localStorage).find((one) => one.includes('one-click'))!,
+          'null',
+        );
+      let read = () => {};
+      reads = () => new Promise((go) => (read = () => go({})));
+      await turnOn();
+      await limit();
+      if (when === 'before the press') off();
+      await click(theKey());
+      off();
+      await act(async () => read());
+      expect(review()).not.toBeNull();
+      expect(sent).toEqual([]);
+    },
+  );
+
+  // Catches: an order in another market taking the place of the one that is on its way, whose answer then reaches nobody.
+  it('takes no other order while one is on its way, in any market', async () => {
+    let answer: (said: Outcome) => void = () => {};
+    answers = () => new Promise((go) => (answer = go));
     await turnOn();
     await limit();
-    const [name] = Object.keys(localStorage).filter((one) => one.includes('one-click'));
-    localStorage.setItem(name!, 'null');
     await click(theKey());
-    expect(review()).not.toBeNull();
-    expect(sent).toEqual([]);
+    expect(sent).toHaveLength(1);
+    await act(async () => show(other));
+    await limit();
+    expect(keySays()).toContain('Sending');
+    await click(theKey());
+    await act(async () => press({ ...sent[0]!.draft, market: other.id } as Draft, () => null));
+    expect(sent).toHaveLength(1);
+    await act(async () => answer(accepted));
+    expect(tell).toHaveBeenLastCalledWith('Placed: buy 1 X at 97.00', true);
   });
 
   // Catches: an order leaving that is no longer on the ticket, or not saying that it didn't leave.

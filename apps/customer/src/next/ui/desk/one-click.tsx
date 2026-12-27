@@ -131,7 +131,7 @@ export interface OnePress {
   readonly goes: boolean;
   /** The switch is on, and this is why the review opens all the same. */
   readonly why: string;
-  /** It is on its way, and the key takes no other press. */
+  /** One is on its way, in this market or another, and no key takes another press until it has its answer. */
   readonly sending: boolean;
   go(): void;
 }
@@ -139,7 +139,7 @@ export interface OnePress {
 export function useOnePress(m: Market, t: Plan, danger: boolean): OnePress {
   const click = useOneClick(),
     { review } = useShell(),
-    sending = useDeskEvents().sending ?? null,
+    { sending } = useDeskEvents(),
     on = click.on && m.kind === 'perp',
     setting = t.setting,
     ready = on && !t.issue && !t.next && t.draft && t.preview ? { draft: asMeant(t.draft), preview: t.preview } : null;
@@ -185,7 +185,7 @@ export function useOnePress(m: Market, t: Plan, danger: boolean): OnePress {
   return {
     goes,
     why: on && why ? WHY[why] : '',
-    sending: !!sending && 'market' in sending && sending.market === m.id,
+    sending: !!sending,
     go() {
       if (!t.draft || !ready || !preview || !click.now() || asked(ready.draft, preview) !== null) return t.submit();
       const key = JSON.stringify(t.draft),
