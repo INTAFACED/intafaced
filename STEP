@@ -9,6 +9,6 @@ const place = async (words, name) => {
   if (!box) return print('no hold button for', words, '|', (await page.locator('button:visible').allInnerTexts()).filter(Boolean).slice(-6).join(' | ').replace(/\n/g, ' '));
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up(); await page.waitForTimeout(4000);
 };
-await place('buy $20000 me at 5x no stop', 'me'); await place('short $20000 fogo at 5x no stop', 'fogo');
+await place('buy $14000 me at 3x no stop', 'me'); await place('short $14000 fogo at 3x no stop', 'fogo');
 await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(6000);
 print((await page.evaluate(() => document.body.innerText)).slice(0, 1300)); print(await t.snap('two-open'));
