@@ -1,8 +1,3 @@
 const see = async (p) => p.evaluate(() => JSON.stringify({all:document.querySelectorAll('img.coin').length,two:[...document.querySelectorAll('.coin.letters')].filter(x=>x.textContent.length===2).map(x=>{let e=x;for(let i=0;i<5&&e.textContent.length<6;i++)e=e.parentElement;return e.textContent.replace(/\s+/g,' ').slice(0,45)})}));
-await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-await page.getByText('Markets', { exact: true }).first().click(); await page.waitForTimeout(3000);
-print(page.url()); await t.snap('l1'); print(await see(page));
-const want=['Amazon','Sandisk','SK Hynix','Memory','South Korea','Pons','CHIP','ANT'];
-const ph = await home('phone'); await ph.page.waitForTimeout(1500);
-await ph.page.getByText('Markets', { exact: true }).first().click(); await ph.page.waitForTimeout(3000);
-print(ph.page.url()); await ph.snap('p1'); print(await see(ph.page));
+await t.go('/trade'); await page.waitForTimeout(2500); print(page.url()); await t.snap('l1'); print(await see(page));
+const ph = await home('phone'); await ph.go('/trade'); await ph.page.waitForTimeout(2500); print(ph.page.url()); await ph.snap('p1'); print(await see(ph.page));
