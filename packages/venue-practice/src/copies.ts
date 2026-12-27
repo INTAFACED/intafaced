@@ -24,7 +24,10 @@ import type {
 import { beforeOf, heldFor, heldFrom, newestOf, type WholeTrade } from './before.js';
 import { besideOf, historyOf, type CopySource } from './copy.js';
 
-export type AddressReads = Pick<AddressReader, 'account' | 'coins' | 'volume' | 'record' | 'role' | 'others' | 'fills' | 'funding'>;
+export type AddressReads = Pick<
+  AddressReader,
+  'account' | 'coins' | 'volume' | 'record' | 'role' | 'others' | 'fills' | 'hasTrades' | 'funding'
+>;
 
 /** The account a person has here right now. */
 export interface Standing {
@@ -248,14 +251,17 @@ export class AccountCopies {
     const leaves = () => (page?.closed.length ? LEFT_TO_THE_OTHERS : 0);
     const turn = (count: number) => (this.roomFor('soon', { count, leaves: leaves() }) ? 'person' : 'past');
     const shared = shown ? null : this.sharedPast(address, real);
-    if (!shared && job.visitor && !this.roomFor('past', { leaves: leaves() })) return page ?? told('too_often');
+    // Somebody looked at the same account a moment ago, or they did it themselves before they signed up.
+    const again = newest !== undefined && this.reads.hasTrades(address);
+    if (!shared && !again && job.visitor && !this.roomFor('past', { leaves: leaves() })) return page ?? told('too_often');
     job.before = page ?? told('coming');
     const next = (soFar: RealLines<RealFill>) => {
       page = (shown ? newestOf(soFar, about) : null) ?? page;
       if (page) job.before = page;
       return turn(1);
     };
-    const read = () => (newest ? this.reads.fills(address, turn(1), { newest, next }) : this.reads.fills(address, turn(2)));
+    const read = () =>
+      newest ? this.reads.fills(address, again ? 'past' : turn(1), { newest, next }) : this.reads.fills(address, turn(2));
     (shared ?? (shown ? read() : this.readLentPast(address, real, read))).then(
       async (lines) => {
         const before = beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs });
