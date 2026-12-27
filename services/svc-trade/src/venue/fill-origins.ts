@@ -62,3 +62,25 @@ export async function withOrigins(
   if (rows) told.set(fills.value, { orders: orders.value, fills: lastingWire(value, `[${rows.join(',')}]`) });
   return { ...fills, value };
 }
+
+/** An order can come into the list this long after its trade. A list read beside the trades may lack those, one read after them has more of them. */
+const JUST_FILLED_MS = 60_000;
+
+/**
+ * The fills with their origins, both lists read side by side. Only when a trade is so young that its order may be missing from a list read at the
+ * same moment, or another account came to stand there in between, is that list read once more after the fills.
+ */
+export async function fillsWithOrigins(
+  venue: Pick<UserVenue, 'fills' | 'orderHistory'>,
+  account: UserVenueAccount,
+  since: Date,
+): Promise<AsOf<readonly FillOfOrder[]>> {
+  const startedMs = Date.now();
+  const beside = Promise.resolve(venue.orderHistory?.(account) ?? null).catch(() => null);
+  const fills = await venue.fills(account, since, true);
+  if (fills.value.length === 0) return fills;
+  const orders = await beside;
+  if (!orders) return fills;
+  const young = fills.value.some((fill) => fill.venueClientOrderId !== null && fill.filledAt.getTime() >= startedMs - JUST_FILLED_MS);
+  return withOrigins(young || orders.account !== fills.account ? venue : { orderHistory: async () => orders }, account, fills);
+}

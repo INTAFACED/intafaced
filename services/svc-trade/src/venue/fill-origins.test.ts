@@ -10,7 +10,7 @@ import {
   type UserVenueOrder,
   type UserVenueOrderRecord,
 } from '@intafaced/venue-contracts';
-import { withOrigins } from './fill-origins.js';
+import { fillsWithOrigins, withOrigins } from './fill-origins.js';
 
 const account: UserVenueAccount = { venueId: 'practice', owner: '0x01', subAccount: null };
 const fill = (id: string | null) => partial<UserVenueFill>({ fillId: `f-${id}`, venueClientOrderId: id });
@@ -84,5 +84,45 @@ describe('what the order of a fill was', () => {
     expect((await read([first, next], [])).value[0]?.origin).toBeUndefined();
     await read([{ ...first, amount: 1n }], [listed('one', 'user')], '0x02');
     expect(venueWireText(start)).toBe(JSON.stringify(encodeVenueWire(start)));
+  });
+
+  // Catches: a trade whose order came into the list a moment after it is told without its origin, because that list is now read beside the trades.
+  it('reads both lists side by side, and the orders once more only behind a trade of this minute or another account', async () => {
+    const steps: string[] = [];
+    const slowly = async <T>(what: string, answer: () => T): Promise<T> => {
+      steps.push(what);
+      await new Promise((go) => setTimeout(go, 5));
+      steps.push(`${what} here`);
+      return answer();
+    };
+    const read = async (filledAt: Date, { listedLate = false, owners = ['1', '1'] }: { listedLate?: boolean; owners?: string[] } = {}) => {
+      steps.length = 0;
+      let asked = 0;
+      const got = await fillsWithOrigins(
+        {
+          fills: () => slowly('fills', () => ({ ...fills, account: '1', value: [{ ...fill('stop'), filledAt }] })),
+          orderHistory: () => {
+            const turn = asked++;
+            const value = listedLate && turn === 0 ? [] : [listed('stop', 'stop')];
+            return slowly('orders', () => ({ ...fills, account: owners[turn] ?? '1', value }));
+          },
+        },
+        account,
+        new Date(0),
+      );
+      return [got.value.map((one) => one.origin), asked];
+    };
+    expect(await read(new Date(Date.now() - 3_600_000))).toEqual([['stop'], 1]);
+    expect(steps.slice(0, 2)).toEqual(['orders', 'fills']);
+    expect(await read(new Date(), { listedLate: true })).toEqual([['stop'], 2]);
+    expect(await read(new Date(0), { owners: ['2', '1'] })).toEqual([['stop'], 2]);
+  });
+
+  it('gives the fills without origins when there are no orders to read, and refuses with the fills', async () => {
+    const lists = { ...fills, value: [fill('stop')] };
+    expect(await fillsWithOrigins({ fills: async () => lists }, account, new Date(0))).toBe(lists);
+    const failed = () => Promise.reject(new Error('TEST: not read'));
+    expect(await fillsWithOrigins({ fills: async () => lists, orderHistory: failed }, account, new Date(0))).toBe(lists);
+    await expect(fillsWithOrigins({ fills: failed, orderHistory: failed }, account, new Date(0))).rejects.toThrow('TEST: not read');
   });
 });
