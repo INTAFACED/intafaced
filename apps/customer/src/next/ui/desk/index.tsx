@@ -95,7 +95,7 @@ import { chosenName } from '../../base/named';
 import { usePress } from '../../base/press';
 import { pageSize, sharpOf } from '../../base/size';
 import { clockTime, dayDate } from '../../base/shared';
-import { usePrices, useUnsure } from '../../base/prices';
+import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
 import { DeskEntry, DeskSeat, isSearchKey } from '../../base/desk-entry';
@@ -444,6 +444,13 @@ function FlowBox() {
     </Card>
   );
 }
+/** Words that come and go in the room of others, so that nothing beside them moves. */
+const InRoomOf = ({ word, children }: { word: string; children: string }) => (
+  <span className="inRoom">
+    <span aria-hidden>{word}</span>
+    <span>{children}</span>
+  </span>
+);
 function Footer() {
   const { market, popup } = useShell(),
     p = usePlug(),
@@ -452,7 +459,11 @@ function Footer() {
     s = useFeed(p.holds);
   const waits = useOverdue(val(s)),
     // Desk only displays trading state: never wait on wallet chains, Spending, or indexer passages to call prices live.
-    told = usePrices(q, useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders })),
+    told = usePrices(
+      q,
+      useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders }),
+      val(q)?.tradesOf !== undefined,
+    ),
     live = useFeed(p.markets).is === 'known',
     foot = useRef<HTMLElement>(null),
     recorded = useRecorded();
@@ -464,9 +475,15 @@ function Footer() {
       <span role="status">
         <i className="dot" />
         <span className="sayAll">
-          {p.replayAt === undefined
-            ? told.say
-            : `${recorded ? 'Recorded prices' : 'Replay'} · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`}
+          {p.replayAt === undefined ? (
+            told.say === TRADES_LATE ? (
+              <InRoomOf word={prices.word}>{told.say}</InRoomOf>
+            ) : (
+              told.say
+            )
+          ) : (
+            `${recorded ? 'Recorded prices' : 'Replay'} · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`
+          )}
         </span>
         <span className="sayShort">
           {p.replayAt !== undefined ? (recorded ? 'Recorded prices' : 'Replay') : online ? 'Reconnecting…' : 'Offline'}
