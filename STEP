@@ -1,0 +1,21 @@
+t = await home('phone');
+const p = t.page, at = (n) => p.locator('.sh button').filter({ hasText: n }).last();
+const show = async (say) => print(say + ' ' + JSON.stringify(await p.evaluate(() => ({ f: [...document.querySelectorAll('.sh input')].filter((i) => i.offsetWidth).map((i) => i.getAttribute('aria-label') + '=' + i.value), says: (document.body.innerText.match(/For a (long|short)[^\n]*/) || [])[0] ?? null, foot: [...document.querySelectorAll('.sh button')].filter((b) => b.offsetWidth > 250).map((b) => b.textContent + (b.getAttribute('aria-disabled') ?? '')).slice(-1) }))));
+const hold = async () => { const b = await p.locator('button').filter({ hasText: /hold/i }).last().boundingBox({ timeout: 6000 }); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.waitForTimeout(600); await p.mouse.down(); await p.waitForTimeout(1600); await p.mouse.up(); await p.waitForTimeout(2500); };
+const form = async () => { await p.goto(new URL('/coin/SOL', p.url()).href); await p.waitForTimeout(1300); const more = p.locator('.c-bar button').filter({ hasText: /^(Long|Add)/ }); print('bar ' + (await p.locator('.c-bar').innerText()).replace(/\n/g, ' | ')); await more.last().click({ timeout: 6000 }); await p.waitForTimeout(900); };
+await form();
+if (await at(/^Worth$/).count()) await at(/^Worth$/).click();
+await p.locator('input[aria-label="Worth"]').fill('500');
+await p.waitForTimeout(700);
+await at(/^Review$/).click({ timeout: 8000 });
+await p.waitForTimeout(1000);
+if (await at(/^Allow trading$/).count()) { await at(/^Allow trading$/).click(); await p.waitForTimeout(3500); }
+await hold();
+print('after: ' + (await p.locator('.sh header').last().innerText()).replace(/\n/g, ' | '));
+await form();
+await p.locator('input[aria-label="Worth"]').fill('60').catch(() => {});
+await show('now');
+await at(/^At a price$/).click(); await p.waitForTimeout(300);
+await at(/^−1%$/).click(); await p.waitForTimeout(700); await show('-1%');
+await at(/^−5%$/).click(); await p.waitForTimeout(900); await show('-5%');
+await t.snap('84-phone');
