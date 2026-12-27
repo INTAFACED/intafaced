@@ -1,0 +1,6 @@
+const app = page.locator('#app');
+await page.goto('https://desks.local-test.invalid/');
+await page.locator('input[placeholder="Night Shift"]').fill('Check group 4712');
+await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForTimeout(2500);
+await page.getByRole('button', { name: 'Sign in', exact: true }).last().click(); await page.waitForTimeout(3000);
+print((await app.innerText()).replace(/\s+/g, ' ').slice(0, 300)); await t.snap('group');
