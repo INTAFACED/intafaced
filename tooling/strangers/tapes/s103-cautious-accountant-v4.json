@@ -23,10 +23,6 @@
       "text": "Sign in",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1868,
-        "y": 32
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -47,10 +43,6 @@
       "text": "Send me a code",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 960,
-        "y": 426
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -79,10 +71,6 @@
       "text": "BTC",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1271,
-        "y": 99
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -93,10 +81,6 @@
       "text": "See it",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1337,
-        "y": 358
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -123,6 +107,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Enter",
+      "once": "Allow trading, agree to the fee of 0.005%",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -132,10 +117,6 @@
       "action": "hold_text",
       "text": "Hold to long BTC",
       "durationMs": 1600,
-      "fallbackXY": {
-        "x": 1508,
-        "y": 454
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -146,10 +127,6 @@
       "text": "This trade, from its first order on",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1508,
-        "y": 456
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -160,10 +137,6 @@
       "text": "Close",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1682,
-        "y": 100
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -171,37 +144,18 @@
       "step": 14,
       "stage": "signIn",
       "action": "click_text",
-      "text": "48,486",
+      "text": "BTC",
       "index": 0,
-      "doubleClick": false,
-      "fallbackXY": {
-        "x": 1714,
-        "y": 474
-      },
-      "screenChanged": true,
-      "alertsAfter": []
-    },
-    {
-      "step": 15,
-      "stage": "signIn",
-      "action": "click_text",
-      "text": "Bitcoin",
-      "index": 1,
-      "doubleClick": false,
-      "fallbackXY": {
-        "x": 1360,
-        "y": 101
-      },
+      "within": "Open trades",
       "screenChanged": true,
       "alertsAfter": []
     },
     {
       "step": 16,
       "stage": "signIn",
-      "action": "click_xy",
-      "x": 1595,
-      "y": 179,
-      "doubleClick": false,
+      "action": "click_text",
+      "text": "Close",
+      "index": 1,
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -211,10 +165,6 @@
       "action": "hold_text",
       "text": "Hold to close BTC",
       "durationMs": 1600,
-      "fallbackXY": {
-        "x": 1508,
-        "y": 311
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -223,6 +173,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Escape",
+      "once": "BTC is closed",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -231,6 +182,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Escape",
+      "once": "How it moves",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -241,10 +193,6 @@
       "text": "Withdraw",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1070,
-        "y": 95
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -263,6 +211,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Enter",
+      "once": "Review",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -272,10 +221,6 @@
       "action": "hold_text",
       "text": "Hold to withdraw $20.00",
       "durationMs": 1600,
-      "fallbackXY": {
-        "x": 960,
-        "y": 588
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -302,10 +247,6 @@
       "text": "Money",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 43,
-        "y": 193
-      },
       "screenChanged": true,
       "alertsAfter": []
     }

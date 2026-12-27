@@ -49,6 +49,8 @@ export interface UrgentFinding {
   readonly side: 'long' | 'short';
   /** Comma-formatted dollar figure without '$' (e.g. "687" or "4,189.41"), or null when unreadable. */
   readonly cost: string | null;
+  /** `cost` is the most the trade can take, so it is said as "up to": closed in the order book, something is left. */
+  readonly costIsMost: boolean;
   readonly basis: UrgentNoticeBasis;
   /** Distance to liquidation in percent (e.g. "4.2"), set only when `danger === 'forced_close'`. */
   readonly distancePct: string | null;
@@ -81,14 +83,18 @@ function formatUsdNumber(value: Amount, places: 0 | 2): string {
   return `${withCommas(whole)}.${frac}`;
 }
 
+/** Whether the move costs more than the person can lose, so that the cap is the figure said. */
+function isCapped(raw: Amount, cap: Amount | null): cap is Amount {
+  return cap !== null && cap > ZERO && raw > cap;
+}
+
 /**
  * Format an exact positive dollar cost matching `apps/customer/src/next/base/worst-day.ts` (`formatCappedUsd`):
  * - Strictly never rounds UP past `cap` (what the person can really lose).
  * - Amounts >= $100 render as whole dollars ("687", "2,050") unless exact capping requires cents ("4,189.41").
  */
 export function formatCappedUsd(raw: Amount, cap: Amount | null): string {
-  const capped = cap !== null && cap > ZERO && raw > cap;
-  if (capped) {
+  if (isCapped(raw, cap)) {
     const floored = roundNonNegative(cap, 2, 'floor');
     const exact = floored > ZERO ? floored : cap;
     const isWhole = exact % SCALE === ZERO;
@@ -276,6 +282,8 @@ export function evaluateForcedClose(position: UserVenuePosition, mainEquity: Amo
     coin,
     side: position.side,
     cost,
+    // Exactly at liquidation there is no move left to count, and the figure said is the cap itself.
+    costIsMost: cost !== null && (moveLoss <= ZERO || isCapped(moveLoss, cap)),
     basis: cost === null ? 'unread' : 'liquidation',
     distancePct: formatDistancePct(ratio),
     coveredShare: null,
@@ -308,6 +316,7 @@ export function evaluateUnprotected({ position, cover, mainEquity, worstDay }: U
       coin,
       side: position.side,
       cost: null,
+      costIsMost: false,
       basis: 'unread',
       distancePct: null,
       coveredShare,
@@ -344,6 +353,7 @@ export function evaluateUnprotected({ position, cover, mainEquity, worstDay }: U
     coin,
     side: position.side,
     cost: formatCappedUsd(raw, cap),
+    costIsMost: isCapped(raw, cap),
     basis,
     distancePct: null,
     coveredShare,

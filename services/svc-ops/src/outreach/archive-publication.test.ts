@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { beforeAll, afterAll, describe, it, expect, vi } from 'vitest';
-import { migrateOutreach } from '../db/migrate.js';
+import { opsDatabase } from '../testing/ops-database.js';
 import { OutreachCrm } from './crm.js';
 import { archiveDigest, createArchiveClient } from './archive-publication.js';
 import { createArchiveReceiver, migrateArchiveReceiver } from './archive-receiver.js';
@@ -37,16 +37,12 @@ const capture = () => ({
   },
 });
 describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('independent prepared archive barrier SQL/HTTP', { timeout: 30_000 }, () => {
-  let source: TestDatabase, receiverDb: TestDatabase, restored: TestDatabase;
+  let source: Awaited<ReturnType<typeof opsDatabase>>, receiverDb: TestDatabase, restored: Awaited<ReturnType<typeof opsDatabase>>;
   let server: Awaited<ReturnType<typeof createArchiveReceiver>>;
   const secret = randomBytes(40).toString('base64url');
   beforeAll(async () => {
-    [source, receiverDb, restored] = await Promise.all([
-      createTestDatabase({ service: 'ops' }),
-      createTestDatabase({ service: 'ops' }),
-      createTestDatabase({ service: 'ops' }),
-    ]);
-    await Promise.all([migrateOutreach(source.sql), migrateOutreach(restored.sql), migrateArchiveReceiver(receiverDb.sql)]);
+    [source, receiverDb, restored] = await Promise.all([opsDatabase(), createTestDatabase({ service: 'ops' }), opsDatabase()]);
+    await migrateArchiveReceiver(receiverDb.sql);
     server = await createArchiveReceiver({ sql: receiverDb.sql, key: randomBytes(32), secret });
     await server.listen({ host: '127.0.0.1', port: 0 });
   }, 120_000);

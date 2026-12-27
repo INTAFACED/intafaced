@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import type { RealCandle } from '@intafaced/market-reader';
 import { CandleFile } from './candle-file.js';
+import { ownDir } from './workspace.testkit.js';
 
 const bar = (openMs: number, close = '1'): RealCandle => ({
   openMs,
@@ -17,7 +17,7 @@ const bar = (openMs: number, close = '1'): RealCandle => ({
 // Catches: broken cached SQLite prepared statements or PRAGMA setup corrupting incremental backfill writes, trimming, or
 // restart reloads; types and lint cannot verify runtime SQLite statement reuse across saves and loads.
 it('reuses cached statements across incremental saves, backfills, trims, and reloads', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'candle-file-'));
+  const dir = ownDir('candle-file-');
   const path = join(dir, 'candles.sqlite');
   let file: CandleFile | null = new CandleFile(path);
   try {

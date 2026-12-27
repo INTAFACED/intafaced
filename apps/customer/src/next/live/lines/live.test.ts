@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Account, Danger, Market, Order, Position, Quote } from '../../plug.ts';
+import type { WorstDayMove } from '../../plug/lines.ts';
 import type { Rules } from '../../plug/rest.ts';
 import type { Way } from '../../plug/markets.ts';
 import { cell } from '../cell.ts';
@@ -165,6 +166,53 @@ describe('createLines live engine', () => {
     expect(quiet.is === 'known' ? quiet.value : 'unexpected').toBeNull();
     expect(deliver).toHaveBeenCalledTimes(1);
     stop();
+  });
+
+  // Catches: a loss of $2,986 that becomes $3,402 five seconds later for the same trade, on the screen or in what is sent to a phone.
+  it.each(['the coin’s year', 'the account', 'the dangers'])('names the loss of a trade without a stop once, with %s read last', (last) => {
+    const SOL: Position = {
+      ...BARE_BTC,
+      market: 'SOL-PERP',
+      size: '496.97',
+      mark: '60.08',
+      value: '29857.96',
+      liquidation: '56',
+      room: '0.0679',
+    };
+    const { deps, dangers, deliver } = makeDeps({ positions: [SOL], hidden: true });
+    const worstDay = cell<Readonly<Record<string, WorstDayMove>>>({ is: 'known', at: NOW, value: {} });
+    const come = {
+      'the coin’s year': () => worstDay.set({ is: 'known', at: NOW, value: { 'SOL-PERP': { down: '0.2443', up: '0.2' } } }),
+      'the account': () =>
+        deps.account.set({
+          is: 'known',
+          at: NOW,
+          value: { equity: '3402', free: '400', withdrawable: '400', marginUsed: '3002', openProfit: '0' },
+        }),
+      'the dangers': () => dangers.set({ is: 'known', at: NOW, value: [] }),
+    };
+    deps.account.set({ is: 'loading' });
+    dangers.set({ is: 'loading' });
+    const { lines, start } = createLines({ ...deps, worstDay });
+    const said: string[] = [];
+    const hear = () => {
+      const now = lines.now.read();
+      const words = now.is === 'known' ? now.value?.words : undefined;
+      if (words && said.at(-1) !== words) said.push(words);
+    };
+    const offs = [lines.now.watch(hear), start()];
+    for (const [one, comes] of Object.entries(come)) if (one !== last) comes();
+    hear();
+    come[last as keyof typeof come]();
+    hear();
+    expect(said).toEqual(['SOL’s worst day this year would close your trade, costing up to $3,402.']);
+    expect(deliver.mock.calls.flat()).toEqual([expect.objectContaining({ body: expect.stringContaining('$3,402') })]);
+
+    // A year that can't be read is an answer too, and then it names the 10% it counts with.
+    worstDay.set({ is: 'known', at: NOW, value: { 'SOL-PERP': { down: null, up: null } } });
+    hear();
+    expect(said.at(-1)).toBe('A 10% fall would close your SOL trade, costing $2,986.');
+    for (const off of offs) off();
   });
 
   it('never blocks a closing draft in withDraft even when the daily limit is reached', () => {

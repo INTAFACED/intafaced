@@ -11,7 +11,7 @@
 import type { CopyPart } from './plug/copy.ts';
 import type { ReplayPart } from './plug/replay.ts';
 import type { Deal } from './plug/deal.ts';
-import type { MarketsPart } from './plug/markets.ts';
+import type { Done, MarketsPart } from './plug/markets.ts';
 import type { Drawn, Money, Sums, Where } from './plug/money.ts';
 import type { PersonHere } from './plug/person.ts';
 import type { Reading } from './plug/reading.ts';
@@ -62,6 +62,11 @@ export interface Market {
   unread?: readonly ('minValue' | 'maxLeverage')[];
 }
 
+/** `move` "0.0065" is +0.65 % since the close at `at`. */
+export interface SinceClose {
+  at: Time;
+  move: Dec;
+}
 export interface Quote {
   mark: Dec;
   last: Dec | null;
@@ -70,6 +75,8 @@ export interface Quote {
   ask: Dec | null;
   /** "0.0170" is +1.70 %. */
   change24h: Dec | null;
+  /** A share listed in the US: what it did since New York closed at `at`. Left out for all else, and while the price then isn't known. Read it with `dayOf` (`base/day.ts`). */
+  sinceClose?: SinceClose;
   high24h: Dec | null;
   low24h: Dec | null;
   volume24h: Dec | null; // in quote
@@ -240,6 +247,8 @@ export interface Position {
   guards?: readonly Guard[];
   /** `unknown`: the guards couldn't be read. `old`: from an earlier read. Only `known` may say "no stop". */
   guardsRead: 'known' | 'old' | 'unknown';
+  /** `unknown` only because an order just left from here, and the list that knows what it did is on its way: nothing failed, so nobody says it did. */
+  guardsCome?: true;
   /** The whole trade so far: paid in fees and funding (below zero is received), and `taken` out by closing a part. */
   paid: { fees: Dec; funding: Dec } | null;
   taken?: Dec;
@@ -1231,7 +1240,8 @@ export interface Plug {
   told?: Live<readonly Told[]>;
   /** The same list for a screen that only says that there is an answer, and not which: watching this one never counts as heard. */
   became?: Live<readonly Told[]>;
-  watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
+  /** `set` shows at once. Where it is saved with the account it answers whether that worked, and a refused change is taken back. */
+  watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void | Promise<Done> };
   /** Upcoming bills over the next 45 days that this person wants kept safe while trading. Empty until entered; scoped per account. */
   bills?: Live<readonly Bill[]> & { set(next: readonly Bill[]): void };
 

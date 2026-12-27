@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import '../desk/no-owner-stacks.testkit.ts';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';

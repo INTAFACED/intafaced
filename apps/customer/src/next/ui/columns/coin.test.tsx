@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Each figure under "You own" says which place it is of. TEST figures. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';

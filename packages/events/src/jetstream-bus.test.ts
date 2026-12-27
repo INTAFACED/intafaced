@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { connect } from 'nats';
+import { JsMsgImpl } from 'nats/lib/jetstream/jsmsg.js';
 import { recordInfraProbe } from '@intafaced/db';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ACK_WAIT_NS, JetStreamEventBus } from './jetstream-bus.js';
 import { streamName } from './subject.js';
 
@@ -70,7 +71,17 @@ async function until(predicate: () => boolean, timeoutMs = 8_000): Promise<boole
     );
 }
 
+// The bus asks the server for 1 s before the second delivery and 2 s before the third. The server here is asked for a
+// twentieth of that: it still counts, holds back and redelivers by itself.
+beforeAll(() => {
+  const nak = JsMsgImpl.prototype.nak;
+  vi.spyOn(JsMsgImpl.prototype, 'nak').mockImplementation(function (this: JsMsgImpl, millis?: number) {
+    nak.call(this, millis === undefined ? undefined : millis / 20);
+  });
+});
+
 afterAll(async () => {
+  vi.restoreAllMocks();
   await Promise.all(buses.map((b) => b.close().catch(() => undefined)));
 });
 

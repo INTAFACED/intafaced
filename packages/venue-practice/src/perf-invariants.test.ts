@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,6 +9,7 @@ import { AccountChange } from './change.js';
 import { KeptLists } from './kept-lists.js';
 import { a, BTC, f, fillsOf, key, market, money, openOf, order, person, positionOf, send, signed, world } from './practice.testkit.js';
 import { PracticeStore } from './store.js';
+import { ownDir } from './workspace.testkit.js';
 
 const ann = person('perf-ann');
 const ben = person('perf-ben');
@@ -84,7 +84,7 @@ describe('practice store async backup, batched points, and conservation invarian
     }
 
     // Cleanup of .next when renameSync fails (target is an existing directory so backup writes .next, then rename throws).
-    const dir = mkdtempSync(join(tmpdir(), 'practice-bak-fail-'));
+    const dir = ownDir('practice-bak-fail-');
     try {
       const targetDir = join(dir, 'occupied');
       mkdirSync(targetDir);
@@ -509,7 +509,7 @@ describe('incremental KeptLists append on commit', () => {
 
   // Catches: PracticeStore re-querying SQLite fills/fundings on post-trade reads, serving stale slices/ETags, leaking rolled-back fills into cache, violating binary search on out-of-order fills, or skipping cache clears on replace/bringBack.
   it('incrementally appends committed fills and fundings without re-reading SQLite, handles rollback, out-of-order fallback, and replace/bringBack', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'practice-kept-fills-'));
+    const dir = ownDir('practice-kept-fills-');
     const dbPath = join(dir, 'practice.sqlite');
     const fillsSql = 'SELECT body FROM fills WHERE account = ? ORDER BY seq';
     const fundingsSql = 'SELECT body FROM fundings WHERE account = ? ORDER BY at, ref';

@@ -1,16 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { goesOn, SqlKeptMonthsStore } from './kept-months.js';
 import { month, OCTOBER, OPENING } from './kept-months.testkit.js';
-
-const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 function adminUrl(): string {
   const raw = process.env.TEST_DATABASE_URL?.trim();
@@ -23,7 +15,7 @@ function adminUrl(): string {
 describe('SqlKeptMonthsStore on Postgres (trade.kept_months)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase(adminUrl());
   }, 120_000);
   afterAll(async () => {
     await db?.drop();

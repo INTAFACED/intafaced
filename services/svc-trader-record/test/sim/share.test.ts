@@ -53,19 +53,24 @@ const LIVES: Readonly<Record<string, { readonly days: number; readonly live: Lif
   },
 };
 
-function person(name: string, days: number, live: Life, market: Market, now: number): Person {
+/** Every world here has the same prices and begins at the same moment, so somebody of one size has the same life in all of them. */
+const SEED = 7;
+const people = new Map<string, Person>();
+function person(name: string, size: string, market: Market, now: number): Person {
+  const key = `${name} ${size} ${now}`;
+  return people.get(key) ?? people.set(key, personOf(name, LIVES[size]!, market, now)).get(key)!;
+}
+function personOf(name: string, { days, live }: (typeof LIVES)[string], market: Market, now: number): Person {
   const begin = Math.floor(now / DAY) * DAY - (days + 1) * DAY;
-  const at = (t: number): Trader => {
-    const trader = new Trader(name, t, market.price).deposit(begin, '20000');
-    live(trader, market, begin);
-    return trader;
-  };
+  const whole = new Trader(name, now, market.price).deposit(begin, '20000');
+  live(whole, market, begin);
   const known = new Map<number, Trader>();
-  const seen = (t: number): Trader => known.get(t) ?? known.set(t, at(t)).get(t)!;
+  const seen = (t: number): Trader => known.get(t) ?? known.set(t, whole.carriedOn(t)).get(t)!;
+  const answers = new Map<number, Account>();
   const person: any = {
-    address: seen(now).address,
+    address: whole.address,
     at: seen,
-    account: (t: number): Account => seen(t).shown(),
+    account: (t: number): Account => answers.get(t) ?? answers.set(t, seen(t).shown()).get(t)!,
     isForeign: false,
     quiet: false,
   };
@@ -127,8 +132,7 @@ it.each([150, 400])(
 const took: string[] = [];
 /** Somebody of this size, and the exchange with as many venues for perps as the real one has. Each of them is one question at every look. */
 function worldOf(name: string, share: number): World {
-  const { days, live } = LIVES[name]!;
-  const world = new World(7, new Map(), { share, people: (market, now) => [person('5a', days, live, market, now)] });
+  const world = new World(SEED, new Map(), { share, people: (market, now) => [person('5a', name, market, now)] });
   const answer = world.venue.answer.bind(world.venue);
   world.venue.answer = (request) => {
     const whole = answer(request);

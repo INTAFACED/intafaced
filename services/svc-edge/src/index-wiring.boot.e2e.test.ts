@@ -7,9 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 import { currentAuthorityTestReply } from './test-current-authority.js';
+import { bundleEntrypoint } from './test-entrypoint.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ENTRYPOINT = join(HERE, 'index.ts');
+let entrypoint: Awaited<ReturnType<typeof bundleEntrypoint>>;
 
 const JWT_SECRET = 'test-only-signing-secret-at-least-32-characters-long';
 const TOKENS: TokenConfig = { secret: JWT_SECRET, issuer: 'intafaced', audience: 'intafaced.api', accessTtlSeconds: 900 };
@@ -131,7 +132,7 @@ interface Edge {
 async function bootEdge(upstreams: Record<string, string | undefined>): Promise<Edge> {
   const port = await freePort();
   const env = edgeEnv(port, upstreams);
-  const child = spawn(process.execPath, ['--import', 'tsx', ENTRYPOINT], {
+  const child = spawn(process.execPath, [entrypoint.file], {
     cwd: join(HERE, '..'),
     env: defined(env),
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -195,13 +196,13 @@ let bank: StandIn;
 let pay: StandIn;
 let protocol: StandIn;
 let edge: Edge;
-let unwiredEdge: Edge;
 const children: ChildProcess[] = [];
 let sandboxToken = '';
 
 const allStandIns = () => [identity, bank, pay, protocol];
 
 beforeAll(async () => {
+  entrypoint = await bundleEntrypoint();
   sandboxToken = (
     await issueAccessToken(
       { userId: USER, sessionId: SANDBOX_KEY_ID, apiKeyId: SANDBOX_KEY_ID, keyEnv: 'sandbox', scopes: ['pay:read'], tier: 'basic' },
@@ -270,17 +271,11 @@ beforeAll(async () => {
     PROTOCOL_URL: protocol.url,
   });
   children.push(edge.child);
-  unwiredEdge = await bootEdge({
-    IDENTITY_URL: identity.url,
-    BANK_URL: bank.url,
-    PAY_URL: pay.url,
-    PROTOCOL_URL: protocol.url,
-  });
-  children.push(unwiredEdge.child);
 }, 120_000);
 
 afterAll(async () => {
   for (const child of children) child.kill();
+  entrypoint?.remove();
   await Promise.all(allStandIns().map((s) => new Promise<void>((resolve) => (s ? s.server.close(() => resolve()) : resolve()))));
 });
 

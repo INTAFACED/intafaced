@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** The desk's review where every answer takes its time: it is read again in its place, and stays something to press. TEST figures. */
+import './no-owner-stacks.testkit.ts';
 import { sleep } from '@intafaced/contracts/sleep';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

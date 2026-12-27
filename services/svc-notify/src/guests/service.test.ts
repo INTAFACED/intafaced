@@ -56,7 +56,7 @@ describe('Guest notification durable boundary (isolated PostgreSQL)', () => {
     }
   });
   beforeEach(async () => {
-    await db.truncateAll();
+    await db.sql`TRUNCATE notify.guest_notifications, notify.guest_erased_submissions, notify.guest_erasure_requests, notify.guest_address_rate_windows CASCADE`;
   });
   it.each([0, -3600000])(
     'a delayed committed claim cannot first hand off after erase, including wall-clock shift %i',

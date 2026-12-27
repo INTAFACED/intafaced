@@ -4,9 +4,10 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenue, VenueIntent } from '@intafaced/venue-contracts';
-import { TEST_VENUE_MARKETS, TestVenueSimulator, seedTestVenue, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { principalFor } from '../spot/testing.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
+import { seedTestVenueUnsigned } from '../venue/test-venue-door.testkit.js';
 import { UserVenueDoor, type BuilderFeeValue } from '../venue/user-venue-door.js';
 import { MemoryVenueListingStore, delistingNoticeKey } from '../venue/venue-listing-store.js';
 import {
@@ -82,7 +83,7 @@ describe('venue markets desk (J-cex-spot-16)', () => {
   beforeEach(async () => {
     now = new Date('2026-11-09T12:00:00.000Z');
     sim = new TestVenueSimulator({ clock: () => now, markets: TEST_VENUE_MARKETS, chainId: 84532 });
-    await seedTestVenue(sim);
+    await seedTestVenueUnsigned(sim);
     sim.deposit({ venueId: VENUE, owner, subAccount: null }, 'USDC', a('10000000'), 'deposit:test:venue-desk');
     store = new MemoryVenueListingStore();
     book = new MemoryApprovalBook();
