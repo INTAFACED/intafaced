@@ -1,5 +1,4 @@
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(4000);
-await page.getByRole('link', { name: 'Desk', exact: true }).or(page.getByRole('button', { name: 'Desk', exact: true })).first().click(); await page.waitForTimeout(7000);
+await page.getByText('Desk', { exact: true }).last().click(); await page.waitForTimeout(8000);
 print(page.url());
 print((await page.locator('body').innerText()).slice(0, 900));
 print(await t.snap('desk-start'));
