@@ -19,8 +19,11 @@ import { begins } from './begins';
 import type { Frame, Told, Who } from './frame';
 import sheet from './frame.css?inline';
 import { h } from './h';
+import { roomAt, rooms } from './rooms';
 
 interface Given {
+  /** What this address opens in this window. */
+  page?: 'desk' | 'home' | 'phone';
   /** The desk's own sheets, in the order in which the app loads them. */
   sheets: readonly string[];
   /** The file with the desk's letters. */
@@ -32,10 +35,11 @@ interface Given {
   /** Whoever the head script asked. It tells who this is as soon as the server has said so. */
   asked: Told | undefined;
 }
-/** A real desk that isn't whole after this long is seen as it is. */
-const WHOLE_MS = 600;
-/** The version whose desk stood in this browser last. */
-const STOOD = 'intafaced.next.desk-files';
+/**
+ * A real page that isn't whole after this long is seen as it is. Behind the words of Home the frame does no harm, however long a machine without a graphics
+ * chip takes for the glass.
+ */
+const WHOLE_MS = { desk: 600, home: 10_000, phone: 1_500 };
 /** Files out of the cache are here by then. */
 const CACHED_MS = 250;
 /** Later than this it may be something else that the desk waits for, and there is time for words. */
@@ -73,19 +77,28 @@ const idle = (go: () => void): unknown => (typeof requestIdleCallback === 'funct
 /** Whether everything that stands in a real desk has come. Its parts may follow it by a moment. */
 const whole = (desk: Element): boolean => !desk.querySelector('.box:not([hidden]) > .boxHost > .pending');
 
-/** True when it asks for the desk's letters itself. */
-export default function first({ sheets, letters, rest, version, asked }: Given): boolean {
+/** Home and the phone draw their glass on a canvas, a moment after their words. Before that there would be words on nothing. */
+const glazed = (root: Element): boolean => !!root.querySelector('canvas.pool:is([width], .bare), .bare > canvas.pool');
+
+/** True when it asks for the letters of that page itself. */
+export default function first({ page: is = 'desk', sheets, letters, rest, version, asked }: Given): boolean {
+  const inRoom = (): number => roomAt(location.pathname.replace(/(.)\/+$/, '$1')),
+    room = is === 'desk' ? -1 : inRoom();
+  // Another address of theirs opens something of its own.
+  if (is !== 'desk' && room < 0) return false;
   const page = document.documentElement,
     host = h('div', { id: FRAME, 'aria-hidden': 'true', inert: 'inert' }),
     shade = host.attachShadow({ mode: 'open' }),
     links: HTMLLinkElement[] = [],
-    known = version !== undefined && kept(() => localStorage, STOOD) === version,
+    // The version whose desk, Home or phone stood in this browser last.
+    stood = `intafaced.next.${is}-files`,
+    known = version !== undefined && kept(() => localStorage, stood) === version,
     // A word that needs the letters, though nobody sees it, brings them with the first drawing and ahead of the app's scripts. A hint waits behind those,
     // and for a hint or a `load()` Chrome holds back the page's first picture, up to 100 ms.
     word = h('i', { style: 'position:absolute;visibility:hidden;font:12px Inter' }, 'a');
-  sizeAhead('desk');
+  if (is !== 'phone') sizeAhead(is);
   host.style.cssText = 'position:fixed;inset:0;z-index:1;pointer-events:none';
-  shade.append(h('style', '', sheet));
+  if (is === 'desk') shade.append(h('style', '', sheet));
   page.append(host);
 
   let begun = false,
@@ -106,10 +119,13 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     });
     shade.prepend(...links);
     if (letters) {
-      const inter = new FontFace('Inter', `url(${letters})`, { weight: '400 900' });
-      document.fonts.add(inter);
-      all.push(inter.loaded.then(() => word.remove()));
-      if (begun) shade.append(word);
+      const face =
+        is === 'desk'
+          ? new FontFace('Inter', `url(${letters})`, { weight: '400 900' })
+          : new FontFace('Glass', `url(${letters})`, { weight: '200 900', stretch: '100% 104%' });
+      document.fonts.add(face);
+      all.push(face.loaded.then(() => (word.remove(), host.classList.add('named'))));
+      if (begun && room < 0) shade.append(word);
     }
     came(Promise.all(all));
   };
@@ -122,7 +138,7 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     begin() {
       if (begun || frame.over) return;
       draw();
-      if (letters && asks) shade.append(word);
+      if (letters && asks && room < 0) shade.append(word);
       performance.mark(FRAME);
     },
     search: [cap('mod'), keys('mod K')],
@@ -176,6 +192,12 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
   };
   const draw = (): void => {
     begun = true;
+    if (room >= 0) {
+      shade.querySelector('div')?.remove();
+      const all = h('div');
+      all.innerHTML = rooms(is === 'phone', room, frame.who);
+      return shade.prepend(all);
+    }
     const { who } = frame,
       { main, measure } = frame.room();
     frame.stands = false;
@@ -223,7 +245,7 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     idle(more);
     if (known || version === undefined) return;
     try {
-      localStorage.setItem(STOOD, version);
+      localStorage.setItem(stood, version);
     } catch {
       // the next visit is like a first one
     }
@@ -231,12 +253,25 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
   // It is told of every drawing before anybody sees it, so between this and the real desk there is no picture without either.
   const eye = new MutationObserver(() => {
     const root = document.getElementById('root'),
-      desk = root?.querySelector('.summit');
+      desk = root?.querySelector(room < 0 ? '.summit' : '.glass, .ph');
     if (!root?.firstElementChild) return;
-    if (!desk || whole(desk)) leave(desk);
-    else soon ??= setTimeout(() => leave(desk), WHOLE_MS);
+    // The question to a visitor on the phone comes a moment after the rest of the page. Without one that page has all of this frame at once.
+    const asks = is === 'phone' && !!shade.querySelector('strong');
+    if (
+      !desk ||
+      (room < 0
+        ? whole(desk)
+        : inRoom() !== room || (is === 'phone' && !asks) || (glazed(root) && (!asks || !!root.querySelector('.ft-visitor'))))
+    )
+      return leave(desk);
+    soon ??= setTimeout(() => leave(desk), WHOLE_MS[is]);
+    if (is === 'home' && !host.firstChild) {
+      // The app's own words stand before its glass does: so long its cards are these, behind the words. An empty canvas would be black.
+      host.style.zIndex = '-1';
+      host.append(h('style', '', '.pool{visibility:hidden}'));
+    }
   });
-  eye.observe(page, { childList: true, subtree: true });
+  eye.observe(page, { childList: true, subtree: true, ...(room < 0 ? {} : { attributeFilter: ['width', 'class'] }) });
   if (asked)
     asked.tell = (userId) => {
       const same = frame.who === userId;
