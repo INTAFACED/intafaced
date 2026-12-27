@@ -1,0 +1,109 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { ASKS, fromFilm, settled, showAhead, SHOWS, type Shows } from './shown-ahead';
+
+// Catches: a picture of somebody's desk that is made for any other page than the film of this very address.
+test('only the film on this address is shown anything', () => {
+  const at = 'https://app.example';
+  for (const film of [`${at}/film/`, `${at}/film/try/index.html`]) expect(fromFilm(film, at), film).toBe(true);
+  for (const other of ['', `${at}/`, `${at}/trade/futures?from=/film/`, `${at}/films/`, 'https://elsewhere.example/film/'])
+    expect(fromFilm(other, at), other).toBe(false);
+});
+
+// Catches: menus that only show under a mouse stand open in the picture, because a picture has none.
+test('what the browser says about mouse and wishes is written into the look', () => {
+  const css = '@media (hover: hover) and (min-width: 900px){a{opacity:0}}@media (prefers-reduced-motion:reduce){b{top:0}}:root{--a:1}',
+    is = settled(css, (query) => query === '(hover: hover)');
+  expect(is).toBe('@media (min-width: 0) and (min-width: 900px){a{opacity:0}}@media (max-width: 0){b{top:0}}:is(:root, html){--a:1}');
+});
+
+let ahead = false,
+  made: Blob[] = [],
+  gone: string[] = [],
+  drawn: string[] = [];
+const said = (): Shows | null => JSON.parse(localStorage.getItem(SHOWS) ?? 'null') as Shows | null;
+const opens = (): void => {
+  ahead = false;
+  document.dispatchEvent(new Event('prerenderingchange'));
+};
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+  ahead = true;
+  [made, gone, drawn] = [[], [], []];
+  localStorage.clear();
+  Object.defineProperty(document, 'prerendering', { configurable: true, get: () => ahead });
+  Object.defineProperty(document, 'fonts', { configurable: true, value: [] });
+  vi.spyOn(document, 'referrer', 'get').mockReturnValue(`${location.origin}/film/`);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(50);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA');
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage: vi.fn(),
+    getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+  } as never);
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((it) => `blob:${made.push(it as Blob)}`);
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation((at) => void gone.push(at));
+  vi.stubGlobal(
+    'Image',
+    class {
+      set src(it: string) {
+        drawn.push(decodeURIComponent(it));
+      }
+      decode = async (): Promise<void> => undefined;
+    },
+  );
+  document.body.innerHTML = `<div class="summit">${['chart1', 'book1', 'account1'].map((name) => `<div class="box" data-box="${name}"><div class="panel">${name === 'account1' ? 'My $1,234.56' : ''}</div></div>`).join('')}<input type="password" value="hidden word"></div>`;
+  document.querySelector('.panel')!.append(Object.assign(document.createElement('canvas'), { candles: { last: 30, step: 5, price: 12 } }));
+  (await import('../base/first-picture')).letSee();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+// Catches: anything at all that changes for somebody who doesn't come from the film, or whose browser opens nothing out of sight.
+test('for everybody else nothing happens', async () => {
+  const listens = vi.spyOn(window, 'addEventListener');
+  ahead = false;
+  showAhead();
+  ahead = true;
+  vi.spyOn(document, 'referrer', 'get').mockReturnValue(`${location.origin}/`);
+  showAhead();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect([listens.mock.calls.length, made.length, localStorage.length]).toEqual([0, 0, 0]);
+});
+
+// Catches: somebody's account written down anywhere, or a picture of it that is still there once the desk is seen.
+test('the picture lives in memory only, and is gone once the desk is seen', async () => {
+  showAhead();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([made.length, made[0]?.type, said()?.n, said()?.boxes.length]).toEqual([1, 'image/bmp', 1, 3]);
+  expect(drawn[0]).toContain('My $1,234.56');
+  expect(drawn[0]).not.toContain('hidden word');
+  const kept = Object.values({ ...localStorage, ...sessionStorage }).join();
+  expect(kept).not.toMatch(/1,234|data:|My /);
+  // A newer one takes its place when the film asks, and only for this page.
+  for (const id of ['another page', said()!.id]) window.dispatchEvent(Object.assign(new Event('storage'), { key: ASKS, newValue: id }));
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect([made.length, said()?.n, gone]).toEqual([2, 2, ['blob:1']]);
+  opens();
+  expect([gone, said()]).toEqual([['blob:1', 'blob:2'], null]);
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(made.length).toBe(2);
+});
+
+// Catches: the film lands on a desk that is still loading.
+test('a desk that still waits for something is not shown', async () => {
+  const canvas = document.querySelector('canvas') as HTMLCanvasElement & { candles?: unknown };
+  delete canvas.candles;
+  showAhead();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(said()).toBeNull();
+  canvas.candles = { last: 30, step: 5, price: 12 };
+  document.querySelector('.panel')!.insertAdjacentHTML('beforeend', '<div class="pending" role="status">Loading</div>');
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(said()).toBeNull();
+  document.querySelector('.pending')!.remove();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(said()?.n).toBe(1);
+});

@@ -40,6 +40,7 @@ import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
 import { filmBehind } from './enter/film-behind';
 import { seatAgain, takeFromFilm, type FromFilm } from './enter/from-film';
+import { opensAhead } from '../data/page-away.ts';
 import { lastOfTheFilm } from './enter/last-of-the-film';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
@@ -620,5 +621,7 @@ export function begin(): void {
   if (came && at.room !== 'door') lastOfTheFilm();
   // The phone walks its own steps.
   if (is !== 'phone') filmBehind(came !== null && at.room === 'desk');
+  if (came && at.room === 'desk' && opensAhead())
+    void import('./enter/shown-ahead').then(({ showAhead }) => showAhead()).catch(() => undefined);
   comeAlong();
 }
