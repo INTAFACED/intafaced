@@ -2,11 +2,9 @@ t = await home('laptop');
 const p = t.page, o = new URL(p.url()).origin, out = [], desk = o + '/trade/futures?place=charts&layout=2';
 const body = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' · ');
 await p.goto(desk, { waitUntil: 'commit' }); await p.waitForFunction(() => /Positions\s*1/.test(document.body.innerText), null, { timeout: 15000 });
-await p.keyboard.press('Control+k'); await p.waitForTimeout(300); await p.keyboard.type('stop btc 49000'); await p.waitForTimeout(800); await t.snap('f1-stop-search'); await p.keyboard.press('Enter'); await p.waitForTimeout(1800); await t.snap('f2-stop-review');
-const c = p.getByRole('button', { name: /^(Confirm|Hold to|Move|Set)/ }).last(); out.push('button: ' + (await c.innerText({ timeout: 4000 }).catch(() => '-')));
-await c.click({ timeout: 4000 }).catch(() => 0);
-await p.waitForFunction(() => /49,000 \/ 51,/.test(document.body.innerText), null, { timeout: 8000 }).then(() => out.push('stop stands at 49,000'), () => out.push('stop did not move'));
-for (const r of ['/home', '/money', '/activity']) { await p.goto(o + r, { waitUntil: 'commit' }); await p.waitForTimeout(2500); await t.snap('f3' + r.replace('/', '-')); const b = await body(); out.push(r + ': ' + (b.match(/(Everything you have|All your money|Open trades|Trading) · [^·]*· [^·]*/g) ?? []).slice(0, 5).join(' || ')); }
-await p.goto(desk, { waitUntil: 'commit' }); await p.waitForFunction(() => /Positions\s*1/.test(document.body.innerText), null, { timeout: 15000 });
-await p.getByText('Close', { exact: true }).last().click({ timeout: 5000 }).catch((e) => out.push('close: ' + e.message.slice(0, 80))); await p.waitForTimeout(1500); await t.snap('f4-close'); const b = await body(); out.push(b.slice(Math.max(0, b.search(/Review · (Sell|Close)/))).slice(0, 400));
+await p.getByText('Close', { exact: true }).last().click({ timeout: 5000 });
+const c = p.getByRole('button', { name: /^Confirm close/ }).last(); await c.waitFor({ timeout: 9000 }); await p.waitForTimeout(600); const s = Date.now(); await c.click();
+await p.waitForFunction(() => /Positions\s*0/.test(document.body.innerText), null, { timeout: 15000 }).then(() => out.push('closed on the page after ms ' + (Date.now() - s)), () => out.push('still open'));
+await p.waitForTimeout(1200); await t.snap('g1-closed'); let b = await body(); out.push(b.slice(b.search(/Trading · \$/)).slice(0, 160)); out.push((b.match(/Closed[^·]*( · [^·]*){6}/) ?? ['no receipt words'])[0]);
+for (const r of ['/home', '/money', '/activity']) { await p.goto(o + r, { waitUntil: 'commit' }); await p.waitForTimeout(2500); await t.snap('g2' + r.replace('/', '-')); b = await body(); out.push(r + ': ' + (r === '/activity' ? b.slice(b.indexOf('Your account') + 14).slice(0, 700) : (b.match(/(Everything you have|All your money|In the last 24 hours|Your trades and other fees) · [^·]*· [^·]*/g) ?? []).slice(0, 5).join(' || '))); }
 print(JSON.stringify(out, null, 1));
