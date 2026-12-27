@@ -293,7 +293,7 @@ const CENT = dec('0.01')!;
 const isBehind = createBehind(CENT);
 let waiting: { readonly whose: string; readonly since: Time } | null = null;
 const coinsMoved = perObject((moved: readonly Moved[]) =>
-  cameIn(moved).flatMap((one) => one.legs.filter((leg) => leg.where === 'trading' && !isDollar(leg.asset))),
+  cameIn(moved).flatMap(({ at, legs }) => legs.flatMap((leg) => (leg.where === 'trading' && !isDollar(leg.asset) ? [{ ...leg, at }] : []))),
 );
 /**
  * What lies in trading and the exchange's lists don't agree yet: a coin came or went that the lists can't tell of, because they were read before it did.
@@ -314,7 +314,7 @@ export const coinsBehind: Store<false | 'waits' | 'late' | 'over'> = derive((get
   );
   const silent = has(lists) ? lists.value.gaps.flatMap((one) => (one.of === 'trading' ? [one.words] : [])) : [];
   const [whose, told] = [whichOne(get), has(now) && has(lists) ? coinsMoved(lists.value.moved) : null];
-  const waits = isBehind([whose, ...silent].join('\n'), lies, told, coinsReadAt(get));
+  const waits = isBehind([whose, ...silent].join('\n'), lies, told, coinsReadAt(get), cash.at);
   if (!waits || told === null) waiting = null;
   else if (waiting?.whose !== whose) waiting = { whose, since: Date.now() };
   if (!waits || !waiting) return waits && 'waits';

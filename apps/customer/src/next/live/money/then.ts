@@ -370,8 +370,17 @@ interface Records {
   readonly moved: readonly Moved[];
   readonly one: boolean;
 }
-const inWallet = perObject((moved: readonly Moved[]) => moved.flatMap((one) => one.legs.filter((leg) => leg.where === 'wallet')));
+const inWallet = perObject((moved: readonly Moved[]) =>
+  moved.flatMap(({ at, legs }) => legs.flatMap((leg) => (leg.where === 'wallet' ? [{ ...leg, at }] : []))),
+);
 const isBehind = createBehind(ONE);
+let turn = { whose: '', count: 0 };
+/** Another person stands here, also one whose past nobody can read: what was remembered of the wallet goes, even when the one before comes back. */
+const turns = derive((get): number => {
+  const whose = whichOne(get);
+  if (turn.whose !== whose) turn = { whose, count: turn.count + 1 };
+  return turn.count;
+});
 /** The wallet and the lists of what moved in it don't agree yet: one of them knows of a move before the other. */
 const behind = derive((get): boolean => {
   const [lists, seen] = [get(listed), answer(get(have))];
@@ -385,7 +394,8 @@ const behind = derive((get): boolean => {
   });
   // a list that answers for the first time brings its whole past along, and that is no move
   const silent = lists.value.gaps.map((one) => one.words);
-  return isBehind([whichOne(get), ...silent].join('\n'), lies, inWallet(lists.value.moved));
+  const seenAt = Math.min(...wallet(get).flatMap(({ coins }) => (has(coins) ? [coins.at] : [])));
+  return isBehind([get(turns), ...silent].join('\n'), lies, inWallet(lists.value.moved), undefined, seenAt);
 });
 /**
  * Everything the lists tell has to explain the dollars that lie in the trading account now: what nothing explains of them, and null when a move is missing.
@@ -546,9 +556,11 @@ function groundFor(key: string, firstOnly = false) {
   if (of === 'trading') return now;
   let last: { readonly whose: string; readonly is: Extract<Answer<Ground>, { value: Ground }> } | null = null;
   return derive((get): Answer<Ground> => {
-    // both are always asked, and first: they remember for whom and since when what lies there
-    const [coins, wallet, is, whose] = [get(coinsBehind), !atExchange(of) && get(behind), get(now), whichOne(get)];
-    const waits = has(is) && (coins || wallet);
+    // the coins and whose turn it is are asked first and always: they remember since when each lies there, and for whom
+    const [coins, , is, whose] = [get(coinsBehind), get(turns), get(now), whichOne(get)];
+    // the wallet only once there is a past, also while the coins wait: before that nobody was told anything that has to stand
+    const lags = has(is) && !atExchange(of) && get(behind);
+    const waits = has(is) && (coins || lags);
     if (waits && coins === 'over') return { missing: 'unread', why: OLDER, over: true };
     // what was known before something moved is still true of every moment before it
     if (waits) return last?.whose !== whose ? LOADING : coins === 'late' ? { ...last.is, late: true } : last.is;

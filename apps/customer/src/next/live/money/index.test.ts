@@ -2093,6 +2093,44 @@ describe('whose money it is', () => {
     expect(ends()).toEqual(['0', '-10', '1510.5']);
     stop();
   });
+  // Catches: a week that is still loading a minute after the wallet and its list agreed, because the list had told of a payment first and nobody had
+  // seen a week yet (an outside reader, 28 Dec 2026). And one that stands $5 too high for a minute where somebody had.
+  it.each([
+    ['only after both agree', 6, { 0: 'loading', 5: 'loading', 6: ['5', '-5', '1520.5'], 56: ['5', '-5', '1520.5'] }],
+    ['at once', 0, { 0: ['10', '-5', '1525.5'], 5: ['5', '-5', '1520.5'], 56: ['5', '-5', '1520.5'] }],
+  ])(
+    'has a week as soon as the wallet shows a payment that its list told first, when the exchange’s record comes %s',
+    async (_, comes, expected) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-28T00:00:00Z') });
+      account('0xann', 'ann', '1020.5');
+      history('0xann');
+      beside('0xann');
+      const now = (value: unknown) => ({ ...ok(value), at: Date.now() });
+      const dollars = (amount: string) => now({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] });
+      const passage = w.answers.get('passage') as { data: { value: { rows: Record<string, unknown>[] } } };
+      const paid = { ...passage.data.value.rows[0], id: '0x05', hash: '0x05', at: Date.now() - 1_000, amount: '5', with: '0xben' };
+      w.answers.set('passage', now({ ...passage.data.value, rows: [...passage.data.value.rows, paid] }));
+      // it was read before the payment, and stands until it is read again
+      w.answers.set('wallet', { ...dollars('496'), at: Date.now() - 5_000 });
+      const records = [...w.answers].filter(([key]) => key.startsWith('perps-account-history:'));
+      if (comes > 0) for (const [key] of records) w.answers.set(key, { data: null, failure: null, at: 0 });
+
+      const { change } = await import('./then');
+      const week = change('1W', 'everything');
+      const stop = week.watch(() => undefined);
+      const reading = (start: string) => [...w.readings].filter(([name]) => name.startsWith(start)).map(([, one]) => one);
+      const said: Record<number, unknown> = {};
+      for (let second = 0; second <= 56; second++) {
+        if (second > 0 && second % 10 === 5) for (const one of reading('next-wallet:')) one.set(dollars('491'));
+        if (second === comes) for (const [key, record] of records) reading(key).forEach((one) => one.set(record));
+        const is = week.read();
+        if (second in expected) said[second] = 'value' in is ? [is.value.from, is.value.withdrawals, is.value.to] : is.is;
+        vi.setSystemTime(Date.now() + 1_000);
+      }
+      expect(said).toEqual(expected);
+      stop();
+    },
+  );
   // Catches: "Money arrives +$1,023.01, late" on Home and "on its way" in Money for a transfer that arrived hours ago, as soon as a public account was
   // copied (seen on the beta, 25 Dec 2026): the copy never got it, and the wallet still lists it. After "Clear" the same for what went into the copy.
   it('says that a transfer arrived which another account of theirs here received', async () => {
