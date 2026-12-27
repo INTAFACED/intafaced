@@ -192,12 +192,13 @@ async function stand() {
     mkdirSync(dir, { recursive: true });
     kit.here.out = dir;
     const began = Date.now();
+    const ran = performance.now();
     let said = '';
     const print = (...all) => (said += `${all.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`);
     const ok = await work(print);
     strays(began, dir);
-    writeFileSync(path.join(dir, 'answer.json'), JSON.stringify({ ok, seconds: (Date.now() - began) / 1000, said }));
-    console.log(`${name}: ${ok ? 'done' : 'failed'} in ${Math.round((Date.now() - began) / 1000)} s`);
+    writeFileSync(path.join(dir, 'answer.json'), JSON.stringify({ ok, seconds: (performance.now() - ran) / 1000, said }));
+    console.log(`${name}: ${ok ? 'done' : 'failed'} in ${Math.round((performance.now() - ran) / 1000)} s`);
     await send(name, dir);
     rmSync(dir, { recursive: true, force: true });
     return ok;
