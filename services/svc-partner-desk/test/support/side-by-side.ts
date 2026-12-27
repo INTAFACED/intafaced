@@ -18,8 +18,11 @@ export async function inAWorld(settings: Record<string, string>, test: (world: W
   await world.close();
 }
 
-/** The service's own stopwatch goes on by this much, as if so much time had passed for what it keeps. */
-export async function forward({ service }: Pick<World, 'service'>, ms: number): Promise<void> {
+/**
+ * The service's own stopwatch goes on by this much, as if so much time had passed for what it keeps. With `dayToo` its time of day does as
+ * well, by which it counts what each part of its share has used.
+ */
+export async function forward({ service }: Pick<World, 'service'>, ms: number, dayToo = false): Promise<void> {
   await new Promise<void>((done, failed) => {
     const gone = (): void => failed(new Error(`the service is gone:\n${service.output}`));
     const answered = (answer: unknown): void => {
@@ -28,7 +31,7 @@ export async function forward({ service }: Pick<World, 'service'>, ms: number): 
       done();
     };
     service.child.on('message', answered).once('exit', gone);
-    service.child.send({ stopwatchForwardMs: ms }, (error) => error && failed(error));
+    service.child.send({ stopwatchForwardMs: ms, dayToo }, (error) => error && failed(error));
   });
 }
 
