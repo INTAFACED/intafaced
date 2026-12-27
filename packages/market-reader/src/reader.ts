@@ -871,7 +871,8 @@ export class MarketReader {
 
   /**
    * True when nothing is lost and nothing comes twice if the markets change to it now: it has every list and every book, each from where the first line
-   * has got to and none of them behind, and the same quick prices, which carry no time. External: two lines say the same nearly always, and otherwise again within half a second (28 Dec 2026).
+   * has got to and none of them behind, and the same quick prices, which carry no time. External: two lines say the same nearly always, and otherwise
+   * again within half a second (28 Dec 2026).
    */
   private saysTheSame(line: Line, next: Line): boolean {
     for (const dex of line.pricesMs.keys()) if (!next.ahead.lists.has(dex)) return false;
