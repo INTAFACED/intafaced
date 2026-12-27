@@ -1,37 +1,23 @@
 const fs = await import('node:fs'), path = await import('node:path');
 let kept = await t.keep(); await t.browser.close();
-let src = fs.readFileSync('.walk/tooling/walk/kit.mjs', 'utf8');
-const a = "one.frame = () => (turn = turn.catch(noop).then(() => cdp.send('HeadlessExperimental.beginFrame')));";
-if (!src.includes(a)) print('!!');
-src = src.replace(a, `one.frame = () => (turn = turn.catch(noop).then(async () => { const slow = setTimeout(() => globalThis.HANG?.(page.url()), 2000); try { return await cdp.send('HeadlessExperimental.beginFrame'); } finally { clearTimeout(slow); } }));`);
+const src0 = fs.readFileSync('.walk/tooling/walk/kit.mjs', 'utf8');
+const flag = "'--run-all-compositor-stages-before-draw'";
+const VARS = { 'no animated colours aside': (s) => s.replace(flag, `${flag}, '--disable-checker-imaging', '--disable-blink-features=CompositeBGColorAnimation,CompositeClipPathAnimation'`), 'all on the main thread': (s) => s.replace(flag, `${flag}, '--disable-checker-imaging', '--disable-threaded-animation', '--disable-threaded-scrolling'`) };
+const which = 'no animated colours aside', f = VARS[which]; const src = f(src0); if (src === src0) print('!! unchanged');
 const file = path.resolve('.walk/tooling/walk/kit-dbg.mjs'); fs.writeFileSync(file, src);
-const T0 = Date.now(), SAY = (...x) => print('  ', ((Date.now() - T0) / 1000).toFixed(2), ...x);
-for (let again = 0; again < 4; again++) {
-  const k = await import(file + '?' + again); Object.assign(k.here, kit.here);
+let hangs = 0, rounds = 0, first = 0; const T0 = Date.now(), at = [];
+const { execSync } = await import('node:child_process');
+const spent = () => Number(execSync("ps -eo cputimes,args | grep -i [h]eadless | awk '{a+=$1} END {print a}'").toString());
+while (Date.now() - T0 < 330_000 && hangs < 4) {
+  const k = await import(file + '?' + Date.now()); Object.assign(k.here, kit.here);
   const q = await k.openTester({ ...kept });
   await q.page.goto(kit.PUBLIC + '/home'); await q.settle();
-  const root = await q.browser.newBrowserCDPSession();
-  await root.send('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { recordMode: 'recordContinuously', traceBufferSizeInKb: 200000, includedCategories: ['cc', 'viz', 'gpu', 'benchmark', 'disabled-by-default-cc.debug.scheduler', 'disabled-by-default-viz.surface_dependencies', 'disabled-by-default-viz.surface_lifetime', 'blink'] } });
-  let hung = null; const stuck = new Promise((ok) => (globalThis.HANG = (u) => { hung = u; ok('hang'); }));
-  for (let i = 0; i < 8 && !hung; i++) for (const to of ['/trade/futures', '/home', '/trade/futures', '/trade', '/money', '/money/activity']) { const r = await Promise.race([q.go(to).catch((e) => String(e.message).slice(0, 60)), stuck]); if (hung) break; }
-  if (!hung) { SAY('no hang in 8 rounds'); kept = await q.keep(); await q.browser.close(); continue; }
-  SAY('hang at', hung);
-  const done = new Promise((ok) => root.on('Tracing.tracingComplete', ok)); await root.send('Tracing.end'); const { stream } = await done;
-  let out = ''; for (;;) { const r = await root.send('IO.read', { handle: stream, size: 1 << 20 }); out += r.base64Encoded ? Buffer.from(r.data, 'base64') : r.data; if (r.eof) break; }
-  const all = JSON.parse(out).traceEvents; const last = all.reduce((a, e) => Math.max(a, e.ts || 0), 0);
-  const meta = all.filter((e) => e.ph === 'M'), near = all.filter((e) => e.ph !== 'M' && e.ts > last - 4.5e6);
-  fs.writeFileSync(path.join(kit.here.out, 'trace.json'), JSON.stringify({ traceEvents: [...meta, ...near] }));
-  SAY('events', all.length, near.length);
-  const cdp = await q.ctx.newCDPSession(q.page);
-  const quick = (p, ms = 2500) => Promise.race([p.then(() => 'ok', (e) => String(e.message).slice(0, 160)), kit.wait(ms).then(() => 'no answer')]);
-  const alive = async () => { const n = await quick(cdp.send('Runtime.evaluate', { expression: 'new Promise((ok) => requestAnimationFrame(() => ok(1)))', awaitPromise: true }), 2000); return n; };
-  SAY('before', await alive());
-  SAY('second frame', await quick(cdp.send('HeadlessExperimental.beginFrame')), await alive());
-  SAY('wait 5 s'); await kit.wait(5000); SAY('then', await alive());
-  SAY('size', await quick(cdp.send('Emulation.setDeviceMetricsOverride', { width: 1441, height: 900, deviceScaleFactor: 1, mobile: false })), await alive());
-  SAY('frame', await quick(cdp.send('HeadlessExperimental.beginFrame')), await alive());
-  SAY('front', await quick(cdp.send('Page.bringToFront')), await alive());
-  SAY('frozen', await quick(cdp.send('Page.setWebLifecycleState', { state: 'frozen' })), await quick(cdp.send('Page.setWebLifecycleState', { state: 'active' })), await alive());
-  SAY('frame', await quick(cdp.send('HeadlessExperimental.beginFrame')), await alive());
-  await quick(q.browser.close()); return;
+  let bad = false; const c0 = spent(), n0 = rounds;
+  for (let i = 0; i < 6 && !bad; i++) { for (const to of ['/trade/futures', '/home', '/trade/futures', '/trade', '/money', '/money/activity']) {
+    let err = ''; await Promise.race([q.go(to), kit.wait(6000).then(() => { throw Error('late'); })]).catch((e) => (err = e.message.slice(0, 80)));
+    if (err) { hangs++; bad = true; at.push(`${to} after ${rounds - first} rounds (${err})`); first = rounds; break; }
+  } if (!bad) rounds++; }
+  at.push(`${((spent() - c0) / Math.max(1, rounds - n0)).toFixed(1)} s a round`);
+  kept = { ...kept, state: await Promise.race([q.ctx.storageState(), kit.wait(2000).then(() => kept.state)]) }; await Promise.race([q.browser.close(), kit.wait(2000)]);
 }
+print(which, 'rounds', rounds, 'hangs', hangs, at.join(' | '));
