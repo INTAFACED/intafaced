@@ -6,7 +6,7 @@ import { assess, type Assessed } from '../support/assess.js';
 import { bodiesOf, signedExample, unsignedExample } from '../support/example.js';
 import { finished, Page, serving } from '../support/page.js';
 import { readCsv, readPdf, type Printed } from '../support/read-back.js';
-import { DAY, Trader } from '../support/trader.js';
+import { DAY, HOUR, Trader } from '../support/trader.js';
 
 /** As everybody gets it. */
 const file = (name: string): Buffer => Buffer.from(EXAMPLE_FILES.find(({ path }) => path === `/example/${name}`)!.bytes);
@@ -50,8 +50,9 @@ const roundedAlone = (text: string): bigint => {
 const amountOf = ({ lines }: Printed, label: string): string => lines.find(([says]) => says.trim() === label)![1];
 
 describe('what somebody made is one amount, wherever it stands', () => {
-  const today = Math.floor(Date.now() / DAY) * DAY;
-  const loser = new Trader('c'.repeat(40))
+  // A fixed day: the made-up exchange draws its funding from the date, and only on some days does rounding first make another cent.
+  const today = Date.parse('2026-12-26');
+  const loser = new Trader('c'.repeat(40), today + 12 * HOUR)
     .deposit(today - 9 * DAY, '1000')
     .trade(today - 8 * DAY, 'ETH', 'B', '3000.7', '0.0118')
     .trade(today - 7 * DAY, 'ETH', 'A', '2790.7', '0.0118')
