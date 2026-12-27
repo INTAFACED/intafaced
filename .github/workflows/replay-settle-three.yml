@@ -69,8 +69,8 @@ jobs:
           node -e '
             const fs = require("node:fs");
             const shards = Math.max(1, Math.min(64, Number(process.env.IN_SHARDS || "30")));
-            const target = Math.max(4, Math.min(40, Number(process.env.IN_TARGET || "25")));
-            const maxMin = Math.max(3, Math.min(25, Number(process.env.IN_MAX_MIN || "20")));
+            const target = Math.max(4, Math.min(40, Number(process.env.IN_TARGET || "30")));
+            const maxMin = Math.max(3, Math.min(25, Number(process.env.IN_MAX_MIN || "21")));
             const list = Array.from({ length: shards }, (_, i) => i + 1);
             const out = [
               "shard_matrix=" + JSON.stringify(list),

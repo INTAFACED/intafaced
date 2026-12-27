@@ -91,6 +91,8 @@ async function main() {
     throw new Error('Usage: node fetch-shard-settle3.mjs <candles-bundle.json.gz> <shard-out.json>');
   }
 
+  const EARLIER_FROM_MS = Date.parse('2026-12-26T00:00:00Z');
+  const EARLIER_UNTIL_MS = Date.parse('2026-12-26T05:28:30Z');
   const startedMs = Date.now();
   const deadlineMs = startedMs + maxMinutes * 60_000;
 
@@ -114,6 +116,7 @@ async function main() {
     botsExcluded: 0,
     vaultsExcluded: 0,
     insufficientExcluded: 0,
+    seenBeforeExcluded: 0,
     errorsSkipped: 0,
     byDiscoverySource: { live_trades: 0, transfer_hop: 0, sub_account: 0 },
   };
@@ -220,6 +223,11 @@ async function main() {
       }
       if (preCls.kind === 'insufficient') {
         stats.insufficientExcluded += 1;
+        return;
+      }
+      // Only people the run of 26 December (51901053050) cannot hold: it took whoever was trading at that moment.
+      if (next.source !== 'live_trades' || fillsRes.fromMs > EARLIER_FROM_MS || fillsRes.lines.some((f) => f.atMs >= EARLIER_FROM_MS && f.atMs <= EARLIER_UNTIL_MS)) {
+        stats.seenBeforeExcluded += 1;
         return;
       }
 
