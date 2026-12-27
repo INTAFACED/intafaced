@@ -6,13 +6,14 @@ export async function memoryTrials({ stack, say, wait, result, save, round, sum,
   const engine = (more) => ({ NODE_OPTIONS: `--require=${here}tidy.cjs`, ...more });
   const ONE = { MALLOC_ARENA_MAX: '1' };
   const BACK = { ...ONE, MALLOC_TRIM_THRESHOLD_: '65536', MALLOC_MMAP_THRESHOLD_: '65536', MALLOC_TOP_PAD_: '0' };
+  const THREADS = '--v8-pool-size=1';
   const WAYS = {
     today: {},
-    'one arena': ONE,
-    'one arena, gives back': BACK,
-    'for size': engine({ RULER_V8: '--optimize-for-size' }),
-    'tidied once': engine({ RULER_TIDY_MS: '20000' }),
-    'all of it': engine({ ...BACK, RULER_V8: '--optimize-for-size', RULER_TIDY_MS: '20000' }),
+    'one helper thread': { NODE_OPTIONS: THREADS, UV_THREADPOOL_SIZE: '2' },
+    'grows slowly': engine({ RULER_V8: '--heap-growing-percent=20' }),
+    'without maglev': engine({ RULER_V8: '--no-maglev' }),
+    'without both quick compilers': engine({ RULER_V8: '--no-maglev --no-sparkplug' }),
+    'all of it': { ...BACK, RULER_V8: '--heap-growing-percent=20 --no-maglev --no-sparkplug', UV_THREADPOOL_SIZE: '2', NODE_OPTIONS: `--require=${here}tidy.cjs ${THREADS}` },
   };
   result.memoryWays = {};
   const spaces = (pid) => {

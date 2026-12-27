@@ -27,6 +27,9 @@ case "$3" in
   small-names) # and with short names, functions keeping theirs
     sed -i "s/^      format: 'esm',/&\n      minify: true,\n      keepNames: true,/" tooling/scripts/one-file.mjs
     grep -q keepNames tooling/scripts/one-file.mjs ;;
+  gives-back) # one pool for every thread, and what is freed goes back to the system soon
+    sed -i "s/^    MALLOC_ARENA_MAX: .*/    MALLOC_ARENA_MAX: '1',\n    MALLOC_MMAP_THRESHOLD_: '65536',\n    MALLOC_TRIM_THRESHOLD_: '65536',\n    MALLOC_TOP_PAD_: '0',/" $stack
+    grep -q MALLOC_TOP_PAD_ $stack ;;
   one-arena) sed -i "s/MALLOC_ARENA_MAX || '2'/MALLOC_ARENA_MAX || '1'/" $stack ;;
   *) echo "unknown edit $3"; exit 1 ;;
 esac
