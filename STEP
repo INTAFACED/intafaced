@@ -23,13 +23,14 @@ const mode=given('mode','late'); // late | failed | none
 const re=new RegExp(given('hold','account-summary'));
 async function visit(name){
   const page=await context.newPage(); const prices=livePrices(page,recording,Date.now); await prices.ready;
-  let state=mode==='none'?'open':'held'; const waiting=[];
+  let state=mode==='none'||mode==='drops'?'open':'held'; const waiting=[];
   await page.route((u)=>/\/api\//.test(u.pathname), async (route)=>{ const r=route.request(); const what=decodeURIComponent(r.url())+(r.postData()??''); if(!re.test(what)||state==='open') return route.continue(); if(state==='failed') return route.fulfill({status:503,contentType:'application/json',body:'{"code":"unavailable","message":"TEST"}'}); waiting.push(route); });
   await page.addInitScript(()=>{ const seen=window.__seen=[]; const t0=performance.now(); let last=''; const look=()=>{ const all=[...document.querySelectorAll('[aria-label]')].filter((e)=>{const c=typeof e.className==='string'?e.className:''; return /pane|glass|needs|trades/.test(c)||e.tagName==='SECTION';}).map((e)=>{const r=e.getBoundingClientRect(); return [e.getAttribute('aria-label'),Math.round(r.left),Math.round(r.top*10)/10,Math.round(r.height*10)/10, /one-line/.test(e.className)?(e.querySelector('.one-line-copy')?.textContent??''):''];}).filter((x)=>x[3]>0); const s=JSON.stringify(all); if(s!==last){last=s;seen.push([Math.round(performance.now()-t0),all]);} requestAnimationFrame(look); }; requestAnimationFrame(look); });
   await page.goto('/home',{waitUntil:'commit'});
   await page.waitForTimeout(3000); const shots=given('pictures'); if(shots) await page.screenshot({path:shots+'-'+name+'-held.png'});
   if(state==='held'){ if(mode==='failed'){ state='failed'; for(const r of waiting.splice(0)) await r.fulfill({status:503,contentType:'application/json',body:'{"code":"unavailable","message":"TEST"}'}); await page.waitForTimeout(6000); if(shots) await page.screenshot({path:shots+'-'+name+'-failed.png'}); }
     state='open'; for(const r of waiting.splice(0)) await r.continue(); }
+  if(mode==='drops'&&name==='first'){ await page.waitForTimeout(1500); await page.evaluate(()=>window.__seen.push([Math.round(performance.now()),[...(window.__seen.at(-1)?.[1]??[])],'CUT'])); console.log('cut'); state='failed'; await page.waitForTimeout(45000); if(shots) await page.screenshot({path:shots+'-'+name+'-dropped.png'}); state='open'; await page.waitForTimeout(30000);} 
   await page.waitForTimeout(mode==='failed'?12000:3000); if(shots) await page.screenshot({path:shots+'-'+name+'-end.png'});
   const seen=await page.evaluate(()=>window.__seen);
   console.log('=== '+name+' '+size+' '+wide+' '+mode+' '+re.source);
@@ -40,5 +41,4 @@ await visit('first'); await visit('second'); if(server.missing.size) console.log
 await browser.close(); await server.close();
 `);
 const sh=(c,t=280000)=>{const s=Date.now();const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print('$ '+c.slice(0,120)+' -> '+r.status+' '+Math.round((Date.now()-s)/1000)+' s'); print((r.stdout+r.stderr).slice(-9000));};
-sh('node apps/customer/speed/lab.mjs --dist /tmp/tmore-dist --size phone --mode none --pictures /tmp/lab-p');
-sh('node apps/customer/speed/lab.mjs --dist /tmp/tmore-dist --size laptop --mode none --pictures /tmp/lab-l');
+for (const size of ['phone','laptop']) for (const mode of ['late','failed','drops']) sh(`node apps/customer/speed/lab.mjs --dist /tmp/tmore-dist --size ${size} --mode ${mode} --pictures /tmp/lab-${size}-${mode} | grep -v missing`,200000);
