@@ -44,9 +44,8 @@ it('works once, however many turns come', async () => {
   see();
   word(`yours ${asked()}`);
   await all;
-  await new Promise((r) => setTimeout(r));
+  await vi.waitFor(() => expect(heard.size).toBe(0));
   expect(work).toHaveBeenCalledTimes(1);
-  expect(heard.size).toBe(0);
 });
 
 it('takes its own turn once it is seen, where nobody lends one', async () => {
