@@ -54,6 +54,8 @@ permissions:
   contents: read
 
 env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000 # as in ci.yml: a checkout that stalls asks again
+  GIT_HTTP_LOW_SPEED_TIME: 15
   TURBO_TELEMETRY_DISABLED: 1
   JOURNEYS_TARGET: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys || '' }}
   JOURNEY_GLOBAL_TIMEOUT_MS: 2400000

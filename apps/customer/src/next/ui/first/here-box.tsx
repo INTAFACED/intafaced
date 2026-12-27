@@ -30,8 +30,13 @@ export function HereBox({ phone = false, go }: { phone?: boolean; go(market: str
       ) : null}
       <h2>Account value</h2>
       <strong>{all ? cash(all) : '…'}</strong>
-      <p className="hb-day" title={made === null && day.is === 'unknown' ? day.why : undefined}>
-        {made !== null ? <b className={tone(made)}>{cash(made, true)}</b> : day.is === 'unknown' ? 'Not known' : '…'} <span>24h</span>
+      {/* Its line stays empty until it is known: this account begins with a round sum, and a word of doubt beside it would be about that. */}
+      <p className="hb-day">
+        {made !== null && (
+          <>
+            <b className={tone(made)}>{cash(made, true)}</b> <span>24h</span>
+          </>
+        )}
       </p>
       <dl>
         <div>

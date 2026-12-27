@@ -183,6 +183,9 @@ export function Wallet() {
                   ) : p.borrowed ? (
                     // What a public account made in a day isn't read, so this says what kind of figure stands above.
                     'Account value'
+                  ) : here && made === null ? (
+                    // As on Home: nothing is said of the day until it is known.
+                    '\u00a0'
                   ) : (
                     <>
                       {made !== null ? <b className={tone(made)}>{cash(made, true)}</b> : day.is === 'unknown' ? <State of={day} /> : '…'} ·

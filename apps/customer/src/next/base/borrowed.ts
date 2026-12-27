@@ -25,6 +25,12 @@ export function lookedAt(now: Live<CopyNow> | undefined): (Extract<CopyNow, { at
   return looks ? { ...is.value, looks } : null;
 }
 
+/** The account that a visitor has read and still stands there, or null. */
+export function borrowedOf(now: Live<CopyNow>): Found | null {
+  const is = now.read();
+  return 'value' in is && is.value.at === 'read' && is.value.visiting ? is.value.found : null;
+}
+
 interface Rooms {
   /** The reading that a signed-in person looks at on Home. What a visitor read is always the one they look at. */
   shown: string | null;

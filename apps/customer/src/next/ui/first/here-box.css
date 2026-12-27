@@ -21,6 +21,7 @@
     overflow-wrap: anywhere;
   }
   & .hb-day {
+    min-height: 18px;
     margin-top: 3px;
     font-size: 12.5px;
     line-height: 18px;

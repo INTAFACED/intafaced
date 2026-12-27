@@ -20,6 +20,7 @@ import { movePicture, type AccountPicture } from './account-picture.ts';
 import { sendMoney } from './deeds.ts';
 import { doneLine, limitLine, moveLine } from './limits.ts';
 import { DOING } from './lines.ts';
+import { besideTheirs } from './looked-at.ts';
 import type { Shelf } from './markets.ts';
 import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
 import { priceWord } from './numbers.ts';
@@ -669,12 +670,13 @@ function mine(s: Seen, t: string): Said | null {
   const hit = MINE.find(([re]) => re.test(t));
   if (!hit) return null;
   const k = hit[1](s.plug),
-    v = val(k);
+    v = val(k),
+    says = besideTheirs(s.plug) ? `Your own account · ${hit[2]}` : hit[2];
   return v === null || v === undefined
-    ? { title: k?.is === 'loading' ? 'Loading' : 'Not known right now', note: hit[2], from: k?.from }
+    ? { title: k?.is === 'loading' ? 'Loading' : 'Not known right now', note: says, from: k?.from }
     : {
         title: usd(v, hit[3]),
-        note: hit[2] + (k?.is === 'old' ? ` · ${age(k.at, s.now())} old` : ''),
+        note: says + (k?.is === 'old' ? ` · ${age(k.at, s.now())} old` : ''),
         tone: hit[3] ? tone(v) : undefined,
         from: k?.from,
         copy: v,

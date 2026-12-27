@@ -4,7 +4,7 @@ import { Exchange, NOW, edge, random, type Held, type Stop } from '../../night/s
 import type { Answer } from '../../night/answer';
 import { offeredStop, worstDayStopPrice } from '../../base/worst-day';
 import type { Store } from '../store';
-import { ownOf } from './own.testkit';
+import { asksYes, ownOf } from './own.testkit';
 import type { Own } from './walk';
 
 // our reading of the account waits for the browser's own sign-in and wallet
@@ -525,6 +525,11 @@ describe('can I walk away', () => {
 
 /** The answer alone. A market that takes no order now gets the same one, and no repair is worked out that nobody reads here. */
 const isOf = (own: Own) => walkOf({ ...own, closed: () => 'TEST' }).is;
+/**
+ * Whether it is a yes, for the search of accounts that get one. A book only ever adds a doubt, or a size its market takes, and that size
+ * counts for nobody who gets a yes: so what is missing without the books is missing with them, and nobody has to read them for that.
+ */
+const goes = (own: Own) => isOf({ ...own, book: () => null }) !== 'not yet' && isOf(own) === 'go';
 
 /** Shared positions on a list somebody else runs stand on money our reading doesn't show, unless the account shares all of it. */
 const readable = (x: Exchange) => x.shares || x.held.every(({ id, shared }) => !shared || !id.includes(':'));
@@ -537,7 +542,7 @@ describe.each(['person', 'one for all'] as const)('what leaves trading, %s', (ki
       const x = random(kind);
       if (!readable(x) || x.held.length === 0) continue;
       const own = ownOf(x);
-      if (isOf(own) !== 'go') continue;
+      if (!goes(own)) continue;
       done += 1;
       const pot = x.pot(x.held[0]!.id);
       for (const share of [0.02, 0.2, 0.6, 1]) {
@@ -563,7 +568,7 @@ describe.each(['person', 'one for all'] as const)('the same made-up accounts, %s
       // its money, all that `edge` changes, has no part in this
       if (!readable(any)) continue;
       any.hours = 24;
-      const x = done % 2 === 0 ? (edge(any, (y) => y.ask().is === 'go') ?? any) : any;
+      const x = done % 2 === 0 ? (edge(any, asksYes) ?? any) : any;
       if (x.forced().length > 0) continue;
       done += 1;
       const night = x.ask();

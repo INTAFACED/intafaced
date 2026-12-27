@@ -326,6 +326,8 @@ const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string 
 /** Between the press and the answer: it is checked once more, then it leaves. Until it leaves nothing is said to be sent. */
 export type Going = 'read' | 'checking' | 'sending' | 'sent';
 export const GOING = { checking: 'Checking…', sending: 'Sending…', sent: 'Sent' } as const;
+/** On the button, when somebody holds it before its review can go out. The reason itself stands at the top of the review. */
+export const NOT_READY = 'Not ready yet, see above';
 /** Nobody stops it from here, and `left` says when it goes. */
 export const leaving = (left: () => void): Underway => ({ stop: new AbortController().signal, left });
 /** An order book that nobody watched has no price to promise. */

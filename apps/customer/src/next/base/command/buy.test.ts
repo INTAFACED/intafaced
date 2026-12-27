@@ -9,6 +9,8 @@ type Daily = NonNullable<Plug['daily']>;
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
+/** Looks again after a millisecond: what is waited for is there at once, and vitest's own pause of 50 was all these tests did. */
+const soon = <T>(look: () => T | Promise<T>): Promise<T> => vi.waitFor(look, { interval: 1 });
 const market = (id: string, base: string, name: string, kind: 'perp' | 'spot'): Market =>
   partial<Market>({
     id,
@@ -418,7 +420,7 @@ it('asks a visitor\u2019s own wallet for the address only on the press, and read
   };
   const said = async (one: Command) => {
     one.run(one.read().rows[0]!);
-    await vi.waitFor(() => expect(one.read().working).toBe(false));
+    await soon(() => expect(one.read().working).toBe(false));
   };
   for (const [owns, room] of [
     [false, 'desk'],

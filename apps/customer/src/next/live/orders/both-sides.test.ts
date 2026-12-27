@@ -205,6 +205,21 @@ describe('what the sums rest on', () => {
     expect(freed([buy], held([buy, order('sell', '12', '110')], [long]))).toBeNull();
   });
 
+  // Catches: the page of somebody with 900 orders against an open trade, which stood still for seconds at every new price.
+  it('a thousand orders against an open trade: each is read a few times, not once for each of the others', () => {
+    let read = 0;
+    const many = Array.from({ length: 1_000 }, (_, i) => ({
+      ...order('sell', '1', '110', { locked: i === 0 ? '0' : '22' }),
+      get remaining() {
+        read += 1;
+        return '1';
+      },
+    }));
+    const all = held(many, [long], true);
+    expect([said(all), keepers(all).length]).toEqual(['21978', 999]);
+    expect(read).toBeLessThan(20 * many.length);
+  });
+
   // Catches: 180 told as kept where the exchange holds 450, because 15 of the 25 have filled.
   it('an order for a future that is filled in part: all it was sent with, and on the practice exchange what is left', () => {
     const part = order('buy', '10', '90', { amount: '25', locked: '450' });

@@ -377,7 +377,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       tabIndex={scenario ? -1 : 0}
       role="slider"
       aria-label="The time, or a move of every price"
-      aria-valuetext={times.word() || 'Now'}
+      aria-valuetext={times.word(m) || 'Now'}
       aria-valuenow={0}
       onPointerDown={(e) => {
         drag.current = true;

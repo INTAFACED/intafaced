@@ -7,6 +7,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { ColIs, HouseIs, Sign, type Col, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { PageOf } from '../columns/pages.tsx';
+import { goBack } from '../columns/later.tsx';
 import { Times } from '../columns/times.tsx';
 import type { Page } from '../columns/trail.ts';
 import { AddMoney } from './add.tsx';
@@ -212,11 +213,22 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     const stir = (): void => {
       box.dispatchEvent(new Event('transitionrun'));
     };
+    const before = sheet.back ?? (document.activeElement as HTMLElement | null);
+    /** They were led back to what opened it, while it still flies. */
+    let led = false;
     const fly = (out: boolean, v = 0): void => {
       const d = deep(),
         h = size();
-      if (out) (document.activeElement && box.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null)?.blur();
+      const on = document.activeElement as HTMLElement | null;
+      if (out && on && box.contains(on)) {
+        on.blur();
+        goBack(before);
+        led = true;
+      }
       if (!out) {
+        // Taken out of the air and put back: they are on it again.
+        if (led) box.focus({ preventScroll: true });
+        led = false;
         hide(true);
         stir();
         slide.go(0, v, 0, () => {
@@ -244,7 +256,6 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       d?.go(1000, (v / h) * 1000, 0);
     };
     move_.current = { fly };
-    const before = sheet.back ?? (document.activeElement as HTMLElement | null);
     if (!latest.current.out) {
       box.setAttribute('aria-label', box.querySelector('h2,.c-name b,.s-head b')?.textContent ?? 'Page');
       if (top) box.focus({ preventScroll: true });
@@ -428,8 +439,8 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     }
     // Who doesn't see it stands on it when it comes, and where they were when it is gone.
     return () => {
-      if (box.contains(document.activeElement) && before?.isConnected && !before.matches('input,textarea'))
-        before.focus({ preventScroll: true });
+      // A moment later: the page under it can't take the focus before it may be used again.
+      queueMicrotask(() => goBack(before));
       grow.disconnect();
       slide.set(slide.p, slide.k);
       hide(false);

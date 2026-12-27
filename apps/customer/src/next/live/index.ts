@@ -824,37 +824,41 @@ const plug: Plug = {
   person,
   replay: createReplay(() => api.read(), personOwner),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
-  ...whileLooking(withVisitors.now, {
-    preview(draft) {
-      if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
-      if (coins.isMine(draft)) return risk.withImpact(draft, opensFirst(coins.preview(draft)));
-      return risk.withImpact(draft, opensFirst(orders.preview(draft)));
+  ...whileLooking(
+    withVisitors.now,
+    {
+      preview(draft) {
+        if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
+        if (coins.isMine(draft)) return risk.withImpact(draft, opensFirst(coins.preview(draft)));
+        return risk.withImpact(draft, opensFirst(orders.preview(draft)));
+      },
+      review(draft, along) {
+        if (coinStops.isMine(draft)) return coinStops.review(draft);
+        if (coins.isMine(draft)) return coins.review(draft);
+        return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
+      },
+      send(reviewed, underway) {
+        if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
+        const coin = coins.made(reviewed);
+        // A coin's own way out can't be stopped from here.
+        if (coin) underway?.left();
+        const sentFor = riskScope.read();
+        return (coin ? coins.send(reviewed) : waiting.send(reviewed, underway)).then((answer) => {
+          const { draft } = reviewed;
+          if (
+            answer.result === 'accepted' &&
+            draft.do === 'open' &&
+            draft.size.in === 'risk' &&
+            sentFor !== null &&
+            riskScope.read() === sentFor
+          )
+            lastRisk.set(draft.size.amount);
+          return answer;
+        });
+      },
     },
-    review(draft, along) {
-      if (coinStops.isMine(draft)) return coinStops.review(draft);
-      if (coins.isMine(draft)) return coins.review(draft);
-      return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
-    },
-    send(reviewed, underway) {
-      if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
-      const coin = coins.made(reviewed);
-      // A coin's own way out can't be stopped from here.
-      if (coin) underway?.left();
-      const sentFor = riskScope.read();
-      return (coin ? coins.send(reviewed) : waiting.send(reviewed, underway)).then((answer) => {
-        const { draft } = reviewed;
-        if (
-          answer.result === 'accepted' &&
-          draft.do === 'open' &&
-          draft.size.in === 'risk' &&
-          sentFor !== null &&
-          riskScope.read() === sentFor
-        )
-          lastRisk.set(draft.size.amount);
-        return answer;
-      });
-    },
-  }),
+    () => here.read() !== null,
+  ),
 };
 
 const door = createDoor({

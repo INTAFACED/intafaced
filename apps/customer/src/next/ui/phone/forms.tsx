@@ -88,7 +88,7 @@ import { Fresh } from '../columns/fresh.tsx';
 import { useKept } from '../columns/kept.ts';
 import { withoutOne } from '../columns/no-stop.ts';
 import { useMeant } from '../columns/meant.ts';
-import { Why } from '../columns/state.tsx';
+import { Why, useNoneInTrading } from '../columns/state.tsx';
 
 const NO_BILLS_FEED: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
 const NO_SAFE_SETTING_FEED: Live<SafeMoneySetting> = still<SafeMoneySetting>({
@@ -1322,6 +1322,7 @@ export function ExitForm({
     brings = p ? endMakes(p, what, v) : null,
     ahead = p ? endAhead(p, what, v) : null,
     past = p && !p.coin ? sinceAt(v, what) : null,
+    none = useNoneInTrading(a?.symbol ?? id),
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade';
   const lines = useMemo<readonly Mark[]>(
     () => [
@@ -1336,7 +1337,7 @@ export function ExitForm({
     return m?.kind === 'spot' ? (
       <div className="sh-body">
         <Top face={<Face of={a?.symbol ?? id} />} name={a?.name ?? id} sub="" />
-        <Why what="What you own" of={[plug.owned ?? plug.holdings]} none={`You have no ${a?.symbol ?? id} in trading any more.`} />
+        <Why what="What you own" of={[plug.owned ?? plug.holdings]} none={none} />
       </div>
     ) : (
       <div className="sh-body">

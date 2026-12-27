@@ -116,7 +116,7 @@ export function Activity(): JSX.Element {
             </div>
           );
         })}
-        {a && !a.lines.length ? <p className="empty">Nothing has happened yet. What you do shows up here.</p> : null}
+        {a && !a.lines.length && !a.coming?.length ? <p className="empty">Nothing has happened yet. What you do shows up here.</p> : null}
       </div>
       {live ? <Rest of={live} /> : null}
     </>

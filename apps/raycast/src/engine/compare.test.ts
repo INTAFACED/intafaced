@@ -1,9 +1,52 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { WorstDayMove } from '../../../customer/src/next/base/worst-day';
 import { KINDS, random } from '../../../customer/src/next/night/storm.testkit';
+import type * as Facts from '../../../customer/src/next/night/facts';
+import type * as Dangers from '../../../customer/src/next/live/risk/dangers';
+import type * as Account from './account';
 import { symbolOf } from './account';
 import { compareOf } from './compare';
+import type * as Have from './have';
+import type * as Tell from './tell';
 import { tell } from './tell';
+
+/**
+ * The comparison asks the same thing of the same look again and again: only the worst days differ from one step to the next. So each function
+ * is still the real one, runs once for each different question, and its answer is kept. Nothing changes a reading after it was made.
+ */
+const { once } = vi.hoisted(() => ({
+  once: <A extends readonly unknown[], R>(real: (...all: A) => R, about: (...all: A) => readonly [of: object, rest: string]) => {
+    const kept = new WeakMap<object, Map<string, R>>();
+    return (...all: A): R => {
+      const [of, rest] = about(...all);
+      const mine = kept.get(of) ?? new Map<string, R>();
+      kept.set(of, mine);
+      if (!mine.has(rest)) mine.set(rest, real(...all));
+      return mine.get(rest)!;
+    };
+  },
+}));
+vi.mock('./tell', async (load) => {
+  const real = await load<typeof Tell>();
+  return { ...real, tell: once(real.tell, (reading, ...rest) => [reading, JSON.stringify(rest)]) };
+});
+// What stands on the look alone, and on no worst day.
+vi.mock('../../../customer/src/next/night/facts', async (load) => {
+  const real = await load<typeof Facts>();
+  return { ...real, factsOf: once(real.factsOf, ({ account, until, known }) => [account, JSON.stringify([until, ...known])]) };
+});
+vi.mock('./account', async (load) => {
+  const real = await load<typeof Account>();
+  return { ...real, aroundOf: once(real.aroundOf, (_, facts) => [facts, '']) };
+});
+vi.mock('../../../customer/src/next/live/risk/dangers', async (load) => {
+  const real = await load<typeof Dangers>();
+  return { ...real, dangersOf: once(real.dangersOf, (around) => [around, '']) };
+});
+vi.mock('./have', async (load) => {
+  const real = await load<typeof Have>();
+  return { ...real, haveOf: once(real.haveOf, (reading) => [reading, '']) };
+});
 
 const RUN = ['run by another account'];
 /** The last is a market that is too new to have a worst day. */
