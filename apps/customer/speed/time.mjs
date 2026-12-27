@@ -8,6 +8,7 @@
  *     --answer <ms>      how long the services take for an answer (default 40)      --slow <n>   a processor n times slower
  *     --query <words>    behind the address, such as from=film
  *     --profile <folder>   a .cpuprofile of each screen, for Chrome's flame chart
+ *     --again            the second visit of the same browser, with all it kept from the first; with --updated, after a new version of every file
  *     --unlit            without painting the light behind the glass: a machine without a graphics card paints it with the processor, which no phone does
  *     --files            also each file and answer until it stands: when it was asked for, when it was there, and its bytes
  *     --presses          how long each press takes instead: until the next picture answers it, and until what it opened stands still
@@ -43,12 +44,13 @@ const kindOf = (name) => KINDS.find(([, is]) => is.test(name))?.[0] ?? 'other';
 /** Runs in the page: notes the moment at which all the words stand there. */
 function watch(words) {
   const all = words.map((one) => new RegExp(one));
-  // Asking what a person can read lays the page out. So it is asked only once all the words are in the page at all, or the look itself would cost a tenth of the time.
-  const about = words.map((one) => new RegExp(one.replace(/ |\\s\+/g, '\\s*')));
+  // Asking what a person can read lays the page out, so it is asked again only after something in it changed.
+  let changed = true;
+  new MutationObserver(() => (changed = true)).observe(document, { childList: true, characterData: true, attributes: true, subtree: true });
   window.__seen = [];
   const look = () => {
-    const there = document.body?.textContent ?? '';
-    const text = about.every((one) => one.test(there)) ? document.body.innerText : '';
+    const text = changed ? (document.body?.innerText ?? '') : '';
+    changed = false;
     if (all.every((one) => one.test(text))) {
       performance.mark('ruler-stands');
       window.__stands = performance.now();
@@ -67,7 +69,7 @@ function watch(words) {
       ),
   ).observe({ type: 'largest-contentful-paint', buffered: true });
   // For --presses: when a hand pressed, the picture that answered it, and every moment in which a word or a part of the page changed.
-  const hand = (window.__hand = { at: null, answered: 0, changed: [] });
+  const hand = (window.__hand = { from: 0, at: null, answered: 0, changed: [] });
   for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, (event) => (hand.at ??= event.timeStamp), true);
   new PerformanceObserver((list) => {
     for (const one of list.getEntries())
@@ -86,17 +88,24 @@ const STILL = 400,
 /** Each press of a screen, one after the other. A press may open files that aren't there yet: then the wait for them is part of it, as for a person. */
 async function presses(page, prices, screen, size) {
   const all = [];
-  // oxlint-disable-next-line garden/no-wait-for-timeout -- a person looks before they press, and what the page fetches at rest is there by then
-  await page.waitForTimeout(3_000);
+  // A person looks before they press, and what the page fetches at rest is there by then.
+  await page.waitForFunction((ms) => performance.now() - window.__stands >= ms, 3_000, { polling: 100 });
   for (const step of screen.presses ?? []) {
     // An order is only reviewed at a fresh price. After it nothing moves by itself, so every change belongs to the press.
     for (const kind of ['marks', 'book', 'trades']) prices.next(kind);
-    // oxlint-disable-next-line garden/no-wait-for-timeout -- the prices are drawn, and then the press begins on a quiet page
-    await page.waitForTimeout(STILL);
-    await page.evaluate(() => Object.assign(window.__hand, { at: null, answered: 0, changed: [] }));
+    // The prices are drawn, and then the press begins on a quiet page. One that never rests is pressed after three seconds.
+    await page.evaluate(() => Object.assign(window.__hand, { from: performance.now(), changed: [] }));
+    await page.waitForFunction(
+      (ms) => {
+        const { from, changed } = window.__hand;
+        return performance.now() - (changed.at(-1) ?? from) >= ms || performance.now() - from >= 3_000;
+      },
+      STILL,
+      { polling: 100 },
+    );
+    await page.evaluate(() => Object.assign(window.__hand, { from: performance.now(), at: null, answered: 0, changed: [] }));
     const there = await press(page, step, size);
-    // oxlint-disable-next-line garden/no-wait-for-timeout -- the window in which the press is measured
-    await page.waitForTimeout(WATCHED);
+    await page.waitForFunction((ms) => performance.now() - (window.__hand.at ?? window.__hand.from) >= ms, WATCHED, { polling: 100 });
     const { at, answered, changed } = await page.evaluate(() => window.__hand);
     let still = at;
     for (const one of changed) if (one >= at && one - still <= STILL) still = one;
@@ -112,7 +121,7 @@ function unlit() {
       for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
 }
 
-async function visit({ chromium, dist, recording, size, screen, line, wait, slow, query, profile, pressing, dark }) {
+async function visit({ chromium, dist, recording, size, screen, line, wait, slow, query, profile, pressing, dark, again, updated }) {
   const server = await replay({ dist, recording, now: Date.now, wait });
   const browser = await openBrowser(chromium);
   try {
@@ -142,6 +151,15 @@ async function visit({ chromium, dist, recording, size, screen, line, wait, slow
       watch,
       screen.stands.map((one) => one.source),
     );
+    if (again) {
+      await page.goto(screen.path + (query ? `?${query}` : ''), { waitUntil: 'commit' });
+      await page.waitForFunction(() => window.__stands, undefined, { timeout: 60_000 });
+      // What a page keeps for the next visit it writes once it has come to rest.
+      await page.waitForFunction((ms) => performance.now() - window.__stands >= ms, 4_000, { polling: 100 });
+      await page.goto('about:blank');
+      if (updated) await cdp.send('Network.clearBrowserCache');
+      asked.clear();
+    }
     const events = [];
     if (profile) {
       await cdp.send('Profiler.enable');
@@ -248,6 +266,8 @@ const how = {
   profile,
   pressing: process.argv.includes('--presses'),
   dark: process.argv.includes('--unlit'),
+  again: process.argv.includes('--again'),
+  updated: process.argv.includes('--updated'),
 };
 const NAMES = [
   'waits for files',

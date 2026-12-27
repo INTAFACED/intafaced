@@ -7,9 +7,11 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-/** Packed, because it is large and nobody reads it by eye; `node apps/customer/speed/replay.mjs` prints it, one line for each answer. */
-export const RECORDING = path.join(HERE, 'recording.json.br');
-export const readRecording = (file = RECORDING) => JSON.parse(zlib.brotliDecompressSync(fs.readFileSync(file)).toString());
+/** JSON, with every long list of the same kind of thing as a table (record.mjs). */
+export const RECORDING = path.join(HERE, 'recording.txt');
+const listOf = ({ TABLE, rows }) => rows.map(([kind, ...values]) => Object.fromEntries(TABLE[kind].map((name, i) => [name, values[i]])));
+export const readRecording = (file = RECORDING) =>
+  JSON.parse(fs.readFileSync(file, 'utf8'), (_, value) => (Array.isArray(value?.TABLE) ? listOf(value) : value));
 
 /** Playwright's own browser, the machine's Chrome, or the Chromium that lies ready where nothing can be installed. Two builds are compared in the same one. */
 export async function openBrowser(chromium, options = {}) {
@@ -274,6 +276,3 @@ export function livePrices(page, recording, now) {
     },
   };
 }
-
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.stdout.write(zlib.brotliDecompressSync(fs.readFileSync(process.argv[2] ?? RECORDING)));
