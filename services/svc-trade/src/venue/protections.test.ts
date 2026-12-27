@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
@@ -71,6 +71,8 @@ const owner = wallet.address.toLowerCase();
 const BUILDER = '0x00000000000000000000000000000000000000b3';
 const CLOSE_BPS = 1000;
 const REGION = 'DE';
+/** The practice exchange keeps real files and waits for the disk at every commit. In memory, where the machine has that, the wait is nothing. */
+const PRACTICE_FILES = existsSync('/dev/shm') ? '/dev/shm' : tmpdir();
 
 async function signed(prepared: PreparedVenueAction) {
   const t = prepared.typedData as TestVenueTypedData;
@@ -2217,7 +2219,7 @@ describe('engine protections against the real practice exchange (project-state#5
 
   async function setupPractice() {
     let clockMs = TEST_NOW_MS;
-    const dir = mkdtempSync(join(tmpdir(), 'protections-practice-'));
+    const dir = mkdtempSync(join(PRACTICE_FILES, 'protections-practice-'));
     const dbPath = join(dir, 'practice.sqlite');
     let practiceStore = new PracticeStore(dbPath);
     const openPractice = () =>
@@ -2696,7 +2698,7 @@ describe(
 
     async function setupPractice() {
       let clockMs = TEST_NOW_MS;
-      const dir = mkdtempSync(join(tmpdir(), 'protections-feed-partial-'));
+      const dir = mkdtempSync(join(PRACTICE_FILES, 'protections-feed-partial-'));
       const dbPath = join(dir, 'practice.sqlite');
       const practiceStore = new PracticeStore(dbPath);
       const practice = new PracticeVenue({
