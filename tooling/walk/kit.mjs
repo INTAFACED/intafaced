@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { everyday } from './steps.mjs';
 
 export const ZONE = 'local-test.invalid';
 export const HOST = `app.${ZONE}`;
@@ -17,7 +18,7 @@ export const SIZES = {
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 },
 };
 const noop = () => {};
-const fail = (why) => {
+export const fail = (why) => {
   throw new Error(why);
 };
 export { wait };
@@ -28,7 +29,7 @@ export const within = (ms, doing, what) => {
   return Promise.race([doing, late]).finally(() => clearTimeout(timer));
 };
 /** Filled by machine.mjs before the first step. */
-export const here = { sha: null, state: null, exchange: null, door: null, spki: null, out: null };
+export const here = { open: null, sha: null, state: null, exchange: null, door: null, spki: null, out: null };
 
 export const why = (e) =>
   String(e?.message ?? e)
@@ -51,6 +52,21 @@ export const units = (x) => {
   const m = /^(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,18}))?$/.exec(String(x ?? '').trim());
   return m ? BigInt(m[1].replace(/,/g, '')) * 10n ** 18n + BigInt((m[2] ?? '').padEnd(18, '0')) : null;
 };
+/** What a person could press or fill right now, by name, and only what lies on top. Bare numbers, such as the rows of an order book, are left out. */
+export const pressable = (page) =>
+  page.evaluate(() => {
+    const seen = (e) => e.checkVisibility() && !e.closest('[inert]');
+    const top = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter(seen).at(-1) ?? document.body;
+    const name = (e) => (e.ariaLabel || e.labels?.[0]?.innerText || e.innerText || e.placeholder || '').replace(/\s+/g, ' ').trim();
+    const kind = (e) => e.role ?? (e.matches('a') ? 'link' : e.matches('input, textarea') ? 'textbox' : 'button');
+    const all = [...top.querySelectorAll('button, a[href], input, textarea, select, [role=button], [role=tab], [role=option]')].filter(
+      seen,
+    );
+    const said = all.flatMap((e) =>
+      /[a-z]/i.test(name(e)) ? [`${kind(e)} "${name(e).slice(0, 40)}"${e.disabled || e.ariaDisabled === 'true' ? ' (off)' : ''}`] : [],
+    );
+    return [...new Set(said)].join(', ').slice(0, 1800);
+  });
 /** Everything the page asked for has come and nothing has been asked for 300 ms, its letters are there, and what comes up on it stands. A loop that never ends doesn't count. */
 const asking = new WeakMap();
 function hearsAsking(page) {
@@ -209,6 +225,8 @@ async function start(options) {
   };
   return ctx;
 }
+/** The page a step was busy with. */
+export const usedLast = () => [...pages.entries()].sort(([, a], [, b]) => b.last - a.last)[0]?.[0] ?? null;
 /** From here on this page's pictures wait to be asked for. */
 async function watch(page) {
   const cdp = await page.context().newCDPSession(page);
@@ -316,7 +334,7 @@ export async function wake() {
 export async function openTester({ size = 'laptop', state = null, credentials = [], shotName = (x) => `${size}-${x}.webp` } = {}) {
   if (!SIZES[size]) fail(`no screen size ${size}`);
   // One after the other: a window is known by the one id that is new.
-  const made = opening.catch(noop).then(() => windowOf({ ...SIZES[size], ...(state && { storageState: state }) }));
+  const made = opening.catch(noop).then(() => windowOf({ ...SIZES[size], baseURL: PUBLIC, ...(state && { storageState: state }) }));
   opening = made;
   const { ctx, page, cdp, draws } = await made;
   // Nothing else runs on this machine: what isn't there after 20 seconds isn't coming, and the step says so at once.
@@ -350,7 +368,7 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
     await page.screenshot({ type, ...(type !== 'png' && { quality: 75 }), ...shot, path: path.join(here.out, file) });
     return file;
   };
-  return {
+  const t = {
     browser,
     ctx,
     page,
@@ -367,12 +385,18 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
     }),
     madeWallet: () => wallet,
     wallet: () => wallet,
+    /** The address they trade with. A second window of the same person makes no wallet of its own and is told. */
+    user: null,
   };
+  return Object.assign(
+    t,
+    everyday(t, () => t.user ?? wallet?.address?.toLowerCase() ?? fail('no wallet yet')),
+  );
 }
 /** The rooms by the buttons that lead there. */
 const ROOMS = { '/home': 'Home', '/trade': 'Markets', '/money': 'Money', '/money/activity': 'Activity', '/trade/futures': 'Open the desk' };
 /** Walks to a room as a person does, by its button and from the desk over Home, for a third of what a page costs that loads anew. Where no button leads there it loads. */
-async function go(page, where) {
+export async function go(page, where) {
   const to = String(where).replace(PUBLIC, '');
   const press = async (room) => {
     const there = (u) => u.pathname === room;
@@ -451,6 +475,7 @@ export async function sameAt(size, t, who, more = {}) {
   const { state, credentials } = await t.keep();
   state.cookies = state.cookies.filter((c) => c.name !== 'ifc_rt');
   const other = await openTester({ size, state, credentials, ...more });
+  other.user = t.user ?? t.wallet()?.address?.toLowerCase() ?? null;
   await comeIn(other, who);
   return other;
 }
