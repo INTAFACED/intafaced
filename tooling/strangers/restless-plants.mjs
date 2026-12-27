@@ -301,6 +301,64 @@ export const PLANTS = {
     }),
     tour: (given) => PLANTS['the bar on Money'].tour(given),
   },
+  /** The narrow strip under the phone's bar: what the page hears of a finger there, at rest and right after a page was closed. */
+  'the strip under the bar': {
+    async tour({ page, wait, deed, makeAccount, dir }) {
+      const { writeFileSync } = await import('node:fs');
+      await page.addInitScript(() => {
+        const heard = (window.__heard = []);
+        const name = (e) => {
+          const b = e?.closest?.('button, input, a, section') ?? e;
+          return b?.tagName ? `${b.tagName.toLowerCase()}.${b.className} ${(b.innerText ?? '').replace(/\s+/g, ' ').slice(0, 24)}` : 'page';
+        };
+        for (const kind of ['touchstart', 'touchend', 'touchcancel', 'pointerdown', 'pointercancel', 'contextmenu', 'selectstart', 'click'])
+          addEventListener(kind, (e) => heard.push(`${Math.round(performance.now())} ${kind} ${name(e.target)}`), true);
+      });
+      await makeAccount();
+      await deed('trade');
+      const base = new URL(page.url()).origin;
+      const said = [];
+      const tap = async (what, x, y) => {
+        const there = await page.evaluate(
+          ([a, b]) => {
+            window.__heard.length = 0;
+            const e = document.elementFromPoint(a, b)?.closest('button, section');
+            return `${e?.className} ${(e?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 24)}`;
+          },
+          [x, y],
+        );
+        const from = new URL(page.url()).pathname;
+        await page.touchscreen.tap(x, y);
+        await wait(1500);
+        const now = await page.evaluate(() => ({ heard: window.__heard.splice(0), chosen: getSelection().type }));
+        said.push({ what, at: [x, y], there, from, to: new URL(page.url()).pathname, ...now });
+      };
+      const home = async () => {
+        await page.goto(`${base}/home`, { waitUntil: 'domcontentloaded' });
+        await wait(3500);
+      };
+      for (const x of [69, 150, 195, 240, 330]) {
+        await home();
+        await tap('at rest', x, 839);
+      }
+      for (const [x, y] of [
+        [69, 839],
+        [69, 839],
+        [195, 839],
+        [90, 420],
+        [90, 420],
+      ]) {
+        await page.goto(`${base}/coin/XRP`, { waitUntil: 'domcontentloaded' });
+        await wait(3500);
+        await page.mouse.dblclick(195, 420);
+        await wait(400);
+        await page.getByRole('button', { name: 'Close this page' }).last().tap();
+        await wait(600);
+        await tap('after closing a page', x, y);
+      }
+      writeFileSync(`${dir}/strip.json`, JSON.stringify(said, null, 1));
+    },
+  },
   /** Every page in every window somebody can have, in steps: which sizes cut something off. The number decides who looks. */
   'every window': {
     async tour({ page, ask, wait, step, deed, makeAccount, dir, seed }) {

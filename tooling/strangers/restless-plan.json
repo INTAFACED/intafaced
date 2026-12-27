@@ -1,22 +1,18 @@
 {
   "runners": [
     {
-      "name": "group 1",
+      "name": "strip windows",
       "os": "windows-latest",
       "engine": "chrome",
-      "args": "--lively 1 --from 9541 --count 12 --at-once 3 --shape \"phone\""
+      "plants": ["the strip under the bar"],
+      "args": "--from 9601 --count 1 --at-once 1 --shape \"phone\" --kind \"only looks\" --limit 420"
     },
     {
-      "name": "group 2",
-      "os": "windows-latest",
+      "name": "strip linux",
+      "os": "ubuntu-24.04",
       "engine": "chrome",
-      "args": "--lively 1 --from 9541 --count 12 --at-once 3 --shape \"phone\""
-    },
-    {
-      "name": "group 3",
-      "os": "windows-latest",
-      "engine": "chrome",
-      "args": "--lively 1 --from 9541 --count 12 --at-once 3 --shape \"phone\""
+      "plants": ["the strip under the bar"],
+      "args": "--from 9601 --count 1 --at-once 1 --shape \"phone\" --kind \"only looks\" --limit 420"
     }
   ]
 }
