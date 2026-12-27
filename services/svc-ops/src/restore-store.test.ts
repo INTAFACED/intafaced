@@ -15,7 +15,8 @@ const stamp = (watermark: string): WatermarkStamp => ({
   integrity: `digest-${watermark}`,
 });
 
-describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('durable restore stamps on real PostgreSQL', () => {
+// Each case has a database of its own, so they run side by side.
+describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('durable restore stamps on real PostgreSQL', { concurrent: true }, () => {
   const open = async () => {
     const database = await opsDatabase();
     const sql = postgres(database.url, { max: 4, onnotice: () => undefined });

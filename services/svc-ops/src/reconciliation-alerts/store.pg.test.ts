@@ -99,7 +99,8 @@ if (!pg) {
     it('skipped', () => undefined);
   });
 } else {
-  describe('reconciliation alerts on real PostgreSQL', () => {
+  // Each case has a database of its own, so they run side by side.
+  describe('reconciliation alerts on real PostgreSQL', { concurrent: true }, () => {
     it('opens one alert per failing asset, counts repeats once, races an acknowledgement, snoozes and keeps periods red', async () => {
       const database = await opsDatabase();
       const sql = postgres(database.url, { max: 6, onnotice: () => undefined });

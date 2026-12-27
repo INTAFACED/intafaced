@@ -28,7 +28,8 @@ if (!available) {
     it('skipped', () => undefined);
   });
 } else {
-  describe('durable restore runs on real PostgreSQL', () => {
+  // Each case has a database of its own, so they run side by side.
+  describe('durable restore runs on real PostgreSQL', { concurrent: true }, () => {
     const open = async () => {
       const database = await opsDatabase();
       const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
