@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Account, Danger, Market, Order, Position, Quote } from '../../plug.ts';
-import type { WorstDayMove } from '../../plug/lines.ts';
+import type { Facts, Silence, WorstDayMove } from '../../plug/lines.ts';
 import type { Rules } from '../../plug/rest.ts';
 import type { Way } from '../../plug/markets.ts';
 import { cell } from '../cell.ts';
 import { EMPTY_SILENCE } from '../../base/one-line.ts';
+import { day } from './day.ts';
+import { leave } from './leave.ts';
 import { createLines, type KeptValue } from './live.ts';
 import { EMPTY_NOTICE_MEMORY, type NoticeMemory } from './urgent-notice.ts';
 
@@ -384,5 +386,65 @@ describe('createLines live engine', () => {
     const reopened = lines.now.read();
     expect(reopened.is === 'known' ? reopened.value?.moment : null).toBe('leave');
     stop();
+  });
+
+  // Catches: every rule gone through again for each of the three questions at each answer, which held the first screen back on a slow phone.
+  it('goes through the rules once for each answer while an account comes in, and works out no loss before it knows the trades', () => {
+    const { deps, positions, dangers, rules, deliver } = makeDeps({ hidden: true });
+    const { account, orders, markets } = deps;
+    const worstDay = cell<Readonly<Record<string, WorstDayMove>>>();
+    const silence = cell<Silence>();
+    const parts = [markets, rules, account, orders, worstDay, silence, dangers, positions] as const;
+    const known = {
+      markets: markets.read(),
+      rules: rules.read(),
+      account: account.read(),
+      orders: orders.read(),
+      dangers: dangers.read(),
+    };
+    for (const part of parts) part.set({ is: 'loading' });
+    let [gone, risksRead] = [0, 0];
+    const { lines, start } = createLines({
+      ...deps,
+      silence: { ...deps.silence, read: silence.read, watch: silence.watch },
+      worstDay,
+      dangers: {
+        read: () => {
+          risksRead += 1;
+          return dangers.read();
+        },
+        watch: dangers.watch,
+      },
+      speakers: [
+        (facts: Facts) => {
+          gone += 1;
+          return leave(facts);
+        },
+        day,
+      ],
+    });
+    const offs = [lines.now.watch(() => {}), lines.soon!.watch(() => {}), start()];
+    const come = [
+      () => markets.set(known.markets),
+      () => rules.set(known.rules),
+      () => account.set(known.account),
+      () => orders.set(known.orders),
+      () => worstDay.set({ is: 'known', at: NOW, value: { 'BTC-PERP': { down: '0.2', up: '0.2' } } }),
+      () => silence.set({ is: 'known', at: NOW, value: EMPTY_SILENCE }),
+      () => dangers.set(known.dangers),
+    ];
+    for (const comes of come) comes();
+    // once before the first, and once for each but the two that say what the trades could lose
+    expect(gone).toBe(6);
+    expect(risksRead).toBe(0);
+    expect(lines.soon!.read()).toMatchObject({ value: 'maybe' });
+
+    // The last of the eight, and the warning is there in the same moment, on the screen and as a notice.
+    positions.set({ is: 'known', at: NOW, value: [BARE_BTC] });
+    expect(lines.now.read()).toMatchObject({ value: { id: 'leave:BTC-PERP:no-stop' } });
+    expect(lines.soon!.read()).toMatchObject({ value: 'no' });
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(gone).toBe(7);
+    for (const off of offs) off();
   });
 });

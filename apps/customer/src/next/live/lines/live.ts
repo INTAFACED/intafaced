@@ -95,6 +95,32 @@ const SOON = {
   no: { is: 'known', value: 'no', at: 0 },
 } as const satisfies Record<Soon, Known<Soon>>;
 
+const LOADING = { is: 'loading' } as const;
+
+/** What was found once, for everybody who asks about the same answers. A class, so that nobody compares two of them part by part. */
+class Found {
+  constructor(
+    readonly facts: Facts,
+    readonly silence: Known<Silence>,
+    /** Everything the speakers and the other feeds would say, before anybody's silence counts. */
+    readonly said: readonly Line[],
+    readonly soon: { readonly comes: boolean; readonly reading: boolean },
+  ) {}
+}
+
+/** Reads this part of the facts only when a speaker asks for it, and once. */
+function onAsking<K extends keyof Facts>(facts: object, key: K, read: () => Facts[K]): void {
+  Object.defineProperty(facts, key, {
+    enumerable: true,
+    configurable: true,
+    get() {
+      const value = read();
+      Object.defineProperty(facts, key, { value, enumerable: true });
+      return value;
+    },
+  });
+}
+
 const readVal = <T>(k: Known<T> | undefined, fallback: T): T => (k && 'value' in k ? k.value : fallback);
 
 /** Structural equality for two winning `Line | null` values so React never re-renders on unchanged picks. */
@@ -170,31 +196,36 @@ export function createLines(deps: LinesDeps): {
     const dayOfferedKnown = get(deps.dayOffered);
     // When dayOffered is loading or offline/unread, treat the one-time offer as already offered so it never resurrects across devices.
     const dayLimitOffered = dayOfferedKnown.is === 'known' ? dayOfferedKnown.value : true;
-    return {
+    const positions = get(deps.positions);
+    // What the trades could lose is worked out from the trades. While nobody knows them it says nothing, so it isn't worked out either.
+    const tradesCome = positions.is === 'loading';
+    const facts = {
       now: now(),
       mode: deps.mode(),
       account: get(deps.account),
-      positions: get(deps.positions),
+      positions,
       orders: get(deps.orders),
       markets: get(deps.markets),
-      // Read quotes without subscribing to every 200-market tick; dangers & positions already update on risk changes.
-      quotes: deps.quotes.read(),
-      dangers: get(deps.dangers),
+      dangers: tradesCome ? LOADING : get(deps.dangers),
       ...(deps.bills ? { bills: get(deps.bills) } : {}),
       ...(deps.holds ? { holds: get(deps.holds) } : {}),
-      ...(deps.trades ? { trades: deps.trades.read() } : {}),
-      ...(deps.fills ? { fills: deps.fills.read() } : {}),
       ...(deps.usualStop ? { usualStop: get(deps.usualStop) } : {}),
-      ...(deps.places ? { places: deps.places.read() } : {}),
-      ...(deps.gaps ? { gaps: deps.gaps.read() } : {}),
       ...(deps.rules ? { rules: get(deps.rules) } : {}),
-      ...(deps.leaving ? { leaving: get(deps.leaving) } : {}),
-      ...(deps.walk ? { walk: get(deps.walk) } : {}),
-      ...(deps.worstDay ? { worstDay: readVal(get(deps.worstDay), {}) } : {}),
-      ...(deps.stops ? { stops: readVal(get(deps.stops), {}) } : {}),
+      ...(deps.leaving ? { leaving: tradesCome ? LOADING : get(deps.leaving) } : {}),
+      ...(deps.walk ? { walk: tradesCome ? LOADING : get(deps.walk) } : {}),
+      ...(deps.worstDay ? { worstDay: tradesCome ? {} : readVal(get(deps.worstDay), {}) } : {}),
+      ...(deps.stops ? { stops: tradesCome ? {} : readVal(get(deps.stops), {}) } : {}),
       dayLimitOffered,
       ...extra,
     };
+    // Read without subscribing to every 200-market tick; dangers & positions already update on risk changes.
+    const { quotes, trades, fills, places, gaps } = deps;
+    onAsking(facts, 'quotes', () => quotes.read());
+    if (trades) onAsking(facts, 'trades', () => trades.read());
+    if (fills) onAsking(facts, 'fills', () => fills.read());
+    if (places) onAsking(facts, 'places', () => places.read());
+    if (gaps) onAsking(facts, 'gaps', () => gaps.read());
+    return facts as typeof facts & Pick<Facts, 'quotes'>;
   }
 
   const allowWhenSilenceUnread = (candidate: Line | null, silenceKnown: Known<Silence>): Line | null => {
@@ -205,28 +236,19 @@ export function createLines(deps: LinesDeps): {
     return urgencyOf(candidate) === 'forced' || candidate.unread === true ? candidate : null;
   };
 
-  const collectAllowed = (facts: Facts, extras: readonly (Line | null)[], silenceKnown: Known<Silence>): Line[] => {
-    const out: Line[] = [];
-    for (const speak of speakers) {
-      const allowed = allowWhenSilenceUnread(speak(facts), silenceKnown);
-      if (allowed) out.push(allowed);
-    }
-    for (const extra of extras) {
-      const allowed = allowWhenSilenceUnread(extra, silenceKnown);
-      if (allowed) out.push(allowed);
-    }
-    return out;
-  };
+  /** Goes through every rule once. */
+  const collect = (facts: Facts, extras: readonly (Line | null)[]): Line[] =>
+    [...speakers.map((speak) => speak(facts)), ...extras].filter((line) => line !== null);
 
   const pickAllowed = (
     facts: Facts,
-    extras: readonly (Line | null)[],
+    said: readonly Line[],
     silenceKnown: Known<Silence>,
     applyDeferred: boolean,
     pruneDeferred = false,
   ): Line | null => {
     const silence = readVal(silenceKnown, EMPTY_SILENCE);
-    const all = collectAllowed(facts, extras, silenceKnown);
+    const all = said.filter((line) => allowWhenSilenceUnread(line, silenceKnown) !== null);
     if (pruneDeferred) {
       currentMarketsById.clear();
       const activeKeys = new Set<string>();
@@ -241,44 +263,49 @@ export function createLines(deps: LinesDeps): {
     const candidates = applyDeferred
       ? all.filter((candidate) => urgencyOf(candidate) === 'forced' || !deferredKeys.has(episodeKeyOf(candidate, facts.positions)))
       : all;
-    return chooseLine(candidates, facts.now, silence);
+    return chooseLine(candidates, now(), silence);
   };
+
+  /** The sentence on the screen, whether one still comes, and the one for a notice all ask this, so each answer that comes is gone through once. */
+  const found = derive((get): Found => {
+    const silence = get(deps.silence);
+    const facts = snapshot(get);
+    const feeds = facts.mode === 'watching' ? [] : (deps.extraLines ?? []).map((feed) => get(feed));
+    const said = collect(
+      facts,
+      feeds.map((feed) => readVal(feed, null)),
+    );
+    const deciding = [silence, facts.positions, facts.orders, facts.account, facts.dangers, ...feeds];
+    return new Found(facts, silence, said, { comes: leaveComes(facts), reading: deciding.some((one) => one.is === 'loading') });
+  });
 
   let lastKnown: Known<Line | null> = { is: 'known', value: null, at: 0 };
   const liveNow: Live<Line | null> = derive((get) => {
-    const silenceKnown = get(deps.silence);
+    const { facts, said, silence } = get(found);
+    // "Later" changes only what is on the screen: what the rules said stands
     get(deferredTick);
-    const facts = snapshot(get);
-    const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(get(feed), null)) : [];
-    const next = pickAllowed(facts, extras, silenceKnown, true, true);
+    const next = pickAllowed(facts, said, silence, true, true);
     if ('value' in lastKnown && sameLine(lastKnown.value, next)) return lastKnown;
-    lastKnown = { is: 'known', value: next, at: facts.now };
+    lastKnown = { is: 'known', value: next, at: now() };
     return lastKnown;
   });
 
   const soon: Live<Soon> = derive((get): Known<Soon> => {
-    const silenceKnown = get(deps.silence);
-    const facts = snapshot(get);
+    const { facts, said, silence, soon: is } = get(found);
+    get(deferredTick);
     if (facts.mode === 'watching') return SOON.no;
-    if (leaveComes(facts)) return SOON.comes;
-    const extras = deps.extraLines?.map((feed) => get(feed)) ?? [];
-    if (silenceKnown.is === 'loading') {
-      const told = extras.map((one) => readVal(one, null));
-      if (pickAllowed(facts, told, { is: 'known', value: EMPTY_SILENCE, at: 0 }, true)) return SOON.comes;
-    }
-    const deciding = [silenceKnown, facts.positions, facts.orders, facts.account, facts.dangers, ...extras];
-    return deciding.some((one) => one.is === 'loading') ? SOON.maybe : SOON.no;
+    if (is.comes) return SOON.comes;
+    if (silence.is === 'loading' && pickAllowed(facts, said, { is: 'known', value: EMPTY_SILENCE, at: 0 }, true)) return SOON.comes;
+    return is.reading ? SOON.maybe : SOON.no;
   });
 
   /** Unfiltered winner for off-screen urgent notices: pressing "Later" on screen never hides a bare trade from background alerts. */
   let lastUrgent: Known<Line | null> = { is: 'known', value: null, at: 0 };
   const liveUrgent: Live<Line | null> = derive((get) => {
-    const silenceKnown = get(deps.silence);
-    const facts = snapshot(get);
-    const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(get(feed), null)) : [];
-    const next = pickAllowed(facts, extras, silenceKnown, false, false);
+    const { facts, said, silence } = get(found);
+    const next = pickAllowed(facts, said, silence, false, false);
     if ('value' in lastUrgent && sameLine(lastUrgent.value, next)) return lastUrgent;
-    lastUrgent = { is: 'known', value: next, at: facts.now };
+    lastUrgent = { is: 'known', value: next, at: now() };
     return lastUrgent;
   });
 
@@ -292,7 +319,7 @@ export function createLines(deps: LinesDeps): {
       ...(preview !== undefined ? { preview } : {}),
     });
     const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(peek(feed), null)) : [];
-    return pickAllowed(facts, extras, silenceKnown, true, false);
+    return pickAllowed(facts, collect(facts, extras), silenceKnown, true, false);
   }
 
   function ignore(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void {
