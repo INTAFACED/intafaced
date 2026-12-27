@@ -126,6 +126,8 @@ const WHY: Readonly<Record<ReviewedFor, string>> = {
   worth: `Over ${MOST}, the review opens`,
   says: '',
 };
+/** So long the key has said “now” by itself before a press on it means that. */
+const READ_MS = 400;
 export interface OnePress {
   /** One press on the key sends it. */
   readonly goes: boolean;
@@ -171,6 +173,15 @@ export function useOnePress(m: Market, t: Plan, danger: boolean): OnePress {
     });
   const why = ready && preview ? asked(ready.draft, preview) : null,
     goes = !!ready && why === null;
+  /** When the key turned to “now” by itself, by a price or an answer: a press that was on its way then was meant for the review. */
+  const turned = useRef(0),
+    byHand = JSON.stringify([t.sizeText, t.unit, t.kind, t.side, t.protect, t.lasts, t.lev, t.mode, !!t.selected]),
+    last = useRef({ goes: false, byHand });
+  useLayoutEffect(() => {
+    const was = last.current;
+    last.current = { goes, byHand };
+    if (goes && !was.goes) turned.current = was.byHand === byHand ? Date.now() : 0;
+  }, [goes, byHand]);
   /** The ticket as it stands, for the moment in which the order leaves. Null: it has gone. */
   const stands = useRef<{ key: string } | null>(null);
   useLayoutEffect(() => {
@@ -187,7 +198,8 @@ export function useOnePress(m: Market, t: Plan, danger: boolean): OnePress {
     why: on && why ? WHY[why] : '',
     sending: !!sending,
     go() {
-      if (!t.draft || !ready || !preview || !click.now() || asked(ready.draft, preview) !== null) return t.submit();
+      const early = Date.now() - turned.current < READ_MS;
+      if (!t.draft || !ready || !preview || early || !click.now() || asked(ready.draft, preview) !== null) return t.submit();
       const key = JSON.stringify(t.draft),
         { size } = preview;
       review(t.draft, undefined, (read) => {

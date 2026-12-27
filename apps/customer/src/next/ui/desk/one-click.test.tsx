@@ -351,6 +351,32 @@ describe('one-click trading on perpetuals', () => {
     expect(sent).toEqual([]);
   });
 
+  // Catches: a press on “Review” that lands on “now”, because a price came in between.
+  it('opens the review when the key turned to “now” by itself a moment ago', async () => {
+    await turnOn();
+    await limit();
+    const quote = (quotes.read() as { value: Quote }).value;
+    await act(async () => quotes.set(quote, 'known', Date.now() - 15_001));
+    expect(keySays()).toContain('Review');
+    await act(async () => quotes.set(quote));
+    expect(keySays()).toContain('now');
+    await pass(300);
+    await click(theKey());
+    expect(review()).not.toBeNull();
+    expect(sent).toEqual([]);
+  });
+  it('sends once the key has said so for a moment', async () => {
+    await turnOn();
+    await limit();
+    const quote = (quotes.read() as { value: Quote }).value;
+    await act(async () => quotes.set(quote, 'known', Date.now() - 15_001));
+    await act(async () => quotes.set(quote));
+    await pass(400);
+    await click(theKey());
+    expect(review()).toBeNull();
+    expect(sent).toHaveLength(1);
+  });
+
   // Catches: Enter somewhere on the desk sending an order, though nobody stands on the ticket. That Enter asks for the order without a key.
   it('the desk’s own Enter opens the review', async () => {
     await turnOn();
