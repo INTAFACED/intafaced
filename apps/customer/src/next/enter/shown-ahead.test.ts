@@ -94,16 +94,16 @@ test('the picture lives in memory only, and is gone once the desk is seen', asyn
 });
 
 // Catches: the film lands on a desk that is still loading.
-test('a desk that still waits for something is not shown', async () => {
+test('a desk that still waits for something is not shown, but the film hears that it comes', async () => {
   const canvas = document.querySelector('canvas') as HTMLCanvasElement & { candles?: unknown };
   delete canvas.candles;
   showAhead();
   await vi.advanceTimersByTimeAsync(2_000);
-  expect(said()).toBeNull();
+  expect(said()).toEqual({ id: expect.any(String), n: 0 });
   canvas.candles = { last: 30, step: 5, price: 12 };
   document.querySelector('.panel')!.insertAdjacentHTML('beforeend', '<div class="pending" role="status">Loading</div>');
   await vi.advanceTimersByTimeAsync(2_000);
-  expect(said()).toBeNull();
+  expect(said()).toEqual({ id: expect.any(String), n: 0 });
   document.querySelector('.pending')!.remove();
   await vi.advanceTimersByTimeAsync(1_000);
   expect(said()?.n).toBe(1);
