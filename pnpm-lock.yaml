@@ -1345,6 +1345,9 @@ importers:
       '@intafaced/feature-test-kit':
         specifier: workspace:*
         version: link:../../packages/feature-test-kit
+      '@intafaced/venue-practice':
+        specifier: workspace:*
+        version: link:../../packages/venue-practice
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8

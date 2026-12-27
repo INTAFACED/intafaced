@@ -335,10 +335,10 @@ class Kept implements LeaderPartOrders {
   due = async () => this.orders.filter((one) => !this.ended.has(one.businessKey));
   settle = async (one: LeaderPartOrder, state: string) => void this.ended.set(one.businessKey, state);
 }
-async function finish(kept: Kept, service: ReturnType<typeof desk>, practice = false, parts = partsOf(service)) {
+async function finish(kept: Kept, service: ReturnType<typeof desk>, practice = false, parts = partsOf(service), id = TESTNET) {
   const alerts: string[] = [];
   const venue = partial<UserVenue>({
-    venue: partial<UserVenue['venue']>({ id: TESTNET, proofLevel: 'partner-sandbox', ...(practice ? { practice: true } : {}) }),
+    venue: partial<UserVenue['venue']>({ id, proofLevel: 'partner-sandbox', ...(practice ? { practice: true } : {}) }),
     markets: async () => ({ value: [partial<UserVenueMarket>({ symbol: 'BTC-PERP', baseAsset: 'BTC' })], asOf: at, venueId: TESTNET }),
   });
   const run = finishLeaderParts({
@@ -409,7 +409,18 @@ describe('what an order left open is finished afterwards', () => {
     expect([...nobody.ended.values()]).toEqual(['done']);
   });
 
-  it('a refused order owes nobody anything, and practice orders are never told', async () => {
+  // Catches: a leader who reads nothing of what a trade in the app paid them, because our own exchange names its orders in letters.
+  it('an order on our own practice exchange is told too, and found by the id it was sent with', async () => {
+    const id = 'intafaced-practice';
+    const service = desk(TERMS);
+    const answer = { definite: true, accepted: true, venueRef: '0123abcd-1-2', order: null, asOf: at } as const;
+    const { run, alerts } = await finish(new Kept([sent({ venueId: id, lastOutcome: answer })]), service, true, partsOf(service), id);
+    expect([run, alerts]).toEqual([{ reported: 1, missed: 0, refused: 0 }, []]);
+    const cloid = venueClientOrderId(id, order().clientOrderKey);
+    expect(service.told).toMatchObject([{ network: id, orders: [{ cloid, venueOrderId: null, outcome: 'accepted' }] }]);
+  });
+
+  it('a refused order owes nobody anything, and another practice exchange is never told of', async () => {
     const service = desk(TERMS);
     const kept = new Kept([sent({ lastOutcome: refusal })]);
     await finish(kept, service);
