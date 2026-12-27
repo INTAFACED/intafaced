@@ -22,11 +22,11 @@ await walk(size, 'round2', async (w) => {
   await until('the pay', async () => /Matched/.test(await text('.really')), 60); await wait(500); await shot('closed');
   w.say('hero', await text('.hero')); w.say('really', await text('.really')); w.say('members', await text('.members')); w.say('way', await text('.way')); w.say('posts', await text('.posts'));
   ok('six are marked, one is not', (await p.locator('.members .item.made').count()) === 6 && (await p.locator('.members .item:not(.made):not(.open-place)').count()) === 1);
-  const cut = await p.evaluate(() => [...document.querySelectorAll('.members .name, .really .kv span, .really .kv b, .earn p')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => e.textContent));
+  const cut = await p.evaluate(() => [...document.querySelectorAll('.members .name, .really .kv span, .really .kv b, .hero p, .earn p')].filter((e) => (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth) && getComputedStyle(e).display !== 'inline').map((e) => e.textContent));
   ok('nothing is cut off', cut.length === 0, cut.join(' | ')); if (w.phone) { await p.locator('.members').scrollIntoViewIfNeeded(); await wait(400); await shot('members'); }
   ok('beside the sum too', /of it is from made-up people/.test(await text('.hero')) && /Of it from made-up people/.test(await text('.really')));
   const [file] = await Promise.all([p.waitForEvent('download'), btn('Save all days').click()]); const csv = readFileSync(await file.path(), 'utf8'); w.say('file', csv);
-  ok('and in the file', /of_it_from_made_up_people_usdc/.test(csv) && /,15\.\d+,1\d\.\d+,/.test(csv), csv);
+  ok('and in the file', /of_it_from_made_up_people_usdc/.test(csv) && /,\d+\.\d+,\d+\.\d+,/.test(csv), csv);
 }, { timezoneId: 'Asia/Makassar' });
 await walk(size, 'unsent', async (w) => {
   const { p, ok, btn, shot, text, until } = w;

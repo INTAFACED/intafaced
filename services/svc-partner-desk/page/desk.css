@@ -806,6 +806,8 @@
   line-height: 16px;
   color: var(--w3);
   font-weight: 520;
+  white-space: normal;
+  text-wrap: pretty;
 }
 .glass .side-fig {
   text-align: right;
@@ -1905,6 +1907,15 @@
 @media (max-width: 1260px) and (min-width: 1181px) {
   .glass .earn .lens button {
     padding: 0 7px;
+  }
+  .members:has(.made) .item .name,
+  .members:has(.made) .head-row .name {
+    width: 72px;
+  }
+  .members .name small {
+    display: block;
+    margin: 0;
+    line-height: 13px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
