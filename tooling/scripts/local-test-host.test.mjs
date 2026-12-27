@@ -391,6 +391,15 @@ fs.appendFileSync(${JSON.stringify(told)}, 'runs ' + process.env.NAME + ' ' + se
     const says = (line) => fetch(`http://127.0.0.1:${line.split(' ')[2]}/`).then((r) => r.text());
     assert.deepEqual(await Promise.all(running.map(says)), ['new-one', 'new-two'], 'each still reads its own settings after its wait');
 
+    // A start asks for its servers while they still load: they load once. Settings that changed since are never the ones it runs on.
+    const before = lines().length;
+    const [same, other] = ['three', 'four'].map((name) => ({ name, entry: entryOf(name), env: { NAME: name } }));
+    await Promise.all([same, other].map((unit) => ok(sock, '/load', unit)).concat(ok(sock, '/start', same)));
+    await ok(sock, '/start', { ...other, env: { NAME: 'four-now' } });
+    const since = lines().slice(before);
+    assert.deepEqual(since.filter((line) => line.startsWith('loaded')).sort(), ['loaded four', 'loaded three'], 'each file loads once');
+    assert.match(since.filter((line) => line.startsWith('runs')).join(), /^runs three \d+,runs four-now \d+$/);
+
     // The next host waits under a name of its own: when this one ends, it takes only its own socket along.
     children.push(await host({ STACK_HOST_BESIDE: '1' }));
     await hostRequest(sock, 'POST', '/shutdown', {});

@@ -596,7 +596,7 @@ function runHost(stateDir) {
     return `${pathToFileURL(entry).href}?svc=${encodeURIComponent(ctx.name)}&gen=${ctx.gen}`;
   };
 
-  /** Loaded and not running: what `loadUnit` made ready for `startUnit`. */
+  /** What `loadUnit` makes ready for `startUnit`: loaded, or still loading, and not running. */
   const waiting = new Map();
 
   /** Loads all that a unit imports, so that letting it in later costs only its own start. */
@@ -615,15 +615,17 @@ function runHost(stateDir) {
     const reached = new Promise((resolve) => held.set(url, { reached: resolve, letIn }));
     const ran = svcAls.run(ctx, () => import(url));
     ran.catch(() => {});
+    const loaded = Promise.race([reached, ran]).then(() => ({ ctx, open, ran, asked: { entry, env } }));
+    waiting.set(name, loaded);
     try {
-      await Promise.race([reached, ran]);
+      await loaded;
     } catch (err) {
+      waiting.delete(name);
       held.delete(url);
       ctx.logSink.write(`host: ${name} failed to load: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
       ctx.logSink.close();
       throw err;
     }
-    waiting.set(name, { ctx, open, ran });
     return { ok: true };
   }
 
@@ -637,8 +639,10 @@ function runHost(stateDir) {
     }
     if (units.has(name)) await stopUnit(name);
 
-    const loaded = waiting.get(name);
+    const ahead = await waiting.get(name)?.catch(() => undefined);
     waiting.delete(name);
+    // Its files may have looked at their settings while they loaded, so it is let in only with the very same ones.
+    const loaded = ahead && util.isDeepStrictEqual(ahead.asked, { entry, env }) ? ahead : undefined;
     const ctx = loaded?.ctx ?? newUnit(name, env);
     ctx.env = { ...env };
     units.set(name, ctx);

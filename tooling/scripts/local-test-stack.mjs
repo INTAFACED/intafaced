@@ -61,6 +61,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT, runHostDispatch } from '../../apps/customer/deployment/host-dispatch.mjs';
 import { ensureLocalStreams } from '../infra/ensure-streams.mjs';
 import { fastEmitProjects, listWorkspacePackageDirs } from './fast-emit-ts.mjs';
@@ -2584,26 +2585,37 @@ export function portDecision({ owned, healthy, portInUse }) {
 
 const loadsIn = (name) => path.join(P.run, `${name}-loads`);
 const loadedAhead = new Map();
-/**
- * Whoever waits for others at a start loads its files meanwhile, and begins when `startNodeService` gets to it. If this script ends
- * before that, so does the process (warm-start.mjs).
- */
-async function loadAhead(def) {
-  await oneFiles.made;
-  if (ownedAlive(readProcs()[def.name])) return;
-  const { argv, env, cwd, extra } = servicePart(def);
-  const at = loadsIn(def.name);
-  for (const end of ['ready', 'go']) fs.rmSync(`${at}.${end}`, { force: true });
+/** Starts a process of its own that loads its files and waits. If this script ends before it is let in, so does it (warm-start.mjs). */
+function loadProcess({ name, argv, env, cwd, extra, loads }) {
+  if (ownedAlive(readProcs()[name])) return;
+  for (const end of ['ready', 'go']) fs.rmSync(`${loadsIn(name)}.${end}`, { force: true });
   const NODE_OPTIONS = [env.NODE_OPTIONS, WARM_OPTIONS].filter(Boolean).join(' ');
-  loadedAhead.set(def.name, spawnProc(def.name, argv, { ...env, NODE_OPTIONS, STACK_WARM_AT: at }, cwd, extra));
+  const warm = { ...env, NODE_OPTIONS, STACK_WARM_AT: loadsIn(name), ...(loads && { STACK_WARM_ALSO: loads }) };
+  loadedAhead.set(name, { rec: spawnProc(name, argv, warm, cwd, extra), env });
 }
 
-/** The process that loaded this very server ahead begins; there is none when it is another by now. */
-function beginLoaded(name, argv, extra) {
-  const rec = loadedAhead.get(name);
+/**
+ * At a start nearly all of a server's time goes into loading its files, and for that it needs neither the database nor another server.
+ * So they load while those come up, and each begins in its turn. One whose settings change in between is loaded again.
+ */
+async function loadAhead(defs, secrets) {
+  await oneFiles.made;
+  const parts = defs.filter((def) => !def.rust && !ownedAlive(readProcs()[def.name])).map((def) => servicePart(def));
+  for (const part of parts.filter(({ name }) => !runsInHost(name))) loadProcess(part);
+  if (userVenueOn() && !runsInHost('test-venue')) loadProcess(testVenuePart());
+  const shared = parts.filter(({ name }) => runsInHost(name));
+  if (shared.length === 0) return;
+  await ensureHost(null, secrets);
+  const load = ({ name, argv, env }) => hostRequest(hostSocketPath(STATE), 'POST', '/load', { name, entry: argv[1], env }, 240_000);
+  await Promise.all(shared.map(load));
+}
+
+/** Lets in the process that loaded ahead and gives its id, or null when none did for exactly this start. */
+function beginLoaded({ name, argv, env, extra }) {
+  const { rec, env: loadedFor } = loadedAhead.get(name) ?? {};
   loadedAhead.delete(name);
   if (!rec || !ownedAlive(rec)) return null;
-  if (rec.argv.join(' ') !== argv.join(' ') || rec.build !== extra.build || rec.settings !== extra.settings) {
+  if (!isDeepStrictEqual([rec.argv, rec.build, loadedFor], [argv, extra.build, env])) {
     process.kill(rec.pid, 'SIGKILL');
     return null;
   }
@@ -2642,7 +2654,7 @@ async function startNodeService(def, { stop = stopForNewBuild, standalone = fals
     await waitHealthy(def.name, url, rec.pid);
     return;
   }
-  const pid = beginLoaded(def.name, argv, extra) ?? startProc(def.name, argv, env, cwd, extra);
+  const pid = beginLoaded({ name: def.name, argv, env, extra }) ?? startProc(def.name, argv, env, cwd, extra);
   await waitHealthy(def.name, url, pid);
 }
 
@@ -3035,7 +3047,7 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
     await waitHealthy(name, url, rec.pid, 20_000);
     return;
   }
-  const pid = startProc(name, argv, env, cwd, extra);
+  const pid = beginLoaded({ name, argv, env, extra }) ?? startProc(name, argv, env, cwd, extra);
   await waitHealthy(name, url, pid, 20_000);
 }
 
@@ -4020,8 +4032,6 @@ async function cmdStart(flags) {
     await startNats();
     await ensureStreams();
   })();
-  // The last two to come up, where each has a process of its own.
-  for (const def of wanted.filter(({ name }) => ['trade', 'edge'].includes(name) && !runsInHost(name))) loadAhead(def).catch(() => {});
   const chainUp = (async () =>
     on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets, { afterPostgres: pgReady }) : [])();
   const venuesUp = chainUp.then(() => {
@@ -4054,6 +4064,13 @@ async function cmdStart(flags) {
     on('edge') &&
     has('identity') &&
     has('edge');
+  // These two get other settings, or a process of their own, while the start goes on.
+  const later = [bootstrapIdentity && 'identity', deferOps && 'ops'];
+  // What fails here fails again when it starts, and says so then.
+  loadAhead(
+    wanted.filter(({ name }) => !later.includes(name)),
+    secrets,
+  ).catch(() => {});
 
   const [{ toStart }] = await Promise.all([pgMigratePromise, natsPromise]);
   writePrivate(P.s2sMode, `${s2sMode}\n`);
