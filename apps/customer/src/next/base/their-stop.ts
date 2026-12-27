@@ -1,4 +1,4 @@
-import type { Dec, Side } from '../plug.ts';
+import type { Dec, Quote, Side } from '../plug.ts';
 import { cmp } from './dec.ts';
 
 /**
@@ -7,3 +7,14 @@ import { cmp } from './dec.ts';
  */
 export const stopFor = (theirs: Dec | null | undefined, side: Side, at: Dec | null | undefined): Dec | null =>
   theirs && at && cmp(theirs, at) !== (side === 'long' ? -1 : 1) ? null : (theirs ?? null);
+
+/**
+ * Where an order with a price of its own starts, which is what its stop is counted from and checked against: its own price while it waits, and the price now
+ * where it would trade at once.
+ */
+export function startsAt(side: Side, limit: Dec, q: Pick<Quote, 'mark' | 'bid' | 'ask'> | null | undefined): Dec {
+  if (!q) return limit;
+  const way = side === 'long' ? 1 : -1,
+    meets = (side === 'long' ? q.ask : q.bid) ?? q.mark;
+  return cmp(limit, meets) * way >= 0 && cmp(limit, q.mark) * way > 0 ? q.mark : limit;
+}
