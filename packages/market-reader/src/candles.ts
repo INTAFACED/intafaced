@@ -135,6 +135,8 @@ interface Job {
   readonly done: Promise<void>;
   /** One more asks for it: it moves to the front. */
   want(turn: ReadTurn): void;
+  /** How long its question to the exchange still stands in the line at least; 0 once it is out. */
+  goesInMs(): number;
   /** Cooperative waiter tracking so aborting every replay waiter cancels an un-upgraded replay-only read cleanly. */
   attach(turn: ReadTurn, signal?: AbortSignal): () => void;
 }
@@ -158,7 +160,7 @@ export interface CandleSource {
     want: CandleWindow & { readonly toNow?: true },
     turn: ReadTurn,
     signal?: AbortSignal,
-  ): { readonly answer: Promise<RealCandle[]>; sentMs(): number | null; want(turn: ReadTurn): void };
+  ): { readonly answer: Promise<RealCandle[]>; sentMs(): number | null; goesInMs?(): number; want(turn: ReadTurn): void };
   waitMs(): number;
 }
 interface Taken {
@@ -176,6 +178,14 @@ interface Read {
 const dayOf = (timeMs: number): number => Math.floor(timeMs / DAY_MS) * DAY_MS;
 const minuteOf = (timeMs: number): number => Math.floor(timeMs / MINUTE_MS) * MINUTE_MS;
 const before = (rows: readonly RealCandle[], openMs: number): RealCandle[] => rows.filter((row) => row.openMs < openMs);
+/** The rows that opened in this time. A list asks this of forty charts at once, nearly always for nearly all of each. */
+function between(rows: readonly RealCandle[], startMs: number, endMs: number): RealCandle[] {
+  let from = 0;
+  let to = rows.length;
+  while (from < to && (rows[from]?.openMs ?? startMs) < startMs) from += 1;
+  while (to > from && (rows[to - 1]?.openMs ?? endMs) > endMs) to -= 1;
+  return rows.slice(from, to);
+}
 const isBusy = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'busy';
 const isAborted = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'aborted';
 const openOf = (chart: Chart) => openOfBars(chart.barMs, chart.rows[0]?.openMs);
@@ -249,34 +259,69 @@ export class Candles {
    * What is held of a chart after at most `patienceMs`, and until when it is whole. What it still misses then is read for the next time.
    * With nothing held it waits. Whoever can do without the last `goodForMs` gets it at once, and what it misses is read behind everything
    * somebody waits for: after a break in the live line, a list of twenty markets used up what the chart in front of a person needed.
+   * Such a list waits only for a read that can be back within `patienceMs`: for one that stands in the line for longer it gets at once what it
+   * would get then, and `busy` when nothing is held. The read goes on as if the list had waited.
    */
   async soFar(ask: CandleAsk, patienceMs = 0, goodForMs = 0): Promise<CandlesSoFar> {
     if (ask.signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
     const market = this.market(ask.coin);
     const { chart, job, endMs } = this.heldFor(market, ask);
+    const isList = patienceMs > 0 && goodForMs > 0;
     if (!chart) {
       if (ask.turn === 'replay') throw new MarketReaderError('busy', 'this chart is on its way', this.source.waitMs());
-      return { rows: await this.rows(ask), wholeToMs: endMs };
+      const whole = this.rows(ask);
+      if (isList) await this.inTime(market, ask, { whole, patienceMs });
+      return { rows: await whole, wholeToMs: endMs };
     }
     // without the bar that was open then, nobody can tell a quiet time from one that wasn't kept
     const openMs = openOf(chart)(chart.wholeToMs) ?? chart.fromMs;
     const wholeToMs = job === null ? endMs : (chart.rows.at(-1)?.openMs ?? 0) >= openMs ? chart.wholeToMs : openMs;
     const goodEnough = endMs - wholeToMs <= goodForMs;
     if (job !== null && patienceMs > 0 && !goodEnough) {
-      job.want(ask.turn);
-      const detach = job.attach(ask.turn, ask.signal);
-      try {
-        await this.within(job.done, patienceMs, ask.signal).catch((err: unknown) => {
-          if (isAborted(err)) throw err;
-        });
-      } finally {
-        detach();
-      }
-      return this.soFar(ask);
+      const later = this.afterJob(ask, job, patienceMs);
+      if (!isList || !(await this.isTooLate(job, patienceMs))) return later;
+      later.catch(() => {});
     }
     if (ask.turn !== 'later' && ask.turn !== 'replay') chart.usedMs = this.clock();
     job?.want(goodEnough ? 'later' : ask.turn);
-    return { rows: chart.rows.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs), wholeToMs };
+    return { rows: between(chart.rows, ask.startMs, endMs), wholeToMs };
+  }
+
+  private async afterJob(ask: CandleAsk, job: Job, patienceMs: number): Promise<CandlesSoFar> {
+    job.want(ask.turn);
+    const detach = job.attach(ask.turn, ask.signal);
+    try {
+      await this.within(job.done, patienceMs, ask.signal).catch((err: unknown) => {
+        if (isAborted(err)) throw err;
+      });
+    } finally {
+      detach();
+    }
+    return this.soFar(ask);
+  }
+
+  /** Waits for a chart of which nothing is held, and says `busy` as soon as it can't be here within `patienceMs`. */
+  private async inTime(
+    market: Market,
+    ask: CandleAsk,
+    { whole, patienceMs }: { readonly whole: Promise<unknown>; readonly patienceMs: number },
+  ): Promise<void> {
+    whole.catch(() => {});
+    const key = `${ask.coin} ${ask.interval}`;
+    const job = this.jobs.get(this.chart(market, ask.interval) ? `${key} back` : key);
+    if (job && (await this.isTooLate(job, patienceMs)))
+      throw new MarketReaderError('busy', 'this chart is on its way', this.source.waitMs());
+    await this.within(
+      whole.then(() => {}),
+      patienceMs,
+      ask.signal,
+    );
+  }
+
+  private async isTooLate(job: Job, patienceMs: number): Promise<boolean> {
+    // A new job asks the exchange a moment after it was made: once everybody has said whose turn it is.
+    await Promise.resolve();
+    return job.goesInMs() >= patienceMs;
   }
 
   /** The chart held for this, null when it doesn't reach back that far, and the read it still misses. */
@@ -695,7 +740,7 @@ export class Candles {
     if (failed && this.clock() - failed.atMs < FAILED_MS) {
       const done = Promise.reject(failed.error);
       done.catch(() => {});
-      return { done, want() {}, attach: () => () => {} };
+      return { done, want() {}, goesInMs: () => 0, attach: () => () => {} };
     }
     let turn: ReadTurn = 'later';
     let asked: ReturnType<CandleSource['ask']> | null = null;
@@ -755,7 +800,7 @@ export class Candles {
       else signal?.addEventListener('abort', onAbort, { once: true });
       return () => leave(false);
     };
-    const job = { done, want, attach };
+    const job = { done, want, attach, goesInMs: () => asked?.goesInMs?.() ?? 0 };
     this.jobs.set(key, job);
     return job;
   }
