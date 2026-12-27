@@ -18,7 +18,7 @@ const calm=process.argv.includes('--calm');
 if(!calm){
   const open=recording.answers[q('orders/open')].body; open.value=open.value.filter((o)=>!(o.symbol==='BTC-PERP'&&o.reduceOnly));
   const prot=recording.answers[q('protections')].body; prot.protections=prot.protections.filter((o)=>o.symbol!=='BTC-PERP');
-  const pos=recording.answers[q('positions')].body.value[0]; pos.leverageBps=100000; pos.liquidationPrice={known:true,value:'46900'}; pos.margin='98.6246';
+  const pos=recording.answers[q('positions')].body.value[0]; if(!process.argv.includes('--quiet')){pos.leverageBps=100000; pos.liquidationPrice={known:true,value:'46900'}; pos.margin='98.6246';}
 }
 const size=given('size','phone'); const wide=Number(given('width',size==='phone'?390:1440)), high=Number(given('height',size==='phone'?844:900));
 const browser=await chromium.launch(); 
@@ -30,7 +30,7 @@ async function visit(name){
   const page=await context.newPage(); const prices=livePrices(page,recording,Date.now); await prices.ready;
   let state=mode==='none'||mode==='drops'?'open':'held'; const waiting=[];
   await page.route((u)=>/\/api\//.test(u.pathname), async (route)=>{ const r=route.request(); const what=decodeURIComponent(r.url())+(r.postData()??''); if(!re.test(what)||state==='open') return route.continue(); if(state==='failed') return route.fulfill({status:503,contentType:'application/json',body:'{"code":"unavailable","message":"TEST"}'}); waiting.push(route); });
-  await page.addInitScript(()=>{ const seen=window.__seen=[]; const t0=performance.now(); let last=''; const look=()=>{ const all=[...document.querySelectorAll('[aria-label],.one-line-room')].filter((e)=>{const c=typeof e.className==='string'?e.className:''; return /pane|glass|needs|trades|one-line-room/.test(c)||e.tagName==='SECTION';}).map((e)=>{let top=0,left=0; for(let x=e;x;x=x.offsetParent){top+=x.offsetTop;left+=x.offsetLeft;} for(let x=e.parentElement;x;x=x.parentElement) top-=x===document.scrollingElement?0:x.scrollTop; const r=e.getBoundingClientRect(); return [e.getAttribute('aria-label')??'(room)',left,top,Math.round(e.offsetHeight*10)/10, /one-line/.test(e.className)?(e.querySelector('.one-line-copy')?.textContent??''):''];}).filter((x)=>x[3]>0); const s=JSON.stringify(all); if(s!==last){last=s;seen.push([Math.round(performance.now()-t0),all]);} requestAnimationFrame(look); }; requestAnimationFrame(look); });
+  await page.addInitScript(()=>{ const seen=window.__seen=[]; const t0=performance.now(); let last=''; const look=()=>{ const all=[...document.querySelectorAll('[aria-label],.one-line-room')].filter((e)=>{const c=typeof e.className==='string'?e.className:''; return /pane|glass|needs|trades|one-line-room/.test(c)||e.tagName==='SECTION';}).map((e)=>{let top=0,left=0; for(let x=e;x;x=x.offsetParent){top+=x.offsetTop;left+=x.offsetLeft;} for(let x=e.parentElement;x;x=x.parentElement) top-=x===document.scrollingElement?0:x.scrollTop; const r=e.getBoundingClientRect(); return [e.getAttribute('aria-label')??'(room)',left,top,Math.round(e.offsetHeight*10)/10, /one-line/.test(e.className)?(e.querySelector('.one-line-copy')?.textContent??''):''];}).filter((x)=>x[3]>0); const s=JSON.stringify(all); if(s!==last){last=s;seen.push([Math.round(performance.now()-t0),all]);} requestAnimationFrame(look); }; const t=setInterval(()=>{const c=document.querySelector('.trades'); if(c) (window.__card??=[]).push([Math.round(performance.now()),c.offsetWidth,c.offsetHeight,c.style.minHeight,Object.entries(localStorage).filter(([k])=>/height-/.test(k)).map(([k,v])=>k.split('.').at(-1)+v).join(' ')].join(' '));},60); requestAnimationFrame(look); });
   await page.goto('/home',{waitUntil:'commit'});
   await page.waitForTimeout(3000); const shots=given('pictures'); if(shots) await page.screenshot({path:shots+'-'+name+'-held.png'});
   if(state==='held'){ if(mode==='failed'){ state='failed'; for(const r of waiting.splice(0)) await r.fulfill({status:503,contentType:'application/json',body:'{"code":"unavailable","message":"TEST"}'}); await page.waitForTimeout(6000); if(shots) await page.screenshot({path:shots+'-'+name+'-failed.png'}); }
@@ -38,7 +38,7 @@ async function visit(name){
   if(mode==='drops'&&name==='first'){ await page.waitForTimeout(1500); await page.evaluate(()=>window.__seen.push([Math.round(performance.now()),[...(window.__seen.at(-1)?.[1]??[])],'CUT'])); console.log('cut'); state='failed'; await page.waitForTimeout(45000); if(shots) await page.screenshot({path:shots+'-'+name+'-dropped.png'}); state='open'; await page.waitForTimeout(30000);} 
   await page.waitForTimeout(mode==='failed'?12000:3000); if(shots) await page.screenshot({path:shots+'-'+name+'-end.png'});
   const seen=await page.evaluate(()=>window.__seen);
-  console.log('=== '+name+' '+size+' '+wide+' '+mode+' '+re.source);
+  if(process.argv.includes('--card')) console.log([...new Map((await page.evaluate(()=>window.__card??[])).map((x)=>[x.replace(/^\\d+ /,''),x])).values()].slice(0,8).join('\n')); console.log('=== '+name+' '+size+' '+wide+' '+mode+' '+re.source);
   const at=new Map(); for(const [t,all] of seen){ const names=new Set(all.map((x)=>x[0])); for(const n of at.keys()) if(!names.has(n)){console.log(t,'GONE',n);at.delete(n);} for(const x of all){ const was=at.get(x[0]); if(!was) console.log(t,'new ',x[0],'top',x[2],'high',x[3],x[4]); else { if(Math.abs(was[2]-x[2])>1) console.log(t,'MOVE',x[0],Math.round((x[2]-was[2])*10)/10); if(Math.abs(was[3]-x[3])>1) console.log(t,'high',x[0],was[3]+'→'+x[3],x[4]); else if(was[4]!==x[4]) console.log(t,'says',x[4]); } at.set(x[0],x);} }
   await page.close();
 }
@@ -46,7 +46,10 @@ await visit('first'); await visit('second'); if(server.missing.size) console.log
 await browser.close(); await server.close();
 `);
 const sh=(c,t=280000)=>{const s=Date.now();const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print('$ '+c.slice(0,120)+' -> '+r.status+' '+Math.round((Date.now()-s)/1000)+' s'); print((r.stdout+r.stderr).slice(-9000));};
-sh(`node apps/customer/speed/lab.mjs --dist /tmp/line-dist --size phone --mode late  --pictures /tmp/new-phone-late | grep -v 'missing\|^GET'`,200000);
-sh(`node apps/customer/speed/lab.mjs --dist /tmp/line-dist --size laptop --mode late  --pictures /tmp/new-laptop-late | grep -v 'missing\|^GET'`,200000);
-sh(`node apps/customer/speed/lab.mjs --dist /tmp/line-dist --size phone --mode failed  --pictures /tmp/new-phone-failed | grep -v 'missing\|^GET'`,200000);
-sh(`node apps/customer/speed/lab.mjs --dist /tmp/line-dist --size laptop --mode failed  --pictures /tmp/new-laptop-failed | grep -v 'missing\|^GET'`,200000);
+sh(`node apps/customer/speed/lab.mjs --dist /tmp/line-dist --size laptop --mode late --card --pictures /tmp/new-laptop-late---card | grep -v 'missing\|^GET'`,200000);
+sh(`node apps/customer/speed/lab.mjs --dist /tmp/line-dist --size phone --mode drops  --pictures /tmp/new-phone-drops | grep -v 'missing\|^GET'`,200000);
+sh(`node apps/customer/speed/lab.mjs --dist /tmp/line-dist --size laptop --mode drops  --pictures /tmp/new-laptop-drops | grep -v 'missing\|^GET'`,200000);
+sh(`node apps/customer/speed/lab.mjs --dist /tmp/line-dist --size phone --mode late --calm --pictures /tmp/new-phone-late---calm | grep -v 'missing\|^GET'`,200000);
+sh(`node apps/customer/speed/lab.mjs --dist /tmp/line-dist --size laptop --mode late --calm --pictures /tmp/new-laptop-late---calm | grep -v 'missing\|^GET'`,200000);
+sh(`node apps/customer/speed/lab.mjs --dist /tmp/line-dist --size phone --mode late --quiet --pictures /tmp/new-phone-late---quiet | grep -v 'missing\|^GET'`,200000);
+sh(`node apps/customer/speed/lab.mjs --dist /tmp/line-dist --size laptop --mode late --quiet --pictures /tmp/new-laptop-late---quiet | grep -v 'missing\|^GET'`,200000);
