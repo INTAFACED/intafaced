@@ -107,7 +107,7 @@ const trade = (market: string, side: Side, stop: string, amount: string): Extrac
   target: 'none',
 });
 
-// Catches: sizing from the mark or rounding up a lot, forgetting either fee, sending the worse fill as the trigger.
+// Catches: sizing from the mark or rounding up a lot, forgetting either fee, sending the worse fill as the trigger. Measured for #19408.
 it.each([true, false])('keeps the loss within the typed cents for 10,000 orders (size at the outer bound %s)', (atReach) => {
   let seed = 767;
   const pick = (n: number) => {
