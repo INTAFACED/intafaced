@@ -133,8 +133,14 @@ it('is gone at sign-out, at another account and for the next person', async () =
 
   localStorage.setItem(ANN, '{"account":"ann:one","in":["s","/last-picture/ann"]}');
   localStorage.setItem(NOBODY, '{"account":"visitor","in":["s","/last-picture/nobody"]}');
+  // Until the server has answered nobody knows, and then nobody is signed in any more, though nobody signed out.
   const ben = visit(null);
+  ben.visits.set(false);
+  localStorage.setItem(ANN, '{"account":"ann:one","in":["s","/last-picture/ann"]}');
+  ben.account.set(null);
   expect(kept()).toHaveLength(2);
+  ben.visits.set(true);
+  expect(kept()).toEqual([NOBODY]);
   ben.userId.set('ben');
   expect(kept()).toEqual([]);
   localStorage.setItem(BEN, '{"account":"ben:one","in":["s","/last-picture/ben"]}');

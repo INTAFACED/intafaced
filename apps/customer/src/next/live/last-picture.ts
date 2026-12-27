@@ -23,6 +23,7 @@ const AFTER_MS = 4_000;
 export interface Whose {
   /** Null for a visitor, and as long as nobody knows. */
   readonly userId: Store<string | null>;
+  /** The server has said that nobody is signed in. */
   readonly visits: Store<boolean>;
   /** The person, their wallet, the exchange and the account behind it. Null while one of them isn't known. */
   readonly account: Store<string | null>;
@@ -52,13 +53,14 @@ export function createLastPicture({ userId, visits, account, hidden }: Whose) {
   };
   const look = (): void => {
     if (hidden.read()) return forget();
-    const user = userId.read();
-    if (user === null) return;
-    const mine = nameOf(user),
+    const user = userId.read(),
+      mine = nameOf(user),
       now = account.read();
+    if (user === null && !visits.read()) return;
+    // Also when the server says that nobody is signed in any more, though nobody signed out.
     forget(mine);
     // What a note begins with says whose it is.
-    if (now !== null && keptHere.get(mine)?.startsWith(`{"account":${JSON.stringify(now)},`) === false) forget();
+    if (user !== null && now !== null && keptHere.get(mine)?.startsWith(`{"account":${JSON.stringify(now)},`) === false) forget();
   };
 
   function keep(draw: Draw): () => void {
@@ -82,7 +84,13 @@ export function createLastPicture({ userId, visits, account, hidden }: Whose) {
   }
   function start(): () => void {
     look();
-    const stops = [userId.watch(look), account.watch(look), hidden.watch(look), onForgetDeviceSessionKeys(() => forget())];
+    const stops = [
+      userId.watch(look),
+      visits.watch(look),
+      account.watch(look),
+      hidden.watch(look),
+      onForgetDeviceSessionKeys(() => forget()),
+    ];
     return () => {
       for (const stop of stops) stop();
     };
