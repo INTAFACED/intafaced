@@ -1,4 +1,5 @@
 /** Adapt a live account to the same read-only questions a standalone client can ask. */
+import { isOutside } from '../outside.ts';
 import type { Dec, Live, Market, MarketId, Plug } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
@@ -291,7 +292,7 @@ function read(s: Seen, q: Question): Row {
     waits = finding ? never : reads,
     answer = q.intent !== 'unknown' && (waits || (unsure && found.is === 'yes')) ? answerQuestion(q, { now }) : found;
   const title =
-    who?.as === 'visitor' && q.intent !== 'unknown'
+    isOutside(who) && q.intent !== 'unknown'
       ? q.de
         ? 'Melde dich an, um dein Konto zu prüfen.'
         : 'Sign in to check your account.'
@@ -378,7 +379,7 @@ function read(s: Seen, q: Question): Row {
     acts.push({ id: 'close', title: answer.todo, do: { to: 'review', draft: shrinkDraft } });
   }
   // The sentence names the one step there is, so that step can be pressed.
-  if (who?.as === 'visitor' && q.intent !== 'unknown') acts.push({ id: 'in', title: q.de ? 'Anmelden' : 'Sign in', do: room(s, 'door') });
+  if (isOutside(who) && q.intent !== 'unknown') acts.push({ id: 'in', title: q.de ? 'Anmelden' : 'Sign in', do: room(s, 'door') });
   const large = answer.large ? answer.market : null;
   if (large && answer.todo) acts.push({ id: 'open', title: answer.todo, do: { to: 'go', run: () => s.host.open(large) } });
   // Keep Home's exact offer, including a partial move. The normal money review still requires confirmation.

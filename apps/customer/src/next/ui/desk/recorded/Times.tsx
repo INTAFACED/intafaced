@@ -13,6 +13,7 @@ import {
   runRecorded,
   watchRecordedAt,
 } from '../../../base/recorded';
+import { isOutside } from '../../../base/outside';
 import { roomOf } from '../../../base/size';
 import type { ProductProps } from '../../../base/house';
 import type { Dec, Live, Plug } from '../../../plug';
@@ -113,7 +114,7 @@ export function Times({
 }) {
   const asked = useSyncExternalStore(watchRecordedAt, recordedAt, () => null),
     // Whoever isn't offered it, as everybody with an account, loads nothing of it until they ask.
-    visitor = val(useFeed(plug.who))?.as === 'visitor',
+    visitor = isOutside(val(useFeed(plug.who))),
     wants = (visitor && recordedOffered()) || asked !== null,
     source = wants ? recordedSession(plug.replay!, asked ?? undefined) : NOTHING,
     session = useFeed(source),

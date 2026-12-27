@@ -284,6 +284,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   );
   const keep = useKeep(isPositions);
   const guest = useGuest(),
+    stranger = val(useFeed(p.who))?.as === 'visitor',
     recorded = useRecorded();
   const [rows, extend] = useState(32);
   const [held, freeze] = useState<string[] | null>(null);
@@ -456,7 +457,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
             <FirstSteps orders />
           ) : type === 'Positions' ? (
             ps && !ps.length ? (
-              <FirstSteps orders={false} age={account.is === 'known' ? <State of={visible} /> : null} />
+              <FirstSteps orders={false} guest={stranger} age={account.is === 'known' ? <State of={visible} /> : null} />
             ) : openThen ? (
               <LastVisit now={visible} none="No positions" table={openThen.value.length > 0 && <LastPositions rows={openThen.value} />} />
             ) : (

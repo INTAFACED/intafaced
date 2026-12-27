@@ -101,7 +101,7 @@ it('offers signing in to a visitor who types what only an account can do, and ne
   const unread = { read: () => ({ is: 'unknown' as const, why: 'Signed out.' }), watch: () => () => undefined };
   const out = partial<Plug>({
     ...plug,
-    who: live({ as: 'visitor', name: null, blocked: null }),
+    who: live({ as: 'visitor', name: null, blocked: 'Sign in to trade.' }),
     positions: unread,
     orders: unread,
     account: unread,

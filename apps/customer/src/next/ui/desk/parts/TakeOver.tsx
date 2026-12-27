@@ -3,6 +3,7 @@
  * after it that nobody has shown them. Every size, price and time here is read from the loaded session.
  */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isOutside } from '../../../base/outside';
 import { recordedDone, recordedOn, recordedSession, takeOver } from '../../../base/recorded';
 import { holds, whenOf } from '../../../base/recorded-words';
 import { WholeWords } from '../../../base/whole-words';
@@ -19,11 +20,11 @@ const NONE: Live<ReplayScenarioPublic> = { read: () => NOT_HERE, watch: () => ()
 const NOT_HERE = { is: 'unknown', why: '' } as const;
 const MINUTE = 60_000;
 
-/** They look around without an account of their own, at the desk as it is now. */
+/** They look around and no account is open for them, at the desk as it is now. */
 export function useVisits(): boolean {
   const p = usePlug(),
     who = val(useFeed(p.who));
-  return p.mode !== 'watching' && p.replayAt === undefined && who?.as === 'visitor';
+  return p.mode !== 'watching' && p.replayAt === undefined && isOutside(who);
 }
 /** Nobody is signed in here, and the desk has a better word for that than "Sign in to see it." */
 export function useGuest(): boolean {

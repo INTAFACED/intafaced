@@ -1,4 +1,5 @@
 /** Help, and questions answered from the person's own account. */
+import { isOutside } from '../../base/outside';
 import type { Known, Live, Plug } from '../../plug';
 import type { Rest } from '../../plug/rest';
 import * as account from '../account';
@@ -54,7 +55,7 @@ export function answersFrom(reads: ToldReads): Pick<Rest, 'find' | 'told' | 'pai
     asks: derive((get): Known<readonly string[]> => {
       const now = <T>(one: Live<T>): T | null => valueOf({ read: () => get(one) });
       const [who, open, account] = [now(reads.who), now(reads.positions) ?? [], now(reads.account)];
-      if (who?.as !== 'person') return { is: 'known', value: ALWAYS, at: 0 };
+      if (!who || isOutside(who)) return { is: 'known', value: ALWAYS, at: 0 };
       const bare = open.filter(isBare);
       const bareAsk = bare.some((p) => p.side === 'short') ? 'Which have no auto-close?' : 'Which have no auto-sell?';
       const theirs = [

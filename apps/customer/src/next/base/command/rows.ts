@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { isOutside } from '../outside.ts';
 import type { AccountPicture } from './account-picture.ts';
 import { accountQuestion, questionsOn } from './account-question.ts';
 import { soundsLikeQuestion } from './question-words.ts';
@@ -233,7 +234,7 @@ export function missing(plug: Plug): string[] {
   // Somebody who isn't signed in has nothing here that failed: there is one step to take, and it is the first row.
   // Over an account that somebody only looks at, its trades stand right there: a sign-in shows no more of them.
   const looks = plug.mode === 'watching' ? plug.borrowed : undefined;
-  if (looks || val(plug.who.read())?.as === 'visitor')
+  if (looks || isOutside(val(plug.who.read())))
     return plug.markets.read().is === 'unknown'
       ? ['The markets can’t be read right now.']
       : [looks ? lookOnlyWords(looks.address) : 'Sign in to see your positions and orders.'];
@@ -763,7 +764,7 @@ function formatChoice(s: Seen, names: Shelf, raw: string, typed: Row | null): { 
 
 /** "What if everything falls 10%", asked by somebody who is signed in nowhere and looks at no account: there is nothing to read, so nothing waits for it. */
 function nothingYet(s: Seen, text: string): Row | null {
-  if (!WHAT_IF.test(text.trim()) || val(s.plug.who.read())?.as !== 'visitor' || borrowedNow(s.plug)) return null;
+  if (!WHAT_IF.test(text.trim()) || !isOutside(val(s.plug.who.read())) || borrowedNow(s.plug)) return null;
   return {
     id: 'question',
     title: 'You have no trades here yet. Borrow a public account on Home, or sign in.',
@@ -964,7 +965,7 @@ export function find(s: Seen, words: string): readonly Group[] {
   // and nothing an alert could be kept with: there is one step to take.
   const signIn =
     (typedNow?.id === 'limit' || typedNow?.id === 'alert' || (line?.off && /can’t be read right now/.test(line.off))) &&
-    val(s.plug.who.read())?.as === 'visitor'
+    isOutside(val(s.plug.who.read()))
       ? offers.find((x) => x.row.id === 'do:in')?.row
       : undefined;
   if (typedNow && !signIn) {

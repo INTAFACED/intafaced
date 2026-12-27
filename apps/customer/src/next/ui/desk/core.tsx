@@ -1,3 +1,4 @@
+import { isOutside } from '../../base/outside.ts';
 import { clockTime, dayDate, numberFormatter, shownZone } from '../../base/shared.ts';
 import { useRef, useLayoutEffect, useState, createContext, useContext, useSyncExternalStore, useMemo, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
@@ -182,7 +183,9 @@ export function useAccountScope(active = true): string | null {
     if (!p.looking) return 'watching';
     return looking?.state === 'open' ? `watching:${looking.address.toLowerCase()}` : null;
   }
-  if (!who || who.as === 'visitor') return null;
+  if (!who || isOutside(who)) return null;
+  // The one of this browser: there is only ever one, and it has neither a name nor a wallet.
+  if (who.as === 'visitor') return `${p.mode}:here`;
   const wallet = (wallets?.used ?? wallets?.made?.address ?? '').toLowerCase();
   let copyPart = 'own';
   if (p.copy) {

@@ -1,3 +1,4 @@
+import { isOutside } from '../base/outside';
 import type { Known, Problem, Who } from '../plug';
 
 /**
@@ -5,7 +6,7 @@ import type { Known, Problem, Who } from '../plug';
  * signed in nothing is on its way either: what stops them is that, and never "Reading the market".
  */
 export const walletFirst = <T extends { readonly problems: readonly Problem[] }>(said: T, now: Known<Who>): T => {
-  if ('value' in now && now.value.as === 'visitor' && said.problems.some((one) => one.weight === 'stops'))
+  if ('value' in now && isOutside(now.value) && said.problems.some((one) => one.weight === 'stops'))
     return { ...said, problems: [{ field: 'account', words: now.value.blocked ?? 'Sign in to trade.', weight: 'stops' }] };
   const next = 'value' in now && now.value.next?.wallet ? now.value.next : null;
   if (!next || !said.problems.some((one) => one.weight === 'stops')) return said;

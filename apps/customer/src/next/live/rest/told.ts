@@ -3,6 +3,7 @@
  * couldn't be read isn't told as "none": then nothing of theirs answers, and the general answer stands.
  */
 import { carried } from '../../base/carried';
+import { isOutside } from '../../base/outside';
 import { coverOf, openPart } from '../../base/cover';
 import { stillGoes } from '../../base/fired';
 import { madeBy } from '../../base/made';
@@ -416,7 +417,7 @@ export function told(reads: ToldReads, asked: string): Told | null {
   if (!kind) return null;
   const topic = find(asked)[0] ?? null;
   const [who, open] = [valueOf(reads.who), valueOf(reads.positions)];
-  const visitor = who?.as === 'visitor';
+  const visitor = isOutside(who);
   if (kind === 'stop' && (visitor || open?.length === 0)) return example(reads, kind, topic);
   // What they already paid is never answered with what a trade would cost.
   const past = /\b(did|have|paid|spent)\b/i.test(asked);

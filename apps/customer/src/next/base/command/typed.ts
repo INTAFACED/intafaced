@@ -3,6 +3,7 @@
  * lines that aren't an order: "alert btc 90000", "move 100 to trading", "convert 50 usdc to hype".
  * An answer never invents: no price, no position or no figure is said in words.
  */
+import { isOutside } from '../outside.ts';
 import type { Dec, Known, Live, Market, MarketId, Plug, Order, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { atThat, ifClosed } from '../at-price.ts';
@@ -101,7 +102,7 @@ const since = (s: Seen, m: Market): string => {
 function positionsNow(s: Seen, m?: Market) {
   const read = s.plug.positions.read();
   if (read.is === 'known') return { positions: read } as const;
-  if (val(s.plug.who.read())?.as === 'visitor') return { title: 'Sign in to see your positions' } as const;
+  if (isOutside(val(s.plug.who.read()))) return { title: 'Sign in to see your positions' } as const;
   if (read.is === 'unknown') return { title: 'Your positions can’t be read right now' } as const;
   return {
     title: m ? `Checking what you have open in ${m.base}` : 'Checking what you have open',
