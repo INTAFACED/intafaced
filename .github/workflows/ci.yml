@@ -492,6 +492,15 @@ jobs:
           else echo "docs only: nothing to build or typecheck"; fi
           if [ "$EVENT" = push ] && [ "$FULL" != true ]; then pnpm turbo run build typecheck '--filter=./packages/*' '--filter=./services/*' '--filter=./tooling/*' --filter=@intafaced/customer; fi
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
+      - name: LAB each task's time
+        run: |
+          node -e '
+            const fs = require("fs");
+            for (const f of fs.readdirSync(".turbo/runs")) {
+              const r = JSON.parse(fs.readFileSync(".turbo/runs/" + f, "utf8")), z = r.execution.startTime;
+              console.log("LAB run", ((r.execution.endTime - z) / 1000).toFixed(1));
+              for (const t of r.tasks) if (t.execution && t.cache.status !== "HIT") console.log("LAB", ((t.execution.startTime - z) / 1000).toFixed(1), ((t.execution.endTime - z) / 1000).toFixed(1), t.taskId);
+            }'
       - name: Keep only this run's cache entries
         id: turbo-prune
         run: |
