@@ -5,7 +5,7 @@ export default defineConfig({
   test: {
     ...TEST_BUDGET,
     pool: workerPool(),
-    setupFiles: ['./vitest.futures-open-fixture.ts'],
+    setupFiles: ['../../tooling/vitest/tick.mjs', './vitest.futures-open-fixture.ts'],
     env: {
       TRADE_ALGO_JOBS_ENABLED: 'true',
       APP_ENV: 'test',
