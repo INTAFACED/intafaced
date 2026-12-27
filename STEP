@@ -1,14 +1,11 @@
-const wait = (ms) => new Promise((go) => setTimeout(go, ms));
-const where = 'https://app.local-test.invalid/trade/futures'; const context = page.context();
+const context = page.context(); const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 for (const p of context.pages()) if (p !== page) await p.close();
-await page.reload(); await wait(4000);
-const run = async (label, fail, n) => {
-  const two = await context.newPage(); let go; const held = new Promise((g) => (go = g)); let first = true; const early = [];
-  await two.route(/\/assets\/start-[^/]*\.js/, async (r) => { await held; await r.continue(); });
-  await two.addInitScript((fail) => { const real = window.fetch; let first = true; window.fetch = async function (u, o) { const url = decodeURIComponent(String(u)); if (!first || !/together\?/.test(url) || !/account-summary/.test(url)) return real.apply(this, arguments); first = false; const a = await real.apply(this, arguments); const b = await a.json(); const asks = url.split('ask=').slice(1); window.__early = 'early summary ' + b.answers[asks.findIndex((x) => /account-summary/.test(x))]?.body?.value?.equity; if (fail) b.answers = b.answers.map((x, n) => (asks[n].includes(fail) ? { status: 503 } : x)); return new Response(JSON.stringify(b), { status: a.status, headers: { 'content-type': 'application/json' } }); }; }, fail);
-  await two.addInitScript(() => { window.__sums = []; const t = () => { const w = (document.body?.textContent ?? '').replace(/\s+/g, ' '); const m = [...w.matchAll(/(Trading|Everything|Withdrawable|Available|Wallet)\s*\$([\d,.]+\d)/g)].map((x) => x[1] + ' ' + x[2]).join(' '); if (m && window.__sums.at(-1)?.[1] !== m) window.__sums.push([Math.round(performance.now()), m]); requestAnimationFrame(t); }; requestAnimationFrame(t); });
-  await two.goto(where, { waitUntil: 'commit' }); await wait(900); await two.evaluate(async () => { window.__whole = await window.__ifcAhead?.whole; });
-  await page.bringToFront(); const from = Date.now(); const moved = await t.out(n); const took = Date.now() - from; go(); await two.bringToFront(); await wait(7000);
-  print(label + ' | ' + await two.evaluate(() => window.__early + ' set ' + window.__whole) + ' | move took ' + took + ' ms ' + JSON.stringify(moved)?.slice(0, 160) + '\n   ' + (await two.evaluate(() => window.__sums)).map((x) => x.join(': ')).slice(0, 12).join('\n   ')); await two.close();
-};
-print(await t.out(100)); await run('SUMMARY FAILS', 'account-summary', 500); await run('BALANCES FAIL', 'balances', 700); await run('NOTHING FAILS', '', 900);
+await page.reload(); await wait(3000);
+const two = await context.newPage(); let go; const held = new Promise((g) => (go = g));
+await two.route(/\/assets\/start-[^/]*\.js/, async (r) => { await held; await r.continue(); });
+await two.goto('https://app.local-test.invalid/trade/futures', { waitUntil: 'commit' }); await wait(900);
+const state = () => page.evaluate(() => document.visibilityState + ' ' + document.hasFocus()); print(await state()); await page.bringToFront(); print(await state());
+const net = []; page.on('request', (r) => net.push('> ' + r.url().slice(30, 150))); page.on('response', (r) => net.push('< ' + r.status() + ' ' + r.url().slice(30, 120)));
+const doing = t.out(100).then((x) => print(x), (e) => print('NO ' + String(e).slice(0, 80)));
+for (let i = 0; i < 8; i++) { await wait(1000); print(i + ' ' + net.splice(0).join('  ').slice(0, 500) + ' :: ' + await page.evaluate(() => [...document.querySelectorAll('.hold,[role=dialog]')].map((e) => e.textContent.replace(/\s+/g, ' ').slice(0, 200) + (e.getAttribute('aria-disabled') ? ' [OFF]' : '')).filter(Boolean).join(' || '))); }
+go(); await doing; await two.close();
