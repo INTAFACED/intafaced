@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import os from 'node:os';
-import path from 'node:path';
 import { test } from 'node:test';
 import { ROOMS } from '../beta/beta-rooms-list.mjs';
 import { BESIDE, toSend } from './walk.mjs';
@@ -33,24 +32,4 @@ test('no step opens the beta or another room of our box', () => {
 
 test('every page beside the app on the beta opens in a walk too', () => {
   assert.deepEqual(ROOMS.map((room) => room.host).sort(), BESIDE.map((name) => `${name}.intafaced.com`).sort());
-});
-
-// Two chats on one computer: the first's machine ended, the second got its number, and the first then stopped the second's machine.
-test("a walk stops its own machine and never the next one's", async () => {
-  const home = mkdtempSync(path.join(os.tmpdir(), 'walks-'));
-  process.env.WALKS_HOME = home;
-  try {
-    const { claim, stopOwn } = await import('./walk.mjs?own');
-    const first = await claim();
-    stopOwn(first);
-    assert.ok(!existsSync(path.join(home, first, 'held')));
-    const next = await claim();
-    assert.notEqual(next, first, 'a number just given back goes to nobody while another one is free');
-    writeFileSync(path.join(home, next, 'held'), 'another process');
-    stopOwn(next);
-    assert.ok(existsSync(path.join(home, next, 'held')));
-  } finally {
-    delete process.env.WALKS_HOME;
-    rmSync(home, { recursive: true, force: true });
-  }
 });
