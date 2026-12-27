@@ -1,0 +1,65 @@
+/**
+ * The desk as it stands now, for the first moment of the next visit (`frame/last.ts`). It becomes a picture, so nothing in it can be pressed or read by the
+ * app. What is about to be decided is never in it: while a review, a window or a question is open there is none, and the ticket has no figure.
+ */
+import { photo } from '../../base/photo';
+import { clockTime, dayDate } from '../../base/shared';
+import { sign } from '../../frame/sign';
+import type { Shown } from '../../frame/last';
+import type { Drawn } from '../../enter/load';
+
+const OPEN =
+    'dialog,.later.over,.workArea[inert],[role=dialog],[role=alertdialog],[role=menu],:popover-open,.waitReady,.stopResult,.boxBroken',
+  FLOATS = 'dialog,[popover],[role=tooltip],.notice,.foot .warn,script,style';
+
+/** Everything on it is there and of now, and nobody is in the middle of something. */
+export function stands(desk: HTMLElement): boolean {
+  const boxes = [...desk.querySelectorAll<HTMLElement>('.box:not([hidden])')];
+  return (
+    boxes.length > 0 &&
+    !desk.hasAttribute('data-asleep') &&
+    !!desk.querySelector('.foot:not(.old, .waking)') &&
+    !desk.querySelector(OPEN) &&
+    !desk.querySelector('.box:not([hidden]) .pending[role=status]') &&
+    boxes
+      .filter((one) => one.dataset['box']?.startsWith('chart'))
+      .every((one) => [...one.querySelectorAll<Drawn>('canvas')].some((c) => c.candles))
+  );
+}
+
+/** How old figures look on the desk, and nothing that could be taken for one of now. */
+export function asOld(copy: HTMLElement, at: number): void {
+  for (const one of copy.querySelectorAll(FLOATS)) one.remove();
+  copy.setAttribute('data-asleep', '');
+  for (const one of copy.querySelectorAll('.ladder, .printsList')) one.classList.add('before');
+  // What somebody typed was for then.
+  for (const one of copy.querySelectorAll('input')) one.removeAttribute('value');
+  for (const ticket of copy.querySelectorAll('.box[data-box^=ticket]')) {
+    const words = document.createTreeWalker(ticket, NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) if (/\d/.test(words.currentNode.nodeValue ?? '')) words.currentNode.nodeValue = '';
+    for (const one of ticket.querySelectorAll('[placeholder]')) one.removeAttribute('placeholder');
+  }
+  const foot = copy.querySelector('.foot'),
+    said = foot?.querySelector('.sayAll');
+  foot?.classList.add('waking');
+  if (said) said.textContent = `As of ${dayDate(at)}, ${clockTime(at)} · opening the desk…`;
+}
+
+export const wordsOf = (box: Element): number => box.textContent?.length ?? 0;
+export async function take(user: string | null, market: string): Promise<Shown | null> {
+  const desk = document.querySelector<HTMLElement>('#root .summit');
+  if (!desk?.offsetWidth || !stands(desk)) return null;
+  const at = Date.now(),
+    place = (one: Element): Shown['foot'] => {
+      const { x, y, width, height } = one.getBoundingClientRect();
+      return [x / innerWidth, y / innerHeight, width / innerWidth, height / innerHeight];
+    },
+    boxes = [...desk.querySelectorAll<HTMLElement>('.box:not([hidden])')]
+      .filter((one) => !one.dataset['box']?.startsWith('ticket'))
+      .map((one) => ({ is: one.dataset['box'] ?? '', at: place(one), words: wordsOf(one) })),
+    foot = place(desk.querySelector('.foot')!),
+    is = sign(user);
+  const url = await photo(desk, (copy) => asOld(copy, at));
+  // The desk went on being arranged meanwhile.
+  return is === sign(user) ? { at, sign: is, market, boxes, foot, url } : null;
+}

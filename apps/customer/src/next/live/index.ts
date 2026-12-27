@@ -54,6 +54,7 @@ import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
+import { createLastPicture } from './last-picture';
 import { startListsKept } from './lists-kept';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
@@ -683,6 +684,19 @@ const person = createPerson({
   settle: () => ownWallet(api.read(), madeOne),
   trading: access,
 });
+/** How the desk looked last, for the first moment of the next visit. */
+const lastPicture = createLastPicture({
+  userId,
+  visits: derive((get) => {
+    const now = get(account.who);
+    return 'value' in now && now.value.as === 'visitor';
+  }),
+  account: riskScope,
+  hidden: derive((get) => {
+    const now = get(person.settings);
+    return 'value' in now && now.value.hideAmounts;
+  }),
+});
 
 const liveDangers = withFailed(risk.dangers, owned);
 const devicePushWays: Live<readonly NoticeWay[]> = derive((get): Known<readonly NoticeWay[]> => {
@@ -752,6 +766,7 @@ const plug: Plug = {
   money: liveMoney,
   safeMoney,
   ownWallets,
+  lastPicture: lastPicture.keep,
   /** Only play money can be a copy. One that stood at the last visit says so before the exchange has. */
   get copy() {
     const last = access.status() ? null : copied.seen.read();
@@ -875,6 +890,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
   watchSharedTrades();
   const stops = [
     remember(),
+    lastPicture.start(),
     startCandlesKept(),
     startListsKept(),
     startWallet(),

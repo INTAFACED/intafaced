@@ -13,12 +13,12 @@
 import { FRAME } from '../base/first-picture';
 import { cap, keys } from '../base/keys';
 import { sharpOf, sizeAhead } from '../base/size';
-import { BEGINS, HERE } from '../enter/seat-keys';
 import { place } from '../ui/desk/boxes/place';
 import { begins } from './begins';
 import type { Frame, Told, Who } from './frame';
 import sheet from './frame.css?inline';
 import { h } from './h';
+import { film, own, sign, size } from './sign';
 
 interface Given {
   /** The desk's own sheets, in the order in which the app loads them. */
@@ -27,6 +27,8 @@ interface Given {
   letters?: string | undefined;
   /** The file with the rest of the frame. */
   rest?: string | undefined;
+  /** The file that shows a returning person their last picture. */
+  last?: string | undefined;
   /** The name of this version: no two with the same one ask for other files. */
   version?: string | undefined;
   /** Whoever the head script asked. It tells who this is as soon as the server has said so. */
@@ -41,15 +43,6 @@ const CACHED_MS = 250;
 /** Later than this it is something else that the desk waits for, and there is time for words. */
 const WORDS_MS = 700;
 
-const kept = (where: () => Storage, key: string): string | null => {
-  try {
-    return where().getItem(key);
-  } catch {
-    return null;
-  }
-};
-const own = (who: Who, name: string): string | null => kept(() => localStorage, `intafaced.next.${who ?? 'visitor'}.${name}`);
-const film = (): string | null => kept(() => sessionStorage, HERE) ?? kept(() => localStorage, BEGINS);
 /** Until the server has said it: the one person who was signed in here last and didn't leave, else a visitor. With two of them nobody knows. */
 function likely(): Who {
   const all: string[] = [];
@@ -60,18 +53,25 @@ function likely(): Who {
   }
   return all.length > 1 ? undefined : (all[0] ?? null);
 }
+function stoodLast(): string | null {
+  try {
+    return localStorage.getItem(STOOD);
+  } catch {
+    return null;
+  }
+}
 /** When the page has nothing else to do. Where a browser can't say, not before the desk has had its time. */
 const idle = (go: () => void): unknown => (typeof requestIdleCallback === 'function' ? requestIdleCallback(go) : setTimeout(go, 2_000));
 /** Whether everything that stands in a real desk has come. Its parts may follow it by a moment. */
 const whole = (desk: Element): boolean => !desk.querySelector('.box:not([hidden]) > .boxHost > .pending');
 
 /** True when it asks for the desk's letters itself. */
-export default function first({ sheets, letters, rest, version, asked }: Given): boolean {
+export default function first({ sheets, letters, rest, last, version, asked }: Given): boolean {
   const page = document.documentElement,
     host = h('div', { id: FRAME, 'aria-hidden': 'true', inert: 'inert' }),
     shade = host.attachShadow({ mode: 'open' }),
     links: HTMLLinkElement[] = [],
-    known = version !== undefined && kept(() => localStorage, STOOD) === version,
+    known = version !== undefined && stoodLast() === version,
     // A word that needs the letters, though nobody sees it, brings them with the first drawing and ahead of the app's scripts. A hint waits behind those,
     // and for a hint or a `load()` Chrome holds back the page's first picture, up to 100 ms.
     word = h('i', { style: 'position:absolute;visibility:hidden;font:12px Inter' }, 'a');
@@ -82,13 +82,18 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
 
   let begun = false,
     asks = false,
-    script: HTMLElement | undefined,
     came: (all: unknown) => void;
-  const more = (): void => {
-    if (rest && !script) document.head.append((script = h('script', { type: 'module', crossorigin: 'anonymous', src: rest })));
-  };
+  const files = new Set<string | undefined>([undefined]),
+    load = (src?: string): void => {
+      if (!files.has(src)) document.head.append(h('script', { type: 'module', crossorigin: 'anonymous', src: src! }));
+      files.add(src);
+    },
+    more = (): void => load(rest),
+    lastOne = (): void => {
+      if (frame.who !== undefined && own(frame.who, 'last-picture') !== null) load(last);
+    };
   const words = (): void => {
-    if (asks || frame.over) return;
+    if (asks || frame.over || frame.shown) return;
     asks = true;
     more();
     const all = sheets.map((href) => {
@@ -110,6 +115,7 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     who: likely(),
     said: false,
     over: false,
+    shown: false,
     stands: false,
     begin() {
       if (begun || frame.over) return;
@@ -123,15 +129,12 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     come: new Promise((go) => (came = go)),
     own,
     film,
+    rest,
     place,
     area: { w: 0, h: 0 },
     drawn: '',
-    size: () => `${innerWidth} ${innerHeight} ${sharpOf()}`,
-    sign(who) {
-      let n = 0;
-      for (const c of `${own(who, 'desk:boxes')} ${own(who, 'desk:my-layouts')}`) n = (n * 31 + c.charCodeAt(0)) | 0;
-      return [frame.size(), film(), rest, n].join(' ');
-    },
+    size,
+    sign,
     room() {
       const sharp = sharpOf(),
         main = h('main', 'desk boxes'),
@@ -145,7 +148,7 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
       summit.style.setProperty('--one', `${Math.max(1, Math.round(sharp)) / sharp}px`);
       if (was) was.replaceWith(summit);
       else shade.append(summit);
-      frame.drawn = frame.size();
+      frame.drawn = size();
       // Known only once the bar and the foot stand, and asking the browser takes a moment.
       const measure = () => (frame.area = { w: main.clientWidth, h: main.clientHeight });
       return { summit, main, measure };
@@ -160,8 +163,8 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     if (who === undefined) return more();
     let boxes: number[][] = [];
     try {
-      const last = JSON.parse(own(who, 'desk:stood') ?? 'null') as (Pick<Frame, 'area'> & { sign: string; boxes: number[][] }) | null;
-      if (last?.sign === frame.sign(who)) ({ area: frame.area, boxes } = last);
+      const stood = JSON.parse(own(who, 'desk:stood') ?? 'null') as (Pick<Frame, 'area'> & { sign: string; boxes: number[][] }) | null;
+      if (stood?.sign === `${rest} ${sign(who)}`) ({ area: frame.area, boxes } = stood);
     } catch {
       // unreadable: as if none stood here
     }
@@ -188,6 +191,7 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     }, CACHED_MS);
     setTimeout(() => idle(words), WORDS_MS);
   } else words();
+  lastOne();
 
   let soon: ReturnType<typeof setTimeout> | undefined;
   const leave = (desk?: Element | null): void => {
@@ -195,7 +199,8 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     frame.over = true;
     clearTimeout(soon);
     eye.disconnect();
-    host.remove();
+    // Their last picture goes box by box.
+    if (!desk || !frame.stays?.(desk)) host.remove();
     performance.mark(`${FRAME}-over`);
     if (!desk) return;
     // It keeps the places for the next visit.
@@ -222,6 +227,8 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
       frame.who = userId;
       frame.said = true;
       if (frame.over) return;
+      lastOne();
+      frame.known?.();
       if (frame.told) frame.told(same);
       else if (!same && begun) draw();
     };

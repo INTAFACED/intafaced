@@ -1,0 +1,46 @@
+// @vitest-environment happy-dom
+import { expect, it } from 'vitest';
+import { asOld, stands } from './last-picture';
+
+const AT = Date.UTC(2026, 11, 27, 6, 2);
+const desk = (inside = '', foot = 'foot') => {
+  const one = document.createElement('div');
+  one.className = 'summit';
+  one.innerHTML = `<div class="workArea">
+    <div class="box" data-box="ticket1"><section class="panel ticket"><div class="head"><b>Order</b></div>
+      <form class="orderForm"><label>Price <input value="64012.5" placeholder="64,010"></label><span>Available <b>$12,400.22</b></span>
+      <button>Buy 0.25 BTC</button></form></section></div>
+    <div class="box" data-box="book1"><div class="ladder">64,010 1.2</div></div>
+    ${inside}
+    <footer class="${foot}"><span role="status"><i class="dot"></i><span class="sayAll">Live prices</span></span><span class="warn">BTC · sent at 14:01</span></footer>
+  </div>`;
+  document.body.replaceChildren(one);
+  return one;
+};
+
+// Catches: a price or an amount in the ticket of a picture, where somebody could take it for the one they are about to order at.
+it('has no figure in the ticket, nothing typed, and says how old it is', () => {
+  const copy = desk('<dialog open>Review 0.25 BTC at 64,012.5</dialog><div class="notice">Bought at 64,000</div>');
+  asOld(copy, AT);
+  const ticket = copy.querySelector('.ticket')!;
+  expect(ticket.outerHTML.replace(/data-box="\w+"/, '')).not.toMatch(/\d/);
+  expect(ticket.textContent).toContain('Available');
+  expect(copy.querySelector('dialog, .notice, .foot .warn')).toBeNull();
+  expect(copy.querySelector('.ladder')!.className).toContain('before');
+  expect(copy.hasAttribute('data-asleep')).toBe(true);
+  expect(copy.querySelector('.foot')!.textContent).toMatch(/As of 27 Dec, \d\d:02.* · opening the desk…/);
+});
+
+// Catches: a picture of a review or of a question that waits for a yes, of prices that weren't live, and of boxes that had nothing yet.
+it.each([
+  ['a whole desk', desk(), true],
+  ['a review', desk('<dialog open></dialog>'), false],
+  ['a menu', desk('<div role="menu"></div>'), false],
+  ['a stop that is being moved', desk('<div class="stopResult"></div>'), false],
+  ['an answer that is still open', desk('<div class="after waitReady"></div>'), false],
+  ['old prices', desk('', 'foot old'), false],
+  ['a box that waits', desk('<div class="box" data-box="x"><div class="pending" role="status">Loading</div></div>'), false],
+  ['a chart without candles', desk('<div class="box" data-box="chart1"><canvas></canvas></div>'), false],
+])('is taken of %s: %s', (_, one, may) => {
+  expect(stands(one)).toBe(may);
+});
