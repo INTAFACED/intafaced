@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AlertList } from '../../features/notifications/screen/notify-api';
 import type { Known, Market, Quote } from '../plug';
-import { createAlerts, type AlertsDeps } from './alerts';
+import { changesCode, createAlerts, type AlertsDeps } from './alerts';
 import { cell } from './cell';
+import { lateCode } from './late-code';
 import type { Answer, Store } from './store';
 
 const partial = <T>(some: Partial<T>): T => some as T;
@@ -47,7 +48,7 @@ const SILENT = { ok: false, reason: 'unreachable', message: 'No answer.' };
 const FULL = { ok: false, reason: 'error', status: 412, code: 'alert.quota_reached', message: 'alert.quota_reached' };
 
 /** Our service with its rows. Every question waits until the test answers it, and the page reads the list again only when the test says so. */
-function world(rows: PriceAlert[] = [row()]) {
+function world(rows: PriceAlert[] = [row()], code?: AlertsDeps['code']) {
   const state = { rows, listDead: false };
   const asked: { path: string; input: Record<string, unknown>; answer(what?: unknown): Promise<void> }[] = [];
   const call = (record: { path: string }, input: Record<string, unknown>) => {
@@ -91,6 +92,7 @@ function world(rows: PriceAlert[] = [row()]) {
     markets: cell<readonly Market[]>({ is: 'known', value: [partial<Market>({ id: 'BTC-PERP', priceStep: () => '1' })], at: 1 }),
     quote: () => cell(quote),
     permission: () => 'default',
+    ...(code ? { code } : {}),
   });
   const heard = vi.fn();
   alerts.watch(heard);
@@ -121,6 +123,7 @@ function world(rows: PriceAlert[] = [row()]) {
   };
 }
 
+beforeAll(() => changesCode.ask());
 beforeEach(() => void vi.useFakeTimers({ now: Date.parse(T0) }));
 
 describe('an alert while our service has not answered', () => {
@@ -248,5 +251,113 @@ describe('an alert while our service has not answered', () => {
     await kept.asked[0]!.answer(FULL);
     expect(await stays).toHaveProperty('refused');
     expect(kept.shows()).toEqual(['95000 watching']);
+  });
+});
+
+/** A page whose code for changes is still on its way. `arrive` and `fail` end the newest try, `tries` counts them. */
+function early(rows?: PriceAlert[]) {
+  const tries: { arrive(): Promise<void>; fail(): Promise<void> }[] = [];
+  const settle = async () => {
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  };
+  const code = lateCode(
+    () =>
+      new Promise<Awaited<ReturnType<typeof changesCode.ask>>>((done, lost) => {
+        tries.push({
+          arrive: async () => (done(changesCode.now()!), settle()),
+          fail: async () => (lost(new Error('no file')), settle()),
+        });
+      }),
+  );
+  return { ...world(rows, code), tries };
+}
+
+describe('an alert that somebody changes before the code for it is here', () => {
+  // Catches: a press that shows nothing until a file came, one that is lost with it, or two presses that make two alerts. No type knows when a file comes.
+  it('stands at once, sends nothing yet, and goes on by itself, once for two presses', async () => {
+    const page = early([]);
+    const [first, second] = [0, 1].map(() => page.alerts.make({ market: 'BTC-PERP', price: '95000' }));
+    expect(page.shows()).toEqual(['95000 saving']);
+    expect(page.asked).toHaveLength(0);
+    expect(page.tries).toHaveLength(1);
+    await page.tries[0]!.arrive();
+    expect(page.asked.map(({ path }) => path)).toEqual(['createAlert']);
+    expect(page.shows()).toEqual(['95000 saving']);
+    await page.asked[0]!.answer({ ok: true, data: { alert: row() } });
+    expect(await first).toEqual(await second);
+    expect(page.shows()).toEqual(['95000 watching']);
+  });
+
+  it('keeps the order of what was pressed: the last price stays, a double press is one, and one that is taken away goes', async () => {
+    const page = early();
+    const moves = ['96000', '97000', '97000'].map((price) => page.alerts.change(ID, { price }));
+    expect(page.shows()).toEqual(['97000 saving']);
+    await page.tries[0]!.arrive();
+    expect(page.shows()).toEqual(['97000 saving']);
+    await page.asked[0]!.answer();
+    await page.asked[1]!.answer();
+    expect(page.asked.map(({ input }) => input.targetPrice)).toEqual(['96000', '97000']);
+    for (const one of await Promise.all(moves)) expect(one).toMatchObject({ price: '97000', state: 'watching' });
+
+    const gone = early();
+    const answers = [gone.alerts.remove(ID), gone.alerts.remove(ID)];
+    expect(gone.shows()).toEqual(['95000 leaving']);
+    await gone.tries[0]!.arrive();
+    expect(gone.asked.map(({ path }) => path)).toEqual(['deleteAlert']);
+    await gone.asked[0]!.answer();
+    expect(await Promise.all(answers)).toEqual([{ done: true }, { done: true }]);
+    expect(gone.shows()).toEqual([]);
+  });
+
+  // Catches: pause, resume, pause taken for one press, which ends with an alert that rings although somebody paused it.
+  it('pauses again after it was resumed in between', async () => {
+    const page = early();
+    for (const paused of [true, false, true]) void page.alerts.pause(ID, paused);
+    expect(page.shows()).toEqual(['95000 saving']);
+    await page.tries[0]!.arrive();
+    expect(page.asked.map(({ input }) => input.active)).toEqual([false, true, false]);
+  });
+
+  // Catches: an alert that says "saving" for good after its file was lost, or a second try that never asks for the file again.
+  it('says so when the file can’t be loaded, stands as before, and a second try works', async () => {
+    const page = early();
+    const answers = [
+      page.alerts.make({ market: 'BTC-PERP', price: '99000' }),
+      page.alerts.change(ID, { price: '96000' }),
+      page.alerts.turn('email', true),
+    ];
+    expect(page.shows()).toEqual(['99000 saving', '96000 saving']);
+    await page.tries[0]!.fail();
+    for (const one of await Promise.all(answers))
+      expect(one).toMatchObject({ refused: 'next.alert_not_loaded', words: expect.stringContaining('didn’t load') });
+    expect(page.shows()).toEqual(['95000 watching']);
+    expect(page.asked).toHaveLength(0);
+
+    const again = page.alerts.change(ID, { price: '96000' });
+    await page.tries[1]!.arrive();
+    await page.asked[0]!.answer();
+    expect(await again).toMatchObject({ price: '96000', state: 'watching' });
+  });
+
+  // Catches: what one person pressed is sent for the account that is open when the file comes.
+  it('sends nothing for the next account', async () => {
+    const page = early();
+    const answers = [page.alerts.make({ market: 'BTC-PERP', price: '99000' }), page.alerts.remove(ID)];
+    page.open('bob', [row({ id: '33333333-3333-4333-8333-333333333333', userId: 'bob', targetPrice: '80000' })]);
+    expect(page.shows()).toEqual(['80000 watching']);
+    await page.tries[0]!.arrive();
+    for (const one of await Promise.all(answers)) expect(one).toMatchObject({ refused: 'next.alert_sign_in' });
+    expect(page.asked).toHaveLength(0);
+    page.open('ann', [row()]);
+    expect(page.shows()).toEqual(['95000 watching']);
+  });
+
+  // Catches: an alert that rings while the page opens and isn't shown until the late file is there.
+  it('shows one that rings meanwhile, without the file', () => {
+    const page = early();
+    page.state.rows = [row({ status: 'fired', firedAt: T0 })];
+    page.read();
+    expect(page.shows()).toEqual(['95000 rang']);
+    expect(page.tries).toHaveLength(0);
   });
 });

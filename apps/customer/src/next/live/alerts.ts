@@ -5,23 +5,17 @@
  *
  * What somebody just asked for stands in the list at once, as `saving` or `leaving`, and never as one that watches: only our service's own answer makes
  * it that. One alert is changed by one question at a time, so that the last price somebody chose is the one that stays.
+ *
+ * Here stands what a first screen reads. What sends, changes, pauses and removes comes later (`alerts-change.ts`). A press before that is shown at once and
+ * goes on by itself when the code is here.
  */
 import { compare, dec, ratio, str, sub, ZERO } from '../../data/decimal';
 import type { AlertWay } from '../../features/notifications/screen/alert-ways';
-import { canEdit, findDuplicate, settleFailure, settleUnknownCreate, type Refusal } from '../../features/notifications/screen/alerts-model';
+import { findDuplicate, settleUnknownCreate } from '../../features/notifications/screen/alerts-model';
 import {
   canonicalPrice,
-  createPriceAlert,
-  deletePriceAlert,
   directionOfCondition,
-  isCrossing,
-  listAlerts,
-  setCategoryPref,
-  setMute,
-  setPriceAlertActive,
-  updatePriceAlert,
   type AlertCondition,
-  type AlertEdit,
   type AlertIntent,
   type AlertList,
   type AlertQuota,
@@ -29,14 +23,15 @@ import {
   type PriceAlert,
 } from '../../features/notifications/screen/notify-api';
 import { channelState } from '../../features/notifications/screen/prefs';
-import type { DevicePermission } from '../../features/notifications/screen/push-device';
+import { readySubscribe, type DevicePermission } from '../../features/notifications/screen/push-device';
 import { nearestStep } from '../../features/trade/screen/futures/ticket-size';
 import { behindSince } from '../../features/trade/screen/perps/wait-rows';
-import type { ApiClient, ApiResult } from '../../shared/api';
+import type { ApiClient } from '../../shared/api';
 import type { Known, Live, Market, MarketId, Quote, Refused } from '../plug';
 import type { Alert, AlertAsk, AlertLook, Alerts, Done, MarketsPart, Way } from '../plug/markets';
 import { clock } from './orders/words';
-import { has, live, map, type Answer, type Get, type Store } from './store';
+import { lateCode, type LateCode } from './late-code';
+import { live, map, type Answer, type Get, type Store } from './store';
 
 export interface AlertsDeps {
   readonly api: () => ApiClient;
@@ -55,80 +50,73 @@ export interface AlertsDeps {
   readonly quote: (market: MarketId) => Live<Quote>;
   /** Whether this browser lets us show a message while the app is closed. */
   readonly permission: () => DevicePermission;
+  /** The file with everything that changes an alert. */
+  readonly code?: LateCode<ChangesCode>;
 }
+type ChangesCode = typeof import('./alerts-change');
+type Changes = ReturnType<ChangesCode['createChanges']>;
+export const changesCode = lateCode<ChangesCode>(async () => {
+  const came = await import('./alerts-change');
+  // What turns on alerts for this device comes right after it.
+  readySubscribe();
+  return came;
+});
 
-type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const DAY_MS = 86_400_000;
-const no = (what: string, words: string): Refused => ({ refused: `next.alert_${what}`, words });
-const valueOf = <T>(one: Known<T> | Answer<T>): T | null => ('value' in one ? one.value : null);
+export const no = (what: string, words: string): Refused => ({ refused: `next.alert_${what}`, words });
+export const valueOf = <T>(one: Known<T> | Answer<T>): T | null => ('value' in one ? one.value : null);
 
-const ONLY_PRICES = 'An alert listens to a price here, and to nothing else.';
-const SIGN_IN = no('sign_in', 'Sign in first. An alert is kept with your account.');
-const GONE = no('gone', 'That alert is gone.');
-const SAID: Readonly<Partial<Record<Refusal, Refused>>> = {
-  signedOut: SIGN_IN,
-  accountChanged: SIGN_IN,
-  notFound: GONE,
-  quotaReached: no('many', 'You have as many alerts as you may have. Remove one first.'),
-  quotaOff: no('off', 'Price alerts are switched off here.'),
-  notOn: no('off', 'Price alerts are switched off here.'),
-  repeatOff: no('once', 'An alert rings once here.'),
-  repeatRejected: no('once', 'An alert rings once here.'),
-  optionNotOn: no('option', 'A note or a last day can’t be kept with an alert here.'),
-  expiryRejected: no('until', 'Its last day has to be ahead, and not further than our service watches.'),
-  textRejected: no('note', 'That note is too long, or has a word in { } that means nothing to us.'),
-  tooMany: no('fast', 'That was too much at once. Wait a minute.'),
-  notEditable: no('over', 'This one can’t be changed any more. Set a new one.'),
-};
-const saidBy = (failure: Failed): Refused | null => {
-  const settled = settleFailure(failure);
-  if (settled.kind === 'unknown') return null;
-  return SAID[settled.refusal] ?? no('refused', 'Our service didn’t take it, so nothing changed. Try again in a moment.');
-};
-const UNSURE = no('unanswered', 'No answer came, and the list can’t be read. Look at your alerts before you try again.');
-const LOST = no('unanswered', 'No answer came, and nothing has changed. Try again.');
-const OTHER = no('sign_in', 'Another account is open now. Look at this alert in the account it belongs to.');
-const COMING = no('saving', 'This alert is still being saved. Try again in a moment.');
-const GOING = no('leaving', 'This alert is being taken away.');
-const FAILED = no('failed', 'That went wrong. Look at your alerts before you try again.');
+export const ONLY_PRICES = 'An alert listens to a price here, and to nothing else.';
+export const SIGN_IN = no('sign_in', 'Sign in first. An alert is kept with your account.');
+export const GONE = no('gone', 'That alert is gone.');
+export const MANY = no('many', 'You have as many alerts as you may have. Remove one first.');
+export const ONCE = no('once', 'An alert rings once here.');
+export const OTHER = no('sign_in', 'Another account is open now. Look at this alert in the account it belongs to.');
+export const FAILED = no('failed', 'That went wrong. Look at your alerts before you try again.');
+const NOT_LOADED = no('not_loaded', 'A part of the app didn’t load, so nothing was changed. Try again.');
 
 /** An order that waits, one on our own old markets and one that watches something else than a price aren't price alerts of a market here. */
-type Row = PriceAlert & { market: Extract<NonNullable<PriceAlert['market']>, { kind: 'venue' }> };
+export type Row = PriceAlert & { market: Extract<NonNullable<PriceAlert['market']>, { kind: 'venue' }> };
 const isAlert = (row: PriceAlert): row is Row =>
   row.kind === 'price' && !row.wait && row.market?.kind === 'venue' && row.status !== 'cancelled';
-const alertsOf = (rows: readonly PriceAlert[]): Row[] => rows.filter(isAlert);
+export const alertsOf = (rows: readonly PriceAlert[]): Row[] => rows.filter(isAlert);
 
-const conditionOf = (row: Pick<PriceAlert, 'condition' | 'direction'>): AlertCondition =>
+export const conditionOf = (row: Pick<PriceAlert, 'condition' | 'direction'>): AlertCondition =>
   row.condition ?? (row.direction === 'above' ? 'greater_than' : 'less_than');
-const conditionFor = (way: Alert['way'], again: boolean): AlertCondition =>
+export const conditionFor = (way: Alert['way'], again: boolean): AlertCondition =>
   again ? (way === 'up' ? 'crossing_up' : 'crossing_down') : way === 'up' ? 'greater_than' : 'less_than';
-const noteOf = (note: string | null | undefined): string | null => note?.trim() || null;
+export const noteOf = (note: string | null | undefined): string | null => note?.trim() || null;
 
 /** What somebody asked for and nobody has answered yet, and how it stands until then. `made`: the alert in a list, when it is one that is being made. */
-interface Open {
+export interface Open {
   readonly user: string;
   readonly row: Row;
   readonly state: 'saving' | 'leaving' | 'unsure';
   readonly made?: (rows: readonly PriceAlert[]) => PriceAlert | null;
 }
 /** What our service said about one alert, until a list comes that was asked for later. Null: it is gone. `over`: the list that was there then. */
-interface Said {
+export interface Said {
   readonly user: string;
   readonly row: PriceAlert | null;
   readonly over: AlertList | null;
 }
-interface Mine {
+export interface Mine {
   readonly open: ReadonlyMap<string, Open>;
   readonly said: ReadonlyMap<string, Said>;
 }
-type Change = Partial<Omit<AlertAsk, 'market'>>;
-type Tell = (answer: Alert | Refused) => void;
-/** The changes of one alert: one is with our service, and what was chosen since then goes after it, as one. */
-interface Turn {
-  over: Promise<void>;
-  next: { what: Change; tell: Tell[] } | null;
+export type Change = Partial<Omit<AlertAsk, 'market'>>;
+
+/** What the file that comes later works with: the one list, and the questions it shares with the screens. */
+export interface AlertBook extends Pick<AlertsDeps, 'api' | 'userId' | 'kept' | 'ways' | 'newest' | 'again'> {
+  readonly ours: () => Mine;
+  readonly put: (id: string, what: { open?: Open | null; said?: Said | null }) => void;
+  readonly listNow: () => AlertList | null;
+  readonly rowsNow: () => readonly PriceAlert[];
+  readonly lookAt: (ask: AlertAsk, self?: string) => AlertLook & { readonly price: string | null };
+  readonly allowed: (ask: Pick<AlertAsk, 'again' | 'until' | 'note'>) => string | null;
+  readonly saved: (row: PriceAlert) => Alert | Refused;
+  readonly waysOut: Live<readonly Way[]>;
 }
-type Outcome<T> = { ok: T } | { rows: readonly PriceAlert[] } | { refused: Refused } | { nothing: 'unsure' | 'other account' };
 
 const having = <T>(all: ReadonlyMap<string, T>, id: string, one: T | null): ReadonlyMap<string, T> => {
   const next = new Map(all);
@@ -137,7 +125,7 @@ const having = <T>(all: ReadonlyMap<string, T>, id: string, one: T | null): Read
   return next;
 };
 
-export function createAlerts({ api, userId, kept, rang, quota, ways, newest, again, markets, quote }: AlertsDeps) {
+export function createAlerts({ api, userId, kept, rang, quota, ways, newest, again, markets, quote, code = changesCode }: AlertsDeps) {
   const peek: Get = (one) => one.read();
 
   let ours: Mine = { open: new Map(), said: new Map() };
@@ -268,7 +256,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     const limits = valueOf(quota.read())?.limits;
     if (until != null && until <= Date.now()) return 'Choose a day that is still ahead.';
     if (!limits) return null;
-    if (repeats && !limits.frequencies.includes('every_crossing')) return SAID.repeatOff!.words;
+    if (repeats && !limits.frequencies.includes('every_crossing')) return ONCE.words;
     if (until != null && limits.expiryDays === null) return 'An alert has no last day here.';
     if (until != null && limits.expiryDays !== null && until > Date.now() + limits.expiryDays * DAY_MS)
       return `An alert is watched for ${limits.expiryDays} days at most.`;
@@ -301,8 +289,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
       intentOf({ ...ask, price }, way),
     );
     const room = valueOf(list.read())?.room;
-    const problem =
-      allowed(ask) ?? (same ? 'You have this alert already.' : self === undefined && room === 0 ? SAID.quotaReached!.words : null);
+    const problem = allowed(ask) ?? (same ? 'You have this alert already.' : self === undefined && room === 0 ? MANY.words : null);
     return { way, away, problem, price };
   }
   function intentOf({ market, price, note, again: repeats = false, until }: AlertAsk, way: Alert['way']): AlertIntent {
@@ -326,31 +313,50 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     return isAlert(row) ? shown(peek, row, now !== null && isDark(now)) : GONE;
   }
 
-  /** One question to our service. Without an answer the list says what became of it. An answer for an account that was left is for nobody. */
-  async function outcomeOf<T>(user: string, asked: Promise<ApiResult<T>>): Promise<Outcome<T>> {
-    const answer = await asked;
-    if (userId.read() !== user) return { nothing: 'other account' };
-    if (answer.ok) return { ok: answer.data };
-    const why = saidBy(answer);
-    if (why) return { refused: why };
-    const now = await listAlerts(api());
-    if (userId.read() !== user) return { nothing: 'other account' };
-    return now.ok ? { rows: now.data.items } : { nothing: 'unsure' };
-  }
-  const saidNow = (user: string, row: PriceAlert | null): Said => ({ user, row, over: listNow() });
+  // ---------------------------------------------------------------- what somebody asks for
 
-  // What nobody answered is settled by the next list that comes.
-  newest?.watch(() => {
-    const all = valueOf(newest.read());
+  let changes: Changes | null = null;
+  const here = (): Changes | null => (changes ??= code.now()?.createChanges(book) ?? null);
+  /** What the code does, as soon as it is here. Whatever somebody asked for in an account they have left since is never sent for the one that is open now. */
+  async function later<T>(user: string, go: (now: Changes) => Promise<T>, ready: () => void): Promise<T | Refused> {
+    const came = await code.ask().then(
+      () => true,
+      () => false,
+    );
+    ready();
+    return !came ? NOT_LOADED : userId.read() !== user ? OTHER : go(here()!);
+  }
+  /** What waits for the code, by its alert: how it stands in the list meanwhile, and the last press. That press once more is the same one. */
+  const held = new Map<string, { readonly what: string; readonly answer: Promise<unknown> }>();
+  const heldOpen = new WeakSet<Open>();
+  function act<T>(id: string, what: readonly unknown[], stands: (row: Row) => Partial<Open>, go: (now: Changes) => Promise<T>) {
+    const now = here();
+    if (now) return go(now);
     const user = userId.read();
-    if (!all || user === null) return;
-    for (const [id, { user: whose, state, made }] of ours.open) {
-      if (whose !== user || state !== 'unsure') continue;
-      const row = made ? made(all.items) : (all.items.find((one) => one.id === id) ?? null);
-      put(id, { open: null });
-      if (row || !made) put(row?.id ?? id, { said: saidNow(user, row) });
+    if (user === null) return Promise.resolve(SIGN_IN);
+    const [key, name] = [JSON.stringify([user, id]), JSON.stringify(what)];
+    const last = held.get(key);
+    if (last?.what === name) return last.answer as Promise<T | Refused>;
+    const open = ours.open.get(id);
+    const row = open?.user === user ? open.row : alertsOf(rowsNow()).find((one) => one.id === id);
+    if (row && !open?.made) {
+      const until: Open = { user, row, state: 'saving', ...stands(row) };
+      heldOpen.add(until);
+      put(id, { open: until });
     }
-  });
+    const answer = later(user, go, () => {
+      held.delete(key);
+      const still = ours.open.get(id);
+      if (still && heldOpen.has(still)) put(id, { open: null });
+    });
+    held.set(key, { what: name, answer });
+    return answer;
+  }
+  /** The row with its other price, until the code says the rest. One that can't be is refused by the code, in a moment. */
+  function moved(row: Row, { price }: Change): Partial<Open> {
+    const at = price === undefined ? null : lookAt({ market: row.market.symbol, price }, row.id);
+    return at?.price && at.way ? { row: { ...row, targetPrice: at.price, direction: at.way === 'up' ? 'above' : 'below' } } : {};
+  }
 
   let made = 0;
   const making = new Map<string, Promise<Alert | Refused>>();
@@ -368,29 +374,29 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     making.set(name, going);
     return going;
   }
-  async function makeOne(user: string, intent: AlertIntent): Promise<Alert | Refused> {
+  function makeOne(user: string, intent: AlertIntent): Promise<Alert | Refused> {
     const before = new Set(rowsNow().map((row) => row.id));
-    const mineIn = (rows: readonly PriceAlert[]) => settleUnknownCreate(before, intent, rows);
     const id = `saving:${(made += 1)}`;
-    const open: Open = { user, row: rowOf(id, user, intent), state: 'saving', made: mineIn };
+    const open = {
+      user,
+      row: rowOf(id, user, intent),
+      state: 'saving',
+      made: (rows: readonly PriceAlert[]) => settleUnknownCreate(before, intent, rows),
+    } as const;
     put(id, { open });
-    try {
-      const answer = await outcomeOf(user, createPriceAlert(api(), intent, user));
-      if ('nothing' in answer) {
-        put(id, { open: answer.nothing === 'unsure' ? { ...open, state: 'unsure' } : null });
-        return answer.nothing === 'unsure' ? UNSURE : OTHER;
-      }
-      const row = 'ok' in answer ? answer.ok.alert : 'rows' in answer ? mineIn(answer.rows) : null;
-      // The new one first, or it would be nowhere for a moment.
-      if (row) put(row.id, { said: saidNow(user, row) });
-      put(id, { open: null });
-      return row ? saved(row) : 'refused' in answer ? answer.refused : LOST;
-    } catch (error) {
-      put(id, { open: { ...open, state: 'unsure' } });
-      throw error;
-    } finally {
-      if (userId.read() === user) again('alerts');
-    }
+    const now = here();
+    if (now) return now.send(id, open, intent);
+    let sends = false;
+    return later(
+      user,
+      (then) => {
+        sends = true;
+        return then.send(id, open, intent);
+      },
+      () => undefined,
+    ).finally(() => {
+      if (!sends) put(id, { open: null });
+    });
   }
   /** One that is being made, as a row of the list. */
   const rowOf = (id: string, user: string, intent: AlertIntent): Row => ({
@@ -409,230 +415,6 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     expiresAt: intent.expiresAt ?? null,
     frequency: intent.frequency ?? 'once',
   });
-
-  /** The alert as the service has it now, or why it can't be changed. */
-  function mine(id: string): Row | Refused {
-    if (!has(kept.read())) return no('unread', 'Your alerts can’t be read right now.');
-    return alertsOf(rowsNow()).find((one) => one.id === id) ?? GONE;
-  }
-
-  /** What this change asks of the alert as it stands, or why that can't be. */
-  function editOf(row: Row, what: Change): AlertEdit | Refused {
-    if (what.on) return no('not_possible', ONLY_PRICES);
-    const over = !canEdit(row);
-    // The service turns one that is over on again with whatever is changed: that is only done when somebody asks for it, with a price.
-    if (over && what.price === undefined) return no('over', 'It rang, or its time is over. Give it another price to turn it on again.');
-    const repeats = what.again ?? row.frequency === 'every_crossing';
-    const until = what.until !== undefined ? what.until : row.expiresAt ? Date.parse(row.expiresAt) : null;
-    const edit: AlertEdit = {};
-    if (what.price !== undefined) {
-      const at = lookAt(
-        {
-          market: row.market.symbol,
-          price: what.price,
-          again: repeats,
-          note: what.note ?? null,
-          until: over && what.until === undefined ? null : until,
-        },
-        row.id,
-      );
-      if (at.problem !== null || at.way === null || at.price === null) return no('not_possible', at.problem ?? 'That can’t be watched.');
-      edit.targetPrice = at.price;
-      // The side it comes from follows the price of now, or it would ring at once. One that rings both ways keeps doing so.
-      edit.condition = conditionOf(row) === 'crossing' && what.again !== false ? 'crossing' : conditionFor(at.way, repeats);
-      if (over && what.until === undefined && until !== null && until <= Date.now()) edit.expiresAt = null;
-    } else {
-      const why = allowed({ again: what.again, until: what.until, note: what.note });
-      if (why) return no('not_possible', why);
-      if (what.again !== undefined && !(repeats && isCrossing(conditionOf(row))))
-        edit.condition = conditionFor(row.direction === 'above' ? 'up' : 'down', repeats);
-    }
-    if (what.again !== undefined) edit.frequency = repeats ? 'every_crossing' : 'once';
-    if (what.note !== undefined) edit.message = noteOf(what.note);
-    if (what.until !== undefined) edit.expiresAt = what.until === null ? null : new Date(what.until).toISOString();
-    return edit;
-  }
-  const edited = (row: Row, edit: AlertEdit): Row => ({
-    ...row,
-    ...edit,
-    ...(edit.condition && edit.condition !== 'crossing' ? { direction: directionOfCondition(edit.condition) } : {}),
-    ...(canEdit(row) ? {} : { status: 'active' as const }),
-  });
-  /** The alert in a list, when the change was made there. */
-  function editedIn(rows: readonly PriceAlert[], row: Row, edit: AlertEdit): PriceAlert | null {
-    const now = rows.find((one) => one.id === row.id);
-    const same =
-      now &&
-      now.status === (canEdit(row) ? row.status : 'active') &&
-      (edit.targetPrice === undefined || canonicalPrice(now.targetPrice) === canonicalPrice(edit.targetPrice)) &&
-      (edit.condition === undefined || conditionOf(now) === edit.condition) &&
-      (edit.message === undefined || (now.message ?? null) === edit.message) &&
-      (edit.expiresAt === undefined ||
-        (now.expiresAt ? Date.parse(now.expiresAt) : null) === (edit.expiresAt ? Date.parse(edit.expiresAt) : null));
-    return same ? now : null;
-  }
-
-  const turns = new Map<string, Turn>();
-  const keyOf = (user: string, id: string) => JSON.stringify([user, id]);
-  function change(id: string, what: Change): Promise<Alert | Refused> {
-    const user = userId.read();
-    if (user === null) return Promise.resolve(SIGN_IN);
-    const open = ours.open.get(id);
-    if (open?.user === user && open.made) return Promise.resolve(open.state === 'unsure' ? UNSURE : COMING);
-    if (leaving.has(keyOf(user, id))) return Promise.resolve(GOING);
-    const told = mine(id);
-    const row = open?.user === user && !('refused' in told) ? open.row : told;
-    if ('refused' in row) return Promise.resolve(row);
-    const edit = editOf(row, what);
-    if ('refused' in edit) return Promise.resolve(edit);
-    if (Object.keys(edit).length === 0) return Promise.resolve(saved(row));
-    put(id, { open: { user, row: edited(row, edit), state: 'saving' } });
-    return new Promise((tell, fail) => {
-      const turn = turns.get(keyOf(user, id));
-      if (turn) turn.next = { what: { ...turn.next?.what, ...what }, tell: [...(turn.next?.tell ?? []), tell] };
-      else {
-        const first: Turn = { over: Promise.resolve(), next: { what, tell: [tell] } };
-        turns.set(keyOf(user, id), first);
-        first.over = changeInTurn(user, id, first).catch(fail);
-      }
-    });
-  }
-  async function changeInTurn(user: string, id: string, turn: Turn): Promise<void> {
-    const key = keyOf(user, id);
-    // Somebody can choose again while an answer is on its way.
-    const taken = (): Turn['next'] => {
-      const { next } = turn;
-      turn.next = null;
-      return next;
-    };
-    const later = (): Turn['next'] => turn.next;
-    let unsure = false;
-    try {
-      for (let one = taken(); one; one = taken()) {
-        const { what, tell } = one;
-        const { answer, sure } = await changeOne(user, id, what);
-        if (sure !== undefined) unsure = !sure;
-        // Whatever was asked before now is older than this answer.
-        if (userId.read() === user) again('alerts');
-        const next = later();
-        if (next) stand(user, id, next.what);
-        // What was chosen since then asks for all of this again, so its answer is the answer to both.
-        if (next && Object.keys(what).every((part) => part in next.what)) next.tell.push(...tell);
-        else for (const say of tell) say(answer);
-      }
-    } finally {
-      turns.delete(key);
-      const open = ours.open.get(id);
-      if (open?.user === user && !leaving.has(key)) put(id, { open: unsure ? { ...open, state: 'unsure' } : null });
-    }
-  }
-  /** Shows what still waits for its turn over what our service has said by now: nothing of what it refused stays. */
-  function stand(user: string, id: string, what: Change) {
-    const row = userId.read() === user ? mine(id) : OTHER;
-    const edit = 'refused' in row ? row : editOf(row, what);
-    if (!('refused' in row) && !('refused' in edit)) put(id, { open: { user, row: edited(row, edit), state: 'saving' } });
-  }
-  /** Sends one change of the alert as our service has it now. `sure`: whether anybody knows now how it stands. Absent: nothing new was learnt. */
-  async function changeOne(user: string, id: string, what: Change): Promise<{ answer: Alert | Refused; sure?: boolean }> {
-    // What somebody chose in an account they have left since is never sent for the one that is open now.
-    if (userId.read() !== user) return { answer: OTHER };
-    const row = mine(id);
-    if ('refused' in row) return { answer: row };
-    const edit = editOf(row, what);
-    if ('refused' in edit) return { answer: edit };
-    if (Object.keys(edit).length === 0) return { answer: saved(row) };
-    let answer: Outcome<{ alert: PriceAlert }>;
-    try {
-      answer = await outcomeOf(user, updatePriceAlert(api(), id, edit, user));
-    } catch {
-      return { answer: FAILED, sure: false };
-    }
-    if ('nothing' in answer) return answer.nothing === 'unsure' ? { answer: UNSURE, sure: false } : { answer: OTHER };
-    if ('refused' in answer) {
-      if (answer.refused === GONE) put(id, { said: saidNow(user, null) });
-      return { answer: answer.refused };
-    }
-    if ('ok' in answer) {
-      put(id, { said: saidNow(user, answer.ok.alert) });
-      return { answer: saved(answer.ok.alert), sure: true };
-    }
-    put(id, { said: saidNow(user, answer.rows.find((one) => one.id === id) ?? null) });
-    const now = editedIn(answer.rows, row, edit);
-    return { answer: now ? saved(now) : LOST, sure: true };
-  }
-
-  async function pause(id: string, paused: boolean): Promise<Done> {
-    const user = userId.read();
-    if (user === null) return SIGN_IN;
-    if (ours.open.get(id)?.made) return COMING;
-    const done = ({ status }: Pick<PriceAlert, 'status'>): Done =>
-      paused === (status !== 'active')
-        ? { done: true }
-        : no('over', paused ? 'It can’t be paused now.' : 'Its time is over. Set a new one.');
-    const answer = await outcomeOf(user, setPriceAlertActive(api(), id, !paused, user));
-    if ('nothing' in answer && answer.nothing === 'other account') return OTHER;
-    if (!('refused' in answer) || answer.refused === GONE) again('alerts');
-    if ('nothing' in answer) return UNSURE;
-    if ('refused' in answer) return answer.refused;
-    if ('ok' in answer) {
-      put(id, { said: saidNow(user, answer.ok.alert) });
-      return done(answer.ok.alert);
-    }
-    const now = answer.rows.find((one) => one.id === id);
-    return now && paused === (now.status !== 'active') ? { done: true } : LOST;
-  }
-
-  const leaving = new Map<string, Promise<Done>>();
-  function remove(id: string): Promise<Done> {
-    const user = userId.read();
-    if (user === null) return Promise.resolve(SIGN_IN);
-    const open = ours.open.get(id);
-    if (open?.user === user && open.made) return Promise.resolve(open.state === 'unsure' ? UNSURE : COMING);
-    const key = keyOf(user, id);
-    const now = leaving.get(key);
-    if (now) return now;
-    const going = removeOne(user, id).finally(() => leaving.delete(key));
-    leaving.set(key, going);
-    return going;
-  }
-  async function removeOne(user: string, id: string): Promise<Done> {
-    const now = mine(id);
-    const open = ours.open.get(id);
-    const row = open?.user === user ? open.row : 'refused' in now ? null : now;
-    const stands = (state: Open['state'] | null) => put(id, { open: row && state ? { user, row, state } : null });
-    stands('leaving');
-    // What was chosen for it and not sent yet isn't wanted any more. What was sent is answered first, or it could arrive after this.
-    const turn = turns.get(keyOf(user, id));
-    if (turn) {
-      for (const tell of turn.next?.tell ?? []) tell(GOING);
-      turn.next = null;
-      await turn.over;
-      if (userId.read() !== user) {
-        stands(null);
-        return OTHER;
-      }
-    }
-    let answer: Outcome<{ deleted: boolean }>;
-    try {
-      answer = await outcomeOf(user, deletePriceAlert(api(), id));
-    } catch (error) {
-      stands('unsure');
-      again('alerts');
-      throw error;
-    }
-    if ('nothing' in answer) {
-      stands(answer.nothing === 'unsure' ? 'unsure' : null);
-      if (answer.nothing === 'other account') return OTHER;
-      again('alerts');
-      return UNSURE;
-    }
-    // One that is gone already is gone, which is what was asked.
-    const gone = 'ok' in answer || ('refused' in answer ? answer.refused === GONE : !answer.rows.some((one) => one.id === id));
-    if (gone) put(id, { said: saidNow(user, null) });
-    stands(null);
-    if (gone || 'rows' in answer) again('alerts');
-    return gone ? { done: true } : 'refused' in answer ? answer.refused : LOST;
-  }
 
   // ---------------------------------------------------------------- how it reaches a person
 
@@ -653,36 +435,65 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
         ? { missing: 'unread', why: 'Sign in to see how an alert reaches you.' }
         : map(get(ways), (all) => [HERE, ...all.flatMap((one) => stateOf(one) ?? [])]),
   );
-  async function turn(id: Way['id'], on: boolean): Promise<Done> {
-    if (userId.read() === null) return SIGN_IN;
-    if (id === 'here') return on ? { done: true } : no('here', 'The app itself always tells you.');
-    if (id === 'push') return no('way', 'Price alerts don’t go to devices.');
-    const now = valueOf(waysOut.read())?.find((one) => one.id === id);
-    if (!now) return no('unread', 'We can’t read how alerts reach you right now.');
-    if (now.state === 'down' || (now.state === 'ask' && on)) return no('way', now.words);
-    const facts = valueOf(ways.read())?.find((one) => one.channel === id)?.facts;
-    // Muted silences everything that goes out this way, so it has to end first. Switching off only ends the price alerts.
-    const loud = on && facts?.muted ? await setMute(api(), id, false) : null;
-    const answer = loud && !loud.ok ? loud : await setCategoryPref(api(), { category: 'price_alerts', channel: id, enabled: on });
-    again('ways');
-    if (!answer.ok) return saidBy(answer) ?? no('unanswered', 'No answer came. Look at it again before you try once more.');
-    const row = 'rows' in answer.data ? answer.data.rows.find((one) => one.category === 'price_alerts' && one.channel === id) : null;
-    return row?.enabled === on ? { done: true } : no('kept', 'That can’t be changed here.');
-  }
 
+  const book: AlertBook = {
+    api,
+    userId,
+    kept,
+    ways,
+    newest,
+    again,
+    ours: () => ours,
+    put,
+    listNow,
+    rowsNow,
+    lookAt,
+    allowed,
+    saved,
+    waysOut,
+  };
   const alerts: MarketsPart['alerts'] = {
     read: list.read,
-    watch: list.watch,
+    watch(onChange) {
+      code.atRest();
+      return list.watch(onChange);
+    },
     look(ask) {
       const { way, away, problem } = lookAt(ask);
       return { way, away, problem };
     },
     make: (ask) => make(structuredClone(ask)).catch(() => FAILED),
-    change: (id, what) => change(id, structuredClone(what)).catch(() => FAILED),
-    pause: (id, paused) => pause(id, paused).catch(() => FAILED),
-    remove: (id) => remove(id).catch(() => FAILED),
+    change(id, asked) {
+      const what = structuredClone(asked);
+      return act(
+        id,
+        ['change', what],
+        (row) => moved(row, what),
+        (now) => now.change(id, what),
+      ).catch(() => FAILED);
+    },
+    pause: (id, paused) =>
+      act(
+        id,
+        ['pause', paused],
+        () => ({}),
+        (now) => now.pause(id, paused),
+      ).catch(() => FAILED),
+    remove: (id) =>
+      act(
+        id,
+        ['remove'],
+        () => ({ state: 'leaving' }),
+        (now) => now.remove(id),
+      ).catch(() => FAILED),
     ways: waysOut,
-    turn: (way, on) => turn(way, on).catch(() => FAILED),
+    turn: (way, on) =>
+      act(
+        `way:${way}`,
+        ['turn', on],
+        () => ({}),
+        (now) => now.turn(way, on),
+      ).catch(() => FAILED),
   };
   return alerts;
 }
