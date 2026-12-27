@@ -354,6 +354,32 @@ it('counts the worst day of a coin’s page where the search counts it, from the
   expect(facts?.best).toMatchObject({ at: year[13]!.t, change: worstDayFromBars(year, NOW).up });
 });
 
+// Catches: the year gone through again at each price, a tenth of a second on a cheap phone each time.
+it('goes through a year of days once, however many prices come', () => {
+  let looks = 0;
+  const year = Array.from({ length: 365 }, (_, i): DailyPriceBar => ({
+    t: TODAY - (364 - i) * DAY,
+    open: '100',
+    high: '103',
+    get low() {
+      looks += 1;
+      return i === 200 ? '76' : '98';
+    },
+    close: '100',
+  }));
+  const { reads, part } = shelf(THREE, { 'BTC-PERP': quote('110') }, { 'BTC-PERP': days(['100']) }, {}, year);
+  const facts = part().facts('BTC');
+  const stop = facts.watch(() => undefined);
+  const once = looks;
+  expect(once).toBeGreaterThanOrEqual(365);
+  for (let i = 1; i <= 50; i += 1) {
+    reads.quotes.set(known({ 'BTC-PERP': quote(`${110 + i}`) }));
+    expect(valueOf(facts.read())?.worst?.change).toBe('-0.24');
+  }
+  stop();
+  expect(looks).toBe(once);
+});
+
 describe('what one asset did for a person', () => {
   const trade = (result: string) => ({ market: 'BTC-PERP', result }) as Trade;
   const open = (profit: string, paid: Position['paid']) => ({ market: 'BTC-PERP', profit, paid }) as Position;
