@@ -41,6 +41,16 @@ LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs apply --state "$LOCAL_STAC
 
 As root, Postgres runs as OS user `postgres`, which cannot enter `/root`: set `LOCAL_STACK_STATE` outside it.
 
+**In a Claude cloud session** one command starts the stack, readies it and runs the walks you name:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm local:stack journey next-door next-front-venue --keep
+pnpm local:stack:stop
+```
+
+The first start builds everything and takes about 2 minutes, a later one about 15 seconds; a walk adds 20 seconds to 2 minutes. Pictures land in `.jr/results`. The cloud environment sets `LOCAL_STACK_STATE`, `LOCAL_STACK_NATS_BIN` and `JOURNEY_CHROMIUM`; without the first two the start refuses.
+
 ## Windows, through WSL
 
 The stack runs in Ubuntu on WSL 2, not in Windows itself. These steps are for an x64 PC.
@@ -86,16 +96,6 @@ The stack runs in Ubuntu on WSL 2, not in Windows itself. These steps are for an
 
 5. `cd ~/intafaced`, then the four commands of [A fresh stack](#a-fresh-stack-or-a-cloud-container-root). The first start also builds the Rust services, which takes some minutes.
 6. Open http://localhost:3210 in your Windows browser: WSL passes `localhost` on to Ubuntu. `pnpm local:stack:stop` stops the stack.
-
-**In a Claude cloud session** one command starts the stack, readies it and runs the walks you name:
-
-```sh
-pnpm install --frozen-lockfile
-pnpm local:stack journey next-door next-front-venue --keep
-pnpm local:stack:stop
-```
-
-The first start builds everything and takes about 2 minutes, a later one about 15 seconds; a walk adds 20 seconds to 2 minutes. Pictures land in `.jr/results`. The cloud environment sets `LOCAL_STACK_STATE`, `LOCAL_STACK_NATS_BIN` and `JOURNEY_CHROMIUM`; without the first two the start refuses.
 
 ## Founder console
 
