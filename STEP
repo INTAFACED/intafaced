@@ -1,10 +1,14 @@
 t = await home('laptop');
-const p = t.page, o = new URL(p.url()).origin, out = [];
-for (let i = 0; i < 9; i++) {
-  const calls = []; const on = async (r) => { if (/markets|together|tickers|market-states/.test(r.url())) calls.push(`${((Date.now() - s) / 1000).toFixed(1)} ${r.status()} ${decodeURIComponent(r.url()).replace(/.*\/api\//, '').replace(/owner=0x\w+/g, '').slice(0, 90)}`); };
-  const s = Date.now(); p.on('response', on);
-  await p.goto(o + (i % 3 === 0 ? '/trade/futures' : i % 3 === 1 ? '/trade/futures?from=film&place=charts&layout=2' : '/home'), { waitUntil: 'commit' });
-  let ok = null; while (Date.now() - s < 9000) { const b = await p.locator('body').innerText().catch(() => ''); if (/49,\d{3}|50,\d{3}/.test(b) && !/Not listed|Market unavailable/.test(b)) { ok = Date.now() - s; break; } await p.waitForTimeout(80); }
-  p.off('response', on); out.push(ok); if (ok === null) { await t.snap('stuck-' + i); out.push(calls.slice(0, 12)); }
+const p = t.page, o = new URL(p.url()).origin, out = [], bad = [];
+p.on('pageerror', (e) => bad.push(e.message.slice(0, 120))); p.on('response', (r) => { if (r.status() >= 400) bad.push(r.status() + ' ' + new URL(r.url()).pathname.slice(0, 60)); });
+await p.setViewportSize({ width: 1536, height: 730 });
+for (const [n, u] of [['home', '/home'], ['film', '/trade/futures?from=film&place=charts&exit=target&layout=2'], ['money', '/money'], ['markets', '/markets'], ['account', '/uc/account']]) {
+  await p.goto(o + u, { waitUntil: 'commit' }); await p.waitForTimeout(3500); await t.snap('ab-' + n); out.push(p.url().replace(o, ''));
 }
-print(JSON.stringify(out, null, 0));
+await p.goto(o + '/trade/futures?from=film&place=charts&exit=target&layout=2', { waitUntil: 'commit' }); await p.waitForSelector('.summit .box canvas', { timeout: 20000 }); await p.waitForTimeout(1200);
+await p.keyboard.press('Control+k'); await p.waitForTimeout(400); await p.keyboard.type('long btc $1000 stop 2% target 4%'); await p.waitForTimeout(900); await t.snap('ab-search'); await p.keyboard.press('Enter');
+const c = p.getByRole('button', { name: /^(Confirm|Buy|Place|Send)/ }).last(); await c.waitFor({ timeout: 9000 }).catch(() => out.push('no confirm')); await p.waitForTimeout(700); await t.snap('ab-review'); out.push(await c.innerText().catch(() => '-'));
+const s = Date.now(); await c.click({ timeout: 5000 }).catch((e) => out.push(e.message.slice(0, 100)));
+await p.waitForFunction(() => /Positions\s*1/.test(document.body.innerText), null, { timeout: 12000 }).then(() => out.push('position after ' + (Date.now() - s)), () => out.push('no position'));
+await p.waitForTimeout(1200); await t.snap('ab-open');
+print(JSON.stringify({ out, bad: [...new Set(bad)] }));
