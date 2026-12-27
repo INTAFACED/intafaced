@@ -1,0 +1,1 @@
+let n = 0; globalThis.N = () => n; page.on('load', () => n++); print(page.url(), await t.snap('home'));
