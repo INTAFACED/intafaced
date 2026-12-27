@@ -1,4 +1,5 @@
 // tooling-tests: first.
+import './timing-probe.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn, spawnSync } from 'node:child_process';
@@ -19,6 +20,7 @@ const PG_IMAGE = imageOf('pg-backup');
 const PROM_IMAGE = imageOf('prometheus');
 const tag = randomBytes(4).toString('hex');
 const VOLUME = `pg-backup-test-${tag}`;
+let backupsAt = VOLUME;
 const ALERT_TESTS = 'prometheus-alerts.test.yaml';
 const PLANTED = mkdtempSync(join(tmpdir(), 'alerts-planted-'));
 chmodSync(PLANTED, 0o755);
@@ -70,6 +72,8 @@ async function inMemory() {
   engine = ['podman', '--root', join(memory, 'root'), '--runroot', join(memory, 'run'), '--tmpdir', join(memory, 'tmp')];
   const files = join(memory, 'files');
   for (const dir of ['', 'layers', 'postgres', 'promtool']) mkdirSync(join(files, dir));
+  backupsAt = join(memory, 'backups');
+  mkdirSync(backupsAt);
   const fileOf = (l) => `/files/layers/${l.digest.slice(7)}`;
   const store = (image, layer) => image.layerTo(layer, join(memory, fileOf(layer)));
   // Postgres's own Alpine layer is the container that unpacks the rest.
@@ -99,7 +103,7 @@ async function inMemory() {
     promtoolImage = ['--entrypoint', '/bin/promtool', '--tmpfs', '/tmp', '--rootfs', `${join(files, 'promtool')}:O`];
     startPromtool();
   };
-  const all = await Promise.allSettled([postgres(), promtool(), docker(['volume', 'create', VOLUME])]);
+  const all = await Promise.allSettled([postgres(), promtool()]);
   const failed = all.find((r) => r.status === 'rejected');
   if (failed) throw failed.reason;
 }
@@ -107,12 +111,12 @@ async function inMemory() {
 const removeAll = async () => {
   for (const shell of shells.values()) shell.kill();
   if (containers.length) await runAsync(['rm', '-f', ...(memory ? ['-t', '0'] : []), ...containers]);
-  await runAsync(['volume', 'rm', '-f', VOLUME]);
-  if (!memory) return;
+  if (!memory) return runAsync(['volume', 'rm', '-f', VOLUME]);
   // Its files belong to the containers' users, whom only podman may act for unless this is root.
   if (process.getuid() === 0) rmSync(memory, { recursive: true, force: true });
   else await runAsync(['unshare', 'rm', '-rf', memory]);
   memory = undefined;
+  backupsAt = VOLUME;
   containers.length = 0;
 };
 
@@ -134,7 +138,7 @@ async function startPostgres(name, db) {
     '-e',
     `POSTGRES_DB=${db}`,
     '-v',
-    `${VOLUME}:/backups`,
+    `${backupsAt}:/backups`,
     '-v',
     `${import.meta.dirname}:/backup-bin:ro`,
     ...postgresImage,
@@ -344,8 +348,21 @@ async function runPromtool() {
     '$110m',
   );
   writeFileSync(join(PLANTED, 'prometheus-alerts.yaml'), planted);
+  // Each run lasts about a second, so collecting its garbage is wasted work.
   const promtool = (dir, args) =>
-    runAsync(['run', '--rm', ...(memory ? ALONE : ['--network', 'none']), '-v', `${dir}:/cfg:ro`, '-w', '/cfg', ...promtoolImage, ...args]);
+    runAsync([
+      'run',
+      '--rm',
+      '-e',
+      'GOGC=off',
+      ...(memory ? ALONE : ['--network', 'none']),
+      '-v',
+      `${dir}:/cfg:ro`,
+      '-w',
+      '/cfg',
+      ...promtoolImage,
+      ...args,
+    ]);
   const [config, tested, faulty] = await Promise.all([
     promtool(INFRA, ['check', 'config', 'prometheus.yaml']),
     promtool(INFRA, ['test', 'rules', ALERT_TESTS]),

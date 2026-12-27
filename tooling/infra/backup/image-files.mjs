@@ -1,6 +1,7 @@
 // The files of an image on Docker Hub, for pg-backup.test.mjs: Node downloads and unzips them in about 1 s, where a pull
 // takes podman 5 s of work for each image. Everything read here is checked against its digest. Nothing is unpacked on this
 // machine itself: a container does that.
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { Readable, Transform } from 'node:stream';
@@ -57,8 +58,14 @@ export async function imageFiles(ref) {
     layers: manifest.layers,
     config: settings.then((s) => s.config),
     steps: settings.then((s) => s.history.filter((h) => !h.empty_layer).map((h) => h.created_by)),
-    /** Writes one layer to `file`, as a plain tar. */
-    layerTo: async ({ digest }, file) =>
-      pipeline(await open(`${base}/blobs/${digest}`), checked(digest), createGunzip({ chunkSize: 1 << 20 }), createWriteStream(file)),
+    /** Writes one layer to `file`, as a plain tar. curl fetches it, because `fetch` keeps Node's one thread busy for seconds. */
+    layerTo: async ({ digest }, file) => {
+      const args = ['-fsSL', '--max-time', '60', '-H', `Authorization: ${headers.authorization}`, `${base}/blobs/${digest}`];
+      const curl = spawn('curl', args, { stdio: ['ignore', 'pipe', 'inherit'] });
+      const ended = new Promise((resolve, reject) => curl.once('error', reject).once('close', resolve));
+      const written = pipeline(curl.stdout, checked(digest), createGunzip({ chunkSize: 1 << 20 }), createWriteStream(file));
+      const [status] = await Promise.all([ended, written]);
+      if (status !== 0) throw new Error(`curl ended with ${status} for ${digest}`);
+    },
   };
 }
