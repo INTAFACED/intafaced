@@ -12,7 +12,7 @@ import { keepers } from '../orders/aside';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, perObject, reached, type Answer, type Get, type Store } from '../store';
-import { createBehind, WAIT_MS } from './behind';
+import { createBehind, SOON_MS, WAIT_MS } from './behind';
 import { behindOf, written } from './cents';
 import { boughtOf, dayOf, soldInADay } from './coins';
 import { copyStands } from './copied';
@@ -299,9 +299,9 @@ const coinsMoved = perObject((moved: readonly Moved[]) =>
  * What lies in trading and the exchange's lists don't agree yet: a coin came or went that the lists can't tell of, because they were read before it did.
  * Counted together they say that it always lay there. Dollars have a check of their own (`driftOf`).
  *
- * `waits`: the next read of the lists tells. `over`: a minute went by and none came that can, so nobody knows it.
+ * `waits`: the next read of the lists tells. `late`: it should have come by now. `over`: a minute went by and none came that can, so nobody knows it.
  */
-export const coinsBehind: Store<false | 'waits' | 'over'> = derive((get) => {
+export const coinsBehind: Store<false | 'waits' | 'late' | 'over'> = derive((get) => {
   const [cash, now, lists, prices] = [account.balances(get), asAnswer(get(have)), get(listed), asAnswer(get(quotes))];
   if (!has(cash) || (has(now) && now.value.copied)) return false;
   const priced = has(prices) ? prices.value : {};
@@ -317,7 +317,9 @@ export const coinsBehind: Store<false | 'waits' | 'over'> = derive((get) => {
   const waits = isBehind([whose, ...silent].join('\n'), lies, told, coinsReadAt(get));
   if (!waits || told === null) waiting = null;
   else if (waiting?.whose !== whose) waiting = { whose, since: Date.now() };
-  return waits && (waiting && get(reached(waiting.since + WAIT_MS)) ? 'over' : 'waits');
+  if (!waits || !waiting) return waits && 'waits';
+  if (get(reached(waiting.since + WAIT_MS))) return 'over';
+  return get(reached(waiting.since + SOON_MS)) ? 'late' : 'waits';
 });
 
 /** The coins, each with what it did in a day and since it was bought, where the lists of what happened tell it. */

@@ -1374,10 +1374,13 @@ describe('whose money it is', () => {
       comes();
     }
     const meanwhile = coins ? [{ is: 'loading' }, 'loading', 'loading'] : [[0, 1_000], '1000', 'known'];
-    vi.advanceTimersByTime(59_000);
+    vi.advanceTimersByTime(29_000);
     expect(past()).toEqual(meanwhile);
+    // the next list should have come by now, so it is told as what was known before
+    vi.advanceTimersByTime(30_000);
+    expect(past()).toEqual([...meanwhile.slice(0, 2), coins ? 'loading' : 'old']);
     heard.mockClear();
-    vi.advanceTimersByTime(1_100);
+    vi.advanceTimersByTime(1_000);
     const why = 'What moved at the exchange was read before your balance changed, so what changed it isn’t known.';
     expect(past()).toEqual([{ is: 'unknown', why }, 'unknown', 'unknown']);
     expect(heard).toHaveBeenCalled();

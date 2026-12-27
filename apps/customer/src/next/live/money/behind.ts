@@ -8,6 +8,8 @@ import type { Time } from '../../plug';
 
 /** After this long both were read again more than once. What still doesn't agree then is news of the past, and counts, if a list could tell of it at all. */
 export const WAIT_MS = 60_000;
+/** Every list was read again by now, if it is read at all (`MOVES_MS`). What was known before a change is no news any more. */
+export const SOON_MS = 30_000;
 /** A page that opens asks for everything at once, and on a slow line an answer takes some seconds: so far apart two first answers are of one moment. */
 const AT_ONCE_MS = 5_000;
 /** So long after a list told of a move, what lies there was read again some times. */
