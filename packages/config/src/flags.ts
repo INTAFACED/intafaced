@@ -63,7 +63,7 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
     'core-ops',
     '0',
     'Referral position mechanics',
-    requestPath('svc-identity', 'INTAFACED_FLAG_REFERRAL_QUEUE', 'requireWaitlist().position'),
+    requestPath('svc-identity', 'INTAFACED_FLAG_REFERRAL_QUEUE', 'requireWaitlist().enroll'),
   ),
   def('mining.testnet', 'mining-pool', '0', 'PoW pool in testnet mode', NOT_ENFORCED),
 

@@ -732,6 +732,7 @@ const part_identity_unlink_signin_method_procedures: readonly ProcedureRecord[] 
 ];
 
 const part_identity_waitlist_procedures: readonly ProcedureRecord[] = [
+  m_identity_waitlist_procedures.IDENTITY_WAITLIST_ENROLL,
   m_identity_waitlist_procedures.IDENTITY_WAITLIST_WAVES_LIST,
   m_identity_waitlist_procedures.IDENTITY_WAITLIST_WAVES_RELEASE,
   m_identity_waitlist_procedures.IDENTITY_WAITLIST_MINE,

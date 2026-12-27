@@ -1,13 +1,20 @@
 import { assertEnabled, type FlagContext } from '@intafaced/config';
-import {
-  WaitlistStoreError,
-  type WaitlistEnrollResult,
-  type WaitlistEntry,
-  type WaitlistStore,
-  type WaitlistWave,
-} from './waitlist-store.js';
+import { WaitlistStoreError, type WaitlistEntry, type WaitlistStore, type WaitlistWave } from './waitlist-store.js';
 
 const WAVE_FLAG_KEY = 'waitlist.enabled';
+
+/** Joining answers on a multiple of this, so how long it took doesn't tell a new address from a known one. */
+const ENROLL_ANSWER_STEP_MS = 250;
+
+export interface AnswerClock {
+  now(): number;
+  wait(ms: number): Promise<void>;
+}
+
+const realClock: AnswerClock = {
+  now: () => performance.now(),
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+};
 
 export function parseWaveSize(raw: string | undefined): number | undefined {
   const value = raw?.trim();
@@ -25,9 +32,6 @@ export class WaitlistError extends Error {
       | 'waitlist.unbuilt'
       | 'waitlist.invalid'
       | 'waitlist.unknown_referrer'
-      | 'waitlist.self_referral'
-      | 'waitlist.not_found'
-      | 'waitlist.referral_locked'
       | 'waitlist.wave_unknown'
       | 'waitlist.wave_empty'
       | 'waitlist.email_unverified'
@@ -64,31 +68,22 @@ export class WaitlistService {
   constructor(
     private readonly store: WaitlistStore,
     private readonly flags: FlagContext,
-    private readonly waveSize?: number,
+    private readonly settings: { readonly waveSize?: number | undefined; readonly clock?: AnswerClock } = {},
   ) {}
 
-  async enroll(input: { email: string; referralCode?: string }): Promise<WaitlistEnrollResult> {
+  async enroll(input: { email: string; referralCode?: string | undefined }): Promise<{ accepted: true }> {
     this.assertWaitlist();
     const trimmed = input.referralCode?.trim();
     const referredBy = trimmed ? trimmed : null;
     if (referredBy) this.assertReferralQueue();
-    try {
-      return await this.store.enroll({ email: input.email, referredBy });
-    } catch (err) {
-      throw mapStoreError(err);
-    }
-  }
-
-  async position(referralCode: string): Promise<WaitlistPosition> {
-    this.assertReferralQueue();
-    let entry: WaitlistEntry | null;
-    try {
-      entry = await this.store.getByCode(referralCode);
-    } catch (err) {
-      throw mapStoreError(err);
-    }
-    if (!entry) throw new WaitlistError('Referral code is not on the waitlist', 'waitlist.not_found');
-    return this.placeOf(entry);
+    return this.answerOnTheStep(async () => {
+      try {
+        await this.store.enroll({ email: input.email, referredBy });
+      } catch (err) {
+        throw mapStoreError(err);
+      }
+      return { accepted: true };
+    });
   }
 
   async mine(self: () => Promise<{ email: string; emailVerified: boolean } | null>): Promise<WaitlistPosition | null> {
@@ -110,7 +105,7 @@ export class WaitlistService {
   async waves(): Promise<WaitlistWaves> {
     this.assertWaitlist();
     const [waves, waiting] = await Promise.all([this.store.waves(), this.store.waitingCount()]);
-    return { waveSize: this.waveSize ?? null, nextWave: waves.length + 1, waiting, waves };
+    return { waveSize: this.settings.waveSize ?? null, nextWave: waves.length + 1, waiting, waves };
   }
 
   async release(
@@ -118,7 +113,7 @@ export class WaitlistService {
     authorize: (size: number) => Promise<{ approverId: string }>,
   ): Promise<{ wave: WaitlistWave; created: boolean }> {
     this.assertWaitlist();
-    const size = this.waveSize;
+    const size = this.settings.waveSize;
     if (!size) throw new WaitlistError('The wave size is not set; no wave is released', 'drop.wave_unset');
     const [waves, waiting] = await Promise.all([this.store.waves(), this.store.waitingCount()]);
     const existing = waves.find((w) => w.waveNumber === input.waveNumber);
@@ -155,6 +150,18 @@ export class WaitlistService {
       queueLength,
       ...standing,
     };
+  }
+
+  private async answerOnTheStep<T>(work: () => Promise<T>): Promise<T> {
+    const clock = this.settings.clock ?? realClock;
+    const started = clock.now();
+    try {
+      return await work();
+    } finally {
+      const took = clock.now() - started;
+      const answerAt = Math.max(1, Math.ceil(took / ENROLL_ANSWER_STEP_MS)) * ENROLL_ANSWER_STEP_MS;
+      await clock.wait(answerAt - took);
+    }
   }
 
   private assertWaitlist(): void {
