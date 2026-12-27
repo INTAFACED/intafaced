@@ -5,7 +5,9 @@ import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { NOT_YET } from '../../../base/known';
-import type { Account, Draft, Known, Live, Market, Order, Plug, Position, Preview, Quote, Setting, Who } from '../../../plug';
+import { ONE_LINE_STORAGE_KEY } from '../../../base/one-line';
+import type { Account, Draft, Known, Live, Market, Order, OrderRecord, Plug, Position, Preview, Quote, Setting, Who } from '../../../plug';
+import type { Move } from '../../../plug/money';
 import type { Rules } from '../../../plug/rest';
 import { SEEN } from '../../columns/meant';
 import { DeskEvents, type DeskEventState, Engine, Shell, useDeskEvents } from '../core';
@@ -138,6 +140,8 @@ function Accepts() {
 }
 /** What a test's own market says differently. */
 let rules: Partial<Market> = {};
+/** The orders and the money moves that a test's own person has behind them. */
+let left: Partial<Plug> = {};
 async function showTicket(
   positions: Position[] = [],
   orders: Order[] = [],
@@ -160,6 +164,7 @@ async function showTicket(
     ...(previewChanges ? { previewChanges } : {}),
     ...(ownRules ? { rest: partial<NonNullable<Plug['rest']>>({ rules: ownRules }) } : {}),
     ...(now ? { setting: () => now } : {}),
+    ...left,
     kept: keeps as NonNullable<Plug['kept']>,
     send: sendToExchange,
     preview: (draft: Draft) => {
@@ -1303,4 +1308,48 @@ test('what was typed is still there after the desk was away', async () => {
   await desk('visible');
   expect(box().value).toBe('37');
   expect(document.querySelector('.orderAction button[type=submit]')!.textContent).toMatch(/short/i);
+});
+
+// Catches: money left trading and the size to begin with stays what it was, one that the free money can't carry, or one that takes the place of what somebody typed.
+test('after money left trading the size begins with the usual one made smaller, and a typed size stands', async () => {
+  localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+  const at = Date.now();
+  const ordered = [1000, 900, 5000].map((worth, i) =>
+    partial<OrderRecord>({ did: 'opened', from: at - 3_600_000 * (i + 1), size: String(worth), price: '1' }),
+  );
+  const took = (amount: string) =>
+    partial<Move>({
+      asset: 'USDC',
+      amount,
+      arrives: amount,
+      state: 'arrived',
+      from: { where: 'trading' },
+      to: { where: 'wallet' },
+      startedAt: at - 60_000,
+      endedAt: at,
+    });
+  const shown = () => document.querySelector('.orderForm .offer')?.textContent;
+  const suggested = () => asked.findLast((draft) => draft.do === 'open' && draft.stop !== 'none');
+  try {
+    // $1,234.79 is there and $411.60 left: three quarters stayed.
+    left = { records: live(ordered), money: partial<NonNullable<Plug['money']>>({ moves: live([took('411.6')]) }) };
+    await showTicket();
+    expect(box().value).toBe('749');
+    expect(shown()).toBe('$411.60 less in trading, so this is smaller than your usual $1,000.');
+    expect(suggested()).toMatchObject({ size: { in: 'quote', amount: '749' } });
+    act(() => box().focus());
+    await typeIntoFocus('1000');
+    expect(box().value).toBe('1000');
+    expect(shown()).toBeUndefined();
+    await act(async () => root.unmount());
+    root = createRoot(document.getElementById('root')!);
+    // Their usual $60,000 needs more than is free at this leverage: then it begins as it does for everybody.
+    left = { ...left, records: live(ordered.map((one) => ({ ...one, size: '60000' }))) };
+    await showTicket();
+    expect(box().value).toBe('100');
+    expect(shown()).toBeUndefined();
+  } finally {
+    left = {};
+    localStorage.removeItem(ONE_LINE_STORAGE_KEY);
+  }
 });
