@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** The way from the desk to taking money out: two lines in the menu of the trading account. */
+import './no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';

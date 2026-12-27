@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /** A window that the browser closed by itself. A real person met it: Escape pressed again and again while an order was on its way, and
  * then the whole desk stayed locked behind a window nobody could see. */
+import './no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Several limit orders across a price band, from the ticket to the receipt, on the real rules and an exchange that can turn one down. TEST figures. */
+import './no-owner-stacks.testkit.ts';
 import { act, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
