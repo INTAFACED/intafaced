@@ -1,9 +1,7 @@
-const p = t.page;
-await p.goto(new URL('/coin/DOGE', p.url()).href); await p.waitForTimeout(3500);
-const show = async (say) => print(say + ' ' + await p.evaluate(() => JSON.stringify({ f: [...document.querySelectorAll('input')].filter((i) => i.offsetWidth && !i.closest('[inert]')).map((i) => i.getAttribute('aria-label') + '=' + i.value).filter((x) => !/Search|Public/.test(x)), says: (document.body.innerText.match(/For a (long|short)[^\n]*/) || [])[0] ?? null, away: (document.body.innerText.match(/[\d.]+% away/g) || []).slice(0, 3), foot: [...document.querySelectorAll('button')].filter((b) => b.offsetWidth && !b.closest('[inert]') && /^(Review|Allow)/.test(b.textContent)).map((b) => b.textContent + ' off:' + (b.getAttribute('aria-disabled') ?? b.disabled)) })));
-await p.locator('button:visible').filter({ hasText: /^Long$/ }).last().click({ timeout: 8000 }); await p.waitForTimeout(1200);
-const inp = (n) => p.locator('input:visible[aria-label^="' + n + '"]').last();
-await show('open');
-await p.locator('button:visible').filter({ hasText: /^At a price$/ }).last().click({ timeout: 5000 }).catch(() => print('no "At a price"')); await p.waitForTimeout(700); await show('at a price');
-print('buttons ' + (await p.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetWidth && !b.closest('[inert]')).map((b) => b.textContent.trim().slice(0, 18)).join(' · '))).slice(-700));
-await t.snap('85-laptop');
+const p = t.page, un = p.locator('input:not([aria-label])').filter({ visible: true });
+const show = async (say) => print(say + ' ' + await p.evaluate(() => JSON.stringify({ f: [...document.querySelectorAll('input')].filter((i) => i.offsetWidth && !i.closest('[inert]')).map((i) => i.getAttribute('aria-label') + '=' + i.value).filter((x) => !/Search|Public|Risk|dist/.test(x)), says: (document.body.innerText.match(/For a (long|short)[^\n]*/) || [])[0] ?? null, away: (document.body.innerText.match(/[\d.]+% away/g) || []).slice(0, 2), foot: [...document.querySelectorAll('button')].filter((b) => b.offsetWidth && !b.closest('[inert]') && /^(Review|Allow)/.test(b.textContent)).map((b) => b.textContent + ' off:' + (b.getAttribute('aria-disabled') ?? b.disabled)) })));
+const n = await un.count(), amount = un.nth(n - 2), price = un.nth(n - 1); const mark = 0.0487;
+await amount.fill('60'); await price.fill((mark * 1.05).toPrecision(4)); await p.waitForTimeout(1200); await show('laptop long +5%'); await t.snap('85-laptop-long');
+await price.fill((mark * 0.95).toPrecision(4)); await p.waitForTimeout(1000); await show('laptop long -5%');
+await p.locator('button:visible').filter({ hasText: /^Short$/ }).last().click(); await p.waitForTimeout(500);
+await price.fill((mark * 0.95).toPrecision(4)); await p.waitForTimeout(1000); await show('laptop short -5%');
