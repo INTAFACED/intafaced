@@ -2,16 +2,16 @@
  * What is written on the desk before anything is known: its bar, the names of its boxes, its foot. Each word stands in the element that the desk itself
  * writes it in, so that the desk's own sheet puts both on the same pixels; `words.test.tsx` holds them together. No figure is among them.
  */
-import { cap, keys } from '../base/keys';
 import { type Desk, type Desks, desksOn, type SetUp, TOLD } from '../ui/desk/boxes/desks';
 import { type Kind, KINDS } from '../ui/desk/boxes/kinds';
 import type { Group, Rect } from '../ui/desk/boxes/layout';
 import { paths } from '../ui/desk/look/icons';
 import mark from '../ui/desk/mark.svg';
+import type { Frame, Who } from './frame';
 import { h, icon } from './h';
 
-/** A person's number, null for a visitor, undefined as long as nobody has said who this is. */
-export type Who = string | null | undefined;
+/** The times above a chart until a person sets out their own: `FAVOURITES` in `ui/desk/chart/steps.ts`. */
+export const TIMES: readonly string[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
 export interface Known {
   desks: Desks;
   desk: Desk;
@@ -20,6 +20,7 @@ export interface Known {
   market: string;
   /** Which times a person set out above their charts. */
   times: readonly string[];
+  search: Frame['search'];
 }
 
 const tool = (...kids: readonly (Node | string)[]): HTMLElement => h('button', 'tool', ...kids);
@@ -30,7 +31,7 @@ const more = (): HTMLElement => h('button', 'tool boxMore');
 /** Up to here a name is ours. One that a person gave is theirs, and is written only once the answer said that it is them. */
 const nameOf = (desk: SetUp, who: Who): string => (who !== undefined ? desk.name : desk.made ? TOLD[desk.made].name : '');
 
-export function bar({ desks, who }: Known, film: string | null): HTMLElement {
+export function bar({ desks, who, search }: Known, film: string | null): HTMLElement {
   const on = desksOn(desks).id,
     shown = desks.all.filter((one) => one.id === on || one.made === 'trading' || one.made === 'focus' || one.id === film);
   return h(
@@ -53,7 +54,7 @@ export function bar({ desks, who }: Known, film: string | null): HTMLElement {
       tool(icon(paths.plus, 14)),
       h('button', '', icon(paths.markets, 13), 'Markets'),
     ),
-    h('button', 'search', icon(paths.search, 13), h('span', '', 'Search'), h('kbd', '', cap('mod')), h('kbd', '', 'K')),
+    h('button', 'search', icon(paths.search, 13), h('span', '', 'Search'), h('kbd', '', search[0]), h('kbd', '', 'K')),
     who === undefined
       ? h('div', 'status')
       : h(
@@ -66,14 +67,14 @@ export function bar({ desks, who }: Known, film: string | null): HTMLElement {
   );
 }
 
-export const foot = (): HTMLElement =>
+export const foot = ({ search }: Known): HTMLElement =>
   h(
     'footer',
     'foot waking',
     h('span', '', h('i', 'dot'), h('span', 'sayAll', 'Opening the desk…'), h('span', 'sayShort', 'Opening the desk…')),
     grow(),
     h('button', '', '↑ ↓ Markets'),
-    h('button', '', keys('mod K'), ' Search'),
+    h('button', '', search[1], ' Search'),
     h('button', '', '?'),
     h('button', '', 'What can hurt me?'),
   );

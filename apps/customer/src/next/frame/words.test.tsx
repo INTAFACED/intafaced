@@ -7,7 +7,8 @@ import type { Known, Live, Market, Plug } from '../plug';
 import { FRAME } from '../base/first-picture';
 import { sizeAhead } from '../base/size';
 import Desktop from '../ui/desk';
-import frame from './index';
+import first from './first';
+import dress from './index';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -100,19 +101,19 @@ afterEach(async () => {
 it('says nothing that the desk does not say in the same element', async () => {
   sizeAhead('desk');
   await act(async () => root.render(<Desktop plug={plug} version={1} bolder at={{ room: 'desk' }} leave={() => {}} />));
-  await act(async () => new Promise((go) => setTimeout(go, 50)));
   const asked: { tell?: (userId: string | null) => void } = {};
-  frame({ sheets: [], asked });
+  first({ sheets: [], asked });
+  dress(window.__ifcFrame!);
   asked.tell!(null);
   const shade = document.getElementById(FRAME)!.shadowRoot!;
-  await vi.waitFor(() => expect(shade.querySelector('.search')).not.toBeNull());
+  await vi.waitFor(() => expect(shade.querySelector('.search')).not.toBeNull(), 10_000);
   const ours = said(shade);
   await vi.waitFor(async () => {
     await act(async () => {});
     const real = said(document.getElementById('beside')!);
     // The foot says what the page is doing, and that is another thing before the desk is here.
     expect([...ours.keys()].filter((one) => !real.has(one) && !one.includes('Opening the desk…'))).toEqual([]);
-  });
+  }, 10_000);
   expect(new Set(ours.values())).toEqual(
     new Set(['topbar', 'foot', 'account1', 'watchlist1', 'strip1', 'chart1', 'book1', 'positions1', 'ticket1']),
   );

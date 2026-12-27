@@ -1,25 +1,28 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FRAME } from '../base/first-picture';
 import { BEGINS } from '../enter/seat-keys';
-import { type Desks, kinds, save, type Width } from '../ui/desk/boxes/desks';
+import { type Desks, deskAt, first as desks, kinds, knows, save, type Width } from '../ui/desk/boxes/desks';
 import { groups, pull, stand } from '../ui/desk/boxes/layout';
 import { Store } from '../ui/desk/boxes/store';
-import frame from './index';
+import { begins } from './begins';
+import first from './first';
+import dress from './index';
+import { TIMES } from './words';
+import { FAVOURITES } from '../ui/desk/chart/steps';
 
 const ANN = '0f6c1c5e-0000-4000-8000-00000000000a',
   BOB = '0f6c1c5e-0000-4000-8000-00000000000b';
 let area = { w: 1821, h: 807 };
 
 const shade = () => document.getElementById(FRAME)?.shadowRoot ?? null;
+const edges = (box: HTMLElement) => ['left', 'top', 'width', 'height'].map((side) => parseFloat(box.style.getPropertyValue(side)));
+const all = () => [...(shade()?.querySelectorAll<HTMLElement>('.box') ?? [])];
 /** Each box as it stands: its first tab and its four edges. */
-const boxes = () =>
-  Object.fromEntries(
-    [...(shade()?.querySelectorAll<HTMLElement>('.box') ?? [])].map((box) => [
-      box.dataset['box'],
-      ['left', 'top', 'width', 'height'].map((side) => parseFloat(box.style.getPropertyValue(side))),
-    ]),
-  );
+const boxes = () => Object.fromEntries(all().map((box) => [box.dataset['box'], edges(box)]));
+/** The first picture has no names yet. */
+const places = () => all().map(edges);
 const answer = <T>(value: T) => ({ read: () => ({ is: 'known' as const, value, at: 0 }), watch: () => () => {}, set: () => {} });
 /** The same by the desk itself, with what this person kept. */
 const real = (kept: unknown = null, on = 'open') => {
@@ -41,10 +44,27 @@ const pulled = (by: number, on = 'trading'): Desks => {
 };
 const keep = (who: string, desks: Desks) => localStorage.setItem(`intafaced.next.${who}.desk:boxes`, JSON.stringify(desks));
 const signedInLast = (who: string) => localStorage.setItem(`intafaced.next.${who}.last-seen`, '{}');
-const open = () => {
+/** Only the last page goes: a test opens several in one window. */
+const goes: EventListener[] = [];
+const listen = window.addEventListener.bind(window);
+vi.spyOn(window, 'addEventListener').mockImplementation((what: string, tell: unknown, how?: unknown) =>
+  what === 'pagehide' ? void goes.push(tell as EventListener) : listen(what, tell as EventListener, how as AddEventListenerOptions),
+);
+/** The first picture alone, as it stands before any file of the desk is here. */
+const early = () => {
   const asked: { tell?: (userId: string | null) => void } = {};
-  frame({ sheets: [], asked });
+  goes.length = 0;
+  first({ sheets: [], asked });
   return asked;
+};
+const open = () => {
+  const asked = early();
+  dress(window.__ifcFrame!);
+  return asked;
+};
+const close = () => {
+  goes[0]?.(new Event('pagehide'));
+  document.getElementById(FRAME)?.remove();
 };
 
 beforeEach(() => {
@@ -77,9 +97,82 @@ it.each([
   // At size 1 of the page a pixel of ours is one of the screen.
   localStorage.setItem('intafaced.next.size.desk.plain', '1');
   area = { w, h };
+  early();
+  const at = places();
+  if (w > 1250) expect(at).toEqual(Object.values(real()));
+  else expect(at).toEqual([]);
+  close();
   open();
-  expect(boxes()).toEqual(real());
-  expect(Object.keys(boxes()).length).toBeGreaterThan(3);
+  expect(places()).toEqual(Object.values(real()));
+  expect(places().length).toBeGreaterThan(3);
+});
+
+// Catches: a box that moves when the desk comes, because its short sums (`begins.ts`) say something else than the desk's own ones in a window of some size.
+it('puts the boxes of the first desk where the desk has them, in windows of every size', () => {
+  const open = desks().all.find((one) => one.id === 'open')!,
+    off: string[] = [];
+  let same = 0;
+  for (let w = 1020; w < 4200; w += 29)
+    for (let h = 420; h < 1700; h += 37) {
+      const ours = begins(w, h);
+      // Too small for all of its boxes: the desk leaves some out, and the first picture has none.
+      if (!ours.length) continue;
+      const { tree, boxes } = deskAt(open, w, h, kinds),
+        at = stand(tree, { x: 0, y: 0, w, h }, knows(boxes, kinds)).groups,
+        real = groups(tree).map((g) => [at.get(g.g)!.x, at.get(g.g)!.y, at.get(g.g)!.w, at.get(g.g)!.h]);
+      if (JSON.stringify(ours) === JSON.stringify(real)) same++;
+      else off.push(`${w} x ${h}`);
+    }
+  expect(off).toEqual([]);
+  expect(same).toBeGreaterThan(2_000);
+  for (const [w, h] of [
+    [1821, 807],
+    [2242, 1228],
+    [2278, 1000],
+    [3040, 1500],
+  ] as const)
+    expect(begins(w, h).length).toBeGreaterThan(8);
+});
+
+// Catches: the boxes of the desk as it was before somebody changed it, or in a window of another size, or on the way to the film's desk.
+it('has a desk of their own in the first picture from the second visit on, and never an old one', () => {
+  localStorage.setItem('intafaced.next.size.desk.plain', '1');
+  keep('visitor', pulled(40));
+  early();
+  expect(places()).toEqual([]);
+  dress(window.__ifcFrame!);
+  expect(places()).toEqual(Object.values(real(pulled(40))));
+  close();
+  early();
+  expect(places()).toEqual(Object.values(real(pulled(40))));
+  document.getElementById(FRAME)!.remove();
+
+  keep('visitor', pulled(60));
+  early();
+  expect(places()).toEqual([]);
+  close();
+  open();
+  close();
+  vi.stubGlobal('innerWidth', innerWidth + 200);
+  early();
+  expect(places()).toEqual([]);
+  document.getElementById(FRAME)!.remove();
+  vi.unstubAllGlobals();
+  vi.stubGlobal('devicePixelRatio', 1);
+  localStorage.setItem(BEGINS, 'flow');
+  early();
+  expect(places()).toEqual([]);
+});
+
+// Catches: a first picture in other colours than the desk's, and other times above the charts.
+it('has the colours of the desk and its times', () => {
+  const css = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8').replace(/\s|0(?=\.\d)/g, ''),
+    tokens = css('../ui/desk/look/tokens.css');
+  for (const name of ['scene', 'wash', 'rim', 'corner']) {
+    const value = new RegExp(`--${name}:([^;]+);`).exec(tokens)![1]!;
+    expect(css('./frame.css'), name).toContain(`:${value};`);
+  }
+  expect(TIMES).toEqual(FAVOURITES);
 });
 
 // Catches: the frame of a ready desk that jumps to the person's own a moment later, and the film's desk that one of theirs replaces.
@@ -140,10 +233,28 @@ it('puts no box anywhere while two people may be the one', () => {
     keep(who, pulled(40));
     signedInLast(who);
   }
-  const asked = open();
-  expect(boxes()).toEqual({});
+  const asked = early();
+  expect(places()).toEqual([]);
+  dress(window.__ifcFrame!);
+  expect(places()).toEqual([]);
   asked.tell!(ANN);
-  expect(Object.keys(boxes()).length).toBeGreaterThan(3);
+  expect(places().length).toBeGreaterThan(3);
+});
+
+// Catches: the places of Ann's boxes while Bob is signed in, because the desk's own files aren't here yet.
+it('takes the boxes of whoever was expected away as soon as the server names somebody else', () => {
+  localStorage.setItem('intafaced.next.size.desk.plain', '1');
+  keep(ANN, pulled(40));
+  signedInLast(ANN);
+  open();
+  close();
+  const asked = early();
+  expect(places()).toEqual(Object.values(real(pulled(40))));
+  keep(BOB, pulled(-20));
+  asked.tell!(BOB);
+  expect(places()).toEqual([]);
+  dress(window.__ifcFrame!);
+  expect(places()).toEqual(Object.values(real(pulled(-20))));
 });
 
 // Catches: a price, an amount or a button before the desk is there, and words that a link brings along.

@@ -1,40 +1,42 @@
 /*
  * What the desk's frame needs before the desk's own sheets are here: the room, the bar, the boxes and the foot, as `ui/desk/desk.css` and
- * `ui/desk/boxes/boxes.css` have them. Those take over as soon as they have come, and only then are there words.
+ * `ui/desk/boxes/boxes.css` have them, in the colours of `ui/desk/look/tokens.css` (`frame.test.ts` holds them to it). Those take over as soon as they have
+ * come, and only then are there words.
  */
-@import '../ui/desk/look/tokens.css';
-.summit * {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
+.summit {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(180deg, #191b1d 0%, #16181a 13%, #111214 25%, #0c0d0e 38%, #09090a 52%, #070708 66%, #060607 84%);
 }
-.summit .workArea {
+.workArea {
   display: contents;
 }
-.summit .topbar {
+.topbar {
   flex: none;
   height: round(39px, var(--px, 1px));
 }
-.summit .foot {
+.foot {
   flex: none;
   height: round(23px, var(--px, 1px));
 }
-.summit .boxes {
+main {
   position: relative;
   flex: 1;
   min-height: 0;
   margin: 0 4px;
 }
-.summit .box {
+.box {
   position: absolute;
 }
-.summit .boxHost,
-.summit .panel {
+.boxHost,
+.panel {
   height: 100%;
 }
-.summit .panel {
-  background: var(--wash);
-  box-shadow: var(--rim);
-  border-radius: var(--corner);
+.panel {
+  background: rgba(255, 255, 255, 0.022);
+  box-shadow: inset 0 1px #ffffff06;
+  border-radius: 5px;
 }

@@ -148,7 +148,7 @@ function noDuplicateModules(): Plugin {
   };
 }
 
-/** The desk's frame as one plain script: the page's head runs it before any file of the app is here (`src/app/boot.ts`). */
+/** The first picture of the desk as one plain script: the page's head runs it before any file of the app is here (`src/app/boot.ts`). */
 export async function deskFrame(): Promise<string> {
   const built = await build({
     configFile: false,
@@ -160,7 +160,7 @@ export async function deskFrame(): Promise<string> {
       write: false,
       minify: false,
       cssMinify: true,
-      lib: { entry: 'src/next/frame/index.ts', formats: ['iife'], name: 'deskFrame' },
+      lib: { entry: 'src/next/frame/first.ts', formats: ['iife'], name: 'deskFrame' },
     },
   });
   const files = [built].flat().flatMap((one) => ('output' in one ? one.output : []));
@@ -211,7 +211,8 @@ export default defineConfig(({ mode }) => {
       ...(fastFront ? { minify: false, cssMinify: false } : {}),
       assetsInlineLimit,
       rolldownOptions: {
-        input: 'index.html',
+        // The rest of that picture: the page asks for it by itself, without waiting for the app.
+        input: { index: 'index.html', frame: 'src/next/frame/run.ts' },
         output: {
           codeSplitting: {
             groups: appChunks(),

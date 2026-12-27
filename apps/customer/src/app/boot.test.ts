@@ -67,10 +67,14 @@ it.each([
   vi.stubGlobal('location', { pathname, search });
   vi.stubGlobal('screen', { width: 1440, height: 900 });
   vi.stubGlobal('innerWidth', width);
-  new Function(bootScript(FILES, FRAME, ['/start.css', '/desk.css']))();
-  expect(draw.mock.calls).toEqual(drawn ? [[{ sheets: ['/start.css', '/desk.css'], letters: '/desk.woff2', asked: undefined }]] : []);
+  const files = { ...FILES, desk: ['/rest.js', ...FILES.desk] };
+  new Function(bootScript(files, FRAME, ['/start.css', '/desk.css'], '/rest.js'))();
+  expect(draw.mock.calls).toEqual(
+    drawn ? [[{ sheets: ['/start.css', '/desk.css'], letters: '/desk.woff2', rest: '/rest.js', asked: undefined }]] : [],
+  );
   const hints = [...document.head.querySelectorAll('link:not(#film-held)')].map((one) => one.getAttribute('href')!);
-  expect(hints).toHaveLength(drawn ? 2 : 3);
+  expect(hints).toHaveLength(3);
+  expect(hints.includes('/rest.js')).toBe(drawn);
   expect(hints.includes('/desk.woff2')).toBe(!drawn && pathname.startsWith('/trade') && width > 1000);
 });
 
@@ -257,6 +261,18 @@ it('keeps what two pages start with in one file for both, whichever parts of the
   });
   expect(file('next/kit.ts')).toBe('page-home-phone');
   expect(file('next/ui/glass/tuner.tsx')).toBeNull();
+});
+
+// Catches: words of the desk's frame that wait for the whole app, because what they share with the desk lies in one file with it.
+it('gives a file of its own to what the frame shares with the desk', () => {
+  const file = filesOf({
+    'next/ui/desk/index.tsx': { now: ['next/ui/desk/boxes/desks.ts', 'next/ui/desk/Ticket.tsx'] },
+    'next/frame/run.ts': { now: ['next/frame/index.ts'] },
+    'next/frame/index.ts': { now: ['next/ui/desk/boxes/desks.ts'] },
+  });
+  expect(file('next/ui/desk/boxes/desks.ts')).toBe('page-desk-frame');
+  expect(file('next/ui/desk/Ticket.tsx')).toBe('page-desk');
+  expect(file('next/frame/index.ts')).toBeNull();
 });
 
 // Catches: a name that grew with every part that shares a file, until it was too long to be written to a disk.
