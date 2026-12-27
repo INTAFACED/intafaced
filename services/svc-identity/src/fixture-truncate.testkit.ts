@@ -108,9 +108,9 @@ export async function createTestDatabase(options: TestDatabaseOptions): Promise<
   }
 }
 
-/** The same, for a test that names its schema itself. */
-export async function createTestDb({ service, url, migrations = [] }: TestDbOptions): Promise<TestDb> {
-  return createTestDatabase({ service, url, migrations: migrations.map((m) => (typeof m === 'function' ? m(service) : m)) });
+/** The same, for a test that writes its migrations for a schema it is given: in a database of its own that can be the service's real one. */
+export async function createTestDb({ url, migrations = [] }: TestDbOptions): Promise<TestDb> {
+  return createTestDatabase({ service: 'identity', url, migrations: migrations.map((m) => (typeof m === 'function' ? m('identity') : m)) });
 }
 
 async function timed<T>(name: string, run: () => Promise<T>): Promise<T> {
