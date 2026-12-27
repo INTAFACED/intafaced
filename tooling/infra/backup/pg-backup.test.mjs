@@ -1,4 +1,5 @@
 // tooling-tests: first.
+import './timing-probe.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn, spawnSync } from 'node:child_process';
@@ -6,8 +7,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, copyFi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { imageFiles } from './image-files.mjs';
 
 const INFRA = join(import.meta.dirname, '..');
@@ -48,22 +47,6 @@ const docker = async (args) => {
   if (status !== 0) throw new Error(stderr || stdout || `${engine[0]} ${args[0]} ended with ${status}`);
   return stdout;
 };
-/** Runs a command that reads what `write` sends it. */
-const dockerInput = async (args, write) => {
-  const [program, ...first] = engine;
-  const child = spawn(program, [...first, ...args], { stdio: ['pipe', 'ignore', 'pipe'] });
-  let stderr = '';
-  child.stderr.on('data', (d) => (stderr += d));
-  const closed = new Promise((resolve) => child.once('close', resolve));
-  const failed = await write(child.stdin).then(
-    () => null,
-    (e) => e,
-  );
-  child.stdin.destroy();
-  const status = await closed;
-  if (failed || status !== 0) throw new Error(`${program} ${args[0]} ended with ${status}: ${stderr.trim()} ${failed?.message ?? ''}`);
-};
-
 /** Gets both images ready: Docker's own if it has them, else their files in podman, else a pull. Then promtool runs. */
 async function prepare() {
   const images = [PG_IMAGE, PROM_IMAGE];
@@ -88,35 +71,36 @@ async function inMemory() {
   engine = ['podman', '--root', join(memory, 'root'), '--runroot', join(memory, 'run'), '--tmpdir', join(memory, 'tmp')];
   const files = join(memory, 'files');
   for (const dir of ['', 'layers', 'postgres', 'promtool']) mkdirSync(join(files, dir));
-  const volume = docker(['volume', 'create', VOLUME]);
-  volume.catch(() => {});
-  const [pg, prom] = await Promise.all([imageFiles(PG_IMAGE), imageFiles(PROM_IMAGE)]);
-  const small = pg.layers.filter((l) => l.size < 10_000_000);
-  const big = pg.layers.filter((l) => !small.includes(l));
-  const tool = prom.layers.find((l) => l.step.includes(' /bin/promtool '));
-  assert.ok(big.length === 1 && tool && pg.config.Entrypoint.length === 1, 'the images are built differently now');
   const fileOf = (l) => `/files/layers/${l.digest.slice(7)}`;
-  const stored = Promise.all(small.map(async (l) => writeFileSync(join(memory, fileOf(l)), await pg.layer(l))));
-  stored.catch(() => {});
+  const store = (image, layer) => image.layerTo(layer, join(memory, fileOf(layer)));
   // Postgres's own Alpine layer is the container that unpacks the rest.
-  const alpine = await pg.layer(pg.layers[0]);
   const base = `localhost/pg-backup-base:${tag}`;
-  await dockerInput(['import', '-q', '-', base], (stdin) => pipeline(Readable.from([alpine]), stdin));
-  const unpack = (script, image, layer) =>
-    dockerInput(['run', '-i', '--rm', ...ALONE, '-v', `${files}:/files`, '--entrypoint', 'sh', base, '-ec', script], (stdin) =>
-      image.layerInto(layer, stdin),
-    );
-  const tooled = unpack('tar -x -C /files/promtool', prom, tool).then(() => {
-    promtoolImage = ['--entrypoint', '/bin/promtool', '--rootfs', `${join(files, 'promtool')}:O`];
+  const unpack = (script) =>
+    docker(['run', '--rm', ...ALONE, '-v', `${files}:/files`, '--entrypoint', 'sh', base, '-ec', script.join('\n')]);
+
+  const pg = await imageFiles(PG_IMAGE);
+  const alpine = store(pg, pg.layers[0]).then(() => docker(['import', '-q', join(memory, fileOf(pg.layers[0])), base]));
+  const postgres = async () => {
+    await Promise.all([alpine, ...pg.layers.slice(1).map((l) => store(pg, l))]);
+    // In the image's own order, because a later layer replaces files of an earlier one.
+    await unpack(['cd /files/postgres', ...pg.layers.map((l) => `tar -xf ${fileOf(l)}; rm ${fileOf(l)}`)]);
+    const { Env, Entrypoint } = await pg.config;
+    assert.equal(Entrypoint.length, 1);
+    postgresImage = [...Env.flatMap((e) => ['-e', e]), '--entrypoint', Entrypoint[0], '--rootfs', `${join(files, 'postgres')}:O`];
+  };
+  const promtool = async () => {
+    const prom = await imageFiles(PROM_IMAGE);
+    const step = (await prom.steps).findIndex((s) => s.includes(' /bin/promtool '));
+    assert.notEqual(step, -1, 'no layer holds promtool');
+    const layer = prom.layers[step];
+    await Promise.all([alpine, store(prom, layer)]);
+    await unpack([`tar -xf ${fileOf(layer)} -C /files/promtool; rm ${fileOf(layer)}`]);
+    promtoolImage = ['--entrypoint', '/bin/promtool', '--tmpfs', '/tmp', '--rootfs', `${join(files, 'promtool')}:O`];
     startPromtool();
-  });
-  tooled.catch(() => {});
-  await stored;
-  // In the image's own order, because a later layer replaces files of an earlier one.
-  const steps = pg.layers.map((l) => (l === big[0] ? 'tar -x' : `tar -xzf ${fileOf(l)}`));
-  await Promise.all([tooled, volume, unpack(['cd /files/postgres', ...steps].join('\n'), pg, big[0])]);
-  const { Env, Entrypoint } = pg.config;
-  postgresImage = [...Env.flatMap((e) => ['-e', e]), '--entrypoint', Entrypoint[0], '--rootfs', `${join(files, 'postgres')}:O`];
+  };
+  const all = await Promise.allSettled([postgres(), promtool(), docker(['volume', 'create', VOLUME])]);
+  const failed = all.find((r) => r.status === 'rejected');
+  if (failed) throw failed.reason;
 }
 
 const removeAll = async () => {

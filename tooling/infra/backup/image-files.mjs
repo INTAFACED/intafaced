@@ -2,6 +2,7 @@
 // takes podman 5 s of work for each image. Everything read here is checked against its digest. Nothing is unpacked on this
 // machine itself: a container does that.
 import { createHash } from 'node:crypto';
+import { createWriteStream } from 'node:fs';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
@@ -27,7 +28,7 @@ const checked = (digest) => {
   });
 };
 
-/** The image's settings (`config`) and its `layers`, each with the build `step` that made it. */
+/** The image's `layers`, and soon after its settings (`config`) and the build step that made each layer (`steps`). */
 export async function imageFiles(ref) {
   const [, path, version] = /^((?:[a-z0-9_-]+\/)?[a-z0-9_-]+):([\w.-]+)$/.exec(ref) ?? [];
   if (!path) throw new Error(`${ref} is not an image on Docker Hub`);
@@ -50,15 +51,14 @@ export async function imageFiles(ref) {
   const entry = index.manifests?.find((m) => m.platform.os === 'linux' && m.platform.architecture === arch);
   if (!entry) throw new Error(`${ref} has no image for ${arch}`);
   const manifest = JSON.parse(await read('manifests', entry.digest));
-  const { config, history } = JSON.parse(await read('blobs', manifest.config.digest));
-  const steps = history.filter((h) => !h.empty_layer);
+  const settings = read('blobs', manifest.config.digest).then((text) => JSON.parse(text));
+  settings.catch(() => {});
   return {
-    config,
-    layers: manifest.layers.map(({ digest, size }, i) => ({ digest, size, step: steps[i].created_by })),
-    /** One layer as it is stored: a compressed tar. */
-    layer: ({ digest }) => read('blobs', digest),
-    /** One layer as a plain tar, written into `to` while it arrives. */
-    layerInto: async ({ digest }, to) =>
-      pipeline(await open(`${base}/blobs/${digest}`), checked(digest), createGunzip({ chunkSize: 1 << 20 }), to),
+    layers: manifest.layers,
+    config: settings.then((s) => s.config),
+    steps: settings.then((s) => s.history.filter((h) => !h.empty_layer).map((h) => h.created_by)),
+    /** Writes one layer to `file`, as a plain tar. */
+    layerTo: async ({ digest }, file) =>
+      pipeline(await open(`${base}/blobs/${digest}`), checked(digest), createGunzip({ chunkSize: 1 << 20 }), createWriteStream(file)),
   };
 }
