@@ -385,6 +385,21 @@ describe('concurrent read singleflight', () => {
     return { pending, calls, fetchImpl };
   }
 
+  // Catches: a look for a trade that was just made, answered by a list of fills that was asked for before it, here or kept at the venue.
+  it('reads the fills anew for everybody who asks for fresh ones, and tells the venue so', async () => {
+    const { pending, calls, fetchImpl } = deferredFetch();
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2000, fetch: fetchImpl });
+    const read = (opts?: { fresh: boolean }) => venue.fills(acct('0x01'), new Date(0), false, opts);
+    const results = [read(), read(), read({ fresh: false }), read({ fresh: true }), read({ fresh: true })];
+    const asked = calls.filter(({ path }) => path === '/fills');
+    expect(asked).toHaveLength(3);
+    pending.forEach(({ release }, at) =>
+      release(Response.json({ venueId: 'practice', value: [], asOf: `2026-12-24T10:00:0${at}.000Z`, reportedAt: null })),
+    );
+    expect((await Promise.all(results)).map((r) => r.asOf.getUTCSeconds())).toEqual([0, 0, 0, 1, 2]);
+    expect(asked.map(({ body }) => JSON.parse(String(body)).opts)).toEqual([undefined, { fresh: true }, { fresh: true }]);
+  });
+
   // Catches: a second confirmation inheriting a leverage read begun before another device changed the setting.
   it('each confirmation reads for itself, even with another confirmation pending', async () => {
     const { pending, fetchImpl } = deferredFetch();
@@ -407,21 +422,6 @@ describe('concurrent read singleflight', () => {
       );
     }
     expect((await Promise.all(results)).map((r) => r.value?.leverageBps)).toEqual([20_000, 20_000, 50_000, 100_000]);
-  });
-
-  // Catches: a look for a trade that was just made, answered by a list of fills that was asked for before it, here or kept at the venue.
-  it('reads the fills anew for everybody who asks for fresh ones, and tells the venue so', async () => {
-    const { pending, calls, fetchImpl } = deferredFetch();
-    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2000, fetch: fetchImpl });
-    const read = (opts?: { fresh: boolean }) => venue.fills(acct('0x01'), new Date(0), false, opts);
-    const results = [read(), read(), read({ fresh: false }), read({ fresh: true }), read({ fresh: true })];
-    const asked = calls.filter(({ path }) => path === '/fills');
-    expect(asked).toHaveLength(3);
-    pending.forEach(({ release }, at) =>
-      release(Response.json({ venueId: 'practice', value: [], asOf: `2026-12-24T10:00:0${at}.000Z`, reportedAt: null })),
-    );
-    expect((await Promise.all(results)).map((r) => r.asOf.getUTCSeconds())).toEqual([0, 0, 0, 1, 2]);
-    expect(asked.map(({ body }) => JSON.parse(String(body)).opts)).toEqual([undefined, { fresh: true }, { fresh: true }]);
   });
 
   // Catches: duplicate concurrent reads storming the venue, different accounts sharing a response, or /prepare and /submit ever coalescing.
