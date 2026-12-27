@@ -1,10 +1,6 @@
-const fs = await import('node:fs'); const zlib=await import('node:zlib'); const { spawnSync } = await import('node:child_process');
-const sh=(c)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:300000,maxBuffer:1<<28}); return (r.stdout+r.stderr).slice(-3000)};
-print(sh('ls node_modules/.pnpm | grep -i "^terser\\|^esbuild@\\|^@swc.core@\\|^oxc-minify\\|uglify" | head; mkdir -p /tmp/mini && cd /tmp/mini && npm init -y >/dev/null && npm i terser@5 esbuild @swc/core 2>&1 | tail -2'));
-const D='/tmp/tmore-dist/assets/'; const files=fs.readdirSync(D).filter(f=>/\.js$/.test(f)).map(f=>[f,fs.statSync(D+f).size]).sort((a,b)=>b[1]-a[1]).filter(([f])=>/^(start|page-desk|door|page-home|page-phone)/.test(f)).slice(0,7);
-const br=(b,q)=>zlib.brotliCompressSync(b,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:q,[zlib.constants.BROTLI_PARAM_SIZE_HINT]:b.length,[zlib.constants.BROTLI_PARAM_LGWIN]:24}}).length;
-const { createRequire } = await import('node:module'); const req=createRequire('/tmp/mini/x.js'); const terser=req('terser'), esbuild=req('esbuild'), swc=req('@swc/core');
-for (const [f] of files){ const src=fs.readFileSync(D+f,'utf8'); const s=Buffer.from(src); const row=[f.slice(0,28),'raw '+s.length,'q5 '+br(s,5),'q9 '+br(s,9),'q11 '+br(s,11),'zstd19 '+(zlib.zstdCompressSync?zlib.zstdCompressSync(s,{params:{[zlib.constants.ZSTD_c_compressionLevel]:19}}).length:'-')];
- const t=Date.now(); const o=await terser.minify(src,{module:true,ecma:2022,compress:{passes:3,ecma:2022},mangle:true,format:{ecma:2022,comments:false}}); const tb=Buffer.from(o.code); row.push('terser raw '+tb.length+' q9 '+br(tb,9)+' q11 '+br(tb,11)+' '+(Date.now()-t)+'ms');
- const e=esbuild.transformSync(src,{minify:true,format:'esm',target:'es2022',legalComments:'none'}); const eb=Buffer.from(e.code); row.push('esbuild raw '+eb.length+' q11 '+br(eb,11));
- const w=swc.minifySync(src,{module:true,compress:{passes:3,ecma:2022},mangle:true}); const wb=Buffer.from(w.code); row.push('swc raw '+wb.length+' q11 '+br(wb,11)); print(row.join(' | ')); }
+const { spawnSync } = await import('node:child_process');
+const sh=(c)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:500000,maxBuffer:1<<28}); print('$ '+c.slice(0,80)+' -> '+r.status+'\n'+(r.stdout+r.stderr).slice(-4000));};
+sh('git status -sb | head -5; git fetch -q origin speed-ruler main && git checkout -q -f --detach origin/speed-ruler && git log --oneline -1');
+sh('npx prettier --write apps/customer/speed && git diff --stat && cp apps/customer/speed/README.md /tmp/x10-README.md; for f in time ruler screens replay record pictures; do cp apps/customer/speed/$f.mjs /tmp/x10-$f.txt; done');
+sh('npx oxlint -c .oxlintrc.json apps/customer/speed 2>&1 | tail -20');
+sh('cat package.json | grep -n "knip\\|lint\\|format" | head -20');
