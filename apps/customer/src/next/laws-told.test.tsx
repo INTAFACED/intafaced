@@ -1824,7 +1824,11 @@ function readFrom(box: Element) {
 
 // ---------------------------------------------------------------- what is true
 
-//TABLE-BEGIN
+/*
+ * The figures that stand beside each words, as the app told them when this was written; the main ones were worked out by hand from the account above. Every
+ * number in the words is a #, every time a ~. Where one kind of page tells another figure beside the same words, its name stands behind the @.
+ * Whoever changes what a page says and is told of here: work the new figure out from the account, and only then write it into its line.
+ */
 const TRUE_NOW = `
  @ desk a → 3127.5
  @ desk holding → $2.00 | $10.00 | $50.00 | $1,752.77 | $7,011.11 | 154.33 | 7011.11 | 149.04 | 1.2
@@ -5898,7 +5902,6 @@ asked what if everything falls 25% → 0 2 0 3 1 0 2 0 2 0 2 0 2 2 0 1 0 1 2 0 1
 asked what if btc falls 60% → 0 0 2 0 0 2 0 2 0 1 0 0 0 0 0 0 2 0 0 1 0
 asked my trades → 0 2 0 0 0 0 0 0 2 0 0 0 2 0 0 0 0 0 2 0 0
 `;
-//TABLE-END
 const listed = (text: string): Map<string, Set<string>> =>
   new Map(
     text
@@ -5915,7 +5918,7 @@ const NOW = listed(TRUE_NOW),
   PART = listed(TRUE_PART),
   /** Where one figure rightly stands twice under the same words, as before and after a change that leaves it alone. */
   SAME = listed(TWICE);
-/** How many lines of a screen, or of an answer, say that something isn't read, in each state of `FILLS`, `LOSES` and `LATER`, in its order. */
+/** How many lines of a screen, or of an answer, say that something isn't read, in each state of `partly`, in its order. */
 const signsIn = ({ lines }: { readonly lines: readonly string[] }): number => lines.filter((it) => UNREAD.test(it)).length;
 const SIGNS = listed(UNREAD_SIGNS);
 /** Nothing, told as an amount. It may be true, but never of just anything. */
@@ -5995,9 +5998,9 @@ const KNOWN: readonly (readonly [view: RegExp, line: RegExp, unless?: RegExp])[]
   [/^glass home$/, /^(The coin of Ethereum|Every use of the network|(No auto-close|No target|Set a target|none yet|all of it can go)$)/],
   // The heading over what they have.
   [/^glass sure /, /^All of it$/],
-  // A review opens from what is read, so nobody meets it before their account is.
   // True, and the same page says so with an amount once all is read.
   [/ answer am i safe$/, /^ETH has no auto-sell\.$/],
+  // A review opens from what is read, so nobody meets it before their account is.
   [/ sure /, /^((BTC|SOL): )?Connect the wallet you trade with first\.( SOL: Connect the wallet you trade with first\.)?$/],
   // True of the trade it opens, whose side isn’t read yet.
   [/^desk sure flip$/, /^No auto-exit$/],
@@ -6071,7 +6074,7 @@ const NEW: readonly Missing[] = [
 ];
 /** Somebody comes back, and the newest isn't there yet. */
 const BACK: Missing = { '*': 'loading', ...FIRST };
-/** The same while the page shows a price 10% lower, or another day. */
+/** The same while the page shows a price 10% lower. */
 const MOMENTS: readonly Missing[] = [{ coins: 'failed', orders: 'failed', trades: 'failed' }];
 const LATER: readonly Missing[] = [{ orders: 'failed', account: 'loading', worth: 'loading', funding: 'failed' }];
 /** The same of somebody with one trade and dollars, and of somebody who has nothing yet: there every early "none" would be believed. */
@@ -6326,14 +6329,13 @@ beforeAll(async () => {
   await act(async () => nothingYet());
   await comes(EMPTY_NEW, () => [empty], 'empty');
   empty = await read();
-  //DUMP
   await act(async () => roots.forEach((root) => root.unmount()));
 }, 60_000);
 afterAll(() => void vi.useRealTimers());
 
 // Catches: a figure from another source than the one beside it, a wrong sign, a figure before fees where it says after, a lost digit, on any screen of the
 // glass, the desk, the phone or the columns, or in an answer; types can't tell one amount from another, and each screen's own test sees only that screen.
-it('tells no figure that the account doesn’t explain: now, with every price 10% lower, and two days ago', () => {
+it('tells no figure that the account doesn’t explain: now, with every price lower or higher, and two days ago', () => {
   expect([...broken]).toEqual([]);
   // Whoever renames words here needs no new line above. But a law that finds hardly any of its words has gone blind.
   const seen = new Set([...now.values()].flatMap(({ said }) => said.map((it) => it.words)));
@@ -6359,8 +6361,8 @@ it('tells no other figure while something isn’t read', () => {
   expect(partly.flatMap((one) => untrue(one.seen, truth[one.when], PART).map((it) => `${one.missing}: ${it}`))).toEqual([]);
 });
 
-// Catches: "none", "no orders", "$0", "set one" or "every trade has its auto-close" on a screen that hasn't read it, or couldn't; #19364 and #19366 stood in the
-// app when this was written, with every other test green.
+// Catches: "none", "no orders", "$0", "set one" or "every trade has its auto-close" on a screen that hasn't read it, or couldn't; #19364, #19366,
+// #19506 and #19572 stood in the app when this was written, with every other test green.
 it('never says that there is nothing, or that all is well, because something isn’t read', () => {
   expect(partly.flatMap((one) => early(one).map((it) => `${one.missing}: ${it}`))).toEqual([]);
 });
