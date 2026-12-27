@@ -206,6 +206,20 @@ it.each<[string, (now: ReturnType<typeof visit>) => void]>([
     localStorage.clear();
   }
 });
+// Catches: the screen of whom the page was told first, over that of whom the app then finds here.
+it('leaves the page when the app finds somebody else here than it was shown to', () => {
+  for (const [user, goes] of [
+    ['ann', false],
+    ['ben', true],
+    [null, true],
+  ] as const) {
+    const away = vi.fn();
+    window.__ifcFrame = { who: 'ann', away } as never;
+    visit(user);
+    expect(away.mock.calls.length > 0).toBe(goes);
+    for (const stop of stops.splice(0)) stop();
+  }
+});
 it('clears a file without a note away at the next visit, whoever that is', async () => {
   for (const user of ['ann', 'ben', null]) {
     store = new Map([['/last-picture/ann', 'hers']]);
