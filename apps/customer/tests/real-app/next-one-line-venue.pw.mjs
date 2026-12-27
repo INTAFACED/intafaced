@@ -100,6 +100,8 @@ for (const { name, under, opens } of SCREENS)
     await expect.poll(() => held.length, wait).toBeGreaterThan(0);
     await expect(trades).toContainText('Reading the newest');
     await expect(card).toHaveCount(0);
+    // Its place is no hole meanwhile.
+    await expect(home.getByRole('region', { name: 'What needs you', exact: true })).toContainText('Reading your account…');
     answers = 'fail';
     for (const route of held.splice(0)) await route.fulfill(no);
     await expect(trades).toContainText(/As of \d/, wait);

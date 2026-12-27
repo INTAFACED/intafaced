@@ -10,6 +10,9 @@ import { useLive } from '../../base/use-live.ts';
 import type { Live, Plug } from '../../plug.ts';
 import type { Line, Soon } from '../../plug/lines.ts';
 import type { Telling } from '../../plug/person.ts';
+import { aloneBut, aloneTitle, useAlone } from './alone.ts';
+import { useKnown } from './kit.tsx';
+import { useWhy } from './state.tsx';
 import { coinOf, idOf, leadsTo, type Page } from './trail.ts';
 
 const NO_LINE: Live<Line | null> = still<Line | null>({ is: 'known', value: null, at: 0 });
@@ -51,6 +54,21 @@ export function useLineRoom(
   if (!on || line) kept.current = false;
   else if (last.current !== false && (soon === 'comes' || (soon === 'maybe' && (last.current ?? card)))) kept.current = true;
   return { room: kept.current, quiet: last.current === false && soon === 'maybe' };
+}
+
+/**
+ * What the card in that place says as long as there is no sentence: first that it is being read, and where none comes, for the rest of this visit, that
+ * nothing needs them. `calm`: that is so. A trade without its whole protection is never called an all-clear, there it only says what stays at the exchange.
+ */
+export function useRoomCard(plug: Plug, { trades, calm }: { trades: boolean; calm: boolean }): { readonly title: string; readonly words: string; readonly read: boolean } {
+  const follows = useLive(plug.lines?.soon ?? NOTHING_FOLLOWS),
+    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
+    leaving = useKnown(plug.leaving),
+    comes = !('value' in follows) || follows.value !== 'no',
+    walk = useAlone(plug, trades && !why && !comes),
+    words = leaving?.words ?? (!calm ? null : plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.');
+  if (why || comes || !words) return { title: 'What needs you', words: why ?? 'Reading your account…', read: false };
+  return { title: calm || walk ? aloneTitle(trades, walk) : 'What needs you', words: words + aloneBut(walk), read: true };
 }
 
 export interface PushOfferState {

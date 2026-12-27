@@ -1,3 +1,4 @@
+import { dayIn } from '../../base/day.ts';
 import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { useFirst } from '../first/entry.ts';
 import { useScenario, cashThere, exitWord } from '../first/scenario.tsx';
@@ -13,7 +14,7 @@ import { add, isZero, toPixel } from '../../base/dec.ts';
 import { coverOf } from '../../base/cover.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, type PushOfferState } from '../columns/one-line.ts';
+import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, useRoomCard, type PushOfferState } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
@@ -190,7 +191,9 @@ function GlassBody({
     oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
     [laterId, setLaterId] = useState<string | null>(null),
     pushOffer = usePushOffer(plug),
-    oneLine = oneLineMode && rawOneLine && laterId !== rawOneLine.id ? rawOneLine : null,
+    // What a stop sold asks for nothing, so it never stands in the place of what does.
+    oneLine =
+      oneLineMode && rawOneLine && laterId !== rawOneLine.id && !(rawOneLine.moment === 'sold' && need.length > 0) ? rawOneLine : null,
     { room: lineRoom, quiet: unsaid } = useLineRoom(plug, oneLine, { on: oneLineMode && laterId === null && !pushOffer.open, card: true }),
     /** A trade without its whole protection of which nothing was said last time: then no card stands here, and none is drawn while it is read again. */
     bare = unsaid && !!last?.all.some((p) => coverOf(p).is !== 'whole'),
@@ -218,7 +221,10 @@ function GlassBody({
     tall = size.h > 1200,
     vast = size.w > 2900,
     few = waits || (holdings !== null && coins.length < 5),
-    quiet = waits || (positions !== null && next.length < 5);
+    // What moves most fills what "Comes next" leaves free: under more than four lines only where three more fit whole, also when the cards above are at their highest.
+    rows = next.length,
+    above = 166 + 11 + 52 + 30 * (innerHeight > 1300 ? 10 : 5) + 11,
+    quiet = waits || ((positions !== null || last !== null) && (rows < 5 || (innerWidth > 1020 && size.h >= above + 52 + 30 * rows + 11 + 52 + 3 * 30)));
   // Keep every holding at its full height. Only use the remainder if the volume list
   // has room for its title and at least three rows, and isn't already on the right.
   const listFrame = 42 + 10;
@@ -302,7 +308,7 @@ function GlassBody({
                 ) : need.length || (!first.visible && calm && !bare) ? (
                   <Needs all={need} place />
                 ) : lineRoom ? (
-                  <div className="one-line-room" />
+                  <LineRoom trades={trades.length > 0} calm={calm} />
                 ) : null}
                 {first.visible && !trades.length && !need.length && !oneLine && !pushOffer.open ? (
                   <Pane label="Your money">
@@ -534,6 +540,18 @@ function Received(): JSX.Element | null {
     </Pane>
   ) : null;
 }
+/** The place of the one sentence, as high as it, until it is there. */
+function LineRoom(of: { trades: boolean; calm: boolean }): JSX.Element {
+  const { title, words } = useRoomCard(usePlug(), of);
+  return (
+    <Pane className="needs calm one-line-pane" label="What needs you">
+      <Title>{title}</Title>
+      <div className="list">
+        <p className="words">{words}</p>
+      </div>
+    </Pane>
+  );
+}
 /** Only subscribe to the summary when the calm card actually needs its sentence. */
 function CalmLeaving({ why, but }: { why: string | null; but: string }): JSX.Element {
   const plug = usePlug(),
@@ -560,11 +578,13 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
       house.finds.say(line.press.most ? `day limit ${line.press.most}` : 'day limit ');
     }
   };
+  const sold = line.moment === 'sold',
+    title = sold ? 'Last trade' : 'Needs you';
   return (
-    <Pane className="needs warm one-line-pane" needs label="Needs you">
+    <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
       <Title
         more={
-          urgencyOf(line) !== 'forced' && line.press !== null ? (
+          urgencyOf(line) !== 'forced' && line.press !== null && !sold ? (
             <button
               type="button"
               className="dim"
@@ -578,7 +598,7 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
           ) : null
         }
       >
-        Needs you
+        {title}
       </Title>
       <div className="one-line-body">
         <p className="one-line-copy">{line.words}</p>
@@ -728,9 +748,13 @@ function Coming({
   const plug = usePlug();
   const [box, { h }] = useSize<HTMLDivElement>('observed', 'coming'),
     open = useOpen(),
-    fit = Math.max(3, Math.floor(h / 30));
+    fit = short && all.length < 5 ? all.length : Math.max(3, Math.floor(h / 30));
   return (
-    <Pane className={`coming${short ? ' short' : ''}`} label="Comes next">
+    <Pane
+      className={`coming${short ? ' short' : ''}${short && all.length > 4 ? ' many' : ''}`}
+      label="Comes next"
+      style={{ '--rows': all.length } as CSSProperties}
+    >
       <Title
         press={() => open('', { k: 'next' })}
         more={<span className="dim">{from ?? (h && all.length > fit ? `the next ${fit} of ${all.length}` : 'by itself, from now')}</span>}
@@ -1166,7 +1190,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
         .sort((a, b) =>
           busy
             ? toPixel(board!.rows[b.id]!.volume ?? '0') - toPixel(board!.rows[a.id]!.volume ?? '0')
-            : Math.abs(Number(board!.rows[b.id]!.day)) - Math.abs(Number(board!.rows[a.id]!.day)),
+            : Math.abs(Number(dayIn(board!.rows[b.id]).move)) - Math.abs(Number(dayIn(board!.rows[a.id]).move)),
         )
         .slice(0, 40),
     [assets, board, busy],

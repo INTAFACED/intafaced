@@ -1,5 +1,7 @@
 /** Markets: what is moving, and is it unusual? One picture answers that, the list under it holds every figure, and the one you picked stands beside them. */
+import { dayIn } from '../../base/day.ts';
 import { neg, toPixel } from '../../base/dec.ts';
+import { lastPress } from '../../base/last-press.ts';
 import { leadsAtOnce } from '../../base/press.ts';
 import {
   memo,
@@ -85,7 +87,7 @@ const num = (v: string | null | undefined): number | null => (v === null || v ==
 const COLUMNS: readonly Column[] = [
   { k: 'line', w: 60, word: 'Its day', tells: 'The last 24 hours', of: null },
   { k: 'price', w: 74, word: 'Price', tells: 'The price of now', of: null },
-  { k: 'day', w: 58, word: '24h', tells: 'How far it moved in 24 hours', of: (f) => num(f.day) },
+  { k: 'day', w: 58, word: '24h', tells: 'How far it moved in 24 hours. NY: since New York closed', of: (f) => num(dayIn(f).move) },
   { k: 'times', w: 58, word: '× usual', tells: 'How many times as far as on a usual day', of: (f) => num(f.times) },
   { k: 'week', w: 56, word: 'Week', tells: 'How far it moved in 7 days', of: (f) => num(f.week) },
   { k: 'month', w: 56, word: 'Month', tells: 'How far it moved in 30 days', of: (f) => num(f.month) },
@@ -268,10 +270,12 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
       (all ?? []).filter((a) => (hs.has(a.symbol) && a.symbol !== 'USDC') || a.markets.some((m) => ps.has(m))).map((a) => a.id),
     );
   }, [own, all]);
+  // Only "Yours" is made of what they follow. For the others a star would lay the whole picture anew, which is most of the work of that press.
+  const followed = group === 'mine' ? list : null;
   const inside = useCallback(
     (a: Asset): boolean =>
-      group === 'all' || (group === 'mine' ? mine.has(a.id) || !!list?.some((m) => a.markets.includes(m)) : a.group === group),
-    [group, mine, list],
+      group === 'all' || (group === 'mine' ? mine.has(a.id) || !!followed?.some((m) => a.markets.includes(m)) : a.group === group),
+    [group, mine, followed],
   );
   const beat = board ? Math.floor(Date.now() / 5000) : 0,
     slow = board ? Math.floor(Date.now() / 15_000) : 0;
@@ -355,16 +359,22 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
     addEventListener('keydown', f);
     return () => removeEventListener('keydown', f);
   }, [walk]);
-  const [said, tell] = useState('');
+  const [said, tell] = useState(''),
+    [last] = useState(lastPress);
   const first = lists?.[0]?.id,
     star = useCallback(
       (a: Asset, yes: boolean): void => {
-        const id = first;
+        const id = first,
+          name = a.name ?? a.symbol,
+          now = plug.daily?.lists.read();
+        tell(!id && now?.is === 'unknown' ? `${name}: ${now.why}` : '');
         if (!id) return;
-        void plug.daily!.lists.change(id, yes ? { add: [a.main] } : { remove: a.markets });
-        tell(`${yes ? 'You follow' : 'You no longer follow'} ${a.name ?? a.symbol}`);
+        // The star shows the press at once. What is said of it waits for the answer, or it could be untrue.
+        void last(a.id, plug.daily!.lists.change(id, yes ? { add: [a.main] } : { remove: a.markets })).then((is) => {
+          if (is) tell('refused' in is ? `${name}: ${is.words}` : `${yes ? 'You follow' : 'You no longer follow'} ${name}`);
+        });
       },
-      [plug, first],
+      [plug, first, last],
     );
   const counted = dots.filter((d) => d.in),
     far = counted.filter((d) => d.times >= 2).length,
@@ -644,11 +654,11 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, hoverBus, follows, m
   const cell = (k: Key): ReactNode => {
     switch (k) {
       case 'line':
-        return <Small path={path} m={m} tone={tone(f?.day, 4) as 'up'} />;
+        return <Small path={path} m={m} tone={tone(dayIn(f).move, 4) as 'up'} />;
       case 'price':
         return <Price id={a.main} />;
       case 'day':
-        return <Moved id={a.main} />;
+        return <Moved id={a.main} hangs />;
       case 'times':
         return f?.times ? (
           <span className={Number(f.times) >= 2 ? 'much' : Number(f.times) >= 1 ? '' : 'low'}>{Number(f.times).toFixed(1)}</span>

@@ -1,5 +1,6 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
 import { makes } from './cents.ts';
+import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import { coverOf, several, shareCovered } from '../../base/cover.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 import { coinsWithStops, currentStop, positionsWithExits } from '../../base/held.ts';
@@ -122,7 +123,8 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       if (a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target' && o.price)
         out.push({ price: o.price, word: waitingOrder(o), kind: o.side });
     for (const x of alerts?.list ?? [])
-      if (a.markets.includes(x.market) && x.state === 'watching' && !x.on) out.push({ price: x.price, word: 'Alert', kind: 'alert' });
+      if (a.markets.includes(x.market) && hasPlace(x) && !x.on)
+        out.push({ price: x.price, word: isOpen(x) ? `Alert, ${alertStateShort(x)}` : 'Alert', kind: 'alert' });
     return out;
   });
 }
@@ -142,7 +144,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     end = p ? atLiquidation(plug.whatIf, p) : null;
   const unread = useCoinUnread(a.symbol);
   const orders = (useKnown(plug.orders) ?? []).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
-    alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && x.state === 'watching');
+    alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && hasPlace(x));
   const waits = useNearest(
     p?.market ?? a.main,
     dearestFirst(orders).map((o) => ({ id: o.id, at: o.price ?? o.trigger, o })),
@@ -362,6 +364,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                     ? `“${x.note}”`
                     : 'At this price'
               }
+              {...(isOpen(x) ? { more: alertStateLabel(x) } : {})}
               {...(x.on ? {} : { a: priced(m ?? own, x.price) })}
               b=""
               c={x.on ? '' : <Away id={x.market} to={x.price} />}

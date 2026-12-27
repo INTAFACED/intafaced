@@ -30,7 +30,7 @@ import { heldOnly } from '../../base/if-moved.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, type PushOfferState } from '../columns/one-line.ts';
+import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, useRoomCard, type PushOfferState } from '../columns/one-line.ts';
 import { countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
@@ -47,6 +47,7 @@ import {
   HouseIs,
   Left,
   Moved,
+  MovedIn,
   Price,
   Sign,
   biggest,
@@ -77,7 +78,7 @@ import { told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
 import { Track } from '../glass/parts.tsx';
-import { Small } from '../glass/small.tsx';
+import { Small, useSinceTone } from '../glass/small.tsx';
 import { useFreshLeverage, useWould, type TradeThen } from '../glass/would.ts';
 import { useOpens, type Any } from './opens.ts';
 import { Pane } from './pool.tsx';
@@ -393,8 +394,11 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     if (!oneLine && laterId !== null) setLaterId(null);
   }, [oneLine, laterId]);
   const pushOffer = usePushOffer(plug);
-  const phoneOneLine = oneLine && laterId !== oneLine.id ? oneLine : null;
+  // What a stop sold asks for nothing, so it never stands in the place of what does.
+  const phoneOneLine = oneLine && laterId !== oneLine.id && !(oneLine.moment === 'sold' && need.length > 0) ? oneLine : null;
   const { room } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null && !pushOffer.open });
+  const more = need.filter((n) => !isStanding(n)),
+    others = more.length > 0;
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)
@@ -477,7 +481,11 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           }}
         />
       ) : room ? (
-        <div className="one-line-room" />
+        others ? (
+          <Needs all={more} trades={trades.length > 0} />
+        ) : (
+          <LineRoom trades={trades.length > 0} calm={calm} />
+        )
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
         <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
@@ -503,8 +511,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {!visits && !reading?.snapshot && !first.previewing ? (
         <>
           {oneLineMode ? (
-            !phoneOneLine && !pushOffer.open && need.length > standing.length ? (
-              <Needs all={need.filter((n) => !isStanding(n))} trades={trades.length > 0} />
+            !phoneOneLine && !pushOffer.open && !room && others ? (
+              <Needs all={more} trades={trades.length > 0} />
             ) : null
           ) : need.length || (!first.visible && calm) ? (
             <Needs all={need} trades={trades.length > 0} />
@@ -682,6 +690,16 @@ function Received(): JSX.Element | null {
     </Pane>
   ) : null;
 }
+/** The place of the one sentence, as high as it, until it is there. */
+function LineRoom(of: { trades: boolean; calm: boolean }): JSX.Element {
+  const { title, words, read } = useRoomCard(usePlug(), of);
+  return (
+    <Pane className="needs calm one-line-pane" label="What needs you">
+      <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
+      <p className="words">{words}</p>
+    </Pane>
+  );
+}
 function CalmLeaving({ but }: { but: string }): JSX.Element {
   const plug = usePlug(),
     leaving = useKnown(plug.leaving);
@@ -731,11 +749,13 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
     onPress();
   };
 
+  const sold = line.moment === 'sold',
+    title = sold ? 'Last trade' : 'Needs you';
   return (
-    <Pane className="needs warm one-line-pane" needs label="Needs you">
+    <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
       <Title
         more={
-          urgencyOf(line) !== 'forced' && line.press !== null && !confirmMost ? (
+          urgencyOf(line) !== 'forced' && line.press !== null && !sold && !confirmMost ? (
             <button
               type="button"
               className="dim"
@@ -749,7 +769,7 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
           ) : null
         }
       >
-        Needs you
+        {title}
       </Title>
       {confirmMost ? (
         <>
@@ -1347,7 +1367,8 @@ const Fresh = ({ t, fresh }: { t: TradeThen; fresh: NonNullable<TradeThen['fresh
 );
 const useFresh = (): TradeThen | null => useWould((x) => [...x.trades.values()].find((y) => y.fresh) ?? null);
 const First = ({ id, name, symbol, main }: { id: string; name: string; symbol: string; main: MarketId }): JSX.Element => {
-  const path = useKnown(usePlug().daily?.paths?.('1D'))?.[id];
+  const path = useKnown(usePlug().daily?.paths?.('1D'))?.[id],
+    ink = useSinceTone(main);
   return (
     <Line
       to={{ k: 'coin', id }}
@@ -1355,7 +1376,7 @@ const First = ({ id, name, symbol, main }: { id: string; name: string; symbol: s
       face={<Face of={symbol} />}
       name={name}
       sub={symbol}
-      mid={<Small path={path} hand={still} />}
+      mid={<Small path={path} hand={still} tone={ink} />}
       b={<Price id={main} />}
       d={<Moved id={main} />}
     />
@@ -1407,14 +1428,15 @@ export const Tile = memo(function Tile({
   far = null,
 }: {
   id: string;
-  /** One more word under it. */ more?: string;
+  /** One more word under it. `day`: how far it moved in its day. */ more?: string;
   back?: Back;
   /** What it did in that time; null for the day, which moves with the price. */ far?: Dec | null;
 }): JSX.Element | null {
   const plug = usePlug(),
     open = useOpens(),
     a = useKnown(plug.daily?.asset(id)),
-    path = useKnown(plug.daily?.paths?.(back))?.[id];
+    path = useKnown(plug.daily?.paths?.(back))?.[id],
+    ink = useSinceTone(a?.main ?? '');
   if (!a) return null;
   return (
     <Pane as="button" className="tile" r={10} edge={12} lift={12} press={() => open({ k: 'coin', id }, -1)}>
@@ -1430,14 +1452,14 @@ export const Tile = memo(function Tile({
           <b>{a.name ?? a.symbol}</b>
         )}
       </span>
-      <Small path={path} kind="tile" hand={still} {...(far ? { tone: tone(far, 4) as 'up' } : {})} />
+      <Small path={path} kind="tile" hand={still} tone={far ? (tone(far, 4) as 'up') : ink} />
       <span className="t-foot">
         <b>
           <Price id={a.main} />
         </b>
         {far === null ? <Moved id={a.main} /> : <span className={tone(far || null, 4)}>{far ? pct(far) : '–'}</span>}
       </span>
-      {more ? <small>{more}</small> : null}
+      {more ? <small>{more === 'day' ? <MovedIn id={a.main} places={1} /> : more}</small> : null}
     </Pane>
   );
 });

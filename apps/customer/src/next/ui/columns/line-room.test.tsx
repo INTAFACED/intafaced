@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import type { Known, Plug } from '../../plug.ts';
 import type { Line, Lines, Soon } from '../../plug/lines.ts';
 import { still } from '../../base/still.ts';
-import { useLineRoom } from './one-line.ts';
+import { useLineRoom, useRoomCard } from './one-line.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -87,4 +87,42 @@ it('is quiet only while nobody knows yet what there is now, where there was noth
     ]).map((one) => one.quiet),
   ).toEqual([true, false]);
   expect(visit([{ said: last(true), soon: 'maybe' }])[0]!.quiet).toBe(false);
+});
+
+it('says in the kept place that it is being read, then that nothing needs them, and never so beside a trade without its whole protection', () => {
+  const root = createRoot(document.createElement('div')),
+    was: string[] = [];
+  const read = { is: 'known', value: [], at: 0 } as const;
+  const Card = ({ soon, calm, account = 'read' }: { soon: Soon; calm: boolean; account?: 'read' | 'loading' | 'unknown' }) => {
+    const some = still(account === 'read' ? read : account === 'loading' ? { is: 'loading' as const } : { is: 'unknown' as const, why: 'no', at: 0 });
+    const plug = partial<Plug>({
+      lines: partial<Lines>({ on: true, soon: still<Soon>({ is: 'known', value: soon, at: 0 }) }),
+      positions: some,
+      holdings: some,
+      dangers: some,
+      leaving: still({ is: 'known', value: partial<{ words: string }>({ words: 'Your BTC trade stays open.' }), at: 0 }),
+    } as Partial<Plug>);
+    const { title, words } = useRoomCard(plug, { trades: true, calm });
+    was.push(`${title}: ${words}`);
+    return null;
+  };
+  const steps = [
+    <Card key="card" soon="maybe" calm={false} account="loading" />,
+    <Card key="card" soon="maybe" calm account="unknown" />,
+    <Card key="card" soon="comes" calm />,
+    <Card key="card" soon="no" calm />,
+    <Card key="card" soon="no" calm={false} />,
+  ];
+  const said = steps.map((step) => {
+    act(() => root.render(step));
+    return was.at(-1);
+  });
+  act(() => root.unmount());
+  expect(said).toEqual([
+    'What needs you: Reading your account…',
+    'What needs you: Your account can’t be read right now.',
+    'What needs you: Reading your account…',
+    'Nothing needs you now: Your BTC trade stays open.',
+    'What needs you: Your BTC trade stays open.',
+  ]);
 });
