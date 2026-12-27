@@ -1,9 +1,10 @@
 import subprocess,re,sys,shutil
 M=[
-('a book on the new one is not looked at',"if (books === undefined || book === undefined) return false;","if (books === undefined || book === undefined || held !== null) continue;"),
-('a missing book does not matter',"if (books === undefined || book === undefined) return false;","if (books === undefined || book === undefined) continue;"),
-('an older book does not matter'," || (book.timeMs < held.timeMs && !sameLevels(book, held))",""),
-('a broken book does not matter',"books.some((one) => problemOf(one) !== null) || ",""),
+('a book on the new one is not looked at',"if (held === null) continue;","continue;"),
+('a missing book does not matter',"if (books === undefined || first === undefined || last === undefined) return false;","if (books === undefined || first === undefined || last === undefined) continue;"),
+('an older book does not matter',"if (last.timeMs < held.timeMs && !sameLevels(last, held)) return false;",""),
+('a step between the two does not matter',"if (first.timeMs > held.timeMs && !sameLevels(first, held)) return false;",""),
+('a broken book does not matter',"if (books.some((book) => problemOf(book) !== null)) return false;",""),
 ('a missing list does not matter',"if (!next.ahead.lists.has(dex)) return false","continue"),
 ('other quick prices do not matter',"if (quick && (here?.mark !== there?.mark || here?.oracle !== there?.oracle)) return false;",""),
 ('no room is made',"this.changing ? own - first - MOST_ON_BOTH : own","own"),
@@ -27,9 +28,9 @@ M=[
 ('charts start anew though nothing was missed',"} else if (wanted.type === 'trades' && this.leaving?.asked.has(keyOf(wanted)) !== true) {","} else if (wanted.type === 'trades') {"),
 ('a book from the old connection is still taken',"else if (line !== this.current) return;",""),
 ('a second one that never opens is waited for for ever',"if (next.open ? now - next.openedMs >= SAME_MS : now - next.startedMs >= OPEN_MS)","if (next.open && now - next.openedMs >= SAME_MS)"),
-('only the newest book is handed on',"coin.book === null ? ahead.slice(-1) : ahead","ahead.slice(-1)"),
-('all books that were ahead are told to a market without one',"coin.book === null ? ahead.slice(-1) : ahead","ahead"),
-('no books are kept beside the newest',"[...before.filter(({ timeMs }) => timeMs > heldMs), book]","[book]"),
+('only the newest book is handed on',"for (const book of ahead) this.takeBook","for (const book of ahead.slice(-1)) this.takeBook"),
+('no books are kept beside the newest',"all.slice(Math.max(0, reached))","[book]"),
+('every book is kept',"all.slice(Math.max(0, reached))","all"),
 ('room for only one connection at the address',"line.asked.size + first + MOST_ON_BOTH > MOST_AT_ONE_ADDRESS","false"),
 ('the first book is missing at the change',"for (const wanted of [...line.asked.values()]) if (isFirst(wanted)) line.unask(wanted);\n    for (const coin of this.coins.values()) {","for (const wanted of [...line.asked.values()]) if (isFirst(wanted)) line.unask(wanted);\n    for (const coin of [...this.coins.values()].slice(1)) {"),
 ]
