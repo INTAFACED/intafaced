@@ -92,7 +92,10 @@ async function main() {
   }
 
   const EARLIER_FROM_MS = Date.parse('2026-12-26T00:00:00Z');
-  const EARLIER_UNTIL_MS = Date.parse('2026-12-26T05:28:30Z');
+  const EARLIER = [
+    [EARLIER_FROM_MS, Date.parse('2026-12-26T05:28:30Z')],
+    [Date.parse('2026-12-27T03:30:00Z'), Date.parse('2026-12-27T05:26:00Z')],
+  ];
   const startedMs = Date.now();
   const deadlineMs = startedMs + maxMinutes * 60_000;
 
@@ -127,6 +130,17 @@ async function main() {
   const liveQueue = [];
 
   const coins = COINS_POOL.filter((c) => listedSet.has(c));
+  // Everybody on the exchange's public list who traded this month, in an order that has nothing to do with how they did.
+  const list = await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json();
+  for (const row of list.leaderboardRows ?? []) {
+    const addr = String(row.ethAddress ?? '').toLowerCase();
+    const month = Object.fromEntries(row.windowPerformances ?? []).month;
+    if (!/^0x[0-9a-f]{40}$/.test(addr) || !(Number(month?.vlm) > 1000) || shardForAddress(addr, shardTotal) !== shardIndex) continue;
+    seenAddr.add(addr);
+    liveQueue.push({ addr, source: 'live_trades' });
+  }
+  liveQueue.sort((x, y) => (x.addr.slice(-8) < y.addr.slice(-8) ? -1 : 1));
+  console.log(`  Shard ${shardIndex}: ${liveQueue.length} candidates from the public list`);
   console.log(
     `Settle-Three shard ${shardIndex}/${shardTotal}: target=${targetHumans} humans, budget=${maxMinutes}m, coins=${coins.length}`,
   );
@@ -225,8 +239,11 @@ async function main() {
         stats.insufficientExcluded += 1;
         return;
       }
-      // Only people the run of 26 December (51901053050) cannot hold: it took whoever was trading at that moment.
-      if (next.source !== 'live_trades' || fillsRes.fromMs > EARLIER_FROM_MS || fillsRes.lines.some((f) => f.atMs >= EARLIER_FROM_MS && f.atMs <= EARLIER_UNTIL_MS)) {
+      // Only people the runs 51901053050, 52055839279 and 52059539432 cannot hold: they took whoever was trading at that moment.
+      if (next.source === 'transfer_hop' ||
+        next.source === 'sub_account' ||
+        fillsRes.fromMs > EARLIER_FROM_MS ||
+        fillsRes.lines.some((f) => EARLIER.some(([from, until]) => f.atMs >= from && f.atMs <= until))) {
         stats.seenBeforeExcluded += 1;
         return;
       }
