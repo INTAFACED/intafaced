@@ -4,7 +4,14 @@ import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatAmount } from '@intafaced/ledger-client/money';
 import { loadOrderRecording, RECORDED_ORDER_NOW_MS, replayRecording, startHyperliquidVenueServer } from '@intafaced/venue-hyperliquid';
-import { encodeVenueWire, isLastingWire, venueWireText } from '@intafaced/venue-contracts';
+import {
+  encodeVenueWire,
+  isLastingWire,
+  readVenueAnswer,
+  venueWireText,
+  type AsOf,
+  type UserVenueMarket,
+} from '@intafaced/venue-contracts';
 import { HttpUserVenue } from './http-user-venue.js';
 import { inOrderLane, inWatchLane } from './venue-lane.js';
 
@@ -283,6 +290,102 @@ describe('the long lists of accounts', () => {
     expect(formatAmount(p3.value[0]!.markPrice)).toBe('101000');
     expect(formatAmount(n3.value[0]!.bid!)).toBe('100990');
     expect(formatAmount(d3.value[0]!.openPrice!)).toBe('99500');
+  });
+});
+
+describe('a market list in which some rows moved', () => {
+  const row = (symbol: string, mark: string, more: Record<string, unknown> = {}) => ({
+    symbol,
+    tickSize: '0.1',
+    markRule: { known: true, value: `"${symbol}" }],{ é漢😀 \\ ${'x'.repeat(600)}` },
+    mark: { known: true, value: mark },
+    index: { known: false },
+    funding: { known: true, value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: '2026-12-27T05:00:00.000Z' } },
+    ...more,
+  });
+  const list = (rows: readonly object[], second = 1) => {
+    const at = new Date(second * 1_000).toISOString();
+    return JSON.stringify({ venueId: 'practice', value: rows, asOf: at, reportedAt: at });
+  };
+  const connected = async () => {
+    const said = { text: '' };
+    const venue = await HttpUserVenue.connect({
+      baseUrl: 'http://test.invalid',
+      timeoutMs: 1_000,
+      fetch: async (url) =>
+        new URL(String(url)).pathname === '/venue'
+          ? Response.json({ venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator' }, chainId: 1 })
+          : new Response(said.text),
+    });
+    const read = (text: string) => {
+      said.text = text;
+      return venue.markets(null);
+    };
+    return { read };
+  };
+  const [btc, eth, sol] = [row('BTC-PERP', '49188'), row('ETH-PERP', '1576.2'), row('SOL-PERP', '59.82')];
+
+  // Catches: a price, a time or a new field of one market left as it was, or given to its neighbour, because the row was put together
+  // from the last answer. Every other test reads one row, or a list in which every row is new.
+  it('says exactly what reading the whole list says, and leaves the rows that stayed alone', async () => {
+    const { read } = await connected();
+    const eth2 = row('ETH-PERP', '1576.25');
+    const eth3 = row('ETH-PERP', '9', { index: { known: true, value: '1577.26' }, funding: { known: false } });
+    let last = await read(list([btc, eth, sol]));
+    const steps: readonly (readonly [string, readonly number[]])[] = [
+      [list([btc, eth2, sol], 2), [0, 2]],
+      [list([btc, eth3, row('SOL-PERP', '60')], 3), [0]],
+      [list([btc, eth, row('SOL-PERP', '60')], 4), [0, 2]],
+      [list([btc, row('ETH-PERP', '1576.2', { zone: 'x' }), sol], 5), [0]],
+      [list([row('BTC-PERP', '49188', { mark: null }), eth, sol], 6), []],
+      [list([eth, btc, sol], 7), [2]],
+      [list([eth, btc, sol, eth2], 8), []],
+      [list([eth, sol], 9), []],
+      [list([], 10), []],
+      [list([btc, eth, sol], 11), []],
+      [
+        list([btc, eth, sol], 11).replace(
+          '"mark":{"known":true,"value":"1576.2"}',
+          '"mark":{"known":true,"value":"1"},"mark":{"known":false}',
+        ),
+        [0, 2],
+      ],
+    ];
+    for (const [text, stayed] of steps) {
+      const now = await read(text);
+      const whole = readVenueAnswer<AsOf<UserVenueMarket[]>>(text);
+      expect(now).toEqual(whole);
+      expect(venueWireText(now)).toBe(venueWireText(whole));
+      expect(JSON.stringify(encodeVenueWire(now))).toBe(JSON.stringify(encodeVenueWire(whole)));
+      for (const i of stayed) expect(now.value[i]).toBe(last.value[i]);
+      last = now;
+    }
+  });
+
+  // Catches: a row that moved read more loosely than a whole list, so that a number in place of an amount, or a cut answer, is shown.
+  it('refuses in a moved row what it refuses in a whole list', async () => {
+    const good = list([btc, eth, sol]);
+    const mark = '"value":"1576.2"';
+    for (const bad of [
+      good.replace('"tickSize":"0.1","markRule":{"known":true,"value":"\\"ETH', '"tickSize":0.1,"markRule":{"known":true,"value":"\\"ETH'),
+      good.replace(mark, '"value":"n/a"'),
+      good.replace(mark, '"value":"1576.2'),
+      good.replace(mark, '"value":'),
+      good.replace(mark, '"value":"1576.2"]'),
+      good.replace(mark, `${mark}}},{"mark":{"known":true,${mark}`).slice(0, -1),
+    ]) {
+      expect(bad).not.toBe(good);
+      const refusal = async (first: string | null) => {
+        const { read } = await connected();
+        if (first !== null) await read(first);
+        return read(bad).then(
+          () => 'no refusal',
+          (e: Error) => `${e.message}: ${String(e.cause)}`,
+        );
+      };
+      expect(await refusal(good)).toBe(await refusal(null));
+      expect(await refusal(good)).toContain('gave no usable answer');
+    }
   });
 });
 
