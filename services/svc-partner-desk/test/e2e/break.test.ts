@@ -2,7 +2,7 @@
  * The faults a fresh agent found on 22 December 2026, each as the situation that showed it. Numbers are those of the report
  * we were given. Every test here from 1 to 8 failed before the repairs.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { DeskView, OrderView, Terms } from '@intafaced/partner-desk-contract';
 import { splitSignature } from '@intafaced/venue-hyperliquid';
 import { type ApiError, type Person, addressOf, call, newWallet, signTyped, SO_FAR } from '../support/client.js';
@@ -13,6 +13,8 @@ import type { FullStatement } from '../../src/domain/full-statement.js';
 
 let world: World;
 afterEach(() => world?.close());
+beforeAll(() => World.startAhead());
+afterAll(() => World.endAhead());
 
 /** "Not placed" and a difference each take two looks, this far apart or twice that. What the exchange shows does not change in between, so they can follow soon. */
 const TWO_LOOKS_SOON = { VENUE_LAG_MS: '500' };

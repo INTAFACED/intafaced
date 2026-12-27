@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import type { InviteView } from '@intafaced/partner-desk-contract';
 import { Person, addressOf, call, newWallet } from '../support/client.js';
@@ -13,6 +13,8 @@ let world: World;
  */
 const NO_OLD_ANSWERS = { VENUE_LAG_MS: '1000' };
 afterEach(() => world?.close());
+beforeAll(() => World.startAhead());
+afterAll(() => World.endAhead());
 
 /** The statement, once the venue's total has been read after the last trade. */
 const checked = (leader: Person, deskId: string): Promise<FullStatement> =>

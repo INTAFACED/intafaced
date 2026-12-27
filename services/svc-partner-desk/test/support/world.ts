@@ -74,8 +74,32 @@ export class World {
     private readonly realDefaults: boolean,
   ) {}
 
+  private static ahead: { settings: string; next: Promise<World> } | null = null;
+  /**
+   * From here on the world for the next test starts while this one runs, so that nobody waits for it. Every test still gets one of its own,
+   * and one with other settings is made when it is asked for. Whoever calls this calls `endAhead` after the last test.
+   */
+  static startAhead(settings: Record<string, string> = {}): void {
+    const next = World.make({ ...settings }, false);
+    // Whoever takes it, or ends it, is told.
+    next.catch(() => undefined);
+    World.ahead = { settings: JSON.stringify(settings), next };
+  }
+  static async endAhead(): Promise<void> {
+    const left = World.ahead;
+    World.ahead = null;
+    await (await left?.next)?.close();
+  }
+
   /** With `realDefaults`, every wait, cache and limit is what a real service has. */
   static async open(settings: Record<string, string> = {}, realDefaults = false): Promise<World> {
+    const { ahead } = World;
+    if (realDefaults || ahead?.settings !== JSON.stringify(settings)) return World.make(settings, realDefaults);
+    World.startAhead(settings);
+    return ahead.next;
+  }
+
+  private static async make(settings: Record<string, string>, realDefaults: boolean): Promise<World> {
     // The number of the worker too: where several files run at once, they are threads of one process.
     const name = `partner_desk_${process.pid}_${threadId}_${(databases += 1)}_test`;
     const steps = [performance.now()];
