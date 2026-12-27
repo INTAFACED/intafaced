@@ -1,0 +1,13 @@
+const T = async (name, f, wants) => { const s = Date.now(); let r, bad = null; try { r = await f(); } catch (e) { bad = String(e.message).replace(/\s+/g, ' '); } print(`${wants === 'fails' ? (bad ? 'RIGHT, it failed' : 'WRONG, it passed') : bad ? 'WRONG, it failed' : 'RIGHT'} | ${name} | ${Date.now() - s} ms | ${(bad ?? r ?? '').slice(0, 330)}`); };
+const hide = (p, text) => p.addInitScript((x) => setInterval(() => { for (const b of document.querySelectorAll('button')) if ((b.ariaLabel ?? b.innerText).trim().startsWith(x)) b.remove(); }, 30), text);
+await T('long', () => t.long('BTC', 1000));
+await T('too large an order', () => t.long('BTC', 9000000), 'fails');
+await T('more out than there is', () => t.out(50000), 'fails');
+await T('a coin that is not open', () => t.close('ETH'), 'fails');
+// The same steps with their button taken away.
+await hide(t.page, 'Confirm'); await t.page.goto('/trade/futures?symbol=BTC-PERP'); await T('long without Confirm', () => t.long('BTC', 500), 'fails');
+await hide(t.page, 'Hold to'); await t.page.goto('/money'); await T('out without Hold', () => t.out(100), 'fails');
+await hide(t.page, 'Close'); await T('close without Close', () => t.close('BTC', { hold: true }), 'fails');
+print(await t.book());
+const q = await home('phone'); await hide(q.page, 'Review'); await T('phone long without Review', () => q.long('ETH', 200), 'fails');
+print(await t.book());
