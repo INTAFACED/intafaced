@@ -1,7 +1,7 @@
 const out = [];
 for (const [name, address] of [["coming", "0xa6eff0bdf849832e2611d41e1f0cfae4bcac51e8"], ["missing", "0xa6eff0bdf849832e2611d41e1f0cfae4bcac51e8"]]) {
   const v = await kit.openTester({ size: 'laptop' });
-  await v.page.route('**/accountLook.before*', async (route) => { const r = await route.fetch(); const x = await r.json(); const b = x.result?.data?.before; if (b?.fills.length) { b.state = name; b.closed = []; b.fills = b.fills.slice(0, 2); b.from = b.fills.at(-1).at; } await route.fulfill({ response: r, json: x }); });
+  await v.page.addInitScript((name) => { const real = window.fetch.bind(window); window.fetch = async (...a) => { const r = await real(...a); if (!String(a[0]?.url ?? a[0]).includes('accountLook.before')) return r; const x = await r.json(); const b = x.result?.data?.before; if (b?.fills.length) { b.state = name; b.closed = []; b.fills = b.fills.slice(0, 2); b.from = b.fills.at(-1).at; } return new Response(JSON.stringify(x), { status: r.status, headers: { 'content-type': 'application/json' } }); }; }, name);
   const told = []; v.page.on('response', async (r) => { if (r.url().includes('accountLook.before')) { const b = (await r.json().catch(() => null))?.result?.data?.before; told.push(b ? `${b.state} closed ${b.closed.length} fills ${b.fills.length} from ${b.from} BTC ${b.fills.filter((x) => x.symbol === 'BTC-PERP').length}` : 'null'); } });
   await v.page.goto(`${kit.PUBLIC}/`); await kit.wait(4000);
   await v.page.locator('input[aria-label="Public address"]').first().fill(address).catch(async () => v.page.getByPlaceholder(/Public address|0x/).first().fill(address));
