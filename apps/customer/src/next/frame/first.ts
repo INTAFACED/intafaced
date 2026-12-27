@@ -4,6 +4,9 @@
  * the places where the boxes of this person stood last. All the rest, and the words, come with the desk's own files (`index.ts`). It goes in the very
  * moment the real desk is whole.
  *
+ * Where this version has stood before, its files lie in the browser's cache, and the desk needs every moment for itself. There the boxes are all: the words
+ * come only when the desk doesn't.
+ *
  * It holds no figure, nothing to press, and of a person only how their boxes stand. It lies in a shadow tree, so nothing that looks for a box of
  * the desk ever finds one here.
  */
@@ -24,11 +27,19 @@ interface Given {
   letters?: string | undefined;
   /** The file with the rest of the frame. */
   rest?: string | undefined;
+  /** The name of this version: no two with the same one ask for other files. */
+  version?: string | undefined;
   /** Whoever the head script asked. It tells who this is as soon as the server has said so. */
   asked: Told | undefined;
 }
 /** A real desk that isn't whole after this long is seen as it is. */
 const WHOLE_MS = 600;
+/** The version whose desk stood in this browser last. */
+const STOOD = 'intafaced.next.desk-files';
+/** Files out of the cache are here by then. */
+const CACHED_MS = 250;
+/** Later than this it is something else that the desk waits for, and there is time for words. */
+const WORDS_MS = 700;
 
 const kept = (where: () => Storage, key: string): string | null => {
   try {
@@ -49,29 +60,52 @@ function likely(): Who {
   }
   return all.length > 1 ? undefined : (all[0] ?? null);
 }
+/** When the page has nothing else to do. Where a browser can't say, not before the desk has had its time. */
+const idle = (go: () => void): unknown => (window.requestIdleCallback ? requestIdleCallback(go) : setTimeout(go, 2_000));
 /** Whether everything that stands in a real desk has come. Its parts may follow it by a moment. */
 const whole = (desk: Element): boolean => !desk.querySelector('.box:not([hidden]) > .boxHost > .pending');
 
-export default function first({ sheets, letters, rest, asked }: Given): void {
+/** True when it asks for the desk's letters itself. */
+export default function first({ sheets, letters, rest, version, asked }: Given): boolean {
   const page = document.documentElement,
     host = h('div', { id: FRAME, 'aria-hidden': 'true', inert: 'inert' }),
     shade = host.attachShadow({ mode: 'open' }),
-    links = sheets.map((href) => h('link', { rel: 'stylesheet', crossorigin: 'anonymous', href }) as HTMLLinkElement),
-    come: Promise<unknown>[] = links.map((link) => new Promise((here, gone) => ((link.onload = here), (link.onerror = gone))));
+    links: HTMLLinkElement[] = [],
+    known = version !== undefined && kept(() => localStorage, STOOD) === version,
+    // A word that needs the letters, though nobody sees it, brings them with the first drawing and ahead of the app's scripts. A hint waits behind those,
+    // and for a hint or a `load()` Chrome holds back the page's first picture, up to 100 ms.
+    word = h('i', { style: 'position:absolute;visibility:hidden;font:12px Inter' }, 'a');
   sizeAhead('desk');
   host.style.cssText = 'position:fixed;inset:0;z-index:1;pointer-events:none';
-  shade.append(...links, h('style', '', sheet));
+  shade.append(h('style', '', sheet));
   page.append(host);
-  // A word that needs the letters, though nobody sees it, brings them with the first drawing and ahead of the app's scripts. A hint waits behind those, and
-  // for a hint or a `load()` Chrome holds back the page's first picture, up to 100 ms.
-  const word = h('i', { style: 'position:absolute;visibility:hidden;font:12px Inter' }, 'a');
-  if (letters) {
-    const inter = new FontFace('Inter', `url(${letters})`, { weight: '100 900' });
-    document.fonts.add(inter);
-    come.push(inter.loaded.then(() => word.remove()));
-  }
 
-  let begun = false;
+  let begun = false,
+    asks = false,
+    script: HTMLElement | undefined,
+    came: (all: unknown) => void;
+  const more = (): void => {
+    if (rest && !script) document.head.append((script = h('script', { type: 'module', crossorigin: 'anonymous', src: rest })));
+  };
+  const words = (): void => {
+    if (asks || frame.over) return;
+    asks = true;
+    more();
+    const all = sheets.map((href) => {
+      const link = h('link', { rel: 'stylesheet', crossorigin: 'anonymous', href }) as HTMLLinkElement;
+      links.push(link);
+      return new Promise<unknown>((here, gone) => ((link.onload = here), (link.onerror = gone)));
+    });
+    shade.prepend(...links);
+    if (letters) {
+      const inter = new FontFace('Inter', `url(${letters})`, { weight: '100 900' });
+      document.fonts.add(inter);
+      all.push(inter.loaded.then(() => word.remove()));
+      if (begun) shade.append(word);
+    }
+    came(Promise.all(all));
+  };
+
   const frame: Frame = {
     who: likely(),
     said: false,
@@ -80,17 +114,18 @@ export default function first({ sheets, letters, rest, asked }: Given): void {
     begin() {
       if (begun || frame.over) return;
       draw();
-      if (letters) shade.append(word);
+      if (letters && asks) shade.append(word);
       performance.mark(FRAME);
     },
     search: [cap('mod'), keys('mod K')],
     shade,
     links,
-    come: Promise.all(come),
+    come: new Promise((go) => (came = go)),
     own,
     film,
     place,
     area: { w: 0, h: 0 },
+    drawn: '',
     size: () => `${innerWidth} ${innerHeight} ${sharpOf()}`,
     sign(who) {
       let n = 0;
@@ -112,6 +147,7 @@ export default function first({ sheets, letters, rest, asked }: Given): void {
       if (was) was.replaceWith(summit);
       else shade.append(summit);
       frame.area = { w: main.clientWidth, h: main.clientHeight };
+      frame.drawn = frame.size();
       return { summit, main };
     },
   };
@@ -122,7 +158,7 @@ export default function first({ sheets, letters, rest, asked }: Given): void {
       { main } = frame.room(),
       { area } = frame;
     frame.stands = false;
-    if (who === undefined || !area.w || !area.h) return;
+    if (who === undefined || !area.w || !area.h) return more();
     let boxes: number[][] = [];
     try {
       const last = JSON.parse(own(who, 'desk:stood') ?? 'null') as { sign: string; boxes: number[][] } | null;
@@ -138,28 +174,45 @@ export default function first({ sheets, letters, rest, asked }: Given): void {
       main.append(box);
     }
     frame.stands = boxes.length > 0;
+    // Places that nobody has kept are worked out by the desk's own sums.
+    if (!frame.stands) more();
   };
   window.__ifcFrame = frame;
   // Right before the page's first picture is painted. Until then the head script is out of the way, and the question who this is leaves first.
   requestAnimationFrame(frame.begin);
-  if (rest) document.head.append(h('script', { type: 'module', crossorigin: 'anonymous', src: rest }));
+  if (known) {
+    setTimeout(() => {
+      const files = [...document.querySelectorAll<HTMLLinkElement>('link[rel=modulepreload]')];
+      if (!files.every(({ href }) => performance.getEntriesByName(href).length)) words();
+    }, CACHED_MS);
+    setTimeout(() => idle(words), WORDS_MS);
+  } else words();
 
   let soon: ReturnType<typeof setTimeout> | undefined;
-  const leave = (): void => {
+  const leave = (desk?: Element | null): void => {
     if (frame.over) return;
     frame.over = true;
     clearTimeout(soon);
     eye.disconnect();
     host.remove();
     performance.mark(`${FRAME}-over`);
+    if (!desk) return;
+    // It keeps the places for the next visit.
+    idle(more);
+    if (known || version === undefined) return;
+    try {
+      localStorage.setItem(STOOD, version);
+    } catch {
+      // the next visit is like a first one
+    }
   };
   // It is told of every drawing before anybody sees it, so between this and the real desk there is no picture without either.
   const eye = new MutationObserver(() => {
     const root = document.getElementById('root'),
       desk = root?.querySelector('.summit');
     if (!root?.firstElementChild) return;
-    if (!desk || whole(desk)) leave();
-    else soon ??= setTimeout(leave, WHOLE_MS);
+    if (!desk || whole(desk)) leave(desk);
+    else soon ??= setTimeout(() => leave(desk), WHOLE_MS);
   });
   eye.observe(page, { childList: true, subtree: true });
   if (asked)
@@ -171,4 +224,5 @@ export default function first({ sheets, letters, rest, asked }: Given): void {
       if (frame.told) frame.told(same);
       else if (!same && begun) draw();
     };
+  return !known;
 }

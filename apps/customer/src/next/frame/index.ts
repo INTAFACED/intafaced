@@ -40,14 +40,12 @@ export default function dress(frame: Frame): void {
     return groups(desk.tree).map((g) => [g, rects.get(g.g)!] as const);
   };
   let dressed = false,
-    stood = frame.size(),
     stands: Known | undefined;
   const draw = (): void => {
     const { who } = frame,
       { summit, main } = frame.room(),
       { area } = frame,
       film = frame.film();
-    stood = frame.size();
     if (!area.w || !area.h) return;
     const desks = deskOf(who),
       desk = deskAt(desksOn(desks), area.w, area.h, kinds),
@@ -74,13 +72,13 @@ export default function dress(frame: Frame): void {
   if (!frame.over && !frame.stands) draw();
   const resized = (): void => {
     if (frame.over) removeEventListener('resize', resized);
-    else if (stood !== frame.size()) draw();
+    else if (frame.drawn !== frame.size()) draw();
   };
   addEventListener('resize', resized);
   addEventListener('pagehide', () => {
     const { who, area } = frame;
     // The places are those of a window of this size, and nobody's as long as nobody knows whose they are.
-    if (who === undefined || !area.w || stood !== frame.size()) return;
+    if (who === undefined || !area.w || frame.drawn !== frame.size()) return;
     const boxes = boxesOf(deskAt(desksOn(deskOf(who)), area.w, area.h, kinds), area.w, area.h).map(([, { x, y, w, h }]) => [x, y, w, h]);
     try {
       localStorage.setItem(`intafaced.next.${who ?? 'visitor'}.desk:stood`, JSON.stringify({ sign: frame.sign(who), boxes }));

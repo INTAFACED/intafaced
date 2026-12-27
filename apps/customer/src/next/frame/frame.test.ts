@@ -237,6 +237,82 @@ it('says that nobody is signed in once the server has said so, and not before', 
   expect(shade()!.querySelector('.wallet')!.textContent).toContain('Create an account');
 });
 
+// Catches: somebody who opens the desk every day and pays for what only a first visit needs, a page without words because their files are gone from the
+// browser's cache, and places that nobody keeps for the visit after.
+it('draws the boxes alone where this version has stood before, and more only when the desk does not come', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const idle: (() => void)[] = [];
+  vi.stubGlobal('requestIdleCallback', (go: () => void) => idle.push(go));
+  vi.stubGlobal(
+    'FontFace',
+    class {
+      loaded = Promise.resolve();
+    },
+  );
+  let here: string[] = [];
+  vi.spyOn(performance, 'getEntriesByName').mockImplementation((name) => (here.includes(name) ? [{} as PerformanceEntry] : []));
+  document.head.innerHTML = '<link rel="modulepreload" href="https://x.test/start.js">';
+  const given = { sheets: ['/desk.css'], letters: '/inter.woff2', rest: '/rest.js', asked: {} },
+    asksFor = () =>
+      [...(shade()?.querySelectorAll('link') ?? []), ...document.head.querySelectorAll('script[src="/rest.js"]')].map(
+        (one) => one.getAttribute('href') ?? one.getAttribute('src'),
+      ),
+    stand = async () => {
+      document.getElementById('root')!.innerHTML = '<div class="summit"></div>';
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(shade()).toBeNull();
+    },
+    next = () => {
+      document.getElementById('root')!.innerHTML = '';
+      document.head.querySelectorAll('script').forEach((one) => one.remove());
+      idle.length = 0;
+    };
+  // A first visit asks for all of it at once.
+  expect(first({ ...given, version: 'one' })).toBe(true);
+  expect(asksFor()).toEqual(['/desk.css', '/rest.js']);
+  await stand();
+
+  // The next one has its boxes and nothing more, and the places are kept for the one after when there is time.
+  next();
+  here = ['https://x.test/start.js'];
+  expect(first({ ...given, version: 'one' })).toBe(false);
+  expect(places().length).toBeGreaterThan(8);
+  vi.advanceTimersByTime(600);
+  expect(asksFor()).toEqual([]);
+  await stand();
+  idle.forEach((go) => go());
+  expect(asksFor()).toEqual(['/rest.js']);
+
+  // The desk waits for something else, as for a slow answer.
+  next();
+  first({ ...given, version: 'one' });
+  vi.advanceTimersByTime(800);
+  expect(asksFor()).toEqual([]);
+  idle.forEach((go) => go());
+  expect(asksFor()).toEqual(['/desk.css', '/rest.js']);
+  await stand();
+
+  // Its files aren't in the cache any more.
+  next();
+  here = [];
+  first({ ...given, version: 'one' });
+  vi.advanceTimersByTime(300);
+  expect(asksFor()).toEqual(['/desk.css', '/rest.js']);
+  await stand();
+
+  // Another version has other files. And a desk of their own that nobody has kept the places of needs the sums of the other half.
+  next();
+  expect(first({ ...given, version: 'two' })).toBe(true);
+  await stand();
+  next();
+  keep('visitor', pulled(40));
+  expect(first({ ...given, version: 'two' })).toBe(false);
+  expect(asksFor()).toEqual(['/rest.js']);
+  document.head.innerHTML = '';
+  vi.useRealTimers();
+});
+
 // Catches: the desk of one of two people who both use this browser, shown to the other one.
 it('puts no box anywhere while two people may be the one', () => {
   for (const who of [ANN, BOB]) {

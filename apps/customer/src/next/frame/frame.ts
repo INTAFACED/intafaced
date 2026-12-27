@@ -34,6 +34,8 @@ export interface Frame {
   room(): { summit: HTMLElement; main: HTMLElement };
   /** How much room its boxes have. */
   area: { w: number; h: number };
+  /** The size it had when that was measured. */
+  drawn: string;
   place(box: HTMLElement, at: Rect): void;
   /** Hears who this is, and whether that is who was likely. */
   told?: (same: boolean) => void;

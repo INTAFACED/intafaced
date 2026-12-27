@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
 import { askEarly } from '../shared/early-question';
+import { watchFiles } from './late-files';
 import { NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
 
 /** The files that each page of the app starts with, beside those that every page needs. */
@@ -170,15 +171,21 @@ export const bootScript = (files: PageFiles, frame = '', sheets: readonly string
       line.append(again);
     });
   }
-  // Until the files are here the desk's own frame stands (\`next/frame/\`), for everybody who doesn't come from the film. It asks for its letters and its
-  // other half itself.
-  if (page === 'desk' && !narrow && !/[?&]from=film(&|$)/.test(location.search)) try {
+  var own = files[page !== 'door' && narrow ? 'phone' : page], font = /[.]woff2$/, lettered;
+  // Until the files are here the desk's own frame stands (\`next/frame/\`), for everybody who doesn't come from the film. It asks for its other half itself,
+  // and on a first visit for its letters. The name of this script is the version: it holds the names of all files.
+  if (page === 'desk' && !narrow && !held) try {
     ${frame}
+    lettered = deskFrame({
+      sheets: ${JSON.stringify(sheets)},
+      letters: own.find(function (href) { return font.test(href); }),
+      rest: ${JSON.stringify(rest)},
+      version: (document.currentScript || {}).src,
+      asked: asked,
+    });
   } catch (e) {}
-  var framed = typeof deskFrame === 'function', letters;
-  files[page !== 'door' && narrow ? 'phone' : page].forEach(function (href) {
-    if (framed && /[.]woff2$/.test(href)) return void (letters = href);
-    if (!framed && href === ${JSON.stringify(rest ?? '')}) return;
+  own.forEach(function (href) {
+    if (href === ${JSON.stringify(rest ?? '')} || (lettered && font.test(href))) return;
     var hint = document.createElement('link');
     hint.rel = /[.]js$/.test(href) ? 'modulepreload' : 'preload';
     if (hint.rel === 'preload') hint.as = /[.]css$/.test(href) ? 'style' : 'font';
@@ -186,9 +193,7 @@ export const bootScript = (files: PageFiles, frame = '', sheets: readonly string
     hint.setAttribute('href', href);
     document.head.append(hint);
   });
-  if (framed) try {
-    deskFrame({ sheets: ${JSON.stringify(sheets)}, letters: letters, rest: ${JSON.stringify(rest)}, asked: asked });
-  } catch (e) {}
+  if (!held) (${watchFiles})(page === 'desk' && !narrow);
 })();
 `;
 

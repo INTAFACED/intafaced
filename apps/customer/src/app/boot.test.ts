@@ -50,9 +50,11 @@ it.each([
 
 // Catches: the desk's frame over another page, on a phone or over the film's last picture; a desk without letters, or with letters that wait behind the
 // app's scripts; and a frame that breaks and takes the page's files with it.
-const FRAME = 'var deskFrame = function (is) { drawFrame(is); };';
+const FRAME = 'var deskFrame = function (is) { return drawFrame(is); };';
 it.each([
   ['/trade/futures', '', 1440, true],
+  ['/trade/futures', '', 1440, 'as somebody who has its files'],
+  ['/trade/futures', '', 1440, 'broken'],
   ['/trade/futures/', '?symbol=ETH-PERP', 1440, true],
   ['/trade/futures', '?from=film&place=order', 1440, false],
   ['/trade/futures', '', 393, false],
@@ -60,7 +62,8 @@ it.each([
   ['/login', '', 1440, false],
 ])('draws the desk before its files are here: %s%s in a window of %i, %s', (pathname, search, width, drawn) => {
   const draw = vi.fn(() => {
-    throw new Error('broken');
+    if (drawn === 'broken') throw new Error(drawn);
+    return drawn === true;
   });
   vi.stubGlobal('drawFrame', draw);
   vi.stubGlobal('navigator', {});
@@ -70,12 +73,15 @@ it.each([
   const files = { ...FILES, desk: ['/rest.js', ...FILES.desk] };
   new Function(bootScript(files, FRAME, ['/start.css', '/desk.css'], '/rest.js'))();
   expect(draw.mock.calls).toEqual(
-    drawn ? [[{ sheets: ['/start.css', '/desk.css'], letters: '/desk.woff2', rest: '/rest.js', asked: undefined }]] : [],
+    drawn
+      ? [[{ sheets: ['/start.css', '/desk.css'], letters: '/desk.woff2', rest: '/rest.js', version: undefined, asked: undefined }]]
+      : [],
   );
   const hints = [...document.head.querySelectorAll('link:not(#film-held)')].map((one) => one.getAttribute('href')!);
-  expect(hints).toHaveLength(3);
-  expect(hints.includes('/rest.js')).toBe(drawn);
-  expect(hints.includes('/desk.woff2')).toBe(!drawn && pathname.startsWith('/trade') && width > 1000);
+  // The frame asks for its other half itself, and for the letters when it says so.
+  expect(hints).toHaveLength(drawn === true ? 2 : 3);
+  expect(hints).not.toContain('/rest.js');
+  expect(hints.includes('/desk.woff2')).toBe(drawn !== true && pathname.startsWith('/trade') && width > 1000);
 });
 
 // Catches: a desk drawn for whoever was here last, although the server has named somebody else or nobody, and one drawn for nobody because it didn't answer.
