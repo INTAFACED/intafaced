@@ -6,7 +6,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        which: [new, old]
+        which: [new]
         fault: [none, none2, short45, short20, alone]
     runs-on: ubuntu-24.04
     steps:
@@ -42,4 +42,4 @@ jobs:
           [ ${{ matrix.which }} = new ] || cp ../../lab-old-share.txt test/e2e/two-copies-share.test.ts
           case ${{ matrix.which }}-${{ matrix.fault }} in new-none*) n=20 ;; *) n=3 ;; esac
           for i in $(seq 1 $n); do node_modules/.bin/vitest run test/e2e/two-copies-share.test.ts > /tmp/o 2>&1; echo "LAB ${{ matrix.which }} ${{ matrix.fault }} rc $? $(sed -E 's/\x1b\[[0-9;]*m//g' /tmp/o | grep -E 'SHARE|test.ts \(|^(AssertionError|Error)' | sort -u | cut -c1-150 | tr '\n' ' ')"; done
-          tail -30 /tmp/o; exit 0
+          tail -60 /tmp/o; exit 0

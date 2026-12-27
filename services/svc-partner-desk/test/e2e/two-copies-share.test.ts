@@ -57,6 +57,8 @@ it('both ask as much as they can for more than a minute: together they stay unde
   const began = Date.now();
   const loads = Promise.all([load(member.base, 'here'), load(other, 'other')]);
   await spentSince(began);
+  const open = await world.sql`SELECT answered, count(*)::int AS n, sum(points)::int AS points, min(extract(epoch FROM clock_timestamp() - taken_at))::int AS youngest FROM partner_desk.request_blocks GROUP BY 1`;
+  process.stdout.write(`SHARE rows ${JSON.stringify(open)} after ${Date.now() - began} ms\n`);
   await world.minuteGoesOn(SKIPPED_MS);
   await Promise.all([member.base, other].map((url) => forward({ service: serviceAt(url) }, SKIPPED_MS)));
   // The minute is over a few seconds later. Then both get something again, and spend that too.

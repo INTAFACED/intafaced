@@ -357,20 +357,16 @@ export class World {
   private readonly skipped: { at: number; ms: number }[] = [];
   /**
    * The minute that every copy of the service counts its points in goes on by this much, as if so much time had passed: in the database, where
-   * the copies count, and here, where the venue's count is held against it. It does so in a moment in which every question is answered. So
-   * none is taken at the one time and counted at the other.
+   * the copies count, and here, where the venue's count is held against it. A question that has no answer yet goes on counting from now, since
+   * it may still be on its way to the venue.
    */
   async minuteGoesOn(ms: number): Promise<void> {
-    const skip = () =>
-      this.sql.begin(async (sql) => {
-        await sql`SELECT pg_advisory_xact_lock(hashtext('partner_desk.request_blocks'))`;
-        const [open] = await sql`SELECT 1 FROM partner_desk.request_blocks WHERE NOT answered LIMIT 1`;
-        if (open) return false;
-        await sql`UPDATE partner_desk.request_blocks SET taken_at = taken_at - ${ms} * interval '1 millisecond'`;
-        this.skipped.push({ at: Date.now(), ms });
-        return true;
-      });
-    await until('every question to be answered', skip, { good: (is) => is, seconds: 90, everyMs: 20 });
+    await this.sql.begin(async (sql) => {
+      // Nobody takes any while this runs: see `take_points`.
+      await sql`SELECT pg_advisory_xact_lock(hashtext('partner_desk.request_blocks'))`;
+      await sql`UPDATE partner_desk.request_blocks SET taken_at = taken_at - ${ms} * interval '1 millisecond' WHERE answered`;
+      this.skipped.push({ at: Date.now(), ms });
+    });
   }
 
   /** What the service and its copies asked the venue, by the time of the minute it is counted in. */
