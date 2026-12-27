@@ -1,45 +1,9 @@
-// installs, on a page's context, reads that fail or come late
-const install = async (p) => {
-  const ctx = p.context();
-  if (ctx.rig) return ctx.rig;
-  const rig = (ctx.rig = { fail: null, slow: [], hits: new Set() });
-  await ctx.route((u) => u.pathname.startsWith('/api/'), async (route) => {
-    const u = new URL(route.request().url()), path = u.pathname + decodeURIComponent(u.search);
-    const on = rig.fail || rig.slow.length;
-    if (on && u.pathname.endsWith('/api/v1/together')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
-    if (rig.fail?.test(path)) { rig.hits.add('fail ' + u.pathname); return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"unavailable"}' }); }
-    const s = rig.slow.find((x) => x.re.test(path));
-    if (s) { rig.hits.add(`slow ${s.ms} ${u.pathname}`); await new Promise((r) => setTimeout(r, s.ms)); }
-    return route.fallback().catch(() => {});
-  });
-  return rig;
-};
-// every change of the loss that stands visibly on the screen
-const watchSeen = async (p) => {
-  const ctx = p.context();
-  if (ctx.watchingSeen) return;
-  ctx.watchingSeen = true;
-  await ctx.addInitScript(() => {
-    const t0 = performance.now(); window.seen = []; let last = '';
-    setInterval(() => {
-      const now = new Set();
-      if (document.body) { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
-        while ((n = w.nextNode())) { if (!/would close your/.test(n.textContent)) continue;
-          if (n.parentElement.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) now.add(n.textContent.trim().replace(/^.*?(A \d+%|[A-Z]+[’']s worst)/, '$1')); } }
-      const said = [...now].join(' | ');
-      if (said !== last) window.seen.push([Math.round((performance.now() - t0) / 100) / 10, (last = said) || '(nothing)']);
-    }, 100);
-  });
-};
-const short = (x) => x.map(([t, s]) => `${t}s ${s.replace(/SOL.s worst day this year would close your trade, costing /, 'worst-day ')}`).join(' ; ');
-const year = /pastPrices|dayLines|marketDays|candles\?[^ ]*interval=1d/i, worth = /\/venue\/(account-summary|balances)/;
-const ph = await home('phone');
-for (const [who, p] of [['computer', page], ['phone', ph.page]]) {
-  await watchSeen(p); const rig = p.context().rig;
-  for (const [name, slow] of [['plain', []], ['plain again', []], ['year late', [{ re: year, ms: 9000 }]], ['worth late', [{ re: worth, ms: 9000 }]]]) {
-    rig.slow = slow; rig.fail = null;
-    await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(18000);
-    print(who, name, short(await p.evaluate(() => window.seen)));
-  }
-  rig.slow = [];
-}
+page.context().rig.slow = []; page.context().rig.fail = null;
+await page.goto('https://app.local-test.invalid/trade/perps?symbol=SOL-PERP'); await page.waitForTimeout(14000);
+await page.getByText(/Cross · 10×/).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'20×',exact:true}).click(); await page.waitForTimeout(1000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+await page.mouse.dblclick(1360,133); await page.keyboard.press('Control+a'); await page.keyboard.type('40000'); await page.waitForTimeout(2000);
+const box = page.getByRole('checkbox',{name:/Auto-sell/}); if (await box.isChecked()) await box.click();
+await page.waitForTimeout(2000);
+await t.snap('add-ticket');
