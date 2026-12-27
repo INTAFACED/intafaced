@@ -1,16 +1,13 @@
 const ticket = page.locator('.ticket').first();
 const key = async () => (await ticket.locator('.orderAction').innerText()).replace(/\s+/g, ' ');
-await ticket.getByText('limit', { exact: true }).first().click();
-await page.waitForTimeout(400);
-await ticket.locator('button[aria-label="Size in"]').click();
-await page.waitForTimeout(400);
-await page.locator('[data-unit-menu] [role=option]', { hasText: 'USDC' }).first().click();
-await page.waitForTimeout(400);
-await ticket.locator('[data-label="Size"] input').fill('500');
-await ticket.locator('[data-label="Limit price"] input').fill('48500');
-await page.waitForTimeout(800);
-print('WITH STOP ' + (await key()));
-await ticket.getByText('Auto-sell', { exact: true }).first().click();
-await page.waitForTimeout(800);
-print('NO STOP ' + (await key()));
-await t.snap('once-now');
+const dialog = async () => (await page.locator('dialog[open]').last().innerText().catch(() => 'no window')).replace(/\s+/g, ' ').slice(0, 500);
+print('BEFORE ' + (await key()));
+const b = ticket.locator('.orderAction button.cta');
+await b.dblclick();
+for (let i = 0; i < 10; i++) {
+  await page.waitForTimeout(i < 4 ? 150 : 600);
+  print(i + ' key: ' + (await key()) + ' | notice: ' + (await page.locator('.notice').innerText().catch(() => 'none')).replace(/\s+/g, ' ') + ' | window: ' + (await page.locator('dialog[open]').count()));
+}
+await t.snap('once-placed');
+print('WINDOW ' + (await page.locator('dialog[open]').count() ? await dialog() : 'none'));
+print('ORDERS ' + (await page.locator('.panel', { hasText: 'Open orders' }).last().innerText()).replace(/\s+/g, ' ').slice(0, 500));
