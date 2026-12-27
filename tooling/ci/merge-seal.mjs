@@ -46,7 +46,8 @@ const newest = (runs) => [...(runs ?? [])].sort((a, b) => b.id - a.id)[0] ?? nul
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 
 // The jobs are read by name in both shapes: with the tooling tests as jobs of their own or as a step of the Doctrine gates, and
-// with or without the jobs that only summed up the Rust and model ones (project-state decision PR #5549).
+// with or without the jobs that only summed up the Rust and model ones (project-state decision PR #5549), and with the apps' types
+// and build in the one job or in one of their own.
 export function judgeCi({ run, jobs, files }) {
   if (!run) return waiting('CI has not started on this commit');
   if (run.status !== 'completed') return waiting('CI is still running');
@@ -61,6 +62,7 @@ export function judgeCi({ run, jobs, files }) {
   // As many as the run itself was split into, so it can be split otherwise.
   const width = (kind) => Math.max(0, ...names.map((n) => Number(new RegExp(`^${kind} \\(\\d+/(\\d+)\\)$`).exec(n)?.[1] ?? 0)));
   for (let i = 1; i <= width('Tooling tests'); i++) need.push(`Tooling tests (${i}/${width('Tooling tests')})`);
+  if (names.includes('Typecheck & build (apps)')) need.push('Typecheck & build (apps)');
   if (flags.rust) need.push('Rust (clippy & guards)');
   const ran = (pattern) => names.some((n) => pattern.test(n) && results.get(n) === 'success');
   const missing = need.filter((name) => results.get(name) !== 'success');
