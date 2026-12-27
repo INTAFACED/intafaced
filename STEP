@@ -1,2 +1,1 @@
-const h=await page.evaluate(()=>{const els=[...document.querySelectorAll('select, input')].filter(e=>e.offsetParent).map(e=>({tag:e.tagName,aria:e.getAttribute('aria-label'),ph:e.placeholder,opts:e.tagName==='SELECT'?[...e.options].map(o=>o.value+':'+o.text):undefined}));return els});
-print(h);
+await page.mouse.click(1388,133); await page.waitForTimeout(1200); await t.snap('unit3');
