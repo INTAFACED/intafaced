@@ -1,4 +1,5 @@
 // What a walk's steps may use on GitHub's machine, under the names our beta's testers have.
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -48,10 +49,10 @@ export const units = (x) => {
 const asking = new WeakMap();
 function hearsAsking(page) {
   const open = new Set();
-  const now = { open, since: Date.now() };
+  const now = { open, since: performance.now() };
   asking.set(page, now);
-  page.on('request', (r) => (open.add(r), (now.since = Date.now())));
-  for (const over of ['requestfinished', 'requestfailed']) page.on(over, (r) => (open.delete(r), (now.since = Date.now())));
+  page.on('request', (r) => (open.add(r), (now.since = performance.now())));
+  for (const over of ['requestfinished', 'requestfailed']) page.on(over, (r) => (open.delete(r), (now.since = performance.now())));
 }
 export async function settlePage(page, most = 10_000) {
   const now = asking.get(page);
@@ -59,8 +60,8 @@ export async function settlePage(page, most = 10_000) {
   const comes = () =>
     document.fonts.status !== 'loaded' ||
     document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity);
-  for (const end = Date.now() + most; Date.now() < end; await wait(100))
-    if (!now.open.size && Date.now() - now.since > 300 && !(await page.evaluate(comes).catch(() => true))) return;
+  for (const end = performance.now() + most; performance.now() < end; await wait(100))
+    if (!now.open.size && performance.now() - now.since > 300 && !(await page.evaluate(comes).catch(() => true))) return;
 }
 
 let venue = null;
@@ -116,15 +117,16 @@ async function mailedCode(email, purpose, before = null) {
 
 /**
  * There is no graphics chip on this machine: every picture a page draws costs processor time, sixty times a second, and most of them nobody looks
- * at. So a page draws when it is told to: eight times a second while a call to it runs and `AFTER` ms longer, which the app's own liquid still
- * takes for motion (it gives up at 200 ms), and then not at all until the next call. Its prices and its state go on meanwhile. Between two steps
- * the whole browser stands still, as in a laptop that is closed for a moment.
+ * at. So a page draws when it is used: eight times a second while a call to it runs and AFTER ms longer, which the app's own liquid still takes
+ * for motion (it gives up at 200 ms), and then not at all until the next call. Its prices and its state go on meanwhile. Between two steps the
+ * whole browser stands still, as in a laptop that is closed for a moment.
  */
 const FPS = 8;
-/** A press waits until what it is meant for stands still over two pictures. */
-const PRESS = /^(click|dblclick|tap|hover|check|uncheck|dragAndDrop|mouse|keyboard|touchscreen|fill|type|press|selectOption|scrollIntoView)/;
-const PRESS_FPS = 30;
 const AFTER = 2000;
+/** A press waits until what it is meant for stands still over two pictures, so there they come quicker. */
+const PRESS_FPS = 30;
+const PRESS =
+  /^(click|dblclick|tap|hover|check|uncheck|dragAndDrop|mouse|keyboard|touchscreen|fill|type|press|selectOption|scrollIntoView)/;
 let browser = null;
 let root = null;
 let opening = Promise.resolve();
@@ -174,7 +176,7 @@ async function start(options) {
       for (const one of used) {
         one.calls--;
         one.presses -= presses;
-        one.last = Date.now();
+        one.last = performance.now();
       }
     }
   };
@@ -183,12 +185,14 @@ async function start(options) {
 /** From here on this page's pictures wait to be asked for. */
 async function watch(page) {
   const cdp = await page.context().newCDPSession(page);
-  const one = { cdp, calls: 0, presses: 0, last: Date.now(), fps: 0, asleep: false, pid: 0 };
-  one.moves = () => !one.asleep && (one.fps > 0 || one.calls > 0 || Date.now() - one.last < AFTER);
+  const one = { cdp, calls: 0, presses: 0, last: performance.now(), fps: 0, asleep: false, pid: 0 };
+  one.moves = () => !one.asleep && (one.fps > 0 || one.calls > 0 || performance.now() - one.last < AFTER);
   one.frame = () =>
     (turn = turn
       .catch(noop)
-      .then(() => Promise.race([cdp.send('HeadlessExperimental.beginFrame'), wait(5000).then(() => fail('a picture of the page never came'))])));
+      .then(() =>
+        Promise.race([cdp.send('HeadlessExperimental.beginFrame'), wait(5000).then(() => fail('a picture of the page never came'))]),
+      ));
   one.goesOn = async () => {
     one.asleep = false;
     signal([one.pid], 'SIGCONT');
@@ -257,7 +261,10 @@ export async function wake() {
   if (!stopped.length) return;
   const [now, ...others] = [...pages.values()].sort((a, b) => b.last - a.last);
   const wait = others.map((one) => one.pid).filter((id) => id && id !== now.pid);
-  signal(stopped.filter((id) => !wait.includes(id)), 'SIGCONT');
+  signal(
+    stopped.filter((id) => !wait.includes(id)),
+    'SIGCONT',
+  );
   stopped = [];
   await Promise.all([now, ...others].filter((one) => one && !wait.includes(one.pid)).map((one) => one.goesOn()));
 }
@@ -432,6 +439,19 @@ export async function allowTrading(t) {
     if (await vis(ask)) await ask.click({ timeout: 2000 }).catch(noop);
   }
   t.page.off('response', hears);
+}
+/**
+ * Sets this machine's clock, for everything that runs on it: `await kit.clock('2026-12-27T23:58:30Z')`, then wait for the day to end. Forward
+ * only, and best for the pages beside the app: the app's own prices come from outside, and look old after a jump.
+ */
+export async function clock(to) {
+  const at = new Date(to);
+  if (!(at > new Date())) fail(`the clock goes forward only, and here it is ${new Date().toISOString()}`);
+  for (const args of [
+    ['timedatectl', 'set-ntp', 'false'],
+    ['date', '-u', '-s', at.toISOString()],
+  ])
+    execFileSync('sudo', ['-n', ...args]);
 }
 /** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
 export async function another(size = 'laptop', name = 'second') {
