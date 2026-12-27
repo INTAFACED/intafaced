@@ -1,3 +1,3 @@
 t = await open('phone'); page = t.page; page.setDefaultTimeout(2500);
-await page.goto(page.url().replace(/home.*/,'trade')); await page.waitForTimeout(2000); await t.snap('p08-markets');
-await page.goto(page.url().replace(/trade.*/,'money')); await page.waitForTimeout(1500); await t.snap('p09-money');
+await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(1500); await t.snap('p10-activity');
+await page.goto(new URL('/deal/ETH-PERP', page.url()).href); await page.waitForTimeout(1500); await t.snap('p11-eth');
