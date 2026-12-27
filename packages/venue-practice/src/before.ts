@@ -141,11 +141,19 @@ const dayOf = (at: Date): Date => new Date(Math.floor(at.getTime() / DAY_MS) * D
  * long list it can be the newest of all, and then the one before it would pass for somebody's last trade. Null: there is none.
  */
 export function leftOutAt(fills: readonly RealFill[], closed: readonly AccountClosedTrade[]): number | null {
-  const told = new Set(closed.map(({ symbol, filledAt }) => `${symbol}:${filledAt.getTime()}`));
+  // Several of one coin can end in the same millisecond, so they are counted.
+  const told = new Map<string, number>();
+  const count = (symbol: string, atMs: number, more: number): number => {
+    const key = `${symbol}:${atMs}`;
+    const left = (told.get(key) ?? 0) + more;
+    told.set(key, left);
+    return left;
+  };
+  for (const { symbol, filledAt } of closed) count(symbol, filledAt.getTime(), 1);
   const last = fills.findLast(({ coin, side, size, before, atMs }) => {
     const after = before + (side === 'buy' ? size : -size);
     const ended = before !== ZERO && (after === ZERO || after > ZERO !== before > ZERO);
-    return ended && !told.has(`${symbolOf(coin)}:${atMs}`);
+    return ended && count(symbolOf(coin), atMs, -1) < 0;
   });
   return last?.atMs ?? null;
 }
