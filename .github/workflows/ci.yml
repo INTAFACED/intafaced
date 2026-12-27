@@ -571,14 +571,27 @@ jobs:
       - name: Deploy the smart-account suite and cross-check CREATE2
         if: steps.pick.outputs.protocol == 'true'
         run: pnpm --filter @intafaced/svc-protocol chain:deploy
-      - name: Compiled contracts match a fresh compile
+      - name: Keep the contracts' compiled output
         if: steps.pick.outputs.protocol == 'true'
-        run: pnpm --filter @intafaced/svc-protocol --filter @intafaced/svc-indexer contracts:build --check
-      - name: Foundry fuzz (S-A8)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/contracts-cache
+          key: contracts-${{ runner.os }}-${{ github.sha }}
+          # An older one is safe: both checks look their output up by the hash of its sources and settings.
+          restore-keys: contracts-${{ runner.os }}-
+      - name: Compiled contracts match their sources, and Foundry fuzz (S-A8)
         if: steps.pick.outputs.protocol == 'true'
-        run: pnpm --filter @intafaced/svc-protocol test:forge
+        run: |
+          pnpm --filter @intafaced/svc-protocol test:forge > "$RUNNER_TEMP/forge.log" 2>&1 &
+          forge=$!
+          failed=0
+          pnpm --filter @intafaced/svc-protocol --filter @intafaced/svc-indexer contracts:build --check || { failed=1; echo "::error::The compiled contracts do not match their sources"; }
+          wait "$forge" || { failed=1; echo "::error::Foundry's fuzz and invariant tests failed"; }
+          cat "$RUNNER_TEMP/forge.log"
+          exit "$failed"
         env:
           CI: 'true'
+          CONTRACTS_CACHE: ${{ runner.temp }}/contracts-cache
       - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
