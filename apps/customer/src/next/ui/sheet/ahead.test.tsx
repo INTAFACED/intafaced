@@ -196,3 +196,18 @@ test.each(PAGES)('on the %s whoever points before it is made has the exact figur
   expect(at.box.textContent).toMatch(/−\$100/);
   at.end();
 });
+
+// Catches: the whole account worked out at every price again because a finger came, crossed the middle or left, while nothing in it had changed.
+test.each(PAGES)('on the %s a finger on the line asks only for the price it stands on', (_, Page, points) => {
+  const at = home(Page);
+  at.comes();
+  at.rest();
+  at.whatIf.mockClear();
+  for (const moment of [{ is: 'if', move: -0.1 }, { is: 'if', move: 0.1 }, { is: 'now' }] as const) {
+    act(() => at.times.put(moment, true));
+    at.rest(100);
+  }
+  expect(at.whatIf.mock.calls.length).toBeGreaterThan(0);
+  expect(at.whatIf.mock.calls.length).toBeLessThan(points);
+  at.end();
+});
