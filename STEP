@@ -1,0 +1,4 @@
+const T = async (name, f) => { const s = Date.now(); try { const r = await f(); print(`${name}: ok ${Date.now() - s} ms: ${r}`); } catch (e) { print(`${name}: FAILED ${Date.now() - s} ms: ${String(e.message).slice(0, 500)}`); } };
+await T('long BTC 1000', () => t.long('BTC', 1000)); t = await home('phone');
+await T('phone out 500', () => t.out(500)); await t.snap('out'); await T('phone back all', () => t.back());
+await T('phone out 700 review', () => t.out(700, { send: false })); await T('phone out all', () => t.out('all'));
