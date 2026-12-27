@@ -66,7 +66,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: { os: [macos-latest], stress: ['1', '2', '3', '4'] }
+      matrix: { os: [ubuntu-24.04, windows-latest, macos-latest], stress: [''] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -76,7 +76,7 @@ jobs:
         with: { pattern: front-*, merge-multiple: true, path: fronts }
       - name: Measure
         shell: bash
-        env: { TIMES: "${{ matrix.stress && 60 || 3 }}", STRESS: "${{ matrix.stress }}", BACK: "yes" }
+        env: { TIMES: "${{ matrix.stress && 60 || 3 }}", STRESS: "${{ matrix.stress }}", BACK: "yes", CACHED: "15" }
         run: |
           for w in old new; do mkdir -p dist/$w; tar -xzf fronts/$w.tgz -C dist/$w; done
           mkdir -p measure/node_modules && npm install --no-save --prefix measure playwright-core@1.57.0 >/dev/null

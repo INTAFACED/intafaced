@@ -62,7 +62,7 @@ if (process.env.BACK) {
   // 0: everything lies in the browser's cache. Otherwise a new version came out since, so all files come again over that line.
   for (const size of only) for (const line of [0, ...LINES]) {
     const got = { old: [], new: [] };
-    for (let n = 1; n <= TIMES; n++) for (const which of n % 2 ? ['old', 'new'] : ['new', 'old']) {
+    for (let n = 1; n <= (line ? TIMES : +(process.env.CACHED ?? TIMES)); n++) for (const which of n % 2 ? ['old', 'new'] : ['new', 'old']) {
       const first = await open(which, size, 0, { server: people[which] });
       await first.page.waitForFunction(() => window.__m?.at.candles && window.__m.at.money, null, { timeout: 15000, polling: 100 }).catch(async () => console.log('first visit lacks something', which, size, await first.page.evaluate(() => window.__m?.at)));
       await wait(2500);
@@ -82,6 +82,10 @@ if (process.env.BACK) {
       }
       got[which].push(at);
       await context.close();
+    }
+    if (!line) {
+      const turns = got.old.map((one, i) => got.new[i]['desk seen'] - one['desk seen']).filter(Number.isFinite), all = (which) => got[which].map((x) => Math.round(x['desk seen'] ?? NaN)).sort((a, b) => a - b).join(' ');
+      console.log(`CACHED ${process.platform} ${size}: the desk ${mid(got.old.map((x) => x['desk seen']))} -> ${mid(got.new.map((x) => x['desk seen']))}, turn by turn ${mid(turns)} ms (${turns.filter((t) => t > 0).length} of ${turns.length} later); old ${all('old')}; new ${all('new')}`);
     }
     for (const which of ['old', 'new']) console.log(`BACK ${process.platform} ${size} ${line ? 'new version, ' + line + ' Mbit/s' : 'all in the cache'} ${which}: ` + NAMES.map((name) => `${name} ${mid(got[which].map((x) => x[name])) ?? '-'}`).join(', '));
   }
@@ -128,6 +132,31 @@ for (const size of only) {
   for (const x of look.slice(0, 20)) console.log('  look ' + x);
   fs.writeFileSync(path.join(out, `${size}-things.json`), JSON.stringify({ frame, real, later }));
   await context.close();
+}
+// A file that never comes: what stands there, and when the desk does after all.
+const once = (wanted) => { const had = new Set(); return (name) => wanted.test(name) && !had.has(name) && had.add(name); };
+const HANGS = {
+  'the largest file': () => once(/\/assets\/start-.*js$/), 'the first file': () => once(/\/assets\/index-.*js$/), "the desk's own file": () => once(/\/assets\/page-desk-(?!frame).*js$/),
+  "the frame's other half": () => once(/\/assets\/frame-.*js$/), 'every file, on every connection': (server) => (name) => server.is.pages < 2 && !/index[.]html|boot-/.test(name), 'nothing, on 0.5 Mbit/s': () => null,
+};
+for (const [what, make] of Object.entries(HANGS)) for (const which of ['old', 'new']) {
+  if (!servers[which]) continue;
+  const server = await serve(path.join(dists, which)), slow = /0[.]5/.test(what);
+  server.is.hangs = make(server);
+  const t = Date.now(), { page, context, errors } = await open(which, 'mac', slow ? 0.5 : 10, { server }), name = `hang-${Object.keys(HANGS).indexOf(what)}-${which}`;
+  let words = null, said = '';
+  const end = Date.now() + (which === 'old' && !slow ? 20000 : 45000);
+  let whole = null;
+  while (Date.now() < end && whole === null) {
+    const at = await page.evaluate(() => ({ line: document.querySelector('#root:empty + .opening')?.textContent.trim(), whole: !!window.__m?.at.whole })).catch(() => null);
+    if (at?.line && !/^Opening/.test(at.line) && at.line !== said) { words ??= Date.now() - t; said = at.line; await page.screenshot({ path: path.join(out, name + '.png') }).catch(() => {}); }
+    if (at?.whole) whole = Date.now() - t;
+    await wait(50);
+  }
+  console.log(`HANG ${process.platform} ${what} ${which}: words after ${words ?? '-'} ("${said}"), the desk after ${whole ?? 'NEVER'}, opened ${server.is.pages} times ${JSON.stringify(errors.slice(0, 2))}`);
+  if (whole === null) await page.screenshot({ path: path.join(out, name + '-end.png') }).catch(() => {});
+  await context.close();
+  server.close();
 }
 for (const size of only) for (const which of ['old', 'new']) {
   if (!servers[which]) continue;

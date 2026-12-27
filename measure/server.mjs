@@ -26,7 +26,7 @@ export async function serve(dist, { visitor = true } = {}) {
     const one = recording.answers[is] ?? recording.answers[is.replace(/symbol=.*/, 'symbol=BTC-PERP')];
     return one && /chart-candles/.test(part) ? { ...one, body: { ...one.body, depth: 5000, test: true } } : one;
   };
-  const open = new Map();
+  const open = new Map(), is = { hangs: null, pages: 0 };
   const server = http.createServer((req, res) => {
     open.set(req, [req.url.slice(-60), Date.now()]);
     res.on('close', () => open.delete(req));
@@ -48,11 +48,13 @@ export async function serve(dist, { visitor = true } = {}) {
       const name = files.has(url.pathname) && url.pathname !== '/' ? url.pathname : path.extname(url.pathname) ? null : '/index.html';
       const one = name && files.read(name);
       if (!one) return void res.writeHead(404).end();
+      if (name === '/index.html') is.pages++;
+      if (is.hangs?.(name)) return;
       const br = packed.get(name), body = br ?? one.body;
       res.writeHead(200, { 'content-type': TYPES[path.extname(name)] ?? 'application/octet-stream', 'content-length': body.length, ...(br ? { 'content-encoding': 'br' } : {}), 'cache-control': /^\/(assets|coins|brand)\//.test(name) ? 'public, max-age=31536000, immutable' : 'no-store' });
       res.end(body);
     });
   });
   await new Promise((up) => server.listen(0, '127.0.0.1', up));
-  return { origin: `http://localhost:${server.address().port}`, missing, open: () => [...open.values()], close: () => (server.closeAllConnections(), server.close()) };
+  return { origin: `http://localhost:${server.address().port}`, missing, is, open: () => [...open.values()], close: () => (server.closeAllConnections(), server.close()) };
 }
