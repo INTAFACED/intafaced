@@ -1,0 +1,18 @@
+const T = async (name, f) => { const s = Date.now(); try { print(`${name} (${Date.now() - s} ms): `, ''); const r = await f(); print(`   ok ${Date.now() - s} ms: ${r}`); } catch (e) { print(`   FAILED ${Date.now() - s} ms: ${String(e.message).slice(0, 500)}`); } };
+await T('long BTC 1000, as suggested', () => t.long('BTC', 1000));
+await T('short ETH 500, no stop', () => t.short('ETH', 500, { stop: false }));
+await T('long SOL 400 stop target leverage', () => t.long('SOL', 400, { stop: 55, target: 70, leverage: 3 }));
+await T('limit BTC', () => t.long('BTC', 600, { limit: 45000, stop: false }));
+await T('review only', () => t.long('BTC', 700, { send: false }));
+await T('close half BTC on the desk', () => t.close('BTC', { half: true }));
+await T('close ETH by holding', () => t.close('ETH', { hold: true }));
+await T('out 3000', () => t.out(3000));
+await T('back all', () => t.back());
+await T('out 1000 review only', () => t.out(1000, { send: false }));
+const ph = await home('phone'); t = ph;
+await T('phone long ETH 300', () => t.long('ETH', 300));
+await T('phone short SOL', () => t.short('SOL', 200, { stop: false, leverage: 2 }));
+await T('phone limit', () => t.long('BTC', 200, { limit: 45000, stop: 44000 }));
+await T('phone close SOL', () => t.close('SOL'));
+await T('phone out', () => t.out(500));
+await T('both', () => t.both('/money'));
