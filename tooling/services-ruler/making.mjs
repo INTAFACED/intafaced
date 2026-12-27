@@ -18,7 +18,7 @@ for (let i = 0; i < 4; i++) {
   const key = one.oneFileKey(REPO, [String(i)]);
   console.log(await one.makeOneFiles({ repo: REPO, key, built }), Date.now() - from, 'ms, of it in this process', Math.round((process.cpuUsage(cpu).user + process.cpuUsage(cpu).system) / 1000));
   if (i === 0) {
-    console.log(JSON.parse(fs.readFileSync(path.join(home, key, 'made.json'), 'utf8')).asking);
+    console.log(JSON.parse(fs.readFileSync(path.join(home, key, 'made.json'), 'utf8')).own.length);
     const files = [...fs.readdirSync(path.join(home, 'shared')).map((f) => path.join(home, 'shared', f)), ...built.map((f) => one.oneFileOf(REPO, key, f))];
     for (const f of files) for (const m of fs.readFileSync(f, 'utf8').matchAll(/^.*static \{ if \(this\.name.*$/gm)) console.log(path.basename(f), m[0].trim().slice(0, 200));
     console.log(files.length, 'files', files.reduce((s, f) => s + fs.statSync(f).size, 0) / 1e6, 'MB');

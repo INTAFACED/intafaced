@@ -404,10 +404,19 @@ const who = kit.freshTester();
 const t = await kit.openTester({});
 let room = 'the way in';
 t.page.on('request', (r) => hear(room, r));
-try {
+const wayIn = async () => {
   await kit.signUp(t, who);
   await kit.getFunded(t);
-  await kit.allowTrading(t);
+  // Two sets share what the real exchange lets one address read in a minute.
+  await kit.allowTrading(t).catch(async (e) => {
+    if (!SET) throw e;
+    say(kit.why(e), 'once more after a minute');
+    await wait(70_000);
+    await kit.allowTrading(t);
+  });
+};
+try {
+  await (SET ? set.inTurn('way-in', wayIn) : wayIn());
 } catch (e) {
   await t.snap('error').catch(() => {});
   throw e;

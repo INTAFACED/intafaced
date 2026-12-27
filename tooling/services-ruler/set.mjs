@@ -45,6 +45,7 @@ export async function freshStarts({ stack, STATE, result, say, save, startCost }
       }),
     );
   say('a new copy starts', JSON.stringify(result.fresh));
+  await wait(70_000);
   save();
 }
 
