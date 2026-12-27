@@ -1,2 +1,1 @@
-const s = Date.now(); print('laptop again', await page.evaluate(() => document.body.innerText.includes('Live prices')), Date.now() - s, 'ms'); const a = await page.locator('body').innerText(); await page.waitForTimeout(4000); const b = await page.locator('body').innerText(); print('prices move', a !== b); print(await t.snap('laptop-again'));
-await page.keyboard.press('Control+k'); await page.keyboard.type('eth'); await page.waitForTimeout(700); print(await t.snap('search')); await page.keyboard.press('Escape');
+const q = await t.ctx.newPage(); await q.goto('https://desks.local-test.invalid/'); await kit.wait(1500); print(q.url(), (await q.locator('body').innerText()).slice(0, 100).replace(/\n/g, ' ')); await q.screenshot({ path: '/tmp/desks.png' }); await q.close();
