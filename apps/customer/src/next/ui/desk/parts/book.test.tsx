@@ -159,4 +159,7 @@ test('beside a long price sizes and sums are said as short as the narrow box nee
     'Set limit · 241,668 kPEPE',
   ]);
   expect((await shown(330, 'tape'))[1]).toEqual(['0.003815', '241,668']);
+  // Both sides together, beside "1 bids · 2 asks": in full they ran into it, and the coin's name was cut.
+  await shown(236, 'book');
+  expect(document.querySelector('.balance [data-open]')?.textContent).toBe('4.94M / 12.7M kPEPE');
 });

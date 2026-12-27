@@ -178,6 +178,7 @@ describe('UrgentNoticeWatch', () => {
       coin: 'BTC',
       danger: 'no_stop',
       cost: '687',
+      costIsMost: false,
       basis: 'worst_day',
     });
 
@@ -365,6 +366,7 @@ describe('UrgentNoticeWatch', () => {
       alertKey: `urgent:${ALICE}:${VENUE_ID}:${WALLET_A}:-:BTC-PERP:unprotected:0`,
       danger: 'no_stop',
       cost: '687',
+      costIsMost: false,
       basis: 'worst_day',
     });
   });

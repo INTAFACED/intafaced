@@ -145,6 +145,11 @@ function positionCandidate(
 
   // Never say "has no stop" when stops couldn't be read (`guardsRead === 'unknown' || guardsRead === 'old'`).
   if (cover.is === 'unread') {
+    // Right after an order of theirs the list is only on its way. After a close the trade itself is gone a moment later.
+    if (pos.guardsCome) {
+      stillRead.add(pos.market);
+      return null;
+    }
     const stake = isDec(pos.value) && sign(pos.value) > 0 ? pos.value : '0';
     return {
       rank: 1,
@@ -248,7 +253,9 @@ function positionCandidate(
     danger && danger.when?.startsWith('at worst') && danger.cost !== null && isDec(danger.cost) && sign(danger.cost) > 0
       ? danger.cost
       : null;
-  const maxLoss = maxRealLossForPosition(pos, bareSize, equity, liqCap);
+  // It hangs on shared money that nobody can read: without that end the sum could be more than there is, so none is said.
+  const endless = pos.marginMode === 'cross' && !pos.market.includes(':') && equity === null && liqCap === null;
+  const maxLoss = endless ? '0' : maxRealLossForPosition(pos, bareSize, equity, liqCap);
   const estimate = unprotectedLine({
     coin,
     side: pos.side,

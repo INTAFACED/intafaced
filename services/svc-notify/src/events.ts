@@ -65,9 +65,10 @@ function urgentNoticeTitleKey(payload: PayloadOf<'venueUrgentNotice'>): string {
 }
 
 function urgentNoticeBodyKey(payload: PayloadOf<'venueUrgentNotice'>): string {
+  const most = payload.costIsMost === true ? '_most' : '';
   if (payload.danger === 'forced_close') {
     return payload.cost !== null && payload.basis === 'liquidation'
-      ? 'notify.trade.urgent.forced_close.body_liquidation'
+      ? `notify.trade.urgent.forced_close.body_liquidation${most}`
       : 'notify.trade.urgent.forced_close.body_unread';
   }
   if (payload.cost === null || payload.basis === 'unread') {
@@ -75,10 +76,10 @@ function urgentNoticeBodyKey(payload: PayloadOf<'venueUrgentNotice'>): string {
   }
   if (payload.basis === 'worst_day') {
     return payload.danger === 'no_stop'
-      ? 'notify.trade.urgent.no_stop.body_worst_day'
-      : `notify.trade.urgent.${payload.danger}.body_worst_day_${payload.side}`;
+      ? `notify.trade.urgent.no_stop.body_worst_day${most}`
+      : `notify.trade.urgent.${payload.danger}.body_worst_day_${payload.side}${most}`;
   }
-  return `notify.trade.urgent.${payload.danger}.body_ten_pct_${payload.side}`;
+  return `notify.trade.urgent.${payload.danger}.body_ten_pct_${payload.side}${most}`;
 }
 import { notifyEventConsumerCount } from './event-wiring-matrix.js';
 

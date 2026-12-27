@@ -830,7 +830,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       if (!m) {
         problems.push({ field: 'market', words: `${draft.market} is not part of this ten-minute replay.`, weight: 'stops' });
       } else if (!Number.isFinite(lev) || lev < 1 || lev > m.maxLeverage) {
-        problems.push({ field: 'leverage', words: `Leverage must be between 1x and ${m.maxLeverage}x.`, weight: 'stops' });
+        problems.push({ field: 'leverage', words: `Leverage must be between 1× and ${m.maxLeverage}×.`, weight: 'stops' });
       }
       const pos = posByMarket.get(draft.market);
       if (pos && pos.marginMode !== draft.marginMode) {
@@ -907,7 +907,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
     if (draft.do === 'margin')
       return `${draft.change === 'add' ? 'Add' : 'Remove'} $${draft.amount} margin on ${draft.market.replace(/-PERP$/, '')} and run both futures.`;
     if (draft.do === 'leverage')
-      return `Set ${draft.market.replace(/-PERP$/, '')} to ${draft.leverage}x ${draft.marginMode} and run both futures.`;
+      return `Set ${draft.market.replace(/-PERP$/, '')} to ${draft.leverage}× ${draft.marginMode} and run both futures.`;
     return 'Run both 10-minute futures with this decision.';
   }
 

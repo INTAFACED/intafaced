@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { dearestFirst, farTold, highestFirst, namesOf, pricedOf } from './distance.ts';
+import { dearestFirst, drawnOf, farTold, highestFirst, namesOf, nearestOf, opened, pricedOf } from './distance.ts';
 
 it('tells orders close by apart, which all read 0.0% before', () => {
   expect(['49152', '49151', '49149'].map((at) => farTold('49170', at, '1'))).toEqual(['$18', '$19', '$21']);
@@ -67,4 +67,24 @@ it('lets a price of a stack stand only at the height of its own line, and never 
   // In a stack an alert gives way to an order that waits further away.
   const mixed = [...sells.slice(0, 9), line(462, 'alert')];
   expect(said(mixed, 300)).toEqual([464]);
+});
+
+// Catches: each of 500 orders opened the chart for the next one, from 29,000 to 70,000 for a week between 44,000 and 50,000, and the candles lay flat.
+it('opens a chart for lines close by, however many wait behind them', () => {
+  const row = Array.from({ length: 500 }, (_, i) => 101 + i);
+  expect(opened(90, 100, [])).toEqual({ lo: 90, hi: 100 });
+  expect(opened(90, 100, [103, 85])).toEqual({ lo: 85, hi: 103 });
+  expect(opened(90, 100, row)).toEqual({ lo: 90, hi: 105 });
+  expect(opened(90, 100, [...row].reverse())).toEqual({ lo: 90, hi: 105 });
+});
+it('draws the lines of a stack apart from each other, and from every line with a price', () => {
+  const lines = Array.from({ length: 40 }, (_, at) => ({ at }));
+  expect([...drawnOf(lines, new Set([10]), 7)]).toEqual([0, 7, 17, 24, 31, 38]);
+});
+
+// Catches: with 500 orders on each side the list began 45% away, and the next one to fill stood five hundred lines below.
+it('keeps the orders the price reaches next, in the order of the ladder, and what waits for no price', () => {
+  const at = (p: number): { at: string } => ({ at: String(p) }),
+    ladder = [...Array.from({ length: 500 }, (_, i) => at(600 - i)), ...Array.from({ length: 500 }, (_, i) => at(99 - i)), { at: null }];
+  expect(nearestOf(ladder, '100', 5).map((x) => x.at)).toEqual(['102', '101', '99', '98', null]);
 });

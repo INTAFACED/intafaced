@@ -126,8 +126,9 @@ function pickWithdrawWay(ways: readonly Way[] | null): SafeWithdrawWayFact | nul
   };
 }
 
-function lastWithdrawalAtOf(moves: readonly Move[] | null): number | null {
-  if (!moves) return null;
+/** Undefined: what left isn't read. */
+function lastWithdrawalAtOf(moves: readonly Move[] | null): number | null | undefined {
+  if (!moves) return undefined;
   let latest: number | null = null;
   for (const m of moves) {
     if (m.from.where !== 'trading') continue;
