@@ -384,7 +384,7 @@ describe('leave ("Before you go")', () => {
       }),
     );
     expect(capped!.stake).toBe('900');
-    expect(capped!.words).toBe('A 10% fall would close your BTC trade, costing $900.');
+    expect(capped!.words).toBe('A 10% fall would close your BTC trade, costing up to $900.');
   });
 
   it('handles partial stops, late stops, fired stops, and picks the largest exact stake first', () => {
