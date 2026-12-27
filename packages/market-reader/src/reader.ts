@@ -206,6 +206,7 @@ export class MarketReader {
     this.connect = options.connect ?? platformSocket;
     this.log = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
     this.info = new InfoLine(options.fetch ?? platformFetch, this.clock, options.unpaced ?? false);
+    this.info.expectPeople();
     this.sends = new MinuteBudget(this.clock);
     this.charts = new Candles(
       {
