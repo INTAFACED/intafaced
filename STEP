@@ -1,13 +1,16 @@
+// The next one after a one-press order: its size only.
 const ticket = page.locator('.ticket').first();
 const key = async () => (await ticket.locator('.orderAction').innerText()).replace(/\s+/g, ' ');
-const dialog = async () => (await page.locator('dialog[open]').last().innerText().catch(() => 'no window')).replace(/\s+/g, ' ').slice(0, 500);
-print('BEFORE ' + (await key()));
-const b = ticket.locator('.orderAction button.cta');
-await b.dblclick();
-for (let i = 0; i < 10; i++) {
-  await page.waitForTimeout(i < 4 ? 150 : 600);
-  print(i + ' key: ' + (await key()) + ' | notice: ' + (await page.locator('.notice').innerText().catch(() => 'none')).replace(/\s+/g, ' ') + ' | window: ' + (await page.locator('dialog[open]').count()));
-}
-await t.snap('once-placed');
-print('WINDOW ' + (await page.locator('dialog[open]').count() ? await dialog() : 'none'));
-print('ORDERS ' + (await page.locator('.panel', { hasText: 'Open orders' }).last().innerText()).replace(/\s+/g, ' ').slice(0, 500));
+const orders = async () => (await page.locator('.panel', { hasText: 'Open orders' }).last().innerText()).replace(/\s+/g, ' ').slice(0, 420);
+print('AFTER ' + (await key()));
+await ticket.locator('[data-label="Limit price"] input').fill('48000');
+await ticket.locator('[data-label="Size"] input').fill('250');
+await page.waitForTimeout(700);
+print('NEXT ' + (await key()));
+await t.snap('once-next');
+await page.locator('.ticket [data-label="Size"] input').first().press('Enter');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(2500);
+print('NOTICE ' + (await page.locator('.notice').innerText().catch(() => 'none')) + ' | window: ' + (await page.locator('dialog[open]').count()));
+await t.snap('once-placed2');
+print(await orders());
