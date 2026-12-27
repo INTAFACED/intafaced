@@ -790,4 +790,4 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     });
   });
 });
-// measuring #19520
+// measuring #19520, run 2

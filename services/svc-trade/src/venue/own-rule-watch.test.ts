@@ -174,4 +174,4 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
     expect(await door.storedByPrefix(kit.principal, 'own-rule-cancel:')).toHaveLength(1);
   });
 });
-// measuring #19520
+// measuring #19520, run 2
