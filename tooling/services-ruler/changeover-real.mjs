@@ -7,7 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
 
-// `still`: as `full`, with connections that stay.
+// `still`: as `full`, with connections that stay. `against`: as `accounts`, but nothing changes, and the second and third copy run the version of BEFORE.
 const [asked, out, minutes] = [process.argv[2], process.argv[3], Number(process.argv[4])];
 const mode = asked === 'still' ? 'full' : asked;
 const REPO = process.cwd();
@@ -16,10 +16,10 @@ fs.mkdirSync(out, { recursive: true });
 const at = (list, q) => { const s = [...list].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : null; };
 const told = (list) => ({ of: list.length, p50: Math.round(at(list, 0.5)), p95: Math.round(at(list, 0.95)), most: Math.round(at(list, 1)) });
 
-async function bundle() {
+async function bundle(root, name) {
   const { resolveEsbuild } = await import(pathToFileURL(path.join(REPO, 'tooling/scripts/fast-emit-ts.mjs')).href);
-  const outfile = path.join(REPO, 'changeover-real-bundle.mjs');
-  const src = path.join(REPO, 'packages/venue-practice/src');
+  const outfile = path.join(REPO, `changeover-real-${name}.mjs`);
+  const src = path.join(root, 'packages/venue-practice/src');
   await resolveEsbuild(REPO).build({
     stdin: {
       contents: `export { startPracticeServer, PRACTICE_VENUE_ID } from './serve.ts';
@@ -37,12 +37,12 @@ export { keccak256, toHex } from 'viem';`,
         if (!fs.existsSync(file)) return null;
         const text = fs.readFileSync(file, 'utf8');
         if (!text.includes('import.meta.')) return null;
-        const here = file.replace('/src/', '/dist/').replace(/\.ts$/, '.js');
+        const here = file.replace(root, REPO).replace('/src/', '/dist/').replace(/\.ts$/, '.js');
         return { loader: 'ts', contents: text.replaceAll('import.meta.url', JSON.stringify(pathToFileURL(here).href)).replaceAll('import.meta.dirname', JSON.stringify(path.dirname(here))).replaceAll('import.meta.filename', JSON.stringify(here)) };
       });
       b.onResolve({ filter: /^@intafaced\// }, ({ path: want }) => {
         const [, pkg, ...rest] = want.split('/');
-        const dir = path.join(REPO, 'packages', pkg);
+        const dir = path.join(root, 'packages', pkg);
         const { exports: gives } = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
         const to = gives[rest.length ? `./${rest.join('/')}` : '.'] ?? { default: gives['./*'].default.replace('*', rest.join('/')) };
         return { path: path.join(dir, (to.default ?? to).replace('/dist/', '/src/').replace(/\.js$/, '.ts')) };
@@ -53,7 +53,14 @@ export { keccak256, toHex } from 'viem';`,
 }
 const built = spawnSync('pnpm', ['exec', 'turbo', 'run', 'build', '--filter=@intafaced/venue-practice...'], { encoding: 'utf8' });
 if (built.status !== 0) throw new Error(built.stdout.slice(-3000));
-const { startPracticeServer, PRACTICE_VENUE_ID, practiceTypedData, parseAmount, formatAmount, privateKeyToAccount, keccak256, toHex } = await bundle();
+const { startPracticeServer, PRACTICE_VENUE_ID, practiceTypedData, parseAmount, formatAmount, privateKeyToAccount, keccak256, toHex } = await bundle(REPO, 'here');
+let before = startPracticeServer;
+if (asked === 'against') {
+  const git = (...args) => { const r = spawnSync('git', args, { encoding: 'utf8' }); if (r.status !== 0) throw new Error(r.stderr); };
+  git('fetch', '-q', '--depth', '1', 'origin', process.env.BEFORE);
+  git('worktree', 'add', '-q', '--detach', path.join(REPO, '.before'), 'FETCH_HEAD');
+  before = (await bundle(path.join(REPO, '.before'), 'before')).startPracticeServer;
+}
 const plain = (amount) => formatAmount(amount).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
 const num = (amount) => Number(formatAmount(amount));
 
@@ -108,11 +115,11 @@ const names = mode === 'full' ? ['one', 'two'] : ['turns', 'stays', 'other'];
 const venues = [];
 for (const [i, name] of names.entries()) {
   const v = { name, lines: [], away: [], warned: [], books: new Map(), marks: new Map(), trades: new Map(), last: new Map(), mark: new Map(), minute: null };
-  const changes = asked === 'full' || (mode !== 'full' && i === 0);
-  const started = await startPracticeServer({
+  const changes = asked === 'full' || (asked === 'accounts' && i === 0);
+  const started = await (i === 0 ? startPracticeServer : before)({
     host: '127.0.0.1', port: 9400 + i, appEnv: 'dev', chainId: CHAIN, chain: null, file: path.join(out, `${name}.sqlite`), candles: null,
     start: '10000', coins, dexs: ['xyz'], addresses: null,
-    reader: { connect: connectFor(v), changeAfter: { ms: changes ? CHANGE : 86_400_000, messages: 1e12 } },
+    reader: { connect: connectFor(v), changeAfterMs: changes ? CHANGE : 86_400_000 },
     log: (line) => { if (line.msg === 'practice.minute') v.minute = line; else if (line.msg === 'practice.prices_away') v.away.push({ at: Date.now(), ...line }); else if (line.level === 'warn') v.warned.push({ at: Date.now(), said: line.message ?? line.msg }); },
   });
   v.venue = started.venue;
@@ -228,7 +235,7 @@ const report = { mode, minutes, venues: venues.map((v, i) => ({
 
 const hears = (a, b) => {
   // What `a` was told, and how much later or never `b`.
-  const rows = { books: 0, booksMissing: 0, booksMissingNear: 0, late: [], lateNear: [], trades: 0, tradesMissing: 0, tradesMissingNear: 0, stretches: [], markApart: [], markApartNear: [] };
+  const rows = { books: 0, booksMissing: 0, booksMissingNear: 0, late: [], lateNear: [], trades: 0, tradesMissing: 0, tradesMissingNear: 0, stretches: [], markSteps: 0, markStepsMissing: 0, markBack: 0, markLater: [], markApart: [], markApartNear: [] };
   for (const s of watched) {
     const [from, to] = [began, until - 5_000];
     // The five best steps of each side with their sizes are hardly ever the same twice, so they name the book.
@@ -244,12 +251,22 @@ const hears = (a, b) => {
     }
     const ids = new Set(b.trades.get(s).map((t) => t.id));
     for (const t of a.trades.get(s)) if (!t.refused && t.at >= from && t.at <= to) { rows.trades += 1; if (!ids.has(t.id)) { rows.tradesMissing += 1; if (near(t.at)) rows.tradesMissingNear += 1; } }
+    // Each step of the mark: how much earlier or later `b` said it, or that it never did, and whether one of them ever went back to the step before.
+    const steps = (v) => v.marks.get(s).filter((e) => !e.refused).filter((e, i, l) => i === 0 || e.said !== l[i - 1].said);
+    const [p, q] = [steps(a), steps(b)];
+    for (const e of p) {
+      if (e.at < from || e.at > to) continue;
+      rows.markSteps += 1;
+      const when = q.filter((o) => o.said === e.said && Math.abs(o.at - e.at) < 6_000).reduce((best, o) => (best === null || Math.abs(o.at - e.at) < Math.abs(best - e.at) ? o.at : best), null);
+      if (when === null) rows.markStepsMissing += 1; else rows.markLater.push(when - e.at);
+    }
+    rows.markBack += p.filter((e, i) => i > 1 && e.said === p[i - 2].said && e.at - p[i - 1].at < 1_000).length;
     // How long the two marks say something different at a stretch.
     const all = [...a.marks.get(s).filter((e) => !e.refused).map((e) => ({ ...e, who: 0 })), ...b.marks.get(s).filter((e) => !e.refused).map((e) => ({ ...e, who: 1 }))].sort((p, q) => p.at - q.at);
     const now = [null, null]; let since = null;
     for (const e of all) { now[e.who] = e.said; if (now[0] === null || now[1] === null) continue; if (now[0] !== now[1]) since ??= e.at; else if (since !== null) { if (since >= from && e.at <= to) (near(since) ? rows.markApartNear : rows.markApart).push(e.at - since); since = null; } }
   }
-  return { ...rows, late: told(rows.late), lateNear: told(rows.lateNear), markApart: told(rows.markApart), markApartNear: told(rows.markApartNear) };
+  return { ...rows, markLater: { p5: at(rows.markLater, 0.05), p50: at(rows.markLater, 0.5), p95: at(rows.markLater, 0.95) }, late: told(rows.late), lateNear: told(rows.lateNear), markApart: told(rows.markApart), markApartNear: told(rows.markApartNear) };
 };
 const alone = (v) => {
   const rows = { olderBooks: 0, tradesTwice: 0, refused: 0, markSteps: 0 };

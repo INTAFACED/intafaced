@@ -19,6 +19,7 @@ jobs:
       head: ${{ steps.read.outputs.head }}
       minutes: ${{ steps.read.outputs.minutes }}
       runs: ${{ steps.read.outputs.runs }}
+      before: ${{ steps.read.outputs.before }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,6 +29,7 @@ jobs:
         run: |
           echo "head=$(jq -r .head RULER.json)" >> "$GITHUB_OUTPUT"
           echo "minutes=$(jq -r .minutes RULER.json)" >> "$GITHUB_OUTPUT"
+          echo "before=$(jq -r '.before // ""' RULER.json)" >> "$GITHUB_OUTPUT"
           echo "runs=$(jq -c .runs RULER.json)" >> "$GITHUB_OUTPUT"
   real:
     name: ${{ matrix.run }}
@@ -54,10 +56,16 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node .ruler/tooling/services-ruler/changeover-real.mjs "${RUN%-*}" "$RUNNER_TEMP/out" "$MINUTES"
+      - run: |
+          case "$RUN" in
+            cost-*) node .ruler/tooling/services-ruler/cost.mjs "$RUNNER_TEMP/out" ;;
+            many-*) BOOKS_ONLY=many node .ruler/tooling/services-ruler/cost.mjs "$RUNNER_TEMP/out" ;;
+            *) node .ruler/tooling/services-ruler/changeover-real.mjs "${RUN%-*}" "$RUNNER_TEMP/out" "$MINUTES" ;;
+          esac
         env:
           RUN: ${{ matrix.run }}
           MINUTES: ${{ needs.plan.outputs.minutes }}
+          BEFORE: ${{ needs.plan.outputs.before }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
