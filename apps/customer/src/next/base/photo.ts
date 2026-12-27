@@ -1,7 +1,7 @@
 /**
  * A picture of a part of the page, exactly as it stands. The browser draws it from a copy of the elements with the page's own sheets and letters inside, in the
  * screen's own dots, so later it lies on the same place to the pixel. `change` may take things out of the copy first, and `more` is a sheet that only the
- * picture has. The page itself is never touched.
+ * picture has. The page itself stays as it is.
  *
  * It takes a moment of the page's time, so it belongs in one that nobody uses. A browser that can't do it throws, and then there is no picture.
  */
@@ -129,11 +129,28 @@ function copied(room: HTMLElement): { copy: HTMLElement; come: Promise<unknown>[
   return { copy, come };
 }
 
+/** Safari before 27 lays an enlarged page out otherwise: a letter's distance is enlarged twice there, and rules for narrow boxes go by the wrong width. */
+export function enlarges(): boolean {
+  const one = document.createElement('i'),
+    wide = (apart: string): number => {
+      one.style.letterSpacing = apart;
+      return one.getBoundingClientRect().width;
+    };
+  one.textContent = 'a';
+  one.style.cssText = 'position:absolute;visibility:hidden;zoom:2;font-size:10px';
+  document.body.append(one);
+  const right = Math.abs(wide('1em') - wide('10px')) < 1;
+  one.remove();
+  return right;
+}
+
 /** `innerHeight` is a round number. The window needn't be one: 730.4 is 913 dots at 1.25. */
 const dots = (side: number): number => Math.ceil(side * devicePixelRatio - 0.01);
 /** Without loss as long as it is no larger than this, because it holds letters and lines. A large screen's is a little rougher then. */
 const MOST = 1_100_000;
+const LATER_MS = 500;
 export async function photo(room: HTMLElement, change: (copy: HTMLElement) => void, more = ''): Promise<Blob> {
+  if (!enlarges()) throw new Error('not exact');
   const sharp = devicePixelRatio,
     { width, height } = document.documentElement.getBoundingClientRect(),
     [w, h] = [dots(width), dots(height)],
@@ -158,6 +175,10 @@ export async function photo(room: HTMLElement, change: (copy: HTMLElement) => vo
     text = new XMLSerializer().serializeToString(page);
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${size}><foreignObject ${size}>${text}</foreignObject></svg>`)}`;
   await image.decode();
+  // Safari, which writes no WebP, looks for the pictures inside only once it draws this one, and has them a moment later. Nothing says when.
+  const first = new OffscreenCanvas(1, 1);
+  first.getContext('2d')!.drawImage(image, 0, 0);
+  if ((await first.convertToBlob({ type: 'image/webp' })).type !== 'image/webp') await new Promise((go) => setTimeout(go, LATER_MS));
   const canvas = new OffscreenCanvas(w, h);
   canvas.getContext('2d', { alpha: false })!.drawImage(image, 0, 0);
   // Safari writes no WebP. What it gives then is without loss too, and larger.
