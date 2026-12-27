@@ -23,11 +23,14 @@ const PAGE = `<!doctype html><html data-money-mode="test"><meta charset="utf-8">
   <button type="button" role="combobox" aria-label="Size in" aria-expanded="false">USDC</button>
   <label>Amount <input id="amount"></label>
   <label>Keeps nothing <input id="nothing" oninput="this.value=''"></label>
+  <button type="button" id="start" onclick="setTimeout(() => { go.disabled = false; go.innerHTML += ' <kbd>Enter</kbd>' }, 4000)">Start</button>
+  <button type="button" id="go" disabled>Go on</button>
+  <button type="button" id="off" disabled>Stays off</button>
   <button type="button" id="other" style="position:absolute;left:300px;top:300px;width:200px">51,234</button>
 </main>
 <script>
   const tell = (what) => fetch('/did?' + new URLSearchParams({ what }));
-  addEventListener('click', (e) => tell('pressed ' + (e.target.id || e.target.getAttribute('aria-label') || e.target.tagName)), true);
+  addEventListener('click', ({ target }) => { const el = target.closest('button') ?? target; tell('pressed ' + (el.id || el.getAttribute('aria-label') || el.tagName)); }, true);
   addEventListener('input', (e) => tell('typed into ' + e.target.id), true);
 </script></html>`;
 
@@ -37,6 +40,11 @@ const NEWCOMERS = {
   'empty-field': [{ action: 'type', intoText: 'Keeps nothing', clear: true, text: '100' }],
   'price-gone': [{ action: 'click_text', text: '48,486', index: 0, fallbackXY: { x: 400, y: 316 } }],
   'by-place': [{ action: 'click_xy', x: 400, y: 316 }],
+  'wakes-late': [
+    { action: 'click_text', text: 'Start' },
+    { action: 'click_text', text: 'Go on' },
+  ],
+  'stays-off': [{ action: 'press', keyName: 'Enter', once: 'Stays off' }],
   'still-right': [{ action: 'type', intoText: 'Amount', clear: true, text: '100' }],
 };
 const LAST = { action: 'type', intoText: 'Amount', clear: true, text: '7' };
@@ -80,7 +88,7 @@ describe('a recording that is out of date', () => {
       fs.mkdirSync(tapes);
       Object.keys(NEWCOMERS).forEach((slug, i) => fs.writeFileSync(path.join(tapes, `${i}.json`), JSON.stringify(tapeOf(slug, i + 1))));
       try {
-        const child = spawn(process.execPath, [path.join(HERE, 'windows-replay.mjs'), tapes, path.join(dir, 'out'), '1/1', '6'], {
+        const child = spawn(process.execPath, [path.join(HERE, 'windows-replay.mjs'), tapes, path.join(dir, 'out'), '1/1', '8'], {
           cwd: path.resolve(HERE, '..', '..'),
           env: { ...process.env, LOCAL_STACK_STATE: dir, WINDOWS_CHROME_CHANNEL: process.env.WINDOWS_CHROME_CHANNEL ?? 'chrome' },
         });
@@ -140,6 +148,19 @@ describe('a recording that is out of date', () => {
     ]);
     assert.equal(run.recording.stoppedAt, null);
     assert.equal(run.cleanPass, false);
+  });
+
+  // "Confirm buy BTC" becomes "Confirm buy BTC Enter" when it wakes: run 52061023708 waited 30 seconds for the old name.
+  it('a button that wakes under another name while it is waited for is pressed', () => {
+    const run = runs.get('wakes-late');
+    assert.deepEqual([run.recording.findings, run.windows.replayDivergences], [[], []]);
+    assert.equal(did.filter((what) => what === 'pressed go').length, 1, did.join(', '));
+  });
+
+  it('a button that is there and stays switched off is said against the app', () => {
+    const run = runs.get('stays-off');
+    assert.equal(run.outcome, 'app failed');
+    assert.deepEqual(run.windows.replayDivergences, ['the app failed at step 1: "Stays off" is there but stays switched off']);
   });
 
   it('a recording that still fits has no finding', () => {

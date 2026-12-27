@@ -24,15 +24,22 @@ const EXACT_FIRST_MS = 1_500;
 
 const quoted = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** Long enough for a busy machine to answer about something that is there, too short to wait for something that went away. */
+const ASK = { timeout: 2_000 };
+
 /** Somebody can type here: never a button that only has the role of a menu, never a tick box, never a locked field. */
 const takesText = (loc) =>
   loc
-    .evaluate((el) => {
-      if (el.isContentEditable) return true;
-      if (el.disabled || el.readOnly) return false;
-      if (el.tagName === 'TEXTAREA') return true;
-      return el.tagName === 'INPUT' && !/^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/.test(el.type);
-    })
+    .evaluate(
+      (el) => {
+        if (el.isContentEditable) return true;
+        if (el.disabled || el.readOnly) return false;
+        if (el.tagName === 'TEXTAREA') return true;
+        return el.tagName === 'INPUT' && !/^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/.test(el.type);
+      },
+      null,
+      ASK,
+    )
     .catch(() => false);
 
 /** The sheet or dialog on top first, then the page. `within` names one dialog or part of the page and nothing else. */
@@ -57,6 +64,10 @@ async function scopesOf(page, within) {
   return scopes;
 }
 
+/**
+ * The thing itself and not a way to look for it again: a button that wakes may change its name ("Confirm" becomes
+ * "Confirm Enter"), and whoever waits for the old name then waits for nothing.
+ */
 async function firstVisible(scopes, candidatesFor, index, fits = async () => true) {
   for (const root of scopes) {
     for (const loc of candidatesFor(root)) {
@@ -65,7 +76,7 @@ async function firstVisible(scopes, candidatesFor, index, fits = async () => tru
       for (let i = 0; i < Math.min(count, 12); i += 1) {
         const one = loc.nth(i);
         if (!(await one.isVisible().catch(() => false)) || !(await fits(one))) continue;
-        if (seen === index) return one;
+        if (seen === index) return one.elementHandle(ASK).catch(() => null);
         seen += 1;
       }
     }
@@ -112,7 +123,7 @@ export async function findControl(page, name, { index = 0, within = null, loose 
   // A dialog or a part of the page has a name too. Pressing "it" would press whatever lies in its middle.
   const pressable = (loc) =>
     loc
-      .evaluate((el) => !el.matches('section, form, main, nav, dialog, [role="dialog"], [role="region"], [role="group"]'))
+      .evaluate((el) => !el.matches('section, form, main, nav, dialog, [role="dialog"], [role="region"], [role="group"]'), null, ASK)
       .catch(() => false);
   return firstVisible(await scopesOf(page, within), candidatesFor, index, pressable);
 }
@@ -196,10 +207,12 @@ async function waitFor(find, timeoutMs) {
   }
 }
 
+/** Presses it. False when it was drawn anew meanwhile, so that it has to be looked for again. */
 async function press(loc, name, { doubleClick = false, timeoutMs }) {
   try {
     if (doubleClick) await loc.dblclick({ timeout: timeoutMs });
     else await loc.click({ timeout: timeoutMs });
+    return true;
   } catch (err) {
     const said = String(err?.message ?? err)
       .split('\n')
@@ -210,6 +223,7 @@ async function press(loc, name, { doubleClick = false, timeoutMs }) {
       : said.some((line) => /not enabled/.test(line))
         ? 'it is switched off'
         : [said[0], said.at(-1)].join(' ');
+    if (said.some((line) => /not attached|detached/.test(line))) return false;
     throw new StepStopped('app', `"${name}" is there but can't be pressed: ${why}`);
   }
 }
@@ -217,23 +231,21 @@ async function press(loc, name, { doubleClick = false, timeoutMs }) {
 /** The field that has the focus, or null when typing would go nowhere. */
 async function focused(page) {
   const loc = page.locator('*:focus').last();
-  return (await loc.count().catch(() => 0)) > 0 && (await takesText(loc)) ? loc : null;
+  return (await loc.count().catch(() => 0)) > 0 && (await takesText(loc)) ? loc.elementHandle(ASK).catch(() => null) : null;
 }
 
 async function typeInto(page, step, text, { timeoutMs, appTrouble, delay }) {
-  const field = await waitFor(
+  // It is this very field that is read back, also when its name changes while somebody types.
+  const el = await waitFor(
     (loose) => (step.intoText ? findField(page, step.intoText, { index: step.index ?? 0, within: step.within, loose }) : focused(page)),
     timeoutMs,
   );
-  if (!field) {
+  if (!el) {
     const what = step.intoText ? `no field "${step.intoText}" that takes text` : 'nothing that takes text has the focus';
     throw await missing(page, `${what}, so nothing was typed`, 'fields', appTrouble);
   }
-  // It is this very field that is read back, also when its name changes while somebody types.
-  const el = await field.elementHandle({ timeout: timeoutMs }).catch(() => null);
-  if (!el)
-    throw await missing(page, `the field "${step.intoText ?? 'with the focus'}" went away before anything was typed`, 'fields', appTrouble);
-  if (step.intoText) await press(el, step.intoText, { timeoutMs });
+  if (step.intoText && !(await press(el, step.intoText, { timeoutMs })))
+    throw await missing(page, `the field "${step.intoText}" went away before anything was typed`, 'fields', appTrouble);
   if (step.clear) {
     await page.keyboard.press('Control+a');
     await page.keyboard.press('Backspace');
@@ -264,11 +276,15 @@ export async function runStep(page, step, { locale = 'en-US', timeoutMs = 12_000
 
   // A key goes to whatever is there, so what it is meant for has to be there first, and ready.
   if (step.once) {
+    let off = false;
     const ready = await waitFor(async (loose) => {
-      const loc = await findControl(page, step.once, { loose });
-      return loc && (await loc.isEnabled().catch(() => false)) ? loc : null;
+      const el = await findControl(page, step.once, { loose });
+      const on = el !== null && (await el.isEnabled().catch(() => false));
+      off = el !== null && !on;
+      return on ? el : null;
     }, timeoutMs);
-    if (!ready) throw await missing(page, `no "${step.once}" on the screen, or it is switched off`, 'both', appTrouble);
+    if (off) throw new StepStopped('app', `"${step.once}" is there but stays switched off`);
+    if (!ready) throw await missing(page, `no "${step.once}" on the screen`, 'both', appTrouble);
   }
 
   switch (step.action) {
@@ -277,10 +293,13 @@ export async function runStep(page, step, { locale = 'en-US', timeoutMs = 12_000
       else await page.mouse.click(step.x, step.y);
       return byPlace(step.x, step.y);
     case 'click_text': {
-      const loc = await look(step.text);
-      if (!loc) throw await absent(step.text);
-      await press(loc, step.text, { doubleClick: step.doubleClick, timeoutMs });
-      return [];
+      const until = Date.now() + timeoutMs;
+      for (;;) {
+        const el = await look(step.text);
+        if (!el) throw await absent(step.text);
+        if (await press(el, step.text, { doubleClick: step.doubleClick, timeoutMs })) return [];
+        if (Date.now() > until) throw new StepStopped('app', `"${step.text}" is drawn anew all the time and can't be pressed`);
+      }
     }
     case 'hold_xy':
     case 'hold_text': {
@@ -291,7 +310,7 @@ export async function runStep(page, step, { locale = 'en-US', timeoutMs = 12_000
         (await findControl(page, 'Keep holding until it is full', { loose: false }));
       if (step.action === 'hold_text') {
         const loc = await waitFor(button, timeoutMs);
-        await loc?.scrollIntoViewIfNeeded().catch(() => {});
+        await loc?.scrollIntoViewIfNeeded(ASK).catch(() => {});
         const box = loc && (await loc.boundingBox().catch(() => null));
         if (!box) throw await absent(step.text);
         at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -337,7 +356,7 @@ export async function runStep(page, step, { locale = 'en-US', timeoutMs = 12_000
             [page],
             (root) => [root.getByLabel(step.label, { exact: true })],
             0,
-            (loc) => loc.evaluate((el) => el.tagName === 'SELECT').catch(() => false),
+            (loc) => loc.evaluate((el) => el.tagName === 'SELECT', null, ASK).catch(() => false),
           ),
         timeoutMs,
       );
