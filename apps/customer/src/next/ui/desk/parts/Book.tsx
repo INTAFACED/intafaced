@@ -54,9 +54,9 @@ const figures = (text: string): number => [...text].reduce((all, sign) => all + 
 /** A coin that costs a fraction of a dollar has a price as long as "0.003821". In a narrow box that leaves the rest of the row less room. */
 const isLong = (shown: string): boolean => figures(shown) > 6;
 /** Beside a long price: the padding and the gaps, the last column, and the space that keeps two figures apart, in points. */
-const LADDER_REST = 24 + 40 + 7,
+const LADDER_REST = 24 + 44 + 7,
   // The arrow, the time.
-  TAPE_REST = 18 + 48 + 15 + 6;
+  TAPE_REST = 18 + 52 + 15 + 6;
 /** From "0.00001" on. */
 const LONG_STEP = 7;
 /** How many figures a size has room for in a narrow tape beside an ordinary price. */
