@@ -86,7 +86,7 @@ const SIGNED_HERE = new Map<string, string>();
 const recoverSigner: RecoverSigner = async (hash, signature) =>
   SIGNED_HERE.get(`${hash} ${signature}`) ?? (await recoverInThread(hash, signature));
 
-/** The venue's own HTTP handler asked without a socket: the same paths, headers, texts and refusals, and no connection for each of 1,700 calls. */
+/** The venue's own HTTP handler asked without a socket: the same paths, headers, texts and refusals, for 1,700 calls. */
 function askDirectly(handler: http.RequestListener): typeof fetch {
   return (input, init) =>
     new Promise((resolve, reject) => {
