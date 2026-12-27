@@ -71,7 +71,7 @@ export function onGithub({ files, branch, walks, early = building }) {
 
 export const agentStart = (env) => env.CLAUDECODE === '1' || Boolean(env.T3CODE_THREAD_ID);
 
-/** A Claude cloud session: a Linux machine of its own, which no other chat and no beta shares. */
+/** A cloud session: a Linux machine of its own, which no other chat and no beta shares. */
 export const cloudSession = (env, platform) => env.CLAUDE_CODE_REMOTE === 'true' && platform === 'linux';
 
 export function startGate({ env, platform, files, holdsClaim, branch = null, walks = [] }) {

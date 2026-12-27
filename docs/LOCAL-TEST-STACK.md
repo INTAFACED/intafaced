@@ -6,7 +6,7 @@ Open http://localhost:3210 for passkeys (bound to a hostname); http://127.0.0.1:
 
 - `LOCAL_STACK_S2S=dual` needs a stopped stack; `keypair` is refused because `seed-own-record` signs with the shared secret. With keys on, an operator's KYC review is refused (`auth.kyc_agent_refused`), so most journeys fail at step one.
 - `LOCAL_STACK_STATE=<absolute path>` selects another state folder; use it for every later command.
-- One stack per checkout. An agent gets a shared slot only (`tooling/scripts/stack-slots.json`), never on a Mac, and only for a change to the app that reaches further than its screens: a service, the database, money, an order or the sign-in (`tooling/scripts/stack-rule.mjs`). For a change that only draws, the start refuses and prints the command that runs its browser walks on GitHub in about 3 minutes. A Claude cloud session has a machine to itself, so there any change may start one.
+- One stack per checkout. An agent gets a shared slot only (`tooling/scripts/stack-slots.json`), never on a Mac, and only for a change to the app that reaches further than its screens: a service, the database, money, an order or the sign-in (`tooling/scripts/stack-rule.mjs`). For a change that only draws, the start refuses and prints the command that runs its browser walks on GitHub in about 3 minutes. A cloud session has a machine to itself, so there any change may start one.
 - INTAFACED holds no customer money, so a TEST person's money is at the TEST partner (`testPartner.fund`), on their TEST venue account or in their TEST wallet. Edge's kill-state file is written once as an explicit all-on list; without it Edge halts every module.
 - `/ws` has the owner's limits blank, so streams refuse by `ws.*_unset`.
 
@@ -41,7 +41,7 @@ LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs apply --state "$LOCAL_STAC
 
 As root, Postgres runs as OS user `postgres`, which cannot enter `/root`: set `LOCAL_STACK_STATE` outside it.
 
-**In a Claude cloud session** one command starts the stack, readies it and runs the walks you name:
+**In a cloud session** one command starts the stack, readies it and runs the walks you name:
 
 ```sh
 pnpm install --frozen-lockfile
