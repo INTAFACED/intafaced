@@ -13,6 +13,7 @@ import type {
   RealMoney,
   RealMove,
   RealOrder,
+  RealPastOrder,
   RealRecord,
   RealPosition,
   RealRole,
@@ -141,32 +142,98 @@ const WAKING: ReadonlyMap<Answer, Kind> = new Map([
 ]);
 const UNKNOWN: Kind = { kind: 'unknown', limit: false };
 
+type Fields = { readonly [key: string]: Json };
+const orderNumber = (order: Fields): string => String(int(order.oid, 'an order’s number'));
+
+function orderOf(order: Fields, behind: string | null): RealOrder {
+  const wakes = order.isTrigger === true;
+  const kind = wakes ? WAKING.get(order.orderType) : order.orderType === 'Limit' ? { kind: 'limit' as const, limit: true } : undefined;
+  return {
+    id: orderNumber(order),
+    coin: str(order.coin, 'an order’s market'),
+    side: sideOf(order.side),
+    ...(kind ?? UNKNOWN),
+    price: amountOf(order.limitPx, 'an order’s price'),
+    trigger: wakes ? amountOf(order.triggerPx, 'a trigger price') : null,
+    size: amountOf(order.sz, 'an order’s size'),
+    wholePosition: order.isPositionTpsl === true,
+    closesOnly: order.reduceOnly === true || order.isPositionTpsl === true,
+    placedAtMs: int(order.timestamp, 'an order’s time'),
+    behind,
+  };
+}
+
 /** Entries with the exits that hang on them, each once: the exchange writes an exit inside its entry, or beside it. */
-export function ordersOf(data: Json): RealOrder[] {
-  const found = new Map<string, RealOrder>();
+function eachOnce<T>(rows: readonly Json[], one: (order: Fields, behind: string | null) => T): T[] {
+  const found = new Map<string, T>();
   const read = (raw: Json, behind: string | null): void => {
     const order = obj(raw, 'an open order');
-    const id = String(int(order.oid, 'an order’s number'));
-    const wakes = order.isTrigger === true;
-    const kind = wakes ? WAKING.get(order.orderType) : order.orderType === 'Limit' ? { kind: 'limit' as const, limit: true } : undefined;
-    if (behind !== null || !found.has(id))
-      found.set(id, {
-        id,
-        coin: str(order.coin, 'an order’s market'),
-        side: sideOf(order.side),
-        ...(kind ?? UNKNOWN),
-        price: amountOf(order.limitPx, 'an order’s price'),
-        trigger: wakes ? amountOf(order.triggerPx, 'a trigger price') : null,
-        size: amountOf(order.sz, 'an order’s size'),
-        wholePosition: order.isPositionTpsl === true,
-        closesOnly: order.reduceOnly === true || order.isPositionTpsl === true,
-        placedAtMs: int(order.timestamp, 'an order’s time'),
-        behind,
-      });
+    const id = orderNumber(order);
+    if (behind !== null || !found.has(id)) found.set(id, one(order, behind));
     for (const child of arr(order.children ?? [], 'the exits of an order')) read(child, id);
   };
-  for (const raw of arr(obj(data, 'open orders').orders, 'the open orders')) read(raw, null);
+  for (const raw of rows) read(raw, null);
   return [...found.values()];
+}
+
+export const ordersOf = (data: Json): RealOrder[] => eachOnce(arr(obj(data, 'open orders').orders, 'the open orders'), orderOf);
+
+/** External: what the exchange writes in the place of a trigger once it was reached. Such a line has lost the trigger, and its time is the one it was reached at. */
+const hasFired = (order: Fields): boolean => order.triggerCondition === 'Triggered';
+const sentOf = (order: Fields): Amount => amountOf(order.origSz, 'the size an order was sent with');
+
+/** The orders that stand right now, asked and not listened to. */
+export const standingOf = (data: Json): RealPastOrder[] =>
+  eachOnce(arr(data, 'the open orders'), (order, behind) => ({
+    ...orderOf(order, behind),
+    // One whose trigger was reached and that still waits in the book is a limit order.
+    ...(hasFired(order) && WAKING.get(order.orderType)?.limit ? { kind: 'limit' as const, limit: true } : {}),
+    sent: sentOf(order),
+    firedAtMs: hasFired(order) ? int(order.timestamp, 'an order’s time') : null,
+    endedAtMs: null,
+  }));
+
+/** External: the two words for an order that still stands. Each other one says how it ended (`filled`, `canceled`, `reduceOnlyCanceled`, `perpMarginRejected`). */
+const STANDS: ReadonlySet<string> = new Set(['open', 'triggered']);
+
+/**
+ * What the exchange still tells of an account's orders, each once. External, read from 14 public accounts on 27 Dec 2026: it lists every change of
+ * an order as a line of its own, the newest first. Its last line says how it ended. Its trigger and the time it was placed stand only in the lines
+ * from before the trigger was reached. An exit is tied to its entry by the entry's `children`, whose first line names itself there.
+ * `fromMs`: from here on no change is missing. A list with fewer than 2,000 lines isn't whole either: one with 1,869 began 27 minutes back, and
+ * 1,988 trades of that account were older. So how long it is says nothing, and how far back it goes is all that counts.
+ */
+export function pastOrdersOf(data: Json): { readonly fromMs: number | null; readonly lines: RealPastOrder[] } {
+  const lines = arr(data, 'the past orders').map((raw) => {
+    const line = obj(raw, 'a past order');
+    const word = str(line.status, 'how an order stands');
+    return { order: obj(line.order, 'a past order'), word, atMs: int(line.statusTimestamp, 'when an order changed') };
+  });
+  const byId = new Map<string, (typeof lines)[number][]>();
+  const entryOf = new Map<string, string>();
+  for (const line of lines) {
+    const id = orderNumber(line.order);
+    byId.set(id, [...(byId.get(id) ?? []), line]);
+    for (const child of arr(line.order.children ?? [], 'the exits of an order')) {
+      const exit = orderNumber(obj(child, 'an exit'));
+      if (exit !== id) entryOf.set(exit, id);
+    }
+  }
+  const orders = [...byId].flatMap(([id, told]) => {
+    const last = told.reduce((a, b) => (b.atMs > a.atMs || (b.atMs === a.atMs && STANDS.has(a.word) && !STANDS.has(b.word)) ? b : a));
+    const placed = told.find(({ order }) => order.isTrigger === true) ?? last;
+    const fired = told.find(({ word }) => word === 'triggered')?.atMs ?? null;
+    return [
+      {
+        ...orderOf(placed.order, entryOf.get(id) ?? null),
+        size: amountOf(last.order.sz, 'an order’s size'),
+        sent: sentOf(placed.order),
+        firedAtMs: fired ?? (hasFired(last.order) ? int(last.order.timestamp, 'an order’s time') : null),
+        endedAtMs: STANDS.has(last.word) ? null : last.atMs,
+      },
+    ];
+  });
+  return { fromMs: lines.length === 0 ? null : Math.min(...lines.map(({ atMs }) => atMs)) + 1, lines: orders };
 }
 
 /** External: the stream sends pairs of a number and an order. */

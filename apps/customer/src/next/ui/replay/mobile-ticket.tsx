@@ -173,7 +173,7 @@ export function MobileTicket({
   );
   const existingStop = existingStops[0] ?? null;
   const multiStops = existingStops.length > 1;
-  const stopsUnavailable = scenario.source === 'address' || scenario.source === 'borrowed';
+  const stopMayBeMissing = scenario.ordersWhole !== true && (scenario.source === 'address' || scenario.source === 'borrowed');
 
   function reviewRemoveStop() {
     if (!pos || !market || !existingStop?.triggerPrice) return;
@@ -361,15 +361,14 @@ export function MobileTicket({
             <>
               {multiStops ? (
                 <p className="rp-m-note">
-                  Standing stops at this minute:{' '}
-                  <b>{existingStops.map((s) => px(s.triggerPrice ?? '0', market.tickSize)).join(', ')}</b>
+                  Standing stops at this minute: <b>{existingStops.map((s) => px(s.triggerPrice ?? '0', market.tickSize)).join(', ')}</b>
                 </p>
               ) : existingStop?.triggerPrice ? (
                 <p className="rp-m-note">
                   Standing stop at this minute: <b>{px(existingStop.triggerPrice, market.tickSize)}</b>
                 </p>
-              ) : stopsUnavailable ? (
-                <p className="dim rp-m-note">Unfilled stops aren’t in public Hyperliquid history.</p>
+              ) : stopMayBeMissing ? (
+                <p className="dim rp-m-note">A stop that stood then may be missing: Hyperliquid doesn’t show them all.</p>
               ) : null}
               <label className="rp-m-field">
                 <span>

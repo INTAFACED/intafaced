@@ -103,6 +103,8 @@ export interface ReplayScenarioPublic {
   readonly openProfit: Amount;
   readonly positions: readonly ReplayPosition[];
   readonly orders: readonly ReplayOrder[];
+  /** Whether `orders` holds every stop, target and limit order that stood in these markets then. Absent: the source doesn't say. */
+  readonly ordersWhole?: boolean;
   readonly makerFeeBps: Amount;
   readonly takerFeeBps: Amount;
   /** Plain-language statements of what Hyperliquid's public data does not show for this replay. */

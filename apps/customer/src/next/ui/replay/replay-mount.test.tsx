@@ -970,7 +970,16 @@ test('replay-plug and MobileTicket surface standing stops honestly and suppress 
   await act(async () => {
     root.render(<MobileTicket key="addr-ticket" scenario={publicAddr} selectedSymbol="BTC-PERP" running={false} onRun={() => {}} />);
   });
-  expect(document.body.textContent ?? '').toContain('Unfilled stops aren’t in public Hyperliquid history.');
+  expect(document.body.textContent ?? '').toContain('A stop that stood then may be missing: Hyperliquid doesn’t show them all.');
+
+  // A public address whose orders of that minute are all told: no stop there is a fact, on the desk and on the phone.
+  const allTold: ReplayScenarioPublic = { ...publicAddr, id: 'addr-all-told', ordersWhole: true };
+  const dangersTold = createReplayPlug({ scenario: allTold, onDecision: async () => ({ ok: true }) }).dangers.read();
+  expect(dangersTold.is === 'known' && dangersTold.value.some((d) => d.market === 'BTC-PERP')).toBe(true);
+  await act(async () => {
+    root.render(<MobileTicket key="told-ticket" scenario={allTold} selectedSymbol="BTC-PERP" running={false} onRun={() => {}} />);
+  });
+  expect(document.body.textContent ?? '').not.toContain('may be missing');
 
   // 4. Waiting entry trigger (reduceOnly: false, buy-stop above a long) must NOT look like a protective stop or silence "no stop".
   const withEntryTrigger: ReplayScenarioPublic = {

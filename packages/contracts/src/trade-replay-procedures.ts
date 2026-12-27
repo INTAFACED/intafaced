@@ -113,6 +113,7 @@ export const replayScenarioPublicSchema = z.object({
   takerFeeBps: amount,
   positions: z.array(replayPositionSchema),
   orders: z.array(replayOrderSchema),
+  ordersWhole: z.boolean().optional(),
   gaps: z.array(z.string()),
 });
 

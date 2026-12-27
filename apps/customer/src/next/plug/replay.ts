@@ -99,6 +99,8 @@ export interface ReplayScenarioPublic {
   readonly takerFeeBps: Dec;
   readonly positions: readonly ReplayPosition[];
   readonly orders: readonly ReplayOrder[];
+  /** Whether `orders` holds every one that stood then. Absent: the service doesn't say. */
+  readonly ordersWhole?: boolean;
   readonly gaps: readonly string[];
 }
 

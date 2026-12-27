@@ -28,9 +28,15 @@ import {
   type ReplayScenarioInternal,
 } from './types.js';
 import { bookedNowOf, dexOfCoin, formatDollarShort, marginMovesFromRealMoves, rebuildMarginAtT0, snapshotsAgree } from './equity.js';
+import { ordersStandingAt, type OrdersThen } from './orders-then.js';
 
 export type ReplayAddressReads = Pick<AddressReader, 'account' | 'fills' | 'record' | 'role' | 'volume'> &
-  Partial<Pick<AddressReader, 'positions' | 'states' | 'money' | 'spot' | 'fillsByTime' | 'funding' | 'marginMoves' | 'moves' | 'coins'>>;
+  Partial<
+    Pick<
+      AddressReader,
+      'positions' | 'states' | 'money' | 'spot' | 'fillsByTime' | 'funding' | 'marginMoves' | 'moves' | 'coins' | 'orders'
+    >
+  >;
 
 const LEAD_MINUTES = 60;
 const DAY_MS = 24 * HOUR_MS;
@@ -650,6 +656,48 @@ const NOT_LATELY = 'It had no futures trade open in the last three days, and min
 const tooMany = (minutes: number): string =>
   `This account made more than 2,000 trades in the last ${minutes === 1 ? 'minute' : `${minutes} minutes`}. Hyperliquid shows no more, so there are no ten whole minutes to replay.`;
 const notExactly = (why: string): string => `We can’t rebuild ten minutes of this account exactly. ${why}`;
+
+const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** What a person reads about the stops, targets and limit orders both futures start with. Null: they couldn't be read. */
+function wordsForOrders(then: OrdersThen | null, fromMs: number | null): readonly string[] {
+  if (then === null) {
+    return ['Its past stops and limit orders couldn’t be read, so both futures start without any that stood at that minute.'];
+  }
+  const { orders, leftOut, elsewhere, whole } = then;
+  const of = (kind: 'stop' | 'target' | 'limit', one: string) => {
+    const n = orders.filter((o) => o.kind === kind).length;
+    return n === 0 ? [] : [counted(n, one)];
+  };
+  const named = [...of('stop', 'stop'), ...of('target', 'target'), ...of('limit', 'limit order')];
+  const list = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0];
+  const words = [
+    list === undefined
+      ? whole && leftOut === 0
+        ? 'No stop, target or limit order stood in these markets at that minute.'
+        : 'Both futures start without a stop, a target or a limit order.'
+      : `Both futures start with what stood in these markets at that minute: ${list}.`,
+  ];
+  if (!whole) {
+    words.push(
+      fromMs === null
+        ? 'Hyperliquid shows no past orders of this account, so any that stood at that minute and ended since are missing.'
+        : `Hyperliquid’s list of this account’s past orders goes back only to ${formatUtcMoment(ceilMinute(fromMs))}. Any that stood at that minute and ended before then are missing.`,
+    );
+  }
+  if (leftOut > 0) {
+    words.push(
+      `${counted(leftOut, 'more order')} stood there too and ${leftOut === 1 ? 'is' : 'are'} left out: Hyperliquid doesn’t show enough of ${leftOut === 1 ? 'it' : 'them'} to run ${leftOut === 1 ? 'it' : 'them'} exactly.`,
+    );
+  }
+  if (elsewhere) words.push('Orders in markets without an open trade at that minute are left out.');
+  if (orders.some((o) => o.triggerPrice !== null)) {
+    words.push(
+      'Hyperliquid sets off a stop or target by its mark price. Here the prices in these candles do, so one can go off that really didn’t, or at another moment.',
+    );
+  }
+  return words;
+}
 
 export type BuiltAddressScenario =
   | { readonly ok: true; readonly scenario: ReplayScenarioInternal }
@@ -1830,12 +1878,40 @@ export async function buildScenarioFromAddress(args: {
       }
     }
 
-    // Optional fee-tier volume read once a complete window is verified; never fails the replay.
-    const volumeMap = await reads.volume(address, 'replay', readOpts).catch((err: unknown) => {
-      if (isCancelledError(err, signal)) throw err;
-      return null;
-    });
+    const [volumeMap, ordersTold] = await Promise.all([
+      // Optional fee-tier volume read once a complete window is verified; never fails the replay.
+      reads.volume(address, 'replay', readOpts).catch((err: unknown) => {
+        if (isCancelledError(err, signal)) throw err;
+        return null;
+      }),
+      reads.orders
+        ? reads
+            .orders(address, [...new Set(validCoins.map((c) => dexOfCoin(c.coin)))], { turn: 'replay', ...(signal ? { signal } : {}) })
+            .catch((err: unknown) => {
+              if (isCancelledError(err, signal)) throw err;
+              return err instanceof AddressReaderError && err.code === 'unreadable' ? null : ('no answer' as const);
+            })
+        : null,
+    ]);
     if (signal?.aborted) return CANCELLED;
+    // Doing nothing without the stop they had would end with a wrong amount. An answer that didn't come may come the next time.
+    if (ordersTold === 'no answer') {
+      return {
+        ok: false,
+        failure: 'no_answer',
+        words: 'Hyperliquid did not answer in time while reading stops and orders. Try again in a moment.',
+      };
+    }
+    const ordersThen =
+      ordersTold === null
+        ? null
+        : ordersStandingAt({
+            ...ordersTold,
+            fills: fillState.lines,
+            tradesFromMs: Math.max(fillState.loadedFromMs, fillState.truncatedSince ?? 0),
+            positions: new Map(validCoins.map((c) => [c.coin, initialPositions.find((p) => p.symbol === symbolOf(c.coin))?.size ?? ZERO])),
+            startMs,
+          });
 
     const partialSearch =
       !tradeBounds &&
@@ -1849,7 +1925,7 @@ export async function buildScenarioFromAddress(args: {
 
     const gaps: string[] = [
       'Historical order book depth and tick-by-tick trades aren’t published by Hyperliquid. Both futures step through Hyperliquid’s real 1-minute candles (open, high, low and close).',
-      'Unfilled stops and limit orders that stood at that minute aren’t in Hyperliquid’s public history.',
+      ...wordsForOrders(ordersThen, ordersTold?.past.fromMs ?? null),
     ];
     if (skippedNotes.length > 0) {
       gaps.push(
@@ -1951,7 +2027,8 @@ export async function buildScenarioFromAddress(args: {
         fundingRates,
         initialCash,
         initialPositions,
-        initialOrders: [],
+        initialOrders: ordersThen?.orders ?? [],
+        ordersWhole: ordersThen !== null && ordersThen.whole && ordersThen.leftOut === 0,
         volume14d,
         actualEvents,
         selectionNote: tradeBounds

@@ -561,3 +561,85 @@ it('reads account mode, spot balances, targeted dex states, and exact margin-poo
     ['futureUnknown', null, null, null],
   ]);
 });
+
+// Catches: a stop that never filled missing from what an account had at a minute, one that was set off without its price, or its end taken for its beginning.
+it('reads what became of each order from the lines Hyperliquid keeps of it, after the ones that stand now', async () => {
+  // External: the shape of `historicalOrders` as public accounts were answered on 27 Dec 2026. The numbers are ours.
+  const stop = {
+    coin: 'xyz:TSLA',
+    side: 'A',
+    limitPx: '354.88',
+    sz: '0.0',
+    oid: 12,
+    timestamp: 2_000,
+    triggerCondition: 'Price below 394.32',
+    isTrigger: true,
+    triggerPx: '394.32',
+    children: [],
+    isPositionTpsl: true,
+    reduceOnly: true,
+    orderType: 'Stop Market',
+    origSz: '0.0',
+    tif: null,
+    cloid: null,
+  };
+  const entry = {
+    ...stop,
+    side: 'B',
+    isTrigger: false,
+    triggerPx: '0.0',
+    triggerCondition: 'N/A',
+    isPositionTpsl: false,
+    reduceOnly: false,
+  };
+  const limit = { ...entry, oid: 10, orderType: 'Limit', limitPx: '400.5', origSz: '3.0', tif: 'Gtc', timestamp: 1_000 };
+  const beside = { ...stop, oid: 11, sz: '3.0', origSz: '3.0', isPositionTpsl: false, timestamp: 1_000 };
+  const { exchange, allowance, reader } = reading();
+  exchange.answers = {
+    frontendOpenOrders: [
+      { ...stop, oid: 20, orderType: 'Trailing Stop Market', triggerCondition: 'Activation immediate, retracement 30%, best 401' },
+    ],
+    historicalOrders: [
+      {
+        order: { ...stop, triggerCondition: 'Triggered', isTrigger: false, triggerPx: '0.0', timestamp: 5_000, origSz: '3.0' },
+        status: 'filled',
+        statusTimestamp: 5_000,
+      },
+      { order: stop, status: 'triggered', statusTimestamp: 5_000 },
+      { order: beside, status: 'reduceOnlyCanceled', statusTimestamp: 4_000 },
+      { order: { ...limit, sz: '0.0', children: [beside] }, status: 'filled', statusTimestamp: 3_000 },
+      { order: stop, status: 'open', statusTimestamp: 2_000 },
+      { order: beside, status: 'open', statusTimestamp: 1_000 },
+      { order: { ...limit, sz: '3.0', children: [{ ...beside, oid: 10 }] }, status: 'open', statusTimestamp: 1_000 },
+    ],
+  };
+  const { standing, past } = await reader.orders(ADDRESS, ['', 'xyz'], { turn: 'replay' });
+  expect(exchange.asked.map(({ body }) => body)).toEqual([
+    { type: 'frontendOpenOrders', user: ADDRESS },
+    { type: 'frontendOpenOrders', user: ADDRESS, dex: 'xyz' },
+    { type: 'historicalOrders', user: ADDRESS },
+  ]);
+  expect(allowance.room.mock.calls.every(([, turn]) => turn === 'replay')).toBe(true);
+  // A trailing stop moves its price, and nobody tells where it stood before.
+  expect(standing[0]).toMatchObject({ id: '20', kind: 'unknown', endedAtMs: null });
+  // Older lines than the first may be cut off anywhere among those of its moment.
+  expect(past.fromMs).toBe(1_001);
+  const told = past.lines.map((o) => ({ ...o, trigger: o.trigger === null ? null : formatAmount(o.trigger), sent: formatAmount(o.sent) }));
+  expect(told).toHaveLength(3);
+  expect(told).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: '12',
+        kind: 'stop',
+        trigger: '394.32',
+        sent: '0',
+        wholePosition: true,
+        placedAtMs: 2_000,
+        firedAtMs: 5_000,
+        endedAtMs: 5_000,
+      }),
+      expect.objectContaining({ id: '11', kind: 'stop', trigger: '394.32', sent: '3', behind: '10', firedAtMs: null, endedAtMs: 4_000 }),
+      expect.objectContaining({ id: '10', kind: 'limit', trigger: null, sent: '3', behind: null, placedAtMs: 1_000, endedAtMs: 3_000 }),
+    ]),
+  );
+});

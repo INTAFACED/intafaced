@@ -719,6 +719,7 @@ export function buildPublicScenario(scenario: ReplayScenarioInternal): ReplaySce
       openProfit: snap.openProfit,
       positions: snap.positions,
       orders: snap.orders,
+      ...(scenario.ordersWhole === undefined ? {} : { ordersWhole: scenario.ordersWhole }),
       makerFeeBps: rates.makerFeeBps,
       takerFeeBps: rates.takerFeeBps,
       gaps: scenario.gaps,

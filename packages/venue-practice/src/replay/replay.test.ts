@@ -546,7 +546,7 @@ describe('ten-minute twin-future replay', () => {
       }
 
       expect(loaded.scenario.gaps.some((g) => /order book/i.test(g))).toBe(true);
-      expect(loaded.scenario.gaps.some((g) => /unfilled stops/i.test(g))).toBe(true);
+      expect(loaded.scenario.gaps.some((g) => /past stops and limit orders couldn’t be read/i.test(g))).toBe(true);
 
       // Caller B cannot read or run Caller A's address-derived scenario!
       expect((await w.venue.replayScenario(SCOPE_B, loaded.scenario.id)).value).toBeNull();
