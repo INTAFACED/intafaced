@@ -11,7 +11,7 @@
 import type { CopyPart } from './plug/copy.ts';
 import type { ReplayPart } from './plug/replay.ts';
 import type { Deal } from './plug/deal.ts';
-import type { MarketsPart } from './plug/markets.ts';
+import type { Done, MarketsPart } from './plug/markets.ts';
 import type { Drawn, Money, Sums, Where } from './plug/money.ts';
 import type { PersonHere } from './plug/person.ts';
 import type { Reading } from './plug/reading.ts';
@@ -1231,7 +1231,8 @@ export interface Plug {
   told?: Live<readonly Told[]>;
   /** The same list for a screen that only says that there is an answer, and not which: watching this one never counts as heard. */
   became?: Live<readonly Told[]>;
-  watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
+  /** `set` shows at once. Where it is saved with the account it answers whether that worked, and a refused change is taken back. */
+  watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void | Promise<Done> };
   /** Upcoming bills over the next 45 days that this person wants kept safe while trading. Empty until entered; scoped per account. */
   bills?: Live<readonly Bill[]> & { set(next: readonly Bill[]): void };
 
