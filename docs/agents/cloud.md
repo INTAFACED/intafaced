@@ -20,6 +20,16 @@ Nobody watches you: decide yourself and finish, start no other agent, use no oth
 3. **Hand it back when it isn't yours.** Five things are never changed here: how an amount is calculated or moved, how or when an order is sent, sign-in, who sees whose data, and what the beta can reach. If the repair turns out to need one of them, or something you don't have, comment `Not for the cloud:` and why, in neutral words that show no hole, and end. The wrong word or picture for a right amount is yours.
 4. **Gone already?** Close the issue with the evidence.
 5. **Build it.** A fault: the smallest repair, with a test that fails on main's code and passes with yours. A job: all of its "Done when", in one pull request, or in several that each work alone. The look stays as it is unless the issue describes the new one. Never skip or weaken a check.
+   **A changed screen, or a service behind one, you walk yourself before the pull request**, with a file of `apps/customer/tests/real-app`:
+
+   ```sh
+   pnpm install --frozen-lockfile
+   pnpm local:stack journey next-door next-front-venue --keep   # the walks that show your change; pictures in .jr/results
+   pnpm local:stack:stop                                        # at the end
+   ```
+
+   The first start builds everything and takes about 2 minutes, a later one about 15 seconds; a walk adds 20 seconds to 2 minutes. Root is fine: Postgres runs as the user `postgres`. The cloud environment sets `LOCAL_STACK_STATE` (a folder outside `/root`), `LOCAL_STACK_NATS_BIN` and `JOURNEY_CHROMIUM`; if a start names one as missing, set it.
+
 6. **Bring it in.** `pnpm check`, then a pull request to main, ready and not a draft, with `Fixes #<n>` (several: only the last), the output that proves it, and what you could not check. If a person can see the change in the app, it gets the labels `design` and `build`: then somebody looks at it on the beta. Switch on squash auto-merge.
    A red pull request: push the repair to its own branch. If that is refused, open yours with `Replaces #<n>` and close the old one with the link.
 7. **Stay until it is merged.** Call `subscribe_pr_activity` before you end a turn. Repair a red check at its cause; for a conflict merge main, never rebase or force-push.
