@@ -1,0 +1,9 @@
+await page.goto(new URL('/desk', page.url()).href); await page.waitForTimeout(8000);
+print(page.url());
+print((await page.locator('body').innerText()).slice(0, 900));
+print(await t.snap('desk-start'));
+await page.keyboard.press('Control+k'); await page.waitForTimeout(1000);
+await page.keyboard.type('show me nvidia and gold', { delay: 30 }); await page.waitForTimeout(2500);
+const d = page.getByRole('dialog').last();
+print((await d.innerText().catch(() => '')).slice(0, 700));
+print(await t.snap('desk-line'));
