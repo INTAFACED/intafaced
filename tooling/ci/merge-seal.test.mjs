@@ -65,6 +65,10 @@ test('CI: green only when every job the change needs ran and none is red', () =>
   for (const conclusion of ['skipped', 'failure', null])
     assert.equal(ci(['docs/a.md'], gates([{ name: 'Tooling tests', conclusion }])), 'fail', `the step ended ${conclusion}`);
   assert.equal(ci(['docs/a.md'], [...BASE, job('A job nobody listed', 'failure')]), 'fail');
+  const apps = 'Typecheck & build (apps)';
+  assert.equal(ci(['docs/a.md'], [...BASE, job(apps)]), 'pass');
+  for (const end of ['failure', 'skipped', null])
+    assert.equal(ci(['docs/a.md'], [...BASE, job(apps, end)]), 'fail', `the apps ended ${end}`);
   const service = ['services/svc-pay/src/a.ts'];
   assert.equal(ci(service, BASE), 'fail', 'its unit tests never ran');
   assert.equal(ci(service, [...BASE, job('Tests (1/2)'), job('Tests (2/2)')]), 'pass');
@@ -101,6 +105,20 @@ test('CI: green only when every job the change needs ran and none is red', () =>
   assert.equal(ci(null, [...others, ...fewer]), 'pass');
   assert.equal(ci(null, [...others, ...fewer.slice(1)]), 'fail', 'one of its own groups never ran');
   assert.equal(ci(null, others), 'fail', 'no group ran');
+});
+
+// Catches: a folder of ours that none of the three build jobs type-checks and builds.
+test('CI builds in three jobs, and each folder belongs to exactly one', () => {
+  const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+  const folders = (text) => text.match(/[a-z]+(?=\/\*)/g);
+  const ci = read('.github/workflows/ci.yml');
+  const left = new Map([...ci.matchAll(/ (\w+)\) others=\(([^)]*)\)/g)].map(([, part, list]) => [part, folders(list)]));
+  const jobs = [...ci.matchAll(/name: Typecheck & build(?: \(\w+\))?\n(?: {4}.*\n)*? {4}env: \{ PART: (\w+) \}\n/g)].map(
+    ([, part]) => part,
+  );
+  assert.deepEqual([...left.keys()].sort(), jobs.sort());
+  for (const folder of new Set(folders(read('pnpm-workspace.yaml'))))
+    assert.equal(jobs.filter((part) => !left.get(part).includes(folder)).length, 1, folder);
 });
 
 // Catches: a review's FAIL waved through by a re-run, or a change to a check merging with no PASS.
