@@ -38,6 +38,7 @@ import {
   type VenueSigner,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
+import type { BrowserStore } from './browser-store.js';
 import type { PracticeVenue } from './venue.js';
 
 /** What our service sets for its own exchange, and what holds here in the same way. */
@@ -72,6 +73,8 @@ export interface BrowserDeskOptions {
   readonly onGrid: (side: 'buy' | 'sell', at: { readonly moved: string; readonly reference: string; readonly tick: string }) => string;
   /** What the public list says of each market just now. A market it doesn't have isn't shown. */
   readonly listed: (symbol: string) => Partial<UserVenueMarket> | null;
+  /** Where the names of actions are kept with what they did, so that a page that was opened again can still say it. */
+  readonly done?: Pick<BrowserStore, 'name' | 'outcomeOf'>;
 }
 
 interface Action {
@@ -662,6 +665,7 @@ export class BrowserDesk {
     if (!isSignature(signature)) return invalid('signature must be { digest, signature, signedBy }');
     // The engine takes one action once, whoever sends it and however often: this only says since when it is on its way.
     action.signedAt ??= this.options.clock();
+    this.options.done?.name(action.prepared.nonce, key);
     try {
       const outcome = await this.venue.submit(action.prepared, signature);
       if (outcome.definite) action.outcome = outcome;
@@ -796,10 +800,25 @@ export class BrowserDesk {
 
   // What became of an action
 
-  /** Whether an action whose answer was lost was done. One this page doesn't know was never sent by it: the account would show it. */
+  /**
+   * Whether an action whose answer was lost was done. One this page doesn't know was never sent by it: the account would show it. Of an action of another
+   * account nothing is known here, and "never sent" would let somebody send it twice.
+   */
   async settle(actionKey: string): Promise<{ state: 'never_sent' | 'accepted' | 'refused' | 'waiting'; detail: string | null }> {
-    const action = this.actions.get(actionKey.trim());
-    if (!action) return { state: (await this.stands(actionKey.trim())) ? 'accepted' : 'never_sent', detail: null };
+    const key = actionKey.trim();
+    if (
+      key
+        .toLowerCase()
+        .match(/0x[0-9a-f]{40}(?![0-9a-f])/g)
+        ?.some((address) => address !== this.account.owner)
+    )
+      no('trade.venue_action_unknown', 'this is an action of another account: only that account can say what became of it', 404);
+    const action = this.actions.get(key);
+    if (!action) {
+      const did = this.options.done?.outcomeOf(key);
+      if (did?.definite) return did.accepted ? { state: 'accepted', detail: null } : { state: 'refused', detail: did.refusal.detail };
+      return { state: (await this.stands(key)) ? 'accepted' : 'never_sent', detail: null };
+    }
     if (!action.signedAt) {
       const refusal: VenueRefusal = {
         venueId: this.account.venueId,

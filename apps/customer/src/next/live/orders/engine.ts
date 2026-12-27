@@ -2342,7 +2342,8 @@ export function createOrders(deps: OrdersDeps) {
     await Promise.all(
       [...markets].map((market) =>
         inMarket({ locks, owner, market, alone: true }, async (free) => {
-          if (free) for (const held of list) if (held.market === market) await ask(owner, held);
+          // One question may take long, and somebody signs in or out meanwhile: from there on another account is asked, which knows nothing of these.
+          if (free) for (const held of list) if (held.market === market && acting().owner === owner) await ask(owner, held);
         }),
       ),
     );

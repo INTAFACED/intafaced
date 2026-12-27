@@ -75,7 +75,7 @@
   margin: 9px var(--pad) 8px;
   padding: 7px 14px 8px;
   border-radius: var(--r);
-  background: linear-gradient(125deg, rgba(220, 235, 255, 0.024), rgba(202, 255, 221, 0.012));
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.024), rgba(202, 255, 221, 0.012));
   box-shadow: inset 0 0 0 var(--hl) rgba(var(--t3), 0.2);
   font-variant-numeric: tabular-nums;
 }
@@ -206,18 +206,18 @@
     color: var(--w3);
   }
 }
-/* The same glass as on the desk: a cool one, so that it is never taken for a part of the page. */
+/* The same glass as on the desk, a step lighter than the page. */
 .ph .h-glass {
   position: relative;
   margin: 0 6px;
   overflow: hidden;
-  color: #e6e9f1;
+  color: #e4e6e7;
   border-radius: calc(var(--r) + 1px);
-  background: linear-gradient(112deg, #1d2534, #222233 58%, #26202f);
+  background: linear-gradient(180deg, #232627, #1b1d1e);
   box-shadow:
-    inset 0 0 0 1px rgba(225, 232, 255, 0.17),
-    inset 0 1px 0 rgba(231, 238, 255, 0.1),
-    0 6px 20px rgba(2, 3, 12, 0.5);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.13),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 6px 20px rgba(0, 0, 0, 0.5);
   &.come {
     animation: h-come 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
   }
@@ -230,7 +230,7 @@
       width: 17px;
       height: 17px;
       margin-top: 3px;
-      color: #aeb8cc;
+      color: #a7abae;
     }
     & span {
       min-width: 0;
@@ -244,7 +244,7 @@
       font-weight: 530;
       line-height: 22px;
       letter-spacing: -0.01em;
-      color: #eceff6;
+      color: #f0f1f2;
     }
     & input {
       height: 22px;
@@ -253,12 +253,12 @@
       border-radius: 0;
       outline: none;
       box-shadow: none;
-      caret-color: #dae1ff;
+      caret-color: #f0f1f2;
       user-select: text;
       -webkit-user-select: text;
     }
     & input::placeholder {
-      color: #eceff6;
+      color: #f0f1f2;
       opacity: 1;
     }
     & small {
@@ -267,7 +267,7 @@
       margin-top: 2px;
       font-size: 12px;
       line-height: 17px;
-      color: #b4bacb;
+      color: #a7abae;
       text-wrap: pretty;
     }
     & small.warn {
@@ -286,19 +286,19 @@
       padding: 0 13px;
       font-size: 13.5px;
       font-weight: 550;
-      color: #f3f5fa;
+      color: #f4f5f5;
       border-radius: var(--r);
-      background: rgba(233, 238, 255, 0.055);
-      box-shadow: inset 0 0 0 1px rgba(225, 232, 255, 0.24);
+      background: rgba(255, 255, 255, 0.055);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
     }
     & button.quiet {
       font-weight: 500;
-      color: #c3c8d7;
+      color: #c3c7c9;
       background: none;
       box-shadow: none;
     }
     & button:active:not(:disabled) {
-      background: rgba(233, 238, 255, 0.14);
+      background: rgba(255, 255, 255, 0.14);
     }
     & button:disabled {
       opacity: 0.55;

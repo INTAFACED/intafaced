@@ -41,6 +41,13 @@ export interface Keeps {
   write(text: string): void;
 }
 
+interface Done {
+  readonly digest: string;
+  readonly at: number;
+  readonly outcome: VenueSubmitOutcome;
+  /** What the desk calls it. A page that was opened again knows nothing else of what it sent. */
+  readonly key?: string;
+}
 /** One account with everything that ever happened on it. Never changed in place: a change makes the next one, and it stands whole or not at all. */
 interface Book {
   readonly no: number;
@@ -55,7 +62,7 @@ interface Book {
   readonly fundings: ReadonlyMap<string, UserVenueFundingPayment>;
   readonly liquidations: ReadonlyMap<string, UserVenueLiquidation>;
   readonly marginChanges: ReadonlyMap<string, UserVenueMarginChange>;
-  readonly actions: ReadonlyMap<string, { readonly digest: string; readonly at: number; readonly outcome: VenueSubmitOutcome }>;
+  readonly actions: ReadonlyMap<string, Done>;
   readonly arrivals: ReadonlyMap<string, UserVenueArrival>;
   readonly withdrawals: ReadonlyMap<string, Withdrawn>;
   readonly points: ReadonlyMap<number, { readonly value: Amount; readonly pnl: Amount }>;
@@ -102,6 +109,7 @@ export class BrowserStore implements AccountStore {
   private books: ReadonlyMap<number, Book>;
   private builders: ReadonlyMap<string, Amount>;
   private isKept: boolean;
+  private readonly names = new Map<string, string>();
 
   /** Throws when what was kept can't be read or doesn't add up: whoever opens it decides what to say then, and nothing is written over. */
   constructor(private readonly keeps: Keeps | null = null) {
@@ -240,9 +248,7 @@ export class BrowserStore implements AccountStore {
         change.marginChanges.map((c) => [c.nonce, c] as const),
         'margin change',
       ),
-      actions: change.action
-        ? put(was.actions, [[change.action.nonce, { digest: change.action.digest, at, outcome: change.action.outcome }]], 'action')
-        : was.actions,
+      actions: change.action ? put(was.actions, [[change.action.nonce, this.done(change.action, at)]], 'action') : was.actions,
       arrivals: put(
         was.arrivals,
         change.arrivals.map((a) => [a.arrivalId, a] as const),
@@ -256,6 +262,19 @@ export class BrowserStore implements AccountStore {
     };
   }
 
+  private done({ nonce, digest, outcome }: NonNullable<Change['action']>, at: number): Done {
+    const key = this.names.get(nonce);
+    return { digest, at, outcome, ...(key === undefined ? {} : { key }) };
+  }
+  /** Says what the desk calls an action before it is sent, so that its name is kept in the same write as what it did. */
+  name(nonce: string, key: string): void {
+    this.names.set(nonce, key);
+  }
+  /** What an action of that name did. Null: none was ever done here. */
+  outcomeOf(key: string): VenueSubmitOutcome | null {
+    for (const book of this.books.values()) for (const one of book.actions.values()) if (one.key === key) return one.outcome;
+    return null;
+  }
   action(no: number, nonce: string): { digest: string; outcome: VenueSubmitOutcome } | null {
     const one = this.books.get(no)?.actions.get(nonce);
     return one ? { digest: one.digest, outcome: one.outcome } : null;

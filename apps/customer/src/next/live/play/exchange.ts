@@ -106,7 +106,31 @@ export function openExchange({
     };
   };
 
+  /** What this tab read is what it writes on, until another tab wrote. An answer that comes after that belongs to a book that no longer counts. */
+  const openBooks = () => {
+    let over = false,
+      anew = false;
+    const mine = {
+      read: () => (anew ? null : kept.read()),
+      write(text: string) {
+        if (over) throw new Error('another tab wrote this account meanwhile');
+        kept.write(text);
+      },
+    };
+    const open = () => new BrowserStore(mine);
+    let store: BrowserStore;
+    try {
+      store = open();
+    } catch {
+      // What was kept can't be read, or doesn't add up. It is laid aside as it is, and the account begins again: nothing is guessed from it.
+      kept.aside();
+      anew = true;
+      store = open();
+    }
+    return { store, end: () => void (over = true) };
+  };
   const make = (first: Limits) => {
+    const { store, end } = openBooks();
     const venue = new PracticeVenue({
       id: 'intafaced-here',
       displayName: 'INTAFACED',
@@ -114,7 +138,7 @@ export function openExchange({
       appEnv: 'test',
       chainId: CHAIN_ID,
       clock,
-      store: new BrowserStore(kept),
+      store,
       markets: [...states.values()].flatMap((state) => listedCoin(state) ?? []),
       history: real.history,
       start: parseAmount(START),
@@ -137,8 +161,9 @@ export function openExchange({
       clock,
       onGrid: venueBound,
       listed,
+      done: store,
     });
-    return { venue, desk };
+    return { venue, desk, end };
   };
   let now: ReturnType<typeof make> | null = null;
 
@@ -238,6 +263,7 @@ export function openExchange({
     books.clear();
     told.clear();
     held = [];
+    now.end();
     now = null;
     start();
   };
@@ -280,7 +306,21 @@ export function openExchange({
     now.venue.tick();
     holds();
   }, TICK_MS);
-  start();
+  const stop = () => {
+    clearInterval(timer);
+    for (const end of [...stops, ...watched.values()]) end();
+    watched.clear();
+    now?.end();
+    now = null;
+    for (const go of Array.from(listWaits)) go();
+  };
+  try {
+    start();
+  } catch (error) {
+    // Nothing of an engine that didn't start goes on listening: whoever asks next begins a new one.
+    stop();
+    throw error;
+  }
 
   const refused = (status: number, code: string, message: string, trpc: boolean): Answered => ({
     status,
@@ -318,13 +358,7 @@ export function openExchange({
       if (writes) holds();
       return answer;
     },
-    stop() {
-      clearInterval(timer);
-      for (const stop of [...stops, ...watched.values()]) stop();
-      watched.clear();
-      now = null;
-      for (const go of Array.from(listWaits)) go();
-    },
+    stop,
   };
 }
 

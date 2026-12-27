@@ -3,6 +3,7 @@
  * about it is answered here and never sent. What anybody may read of the market goes out as it always did.
  */
 import { ACCOUNT_LOOK_BEFORE, ACCOUNT_LOOK_BOOKS, ACCOUNT_LOOK_READ } from '@intafaced/contracts/trade-account-copy-procedures';
+import { REPLAY_LOOKUP, REPLAY_RUN, REPLAY_SCENARIO } from '@intafaced/contracts/trade-replay-procedures';
 
 /** What our service says of the market to everybody. Every other address below `/venue/` is about an account, or changes one. */
 const PUBLIC: ReadonlySet<string> = new Set(
@@ -12,8 +13,10 @@ const PUBLIC: ReadonlySet<string> = new Set(
     'tickers vaults'
   ).split(' '),
 );
-/** Somebody's public account is read without having one here, and the question says nothing of the one in this browser. */
-const LOOKS: ReadonlySet<string> = new Set([ACCOUNT_LOOK_READ.path, ACCOUNT_LOOK_BEFORE.path, ACCOUNT_LOOK_BOOKS.path]);
+/** Somebody's public account and a recorded hour are read without having an account here, and the question says nothing of the one in this browser. */
+const LOOKS: ReadonlySet<string> = new Set(
+  [ACCOUNT_LOOK_READ, ACCOUNT_LOOK_BEFORE, ACCOUNT_LOOK_BOOKS, REPLAY_SCENARIO, REPLAY_LOOKUP, REPLAY_RUN].map(({ path }) => path),
+);
 /** About an account without naming it: an action has only its own name. */
 const OF_AN_ACTION = /^venueAction\./;
 

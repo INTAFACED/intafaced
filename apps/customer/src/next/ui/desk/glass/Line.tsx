@@ -8,7 +8,7 @@ import { away, onAway, onceSeen } from '../../../base/windows';
 import type { OwnWallet } from '../../../plug';
 import { Icon, useFeed, usePlug, useShell, val } from '../core';
 import { pageSize } from '../../../base/size';
-import { onAsked, standsAt } from './ask';
+import { backAt, onAsked, standsAt } from './ask';
 import { useHoldsEnter } from './keys';
 import { Return } from './Return';
 import { useHere } from '../parts/TakeOver';
@@ -17,6 +17,9 @@ import './glass.css';
 /** So long the desk has stood still before the line comes, and so long Search takes to become it. */
 const STILL_MS = 810,
   CLOSE_MS = 240;
+/** What it says and what it does in one row of the bar. */
+const LINE_WIDE = 560,
+  LINE_HIGH = 30;
 /** Once for each time the page is opened. */
 let came = false;
 const ADDRESS = /^0x[0-9a-f]{40}$/i;
@@ -31,7 +34,7 @@ type Phase = 'closed' | 'line' | 'address' | 'going';
 export function GlassLine() {
   const here = useHere(),
     p = usePlug(),
-    { popup, market } = useShell(),
+    { popup, market, go } = useShell(),
     ready = [val(useFeed(p.account)), val(useFeed(p.markets)), val(useFeed(p.positions))].every(Boolean),
     trades = (val(useFeed(p.positions))?.length ?? 0) > 0;
   const [phase, set] = useState<Phase>('closed'),
@@ -49,8 +52,20 @@ export function GlassLine() {
     if (!search) return;
     // The line is drawn at its own size where the desk is drawn smaller, so the place of Search is told in the line's own pixels.
     const by = Math.min(1, pageSize.read() ?? 1),
-      px = (n: number) => n * by + 'px';
+      px = (n: number) => n * by + 'px',
+      before = search.previousElementSibling as HTMLElement | null,
+      after = search.nextElementSibling as HTMLElement | null,
+      middle = (search.offsetLeft + search.offsetWidth / 2) * by,
+      // As wide on both sides, and never over what stands beside Search.
+      free = Math.min(
+        middle - (before ? before.offsetLeft + before.offsetWidth : 0) * by,
+        (after && after.offsetLeft > search.offsetLeft ? after.offsetLeft * by : Infinity) - middle,
+      ),
+      wide = Math.max(search.offsetWidth * by, Math.min(LINE_WIDE, 2 * (free - 8)));
     sit({
+      '--lx': middle - wide / 2 + 'px',
+      '--ly': (search.offsetTop + search.offsetHeight / 2) * by - LINE_HIGH / 2 + 'px',
+      '--lw': wide + 'px',
       '--sx': px(search.offsetLeft),
       '--sy': px(search.offsetTop),
       '--sw': px(search.offsetWidth),
@@ -70,8 +85,13 @@ export function GlassLine() {
     set('line');
   });
   useEffect(() => onAsked(asked), []);
+  const stands = useEffectEvent(() => {
+    const to = backAt();
+    if (to && to !== market) go('desk', to);
+    else standsAt(market);
+  });
   useEffect(() => {
-    if (here) standsAt(market);
+    if (here) stands();
   }, [here, market]);
   const wanted = here && ready && !trades && !came;
   useEffect(() => {

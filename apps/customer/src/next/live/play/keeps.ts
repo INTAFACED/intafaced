@@ -11,6 +11,8 @@ export interface Kept {
   read(): string | null;
   /** Throws in a tab that doesn't act on the account, and nothing is written. */
   write(text: string): void;
+  /** Lays what stands here beside it, before something new is written in its place. */
+  aside(): void;
   /** Whether this tab acts on it. */
   acts(): boolean;
   /** From here on this tab does. */
@@ -65,6 +67,14 @@ export function keptIn(
       if (!acts || places.getItem(key) !== last) throw new Error('another tab acts on this account now');
       places.setItem(key, text);
       last = text;
+    },
+    aside() {
+      if (last === null) return;
+      try {
+        places.setItem(`${key}.unread`, last);
+      } catch {
+        // There is no room for a second one.
+      }
     },
     acts: () => acts,
     take() {

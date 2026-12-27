@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { visitAt } from '../../places';
 import type { Plug } from '../../plug';
 import { mostTraded, usePlug, useShell } from './core';
-import { placeLeft } from './glass/ask';
+import { comesBackTo, placeLeft } from './glass/ask';
 
 export function useLook() {
   const p = usePlug(),
@@ -17,18 +17,22 @@ export function useLook() {
     }
     // Read first: once their play money is back, the desk says that it stands on the market of the account they leave.
     const left = address === null ? placeLeft() : null;
+    comesBackTo(left);
     wait(true);
     set('');
     try {
       const result = await p.look(address);
-      if ('refused' in result) set(result.words);
-      else if (result.back !== undefined) {
+      if ('refused' in result) {
+        comesBackTo(null);
+        set(result.words);
+      } else if (result.back !== undefined) {
         const to = visitAt(new URL(result.back, location.origin));
         go(to.room, to.market, to.part);
       }
       // Back on their play money they stand where they left it.
       else go('desk', left ?? mostTraded(p));
     } catch {
+      comesBackTo(null);
       set('Check the public address and try again.');
     } finally {
       wait(false);

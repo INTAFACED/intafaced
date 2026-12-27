@@ -52,4 +52,15 @@ describe('what may leave the page of somebody who isn’t signed in', () => {
     expect(answersOf(look, MINE)).toBe('our service');
     expect(answersOf({ ...look, body: JSON.stringify({ address: MINE }) }, MINE)).toBe('here');
   });
+
+  // Catches: "Try a recorded session" answering every visitor "This account lives in this browser alone." (27 Dec 2026).
+  it('still is the recorded hour that everybody may play', async () => {
+    const { REPLAY_LOOKUP, REPLAY_RUN, REPLAY_SCENARIO } = await import('@intafaced/contracts/trade-replay-procedures');
+    for (const { path, access } of [REPLAY_SCENARIO, REPLAY_LOOKUP, REPLAY_RUN]) {
+      expect(access).toEqual({ caller: 'public' });
+      const plays = { method: 'POST', url: `/api/trade/trpc/${path}`, body: '{"visitor":"v"}' };
+      expect(answersOf(plays, MINE)).toBe('our service');
+      expect(answersOf({ ...plays, body: JSON.stringify({ address: MINE }) }, MINE)).toBe('here');
+    }
+  });
 });
