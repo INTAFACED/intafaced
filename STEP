@@ -1,51 +1,58 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-const trade = async (coin, side) => {
-  await page.goto('https://app.local-test.invalid/trade/futures/' + coin + '-PERP');
-  await page.waitForTimeout(5000);
-  const ticket = page.locator('.ticket').first();
-  if (side === 'short') await ticket.getByText('Sell / Short').first().click();
-  await ticket.locator('input').first().fill('20');
-  await page.waitForTimeout(1500);
-  await ticket.locator('.orderAction .cta').click();
-  await page.waitForTimeout(2500);
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(4000);
-  print(coin + ' ' + (await page.locator('dialog,[role=dialog]').last().innerText().catch(() => 'no dialog')).slice(0, 90).replace(/\n/g, ' '));
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(500);
+const fs = await import('node:fs'), path = await import('node:path'), os = await import('node:os');
+await t.browser.close(); const k0 = await import(path.resolve('.walk/tooling/walk/kit.mjs') + '?own'); Object.assign(k0.here, kit.here); const a0 = await k0.another('laptop', 'x'); globalThis.WHO = a0.who; let kept = await a0.keep(); await a0.browser.close();
+const src0 = fs.readFileSync('.walk/tooling/walk/kit.mjs', 'utf8');
+const type = (p) => { try { const a = fs.readFileSync(`/proc/${p}/cmdline`, 'utf8'); return /--type=(\w+)/.exec(a)?.[1] ?? 'browser'; } catch { return 'gone'; } };
+const last = new Map(), typed = new Map();
+const tree = () => { const all = new Map(); for (const e of fs.readdirSync('/proc')) if (/^\d+$/.test(e)) try { const s = fs.readFileSync(`/proc/${e}/stat`, 'utf8'), r = s.slice(s.lastIndexOf(')') + 2).split(' '); all.set(+e, { p: +r[1], t: +r[11] + +r[12] }); } catch {} const b = new Set([process.pid]); for (let g = 1; g;) { g = 0; for (const [p, x] of all) if (!b.has(p) && b.has(x.p)) { b.add(p); g = 1; } } for (const p of b) if (all.has(p)) { last.set(p, all.get(p).t / 100); if (!typed.has(p) || typed.get(p) === 'zygote') typed.set(p, p === process.pid ? 'driver' : type(p)); } const o = {}; for (const [p, v] of last) { const k = typed.get(p); o[k] = (o[k] ?? 0) + v; } return o; };
+setInterval(tree, 250).unref();
+const FLAG = "'--disable-checker-imaging',", add = (...x) => (s) => s.replace(FLAG, `${FLAG} ${x.map((y) => JSON.stringify(y)).join(', ')},`);
+const JS = (x) => add(`--js-flags=${x}`);
+const res = {}; let v = 0;
+const run = async (name, f, { rounds = 2, prep = null } = {}) => {
+  const src = f(src0); if (src === src0 && !name.startsWith('as it is')) print('!! unchanged', name);
+  const file = path.resolve(`.walk/tooling/walk/kit-v${v++}.mjs`); fs.writeFileSync(file, src);
+  const k = await import(file); Object.assign(k.here, kit.here);
+  try {
+    const a = tree(), s = Date.now(); const q = await k.openTester({ ...kept }); prep && await prep(q);
+    await q.page.goto(kit.PUBLIC + '/home'); await q.settle(); const o = tree(), per = [];
+    for (let i = 0; i < rounds; i++) { const x = tree(); if (i) { await q.page.goto(kit.PUBLIC + '/home'); await q.settle(); } for (const to of ['/trade/futures', '/home', '/trade', '/money', '/money/activity']) { await Promise.race([q.go(to), kit.wait(12000).then(() => { throw Error('late at ' + to); })]); } await q.snap(`v${v}-${i}`); const y = tree(); per.push(Object.fromEntries(Object.keys(y).map((z) => [z, +(y[z] - (x[z] ?? 0)).toFixed(2)]))); }
+    kept = await q.keep(); await q.browser.close();
+    const all = (x) => +Object.values(x).reduce((m, n) => m + n, 0).toFixed(2);
+    (res[name] ??= []).push({ open: +(all(o) - all(a)).toFixed(2), rounds: per.map(all), by: per.at(-1), s: +((Date.now() - s) / 1000).toFixed(1) });
+  } catch (e) { print(name, 'ERR', String(e.message).slice(0, 200)); }
 };
-await trade('ETH', 'short');
-await trade('ZEC', 'short');
-await trade('SOL', 'long');
-await trade('BTC', 'long');
-print((await page.locator('.openPositions').innerText()).slice(0, 600));
+const tell = () => { for (const [n, r] of Object.entries(res)) print(n.padEnd(34), r.map((x) => `open ${x.open} rounds ${x.rounds.join(' ')} (${x.s} s)`).join(' | '), JSON.stringify(r.at(-1).by)); };
+print(os.cpus()[0].model);
+const stockKit = await import(path.resolve('tooling/walk/kit.mjs')); Object.assign(stockKit.here, kit.here);
+const file = path.resolve('.walk/tooling/walk/kit-faults.mjs'); fs.writeFileSync(file, src0); const lightKit = await import(file); Object.assign(lightKit.here, kit.here);
+const css = (s) => { const e = document.createElement('style'); e.textContent = s; document.head.append(e); };
+const text = (p) => p.locator('body').innerText();
+/** Milliseconds from a press until the page shows that it was heard, seen from inside the page. */
+const press = async (p, name, role = 'button') => { const b = p.getByRole(role, { name, exact: true }).filter({ visible: true }).first(); await b.evaluate((e) => { window.__press = null; e.addEventListener('pointerdown', (d) => { const s = performance.now(); new MutationObserver((_, o) => { window.__press ??= performance.now() - s; o.disconnect(); }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); }, { once: true, capture: true }); }); await b.click(); await p.waitForTimeout(1200); return Math.round((await p.evaluate(() => window.__press)) ?? -1); };
+const F = [
+  { n: 'a wrong word', to: '/trade/futures', plant: (p) => p.evaluate(() => { const fix = () => { for (const w = document.createTreeWalker(document.body, 4); w.nextNode();) if (w.currentNode.nodeValue === 'Withdrawable') w.currentNode.nodeValue = 'Withdrawabel'; }; fix(); new MutationObserver(fix).observe(document.body, { subtree: true, childList: true }); }), look: async (t) => /Withdrawabel/.test(await text(t.page)), pic: { clip: { x: 0, y: 34, width: 212, height: 140 } } },
+  { n: 'a cut-off amount', to: '/trade/futures', plant: async (t, p) => { t.said = await p.evaluate(() => { const all = [...document.querySelectorAll('*')].filter((x) => x.offsetParent && x.textContent.trim() === '$10,000.00' && x.getBoundingClientRect().left < 212).sort((a, b) => parseFloat(getComputedStyle(b).fontSize) - parseFloat(getComputedStyle(a).fontSize)); const e = all[0]; e.setAttribute('style', 'display:block;width:58px;overflow:hidden;white-space:nowrap'); return `${all.length} ${e.outerHTML.slice(0, 160)}`; }); }, look: async (t) => t.page.evaluate(() => [...document.querySelectorAll('*')].some((e) => e.offsetParent && e.textContent.trim() === '$10,000.00' && getComputedStyle(e).overflowX === 'hidden' && e.scrollWidth > e.clientWidth + 8)), pic: { clip: { x: 0, y: 34, width: 212, height: 140 } } },
+  { n: 'a dead button', to: '/trade/futures', plant: (p) => p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /Sell \/ Short/.test(x.innerText)); for (const k of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) window.addEventListener(k, (e) => { if (b.contains(e.target)) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); }), look: async (t) => { const say = () => t.page.evaluate(() => [...document.querySelectorAll('button')].find((x) => x.offsetParent && /^Review/.test(x.innerText.trim()))?.innerText.replace(/\s+/g, ' ')); const a = await say(); await t.page.getByRole('button', { name: /Sell \/ Short/ }).first().click(); await t.page.waitForTimeout(700); return a === (await say()); } },
+  { n: 'a jump on scrolling', to: '/trade', plant: async (t, p) => p.evaluate(() => { let once = 0; document.addEventListener('scroll', (e) => { if (once++ !== 3) return; const s = e.target === document ? document.scrollingElement : e.target; for (const c of s.children) c.style.translate = '0 140px'; }, true); }), look: async (t) => { const p = t.page; await p.mouse.move(300, 700); const rows = () => p.evaluate(() => { const o = {}; for (const e of document.querySelectorAll('*')) if (e.offsetParent && !e.children.length && /^[A-Z]{2,6}$/.test(e.textContent.trim())) o[e.textContent.trim()] ??= Math.round(e.getBoundingClientRect().top); return o; }); let worst = -999, was = await rows(); for (let i = 0; i < 8; i++) { await p.mouse.wheel(0, 100); await p.waitForTimeout(250); const now = await rows(); const moved = Object.keys(now).filter((k) => k in was).map((k) => now[k] - was[k]).sort((a, b) => a - b); const m = moved[moved.length >> 1] ?? -998; worst = Math.max(worst, m); was = now; } t.said = `the list moved at most ${worst} px against the scroll, over ${Object.keys(was).length} rows`; return worst > 20; } },
+  { n: 'a slow press', to: '/trade/futures', plant: (p) => p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /Sell \/ Short/.test(x.innerText)); window.addEventListener('pointerdown', (e) => { if (b.contains(e.target)) for (const s = performance.now(); performance.now() - s < 600;); }); }), look: async (t) => { const b = t.page.getByRole('button', { name: /Sell \/ Short/ }).first(); await b.evaluate((e) => { window.__p = null; window.addEventListener('pointerdown', () => { const s = performance.now(); const o = new MutationObserver(() => { window.__p ??= performance.now() - s; o.disconnect(); }); o.observe(document.body, { subtree: true, attributes: true, childList: true, characterData: true, attributeFilter: ['aria-pressed', 'aria-checked', 'aria-selected', 'class', 'data-side'] }); }, { capture: true, once: true }); }); const s = Date.now(); await b.click(); const click = Date.now() - s; await t.page.waitForTimeout(900); const ms = Math.round((await t.page.evaluate(() => window.__p)) ?? -1); t.said = `heard after ${ms} ms, the click took ${click} ms`; return ms > 300; } },
+  { n: 'a price that stops', to: '/trade/futures', plant: async (t, p) => p.evaluate(() => { const e = [...document.querySelectorAll('*')].filter((x) => x.offsetParent && !x.children.length && /^\d\d,\d{3}$/.test(x.textContent.trim())).sort((a, b) => parseFloat(getComputedStyle(b).fontSize) - parseFloat(getComputedStyle(a).fontSize))[0]; const c = e.cloneNode(true); e.style.display = 'none'; e.after(c); }), look: async (t) => { const head = () => t.page.evaluate(() => [...document.querySelectorAll('*')].filter((x) => x.offsetParent && !x.children.length && /^\d\d,\d{3}$/.test(x.textContent.trim())).sort((a, b) => parseFloat(getComputedStyle(b).fontSize) - parseFloat(getComputedStyle(a).fontSize))[0].textContent); const seen = new Set(); for (let i = 0; i < 12; i++) { seen.add(await head()); await t.page.waitForTimeout(1000); } t.said = `${seen.size} different prices in 12 s`; return seen.size === 1; } },
+  { n: 'words nobody can read', to: '/trade/futures', plant: (p) => p.evaluate(() => { for (const e of document.querySelectorAll('*')) if (!e.children.length && e.textContent.trim() === 'Available') e.style.color = getComputedStyle(document.body).backgroundColor === 'rgba(0, 0, 0, 0)' ? '#101312' : getComputedStyle(document.body).backgroundColor; }), look: async (t) => { t.page_ = 0; const file = await t.snap('unreadable', { clip: { x: 8, y: 131, width: 80, height: 16 } }); const { createRequire } = await import('node:module'); const bright = await t.page.evaluate(async (src) => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; let m = 0; for (let j = 0; j < d.length; j += 4) m = Math.max(m, d[j] + d[j + 1] + d[j + 2]); return m; }, `data:image/${file.split('.').at(-1)};base64,${fs.readFileSync(path.join(kit.here.out, file)).toString('base64')}`); t.said = `the brightest dot of the word is ${bright} of 765`; return bright < 250; } },
+  { n: 'something in front', to: '/trade/futures', plant: (p) => p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => x.offsetParent && /^Review/.test(x.innerText.trim())); const r = b.getBoundingClientRect(), d = document.createElement('div'); d.style.cssText = `position:fixed;z-index:99999;left:${r.left - 10}px;top:${r.top - 10}px;width:${r.width / 2}px;height:${r.height + 20}px;background:#1b1f1e`; document.body.append(d); }), look: async (t) => t.page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => x.offsetParent && /^Review/.test(x.innerText.trim())), r = b.getBoundingClientRect(); return [0.1, 0.3, 0.5, 0.7, 0.9].some((f) => !b.contains(document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2))); }), pic: { clip: { x: 1186, y: 34, width: 254, height: 260 } } },
+  { n: 'wider than the phone', size: 'phone', to: '/home', plant: (p) => p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /Read account|See it/.test(x.innerText)); b.style.cssText += ';width:460px;min-width:460px;max-width:none;position:relative'; for (let e = b.parentElement; e; e = e.parentElement) e.style.overflow = 'visible'; }), look: async (t) => { const r = await t.page.evaluate(() => Math.round(Math.max(...[...document.querySelectorAll('button')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().right)))); t.said = `a button ends at ${r} of 390`; return r > 392; }, pic: {} },
+  { n: 'something that comes while nobody looks', to: '/money', idle: 20, plant: (p) => p.evaluate(() => setTimeout(() => { const d = document.createElement('dialog'); d.id = 'late'; d.textContent = 'Your session has ended'; document.body.append(d); d.showModal(); }, 12_000)), look: async (t) => t.page.evaluate(() => !!document.querySelector('dialog#late[open]')), pic: { clip: { x: 400, y: 250, width: 640, height: 400 } } },
+  { n: 'a motion that stutters', to: '/trade/futures', draws: true, plant: (p) => p.evaluate(() => { let last = 0; (function hold(now) { if (now - last > 400) { last = now; for (const s = performance.now(); performance.now() - s < 260;); } requestAnimationFrame(hold); })(performance.now()); }), look: async (t) => { t.draws?.(30); const r = await t.page.evaluate(() => new Promise((ok) => { const gaps = []; let was = performance.now(); const s = was; (function f() { const now = performance.now(); gaps.push(now - was); was = now; now - s < 3000 ? requestAnimationFrame(f) : ok({ longest: Math.max(...gaps.slice(2)), n: gaps.filter((g) => g > 200).length }); })(); })); t.draws?.(0); t.said = `longest gap ${Math.round(r.longest)} ms, ${r.n} over 200 ms in 3 s`; return r.n >= 3; } },
+  { n: 'an error in the page', to: '/trade/futures', plant: (p) => p.evaluate(() => { [...document.querySelectorAll('button')].find((x) => /Sell \/ Short/.test(x.innerText)).addEventListener('click', () => { throw new Error('planted'); }); }), look: async (t) => { const heard = []; const on = (e) => heard.push(e.message); t.page.on('pageerror', on); await t.page.getByRole('button', { name: /Sell \/ Short/ }).first().click(); await t.page.waitForTimeout(400); t.page.off('pageerror', on); return heard.includes('planted'); } },
+];
+const told = {}; const only = globalThis.ONLY;
+const see = async (which, k) => {
+  const q = {}; q.laptop = await k.openTester({ ...kept, shotName: (x) => `${which}-laptop-${x}.${which === 'dear' ? 'png' : 'webp'}` });
+  const go = async (t, to) => { if (t.go) await t.go(to); else { await t.page.goto(kit.PUBLIC + to); await t.settle(); } };
+  await go(q.laptop, '/home');
+  for (const f of F) { const row = (told[f.n] ??= {}); const t = (q[f.size ?? 'laptop'] ??= await (async () => { const from = await q.laptop.keep(); from.state.cookies = from.state.cookies.filter((c) => c.name !== 'ifc_rt'); const x = await k.openTester({ size: 'phone', ...from, shotName: (y) => `${which}-phone-${y}.${which === 'dear' ? 'png' : 'webp'}` }); await x.page.goto(`${kit.PUBLIC}/`); await x.settle(); if (await k.vis(k.btn(x.page, 'Sign in').first())) await k.signIn(x, globalThis.WHO); return x; })());
+    for (const planted of [false, true]) try { t.said = ''; if (planted) await t.page.reload(); await t.settle(); await go(t, f.to); await kit.wait(1200); if (planted) await (f.plant.length > 1 ? f.plant(t, t.page) : f.plant(t.page)); if (f.idle) { await k.rest?.(); await kit.wait(f.idle * 1000); await k.wake?.(); } const found = await f.look(t); if (f.pic) await t.snap(`${F.indexOf(f) + 1}-${planted ? 'planted' : 'clean'}`, f.pic); row[`${which} ${planted ? 'planted' : 'clean'}`] = `${found}${t.said ? ` (${t.said})` : ''}`; } catch (e) { row[`${which} ${planted ? 'planted' : 'clean'}`] = `ERR ${String(e.message).split('\n')[0].slice(0, 140)}`; }
+    await t.page.reload().catch(() => {}); await t.settle(); }
+  kept = await q.laptop.keep(); await q.laptop.browser.close().catch(() => {});
+};
 
-const n = (s) => Number(String(s).replace(/[^0-9.]/g, ''));
-let done = null;
-const until = Date.now() + 12 * 60_000;
-while (Date.now() < until && !done) {
-  for (const coin of ['ETH', 'SOL', 'ZEC', 'BTC']) {
-    await page.locator('.watch button.watchrow', { hasText: coin }).first().click();
-    await page.waitForTimeout(900);
-    const lines = (await page.locator('.ticket').first().innerText()).split('\n').map((x) => x.trim());
-    const at = (name) => n((lines.find((x) => x.startsWith(name + '\t')) ?? '').split('\t')[1] ?? lines[lines.indexOf(name) + 1] ?? '');
-    const costs = at('Costs covered'), mark = at('Mark');
-    const long = coin === 'SOL' || coin === 'BTC';
-    if (!(costs > 0 && mark > 0) || (long ? mark - costs : costs - mark) / mark < 0.0004) continue;
-    await page.keyboard.press('e');
-    await page.waitForTimeout(300);
-    if (await page.evaluate(() => !!document.querySelector('.workArea tr[data-moving]'))) { done = coin; break; }
-  }
-}
-print('taken: ' + done);
-if (done) {
-  await t.snap('e-moved');
-  print('row ' + (await page.locator('.workArea tr[data-moving]').innerText()).replace(/\s+/g, ' '));
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(1500);
-  print((await page.locator('dialog,[role=dialog]').last().innerText().catch(() => 'no dialog')).slice(0, 260));
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(6000);
-  print('stands ' + (await page.locator('.openPositions').innerText()).replace(/\s+/g, ' ').slice(0, 500));
-  await t.snap('e-after');
-}
+await see('dear', 'dear' === 'dear' ? stockKit : lightKit);
+for (const [n, r] of Object.entries(told)) print(`${n}\n      ${Object.entries(r).map(([k, v]) => `${k}: ${v}`).join(' | ')}`);
