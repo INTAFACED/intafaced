@@ -141,14 +141,11 @@ async function inMemory(pgFiles, promFiles) {
       return prom.layers[step];
     }),
   );
-  await postgres();
-  // Unzipped only now: that takes all the machine has, and the servers wait for the first one.
-  const tool = await fetched;
   const unpack = 'tar -xf /files/layers/promtool -C /tmp\nPATH=/tmp/bin:$PATH';
   const container = () => runPromtool(['-v', `${files}:/files:ro`, base], unpack);
-  const started = beside(startBoth());
-  promtoolRuns = beside(withPipe((pipe) => unzipLayer(tool, layers, pipe), 'promtool', container));
-  await started;
+  promtoolRuns = beside(fetched.then((tool) => withPipe((pipe) => unzipLayer(tool, layers, pipe), 'promtool', container)));
+  await postgres();
+  await startBoth();
 }
 
 const removeAll = async () => {
