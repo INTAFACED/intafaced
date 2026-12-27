@@ -1,4 +1,0 @@
-const r = await page.goto(new URL('/film/', page.url()).href);
-await page.waitForTimeout(4000);
-print(r.status(), await page.title(), await page.evaluate(() => ({ path: location.pathname, toDesk: document.querySelectorAll('a.to-the-desk').length, h: document.documentElement.scrollHeight })));
-await t.snap('gh-film');
