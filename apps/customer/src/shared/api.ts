@@ -164,7 +164,7 @@ export function createApiClient(
       return typeof next === 'string' && next !== token ? ask(url, method, schema, input, raw, requestOptions, next) : undefined;
     };
     const sessionEnds = (code?: string) => !overridden && !(code !== undefined && requestOptions.keepSessionFor?.includes(code));
-    if (method !== 'GET' && !url.startsWith('/api/identity/')) dropAhead();
+    if (method !== 'GET' && !url.startsWith('/api/identity/trpc/auth.')) dropAhead();
     if (token) headers.authorization = `Bearer ${token}`;
     if (requestOptions.idempotencyKey) headers['Idempotency-Key'] = requestOptions.idempotencyKey;
     const controller = new AbortController();
@@ -176,14 +176,16 @@ export function createApiClient(
       requestOptions.timeoutMs ?? options.timeoutMs ?? 15_000,
     );
     try {
+      const gathered = () =>
+        (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, requestOptions.signal) : undefined) ??
+        (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
+          ? batcher(url, token, credentials, controller.signal, canWaitForPolls(requestOptions.signal))
+          : undefined);
       const kept =
         method === 'GET'
           ? (takePrimed(primedKey(url, token, credentials)) ??
-            takeAhead(url, token) ??
-            (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, requestOptions.signal) : undefined) ??
-            (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
-              ? batcher(url, token, credentials, controller.signal, canWaitForPolls(requestOptions.signal))
-              : undefined))
+            takeAhead(url, token)?.then((said) => said ?? gathered() ?? null) ??
+            gathered())
           : undefined;
       const response =
         (kept && (await untilAborted(kept, controller.signal))) ??

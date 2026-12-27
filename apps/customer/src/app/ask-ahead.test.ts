@@ -13,6 +13,7 @@ import { createEmbeddedWalletApi } from '../features/protocol/embedded-wallet/em
 import { createTradingSessionApi } from '../features/protocol/embedded-wallet/trading-session';
 import { createVenueAccountApi } from '../features/protocol/venue-wallet/venue-account-api';
 import { venueApi } from '../features/trade/venue-api';
+import { accountMoved } from '../features/trade/venue/account-moves';
 import { askAhead } from '../shared/ahead';
 import { createApiClient } from '../shared/api';
 import { TRPC_BATCH_MODULES } from '../shared/trpc-batch';
@@ -32,7 +33,12 @@ const json = (body: unknown, status = 200) =>
 const signedIn = (accessToken: string) => json({ result: { data: { accessToken, userId: 'TEST-person' } } });
 
 /** Our services, as the head script asks them. `asked`: every question, with the sign-in it came with. */
-function services({ status = STATUS as object, wallet = { address: OWNER.toUpperCase().replace('0X', '0x') } as object | null } = {}) {
+function services({
+  status = STATUS as object,
+  wallet = { address: OWNER.toUpperCase().replace('0X', '0x') } as object | null,
+  fails = '',
+  after = Promise.resolve() as Promise<unknown>,
+} = {}) {
   const asked: { url: string; bearer: string | null; parts: string[] }[] = [];
   const one = (url: string) => {
     if (url === '/api/v1/venue/status') return status;
@@ -49,9 +55,13 @@ function services({ status = STATUS as object, wallet = { address: OWNER.toUpper
           ? at.pathname.split('/').at(-1)!.split(',')
           : [url];
     asked.push({ url, bearer: new Headers(init?.headers).get('authorization'), parts });
+    const down = (part: string) => fails !== '' && part.includes(fails);
+    if (parts.some((part) => /owner=|\/bank\//.test(part))) await after;
+    if (parts.length === 1 && down(url)) return json({}, 503);
     // a service that takes no two at once refuses them, as the bank's does
     if (batch && !TRPC_BATCH_MODULES.has(url.split('/')[2]!)) return json({}, 400);
-    if (url.startsWith('/api/v1/together')) return json({ answers: parts.map((part) => ({ status: 200, body: one(part) })) });
+    if (url.startsWith('/api/v1/together'))
+      return json({ answers: parts.map((part) => (down(part) ? { status: 503 } : { status: 200, body: one(part) })) });
     return json(batch ? parts.map((part) => one(`/trpc/${part}`)) : one(url));
   });
   vi.stubGlobal('fetch', fetcher);
@@ -171,8 +181,102 @@ describe('what the desk asks for while its code is still on the way', () => {
     expect(mine.asked).toHaveLength(4);
   });
 
+  const of = (path: string) => `/venue/${path}?owner=${OWNER}`;
+  /** Two of the answers that are added up, asked for by the app at the same time. `early`: whether they came from the head script. */
+  async function pair(mine: ReturnType<typeof app>) {
+    const before = mine.asked.length;
+    const [rows, sum] = await Promise.all([mine.read(of('balances')), mine.read(of('account-summary'))]);
+    expect(rows.ok).toBe(sum.ok);
+    // what the app has to ask by itself, it asks for in one question
+    expect(mine.asked.slice(before)).toHaveLength(rows.ok ? 0 : 1);
+    return { early: rows.ok };
+  }
+
+  // Catches: money counted twice. A balance from before a transfer came early, the account's own answer failed and was asked for after the transfer.
+  it.each([
+    'account-summary',
+    'positions',
+    'balances',
+    'orders/open',
+    'account-mode',
+    'vault-holdings',
+    'arrivals',
+    'deposits',
+    'withdrawals',
+    'spaces.list',
+    'payYourself.summary',
+    'ownMoves.list',
+  ])('gives nothing of what somebody has when %s is missing', async (fails) => {
+    services({ fails });
+    head(Promise.resolve(signedIn('TEST-1')));
+    await settled();
+    const mine = app('TEST-1');
+    expect(await pair(mine)).toEqual({ early: false });
+    // what is no part of a sum still comes early
+    expect(await mine.read(of('fee-tier'))).toMatchObject({ ok: true });
+  });
+
+  // Catches: an account from before an order, a transfer or a push of the exchange, given after it, also where it was still on its way at that moment.
+  it.each([
+    ['an order is sent', (mine: ReturnType<typeof app>) => mine.api.rest('/venue/orders', z.unknown(), { method: 'POST', body: {} })],
+    [
+      'a setting is kept',
+      (mine: ReturnType<typeof app>) => mine.api.rest('/api/identity/trpc/preferences.set', z.unknown(), { method: 'POST', body: {} }),
+    ],
+    ['the exchange says that the account moved', () => accountMoved(OWNER, 'state')],
+  ])('gives nothing from before %s', async (_what, changes) => {
+    services();
+    head(Promise.resolve(signedIn('TEST-1')));
+    await settled();
+    const mine = app('TEST-1');
+    await changes(mine);
+    expect(await pair(mine)).toEqual({ early: false });
+
+    let answer: (now: unknown) => void = () => undefined;
+    services({ after: new Promise((go) => (answer = go)) });
+    head(Promise.resolve(signedIn('TEST-1')));
+    await vi.waitFor(() => expect(Object.keys(Reflect.get(globalThis, '__ifcAhead').sum)).not.toHaveLength(0));
+    const waits = mine.read(of('balances'));
+    await changes(mine);
+    answer(null);
+    expect(await waits).toMatchObject({ ok: false });
+  });
+
+  // Catches: one part from long before the other, where the app asked for the first of them again already, or where the set ran out between the two.
+  it('gives the rest of what somebody has only together with the first of it', async () => {
+    services();
+    head(Promise.resolve(signedIn('TEST-1')));
+    await settled();
+    const mine = app('TEST-1');
+    expect(await mine.read(of('balances'))).toMatchObject({ ok: true });
+    expect(await mine.read(of('balances'))).toMatchObject({ ok: false });
+    expect(await mine.read(of('account-summary'))).toMatchObject({ ok: false });
+
+    head(Promise.resolve(signedIn('TEST-1')));
+    await settled();
+    const now = performance.now();
+    vi.spyOn(performance, 'now').mockReturnValue(now + 8_001);
+    const late = await pair(mine);
+    vi.mocked(performance.now).mockRestore();
+    expect(late).toEqual({ early: false });
+  });
+
+  // Catches: a whole account that waits for one list that doesn't answer.
+  it('waits a second for all of it, and no longer', async () => {
+    services({ after: new Promise(() => undefined) });
+    head(Promise.resolve(signedIn('TEST-1')));
+    await vi.waitFor(() => expect(Object.keys(Reflect.get(globalThis, '__ifcAhead').sum)).not.toHaveLength(0));
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const mine = app('TEST-1');
+    const waits = pair(mine);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(mine.asked).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(101);
+    expect(await waits).toEqual({ early: false });
+  });
+
   // Catches: every question about the account asked twice when somebody comes back, whose wallet the app still knows and asks about at once.
-  it('leaves out what the app asked by itself already', async () => {
+  it('leaves out what somebody has when the app asked for some of it already', async () => {
     const theirs = services();
     head(Promise.resolve(signedIn('TEST-1')));
     const mine = app('TEST-1');
@@ -180,8 +284,8 @@ describe('what the desk asks for while its code is still on the way', () => {
     expect(mine.asked).toHaveLength(1);
     await settled();
     const early = theirs.flatMap((one) => one.parts);
-    expect(early).toContain(`/api/v1/venue/withdrawals?owner=${OWNER}`);
-    expect(early).not.toContain(`/api/v1/venue/deposits?owner=${OWNER}`);
+    expect(early).toContain(`/api/v1/venue/fee-tier?owner=${OWNER}`);
+    expect(early.filter((url) => /\/(?:deposits|withdrawals|balances)\?|\/bank\//.test(url))).toEqual([]);
   });
 
   // Catches: the app asking a second time because it was quicker than the answer about who this is.
