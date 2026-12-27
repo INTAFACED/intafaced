@@ -42,6 +42,11 @@ it('both ask as much as they can for more than a minute: together they stay unde
   await Promise.all([member.base, other].map((url) => serviceAt(url).kill()));
   const most = (await world.pointsInAMinute()).at(-1)!;
   process.stdout.write(`SHARE two copies ${JSON.stringify(most)}\n`);
+  const rows = (await world.venueState()).requests.filter((r) => !r.fromTest);
+  const t0 = rows.at(-1)!.at - 75_000;
+  const by: Record<string, number[]> = {};
+  for (const r of rows.filter((r) => r.at >= t0 - 3_000)) { const s = Math.floor((r.at - t0) / 1000); (by[s] ??= [0, 0])[r.fromCopy ? 1 : 0]! += r.points; }
+  process.stdout.write(`LAB line ${JSON.stringify(by)}\n`);
   expect(most).toMatchObject({ share: 400 });
   expect(most.most).toBeLessThanOrEqual(400);
   // Both wanted more than there was, and both got some of it.
