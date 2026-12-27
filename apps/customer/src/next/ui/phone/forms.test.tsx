@@ -2,13 +2,14 @@
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
-import type { Account, Draft, Known, Live, Market, Plug, Preview, Quote, Who } from '../../plug.ts';
+import type { Account, Draft, Holding, Known, Live, Market, Plug, Preview, Quote, Who } from '../../plug.ts';
 import type { Asset, Swap } from '../../plug/markets.ts';
-import type { MoneyPreview, Way } from '../../plug/money.ts';
+import type { Gap, Money, MoneyPreview, MoneyReviewed, Way } from '../../plug/money.ts';
 import { HouseIs, useStepOf, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { Opens } from './opens.ts';
 import { Amount, End, GoBar, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
+import { PhoneSureMoney } from './sure.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -321,6 +322,79 @@ test('the phone reviews the selected route with an amount from that source only'
   } finally {
     act(() => root.unmount());
     box.remove();
+  }
+});
+
+// Catches: "Dollars in your wallet $0.00 → $0.20" on the form and its review while the wallet, with $717.17 in it, was still being read (#19572).
+test.each(['form', 'review'] as const)('the %s of a withdrawal tells what is in the wallet only once the wallet is read', async (what) => {
+  vi.useFakeTimers();
+  const partial = <T,>(some: Partial<T>): T => some as T,
+    cell = <T,>(now: Known<T>) => {
+      const told = new Set<() => void>();
+      return {
+        read: () => now,
+        watch: (tell: () => void) => (told.add(tell), () => void told.delete(tell)),
+        set(next: Known<T>) {
+          now = next;
+          for (const tell of told) tell();
+        },
+      };
+    },
+    live = <T,>(value: T): Live<T> => cell<T>({ is: 'known', value, at: 1 });
+  const holdings = cell<readonly Holding[]>({ is: 'loading' }),
+    gaps = cell<readonly Gap[]>({ is: 'loading' }),
+    preview = partial<MoneyPreview>({ amount: '1.2', fee: '1', arrives: '0.2', problems: [], takes: 10, from: null, to: null, risk: null }),
+    draft = { do: 'move', asset: 'USDC', amount: '1.2', from: 'trading', to: 'wallet' } as const,
+    plug = partial<Plug>({
+      money: partial<Money>({
+        ways: live([partial<Way>({ from: 'trading', to: 'wallet', asset: 'USDC', most: '42.01' })]),
+        people: live([]),
+        moves: live([]),
+        gaps,
+        preview: () => preview,
+        review: async () => partial<MoneyReviewed>({ id: 'm', until: Date.now() + 60_000, preview, words: 'TEST', steps: [], must: [] }),
+      }),
+      account: live(partial<Account>({})),
+      markets: live([]),
+      holdings,
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Opens.Provider value={vi.fn()}>
+            {what === 'form' ? <ShiftForm from="trading" to="wallet" amount="1.2" at={2} /> : <PhoneSureMoney draft={draft} at={2} />}
+          </Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
+    const says = (now: Known<readonly Holding[]>, lacks: Known<readonly Gap[]>) => {
+      act(() => {
+        gaps.set(lacks);
+        holdings.set(now);
+      });
+      return box.textContent;
+    };
+    const known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: 1 }),
+      rows = [partial<Holding>({ asset: 'USDC', where: 'wallet', amount: '717.17' })],
+      silent = partial<Gap>({ id: 'wallet-Base', where: 'wallet', words: 'TEST', asset: null, amount: null });
+    // the rest of the page stands already
+    expect(box.textContent).toContain('$0.20');
+    expect(box.textContent).not.toContain('Dollars in your wallet');
+    expect(says({ is: 'unknown', why: 'TEST' }, { is: 'unknown', why: 'TEST' })).not.toContain('Dollars in your wallet');
+    expect(says(known([]), known([silent]))).not.toContain('Dollars in your wallet');
+    // one network of two answered: what it holds isn't all there is
+    expect(says(known(rows), known([silent]))).not.toContain('Dollars in your wallet');
+    expect(says(known(rows), known([]))).toContain('Dollars in your wallet$717.17 → $717.37');
+    // read, and really empty
+    expect(says(known([]), known([]))).toContain('Dollars in your wallet$0.00 → $0.20');
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    vi.useRealTimers();
   }
 });
 
