@@ -1,0 +1,4 @@
+const seen = []; page.on('request', r => { const u = new URL(r.url()); if (!/\.(js|css|png|svg|woff2?|ico)$/.test(u.pathname)) seen.push(r.method()+' '+u.host.replace(/\..*$/,'')+' '+u.pathname.slice(0,160)) });
+await page.reload(); await page.waitForTimeout(12000);
+print([...new Set(seen)].join('\n'));
+print(await page.locator('body').innerText().then(s=>s.slice(0,1500)));
