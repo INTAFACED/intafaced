@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseSync } from 'vite';
-import { afterEach, describe, expect, it } from 'vitest';
+import { parse, parseSync } from 'vite';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { readerIn } from '../../vite.config';
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
@@ -66,9 +66,55 @@ function importsOf(file: string, includeTypes = false): Imports {
   }
   // The import graph can reach files outside the production scan. Follow them too.
   const code = readFileSync(file, 'utf8');
-  const { program, errors } = parseSync(file, code);
-  if (errors.length > 0) throw new Error(`${file}: ${errors[0]!.message}`);
-  return readImports(code, (visit) => walkAst(program, visit), includeTypes);
+  const result = parsed(file, code);
+  return (
+    listedImports(code, withoutComments(code, result), result, includeTypes) ??
+    readImports(code, (visit) => walkAst(result.program, visit), includeTypes)
+  );
+}
+
+type Parsed = ReturnType<typeof parseSync>;
+function parsed(file: string, code: string, result: Parsed = parseSync(file, code)): Parsed {
+  if (result.errors.length > 0) throw new Error(`${file}: ${result.errors[0]!.message}`);
+  return result;
+}
+
+/**
+ * The same answer as `readImports`, from the parser's own list, which costs no syntax tree.
+ * Null where that list leaves something out: globs, empty braces, and an `import(` whose path isn't a plain string.
+ */
+function listedImports(code: string, text: string, { module }: Parsed, includeTypes: boolean): Imports | null {
+  if (/\bimport\s*\.(?!\s*meta\b)|\bglob\b|\b(?:import|export)\s*(?:type\s*)?\{\s*\}/.test(text)) return null;
+  const all: { from: string; start: number }[] = [];
+  for (const { start, moduleRequest, entries } of module.staticImports)
+    if (includeTypes || entries.length === 0 || !entries.every((one) => one.isType)) all.push({ from: moduleRequest.value, start });
+  // An imported name that is exported again further down is listed at its import, which is in the list above.
+  const imported = new Set(module.staticImports.map((one) => one.start));
+  for (const { start, entries } of module.staticExports) {
+    if (imported.has(start)) continue;
+    const from = entries.find((one) => one.moduleRequest)?.moduleRequest?.value;
+    if (from !== undefined && (includeTypes || !entries.every((one) => one.isType))) all.push({ from, start });
+  }
+  // `import('x')` runs where the parser lists it, and names a type everywhere else.
+  const runs = new Set(module.dynamicImports.map((one) => one.start));
+  for (const { index: start, 2: from } of text.matchAll(/\bimport\s*\((?:\s*(['"])([^'"\\]*)\1\s*,?\s*\))?/g)) {
+    if (from === undefined) return null;
+    if (runs.delete(start) || includeTypes) all.push({ from, start });
+  }
+  if (runs.size > 0) return null;
+  all.sort((a, b) => a.start - b.start);
+  return { found: all.map(({ from, start }) => ({ from, line: code.slice(0, start).split('\n').length })), globs: [] };
+}
+
+/** The code with blanks for its comments, so that every place in it stays the same. */
+function withoutComments(code: string, { comments }: Parsed): string {
+  let text = '';
+  let at = 0;
+  for (const { start, end } of comments) {
+    text += code.slice(at, start) + ' '.repeat(end - start);
+    at = end;
+  }
+  return text + code.slice(at);
 }
 
 interface Imports {
@@ -99,10 +145,18 @@ function readImports(code: string, walk: ParsedFile['walk'], includeTypes: boole
   return { found, globs };
 }
 
-const fileOf = (path: string) =>
-  [path, `${path}.ts`, `${path}.tsx`, join(path, 'index.ts'), join(path, 'index.tsx')].find(
-    (one) => existsSync(one) && statSync(one).isFile(),
+/** The app's own files, listed once instead of asked for one by one. */
+let ownFiles: ReadonlySet<string> | undefined;
+const isFile = (path: string) => {
+  if (!path.startsWith(SRC)) return existsSync(path) && statSync(path).isFile();
+  ownFiles ??= new Set(
+    readdirSync(SRC, { recursive: true, withFileTypes: true })
+      .filter((one) => one.isFile())
+      .map((one) => join(one.parentPath, one.name)),
   );
+  return ownFiles.has(path);
+};
+const fileOf = (path: string) => [path, `${path}.ts`, `${path}.tsx`, join(path, 'index.ts'), join(path, 'index.tsx')].find(isFile);
 
 /** Every way from `src/next/` to something old, as the chain of files that leads to it. */
 function oldBehind(src: string): string[] {
@@ -111,7 +165,7 @@ function oldBehind(src: string): string[] {
   const all = (readdirSync(next, { recursive: true }) as string[]).map((one) => join(next, one));
   // the door runs in the same page, before the new front is fetched
   const start = [...all, join(src, 'app/next-door.ts')].filter((one) => /\.tsx?$/.test(one) && !TEST.test(one) && existsSync(one));
-  const found = all.filter((one) => PLAY.test(name(one)) && statSync(one).isFile()).map((one) => `${name(one)} (play money)`);
+  const found = all.filter((one) => PLAY.test(name(one)) && isFile(one)).map((one) => `${name(one)} (play money)`);
   const seen = new Set(start);
   const queue = start.map((file) => ({ file, way: name(file) }));
   for (let at = queue.shift(); at; at = queue.shift()) {
@@ -220,7 +274,9 @@ function zoomLocks(src: string): string[] {
     if (!/\.(tsx?|css|html)$/.test(one) || TEST.test(one)) continue;
     const file = join(next, one);
     if (!statSync(file).isFile()) continue;
-    const lines = readFileSync(file, 'utf8').split('\n');
+    const code = readFileSync(file, 'utf8');
+    if (!ZOOM_LOCK.test(code)) continue;
+    const lines = code.split('\n');
     for (let i = 0; i < lines.length; i++) if (ZOOM_LOCK.test(lines[i] ?? '')) found.push(`${one}:${i + 1}`);
   }
   return found.sort();
@@ -239,46 +295,105 @@ interface ParsedFile {
 }
 
 type Rule = (file: ParsedFile, found: string[]) => void;
-const rules: Rule[] = [];
-let production: ReturnType<typeof scan> | undefined;
-function productionScan() {
-  return (production ??= scan(SRC, rules));
+/**
+ * Whether a file's text could break the rule at all. Only then is its syntax tree made and walked, which is nearly all of the time.
+ * It may say yes too often, never no wrongly: it names only what the rule can't fire without. `text` is the file as `lookedAt` gives it.
+ */
+type May = (text: string, rel: string) => boolean;
+const rules = new Map<Rule, May>();
+let production: Scan | undefined;
+/** All production files, read once for every rule: the parser's own threads take them side by side, and each is judged as soon as it is back. */
+beforeAll(async () => {
+  const scan = scanOf(SRC, rules);
+  await Promise.all(
+    sourcesOf(SRC).map(async (one) => {
+      const code = readFileSync(join(SRC, 'next', one), 'utf8');
+      scan.judge(one, code, await parse(join(SRC, 'next', one), code));
+    }),
+  );
+  production = scan;
+});
+function productionScan(): Scan {
+  if (!production) throw new Error('The production files were not read');
+  return production;
 }
 
+/** The text a `May` reads: the code without its comments, and what an escape hides (`'\x50ractice'`) once more in plain letters below it. */
+function lookedAt(text: string): string {
+  if (!/\\(?:[ac-eg-mo-qsuw-z A-Z\r\n]|[bfnrtv0][a-z])/i.test(text)) return text;
+  const plain = text.replace(/\\(?:u\{([\da-f]+)\}|u([\da-f]{4})|x([\da-f]{2})|\r?\n|([^]))/gi, (_, long, four, two, one) => {
+    const hex = long ?? four ?? two;
+    if (hex) return parseInt(hex, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(hex, 16)) : ' ';
+    return one === undefined ? '' : /[bfnrtv0]/.test(one) ? '\n' : one;
+  });
+  return `${text}\n${plain}`;
+}
+
+/** `x.name === 'word'`, either way round. What is written in an unusual way, with a type or brackets, counts too. */
+const compared = (name: string, words: string) =>
+  new RegExp(
+    `\\b${name}\\b[\\s)!]*(?:as\\b|satisfies\\b|[=!]==?[\\s(]*(?:<|(['"])(?:${words})\\1))|` +
+      `(['"])(?:${words})\\2[\\s)]*(?:[=!]|as\\b|satisfies\\b)`,
+  );
+
 /** Register at module load. Only completed findings and import lists survive the scan, never the production trees or planted roots. */
-function wall(rule: Rule) {
-  rules.push(rule);
+function wall(may: May, rule: Rule) {
+  rules.set(rule, may);
   return (src: string): string[] => {
-    const { findings } = src === SRC ? productionScan() : scan(src, [rule]);
+    const { findings } = src === SRC ? productionScan() : scan(src, new Map([[rule, may]]));
     return findings.get(rule)!.sort();
   };
 }
 
-function scan(src: string, checks: Rule[]) {
-  const imports = new Map<string, { runtime: Imports; all: Imports }>();
-  const findings = new Map<Rule, string[]>(checks.map((check) => [check, []]));
+interface Scan {
+  readonly findings: ReadonlyMap<Rule, string[]>;
+  readonly imports: ReadonlyMap<string, { runtime: Imports; all: Imports }>;
+}
+
+function sourcesOf(src: string): string[] {
   const next = join(src, 'next') + sep;
-  for (const one of (readdirSync(next, { recursive: true }) as string[]).sort()) {
-    if (!/\.tsx?$/.test(one) || TEST.test(one)) continue;
-    const file = join(next, one);
-    if (!statSync(file).isFile()) throw new Error('Expected a source file at ' + file);
+  const files = (readdirSync(next, { recursive: true }) as string[]).filter((one) => /\.tsx?$/.test(one) && !TEST.test(one)).sort();
+  for (const one of files) if (!statSync(join(next, one)).isFile()) throw new Error('Expected a source file at ' + join(next, one));
+  return files;
+}
+
+function scan(src: string, checks: ReadonlyMap<Rule, May>): Scan {
+  const all = scanOf(src, checks);
+  for (const one of sourcesOf(src)) {
+    const file = join(src, 'next', one);
     const code = readFileSync(file, 'utf8');
-    const { program, errors } = parseSync(file, code);
-    if (errors.length > 0) throw new Error(`${file}: ${errors[0]!.message}`);
-    const parsed = {
+    all.judge(one, code, parseSync(file, code));
+  }
+  return all;
+}
+
+function scanOf(src: string, checks: ReadonlyMap<Rule, May>) {
+  const imports = new Map<string, { runtime: Imports; all: Imports }>();
+  const findings = new Map<Rule, string[]>([...checks.keys()].map((check) => [check, []]));
+  const judge = (one: string, code: string, read: Parsed) => {
+    const file = join(src, 'next', one);
+    const result = parsed(file, code, read);
+    const rel = one.replace(/\\/g, '/');
+    const bare = withoutComments(code, result);
+    const text = lookedAt(bare);
+    let walk: ParsedFile['walk'] | undefined;
+    const source: ParsedFile = {
       fileName: one,
-      rel: one.replace(/\\/g, '/'),
-      program,
-      lineAt: (at: number) => code.slice(0, at).split('\n').length,
-      walk: fileWalk(program),
+      rel,
+      get program() {
+        return result.program;
+      },
+      lineAt: (at) => code.slice(0, at).split('\n').length,
+      walk: (visit) => (walk ??= fileWalk(result.program))(visit),
     };
     if (src === SRC) {
       // Old-package checks follow runtime edges. Layer checks also follow type-only imports.
-      imports.set(file, { runtime: readImports(code, parsed.walk, false), all: readImports(code, parsed.walk, true) });
+      const list = (types: boolean) => listedImports(code, bare, result, types) ?? readImports(code, source.walk, types);
+      imports.set(file, { runtime: list(false), all: list(true) });
     }
-    for (const [check, found] of findings) check(parsed, found);
-  }
-  return { findings, imports };
+    for (const [check, may] of checks) if (may(text, rel)) check(source, findings.get(check)!);
+  };
+  return { findings, imports, judge };
 }
 
 /** Record preorder once per file. Each synchronous visitor sees the same parent stack as walkAst. */
@@ -360,7 +475,7 @@ function walkAst(node: unknown, visit: Visitor, ancestors: Syntax[] = []): void 
   if (typeof one.type === 'string') {
     visit(one, ancestors);
     ancestors.push(one);
-    for (const val of Object.values(one)) walkAst(val, visit, ancestors);
+    for (const val of Object.values(one)) if (typeof val === 'object') walkAst(val, visit, ancestors);
     ancestors.pop();
     return;
   }
@@ -390,8 +505,16 @@ function containsAst(root: unknown, pred: (one: Syntax) => boolean): boolean {
 const TRIAL = /play money|\bin practice\b|\btestnet\b|\bpractice (account|build|money|network|trade)\b/i;
 /** The same where they stand alone and start a line, a badge or a button. */
 const BADGE = /^\W*(Practice|TEST|Sandbox|Preview)\b(?! of)/;
+/** A badge has to start its text, so a quote, a tag (never the `>` of `=>`) or a value stands before it. */
+const BADGE_IN_CODE = /(?:['"`}]|(?<!=)>)\W*(?:Practice|TEST|Sandbox|Preview)\b(?! of)/;
+/** Each pattern needs one of its words, and looking for a plain word is many times quicker. */
+const mayBeTrial: May = (text) => {
+  const small = text.toLowerCase();
+  if (['play money', 'practice', 'testnet'].some((word) => small.includes(word)) && TRIAL.test(text)) return true;
+  return ['Practice', 'TEST', 'Sandbox', 'Preview'].some((word) => text.includes(word)) && BADGE_IN_CODE.test(text);
+};
 /** Every text a file of the new front can show that has such a word in it. Comments and tests show nothing. */
-const trialWords = wall(({ fileName, walk }, found) => {
+const trialWords = wall(mayBeTrial, ({ fileName, walk }, found) => {
   walk(({ type, value }) => {
     const text = type === 'TemplateElement' ? (value as { cooked?: string }).cooked : value;
     if (/^(Literal|StringLiteral|JSXText|TemplateElement)$/.test(type ?? '') && typeof text === 'string')
@@ -400,129 +523,171 @@ const trialWords = wall(({ fileName, walk }, found) => {
 });
 
 /** Every `<dialog>` in production TSX must wire `onClose` so native Escape dismissal cannot leave React open state stuck. */
-const dialogsWithoutClose = wall(({ fileName, walk, lineAt }, found) => {
-  if (!fileName.endsWith('.tsx')) return;
-  walk((el) => {
-    if (
-      el.type === 'JSXOpeningElement' &&
-      el.name !== null &&
-      typeof el.name === 'object' &&
-      el.name.type === 'JSXIdentifier' &&
-      el.name.name === 'dialog'
-    ) {
-      const hasClose = (el.attributes ?? []).some(
-        (attr) =>
-          attr.type === 'JSXAttribute' &&
-          attr.name !== null &&
-          typeof attr.name === 'object' &&
-          attr.name.type === 'JSXIdentifier' &&
-          attr.name.name === 'onClose',
-      );
-      if (!hasClose) found.push(`${fileName}:${lineAt(el.start ?? 0)}`);
-    }
-  });
-});
+const dialogsWithoutClose = wall(
+  (text) => /<\s*dialog\b/.test(text),
+  ({ fileName, walk, lineAt }, found) => {
+    if (!fileName.endsWith('.tsx')) return;
+    walk((el) => {
+      if (
+        el.type === 'JSXOpeningElement' &&
+        el.name !== null &&
+        typeof el.name === 'object' &&
+        el.name.type === 'JSXIdentifier' &&
+        el.name.name === 'dialog'
+      ) {
+        const hasClose = (el.attributes ?? []).some(
+          (attr) =>
+            attr.type === 'JSXAttribute' &&
+            attr.name !== null &&
+            typeof attr.name === 'object' &&
+            attr.name.type === 'JSXIdentifier' &&
+            attr.name.name === 'onClose',
+        );
+        if (!hasClose) found.push(`${fileName}:${lineAt(el.start ?? 0)}`);
+      }
+    });
+  },
+);
 
 /** Full-width ideographic spaces (`\u3000`) in production JSX render as awkward CJK gaps; use ordinary spacing or CSS instead. */
-const fullWidthSpaces = wall(({ fileName, walk, lineAt }, found) => {
-  if (!fileName.endsWith('.tsx')) return;
-  walk((item) => {
-    const text = item.type === 'TemplateElement' ? (item.value as { cooked?: string | null } | undefined)?.cooked : item.value;
-    if (/^(Literal|StringLiteral|JSXText|TemplateElement)$/.test(item.type ?? '') && typeof text === 'string' && text.includes('\u3000'))
-      found.push(`${fileName}:${lineAt(item.start ?? 0)}`);
-  });
-});
+const fullWidthSpaces = wall(
+  (text) => text.includes('\u3000'),
+  ({ fileName, walk, lineAt }, found) => {
+    if (!fileName.endsWith('.tsx')) return;
+    walk((item) => {
+      const text = item.type === 'TemplateElement' ? (item.value as { cooked?: string | null } | undefined)?.cooked : item.value;
+      if (/^(Literal|StringLiteral|JSXText|TemplateElement)$/.test(item.type ?? '') && typeof text === 'string' && text.includes('\u3000'))
+        found.push(`${fileName}:${lineAt(item.start ?? 0)}`);
+    });
+  },
+);
 
 const UNMASKED_KNOWN = new Set(['known', 'unknown', 'old']);
 
+/**
+ * A `read` that could give a new object. Every other one is told by how its value starts: a name or a call, or an arrow to something that
+ * isn't an object, or only `{ is: 'loading' }`. A method counts when it only returns something in braces or brackets, or says its type.
+ */
+const READS_FRESH = new RegExp(
+  /(?<!\.\s*)\bread\b['"]?\s*/.source +
+    `(?:${[
+      /:(?!\s*(?!function\b|async\b|\w+\s*=>)[\w'"`![{])(?!\s*\([^()]*\)\s*=>[\s(]*(?:[\w'"`![]|\{\s*is:\s*'loading'\s*\}))/.source,
+      /\((?:[^;]|;(?=[^{}]*\}))*?\)\s*(?:\{\s*return\b[\s(]*[{<]|:(?!\s*[\w.<>[\]| ]+;))/.source,
+    ].join('|')})`,
+);
+const SAYS_KNOWN = /\bis\b['"]?\s*:[\s(]*(?:<|(['"])(?:known|unknown|old)\1)/;
 /** No inline fresh-object `Live<T>` stand-ins returning non-loading `Known<T>` literals anywhere in `next/`; must use `still(...)`. */
-const freshLiveStandIns = wall(({ rel, walk, lineAt }, found) => {
-  walk((one) => {
-    if (one.type !== 'ObjectExpression') return;
-    const props = one.properties ?? [];
-    const readProp = props.find((p) => propKey(p) === 'read');
-    const hasWatch = props.some((p) => propKey(p) === 'watch');
-    if (!readProp || !hasWatch) return;
-    const fn = unwrap(readProp.value as Syntax | null | undefined);
-    if (!fn || (fn.type !== 'ArrowFunctionExpression' && fn.type !== 'FunctionExpression')) return;
-    let ret: Syntax | null = null;
-    if (fn.body && !Array.isArray(fn.body) && fn.body.type === 'BlockStatement') {
-      const stmts = Array.isArray(fn.body.body) ? fn.body.body : [];
-      if (stmts.length === 1 && stmts[0]?.type === 'ReturnStatement') ret = unwrap(stmts[0].argument);
-    } else if (fn.body && !Array.isArray(fn.body)) {
-      ret = unwrap(fn.body);
-    }
-    if (!ret || ret.type !== 'ObjectExpression') return;
-    const isProp = (ret.properties ?? []).find((p) => propKey(p) === 'is');
-    const tag = stringValue(isProp?.value as Syntax | null | undefined);
-    if (tag && UNMASKED_KNOWN.has(tag)) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-  });
-});
+const freshLiveStandIns = wall(
+  (text) => /\bwatch\b/.test(text) && SAYS_KNOWN.test(text) && READS_FRESH.test(text),
+  ({ rel, walk, lineAt }, found) => {
+    walk((one) => {
+      if (one.type !== 'ObjectExpression') return;
+      const props = one.properties ?? [];
+      const readProp = props.find((p) => propKey(p) === 'read');
+      const hasWatch = props.some((p) => propKey(p) === 'watch');
+      if (!readProp || !hasWatch) return;
+      const fn = unwrap(readProp.value as Syntax | null | undefined);
+      if (!fn || (fn.type !== 'ArrowFunctionExpression' && fn.type !== 'FunctionExpression')) return;
+      let ret: Syntax | null = null;
+      if (fn.body && !Array.isArray(fn.body) && fn.body.type === 'BlockStatement') {
+        const stmts = Array.isArray(fn.body.body) ? fn.body.body : [];
+        if (stmts.length === 1 && stmts[0]?.type === 'ReturnStatement') ret = unwrap(stmts[0].argument);
+      } else if (fn.body && !Array.isArray(fn.body)) {
+        ret = unwrap(fn.body);
+      }
+      if (!ret || ret.type !== 'ObjectExpression') return;
+      const isProp = (ret.properties ?? []).find((p) => propKey(p) === 'is');
+      const tag = stringValue(isProp?.value as Syntax | null | undefined);
+      if (tag && UNMASKED_KNOWN.has(tag)) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+    });
+  },
+);
 
 /** No `JSON.stringify` in `Known` equality modules (`live/cell.ts`, `ui/desk/chart/stage.ts`); must use `sameKnown`. */
-const jsonStringifyInKnownEquality = wall(({ rel, walk, lineAt }, found) => {
-  if (rel !== 'live/cell.ts' && rel !== 'ui/desk/chart/stage.ts') return;
-  walk((one) => {
-    if (one.type !== 'CallExpression') return;
-    const m = memberProp(one.callee);
-    if (m?.prop === 'stringify' && identName(m.object) === 'JSON') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-  });
-});
+const jsonStringifyInKnownEquality = wall(
+  (_, rel) => rel === 'live/cell.ts' || rel === 'ui/desk/chart/stage.ts',
+  ({ rel, walk, lineAt }, found) => {
+    if (rel !== 'live/cell.ts' && rel !== 'ui/desk/chart/stage.ts') return;
+    walk((one) => {
+      if (one.type !== 'CallExpression') return;
+      const m = memberProp(one.callee);
+      if (m?.prop === 'stringify' && identName(m.object) === 'JSON') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+    });
+  },
+);
 
 const RAW_ORDER_STATUSES = new Set(['open', 'partially_filled']);
 
+const ORDER_COMPARED = compared('status', 'open|partially_filled');
 /** No raw `.status === 'open'` / `'partially_filled'` comparisons in `next/`; must use `isVenueOrderWorking` / `isVenueOrderFinal`. */
-const rawVenueOrderStatus = wall(({ rel, walk, lineAt }, found) => {
-  walk((one) => {
-    if (one.type !== 'BinaryExpression' || !['===', '!==', '==', '!='].includes(one.operator ?? '')) return;
-    const leftStatus = memberProp(one.left)?.prop === 'status' ? stringValue(one.right) : null;
-    const rightStatus = memberProp(one.right)?.prop === 'status' ? stringValue(one.left) : null;
-    const hit = leftStatus ?? rightStatus;
-    if (hit && RAW_ORDER_STATUSES.has(hit)) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-  });
-});
+const rawVenueOrderStatus = wall(
+  (text) => ORDER_COMPARED.test(text),
+  ({ rel, walk, lineAt }, found) => {
+    walk((one) => {
+      if (one.type !== 'BinaryExpression' || !['===', '!==', '==', '!='].includes(one.operator ?? '')) return;
+      const leftStatus = memberProp(one.left)?.prop === 'status' ? stringValue(one.right) : null;
+      const rightStatus = memberProp(one.right)?.prop === 'status' ? stringValue(one.left) : null;
+      const hit = leftStatus ?? rightStatus;
+      if (hit && RAW_ORDER_STATUSES.has(hit)) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+    });
+  },
+);
 
 /** No raw `.replace(/,/g, ...)` in `next/base/` or `next/ui/desk/`; must use `plainly()` / `base/command/numbers.ts`. */
-const rawCommaStrip = wall(({ rel, walk, lineAt }, found) => {
-  if (!rel.startsWith('base/') && !rel.startsWith('ui/desk/')) return;
-  walk((one) => {
-    if (one.type !== 'CallExpression') return;
-    if (memberProp(one.callee)?.prop !== 'replace') return;
-    const arg = unwrap(one.arguments?.[0]);
-    const isCommaRegex =
-      arg?.type === 'Literal' &&
-      ((arg.regex?.pattern === ',' && arg.regex.flags.includes('g')) ||
-        (typeof arg.raw === 'string' && /^\/,\/[a-z]*g[a-z]*$/.test(arg.raw)));
-    if (isCommaRegex) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-  });
-});
+const rawCommaStrip = wall(
+  (text, rel) => (rel.startsWith('base/') || rel.startsWith('ui/desk/')) && /\/,\/[a-z]*g/.test(text),
+  ({ rel, walk, lineAt }, found) => {
+    if (!rel.startsWith('base/') && !rel.startsWith('ui/desk/')) return;
+    walk((one) => {
+      if (one.type !== 'CallExpression') return;
+      if (memberProp(one.callee)?.prop !== 'replace') return;
+      const arg = unwrap(one.arguments?.[0]);
+      const isCommaRegex =
+        arg?.type === 'Literal' &&
+        ((arg.regex?.pattern === ',' && arg.regex.flags.includes('g')) ||
+          (typeof arg.raw === 'string' && /^\/,\/[a-z]*g[a-z]*$/.test(arg.raw)));
+      if (isCommaRegex) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+    });
+  },
+);
 
 const NONE_WORD = /\bnone\b/i;
+/** The same inside a text: behind a quote, a tag or a value, with no other of them between. */
+const NONE_TEXT = /['"`>}][^'"`>}]*\bnone\b/i;
 
+/**
+ * `.liquidation` and then the `?` of a choice, with no end of the expression between. A brace, a template or a pattern in it counts too,
+ * and so does a function that ends inside brackets before such a `?`.
+ */
+const LIQUIDATION_ASKED =
+  /\.\s*liquidation\b(?:(?:[^{};'"`?]|\?(?:\.(?!\d)|[?:])|'[^'\n]*'|"[^"\n]*")*(?:[{`]|\(\s*\/|\?(?!\.(?!\d)|[?:]))|[^]*?\}[\s)\]]*\)[^;{}]*\?(?!\.(?!\d)|[?:]))/;
 /** No unguarded `*.liquidation ? ... : ...none...` in `next/ui/` without checking `noLiquidation` or using `liquidationOf`. */
-const unguardedLiquidationNone = wall(({ rel, walk, lineAt }, found) => {
-  if (!rel.startsWith('ui/')) return;
-  walk((one) => {
-    if (one.type !== 'ConditionalExpression') return;
-    const checksLiq = containsAst(one.test, (n) => memberProp(n)?.prop === 'liquidation');
-    if (!checksLiq) return;
-    const saysNone = containsAst(one.alternate, (n) => {
-      const text =
-        n.type === 'TemplateElement'
-          ? (n.value as { cooked?: string | null } | undefined)?.cooked
-          : /^(Literal|StringLiteral|JSXText)$/.test(n.type ?? '')
-            ? n.value
-            : null;
-      return typeof text === 'string' && NONE_WORD.test(text);
+const unguardedLiquidationNone = wall(
+  (text, rel) => rel.startsWith('ui/') && LIQUIDATION_ASKED.test(text) && NONE_TEXT.test(text),
+  ({ rel, walk, lineAt }, found) => {
+    if (!rel.startsWith('ui/')) return;
+    walk((one) => {
+      if (one.type !== 'ConditionalExpression') return;
+      const checksLiq = containsAst(one.test, (n) => memberProp(n)?.prop === 'liquidation');
+      if (!checksLiq) return;
+      const saysNone = containsAst(one.alternate, (n) => {
+        const text =
+          n.type === 'TemplateElement'
+            ? (n.value as { cooked?: string | null } | undefined)?.cooked
+            : /^(Literal|StringLiteral|JSXText)$/.test(n.type ?? '')
+              ? n.value
+              : null;
+        return typeof text === 'string' && NONE_WORD.test(text);
+      });
+      if (!saysNone) return;
+      const guarded = containsAst(
+        one.alternate,
+        (n) => memberProp(n)?.prop === 'noLiquidation' || identName(n) === 'noLiquidation' || identName(n) === 'liquidationOf',
+      );
+      if (!guarded) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
     });
-    if (!saysNone) return;
-    const guarded = containsAst(
-      one.alternate,
-      (n) => memberProp(n)?.prop === 'noLiquidation' || identName(n) === 'noLiquidation' || identName(n) === 'liquidationOf',
-    );
-    if (!guarded) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-  });
-});
+  },
+);
 
 const isGuardsReadCompare = (one: Syntax, target: string): boolean => {
   if (one.type !== 'BinaryExpression' || !['===', '!==', '==', '!='].includes(one.operator ?? '')) return false;
@@ -530,24 +695,28 @@ const isGuardsReadCompare = (one: Syntax, target: string): boolean => {
   return (isGuards(one.left) && stringValue(one.right) === target) || (isGuards(one.right) && stringValue(one.left) === target);
 };
 
+const GUARDS_COMPARED = compared('guardsRead', 'unknown');
 /** No `guardsRead === 'unknown'` / `!== 'unknown'` omitting `'old'` anywhere in `next/`. */
-const guardsReadOmittingOld = wall(({ rel, walk, lineAt }, found) => {
-  walk((one, ancestors) => {
-    if (!isGuardsReadCompare(one, 'unknown')) return;
-    if (
-      rel === 'ui/desk/protection.ts' &&
-      ancestors.some((a) => a.type === 'VariableDeclarator' && (identName(a.id) === 'aged' || identName(a.id) === 'asRead'))
-    )
-      return;
-    let scope: Syntax = one;
-    for (let i = ancestors.length - 1; i >= 0; i -= 1) {
-      const parent = ancestors[i]!;
-      if (parent.type === 'LogicalExpression' || parent.type === 'ParenthesizedExpression') scope = parent;
-      else break;
-    }
-    if (!containsAst(scope, (n) => isGuardsReadCompare(n, 'old'))) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-  });
-});
+const guardsReadOmittingOld = wall(
+  (text) => /\bguardsRead\b/.test(text) && GUARDS_COMPARED.test(text),
+  ({ rel, walk, lineAt }, found) => {
+    walk((one, ancestors) => {
+      if (!isGuardsReadCompare(one, 'unknown')) return;
+      if (
+        rel === 'ui/desk/protection.ts' &&
+        ancestors.some((a) => a.type === 'VariableDeclarator' && (identName(a.id) === 'aged' || identName(a.id) === 'asRead'))
+      )
+        return;
+      let scope: Syntax = one;
+      for (let i = ancestors.length - 1; i >= 0; i -= 1) {
+        const parent = ancestors[i]!;
+        if (parent.type === 'LogicalExpression' || parent.type === 'ParenthesizedExpression') scope = parent;
+        else break;
+      }
+      if (!containsAst(scope, (n) => isGuardsReadCompare(n, 'old'))) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+    });
+  },
+);
 
 const isNegatedNumber = (node: Syntax | null | undefined): boolean => {
   const n = unwrap(node);
@@ -556,175 +725,213 @@ const isNegatedNumber = (node: Syntax | null | undefined): boolean => {
   return arg?.type === 'CallExpression' && identName(arg.callee) === 'Number';
 };
 
+/** `String(` or `${` with a minus or a type first, or `String` called in a way that is written otherwise. */
+const NEGATED_FIRST =
+  /(?:\bString\s*(?:\?\.\s*)?\(|\$\{)[\s(]*[-<]|\bString\s*(?:[!<]|as\b|satisfies\b|\)[\s)]*(?:[(!<]|\?\.|as\b|satisfies\b))/;
 /** TRUTH WINS Family #4: no `String(-Number(...))` or `` `${-Number(...)}` `` float negation coerced to string anywhere in `next/`. */
-const floatCarryNegation = wall(({ rel, walk, lineAt }, found) => {
-  walk((one) => {
-    if (one.type === 'CallExpression' && identName(one.callee) === 'String' && isNegatedNumber(one.arguments?.[0]))
-      found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-    if (one.type === 'TemplateLiteral' && (one.expressions ?? []).some(isNegatedNumber)) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-  });
-});
+const floatCarryNegation = wall(
+  (text) => /\bNumber\b/.test(text) && NEGATED_FIRST.test(text),
+  ({ rel, walk, lineAt }, found) => {
+    walk((one) => {
+      if (one.type === 'CallExpression' && identName(one.callee) === 'String' && isNegatedNumber(one.arguments?.[0]))
+        found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+      if (one.type === 'TemplateLiteral' && (one.expressions ?? []).some(isNegatedNumber)) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+    });
+  },
+);
 
 const EXACT_DECIMAL_MODULES = new Set(['base/made.ts', 'live/trades-of.ts', 'live/orders/so-far.ts']);
 const NO_FLOAT_MONEY_UI = new Set(['ui/glass/stage-told.ts', 'ui/columns/coin.tsx', 'ui/glass/markets.tsx']);
 
 /** TRUTH WINS Family #4: no `Number(...).toFixed(...)` on money in audited UI files, and no `Number`/`parseFloat`/`.toFixed` in exact-decimal modules. */
-const floatMoneyMath = wall(({ rel, walk, lineAt }, found) => {
-  if (EXACT_DECIMAL_MODULES.has(rel)) {
-    walk((one) => {
-      if (one.type !== 'CallExpression') return;
-      const name = identName(one.callee);
-      if (name === 'Number' || name === 'parseFloat' || memberProp(one.callee)?.prop === 'toFixed')
+const floatMoneyMath = wall(
+  (_, rel) => EXACT_DECIMAL_MODULES.has(rel) || NO_FLOAT_MONEY_UI.has(rel),
+  ({ rel, walk, lineAt }, found) => {
+    if (EXACT_DECIMAL_MODULES.has(rel)) {
+      walk((one) => {
+        if (one.type !== 'CallExpression') return;
+        const name = identName(one.callee);
+        if (name === 'Number' || name === 'parseFloat' || memberProp(one.callee)?.prop === 'toFixed')
+          found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+      });
+    }
+    if (NO_FLOAT_MONEY_UI.has(rel)) {
+      walk((one) => {
+        if (one.type !== 'CallExpression') return;
+        const m = memberProp(one.callee);
+        if (m?.prop !== 'toFixed') return;
+        const obj = unwrap(m.object);
+        if (obj?.type !== 'CallExpression' || identName(obj.callee) !== 'Number') return;
+        if (rel !== 'ui/glass/stage-told.ts' && memberProp(obj.arguments?.[0])?.prop === 'times') return;
         found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+      });
+    }
+  },
+);
+
+/** `cash(` or `usd(` and then a `.fee` that ends an argument, in one statement. */
+const FEE_GIVEN = /\b(?:cash|usd)\b(?:[^;]|;(?=[^{}]*\}))*?\.\s*fee\s*(?:[,)!]|as\b|satisfies\b)/;
+/** A fee can be less than a cent and can be in a coin. Use its asset or the explicit booked or estimated cost. */
+const feeAsCash = wall(
+  (text, rel) => rel.startsWith('ui/') && FEE_GIVEN.test(text),
+  ({ rel, walk, lineAt }, found) => {
+    if (!rel.startsWith('ui/')) return;
+    walk((one) => {
+      if (one.type !== 'CallExpression' || memberProp(one.arguments?.[0])?.prop !== 'fee') return;
+      const name = identName(one.callee);
+      if (name === 'cash' || name === 'usd') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
     });
-  }
-  if (NO_FLOAT_MONEY_UI.has(rel)) {
+  },
+);
+
+/** TRUTH WINS PR #4: Desk Activity tab in `ui/desk/parts/History.tsx` must render net `effect` (`e.effect ?? e.amount`), never raw `e.amount`. */
+const grossEventAmountInDeskActivity = wall(
+  (_, rel) => rel === 'ui/desk/parts/History.tsx',
+  ({ rel, walk, lineAt }, found) => {
+    if (rel !== 'ui/desk/parts/History.tsx') return;
+    let readsEffect = false;
+    walk((one) => {
+      if (memberProp(one)?.prop === 'effect') readsEffect = true;
+      if (one.type === 'CallExpression' && identName(one.callee) === 'listed' && memberProp(one.arguments?.[1])?.prop === 'amount')
+        found.push(`${rel}:${lineAt(one.start ?? 0)} (raw .amount passed to listed)`);
+    });
+    if (!readsEffect) found.push(`${rel}:1 (missing .effect read)`);
+  },
+);
+
+/** No `Date.now()` in `next/live/deal/` (catches `openedAt ?? Date.now()` bypassing historical fill settlement checks). */
+const dateNowInDealHistory = wall(
+  (text, rel) => rel.startsWith('live/deal/') && /\bnow\b/.test(text),
+  ({ rel, walk, lineAt }, found) => {
+    if (!rel.startsWith('live/deal/')) return;
     walk((one) => {
       if (one.type !== 'CallExpression') return;
       const m = memberProp(one.callee);
-      if (m?.prop !== 'toFixed') return;
-      const obj = unwrap(m.object);
-      if (obj?.type !== 'CallExpression' || identName(obj.callee) !== 'Number') return;
-      if (rel !== 'ui/glass/stage-told.ts' && memberProp(obj.arguments?.[0])?.prop === 'times') return;
-      found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+      if (m?.prop === 'now' && identName(m.object) === 'Date') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
     });
-  }
-});
-
-/** A fee can be less than a cent and can be in a coin. Use its asset or the explicit booked or estimated cost. */
-const feeAsCash = wall(({ rel, walk, lineAt }, found) => {
-  if (!rel.startsWith('ui/')) return;
-  walk((one) => {
-    if (one.type !== 'CallExpression' || memberProp(one.arguments?.[0])?.prop !== 'fee') return;
-    const name = identName(one.callee);
-    if (name === 'cash' || name === 'usd') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-  });
-});
-
-/** TRUTH WINS PR #4: Desk Activity tab in `ui/desk/parts/History.tsx` must render net `effect` (`e.effect ?? e.amount`), never raw `e.amount`. */
-const grossEventAmountInDeskActivity = wall(({ rel, walk, lineAt }, found) => {
-  if (rel !== 'ui/desk/parts/History.tsx') return;
-  let readsEffect = false;
-  walk((one) => {
-    if (memberProp(one)?.prop === 'effect') readsEffect = true;
-    if (one.type === 'CallExpression' && identName(one.callee) === 'listed' && memberProp(one.arguments?.[1])?.prop === 'amount')
-      found.push(`${rel}:${lineAt(one.start ?? 0)} (raw .amount passed to listed)`);
-  });
-  if (!readsEffect) found.push(`${rel}:1 (missing .effect read)`);
-});
-
-/** No `Date.now()` in `next/live/deal/` (catches `openedAt ?? Date.now()` bypassing historical fill settlement checks). */
-const dateNowInDealHistory = wall(({ rel, walk, lineAt }, found) => {
-  if (!rel.startsWith('live/deal/')) return;
-  walk((one) => {
-    if (one.type !== 'CallExpression') return;
-    const m = memberProp(one.callee);
-    if (m?.prop === 'now' && identName(m.object) === 'Date') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-  });
-});
+  },
+);
 
 /** No direct `localStorage` or `sessionStorage` in `next/ui/desk/` outside `ui/desk/core.tsx`, which must keep `'receipt'` in `ACCOUNT_SCOPED`. */
-const unscopedDeskStorage = wall(({ rel, walk, lineAt }, found) => {
-  if (!rel.startsWith('ui/desk/')) return;
-  if (rel === 'ui/desk/core.tsx') {
-    let receiptScoped = false;
-    walk((one) => {
-      if (one.type === 'VariableDeclarator' && identName(one.id) === 'ACCOUNT_SCOPED') {
-        if (containsAst(one.init, (n) => stringValue(n) === 'receipt')) receiptScoped = true;
-      }
+const unscopedDeskStorage = wall(
+  (text, rel) => rel === 'ui/desk/core.tsx' || (rel.startsWith('ui/desk/') && /\b(?:localStorage|sessionStorage)\b/.test(text)),
+  ({ rel, walk, lineAt }, found) => {
+    if (!rel.startsWith('ui/desk/')) return;
+    if (rel === 'ui/desk/core.tsx') {
+      let receiptScoped = false;
+      walk((one) => {
+        if (one.type === 'VariableDeclarator' && identName(one.id) === 'ACCOUNT_SCOPED') {
+          if (containsAst(one.init, (n) => stringValue(n) === 'receipt')) receiptScoped = true;
+        }
+      });
+      if (!receiptScoped) found.push(`${rel}:1 (ACCOUNT_SCOPED missing 'receipt')`);
+      return;
+    }
+    walk((one, ancestors) => {
+      if (one.type !== 'Identifier') return;
+      if (one.name !== 'localStorage' && one.name !== 'sessionStorage') return;
+      const parent = ancestors.at(-1);
+      if (parent?.type === 'Property' && parent.key === one && !parent.computed) return;
+      found.push(`${rel}:${lineAt(one.start ?? 0)}`);
     });
-    if (!receiptScoped) found.push(`${rel}:1 (ACCOUNT_SCOPED missing 'receipt')`);
-    return;
-  }
-  walk((one, ancestors) => {
-    if (one.type !== 'Identifier') return;
-    if (one.name !== 'localStorage' && one.name !== 'sessionStorage') return;
-    const parent = ancestors.at(-1);
-    if (parent?.type === 'Property' && parent.key === one && !parent.computed) return;
-    found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-  });
-});
+  },
+);
 
 /** No `Math.random()` in `next/base/` or `next/live/` (idempotency keys and money paths must be deterministic business keys). */
-const randomInBaseOrLive = wall(({ rel, walk, lineAt }, found) => {
-  if (!rel.startsWith('base/') && !rel.startsWith('live/')) return;
-  walk((one) => {
-    if (one.type !== 'CallExpression') return;
-    const m = memberProp(one.callee);
-    if (m?.prop === 'random' && identName(m.object) === 'Math') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-  });
-});
+const randomInBaseOrLive = wall(
+  (text, rel) => /^(?:base|live)\//.test(rel) && /\brandom\b/.test(text),
+  ({ rel, walk, lineAt }, found) => {
+    if (!rel.startsWith('base/') && !rel.startsWith('live/')) return;
+    walk((one) => {
+      if (one.type !== 'CallExpression') return;
+      const m = memberProp(one.callee);
+      if (m?.prop === 'random' && identName(m.object) === 'Math') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+    });
+  },
+);
 
 /** No binary alert state collapse (`on ? '' : 'rang'` or `state === 'watching' ? ... : 'rang'`) in `next/ui/`. */
-const binaryAlertStateCollapse = wall(({ rel, walk, lineAt }, found) => {
-  if (!rel.startsWith('ui/')) return;
-  walk((one) => {
-    if (one.type !== 'ConditionalExpression' || stringValue(one.alternate) !== 'rang') return;
-    const blankConsequent = stringValue(one.consequent) === '';
-    const watchingTest = containsAst(
-      one.test,
-      (n) =>
-        n.type === 'BinaryExpression' &&
-        ((memberProp(n.left)?.prop === 'state' && stringValue(n.right) === 'watching') ||
-          (memberProp(n.right)?.prop === 'state' && stringValue(n.left) === 'watching')),
-    );
-    if (blankConsequent || watchingTest) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-  });
-});
+const binaryAlertStateCollapse = wall(
+  (text, rel) => rel.startsWith('ui/') && /(['"])rang\1/.test(text),
+  ({ rel, walk, lineAt }, found) => {
+    if (!rel.startsWith('ui/')) return;
+    walk((one) => {
+      if (one.type !== 'ConditionalExpression' || stringValue(one.alternate) !== 'rang') return;
+      const blankConsequent = stringValue(one.consequent) === '';
+      const watchingTest = containsAst(
+        one.test,
+        (n) =>
+          n.type === 'BinaryExpression' &&
+          ((memberProp(n.left)?.prop === 'state' && stringValue(n.right) === 'watching') ||
+            (memberProp(n.right)?.prop === 'state' && stringValue(n.left) === 'watching')),
+      );
+      if (blankConsequent || watchingTest) found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+    });
+  },
+);
 
 /** No `dangerouslySetInnerHTML`, `eval()`, or `new Function()` anywhere in `next/`. */
-const unsafeDomExecution = wall(({ rel, walk, lineAt }, found) => {
-  walk((one) => {
-    if (
-      one.type === 'JSXAttribute' &&
-      one.name !== null &&
-      typeof one.name === 'object' &&
-      one.name.type === 'JSXIdentifier' &&
-      one.name.name === 'dangerouslySetInnerHTML'
-    )
-      found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-    if (one.type === 'CallExpression' && identName(one.callee) === 'eval') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-    if (one.type === 'NewExpression' && identName(one.callee) === 'Function') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
-  });
-});
+const unsafeDomExecution = wall(
+  (text) => /\b(?:dangerouslySetInnerHTML|eval|Function)\b/.test(text),
+  ({ rel, walk, lineAt }, found) => {
+    walk((one) => {
+      if (
+        one.type === 'JSXAttribute' &&
+        one.name !== null &&
+        typeof one.name === 'object' &&
+        one.name.type === 'JSXIdentifier' &&
+        one.name.name === 'dangerouslySetInnerHTML'
+      )
+        found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+      if (one.type === 'CallExpression' && identName(one.callee) === 'eval') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+      if (one.type === 'NewExpression' && identName(one.callee) === 'Function') found.push(`${rel}:${lineAt(one.start ?? 0)}`);
+    });
+  },
+);
 
 const FEE_ASSET_GUARDED_FILES = new Set(['live/trades-of.ts', 'live/orders/so-far.ts', 'live/orders/record.ts', 'live/deal/tell.ts']);
 
 /** `places.ts` must keep exhaustive `ROOM_AUTH` policy and route `isOwn` through it (no bare `OWN = new Set(...)` bypass). */
-const placesRoomAuthBypass = wall(({ rel, walk, lineAt }, found) => {
-  if (rel !== 'places.ts') return;
-  let hasRoomAuth = false;
-  let isOwnUsesPolicy = false;
-  walk((one) => {
-    if (one.type !== 'VariableDeclarator') return;
-    const name = identName(one.id);
-    if (name === 'ROOM_AUTH' && unwrap(one.init)?.type === 'ObjectExpression') hasRoomAuth = true;
-    if (name === 'OWN' && containsAst(one.init, (n) => n.type === 'NewExpression' && identName(n.callee) === 'Set'))
-      found.push(`${rel}:${lineAt(one.start ?? 0)} (bare OWN Set bypass)`);
-    if (name === 'isOwn' && containsAst(one.init, (n) => identName(n) === 'isPrivateRoom' || identName(n) === 'ROOM_AUTH'))
-      isOwnUsesPolicy = true;
-  });
-  if (!hasRoomAuth) found.push(`${rel}:1 (missing ROOM_AUTH policy)`);
-  if (!isOwnUsesPolicy) found.push(`${rel}:1 (isOwn does not use ROOM_AUTH / isPrivateRoom)`);
-});
+const placesRoomAuthBypass = wall(
+  (_, rel) => rel === 'places.ts',
+  ({ rel, walk, lineAt }, found) => {
+    if (rel !== 'places.ts') return;
+    let hasRoomAuth = false;
+    let isOwnUsesPolicy = false;
+    walk((one) => {
+      if (one.type !== 'VariableDeclarator') return;
+      const name = identName(one.id);
+      if (name === 'ROOM_AUTH' && unwrap(one.init)?.type === 'ObjectExpression') hasRoomAuth = true;
+      if (name === 'OWN' && containsAst(one.init, (n) => n.type === 'NewExpression' && identName(n.callee) === 'Set'))
+        found.push(`${rel}:${lineAt(one.start ?? 0)} (bare OWN Set bypass)`);
+      if (name === 'isOwn' && containsAst(one.init, (n) => identName(n) === 'isPrivateRoom' || identName(n) === 'ROOM_AUTH'))
+        isOwnUsesPolicy = true;
+    });
+    if (!hasRoomAuth) found.push(`${rel}:1 (missing ROOM_AUTH policy)`);
+    if (!isOwnUsesPolicy) found.push(`${rel}:1 (isOwn does not use ROOM_AUTH / isPrivateRoom)`);
+  },
+);
 
 /** TRUTH WINS Family #3 + #17822: fee-summing live modules keep `feeAsset`/`dollarFee` guards and `live/market.ts` keeps public `state.priceSignificantFigures`. */
-const missingCoreLiveGuards = wall(({ rel, program }, found) => {
-  if (FEE_ASSET_GUARDED_FILES.has(rel)) {
-    const guarded = containsAst(
-      program,
-      (n) => identName(n) === 'dollarFee' || identName(n) === 'feeAsset' || memberProp(n)?.prop === 'feeAsset',
-    );
-    if (!guarded) found.push(`${rel}:1 (missing feeAsset/dollarFee guard)`);
-  }
-  if (rel === 'live/market.ts') {
-    const keepsPublicSigFigs = containsAst(program, (n) => {
-      const m = memberProp(n);
-      return m?.prop === 'priceSignificantFigures' && identName(m.object) === 'state';
-    });
-    if (!keepsPublicSigFigs) found.push(`${rel}:1 (missing state.priceSignificantFigures fallback)`);
-  }
-});
+const missingCoreLiveGuards = wall(
+  (_, rel) => FEE_ASSET_GUARDED_FILES.has(rel) || rel === 'live/market.ts',
+  ({ rel, program }, found) => {
+    if (FEE_ASSET_GUARDED_FILES.has(rel)) {
+      const guarded = containsAst(
+        program,
+        (n) => identName(n) === 'dollarFee' || identName(n) === 'feeAsset' || memberProp(n)?.prop === 'feeAsset',
+      );
+      if (!guarded) found.push(`${rel}:1 (missing feeAsset/dollarFee guard)`);
+    }
+    if (rel === 'live/market.ts') {
+      const keepsPublicSigFigs = containsAst(program, (n) => {
+        const m = memberProp(n);
+        return m?.prop === 'priceSignificantFigures' && identName(m.object) === 'state';
+      });
+      if (!keepsPublicSigFigs) found.push(`${rel}:1 (missing state.priceSignificantFigures fallback)`);
+    }
+  },
+);
 
 describe('the reader of public accounts', () => {
   // Catches: the app that can sign getting a line to the real exchange, by whatever way the file came in.
@@ -959,4 +1166,3 @@ describe('the law enforcement fortress AST walls (project-state#5644)', () => {
     ]);
   });
 });
-// Measured before the change (#19406).
