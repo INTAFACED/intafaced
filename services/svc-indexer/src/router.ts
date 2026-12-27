@@ -146,7 +146,7 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
             throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: userCopy(INDEXER_EXPLORER_UNWIRED) });
           }
           const owner = ownerLimit(explorer);
-          const limit = Math.min(input.limit ?? owner, owner) * (input.pages ?? 1);
+          const limit = Math.min(input.limit ?? owner, owner) * Math.min(input.pages ?? 1, 2);
           const pages = input.pages === undefined ? {} : { pages: input.pages };
           const address = input.address.toLowerCase();
           if (network) {

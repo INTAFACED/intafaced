@@ -25,7 +25,7 @@ export function createExplorerApi(api: ApiClient) {
         if (!now.ok) return now;
         rows.push(...now.data.rows);
         cursor = now.data.nextCursor;
-        had += now.data.pages ?? 1;
+        had += now.data.pages ?? most;
         if (!cursor || had >= most) return { ok: true, data: { ...now.data, rows } };
       }
     },
