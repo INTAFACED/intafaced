@@ -193,6 +193,8 @@ it('shows Home there, by the same rules, and only before the app has words of it
   // Nothing of the frame is left beside it, and what it covers is only what isn't full.
   expect([...document.getElementById(FRAME)!.shadowRoot!.children].filter((one) => !one.matches('style, link'))).toEqual([picture()]);
   expect(picture()!.style.clipPath).not.toBe('');
+  // The page's own glass was hidden behind it, and is seen where a part of it has gone.
+  expect(document.getElementById(FRAME)!.childElementCount).toBe(0);
   document.querySelector('.hero')!.textContent = '7'.repeat(40);
   await vi.advanceTimersByTimeAsync(60);
   expect(picture()).toBeNull();

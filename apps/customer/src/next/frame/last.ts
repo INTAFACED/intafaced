@@ -179,7 +179,7 @@ export default function last(frame: Frame): void {
     now.here.then(
       () => {
         // Meanwhile the desk may have come, or it isn't theirs to see any more. The app's own words may stand in front of the frame already (`first.ts`).
-        if (frame.over || up || host.firstChild || frame.who !== who || stale()) return;
+        if (frame.over || up || host.matches('.behind') || frame.who !== who || stale()) return;
         up = now.image;
         up.draggable = false;
         // From here on a press on an old figure goes to the picture.

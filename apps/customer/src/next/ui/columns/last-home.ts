@@ -39,7 +39,7 @@ export function stands(room: HTMLElement): boolean {
     !reads(home)
   );
 }
-/** Nothing that floats, nothing private that isn't a figure, and in place of "Live" the time it is from. */
+/** Nothing that floats or asks, nothing private that isn't a figure, and in place of "Live" the time it is from. */
 export function asOld(copy: HTMLElement, at: number): void {
   for (const one of copy.querySelectorAll(FLOATS)) one.remove();
   // The other rooms lie there too, unseen.
@@ -48,7 +48,10 @@ export function asOld(copy: HTMLElement, at: number): void {
   page?.classList.add('bare');
   for (const one of page?.querySelectorAll(':scope > :not(.home)') ?? []) one.remove();
   blanked(copy, PRIVATE);
-  for (const one of copy.querySelectorAll('.me')) blanked(one, /\S/);
+  // Without a name it says "Your account".
+  for (const one of copy.querySelectorAll('.me')) if (one.textContent !== 'Your account') blanked(one, /\S/);
+  // What asks something of them, from the app or from somebody else, may have an answer by now.
+  for (const one of copy.querySelectorAll<HTMLElement>('.needs.warm > *')) one.style.visibility = 'hidden';
   const said = copy.querySelector('.who > .live, .feed.live');
   said?.classList.remove('live');
   if (said?.lastChild) said.lastChild.nodeValue = asOf(at);

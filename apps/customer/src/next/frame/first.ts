@@ -294,12 +294,14 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
   lastOne();
 
   let soon: ReturnType<typeof setTimeout> | undefined,
+    veil: HTMLElement | undefined,
     glazed = false;
   const leave = (desk?: Element | null): void => {
     if (frame.over) return;
     frame.over = true;
     clearTimeout(soon);
     eye.disconnect();
+    veil?.remove();
     // Their last picture goes box by box.
     if (!frame.stays?.(desk)) host.remove();
     performance.mark(`${FRAME}-over`);
@@ -323,11 +325,13 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     soon ??= setTimeout(() => leave(desk), WHOLE_MS[frame.shown ? 'desk' : is]);
     // The question to a visitor on the phone comes a moment after the rest of the page. Without one that page has all of this frame at once.
     if (room < 0 || (is === 'phone' && shade.querySelector('strong') && !root.querySelector('.ft-visitor'))) return;
-    if (!frame.shown && !host.firstChild) {
-      // The app's own words stand before its glass does: so long its cards are these, behind the words. An empty canvas would be black.
+    // An empty canvas would be black, and until the chip is done the page's next picture waits for it, also behind their last one.
+    if (!veil) host.append((veil = h('style', '', '.pool{visibility:hidden}')));
+    if (!frame.shown && !host.matches('.behind')) {
+      // The app's own words stand before its glass does: so long its cards are these, behind the words.
       host.classList.add('behind');
       host.style.zIndex = '0';
-      host.append(h('style', '', '.pool{visibility:hidden}body,.ph,.ph .scene{background:none!important}'));
+      veil.append('body,.ph,.ph .scene{background:none!important}');
     }
     // The phone's cards have an edge of their own, and Home's where no chip draws one. Two over each other would be brighter for that moment.
     // This hears of its own classes too, so it says that once.

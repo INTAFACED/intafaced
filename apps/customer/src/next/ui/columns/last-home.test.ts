@@ -71,8 +71,16 @@ it('says how old it is, and has no name, address, window or other room in it', (
   expect(copy.querySelector('.who')!.textContent).toMatch(/^As of 27 Dec, \d\d:02/);
   expect(copy.textContent).toContain('49,312.40');
   expect(copy.textContent).not.toMatch(/0\.25|0x1f|22c1|ann|smith|ben|dinner/i);
+  asOld(glass('', { chip: `${LIVE}<div class="me"><button>Your account</button></div>` }), AT);
+  expect(document.querySelector('.me')!.textContent).toBe('Your account');
   // As much room as before, so nothing beside it moves.
   expect(copy.querySelector('.me')!.textContent).toHaveLength('Ann Smith'.length);
+
+  const asks = glass(
+    '<section class="needs warm"><p>One thing needs you</p></section><section class="needs calm"><p>Nothing waits</p></section>',
+  );
+  asOld(asks, AT);
+  expect([...asks.querySelectorAll<HTMLElement>('.needs p')].map((one) => one.style.visibility)).toEqual(['hidden', '']);
 
   const small = phone();
   small
