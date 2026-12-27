@@ -221,7 +221,7 @@
 }
 .bar-of {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 74px 78px;
+  grid-template-columns: minmax(0, 1fr) 74px minmax(78px, auto);
   align-items: center;
   gap: 10px;
   min-height: 23px;
@@ -575,8 +575,9 @@
   color: inherit;
   font-weight: inherit;
 }
+/* Four digits and six decimals, as in the column beside it. */
 .l-was {
-  width: 58px;
+  width: 84px;
   color: var(--w3);
 }
 .l-state {
@@ -665,6 +666,35 @@
 }
 .the-list:not(.mine) .l-state {
   width: 112px;
+  flex-wrap: wrap;
+  gap: 0 7px;
+}
+/* Two lines on a button: what it does, and the total that comes of it. */
+.commas {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.glass .two-lines {
+  --bh: auto;
+  height: auto;
+  min-height: 48px;
+  padding-block: 8px;
+  white-space: normal;
+  flex-direction: column;
+  gap: 1px;
+}
+.two-lines small {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 450;
+  opacity: 0.75;
+}
+.links {
+  margin-top: 10px;
+}
+.links .small {
+  margin-top: 6px;
 }
 .recheck {
   flex: none;
@@ -796,6 +826,15 @@
   gap: 6px;
   border: 0;
   padding: 0;
+}
+.again .instead-of {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.after-do > .press + .small,
+.after-do > .main-do + .small {
+  margin-top: 8px;
 }
 .again .chips {
   margin: 6px 0 2px;
@@ -1850,7 +1889,7 @@ details.ck {
     width: 128px;
   }
   .bar-of {
-    grid-template-columns: minmax(0, 1fr) 34px 66px;
+    grid-template-columns: minmax(0, 1fr) 34px minmax(66px, auto);
   }
   .h-head {
     gap: 24px;
@@ -2447,4 +2486,43 @@ details.ck {
   color: var(--w1);
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- long names: they get shorter themselves and push nothing away */
+.glass .who .other b {
+  display: block;
+  max-width: min(calc(100vw - 185px), 210px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.other .press {
+  flex: none;
+}
+.side-fig small {
+  display: block;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (min-width: 821px) {
+  .glass .h-head > div:first-child {
+    min-width: 240px;
+  }
+}
+@media (max-width: 1560px) and (min-width: 821px) {
+  .desk .side-fig small {
+    max-width: 112px;
+  }
+}
+/* What somebody is asked to approve is read whole. */
+.approve .h-head h1 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.new .err .press {
+  max-width: 100%;
+  margin-bottom: 8px;
 }

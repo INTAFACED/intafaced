@@ -1,14 +1,16 @@
 // @vitest-environment happy-dom
 /** Home opened again over a copy. TEST figures. */
-import { act } from 'react';
+import { act, useContext, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
-import type { Account, Known, Live, Plug } from '../../plug.ts';
+import type { Account, Known, Live, Plug, Position } from '../../plug.ts';
 import type { ReplayScenarioPublic } from '../../plug/replay.ts';
 import type { Copied, CopyPart, Found } from '../../plug/copy.ts';
 import { THEIRS } from '../../base/recorded.ts';
-import { HouseIs, type House } from '../columns/kit.tsx';
-import { CostliestTenMinutes, FirstHome, ReadLine } from './book.tsx';
+import { HouseIs, useOpen, type House } from '../columns/kit.tsx';
+import type { Page } from '../columns/trail.ts';
+import { Opens, useOpens } from '../phone/opens.ts';
+import { Around, CostliestTenMinutes, FirstHome, ReadLine } from './book.tsx';
 import type { First } from './entry.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -209,5 +211,97 @@ it('an account that is only read still leads to its costliest ten minutes, and s
   draw(true);
   act(() => box.querySelector('button')!.click());
   expect(went[1]).toMatchObject({ room: 'replay' });
+  act(() => root.unmount());
+});
+
+// Catches: beside a borrowed account "Sign in" at the top of the phone did nothing, and neither did any coin that the account has no trade in, 27 Dec 2026.
+it('beside an account that is only read, what belongs to everybody still opens, and nothing of the reader’s own does', () => {
+  const went: string[] = [],
+    empty = partial<Plug>({
+      quotes: cell(known({})),
+      markets: cell(known([])),
+      who: cell({ is: 'loading' }),
+      positions: cell(known([])),
+      holdings: cell(known([])),
+      orders: cell(known([])),
+      account: cell(known(worth('0'))),
+    }),
+    theirs = partial<Plug>({
+      ...empty,
+      whatIf: () => ({ change: '0', equity: null, openProfit: '0', free: null, positions: [] }),
+      positions: cell(known([partial<Position>({ market: 'BTC-PERP', side: 'short', size: '1', mark: '100', value: '100', profit: '0' })])),
+    }),
+    found = partial<Found>({
+      address: null,
+      at: READ,
+      others: [],
+      history: null,
+      dollars: '0',
+      trades: [],
+      orders: [],
+      coins: [],
+      left: [],
+      turned: [],
+    }),
+    first = partial<First>({
+      active: true,
+      visitor: true,
+      copied: false,
+      waits: false,
+      now: { at: 'read', found, asks: null, refused: null, made: null, visiting: true },
+      copy: partial<CopyPart>({ view: () => theirs }),
+    }),
+    pages: Page[] = [{ k: 'coin', id: 'BTC' }, { k: 'coin', id: 'XRP' }, { k: 'markets' }, { k: 'worth' }, { k: 'activity' }],
+    box = document.createElement('div'),
+    root = createRoot(box);
+  function Desktop() {
+    const open = useOpen();
+    return pages.map((page, i) => <button key={i} type="button" onClick={() => open('', page)} />);
+  }
+  function Phone() {
+    const open = useOpens();
+    return pages.map((page, i) => <button key={i} type="button" onClick={() => open(page, -1)} />);
+  }
+  function Top() {
+    const house = useContext(HouseIs),
+      open = useOpens();
+    return (
+      <>
+        <button type="button" onClick={() => house.leave?.({ room: 'door' })} />
+        <button type="button" onClick={() => open({ k: 'account' }, -1)} />
+      </>
+    );
+  }
+  const press = (what: JSX.Element): string[] => {
+    went.length = 0;
+    act(() =>
+      root.render(
+        <HouseIs.Provider
+          value={partial<House>({
+            plug: empty,
+            leave: (to) => void went.push(to.room),
+            open: (_lane, _at, _id, page) => void went.push(page && 'id' in page ? `${page.k} ${page.id}` : String(page?.k)),
+          })}
+        >
+          <Opens.Provider value={(page) => void went.push(page && 'id' in page ? `${page.k} ${page.id}` : String(page?.k))}>
+            <FirstHome first={first}>{what}</FirstHome>
+          </Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    for (const button of box.querySelectorAll('button')) act(() => button.click());
+    return [...went];
+  };
+  // Also the coin it has a trade in: from a list of the market that is a coin like every other.
+  expect(press(<Desktop />)).toEqual(['coin BTC', 'coin XRP', 'markets']);
+  expect(press(<Phone />)).toEqual(['coin BTC', 'coin XRP', 'markets']);
+  expect(press(<Top />)).toEqual([]);
+  expect(
+    press(
+      <Around>
+        <Top />
+      </Around>,
+    ),
+  ).toEqual(['door', 'account']);
   act(() => root.unmount());
 });

@@ -50,6 +50,8 @@ export class Page {
   readonly window: Window;
   /** What was signed as an approval, by which wallet. */
   readonly signed: { readonly by: string; readonly data: any }[] = [];
+  /** What the last button put on the clipboard. */
+  copied = '';
   private isOpen = true;
   private constructor(
     private readonly url: string,
@@ -69,6 +71,7 @@ export class Page {
     for (const [key, value] of Object.entries(sameBrowserAs?.window.localStorage ?? {})) window.localStorage.setItem(key, String(value));
     window.document.body.innerHTML = '<div class="glass" id="app"></div>';
     window.HTMLElement.prototype.scrollIntoView = () => undefined;
+    Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async (text: string) => void (page.copied = text) } });
     if (wallets.length > 0) Object.assign(window, { standIn: page.standIn(wallets) });
     const ours = [
       (to: string, init?: RequestInit) => fetch(page.url + to, init),

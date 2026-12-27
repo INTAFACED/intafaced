@@ -1,7 +1,7 @@
 import { saveSettings } from './firm.js';
 import { h, Mark, put, short } from './kit.js';
 import { load } from './page.js';
-import { Act, call, copy, Pane, plain, Press, S, Said, Small, when } from './shared.js';
+import { Act, call, copy, no, Pane, plain, Press, S, Said, Small, when } from './shared.js';
 
 /** Whoever practises is the second person as well. */
 export const takeSecond = (input) => {
@@ -92,12 +92,15 @@ export function Settings() {
           Act(
             'Save, with your wallet',
             async () => {
-              await saveSettings({
+              const next = {
                 name: name.value.trim() || f.name,
                 secondApprover: safe ? null : second.value.trim() || null,
                 maxPerPerson: person.value.trim() || null,
                 maxPerPayout: payout.value.trim() || null,
-              });
+              };
+              if (Object.entries(next).every(([k, v]) => (v ?? '').toLowerCase() === (f[k] ?? '').toLowerCase()) && next.name === f.name)
+                throw no('same', 'Nothing here is different from before, so there is nothing to save.');
+              await saveSettings(next);
               await load();
             },
             err,

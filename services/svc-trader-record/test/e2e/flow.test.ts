@@ -2,7 +2,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 import { CLOSES } from '../support/answers.js';
-import { DAY, DEX_COIN, num, SPOT, str, Trader } from '../support/trader.js';
+import { DAY, DEX_COIN, endOf, num, SPOT, str, Trader } from '../support/trader.js';
 import { accountsIn, readCsv, readPdf } from '../support/read-back.js';
 import { amountOf, checkPrinted, compare } from '../support/truth.js';
 import { World } from '../support/world.js';
@@ -141,9 +141,11 @@ it('both files are genuine, say the same, and one changed digit is enough to ref
   const later = await w.result(trader.address, { from: new Date(at(6)).toISOString() });
   const nameOf = async (id: string): Promise<string> =>
     (await fetch(`${w.service.url}/v1/records/${id}/file?format=csv`)).headers.get('content-disposition')!;
-  const day = (daysAgo: number): string => new Date(at(daysAgo)).toISOString().slice(0, 10);
-  expect(await nameOf(r.id)).toContain(`TEST-traders-record-${trader.address.slice(0, 8)}-${day(10)}-to-${day(0)}.csv`);
-  expect(await nameOf(later.id)).toContain(`TEST-traders-record-${trader.address.slice(0, 8)}-${day(6)}-to-${day(0)}.csv`);
+  const day = (t: number): string => new Date(t).toISOString().slice(0, 10);
+  // In the first hour of a day (UTC) a record still ends at the midnight before.
+  const end = (record: { readAt: string }): string => day(endOf(Date.parse(record.readAt)));
+  expect(await nameOf(r.id)).toContain(`TEST-traders-record-${trader.address.slice(0, 8)}-${day(at(10))}-to-${end(r)}.csv`);
+  expect(await nameOf(later.id)).toContain(`TEST-traders-record-${trader.address.slice(0, 8)}-${day(at(6))}-to-${end(later)}.csv`);
   const text = csv.toString('utf8');
   expect((await w.verify(Buffer.from(text.replace(/0\.03333/, '0.03334')))).code).toBe('changed');
   expect((await w.verify(Buffer.from(text.replaceAll('\n', '\r\n')))).genuine).toBe(false);

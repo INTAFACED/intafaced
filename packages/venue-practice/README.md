@@ -41,7 +41,8 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
     looks at. None belongs to somebody who trades here or whose address was pasted here.
     A signed-in copy keeps the public chart separately until the copy is forgotten or discarded. Each point has only a time and a worth.
     Those points never enter the account's own balances, returns or trading history.
-  - **What a looked-at account did before** (`src/before.ts`) is read once, and only when somebody asks for it. A pasted account shows its fills
+  - **What a looked-at account did before** (`src/before.ts`) is read once, and only when somebody asks for it. Of a borrowed one that reading serves
+    everybody for five minutes, or until one of its trades has ended. A pasted account shows its fills
     and its closed trades. A borrowed one shows only closed trades, each with market, side, result and day: the public list of trades names both
     sides, so one exact fill would tell whose account it is. For the same reason its orders carry only the day they were placed.
 - **It is no order book.** A person meets only the real book and the real trades, which `@intafaced/market-reader` reads.

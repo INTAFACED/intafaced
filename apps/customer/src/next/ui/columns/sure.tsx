@@ -1,11 +1,25 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { useReviewChanged } from '../account-scope.ts';
 import { timeWords } from './locale.ts';
-import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
+import { borrowedNow } from '../../base/borrowed.ts';
+import { COMES_ALONG } from '../../base/command/rows.ts';
 import { cmp } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
@@ -29,6 +43,7 @@ import {
   priced,
   tone,
   useCol,
+  useDoor,
   useKnown,
   useMarket,
   useOpen,
@@ -76,6 +91,20 @@ export const priceIs = (d: Draft, v: Preview): string =>
 /** What reaches him once all of a coin's order has gone through, every fee taken off. */
 export const arrives = (x: NonNullable<Preview['arrives']>): string =>
   x.asset === 'USDC' ? gets(x.amount) : `${many(x.amount, 8)} ${x.asset}`;
+const AnewIs = createContext<(() => void) | null>(null);
+/**
+ * A review belongs to the account it was opened for. Once another account stands there, nothing of it may stay: not its figures, not what was typed or made
+ * smaller for them, not the words on its button. So the page inside is opened anew as a whole, and what it reads then is held or pressed like any other.
+ */
+export function Anew({ children }: { children: ReactNode }): JSX.Element {
+  const [turn, next] = useState(0),
+    anew = useCallback(() => next((n) => n + 1), []);
+  return (
+    <AnewIs.Provider value={anew}>
+      <Fragment key={turn}>{children}</Fragment>
+    </AnewIs.Provider>
+  );
+}
 /**
  * Asks for the review, and asks again shortly before its time is over, as long as nothing was sent. A question without an answer changes nothing on the page
  * while the review that stands there is still good. Once its time is over its figures stay, the button is off, and one sentence says why, until an answer is
@@ -99,7 +128,12 @@ export function useReview<D, R extends { until: number; id: string }>(
   awake: boolean;
   again(): void;
 } {
-  const retired = useReviewChanged(usePlug(), still) && !still;
+  const plug = usePlug(),
+    retired = useReviewChanged(plug, still) && !still,
+    // Whoever isn't signed in has no wallet to connect here and nothing to hold: the one step is the sign-in, whatever the refusal names.
+    door = useDoor(),
+    anew = useContext(AnewIs),
+    /** A review stood here that could be sent. */ stood = useRef(false);
   const [kept, keep] = useState<{ key: string; is: R } | null>(null),
     [no, refuse] = useState<string | null>(null),
     [away, lose] = useState(false),
@@ -115,9 +149,21 @@ export function useReview<D, R extends { until: number; id: string }>(
     // Once it is on its way its time doesn't matter any more: a sentence that nothing is sent would be wrong then.
     old = past && !still,
     good = !!r && !old,
-    said = retired ? 'The account changed. Open a new review.' : away && good ? null : no,
+    said = retired
+      ? 'The account changed. Nothing was sent.'
+      : away && good
+        ? null
+        : no && door
+          ? borrowedNow(plug)?.borrowed
+            ? `This needs your account. ${COMES_ALONG}`
+            : 'This needs your account.'
+          : no,
     slow = useSlow(!good && !said, turn),
     waits = waitsWords(slow, none);
+  // Whoever signed in from here had nothing yet that could be sent: the page goes on by itself. A review that stood is opened anew only by a press.
+  useLayoutEffect(() => {
+    if (retired && !stood.current) anew?.();
+  }, [retired, anew]);
   useOn([key, turn, still, retired], () => {
     if (retired) return;
     if (still) {
@@ -135,6 +181,7 @@ export function useReview<D, R extends { until: number; id: string }>(
           // review still drops `awake` briefly so an in-progress hold ends and can't confirm the new one.
           const fresh = asleepMs <= 0 && !r;
           needsWake.current = !fresh;
+          stood.current = true;
           refuse(null);
           wake(fresh);
           lose(false);
@@ -177,7 +224,7 @@ export function useReview<D, R extends { until: number; id: string }>(
     no: said,
     waits,
     slow,
-    step: said && !retired ? step : undefined,
+    step: retired ? (anew ? { words: 'Open a new review', start: async () => anew() } : undefined) : said ? (door ?? step) : undefined,
     awake: awake && good,
     again: () => next((n) => n + 1),
   };
@@ -191,7 +238,8 @@ export function useFigures(
   { r, no, step, retired }: { r: Reviewed | null; no: string | null; step: Step | undefined; retired: boolean },
 ): Preview | undefined {
   const plug = usePlug(),
-    counts = !r && !retired && draft.do !== 'cancel',
+    // Without an account there is no "now" and no "after": the table would be a column of dashes over the sign-in.
+    counts = !useDoor() && !r && !retired && draft.do !== 'cancel',
     waits = counts && !no,
     key = JSON.stringify(draft),
     asWritten = useMemo(() => (waits ? plug.preview(JSON.parse(key) as Draft) : undefined), [plug, waits, key]);
@@ -365,7 +413,12 @@ export const doneTitle = (
                     : 'Done'
             : (idleTitle(r) ?? (buys || (draft.do === 'close' && draft.kind === 'limit') ? 'It waits for your price' : 'Done'));
 };
-export function Sure({ draft }: { draft: Draft }): JSX.Element {
+export const Sure = (p: { draft: Draft }): JSX.Element => (
+  <Anew>
+    <Order {...p} />
+  </Anew>
+);
+function Order({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
     first = useStep('wallet'),
     open = useOpen(),

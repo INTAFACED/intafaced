@@ -1,6 +1,6 @@
 /** The leader's group: what they earned, how each day was paid, how far their members are, and the message that brings them over. */
 import { CREW, bringIn } from './crew.js';
-import { bars, climb, fileOf, firstDay, wrong } from './days.js';
+import { bars, climb, fileOf, firstCount, firstDay, wrong } from './days.js';
 import { Lens, Mark, T, cash, clock, day, dollars, draws, exact, figure, h, many, put, rough, short, soon, utc } from './kit.js';
 import { go, lines, reach, toTheName } from './page.js';
 import { person, store } from './person.js';
@@ -70,6 +70,11 @@ export function makeGroup() {
     const all = days.flatMap((d) => d.view.recipients.map((x) => x.credited));
     return all.includes(null) ? null : all.reduce((a, x) => a + D.of(x), 0n);
   };
+  /** Where the first day that is counted begins: with the link, or with today if nobody traded before it. */
+  const firstFrom = () => {
+    const opened = Date.parse(desk.openedAt);
+    return desk.closeToday?.next === today() ? Math.max(opened, Date.parse(today())) : opened;
+  };
   const drawClimb = draws(climbBox, (w, y) => {
     if (!desk) return [];
     const all = D.of(desk.earned.total),
@@ -77,10 +82,7 @@ export function makeGroup() {
       base = cents(all - sum),
       about = desk.earned.today.about,
       there = credited();
-    if (!days.length) {
-      const opened = Date.parse(desk.openedAt);
-      return firstDay({ from: desk.closeToday?.next === today() ? Math.max(opened, Date.parse(today())) : opened, now: now() })(w, y);
-    }
+    if (!days.length) return firstDay({ from: firstFrom(), now: now() })(w, y);
     return [
       T(0, 9, 'All of it, day by day'),
       climb({
@@ -309,7 +311,9 @@ export function makeGroup() {
     byHand();
     put(
       r.sub,
-      !n ? `Counted when the day closes, about ${closes()}` : `${n} day${n > 1 ? 's' : ''} closed${days.length ? `, ${how}` : ''}`,
+      !n
+        ? `Counted when the day closes, about ${soon(firstCount(firstFrom()), now())}`
+        : `${n} day${n > 1 ? 's' : ''} closed${days.length ? `, ${how}` : ''}`,
     );
     r.monthBox.hidden = d.earned.month === d.earned.total;
     put(r.month, cash(d.earned.month));
@@ -370,7 +374,8 @@ export function makeGroup() {
         [
           g.trading,
           'trade',
-          g.feeSigned > g.trading
+          // Who trades is told once a day is closed. Before that nobody is "ready": they may have traded long ago.
+          desk.earned.closedDays && g.feeSigned > g.trading
             ? more(
                 g.feeSigned - g.trading,
                 g.trading ? '1 more is ready.' : '1 is ready.',

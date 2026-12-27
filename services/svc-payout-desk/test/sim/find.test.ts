@@ -86,7 +86,15 @@ it('everybody who was paid again is found from the first payout: through every r
   expect((await retriesView(app, first.id)).every((r) => !('approveUrl' in r) && !('approval' in r))).toBe(true);
   expect(await states(third)).toHaveLength(1);
   // Somebody else's payout is not among them.
-  const other = await approved(app, holder, [{ ...ann, amount: '7', reference: 'other' }]);
+  const other = await approved(
+    app,
+    holder,
+    [
+      { ...ann, amount: '7', reference: 'other' },
+      { address: addressOf(13), amount: '1' },
+    ],
+    'Another',
+  );
   expect(await states(other.id)).toEqual([]);
   expect(await states(first.id)).toHaveLength(3);
 });

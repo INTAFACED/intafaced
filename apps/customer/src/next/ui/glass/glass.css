@@ -1250,6 +1250,10 @@ body {
     width: 58px;
   }
 }
+/* Only a coin has a percentage behind its worth: where nothing but dollars stand, their amounts close the row. */
+.home .coins .list:not(:has(.made)) .far {
+  display: none;
+}
 /* on the laptop a coin's name and how much of it there is come before the width of its line */
 @media (min-width: 1701px) and (max-width: 1800px) {
   .home .have {
@@ -1312,7 +1316,7 @@ body {
 }
 /* In a narrow card a name stays whole: first what a coin made today steps back (the card of the last 24 hours says it), and of a trade the way to its ends. */
 .home .own {
-  container: own/inline-size;
+  container: own/size;
 }
 .home .mid {
   container: mid/size;
@@ -1566,6 +1570,15 @@ body {
     color: var(--w3);
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+}
+/* In half a window the price and "Alert 21.9% away" just fit side by side. */
+@media (max-width: 860px) {
+  .home .tile .item .t-foot {
+    gap: 5px;
+    & small {
+      letter-spacing: -0.03em;
+    }
   }
 }
 .home.no-trades .watch {

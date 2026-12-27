@@ -25,14 +25,29 @@ import type { Asked, Found } from '../../plug/copy.ts';
 import type { ReplayFrom, ReplayHeld, ReplayPart } from '../../plug/replay.ts';
 import { askAccount, bringTheirs, FIRST, readingAs, recordedOn, THEIRS } from '../../base/recorded.ts';
 import { Before } from './before.tsx';
-import { Face, HouseIs, cash, hour, many, pct, priced, seenOf, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
-import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
+import {
+  Face,
+  HouseIs,
+  cash,
+  hour,
+  many,
+  pct,
+  priced,
+  seenOf,
+  tone,
+  useKnown,
+  useMarket,
+  useOpen,
+  usePlug,
+  type House,
+} from '../columns/kit.tsx';
+import { baseOf, coinOf, known } from '../columns/trail.ts';
 import { hadWords, useHad, useWhy } from '../columns/state.tsx';
 import { Holds } from '../columns/holds.tsx';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
 import { isOwn } from './own.ts';
 import { openedHere, ownFirst } from './opened-here.ts';
-import { Opens } from '../phone/opens.ts';
+import { Opens, type Any, type Open } from '../phone/opens.ts';
 import { Stop } from './risk.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
@@ -299,10 +314,21 @@ const ReadingIs = createContext<
       replay: (() => void) | null;
       /** The desk of the account that stands here, on one of its trades or on a recorded hour. Null where there is none. */
       desk: ((to: { market?: MarketId; part?: string }) => void) | null;
+      /** The house around the account that is read. */
+      around: { house: House; opens: Open };
     })
   | null
 >(null);
 export const useReading = () => useContext(ReadingIs);
+/** What stands on this page but isn't about the account that is read, such as the sign-in at the top: it leads where it does on every other page. */
+export function Around({ children }: { children: ReactNode }) {
+  const { house, opens } = { house: useContext(HouseIs), opens: useContext(Opens), ...useReading()?.around };
+  return (
+    <HouseIs.Provider value={house}>
+      <Opens.Provider value={opens}>{children}</Opens.Provider>
+    </HouseIs.Provider>
+  );
+}
 /** When the account that stands here was copied, also once the reading was closed and Home is their ordinary one. Null: it is no copy, or only read. */
 export function useCopiedAt(): number | null {
   const { copy } = usePlug(),
@@ -323,20 +349,19 @@ function Reading({
   onChoose: (() => void) | undefined;
 }) {
   const house = useContext(HouseIs),
+    opens = useContext(Opens),
     r = {
       ...useAccount(first, source, onChoose),
       enter: (part?: string) => house.leave?.({ room: 'door', ...(part ? { part } : {}) }),
       // From the house around this one: an account that is only read has no rooms of its own, and this one is open to everybody.
       replay: house.plug.replay && house.leave ? () => house.leave?.({ room: 'replay' }) : null,
       desk: house.leave && recordedOn() ? (to: { market?: MarketId; part?: string }) => house.leave?.({ room: 'desk', ...to }) : null,
+      around: { house, opens },
     };
-  const select = (id: string) => {
-    const trade = known(source.positions.read())?.find((p) => idOf(source, p.market) === id);
-    if (trade) r.choose(trade.market);
-  };
+  /** What would tell of somebody's own money doesn't open. Every coin and the markets belong to everybody. A trade is chosen in the rows of the trades. */
+  const stays = (page: Any | null | undefined): boolean => page?.k !== 'coin' && page?.k !== 'markets';
   // A read is local to Home. The session's time line, order tools and private account pages belong to the signed-in trader.
   // Keep the chart and its selected date mounted as the confirmed account takes over.
-  const opens = useContext(Opens);
   return (
     <ReadingIs.Provider value={r}>
       <HouseIs.Provider
@@ -345,9 +370,8 @@ function Reading({
             ? {
                 plug: source,
                 finds: house.finds,
-                open: (_lane, _at, _id, page) => {
-                  if (page?.k === 'coin') select(page.id);
-                  else if (page?.k === 'markets') house.open(_lane, _at, _id, page);
+                open: (lane, at, id, page, walk) => {
+                  if (!stays(page)) house.open(lane, at, id, page, walk);
                 },
                 desk: house.desk,
               }
@@ -357,8 +381,8 @@ function Reading({
         <Opens.Provider
           value={
             r.snapshot
-              ? (page) => {
-                  if (page?.k === 'coin') select(page.id);
+              ? (page, at, fromId) => {
+                  if (!stays(page)) opens(page, at, fromId);
                 }
               : opens
           }

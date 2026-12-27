@@ -77,10 +77,11 @@ export const problemSchema = z.object({
   code: problemCodeSchema,
   message: z.string(),
   /**
-   * The payout that pays this address the same amount already. Null as `paidAt`: it is not paid yet and still can be. Whoever asks for approval
-   * of a list with such a line says what the new payment is for: see `payAgainFor`.
+   * The payout that pays this address the same amount already, or that is for the same thing by its title, whatever the amount. `amount` is what
+   * this address gets from it. Null as `paidAt`: it is not paid yet and still can be. Whoever asks for approval of a list with such a line says
+   * what the new payment is for: see `payAgainFor`. Lists that were checked before 27 December 2026 have no `amount`.
    */
-  earlier: z.object({ title: labelSchema, paidAt: instantSchema.nullable() }).optional(),
+  earlier: z.object({ title: labelSchema, amount: amountOutSchema.optional(), paidAt: instantSchema.nullable() }).optional(),
 });
 export type Problem = z.infer<typeof problemSchema>;
 
@@ -131,6 +132,12 @@ export const lineSchema = z.object({
   amount: z.string(),
   /** This firm never paid this address before. */
   newAddress: z.boolean(),
+  /**
+   * What this firm paid this address in the last seven days, in other payouts: the sum, and the newest one's title and time. It is no warning
+   * by itself; when everybody of a list has one, each gets a problem with an `earlier`. Null when there is nothing, once this payout is paid, and
+   * for a key that only prepares.
+   */
+  lately: z.object({ amount: amountOutSchema, payouts: z.number().int().positive(), title: labelSchema, paidAt: instantSchema }).nullable(),
   state: lineStateSchema,
   /** The person's own page. Null until approval was asked for. */
   receiptUrl: z.string().nullable(),
@@ -187,7 +194,7 @@ export const payoutSchema = payoutSummarySchema.extend({
     })
     .nullable(),
   networkCost: networkCostSchema.nullable(),
-  /** What people are paid for who already got the same amount before, in the firm's own words: "January 2027". Null when nobody is. */
+  /** What people are paid for who were already paid for the same thing or got the same amount before, in the firm's own words: "January 2027". Null when nobody is. */
   paysAgainFor: z.string().nullable(),
   /** The payout that people who came back from this one went into. */
   retriedBy: idSchema.nullable(),
@@ -199,7 +206,7 @@ export type Payout = z.infer<typeof payoutSchema>;
 export const retrySchema = payoutSummarySchema.omit({ approveUrl: true }).extend({
   /** The payout these people came back from. */
   retryOf: idSchema,
-  lines: z.array(lineSchema.omit({ receiptUrl: true, newAddress: true })),
+  lines: z.array(lineSchema.omit({ receiptUrl: true, newAddress: true, lately: true })),
 });
 export type Retry = z.infer<typeof retrySchema>;
 
@@ -271,7 +278,9 @@ export const statementSchema = z.object({
   networkCost: networkCostSchema,
   networkCostPaidBy: addressSchema,
   /** `logIndex` is where on the chain this line is recorded: the token's transfer, or the contract's note that it came back. */
-  lines: z.array(lineSchema.omit({ receiptUrl: true, newAddress: true }).extend({ logIndex: z.number().int().nonnegative() })),
+  lines: z.array(
+    lineSchema.omit({ receiptUrl: true, newAddress: true, lately: true }).extend({ logIndex: z.number().int().nonnegative() }),
+  ),
   /** The token's own transfers, read from the chain again for this answer and compared with every line above. */
   check: z.object({
     /** Null: we cannot prove now that the block it was read from belongs to the chain, or the contract has not said that it paid. Then it says nothing about the payout: ask again. */

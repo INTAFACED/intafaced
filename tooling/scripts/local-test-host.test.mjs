@@ -22,17 +22,8 @@ import { environEntries, outsideAddresses } from '../beta/beta-host.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-/**
- * A free port that nobody is given by chance. Linux hands out those from 32768 up to whoever asks for any port, so one that was only looked at could belong to
- * another test by the time a service opened it (main was red for it on 26 Dec 2026).
- */
-const freePort = (tries = 50) =>
-  new Promise((resolve, reject) => {
-    const port = 20_000 + Math.floor(Math.random() * 12_000);
-    const s = net.createServer();
-    s.once('error', (error) => (tries > 1 ? resolve(freePort(tries - 1)) : reject(error)));
-    s.listen(port, '127.0.0.1', () => s.close((error) => (error ? reject(error) : resolve(port))));
-  });
+/** Every service here opens port 0 and writes down which one it got: a port that is only looked at first can be taken by the time it is opened (#19268). */
+const portIn = (file) => Number(/PORT:(\d+)/.exec(fs.readFileSync(file, 'utf8'))[1]);
 const REPO = path.resolve(HERE, '..', '..');
 
 test('encodeHostSpawnEnv preserves every hosted service URL in OS environ for beta fundsCheck', () => {
@@ -94,7 +85,7 @@ const server = http.createServer((req, res) => {
   res.end(JSON.stringify({ tag: ${JSON.stringify(tag)}, bootName, bootSecret, reqName, reqSecret }));
 });
 await new Promise((resolve) => server.listen(Number(process.env.HTTP_PORT), '127.0.0.1', resolve));
-process.stdout.write('READY:' + bootName + '\\n');
+process.stdout.write('PORT:' + server.address().port + '\\nREADY:' + bootName + '\\n');
 process.once('SIGTERM', () => {
   server.close(() => {
     process.stdout.write('STOPPED:' + bootName + '\\n');
@@ -108,9 +99,6 @@ process.once('SIGTERM', () => {
 
   const entryA = makeService(svcDirA, 'v1');
   const entryB = makeService(svcDirB, 'v1');
-
-  const portA = await freePort();
-  const portB = await freePort();
 
   const sock = hostSocketPath(stateDir);
   const child = spawn(process.execPath, [HOST_SCRIPT, stateDir], {
@@ -141,19 +129,21 @@ process.once('SIGTERM', () => {
         name: 'alpha',
         kind: 'service',
         entry: entryA,
-        env: { HTTP_PORT: String(portA), SERVICE_NAME: 'svc-alpha', ONLY_SECRET: 'alpha-only' },
+        env: { HTTP_PORT: '0', SERVICE_NAME: 'svc-alpha', ONLY_SECRET: 'alpha-only' },
       }),
       hostRequest(sock, 'POST', '/start', {
         name: 'beta',
         kind: 'service',
         entry: entryB,
-        env: { HTTP_PORT: String(portB), SERVICE_NAME: 'svc-beta' },
+        env: { HTTP_PORT: '0', SERVICE_NAME: 'svc-beta' },
       }),
     ]);
     assert.equal(startA.status, 200, JSON.stringify(startA.body));
     assert.equal(startB.status, 200, JSON.stringify(startB.body));
     assert.equal(startA.body.pid, child.pid);
     assert.equal(startB.body.pid, child.pid);
+    const portA = portIn(path.join(stateDir, 'logs', 'alpha.log'));
+    const portB = portIn(path.join(stateDir, 'logs', 'beta.log'));
 
     const [resA, resB] = await Promise.all([
       fetch(`http://127.0.0.1:${portA}/`).then((r) => r.json()),
@@ -242,6 +232,19 @@ await new Promise((resolve) => server.listen(${port}, '127.0.0.1', resolve));
     const refused = await hostRequest(sock, 'POST', '/start', { name: 'rail-statements', kind: 'helper', helperArgs });
     assert.equal(refused.status, 500, 'a helper that never got its port has not started');
     assert.match(refused.body.error, /EADDRINUSE/);
+
+    // The same for a service that doesn't listen for the error itself: its start was never answered (#19268).
+    const late = path.join(tmp, 'late.mjs');
+    fs.writeFileSync(
+      late,
+      `import http from 'node:http';
+const server = http.createServer();
+await new Promise((resolve) => server.listen(${helperArgs.port}, '127.0.0.1', resolve));
+`,
+    );
+    const unheard = await hostRequest(sock, 'POST', '/start', { name: 'late', entry: late }, 10_000);
+    assert.equal(unheard.status, 500, 'a service that never got its port has not started');
+    assert.match(unheard.body.error, /EADDRINUSE/);
 
     const started = await hostRequest(sock, 'POST', '/start', { name: 'desk', entry });
     assert.equal(started.status, 200, JSON.stringify(started.body));
@@ -406,8 +409,6 @@ test('concurrent cold starts reuse a busy host instead of shutting it down and s
   fs.mkdirSync(path.join(stateDir, 'logs'), { recursive: true });
   fs.mkdirSync(path.join(stateDir, 'run'), { recursive: true });
 
-  const portA = await freePort();
-  const portB = await freePort();
   let markEntered;
   const entered = new Promise((resolve) => {
     markEntered = resolve;
@@ -427,7 +428,8 @@ await (await fetch('http://127.0.0.1:${signalPort}/')).text();
 // Block the host event loop longer than hostHealth()'s 3 s timeout before processes.json has any hosted record.
 for (const until = Date.now() + 3_600; Date.now() < until; );
 const server = http.createServer((req, res) => res.end('slow-ok'));
-await new Promise((resolve) => server.listen(${portA}, '127.0.0.1', resolve));
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+process.stdout.write('PORT:' + server.address().port + '\\n');
 `,
   );
   const fastEntry = path.join(tmp, 'fast.mjs');
@@ -435,7 +437,8 @@ await new Promise((resolve) => server.listen(${portA}, '127.0.0.1', resolve));
     fastEntry,
     `import http from 'node:http';
 const server = http.createServer((req, res) => res.end('fast-ok'));
-await new Promise((resolve) => server.listen(${portB}, '127.0.0.1', resolve));
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+process.stdout.write('PORT:' + server.address().port + '\\n');
 `,
   );
 
@@ -455,8 +458,9 @@ await new Promise((resolve) => server.listen(${portB}, '127.0.0.1', resolve));
     const hostLog = fs.readFileSync(path.join(stateDir, 'logs', 'host.log'), 'utf8');
     const readyLines = hostLog.match(/host ready pid=\d+/g) ?? [];
     assert.equal(readyLines.length, 1, `expected one host boot, saw: ${hostLog}`);
-    assert.equal(await (await fetch(`http://127.0.0.1:${portA}/`)).text(), 'slow-ok');
-    assert.equal(await (await fetch(`http://127.0.0.1:${portB}/`)).text(), 'fast-ok');
+    const says = async (name) => (await fetch(`http://127.0.0.1:${portIn(path.join(stateDir, 'logs', `${name}.log`))}/`)).text();
+    assert.equal(await says('slow-unit'), 'slow-ok');
+    assert.equal(await says('fast-unit'), 'fast-ok');
   } finally {
     signalServer.closeAllConnections();
     signalServer.close();

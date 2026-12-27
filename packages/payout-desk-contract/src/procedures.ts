@@ -326,7 +326,7 @@ export const PAYOUT_REQUEST = defineProcedure({
   /**
    * `acceptWarnings` is the number of warnings that were read. Another number means there are new ones: read them first.
    *
-   * `payAgainFor`: needed when a problem has an `earlier`, so somebody got the same amount before. It says in the firm's words what the new
+   * `payAgainFor`: needed when a problem has an `earlier`, so somebody was paid for the same thing or got the same amount before. It says in the firm's words what the new
    * payment is for, like "January 2027". One that these people were already paid for is refused, so the same list sent twice never pays twice.
    * Lines without a reference get one that is made of it.
    */
@@ -352,6 +352,22 @@ export const PAYOUT_WITHDRAW = defineProcedure({
   params: id,
   access,
   refusals: { ...INPUT, ...PAYOUT, 'payout_desk.not_possible_now': 'CONFLICT' },
+  output: payoutSchema,
+});
+
+export const PAYOUT_TAKE_UP = defineProcedure({
+  name: 'payout_desk.payouts.take_up',
+  service,
+  transport: 'http',
+  method: 'POST',
+  path: '/v1/payouts/:id/take-up',
+  params: id,
+  access,
+  /**
+   * Goes on with a withdrawn payout: a draft again, with the same list as a new version that nobody has approved. Whatever was signed for it
+   * before, only one of its lists can ever be paid. Refused once it is `closed`.
+   */
+  refusals: { ...INPUT, ...PAYOUT, ...CHAIN, 'payout_desk.not_possible_now': 'CONFLICT' },
   output: payoutSchema,
 });
 

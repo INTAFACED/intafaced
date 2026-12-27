@@ -739,7 +739,11 @@ export function Rest({ least = 4, children }: { least?: number; children: (rows:
           Math.floor((box.clientHeight - (el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop)) / 25),
         ),
       );
-    const lines = new MutationObserver(look),
+    // What it draws itself changes nothing above it. If it measured again for that, a line that no longer fits by a hair would come and go without
+    // end, and right after a press the browser never got out of it: the whole page stood still.
+    const lines = new MutationObserver((changes) => {
+        if (changes.some((x) => !el.contains(x.target))) look();
+      }),
       size = new ResizeObserver(look);
     lines.observe(box, { childList: true, subtree: true });
     size.observe(box);
@@ -749,7 +753,12 @@ export function Rest({ least = 4, children }: { least?: number; children: (rows:
       size.disconnect();
     };
   }, []);
-  return <div ref={ref}>{rows >= least ? children(rows) : null}</div>;
+  return (
+    // The space above its first line belongs inside it, or the spot that is measured moves as soon as the line stands.
+    <div ref={ref} style={{ display: 'flow-root' }}>
+      {rows >= least ? children(rows) : null}
+    </div>
+  );
 }
 
 /**

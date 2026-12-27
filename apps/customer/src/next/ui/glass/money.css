@@ -168,7 +168,7 @@
     }
   }
 }
-@container (max-width: 480px) {
+@container (max-width: 540px) {
   .money .m-keys:has(> :nth-child(4)) em {
     &.whole {
       display: none;
@@ -1146,6 +1146,17 @@
     color: var(--w3);
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* The network an address belongs to is never cut. Without room for both, the short address drops out below: the form beside it has all of it. */
+  & small.both {
+    display: flex;
+    flex-wrap: wrap-reverse;
+    align-content: flex-end;
+    column-gap: 3px;
+    height: 15px;
+    & i {
+      font-style: normal;
+    }
   }
 }
 /* The name before the arrow, which says the same. */
@@ -2410,11 +2421,14 @@
   }
   .money .months .mo-foot {
     padding-top: 2px;
-    /* A longer note is read under the pointer, and in the file. */
+    /* Two lines beside the button. A longer note is read under the pointer, and in the file. */
     & .words {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      line-height: 13px;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
   }
 }

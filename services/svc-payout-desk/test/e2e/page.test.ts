@@ -140,7 +140,7 @@ it('a paid list pasted again: who was paid what and when, and only a step of its
   await page.sees('The network confirms', '.now');
 
   await check(page, 'Pasted again', list);
-  await page.sees('Paid the same before', '.now');
+  await page.sees('Paid before', '.now');
   for (const p of people) expect(page.text('.now .got')).toMatch(new RegExp(`${p.name}${p.amount}paid \\d+ \\w+, \\d\\d:\\d\\d, April`));
   // There is nothing to tick in passing, and the button by itself asks for nothing.
   expect(page.all('.now input[type=checkbox]')).toEqual([]);
@@ -159,6 +159,141 @@ it('a paid list pasted again: who was paid what and when, and only a step of its
   const received = await w.received();
   for (const p of people) expect(received.get(p.address)).toEqual([usdc(p.amount), usdc(p.amount)]);
   expect(await w.balance(wallets[0]!.address)).toBe(usdc(10_000) - 2n * usdc(formatAmount(total(people))));
+});
+
+it('the same title with every amount a cent higher: what each got is said, and one changed amount doesn’t pass by itself', async () => {
+  const { page } = await firm('Cents');
+  const people = w.people(3);
+  await check(page, 'July 2098', csv(people));
+  await approve(page);
+  await page.press('Approve');
+  await page.sees(/^Paid/, '.now');
+  await page.press('Back to the desk');
+  await page.sees('The network confirms', '.now');
+
+  const more = people.map((p) => ({
+    ...p,
+    reference: `${p.reference}-b`,
+    amount: formatAmount(parseAmount(p.amount) + parseAmount('0.01')),
+  }));
+  await check(page, 'July 2098', csv([...more, { ...more[0]!, reference: 'second-line', amount: '1' }]));
+  await page.sees('Paid before', '.now');
+  await page.sees('3 of 3', '.now');
+  await page.sees('All of them are in an earlier payout already', '.now');
+  for (const p of people) {
+    expect(page.text('.now .got')).toMatch(new RegExp(`${p.name}${p.amount}paid \\d+ \\w+, \\d\\d:\\d\\d, July 2098`));
+    expect(page.text('.the-list')).toContain(`"July 2098" (${p.name}, ${p.amount} USDC, paid)`);
+  }
+  page.all('.now input[type=checkbox]')[0].click();
+  await page.press('Ask for approval');
+  await page.sees('Say first what the new payment is for', '.now .err');
+
+  // Under another title it is a payment like any other. What they got stands beside the line and asks for nothing.
+  const stranger = w.people(1);
+  await check(page, 'Taxi', csv([{ ...people[0]!, reference: 'taxi', amount: '3' }, ...stranger]));
+  await page.sees('The list is right', '.now');
+  expect(page.text('.the-list')).toContain(`got ${people[0]!.amount} today, July 2098`);
+  expect(page.all('.the-list .lately')).toHaveLength(1);
+  await page.press('Ask for approval');
+  await page.sees('Asked. Whoever has to approve can do it now.', '.toast');
+  await page.press('Open the approval page');
+  // Whoever approves reads it before the button, and nothing stands over the question.
+  await page.sees('Do you approve this list?');
+  expect(page.all('.toast')).toEqual([]);
+  const now = page.text('.now');
+  const said = `${people[0]!.name} got ${people[0]!.amount} USDC today already, in July 2098.`;
+  expect(now).toContain(said);
+  expect(now.indexOf(said)).toBeLessThan(now.indexOf('Approve 4'));
+  expect(page.text('.the-list')).toContain(`got ${people[0]!.amount} today, July 2098`);
+});
+
+it('something new in the list since it was opened: the answer stays to be read, and a withdrawn payout goes on', async () => {
+  const { page } = await firm('Two Tabs');
+  const people = w.people(2);
+  await check(page, 'Hats', csv(people));
+  await page.sees('The list is right', '.now');
+  // Another tab asks for approval of a payout with the same people. This list was right when it was opened.
+  const key = JSON.parse(page.window.sessionStorage.getItem('payout-desk:session') ?? 'null');
+  const lines = people.map(({ name, address }) => ({ name, address, amount: '5' }));
+  const other = await w.ok('POST', '/v1/payouts', {
+    key,
+    idempotencyKey: 'other-tab',
+    body: { title: 'Shoes', list: { lines } },
+  });
+  await w.ok('POST', `/v1/payouts/${other.id}/request`, { key, body: { version: 1, acceptWarnings: 0 } });
+  await page.press('Ask for approval');
+  await page.sees('something has changed since you opened this list', '.now .err');
+  await page.sees('This address is also in "Shoes"', '.now');
+  // Something else happens at the desk, and the room is drawn again with it.
+  await w.ok('POST', '/v1/payouts', { key, idempotencyKey: 'third', body: { title: 'Scarves', list: { lines } } });
+  await page.sees('Scarves', '.all');
+  expect(page.text('.now .err')).toContain('something has changed since you opened this list');
+  expect(await w.sql`SELECT 1 FROM payouts WHERE title = 'Hats' AND state = 'draft'`).toHaveLength(1);
+
+  await w.ok('POST', `/v1/payouts/${other.id}/withdraw`, { key });
+  page.window.location.hash = `#/${other.id}`;
+  await page.press('Take it up again');
+  await page.sees('The list is right', '.now');
+  expect(await w.sql`SELECT 1 FROM payouts WHERE title = 'Shoes' AND state = 'draft' AND version = 2`).toHaveLength(1);
+});
+
+it('amounts with a comma from a spreadsheet: one press reads all of them, with the total said before it', async () => {
+  const { page } = await firm('Komma');
+  const written = ['1.250,75', '1.000', '0,000001'];
+  const people = w.people(3).map((p, i) => `${p.name};${p.address};${written[i]}`);
+  await check(page, 'June', ['Nama;Alamat;Jumlah (USDC)', ...people].join('\n'));
+  await page.sees('2,250.750001 USDC in all', '.now .commas');
+  expect(page.text('.hero')).toContain('No total yet');
+  await page.press('Read all 3 like this: 1.250,75 is 1,250.75');
+  await page.sees('It takes a second person', '.now');
+  expect(amountIn(page.text('.hero .fig'))).toBe(parseAmount('2250.750001'));
+  const [read] = await w.sql<{ amounts: string[] }[]>`
+    SELECT array_agg(trim_scale(l.amount)::text ORDER BY l.idx) AS amounts FROM payout_lines l
+    JOIN payouts p ON p.id = l.payout_id AND p.version = l.version WHERE p.title = 'June'`;
+  expect(read!.amounts).toEqual(['1250.75', '1000', '0.000001']);
+});
+
+it('the same people for the next month: new references by themselves, every link at once, and another tab in between', async () => {
+  const { page, wallets } = await firm('Monthly');
+  const people = w.people(3);
+  await check(page, 'December 2098', csv(people));
+  await approve(page);
+  await page.press('Approve');
+  await page.sees(/^Paid/, '.now');
+  await page.press('Back to the desk');
+  await page.sees('The network confirms', '.now');
+  await page.press('Copy all 3 links');
+  const lines = (await page.until('the links', () => page.copied)).split('\n');
+  expect(lines).toHaveLength(3);
+  for (const [i, line] of lines.entries())
+    expect(await w.ok<Receipt>('GET', `/v1/receipts/${codeOf(line)}`)).toMatchObject({ name: people[i]!.name, amount: people[i]!.amount });
+
+  await w.finalize();
+  // A draft of another tab for the same month pays nobody and takes no month away.
+  const key = JSON.parse(page.window.sessionStorage.getItem('payout-desk:session') ?? 'null');
+  const body = { title: 'January 2099', list: { lines: people.map(({ address, amount }) => ({ address, amount })) } };
+  await w.ok('POST', '/v1/payouts', { key, idempotencyKey: 'a-draft', body });
+  await page.sees('January 2099', '.all');
+  await page.press('Pay these people again');
+  const list: string = await page.until('the list', () => page.all('textarea')[0]?.value);
+  expect(page.all('[aria-label=Title]')[0].value).toBe('January 2099');
+  for (const p of people) {
+    const a = p.address.toLowerCase();
+    expect(list).toContain(`"January 2099, ${a.slice(0, 8)}…${a.slice(-6)}",${p.amount}`);
+    expect(list).not.toContain(p.reference);
+  }
+  // Meanwhile another tab makes a list of its own, and so the one that was next here is taken. This one goes on by itself.
+  const tab = await open(w.server.url, { wallets });
+  await tab.press('Sign in with wallet');
+  await check(tab, 'From the other tab', csv(w.people(1)));
+  await page.press('Check the list');
+  await page.sees('Paid before', '.now');
+  expect(await w.sql`SELECT 1 FROM payouts WHERE title IN ('From the other tab', 'January 2099')`).toHaveLength(3);
+  await approve(page);
+  await page.press('Approve');
+  await page.sees(/^Paid/, '.now');
+  const received = await w.received();
+  for (const p of people) expect(received.get(p.address)).toEqual([usdc(p.amount), usdc(p.amount)]);
 });
 
 it('whoever has a desk in this browser is welcomed back by its name after the browser was closed', async () => {
