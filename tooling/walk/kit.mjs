@@ -21,6 +21,12 @@ const fail = (why) => {
   throw new Error(why);
 };
 export { wait };
+/** What a stuck browser never answers ends here, and with it the wait. */
+export const within = (ms, doing, what) => {
+  let timer;
+  const late = new Promise((_, no) => (timer = setTimeout(() => no(new Error(what)), ms)));
+  return Promise.race([doing, late]).finally(() => clearTimeout(timer));
+};
 /** Filled by machine.mjs before the first step. */
 export const here = { sha: null, state: null, exchange: null, door: null, spki: null, out: null };
 
@@ -61,7 +67,8 @@ export async function settlePage(page, most = 10_000) {
     document.fonts.status !== 'loaded' ||
     document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity);
   for (const end = performance.now() + most; performance.now() < end; await wait(100))
-    if (!now.open.size && performance.now() - now.since > 300 && !(await page.evaluate(comes).catch(() => true))) return;
+    if (!now.open.size && performance.now() - now.since > 300 && !(await within(most, page.evaluate(comes), 'late').catch(() => true)))
+      return;
 }
 
 let venue = null;
@@ -154,8 +161,11 @@ async function start(options) {
       `--ignore-certificate-errors-spki-list=${here.spki}`,
     ],
   });
-  browser = ctx.browser();
-  browser.once('disconnected', () => ((browser = root = null), pages.clear(), (stopped = [])));
+  const mine = (browser = ctx.browser());
+  browser.once('disconnected', () => {
+    if (browser === mine) [browser, root, stopped] = [null, null, []];
+    for (const page of pages.keys()) if (page.context().browser() === mine) pages.delete(page);
+  });
   root = await browser.newBrowserCDPSession();
   // Every call a step makes goes through here, so this is where it shows which page somebody uses.
   const calls = browser._connection;
@@ -171,7 +181,7 @@ async function start(options) {
       fail('the walk’s browser stopped drawing this page, which is no fault of the app: stop this tester and start another one');
     // A page that gets another size while it draws never draws again, so that happens between two pictures.
     if (resizes) {
-      const sent = turn.catch(noop).then(() => send(object, method, ...more));
+      const sent = turn.catch(noop).then(() => within(10_000, send(object, method, ...more), 'the page did not take its new size'));
       turn = sent;
       for (const one of used) one.last = performance.now();
       return sent;
@@ -201,10 +211,14 @@ async function watch(page) {
   const one = { cdp, calls: 0, presses: 0, last: performance.now(), fps: 0, asleep: false, pid: 0, stuck: 0 };
   one.moves = () => !one.asleep && (one.fps > 0 || one.calls > 0 || performance.now() - one.last < AFTER);
   one.frame = () =>
-    (turn = turn.catch(noop).then(() => {
-      const drawn = cdp.send('HeadlessExperimental.beginFrame').then(() => (one.stuck = 0));
-      const never = wait(5000).then(() => ((one.stuck ||= performance.now()), fail('a picture of the page never came')));
-      return Promise.race([drawn, never]);
+    (turn = turn.catch(noop).then(async () => {
+      try {
+        await within(5000, cdp.send('HeadlessExperimental.beginFrame'), 'a picture of the page never came');
+        one.stuck = 0;
+      } catch (e) {
+        one.stuck ||= performance.now();
+        throw e;
+      }
     }));
   one.goesOn = async () => {
     one.asleep = false;
@@ -243,6 +257,7 @@ async function windowOf(options) {
   return { ctx, page, cdp: one.cdp, draws: (fps) => (one.fps = fps) };
 }
 let stopped = [];
+let rests = 0;
 function signal(ids, name) {
   for (const id of ids)
     try {
@@ -253,25 +268,37 @@ function signal(ids, name) {
 async function processOf(cdp, renderers) {
   const spent = () => renderers.map((id) => Number(readFileSync(`/proc/${id}/schedstat`, 'utf8').split(' ')[0]));
   const before = spent();
-  await cdp.send('Runtime.evaluate', { expression: 'for (const end = performance.now() + 15; performance.now() < end; );' });
+  await within(
+    3000,
+    cdp.send('Runtime.evaluate', { expression: 'for (const end = performance.now() + 15; performance.now() < end; );' }),
+    'the page does not answer',
+  );
   const more = spent().map((now, i) => now - before[i]);
   return renderers[more.indexOf(Math.max(...more))];
 }
 /** Between two steps nobody looks: the browser stands still and costs nothing. */
 export async function rest() {
   if (!root || stopped.length) return;
+  const mine = ++rests;
   await turn.catch(noop);
   const all = (await root.send('SystemInfo.getProcessInfo')).processInfo;
   const renderers = all.filter((p) => p.type === 'renderer').map((p) => p.id);
   for (const one of pages.values()) if (!one.asleep) one.pid = pages.size > 1 ? await processOf(one.cdp, renderers).catch(() => 0) : 0;
+  // The next step may have begun: what stops now would stand still in the middle of it.
+  if (mine !== rests) return;
   for (const one of pages.values()) one.asleep = true;
   await turn.catch(noop);
+  if (mine !== rests) return;
   stopped = all.map((p) => p.id);
   signal(stopped, 'SIGSTOP');
 }
 /** It goes on, and the step begins when the page used last has caught up with what it missed. Another one stands still until it is used. */
 export async function wake() {
-  if (!stopped.length) return;
+  rests++;
+  if (!stopped.length) {
+    for (const one of pages.values()) one.asleep = false;
+    return;
+  }
   const [now, ...others] = [...pages.values()].sort((a, b) => b.last - a.last);
   const wait = others.map((one) => one.pid).filter((id) => id && id !== now.pid);
   signal(
