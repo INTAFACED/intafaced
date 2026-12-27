@@ -1,0 +1,19 @@
+t = await home('phone');
+const p = t.page ?? page; p.setDefaultTimeout(5000);
+const base = new URL(p.url()).origin;
+const hit = async (re) => { const l = p.getByRole('button', { name: re }).or(p.locator('summary').filter({ hasText: re })); for (let i = (await l.count()) - 1; i >= 0; i--) { const o = l.nth(i); if (await o.isVisible() && !(await o.evaluate(e => !!e.closest('[inert]')))) { await o.click().catch(() => {}); await p.waitForTimeout(500); return true; } } return false; };
+const f = () => p.evaluate(() => [...document.querySelectorAll('input')].filter(i => i.offsetParent && !i.closest('[inert]')).map(i => (i.getAttribute('aria-label') || '?').slice(0, 22) + '=' + i.value).join(' · ') + ' || ' + [...document.querySelectorAll('button')].filter(b => !b.closest('[inert]') && b.offsetParent && /^(review|allow|hold)/i.test(b.innerText)).map(b => (b.disabled ? 'OFF ' : 'ON ') + b.innerText.slice(0, 14)).join());
+await p.goto(base + '/coin/XRP'); await p.waitForTimeout(2500);
+await hit(/^Long/); await p.waitForTimeout(500);
+if (!(await p.getByRole('button', { name: 'At a price', exact: true }).last().isVisible().catch(() => false))) await hit(/Details/);
+await hit(/^Worth$/); print(await f());
+// a second visit begins in Worth, as the trader's did
+await p.goto(base + '/coin/XRP'); await p.waitForTimeout(2500); await hit(/^Long/); await p.waitForTimeout(600);
+if (!(await p.getByRole('button', { name: 'At a price', exact: true }).last().isVisible().catch(() => false))) await hit(/Details/);
+print('opens', await f());
+await hit(/^At a price$/); await hit(/^[−-]2%$/); print('-2%', await f());
+await p.getByRole('textbox', { name: /^Worth/ }).last().fill('60'); await p.waitForTimeout(900); print('60', await f());
+print('allow', await hit(/^Allow stops/)); await p.waitForTimeout(3500); print('after allow', await f());
+print('review', await hit(/^Review/)); await p.waitForTimeout(2500);
+print((await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(-560));
+await t.snap('r84');
