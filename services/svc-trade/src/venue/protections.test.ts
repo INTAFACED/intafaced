@@ -33,6 +33,7 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { requestLane } from './venue-lane.js';
 import { watchedVenue } from './watched-venue.test-harness.js';
 
+// Measured on GitHub before the change (#19401).
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 let testNowMs = TEST_NOW_MS;
 const tickClock = (ms = 1_000) => {

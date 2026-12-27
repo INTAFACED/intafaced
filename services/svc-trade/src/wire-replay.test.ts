@@ -67,6 +67,7 @@ import { ageProfitLock } from './venue/profit-lock-store.js';
 import { ageTradeLimit } from './venue/trade-limit-store.js';
 import { logTrpcServerFault } from './trpc-error-log.js';
 
+// Measured on GitHub before the change (#19401).
 const SAVED_ENV = vi.hoisted(() => {
   const saved = { ...process.env };
   const named = new Set([
