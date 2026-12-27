@@ -388,7 +388,7 @@ function answersLate(c: Command) {
     joined = false;
   const heard = new Set<() => void>(),
     tell = (): void => {
-      for (const f of [...heard]) f();
+      for (const f of Array.from(heard)) f();
     },
     waits = (): boolean => text !== null,
     drop = (): void => {
