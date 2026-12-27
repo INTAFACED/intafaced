@@ -1,0 +1,58 @@
+name: measure small commands on a full machine
+on:
+  push:
+    branches: [measure/small-commands-full-machine]
+permissions: {}
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - run: |
+          cat > bench.py <<'PY'
+          """Throwaway: how long small commands take on a full machine, for five ways to run the heavy work beside them."""
+          import os, random, statistics as st, subprocess, sys, time
+          R = "/sys/fs/cgroup/x10"
+          CPUS = os.cpu_count()
+          CHATS, PER = 8, max(1, round(7 * CPUS / 8))   # about 7 busy programs for each core
+          LOOK = "for f in /etc/profile /etc/bash.bashrc; do . $f; done >/dev/null 2>&1; {nice} grep -rn root /etc/passwd | head -3; ls /usr/bin | wc -l; git --version"
+          def w(p, v):
+              with open(p, "w") as f: f.write(str(v))
+          def group(name, weight=500, idle=0):
+              p = f"{R}/{name}"; os.makedirs(p, exist_ok=True)
+              if idle: w(p + "/cpu.idle", 1)
+              else: w(p + "/cpu.weight", weight)
+              return p
+          def spawn(cmd, cg, nice=0, idle=False):
+              def pre():
+                  w(cg + "/cgroup.procs", os.getpid())
+                  if idle: os.sched_setscheduler(0, os.SCHED_IDLE, os.sched_param(0))
+                  elif nice: os.nice(nice)
+              return subprocess.Popen(cmd, preexec_fn=pre, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+          # heavy work the way tests and builds do it: short bursts, a child now and then, some memory
+          HEAVY = "import subprocess\nwhile 1:\n x=[i*i for i in range(200000)]; y=bytearray(20_000_000); y[::4096]=b'1'*len(y[::4096])\n"
+          def once(mode, looks=60):
+              os.makedirs(R, exist_ok=True); w("/sys/fs/cgroup/cgroup.subtree_control", "+cpu"); w(R + "/cgroup.subtree_control", "+cpu")
+              chats = [group(f"chat{i}") for i in range(CHATS)]; heavy = [group(f"heavy{i}", idle=1) for i in range(CHATS)] if mode == "idle group" else chats
+              busy = [] if mode == "free machine" else [spawn([sys.executable, "-c", HEAVY], heavy[i], nice=10, idle=mode == "idle policy") for i in range(CHATS) for _ in range(PER)]
+              time.sleep(3); renice = "" if mode == "small ones not reniced" else "renice 10 -p $$ >/dev/null;"
+              took = []; work0 = sum(cpu(p.pid) for p in busy); t0 = time.time()
+              for _ in range(looks):
+                  t = time.time(); spawn(["bash", "-c", LOOK.format(nice=renice)], chats[0]).wait(); took.append(time.time() - t); time.sleep(random.uniform(.05, .25))
+              did = (sum(cpu(p.pid) for p in busy) - work0) / (time.time() - t0) / CPUS
+              for p in busy: p.kill()
+              for p in busy: p.wait()
+              time.sleep(1); took.sort()
+              return st.median(took), took[int(.95 * len(took))], did
+          def cpu(pid):
+              try: a = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split(); return (int(a[11]) + int(a[12])) / os.sysconf("SC_CLK_TCK")
+              except OSError: return 0
+          MODES = ["free machine", "as today", "small ones not reniced", "idle policy", "idle group"]
+          print(os.uname().release, CPUS, "cores,", CHATS * PER, "busy programs", flush=True)
+          rows = {m: [] for m in MODES}
+          for n in range(3):
+              for m in random.sample(MODES, len(MODES)): rows[m].append(once(m)); print(n + 1, m, "median %.3f s, 95%% %.3f s, heavy work got %.0f%% of the machine" % (*rows[m][-1][:2], 100 * rows[m][-1][2]), flush=True)
+          print("\nthe three runs' medians")
+          for m in MODES: print(f"{m:24} median {st.median(r[0] for r in rows[m]):.3f} s   95% {st.median(r[1] for r in rows[m]):.3f} s   heavy {100 * st.median(r[2] for r in rows[m]):.0f}%")
+          PY
+          sudo python3 bench.py
