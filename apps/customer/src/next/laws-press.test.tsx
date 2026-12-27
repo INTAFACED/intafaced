@@ -1216,6 +1216,26 @@ const seller = but((p) => {
 });
 /** Who opened the link to somebody else's trade. */
 const invited = but((p) => ({ shared: { ...p.shared!, came: live('https://trade.example/theirs') } }));
+const ended = live({
+  ...theirs,
+  market: 'DOGE-PERP',
+  closedAt: NOW - 600_000,
+  exit: '3100',
+  taking: { is: 'no' as const, words: 'It is over.' },
+});
+/** The one they sent is over, so nobody can take it any more. */
+const over = but((p) => ({
+  shared: {
+    ...p.shared!,
+    came: live('https://trade.example/theirs'),
+    trade: () => ended,
+  },
+}));
+/** Who has done nothing yet. */
+const idle = but((p) => ({
+  seen: { ...p.seen!, activity: live<Drawn>({ days: [], weeks: [], trades: [], untold: [], lines: [], more: false, gaps: [] }) },
+  events: live([]),
+}));
 /** Who began two days ago: too few days for a line, so each trade has a block of its own. */
 const starter = but((p) => ({
   seen: {
@@ -1331,6 +1351,8 @@ const SCREENS: Screen[] = [
   ['phone home', null, (p) => mac(<PhoneHome under={false} />, p)],
   ['mac home of a visitor', null, (p) => mac(<GlassHome dock={null} under={false} />, visitor(p))],
   ['phone home of a visitor', null, (p) => mac(<PhoneHome under={false} />, visitor(p))],
+  ['mac activity without moves', null, (p) => mac(<ActivityRoom trail={[]} {...way0} />, idle(p))],
+  ['phone activity without moves', null, (p) => mac(<PhoneActivity />, idle(p))],
   ['mac money without moves', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, quiet(p))],
   ['phone money without moves', null, (p) => mac(<PhoneMoney />, quiet(p))],
   ['phone markets', null, (p) => mac(<PhoneMarkets />, p)],
@@ -1349,6 +1371,7 @@ const SCREENS: Screen[] = [
       [`${where} sale out of the wallet`, 'DOGE', (p) => at({ k: 'swap', id: 'DOGE', way: 'sell' }, seller(p))],
       [`${where} look at a sale`, 'DOGE', (p) => at({ k: 'suresell', ask: { asset: 'DOGE', amount: '50' } }, seller(p))],
       [`${where} trade of somebody else`, 'ETH', (p) => at({ k: 'taken' }, invited(p))],
+      [`${where} trade that is over`, 'DOGE', (p) => at({ k: 'taken' }, over(p))],
       [`${where} trade as a link`, 'ETH', (p) => at({ k: 'share', market: 'ETH-PERP' }, p)],
       [
         `${where} order without an answer`,
@@ -1552,7 +1575,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^(Create|Open) an account\b/, (d) => d['room'] === 'door' && d['part'] === 'new'],
   [/^(AD )?Home\b/, (d) => d['room'] === 'home'],
   [/^Markets$/, any(is('markets'), (d) => d['room'] === 'markets')],
-  [/^Trade with it$/, is('markets', { buy: true })],
+  [/^Trade with it$|^Buy a coin to own$/, is('markets', { buy: true })],
   [/^(What you own|Where it lies|What it is made of|Everything you have|Dollars \$|\d+ more\b)/, is('worth')],
   [/^(In the last 24 hours|What moved lately|Your trades and other fees|\d+ earlier|See it under Activity)\b/, is('activity')],
   [/^(What )?[Cc]omes next\b/, is('next')],
@@ -1563,6 +1586,27 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^([A-Z] )?(Bitcoin|Ether|Solana|Dogecoin)\b/, any(is('coin'), is('swap'), (d) => (!d.k && !!d.market) || d['back'] === 1)],
   [/\bas a file$/, is('paper')],
   [/^Your own\b.*counted here/, is('money')],
+  [/\bwaits for (you|your code|your signature)\b/, is('move')],
+  [/\b(long|short) closed\b/, any(is('line'), is('deal'))],
+  [/\b[Dd]ollars came in\b/, any(is('line'), is('move'))],
+  [/^Free in trading\b/, is('shift', { from: 'trading', to: 'wallet' })],
+  [/^(\d+ s )?Your wallet to spending\b|^(Move )?[Tt]o spending$/, is('shift', { from: 'wallet', to: 'spending' })],
+  [/^(free \d+ s )?Spending to your wallet\b/, is('shift', { from: 'spending', to: 'wallet' })],
+  [/^(Trading( [$+]|$)|In trading\b|Kept back\b)/, is('place', { where: 'trading' })],
+  [/^(Your|In your) wallet\b/, is('place', { where: 'wallet' })],
+  [/^Spending\b/, is('place', { where: 'spending' })],
+  [/^(Everything that happened to it|The whole trade)\b/, any(is('deal'), (d) => d['room'] === 'deal')],
+  [/^(See every market|Moving most)\b/, is('markets')],
+  [/^Share$/, is('share')],
+  [/^Tells you(?!:)/, is('alert')],
+  [/^Close this page$/, (d) => d === ('shut' as never)],
+  [/\b(long|short) ([\d.,]+ −|no auto-close)|\byou own, auto-sell\b/, is('exit', { what: 'stop' })],
+  [/\b(long|short) ([\d.,]+ \+|no target)/, is('exit', { what: 'target' })],
+  [/^(Buy|Sell) [\d.,]+ [\d.,]+ /, is('order')],
+  [/\bPlay back\b/, (d) => d['room'] === 'desk'],
+  [/^Try long\b/, (d) => (d['intent'] as { action?: string } | undefined)?.action === 'Try trade'],
+  [/^Use my own trades\b/, (d) => d['room'] === 'home'],
+  [/^No file here\b/, is('paper')],
   // The page before this one, not the first of them all.
   [/^(Back|← )/, (d) => d['back'] === undefined || d['back'] === 1],
 ];
@@ -1856,6 +1900,16 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       if (d.k === 'send' && d.to && !THINGS.some(([, id]) => id === d.to) && !typed().split('|').includes(d.to))
         wrong.push(`“${says}” sends to ${d.to}`);
       const mean = MEANS.find(([w]) => w.test(says));
+      // A price that is named and pressed is the price that is taken.
+      if (
+        typeof d.price === 'string' &&
+        /\b(Entry|Mark|Liquidation|[Ll]imit)\b/.test(says) &&
+        !says
+          .replace(/,/g, '')
+          .match(/\d+(\.\d*[1-9])?/g)
+          ?.includes(d.price)
+      )
+        wrong.push(`“${says}” takes ${d.price}`);
       if (mean && !mean[1](d)) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
     }
     if ((opened.length === 1 && opened[0] instanceof Object) || calls.length === 1) {
@@ -2492,6 +2546,15 @@ it('the desk: a command typed in the search does what it says', async () => {
       () => (opened as Dest[]).some((d) => d['room'] === w.toLowerCase()),
     ]),
     ['Home', () => (opened as Dest[]).some((d) => d['room'] === 'home')],
+    [
+      'Add Order book',
+      () =>
+        boxes().join() !== was.join() &&
+        boxes()
+          .filter((x) => !was.includes(x))
+          .join() === 'Order book box',
+    ],
+    ['Undo layout change', () => boxes().join() === was2.join()],
     ['Add Bollinger', () => /Bollinger|BB/.test(inSight())],
   ];
   for (const [words, done] of does) {
@@ -2579,6 +2642,150 @@ it('the desk: what a menu says of the boxes is what they become', async () => {
   await escape(document.querySelector<HTMLElement>('[data-open-popover]'));
   await pick('DOGE');
   expect(marks()).toBe(true);
+});
+// Catches: a list of units whose arrows go the wrong way, that chooses another unit than the lit one, or that Escape leaves open; the ticket’s tests press its words and never its keys.
+it('the desk: the list of units is walked with the arrows, and Enter takes the one that is lit', async () => {
+  boxesFull = true;
+  await show(desktop(plugOf()));
+  const it = (): HTMLElement => box.querySelector<HTMLElement>('button[role=combobox][aria-haspopup=listbox]')!,
+    all = (): string[] => [...box.querySelectorAll('.unitPick [role=option]')].map(wordsOf),
+    lit = (): number => [...box.querySelectorAll('.unitPick [role=option]')].findIndex((x) => x.classList.contains('active'));
+  await key(it(), 'Enter');
+  const words = all(),
+    seen: number[] = [];
+  expect(words.length).toBeGreaterThan(1);
+  for (const k of ['Home', 'ArrowDown', 'ArrowUp', 'End']) {
+    await key(it(), k);
+    seen.push(lit());
+  }
+  expect(seen).toEqual([0, 1, 0, words.length - 1]);
+  await key(it(), 'Escape');
+  expect(all()).toEqual([]);
+  for (const k of ['Home', 'End']) {
+    await key(it(), 'ArrowDown');
+    await key(it(), k);
+    await key(it(), 'Enter');
+    expect([all(), wordsOf(it()).startsWith(words[k === 'Home' ? 0 : words.length - 1]!)]).toEqual([[], true]);
+  }
+});
+// Catches: a choice in the chart’s own menus that becomes another one, stays when it is taken back, or a study, a comparison or a length of candles that isn’t the one that was pressed or typed; the chart’s tests ask its sums and not its bar.
+it('the desk: what the bar of the chart is told is what the chart becomes', async () => {
+  boxesFull = true;
+  await show(desktop(plugOf()));
+  const open = (): HTMLElement => document.querySelector<HTMLElement>('[data-open-popover]')!,
+    menu = async (says: string): Promise<HTMLElement> => {
+      if (!open()) await press(box.querySelector<HTMLElement>(`.chart.panel button[aria-label="${says}"]`)!);
+      return open();
+    },
+    on = (): string[] => [...open().querySelectorAll('[aria-pressed=true]')].map(wordsOf),
+    shut = async (): Promise<void> => void (open() && (await escape(open()))),
+    legend = (): string => [...box.querySelectorAll('.legend')].map(wordsOf).join(' '),
+    write = async (field: string, words: string): Promise<HTMLInputElement> => {
+      const f = open().querySelector<HTMLInputElement>(`input[aria-label="${field}"]`)!;
+      await typeIn(f, words);
+      return f;
+    },
+    wrong: string[] = [];
+  for (const name of ['Chart type', 'Draw']) {
+    const all = [...(await menu(name)).querySelectorAll('[aria-pressed]')].map(wordsOf);
+    expect(all.length).toBeGreaterThan(3);
+    for (const says of all) {
+      await menu(name);
+      await press(button(says, open()));
+      await menu(name);
+      if (!on().includes(says)) wrong.push(`“${says}” was pressed and “${on().join()}” is chosen`);
+    }
+    // A tool goes back into its place with a second press.
+    if (name === 'Draw') {
+      await press(button(all.at(-1)!, open()));
+      await menu(name);
+      if (on().length) wrong.push(`“${all.at(-1)}” is held after a second press`);
+    }
+    await shut();
+  }
+  const row = (): string[] => [...box.querySelectorAll('.intervals>button[aria-pressed]')].map(wordsOf),
+    now = (): string[] => [...box.querySelectorAll('.intervals>button[aria-pressed=true]')].map(wordsOf);
+  await menu('All intervals');
+  const f = await write('Your own interval', '45m');
+  await act(async () => f.form!.requestSubmit());
+  if (now().join() !== '45m') wrong.push(`45m was typed and ${now().join()} is shown`);
+  for (const n of [0, -1]) {
+    await menu('All intervals');
+    const pins = [...open().querySelectorAll<HTMLElement>('.line')].filter((x) => !row().includes(wordsOf(x.children[0]!))),
+      line = pins.at(n)!,
+      says = wordsOf(line.children[0]!);
+    await press(line.children[1] as HTMLElement);
+    if (!row().includes(says)) wrong.push(`“${says}” isn’t kept in the row`);
+    await press(line.children[1] as HTMLElement);
+    if (row().includes(says)) wrong.push(`“${says}” stays in the row`);
+    await press(line.children[0] as HTMLElement);
+    if (now().join() !== says) wrong.push(`“${says}” was pressed and ${now().join()} is shown`);
+  }
+  await shut();
+  const studies = 'Indicators and comparisons',
+    lines = (): HTMLElement[] => [...open().querySelectorAll<HTMLElement>('.line>button:first-child')],
+    // One line for each study that the chart has, and a way to take it off again.
+    stand = (): string =>
+      lines()
+        .filter((b) => b.classList.contains('on') && b.parentElement!.children.length > 1)
+        .map((b) => b.firstChild!.textContent!)
+        .sort()
+        .join(),
+    lit = (): string => wordsOf(open().querySelector('.lit') ?? document.createElement('b'));
+  await menu(studies);
+  for (const n of [0, 1, -1]) {
+    const says = lines().at(n)!.firstChild!.textContent!,
+      had = stand().split(',').includes(says),
+      was = stand()
+        .split(',')
+        .filter((x) => x && x !== says);
+    await press(lines().at(n)!);
+    const now = stand();
+    if (now !== [...was, says].sort().join()) wrong.push(`“${says}” was pressed and the chart has ${now}`);
+    await press(button(`Remove ${says}`, open()));
+    if (stand() !== [...was, ...(had ? [says] : [])].sort().join()) wrong.push(`“Remove ${says}” leaves ${stand()}`);
+  }
+  const find = await write('Find an indicator or a market', 'a'),
+    first = lit();
+  await key(find, 'ArrowDown');
+  const second = lit();
+  await key(find, 'ArrowUp');
+  if (!first || first === second || lit() !== first) wrong.push(`the arrows lead from “${first}” to “${second}” and “${lit()}”`);
+  await write('Find an indicator or a market', 'sol');
+  await key(find, 'Enter');
+  if (!/SOL against/.test(legend())) wrong.push(`“sol” and Enter show ${legend()}`);
+  await key(find, 'Enter');
+  if (/SOL against/.test(legend())) wrong.push('SOL stays beside it');
+  await write('Find an indicator or a market', 'bollinger');
+  await key(find, 'Enter');
+  await shut();
+  // One that stands on the chart has its own small window.
+  const own = 'button[aria-label$=" settings"][popovertarget]',
+    set = async (): Promise<HTMLElement> => {
+      if (!open()) await press(box.querySelector<HTMLElement>(`.legend ${own}`)!);
+      return open();
+    };
+  const field = (await set()).querySelector<HTMLInputElement>('input[inputmode=decimal]')!,
+    was = Number(field.value);
+  await key(field, 'ArrowUp');
+  if (!(Number(field.value) > was)) wrong.push(`arrow up makes ${was} into ${field.value}`);
+  for (const ink of [0, -1]) {
+    const swatch = [...open().querySelectorAll<HTMLElement>('.swatches button')].at(ink)!,
+      says = wordsOf(swatch);
+    await press(swatch);
+    if (on().join() !== says) wrong.push(`the colour ${says} becomes ${on().join()}`);
+  }
+  for (const [does, then] of [
+    ['Hide', 'Show'],
+    ['Show', 'Hide'],
+  ] as const) {
+    await press(button(does, await set()));
+    if (!wordsOf(await set()).includes(then)) wrong.push(`“${does}” does nothing`);
+  }
+  const many = box.querySelectorAll(`.legend ${own}`).length;
+  await press(button('Remove', await set()));
+  if (box.querySelectorAll(`.legend ${own}`).length !== many - 1) wrong.push('“Remove” keeps it');
+  expect(wrong).toEqual([]);
 });
 // Catches: a “Smaller” that makes the desk bigger, or a size that doesn’t go back; the sums of the size have a test, its buttons none.
 it('the desk: its size goes down, up and back by the buttons that say so', async () => {
@@ -2836,6 +3043,15 @@ it('the desk: every window goes with its cross, Escape and the key that opened i
       ['the watchlists', () => press(button('Manage watchlists')), /watchlist/i],
       ['the exits of a trade', () => press(button(/Edit BTC exits/)), /BTC/],
       ['the look at an order', () => press(button(/^Close Click to review/)), /BTC|review/i],
+      [
+        'the trading keys',
+        async () => {
+          await press(button('Desk settings'));
+          await settle();
+          await press(button('Trading keys', dialog()));
+        },
+        /Enable trading keys/,
+      ],
     ];
   for (const [i, [name, does, says]] of open.entries())
     for (const how of name.includes('“?”') ? ['Escape', 'again'] : [i % 2 ? 'cross' : 'Escape']) {
