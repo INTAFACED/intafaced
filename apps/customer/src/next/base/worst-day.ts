@@ -10,7 +10,7 @@
 import { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
-import { add, cmp, div, isDec, min, mul, round, sign, sub, toStep } from './dec.ts';
+import { add, cmp, div, inUnits, isDec, min, mul, round, sign, sub, toStep } from './dec.ts';
 import { money } from './format.ts';
 import { stopNoun } from './stop-words.ts';
 
@@ -73,46 +73,94 @@ export interface FarthestDays {
   readonly up: FarthestDay | null;
 }
 
+/** What was found in these days, and for how long it holds: as time goes on, until the first of them is over a year old or one still to come begins. */
+interface Found {
+  readonly at: Time;
+  readonly until: Time;
+  readonly before: Time;
+  readonly is: FarthestDays;
+}
+const found = new WeakMap<readonly DailyPriceBar[], Found>();
+
 /**
  * What "worst day" means everywhere: from the close of the day before down to the lowest price of the day (for a short up to the highest), because
  * that is what somebody who held through it saw. The search, Home, the desk and the page of a coin all count it here, over the past year.
  * Where the day opened further away than the day before had closed, it counts from the open, so stocks and commodities are covered too.
+ *
+ * It is asked at every new price, so the same list of days is gone through once, and again only when another set of them is the past year.
  */
 export function farthestDays(bars: readonly DailyPriceBar[], now: Time): FarthestDays {
+  const known = found.get(bars);
+  if (known && now >= known.at && now <= known.until && now < known.before) return known.is;
+
   const cutoff = now - YEAR_MS;
-  const valid: DailyPriceBar[] = [];
+  let [first, before] = [Infinity, Infinity];
+  const valid: ExactBar[] = [];
   for (const bar of bars) {
-    if (!Number.isFinite(bar.t) || bar.t < cutoff || bar.t > now) continue;
-    if (!posDec(bar.open) || !posDec(bar.high) || !posDec(bar.low) || !posDec(bar.close)) continue;
-    if (cmp(bar.high, bar.low) < 0) continue;
-    valid.push(bar);
-  }
-  if (valid.length < MIN_DAYS) return { down: null, up: null };
-
-  valid.sort((a, b) => a.t - b.t);
-
-  let down: FarthestDay | null = null;
-  let up: FarthestDay | null = null;
-
-  for (let i = 0; i < valid.length; i++) {
-    const bar = valid[i]!;
-    const prev = i > 0 ? valid[i - 1]! : null;
-    const consecutive = prev !== null && bar.t - prev.t > 0 && bar.t - prev.t <= TWO_DAYS_MS;
-
-    const refDown = consecutive && cmp(prev.close, bar.open) > 0 ? prev.close : bar.open;
-    if (cmp(refDown, bar.low) > 0) {
-      const move = div(sub(refDown, bar.low), refDown, 'ceil');
-      if (cmp(move, down?.move ?? '0') > 0) down = { move, at: bar.t };
+    if (!Number.isFinite(bar.t) || bar.t < cutoff) continue;
+    if (bar.t > now) {
+      before = Math.min(before, bar.t);
+      continue;
     }
-
-    const refUp = consecutive && cmp(prev.close, bar.open) < 0 ? prev.close : bar.open;
-    if (cmp(bar.high, refUp) > 0) {
-      const move = div(sub(bar.high, refUp), refUp, 'ceil');
-      if (cmp(move, up?.move ?? '0') > 0) up = { move, at: bar.t };
-    }
+    const exact = exactBar(bar);
+    if (!exact) continue;
+    first = Math.min(first, bar.t);
+    valid.push(exact);
   }
+  const is = valid.length < MIN_DAYS ? { down: null, up: null } : farthestOf(valid.sort((a, b) => a.t - b.t));
+  found.set(bars, { at: now, until: first + YEAR_MS, before, is });
+  return is;
+}
 
-  return { down, up };
+/** A day's prices as whole numbers of 10^-18: each is read from its text once, however often it is compared. */
+interface ExactBar {
+  readonly t: Time;
+  readonly open: bigint;
+  readonly high: bigint;
+  readonly low: bigint;
+  readonly close: bigint;
+  readonly bar: DailyPriceBar;
+}
+
+const EXACT_PLACES = 18;
+/** Null: a price of this day can't be read or isn't above zero, or its highest is below its lowest. */
+function exactBar(bar: DailyPriceBar): ExactBar | null {
+  const { t, open, high, low, close } = bar;
+  if (![open, high, low, close].every((one) => one !== null && one !== undefined && isDec(one))) return null;
+  const [o, h, l, c] = [open, high, low, close].map((one) => inUnits(one, EXACT_PLACES, 'floor')) as [bigint, bigint, bigint, bigint];
+  return o > 0n && l > 0n && c > 0n && h >= l ? { t, open: o, high: h, low: l, close: c, bar } : null;
+}
+
+/** The farthest day so far, with the exact two numbers its share was made of. */
+interface Farthest extends FarthestDay {
+  readonly way: bigint;
+  readonly from: bigint;
+}
+/** Only a day that went farther than all before it is divided, as every share is: exactly, and rounded up. */
+function farther(best: Farthest | null, way: bigint, from: bigint, at: Time, share: () => Dec): Farthest | null {
+  if (way <= 0n || (best && way * best.from <= best.way * from)) return best;
+  const move = share();
+  return best && cmp(move, best.move) <= 0 ? best : { move, at, way, from };
+}
+
+function farthestOf(days: readonly ExactBar[]): FarthestDays {
+  let down: Farthest | null = null;
+  let up: Farthest | null = null;
+  let prev: ExactBar | null = null;
+  for (const day of days) {
+    const before = prev !== null && day.t - prev.t > 0 && day.t - prev.t <= TWO_DAYS_MS ? prev : null;
+    prev = day;
+
+    const high = before && before.close > day.open ? before : null;
+    const [topFrom, topText] = high ? [high.close, high.bar.close] : [day.open, day.bar.open];
+    down = farther(down, topFrom - day.low, topFrom, day.t, () => div(sub(topText, day.bar.low), topText, 'ceil'));
+
+    const low = before && before.close < day.open ? before : null;
+    const [lowFrom, lowText] = low ? [low.close, low.bar.close] : [day.open, day.bar.open];
+    up = farther(up, day.high - lowFrom, lowFrom, day.t, () => div(sub(day.bar.high, lowText), lowText, 'ceil'));
+  }
+  const said = (one: Farthest | null): FarthestDay | null => one && { move: one.move, at: one.at };
+  return { down: said(down), up: said(up) };
 }
 
 /** A coin's worst 24-hour drop (`down`) and rise (`up`) over the past year. */
@@ -123,8 +171,20 @@ export function worstDayFromBars(bars: readonly DailyPriceBar[], now: Time): Wor
 
 const splitList = (text: string): readonly string[] => (text === '' ? [] : text.split(' '));
 
-/** The days in either shape they arrive in: `facts.pastPrices` (`every: '1d'`), or the exchange's own candles (`1d`). */
-export function dailyBars(raw: PastDailyPrices | readonly VenueDailyCandle[]): DailyPriceBar[] {
+const barsOf = new WeakMap<PastDailyPrices | readonly VenueDailyCandle[], readonly DailyPriceBar[]>();
+/**
+ * The days in either shape they arrive in: `facts.pastPrices` (`every: '1d'`), or the exchange's own candles (`1d`). The same answer gives the same list,
+ * so that whoever asks for its worst day next, such as the page of a coin after the person's own trades, finds it worked out.
+ */
+export function dailyBars(raw: PastDailyPrices | readonly VenueDailyCandle[]): readonly DailyPriceBar[] {
+  const known = barsOf.get(raw);
+  if (known) return known;
+  const bars = readBars(raw);
+  barsOf.set(raw, bars);
+  return bars;
+}
+
+function readBars(raw: PastDailyPrices | readonly VenueDailyCandle[]): readonly DailyPriceBar[] {
   const bars: DailyPriceBar[] = [];
   if (!('from' in raw)) {
     for (const c of raw) {
