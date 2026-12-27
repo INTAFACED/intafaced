@@ -37,7 +37,13 @@ export interface Told {
 /** What nobody but the person can clear up. */
 const TO_KNOW: ReadonlySet<string> = new Set(['keys', 'keys:run', 'other account']);
 
-export function tell(reading: Reading, known: readonly string[] = [], worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null): Told {
+/** `only`: of several trades without a stop, the one to name. Else the app names the one that costs most, once it can tell. */
+export function tell(
+  reading: Reading,
+  known: readonly string[] = [],
+  worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null,
+  only?: MarketId,
+): Told {
   const facts = factsOf({ ...reading, until: reading.look.now + DAY, known: new Set(known) });
   // Nothing stands in for a stop, as in the app's own check (`live/risk/walk.ts`).
   const { answer } = judge(facts, { worstDay: worstDay ?? null });
@@ -105,13 +111,15 @@ export function tell(reading: Reading, known: readonly string[] = [], worstDay?:
     }
   }
 
+  const isNamed = ({ what, market }: { what: string; market: MarketId | null }) =>
+    what !== 'no stop' || market === null || only === undefined || [market, symbolOf(market)].includes(only);
   // The same words as in the app's own search, and the same order: what is wrong, then what can't be seen, then the good answer.
   const said = answerQuestion(
     { intent: 'safety', de: false, direct: true, when: 'today' },
     {
       now: reading.look.now,
-      night: answer,
-      dangers,
+      night: only === undefined ? answer : { ...answer, why: answer.why.filter(isNamed) },
+      dangers: only === undefined ? dangers : dangers.filter(({ kind, market }) => isNamed({ what: kind, market })),
       positions,
       equity: equityRaw === null ? null : text(equityRaw),
       backingEquity,
