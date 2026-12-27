@@ -1,5 +1,10 @@
-print(await t.long('BTC', 1234));
-print(await t.close('BTC'));
-print(await t.long('ETH', 777));
-await t.both('/');
-await t.both('/money');
+t = await home('phone');
+for (const m of ['BTC']) {
+  await t.go('/markets');
+  await t.page.getByText('Bitcoin', { exact: true }).first().click();
+  await t.page.waitForTimeout(2500);
+  const c = t.page.getByText('Closed trades').first();
+  await c.scrollIntoViewIfNeeded().catch(() => {});
+  await t.snap('phone-btc');
+  print((await t.page.locator('body').innerText()).match(/Closed trades[\s\S]{0,120}/)?.[0]);
+}
