@@ -1,10 +1,14 @@
-t = await home('phone'); const p = t.page, at = (n) => p.locator('.sh button').filter({ hasText: n }).last();
+const ph = t.page.context().browser()?.contexts().flatMap((c) => c.pages()).find((q) => (q.viewportSize()?.width ?? 999) < 500); if (ph) { await ph.keyboard.press('Escape'); await ph.waitForTimeout(400); } t = await home('phone'); const p = t.page, at = (n) => p.locator('.sh button').filter({ hasText: n }).last();
 const show = async (say) => print(say + ' ' + JSON.stringify(await p.evaluate(() => ({ f: [...document.querySelectorAll('.sh input')].filter((i) => i.offsetWidth).map((i) => i.getAttribute('aria-label') + '=' + i.value), says: (document.body.innerText.match(/For a (long|short)[^\n]*/) || [])[0] ?? null, foot: [...document.querySelectorAll('.sh button')].filter((b) => b.offsetWidth > 250).map((b) => b.textContent + ' off:' + (b.getAttribute('aria-disabled') ?? 'no')).slice(-1) }))));
 await p.goto(new URL('/coin/DOGE', p.url()).href); await p.waitForTimeout(3500);
 await p.locator('.c-bar button').filter({ hasText: /^Long$/ }).last().click({ timeout: 10000 }); await p.waitForTimeout(1200);
 await at(/^Loss$/).click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(400); await show('opened');
-await p.locator('.sh input').first().fill('5'); await at(/^At a price$/).click({ timeout: 5000 }); await p.waitForTimeout(500);
-if (await at(/^Details$/).count()) await at(/^Details$/).click();
+await p.locator('.sh input').first().fill('5'); await p.locator('.sh').getByText('Details', { exact: true }).last().click({ timeout: 5000 }); await p.waitForTimeout(500); await at(/^At a price$/).click({ timeout: 5000 }); await p.waitForTimeout(500); await show('details');
 const pr = () => p.locator('.sh input[aria-label^="At or"], .sh input[aria-label*="a price"]').first();
 await pr().fill('0.0512'); await p.waitForTimeout(1200); await show('phone Loss long +5%'); await t.snap('85-phone');
 await pr().fill('0.0463'); await p.waitForTimeout(1000); await show('phone Loss long -5%');
+
+await pr().fill('0.0512'); await p.waitForTimeout(1200);
+await at(/^Review$/).click({ timeout: 8000 }); await p.waitForTimeout(2500);
+const al = at(/^Allow trading$/); if (await al.count()) { await al.click({ timeout: 8000 }).catch(() => {}); await p.waitForTimeout(2500); }
+print('review: ' + (await p.locator('.sh').last().innerText()).replace(/\n/g, ' | ').slice(0, 700));
