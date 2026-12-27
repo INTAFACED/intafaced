@@ -205,16 +205,25 @@ export async function getFunded(t) {
   await until('no play money for the new wallet', async () => (await venueMoney(made.address).catch(() => 0n)) > 0n);
   return made;
 }
-/** The two things the desk asks a person once, before a first order: may this browser trade, and our fee. Done when Review stands there. */
+/**
+ * The two things the app asks a person once, before a first order: may this browser trade, and our fee. Review stands there before the app has
+ * asked the exchange about either, so only the exchange's own answer about the fee, the second of the two, says that both are given.
+ */
 export async function allowTrading(t) {
+  let given = false;
+  const hears = async (r) => {
+    if (new URL(r.url()).pathname.endsWith('/venue/builder-fee-approval') && r.ok())
+      given = (units((await r.json().catch(noop))?.value) ?? 0n) > 0n;
+  };
+  t.page.on('response', hears);
   await t.page.goto(`${PUBLIC}/trade/futures`);
   const ticket = t.page.getByRole('form', { name: /^Order for / });
-  const [ask, review] = [ticket.getByRole('button', { name: /^(Allow|Agree to the fee)/ }), ticket.locator('button[type="submit"]')];
-  await ask.or(review).first().waitFor();
-  for (const end = Date.now() + LONG; !(await vis(review)); await wait(200)) {
+  const ask = ticket.getByRole('button', { name: /^(Allow|Agree to the fee)/ }).first();
+  for (const end = Date.now() + LONG; !given || (await vis(ask)); await wait(200)) {
     if (Date.now() > end) fail(`trading was not allowed: "${(await squash(ticket)).slice(0, 200)}"`);
-    if (await vis(ask.first())) await ask.first().click({ timeout: 2000 }).catch(noop);
+    if (await vis(ask)) await ask.click({ timeout: 2000 }).catch(noop);
   }
+  t.page.off('response', hears);
 }
 /** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
 export async function another(size = 'laptop', name = 'second') {
