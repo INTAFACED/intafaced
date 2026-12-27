@@ -2,7 +2,7 @@ import { parseAmount, SCALE, type Amount } from '@intafaced/money-math';
 import { VenueClock } from '../../src/venue/clock.js';
 import { ROUNDINGS, judge, roundedShares, type Question, type Reading, type Verdict } from '../../src/domain/judge.js';
 
-/** The same numbers for the same seed, in every run. */
+/** The same numbers for the same seed, on every machine. */
 export function randomFrom(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -43,7 +43,7 @@ export interface Story {
   readonly honest: boolean;
 }
 
-/** What happened, and what there is to ask about it. Nothing in it depends on an answer, so it is made up once and asked by every test. */
+/** What happened, and what is asked about it. Nothing in it depends on an answer, so it is made up once and asked by every test. */
 type Happened = Omit<Story, 'verdicts'> & { ask(twist: (q: Question) => Question): Told[] };
 const known = new Map<number, Happened>();
 
