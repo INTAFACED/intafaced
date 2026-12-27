@@ -9,6 +9,12 @@ inputs:
     description: 'Install and cache Playwright Chromium and its system packages.'
     required: false
     default: 'true'
+  shell:
+    description: >-
+      Also Chromium's second program without a window (chrome-headless-shell), which Playwright starts for a test that names no channel. A
+      third of the size; the walks' own settings name one (real-app.playwright.config.mjs).
+    required: false
+    default: 'true'
   webkit:
     description: 'Also install and cache Playwright WebKit and its system packages.'
     required: false
@@ -39,12 +45,14 @@ runs:
     - name: Read Playwright and runner image version
       id: pw
       shell: bash
+      env:
+        ALONE: ${{ inputs.shell == 'false' && '-no-shell' || '' }}
       run: |
         ver=$(node -e 'try { console.log(require("./node_modules/@playwright/test/package.json").version); } catch { process.exit(1); }' 2>/dev/null) || ver=$(sha256sum pnpm-lock.yaml | cut -c1-24)
         {
           echo "ver=$ver"
-          echo "browser_key=ms-playwright-$RUNNER_OS-$RUNNER_ARCH-$ver"
-          echo "browser_prefix=ms-playwright-$RUNNER_OS-$RUNNER_ARCH-"
+          echo "browser_key=ms-playwright$ALONE-$RUNNER_OS-$RUNNER_ARCH-$ver"
+          echo "browser_prefix=ms-playwright$ALONE-$RUNNER_OS-$RUNNER_ARCH-"
           echo "debs_key=playwright-debs-$RUNNER_OS-$RUNNER_ARCH-${ImageVersion:-unknown}-$ver"
           echo "debs_prefix=playwright-debs-$RUNNER_OS-$RUNNER_ARCH-"
           echo "webkit_key=ms-playwright-webkit-$RUNNER_OS-$RUNNER_ARCH-$ver"
@@ -100,13 +108,14 @@ runs:
       shell: bash
       env:
         HIT: ${{ steps.browser-cache.outputs.cache-hit }}
+        ALONE: ${{ inputs.shell == 'false' && '--no-shell' || '' }}
       run: |
         if [ "$HIT" = true ] && find "$HOME/.cache/ms-playwright" -type f \( -name chrome -o -name chrome-headless-shell \) -perm -u+x 2>/dev/null | grep -q .; then
           echo "cached browser present"
           exit 0
         fi
         for try in 1 2; do
-          if timeout --kill-after=30 240 node_modules/.bin/playwright install chromium; then exit 0; fi
+          if timeout --kill-after=30 240 node_modules/.bin/playwright install $ALONE chromium; then exit 0; fi
           echo "::warning::browser download try $try failed or ran past 4 minutes"
         done
         echo "::error::the browser could not be downloaded from Playwright's host (two tries of 4 minutes)"

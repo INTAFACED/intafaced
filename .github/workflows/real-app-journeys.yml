@@ -465,6 +465,8 @@ jobs:
       - name: Install the browser
         timeout-minutes: 5
         uses: ./.github/actions/browser
+        with:
+          shell: 'false'
       # Each of the build's two as soon as it is there. A build that ended without one ends this walk red.
       - name: Wait for the run's build
         timeout-minutes: 14
