@@ -1,4 +1,5 @@
-t = await home('phone'); const P = t.page; const lines = async () => (await P.locator('body').innerText()).split('\n').map((x) => x.trim()).filter(Boolean);
-await P.getByLabel('Search or say what to do').first().tap(); await kit.wait(600); await P.keyboard.type('short 50 dollars of ether with a stop at 5%'); await kit.wait(800); await P.keyboard.press('Enter'); await kit.wait(1500); await t.snap('preview'); print('PREVIEW', (await lines()).slice(0, 45).join(' | '));
-await P.getByRole('button', { name: /^Review/ }).last().tap(); await kit.wait(2500); await t.snap('review');
-print('REVIEW', (await lines()).slice(-60).join(' | ').slice(-900));
+const lines = async (p) => { const all = (await p.locator('body').innerText()).split('\n').map((x) => x.trim()).filter(Boolean), i = all.indexOf('In the last 24 hours'); return all.slice(i, i + 22).join(' | '); };
+const buy = async (words) => { await page.goto(kit.PUBLIC + '/home'); await t.settle(); await page.keyboard.press('Control+k'); await kit.wait(700); await page.keyboard.type(words); await kit.wait(1500); await page.keyboard.press('Enter'); await kit.wait(1500);
+  const r = page.getByRole('button', { name: /^Review/ }).last(); if (await kit.vis(r)) await r.click(); const b = page.getByRole('button', { name: /^Hold to/ }).last(); await b.waitFor(); await kit.wait(2000); const x = await b.boundingBox(); await page.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(4000); };
+await buy('buy 50 dollars of solana'); await buy('buy 50 dollars of dogecoin'); await t.snap('bought');
+await page.goto(kit.PUBLIC + '/home'); await t.settle(); print('LAPTOP', await lines(page));
