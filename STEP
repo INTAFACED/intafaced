@@ -1,10 +1,14 @@
-let bk=await kit.venueBook(user); print('BOOK NOW', kit.bookLine(bk), new Date().toISOString());
-print('SIZES', JSON.stringify(kit.SIZES), 'open', String(open).slice(0,200), 'home', String(home).slice(0,120));
-await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-if (await page.locator('[role=dialog]:visible').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
-await t.snap('11-home-half');
-const body=await page.locator('body').innerText(); const i=body.indexOf('Everything you have'); print('HOME', body.slice(i,i+80).replace(/\n/g,' ')); const j=body.indexOf('Open trades'); print('TRADES', body.slice(j,j+130).replace(/\n/g,' | ')); const c=body.indexOf('Comes next'); print('NEXT', body.slice(c,c+110).replace(/\n/g,' | ')); const l=body.indexOf('In the last 24 hours'); print('24H', body.slice(l,l+110).replace(/\n/g,' | '));
-await page.getByText(/Short 20×/).or(page.getByText('No target')).first().click({timeout:5000});
-await page.waitForTimeout(1500);
-await t.snap('12-trade-opened');
-const d=page.locator('[role=dialog]:visible').last(); if(await d.count()) { print('DIALOG', (await d.innerText()).slice(0,1500)); print('BTNS', (await d.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).filter(Boolean).join(' | ')); }
+await page.locator('[role=dialog]:visible').last().getByRole('button',{name:/^Close$/}).last().click({timeout:5000});
+const b = page.getByRole('button',{name:/^Hold to/i}).last();
+await b.waitFor({timeout:8000}); await page.waitForTimeout(400);
+await t.snap('13-close-rest-review');
+const dt=await page.locator('[role=dialog]:visible').last().innerText(); const q=dt.lastIndexOf('Ethereum'); print('REVIEW:', dt.slice(q,q+900)); 
+const bx = await b.boundingBox(); await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2);
+await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up();
+let bk; for (let i=0;i<16;i++){ bk=await kit.venueBook(user); if(!bk.positions.length && !bk.orders.length) break; await page.waitForTimeout(250);}
+await page.waitForTimeout(800); await t.snap('14-all-closed');
+print('LINE', kit.bookLine(bk), 'money', String(await kit.venueMoney(user)));
+const at=await page.locator('[role=dialog]:visible').last().innerText(); print('AFTER:', at.slice(at.lastIndexOf('Ethereum'),at.lastIndexOf('Ethereum')+600), '\n-----', at.slice(-450));
+for (let i=0;i<2 && await page.locator('[role=dialog]:visible').count();i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(400);}
+await t.snap('15-home-after');
+const body=await page.locator('body').innerText(); for (const k0 of ['Everything you have','Open trades','In the last 24 hours','What you own','Comes next','You can leave']) { const i=body.indexOf(k0); print(k0,'=>', i<0?'(absent)':body.slice(i,i+140).replace(/\n+/g,' | ')); }
