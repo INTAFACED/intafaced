@@ -1,16 +1,36 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it, vi } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
-const KIT = new URL('./practice.testkit.ts', import.meta.url).href;
-/** Plain node reads the real fixture from its source: `./store.js` there is `store.ts`. */
-const FROM_SOURCE = `require('node:module').registerHooks({ resolve: (name, from, next) =>
-  next(/^\\..*\\.js$/.test(name) && from.parentURL?.endsWith('.ts') ? name.replace(/js$/, 'ts') : name, from) });`;
+const built = mkdtempSync(join(tmpdir(), 'workspace-kit-'));
+const KIT = join(built, 'kit.mjs');
+afterAll(() => rmSync(built, { recursive: true, force: true }));
+/**
+ * The real fixture and what it imports, from the sources as they are now, as one file of plain JavaScript. Seven processes start here, and
+ * each one took a second to translate and load hundreds of files. The esbuild is the one `tsx` translates with.
+ */
+beforeAll(async () => {
+  const tsx = createRequire(import.meta.url).resolve('tsx/package.json');
+  const esbuild = createRequire(tsx)('esbuild') as { build(options: Record<string, unknown>): Promise<unknown> };
+  await esbuild.build({
+    entryPoints: [fileURLToPath(new URL('./practice.testkit.ts', import.meta.url))],
+    outfile: KIT,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: `node${process.versions.node}`,
+    // Only venue-sim reads files of its own folder while it loads, and it still finds them there.
+    define: { 'import.meta.url': JSON.stringify(import.meta.resolve('@intafaced/venue-sim')) },
+    banner: { js: "import { createRequire as requireFrom } from 'node:module'; const require = requireFrom(import.meta.filename);" },
+    logLevel: 'error',
+  });
+});
 /** Two worlds of its own and one on a path it was given, then `end`. */
-const using = (end: string) => `${FROM_SOURCE}
-import(${JSON.stringify(KIT)}).then(({ world }) => {
+const using = (end: string) => `import(${JSON.stringify(KIT)}).then(({ world }) => {
   world(); world(); world({ path: process.env.GIVEN });
   ${end}
 });`;
@@ -54,7 +74,7 @@ it.concurrent.for([
   writeFileSync(join(sibling, 'kept'), 'kept');
   const owned = () => readdirSync(temp).filter((name) => name !== 'practice-sibling' && name !== 'given');
 
-  const child = spawn(process.execPath, ['--experimental-transform-types', '-e', code], {
+  const child = spawn(process.execPath, ['-e', code], {
     env: { ...process.env, NODE_OPTIONS: '', TMPDIR: temp, GIVEN: join(given, 'accounts.sqlite') },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -76,4 +96,3 @@ it.concurrent.for([
   expect(readFileSync(join(sibling, 'kept'), 'utf8')).toBe('kept');
   expect(existsSync(join(given, 'accounts.sqlite'))).toBe(true);
 });
-// before, run 3
