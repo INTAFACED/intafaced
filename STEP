@@ -1,13 +1,49 @@
-const T = async (name, f, wants) => { const s = Date.now(); let r, bad = null; try { r = await f(); } catch (e) { bad = String(e.message).replace(/\s+/g, ' '); } print(`${wants === 'fails' ? (bad ? 'RIGHT, it failed' : 'WRONG, it passed') : bad ? 'WRONG, it failed' : 'RIGHT'} | ${name} | ${Date.now() - s} ms | ${(bad ?? r ?? '').slice(0, 330)}`); };
-const hide = (p, text) => p.addInitScript((x) => setInterval(() => { for (const b of document.querySelectorAll('button')) if ((b.ariaLabel ?? b.innerText).trim().startsWith(x)) b.remove(); }, 30), text);
-await T('long', () => t.long('BTC', 1000));
-await T('too large an order', () => t.long('BTC', 9000000), 'fails');
-await T('more out than there is', () => t.out(50000), 'fails');
-await T('a coin that is not open', () => t.close('ETH'), 'fails');
-// The same steps with their button taken away.
-await hide(t.page, 'Confirm'); await t.page.goto('/trade/futures?symbol=BTC-PERP'); await T('long without Confirm', () => t.long('BTC', 500), 'fails');
-await hide(t.page, 'Hold to'); await t.page.goto('/money'); await T('out without Hold', () => t.out(100), 'fails');
-await hide(t.page, 'Close'); await T('close without Close', () => t.close('BTC', { hold: true }), 'fails');
-print(await t.book());
-const q = await home('phone'); await hide(q.page, 'Review'); await T('phone long without Review', () => q.long('ETH', 200), 'fails');
-print(await t.book());
+const who = kit.freshTester();
+const t2 = await kit.openTester({ shotName: (x) => `new-${x}.webp` });
+await kit.signUp(t2, who);
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const plain = async (p) =>
+  p.evaluate(() => {
+    const of = (name) => document.querySelector(`[data-bare="${name}"]`)?.innerText ?? '-';
+    const said = [...document.querySelectorAll('section[aria-label="Activity"] p')].map((x) => x.innerText).filter((x) => /still being read/.test(x));
+    return `came in ${of('sum-in')}, went out ${of('sum-out')}, net ${of('sum-net')}; all time: from ${of('trading-from')}, paid in ${of('trading-deposits')}, made ${of('trading-trading')}, now ${of('trading-to')} ${said.join(' ')}`;
+  }).catch(() => 'page not there yet');
+const room = async (p) =>
+  p.evaluate(() => {
+    const words = (q) => [...document.querySelectorAll(q)].filter((x) => x.offsetParent !== null).map((x) => x.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | ');
+    return `sums: ${words('.l-sums') || '-'}; rest: ${words('.rest') || '-'}`;
+  }).catch(() => 'page not there yet');
+// One page is open before the money comes.
+const before = await t2.ctx.newPage();
+const opened = before.goto(`${kit.PUBLIC}/home?plain`).catch(() => null);
+let money = 0n;
+for (const end = Date.now() + 120000; money === 0n && Date.now() < end; await wait(150)) {
+  const made = t2.madeWallet();
+  if (made) money = await kit.venueMoney(made.address).catch(() => 0n);
+}
+if (money === 0n) kit.fail('no money came');
+const t0 = Date.now();
+await opened;
+print(`money is there: ${money / 10n ** 18n}`);
+// The others are opened right after it.
+const [after, look] = [await t2.ctx.newPage(), await t2.ctx.newPage()];
+const goes = [after.goto(`${kit.PUBLIC}/home?plain`), look.goto(`${kit.PUBLIC}/money`)].map((x) => x.catch(() => null));
+const last = {};
+let shots = 0;
+const seen = async (name, words) => {
+  if (last[name] === words) return;
+  last[name] = words;
+  print(`${((Date.now() - t0) / 1000).toFixed(1)} s, ${name}: ${words}`);
+  if (name === 'Money, opened after' && !/not there yet/.test(words) && shots < 5) {
+    await look.screenshot({ type: 'png', path: `${kit.here.out}/money-${shots++}-${Math.round((Date.now() - t0) / 1000)}s.png` });
+  }
+};
+while (Date.now() - t0 < 50000) {
+  await seen('plain, opened before', await plain(before));
+  await seen('plain, opened after', await plain(after));
+  await seen('Money, opened after', await room(look));
+  await wait(250);
+}
+await Promise.all(goes);
+await look.screenshot({ type: 'png', path: `${kit.here.out}/money-end.png` });
+await after.screenshot({ type: 'png', path: `${kit.here.out}/plain-end.png`, fullPage: true });
