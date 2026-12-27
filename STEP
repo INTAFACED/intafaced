@@ -1,0 +1,1 @@
+t = await home('phone'); print(await t.long('ETH', 300)); print(await t.short('BTC', 400, { limit: 60000, stop: false })); print(await t.close('ETH'));
