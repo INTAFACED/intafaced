@@ -773,6 +773,7 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       at: NOW,
     });
     const moves = cell<readonly Move[]>({ is: 'known', value: [], at: NOW });
+    const leftRead = cell(true);
     const trades = cell<readonly Trade[]>({
       is: 'known',
       value: [
@@ -813,6 +814,7 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       tradingStays: () => false,
       ways,
       moves,
+      leftRead,
       trades,
       platformFeeBps: () => '0',
       moneyPreview: (d) => ({ amount: d.amount === 'all' ? '2500' : d.amount }),
@@ -852,7 +854,11 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     const left: Partial<Move> = { from: { where: 'trading' }, to: { where: 'wallet' }, state: 'arrived', startedAt: NOW - 10 * 60_000 };
     moves.set({ is: 'known', value: [left as Move], at: NOW });
     expect(words()).toBe('Move $300 of your $900 profit from trading to your wallet?');
+    // Catches: profit that was taken out offered again because the exchange's list of withdrawals failed, which leaves `moves` read but empty (#19651).
     moves.set({ is: 'known', value: [], at: NOW });
+    leftRead.set(false);
+    expect(words()).toBeNull();
+    leftRead.set(true);
     trades.set({ is: 'known', value: [won!], at: NOW });
 
     // Set safe money to $2,500 -> fully covered by $2,500 in wallet -> win offer appears!
