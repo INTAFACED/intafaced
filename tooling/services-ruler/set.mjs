@@ -36,6 +36,9 @@ export async function freshStarts({ stack, STATE, result, say, save, startCost }
       await inTurn(`fresh-${i}`, async () => {
         const env = { LOCAL_STACK_STATE: `${STATE}-fresh-${i}` };
         const timeline = {};
+        // What this checkout has built is known to its first copy only; the ones GitHub and the testers start are told, and so is this.
+        fs.mkdirSync(env.LOCAL_STACK_STATE, { recursive: true, mode: 0o700 });
+        fs.copyFileSync(path.join(STATE, 'build-stamp.json'), path.join(env.LOCAL_STACK_STATE, 'build-stamp.json'));
         const { ms, said } = await stack(['start', '--no-admin'], env, timeline);
         const cost = startCost(env.LOCAL_STACK_STATE);
         await stack(['stop'], env);

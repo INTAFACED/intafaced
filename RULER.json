@@ -1,7 +1,14 @@
 {
  "runs": [],
- "pairs": [],
- "past": "x10/reads-line",
- "script": "reads.mjs",
- "at": 1798353449
+ "pairs": [
+  {
+   "name": "load-early-1",
+   "before": "bench/services-both-starts",
+   "after": "x10/load-early",
+   "mode": "starts"
+  }
+ ],
+ "past": "",
+ "script": "past.mjs",
+ "at": 1798353535
 }
