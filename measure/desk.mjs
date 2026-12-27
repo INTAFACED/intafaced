@@ -131,7 +131,7 @@ if (does('back')) {
       got[which].push(at);
       await context.close();
     }
-    console.log(`KEPT ${process.platform}${AT} ${size} ${line}: ${kept} of ${got.new.length} came back to a picture${kept < got.new.length ? ', SO THESE NUMBERS SAY LITTLE' : ''}`);
+    console.log(`KEPT ${process.platform}${AT} ${size} ${line}: ${kept} of ${got.new.length} came back to a picture, and ${got.new.filter((x) => x['last seen']).length} saw it, ${got.new.filter((x) => x['last seen'] && !(x['last over seen'] < x['desk seen'] - 60)).length} until the desk stood${kept < got.new.length ? ', SO THESE NUMBERS SAY LITTLE' : ''}`);
     if (!line) {
       const turns = got.old.map((one, i) => got.new[i]['desk seen'] - one['desk seen']).filter(Number.isFinite), all = (which) => got[which].map((x) => Math.round(x['desk seen'] ?? NaN)).sort((a, b) => a - b).join(' ');
       console.log(`CACHED ${process.platform}${AT} ${size}: the desk ${mid(got.old.map((x) => x['desk seen']))} -> ${mid(got.new.map((x) => x['desk seen']))}, turn by turn ${mid(turns)} ms (${turns.filter((t) => t > 0).length} of ${turns.length} later); old ${all('old')}; new ${all('new')}`);
