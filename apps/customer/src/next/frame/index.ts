@@ -69,6 +69,7 @@ export default function dress(frame: Frame): void {
       while (row.scrollWidth > row.clientWidth + 1 && others.length) others.pop()!.hidden = true;
     }
   };
+  frame.begin();
   // The first picture had no place for the boxes of a desk that changed since.
   if (!frame.over && !frame.stands) draw();
   const resized = (): void => {

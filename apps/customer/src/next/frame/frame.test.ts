@@ -68,6 +68,7 @@ const close = () => {
 };
 
 beforeEach(() => {
+  vi.stubGlobal('requestAnimationFrame', (draw: () => void) => draw());
   area = { w: 1821, h: 807 };
   vi.stubGlobal('devicePixelRatio', 1);
   for (const [name, side] of [
@@ -134,6 +135,17 @@ it('puts the boxes of the first desk where the desk has them, in windows of ever
     expect(begins(w, h).length).toBeGreaterThan(8);
 });
 
+// Catches: a second drawing over the words when the desk's files are here before the page's first picture, and an empty desk for whoever has it in the background.
+it('is drawn once, by whoever comes first', () => {
+  const later: (() => void)[] = [];
+  vi.stubGlobal('requestAnimationFrame', (draw: () => void) => later.push(draw));
+  open();
+  const stood = shade()!.querySelector('.summit');
+  expect(places().length).toBeGreaterThan(8);
+  later[0]!();
+  expect(shade()!.querySelector('.summit')).toBe(stood);
+});
+
 // Catches: the boxes of the desk as it was before somebody changed it, or in a window of another size, or on the way to the film's desk.
 it('has a desk of their own in the first picture from the second visit on, and never an old one', () => {
   localStorage.setItem('intafaced.next.size.desk.plain', '1');
@@ -157,8 +169,6 @@ it('has a desk of their own in the first picture from the second visit on, and n
   early();
   expect(places()).toEqual([]);
   document.getElementById(FRAME)!.remove();
-  vi.unstubAllGlobals();
-  vi.stubGlobal('devicePixelRatio', 1);
   localStorage.setItem(BEGINS, 'flow');
   early();
   expect(places()).toEqual([]);

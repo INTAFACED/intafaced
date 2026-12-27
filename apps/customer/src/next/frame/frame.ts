@@ -12,7 +12,9 @@ export interface Frame {
   said: boolean;
   /** The real desk is here. */
   over: boolean;
-  /** The first picture had the boxes. */
+  /** Draws the first picture, once. */
+  begin(): void;
+  /** It had the boxes. */
   stands: boolean;
   /** The keys that open the search, as they are printed on this keyboard: the first on its cap, and both in a line. */
   readonly search: readonly [cap: string, both: string];

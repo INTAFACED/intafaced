@@ -61,22 +61,28 @@ export default function first({ sheets, letters, rest, asked }: Given): void {
   sizeAhead('desk');
   host.style.cssText = 'position:fixed;inset:0;z-index:1;pointer-events:none';
   shade.append(...links, h('style', '', sheet));
+  page.append(host);
+  // A word that needs the letters, though nobody sees it, brings them with the first drawing and ahead of the app's scripts. A hint waits behind those, and
+  // for a hint or a `load()` Chrome holds back the page's first picture, up to 100 ms.
+  const word = h('i', { style: 'position:absolute;visibility:hidden;font:12px Inter' }, 'a');
   if (letters) {
-    // A word that needs them, though nobody sees it, brings them with the first drawing and ahead of the app's scripts. A hint waits behind those, and
-    // for a hint or a `load()` Chrome holds back the page's first picture, up to 100 ms.
-    const inter = new FontFace('Inter', `url(${letters})`, { weight: '100 900' }),
-      word = h('i', { style: 'position:absolute;visibility:hidden;font:12px Inter' }, 'a');
+    const inter = new FontFace('Inter', `url(${letters})`, { weight: '100 900' });
     document.fonts.add(inter);
-    shade.append(word);
     come.push(inter.loaded.then(() => word.remove()));
   }
-  page.append(host);
 
+  let begun = false;
   const frame: Frame = {
     who: likely(),
     said: false,
     over: false,
     stands: false,
+    begin() {
+      if (begun || frame.over) return;
+      draw();
+      if (letters) shade.append(word);
+      performance.mark(FRAME);
+    },
     search: [cap('mod'), keys('mod K')],
     shade,
     links,
@@ -111,6 +117,7 @@ export default function first({ sheets, letters, rest, asked }: Given): void {
   };
   frame.come.catch(() => undefined);
   const draw = (): void => {
+    begun = true;
     const { who } = frame,
       { main } = frame.room(),
       { area } = frame;
@@ -133,8 +140,8 @@ export default function first({ sheets, letters, rest, asked }: Given): void {
     frame.stands = boxes.length > 0;
   };
   window.__ifcFrame = frame;
-  draw();
-  performance.mark(FRAME);
+  // Right before the page's first picture is painted. Until then the head script is out of the way, and the question who this is leaves first.
+  requestAnimationFrame(frame.begin);
   if (rest) document.head.append(h('script', { type: 'module', crossorigin: 'anonymous', src: rest }));
 
   let soon: ReturnType<typeof setTimeout> | undefined;
@@ -162,6 +169,6 @@ export default function first({ sheets, letters, rest, asked }: Given): void {
       frame.said = true;
       if (frame.over) return;
       if (frame.told) frame.told(same);
-      else if (!same) draw();
+      else if (!same && begun) draw();
     };
 }
