@@ -1,5 +1,5 @@
 import type { Receipt } from '@intafaced/payout-desk-contract';
-import { afterAll, expect, inject, it as inVitest } from 'vitest';
+import { afterAll, beforeAll, expect, inject, it as inVitest } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { copyOf } from '../support/database.js';
@@ -12,16 +12,18 @@ import { codeOf, usdc, World, type Person } from '../support/world.js';
  * Most of the time a test waits for a block or for the page to look again. So they run side by side in one world, as firms do: each has a
  * firm, wallets, people and titles of its own. The longest go first, so that the short ones fill the time beside them.
  */
-async function newWorld(): Promise<{ w: World; end: () => Promise<void> }> {
-  const { url, drop } = await copyOf(inject('ready')!);
-  const w = await World.create(url, { blockSeconds: 0.1 }, true);
-  const end = () => w.stop().finally(drop);
-  await w.start({ env: { PAYOUT_DESK_TWO_APPROVERS_FROM: '1000' } }).catch((err) => end().then(() => Promise.reject(err)));
-  return { w, end };
-}
-/** The one that most tests are in. Made by the first of them, while the others make their own. */
-let shared: ReturnType<typeof newWorld> | undefined;
-afterAll(async () => (await shared)?.end());
+let w: World;
+let drop: () => Promise<void>;
+beforeAll(async () => {
+  const ready = await copyOf(inject('ready')!);
+  drop = ready.drop;
+  w = await World.create(ready.url, { blockSeconds: 0.2 }, true);
+  await w.start({ env: { PAYOUT_DESK_TWO_APPROVERS_FROM: '1000' } });
+});
+afterAll(async () => {
+  await w?.stop();
+  await drop?.();
+});
 
 const wallet = () => privateKeyToAccount(generatePrivateKey());
 const csv = (people: readonly Person[]): string =>
@@ -30,16 +32,13 @@ const csv = (people: readonly Person[]): string =>
 const amountIn = (text: string): bigint => parseAmount(/([\d,]+\.\d+)/.exec(text)![1]!.replaceAll(',', ''));
 const total = (people: readonly Person[]): bigint => people.reduce((sum, p) => sum + parseAmount(p.amount), 0n);
 
-const together = inVitest.extend<{
-  w: World;
+const it = inVitest.extend<{
   /** Opens a page, which is closed when the test ends. */
   open: typeof Page.open;
   /** Somebody comes with a wallet that holds money, and opens a desk. */
   firm: (name: string) => Promise<{ page: Page; wallets: ReturnType<typeof wallet>[] }>;
 }>({
   // oxlint-disable-next-line no-empty-pattern -- vitest reads from this pattern what is needed
-  w: async ({}, use) => use((await (shared ??= newWorld())).w),
-  // oxlint-disable-next-line no-empty-pattern -- the same
   open: async ({}, use) => {
     const pages: Page[] = [];
     await use(async (...args) => {
@@ -49,7 +48,7 @@ const together = inVitest.extend<{
     });
     for (const page of pages) await page.close();
   },
-  firm: async ({ w, open }, use) => {
+  firm: async ({ open }, use) => {
     await use(async (name) => {
       const wallets = [wallet(), wallet()];
       await w.chain.mint(wallets[0]!.address, usdc(10_000));
@@ -60,16 +59,18 @@ const together = inVitest.extend<{
       return { page, wallets };
     });
   },
-});
-const it = together.concurrent;
-/** For a test that makes many blocks at once: while the server reads them, it answers everybody "Try again in a moment". */
-const test = together.extend<{ w: World }>({
-  // oxlint-disable-next-line no-empty-pattern -- the same
-  w: async ({}, use) => {
-    const { w, end } = await newWorld();
-    await use(w).finally(end);
-  },
 }).concurrent;
+
+/**
+ * Makes everything that is in a block now final. A few blocks at a time: while a server reads many at once, it answers everybody "Try again
+ * in a moment", and the other tests are its customers too.
+ */
+async function finalize(): Promise<void> {
+  for (let left = w.chain.finalAfter + 2; left > 0; left -= 4) {
+    await w.chain.client.mine({ blocks: Math.min(left, 4) });
+    await w.caughtUp();
+  }
+}
 
 async function check(page: Page, title: string, list: string): Promise<void> {
   await page.press('New payout');
@@ -92,7 +93,7 @@ const sums = (page: Page) => ({
   soFar: page.all('.so-far').length === 0 ? 0n : amountIn(page.text('.so-far .fig')),
 });
 
-it('a list with mistakes, put right on the page, approved by two, paid to the last digit and proven', async ({ w, firm }) => {
+it('a list with mistakes, put right on the page, approved by two, paid to the last digit and proven', async ({ firm }) => {
   const { page, wallets } = await firm('Lantern');
   const people = w.people(3).map((p, i) => ({ ...p, amount: ['400.000001', '350.75', '420.5'][i]! }));
   const wrong = people.map((p, i) => ({ ...p, address: i === 1 ? ('0x12' as const) : p.address, amount: i === 2 ? '1.250' : p.amount }));
@@ -126,10 +127,7 @@ it('a list with mistakes, put right on the page, approved by two, paid to the la
   expect(sums(page).rows).toBe(total(people));
 });
 
-test('one payment came back: the row, "Paid so far" and the network say the same, and only that person is paid again', async ({
-  w,
-  firm,
-}) => {
+it('one payment came back: the row, "Paid so far" and the network say the same, and only that person is paid again', async ({ firm }) => {
   const { page, wallets } = await firm('Meridian');
   const people = w.people(4);
   const unlucky = people[1]!;
@@ -148,7 +146,7 @@ test('one payment came back: the row, "Paid so far" and the network say the same
   expect(usdc(10_000) - (await w.balance(wallets[0]!.address))).toBe(usdc(formatAmount(arrived)));
   expect(page.text('.hero')).toContain('1 came back');
 
-  await w.finalize();
+  await finalize();
   await page.press('Pay ');
   await page.sees('instead of the one that came back', '.hero');
   const other = w.people(1)[0]!.address;
@@ -163,8 +161,7 @@ test('one payment came back: the row, "Paid so far" and the network say the same
   expect(sums(page).rows).toBe(total(people));
 });
 
-test('the same people for the next month: new references by themselves, every link at once, and another tab in between', async ({
-  w,
+it('the same people for the next month: new references by themselves, every link at once, and another tab in between', async ({
   firm,
   open,
 }) => {
@@ -182,7 +179,7 @@ test('the same people for the next month: new references by themselves, every li
   for (const [i, line] of lines.entries())
     expect(await w.ok<Receipt>('GET', `/v1/receipts/${codeOf(line)}`)).toMatchObject({ name: people[i]!.name, amount: people[i]!.amount });
 
-  await w.finalize();
+  await finalize();
   // A draft of another tab for the same month pays nobody and takes no month away.
   const key = JSON.parse(page.window.sessionStorage.getItem('payout-desk:session') ?? 'null');
   const body = { title: 'January 2099', list: { lines: people.map(({ address, amount }) => ({ address, amount })) } };
@@ -210,7 +207,7 @@ test('the same people for the next month: new references by themselves, every li
   for (const p of people) expect(received.get(p.address)).toEqual([usdc(p.amount), usdc(p.amount)]);
 });
 
-it('a paid list pasted again: who was paid what and when, and only a step of its own pays them once more', async ({ w, firm }) => {
+it('a paid list pasted again: who was paid what and when, and only a step of its own pays them once more', async ({ firm }) => {
   const { page, wallets } = await firm('Orchard');
   const people = w.people(3);
   const list = ['name,address,amount', ...people.map((p) => `${p.name},${p.address},${p.amount}`)].join('\n');
@@ -244,7 +241,6 @@ it('a paid list pasted again: who was paid what and when, and only a step of its
 });
 
 it('the same title with every amount a cent higher: what each got is said, and one changed amount doesn’t pass by itself', async ({
-  w,
   firm,
 }) => {
   const { page } = await firm('Cents');
@@ -292,7 +288,7 @@ it('the same title with every amount a cent higher: what each got is said, and o
   expect(page.text('.the-list')).toContain(`got ${people[0]!.amount} today, July 2098`);
 });
 
-it('something new in the list since it was opened: the answer stays to be read, and a withdrawn payout goes on', async ({ w, firm }) => {
+it('something new in the list since it was opened: the answer stays to be read, and a withdrawn payout goes on', async ({ firm }) => {
   const { page } = await firm('Two Tabs');
   const people = w.people(2);
   await check(page, 'Hats', csv(people));
@@ -322,7 +318,7 @@ it('something new in the list since it was opened: the answer stays to be read, 
   expect(await w.sql`SELECT 1 FROM payouts WHERE title = 'Shoes' AND state = 'draft' AND version = 2`).toHaveLength(1);
 });
 
-it('amounts with a comma from a spreadsheet: one press reads all of them, with the total said before it', async ({ w, firm }) => {
+it('amounts with a comma from a spreadsheet: one press reads all of them, with the total said before it', async ({ firm }) => {
   const { page } = await firm('Komma');
   const written = ['1.250,75', '1.000', '0,000001'];
   const people = w.people(3).map((p, i) => `${p.name};${p.address};${written[i]}`);
@@ -338,7 +334,7 @@ it('amounts with a comma from a spreadsheet: one press reads all of them, with t
   expect(read!.amounts).toEqual(['1250.75', '1000', '0.000001']);
 });
 
-it('whoever has a desk in this browser is welcomed back by its name after the browser was closed', async ({ w, firm, open }) => {
+it('whoever has a desk in this browser is welcomed back by its name after the browser was closed', async ({ firm, open }) => {
   const { page, wallets } = await firm('Quiet Works');
   const later = await open(w.server.url, { wallets, sameBrowserAs: page });
   await later.sees('Quiet Works', '.door');
@@ -357,7 +353,7 @@ it('whoever has a desk in this browser is welcomed back by its name after the br
   await elsewhere.sees('This wallet has a desk already: Quiet Works.', 'body');
 });
 
-it('the list was changed while somebody read it: that page signs nothing', async ({ w, firm, open }) => {
+it('the list was changed while somebody read it: that page signs nothing', async ({ firm, open }) => {
   const { page, wallets } = await firm('Harbor');
   const first = w.people(2);
   await check(page, 'February', csv(first));
@@ -379,7 +375,7 @@ it('the list was changed while somebody read it: that page signs nothing', async
   expect(await w.balance(wallets[0]!.address)).toBe(usdc(10_000));
 });
 
-it('nobody sees another firm’s payouts, and whoever was paid sees only their own payment', async ({ w, firm, open }) => {
+it('nobody sees another firm’s payouts, and whoever was paid sees only their own payment', async ({ firm, open }) => {
   const { page } = await firm('Northwind');
   const people = w.people(3);
   await check(page, 'March for Northwind', csv(people));
