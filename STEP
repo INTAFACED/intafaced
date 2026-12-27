@@ -1,10 +1,12 @@
-const h = page.getByRole('button', { name: /Hold to long ETH/ }).last();
-const bb = await h.boundingBox(); await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.down(); await page.waitForTimeout(1500); await page.mouse.up();
-await page.waitForTimeout(3000); await t.snap('c-after');
-const ask = async (s, shot) => {
-  await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(300);
-  await page.keyboard.press('Control+a'); await page.keyboard.type(s, { delay: 5 }); await page.waitForTimeout(1800);
-  const d = await page.evaluate(() => { let e = document.activeElement; for (let n = 0; n < 9 && e?.parentElement; n++) { e = e.parentElement; if (e.innerText?.length > 60 && e.offsetHeight > 160) break; } return e?.innerText?.replace(/\n+/g, ' | ').split('| Live | Your account')[0].slice(0, 380); });
-  print('SAY', s); print('  ->', d); if (shot) await t.snap(shot);
-};
-await ask('Am I safe?', 'c-safe'); await ask('is my money ok tonight?', 'c-safe2'); await ask('how much can i lose'); await ask('sell half my eth when it hits 1700'); await ask('get me out of ethereum'); await ask('move my stop to where i got in');
+const base = new URL(page.url()).origin;
+await page.goto(base + '/trade/futures?symbol=ETH-PERP', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(5000);
+const txt = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+await page.keyboard.press('Escape');
+const row = page.getByText(/ETH/).filter({ hasText: /0\.5/ }).first(); await row.click({ timeout: 2500 }).catch(() => print('no row'));
+let b = await txt(); await page.keyboard.press('s'); await page.waitForTimeout(900); let a = await txt();
+const diff = (x, y) => y.split(' | ').filter(z => !x.split(' | ').includes(z) && !/^[\d.,+−%$-]+$/.test(z)).slice(0, 14);
+print('S', diff(b, a)); await t.snap('d-key-s'); await page.keyboard.press('Escape');
+b = await txt(); await page.keyboard.press('e'); await page.waitForTimeout(900); a = await txt(); print('E', diff(b, a)); await page.keyboard.press('Escape');
+print('ONECLICK', (a.match(/[^|]*(one.?click|one.?tap|without review|skip.{0,10}review)[^|]*/gi) || []).slice(0, 5));
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('one-click trading', { delay: 5 }); await page.waitForTimeout(1500);
+print('SEARCH one-click:', await page.evaluate(() => { let e = document.activeElement; for (let n = 0; n < 9 && e?.parentElement; n++) { e = e.parentElement; if (e.innerText?.length > 40 && e.offsetHeight > 120) break; } return e?.innerText?.replace(/\n+/g, ' | ').slice(0, 300); })); await t.snap('d-oneclick');
