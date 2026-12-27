@@ -1,4 +1,5 @@
 // tooling-tests: first.
+import './timing-probe.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn, spawnSync } from 'node:child_process';
@@ -33,11 +34,10 @@ let engine = ['docker'];
 let memory;
 // What stands for an image in `run`: its name, or in podman a folder with its files.
 let postgresImage = [PG_IMAGE];
-let promtoolImage = ['--entrypoint', 'promtool', PROM_IMAGE];
 
-const runAsync = (args) =>
+const runAsync = (args, prefix = []) =>
   new Promise((resolve) => {
-    const [program, ...first] = engine;
+    const [program, ...first] = [...prefix, ...engine];
     execFile(program, [...first, ...args], { encoding: 'utf8' }, (err, stdout, stderr) =>
       resolve({ status: err ? (err.code ?? 1) : 0, stdout, stderr }),
     );
@@ -50,10 +50,14 @@ const docker = async (args) => {
 /** Gets both images ready: Docker's own if it has them, else their files in podman, else a pull. Then promtool runs. */
 async function prepare() {
   const images = [PG_IMAGE, PROM_IMAGE];
+  const canPodman = existsSync('/dev/shm') && spawnSync('podman', ['--version']).status === 0;
+  // Asked for at once, because the answer from Docker takes as long as the first of these requests.
+  const found = canPodman ? images.map((image) => imageFiles(image)) : [];
+  for (const f of found) f.catch(() => {});
   if ((await runAsync(['image', 'inspect', ...images])).status !== 0) {
-    if (existsSync('/dev/shm') && spawnSync('podman', ['--version']).status === 0) {
+    if (canPodman) {
       try {
-        return await inMemory();
+        return await inMemory(...found);
       } catch (e) {
         console.error(`Docker is used, because podman in memory did not work here: ${e.message}`);
         await removeAll();
@@ -62,15 +66,15 @@ async function prepare() {
     }
     await Promise.all(images.map((image) => docker(['pull', '-q', image])));
   }
-  startPromtool();
+  startPromtool([PROM_IMAGE]);
   await docker(['volume', 'create', VOLUME]);
 }
 
-async function inMemory() {
+async function inMemory(pgFiles, promFiles) {
   memory = mkdtempSync('/dev/shm/pg-backup-');
   engine = ['podman', '--root', join(memory, 'root'), '--runroot', join(memory, 'run'), '--tmpdir', join(memory, 'tmp')];
   const files = join(memory, 'files');
-  for (const dir of ['', 'layers', 'postgres', 'promtool']) mkdirSync(join(files, dir));
+  for (const dir of ['', 'layers', 'postgres']) mkdirSync(join(files, dir));
   backupsAt = join(memory, 'backups');
   mkdirSync(backupsAt);
   const fileOf = (l) => `/files/layers/${l.digest.slice(7)}`;
@@ -80,9 +84,7 @@ async function inMemory() {
   const unpack = (script) =>
     docker(['run', '--rm', ...ALONE, '-v', `${files}:/files`, '--entrypoint', 'sh', base, '-ec', script.join('\n')]);
 
-  const promFiles = imageFiles(PROM_IMAGE);
-  promFiles.catch(() => {});
-  const pg = await imageFiles(PG_IMAGE);
+  const pg = await pgFiles;
   const alpine = store(pg, pg.layers[0]).then(() => docker(['import', '-q', join(memory, fileOf(pg.layers[0])), base]));
   const postgres = async () => {
     await Promise.all([alpine, ...pg.layers.slice(1).map((l) => store(pg, l))]);
@@ -98,9 +100,7 @@ async function inMemory() {
     assert.notEqual(step, -1, 'no layer holds promtool');
     const layer = prom.layers[step];
     await Promise.all([alpine, store(prom, layer)]);
-    await unpack([`tar -xf ${fileOf(layer)} -C /files/promtool; rm ${fileOf(layer)}`]);
-    promtoolImage = ['--entrypoint', '/bin/promtool', '--tmpfs', '/tmp', '--rootfs', `${join(files, 'promtool')}:O`];
-    startPromtool();
+    startPromtool(['-v', `${files}:/files:ro`, base], `tar -xf ${fileOf(layer)} -C /tmp\nPATH=/tmp/bin:$PATH`);
   };
   const all = await Promise.allSettled([postgres(), promtool()]);
   const failed = all.find((r) => r.status === 'rejected');
@@ -334,12 +334,13 @@ test('only the newest KEEP backups are kept, and a leftover .partial is cleared'
   );
 });
 
-function startPromtool() {
-  promtoolRuns = runPromtool();
+function startPromtool(image, before = '') {
+  promtoolRuns = runPromtool(image, before);
   promtoolRuns.catch(() => {});
 }
 
-async function runPromtool() {
+/** promtool's three runs, side by side in one container of `image`, after the shell lines `before`. */
+async function runPromtool(image, before) {
   copyFileSync(join(INFRA, ALERT_TESTS), join(PLANTED, ALERT_TESTS));
   const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');
   const planted = rules.replace(
@@ -347,26 +348,26 @@ async function runPromtool() {
     '$110m',
   );
   writeFileSync(join(PLANTED, 'prometheus-alerts.yaml'), planted);
-  // Each run lasts about a second, so collecting its garbage is wasted work.
-  const promtool = (dir, args) =>
-    runAsync([
-      'run',
-      '--rm',
-      '-e',
-      'GOGC=off',
-      ...(memory ? ALONE : ['--network', 'none']),
-      '-v',
-      `${dir}:/cfg:ro`,
-      '-w',
-      '/cfg',
-      ...promtoolImage,
-      ...args,
-    ]);
-  const [config, tested, faulty] = await Promise.all([
-    promtool(INFRA, ['check', 'config', 'prometheus.yaml']),
-    promtool(INFRA, ['test', 'rules', ALERT_TESTS]),
-    promtool(PLANTED, ['test', 'rules', ALERT_TESTS]),
-  ]);
+  const end = randomBytes(8).toString('hex');
+  // Each run lasts about a second, so collecting its garbage (GOGC) is wasted work.
+  const lines = [
+    before,
+    'export GOGC=off',
+    'one() { cd "$2"; n=/tmp/$1; shift 2; promtool "$@" >$n.out 2>$n.err; echo $? >$n.status; }',
+    'one config /cfg check config prometheus.yaml &',
+    `one tested /cfg test rules ${ALERT_TESTS} &`,
+    `one faulty /planted test rules ${ALERT_TESTS} &`,
+    'wait',
+    `for n in config tested faulty; do for f in out err status; do cat /tmp/$n.$f; printf ${end}; done; done`,
+  ];
+  const mounts = ['-v', `${INFRA}:/cfg:ro`, '-v', `${PLANTED}:/planted:ro`];
+  const alone = memory ? ALONE : ['--network', 'none'];
+  // `nice`: the Postgres half takes longer, so it goes first where both want the processor.
+  const args = ['run', '--rm', ...alone, ...mounts, '--entrypoint', 'sh', ...image, '-ec', lines.join('\n')];
+  const done = await runAsync(args, ['nice', '-n', '19']);
+  assert.equal(done.status, 0, done.stderr);
+  const answers = done.stdout.split(end);
+  const [config, tested, faulty] = [0, 3, 6].map((i) => ({ stdout: answers[i], stderr: answers[i + 1], status: Number(answers[i + 2]) }));
   return { config, tested, faulty, rules, planted };
 }
 
