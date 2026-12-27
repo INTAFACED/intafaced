@@ -1,13 +1,4 @@
-const fs = await import('node:fs');
-const css = `body{margin:0;background:#2b2d2e;color:#eee;font:600 22px system-ui;padding:28px;display:inline-block}div.r{display:flex;gap:26px;margin-bottom:26px}figure{margin:0}figcaption{margin:0 0 10px;height:56px}img{display:block;border-radius:10px}`;
-const make = async (out, w, rows) => {
-  const html = '<style>' + css + '</style>' + rows.map((r) => '<div class=r>' + r.map(([t, f]) => `<figure><figcaption style="width:${w}px">${t}</figcaption><img width=${w} src="data:image/png;base64,${fs.readFileSync('/tmp/' + f + '.png').toString('base64')}"></figure>`).join('') + '</div>').join('');
-  const p = await page.context().newPage(); await p.setViewportSize({ width: 2400, height: 1400 }); await p.setContent(html); await p.locator('body').screenshot({ path: '/tmp/' + out }); await p.close();
-};
-await make('sentence-phone.png', 390, [[
-  ['The next visit, while the account is read', 'new-phone-late-second-held'], ['The sentence takes the card over, nothing moved', 'new-phone-late-second-end'],
-  ['When none comes: the calm card, for this visit', 'new-phone-late---gone-second-end']]]);
-await make('sentence-computer.png', 1000, [[
-  ['The next visit, while the account is read: "Moving most" is there from the first moment', 'new-computer-late-second-held'], ['A moment later: nothing moved', 'new-computer-late-second-end']],
-  [['Nothing to say, five lines in "Comes next": "Moving most" fills the rest', 'new-computer-late---gone-second-end']]]);
-print('done');
+const { spawnSync } = await import('node:child_process');
+const sh=(c,t=560000)=>{const s=Date.now();const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print((r.stdout+r.stderr).split('\n').filter((x)=>!/npm warn/.test(x)).join('\n').trim().slice(-5000)+' ('+Math.round((Date.now()-s)/1000)+' s)');};
+const build=(ref,to)=>sh(`git reset -q --hard; rm -f apps/customer/tests/real-app/next-one-line-*.pw.mjs; git fetch -q --depth 1 origin ${ref}; git checkout -q --detach FETCH_HEAD; git log --oneline -1; pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1; pnpm turbo run build --filter=@intafaced/customer 2>&1 | grep -E "Tasks|rror"; rm -rf ${to}; cp -r apps/customer/dist ${to}; node apps/customer/deployment/first-files.mjs 2>&1 | tail -12`);
+build('7dedd5d6c875ff723e45dd26827e72016c24fbb4','/tmp/d-main'); build('be11a6bc14c5eeeff6e41c2169b5c2b7c7956bfd','/tmp/d-frame');
