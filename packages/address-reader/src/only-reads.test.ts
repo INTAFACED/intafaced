@@ -69,6 +69,10 @@ it('asks only the closed list, and nothing a caller adds travels with it', () =>
     { type: 'userTwapSliceFills', user: ADDRESS },
     { type: 'userFunding', user: ADDRESS, startTime: 5 },
   ]);
+  expect(JSON.parse(streamMessage('subscribe', { of: 'paid', address: ADDRESS, ...extra } as Stream))).toEqual({
+    method: 'subscribe',
+    subscription: { type: 'userFundings', user: ADDRESS },
+  });
   expect(JSON.parse(streamMessage('subscribe', { of: 'leverage', address: ADDRESS, coin: 'BTC', ...extra } as Stream))).toEqual({
     method: 'subscribe',
     subscription: { type: 'activeAssetData', user: ADDRESS, coin: 'BTC' },

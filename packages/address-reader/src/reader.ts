@@ -150,7 +150,7 @@ function orderSameMsFills(lines: readonly RealFill[]): RealFill[] {
 }
 
 /** A list that is cut somewhere: it ends among the fills of its first moment. An empty one is whole. */
-const cut = (lines: readonly RealFill[]): RealLines<RealFill> => ({ lines, fromMs: lines[0] ? lines[0].atMs + 1 : null });
+const cut = <T extends { readonly atMs: number }>(lines: readonly T[]): RealLines<T> => ({ lines, fromMs: lines[0] ? lines[0].atMs + 1 : null });
 
 /** What was read a moment ago, with the newest lines behind it. Null: the two don't meet, so something could be missing in between. */
 function joined(old: RealLines<RealFill>, { fromMs, lines }: RealLines<RealFill>): RealLines<RealFill> | null {
@@ -165,18 +165,25 @@ class Newest {
   private readonly lists = new Map<Trades, RealLines<RealFill>>();
   /** Not asked for yet, or something was traded since. */
   private readonly older = new Set<Trades>(TRADES);
+  /** What holding positions cost. Its hours are counted where it is used, so nothing goes wrong when one more is paid meanwhile. */
+  paid: RealLines<RealFunding> | null = null;
 
   constructor(private readonly address: string) {}
 
-  hear(of: Trades, data: Json): void {
+  hear(of: Trades | 'paid', data: Json): void {
     try {
+      if (of === 'paid') {
+        const lines = read.newestPaid(data);
+        if (lines) this.paid = cut(lines);
+        return;
+      }
       const lines = read.newestOf(data, this.address);
       if (!lines) return void this.older.add(of);
       this.lists.set(of, cut(lines));
       this.older.delete(of);
     } catch {
       // What can't be read is not told. The whole list is asked for as before.
-      this.lists.delete(of);
+      if (of !== 'paid') this.lists.delete(of);
     }
   }
 
@@ -656,6 +663,7 @@ export class AddressReader {
         },
         gone: () => lost(new AddressReaderError('down', 'the connection to the exchange ended')),
       });
+      listen({ of: 'paid', address });
       const first = await next();
       let tokens = await known;
       if (this.isNew(first, tokens)) {
@@ -673,7 +681,7 @@ export class AddressReader {
         if (steady || this.clock() > until) {
           // An account that keeps trading is ahead of what was told about its trades.
           const trades = steady ? newest.all() : null;
-          return { ...now, leverage, steady, ...(trades && { newest: trades }) };
+          return { ...now, leverage, steady, ...(trades && { newest: trades }), ...(newest.paid && { paid: newest.paid }) };
         }
         before = now;
       }
@@ -703,7 +711,7 @@ export class AddressReader {
     round: Required<Round>,
     money: RealMoney,
     tokens: ReadonlyMap<string, number>,
-  ): Omit<RealAccount, 'steady' | 'leverage' | 'newest'> {
+  ): Omit<RealAccount, 'steady' | 'leverage' | 'newest' | 'paid'> {
     try {
       const { atMs, lists } = read.placesOf(round.places);
       return {

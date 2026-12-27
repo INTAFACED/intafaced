@@ -1145,14 +1145,16 @@ describe('a visitor sees an account and gets none', () => {
       await held;
       return { fromMs: null, lines: [...older, ...newest] };
     });
+    const funding = vi.fn(async (): Promise<readonly RealFunding[] | null> => null);
     const w = start({
       ...reads(there()),
       fills,
+      funding,
       account: async (address) => {
         // The last trade of these two began before their newest lines.
         const waits = address === busy || address === slow;
         const slices = { fromMs: null, lines: [] };
-        return there({ dollars: '9000', newest: { fills: { fromMs, lines: waits ? newest.slice(1) : newest }, slices } });
+        return there({ dollars: '9000', newest: { fills: { fromMs, lines: waits ? newest.slice(1) : newest }, slices }, paid: slices });
       },
     });
     const looks = async (one: string, address = OTHER) => {
@@ -1165,7 +1167,9 @@ describe('a visitor sees an account and gets none', () => {
     for (let i = 0; i < 10; i++) people.push(await looks(`person ${i}`));
     for (const before of people) {
       const told = await before();
-      expect(told).toMatchObject({ state: 'coming', lent: false, tradesFrom: new Date(fromMs), closed: [{ result: a('12') }] });
+      expect(told).toMatchObject({ state: 'coming', lent: false, tradesFrom: new Date(fromMs) });
+      // It was over within the hour, so holding it cost nothing, and that is known already.
+      expect(told.closed).toMatchObject([{ result: a('12'), trade: { fundingTotal: ZERO } }]);
       expect(told.fills.map(({ id }) => id)).toEqual(['4:sell', '3:buy']);
     }
     expect(turns).toEqual(['person', 'person']);
@@ -1188,6 +1192,7 @@ describe('a visitor sees an account and gets none', () => {
       expect(whole.closed.map(({ filledAt }) => filledAt.getTime())).toEqual([newest[1]!.atMs, older[1]!.atMs]);
       expect(whole.tradesFrom).toBeNull();
     }
+    expect(funding).not.toHaveBeenCalled();
     // The others get the whole list as soon as a minute has room for it.
     expect((await people[9]!()).state).toBe('coming');
     w.now += 61_000;

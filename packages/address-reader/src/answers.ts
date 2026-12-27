@@ -283,20 +283,31 @@ export function newestOf(data: Json, address: string): readonly RealFill[] | nul
   return said.isSnapshot === true ? fillsOf(said.fills ?? said.twapSliceFills ?? null, address, 'oldest-first') : null;
 }
 
+/** The newest hours in which something was paid, as the open line tells them first. Null: they came since. */
+export function newestPaid(data: Json): readonly RealFunding[] | null {
+  const { isSnapshot, fundings } = obj(data, 'the newest funding');
+  return isSnapshot === true ? arr(fundings, 'the newest funding').map((raw) => paidOf(raw, obj(raw, 'a funding').time)) : null;
+}
+
 export const fundingOf = (data: Json): RealFunding[] =>
   arr(data, 'the funding').map((raw) => {
     const { time, delta } = obj(raw, 'a funding');
-    const paid = obj(delta, 'a funding');
-    const samples = typeof paid.nSamples === 'number' && Number.isInteger(paid.nSamples) && paid.nSamples > 1 ? paid.nSamples : undefined;
-    return {
-      coin: str(paid.coin, 'a funding’s market'),
-      size: amountOf(paid.szi, 'a funding’s position'),
-      rate: amountOf(paid.fundingRate, 'a funding rate'),
-      amount: amountOf(paid.usdc, 'a funding’s amount'),
-      atMs: int(time, 'a funding’s time'),
-      ...(samples === undefined ? {} : { samples }),
-    };
+    return paidOf(delta, time);
   });
+
+/** The list has what was paid a step further in than the open line does. */
+function paidOf(raw: Answer, time: Answer): RealFunding {
+  const paid = obj(raw, 'a funding');
+  const samples = typeof paid.nSamples === 'number' && Number.isInteger(paid.nSamples) && paid.nSamples > 1 ? paid.nSamples : undefined;
+  return {
+    coin: str(paid.coin, 'a funding’s market'),
+    size: amountOf(paid.szi, 'a funding’s position'),
+    rate: amountOf(paid.fundingRate, 'a funding rate'),
+    amount: amountOf(paid.usdc, 'a funding’s amount'),
+    atMs: int(time, 'a funding’s time'),
+    ...(samples === undefined ? {} : { samples }),
+  };
+}
 
 const SPANS = ['day', 'week', 'month', 'allTime'] as const;
 const FUTURES_SPANS = ['perpDay', 'perpWeek', 'perpMonth', 'perpAllTime'] as const;

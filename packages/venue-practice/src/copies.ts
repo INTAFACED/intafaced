@@ -21,7 +21,7 @@ import type {
   AccountWorthThen,
   UserVenueAccountCopy,
 } from '@intafaced/venue-contracts';
-import { beforeOf, heldFor, heldFrom, newestOf, type WholeTrade } from './before.js';
+import { beforeOf, heldFrom, isWhole, newestOf, withFunding } from './before.js';
 import { besideOf, historyOf, type CopySource } from './copy.js';
 
 export type AddressReads = Pick<
@@ -247,7 +247,11 @@ export class AccountCopies {
     const told = (state: AccountBefore['state']): AccountBefore => ({ state, lent: !shown, tradesFrom: null, closed: [], fills: [] });
     const { newest } = real;
     const about = { coins, untilMs: real.atMs };
-    let page = shown && newest ? newestOf(AddressReader.together(newest), about) : null;
+    const pageOf = (soFar: RealLines<RealFill>): AccountBefore | null => {
+      const one = shown ? newestOf(soFar, about) : null;
+      return one && withFunding(one, real.paid);
+    };
+    let page = newest ? pageOf(AddressReader.together(newest)) : null;
     const leaves = () => (page?.closed.length ? LEFT_TO_THE_OTHERS : 0);
     const turn = (count: number) => (this.roomFor('soon', { count, leaves: leaves() }) ? 'person' : 'past');
     const shared = shown ? null : this.sharedPast(address, real);
@@ -256,7 +260,7 @@ export class AccountCopies {
     if (!shared && !again && job.visitor && !this.roomFor('past', { leaves: leaves() })) return page ?? told('too_often');
     job.before = page ?? told('coming');
     const next = (soFar: RealLines<RealFill>) => {
-      page = (shown ? newestOf(soFar, about) : null) ?? page;
+      page = pageOf(soFar) ?? page;
       if (page) job.before = page;
       return turn(1);
     };
@@ -264,10 +268,11 @@ export class AccountCopies {
       newest ? this.reads.fills(address, again ? 'past' : turn(1), { newest, next }) : this.reads.fills(address, turn(2));
     (shared ?? (shown ? read() : this.readLentPast(address, real, read))).then(
       async (lines) => {
-        const before = beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs });
+        const before = withFunding(beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs }), real.paid);
+        const known = !shown || before.closed[0]?.trade?.fundingTotal !== undefined;
         // Its trades are here, so nobody waits with them for what holding the newest one cost.
-        job.before = shown ? { ...before, state: 'coming' } : before;
-        if (shown) job.before = await this.withFunding(address, before);
+        job.before = known ? before : { ...before, state: 'coming' };
+        if (!known) job.before = await this.askFunding(address, before);
       },
       (error: unknown) => {
         // What was told of the newest trades stays right, and the rest is asked for again.
@@ -280,14 +285,13 @@ export class AccountCopies {
   }
 
   /** What holding the newest finished trade cost. It is one more question, so only that one gets it, and nobody waits long for it. */
-  private async withFunding(address: string, before: AccountBefore): Promise<AccountBefore> {
-    const [last, ...others] = before.closed.filter((one): one is WholeTrade => one.trade !== undefined);
+  private async askFunding(address: string, before: AccountBefore): Promise<AccountBefore> {
+    const last = before.closed.find(isWhole);
     if (!last) return before;
-    const asked = this.reads.funding(address, { fromMs: heldFrom(last), untilMs: last.filledAt.getTime() }, 'person');
+    const fromMs = heldFrom(last);
+    const asked = this.reads.funding(address, { fromMs, untilMs: last.filledAt.getTime() }, 'person');
     const lines = await within(BESIDES_MS, asked, () => null).catch(() => null);
-    const fundingTotal = heldFor(last, others, lines);
-    if (fundingTotal === null) return before;
-    return { ...before, closed: [{ ...last, trade: { ...last.trade, fundingTotal } }, ...others] };
+    return lines ? withFunding(before, { fromMs, lines }) : before;
   }
 
   /** Null: nobody asked lately, or a trade that was open then is not any more, and the list would lack its end. */

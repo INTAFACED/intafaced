@@ -23,9 +23,9 @@ it('reads until two readings agree: the first one mixed two prices, and its doll
   expect(account.money).toBe('together');
   expect(account.atMs).toBe(5_002);
   expect(formatAmount(account.lists[0]!.positions[0]!.profit)).toBe('1100');
-  expect(exchange.said.filter(({ method }) => method === 'subscribe')).toHaveLength(17);
+  expect(exchange.said.filter(({ method }) => method === 'subscribe')).toHaveLength(18);
   // all that was subscribed is given back, and the connection ends with the last reading
-  expect(exchange.said.filter(({ method }) => method === 'unsubscribe')).toHaveLength(17);
+  expect(exchange.said.filter(({ method }) => method === 'unsubscribe')).toHaveLength(18);
   expect(exchange.open).toBe(0);
   // Nothing about the account itself was asked for, so it cost the prices nothing.
   expect(exchange.asked.map(({ body }) => body.type)).toEqual(['allPerpMetas']);
@@ -229,8 +229,12 @@ it('tells the newest trades once, and again when something was traded in between
 
   // Traded while the last reading was told: the list lacks it, so nothing is told of any.
   exchange.traded = { round: 2, fill: at(4_000) };
+  exchange.paid = [{ time: 1_500, coin: 'BTC', usdc: '-0.12', szi: '0.1', fundingRate: '0.0000125', nSamples: null }];
   const late = await reader.account(ADDRESS);
   expect([late.steady, late.newest]).toEqual([true, undefined]);
+  // What was paid comes too, and its first moment may be cut.
+  const amounts = late.paid!.lines.map(({ coin, amount, atMs }) => [coin, formatAmount(amount), atMs]);
+  expect([late.paid!.fromMs, amounts]).toEqual([1_501, [['BTC', '-0.12', 1_500]]]);
 });
 
 // Catches: a list with a hole, or without its end, for whoever looks second at an account that went on trading. Then a sum is wrong and nobody sees it.

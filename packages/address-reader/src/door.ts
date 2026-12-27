@@ -37,7 +37,7 @@ export type Question =
   | { readonly of: keyof typeof ABOUT_ALL };
 
 export type Stream =
-  | { readonly of: 'about' | 'places' | 'coins' | 'orders' | 'sliced' | 'fills' | 'slices'; readonly address: string }
+  | { readonly of: 'about' | 'places' | 'coins' | 'orders' | 'sliced' | 'fills' | 'slices' | 'paid'; readonly address: string }
   | { readonly of: 'leverage'; readonly address: string; readonly coin: string };
 
 /** What an account is asked about. The trades of a market are everybody's. */
@@ -56,9 +56,10 @@ const CHANNEL: Readonly<Record<Stream['of'], string>> = {
   leverage: 'activeAssetData',
   fills: 'userFills',
   slices: 'userTwapSliceFills',
+  paid: 'userFundings',
 };
 
-const STREAMS: readonly Stream['of'][] = ['about', 'places', 'coins', 'orders', 'sliced', 'leverage', 'fills', 'slices'];
+const STREAMS: readonly Stream['of'][] = ['about', 'places', 'coins', 'orders', 'sliced', 'leverage', 'fills', 'slices', 'paid'];
 
 const refused = (what: string) => new AddressReaderError('refused', what);
 

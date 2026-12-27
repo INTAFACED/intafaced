@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { RealCoins, RealFill } from '@intafaced/address-reader';
+import type { RealCoins, RealFill, RealFunding } from '@intafaced/address-reader';
 import { parseAmount as a, ZERO } from '@intafaced/ledger-client/money';
-import { beforeOf, closedOf, heldFor, newestOf, wholeOf, type WholeTrade } from './before.js';
+import { beforeOf, closedOf, heldFor, newestOf, wholeOf, withFunding, type WholeTrade } from './before.js';
 
 const AT = Date.parse('2026-12-20T09:41:07.123Z');
 const HOUR = 3_600_000;
@@ -193,6 +193,48 @@ describe('the newest trades of a long list, before the rest of it is here', () =
     }
     expect(Math.min(seen.last, seen.none)).toBeGreaterThan(200);
     expect(newestOf({ lines: [], fromMs: null }, about)).toBeNull();
+  });
+});
+
+describe('what holding the last trade cost, from the newest hours alone', () => {
+  // Catches: a last trade told with a part of what holding it cost, because the hours that came with the account don't reach back to its beginning.
+  it('is exactly what the whole list says, or not told', () => {
+    let seed = 3;
+    const pick = (most: number): number => (seed = (seed * 48_271) % 2_147_483_647) % most;
+    const about = { coins: NO_COINS, untilMs: Number.MAX_SAFE_INTEGER };
+    const MINUTE = 60_000;
+    const seen = { told: 0, not: 0 };
+    for (let run = 0; run < 400; run++) {
+      const fills: RealFill[] = [];
+      const paid: RealFunding[] = [];
+      let now = Date.parse('2026-12-10T00:00:00.000Z') + pick(24 * 60) * MINUTE;
+      for (let i = 0; i < 6; i++) {
+        const coin = ['BTC', 'ETH'][pick(2)]!;
+        const short = pick(2) === 0;
+        now += (1 + pick(600)) * MINUTE + pick(MINUTE);
+        // One in three begins in the seconds in which an hour is paid.
+        const opened = pick(3) ? now : (now = Math.ceil(now / HOUR) * HOUR + pick(20));
+        const closed = (now += (1 + pick(40 * 60)) * MINUTE);
+        fills.push({ ...fill(short ? 'sell' : 'buy', '1', '0', { coin }), atMs: opened });
+        fills.push({ ...fill(short ? 'buy' : 'sell', '1', short ? '-1' : '1', { coin, made: a('3') }), atMs: closed });
+        for (let at = Math.ceil((opened - 26) / HOUR) * HOUR; at + 26 <= closed; at += HOUR)
+          paid.push({ coin, size: a(short ? '-1' : '1'), rate: ZERO, amount: a(`-0.${1 + pick(999_998)}`), atMs: at + 26 });
+      }
+      const whole = beforeOf({ lines: fills, fromMs: null }, { ...about, lent: false });
+      const truth = withFunding(whole, { fromMs: null, lines: paid }).closed[0]!.trade!;
+      for (const count of [1, 5, 25, 60]) {
+        const lines = paid.slice(-count);
+        const cut = { fromMs: count < paid.length ? (lines[0]?.atMs ?? 0) + 1 : null, lines };
+        const page = newestOf({ lines: fills.slice(-3), fromMs: fills.at(-3)!.atMs }, about)!;
+        for (const one of [whole, page]) {
+          const last = withFunding(one, cut).closed[0]!.trade!;
+          seen[last.fundingTotal === undefined ? 'not' : 'told'] += 1;
+          if (last.fundingTotal !== undefined) expect(last).toEqual(truth);
+        }
+      }
+      expect(withFunding(whole, undefined)).toBe(whole);
+    }
+    expect(Math.min(seen.told, seen.not)).toBeGreaterThan(400);
   });
 });
 
