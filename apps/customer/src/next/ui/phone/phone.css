@@ -10,7 +10,7 @@
   font-family: Glass;
   src: url('../glass/glass.woff2') format('woff2');
   font-weight: 200 900;
-  font-stretch: 75% 125%;
+  font-stretch: 100% 104%;
   font-display: swap;
 }
 @property --on {
@@ -3965,6 +3965,9 @@ body {
   padding: 0 var(--pad);
   color: var(--w2);
   font-size: 12.5px;
+  &:disabled {
+    color: var(--w4);
+  }
 }
 .ph .f-go {
   flex: none;

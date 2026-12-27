@@ -1,0 +1,183 @@
+// @vitest-environment happy-dom
+/** The line of the dock before its search is there: what is typed into it, what it says meanwhile, and when the search is asked for. TEST markets. */
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cell } from '../../live/cell.ts';
+import type { Account, Known, Market, Plug, Position, Quote, Who } from '../../plug.ts';
+import type { House } from '../columns/kit.tsx';
+
+vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+const reported = vi.fn();
+vi.stubGlobal('reportError', reported);
+/** The way to the search's files: `come` is what each asking for them gets, `real` the search itself. */
+const files = vi.hoisted(() => ({ asked: 0, come: (): Promise<void> => Promise.resolve(), real: null as unknown }));
+vi.mock('./finds.tsx', () => ({
+  get Finds() {
+    files.asked++;
+    return files.come().then(() => files.real);
+  },
+}));
+vi.mock('./lens.tsx', () => ({ Lens: () => null }));
+
+const partial = <T,>(some: Partial<T>): T => some as T;
+const known = <T,>(value: T): Known<T> => ({ is: 'known', at: 1, value });
+const market = (base: string): Market =>
+  partial<Market>({
+    id: `${base}-PERP`,
+    base,
+    name: base,
+    kind: 'perp',
+    open: true,
+    group: 'crypto',
+    quote: 'USDC',
+    priceStep: () => '1',
+    sizeStep: '0.001',
+  });
+
+let box: HTMLDivElement, root: Root, positions: ReturnType<typeof cell<readonly Position[]>>, account: ReturnType<typeof cell<Account>>;
+const open = vi.fn(),
+  visit = vi.fn();
+beforeEach(async () => {
+  vi.useFakeTimers();
+  // Whether the search has come is kept for as long as the page stands, so each test opens a page of its own.
+  vi.resetModules();
+  files.asked = 0;
+  files.come = () => Promise.resolve();
+  box = document.body.appendChild(document.createElement('div'));
+  root = createRoot(box);
+  const [{ Dock }, { HouseIs }, { Line }] = await Promise.all([
+    import('./dock.tsx'),
+    import('../columns/kit.tsx'),
+    import('../sheet/moment.ts'),
+  ]);
+  files.real = (await vi.importActual<typeof import('./finds.tsx')>('./finds.tsx')).Finds;
+  positions = cell<readonly Position[]>();
+  account = cell<Account>();
+  const none = cell(known([])),
+    plug = partial<Plug>({
+      mode: 'test',
+      markets: cell(known([market('BTC'), market('GLINT')])),
+      positions,
+      account,
+      holdings: none,
+      holds: none,
+      dangers: none,
+      orders: none,
+      watchlist: { ...cell(known([])), set: () => {} },
+      who: cell<Who>(known({ as: 'person' as const, name: null, blocked: null })),
+      quotes: cell(known({})),
+      quote: () => cell<Quote>(),
+      say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+    });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line: new Line() }) })}>
+        <Dock plug={plug} open={open} under={false} covered={false} here={null} room="home" visit={visit} box={{ current: box }} />
+      </HouseIs.Provider>,
+    ),
+  );
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+  vi.clearAllMocks();
+  vi.useRealTimers();
+});
+const field = (): HTMLInputElement => box.querySelector('input')!,
+  says = (): string => box.querySelector('.found')?.textContent ?? '',
+  /** Files come outside of the clock, so whatever a step asked for gets its turn. */
+  does = (what: () => unknown) =>
+    act(async () => {
+      await what();
+      await vi.dynamicImportSettled();
+    }),
+  passes = (ms: number) => does(() => vi.advanceTimersByTimeAsync(ms)),
+  /** One letter behind what stands in the field, as a keyboard writes it. */
+  letter = (l: string) =>
+    does(() => {
+      const el = field();
+      el.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, el.value + l);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }),
+  enter = () => does(() => field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+
+// Catches: letters typed on a slow line lost or out of order when the search comes, the keyboard shut by it, or an early Enter doing something nobody has read.
+it('keeps every letter typed before the search is there and answers them when it comes', async () => {
+  let come!: () => void;
+  const way = new Promise<void>((go) => (come = go));
+  files.come = () => way;
+  const was = field();
+  for (const l of 'gli') await letter(l);
+  expect(field().value).toBe('gli');
+  expect(says()).toBe('Reading…');
+  await enter();
+  expect(open).not.toHaveBeenCalled();
+  const glass = box.querySelector('.found');
+  await does(() => come());
+  expect(field()).toBe(was);
+  expect(document.activeElement).toBe(was);
+  expect(box.querySelector('.found')).toBe(glass);
+  expect(was.value).toBe('gli');
+  expect(open).not.toHaveBeenCalled();
+  expect(says()).toContain('GLINT');
+  expect(was.getAttribute('aria-expanded')).toBe('true');
+  expect(document.getElementById(was.getAttribute('aria-activedescendant')!)?.textContent).toContain('GLINT');
+  for (const l of 'nt') await letter(l);
+  expect(was.value).toBe('glint');
+  expect(says()).toContain('GLINT');
+  await enter();
+  expect(open).toHaveBeenCalledOnce();
+  expect(was.value).toBe('');
+  expect(was.getAttribute('aria-expanded')).toBe('false');
+});
+
+// Catches: a line that stays silent, or waits for ever, when the search's files don't come.
+it('says that the search didn’t load, keeps the letters and tries again by itself', async () => {
+  files.come = () => Promise.reject(new Error('offline'));
+  await letter('g');
+  await passes(1_100);
+  expect(reported).toHaveBeenCalled();
+  expect(box.querySelector('[role=alert]')?.textContent).toContain('The search didn’t load.');
+  expect(box.querySelector('[role=alert] button')?.textContent).toBe('Try again');
+  await letter('l');
+  const asked = files.asked;
+  await passes(4_100);
+  expect(files.asked).toBeGreaterThan(asked);
+  expect(box.querySelector('[role=alert]')).not.toBeNull();
+  files.come = () => Promise.resolve();
+  await does(() => window.dispatchEvent(new Event('online')));
+  expect(box.querySelector('[role=alert]')).toBeNull();
+  expect(field().value).toBe('gl');
+  expect(says()).toContain('GLINT');
+});
+
+// Catches: the dock itself waiting for its search: a room that doesn't open, or an empty glass over the keyboard.
+it('opens the rooms and shows its ideas before the search is there', async () => {
+  files.come = () => new Promise(() => {});
+  await does(() => field().focus());
+  expect(files.asked).toBe(1);
+  expect(says()).toContain('nvidia');
+  await does(() => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Markets')!.click());
+  expect(visit).toHaveBeenCalledWith('markets');
+  await does(() => box.querySelector<HTMLElement>('.idea')!.click());
+  expect(field().value).toBe('nvidia');
+});
+
+// Catches: the search coming along with Home again and holding it up, or only after somebody has begun to type.
+it('asks for the search once the account stands, or at once when the line is touched', async () => {
+  await passes(1_000);
+  expect(files.asked).toBe(0);
+  await does(() => {
+    positions.set(known([]));
+    account.set(known(partial<Account>({ everything: '100' })));
+  });
+  expect(files.asked).toBe(0);
+  await passes(1_000);
+  expect(files.asked).toBe(1);
+});
+it('asks for the search when a finger comes down on the line', async () => {
+  await does(() => field().dispatchEvent(new Event('pointerdown', { bubbles: true })));
+  expect(files.asked).toBe(1);
+});

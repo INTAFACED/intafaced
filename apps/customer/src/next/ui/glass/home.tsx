@@ -1,3 +1,4 @@
+import { dayIn } from '../../base/day.ts';
 import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { useFirst } from '../first/entry.ts';
 import { useScenario, cashThere, exitWord } from '../first/scenario.tsx';
@@ -189,7 +190,9 @@ function GlassBody({
     oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
     [laterId, setLaterId] = useState<string | null>(null),
     pushOffer = usePushOffer(plug),
-    oneLine = oneLineMode && rawOneLine && laterId !== rawOneLine.id ? rawOneLine : null,
+    // What a stop sold asks for nothing, so it never stands in the place of what does.
+    oneLine =
+      oneLineMode && rawOneLine && laterId !== rawOneLine.id && !(rawOneLine.moment === 'sold' && need.length > 0) ? rawOneLine : null,
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
   const coins = useKept([holdings && lines(holdings)], () =>
@@ -553,11 +556,13 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
       house.finds.say(line.press.most ? `day limit ${line.press.most}` : 'day limit ');
     }
   };
+  const sold = line.moment === 'sold',
+    title = sold ? 'Last trade' : 'Needs you';
   return (
-    <Pane className="needs warm one-line-pane" needs label="Needs you">
+    <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
       <Title
         more={
-          urgencyOf(line) !== 'forced' && line.press !== null ? (
+          urgencyOf(line) !== 'forced' && line.press !== null && !sold ? (
             <button
               type="button"
               className="dim"
@@ -571,7 +576,7 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
           ) : null
         }
       >
-        Needs you
+        {title}
       </Title>
       <div className="one-line-body">
         <p className="one-line-copy">{line.words}</p>
@@ -1157,7 +1162,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
         .sort((a, b) =>
           busy
             ? toPixel(board!.rows[b.id]!.volume ?? '0') - toPixel(board!.rows[a.id]!.volume ?? '0')
-            : Math.abs(Number(board!.rows[b.id]!.day)) - Math.abs(Number(board!.rows[a.id]!.day)),
+            : Math.abs(Number(dayIn(board!.rows[b.id]).move)) - Math.abs(Number(dayIn(board!.rows[a.id]).move)),
         )
         .slice(0, 40),
     [assets, board, busy],

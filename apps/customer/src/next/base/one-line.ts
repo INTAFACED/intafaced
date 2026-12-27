@@ -26,9 +26,9 @@ export const EMPTY_SILENCE: Silence = { ignored: {} };
 
 /**
  * Exact urgency order when two moments want to speak at once:
- * forced close near -> unprotected trade -> day's limit -> safe money -> win.
+ * forced close near -> unprotected trade -> day's limit -> safe money -> win -> what a stop sold.
  */
-export const URGENCY_ORDER: readonly Urgency[] = ['forced', 'unprotected', 'day-limit', 'safe-money', 'win'];
+export const URGENCY_ORDER: readonly Urgency[] = ['forced', 'unprotected', 'day-limit', 'safe-money', 'win', 'told'];
 
 const URGENCY_RANK: Readonly<Record<Urgency, number>> = {
   forced: 0,
@@ -36,6 +36,7 @@ const URGENCY_RANK: Readonly<Record<Urgency, number>> = {
   'day-limit': 2,
   'safe-money': 3,
   win: 4,
+  told: 5,
 };
 
 /** Default urgency tier for each moment when `line.urgency` is omitted. */
@@ -47,6 +48,7 @@ const MOMENT_URGENCY: Readonly<Record<Moment, Urgency>> = {
   before: 'safe-money',
   start: 'safe-money',
   win: 'win',
+  sold: 'told',
 };
 
 /** Tie-break order among moments sharing the same urgency tier (active risk before setup). */
@@ -58,6 +60,7 @@ const MOMENT_RANK: Readonly<Record<Moment, number>> = {
   before: 4,
   start: 5,
   win: 6,
+  sold: 7,
 };
 
 function buildMoneyMode(): string | undefined {
@@ -142,7 +145,7 @@ export const isUrgentNotice = (line: Pick<Line, 'moment' | 'urgency'>): boolean 
 /**
  * On the desk, a single winning line routes to exactly one existing slot so two sentences never appear together:
  * - `'ticket'` (`.orderAction` above the order button): `before` and `day`
- * - `'positions'` (`AfterLine` above the positions): `open`, `leave`, `loss`, `win`, `start`
+ * - `'positions'` (`AfterLine` above the positions): `open`, `leave`, `loss`, `win`, `start`, `sold`
  */
 export const deskSlotOf = (line: Pick<Line, 'moment'>): 'ticket' | 'positions' =>
   line.moment === 'before' || line.moment === 'day' ? 'ticket' : 'positions';
@@ -229,7 +232,7 @@ const effectiveRank = (line: Pick<Line, 'moment' | 'urgency' | 'press'>): number
 
 /**
  * Deterministic ordering between two valid lines (negative means `a` speaks before `b`):
- * 1. Higher urgency tier (`forced` < `unprotected` < reached `day-limit` < `safe-money` < optional `day:offer` < `win`)
+ * 1. Higher urgency tier (`forced` < `unprotected` < reached `day-limit` < `safe-money` < optional `day:offer` < `win` < `told`)
  * 2. More pressing moment within the same tier (`loss` before `before` before `start`)
  * 3. Larger exact `Dec` `stake` (never floats)
  * 4. Deterministic `id` order so the same set of candidates always yields the same winner

@@ -1190,6 +1190,23 @@ test('a limit past the auto-sell of the open trade gets one of its own, and a ty
   expect(priceField('Auto-sell price').value).toBe('70');
 });
 
+// Catches: a limit past the price whose suggested auto-sell lies past the price too, so that it couldn't be reviewed though nobody had typed one.
+test('a limit that would trade at once gets its auto-sell and its distances from the price now', async () => {
+  await showTicket();
+  const limitTo = async (price: string) => {
+    await act(async () => document.querySelector<HTMLInputElement>('[data-label="Limit price"] input')!.focus());
+    await typeIntoFocus(price);
+  };
+  await press('limit');
+  await limitTo('90');
+  expect(priceField('Auto-sell price').value).toBe('88.2');
+  await limitTo('110');
+  expect(priceField('Auto-sell price').value).toBe('98');
+  await act(async () => priceField('Auto-sell price').focus());
+  await press('−5%');
+  expect(priceField('Auto-sell price').value).toBe('95');
+});
+
 // Catches: an order that was meant to wait and takes the market's price (#5686).
 test('Post only stands beside Stop and Target on a limit order, and is what goes out', async () => {
   await showTicket();

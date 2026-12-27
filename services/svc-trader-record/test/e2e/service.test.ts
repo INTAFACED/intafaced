@@ -70,3 +70,15 @@ it('many ask for the same address at the same moment, again and again: never an 
     expect((await w.finished(String(id))).result?.signable).toBe(true);
   await w.service.kill();
 });
+
+// Catches: one of these goes, and each stretch of a reading goes through every row of the address, which holds up a long record (#19670);
+// every other test passes without them, because its tables are small.
+it('a stretch of time of an address has an index, for trades and for funding', async () => {
+  const rows = await w.sql`SELECT indexdef FROM pg_indexes WHERE schemaname = 'trader_record'`;
+  expect(rows.map((row) => row.indexdef)).toEqual(
+    expect.arrayContaining([
+      'CREATE INDEX fills_by_time ON trader_record.fills USING btree (address, time_ms)',
+      'CREATE INDEX funding_by_time ON trader_record.funding USING btree (address, time_ms)',
+    ]),
+  );
+});

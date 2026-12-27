@@ -5,6 +5,15 @@
  *   walk.mjs start [<folder for pictures>] [--branch <pushed branch> | --at <commit>]   a signed-in tester, ready in about 2 minutes: g<n>
  *   walk.mjs do g<n> <<'JS' ... JS       one step on its open page, with t, page, user, open, home, kit and print
  *   walk.mjs stop g<n>
+ *
+ * Ready steps, one line each and the same on the laptop and the phone (steps.mjs). They press what a person presses, end when the exchange has
+ * it, answer with what it holds, and fail where a button is gone. `{ send: false }` stops at the review and answers with its words.
+ *   await t.long('BTC', 1000)              dollars; also t.short; { limit, stop, target, leverage }, stop: false for none
+ *   await t.close('BTC')                   { half: true }, { hold: true } holds on the coin's own page, as the phone always does
+ *   await t.out(500)   await t.back()      from trading to their wallet, and all of it or an amount back
+ *   const h = await t.holdBack('positions')   or 'orders/open', 'balances', …, { fail: 503 } to let it fail; then await h.letGo()
+ *   await t.both('/money')                 the room as a picture on the laptop and on the phone
+ *
  *   walk.mjs run <file.js> [more ...] [--branch <branch>] [--into <folder>]   each file on a machine of its own, all at once
  *
  * WALK_WITHIN=<seconds>: a start that takes longer gives up.
@@ -246,7 +255,9 @@ async function start({ out, branch, commit: wanted, untouched, first = null, say
     say(
       `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${dollars} play dollars. ` +
         `The pages beside the app stand there too: ${BESIDE.map((name) => `https://${name}.intafaced.com`).join(', ')} (payouts needs a minute), and \`await kit.clock('<UTC time>')\` moves the machine's clock forward, to see a day end. ` +
-        `Next: do ${n}, with await t.snap('name') for a picture (WebP), await t.go('/money') to walk to a room as a person does, by its button (page.goto loads the whole app anew), await t.draws(30) while you judge a motion, and t = await home('phone') for the phone. Between two steps the page stands still. It closes itself after 15 minutes without a step. Pictures: ${out}. ${run.html_url}`,
+        `Next: do ${n}, with await t.snap('name') for a picture (WebP), await t.go('/money') to walk to a room as a person does, by its button (page.goto loads the whole app anew), await t.draws(30) while you judge a motion, and t = await home('phone') for the phone. ` +
+        `Ready steps on the real buttons, print what they answer: t.long('BTC', 1000, { limit, stop, target, leverage }) or t.short, t.close('BTC', { half, hold }), t.out(500) and t.back() for money, const h = await t.holdBack('positions', { fail: 503 }) and h.letGo(), t.both('/money') for a picture at both sizes. ` +
+        `Between two steps the page stands still. It closes itself after 15 minutes without a step. Pictures: ${out}. ${run.html_url}`,
     );
     if (said.length) say(`The first person didn't get in, which can be a fault of the app:\n${said.join('\n')}`);
     return tester;

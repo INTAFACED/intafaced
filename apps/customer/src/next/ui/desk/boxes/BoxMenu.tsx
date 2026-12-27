@@ -1,3 +1,5 @@
+import { dayOf } from '../../../base/day';
+import { NyMark } from '../../../base/day-words';
 import { useMemo, useState } from 'react';
 import type { MarketId } from '../../../plug';
 import { base, Icon, pct, price, tone, useFeed, usePlug, useQuote, useShell, val } from '../core';
@@ -19,13 +21,15 @@ export const Ring = ({ link }: { link: Link }) => (
 
 function MarketRow({ id, choose }: { id: MarketId; choose: () => void }) {
   const s = useQuote(id),
-    q = val(s);
+    q = val(s),
+    { move, closed } = dayOf(q);
   return (
     <button type="button" className="pickRow" onClick={choose}>
       <b>{base(id)}</b>
       <span>{price(q?.mark)}</span>
-      <span title="24h" className={tone(q?.change24h, 'percent')}>
-        {pct(q?.change24h)}
+      <span title={closed === null ? '24h' : undefined} className={tone(move, 'percent')}>
+        {pct(move)}
+        <NyMark closed={closed} />
       </span>
     </button>
   );
