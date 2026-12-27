@@ -89,20 +89,23 @@ test('the verdict still sees a money failure beyond a hundred successful runs on
     head_repository: { full_name: REPO },
   };
   const first = Array.from({ length: 100 }, (_, i) => ({ ...clean, id: i + 2 }));
-  const history = (over, secondPage) => {
+  const history = (over, secondPage, late = 0) => {
     const listed = [];
+    let asked = 0;
     const get = (path) => {
       if (path.includes('/artifacts?')) {
         listed.push(Number(path.split('/runs/')[1].split('/')[0]));
         return { artifacts: [{ name: JOURNEYS_ARTIFACT }] };
       }
       assert.match(path, /head_sha=same&per_page=100&page=[12]$/);
+      // GitHub's list doesn't have this commit yet.
+      if (asked++ < late) return { total_count: 0, workflow_runs: [] };
       if (path.endsWith('1')) return { total_count: 101, workflow_runs: first };
       // Another dispatch arrived, so the last item on page one appears again.
       return secondPage ?? { total_count: 102, workflow_runs: [first.at(-1), { ...clean, id: 1, ...over }] };
     };
     const read = () => ({ failed: [{ walk: 'J-bank-05 #1', file: BANK, money: true, why: 'paid twice' }] });
-    const before = failedBefore(REPO, 'same', { get, read, current: '2' });
+    const before = failedBefore(REPO, 'same', { get, read, current: '2', wait: () => {} });
     return { listed, before };
   };
   const { listed, before } = history({ run_attempt: 2 });
@@ -119,6 +122,9 @@ test('the verdict still sees a money failure beyond a hundred successful runs on
     assert.deepEqual(history(changed).listed, [1]);
   for (const page of [{}, { total_count: 101, workflow_runs: [] }, { total_count: 1000, workflow_runs: first }])
     assert.throws(() => history({}, page), /run history/);
+  // An answer that can't be true is asked for again, and what failed before still counts. One that stays so is never judged.
+  assert.deepEqual(history({ run_attempt: 2 }, undefined, 2).before, before);
+  assert.throws(() => history({}, undefined, 3), /run history/);
 });
 
 // Catches: a walk that never ran counting as one that passed.
