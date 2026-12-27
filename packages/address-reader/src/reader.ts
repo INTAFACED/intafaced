@@ -421,19 +421,26 @@ export class AddressReader {
       return told;
     };
     const kept = this.keptTrades(address);
+    const again = !!kept?.size;
     const known = async (of: Trades): Promise<RealLines<RealFill> | null> => {
       if (!newest || newest[of].fromMs === null) return newest?.[of] ?? null;
       const old = await kept?.get(of)?.catch(() => null);
       return old ? joined(old, newest[of]) : null;
     };
     const [oldFills, oldSlices] = await Promise.all([known('fills'), known('slices')]);
+    // Of trades that were read a moment ago nothing was to be asked, so nobody took a place for them. What is asked after all takes its own.
+    const when = (): Turn => {
+      if (!again || !newest || !next) return turn;
+      return next(AddressReader.together({ fills: oldFills ?? newest.fills, slices: oldSlices ?? newest.slices }));
+    };
     if (!newest || !next || oldFills || oldSlices) {
-      const [fills, slices] = await Promise.all([oldFills ?? ask('fills', turn), oldSlices ?? ask('slices', turn)]);
+      const first = oldFills && oldSlices ? turn : when();
+      const [fills, slices] = await Promise.all([oldFills ?? ask('fills', first), oldSlices ?? ask('slices', first)]);
       return AddressReader.together({ fills, slices });
     }
-    const fills = await ask('fills', turn);
-    const when = next(AddressReader.together({ fills, slices: newest.slices }));
-    return AddressReader.together({ fills, slices: await ask('slices', when) });
+    const fills = await ask('fills', when());
+    const second = next(AddressReader.together({ fills, slices: newest.slices }));
+    return AddressReader.together({ fills, slices: await ask('slices', second) });
   }
 
   /** Its trades were read a moment ago, or are being read. With its newest ones they cost no question. */
