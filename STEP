@@ -1,4 +1,4 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button',{name:'Allow trading'}).filter({visible:true}).click(); await page.waitForTimeout(4000); await t.settle();
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-6).join(' | '));
-await t.snap('p-allowed');
+await page.getByRole('button',{name:'Review'}).filter({visible:true}).click(); await t.settle();
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-5).join(' | '));
+await t.snap('p-review2');
