@@ -10,6 +10,9 @@ for (const [name, address] of [["no-closed", "0xa6eff0bdf849832e2611d41e1f0cfae4
   await v.page.getByRole('button', { name: 'Read account' }).first().click(); await kit.wait(3500);
   await v.page.getByRole('button', { name: /^Desk$/ }).first().click({ timeout: 5000 }).catch(async () => v.page.getByRole('button', { name: 'Open the desk' }).first().click({ timeout: 5000 }));
   await kit.wait(2500);
+  const both = () => v.page.evaluate(() => [[...document.querySelectorAll('.levels')].filter((x) => /Recent fills/.test(x.textContent)).map((x) => x.innerText.replace(/\s+/g, ' ').slice(0, 60)).join('|'), document.querySelector('.historyNav small')?.textContent ?? 'no note']);
+  await v.page.getByRole('button', { name: /^History/ }).first().click({ timeout: 8000 }).catch(() => print('no history'));
+  for (let i = 0; i < 4; i++) { print(name, JSON.stringify(await both())); await kit.wait(1500); }
   print(name, await v.page.evaluate(() => [...document.querySelectorAll('.levels')].filter((x) => /Recent fills/.test(x.textContent)).map((x) => x.innerText.replace(/\s+/g, ' ').slice(0, 200) + (x.hidden ? ' (hidden)' : '')).join(' | ') || 'no box'));
   const box = v.page.locator('.levels', { hasText: 'Recent fills' }).first(); await box.scrollIntoViewIfNeeded().catch(() => {}); await kit.wait(300);
   await v.snap('ticket-' + name);
