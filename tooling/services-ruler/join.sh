@@ -5,6 +5,8 @@ cd "$1"
 if [ -n "$2" ]; then
   git fetch -q --filter=blob:none --unshallow origin
   git fetch -q --filter=blob:none origin $2
+  # Two of them each add a helper at the same place in this file: both stay.
+  echo 'services/svc-trade/src/venue/http-user-venue.ts merge=union' >> "$(git rev-parse --git-dir)/info/attributes"
   for head in $2; do
     git -c user.name=ruler -c user.email=ruler@example.invalid merge -q --no-edit -m "join $head" "$head"
     echo "joined $head"
