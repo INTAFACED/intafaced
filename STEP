@@ -1,19 +1,17 @@
 await page.reload(); await page.waitForTimeout(6000);
-const held = []; let release; const gate = new Promise((r) => (release = r));
+let n = 0;
 const handler = async (route) => {
   const u = decodeURIComponent(route.request().url());
   if (!/builder-fee-approval|fee-tier/.test(u) || /venue\/fills/.test(u)) return route.fallback();
-  held.push(1); await gate; await route.fallback().catch(() => {});
+  n++; await route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"unavailable"}' });
 };
 await page.route('**/api/v1/**', handler);
-await page.reload(); await page.waitForTimeout(5000);
-await page.locator('.ft-risk button.ft-query').click(); await page.waitForTimeout(2000);
-const rv = page.getByRole('button', { name: /^Review/ }).first();
-print('review button disabled:', await rv.isDisabled(), await rv.getAttribute('aria-disabled'), 'held', held.length);
-await rv.click({ force: true }); await page.waitForTimeout(3000);
-print('after pressing Review:', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 400));
-print(await t.snap('held-pressed-review'));
-release(); await page.waitForTimeout(3000);
-print('released:', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 500));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.reload();
+for (const s of [4, 9, 12]) {
+  await page.waitForTimeout(s * 1000);
+  const c = page.locator('.ft-risk');
+  if (!(await c.count())) { print('no card', n); continue; }
+  print('after +' + s, n, JSON.stringify({ figs: await c.locator('.ft-figures b').allInnerTexts(), busy: await c.locator('.ft-figures').getAttribute('aria-busy'), said: await c.locator('.ft-result small[role=status]').innerText() }));
+}
+print(await t.snap('fees-failed'));
 await page.unroute('**/api/v1/**', handler);
