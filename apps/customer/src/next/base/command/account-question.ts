@@ -237,8 +237,9 @@ function read(s: Seen, q: Question): Row {
       const safe = p.safeMoney?.status;
       const worst = current(p.lines?.worstDay);
       never =
-        // the account says what stands behind a trade, and so what it can cost at most
-        [p.positions, p.orders, p.dangers, p.account, p.lines?.now, p.holds, p.rest?.rules, safe].some(first) ||
+        [p.positions, p.orders, p.dangers, p.lines?.now, p.holds, p.rest?.rules, safe].some(first) ||
+        // What a trade on shared money can cost at most stands in the account.
+        (facts.positions?.some((one) => one.marginMode !== 'isolated') === true && first(p.account)) ||
         current(safe)?.coming === true ||
         // What a trade could cost is told by its coin's worst day. Said by 10% first, the amount would change under the reader.
         (worst !== null && facts.positions?.some((one) => !Object.hasOwn(worst, one.market)) === true);
