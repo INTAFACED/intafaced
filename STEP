@@ -1,11 +1,7 @@
-const m = await open('phone'); const p = m.page; const txt = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
-const vals = async () => p.evaluate(() => [...document.querySelectorAll('input,textarea,[role=combobox],[contenteditable]')].map(e => [e.tagName, e.placeholder || e.getAttribute('aria-label'), e.offsetParent !== null]));
-print('FIELDS', await vals());
-const type = async (s, shot) => {
-  const f = p.locator('input:visible,textarea:visible').last(); await f.tap({ timeout: 2500 }).catch(e => print('tap', String(e).slice(0, 80))); await p.waitForTimeout(500);
-  const g = p.locator('input:visible,textarea:visible').last(); await g.fill(s).catch(e => print('fill', String(e).slice(0, 80))); await p.waitForTimeout(2000);
-  const all = await txt(); print('SAY', s); print('  ->', all.slice(0, 330)); if (shot) await m.snap(shot);
-};
-await type('put 200 bucks on eth going up and get me out if it drops 3 percent', 'h-say'); await type('am i safe', 'h-safe');
-const base = new URL(page.url()).origin; await page.goto(base + '/trade/futures?symbol=NVDA-PERP', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(4500);
-print('NVDA', ((await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/(24h change|vs |since).{0,160}/) || [''])[0], page.url().replace(base, '')); await t.snap('d-nvda');
+const base = new URL(page.url()).origin; const txt = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+await page.goto(base + '/home', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(3000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.keyboard.type('nvidia', { delay: 5 }); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+print('NVIDIA', page.url().replace(base, ''), ((await txt()).match(/NVIDIA.{0,260}/) || [''])[0]); await t.snap('d-nvda');
+await page.goto(base + '/home', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(2500);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.keyboard.type('Your costliest ten minutes', { delay: 5 }); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
+print('TEN', page.url().replace(base, ''), (await txt()).slice(0, 900)); await t.snap('g-ten-open');
