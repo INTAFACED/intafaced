@@ -1,56 +1,71 @@
-/* oxlint-disable no-undef -- t, page, kit and print are handed to a walk step by tooling/walk/machine.mjs */
-// A step for tooling/walk/walk.mjs, which gives it t, page, user, open, kit and print: it makes recording.json.br new (README.md).
-const { pathToFileURL } = await import('node:url');
-const { writeFileSync } = await import('node:fs');
-const near = (file) => import(pathToFileURL(`${process.cwd()}/apps/customer/${file}`).href);
-const desk = await near('tests/real-app/next-front.mjs');
-const { packed, record } = await near('speed/record.mjs');
-
-// Somebody who trades: three trades with their stops, one of them with a target, an order that waits, and a trade that is over.
-const trades = [
-  { market: 'BTC-PERP', side: 'long', size: '0.02', under: 0.955, over: 1.075 },
-  { market: 'ETH-PERP', side: 'long', size: '0.5', under: 0.95 },
-  { market: 'SOL-PERP', side: 'short', size: '8', under: 1.07, over: null, closes: true },
-  { market: 'HYPE-PERP', side: 'long', size: '6', under: 0.94 },
-  { market: 'BTC-PERP', side: 'long', size: '0.01', at: 0.973, under: 0.945 },
-];
-const round = (n) => String(Number(n.toPrecision(3)));
-for (const { market, side, size, under, over, at, closes } of trades) {
-  await page.goto(`${kit.PUBLIC}/trade/futures?symbol=${market}`);
-  await t.settle();
-  const said = await page.locator('section.strip').innerText();
-  const price = Number(/\d[\d,]*(?:\.\d+)?/.exec(said.slice(said.indexOf('PERP') + 4))[0].replaceAll(',', ''));
-  const order = {
-    market,
-    side,
-    size,
-    stop: round(price * under),
-    ...(over && { target: round(price * over) }),
-    ...(at && { price: round(price * at) }),
+const fs = await import('node:fs'), path = await import('node:path'), { createRequire } = await import('node:module');
+const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
+const H = kit.here, TICK = 100, base = ['--disable-gpu', `--host-resolver-rules=MAP ${kit.HOST}:443 ${H.door}`, `--ignore-certificate-errors-spki-list=${H.spki}`];
+const type = (p) => { try { const a = fs.readFileSync(`/proc/${p}/cmdline`, 'utf8'); return /--type=(\w+)/.exec(a)?.[1] ?? 'browser'; } catch { return 'gone'; } };
+const kept = new Map();
+const tree = () => { const all = new Map(); for (const e of fs.readdirSync('/proc')) if (/^\d+$/.test(e)) try { const s = fs.readFileSync(`/proc/${e}/stat`, 'utf8'), r = s.slice(s.lastIndexOf(')') + 2).split(' '); all.set(+e, { p: +r[1], t: +r[11] + +r[12] }); } catch {} const b = new Set([process.pid]); for (let g = 1; g;) { g = 0; for (const [p, x] of all) if (!b.has(p) && b.has(x.p)) { b.add(p); g = 1; } } for (const p of b) if (all.has(p)) kept.set(p, { t: all.get(p).t / TICK, k: p === process.pid ? 'driver' : type(p) }); const o = { all: 0 }; for (const { t, k } of kept.values()) { o.all += t; o[k] = (o[k] ?? 0) + t; } return o; };
+const poll = setInterval(tree, 300);
+const res = {};
+const cost = async (variant, step, f) => { const a = tree(), s = Date.now(); let ok = true; try { await f(); } catch (e) { ok = false; print(variant, step, 'ERR', String(e.message).slice(0, 200)); } const b = tree(); ((res[variant] ??= {})[step] ??= []).push([+(b.all - a.all).toFixed(2), +((Date.now() - s) / 1000).toFixed(2), +((b.renderer ?? 0) - (a.renderer ?? 0)).toFixed(2), +((b.gpu ?? 0) - (a.gpu ?? 0)).toFixed(2)]); return ok; };
+const med = (v) => v.slice().sort((a, b) => a - b)[v.length >> 1];
+const table = () => { for (const [v, steps] of Object.entries(res)) print(v.padEnd(26), 'TOTAL', Object.values(steps).reduce((a, r) => a + med(r.map((x) => x[0])), 0).toFixed(2), Object.entries(steps).map(([s, r]) => `${s} ${med(r.map((x) => x[0]))}c ${med(r.map((x) => x[1]))}s (ren ${med(r.map((x) => x[2]))} gpu ${med(r.map((x) => x[3]))})`).join(' | ')); };
+/** A page whose frames come only when they are asked for. */
+const stage = async (b, ctxo, fps) => { const ctx = await b.newContext(ctxo); if (!fps) return { ctx, page: await ctx.newPage(), rate() {}, stop() {} }; const B = await b.newBrowserCDPSession(), ids = (await B.send('Target.getBrowserContexts')).browserContextIds, comes = ctx.waitForEvent('page', { timeout: 15000 }); await B.send('Target.createTarget', { url: 'about:blank', browserContextId: ids.at(-1), enableBeginFrameControl: true }); const page = await comes, cdp = await ctx.newCDPSession(page); let on = true, rate = fps, turn = Promise.resolve(); const frame = (o = {}) => (turn = turn.catch(() => {}).then(() => cdp.send('HeadlessExperimental.beginFrame', o))); (async () => { while (on) { if (rate) await frame().catch(() => {}); await kit.wait(1000 / (rate || 10)); } })(); return { ctx, page, cdp, frame, rate: (n) => (rate = n), stop() { on = false; } }; };
+const BFC = ['--enable-begin-frame-control', '--run-all-compositor-stages-before-draw'];
+let state = (await t.keep()).state; await t.browser.close();
+const LAP = { viewport: { width: 1440, height: 900 } };
+const os = await import('node:os');
+const PH = { width: 390, height: 844, deviceScaleFactor: 3, mobile: true };
+const U = kit.PUBLIC;
+let st = state;
+const putState = async (ctx, page) => { await ctx.addCookies(st.cookies); await page.goto(`${U}/favicon.ico`).catch(() => {}); for (const o of st.origins) if (o.origin === U) await page.evaluate((all) => { for (const { name, value } of all) localStorage.setItem(name, value); }, o.localStorage); };
+const flow = async (v, { persist, args = [], fresh = true }) => {
+  const dirp = `/tmp/prof-${persist}`; if (persist && fresh) fs.rmSync(dirp, { recursive: true, force: true });
+  let ctx, b, mk;
+  const all = [...base, ...BFC, ...args];
+  const pump = (page, cdp) => { let turn = Promise.resolve(); let on = true, moving = true; (async () => { while (on) { if (moving) await (flow.turn = flow.turn.catch(() => {}).then(() => cdp.send('HeadlessExperimental.beginFrame'))).catch(() => {}); await kit.wait(125); } })(); return { page, cdp, move: (x) => (moving = x), stop: () => (on = false) }; };
+  flow.turn = Promise.resolve();
+  let lap, ph;
+  await cost(v, 'start', async () => {
+    if (persist) { ctx = await chromium.launchPersistentContext(dirp, { headless: true, viewport: null, args: all }); b = ctx.browser() ?? { close: () => ctx.close() }; }
+    else b = await chromium.launch({ args: all });
+  });
+  const target = async (c, phone, o = {}) => {
+    const B = persist ? await ctx.newCDPSession(ctx.pages()[0]) : await b.newBrowserCDPSession();
+    if (!persist) c = await b.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, storageState: o.state } : { ...LAP, storageState: o.state });
+    const id = persist ? undefined : (await B.send('Target.getBrowserContexts')).browserContextIds.at(-1);
+    const comes = c.waitForEvent('page', { timeout: 15000 });
+    await B.send('Target.createTarget', { url: 'about:blank', ...(id && { browserContextId: id }), enableBeginFrameControl: true });
+    const page = await comes, cdp = await c.newCDPSession(page);
+    if (persist) { await cdp.send('Emulation.setDeviceMetricsOverride', phone ? PH : { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); if (phone) { await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 }); } }
+    return { ...pump(page, cdp), ctx: c };
   };
-  await desk.fillTicket(page, order);
-  const trade = desk.theTrade(page);
-  const { sends, words } = await desk.review(trade);
-  if (!sends) throw new Error(`${market}: ${words}`);
-  await desk.send(trade);
-  print(market, (await desk.answer(trade)).result);
-  await desk.windowsAway(page);
-  if (!closes) continue;
-  const all = desk.closeAll(page, market);
-  await desk.review(all);
-  await desk.send(all);
-  print(market, 'closed:', (await desk.answer(all)).result);
+  const go = async (t, to, more = 2500) => { t.move(true); await t.page.goto(U + to); await kit.wait(more); t.move(false); await kit.wait(200); };
+  const words = {};
+  try {
+    await cost(v, 'state', async () => { lap = await target(ctx, false, { state: st }); if (persist && fresh) await putState(ctx, lap.page); });
+    await cost(v, 'home', () => go(lap, '/home')); words.home = await lap.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 60));
+    await cost(v, 'desk', () => go(lap, '/trade/futures'));
+    await cost(v, 'home2', () => go(lap, '/home'));
+    await cost(v, 'desk2', () => go(lap, '/trade/futures')); words.desk = await lap.page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 60));
+    await cost(v, 'phone', async () => {
+      let s2 = null; if (!persist) { s2 = await lap.ctx.storageState(); }
+      ph = await target(ctx, true, { state: s2 }); await go(ph, '/home', 3500); });
+    words.phone = await ph.page.evaluate(() => [innerWidth, devicePixelRatio, matchMedia('(pointer: coarse)').matches, navigator.maxTouchPoints, document.body.innerText.replace(/\s+/g, ' ').slice(0, 60)].join(' '));
+    await cost(v, 'phone markets', () => go(ph, '/trade'));
+    words.lapAfter = await lap.page.evaluate(() => [innerWidth, devicePixelRatio, matchMedia('(pointer: coarse)').matches, navigator.maxTouchPoints].join(' '));
+    if (persist) fs.writeFileSync(path.join(kit.here.out, `${v.replace(/\W/g, '-')}-phone.png`), Buffer.from((await ph.cdp.send('HeadlessExperimental.beginFrame', { screenshot: { format: 'png' } })).screenshotData ?? '', 'base64'));
+    st = await (persist ? ctx : ph.ctx).storageState();
+  } catch (e) { print(v, 'ERR', String(e.stack).slice(0, 500)); }
+  lap?.stop(); ph?.stop(); await flow.turn.catch(() => {}); await b.close().catch(() => {});
+  if (persist) { let n = 0, files = 0; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else { n += fs.statSync(f).size; files++; } } }; try { walk(dirp); print(v, 'profile', Math.round(n / 1024), 'k', files, fs.readdirSync(dirp).join(','), fs.existsSync(dirp + '/Default') ? fs.readdirSync(dirp + '/Default').join(',') : ''); } catch {} }
+  print(v, JSON.stringify(words));
+};
+print(os.cpus()[0].model);
+for (let i = 0; i < 2; i++) {
+  await flow('own contexts', {});
+  await flow('one profile', { persist: 'a' });
+  await flow('code cache at once', { persist: 'b', args: ['--blink-settings=v8CacheOptions=3'] });
+  await flow('the same, warm', { persist: 'b', fresh: false, args: ['--blink-settings=v8CacheOptions=3'] });
 }
-const phone = await home('phone');
-const [laptopVisitor, phoneVisitor] = [await kit.openTester({ size: 'laptop' }), await kit.openTester({ size: 'phone' })];
-const recording = await record({
-  pages: { laptop: page, phone: phone.page },
-  visitor: { laptop: laptopVisitor.page, phone: phoneVisitor.page },
-  origin: kit.PUBLIC,
-  wait: kit.wait,
-  print,
-});
-const file = packed(recording);
-// Beside the answer, so that it comes back with it.
-writeFileSync(`${kit.here.out}/recording.json.br`, file);
-print(`${Object.keys(recording.answers).length} answers, ${Math.round(file.length / 1000)} kB`);
+table(); clearInterval(poll);
