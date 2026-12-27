@@ -1,3 +1,14 @@
 const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
-const sh=(c)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print((r.stdout+r.stderr).trim().slice(0,9500));};
-sh('node apps/customer/speed/time.mjs --dist /tmp/d-map --only "phone home" --unlit --line 10,40 --slow 4 --profile /tmp/prof2 >/dev/null 2>&1; node /tmp/tl.mjs /tmp/prof2/phone-home.cpuprofile /tmp/d-map | head -90');
+fs.writeFileSync('/tmp/sz.mjs', `
+import fs from 'node:fs'; import { createRequire } from 'node:module'; import path from 'node:path';
+const req = createRequire('/home/runner/work/intafaced/intafaced/node_modules/.pnpm/node_modules/');
+const { TraceMap, eachMapping } = req('@jridgewell/trace-mapping');
+const d='/tmp/d-map/assets'; const f=fs.readdirSync(d).filter((x)=>/^start-.*\\.js$/.test(x))[0];
+const code=fs.readFileSync(path.join(d,f),'utf8').split('\\n'); const m=new TraceMap(JSON.parse(fs.readFileSync(path.join(d,f+'.map'))));
+const by={}; let last=null; const add=(l,a,b,s)=>{ by[s]=(by[s]??0)+Math.max(0,b-a); };
+eachMapping(m,(x)=>{ if(last){ if(last.generatedLine===x.generatedLine) add(x.generatedLine,last.generatedColumn,x.generatedColumn,last.source); else add(0,last.generatedColumn,code[last.generatedLine-1].length,last.source);} last=x; });
+const rows=Object.entries(by).map(([k,v])=>[(k??'?').replace(/^(\\.\\.\\/)+/,'').replace(/.*node_modules\\/(\\.pnpm\\/[^/]+\\/node_modules\\/)?/,'nm:').replace('home/runner/work/intafaced/intafaced/','').replace('apps/customer/src/',''),v]);
+rows.sort((a,b)=>b[1]-a[1]); console.log(f, code.join('\\n').length); console.log(rows.slice(0,170).map(([k,v])=>(v/1024).toFixed(1)+' '+k).join('\\n'));
+const g={}; for(const [k,v] of rows){ const n=k.startsWith('nm:')?k.split('/').slice(0,k.startsWith('nm:@')?2:1).join('/'):k.split('/').slice(0,3).join('/'); g[n]=(g[n]??0)+v; } console.log('--- groups'); console.log(Object.entries(g).sort((a,b)=>b[1]-a[1]).slice(0,40).map(([k,v])=>(v/1024).toFixed(0)+' '+k).join('\\n'));
+`);
+print(spawnSync('node',['/tmp/sz.mjs'],{encoding:'utf8',maxBuffer:1<<26}).stdout);
