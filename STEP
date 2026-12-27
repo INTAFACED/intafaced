@@ -1,4 +1,3 @@
-await page.goto(new URL('/home', page.url()).href, { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(5000);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(800); await page.keyboard.type('long $150000 SOL 20x no stop', { delay: 15 }); await page.waitForTimeout(2500);
-print(await page.locator('[role=option]').filter({ visible: true }).evaluateAll((all) => all.slice(0, 4).map((x) => x.innerText.replace(/\s+/g, ' ')).join(' | '))); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('big3');
-print(new URL(page.url()).pathname, await page.getByRole('button').filter({ visible: true }).evaluateAll((all) => all.map((x) => x.innerText.trim().replace(/\s+/g, ' ')).filter((x) => /Hold|Confirm|Review|Allow|stop|auto-sell/i.test(x)).slice(0, 10).join(' | ')));
+const b = page.locator('button').filter({ visible: true, hasText: /Hold to long/ }).last(); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2800); await page.mouse.up(); await page.waitForTimeout(6000); await t.snap('big4a');
+await page.goto(new URL('/home', page.url()).href, { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(9000); await t.snap('big4b');
+print((await page.evaluate(() => document.body.innerText.match(/[^\n]*(worst day|would close|no auto-sell|no stop)[^\n]*/gi) ?? ['no such sentence'])).join(' | '));
