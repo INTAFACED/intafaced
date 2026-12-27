@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -15,6 +15,7 @@ import {
   assertTestListingsAllowed,
   parseTestListings,
   seedTestListings,
+  TestListingSeed,
   type VenueDelistingNotices,
 } from '../venue/venue-listing.js';
 import { MemoryApprovalBook } from './common.js';
@@ -428,5 +429,57 @@ describe('the LOCAL TEST listing seed', () => {
     expect(parseTestListings('BTC-PERP,xyz:TSLA-PERP')).toEqual(['BTC-PERP', 'xyz:TSLA-PERP']);
     for (const bad of ['XYZ:TSLA-PERP', 'xyz:', 'xyz:tsla-perp', 'a:b:C-PERP'])
       expect(() => parseTestListings(bad), bad).toThrow(/comma list/);
+  });
+
+  describe('when the venue answers before it has read its markets', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    const start = (symbols: readonly string[] = ['*']) => {
+      const s = sim();
+      const read = { it: false, asked: 0 };
+      const venue = Object.assign(Object.create(s) as UserVenue, {
+        markets: async (account: null) => {
+          read.asked += 1;
+          const list = await s.markets(account);
+          return read.it ? list : { ...list, value: [] };
+        },
+      });
+      const store = new MemoryVenueListingStore();
+      const said: string[] = [];
+      const log = (err: unknown) => said.push(String(err));
+      const seed = new TestListingSeed({ store, symbols, appEnv: 'dev', now: () => at, log });
+      const listed = async () => (await store.latestListings(VENUE)).length;
+      return { seed, venue, read, said, listed };
+    };
+
+    it('lists them within a moment of their coming and not a minute later', async () => {
+      const { seed, venue, read, said, listed } = start();
+      seed.connected(venue);
+      await vi.advanceTimersByTimeAsync(1_200);
+      expect(await listed()).toBe(0);
+      expect(said[0]).toMatch(/has not read its markets yet/);
+      read.it = true;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await listed()).toBe(TEST_VENUE_MARKETS.length);
+      const { asked } = read;
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(read.asked).toBe(asked);
+    });
+
+    it('leaves it to the sweep of every minute after eight tries, and asks for nothing when there is nothing to list', async () => {
+      const waits = start();
+      waits.seed.connected(waits.venue);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(waits.read.asked).toBe(8);
+      waits.read.it = true;
+      await waits.seed.retry();
+      expect(await waits.listed()).toBe(TEST_VENUE_MARKETS.length);
+
+      const none = start([]);
+      none.seed.connected(none.venue);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(none.read.asked).toBe(0);
+    });
   });
 });
