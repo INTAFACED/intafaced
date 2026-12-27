@@ -38,8 +38,12 @@ it.each([
   vi.stubGlobal('location', { pathname, search: '' });
   vi.stubGlobal('screen', { width: 1440, height: 900 });
   vi.stubGlobal('innerWidth', width);
+  const fetched = vi.fn<(list: string) => Promise<Response>>(() => Promise.resolve(new Response('{}')));
+  vi.stubGlobal('fetch', fetched);
   new Function(bootScript(FILES))();
   expect(turns).toHaveBeenCalledOnce();
+  // The door shows no price.
+  expect(fetched.mock.calls.map(([list]) => list)).toEqual(own === 'door' ? [] : ['/api/v1/venue/tickers', '/api/v1/venue/market-states']);
   const hints = [...document.head.querySelectorAll('link')].map((one) => [one.rel, one.getAttribute('href'), one.getAttribute('as')]);
   expect(hints).toEqual([
     ['modulepreload', `/${own}.js`, null],
