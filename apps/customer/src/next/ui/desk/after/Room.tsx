@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
 import { useFresh } from './fresh';
+import { usePictureAhead } from './Picture';
 
 /** One soft wave through the row of the position a fill belongs to. */
 export function Pulse() {
   const fresh = useFresh();
+  usePictureAhead();
   useEffect(() => {
     for (const f of fresh)
       requestAnimationFrame(() => {
