@@ -1,3 +1,0 @@
-const { execSync } = await import('node:child_process'); const sh = (c) => { try { return execSync(c, { maxBuffer: 5e7 }).toString(); } catch (e) { return String(e.stdout ?? e.message); } };
-const dir = kit.here.state + '/logs'; print(sh(`ls -la ${dir} | awk '{print $5,$9}'`)); 
-print(sh(`cd ${dir}; f=test-venue.log; echo "== $f"; wc -l < $f; sed 's/0x[0-9a-f]\\{40\\}/0x…/g' $f | grep -viE "^\\s*$" | tail -70 | cut -c1-520`));
