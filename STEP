@@ -1,4 +1,0 @@
-const p = await home('phone'); const pg = p.page;
-await pg.getByText('Desk',{exact:true}).last().click({timeout:5000}).catch(async e=>{print('no Desk entry on phone:', e.message.split('\n')[0])}); await pg.waitForTimeout(3000);
-print('path', new URL(pg.url()).pathname, 'box menus', await pg.locator('[data-menu]:visible').count(), 'box marks', await pg.locator('[data-pick]:visible').count());
-await p.snap('phone');
