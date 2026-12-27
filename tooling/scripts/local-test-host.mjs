@@ -23,6 +23,7 @@
  * `dist/index.js` entrypoint and its own DB role / boundary).
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { errorMonitor } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import { registerHooks } from 'node:module';
@@ -389,6 +390,10 @@ function runHost(stateDir) {
       if (!openSockets.has(this)) {
         const sockets = new Set();
         openSockets.set(this, sockets);
+        // On its own, a service ends when its port is taken. Here the host lives on, and its start was never answered (#19268).
+        this.on(errorMonitor, (err) => {
+          if (this.listenerCount('error') === 0) store.failStart(err);
+        });
         this.on('connection', (socket) => {
           sockets.add(socket);
           socket.once('close', () => sockets.delete(socket));
@@ -560,6 +565,11 @@ function runHost(stateDir) {
     const exitPromise = new Promise((resolve) => {
       exitResolve = resolve;
     });
+    let failStart;
+    const startFailed = new Promise((_, reject) => {
+      failStart = reject;
+    });
+    startFailed.catch(() => {});
     return {
       name,
       gen: ++genCounter,
@@ -574,6 +584,8 @@ function runHost(stateDir) {
       exited: false,
       exitPromise,
       exitResolve,
+      startFailed,
+      failStart,
     };
   }
   const entryUrl = (ctx, entry) => `${pathToFileURL(entry).href}?svc=${encodeURIComponent(ctx.name)}&gen=${ctx.gen}`;
@@ -628,7 +640,7 @@ function runHost(stateDir) {
     try {
       if (kind === 'service') {
         loaded?.open();
-        await (loaded?.ran ?? svcAls.run(ctx, () => import(entryUrl(ctx, entry))));
+        await Promise.race([loaded?.ran ?? svcAls.run(ctx, () => import(entryUrl(ctx, entry))), ctx.startFailed]);
       } else if (kind === 'helper') {
         await svcAls.run(ctx, async () => {
           if (name === 'invitation' || name === 'apex') {

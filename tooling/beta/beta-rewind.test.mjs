@@ -1520,6 +1520,43 @@ test('every question of a bundled read gets its own answer, however the replayed
   assert.ok(result.divergences.some((d) => d.kind === 'unmatched_request' && d.url.startsWith('/api/v1/venue/candles')));
 });
 
+// Catches: a report that lets "can't be read" pass for what the person saw, where the replay alone lacks the copied account (#19243).
+test("the report names the parts that are not the person's screen when the copied account is not on the tape", async () => {
+  const url = '/api/trade/trpc/accountCopy.get';
+  const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><script type="module">
+      let mode = 'loading';
+      globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ mode }));
+      // as shared/api.ts does: an answer that doesn't come is given up after fifteen seconds
+      const stop = new AbortController();
+      setTimeout(() => stop.abort(new Error('Request timed out')), 15000);
+      fetch('${url}', { signal: stop.signal }).then((r) => r.json()).then(() => { mode = 'figures'; }, () => { mode = 'unread'; });
+    </script></html>`);
+  const none = { reading: null, stands: '7', traded: false, copy: null, refused: null };
+  const replayed = async (name, data) => {
+    const store = new RewindStore({ dir: makeTempDir(`rewind-${name}-`) });
+    const sessionId = `sess_${name}`;
+    const events = [
+      { kind: 'http.start', rid: 'copy', tMs: 1, path: url },
+      { kind: 'http.headers', rid: 'copy', tMs: 40, status: 200 },
+      { kind: 'http.body', rid: 'copy', tMs: 40, status: 200 },
+      // A question with its parameters, as every tape of the app has.
+      { kind: 'http.start', rid: 'chart', tMs: 1, path: '/api/v1/venue/candles', query: { symbol: 'BTC-PERP' } },
+      { kind: 'ui.nav', tMs: 16_000, route: '/money' },
+    ];
+    const rawBodyBuffer = Buffer.from(JSON.stringify({ result: { data } }));
+    store.storeHttpBody({ actor: actorHash(store.getSalt(), 'fixture'), sessionId, rid: 'copy', rawUrl: url, status: 200, rawBodyBuffer });
+    const { httpByRid } = store.loadSessionTape(sessionId);
+    const result = await replayTape({ tape: { events, httpByRid }, distDir, browser: sharedBrowser });
+    return { mode: result.finalBelief.mode, report: formatReport(result) };
+  };
+  const copied = await replayed('copied', { ...none, copy: { address: null } });
+  assert.equal(copied.mode, 'unread');
+  assert.match(copied.report, /NOT THE PERSON'S SCREEN: the total, the account boxes, the chart of everything, What you own/);
+  const own = await replayed('own', none);
+  assert.equal(own.mode, 'figures');
+  assert.doesNotMatch(own.report, /NOT THE PERSON'S SCREEN/);
+});
+
 // Catches: the Reconnecting screen instead of the moment, for a person with a second tab open: that tab asked who is signed in,
 // so this one's tape lacks the question. And another market's candles on a page that asks its reads one by one (#19192).
 test('a tape without the sign-in question replays as the person was, and a chart never gets another market', async () => {
