@@ -1,4 +1,27 @@
-await t.snap('home');
-const list = () => page.evaluate(()=>[...document.querySelectorAll('button,a[href],[tabindex="0"]')].filter(e=>e.offsetParent!==null||e.getClientRects().length).map((e,i)=>`${e.tagName}.${String(e.className).slice(0,30)}:${(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').slice(0,40)}`).slice(0,60).join(' | '));
-print(page.viewportSize(), await list());
-t = await home('phone'); page = t.page; await t.snap('home'); print(page.viewportSize(), await list());
+const lies = () => page.locator('.stage[role=dialog], .sh.on').last();
+const active = () => page.evaluate(() => { const e = document.activeElement; return e ? `${e.tagName}.${String(e.className).slice(0,25)} "${(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').slice(0,30)}"` : 'none'; });
+const run = async (size, openers) => {
+  t = await home(size); page = t.page;
+  for (const [name, sel] of openers) {
+    for (const how of ['cross','Escape','Back']) {
+      try {
+        await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+        const loc = typeof sel === 'string' ? page.locator(sel) : page.getByRole('button', { name: sel });
+        const b = await loc.first().elementHandle({ timeout: 8000 });
+        await b.focus(); await page.keyboard.press('Enter');
+        await lies().waitFor({ state: 'visible', timeout: 15000 });
+        await page.waitForTimeout(1500);
+        const inside = await lies().evaluate(n => n.contains(document.activeElement));
+        const title = await lies().evaluate(n => (n.getAttribute('aria-label') || n.querySelector('h2,.c-name b,.s-head b')?.textContent || n.innerText.slice(0,30)).replace(/\s+/g,' ').slice(0,30));
+        if (how === 'cross') { await lies().locator('.x,.sh-x').first().focus(); await page.keyboard.press('Enter'); }
+        else if (how === 'Escape') await page.keyboard.press('Escape');
+        else await page.goBack();
+        await page.waitForTimeout(1500);
+        const open = await page.locator('.stage[role=dialog], .sh.on').count();
+        const back = await b.evaluate(e => e === document.activeElement);
+        print(size, name, how, `page="${title}" focusInside=${inside} stillOpen=${open} backOnOpener=${back}${back ? '' : ' now=' + await active() + ' openerConnected=' + await b.evaluate(e => e.isConnected)}`);
+      } catch (e) { print(size, name, how, 'ERR ' + String(e.message).slice(0, 200)); }
+    }
+  }
+};
+await run('laptop', [['WhatYouOwn', /^What you own/], ['Bitcoin', /^Bitcoin ?BTC/], ['ComesNext', /^Comes next/], ['Buy', 'button.item.have >> text=Buy'], ['Account', /^Your account/], ['MovingMost', /^Moving most/]]);
