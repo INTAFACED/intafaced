@@ -1,26 +1,7 @@
 {
  "runs": [],
- "pairs": [
-  {
-   "name": "all-1",
-   "before": "3bcd1b3b3dd586adb1638533acabdc5760646d71",
-   "after": "1c81de7c0c5eb1ac694398a0c2652ca1fe79383b",
-   "mode": "set"
-  },
-  {
-   "name": "all-swapped",
-   "before": "1c81de7c0c5eb1ac694398a0c2652ca1fe79383b",
-   "after": "3bcd1b3b3dd586adb1638533acabdc5760646d71",
-   "mode": "set"
-  },
-  {
-   "name": "all-starts",
-   "before": "3bcd1b3b3dd586adb1638533acabdc5760646d71",
-   "after": "1c81de7c0c5eb1ac694398a0c2652ca1fe79383b",
-   "mode": "starts"
-  }
- ],
- "past": "",
- "script": "past.mjs",
- "at": 1798355692
+ "pairs": [],
+ "past": "1c81de7c0c5eb1ac694398a0c2652ca1fe79383b",
+ "script": "gc.mjs",
+ "at": 1798355752
 }
