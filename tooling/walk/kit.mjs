@@ -167,10 +167,13 @@ async function start(options) {
     const used = page ? [pages.get(page)].filter(Boolean) : [...pages.values()];
     for (const one of used) if (one.asleep) await one.goesOn();
     if (method === 'waitForTimeout') return send(object, method, ...more);
+    if (page && used[0]?.stuck && performance.now() - used[0].stuck > 10_000)
+      fail('the walk’s browser stopped drawing this page, which is no fault of the app: stop this tester and start another one');
     // A page that gets another size while it draws never draws again, so that happens between two pictures.
     if (resizes) {
       const sent = turn.catch(noop).then(() => send(object, method, ...more));
       turn = sent;
+      for (const one of used) one.last = performance.now();
       return sent;
     }
     // What waited for a picture happens before anybody asks about the page.
@@ -195,14 +198,14 @@ async function start(options) {
 /** From here on this page's pictures wait to be asked for. */
 async function watch(page) {
   const cdp = await page.context().newCDPSession(page);
-  const one = { cdp, calls: 0, presses: 0, last: performance.now(), fps: 0, asleep: false, pid: 0 };
+  const one = { cdp, calls: 0, presses: 0, last: performance.now(), fps: 0, asleep: false, pid: 0, stuck: 0 };
   one.moves = () => !one.asleep && (one.fps > 0 || one.calls > 0 || performance.now() - one.last < AFTER);
   one.frame = () =>
-    (turn = turn
-      .catch(noop)
-      .then(() =>
-        Promise.race([cdp.send('HeadlessExperimental.beginFrame'), wait(5000).then(() => fail('a picture of the page never came'))]),
-      ));
+    (turn = turn.catch(noop).then(() => {
+      const drawn = cdp.send('HeadlessExperimental.beginFrame').then(() => (one.stuck = 0));
+      const never = wait(5000).then(() => ((one.stuck ||= performance.now()), fail('a picture of the page never came')));
+      return Promise.race([drawn, never]);
+    }));
   one.goesOn = async () => {
     one.asleep = false;
     signal([one.pid], 'SIGCONT');
@@ -345,7 +348,14 @@ async function go(page, where) {
     const by = (role) => page.getByRole(role, { name: ROOMS[room], exact: true });
     const seen = by('button').or(by('tab')).filter({ visible: true }).first();
     if (there(new URL(page.url())) || !(await vis(seen))) return false;
-    await seen.click();
+    // Under an open sheet the button stands there and nobody can press it: then the room is loaded.
+    if (
+      !(await seen.click({ timeout: 1500 }).then(
+        () => true,
+        () => false,
+      ))
+    )
+      return false;
     return page.waitForURL(there, { timeout: 3000, waitUntil: 'commit' }).then(
       () => true,
       () => false,
