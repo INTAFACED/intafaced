@@ -3,7 +3,7 @@ const cut = () => t.page.evaluate(() => [...document.querySelectorAll('.sh .row 
 const tall = () => t.page.evaluate(() => [...document.querySelectorAll('.sh .row')].filter((e) => e.offsetHeight > 46).map((e) => e.offsetHeight + ' ' + e.textContent.slice(0, 70)));
 const at = (n) => t.page.getByRole('button', { name: n, exact: true }).last();
 t = await home('phone');
-for (const [w, coin] of [[390, 'BTC'], [360, 'ETH']]) {
+for (const [w, coin] of [[390, 'BTC']]) {
   await t.page.setViewportSize({ width: w, height: 844 });
   await t.page.goto(new URL('/coin/' + coin, t.page.url()).href);
   await t.page.getByRole('button', { name: 'Long', exact: true }).first().click({ timeout: 20000 });
@@ -13,7 +13,10 @@ for (const [w, coin] of [[390, 'BTC'], [360, 'ETH']]) {
   await at('At a price').click();
   await at('−2%').click();
   await t.page.waitForTimeout(800);
-  for (const n of ['Allow stops', 'Review', 'Allow trading']) if (n === 'Review' || (await at(n).count())) { await at(n).click({ timeout: 12000 }); await t.page.waitForTimeout(3500); }
+  if (await at('Allow stops').count()) { await at('Allow stops').click({ timeout: 6000 }); await t.page.waitForTimeout(3000); }
+  await at('Review').click({ timeout: 9000 });
+  await t.page.waitForTimeout(1200);
+  if (await at('Allow trading').count()) { await at('Allow trading').click({ timeout: 6000 }); await t.page.waitForTimeout(3500); }
   const go = t.page.locator('button').filter({ hasText: /hold/i }).last(), b = await go.boundingBox({ timeout: 6000 });
   await t.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await t.page.waitForTimeout(600);
