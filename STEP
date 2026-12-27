@@ -1,6 +1,2 @@
-await page.evaluate(()=>{ for(const k of Object.keys(localStorage)) if(/\.(seen|last-seen)$/.test(k)) localStorage.removeItem(k); sessionStorage.setItem('look-hold','25000'); delete window.__start; });
-await page.reload();
-const t0=Date.now(), seen=[];
-while(Date.now()-t0<45000){ await page.waitForTimeout(500); const x=await page.locator('body').innerText().catch(()=>''); const o=x.match(/Move \$[\d,.]+ of your \$[\d,.]+ profit[^\n]*/)?.[0]??'no offer'; const st=await page.evaluate(()=>[window.__moves?.asked.length||0,window.__moves?.answered.length||0]); const trades=/Your trades/.test(x); const s=`${o} | month shows trades: ${trades} | list reads answered ${st[1]}/${st[0]}`; if(seen.at(-1)?.slice(4)!==s) seen.push(`${String(Math.round((Date.now()-t0)/1000)).padStart(2)}s ${s}`); }
-print(seen.join('\n'));
-await page.evaluate(()=>sessionStorage.removeItem('look-hold'));
+let done=false; const h=async r=>{ if(done||!decodeURIComponent(r.url()).includes('journal.closedTrades')) return; try{ const j=await r.json(); const u=new URL(r.url()); const asks=u.searchParams.getAll('ask'); asks.forEach((a,i)=>{ if(a.includes('closedTrades')&&j.answers[i]?.body){ done=true; print(JSON.stringify(j.answers[i].body).replace(/0x[0-9a-fA-F]{40}/g,'0x').slice(0,900)); } }); }catch{} };
+page.on('response',h); await page.reload(); await page.waitForTimeout(15000); page.off('response',h); if(!done) print('not seen');
