@@ -419,6 +419,11 @@ async function main() {
   process.env.LOCAL_STACK_STATE = stateDir;
 
   if (mode === '__serve-venue') {
+    // A restless session proves its eyes on a mistake planted here (restless-plants.mjs). Only this throwaway exchange ever gets one.
+    if (process.env.RESTLESS_PLANT) {
+      const { PLANTS } = await import('./restless-plants.mjs');
+      await PLANTS[process.env.RESTLESS_PLANT]?.venue?.(await import('../../packages/venue-practice/dist/index.js'));
+    }
     const chain = fs.existsSync(chainRecordPath(stateDir)) ? JSON.parse(fs.readFileSync(chainRecordPath(stateDir), 'utf8')) : null;
     await serveTestVenue({
       host: HOST,

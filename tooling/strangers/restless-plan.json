@@ -1,0 +1,1 @@
+{ "runners": [{ "name": "iphone", "os": "macos-15", "engine": "safari", "args": "", "iphone": true }] }
