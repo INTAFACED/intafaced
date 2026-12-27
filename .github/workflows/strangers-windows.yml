@@ -14,9 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       shards:
-        description: 'Windows machines the newcomers are divided over. One is enough for the twelve there are.'
+        description: 'Windows machines the newcomers are divided over. Two do the twelve there are in one round each.'
         required: false
-        default: '1'
+        default: '2'
         type: string
 
 permissions:
@@ -40,7 +40,7 @@ jobs:
       - name: How many Windows machines
         id: shards
         env:
-          WANTED: ${{ inputs.shards || '1' }}
+          WANTED: ${{ inputs.shards || '2' }}
         run: |
           if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
           echo "list=[$(seq -s, 1 "$WANTED")]" >> "$GITHUB_OUTPUT"
