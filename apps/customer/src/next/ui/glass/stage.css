@@ -451,6 +451,14 @@
   &.warm h3 {
     color: var(--warn);
   }
+  /* An amount beside a heading is never the part that gives way: the words take a second line. */
+  &.sum h3 {
+    white-space: normal;
+    text-wrap: pretty;
+  }
+  &.sum > header > span {
+    flex: none;
+  }
 }
 .glass .s-do + .own > .group:first-child,
 .glass .own > .group:first-child {
@@ -1695,7 +1703,13 @@
   display: flex;
   align-items: baseline;
   gap: 11px;
-  white-space: nowrap;
+  /* What it made and what can leave: a second line where the column is narrow, and each amount in one piece. */
+  & > span {
+    text-wrap: pretty;
+  }
+  & :is(strong, b) {
+    white-space: nowrap;
+  }
   padding: 4px 0 8px;
   font-size: 12px;
   color: var(--w3);

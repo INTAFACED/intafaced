@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { formatAmount, SCALE } from '@intafaced/money-math';
 import { hexOf, lowerHex } from '@intafaced/feature-kit';
 import {
@@ -32,6 +33,8 @@ const UNIT = 10n ** BigInt(TOKEN_DECIMALS);
 /** A firm that holds less than the most that one payout may cost is filled up, so that it can always make the next one. */
 const LOW = 5_000n * UNIT;
 const FULL = 10_000n * UNIT;
+/** The quick blocks go on for a minute after the last one was asked for. */
+const HURRY_MS = 50_000;
 const FOR_FEES = parseEther('100');
 
 const clientOf = (node: string) =>
@@ -43,6 +46,7 @@ export interface Move {
   readonly from: Address;
   readonly to: Address;
   readonly amount: string;
+  readonly logIndex: number;
 }
 export interface Transaction {
   readonly hash: Hex;
@@ -54,6 +58,7 @@ export interface Transaction {
 export class Practice {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly waiting = new Set<Address>();
+  private hurried = 0;
 
   private constructor(private readonly client: ReturnType<typeof clientOf>) {}
 
@@ -83,6 +88,18 @@ export class Practice {
     const hash = await this.client.writeContract({ ...token, functionName: 'mint', args: [wallet, FULL - holds], account: MINTER });
     await this.client.waitForTransactionReceipt({ hash, timeout: 30_000 });
   }
+  /**
+   * While nobody does anything this network makes a block a minute, and what has ended is certain only twenty blocks later. Whoever waits for that
+   * gets quick blocks for a minute, as after a payout. A payment of nothing is enough for it.
+   */
+  hurry(): void {
+    if (Date.now() - this.hurried < HURRY_MS) return;
+    this.hurried = Date.now();
+    this.queue = this.queue
+      .then(() => this.client.sendTransaction({ account: MINTER, to: MINTER, value: 0n }))
+      // Whoever still looks at it asks again.
+      .catch(() => undefined);
+  }
   async idle(): Promise<void> {
     await this.queue;
   }
@@ -96,10 +113,11 @@ export class Practice {
         hash,
         done: receipt.status === 'success',
         block: receipt.blockNumber.toString(),
-        moves: parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs }).map(({ args }) => ({
+        moves: parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs }).map(({ args, logIndex }) => ({
           from: args.from,
           to: args.to,
           amount: formatAmount((args.value * SCALE) / UNIT),
+          logIndex,
         })),
       };
     } catch (err) {
@@ -110,17 +128,34 @@ export class Practice {
 }
 
 const TRANSACTION = /^0x[0-9a-f]{64}$/;
-export const hashIn = (text: string): Hex | null => (TRANSACTION.test(text) ? hexOf(text) : null);
+/** What the desk puts on a link to a whole transaction. Without the server's secret nobody can make one, so whoever is paid sees only their own part. */
+export const sealOf = (secret: string, hash: Hex): string =>
+  createHmac('sha256', secret).update(`transaction:${hash}`).digest('base64url').slice(0, 32);
+export function sealedHash(secret: string, text: string, seal: unknown): Hex | null {
+  if (!TRANSACTION.test(text) || typeof seal !== 'string') return null;
+  const hash = hexOf(text);
+  const [ours, theirs] = [sealOf(secret, hash), seal].map((s) => Buffer.from(s));
+  return ours !== undefined && theirs?.length === ours.length && timingSafeEqual(ours, theirs) ? hash : null;
+}
 
-/** The page that stands where a real network has its explorer. Everything in it comes from the network: addresses, amounts, a block's number. */
-export function transactionPage(tx: Transaction | null): string {
+/**
+ * The pages that stand where a real network has its explorer. Everything in them comes from the network: addresses, amounts, a block's number.
+ * `only`: one payment, for the person who got it, and nothing of the others.
+ */
+export function transactionPage(tx: Transaction | null, only?: number): string {
   const address = (a: Address) => `<code>${a}</code>`;
   const row = (m: Move) => `<tr><td>${address(m.from)}</td><td>${address(m.to)}</td><td class="n">${m.amount}</td></tr>`;
+  const own = only !== undefined;
+  const moves = tx?.moves.filter((m) => !own || m.logIndex === only) ?? [];
+  const title = own ? 'Your payment' : 'One transaction';
+  const words = own
+    ? 'It came from the payout contract, which held it only for this one moment.'
+    : 'First the total leaves the firm, then each person gets their part, in the same moment.';
   const said =
-    tx === null
-      ? '<h1>Not here</h1><p>The practice network does not have this transaction.</p>'
-      : `<h1>One transaction</h1><p><code>${tx.hash}</code></p><p>${tx.done ? 'Done' : 'Failed, nothing moved'}, in block ${tx.block}. ${
-          tx.done ? 'First the total leaves the firm, then each person gets their part, in the same moment.' : ''
-        }</p><table><thead><tr><th>From</th><th>To</th><th class="n">USDC</th></tr></thead><tbody>${tx.moves.map(row).join('')}</tbody></table>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>One transaction · INTAFACED</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/assets/page.css"></head><body><div class="glass"><main class="one-tx">${said}<p class="small">This is for practice: the money isn’t real.</p></main></div></body></html>`;
+    tx === null || moves.length === 0
+      ? `<h1>Not here</h1><p>${own ? 'The practice network does not have this payment.' : 'Open the transaction from your desk: its link is made for you.'}</p>`
+      : `<h1>${title}</h1>${own ? '' : `<p><code>${tx.hash}</code></p>`}<p>${tx.done ? 'Done' : 'Failed, nothing moved'}, in block ${tx.block}. ${
+          tx.done ? words : ''
+        }</p><table><thead><tr><th>From</th><th>To</th><th class="n">USDC</th></tr></thead><tbody>${moves.map(row).join('')}</tbody></table>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${title} · INTAFACED</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/assets/page.css"></head><body><div class="glass"><main class="one-tx">${said}<p class="small">This is for practice: the money isn’t real.</p></main></div></body></html>`;
 }

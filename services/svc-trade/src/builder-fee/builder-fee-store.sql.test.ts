@@ -1,19 +1,10 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { venueClientOrderId, type PreparedVenueAction, type UserVenueAccount } from '@intafaced/venue-contracts';
 import { SqlPreparedActionStore } from '../venue/prepared-action-store.js';
 import { BUILDER_FEE_READ_OVERLAP_MS, SqlBuilderFeeStore } from './builder-fee-store.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 function adminUrl(): string {
   const raw = process.env.TEST_DATABASE_URL?.trim();
@@ -53,7 +44,7 @@ const prepared = (nonce: string, price: string): PreparedVenueAction => ({
 describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase(adminUrl());
   }, 120_000);
   afterAll(async () => {
     await db?.drop();
@@ -228,7 +219,7 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
 describe('SqlPreparedActionStore.sentBuilderFeeOrders on Postgres', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase(adminUrl());
   }, 120_000);
   afterAll(async () => {
     await db?.drop();
@@ -257,7 +248,7 @@ describe('SqlPreparedActionStore.sentBuilderFeeOrders on Postgres', () => {
 describe('SqlPreparedActionStore: orders signed together are ours order by order (J-derivatives-03 #9)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase(adminUrl());
   }, 120_000);
   afterAll(async () => {
     await db?.drop();

@@ -211,6 +211,36 @@ interface Line {
   proofs: number;
 }
 
+/**
+ * All that can really be left of the total at this reading. An answer can be older than its reading, and then it holds everything but the
+ * newest trades: with any number of those left out, it can be right. The newest are taken in the order of their times, in the one in which
+ * we stored them and in the one in which they were sent, because a trade can carry a time from before it happened.
+ */
+function canBeLeft(c: Clean, { q, trades, k }: { q: Question; trades: readonly Trade[]; k: number }): Set<Amount> {
+  const since = c.reading.started - Math.min(q.confirmMs, q.confirmMs / 2 + CLOCK_MARGIN_MS);
+  const newest = trades.slice(0, c.held).filter((t) => Math.max(t.filled, t.sent) > since);
+  const left = new Set([sure(c.gaps[k])]);
+  for (const list of [newest, newest.toSorted((a, b) => a.filled - b.filled), newest.toSorted((a, b) => a.sent - b.sent)]) {
+    let gap = sure(c.gaps[k]);
+    for (const t of list.toReversed()) left.add((gap += sure(t.shares[k])));
+  }
+  return left;
+}
+
+const most = (list: readonly Amount[]): Amount | undefined =>
+  list.reduce<Amount | undefined>((m, v) => (m === undefined || v > m ? v : m), undefined);
+/**
+ * What is left at most after readings that each allow for some amounts, one after the other. If one amount fits all of them, it is that one.
+ * If not, more than one payment is missing, and what is left only got smaller from each reading to the next. That never says too much, and
+ * a later reading says the rest.
+ */
+function missingAtLeast(allowed: readonly ReadonlySet<Amount>[], level: Amount): Amount | undefined {
+  const less = allowed.map((x) => [...x].filter((v) => v < level));
+  const same = most(less.at(-1)?.filter((v) => allowed.every((x) => x.has(v))) ?? []);
+  if (same !== undefined) return same;
+  return less.reduce<Amount | undefined>((before, list) => most(list.filter((v) => before === undefined || v <= before)), undefined);
+}
+
 /** Follows what is left of the total through all readings, under one way of rounding. */
 function follow(q: Question, { trades, clean, k }: { trades: readonly Trade[]; clean: readonly Clean[]; k: number }): Line {
   const line: Line = {
@@ -231,8 +261,15 @@ function follow(q: Question, { trades, clean, k }: { trades: readonly Trade[]; c
     line.open.push(c);
     if (c.reading.started - sure(line.open[0]).reading.at < q.confirmMs) continue;
     // An old answer can only be smaller. So the largest one is the nearest to the truth.
-    const now = line.open.reduce((most, x) => (sure(x.gaps[k]) > most ? sure(x.gaps[k]) : most), sure(sure(line.open[0]).gaps[k]));
+    let now = line.open.reduce((most, x) => (sure(x.gaps[k]) > most ? sure(x.gaps[k]) : most), sure(sure(line.open[0]).gaps[k]));
     if (now > line.level && q.underWay !== null && q.underWay <= c.reading.at) continue;
+    if (now < line.level) {
+      const left = canBeLeft(c, { q, trades, k });
+      // It lacks nothing but trades that are too new for it. The first reading that is newer than they are says whether they were paid.
+      if (left.has(line.level)) continue;
+      const others = line.open.map((x) => canBeLeft(x, { q, trades, k })).filter((x) => !x.has(line.level));
+      now = missingAtLeast(others, line.level) ?? now;
+    }
     const before = sure(line.settled.at(-1));
     // Money that a total holds is there, so it came before the first reading that shows it. Money that a total lacks can also be an old
     // answer, so only the last reading is certain.

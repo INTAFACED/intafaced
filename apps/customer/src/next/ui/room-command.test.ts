@@ -1,5 +1,6 @@
 /** The plainest words of somebody who has never been here, typed into the search of Home and of the phone. */
 import { expect, it, vi } from 'vitest';
+import { FIRST } from '../base/recorded.ts';
 import type { Account, Live, Plug, Position } from '../plug.ts';
 import type { CopyNow, CopyPart } from '../plug/copy.ts';
 import { createRoomCommand } from './room-command.ts';
@@ -7,7 +8,7 @@ import { createRoomCommand } from './room-command.ts';
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
 const copied = partial<Extract<CopyNow, { at: 'copied' }>>({ at: 'copied', made: { address: `0x${'ab'.repeat(20)}`, copied: 1 } as never });
-const boxOf = (as: 'visitor' | 'person', phone: boolean) => {
+const boxOf = (as: 'visitor' | 'person', phone: boolean, more: Partial<Plug> = {}) => {
   const visit = vi.fn(),
     go = vi.fn(),
     plug = partial<Plug>({
@@ -26,6 +27,7 @@ const boxOf = (as: 'visitor' | 'person', phone: boolean) => {
       book: () => live({ bids: [], asks: [] }),
       say: () => ({ draft: null, parts: [], problems: [], next: [] }),
       ...(as === 'person' ? { copy: partial<CopyPart>({ now: live<CopyNow>(copied) }) } : {}),
+      ...more,
     }),
     { c } = createRoomCommand({ plug, here: () => null, go, visit, onColours: () => undefined, phone });
   c.open();
@@ -81,4 +83,17 @@ it('Enter on "desk" goes there, and somebody signed out reaches Support', () => 
   }
   c.run(c.read().rows[0]!);
   expect(visit.mock.calls.at(-1)?.[0]).toMatchObject({ room: 'door', part: 'write' });
+});
+
+// Catches: nobody is offered the recorded trade any more (owner, 27 Dec 2026), and then no way led to it at all.
+it.each([false, true])('the recorded trade is found by its words (phone: %s)', (phone) => {
+  const { c, visit } = boxOf('visitor', phone, { replay: partial<NonNullable<Plug['replay']>>({}) });
+  for (const words of ['recorded trade', 'take over', '25 december']) {
+    c.open();
+    c.type(words);
+    const row = c.read().rows.find((one) => one.id === 'place:recorded');
+    expect(row?.title, words).toBe('Take over a recorded trade');
+    c.run(row!);
+    expect(visit.mock.calls.at(-1)?.[0]).toEqual({ room: 'desk', part: FIRST });
+  }
 });

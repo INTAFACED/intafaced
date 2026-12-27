@@ -2,11 +2,13 @@
  * A question typed into the one line, answered from the person's own account: "why am i down", "what did i pay in fees this month", "how far to
  * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
  */
+import { borrowedNow } from '../../base/borrowed.ts';
 import { questionsOn } from '../../base/command/account-question.ts';
 import { soundsLikeQuestion } from '../../base/command/question-words.ts';
 import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
+import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
@@ -298,7 +300,11 @@ const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x
 export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Asked | null {
   if (row?.id === 'question')
     return { ...NOTHING, title: row.title, lines: [], go: null, foot: '', ...(row.picture && { picture: row.picture }) };
+  // "Nvidia and gold" is the list of the two, and not which of them did better.
+  if (row?.named) return null;
   const t = text.trim();
+  // While another account is on screen, a move is asked of that one: its picture and its line answer, never a sum of the person's own coins.
+  if (WHAT_IF.test(t) && borrowedNow(plug)) return null;
   // With a trade open the big line and its card answer that one. Who only owns coins is answered here.
   if ((whatIf(t) !== null && known(plug.positions.read())?.length) || (plug.copy && BRINGS.test(t))) return null;
   const paid = known_ ? null : shortly(plug, t);

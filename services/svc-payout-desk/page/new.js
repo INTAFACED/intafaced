@@ -1,8 +1,11 @@
 import { ListBox } from './change.js';
+import { headingFor } from './amounts.js';
 import { Side } from './firm.js';
 import { h, Mark, put } from './kit.js';
 import { go, takesFiles } from './page.js';
-import { Act, call, KV, least, Pane, plain, S, Small, some, usdc } from './shared.js';
+import { D } from './money.js';
+import { isAgainFor } from './now.js';
+import { Act, call, KV, least, monthOf, Pane, plain, Press, S, Small, some, usdc } from './shared.js';
 
 /**
  * What this payout is: the one that follows the firm's newest. The key stays until it is made, so pressing twice, again after a lost answer, or in a
@@ -10,10 +13,17 @@ import { Act, call, KV, least, Pane, plain, S, Small, some, usdc } from './share
  */
 let next = null,
   justMade = null;
+/** So often a second tab can have been quicker. */
+const TABS = 20;
 const nextKey = () => {
   const newest = justMade !== null && !S.payouts.some((q) => q.id === justMade) ? justMade : (S.payouts[0]?.id ?? 'none');
   next ??= { after: newest, another: 0 };
   return `payout:after:${next.after}:${next.another}`;
+};
+/** Whether one person is not enough for this much, together with what they approved alone and that still counts. */
+const takesTwo = (total) => {
+  const from = S.config.twoApproversFrom;
+  return from !== null && S.firm.aloneUsed !== null && D.of(total) + D.of(S.firm.aloneUsed) >= D.of(from);
 };
 let form = null;
 export const forgetForm = () => {
@@ -21,34 +31,103 @@ export const forgetForm = () => {
   next = null;
   justMade = null;
 };
+function newForm() {
+  const title = h('input', {
+      maxLength: 100,
+      placeholder: `${monthOf()} payouts`,
+      autocomplete: 'off',
+      'aria-label': 'Title',
+      oninput: () => again(),
+    }),
+    made = { title, l: ListBox(), err: h('div.err'), again: null, wrote: '' },
+    again = () => {
+      // The references say what the payment is for, as the title does. A list that somebody has changed by hand stays as it is.
+      if (made.again && made.l.box.value === made.wrote) made.wrote = made.l.box.value = startFrom(made.again, title.value.trim());
+    };
+  return made;
+}
+/** The month after the one that was paid, or a later one when that is there already. */
+function nextFor(p) {
+  const said = [p.paysAgainFor, p.title]
+      .map((t) => /\b([A-Z][a-z]+ 20\d\d)\b/.exec(t ?? '')?.[1])
+      .find((t) => t && !Number.isNaN(Date.parse(`1 ${t}`))),
+    from = Math.max(
+      Date.parse(said ? `1 ${said}` : p.createdAt),
+      new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).getTime(),
+    ),
+    // Only what was paid or still can be. A draft in another tab takes no month away.
+    there = new Set([
+      ...S.payouts.filter((q) => !['draft', 'expired', 'closed'].includes(q.state)).map((q) => q.title),
+      ...[...S.paid.values()].map((q) => q.paysAgainFor),
+    ]);
+  let n = 1;
+  while (there.has(monthOf(n, from))) n += 1;
+  return monthOf(n, from);
+}
+/** The same people once more, for the next month: a list with a new reference for each of them. Nothing is asked for by this. */
+export function payAgain(p) {
+  form ??= newForm();
+  const { l, title } = form,
+    back = p.lines.length - p.lines.filter((x) => x.state === 'paid').length;
+  form.again = p;
+  title.value = nextFor(p);
+  form.wrote = l.box.value = startFrom(p, title.value);
+  l.count();
+  put(
+    l.said,
+    Small(
+      `The people and amounts of ${p.title}, for ${title.value}: change the title if it is for something else, and what is different this time in the box. Each payment has a new reference.${back ? ` ${some(back, 'person', 'people')} whose payment came back ${back === 1 ? 'is' : 'are'} not in it.` : ''}`,
+    ),
+  );
+  if (location.hash !== '#new') return go('#new');
+  l.box.focus();
+  l.box.setSelectionRange(0, 0);
+  l.box.scrollTop = 0;
+}
+/** A list that was pasted without a first row: it is put there by a press, and stands in the box to be read. */
+function offerHeading(l, check) {
+  const row = headingFor(l.box.value);
+  if (!row) return;
+  put(
+    l.said,
+    Press(`Put “${row.replace(/\t/g, ' ')}” above it`, () => {
+      l.box.value = `${row}\n${l.box.value.trim()}`;
+      l.count();
+      put(l.said);
+      check();
+    }),
+  );
+}
 function NewPayout() {
-  form ??= {
-    title: h('input', { maxLength: 100, placeholder: 'December payouts', autocomplete: 'off', 'aria-label': 'Title' }),
-    l: ListBox(),
-    err: h('div.err'),
-  };
+  form ??= newForm();
   const { l, err } = form;
   takesFiles(l.use);
   const from = S.config.twoApproversFrom,
+    used = S.firm.aloneUsed ?? '0',
     second =
-      from === null || S.firm.secondApprover !== null || S.firm.walletKind === 'safe'
+      from === null || S.firm.aloneUsed === null
         ? ''
-        : `From ${plain(from).replace('.00', '')} USDC on a second person has to approve. Name one in your settings.`;
+        : `From ${plain(from).replace('.00', '')} USDC on a second person has to approve.${
+            D.of(used) > 0n
+              ? ` What you approved alone in the last hour, or can still be paid, counts with it: ${plain(used)} USDC so far.`
+              : ' Two lists within an hour count together.'
+          }`;
   const make = Act(
     'Check the list',
     async () => {
+      const { again } = form,
+        body = { title: form.title.value.trim() || 'Payout', list: l.value() };
       let made;
-      try {
-        made = await call(
-          'POST',
-          '/v1/payouts',
-          { title: form.title.value.trim() || 'Payout', list: l.value() },
-          { 'idempotency-key': nextKey() },
-        );
-      } catch (e) {
-        if (e.code === 'payout_desk.idempotency_key_reused') next.another += 1;
-        throw e;
-      }
+      // Another tab has made another list since: this one is the next after it, and nobody has to press twice.
+      for (let tab = 0; !made; tab++)
+        try {
+          made = await call('POST', '/v1/payouts', body, { 'idempotency-key': nextKey() });
+        } catch (e) {
+          if (e.code === 'payout_desk.list_not_readable') offerHeading(l, () => make.click());
+          if (e.code !== 'payout_desk.idempotency_key_reused' || tab === TABS) throw e;
+          next.another += 1;
+        }
+      if (again) isAgainFor(made, body.title);
       justMade = made.id;
       next = null;
       form = null;
@@ -106,23 +185,35 @@ export const Making = () => h('main.desk.making', null, Side(null), h('div.centr
 export const RULES = [
   [
     'The same person twice',
-    'A reference that is paid or under way is refused, in every later list. The same address and amount as before is shown to you.',
+    'A reference that is paid or under way is refused, in every later list. Whoever got the same amount before is paid again only after you have said what for.',
   ],
   ['An amount with two meanings', '1.250 is 1250 in one country and 1.25 in another. We ask instead of guessing.'],
   ['An address with a slip in it', 'Its capital and small letters are a check of their own. One wrong character is refused.'],
   ['Money that would be lost', 'USDC’s own address, the payout contract, the firm’s wallet, an address that USDC refuses.'],
   ['Too much', 'More than your limit for one person or for one payout.'],
 ];
-/** A list of before as the start of the next one: the same people, and their references left out, because each payment needs its own. */
-const startFrom = (p) =>
-  [
+/** A list of before as the start of the next one: the same people, each with a reference made of what it is for and who gets it, as the service writes them too. */
+function startFrom(p, words) {
+  const times = new Map(),
+    of_ = ({ address }) => {
+      const a = address.toLowerCase(),
+        nth = (times.get(a) ?? 0) + 1;
+      times.set(a, nth);
+      return words ? `${words}, ${a.slice(0, 8)}…${a.slice(-6)}${nth > 1 ? ` (${nth})` : ''}` : '';
+    };
+  // Three decimals could be thousands, so they get a fourth.
+  const amount = (v) => (/\.\d{3}$/.test(v) ? `${v}0` : v);
+  return [
     'name,address,reference,amount',
     ...p.lines
       .filter((l) => l.state === 'paid')
       .map((l) =>
-        [l.name, l.address, '', l.amount].map((x) => (/[",;]/.test(x ?? '') ? `"${x.replace(/"/g, '""')}"` : (x ?? ''))).join(','),
+        [l.name, l.address, of_(l), amount(l.amount)]
+          .map((x) => (/[",;]/.test(x ?? '') ? `"${x.replace(/"/g, '""')}"` : (x ?? '')))
+          .join(','),
       ),
   ].join('\n');
+}
 const Stops = () =>
   Pane(
     '.rules',
@@ -136,16 +227,17 @@ const Stops = () =>
   );
 function Rules() {
   const { l } = form ?? {},
-    fill = (text, title_, words = null) => {
-      if (title_) form.title.value = title_;
+    fill = (text, title_) => {
+      form.title.value = title_;
+      form.again = null;
       l.box.value = text;
       l.count();
-      put(l.said, words ? Small(words) : null);
+      put(l.said);
       l.box.focus();
       l.box.setSelectionRange(0, 0);
       l.box.scrollTop = 0;
     },
-    before = S.payouts.filter((q) => S.paid.has(q.id)).slice(0, 5);
+    before = S.payouts.filter((q) => S.paid.get(q.id)?.final && S.paid.get(q.id).lines.some((l) => l.state === 'paid')).slice(0, 5);
   return h(
     'div.aside',
     { 'data-keep': 'aside' },
@@ -170,7 +262,7 @@ function Rules() {
     before.length
       ? Pane(
           '.earlier',
-          'Start from an earlier one',
+          'Pay the same people again',
           null,
           h(
             'div.body',
@@ -180,19 +272,14 @@ function Rules() {
                 'button.go-to',
                 {
                   type: 'button',
-                  onclick: () =>
-                    fill(
-                      startFrom(S.paid.get(q.id)),
-                      '',
-                      `The people and amounts of ${q.title}. Write the new amounts, and a new reference for each.`,
-                    ),
+                  onclick: () => payAgain(S.paid.get(q.id)),
                 },
                 h('b', null, q.title),
                 h('span', null, some(S.paid.get(q.id).lines.filter((x) => x.state === 'paid').length, 'person', 'people')),
                 Mark('go'),
               ),
             ),
-            Small('The same people, without their old references: those are used up.'),
+            Small('For the next month, with a new reference for each of them. You can change everything before it is checked.'),
           ),
         )
       : null,
@@ -205,17 +292,28 @@ function Rules() {
             'div.body',
             null,
             [
-              ['Three made-up people', 'you approve it', false],
-              ['Three more', 'it takes a second person', true],
-            ].map(([a, b, isLarge]) =>
-              h(
+              ['Three made-up people', false],
+              ['Three more', true],
+            ].map(([a, isLarge]) => {
+              const text = window.standIn.list(isLarge),
+                total = D.say(
+                  text
+                    .split('\n')
+                    .slice(1)
+                    .reduce((sum, l) => sum + D.of(l.split(',').at(-1)), 0n),
+                );
+              return h(
                 'button.go-to',
-                { type: 'button', onclick: () => fill(window.standIn.list(isLarge), form.title.value.trim() || a) },
+                { type: 'button', onclick: () => fill(text, form.title.value.trim() || a) },
                 h('b', null, a),
-                h('span', null, b),
+                h(
+                  'span',
+                  null,
+                  `${plain(total)}, ${S.firm.secondApprover ? 'two approve it' : takesTwo(total) ? 'takes a second person' : 'you approve it'}`,
+                ),
                 Mark('go'),
-              ),
-            ),
+              );
+            }),
           ),
         )
       : null,
@@ -231,7 +329,7 @@ function Rules() {
         KV('For one payout', usdc(least(S.firm.maxPerPayout, S.config.maxPerPayout))),
         S.config.twoApproversFrom === null
           ? null
-          : KV('A second person approves', S.firm.secondApprover ? 'always' : ['from ', usdc(S.config.twoApproversFrom)]),
+          : KV('Two approve', S.firm.secondApprover ? 'always' : ['from ', usdc(S.config.twoApproversFrom)]),
       ),
     ),
   );

@@ -41,13 +41,20 @@ real, prices move, and what happened is kept over restarts, so a leader sees the
   `test/e2e/practice.test.ts`). The switches that the tests use are shut there.
 - **Nobody has to wait for the night.** The leader presses **Close today now**, and within seconds the day so far stands there with its exact pay
   and its members. It is the same count that closes the day at night, only without the hour it otherwise waits. What is traded afterwards is
-  counted when the whole day closes, and that takes the place of the first count, so every trade is in it once. It works once for each group and
-  UTC day, so no leader can cut a day into minutes and read a single trade out of it. The service and the database hold both limits, and outside
-  practice the service refuses it (`statement.closes_by_itself`, `test/e2e/close-today.test.ts`).
+  counted when the whole day closes, and that takes the place of the first count, so every trade is in it once. Until then the hours of that
+  day say nothing more. It works once for each group and UTC day, so no leader can cut a day into minutes and read a single trade out of it.
+  The service and the database hold both limits, and outside practice the service refuses it (`statement.closes_by_itself`,
+  `test/e2e/close-today.test.ts`).
+  It waits for every order that the exchange has not answered about yet, and says by when that is certain. An order that was only prepared is
+  no trade and holds nothing up. If it is sent later, it belongs to the time after the press.
 - **Times are the reader's own.** A day stays a UTC day for everybody, because the exchange counts by it, and the page says when that is on their
   clock.
 - **One person can play both sides in one window.** The browser keeps a wallet for the leader and one for the member of each group, and changes
   between them without asking (`page/person.test.ts`).
+- **One person can see a full group.** The leader lets six made-up people join. They go the way of every member through the same calls, five of
+  them trade, and their keys are gone afterwards (`page/crew.js`, `test/e2e/practice.test.ts`). They join as what they are: each has a place of
+  its own that a group fills once and for good, so the service refuses a second set, and they are marked in the list, beside every sum and in the
+  file. They are no cover for anybody: today's rounded number still needs five real members who traded.
 - It has a database of its own. A line `PARTNER_DESK_PRACTICE=` in `~/.intafaced/beta/rooms/desks.env` brings Hyperliquid's test network back,
   with everything that was done on it.
 
@@ -76,11 +83,21 @@ real, prices move, and what happened is kept over restarts, so a leader sees the
 | ----------------- | -------------------------------------------------------------------------- |
 | `pnpm local`      | Page, service, database and the stand-in for the exchange on this computer |
 | `pnpm test`       | What a change would break first, with a Postgres of its own                |
+| `pnpm test:long`  | The situations that `pnpm test` leaves out, and a kill at every point      |
 | `pnpm db:migrate` | Migrations, only forward                                                   |
 
-**Not in this repository:** more than 200 further tests, about an hour, among them the measurements below, with real waits and with a
-browser. Their authors report them green for the version this one was made from. Whoever changes what decides about "not placed"
-(`src/domain/settle.ts`, `src/domain/chain.ts`, `src/domain/look.ts`) asks for them to be run again first.
+**Before you change what decides about an order or a day** (`src/domain/settle.ts`, `look.ts`, `chain.ts`, `judge.ts`, `statement.ts`), run
+`pnpm test:long`. No check does it, because it takes too long for every change. What only runs there stays because it caught a mistake planted
+in the code that nothing in `pnpm test` had caught.
+
+**The random desks and more than 100 further tests** stand in git at the tag `desks-all-tests-2026-12-27`. The random desks trade at an
+exchange that loses answers, shows trades late or never and pays too little, while the service is killed. On 27 December 2026,
+800 of them were right and the other tests green. `capacity` and `share-size` measure speed by hand and were not run. In a branch of your own they run against the newest code:
+
+```sh
+git checkout desks-all-tests-2026-12-27 -- services/svc-partner-desk/test services/svc-partner-desk/vitest.long.config.ts
+RANDOM_RUNS=400 RANDOM_SEED=1 pnpm test:long test/e2e/random.test.ts
+```
 
 ## What a leader is told
 
@@ -89,7 +106,9 @@ member and looks for other people in the raw answers.
 
 - **Their own pay,** to the last decimal, for each closed day and month: what the trades add up to, what Hyperliquid credited, the difference
   and what that means. Every day with trades closes by itself, about an hour after midnight UTC. An older version of a day is cut to two digits.
-- **Today** is a figure of two digits, renewed each hour, and only once five members have traded.
+- **Today** has no number at all, only the closed days have. A leader who joins with a few wallets of their own could take those away from any sum
+  and be left with one member's trades, and nobody can tell whose a wallet is. In practice alone there is a figure of two digits, renewed each
+  hour, once five members have traded.
 - **Each member** is a number, with how far they are (by the hour) and about how much they brought (from closed days, two digits, never rounded
   up).
 - **Never** an address, a trade, an order, a market or a minute. The service keeps those for itself, because the pay is proven by them. Hyperliquid publishes them with
@@ -104,7 +123,7 @@ their whole address. No name may read like INTAFACED or Hyperliquid, also with a
 ## Changing to a new version
 
 Run the migrations, start the new version, and stop the old one when `/ready` of the new one is fine. In between two copies run, and
-that is tested (`test/e2e/two-copies.test.ts`): no order goes out after somebody was told that nothing was sent, and both share one count of
+that is tested (`test/e2e/two-copies.test.ts`, `two-copies-share.test.ts`): no order goes out after somebody was told that nothing was sent, and both share one count of
 the requests in the database.
 
 ## How many desks one server can serve

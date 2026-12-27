@@ -7,7 +7,9 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
+import { FIRST, RECORDED_ALSO, RECORDED_TITLE, recordedOn, takeOver } from '../../base/recorded.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../../base/replay-of.ts';
+import { toOwnTrades } from '../replay/own-trades';
 import { pageSize } from '../../base/size';
 import {
   base,
@@ -40,7 +42,7 @@ import { useCharts } from './boxes/DeskBar';
 import { charts, COUNTS } from './boxes/desks';
 import { type ChartChoice, chartPart, Spark, STUDIES, useBars } from './chart';
 import { RowView } from './CommandRow';
-import { useDeskWords } from './boxes/words';
+import { useBeside, useDeskWords } from './boxes/words';
 import { WaitCard } from './waits';
 import mark from './mark.svg';
 import { cap } from '../../base/keys.ts';
@@ -507,7 +509,8 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
   const { store, hand } = useBench(),
     now = useDesk(),
     countCharts = useCharts();
-  const says = useDeskWords();
+  const says = useDeskWords(),
+    beside = useBeside();
   const places: Place[] = useMemo(() => {
     const list: Place[] = [
       { id: 'watchlist', title: 'Watchlist', kind: 'room', go: () => popup('watch') },
@@ -617,6 +620,17 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
         kind: 'room',
         go: () => go('replay'),
       });
+    if (shell.connected && p.replay && recordedOn())
+      list.push({
+        id: 'recorded',
+        title: RECORDED_TITLE,
+        also: RECORDED_ALSO,
+        kind: 'room',
+        go: () => {
+          popup(null);
+          takeOver(FIRST);
+        },
+      });
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
   }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now.desks.all, now.desk, now.undo, now.redo, countCharts]);
@@ -625,10 +639,15 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     open: (id) => go('desk', id),
     places,
     says,
+    beside,
     review,
     prepareStop: (line) => runDeskLinePress(line, p, shell, val(p.positions.read()) ?? undefined),
     told: shell.tell,
     visit: (to) => go(to.room, to.market, to.part),
+    // Beside an account they borrowed, that one goes first: then the field for their own stands on Home again.
+    own: p.copy
+      ? () => toOwnTrades(p, () => go('home'), false)
+      : p.look && (() => void p.look!(null).then(() => toOwnTrades(p, () => go('home'), false))),
   });
   const { command, state } = box;
   const markets = val(useFeed(p.markets)) ?? [];

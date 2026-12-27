@@ -359,7 +359,7 @@ function Total(): JSX.Element {
         ))}
       </div>
       {slices.length ? (
-        <div className="m-lies">
+        <div className="m-lies" style={{ '--parts': slices.length } as CSSProperties}>
           <div className="m-tube" aria-hidden>
             {counted.map((x, i) => (
               <i key={x.id} className={x.is} style={{ flexGrow: toPixel(x.amount) / sum, '--i': i } as CSSProperties} />
@@ -375,9 +375,12 @@ function Total(): JSX.Element {
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>
-                  {x.aside ? 'not counted, ' : share(x)}
-                  <em className="whole">{says(x, false)}</em>
-                  <em className="brief">{says(x, true)}</em>
+                  {x.aside ? 'not counted' : <em className="share">{share(x)}</em>}
+                  <em className="whole">
+                    {x.aside ? ', ' : ''}
+                    {says(x, false)}
+                  </em>
+                  <em className="brief">{x.aside ? '' : says(x, true)}</em>
                 </small>
               </button>
             ))}

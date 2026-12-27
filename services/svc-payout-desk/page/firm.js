@@ -173,7 +173,14 @@ function Since(p, since) {
   );
 }
 export const stateWords = (q) =>
-  q.state === 'draft' && q.errors ? `Draft, ${q.errors} to fix` : q.state === 'paid' ? paidWords(q) : STATES[q.state];
+  q.state === 'draft' && q.errors
+    ? `Draft, ${q.errors} to fix`
+    : q.state === 'paid'
+      ? paidWords(q)
+      : // Short enough for the list of all payouts. The payout itself says it in full.
+        q.state === 'closed'
+        ? 'Over, not paid'
+        : STATES[q.state];
 /** Rose as long as nothing takes the place of what came back. */
 const mood = (s, q) =>
   s === 'paid'

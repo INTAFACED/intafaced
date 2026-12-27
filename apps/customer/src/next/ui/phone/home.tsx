@@ -6,7 +6,7 @@ import { isWithout } from '../../base/fired.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
+import { Around, CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /**
@@ -78,7 +78,7 @@ import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
 import { Track } from '../glass/parts.tsx';
 import { Small } from '../glass/small.tsx';
-import { useWould, type TradeThen } from '../glass/would.ts';
+import { useFreshLeverage, useWould, type TradeThen } from '../glass/would.ts';
 import { useOpens, type Any } from './opens.ts';
 import { Pane } from './pool.tsx';
 import { Scrub } from './scrub.tsx';
@@ -106,6 +106,7 @@ export function Line({
   d,
   to,
   press,
+  chosen,
   className = '',
 }: {
   face?: ReactNode;
@@ -116,6 +117,7 @@ export function Line({
   d?: ReactNode;
   to?: Any | null;
   press?: () => void;
+  /** Of rows that choose instead of leading somewhere: whether this is the one. */ chosen?: boolean;
   className?: string;
 }): JSX.Element {
   const open = useOpens(),
@@ -137,14 +139,14 @@ export function Line({
     </>
   );
   return to || press ? (
-    <button type="button" className={cls} onClick={() => (to ? open(to, -1) : press?.())}>
+    <button type="button" className={cls} aria-pressed={chosen} onClick={() => (to ? open(to, -1) : press?.())}>
       {inside}
     </button>
   ) : (
     <div className={cls}>{inside}</div>
   );
 }
-export const Title = ({ children, more, to }: { children: ReactNode; more?: ReactNode; to?: Any }): JSX.Element => {
+export const Title = ({ children, more, to }: { children: ReactNode; more?: ReactNode; to?: Any | undefined }): JSX.Element => {
   const open = useOpens(),
     inside = (
       <>
@@ -415,7 +417,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <PriceNotice />
         </header>
       ) : (
-        <Top plug={reading?.original ?? plug} visitor={stranger} />
+        <Around>
+          <Top plug={reading?.original ?? plug} visitor={stranger} />
+        </Around>
       )}
       {visits && !scenario ? (
         <>
@@ -475,7 +479,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {trades.length || fresh || (expected && !visits) ? (
         <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
           <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open trades</Title>
-          {fresh ? <Then id={fresh.fresh!.market} t={fresh} was={null} lever={fresh.fresh!.leverage || '1'} /> : null}
+          {fresh?.fresh ? <Fresh t={fresh} fresh={fresh.fresh} /> : null}
           {trades.length ? (
             !visits && !first.previewing && !oneLineMode ? (
               <div className="trade-risks">
@@ -528,7 +532,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {holdings?.length ? (
         <Pane className="coins" label={holdingsTitle}>
           <Title
-            to={{ k: 'worth' }}
+            to={reading?.snapshot ? undefined : { k: 'worth' }}
             more={
               again ? (
                 <span className="dim">Reading the newest…</span>
@@ -957,7 +961,7 @@ const Have = memo(function Have({
     had = !usd && all.length ? all.map((x) => x.amount).reduce((a, b) => add(a, b)) : null;
   const line = (
     <Line
-      to={usd ? { k: 'place', where: where! } : { k: 'coin', id: asset }}
+      to={!usd ? { k: 'coin', id: asset } : reading?.snapshot ? null : { k: 'place', where: where! }}
       className={`${usd ? 'thin' : 'have'}${would ? ' would' : ''}`}
       face={<Face of={asset} />}
       name={name}
@@ -1066,7 +1070,7 @@ function Others({ of, open, turn }: { of: readonly (readonly [string, string])[]
           </span>
         )
       }
-      name={open ? 'Show fewer' : `${of.length} more coins`}
+      name={open ? 'Show fewer' : `${of.length} more ${of.length === 1 ? 'coin' : 'coins'}`}
       sub={open ? '' : fit(of.map(([, n]) => n))}
       {...(open ? {} : { b: worth ? cash(worth) : '–', d: did ? <span className={tone(did)}>{cash(did, true)}</span> : '' })}
     />
@@ -1150,7 +1154,7 @@ function Rest({ of, open, turn }: { of: readonly MarketId[]; open: boolean; turn
           </span>
         )
       }
-      name={open ? 'Show fewer' : `${of.length} more trades`}
+      name={open ? 'Show fewer' : `${of.length} more ${of.length === 1 ? 'trade' : 'trades'}`}
       sub={open ? '' : fit(of.map((m) => baseOf(plug, m)))}
       {...(open ? {} : { b: made ? <span className={tone(made)}>{trim(made, true)}</span> : '–', d: 'together' })}
     />
@@ -1237,7 +1241,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   if (!scenario && !reading && then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
   const line = (
     <Line
-      {...(reading ? { press: () => reading.choose(id) } : { to: coinOf(plug, id) })}
+      {...(reading ? { press: () => reading.choose(id), chosen: reading.focus?.market === id } : { to: coinOf(plug, id) })}
       className={
         'trade' +
         (p && (p.guardsRead === 'unknown' || p.guardsRead === 'old') ? ' unread' : '') +
@@ -1311,7 +1315,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   );
 });
 /** The same trade as it would stand after the sentence that is being typed. Nothing of it was sent. */
-function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | null; lever: string }): JSX.Element {
+function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | null; lever: Dec | null }): JSX.Element {
   const plug = usePlug(),
     b = baseOf(plug, id),
     gone = isZero(t.size);
@@ -1322,7 +1326,7 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
       name={
         <>
           {b}
-          <em>{lever}×</em>
+          {lever ? <em>{lever}×</em> : null}
         </>
       }
       sub={<span className={t.side}>{t.side === 'long' ? 'Long' : 'Short'}</span>}
@@ -1335,6 +1339,9 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
   );
 }
 /** A trade that isn't there yet takes its place among the others while it is typed. */
+const Fresh = ({ t, fresh }: { t: TradeThen; fresh: NonNullable<TradeThen['fresh']> }): JSX.Element => (
+  <Then id={fresh.market} t={t} was={null} lever={useFreshLeverage(fresh)} />
+);
 const useFresh = (): TradeThen | null => useWould((x) => [...x.trades.values()].find((y) => y.fresh) ?? null);
 const First = ({ id, name, symbol, main }: { id: string; name: string; symbol: string; main: MarketId }): JSX.Element => {
   const path = useKnown(usePlug().daily?.paths?.('1D'))?.[id];

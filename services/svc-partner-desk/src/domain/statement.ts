@@ -116,7 +116,7 @@ async function verdictOn(
     now,
     byHand,
   }: { tx: Tx; deskId: string; address: string; fromMs: number; toMs: number; now: number; byHand: boolean },
-): Promise<{ verdict: Verdict; differences: Check['differences']; elsewhere: IncompleteOrder[]; hiding: HiddenOrder[] }> {
+): Promise<{ verdict: Verdict; differences: Check['differences']; near: IncompleteOrder[]; hiding: HiddenOrder[] }> {
   const readings = await tx<
     { read_at: string; read_started: string; begun_no: string | null; ended_no: string | null; builder_rewards: string }[]
   >`
@@ -230,11 +230,8 @@ async function verdictOn(
       })),
     tradesOfOtherDesks: c.trades.filter((t) => !t.here).length,
   }));
-  const elsewhere = incomplete.filter(
-    (o) => o.desk_id !== deskId && verdict.reach.to >= Number(o.since) && verdict.reach.from <= Number(o.last),
-  );
-  const near = hiding.filter((o) => verdict.reach.to >= Number(o.since) && verdict.reach.from <= Number(o.last));
-  return { verdict, differences, elsewhere, hiding: near };
+  const inReach = (o: IncompleteOrder | HiddenOrder) => verdict.reach.to >= Number(o.since) && verdict.reach.from <= Number(o.last);
+  return { verdict, differences, near: incomplete.filter(inReach), hiding: hiding.filter(inReach) };
 }
 
 /** An order that cannot be ruled out, after its day has waited for it: see `notRuledOut`. */
@@ -276,12 +273,21 @@ const inWordsOf = (o: IncompleteOrder) => ({
 });
 
 /**
+ * Prepared, and nothing of an order `o` ever left. The practice exchange only gets what this service sends it, and a signature is stored before it
+ * goes out: see `submitOnce`. So as long as there is none, it is no trade, and if it becomes one, that is after this moment. At a real exchange
+ * its owner could send it themselves, so there it counts like every other one.
+ */
+const neverLeft = (tx: Tx) => tx`(o.signed_body IS NULL AND o.venue_order_id IS NULL AND NOT o.placed_elsewhere)`;
+
+/**
  * Up to when every trade is certainly here, of this desk, or of all desks that pay this address. An account without an order that could
  * still trade has none that is missing. For the others, two looks at the lists have to agree, further apart than an answer can be old:
  * see `noteLook`. `carried` goes by the time that a trade carries, which can be a little early, and `happened` by when it was.
  *
  * Two lists can agree and both not show a trade of an order that was signed and that nobody knows of. So `carried` stays before such an
  * order, until it is cleared up or `notRuledOut`. Comparing the money has a rule of its own for it: see `underWay`.
+ *
+ * `byHand`: an order that never left holds up nothing there.
  */
 async function completeUpTo(
   ctx: Context,
@@ -297,7 +303,7 @@ async function completeUpTo(
                    min(o.prepared_ms) FILTER (WHERE o.signed_body IS NOT NULL AND o.venue_order_id IS NULL AND o.state IN ('signed', 'sent', 'unconfirmed', 'not_placed')) - 1) AS carried,
              greatest(a.agreed_to_ms + ${CLOCK_MARGIN_MS}, min(o.prepared_ms) - 1) AS happened
       FROM partner_desk.order_intents o JOIN partner_desk.accounts a USING (account)
-      WHERE ${whose} AND NOT ${notRuledOut(ctx, now)} AND ((NOT o.settled AND NOT o.size_unsure AND NOT (${neverListed(tx, now)} AND o.state <> 'open'))
+      WHERE ${whose} AND NOT ${notRuledOut(ctx, now)} ${byHand ? tx`AND NOT ${neverLeft(tx)}` : tx``} AND ((NOT o.settled AND NOT o.size_unsure AND NOT (${neverListed(tx, now)} AND o.state <> 'open'))
         OR (o.state = 'not_placed' AND o.signed_body IS NOT NULL AND coalesce(o.absent_ms, 0) < o.expires_after + ${ctx.env.ORDER_SURE_GONE_MS}))
       GROUP BY a.account) x`;
   return {
@@ -418,17 +424,18 @@ async function computeFrom(
   const recipients: FullStatement['recipients'] = [];
   let final = true;
   const tooMuch: string[] = [];
-  // What is compared reaches from the reading before this period to the one after it. Every order in that time concerns it.
-  let [reachFrom, reachTo] = [fromMs, toMs];
   let except = false;
+  // What is compared for an address reaches from the reading before this period to the one after it. Every order in that time that pays this
+  // address concerns it, and no other one: an order from just after midnight that pays somebody else is no exception to this day.
+  const incomplete = new Map<string, IncompleteOrder>();
   const ofOtherDesks: NonNullable<FullStatement['unsureOrdersOfOtherDesks']> = [];
   const hiding = new Map<string, HiddenOrder>();
   for (const [address, amount] of earned) {
     const {
       verdict: v,
       differences,
-      elsewhere,
-      hiding: near,
+      near,
+      hiding: hidingHere,
     } = await verdictOn(ctx, {
       tx,
       deskId,
@@ -444,7 +451,7 @@ async function computeFrom(
       check: {
         result: v.result,
         reason:
-          v.result === 'mismatch' && near.length > 0 && v.changes.some((c) => c.kind === 'more')
+          v.result === 'mismatch' && hidingHere.length > 0 && v.changes.some((c) => c.kind === 'more')
             ? `${v.reason} One possible reason: we could not rule out that an order named here was filled without Hyperliquid showing it.`
             : v.reason,
         from: v.from === null ? null : instant(v.from),
@@ -460,12 +467,12 @@ async function computeFrom(
       },
     });
     final &&= v.final;
-    [reachFrom, reachTo] = [Math.min(reachFrom, v.reach.from), Math.max(reachTo, v.reach.to)];
     except ||= v.except;
     // Of an order of somebody else's desk only what concerns this address is said, not who made it.
-    for (const o of elsewhere)
-      ofOtherDesks.push({ address, account: o.same_leader ? o.account : null, ...inWordsOf(o), orderId: o.same_leader ? o.id : null });
-    for (const o of near) hiding.set(o.id, o);
+    for (const o of near)
+      if (o.desk_id === deskId) incomplete.set(o.id, o);
+      else ofOtherDesks.push({ address, account: o.same_leader ? o.account : null, ...inWordsOf(o), orderId: o.same_leader ? o.id : null });
+    for (const o of hidingHere) hiding.set(o.id, o);
     if (v.tooMuch) tooMuch.push(address);
   }
   const neverShown = tx`(state = 'not_placed' AND NOT excepted AND signed_body IS NOT NULL AND coalesce(absent_ms, 0) < expires_after + ${ctx.env.ORDER_SURE_GONE_MS}
@@ -525,13 +532,9 @@ async function computeFrom(
           : 'What was read of this address so far adds up, but another address of this group is not certain yet.';
       }
   // By account, so that whoever reads this can tell whom it concerns, and each order with both sizes.
-  const incomplete = (
-    await tx<IncompleteOrder[]>`
-      SELECT ${incompleteOrder(tx, now)} FROM partner_desk.order_intents o
-      WHERE o.desk_id = ${deskId} AND (o.size_unsure OR ${neverListed(tx, now)}) ORDER BY o.account, o.prepared_ms`
-  ).filter((o) => reachTo >= Number(o.since) && reachFrom <= Number(o.last));
-  const unsureOrders = [...new Set(incomplete.map((o) => o.account))].map((account) => {
-    const named = incomplete.filter((o) => o.account === account).map(inWordsOf);
+  const byTime = [...incomplete.values()].toSorted((a, b) => Number(a.since) - Number(b.since));
+  const unsureOrders = [...new Set(byTime.map((o) => o.account))].toSorted().map((account) => {
+    const named = byTime.filter((o) => o.account === account).map(inWordsOf);
     return { account, orders: named.length, since: sure(named[0]).at, named };
   });
   const warnings: string[] = [];
@@ -543,7 +546,7 @@ async function computeFrom(
     warnings.push(
       `For ${unsure} reduce-only order(s) Hyperliquid names a larger size than its trades add up to. The trades are what is counted here.`,
     );
-  const unlisted = incomplete.filter((o) => !o.size_unsure).length;
+  const unlisted = byTime.filter((o) => !o.size_unsure).length;
   if (unlisted > 0)
     warnings.push(
       `For ${unlisted} order(s) Hyperliquid has not listed all trades for more than a day. They are named here. This statement stays open until it does. Other days are not held up by it.`,
@@ -1087,7 +1090,7 @@ export async function closeByHand(
   ctx: Context,
   deskId: string,
   tell: (tx: Tx, now: number) => Promise<unknown>,
-): Promise<{ dayMs: number; closed: FullStatement | null }> {
+): Promise<{ dayMs: number; toMs: number; closed: FullStatement | null }> {
   if (!isPractice(ctx))
     throw new Refusal(
       'statement.closes_by_itself',
@@ -1112,5 +1115,26 @@ export async function closeByHand(
   // What was asked just before the press is from before it.
   refreshed.delete(deskId);
   const full = await close(ctx, { deskId, period: `${instant(fromMs)}/${instant(toMs)}`, fromMs, toMs, byHand: true });
-  return { dayMs: fromMs, closed: full.state === 'closed' ? full : null };
+  return { dayMs: fromMs, toMs, closed: full.state === 'closed' ? full : null };
+}
+
+/** A full search for an order that nobody knows of takes at most this long, as a rule. */
+const SEARCH_TAKES_MS = 240_000;
+/**
+ * Whether a close by hand up to `toMs` still waits for an order that went out before it and that the exchange has not answered about, and by when
+ * it is certain what became of it. That comes from the moment of the press and from our own waits, never from the order: its minute is nobody's
+ * business. An order of another group counts when it pays one of the same addresses, because the exchange only names one sum for each address.
+ */
+export async function certainBy(ctx: Context, deskId: string, toMs: number): Promise<number | null> {
+  const { now } = await ctx.venue.clock();
+  const [order] = await ctx.sql`
+    SELECT 1 FROM partner_desk.order_intents o
+    WHERE NOT ${neverLeft(ctx.sql)} AND o.prepared_ms < ${toMs} AND NOT ${notRuledOut(ctx, now)}
+      AND EXISTS (SELECT 1 FROM partner_desk.desk_split_recipients p JOIN partner_desk.desk_split_recipients d USING (address)
+                  WHERE p.desk_id = o.desk_id AND p.version = o.split_version AND d.desk_id = ${deskId})
+      AND (o.state IN ('signed', 'sent', 'unconfirmed')
+        OR (NOT o.settled AND NOT o.size_unsure AND o.filled_size > (SELECT coalesce(sum(f.size), 0) FROM partner_desk.fills f WHERE f.order_id = o.id))
+        OR (o.state = 'not_placed' AND o.signed_body IS NOT NULL AND coalesce(o.absent_ms, 0) < o.expires_after + ${ctx.env.ORDER_SURE_GONE_MS}))
+    LIMIT 1`;
+  return order ? toMs + ctx.env.ORDER_TTL_MS + ctx.env.ORDER_SURE_GONE_MS + SEARCH_TAKES_MS : null;
 }

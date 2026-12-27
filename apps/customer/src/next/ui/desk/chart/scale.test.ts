@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { readable, rounds } from './scale.ts';
+import { reaching, readable, rounds } from './scale.ts';
 
 // Catches (#18917): with six charts ZEC showed only its last price, so nobody could tell how far the candles moved.
 test('a small chart shows two prices beside the last one, wherever that one stands', () => {
@@ -21,4 +21,13 @@ test('a small chart shows two prices beside the last one, wherever that one stan
       expect(Math.min(...steps)).toBeGreaterThanOrEqual(15);
     }
   }
+});
+
+// Catches: a borrowed long whose liquidation is 63% away, so that its ten costly minutes were one flat line at the top of an empty chart.
+test('a liquidation is in the picture while the candles can still be read', () => {
+  const minutes = { lo: 49_380, hi: 49_560 };
+  expect(reaching(minutes, 48_810)).toEqual({ lo: 48_810, hi: 49_560 });
+  expect(reaching(minutes, 50_100)).toEqual({ lo: 49_380, hi: 50_100 });
+  expect(reaching(minutes, 18_198)).toEqual(minutes);
+  expect(reaching(minutes, Number.NaN)).toEqual(minutes);
 });

@@ -1,6 +1,6 @@
 /** Beside your broker: what a trade costs a member here and there, what a leader earns, and the pane that makes the link. */
 import { climb } from './days.js';
-import { Dot, Lens, Mark, T, W, brief, cash, cost, draws, h, many, nice, nth, put, s } from './kit.js';
+import { Dot, Lens, Mark, T, W, cash, cost, draws, h, many, nice, nth, put, s } from './kit.js';
 import { go } from './page.js';
 import { person } from './person.js';
 import { D, ONE, api, isPractice } from './service.js';
@@ -58,7 +58,7 @@ export function makeBeside() {
   };
   /** What their broker pays them. The number is only an example until they put in theirs. */
   const broker = { each: '300', monthly: false };
-  /** The trading a leader expects, in the pane below. Whole numbers. */
+  /** The trading a leader expects, in the pane below. Whole numbers. Whoever opens a trade closes it again, and both cost the fee: that's the 2. */
   const size = { people: '100', each: '5000', times: '4' };
   /** What the app fee of a month brings: all of it, and the leader's part. Cut, never rounded up. */
   const month = () => {
@@ -263,7 +263,7 @@ export function makeBeside() {
           ]
         : null,
       c.year ? h('tr.all', null, cells.all) : null,
-      h('tr', null, h('td', null, 'You get'), h('td', null, inp('you', '$')), cells.you[2]),
+      h('tr', null, h('td', null, 'You get, both ways'), h('td', null, inp('you', '$')), cells.you[2]),
     );
   }
   function sayIncome() {
@@ -455,7 +455,7 @@ export function makeBeside() {
   function earn() {
     const { traded: v, fee, mine } = month();
     put(gets, cash(mine, 0));
-    put(volume, `a month, from ${brief(v)} of trading`);
+    put(volume, 'a month');
     tube.children[0].style.flexGrow = state.part / 1000;
     tube.children[1].style.flexGrow = 100 - state.part / 1000;
     put(
@@ -465,7 +465,7 @@ export function makeBeside() {
     );
     put(
       pays,
-      `Both parts are the app fee, 0.025% of each trade. Hyperliquid’s own fee comes on top for your members. Days between trades cost them less and bring you less: this pays you for trading, not for signing up.`,
+      `${many(size.people)} × ${many(size.times)} × $${many(size.each)} × 2 = ${cash(v, 0)}. The app fee is 0.025% of it, ${cash(fee, 0)}, and ${state.part / 1000}% of that is yours. Hyperliquid’s own fee comes on top for your members. This pays you for trading, not for signing up.`,
     );
   }
   const partLens = Lens(
@@ -490,6 +490,7 @@ export function makeBeside() {
       { style: 'flex:1' },
       h('div.month', null, field('people'), h('span.dim', null, 'members')),
       h('div.month', { style: 'margin-top:-4px' }, field('times'), h('span.dim', null, 'trades a month of'), field('each', '$')),
+      h('p.small.twice', null, 'Each is bought and sold again, and the fee is taken both times.'),
       h('div.gets', null, gets, volume),
       tube,
       keys,
@@ -559,11 +560,7 @@ export function makeBeside() {
       'div.body',
       null,
       Can('Leader'),
-      h(
-        'p.told',
-        null,
-        'Before they join, they read who is paid, by the whole address, what it costs them, and what you can see of them: a number, how far they are, and about what they bring in.',
-      ),
+      h('p.told', null, 'Before they join, they read who leads, who is paid, what it costs them and what you see of them.'),
     ),
   );
 
@@ -572,7 +569,6 @@ export function makeBeside() {
       placeholder: 'Night Shift',
       maxlength: '60',
       'aria-label': 'Name of your group',
-      onkeydown: (e) => e.key === 'Enter' && make.querySelector('.main-do')?.click(),
     }),
     nameField = h('div.field.tall', null, name),
     known = h('input', { placeholder: '@nightshift', maxlength: '40', 'aria-label': 'Your name or handle, as your members know it' }),
@@ -667,6 +663,8 @@ export function makeBeside() {
       make,
     ),
   );
+  // Enter in any of its fields is the press.
+  makePane.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.tagName === 'INPUT' && make.querySelector('.main-do')?.click());
   const needPane = Pane(
     '.need',
     'What it takes them',

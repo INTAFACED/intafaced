@@ -1,4 +1,4 @@
-// tooling-tests: first. Runs a 4 s busy-host settlement test (~8 s on CI).
+// tooling-tests: first. It starts seven hosts one after the other.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -22,18 +22,38 @@ import { environEntries, outsideAddresses } from '../beta/beta-host.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-/**
- * A free port that nobody is given by chance. Linux hands out those from 32768 up to whoever asks for any port, so one that was only looked at could belong to
- * another test by the time a service opened it (main was red for it on 26 Dec 2026).
- */
-const freePort = (tries = 50) =>
-  new Promise((resolve, reject) => {
-    const port = 20_000 + Math.floor(Math.random() * 12_000);
-    const s = net.createServer();
-    s.once('error', (error) => (tries > 1 ? resolve(freePort(tries - 1)) : reject(error)));
-    s.listen(port, '127.0.0.1', () => s.close((error) => (error ? reject(error) : resolve(port))));
-  });
+/** Every service here opens port 0 and writes down which one it got: a port that is only looked at first can be taken by the time it is opened (#19268). */
+const portIn = (file) => Number(/PORT:(\d+)/.exec(fs.readFileSync(file, 'utf8'))[1]);
 const REPO = path.resolve(HERE, '..', '..');
+
+/** How long `hostHealth` in local-test-stack.mjs waits for one answer. */
+const ONE_LOOK_MS = 3_000;
+
+/**
+ * Lets the caller's first look at a busy host run out at once instead of after its 3 s, and calls `release` then, or when the
+ * caller sends a start without looking. So a host that is busy until `release` always outlasts one look, and no test sits it out.
+ */
+function firstLookRunsOut(release) {
+  const real = http.request;
+  const seen = { ranOut: 0, stop: () => (http.request = real) };
+  http.request = (options, onAnswer) => {
+    const req = real(options, onAnswer);
+    if (options.path === '/start') release();
+    if (options.path === '/health' && seen.ranOut === 0) {
+      const wait = req.setTimeout.bind(req);
+      req.setTimeout = (ms, onTimeout) =>
+        ms === ONE_LOOK_MS
+          ? wait(150, () => {
+              seen.ranOut += 1;
+              release();
+              onTimeout();
+            })
+          : wait(ms, onTimeout);
+    }
+    return req;
+  };
+  return seen;
+}
 
 test('encodeHostSpawnEnv preserves every hosted service URL in OS environ for beta fundsCheck', () => {
   const spawnEnv = encodeHostSpawnEnv({ PATH: '/usr/bin', HOME: '/home/test' }, [
@@ -94,7 +114,7 @@ const server = http.createServer((req, res) => {
   res.end(JSON.stringify({ tag: ${JSON.stringify(tag)}, bootName, bootSecret, reqName, reqSecret }));
 });
 await new Promise((resolve) => server.listen(Number(process.env.HTTP_PORT), '127.0.0.1', resolve));
-process.stdout.write('READY:' + bootName + '\\n');
+process.stdout.write('PORT:' + server.address().port + '\\nREADY:' + bootName + '\\n');
 process.once('SIGTERM', () => {
   server.close(() => {
     process.stdout.write('STOPPED:' + bootName + '\\n');
@@ -108,9 +128,6 @@ process.once('SIGTERM', () => {
 
   const entryA = makeService(svcDirA, 'v1');
   const entryB = makeService(svcDirB, 'v1');
-
-  const portA = await freePort();
-  const portB = await freePort();
 
   const sock = hostSocketPath(stateDir);
   const child = spawn(process.execPath, [HOST_SCRIPT, stateDir], {
@@ -141,19 +158,21 @@ process.once('SIGTERM', () => {
         name: 'alpha',
         kind: 'service',
         entry: entryA,
-        env: { HTTP_PORT: String(portA), SERVICE_NAME: 'svc-alpha', ONLY_SECRET: 'alpha-only' },
+        env: { HTTP_PORT: '0', SERVICE_NAME: 'svc-alpha', ONLY_SECRET: 'alpha-only' },
       }),
       hostRequest(sock, 'POST', '/start', {
         name: 'beta',
         kind: 'service',
         entry: entryB,
-        env: { HTTP_PORT: String(portB), SERVICE_NAME: 'svc-beta' },
+        env: { HTTP_PORT: '0', SERVICE_NAME: 'svc-beta' },
       }),
     ]);
     assert.equal(startA.status, 200, JSON.stringify(startA.body));
     assert.equal(startB.status, 200, JSON.stringify(startB.body));
     assert.equal(startA.body.pid, child.pid);
     assert.equal(startB.body.pid, child.pid);
+    const portA = portIn(path.join(stateDir, 'logs', 'alpha.log'));
+    const portB = portIn(path.join(stateDir, 'logs', 'beta.log'));
 
     const [resA, resB] = await Promise.all([
       fetch(`http://127.0.0.1:${portA}/`).then((r) => r.json()),
@@ -215,11 +234,13 @@ test('the next host gets every port: an open WebSocket, a taken port, a late ans
   const { port } = spare.address();
   await new Promise((resolve) => spare.close(resolve));
   const entry = path.join(tmp, 'desk.mjs');
+  const lookedAt = path.join(tmp, 'looked-at');
   fs.writeFileSync(
     entry,
-    `import http from 'node:http';
+    `import fs from 'node:fs';
+import http from 'node:http';
 const server = http.createServer((req, res) => {
-  res.end(() => { for (const until = Date.now() + 4_000; Date.now() < until; ); });
+  res.end(() => { for (const until = Date.now() + 4_000; Date.now() < until && !fs.existsSync(${JSON.stringify(lookedAt)}); ); });
 });
 server.on('upgrade', (req, socket) => {
   socket.on('error', () => {});
@@ -243,6 +264,19 @@ await new Promise((resolve) => server.listen(${port}, '127.0.0.1', resolve));
     assert.equal(refused.status, 500, 'a helper that never got its port has not started');
     assert.match(refused.body.error, /EADDRINUSE/);
 
+    // The same for a service that doesn't listen for the error itself: its start was never answered (#19268).
+    const late = path.join(tmp, 'late.mjs');
+    fs.writeFileSync(
+      late,
+      `import http from 'node:http';
+const server = http.createServer();
+await new Promise((resolve) => server.listen(${helperArgs.port}, '127.0.0.1', resolve));
+`,
+    );
+    const unheard = await hostRequest(sock, 'POST', '/start', { name: 'late', entry: late }, 10_000);
+    assert.equal(unheard.status, 500, 'a service that never got its port has not started');
+    assert.match(unheard.body.error, /EADDRINUSE/);
+
     const started = await hostRequest(sock, 'POST', '/start', { name: 'desk', entry });
     assert.equal(started.status, 200, JSON.stringify(started.body));
     const desk = net.connect(port, '127.0.0.1').on('error', () => {});
@@ -255,7 +289,13 @@ await new Promise((resolve) => server.listen(${port}, '127.0.0.1', resolve));
     const { settleHost } = await import('./local-test-stack.mjs');
     fs.writeFileSync(path.join(stateDir, 'run', 'processes.json'), JSON.stringify({ edge: { ...started.body, hosted: true } }));
     await fetch(`http://127.0.0.1:${port}/`);
-    assert.deepEqual(await settleHost(null), ['edge', 'desk']);
+    const look = firstLookRunsOut(() => fs.writeFileSync(lookedAt, ''));
+    try {
+      assert.deepEqual(await settleHost(null), ['edge', 'desk']);
+    } finally {
+      look.stop();
+    }
+    assert.equal(look.ranOut, 1, 'the host was busy for longer than one look');
     assert.equal(await gone, 0, 'the host ended by itself, not by a kill');
     await new Promise((resolve, reject) => listen(port).then((s) => s.close(resolve), reject));
   } finally {
@@ -297,7 +337,8 @@ test('the shared host stays when one call switches the TEST venue on or off (#18
 test('a restarted service leaves no idle connection for the next request to be lost on (#17388)', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'local-test-host-idle-'));
   const stateDir = path.join(tmp, 'state');
-  const identity = http.createServer((req, res) => res.end('ok'));
+  // The caller lets an idle connection go 2 s before the time it is told: after 1 s here. The server itself cuts it after 5 s.
+  const identity = http.createServer((req, res) => res.setHeader('keep-alive', 'timeout=3').end('ok'));
   const letGo = new Promise((resolve) => {
     identity.once('connection', (socket) => {
       socket.once('end', () => resolve('the caller'));
@@ -406,8 +447,6 @@ test('concurrent cold starts reuse a busy host instead of shutting it down and s
   fs.mkdirSync(path.join(stateDir, 'logs'), { recursive: true });
   fs.mkdirSync(path.join(stateDir, 'run'), { recursive: true });
 
-  const portA = await freePort();
-  const portB = await freePort();
   let markEntered;
   const entered = new Promise((resolve) => {
     markEntered = resolve;
@@ -420,14 +459,17 @@ test('concurrent cold starts reuse a busy host instead of shutting it down and s
   const { port: signalPort } = signalServer.address();
 
   const slowEntry = path.join(tmp, 'slow.mjs');
+  const secondAsked = path.join(tmp, 'second-asked');
   fs.writeFileSync(
     slowEntry,
-    `import http from 'node:http';
+    `import fs from 'node:fs';
+import http from 'node:http';
 await (await fetch('http://127.0.0.1:${signalPort}/')).text();
-// Block the host event loop longer than hostHealth()'s 3 s timeout before processes.json has any hosted record.
-for (const until = Date.now() + 3_600; Date.now() < until; );
+// Block the host event loop longer than one look of hostHealth() takes, before processes.json has any hosted record.
+for (const until = Date.now() + 3_600; Date.now() < until && !fs.existsSync(${JSON.stringify(secondAsked)}); );
 const server = http.createServer((req, res) => res.end('slow-ok'));
-await new Promise((resolve) => server.listen(${portA}, '127.0.0.1', resolve));
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+process.stdout.write('PORT:' + server.address().port + '\\n');
 `,
   );
   const fastEntry = path.join(tmp, 'fast.mjs');
@@ -435,29 +477,35 @@ await new Promise((resolve) => server.listen(${portA}, '127.0.0.1', resolve));
     fastEntry,
     `import http from 'node:http';
 const server = http.createServer((req, res) => res.end('fast-ok'));
-await new Promise((resolve) => server.listen(${portB}, '127.0.0.1', resolve));
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+process.stdout.write('PORT:' + server.address().port + '\\n');
 `,
   );
 
   const prevState = process.env.LOCAL_STACK_STATE;
   process.env.LOCAL_STACK_STATE = stateDir;
   let shutdownHost;
+  let look;
   try {
     const mod = await import(`./local-test-stack.mjs?cold-start-race=${Date.now()}`);
     shutdownHost = mod.shutdownHost;
     const first = mod.startHostedUnit({ name: 'slow-unit', kind: 'service', entry: slowEntry, env: {} });
     // Wait until the first unit is actually running inside POST /start on host #1 before the second call asks ensureHost() for it.
     await entered;
+    look = firstLookRunsOut(() => fs.writeFileSync(secondAsked, ''));
     const second = mod.startHostedUnit({ name: 'fast-unit', kind: 'service', entry: fastEntry, env: {} });
     const [recA, recB] = await Promise.all([first, second]);
+    look.stop();
 
     assert.equal(recA.pid, recB.pid, 'both units must share the single host without replacing it mid-boot');
     const hostLog = fs.readFileSync(path.join(stateDir, 'logs', 'host.log'), 'utf8');
     const readyLines = hostLog.match(/host ready pid=\d+/g) ?? [];
     assert.equal(readyLines.length, 1, `expected one host boot, saw: ${hostLog}`);
-    assert.equal(await (await fetch(`http://127.0.0.1:${portA}/`)).text(), 'slow-ok');
-    assert.equal(await (await fetch(`http://127.0.0.1:${portB}/`)).text(), 'fast-ok');
+    const says = async (name) => (await fetch(`http://127.0.0.1:${portIn(path.join(stateDir, 'logs', `${name}.log`))}/`)).text();
+    assert.equal(await says('slow-unit'), 'slow-ok');
+    assert.equal(await says('fast-unit'), 'fast-ok');
   } finally {
+    look?.stop();
     signalServer.closeAllConnections();
     signalServer.close();
     if (shutdownHost) await shutdownHost().catch(() => {});

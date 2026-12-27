@@ -1,4 +1,4 @@
-import { add, compare, dec, div2, str, sub, ZERO, type Scaled } from './amounts';
+import { add, compare, dec, div2, str, sub, ZERO } from './amounts';
 import { freed } from './aside';
 import {
   canonical,
@@ -18,7 +18,7 @@ import type { VenuePreview } from '../../../features/trade/venue-api';
 import type { Draft, Order, Preview, Side } from '../../plug';
 import { stopCap, stopNoun } from '../../base/stop-words';
 import type { Depth } from './cost';
-import { keepMore, positionIn, type Facts } from './facts';
+import { dollarsIn, freeAfter, freesIn, keepMore, positionIn, type Facts, type Frees } from './facts';
 import { isExit, kindOf } from './guards';
 import { amongWords, keepSteps, restsOf, restWords } from './keep';
 import {
@@ -128,6 +128,8 @@ export type Step = {
 export interface Plan {
   readonly market: string;
   readonly preview: Preview;
+  /** What a close or a cancel sets free, for a review that adds up several markets. */
+  readonly frees?: Frees;
   readonly words: string;
   /** What a cancel leaves open, for a review that says one thing about several markets. */
   readonly keeps?: readonly string[];
@@ -498,6 +500,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
     plan: {
       market: market.symbol,
       preview,
+      frees: order.frees,
       words,
       steps: [
         { do: 'order', words: rests ? `Your order to close rests at ${shown(order.price)}.` : close, intent, together: null },
@@ -612,19 +615,15 @@ export function batches(ids: readonly string[], { status }: Pick<Facts, 'status'
 }
 
 /** The dollars that waiting orders keep aside are free again once they are cancelled. */
-function givesBack(f: Facts, orders: readonly VenueOrder[]): Pick<Preview, 'before' | 'after'> {
+function givesBack(f: Facts, orders: readonly VenueOrder[]): { sums: Pick<Preview, 'before' | 'after'>; frees: Frees } {
   const all = blank(f).before;
   // Only what lies free on the side for coins can buy one.
   const before = f.market.kind === 'spot' ? { ...all, free: f.coins ? str(f.coins.dollars) : null } : all;
   const back = freed(orders, f);
-  const by = (from: string | null, change: Scaled | null) => {
-    const was = dec(from);
-    return was === null || change === null ? null : str(add(was, change));
-  };
-  return {
-    before,
-    after: { ...before, free: by(before.free, back), marginUsed: by(before.marginUsed, back === null ? null : -back) },
-  };
+  const frees = f.market.kind === 'spot' ? dollarsIn(f, back) : freesIn(f, back);
+  const used = dec(before.marginUsed);
+  const marginUsed = used === null || back === null ? null : str(sub(used, back));
+  return { sums: { before, after: { ...before, free: freeAfter([frees]), marginUsed } }, frees };
 }
 
 function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned {
@@ -668,6 +667,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
         : []),
   ].join(' ');
   const holds = keepSteps(f, rests);
+  const { sums, frees } = givesBack(f, wanted);
   /** Each exit it keeps gets an answer of its own, so the cancel answers for itself alone. */
   const cancelled = (some: readonly string[]) => {
     if (some.length !== ids.length || (holds.length > 0 && some.length > 1)) return `${some.length} ${coin} orders are cancelled.`;
@@ -677,7 +677,8 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
     ok: true,
     plan: {
       market: market.symbol,
-      preview: { ...blank(f), ...givesBack(f, wanted), removes },
+      preview: { ...blank(f), ...sums, removes },
+      frees,
       words,
       ...(keeps.length > 0 ? { keeps } : {}),
       steps: [

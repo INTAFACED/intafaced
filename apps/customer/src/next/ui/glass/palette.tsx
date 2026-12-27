@@ -79,7 +79,9 @@ import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
 import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
 import { turn } from './tuner-state.ts';
+import { FIRST as RECORDED } from '../../base/recorded.ts';
 import { createRoomCommand } from '../room-command.ts';
+import { toOwnTrades } from '../replay/own-trades.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
 import { composing, ENTER, keys } from '../../base/keys.ts';
@@ -103,11 +105,13 @@ export function useCommand({ plug, go, room, here }: Props) {
         here: () => now.current.here(),
         go: (p) => now.current.go(p),
         onColours: () => turn(true),
+        own: () => toOwnTrades(plug, () => now.current.room('home'), false),
         visit: (v, to, looking) => {
           if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
           else if (v.market) to(coinOf(plug, v.market));
           else if (looking) return;
-          else if (v.room === 'desk' || v.room === 'replay') now.current.room(v.room);
+          else if (v.room === 'desk') now.current.room('desk', v.part === RECORDED ? v.part : undefined);
+          else if (v.room === 'replay') now.current.room('replay');
           else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
           else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
           else if (v.room === 'door') now.current.room('door', v.part);
@@ -537,7 +541,7 @@ function found(
           : page?.k === 'suremoney' || page?.k === 'suresell'
             ? { sum: <MoneySum page={page} /> }
             : r.picture && !out.length
-              ? { sum: <Drawn of={r.picture} /> }
+              ? { sum: <Drawn of={r.picture} />, verb: null, foot: 'Nothing happens to your money. This is only a look.' }
               : /* that sum is of their own account */ whatIf(text) !== null && !out.length && !borrowedNow(plug)
                 ? { sum: <WhatSum move={whatIf(text)!} /> }
                 : {}),

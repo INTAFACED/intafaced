@@ -108,6 +108,20 @@ it('an answer that arrived and was never shown keeps the next press from buying 
   expect(service.bought).toBe(1);
 });
 
+// Catches: two windows of one person. The second shows what the first one bought, as if this press had bought it.
+it('a press that finds the order of another window buys nothing, and says so; the next one buys', async () => {
+  const service = new Service();
+  const { load } = open(service);
+  const [one, two] = [load(), load()];
+  service.cut = 'the answer to the order';
+  await one.place(order('50500')).catch(() => undefined);
+  const found = (await two.place(order('50612')))!;
+  expect([found.limitPrice, two.boughtNothing(), service.bought]).toEqual(['50500', true, 1]);
+  two.told(found);
+  expect((await two.place(order('50612')))?.limitPrice).toBe('50612');
+  expect([two.boughtNothing(), service.bought]).toEqual([false, 2]);
+});
+
 it('one that is still in doubt can’t be told, whatever the page believes', async () => {
   const service = new Service();
   const page = open(service).load();

@@ -429,7 +429,7 @@ it('resets step to list when typing out of an ask sheet without clobbering an in
   sendingBox.open();
   sendingBox.type('close half');
   sendingBox.run(sendingBox.read().rows[0]!);
-  await vi.waitFor(() => expect(sendingBox.read().review?.state).toBe('ready'));
+  await vi.waitFor(() => expect(sendingBox.read().review?.state).toBe('ready'), { interval: 1 });
   sendingBox.drawn('rev-1');
   now += 1_000;
   sendingBox.confirm();
@@ -860,6 +860,40 @@ it('waits with a finding for what can change it, and for nothing else', () => {
   box.close();
 });
 
+// Catches: "Sign in to check your account." with nothing to press, for somebody who came without an account.
+it('a question that needs an account leads a visitor to the sign-in', () => {
+  const went: unknown[] = [];
+  const plug = basePlug({
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    who: live(partial<import('../../plug.ts').Who>({ as: 'visitor' })),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, visit: (to) => void went.push(to) });
+  box.open('Am I safe?');
+  const row = box.read().rows[0]!;
+  expect(row).toMatchObject({ title: 'Sign in to check your account.', acts: [{ title: 'Sign in' }] });
+  box.run(row);
+  expect(went).toEqual([{ room: 'door' }]);
+});
+
+// Catches: "Reading your prices and trades…" that never ends, for somebody who has no account that could be read (seen on the beta).
+it('says that there is nothing yet when a visitor asks what a move would do, and leads to the sign-in', () => {
+  const went: unknown[] = [];
+  const box = new Command(basePlug({ who: live(partial<import('../../plug.ts').Who>({ as: 'visitor' })) }), {
+    here: () => ETH.id,
+    open: () => undefined,
+    visit: (to) => void went.push(to),
+  });
+  for (const text of ['what if everything falls 10%', 'What if btc falls 20%', 'if eth goes to 1200']) {
+    box.open(text);
+    expect([text, box.read().rows.map((r) => r.title)]).toEqual([
+      text,
+      ['You have no trades here yet. Borrow a public account on Home, or sign in.'],
+    ]);
+  }
+  box.run(box.read().rows[0]!);
+  expect(went).toEqual([{ room: 'door' }]);
+});
+
 // Catches: "Sign in to check your account." over a borrowed account whose trades without a stop stand right there, or an order offered for it.
 it('answers for the account on screen while somebody only looks at it, says whose answer it is, and offers nothing', () => {
   const trade = (market: string, value: string, more: Partial<Position> = {}): Position => ({
@@ -959,6 +993,33 @@ it('says of an account that somebody only looks at that it is one, and asks nobo
   expect(seen({ mode: 'watching', borrowed: partial<NonNullable<Plug['borrowed']>>({ address: null }) })).toEqual([
     'This is a borrowed account. You can look at it, not trade it.',
   ]);
+});
+
+// Catches: "No matches" for "close everything" or "long eth risk $100 stop 2%" on the desk of a borrowed account (seen on the beta).
+it('leads the words for an order on a borrowed account’s desk to where an own one can be sent, and sends none itself', () => {
+  const went: unknown[] = [];
+  const first = (text: string, as: 'visitor' | 'person') => {
+    const box = new Command(
+      basePlug({
+        mode: 'watching',
+        borrowed: partial<NonNullable<Plug['borrowed']>>({ address: null }),
+        who: live(partial<import('../../plug.ts').Who>({ as })),
+        say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+      }),
+      { here: () => ETH.id, open: () => undefined, visit: (to) => void went.push(to) },
+    );
+    box.open(text);
+    const rows = box.read().rows;
+    if (as === 'visitor' && rows[0]) box.run(rows[0]);
+    box.close();
+    return rows.map((r) => [r.id, r.note]);
+  };
+  for (const line of ['close everything', 'long eth risk $100 stop 2%', 'stop on everything 5%', 'daily limit $500', 'cancel all orders']) {
+    expect([line, first(line, 'visitor')]).toEqual([line, [['do:in', 'A new account starts with a copy of this one.']]]);
+    expect([line, first(line, 'person')]).toEqual([line, [['step:mine', 'Then your own orders can be sent.']]]);
+  }
+  expect(went).toEqual(Array(5).fill({ room: 'door' }));
+  expect(first('qwertz', 'visitor')).toEqual([]);
 });
 
 // Catches: "Yes. You have no open trades or orders right now." while Money says "$8,000 short", because Home was speaking of today's loss,
@@ -1499,6 +1560,35 @@ it('names what a trade can cost and shows it where no stop can be offered', () =
   box.run(row);
   expect(open).toHaveBeenCalledWith('BTC-PERP');
   expect(prepareStop).not.toHaveBeenCalled();
+  box.close();
+});
+
+// Catches: "Your trading account is worth $9,237.4583199574", and a sum to withdraw that is a cent more than there is.
+it('says a balance in cents, and never more than can leave', () => {
+  const facts = { now: 0, equity: '9237.4583199574', withdrawable: '9236.2199' };
+  const says = (line: string, more: Partial<QuestionFacts> = {}) => sentence(answerQuestion(questionOf(line)!, { ...facts, ...more }));
+  expect(says('how much do I have')).toBe('Your trading account is worth $9,237.46.');
+  expect(says('how much do I have', { equity: '-3.456' })).toBe('Your trading account is worth −$3.46.');
+  expect(says('how much can I withdraw')).toBe('You can withdraw $9,236.21 now.');
+});
+
+// Catches: a "No" about a stop that may fill too late, without what it can cost.
+it('says what a trade on money of its own can cost at worst, where nothing we offer makes it safe', () => {
+  const line =
+    'In a crash the exchange can close the ETH trade before its auto-sell does. The auto-sell holds until 0.1% past its price. At worst you lose the $9.66 set aside for it.';
+  const plug = basePlug({
+    positions: live([
+      { ...ethPos, stop: { orderId: 's', trigger: '1400', result: '-4', open: '-4', ahead: '-4' }, guardsRead: 'known' as const },
+    ]),
+    dangers: live([]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    walkAway: live(partial<Leaving>({ walk: partial<Walk>({ is: 'not yet', line, fix: null }) })),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: vi.fn(), prepareStop: vi.fn() });
+  box.open('Am I safe?');
+  expect(box.read().rows[0]!.title).toBe(
+    'No. In a crash the exchange can close the ETH trade before its auto-sell does. At worst you lose the $9.66 set aside for it.',
+  );
   box.close();
 });
 

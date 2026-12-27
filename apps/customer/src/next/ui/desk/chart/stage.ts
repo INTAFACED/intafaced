@@ -3,6 +3,7 @@
  * tick changes (the last candle, the prices beside the chart), `over` what the pointer changes. One loop draws them all.
  */
 import type { Alert } from '../../../plug/markets.ts';
+import { opensAhead } from '../../../../data/page-away.ts';
 import { onBlank } from '../../../base/blank.ts';
 import { cmp, fromPixel, toPixel, toStep } from '../../../base/dec.ts';
 import { money, percent, price as stepped, short } from '../../../base/format.ts';
@@ -32,6 +33,7 @@ import {
   piece,
   pulled,
   pushed,
+  reaching,
   readable,
   rounds,
   spacing,
@@ -331,9 +333,13 @@ export class Stage implements Drawn {
         if (!this.pointer) this.lay('over');
       }),
     );
+    // It also speaks once at the start. The chart may stand by then: only if its size is another one is it drawn again (`measure`).
+    let heard = false;
     const size = new ResizeObserver(() => {
       this.needMeasure = true;
-      this.redraw();
+      if (heard) this.redraw();
+      else wake(this, this.win);
+      heard = true;
     });
     size.observe(host);
     this.ends.push(() => size.disconnect(), this.listen());
@@ -726,7 +732,9 @@ export class Stage implements Drawn {
       else more = true;
       this.back = this.live = this.over = true;
     }
-    const near = (ms: number) => (this.ears.still ? 1 : 1 - Math.exp(-passed / ms));
+    // Before somebody sees the page nothing walks to its place: it stands there.
+    const still = this.ears.still || opensAhead();
+    const near = (ms: number) => (still ? 1 : 1 - Math.exp(-passed / ms));
     if (this.bar !== this.barTo) {
       const next = this.bar * (this.barTo / this.bar) ** near(45);
       this.bar = Math.abs(next / this.barTo - 1) < 0.0008 ? this.barTo : next;
@@ -775,7 +783,7 @@ export class Stage implements Drawn {
     // The last candle walks to its new price instead of jumping there.
     const target = this.lastPrice();
     if (target === target && this.price !== target) {
-      const by = this.price === this.price && !this.ears.still ? near(38) : 1;
+      const by = this.price === this.price && !still ? near(38) : 1;
       this.price += Number.isFinite(this.price) ? (target - this.price) * by : 0;
       if (!Number.isFinite(this.price) || by === 1 || Math.abs(this.yAt(this.price) - this.yAt(target)) < 0.25) this.price = target;
       else more = true;
@@ -966,13 +974,9 @@ export class Stage implements Drawn {
       lo = Math.min(lo, e - 0.03 * span);
       hi = Math.max(hi, e + 0.03 * span);
     }
-    // In a recorded hour the price that ends it all belongs in the picture too.
+    // In a recorded hour the price that ends it all belongs in the picture too, unless it is so far away that the candles would be a flat line.
     const ends = this.ahead && this.setup.mine ? Number(this.mine.position?.liquidation ?? Number.NaN) : Number.NaN;
-    if (ends === ends) {
-      lo = Math.min(lo, ends);
-      hi = Math.max(hi, ends);
-    }
-    return aired(this.setup.scale, { lo, hi }, 0.09);
+    return aired(this.setup.scale, reaching({ lo, hi }, ends), 0.09);
   }
   /** The first close on the screen: percent is counted from there. */
   private base(from: number, to: number): { t: Time; c: number } | null {

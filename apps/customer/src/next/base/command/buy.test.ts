@@ -2,10 +2,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
+import type { CopyNow, CopyPart } from '../../plug/copy.ts';
 import { Command } from './command.ts';
+
+type Daily = NonNullable<Plug['daily']>;
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
+/** Looks again after a millisecond: what is waited for is there at once, and vitest's own pause of 50 was all these tests did. */
+const soon = <T>(look: () => T | Promise<T>): Promise<T> => vi.waitFor(look, { interval: 1 });
 const market = (id: string, base: string, name: string, kind: 'perp' | 'spot'): Market =>
   partial<Market>({
     id,
@@ -102,6 +107,13 @@ it('offers signing in to a visitor who types what only an account can do, and ne
     positions: unread,
     orders: unread,
     account: unread,
+    rest: partial<NonNullable<Plug['rest']>>({ find: () => [], rules: unread }),
+    daily: partial<Daily>({
+      alerts: partial<Daily['alerts']>({ ...unread, ways: unread, look: () => ({ way: 'up', away: '0.2', problem: null }) }),
+      lists: partial<Daily['lists']>(unread),
+      inbox: partial<Daily['inbox']>(unread),
+      find: () => [],
+    }),
     say: createSay({
       markets,
       quotes,
@@ -114,7 +126,7 @@ it('offers signing in to a visitor who types what only an account can do, and ne
       lastRisk: () => null,
     } as SayDeps),
   });
-  for (const line of ['close half of btc', 'close btc']) {
+  for (const line of ['close half of btc', 'close btc', 'daily limit $500', 'day limit', 'alert btc 60000']) {
     const box = new Command(out, { here: () => null, open: () => undefined, owns: true });
     box.open();
     box.type(line);
@@ -125,6 +137,16 @@ it('offers signing in to a visitor who types what only an account can do, and ne
       false,
     ]);
   }
+  // Beside an account that they only look at, the same step says what it brings along.
+  const note = (plug: Plug) => {
+    const box = new Command(plug, { here: () => null, open: () => undefined, owns: true });
+    box.open('stop on everything 5%');
+    return box.read().rows.find((r) => r.id === 'do:in')?.note;
+  };
+  expect(note(out)).toBe('This needs your account.');
+  expect(note({ ...out, mode: 'watching', borrowed: partial<NonNullable<Plug['borrowed']>>({ address: null }) })).toBe(
+    'A new account starts with a copy of this one.',
+  );
 });
 
 // Catches: "ETH isolated", the very words our refusal tells people to type, read as a search, so that Enter puts "eth leverage" there instead (daily run 51675835453).
@@ -308,4 +330,126 @@ describe('closing means all of the trade, unless a part was said', () => {
             expect([text, first(on, text, owns)]).toMatchObject([text, { do: 'close', market: 'BTC-PERP', share: '1' }]);
           expect(first(on, 'close half of btc', owns)).toMatchObject({ do: 'close', market: 'BTC-PERP', share: '0.5' });
         });
+});
+
+// Catches: "show my trades" that finds nothing, asks a visitor to sign in although a public address is enough, or shows somebody else's trades as
+// one's own; and "my closed trades" taken for the open ones.
+it('leads "show my trades" to where a visitor pastes an address, and on the desk to a person\u2019s own open trades', () => {
+  const own = vi.fn(),
+    out = { ...plug, who: live({ as: 'visitor' as const, name: null, blocked: null }) },
+    long = partial<Position>({ market: 'BTC-PERP', side: 'long', size: '0.01' });
+  const box = (plug: Plug, text: string, more: object = { own }) => {
+    const one = new Command(plug, { here: () => null, open: () => undefined, ...more });
+    one.open();
+    one.type(text);
+    return one;
+  };
+  for (const text of [
+    'Show my trades',
+    'my trades',
+    'show my own trades',
+    'Show me my open positions',
+    'use my own trades',
+    'zeig mir meine Trades',
+  ])
+    for (const owns of [{ own }, { own, owns: true as const }]) {
+      own.mockClear();
+      const one = box(out, text, owns),
+        { rows } = one.read();
+      expect([text, rows.length, rows[0]?.id, rows[0]?.acts?.map((a) => a.id)]).toEqual([text, 1, 'question', ['own', 'in']]);
+      one.run(rows[0]!);
+      expect(own).toHaveBeenCalledTimes(1);
+    }
+  // Where nothing reads an address there is only the way in.
+  expect(
+    box(out, 'my trades', {})
+      .read()
+      .rows[0]?.acts?.map((a) => a.id),
+  ).toEqual(['in']);
+  const mine = { ...plug, positions: live([long]) };
+  expect(
+    box(mine, 'my trades')
+      .read()
+      .rows.map((r) => r.id),
+  ).toEqual(['position:BTC-PERP']);
+  expect(box(plug, 'my trades').read().rows[0]).toMatchObject({ id: 'question', title: 'You have no open trade.' });
+  // Not read yet is never "none".
+  const unread = { ...plug, positions: { read: () => ({ is: 'loading' as const }), watch: () => () => undefined } } as Plug;
+  expect(JSON.stringify(box(unread, 'my trades').read().rows)).not.toContain('no open trade');
+  // "Use my trades" is a command of its own there.
+  const copies = { ...mine, copy: partial<CopyPart>({ now: live<CopyNow>({ at: 'none' }) }) };
+  expect(box(copies, 'use my trades').read().rows[0]?.title).toBe('Use my trades');
+  for (const text of ['my closed trades', 'trades', 'my last trades', 'close my trades', 'use my trades'])
+    expect([
+      text,
+      box(mine, text)
+        .read()
+        .rows.map((r) => r.id),
+    ]).not.toEqual([text, ['position:BTC-PERP']]);
+});
+
+// Catches: a wallet that is opened before the press, or asked for a signature; a no in the wallet that ends in nothing; and an address that comes
+// after somebody signed in, which would be copied into their account.
+it('asks a visitor\u2019s own wallet for the address only on the press, and reads it like a pasted one', async () => {
+  const address = `0x${'aB'.repeat(20)}`,
+    asked = vi.fn(async (): Promise<string | null> => address),
+    read = vi.fn(async () => partial<Extract<CopyNow, { at: 'read' }>>({ at: 'read', visiting: true })),
+    visit = vi.fn(),
+    own = vi.fn(),
+    who = { as: 'visitor' as 'visitor' | 'person', name: null, blocked: null };
+  const out = partial<Plug>({
+    ...plug,
+    who: { read: () => ({ is: 'known', value: who, at: 0 }), watch: () => () => undefined } as Plug['who'],
+    copy: partial<CopyPart>({ now: live<CopyNow>({ at: 'none' }), read }),
+    ownWallets: () => [
+      { name: 'Walle', address: asked },
+      { name: 'Other', address: async () => null },
+    ],
+  });
+  const box = (owns: boolean, text = 'show my trades') => {
+    const one = new Command(out, {
+      here: () => null,
+      open: () => undefined,
+      own,
+      visit,
+      ...(owns ? { owns: true as const } : {}),
+    });
+    one.open();
+    one.type(text);
+    return one;
+  };
+  const said = async (one: Command) => {
+    one.run(one.read().rows[0]!);
+    await soon(() => expect(one.read().working).toBe(false));
+  };
+  for (const [owns, room] of [
+    [false, 'desk'],
+    [true, 'home'],
+  ] as const) {
+    const one = box(owns);
+    expect(one.read().rows.map((r) => [r.id, r.acts?.map((a) => a.title)])).toEqual([
+      ['question', ['Ask Walle', 'Paste your address', 'Sign in']],
+      ['step:wallet 0 Other', undefined],
+    ]);
+    expect(asked).not.toHaveBeenCalled();
+    await said(one);
+    expect([read.mock.calls, visit.mock.calls, one.read().open]).toEqual([[[{ address }]], [[{ room }]], false]);
+    // A pasted one opens in the same place, in one line.
+    const pasted = box(owns, address);
+    expect(pasted.read().rows.map((r) => r.title)).toEqual(['See this account']);
+    await said(pasted);
+    expect([read.mock.calls.length, visit.mock.calls.at(-1)]).toEqual([2, [{ room }]]);
+    for (const one of [asked, read, visit]) one.mockClear();
+  }
+  asked.mockResolvedValueOnce(null);
+  const no = box(false);
+  await said(no);
+  expect([own.mock.calls.length, no.read().open, read.mock.calls]).toEqual([1, false, []]);
+  asked.mockImplementationOnce(async () => {
+    who.as = 'person';
+    return address;
+  });
+  const late = box(false);
+  await said(late);
+  expect([read.mock.calls, own.mock.calls.length]).toEqual([[], 1]);
 });

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Draft } from '../../plug';
 import { withMoreFree, type Facts } from './facts';
-import { judgeOpen } from './rules';
+import { judgeOpen, leveragePreview } from './rules';
 
 const known = <T>(value: T) => ({ known: true as const, value });
 const tier = { fromNotional: '0', maxLeverageBps: 400_000, maintenanceRate: '0.0125', maintenanceDeduction: '0' };
@@ -181,13 +181,22 @@ describe('what is free in this market', () => {
     const asks = (f: Facts, over: Partial<Open> = {}) => half(f, { size: { in: 'quote', amount: '6000' }, ...over }).short;
     expect([asks(split()), asks(split(), { marginMode: 'isolated' }), asks(split({ symbol: 'xyz:X-PERP' }))]).toEqual([false, true, true]);
   });
+  it('a higher leverage first fills what was short', () => {
+    const f = facts(5);
+    const trade = { symbol: 'X-PERP', side: 'long', size: '60', margin: '1200', marginMode: 'cross', leverageBps: 50_000 };
+    const summary = { ...f.summary!, equity: '1000', free: '0', usedMargin: '1200' };
+    const now = { ...f, positions: [{ ...trade, liquidationPrice: { known: false } }], summary } as never as Facts;
+    const after = (difference: string) =>
+      leveragePreview(now, { symbol: 'X-PERP', leverageBps: 100_000, marginMode: 'cross' }, difference).after.free;
+    expect([after('-600'), after('-150')]).toEqual(['400', '0']);
+  });
   it('a cancelled order gives its margin back in each of them', () => {
-    const { summary } = split();
-    expect(withMoreFree(summary!, 5n * 10n ** 18n)).toMatchObject({
+    const f = split();
+    expect(withMoreFree(f, 5n * 10n ** 18n)).toMatchObject({
       free: '1005',
       freeIsolated: '405',
       freeOn: [{ dex: 'xyz', free: '105' }],
     });
-    expect(withMoreFree({ ...summary!, free: null }, 1n).free).toBeNull();
+    expect(withMoreFree({ ...f, summary: { ...f.summary!, free: null } }, 1n)!.free).toBeNull();
   });
 });

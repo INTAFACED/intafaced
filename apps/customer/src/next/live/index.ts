@@ -81,7 +81,7 @@ import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
-import { asksThem, connect, connected, pick, sign, startWallet, suggested } from './wallet';
+import { asksThem, connect, connected, ownWallets, pick, sign, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { createInbox, createPerson } from './you';
 import { withAnswers } from './you/answers';
@@ -371,6 +371,8 @@ const previewChanges: Live<number> = derive((get) => {
     get(money.have);
   }
   get(account.risked);
+  // An account that is borrowed or left changes what may be sent.
+  get(withVisitors.now);
   previewTick += 1;
   return { is: 'known', value: previewTick, at: 0 };
 });
@@ -749,6 +751,7 @@ const plug: Plug = {
   seen,
   money: liveMoney,
   safeMoney,
+  ownWallets,
   /** Only play money can be a copy. One that stood at the last visit says so before the exchange has. */
   get copy() {
     const last = access.status() ? null : copied.seen.read();
@@ -776,11 +779,6 @@ const plug: Plug = {
   kept,
   previewChanges,
   setting,
-  preview(draft) {
-    if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
-    if (coins.isMine(draft)) return risk.withImpact(draft, opensFirst(coins.preview(draft)));
-    return risk.withImpact(draft, opensFirst(orders.preview(draft)));
-  },
   marginFor: orders.marginFor,
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
@@ -807,6 +805,11 @@ const plug: Plug = {
   replay: createReplay(() => api.read(), owner),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   ...whileLooking(withVisitors.now, {
+    preview(draft) {
+      if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
+      if (coins.isMine(draft)) return risk.withImpact(draft, opensFirst(coins.preview(draft)));
+      return risk.withImpact(draft, opensFirst(orders.preview(draft)));
+    },
     review(draft, along) {
       if (coinStops.isMine(draft)) return coinStops.review(draft);
       if (coins.isMine(draft)) return coins.review(draft);

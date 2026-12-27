@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { drawRight, gainsIn, pen, scaleOf } from './hero-ink.ts';
+import { besideOf, drawRight, gainsIn, pen, scaleOf } from './hero-ink.ts';
 
 // Catches: Home clips the first sentence or draws the second over the ticks (#18094). DOM visibility misses text inside a canvas.
 test.each([
@@ -59,4 +59,17 @@ test('a gain is green and a loss red on every side of now', () => {
       { move: 0.2, change: 0 },
     ]).map(({ up }) => up),
   ).toEqual([null]);
+});
+
+// Catches: the amount of a move beyond the edge of a small window, where the label beside the hand kept its side without room for it.
+test('the label beside the hand stays inside the picture, on its own side wherever it fits there', () => {
+  expect(besideOf(300, 178, 700, 'right')).toBe(314);
+  expect(besideOf(300, 178, 700, 'left')).toBe(108);
+  expect(besideOf(600, 178, 700, 'right')).toBe(408);
+  expect(besideOf(100, 178, 700, 'left')).toBe(114);
+  for (const side of ['left', 'right'] as const)
+    for (let x = 0; x <= 320; x += 5) {
+      const at = besideOf(x, 178, 320, side);
+      expect([x, at >= 0 && at + 178 <= 320]).toEqual([x, true]);
+    }
 });

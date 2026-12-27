@@ -1,6 +1,6 @@
 /** What a member sees: the invitation, one step after the other, and their own trades with who was paid from each. */
 import { Coin, Lens, T, candles, cash, clock, cost, day, dollars, draws, exact, h, many, put, short } from './kit.js';
-import { MARKETS as NAMES, candlesFor, candlesOf, onPrice, placesOf, priceOf } from './market.js';
+import { MARKETS as NAMES, candlesFor, candlesOf, onPrice, orderFor, priceOf } from './market.js';
 import { inDoubt } from './last-order.js';
 import { go, lines, toTheName, watchPanes } from './page.js';
 import {
@@ -19,7 +19,7 @@ import {
 } from './person.js';
 import { LEAST, said } from './said.js';
 import { D, api, exchange, isPractice } from './service.js';
-import { Act, AllOf, AsSeen, Can, Enter, KV, Pane, Press, Sheet, Told, back, state, toast } from './shared.js';
+import { Act, AllOf, AsSeen, Can, Enter, KV, Leader, Pane, Press, Sheet, Told, back, state, toast } from './shared.js';
 
 const STATE_WORDS = {
   prepared: 'made, but not signed',
@@ -32,6 +32,8 @@ const STATE_WORDS = {
   rejected: 'refused by the exchange',
   not_placed: 'not placed',
 };
+const OTHERS =
+  'This press bought nothing. An order from another window of yours was still open, and this is what became of it. You can order again after it.';
 export function makeMember() {
   const el = h('main.member');
   let group = null,
@@ -40,6 +42,8 @@ export function makeMember() {
     order = null,
     /** The order whose answer came straight to the press. Any other one is told as what became of an earlier press. */
     straight = null,
+    /** An order of another window that a press here found still open. This press bought nothing itself, and that is said beside it. */
+    others = null,
     off = null,
     waits = 0,
     shows = 0,
@@ -106,7 +110,7 @@ export function makeMember() {
       '.may',
       'Who can do what',
       null,
-      h('div.body', null, Can(group.name), AsSeen(group.name), told ? h('p.told', null, Told(group)) : null),
+      h('div.body', null, Can(group.ledBy ?? 'Leader'), AsSeen(group), told ? h('p.told', null, Told(group)) : null),
     );
   const Who = (o) => [
     KV('Your order', `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.size} ${o.coin}`),
@@ -187,19 +191,7 @@ export function makeMember() {
     void again().catch(() => {});
   };
 
-  const orderOf = () => {
-    const price = priceOf(ordered.coin),
-      step = placesOf(ordered.coin);
-    if (price === null || step === null) return null;
-    return {
-      coin: ordered.coin,
-      side: ordered.side,
-      size: D.say(D.trim(D.per(D.of(ordered.usd || '0'), D.of(price)), step)),
-      limitPrice: String(Number((Number(price) * (ordered.side === 'buy' ? 1.01 : 0.99)).toPrecision(4))),
-      tif: 'Ioc',
-      reduceOnly: false,
-    };
-  };
+  const orderOf = () => orderFor(ordered);
   /** Always a fresh approval: one that Hyperliquid has seen once can never be used again. */
   const agree = async (version) => {
     const { approval } = await api('POST', `/v1/desks/${deskId()}/members/me/split`, { splitVersion: version, walletChainId: chain() });
@@ -456,6 +448,7 @@ export function makeMember() {
             ? 'The line broke before your order was through, so nothing was traded. Send this same order now, or leave it: about a minute after you made it, it’s void by itself.'
             : 'The line broke, or the exchange is slow. What became of it is looked up again every few seconds and then stands here. There is no other Buy until then, so nothing is bought twice.',
         ),
+        pending.id && pending.id === others ? h('p.says', null, OTHERS) : null,
         Who(pending.order),
         known && !isHere ? KV('It is', STATE_WORDS[known.state]) : null,
         known?.knownFrom ? KV('It can be said from', clock(known.knownFrom, true)) : null,
@@ -557,8 +550,10 @@ export function makeMember() {
           try {
             // One that may have left is in `last`, and then it is asked about, whatever stands here: see last-order.js.
             order = await last().place(shown);
-            straight = order?.id ?? null;
+            straight = last().boughtNothing() ? null : (order?.id ?? null);
+            others = last().boughtNothing() ? (order?.id ?? null) : null;
           } catch (e) {
+            if (last().boughtNothing()) others = last().unclear()?.id ?? null;
             isSending = false;
             show();
             if (/does not exist/i.test(e.message)) forgetTradingKey();
@@ -626,6 +621,7 @@ export function makeMember() {
               : 'This one was not filled',
         null,
         Way,
+        o.id === others ? h('p.says', null, OTHERS) : null,
         h(
           'p.says',
           null,
@@ -670,7 +666,9 @@ export function makeMember() {
           : h(
               'p.says',
               null,
-              'The answer to your press got lost on its way. This is what became of it: it went through once, and nothing else was ordered.',
+              o.id === others
+                ? OTHERS
+                : 'The answer to your press got lost on its way. This is what became of it: it went through once, and nothing else was ordered.',
             ),
         KV('Price', priceAt(o)),
         KV(`${exchange(true)}’s fee`, exact(o.venueFee)),
@@ -781,7 +779,7 @@ export function makeMember() {
     return Pane(
       '.yours',
       'Your trades, and who was paid from each',
-      h('span.dim.not-phone', null, `${group.name} doesn’t see this list`),
+      h('span.dim.not-phone', null, `${Leader(group)} doesn’t see this list`),
       list.length ? head : null,
       h(
         'div.list',

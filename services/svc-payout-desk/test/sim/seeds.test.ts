@@ -18,6 +18,7 @@ import {
   linesOf,
   requestApproval,
   retryReturned,
+  takeUp,
   versionOf,
   withdraw,
   type PayoutRow,
@@ -45,13 +46,16 @@ const count = (what: string, n = 1): void => {
   seen[what] = (seen[what] ?? 0) + n;
 };
 
-let sql: Sql;
-let stop: () => Promise<void>;
-beforeAll(async () => ({ sql, stop } = await simDatabase()));
+/** So many sequences run side by side, each with a database to itself: most of the time one only waits for its database. */
+const LANES = 4;
+const lanes: Awaited<ReturnType<typeof simDatabase>>[] = [];
+beforeAll(async () => {
+  for (let i = 0; i < LANES; i++) lanes.push(await simDatabase());
+});
 afterAll(async () => {
   process.stdout.write(`\nWhat happened in seeds ${FIRST_SEED} to ${FIRST_SEED + SEQUENCES - 1}:\n`);
   for (const [what, n] of Object.entries(seen).sort()) process.stdout.write(`  ${String(n).padStart(7)}  ${what}\n`);
-  await stop?.();
+  for (const { stop } of lanes) await stop();
 });
 
 /** mulberry32: small, and the same numbers for the same seed everywhere. */
@@ -67,7 +71,7 @@ function random(seed: number): () => number {
 /** The server died here. */
 class Died extends Error {}
 /** The same database, whose transactions die with a certain chance: before they are stored, or right after. */
-function mortal(chance: () => 'before' | 'after' | null): Sql {
+function mortal(sql: Sql, chance: () => 'before' | 'after' | null): Sql {
   return new Proxy(sql, {
     get: (target, name) =>
       name !== 'begin'
@@ -120,7 +124,10 @@ class Sequence {
   /** Blocks that do not all take the same time. Not before the first round: it wants a final block that is old enough. */
   private pace: (() => bigint) | null = null;
 
-  constructor(readonly seed: number) {
+  constructor(
+    readonly seed: number,
+    private readonly sql: Sql,
+  ) {
     this.likeBase = seed % 8 === 2;
     this.next = random(seed);
     const account = privateKeyToAccount(generatePrivateKey());
@@ -132,7 +139,7 @@ class Sequence {
       units: BigInt(10_000_000 + i * 1_000_000 + i + 1),
       addresses: [this.person()],
     }));
-    const db = mortal(() => (this.next() < this.mortality ? (this.next() < 0.5 ? 'before' : 'after') : null));
+    const db = mortal(sql, () => (this.next() < this.mortality ? (this.next() < 0.5 ? 'before' : 'after') : null));
     this.app = {
       ...simApp(db, this.chain, account.address, APPROVAL_SECONDS, this.next() < 0.5 ? 0 : 1_000),
       log: {
@@ -232,7 +239,7 @@ class Sequence {
 
   async run(): Promise<void> {
     // Every sequence has the database to itself.
-    this.holder = await simFirm(sql, this.firm, this.second);
+    this.holder = await simFirm(this.sql, this.firm, this.second);
     this.chain.mine([{ kind: 'move', who: this.firm, units: 5_000_000_000n }]);
     this.chain.pass(FINAL_AFTER + 1);
     await readChain(this.app);
@@ -250,6 +257,7 @@ class Sequence {
       [7, 'somebody approves a payout that waits', () => this.one('awaiting_approval').then((p) => p && this.sign(p, true))],
       [8, 'a list is changed', () => this.change()],
       [6, 'a payout is withdrawn', () => this.withdraw()],
+      [6, 'a withdrawn payout is taken up again', () => this.takeUp()],
       [18, 'those who came back are paid again, some at a new address', () => this.retry()],
       [5, 'a payout that ended is asked for again', () => this.one('expired').then((p) => p && this.request(p.id, true))],
       [this.likeBase ? 40 : 8, 'somebody sends an approved call they kept', () => this.sendKept()],
@@ -311,7 +319,7 @@ class Sequence {
       (p) => !['approved', 'sending', 'seen'].includes(p.state) || p.waiting_for === 'earlier_approval_open',
       'something stays on its way',
     );
-    const [ends] = await sql<{ last: bigint | null }[]>`SELECT max(valid_before) AS last FROM payout_versions`;
+    const [ends] = await this.sql<{ last: bigint | null }[]>`SELECT max(valid_before) AS last FROM payout_versions`;
     const left = (ends?.last ?? 0n) - this.chain.blocks.at(-1)!.time;
     this.chain.time(Math.max(0, Number(left)) + 100);
     this.pass(FINAL_AFTER + 2);
@@ -358,7 +366,7 @@ class Sequence {
       await this.oneRound();
     } finally {
       const { other, blocks } = this.chain;
-      const [c] = await sql<{ head_number: bigint; head_hash: Hex }[]>`SELECT head_number, head_hash FROM scan_cursor`;
+      const [c] = await this.sql<{ head_number: bigint; head_hash: Hex }[]>`SELECT head_number, head_hash FROM scan_cursor`;
       if (other && c && Number(c.head_number) >= other.fork && other.blocks[Number(c.head_number)]?.hash === c.head_hash) {
         count('rounds that ended on the branch of the other node');
         for (const b of blocks.slice(other.fork))
@@ -373,8 +381,8 @@ class Sequence {
   }
   private async oneRound(): Promise<void> {
     // Half a minute goes by between two rounds, so what got lost on the way is sent again.
-    await sql`UPDATE relay_transactions SET sent_at = sent_at - interval '30 seconds' WHERE NOT settled`;
-    await sql`UPDATE payouts SET search_after = now() WHERE search_from IS NOT NULL`;
+    await this.sql`UPDATE relay_transactions SET sent_at = sent_at - interval '30 seconds' WHERE NOT settled`;
+    await this.sql`UPDATE payouts SET search_after = now() WHERE search_from IS NOT NULL`;
     this.looking = true;
     const scan = () => this.scan();
     const search = async () => {
@@ -396,17 +404,18 @@ class Sequence {
       this.pass(1);
     }
   }
-  private all = async (): Promise<PayoutRow[]> => [...(await sql<PayoutRow[]>`SELECT * FROM payouts ORDER BY created_at, id`)];
+  private all = async (): Promise<PayoutRow[]> => [...(await this.sql<PayoutRow[]>`SELECT * FROM payouts ORDER BY created_at, id`)];
   private async one(...states: PayoutRow['state'][]): Promise<PayoutRow | undefined> {
     return this.pick((await this.all()).filter((p) => states.includes(p.state)));
   }
   async facts(): Promise<string> {
-    const rows = await sql`
+    const rows = await this.sql`
       SELECT left(p.id::text, 8) AS id, p.state, p.waiting_for, p.final, p.version, p.clear_until, g.block_number, g.version AS landed, j.wanted, j.refusal
       FROM payouts p LEFT JOIN landings g ON g.payout_id = p.id LEFT JOIN relay_jobs j ON j.payout_id = p.id AND j.version = p.version ORDER BY p.created_at`;
-    const [cursor] = await sql`SELECT head_number, counted_number, final_number, final_time FROM scan_cursor`;
-    const sent = await sql`SELECT relayer_nonce, status, empty, settled, block_number FROM relay_status ORDER BY relayer_nonce, created_at`;
-    const counts = await sql`SELECT first, seen_count, seen_number FROM relayer_accounts`;
+    const [cursor] = await this.sql`SELECT head_number, counted_number, final_number, final_time FROM scan_cursor`;
+    const sent = await this
+      .sql`SELECT relayer_nonce, status, empty, settled, block_number FROM relay_status ORDER BY relayer_nonce, created_at`;
+    const counts = await this.sql`SELECT first, seen_count, seen_number FROM relayer_accounts`;
     return [...rows, ...sent, ...counts, { ...cursor, head: this.chain.blocks.length - 1 }]
       .map((r) => JSON.stringify(r, (_, v) => (typeof v === 'bigint' ? String(v) : v)))
       .join('\n');
@@ -416,8 +425,8 @@ class Sequence {
 
   private line = (d: Debt) => ({ address: d.addresses.at(-1)!, amount: text(d.units), reference: d.reference });
   private async request(id: string, sign: boolean): Promise<void> {
-    const [p] = await sql<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${id}`;
-    const version = await versionOf(sql, id, p!.version);
+    const [p] = await this.sql<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${id}`;
+    const version = await versionOf(this.sql, id, p!.version);
     const waits = p!.state === 'awaiting_approval';
     await requestApproval(this.app, { holder: this.holder, id, input: { version: p!.version, acceptWarnings: version.warnings } });
     if (!waits) await this.lasts(id);
@@ -434,25 +443,25 @@ class Sequence {
   }
   /** An approval lasts as long as it is set to now, however long an older one goes on. A second more when that end is taken already. */
   private async lasts(id: string): Promise<void> {
-    const [p] = await sql<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${id}`;
-    const { valid_before: end, version } = await versionOf(sql, id, p!.version);
-    const [head] = await sql<{ head_time: bigint }[]>`SELECT head_time FROM scan_cursor`;
+    const [p] = await this.sql<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${id}`;
+    const { valid_before: end, version } = await versionOf(this.sql, id, p!.version);
+    const [head] = await this.sql<{ head_time: bigint }[]>`SELECT head_time FROM scan_cursor`;
     const wanted = head!.head_time + BigInt(this.app.settings.approvalSeconds);
     if (end === null || end < wanted || end > wanted + BigInt(version)) throw new Error(`an approval ends at ${end}, and not at ${wanted}`);
-    const [older] = await sql`SELECT 1 FROM payout_versions WHERE payout_id = ${id} AND valid_before > ${end}`;
+    const [older] = await this.sql`SELECT 1 FROM payout_versions WHERE payout_id = ${id} AND valid_before > ${end}`;
     if (older) count('approvals that end before an older one of the same payout');
   }
   private async sign(seenBefore: PayoutRow, everybody: boolean): Promise<void> {
-    const [p] = await sql<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${seenBefore.id}`;
+    const [p] = await this.sql<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${seenBefore.id}`;
     if (p!.state !== 'awaiting_approval') return;
-    const version = await versionOf(sql, p!.id, p!.version);
+    const version = await versionOf(this.sql, p!.id, p!.version);
     // The only way that somebody comes back: USDC blocks the address after the list was checked.
     if (this.next() < 0.3) {
-      const line = this.pick(await linesOf(sql, p!.id, p!.version))!;
+      const line = this.pick(await linesOf(this.sql, p!.id, p!.version))!;
       this.chain.mine([{ kind: 'block', who: line.address! }]);
       count('people blocked after the list was checked');
     }
-    const firm = await firmById(sql, this.holder.firmId);
+    const firm = await firmById(this.sql, this.holder.firmId);
     const roles = version.second_approver === null ? (['firm'] as const) : (['firm', 'second'] as const);
     for (const role of everybody ? roles : roles.slice(-1)) {
       const who = role === 'firm' ? this.firm : version.second_approver!;
@@ -462,7 +471,7 @@ class Sequence {
         signature: signed(who, digestOf(toSign(this.app, { firm, payout: p!, version, role }))),
       });
     }
-    const [job] = await sql<{ data: Hex }[]>`SELECT data FROM relay_jobs WHERE payout_id = ${p!.id} AND version = ${p!.version}`;
+    const [job] = await this.sql<{ data: Hex }[]>`SELECT data FROM relay_jobs WHERE payout_id = ${p!.id} AND version = ${p!.version}`;
     if (job && this.next() < 0.6) this.kept.push(job.data);
   }
   private async pay(sign: boolean): Promise<void> {
@@ -474,11 +483,11 @@ class Sequence {
       createPayout(this.app, {
         holder: this.holder,
         keyed: { key, hash: sha256(key) },
-        input: { title: 'Debts', list: { lines: debts.map(this.line) } },
+        input: { title: `Debts ${key}`, list: { lines: debts.map(this.line) } },
       });
     // Whoever gets no answer asks again with the same key.
     const id = await make().catch((err) => (err instanceof Died ? make() : Promise.reject(err)));
-    const { problems } = await versionOf(sql, id, 1);
+    const { problems } = await versionOf(this.sql, id, 1);
     const taken = new Set(problems.filter((x) => x.level === 'error').map((x) => x.line));
     if (taken.size > 0) {
       count('lists refused because of a reference that is taken');
@@ -493,7 +502,7 @@ class Sequence {
     const debts = this.debts.filter(() => this.next() < 0.4);
     if (!p || debts.length === 0) return;
     // One that stands in a block our picture reaches to is paid, and its list stays as it is, whatever a round is doing.
-    const [cursor] = await sql<{ head_number: bigint; head_hash: Hex }[]>`SELECT head_number, head_hash FROM scan_cursor`;
+    const [cursor] = await this.sql<{ head_number: bigint; head_hash: Hex }[]>`SELECT head_number, head_hash FROM scan_cursor`;
     const { head_number: end, head_hash: hash } = cursor!;
     const onChain = () =>
       this.chain.blocks[Number(end)]?.hash === hash &&
@@ -512,18 +521,26 @@ class Sequence {
     await withdraw(this.app, this.holder, p.id);
     if (p.state === 'approved') count('payouts withdrawn after they were approved');
   }
+  /** What was signed for it before may be sent all the same, now or later. */
+  private async takeUp(): Promise<void> {
+    const p = await this.one('withdrawn');
+    if (!p) return;
+    await takeUp(this.app, this.holder, p.id);
+    count('payouts taken up again after they were withdrawn');
+    if (this.next() < 0.8) await this.request(p.id, true);
+  }
   private async retry(): Promise<void> {
-    const back = await sql<{ id: string; final: boolean }[]>`
+    const back = await this.sql<{ id: string; final: boolean }[]>`
       SELECT p.id, p.final FROM payouts p JOIN landings g ON g.payout_id = p.id WHERE p.state = 'paid' AND g.returned_people > 0 ORDER BY p.created_at, p.id`;
     const first = this.pick(back);
     if (!first) return;
     if (!first.final) count('retries tried before the first payout was final');
     const id = await retryReturned(this.app, this.holder, first.id);
     count('retries');
-    const [p] = await sql<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${id}`;
+    const [p] = await this.sql<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${id}`;
     if (!['draft', 'expired'].includes(p!.state)) return;
     if (this.next() < 0.7) {
-      const lines = (await linesOf(sql, id, p!.version)).map((l) => {
+      const lines = (await linesOf(this.sql, id, p!.version)).map((l) => {
         const debt = this.debts.find((d) => d.reference === l.reference)!;
         debt.addresses.push(this.person());
         return this.line(debt);
@@ -580,11 +597,11 @@ class Sequence {
 
   /** What we call final is on the chain, whatever happened since. */
   private async finalStays(): Promise<void> {
-    const [c] = await sql<{ final_number: bigint; final_hash: Hex }[]>`SELECT final_number, final_hash FROM scan_cursor`;
+    const [c] = await this.sql<{ final_number: bigint; final_hash: Hex }[]>`SELECT final_number, final_hash FROM scan_cursor`;
     if (this.chain.blocks[Number(c!.final_number)]?.hash !== c!.final_hash)
       throw new Error(`block ${c!.final_number} was final and is gone`);
     // Nobody hears that a payment is gone whose block never left the chain, unless we followed another branch that does not have it.
-    const reopened = await sql<{ id: string; chain_payout_id: Hex }[]>`SELECT id, chain_payout_id FROM payouts WHERE reopened > 0`;
+    const reopened = await this.sql<{ id: string; chain_payout_id: Hex }[]>`SELECT id, chain_payout_id FROM payouts WHERE reopened > 0`;
     for (const p of reopened)
       if (!this.chain.dropped.has(p.chain_payout_id) && !this.notThere.has(p.chain_payout_id))
         throw new Error(`${p.id} was told as reopened, and its block was always there`);
@@ -602,9 +619,9 @@ class Sequence {
     const left = this.chain.payments().filter((t) => t.units !== 1n);
     for (const p of await this.all()) {
       if (p.state !== 'paid') continue;
-      const [g] = await sql<{ version: number }[]>`SELECT version FROM landings WHERE payout_id = ${p.id}`;
-      const outcomes = await sql<{ idx: number; outcome: string }[]>`SELECT idx, outcome FROM landing_lines WHERE payout_id = ${p.id}`;
-      for (const l of await linesOf(sql, p.id, g!.version)) {
+      const [g] = await this.sql<{ version: number }[]>`SELECT version FROM landings WHERE payout_id = ${p.id}`;
+      const outcomes = await this.sql<{ idx: number; outcome: string }[]>`SELECT idx, outcome FROM landing_lines WHERE payout_id = ${p.id}`;
+      for (const l of await linesOf(this.sql, p.id, g!.version)) {
         const at = left.findIndex(
           (t) => t.id === p.chain_payout_id && t.to === l.address && t.units === toTokenUnits(parseAmount(l.amount!)),
         );
@@ -619,10 +636,11 @@ class Sequence {
     }
     if (left.length > 0) throw new Error(`the chain paid ${left.length} people that no payout here knows of\n${await this.facts()}`);
     const paid = this.debts.filter((d) => this.chain.payments().some((t) => t.units === d.units)).map((d) => d.reference);
-    const claims = (await sql<{ reference: string }[]>`SELECT reference FROM reference_claims`).map((c) => c.reference);
+    const claims = (await this.sql<{ reference: string }[]>`SELECT reference FROM reference_claims`).map((c) => c.reference);
     expect(claims.sort(), await this.facts()).toEqual(paid.sort());
     // Until the block of our last transaction is final.
-    const unsettled = async () => (await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM relay_transactions WHERE NOT settled`)[0]!.n;
+    const unsettled = async () =>
+      (await this.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM relay_transactions WHERE NOT settled`)[0]!.n;
     for (let left = 2 * FINAL_AFTER; left > 0 && (await unsettled()) > 0; left--) {
       this.pass(1);
       await this.look();
@@ -632,10 +650,10 @@ class Sequence {
 ${await this.facts()}`);
     // Our own list of what we paid is what the chain's receipts say.
     const fees = await this.chain.fees(this.chain.blocks.at(-1)!.time - 86_400n);
-    const { all, open } = await spent(sql, null);
+    const { all, open } = await spent(this.sql, null);
     if (all !== fees || open !== 0n) throw new Error(`we count ${all} in fees, ${open} of it open, and the chain says ${fees}`);
     count('fees compared with the chain', fees > 0n ? 1 : 0);
-    const told = await sql<
+    const told = await this.sql<
       { type: string; id: string }[]
     >`SELECT type, body::json -> 'data' -> 'payout' ->> 'id' AS id FROM webhook_events`;
     for (const p of (await this.all()).filter((x) => x.state === 'paid')) {
@@ -648,7 +666,7 @@ ${await this.facts()}`);
     }
     if (this.app.stopped !== null) throw new Error(this.app.stopped);
     // Every block we wrote down is one of the chain's, and shows there what we say.
-    const landings = await sql<
+    const landings = await this.sql<
       { tx_hash: Hex; block_number: bigint; block_hash: Hex }[]
     >`SELECT tx_hash, block_number, block_hash FROM landings`;
     for (const l of landings) {
@@ -656,7 +674,7 @@ ${await this.facts()}`);
       if (block?.hash !== l.block_hash || !block.results.get(l.tx_hash)?.landed)
         throw new Error(`${l.tx_hash} is not in block ${l.block_number}`);
     }
-    const mined = await sql<
+    const mined = await this.sql<
       { tx_hash: Hex; block_number: bigint }[]
     >`SELECT tx_hash, block_number FROM relay_transactions WHERE block_number IS NOT NULL`;
     for (const t of mined)
@@ -675,18 +693,23 @@ ${await this.facts()}`);
 it(`${SEQUENCES} sequences: nobody is paid twice, what we say is what the chain shows, and nothing is stuck`, async () => {
   const failed: string[] = [];
   const started = Date.now();
-  for (let seed = FIRST_SEED; seed < FIRST_SEED + SEQUENCES && failed.length < 5; seed++) {
-    const sequence = new Sequence(seed);
-    try {
-      await sequence.run();
-    } catch (err) {
-      failed.push(
-        [`SEED ${seed}`, ...sequence.log, err instanceof Error ? (err.stack ?? err.message).slice(0, 3_000) : String(err)].join('\n'),
-      );
-      process.stdout.write(`${failed.at(-1)}\n`);
+  let [next, done] = [FIRST_SEED, 0];
+  const lane = async (sql: Sql): Promise<void> => {
+    while (next < FIRST_SEED + SEQUENCES && failed.length < 5) {
+      const seed = next++;
+      const sequence = new Sequence(seed, sql);
+      try {
+        await sequence.run();
+      } catch (err) {
+        failed.push(
+          [`SEED ${seed}`, ...sequence.log, err instanceof Error ? (err.stack ?? err.message).slice(0, 3_000) : String(err)].join('\n'),
+        );
+        process.stdout.write(`${failed.at(-1)}\n`);
+      }
+      if (++done % 50 === 0)
+        process.stdout.write(`${done} done, ${Math.round((Date.now() - started) / 1000)} s, ${failed.length} failed\n`);
     }
-    if ((seed - FIRST_SEED + 1) % 50 === 0)
-      process.stdout.write(`${seed - FIRST_SEED + 1} done, ${Math.round((Date.now() - started) / 1000)} s, ${failed.length} failed\n`);
-  }
+  };
+  await Promise.all(lanes.map(({ sql }) => lane(sql)));
   expect(failed.length).toBe(0);
 });

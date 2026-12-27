@@ -131,6 +131,8 @@
 }
 .money .m-lies {
   container-type: inline-size;
+  /* Ten pixels for each part, so that 10em in a question to this box are a hundred pixels for each. Nothing here is written in this size. */
+  font-size: calc(var(--parts, 1) * 10px);
 }
 .money .m-keys em {
   font-style: normal;
@@ -158,8 +160,28 @@
     }
   }
 }
-@container (max-width: 480px) {
+@container (max-width: 700px) {
+  .money .m-keys:has(> :nth-child(5)) em {
+    &.whole {
+      display: none;
+    }
+    &.brief {
+      display: inline;
+    }
+  }
+}
+@container (max-width: 540px) {
   .money .m-keys:has(> :nth-child(4)) em {
+    &.whole {
+      display: none;
+    }
+    &.brief {
+      display: inline;
+    }
+  }
+}
+@container (max-width: 405px) {
+  .money .m-keys:has(> :nth-child(3)) em {
     &.whole {
       display: none;
     }
@@ -211,6 +233,38 @@
     font-size: 11px;
     line-height: 14px;
     color: var(--w3);
+  }
+}
+/* Four parts or more that have less than a hundred pixels each stand in rows: the name, and under it the sum with what can be done with it. The bar over them shows the shares. */
+@container (max-width: 10em) {
+  .money .m-keys:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+    gap: 0 4px;
+    & button {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: 5px;
+      align-items: baseline;
+      padding-block: 2px 3px;
+    }
+    & span {
+      grid-column: 1 / -1;
+    }
+    & b {
+      font-size: 13px;
+      line-height: 17px;
+    }
+    & small {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    & em:is(.whole, .share) {
+      display: none;
+    }
+    & em.brief {
+      display: inline;
+    }
   }
 }
 
@@ -1136,6 +1190,17 @@
     color: var(--w3);
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* The network an address belongs to is never cut. Without room for both, the short address drops out below: the form beside it has all of it. */
+  & small.both {
+    display: flex;
+    flex-wrap: wrap-reverse;
+    align-content: flex-end;
+    column-gap: 3px;
+    height: 15px;
+    & i {
+      font-style: normal;
+    }
   }
 }
 /* The name before the arrow, which says the same. */
@@ -2400,11 +2465,14 @@
   }
   .money .months .mo-foot {
     padding-top: 2px;
-    /* A longer note is read under the pointer, and in the file. */
+    /* Two lines beside the button. A longer note is read under the pointer, and in the file. */
     & .words {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      line-height: 13px;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
   }
 }
@@ -2708,6 +2776,12 @@
     display: grid;
     gap: 4px;
     margin-top: 2px;
+  }
+  & .ms-win {
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--hair);
   }
   & .mb-save {
     text-align: center;

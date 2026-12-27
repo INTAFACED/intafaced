@@ -3,6 +3,7 @@ import type {
   Approval,
   Delivery,
   DeliveryErrorCode,
+  Line,
   LineState,
   NoteCode,
   Outcome,
@@ -20,9 +21,10 @@ import { readCursor } from '../chain/cursor.js';
 import { CHAIN, TOKEN } from '../chain/network.js';
 import { approversOf, toSign, type ApprovalRow } from '../domain/approvals.js';
 import { firmById, type FirmRow } from '../domain/firms.js';
-import { alsoInNewer, linesOf, versionOf, type LineRow, type PayoutRow, type VersionRow } from '../domain/payouts.js';
+import { alsoInNewer, latelySince, linesOf, versionOf, type LineRow, type PayoutRow, type VersionRow } from '../domain/payouts.js';
 import { chainUnavailable, Refusal } from '../errors.js';
 import { fromTokenUnits, wire } from '../money.js';
+import { sealOf } from '../practice.js';
 import { atOneMoment, iso, one, type Db } from './db.js';
 import { sure } from '@intafaced/feature-kit';
 
@@ -50,9 +52,10 @@ type LandingLine = { idx: number; outcome: 'paid' | 'returned'; log_index: numbe
 
 /** ETH has as many decimals as our exact amounts, so wei is already the scaled number. */
 const eth = (wei: bigint): string => formatAmount(wei);
+/** Our own network shows a whole transaction only to whoever got this link from the desk, so its number alone opens nothing. */
 const transaction = ({ settings }: App, hash: Hex, block: bigint | null) => ({
   hash,
-  url: `${settings.place.explorerUrl}/tx/${hash}`,
+  url: `${settings.place.explorerUrl}/tx/${hash}${settings.place.practice ? `?seen=${sealOf(settings.secret, hash)}` : ''}`,
   block: block === null ? null : block.toString(),
 });
 
@@ -196,7 +199,9 @@ export async function summaries(app: App, db: Db, payouts: readonly PayoutRow[])
 export async function payoutData(app: App, tx: Db, id: string): Promise<{ payout: WebhookPayout }> {
   const rows = await tx<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${id}`;
   const { approveUrl: _, retryOf: _r, ...payout } = one(await summaries(app, tx, rows), `payout ${id}`);
-  return { payout };
+  // On our own network the link opens a page of ours with everybody in it.
+  const sent = payout.transaction && { ...payout.transaction, url: payout.transaction.url.replace(/\?.*$/, '') };
+  return { payout: { ...payout, transaction: sent } };
 }
 
 function lineState(
@@ -230,17 +235,48 @@ async function outcomes(db: Db, payoutId: string): Promise<Map<number, LandingLi
 
 const lineView = (
   app: App,
-  { p, v, l, known, paidBefore }: { p: PayoutRow; v: VersionRow; l: LineRow; known: Map<number, LandingLine>; paidBefore: Set<string> },
-) => ({
+  {
+    p,
+    v,
+    l,
+    known,
+    paidBefore,
+    lately,
+  }: {
+    p: PayoutRow;
+    v: VersionRow;
+    l: LineRow;
+    known: Map<number, LandingLine>;
+    paidBefore: Set<string>;
+    lately: Map<string | null, NonNullable<Line['lately']>>;
+  },
+): Line => ({
   line: l.line,
   name: l.name,
   reference: l.reference,
   address: l.address === null ? l.address_text : getAddress(l.address),
   amount: l.amount === null ? l.amount_text : wire(l.amount),
   newAddress: l.address !== null && !paidBefore.has(l.address),
+  lately: lately.get(l.address) ?? null,
   state: lineState(p, known.get(l.idx)?.outcome),
   receiptUrl: v.requested_at === null ? null : `${app.settings.publicUrl}/r/${l.code}`,
 });
+
+/** What the firm paid each of these addresses in the last days, by the chain's own time. Nothing once this payout is paid itself: then it is history. */
+async function paidLately(tx: Db, p: PayoutRow, version: number): Promise<Map<string | null, NonNullable<Line['lately']>>> {
+  if (p.state === 'paid' || p.state === 'closed') return new Map();
+  const rows = await tx<{ address: string; amount: string; payouts: number; title: string; at: bigint }[]>`
+    SELECT l.address, sum(l.amount) AS amount, count(DISTINCT q.id)::int AS payouts, max(g.block_time) AS at,
+      (array_agg(q.title ORDER BY g.block_time DESC, q.created_at DESC))[1] AS title
+    FROM payouts q JOIN landings g ON g.payout_id = q.id JOIN landing_lines o ON o.payout_id = q.id AND o.outcome = 'paid'
+    JOIN payout_lines l ON l.payout_id = q.id AND l.version = g.version AND l.idx = o.idx
+    WHERE q.firm_id = ${p.firm_id} AND q.id <> ${p.id} AND g.block_time > ${await latelySince(tx)}
+      AND l.address IN (SELECT address FROM payout_lines WHERE payout_id = ${p.id} AND version = ${version})
+    GROUP BY l.address`;
+  return new Map(
+    rows.map(({ address, amount, payouts, title, at }) => [address, { amount: wire(amount), payouts, title, paidAt: iso(at) }]),
+  );
+}
 
 /** Everything about one payout: the list that was paid, or else the newest one. */
 export async function payoutView(app: App, { id }: Pick<PayoutRow, 'id'>): Promise<Payout> {
@@ -249,7 +285,7 @@ export async function payoutView(app: App, { id }: Pick<PayoutRow, 'id'>): Promi
     const all = await loaded(tx, [p]);
     const v = all.version(id);
     const g = all.landing(id);
-    const [firm, lines, known, given, retry, before] = await Promise.all([
+    const [firm, lines, known, given, retry, before, lately] = await Promise.all([
       firmById(tx, p.firm_id),
       linesOf(tx, id, v.version),
       outcomes(tx, id),
@@ -261,13 +297,15 @@ export async function payoutView(app: App, { id }: Pick<PayoutRow, 'id'>): Promi
         JOIN payout_lines l ON l.payout_id = q.id AND l.version = g.version AND l.idx = o.idx
         WHERE q.firm_id = ${p.firm_id} AND q.id <> ${id}
           AND l.address IN (SELECT address FROM payout_lines WHERE payout_id = ${id} AND version = ${v.version})`,
+      paidLately(tx, p, v.version),
     ]);
     const paidBefore = new Set(before.map((b) => b.address));
     const rest = {
       ...summary(app, { p, v, g, sent: all.sent(id) }),
       problems: v.problems,
+      paysAgainFor: v.pays_again_for,
       retriedBy: retry[0]?.id ?? null,
-      lines: lines.map((l) => lineView(app, { p, v, l, known, paidBefore })),
+      lines: lines.map((l) => lineView(app, { p, v, l, known, paidBefore, lately })),
     };
     return { v, g, firm, given, rest };
   });
@@ -392,6 +430,21 @@ export async function approvalView(app: App, code: string): Promise<Approval> {
   };
 }
 
+/**
+ * Where this one payment can be looked up without us, and nobody else's. On a public network that is what USDC did with this address; the page
+ * says that the whole transaction is public there. Our own network shows it itself.
+ */
+const proofUrl = ({ settings }: App, { code, address }: { code: string; address: Address | null }): string =>
+  settings.place.practice ? `${settings.publicUrl}/practice/payment/${code}` : `${settings.place.explorerUrl}/token/${TOKEN}?a=${address}`;
+
+/** Where the network has the payment behind a personal link. Null as long as there is none. */
+export async function paymentOf(app: App, code: string): Promise<{ hash: Hex; logIndex: number } | null> {
+  const [found] = await app.sql<{ hash: Hex; log_index: number }[]>`
+    SELECT g.tx_hash AS hash, o.log_index FROM payout_lines l JOIN landings g ON g.payout_id = l.payout_id AND g.version = l.version
+    JOIN landing_lines o ON o.payout_id = l.payout_id AND o.idx = l.idx AND o.outcome = 'paid' WHERE l.code = ${code}`;
+  return found ? { hash: found.hash, logIndex: found.log_index } : null;
+}
+
 /** One person's own line and nothing else: not the total, not the others. */
 export async function receiptView(app: App, code: string): Promise<Receipt> {
   return atOneMoment(app.sql, async (tx) => {
@@ -416,7 +469,7 @@ export async function receiptView(app: App, code: string): Promise<Receipt> {
       amount: wire(l.amount),
       state,
       final: p.final,
-      transaction: g && paid ? transaction(app, g.tx_hash, g.block_number) : null,
+      proofUrl: g && paid ? proofUrl(app, l) : null,
       paidAt: g && state === 'paid' ? iso(g.block_time) : null,
       network: app.settings.place.name,
       practice: app.settings.place.practice,

@@ -311,3 +311,16 @@ export function built(s: Said, w: number, h: number, kinds: Kinds): Desk {
   boxes['chart1'] = of(0);
   return withCharts({ tree: settle(tree, w, h, all), boxes }, s.charts.length, w, h, kinds, of);
 }
+
+const listed = (all: readonly string[]): string => all.join(', ').replace(/, ([^,]*)$/, ' and $1');
+/** What Enter does with the markets somebody named, on a desk with `n` charts beside the main one. */
+export function besideWords(names: readonly string[], n: number): { title: string; note: string; off?: string } {
+  const left = names.slice(n),
+    title = `${listed(n ? names.slice(0, n) : names)} beside the main chart`;
+  if (!n) return { title, note: '', off: 'No chart stands beside the main one. Add one first.' };
+  if (!left.length) return { title, note: '' };
+  return {
+    title,
+    note: `Only ${n === 1 ? '1 chart stands' : `${n} charts stand`} there, so ${listed(left)} ${left.length === 1 ? 'is' : 'are'} left out`,
+  };
+}

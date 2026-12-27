@@ -81,6 +81,16 @@ interface Step {
   why: string;
   key?: string | undefined;
   at: number;
+  /** It changed which markets the small charts show, so the way back brings those too. */
+  charts?: ChartsWere;
+}
+interface ChartsWere {
+  /** The desk as it was drawn. */
+  desk: Desk;
+  /** What each of these charts holds after the step. One that a hand has given another market since keeps that. */
+  left: Readonly<Record<Id, MarketId | null>>;
+  /** On somebody else's account: what was picked for this desk. */
+  lent?: { all: Map<string, Map<Id, MarketId>>; picks: Map<Id, MarketId> };
 }
 const val = (k: Known<unknown>): unknown => ('value' in k ? k.value : undefined);
 
@@ -245,6 +255,15 @@ export class Store {
     this.set({});
     this.anew = false;
   }
+  /** The small charts in sight as they will stand once somebody sees this desk with `main` in front. Asking chooses nothing. */
+  soon(main: MarketId): (Box & { market: MarketId })[] {
+    if (this.lent) return [];
+    const { tree } = this.now.desk,
+      { boxes } = filled(asKept(this.now.desk), { top: this.topOf(), main });
+    return groups(tree)
+      .map((g) => boxes[g.on]!)
+      .filter((b): b is Box & { market: MarketId } => b.kind === 'chart' && b.link === 0 && !!b.market);
+  }
   private set(x: Partial<Now>): void {
     const before = this.now;
     this.now = this.see({ ...before, ...x });
@@ -309,36 +328,68 @@ export class Store {
   private step1(from: Step[], to: Step[]): void {
     const step = from.pop();
     if (!step) return;
-    to.push({ ...step, desks: this.now.desks });
+    const were = step.charts,
+      mine = this.now.desks.on === step.desks.on,
+      back: Step = { ...step, desks: this.now.desks };
+    if (were) back.charts = this.charted();
+    to.push(back);
     // Undo is about where things stand. The market somebody looks at now stays.
-    const live = asKept(this.now.desk).boxes,
-      desks: Desks = {
-        ...step.desks,
-        links: this.now.desks.links,
-        all: step.desks.all.map((s) =>
-          s.id !== step.desks.on
-            ? s
-            : {
-                ...s,
-                at: Object.fromEntries(
-                  Object.entries(s.at).map(([w, d]) => [
-                    w,
-                    {
-                      ...d,
-                      boxes: Object.fromEntries(
-                        Object.entries(d.boxes).map(([id, b]) => [
-                          id,
-                          live[id] && live[id].link === b.link ? { ...b, market: live[id].market } : b,
-                        ]),
-                      ),
-                    },
-                  ]),
-                ),
-              },
-        ),
-      };
+    const live = asKept(this.now.desk).boxes;
+    let desks: Desks = {
+      ...step.desks,
+      links: this.now.desks.links,
+      all: step.desks.all.map((s) =>
+        s.id !== step.desks.on
+          ? s
+          : {
+              ...s,
+              at: Object.fromEntries(
+                Object.entries(s.at).map(([w, d]) => [
+                  w,
+                  {
+                    ...d,
+                    boxes: Object.fromEntries(
+                      Object.entries(d.boxes).map(([id, b]) => [
+                        id,
+                        live[id] && live[id].link === b.link && !(were && mine && id in were.left && live[id].market === were.left[id])
+                          ? { ...b, market: live[id].market }
+                          : b,
+                      ]),
+                    ),
+                  },
+                ]),
+              ),
+            },
+      ),
+    };
+    // A ready desk goes back to how it comes, and has to be kept to hold what a hand has picked since.
+    const since = were && mine ? Object.entries(live).filter(([id, b]) => id in were.left && b.market !== were.left[id]) : [],
+      { area, width } = this.now;
+    if (since.length && !desksOn(desks).at[width]) {
+      const made = deskAt(desksOn(desks), area.w, area.h, this.kinds),
+        picked = Object.fromEntries(since),
+        boxes = Object.entries(made.boxes).map(([id, b]) => [
+          id,
+          picked[id] ?? (were && id in were.left ? { ...b, market: were.desk.boxes[id]?.market ?? b.market } : b),
+        ]);
+      desks = save(desks, width, { ...made, boxes: Object.fromEntries(boxes) });
+    }
+    if (were?.lent && were.lent.all === this.lent) this.lent.set(step.desks.on, new Map(were.lent.picks));
+    // The charts nobody chose a market for show again what they showed then.
+    if (were && mine) this.now = { ...this.now, desk: were.desk };
     this.keep(desks);
     this.set({ desks, full: null, said: null, turned: null });
+    if (back.charts) back.charts.left = this.charted().left;
+  }
+  /** What the small charts show now. */
+  private charted(): { -readonly [K in keyof ChartsWere]: ChartsWere[K] } {
+    const { desk, desks } = this.now,
+      all = asKept(desk).boxes;
+    return {
+      desk,
+      left: Object.fromEntries(Object.entries(all).flatMap(([id, b]) => (b.kind === 'chart' && b.link === 0 ? [[id, b.market]] : []))),
+      ...(this.lent ? { lent: { all: this.lent, picks: new Map(this.picks(desks.on)) } } : {}),
+    };
   }
   undo = (): void => this.step1(this.past, this.later);
   redo = (): void => this.step1(this.later, this.past);
@@ -548,6 +599,35 @@ export class Store {
         : { ...this.now.desks, links: { ...this.now.desks.links, [b.link]: to } };
     if (!this.now.turned) this.keep(desks);
     this.set({ desks });
+  }
+  /** The charts in sight that show a market of their own, from the first. */
+  beside(): Id[] {
+    const { tree, boxes } = this.now.desk;
+    return groups(tree)
+      .map((g) => g.on)
+      .filter((id) => boxes[id]?.kind === 'chart' && boxes[id].link === 0);
+  }
+  /** These markets on the charts beside the main one, from the first. Every other chart goes on showing what it shows. One step to undo. */
+  showBeside(to: readonly MarketId[], why: string): void {
+    const { desks, desk, width, setUp } = this.now,
+      next = new Map(this.beside().flatMap((id, i) => (to[i] ? [[id, to[i]] as const] : [])));
+    if (!next.size) return;
+    const charts = this.charted(),
+      picks = this.lent ? this.picks(setUp.id) : null;
+    const boxes = Object.fromEntries(
+      Object.entries(desk.boxes).map(([id, b]) => {
+        const market = next.get(id) ?? b.market;
+        if (b.kind !== 'chart' || b.link !== 0 || !market) return [id, b];
+        picks?.set(id, market);
+        // Without a hand of its own the desk would give one that shows the same another market.
+        return [id, { ...itsOwn(b), market, ...(to.includes(market) ? { hand: true as const } : {}) }];
+      }),
+    );
+    // On somebody else's account the picks hold it all, and the person's own layout stays as it is.
+    this.commit(picks ? desks : save(desks, width, { ...desk, boxes }), why, { say: true });
+    charts.left = this.charted().left;
+    this.past.at(-1)!.charts = charts;
+    if (this.now.full) this.set({ full: null });
   }
   link(id: Id, link: Link, shows: MarketId): void {
     const { desks, desk, width } = this.now,

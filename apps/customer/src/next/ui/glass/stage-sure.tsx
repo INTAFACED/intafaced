@@ -31,6 +31,7 @@ import {
   priced,
   tone,
   useAsset,
+  useDoor,
   useHeld,
   useKnown,
   useMarket,
@@ -40,6 +41,7 @@ import {
 import { dealAfter, trades } from '../columns/landed.ts';
 import {
   GOING,
+  NOT_READY,
   arrives,
   closesWhat,
   doneTitle,
@@ -52,6 +54,7 @@ import {
   useLost,
   useParts,
   useFigures,
+  Anew,
   useReview,
   useWatchBook,
   type Going,
@@ -247,7 +250,17 @@ function Beside({ id, market }: { id: string; market: string }): null {
   useShown({ market, lines: others(all) });
   return null;
 }
-export function Review({ draft: asked, back, said }: { draft: Draft; back?: () => void; said?: string | undefined }): JSX.Element {
+interface OrderAsk {
+  draft: Draft;
+  back?: () => void;
+  said?: string | undefined;
+}
+export const Review = (p: OrderAsk): JSX.Element => (
+  <Anew>
+    <Order {...p} />
+  </Anew>
+);
+function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
   const plug = usePlug(),
     /** Made smaller here, so that it endangers nothing else. What was typed no longer says this order. */ [cut, cutTo] =
       useState<Draft | null>(null),
@@ -316,9 +329,10 @@ export function Review({ draft: asked, back, said }: { draft: Draft; back?: () =
         cash(v.value)
       )
     ) : null;
-  const coin = market ? coinOf(plug, market) : null;
+  const coin = market ? coinOf(plug, market) : null,
+    /** Whoever isn't signed in reads one sentence here and no figures: the sheet needs no room for them. */ asksIn = !!useDoor() && !v;
   return (
-    <div className={`form review${draft.do === 'cancel' ? ' brief' : ''}`} key="review">
+    <div className={`form review${draft.do === 'cancel' || asksIn ? ' brief' : ''}`} key="review">
       {!back && v && coin?.k === 'coin' ? <Laid draft={draft} v={v} id={coin.id} market={market!} side={stopSide} /> : null}
       <Lead
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
@@ -422,7 +436,7 @@ export function Review({ draft: asked, back, said }: { draft: Draft; back?: () =
             {null}
           </Press>
         ) : (
-          <Hold off={!r || !awake || state !== 'read'} red={red} go={go}>
+          <Hold off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} red={red} go={go}>
             {state === 'read' ? `Hold to ${low(title)}` : GOING[state]}
           </Hold>
         )}
@@ -432,7 +446,12 @@ export function Review({ draft: asked, back, said }: { draft: Draft; back?: () =
 }
 
 /** Selling a coin out of the wallet. */
-export function ReviewSale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
+export const ReviewSale = (p: { ask: SaleAsk; back?: () => void }): JSX.Element => (
+  <Anew>
+    <Sale {...p} />
+  </Anew>
+);
+function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
   const plug = usePlug(),
     sale = plug.money!.sale!,
     after = useAfter(),
@@ -442,7 +461,7 @@ export function ReviewSale({ ask, back }: { ask: SaleAsk; back?: () => void }): 
     [bad, fail] = useState<string | null>(null),
     once = useRef<string | null>(null);
   useGoing(state === 'sending');
-  const { r, old, no, awake, again } = useReview<SaleAsk, SaleReviewed>(
+  const { r, old, no, awake, again, step } = useReview<SaleAsk, SaleReviewed>(
       ask,
       (d) => sale.review(d) as Promise<SaleReviewed | Refused>,
       state !== 'read',
@@ -505,9 +524,19 @@ export function ReviewSale({ ask, back }: { ask: SaleAsk; back?: () => void }): 
         </div>
       ) : null}
       <Foot back={back} went={state !== 'read'}>
-        <Hold off={!r || !awake || state !== 'read'} go={go}>
-          {state === 'sending' ? 'Selling…' : state === 'sent' ? 'Sold' : `Hold to sell ${s?.amount ? many(s.amount, 8) : ''} ${ask.asset}`}
-        </Hold>
+        {no && step ? (
+          <Press autoFocus press={() => {}} step={step}>
+            {null}
+          </Press>
+        ) : (
+          <Hold off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} go={go}>
+            {state === 'sending'
+              ? 'Selling…'
+              : state === 'sent'
+                ? 'Sold'
+                : `Hold to sell ${s?.amount ? many(s.amount, 8) : ''} ${ask.asset}`}
+          </Hold>
+        )}
       </Foot>
     </div>
   );

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** What a receipt says of a stop, a trade and an order while the exchange's lists change under it, on the phone and on the Mac. TEST figures. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';

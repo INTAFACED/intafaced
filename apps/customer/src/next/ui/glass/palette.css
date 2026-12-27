@@ -41,9 +41,12 @@
     font-weight: 480;
     white-space: pre;
   }
+  /* What it would add ends before the key that takes it. */
   & .ghost {
     color: var(--w4);
     pointer-events: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   & .ghost i {
     font-style: normal;
@@ -284,11 +287,9 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    height: 34px;
+    min-height: 34px;
   }
   & .a-top[data-question] {
-    min-height: 34px;
-    height: auto;
     & h4 {
       white-space: normal;
       overflow-wrap: anywhere;
@@ -310,12 +311,12 @@
     letter-spacing: -0.01em;
     white-space: nowrap;
   }
+  /* Whose answer it is and what it comes to: a second line before a cut one. */
   & .a-top small {
     font-size: 12px;
+    line-height: 16px;
     color: var(--w3);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    text-wrap: pretty;
   }
   & .main-do {
     margin-left: auto;
@@ -917,9 +918,6 @@
   .glass .palette.open {
     & label > kbd {
       display: none;
-    }
-    & .ghost {
-      overflow: hidden;
     }
   }
 }

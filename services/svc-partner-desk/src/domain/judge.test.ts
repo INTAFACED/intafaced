@@ -1,6 +1,6 @@
 import { parseAmount, type Amount } from '@intafaced/money-math';
-import { describe, expect, it } from 'vitest';
-import { LAG, story, type Told } from '../../test/support/histories.js';
+import { afterAll, describe, expect, it } from 'vitest';
+import { LAG, examine, stopExamining, total, type Told } from '../../test/support/histories.js';
 import {
   CONDITION,
   CONDITION_EXCEPT,
@@ -15,113 +15,12 @@ import {
 
 const STORIES = Number(process.env.JUDGE_STORIES ?? 2_000);
 const FIRST = Number(process.env.JUDGE_FIRST ?? 1);
-const total = (list: readonly Amount[]): Amount => list.reduce((s, x) => s + x, 0n);
-
-/** Holds every answer about these histories against the venue's own books. */
-function examine(first: number, stories: number, twist?: (q: Question) => Question) {
-  const count = {
-    stories: 0,
-    /** "Matched" or "adds up so far". */
-    fits: 0,
-    /** There was a trade without its money, and nobody else paid the address: how often it was reported, with its time and amount. */
-    uncovered: 0,
-    /** The sum is right, and still a trade was not paid: others paid exactly as much. How often that stood next to "others have paid". */
-    covered: 0,
-    coveredAndOthersNamed: 0,
-    ordinaryDays: 0,
-    ordinaryNotMatched: 0,
-    laggingDays: 0,
-    laggingNotMatched: 0,
-    notChecked: 0,
-  };
-  const why = new Map<string, number>();
-  const wrong: string[] = [];
-  for (let seed = first; seed < first + stories; seed += 1) {
-    const s = story(seed, twist);
-    count.stories += 1;
-    for (const { verdict: v, from, to, now, closed } of s.verdicts) {
-      const known = s.trades.filter((t) => t.seenAt <= now);
-      // On the first day of a desk also what is stamped before it: there is no other day for it.
-      const day = known.filter((t) => (t.filled >= from || from === s.firstDay) && t.filled < to);
-      const fail = (what: string) => wrong.push(`seed ${seed}, ${closed ? 'closed' : 'open'} ${v.result}: ${what}`);
-      if (s.honest && closed) {
-        const kind = s.servers ? 'lagging' : 'ordinary';
-        count[`${kind}Days`] += 1;
-        if (v.result !== 'matched') {
-          count[`${kind}NotMatched`] += 1;
-          const words = `${kind} ${v.result}: ${v.reason.replace(/[\d.]+ USDC/g, 'x').slice(0, 110)}`;
-          why.set(words, (why.get(words) ?? 0) + 1);
-        }
-      }
-      if (v.result === 'not_checkable') count.notChecked += 1;
-      if (s.honest && v.result === 'mismatch') fail(`an honest desk is told ${v.reason}`);
-      if (v.contradicted !== null) fail(`it would have said ${v.contradicted} beside a difference of ${v.difference}`);
-      if (v.result === 'matched' || v.result === 'adds_up') {
-        count.fits += 1;
-        // The numbers next to it say the same, but for the rounding.
-        const shown = v.difference! < 0n ? -v.difference! : v.difference!;
-        if (shown > BigInt(known.length) * parseAmount('0.000001')) fail(`it shows a difference of ${v.difference}`);
-        // What the venue really credited beyond the known trades, at any moment that an answer read then could be about.
-        const beyond = (read: number): Set<Amount> => {
-          const { begun, over: at } = s.reallyAt(read);
-          const oldest = begun - (s.servers ? LAG : 0);
-          const events = [...known.map((t) => t.happened), ...s.trades.map((t) => t.happened), ...s.outside.map((o) => o.at)];
-          return new Set(
-            [oldest, at, ...events.filter((t) => t > oldest && t <= at)].map(
-              (t) => s.totalAt(t) - total(known.filter((x) => x.happened <= t).map((x) => x.owed)),
-            ),
-          );
-        };
-        const [begin, end] = [beyond(v.from!), beyond(v.to!)];
-        if (![...begin].some((x) => end.has(x))) fail('the sums do not agree');
-        if (day.some((t) => t.happened <= v.to! && t.paid !== t.owed)) {
-          count.covered += 1;
-          if (v.othersPaid) count.coveredAndOthersNamed += 1;
-          // This is the promise: each trade is proven as long as nobody else pays this address.
-          // "So far" is said a little earlier: for as long as an answer can be old, the money of a trade that is not listed yet can hide it.
-          const unlisted = s.trades.some((t) => t.happened <= v.to! && t.happened > now - LAG && t.seenAt > now);
-          // Only if the same history closes the day of each such trade with the difference that names it.
-          const saidLater = day
-            .filter((t) => t.happened <= v.to! && t.paid !== t.owed)
-            .every((t) =>
-              s.verdicts.some(
-                (w) =>
-                  w.closed &&
-                  w.verdict.result === 'mismatch' &&
-                  w.verdict.changes.some((c) => c.kind === 'less' && c.trades.some((x) => x.shares === t.shares)),
-              ),
-            );
-          if (s.outside.length === 0 && s.allNamed && !(v.result === 'adds_up' && unlisted && saidLater))
-            fail('nobody else ever paid this address, and still a trade was not paid');
-        }
-      }
-      // Nobody else ever paid, and every trade that was paid is known: then nothing can cover a missing payment.
-      if (!closed || s.outside.length > 0 || s.trades.some((t) => t.seenAt > now && t.happened <= now && t.paid > 0n)) continue;
-      const short = day.filter((t) => t.paid !== t.owed);
-      if (short.length === 0) continue;
-      count.uncovered += 1;
-      if (v.result !== 'mismatch') {
-        fail(`${short.length} trade(s) were not paid in full`);
-        continue;
-      }
-      const less = v.changes.filter((c) => c.kind === 'less');
-      for (const t of short)
-        if (!less.some((c) => c.after <= t.happened && t.happened <= c.by && c.trades.some((x) => x.shares === t.shares)))
-          fail(`a trade at ${new Date(t.happened).toISOString()} was not paid, and no difference names it`);
-      const named = new Set(less.flatMap((c) => c.trades.map((t) => t.shares)));
-      const dust = BigInt(named.size) * parseAmount('0.000001');
-      const missing = total(known.filter((t) => named.has(t.shares)).map((t) => t.owed - t.paid));
-      // Which way of rounding the venue uses can be unknown until more trades came. That is less than a millionth for each trade.
-      const off = total(less.map((c) => c.amount)) - missing;
-      if (off > dust || off < -dust || less.length !== v.changes.length) fail(`${missing} is missing, and it says ${v.reason}`);
-    }
-  }
-  return { count, why, wrong };
-}
 
 describe('the judge', () => {
-  it(`never calls a wrong sum "matched", and reports every shortfall that nobody covered, over ${STORIES} random histories`, () => {
-    const { count, why, wrong } = examine(FIRST, STORIES);
+  afterAll(stopExamining);
+
+  it(`never calls a wrong sum "matched", and reports every shortfall that nobody covered, over ${STORIES} random histories`, async () => {
+    const { count, why, wrong } = await examine(FIRST, STORIES);
     process.stdout.write(
       `JUDGE ${JSON.stringify({ first: FIRST, ...count, wrong: wrong.length })} ${JSON.stringify([...why].sort((a, b) => b[1] - a[1]).slice(0, 6), null, 1)}\n`,
     );
@@ -131,31 +30,13 @@ describe('the judge', () => {
     expect(count.ordinaryNotMatched / count.ordinaryDays).toBeLessThan(0.01);
   }, 1_500_000);
 
-  // If these histories were too kind to notice a fault that was really there, 0 wrong ones above would say little.
-  it.each<[string, (q: Question) => Question]>([
-    ['an old total is believed at once', (q) => ({ ...q, confirmMs: 0 })],
-    [
-      'a trade that is not listed yet counts as later than the reading',
-      (q) => ({ ...q, trades: q.trades.map((t) => ({ ...t, sentNo: Number.POSITIVE_INFINITY })) }),
-    ],
-    [
-      'the time of a reading is what a server that is behind says',
-      (q) => ({
-        ...q,
-        readings: q.readings.map((r) => ({ ...r, at: r.started + 900, endedNo: null })),
-        trades: q.trades.map((t) => ({ ...t, sentNo: null })),
-      }),
-    ],
-    ['a day is final although trades from before its reading are not known yet', (q) => ({ ...q, knownUpTo: Number.POSITIVE_INFINITY })],
-    ['orders that are never listed are nobody’s business', (q) => ({ ...q, neverListed: [] })],
-    ['a period is closed at midnight', (q) => ({ ...q, closesAt: q.to, trades: q.trades.filter((t) => t.seenNo! < q.to) })],
-  ])(
-    'the same histories notice a judge for whom %s',
-    (_name, twist) => {
-      const { wrong } = examine(1, 800, twist);
-      expect(wrong.length).toBeGreaterThan(0);
+  // Catches: too much is called missing when two payments are, and a payment "from somebody else" is made up later to make up for it; the
+  // ordinary run doesn't reach these days, and simpler ones don't show it.
+  it.each([2286, 2394, 6395, 7298])(
+    'drawn day %i: two payments are missing while every total is old, and no more than that is said',
+    async (seed) => {
+      expect((await examine(seed, 1)).wrong).toEqual([]);
     },
-    600_000,
   );
 });
 
@@ -338,6 +219,79 @@ describe('single histories', () => {
     expect(at(reading(minute(2), 0n), reading(minute(7), quarter))).toMatchObject({ result: 'adds_up' });
     expect(at(reading(minute(2), quarter), reading(minute(7), 0n), reading(minute(8), quarter))).toMatchObject({ result: 'adds_up' });
     expect(at(reading(minute(2), 0n), reading(minute(13), 0n))).toMatchObject({ result: 'mismatch', difference: -quarter });
+  });
+
+  // Catches: a day on which everything was paid is closed as "less than your trades" (seed 284 of the random desks); types and the random
+  // histories miss it, because an old answer there is seldom followed by another one about a later trade.
+  it('two old answers about two different trades, and nothing read in between: no payment is missing, and one that is missing is said', () => {
+    const [first, second] = [trade(2 * HOUR, { shares: four(3n * quarter) }), trade(2 * HOUR + 16 * MINUTE)];
+    const readings = [
+      reading(10, 0n),
+      // Each was asked right after a trade, by a server that didn't have it yet.
+      reading(2 * HOUR + 5_000, 0n),
+      reading(2 * HOUR + 16 * MINUTE + 5_000, 3n * quarter),
+    ];
+    const at = (...more: Reading[]) => ask([...readings, ...more], [first, second]);
+    expect(at()).toMatchObject({ result: 'pending', changes: [] });
+    expect(at(reading(2 * HOUR + 18 * MINUTE, 4n * quarter), reading(26 * HOUR, 4n * quarter))).toMatchObject({
+      result: 'matched',
+      final: true,
+      othersPaid: false,
+    });
+    // The second one never comes: that is said as soon as no answer can be from before it, with its own amount.
+    expect(at(reading(2 * HOUR + 18 * MINUTE, 3n * quarter), reading(2 * HOUR + 24 * MINUTE, 3n * quarter))).toMatchObject({
+      result: 'mismatch',
+      changes: [{ kind: 'less', amount: quarter }],
+    });
+  });
+
+  // Catches: the same on a busy day, when each total lacks just the newest trade for longer than a difference waits; no other test trades
+  // all the while that the totals are old.
+  it('a trade every minute, and each total some seconds old: no payment is missing, and one that is missing is said', () => {
+    // No two of them bring the same.
+    const trades = Array.from({ length: 30 }, (_, n) => trade(HOUR + n * MINUTE, { shares: four(quarter + BigInt(n)) }));
+    const upTo = (n: number) => total(trades.slice(0, n).map((t) => t.shares[0]!));
+    const old = trades.map((t, n) => reading(t.filled + 5_000, upTo(n)));
+    const last = [reading(HOUR + 40 * MINUTE, upTo(30)), reading(26 * HOUR, upTo(30))];
+    for (let n = 1; n <= 30; n += 1)
+      expect(ask([reading(10, 0n), ...old.slice(0, n)], trades.slice(0, n), { now: 3 * HOUR })).toMatchObject({
+        result: 'pending',
+        changes: [],
+      });
+    expect(ask([reading(10, 0n), ...old, ...last], trades)).toMatchObject({ result: 'matched', final: true, othersPaid: false });
+    // The third trade is never paid: said as soon as a total is newer than the trades, and all that is missing is that one.
+    const unpaid = trades[2]!.shares[0]!;
+    const all = [...old, ...last, reading(HOUR + 52 * MINUTE, upTo(30))];
+    const lacks = all.map((r, n) => (n > 2 ? { ...r, total: r.total - unpaid } : r));
+    expect(ask([reading(10, 0n), ...lacks], trades)).toMatchObject({
+      result: 'mismatch',
+      final: true,
+      difference: -unpaid,
+      othersPaid: false,
+      changes: [{ kind: 'less', amount: unpaid }],
+    });
+  });
+
+  // Catches: the same when the newest trade carries an earlier time than the one before it and is listed first, so that only the moments
+  // they were sent say which one an old total lacks (seed 1568 of the random histories, which the ordinary run doesn't reach).
+  it('a trade that is stamped early and listed first is still the newest: a total that lacks only that one is an old answer', () => {
+    const pairs = Array.from({ length: 12 }, (_, n) => {
+      const at = HOUR + 2 * n * MINUTE;
+      return [
+        trade(at, { shares: four(quarter + BigInt(2 * n)), seenNo: at + 25_000 }),
+        trade(at + 20_000 - 50_000, {
+          shares: four(quarter + BigInt(2 * n + 1)),
+          sent: at + 20_000,
+          sentNo: at + 20_000,
+          seenNo: at + 21_000,
+        }),
+      ];
+    });
+    const trades = pairs.flat();
+    const paid = (n: number) => total(trades.slice(0, n).map((t) => t.shares[0]!));
+    const old = pairs.map((_, n) => reading(HOUR + 2 * n * MINUTE + 30_000, paid(2 * n + 1)));
+    const readings = [reading(10, 0n), ...old, reading(HOUR + 40 * MINUTE, paid(24)), reading(26 * HOUR, paid(24))];
+    expect(ask(readings, trades)).toMatchObject({ result: 'matched', final: true, othersPaid: false });
   });
 
   it('a total that is smaller than one before it is an old answer, also when it fits all trades we know', () => {

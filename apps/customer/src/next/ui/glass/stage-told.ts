@@ -1751,6 +1751,13 @@ export function toldOf(plug: Plug, text: string): Asked | null {
       ],
       null,
     );
+  // "Export my trades" wants the file, and isn't answered with how many stand open.
+  if (
+    /^(?:please )?(?:export|download|save) (?:all )?(?:of )?(?:my |the )?(?:trades?|trading|trade history|history|activity|orders?|taxes|tax report)\b/.test(
+      t,
+    )
+  )
+    return null;
   if (/^(where|how)\b.*\b(see|find|look|view)\b.*\b(history|past|trades|activity|fees|payments?)\b/.test(t))
     return read('Your history', ['Activity holds every trade, fee and payment, day by day.'], ACTIVITY);
   const how = howTo(plug, t);

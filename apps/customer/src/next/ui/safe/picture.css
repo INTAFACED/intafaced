@@ -327,7 +327,7 @@
     display: inline;
   }
   .ap .ap-rows {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(3, auto);
   }
   .ap .ap-row {
     row-gap: 1px;
@@ -342,8 +342,13 @@
       grid-row: 2;
       font-size: var(--ap-small);
       text-align: center;
-      &::before {
-        content: attr(data-name) ' ';
+      /* Where three long prices don't fit side by side, how far it is goes under its price, never over the next one. */
+      white-space: normal;
+      & strong {
+        white-space: nowrap;
+      }
+      &:not([data-name=''])::before {
+        content: attr(data-name) '\00a0';
         color: var(--ap-dim);
       }
       &:nth-child(2) {

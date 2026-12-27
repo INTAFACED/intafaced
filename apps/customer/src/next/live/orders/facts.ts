@@ -19,7 +19,7 @@ import { freeIn, freeOnce, heldMore, modeIn } from '../../base/free-in';
 import type { Rules } from '../../plug/rest';
 import { ownRate, sidesOf, type Have } from '../moves/coin-figures';
 import { metIn } from '../rest/met';
-import { keptBy, opens, opposes, reckoned, spareFor } from './aside';
+import { belowZero, keptBy, opens, opposes, reckoned, spareFor } from './aside';
 import type { OwedExit } from './guards';
 import { soFar, type SoFar } from './so-far';
 import { tradesOf } from '../trades-of';
@@ -83,14 +83,17 @@ export const shifted = (f: Facts, price: string): Facts => ({
 export const positionIn = (f: Facts): VenuePosition | null => f.positions.find((p) => p.symbol === f.market.symbol) ?? null;
 
 type Mode = VenuePosition['marginMode'];
+/** The margin an order in this market would have. */
+function modeOf(f: Facts, mode?: Mode): Mode | null | undefined {
+  const [only, ...more] = f.market.marginModes ?? [];
+  return mode ?? modeIn({ isolatedOnly: only === 'isolated' && more.length === 0 }, positionIn(f)?.marginMode, f.leverage?.marginMode);
+}
 /**
  * What an order in this market may use. `mode`: the margin it would have, where that isn't what is set there now. `side`: an order on that side, which
  * may also use what waits on the other side keeps more. Null: it isn't known.
  */
 export function freeFor(f: Facts, mode?: Mode, side?: VenueOrder['side']): string | null {
-  const [only, ...more] = f.market.marginModes ?? [];
-  const set = mode ?? modeIn({ isolatedOnly: only === 'isolated' && more.length === 0 }, positionIn(f)?.marginMode, f.leverage?.marginMode);
-  const free = f.summary && freeIn(f.summary, f.market.symbol, set);
+  const free = f.summary && freeIn(f.summary, f.market.symbol, modeOf(f, mode));
   const [spare] = (side && spareFor(side, f.market.symbol, f)) || [ZERO];
   return freeOnce(free, str(-spare));
 }
@@ -104,9 +107,58 @@ const withFree = (now: VenueAccountSummary, to: (was: string) => string | null):
     ...(now.freeOn ? { freeOn: now.freeOn.map((one) => ({ ...one, free: then(one.free) })) } : {}),
   };
 };
-/** The account with this much more to use, in each figure that says it. Null: nobody knows how much. */
-export const withMoreFree = (now: VenueAccountSummary, by: Scaled | null): VenueAccountSummary =>
-  withFree(now, (was) => (by === null ? null : str(add(dec(was)!, by))));
+/** What a step sets free, and what was free before it: what the exchange `said`, and what it `was`, below zero where more was kept than there is. */
+export interface Frees {
+  readonly said: Scaled | null;
+  readonly was: Scaled | null;
+  readonly by: Scaled | null;
+}
+const isBelow = (said: Scaled | null): boolean => said !== null && said <= ZERO;
+export function freesIn(f: Facts, by: Scaled | null, mode?: Mode): Frees {
+  const said = dec(freeFor(f, mode));
+  return { said, was: isBelow(said) ? belowZero(f, f.market.symbol, modeOf(f, mode) === 'cross') : said, by };
+}
+/**
+ * What an order may use once all of these are done. What comes free fills first what was short, and until that is full the exchange says zero.
+ * Null: how much that is isn't known.
+ */
+export function freeAfter(steps: readonly Frees[]): string | null {
+  const [first] = steps;
+  if (!first || steps.some(({ by }) => by === null)) return null;
+  const by = steps.reduce((sum, one) => add(sum, one.by!), ZERO);
+  const from = by > ZERO ? first.was : first.said;
+  const then = from === null ? null : add(from, by);
+  return then === null ? null : str(then > ZERO ? then : ZERO);
+}
+/**
+ * The same for the dollars that can buy a coin. Where they are one balance with what stands behind the trades, a trade that is open can keep back more
+ * than there is of them too, and nobody says how much.
+ */
+export function dollarsIn(f: Facts, by: Scaled | null): Frees {
+  const said = f.coins?.dollars ?? null;
+  const apart = f.summary !== null && f.summary.whole === undefined && !f.status.venue.practice;
+  const sure = !isBelow(said) || apart || f.positions.every((one) => dec(one.size) === ZERO);
+  return { said, was: sure ? said : null, by };
+}
+/** The account with this much more to use, in each figure that says it. Below zero: still not enough. Null: nobody knows how much. */
+export function withMoreFree(f: Facts, by: Scaled | null): VenueAccountSummary | null {
+  const { summary } = f;
+  if (!summary || by === ZERO) return summary;
+  const more = (was: string | null, really: () => Scaled | null): string | null => {
+    const from = isBelow(dec(was)) ? really() : dec(was);
+    return from === null || by === null ? null : str(add(from, by));
+  };
+  const free = more(summary.free, () => belowZero(f, '', true));
+  const alone = more(summary.freeIsolated === undefined ? summary.free : summary.freeIsolated, () => belowZero(f, '', false));
+  return {
+    ...summary,
+    free,
+    ...(summary.freeIsolated === undefined && alone === free ? {} : { freeIsolated: alone }),
+    ...(summary.freeOn
+      ? { freeOn: summary.freeOn.map(({ dex, free: was }) => ({ dex, free: more(was, () => belowZero(f, `${dex}:`, false)) })) }
+      : {}),
+  };
+}
 
 type Set = Pick<VenueLeverage, 'leverageBps'>;
 /** Own orders that wait in this market and keep dollars, and what each of them, or all together, keep more once it is set to another leverage. */

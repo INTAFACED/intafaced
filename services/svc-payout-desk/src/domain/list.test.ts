@@ -1,7 +1,7 @@
 import { parseAmount } from '@intafaced/money-math';
 import { describe, expect, it } from 'vitest';
 import { TOKEN } from '../chain/network.js';
-import { checkList, clean, readList, type Known } from './list.js';
+import { checkList, clean, HEADINGS, readList, sameThing, type Known } from './list.js';
 
 const A = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed';
 const B = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
@@ -17,6 +17,8 @@ const known = (change: Partial<Known> = {}): Known => ({
   contracts: new Set(),
   takenReferences: new Map(),
   earlier: new Map(),
+  paidForThis: new Map(),
+  lately: new Map(),
   open: new Map(),
   alone: null,
   sameListAs: () => null,
@@ -32,6 +34,35 @@ describe('reading a file', () => {
     expect(reads(`\ufeffName,Reference,Wallet,Amount (USDC)\r\n"Smith, ""Jo""",r1,${A},12.5\r\n\r\n`)).toEqual(want);
     expect(reads(`address;amount;name;reference\n${A};12.5;"Smith, ""Jo""";r1`)).toEqual(want);
     expect(reads(`address\tamount\tname\tid\n${A}\t12.5\t"Smith, ""Jo"""\tr1\n`)).toEqual(want);
+  });
+  it.each([
+    'Name;Wallet-Adresse;Referenz;Betrag (USDC)',
+    'Nom;Adresse;Référence;Montant en USDC',
+    'NOMBRE;Dirección;Número;Importe',
+    'Nome;Indirizzo;Riferimento;Importo',
+    'Nome;Endereço;Referência;Valor',
+    'Naam;Adres;Kenmerk;Bedrag',
+    'Nama;Alamat Dompet;Nomor;Jumlah USDC',
+    'Имя;Адрес;Номер;Сумма',
+    '姓名;钱包地址;编号;金额',
+    '名前;アドレス;番号;金額',
+    '이름;지갑 주소;번호;금액',
+    // As some programs write accents: the letter and its sign apart.
+    'Nom;Adresse;Référence;Montant'.normalize('NFD'),
+  ])('knows the columns in other languages: %s', (heading) => {
+    expect(reads(`${heading}\nZoë;${A};r1;12.5`)).toEqual([[A.toLowerCase(), parseAmount('12.5'), 'Zoë', 'r1']]);
+  });
+  it('no word names two columns', () => {
+    const words = Object.values(HEADINGS).flatMap((all) => [...all]);
+    expect(words.filter((w, i) => words.indexOf(w) !== i)).toEqual([]);
+    expect(words).not.toContain('');
+  });
+  it('a column that can be two things, or that is not in USDC, is not taken for either', () => {
+    for (const row of ['Konto;Betrag', 'Empfänger;Betrag', 'Adresse;Betrag EUR', 'Adresse;Betrag (EUR)'])
+      expect(() => readList({ csv: `${row}\n${A};1` }), row).toThrow('The first row must name the columns "address" and "amount"');
+    expect(() => readList({ csv: `Adresse;Wallet;Betrag\nBali;${A};1` })).toThrow(
+      'Two columns could be the address: "adresse" and "wallet".',
+    );
   });
   it('a list without a heading is refused, whatever the order, with a row to copy', () => {
     for (const s of [',', ';', '\t'])
@@ -221,7 +252,10 @@ describe('every line is checked', () => {
   });
   it('the same person and amount, or the same whole list, as before', () => {
     expect(
-      codes(`address,amount\n${A},5.0`, { earlier: new Map([[`${A.toLowerCase()}|5`, 'November']]), sameListAs: () => 'November' }),
+      codes(`address,amount\n${A},5.0`, {
+        earlier: new Map([[`${A.toLowerCase()}|5`, { title: 'November', amount: '5', paidAt: null }]]),
+        sameListAs: () => 'November',
+      }),
     ).toEqual(['list same_list_as_before', '2 paid_before']);
   });
   it('the same person in a payout that is not paid yet, whatever the amount, with the sum of all', () => {
@@ -266,4 +300,26 @@ it('adds up exactly, and gives no total and no fingerprint while something is wr
   expect(good.hash).toMatch(/^0x[0-9a-f]{64}$/);
   expect(check(`address,amount\n${B},0.2\n${A},0.1`).hash).not.toBe(good.hash);
   expect(check(`address,amount\n${A},0.1\n${B},x`)).toMatchObject({ errors: 1, total: null, hash: null });
+});
+
+it('two payouts are for the same thing by their words: the same ones, or all of one in the other', () => {
+  const same = (own: string, was: string) => sameThing(own, was);
+  for (const [own, was] of [
+    ['January 2027', 'january  2027!'],
+    ['January 2027', 'January 2027 wages'],
+    ['January 2027 wages', 'January 2027'],
+    ['December', 'December wages'],
+    ['Payout', 'payout'],
+  ] as const)
+    expect(same(own, was), `${own} / ${was}`).toBe(true);
+  for (const [own, was] of [
+    ['February 2027', 'January 2027'],
+    ['January wages', 'Wages'],
+    ['January 20271', 'January 2027'],
+    ['Payout', 'December payout'],
+    ['', ''],
+    ['!', '?'],
+    ['January 2027', ''],
+  ] as const)
+    expect(same(own, was), `${own} / ${was}`).toBe(false);
 });

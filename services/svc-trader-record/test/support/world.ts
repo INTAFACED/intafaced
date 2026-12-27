@@ -8,8 +8,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { RecordEvent, RecordResult, TraderRecord, Verification } from '@intafaced/trader-record-contract';
 import { freePort, until } from '@intafaced/feature-test-kit';
+import { build } from 'esbuild';
 import postgres from 'postgres';
-import { startService, type Service } from './service.js';
+import { ReadyServers, startService, type Service } from './service.js';
 import { writeTestKey } from './test-key.js';
 import type { Account } from './trader.js';
 
@@ -19,6 +20,7 @@ export class World {
   /** Of every record made here, as the browser that made it keeps it. */
   readonly deleteKeys = new Map<string, string>();
   readonly sql: postgres.Sql;
+  private readonly ready = new ReadyServers();
   private constructor(
     private readonly databaseUrl: string,
     private readonly venue: ChildProcess,
@@ -32,7 +34,11 @@ export class World {
   static async create(databaseUrl: string): Promise<World> {
     const dir = await mkdtemp(join(tmpdir(), 'trader-record-test-'));
     const port = await freePort();
-    const venue = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('./fake-venue.ts', import.meta.url)), String(port)], {
+    // One file of plain JavaScript, which starts sooner than its sources do.
+    const outfile = join(dir, 'fake-venue.mjs');
+    const source = fileURLToPath(new URL('./fake-venue.ts', import.meta.url));
+    await build({ entryPoints: [source], outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'error' });
+    const venue = spawn(process.execPath, [outfile, String(port)], {
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     await new Promise<void>((resolve, reject) => {
@@ -42,7 +48,7 @@ export class World {
     return new World(databaseUrl, venue, `http://127.0.0.1:${port}`, dir, await writeTestKey(join(dir, 'key.json')));
   }
 
-  /** `null` in `env` leaves a setting out. */
+  /** `null` in `env` leaves a setting out. With a `port`, for a person to look at, it is started as in earnest. */
   async start(env: Record<string, string | null> = {}, port?: number): Promise<Service> {
     const settings: Record<string, string | null> = {
       APP_ENV: 'test',
@@ -63,11 +69,13 @@ export class World {
     this.service = await startService(
       port ?? (await freePort()),
       Object.fromEntries(Object.entries(settings).filter((e): e is [string, string] => e[1] !== null)),
+      port === undefined ? this.ready : undefined,
     );
     return this.service;
   }
 
   async stop(): Promise<void> {
+    this.ready.stop();
     await this.service?.kill();
     await this.sql.end({ timeout: 1 });
     this.venue.kill('SIGKILL');
@@ -145,8 +153,14 @@ export class World {
       .join('\n');
   }
   async finished(id: string): Promise<TraderRecord> {
+    this.service.endRest();
+    const how = { seconds: 1_000, told: () => this.told() };
+    // The table is asked first, because every look through the service is work for the server that is making the record.
+    const isBeingRead = async (): Promise<boolean> =>
+      (await this.sql`SELECT 1 FROM records WHERE id = ${id} AND state = 'reading'`).length > 0;
+    await until(`record ${id} to be made`, isBeingRead, { ...how, good: (is) => !is, everyMs: 5 });
     const read = async (): Promise<TraderRecord> => (await this.call(`/v1/records/${id}`)).body;
-    return until(`record ${id} to be finished`, read, { good: (r) => r.state !== 'reading', seconds: 1_000, told: () => this.told() });
+    return until(`record ${id} to be finished`, read, { ...how, good: (r) => r.state !== 'reading' });
   }
   async result(address: string, more: object = {}): Promise<RecordResult & { id: string }> {
     const id = await this.ask(address, more);

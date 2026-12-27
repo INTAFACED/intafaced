@@ -24,6 +24,9 @@ export const BehindSheet = createContext(false);
 
 /** So long a new pane comes up, the last of them included. */
 const RISES = 1100;
+/** Still on its way by the page's own rules, or waiting for its turn. */
+const comes = (el: HTMLElement): boolean =>
+  !!el.getAnimations?.().some((x) => x.playState === 'running' && x.effect?.getComputedTiming().endTime !== Infinity);
 /** `held`: something lies over it, so it rests. `over`: hears where the page stands, for what floats above it. */
 export function Pool({
   held,
@@ -108,12 +111,15 @@ export function Pool({
       },
       place = (): void => l?.place(view.scrollTop, high, wide, tall);
     // Where the panes stand is asked while something moves, and once a second for whatever nobody told.
-    let last = -Infinity;
+    // Where the start took longer than the time a pane has to come up, or nothing flows that would ask again, it goes on until they stand: otherwise the glass would stay where the last look found it on the way.
+    let last = -Infinity,
+      more = false;
     if (l)
       l.measure = () => {
         const now = performance.now();
-        if (now > until.current && now - last < 1000) return false;
+        if (now > until.current && !more && now - last < 1000) return false;
         last = now;
+        more = false;
         const at = long.getBoundingClientRect(),
           z = at.width ? long.offsetWidth / at.width : 1;
         for (const [el, { since, ...k }] of looks.current) {
@@ -129,9 +135,11 @@ export function Pool({
           ) {
             l.panes.set(el, next);
             l.touch();
+            more = true;
           }
         }
-        return now < until.current;
+        if (now < until.current) return true;
+        return (more ||= [...looks.current.keys()].some(comes));
       };
     const scroll = (): void => {
       if (l) {

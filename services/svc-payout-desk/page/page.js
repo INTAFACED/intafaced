@@ -6,7 +6,7 @@ import { Making } from './new.js';
 import { showReceipt } from './receipt.js';
 import { api } from './service.js';
 import { Server, Settings } from './settings.js';
-import { call, copy, HOST, Pane, Press, root, S } from './shared.js';
+import { call, copy, HOME, HOST, memory, Pane, Press, root, S, untoast } from './shared.js';
 
 // ---------- the frame
 export const title = (t) => {
@@ -71,7 +71,7 @@ function lines(kind, code) {
     firm
       ? [h('b', null, S.firm.name), Press('Sign out', signOut)]
       : S.key && kind !== 'in'
-        ? Press('Back to the desk', () => go(S.p ? `#/${S.p.id}` : '#'))
+        ? Press('Back to the desk', () => go(`#/${S.p?.id ?? viewed()?.payout.id ?? ''}`))
         : null,
   );
   for (const box of [topLine, dockLine])
@@ -102,8 +102,14 @@ export function show(el, is = '') {
     y = same ? root.scrollTop : 0,
     was = same ? document.activeElement : null,
     label = body.contains(was) ? was.getAttribute('aria-label') : null,
-    at = label && was.type !== 'checkbox' ? [was.selectionStart, was.selectionEnd] : null;
+    at = label && was.type !== 'checkbox' ? [was.selectionStart, was.selectionEnd] : null,
+    said = same ? [...body.querySelectorAll('[data-said]')].filter((e) => e.firstChild) : [];
   put(body, el);
+  // An answer that somebody is reading stays until the next press, whatever else has changed around it.
+  for (const old of said) {
+    const box = [...el.querySelectorAll('[data-said]')].find((e) => e.dataset.said === old.dataset.said && e.dataset.of === old.dataset.of);
+    if (box && !box.firstChild) put(box, ...old.childNodes);
+  }
   shownIs = is;
   for (const e of el.querySelectorAll('[data-keep]')) if (kept.has(e.dataset.keep)) e.scrollTop = kept.get(e.dataset.keep);
   root.scrollTop = y;
@@ -112,14 +118,18 @@ export function show(el, is = '') {
     again?.focus({ preventScroll: true });
     if (at?.[0] !== null && at?.[0] !== undefined) again?.setSelectionRange?.(...at);
   }
+  // Whoever has no payout yet begins with the first one.
+  const here = room === 'payouts' && S.firm && S.payouts.length === 0 ? 'new' : room;
   for (const b of document.querySelectorAll('[data-room]')) {
-    if (b.dataset.room === room) b.setAttribute('aria-current', 'page');
+    if (b.dataset.room === here) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
   window.__panes?.();
 }
 /** `#…` is a room of the desk, and `/approve/…` or `/r/…` the page that somebody else opens from their link. */
 export function go(to) {
+  // What the desk said would stand over the question that the approval page asks.
+  if (to.startsWith('/')) untoast();
   history.pushState(null, '', to.startsWith('/') ? to : `/desk${to === '#' ? '' : to}`);
   return route();
 }
@@ -142,7 +152,17 @@ async function link([, kind, code], t) {
   see(code, fresh);
   const { payout: p } = fresh;
   // What it costs is only a guess until it is paid, and no reason to draw the page again.
-  const is = JSON.stringify([p.state, p.version, p.approval, fresh.walletHolds, p.transaction, p.note, p.final, fresh.newer]);
+  const is = JSON.stringify([
+    p.state,
+    p.version,
+    p.approval,
+    fresh.walletHolds,
+    p.transaction,
+    p.note,
+    p.final,
+    fresh.newer,
+    p.lines.map((l) => l.lately),
+  ]);
   if (is === drawn) return;
   drawn = is;
   lines('approve', code);
@@ -176,11 +196,12 @@ export async function load() {
   try {
     [firm, { payouts }] = await Promise.all([call('GET', '/v1/firm'), call('GET', '/v1/payouts')]);
   } catch (e) {
-    if (e.code === 'payout_desk.key_invalid') return t === turn ? signOut() : undefined;
+    if (e.code === 'payout_desk.key_invalid') return t === turn ? signOut(true) : undefined;
     throw e;
   }
   if (t !== turn) return;
   Object.assign(S, { firm, payouts });
+  memory.set(HOME, { name: firm.name, wallet: firm.wallet, isSafe: firm.walletKind === 'safe' });
   room = location.hash === '#new' ? 'new' : location.hash === '#settings' ? 'settings' : 'payouts';
   const id = wanted(),
     p = id ? await call('GET', `/v1/payouts/${id}`) : null;
@@ -204,7 +225,7 @@ export async function load() {
   lines('firm');
   S.p = p ?? (room === 'payouts' ? null : S.p);
   // What somebody writes, and a key that is shown once, stay as they are while only the payouts beside them change.
-  const stands = JSON.stringify([room, { ...own, holds: null }]);
+  const stands = JSON.stringify([room, { ...own, holds: null, aloneUsed: room === 'new' ? own.aloneUsed : null }]);
   if (room !== 'payouts' && shownIs === room && stands === stood) {
     const old = body.querySelector('.side'),
       side = Side(null);

@@ -214,7 +214,8 @@ export function marks(path: SVGPathElement, seconds: number): string {
   const all = path.getTotalLength() + RING + ARROW,
     u = markOf(seconds, all);
   let d = '';
-  if (!seconds || !all) return d;
+  // Below zero when this computer's clock is ahead of the exchange by more than the trip takes. Counting up from there never ends.
+  if (!(seconds > 0) || !all) return d;
   for (let s = u, i = 1; s < seconds - u * 0.01; s += u, i++) {
     const at = (s / seconds) * all - RING,
       p = path.getPointAtLength(at),

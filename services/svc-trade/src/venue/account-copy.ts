@@ -22,6 +22,7 @@ import {
   type AccountCopyMade,
   type AccountFound,
   type AccountReading,
+  type AccountTradeBefore,
   type AsOf,
   type BorrowedBook,
   type UserVenueAccount,
@@ -105,12 +106,28 @@ const readingOf = (reading: AccountReading) => ({
   others: [...reading.others],
   found: reading.found && foundOf(reading.found),
 });
+const tradeOf = ({ openAt, size, entryPrice, closePrice, pricePnl, feesTotal, fills, fundingTotal }: AccountTradeBefore) => ({
+  openedAt: openAt.toISOString(),
+  size: formatAmount(size),
+  entry: formatAmount(entryPrice),
+  exit: formatAmount(closePrice),
+  made: formatAmount(pricePnl),
+  fees: formatAmount(feesTotal),
+  fills,
+  funding: some(fundingTotal ?? null),
+});
 const beforeOf = ({ value }: AsOf<AccountBefore | null>) => ({
   before: value && {
     state: value.state,
     lent: value.lent,
     from: value.tradesFrom?.toISOString() ?? null,
-    closed: value.closed.map(({ result, filledAt, ...c }) => ({ ...c, result: formatAmount(result), closedAt: filledAt.toISOString() })),
+    closed: value.closed.map(({ symbol, side, result, filledAt, trade }) => ({
+      symbol,
+      side,
+      result: formatAmount(result),
+      closedAt: filledAt.toISOString(),
+      ...(trade && !value.lent && { trade: tradeOf(trade) }),
+    })),
     fills: value.fills.map(({ size, price, fee, realisedPnl, filledAt, ...f }) => ({
       ...f,
       size: formatAmount(size),
@@ -270,6 +287,11 @@ const LOOKS = [
   { most: 10, inMs: 60_000 },
   { most: 60, inMs: 3_600_000 },
 ] as const;
+/** An account that we lend is looked up once for everybody and then kept, so asking for it costs the exchange nothing. Only a flood is stopped. */
+export const LENT_LOOKS = [
+  { most: 60, inMs: 60_000 },
+  { most: 600, inMs: 3_600_000 },
+] as const;
 const LOOKERS_KEPT = 20_000;
 const TOO_OFTEN = { id: '', book: null, state: 'failed', ahead: 0, failure: 'too_often', byKey: false, others: [], found: null } as const;
 
@@ -277,14 +299,17 @@ const TOO_OFTEN = { id: '', book: null, state: 'failed', ahead: 0, failure: 'too
 export class Lookers {
   private readonly asked = new Map<string, number[]>();
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly looks: typeof LOOKS | typeof LENT_LOOKS = LOOKS,
+  ) {}
 
   /** Whether this address may have one more account read. Asking counts. */
   may(from: string | undefined): boolean {
     const key = networkOf(from);
     const now = this.now();
-    const times = (this.asked.get(key) ?? []).filter((at) => now - at < LOOKS[1].inMs);
-    const may = LOOKS.every(({ most, inMs }) => times.filter((at) => now - at < inMs).length < most);
+    const times = (this.asked.get(key) ?? []).filter((at) => now - at < this.looks[1].inMs);
+    const may = this.looks.every(({ most, inMs }) => times.filter((at) => now - at < inMs).length < most);
     if (may) times.push(now);
     // Whoever asked last stands last, so the first ones here are those who asked longest ago.
     this.asked.delete(key);

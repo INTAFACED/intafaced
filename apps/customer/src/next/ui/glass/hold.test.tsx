@@ -194,3 +194,33 @@ test('a longer duration requires holding the full slower time and never shortens
   await pass(2_600);
   expect(go).toHaveBeenCalledTimes(1);
 });
+
+// Catches: somebody holds "Hold to close SOL" while its review is being read again, nothing goes out, and the button says nothing about it (27 Dec 2026).
+test('held while it can’t go out, and gone off under the hand, it says so and sends nothing', async () => {
+  const shows = (off: boolean) =>
+    act(async () =>
+      root.render(
+        <Hold off={off} why="Not ready yet" go={go}>
+          Hold to close
+        </Hold>,
+      ),
+    );
+  const says = () => document.querySelector('button span')!.textContent;
+  await shows(true);
+  expect(says()).toBe('Hold to close');
+  await hand('pointerdown');
+  await pass(700);
+  expect(says()).toBe('Not ready yet');
+  await hand('pointerup');
+  await pass(2_400);
+  expect(says()).toBe('Hold to close');
+  await shows(false);
+  await hand('pointerdown');
+  await pass(200);
+  await shows(true);
+  expect(says()).toBe('Not ready yet');
+  await pass(3_000);
+  await shows(false);
+  expect(says()).toBe('Hold to close');
+  expect(go).not.toHaveBeenCalled();
+});

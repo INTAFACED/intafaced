@@ -4,7 +4,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
  * Two wallets for trying the desk without owning one. The server hands them out in practice only. Their keys are made in this browser and never
  * leave it, so two people are never the same firm. They sign and do nothing else: the payout goes out by itself after the last approval.
  *
- * What the page takes is `window.standIn`: `provider`, which asks and answers like any wallet, `accounts`, `use(address)`, and `list(isLarge)`.
+ * What the page takes is `window.standIn`: `provider`, which asks and answers like any wallet, `isOld`, `accounts`, `use(address)`, and `list(isLarge)`.
  */
 /** Whoever forbids this page to remember anything gets a new wallet each time they come. */
 const forgotten = new Map();
@@ -23,8 +23,11 @@ const write = (name, value) => {
     /* it lasts until the next page */
   }
 };
+/** It was here before, so it may have a desk already. */
+let isOld = false;
 const accounts = ['practice wallet', 'second practice wallet'].map((who, i) => {
   let key = read(`key:${i}`);
+  if (i === 0) isOld = key !== null;
   if (!/^0x[0-9a-f]{64}$/.test(key ?? '')) write(`key:${i}`, (key = generatePrivateKey()));
   return { who, account: privateKeyToAccount(key) };
 });
@@ -53,7 +56,7 @@ const random = (bytes) => [...crypto.getRandomValues(new Uint8Array(bytes))].map
 /** Three people with addresses that nobody has. `isLarge`: from this much on a second person has to approve. */
 const list = (isLarge) => {
   const mark = random(2),
-    amounts = isLarge ? ['480.00', '455.50', '399.99'] : ['420.50', '180.25', '75.10'];
+    amounts = isLarge ? ['480.00', '455.50', '399.99'] : ['120.50', '80.25', '45.10'];
   return [
     'name,address,reference,amount',
     ...['Ada', 'Bram', 'Citra'].map((name, i) => `${name},0x${random(20)},${name.toLowerCase()}-${mark},${amounts[i]}`),
@@ -62,6 +65,7 @@ const list = (isLarge) => {
 
 window.standIn = {
   provider,
+  isOld,
   list,
   accounts: accounts.map(({ who, account }) => ({ who, address: account.address })),
   use: (address) => {

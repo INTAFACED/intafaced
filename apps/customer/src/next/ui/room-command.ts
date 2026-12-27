@@ -4,6 +4,7 @@ import { Command, type Ask, type Place, type Row as Found } from '../base/comman
 import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
 import { borrowedNow } from '../base/borrowed.ts';
+import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../base/replay-of.ts';
 import type { MarketId, Plug } from '../plug.ts';
 import { coinOf, idOf, nowherePage, repairs, type Page } from './columns/trail.ts';
@@ -16,6 +17,7 @@ export function createRoomCommand({
   here,
   go,
   visit,
+  own,
   onColours,
   phone = false,
 }: {
@@ -23,6 +25,7 @@ export function createRoomCommand({
   here(): MarketId | null;
   go(p: Page): void;
   visit(v: Visit, to: (p: Page) => void, looking: boolean): void;
+  own?(): void;
   onColours(): void;
   phone?: boolean;
 }) {
@@ -89,6 +92,15 @@ export function createRoomCommand({
     kind: 'room',
     go: () => visit({ room: 'replay' }, to, looking),
   });
+  // The desk and the phone each have a screen of their own for it, at the same address.
+  if (plug.replay && (phone ? recordedOnPhone() : recordedOn()))
+    places.push({
+      id: 'recorded',
+      title: RECORDED_TITLE,
+      also: RECORDED_ALSO,
+      kind: 'room',
+      go: () => visit({ room: 'desk', part: RECORDED }, to, looking),
+    });
   places.push({
     id: 'colours',
     title: 'Colours',
@@ -116,6 +128,10 @@ export function createRoomCommand({
     told: (words, good) => to({ k: 'told', words, good }),
     person: (act) => to({ k: 'account', act }),
     visit: (v) => visit(v, to, looking),
+    // Whether an address can be read here is known a moment after the page stands.
+    get own() {
+      return plug.copy ? own : undefined;
+    },
   });
   /** What stands to be read and confirmed once, such as a day limit. Null: nothing does. */
   const reads = (): Ask | null => {

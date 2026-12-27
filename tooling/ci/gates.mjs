@@ -161,6 +161,18 @@ export const GATES = [
   },
 ];
 
+// Whole, or in pieces: then every piece is a part of the job's matrix, which the merge seal asks for by name.
+export function runsAllToolingTests(ci) {
+  if (/^ +run: node tooling\/scripts\/tooling-tests\.mjs$/m.test(ci)) return true;
+  const matrix = /^ {8}part: \[(.*)\]$/m.exec(ci)?.[1] ?? '';
+  const pieces = [...matrix.matchAll(/'Tooling tests \((\d+)\/(\d+)\)'/g)].map((m) => `${m[1]}/${m[2]}`);
+  return (
+    pieces.length > 0 &&
+    pieces.every((piece, i) => piece === `${i + 1}/${pieces.length}`) &&
+    ci.includes('else piece=${PART#Tooling tests (} && node tooling/scripts/tooling-tests.mjs --shard "${piece%)}"; fi\n')
+  );
+}
+
 function manifestCheck() {
   const problems = [];
   for (const gate of GATES) {
@@ -177,7 +189,7 @@ function manifestCheck() {
           '      Put the `pnpm gates` step back, rather than re-listing individual scans as steps.',
       );
     }
-    if (/--without-tooling-tests\b/.test(ci) && !/^ +run: node tooling\/scripts\/tooling-tests\.mjs$/m.test(ci)) {
+    if (/--without-tooling-tests\b/.test(ci) && !runsAllToolingTests(ci)) {
       problems.push(
         '.github/workflows/ci.yml skips tooling-tests in `pnpm gates` without running all of `tooling/scripts/tooling-tests.mjs`.\n' +
           '      Every tooling test must still run on every PR.',

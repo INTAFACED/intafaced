@@ -68,7 +68,7 @@ import { Guard } from '../columns/guard.tsx';
 import { later, Waits } from '../columns/later.tsx';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
-import { useWould, type TradeThen } from './would.ts';
+import { useFreshLeverage, useWould, type TradeThen } from './would.ts';
 import { useKept } from '../columns/kept.ts';
 
 const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
@@ -89,19 +89,34 @@ const share = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.grou
 export const Item = ({
   to,
   press,
+  chosen,
   className = '',
   children,
   title,
 }: {
-  to?: Page;
+  to?: Page | undefined;
   press?: () => void;
+  /** Of rows that choose instead of leading somewhere: whether this is the one. */ chosen?: boolean;
   className?: string;
   children: ReactNode;
   title?: string;
 }): JSX.Element => {
   const open = useOpen();
+  // What leads nowhere is no button.
+  if (!to && !press)
+    return (
+      <div className={`item ${className}`} title={title}>
+        {children}
+      </div>
+    );
   return (
-    <button type="button" className={`item ${className}`} title={title} {...(to ? leadsAtOnce(() => open('', to)) : { onClick: press })}>
+    <button
+      type="button"
+      className={`item ${className}`}
+      title={title}
+      aria-pressed={chosen}
+      {...(to ? leadsAtOnce(() => open('', to)) : { onClick: press })}
+    >
       {children}
     </button>
   );
@@ -207,7 +222,7 @@ function GlassBody({
   const volumeBelow = vast && tall && !quiet && !few && !reading && !!holdings?.length && room >= ownHeight + 11 + listFrame + 3 * 30;
   return (
     <div
-      className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`}
+      className={`home${reading ? ' ft-reading' : ''}${reading?.snapshot ? ' ft-look' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`}
       ref={box}
       data-ahead="home"
       data-projecting={!!scenario || undefined}
@@ -387,7 +402,7 @@ function GlassBody({
                       (coins.length === 1 ? 'one coin and dollars' : coins.length ? `${coins.length} coins and dollars` : ''))}
                 </span>
               }
-              press={() => open('', { k: 'worth' })}
+              press={reading?.snapshot ? undefined : () => open('', { k: 'worth' })}
             >
               {holdingsTitle}
             </Title>
@@ -888,7 +903,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   if (!scenario && !reading && then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
   return (
     <Item
-      {...(reading ? { press: () => reading.choose(id) } : { to: coinOf(plug, id) })}
+      {...(reading ? { press: () => reading.choose(id), chosen: reading.focus?.market === id } : { to: coinOf(plug, id) })}
       className={reading?.focus?.market === id ? 'trade ft-chosen' : 'trade'}
     >
       <Face of={b} share={share(plug, id)} />
@@ -968,7 +983,7 @@ function LastTrade({ p }: { p: Position }): JSX.Element {
   );
 }
 /** The same trade as it would stand after what is typed at the top. Nothing of it was sent. */
-function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | null; lever: string }): JSX.Element {
+function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | null; lever: Dec | null }): JSX.Element {
   const plug = usePlug(),
     b = baseOf(plug, id),
     gone = isZero(t.size);
@@ -978,7 +993,8 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
       <span className="name">
         <b>{b}</b>
         <small>
-          <span className={t.side}>{t.side === 'long' ? 'Long' : 'Short'}</span> {lever}×
+          <span className={t.side}>{t.side === 'long' ? 'Long' : 'Short'}</span>
+          {lever ? ` ${lever}×` : null}
           {was ? (
             <>
               , <i>{whole(was)}</i>
@@ -997,8 +1013,11 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
 /** A trade that isn't there yet takes its place among the others while it is typed. */
 function Coming1(): JSX.Element | null {
   const t = useWould((x) => [...x.trades.values()].find((y) => y.fresh));
-  return t?.fresh ? <Then id={t.fresh.market} t={t} was={null} lever={t.fresh.leverage || '1'} /> : null;
+  return t?.fresh ? <Fresh t={t} fresh={t.fresh} /> : null;
 }
+const Fresh = ({ t, fresh }: { t: TradeThen; fresh: NonNullable<TradeThen['fresh']> }): JSX.Element => (
+  <Then id={fresh.market} t={t} was={null} lever={useFreshLeverage(fresh)} />
+);
 const summed = (all: readonly (Dec | null | undefined)[]): Dec | null =>
   all.length && all.every((x) => x) ? (all as Dec[]).reduce((a, b) => add(a, b)) : null;
 const Have = memo(function Have({ asset, name }: { asset: string; name: string }): JSX.Element {
@@ -1094,9 +1113,10 @@ function Cash({ where }: { where: 'wallet' | 'trading' | 'spending' }): JSX.Elem
       return (x && inCents(x)) ?? '';
     }),
     has = 'value' in k ? k.value : '',
-    then = useWould((t) => t.cash.get(where));
+    then = useWould((t) => t.cash.get(where)),
+    /** Where the dollars of an account lie that is only read is no page of anybody here. */ read = !!useReading()?.snapshot;
   return (
-    <Item to={{ k: 'place', where }} className={`have${then ? ' would' : ''}`}>
+    <Item to={read ? undefined : { k: 'place', where }} className={`have${then ? ' would' : ''}`}>
       <Face of="USDC" />
       <span className="name">
         {PLACE[where]}
@@ -1153,7 +1173,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
         {busy ? 'Traded most' : 'Moving most'}
       </Title>
       <div className="list" ref={box} data-ahead={busy ? 'busy' : 'movers'}>
-        {list.slice(0, Math.max(3, Math.floor(h / 30))).map((a) => (
+        {list.slice(0, Math.max(h ? 1 : 3, Math.floor(h / 30))).map((a) => (
           <Item key={a.id} to={{ k: 'coin', id: a.id }} className="soon">
             <Face of={a.symbol} share={a.group === 'stock'} />
             <span className="name">{a.name ?? a.symbol}</span>

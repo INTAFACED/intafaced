@@ -204,7 +204,9 @@ export function WaitRow({ wait: w }: { wait: Wait }) {
     { market, go, popup, review, tell } = useShell(),
     m = useMarket(w.market),
     ready = w.state === 'ready',
-    out = w.does?.effect === 'closes' || w.does?.effect === 'shrinks';
+    out = w.does?.effect === 'closes' || w.does?.effect === 'shrinks',
+    // what a close does to a trade that isn't read has no answer yet
+    unread = w.draft?.do === 'close' && !w.does?.effect;
   const drop = () =>
     void p.waits?.drop(w.id).then((r) => {
       if (r.words) tell(r.words, !('refused' in r));
@@ -240,7 +242,7 @@ export function WaitRow({ wait: w }: { wait: Wait }) {
       </td>
       <td>{w.does?.size ? units(w.does.size) : '–'}</td>
       <td>–</td>
-      <td>{w.draft ? (out ? 'Yes' : 'No') : '–'}</td>
+      <td>{!w.draft || unread ? '–' : out ? 'Yes' : 'No'}</td>
       <td>{clock(w.at)}</td>
       <td>
         {ready && w.draft ? (

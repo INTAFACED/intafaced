@@ -3,7 +3,16 @@
  * drawn and hears the keys; the other one is hidden and at rest. Nothing of the recorded hour can reach an account: it has a plug of its own.
  */
 import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { backToNow, doneRecorded, handOver, recordedAt, recordedSession, runRecorded, watchRecordedAt } from '../../../base/recorded';
+import {
+  backToNow,
+  doneRecorded,
+  handOver,
+  recordedAt,
+  recordedOffered,
+  recordedSession,
+  runRecorded,
+  watchRecordedAt,
+} from '../../../base/recorded';
 import { roomOf } from '../../../base/size';
 import type { ProductProps } from '../../../base/house';
 import type { Dec, Live, Plug } from '../../../plug';
@@ -103,8 +112,9 @@ export function Times({
   children: ReactNode;
 }) {
   const asked = useSyncExternalStore(watchRecordedAt, recordedAt, () => null),
-    // Whoever has an account is never offered it, so nothing of it is loaded for them until they ask.
-    wants = val(useFeed(plug.who))?.as === 'visitor' || asked !== null,
+    // Whoever isn't offered it, as everybody with an account, loads nothing of it until they ask.
+    visitor = val(useFeed(plug.who))?.as === 'visitor',
+    wants = (visitor && recordedOffered()) || asked !== null,
     source = wants ? recordedSession(plug.replay!, asked ?? undefined) : NOTHING,
     session = useFeed(source),
     scenario = val(session) ?? null,
@@ -197,7 +207,7 @@ export function Times({
     const at =
       stands === 'then'
         ? outer.current?.querySelector<HTMLElement>('.decide')
-        : live.current?.querySelector<HTMLElement>('.takeOver button.primary');
+        : live.current?.querySelector<HTMLElement>('.takeOver button.primary, .guestOwn');
     at?.focus({ preventScroll: true });
   }, [stands]);
   // While the line runs nobody can press what they can't see yet, and Escape turns it round.

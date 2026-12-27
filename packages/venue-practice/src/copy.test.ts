@@ -26,12 +26,22 @@ import {
   positionOf,
   send,
   signed,
-  world,
+  world as worldIn,
   type Person,
   type World,
 } from './practice.testkit.js';
+import { freshFiles } from './fresh-file.testkit.js';
 import { pastOf } from './past.js';
 import type { PublicReads } from './venue.js';
+
+const freshFile = freshFiles();
+/** A world on a file of its own. */
+const world = (over: Parameters<typeof worldIn>[0] = {}): World => worldIn({ path: freshFile(), ...over });
+/**
+ * Waits as long as `vi.waitFor` does, but looks again at once instead of every 50 ms: the pretend exchange answers without a clock, so whatever
+ * follows by itself has happened by the next look.
+ */
+const soon = <T>(check: () => T | Promise<T>): Promise<T> => vi.waitFor(check, { interval: 1 });
 
 /** Made up, like every account in this file. */
 const PUBLIC = `0x${'c0'.repeat(20)}`;
@@ -163,7 +173,7 @@ const askedFills = (fills: { mock: { calls: unknown[][] } }): unknown[] =>
 /** Pastes an address and waits until nothing more happens by itself. */
 async function pasted(w: World, who: Person, address = PUBLIC): Promise<UserVenueAccountCopy> {
   await w.venue.readForCopy(who.account, { address });
-  await vi.waitFor(async () => {
+  await soon(async () => {
     const { reading, copy, refused } = await view(w, who);
     expect(reading?.state === 'failed' || refused !== null || copy?.reading === reading?.id).toBe(true);
   });
@@ -530,9 +540,7 @@ describe('nothing is lost and nothing happens twice', () => {
     const waits = (await all()).filter(({ reading }) => reading?.state === 'waiting');
     expect(waits.map(({ reading }) => reading?.ahead)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     from.letGo();
-    await vi.waitFor(async () =>
-      expect((await all()).every(({ reading, copy }) => copy !== null && copy.reading === reading?.id)).toBe(true),
-    );
+    await soon(async () => expect((await all()).every(({ reading, copy }) => copy !== null && copy.reading === reading?.id)).toBe(true));
     expect((await all()).map(({ copy }) => copy?.address)).toEqual(crowd.map(({ address }) => address));
     expect(from.account.mock.calls.map(([address]) => address).sort()).toEqual(crowd.map(({ address }) => address).sort());
   });
@@ -795,11 +803,11 @@ it('a borrowed book comes over whole, says whose it is to nobody, and is never o
 
   const who = person('borrows');
   await w.venue.borrowedBooks();
-  await vi.waitFor(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
+  await soon(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
   const [one] = (await w.venue.borrowedBooks()).value;
   expect(one).toMatchObject({ trades: 3, markets: [BTC, 'xyz:TSLA-PERP', 'HYPE-PERP'], noStop: 2 });
   await w.venue.readForCopy(who.account, { book: one!.id });
-  await vi.waitFor(async () => expect((await view(w, who)).copy).not.toBeNull());
+  await soon(async () => expect((await view(w, who)).copy).not.toBeNull());
   const now = await view(w, who);
   expect(now.copy).toMatchObject({ address: null, elsewhere: null, positions: 3, orders: 1 });
   expect(now.reading?.found).toMatchObject({ address: null, elsewhere: null, history: null });
@@ -817,7 +825,7 @@ it('a borrowed account can be read again after our service began anew, and some 
   const open = ['BTC', 'HYPE', 'xyz:TSLA'].map((coin) => long(coin, '1', { from: '60', now: '60' }));
   let traders = [PUBLIC];
   const w = start({ ...reads(there({ dollars: '9000', open })), traders: async () => traders });
-  await vi.waitFor(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
+  await soon(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
   const book = (await w.venue.borrowedBooks()).value[0]!.id;
   traders = [];
   w.restart();
@@ -832,7 +840,7 @@ it('a borrowed account can be read again after our service began anew, and some 
     return JSON.stringify(row).includes(PUBLIC);
   };
   await again();
-  await vi.waitFor(async () =>
+  await soon(async () =>
     expect((await w.venue.visitorReading('somebody', null)).value).toMatchObject({ state: 'done', book, found: { address: null } }),
   );
   expect(kept()).toBe(true);
@@ -864,9 +872,9 @@ it('offers the first account it finds at once, and those whose trades matter bef
   });
   const offered = async () => (await w.venue.borrowedBooks()).value.map(({ worth }) => (worth < a('100000') ? 'matters' : 'crumbs'));
   await offered();
-  await vi.waitFor(async () => expect(await offered()).toEqual(['crumbs']));
+  await soon(async () => expect(await offered()).toEqual(['crumbs']));
   last.go();
-  await vi.waitFor(async () => expect(await offered()).toEqual(['matters', 'crumbs', 'crumbs']));
+  await soon(async () => expect(await offered()).toEqual(['matters', 'crumbs', 'crumbs']));
 });
 
 // Catches: "if BTC falls 5%, this trade loses $1,440", and $721 a moment later for the same trade, because the lent account quotes right at the price.
@@ -896,7 +904,7 @@ it('offers an account whose orders wait away from the price before one that quot
     account: async (address) => people[address] ?? there(),
   });
   const offered = async () => (await w.venue.borrowedBooks()).value.map(({ noStop }) => noStop);
-  await vi.waitFor(async () => expect((await offered())[0]).toBe(2));
+  await soon(async () => expect((await offered())[0]).toBe(2));
   // the others stand in while there are too few that stand still, and an empty offer helps nobody
   expect(await offered()).toEqual([2, 3, 3]);
 });
@@ -909,14 +917,14 @@ describe('a visitor sees an account and gets none', () => {
     expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(value))))).toEqual(value);
     return value;
   };
-  const done = (w: World, visitor = ME) => vi.waitFor(async () => expect(await asked(w, visitor)).toMatchObject({ state: 'done' }));
+  const done = (w: World, visitor = ME) => soon(async () => expect(await asked(w, visitor)).toMatchObject({ state: 'done' }));
 
   it('what is read is what a copy would hold, nothing is written down, and it is forgotten', async () => {
     const w = start(reads(book, a('9000')));
     expect(await asked(w)).toBeNull();
     await w.venue.visitorReading(ME, { address: PUBLIC });
     await done(w);
-    await vi.waitFor(async () => expect((await asked(w))?.found?.elsewhere).not.toBeNull());
+    await soon(async () => expect((await asked(w))?.found?.elsewhere).not.toBeNull());
     const seen = await asked(w);
     expect(seen).toMatchObject({ found: { address: PUBLIC, positions: [{ symbol: BTC, side: 'long', size: a('0.05') }] } });
     expect(w.knows(PUBLIC) || w.knows(`visitor:${ME}`)).toBe(false);
@@ -961,7 +969,7 @@ describe('a visitor sees an account and gets none', () => {
     ];
     const fills = vi.fn(async (_address: string, _turn?: string): Promise<RealLines<RealFill>> => ({ fromMs: null, lines: traded }));
     const w = start({ ...reads(lent), traders: async () => [PUBLIC], fills });
-    await vi.waitFor(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
+    await soon(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
     const [book] = (await w.venue.borrowedBooks()).value;
     await w.venue.visitorReading(ME, { book: book!.id });
     await done(w);
@@ -971,7 +979,7 @@ describe('a visitor sees an account and gets none', () => {
 
     const before = async (reading = id, visitor = ME) => (await w.venue.visitorBefore(visitor, reading)).value;
     expect(await before()).toMatchObject({ state: 'coming', lent: true, closed: [], fills: [] });
-    await vi.waitFor(async () => expect((await before())!.state).toBe('here'));
+    await soon(async () => expect((await before())!.state).toBe('here'));
     expect(await before()).toEqual({
       state: 'here',
       lent: true,
@@ -985,6 +993,78 @@ describe('a visitor sees an account and gets none', () => {
     expect(await before('1-999')).toBeNull();
   });
 
+  // Catches: a funding that never comes keeping the whole past from somebody, or told as nothing, and the trades waiting for it. A trade that began
+  // before the list told with a part of what it made. And the account we lend asked about by its address.
+  it.each([
+    [
+      'its hours',
+      async () => [{ coin: 'BTC', size: a('0.031'), rate: ZERO, amount: a('-0.35'), atMs: Date.parse('2026-12-20T10:00:00.026Z') }],
+      '-0.35',
+    ],
+    ['nothing', async () => Promise.reject(new Error('the exchange is silent')), null],
+  ])('the newest finished trade of a pasted account says what holding it cost when the exchange tells %s', async (_, answers, told) => {
+    const did = (id: string, more: Partial<RealFill>): RealFill => ({
+      id,
+      orderId: id,
+      coin: 'BTC',
+      side: 'buy',
+      price: a('100000'),
+      size: a('0.031'),
+      before: ZERO,
+      made: null,
+      taker: true,
+      fee: a('0.25'),
+      feeCoin: 'USDC',
+      liquidates: false,
+      atMs: Date.parse('2026-12-20T09:41:07.123Z'),
+      ...more,
+    });
+    const lines = [
+      did('1', {}),
+      did('2', { side: 'sell', before: a('0.031'), made: a('12.5'), fee: a('0.5'), atMs: Date.parse('2026-12-20T10:42:08.456Z') }),
+    ];
+    let answer = (): void => undefined;
+    const held = new Promise<void>((go) => (answer = go));
+    const funding = vi.fn(async (): Promise<readonly RealFunding[] | null> => held.then(answers));
+    const fromMs = Date.parse('2026-12-19T00:00:00.000Z');
+    // its first line is the end of a trade that began before the list
+    const older = did('0', { coin: 'HYPE', side: 'sell', before: a('0.031'), made: a('700'), atMs: fromMs });
+    const w = start({ ...reads(there({ dollars: '9000' })), fills: async () => ({ fromMs, lines: [older, ...lines] }), funding });
+    await w.venue.visitorReading(ME, { address: OTHER });
+    await done(w);
+    const { id } = (await asked(w))!;
+    const before = async () => (await w.venue.visitorBefore(ME, id)).value;
+    expect(await before()).toMatchObject({ state: 'coming', tradesFrom: null, closed: [], fills: [] });
+    // its trades are told while that cost is still being read, and nothing but that cost changes afterwards
+    await soon(async () => expect((await before())!.closed).toHaveLength(1));
+    const first = (await before())!;
+    expect(first).toMatchObject({ state: 'coming', tradesFrom: new Date(fromMs) });
+    expect(first.fills.map(({ id }) => id)).toEqual(['2:sell', '1:buy', '0:sell']);
+    expect(first.closed[0]!.trade).not.toHaveProperty('fundingTotal');
+    answer();
+    await soon(async () => expect((await before())!.state).toBe('here'));
+    expect(await before()).toEqual({ ...first, state: 'here', closed: [expect.objectContaining({ result: first.closed[0]!.result })] });
+    expect((await before())!.closed).toEqual([
+      {
+        symbol: BTC,
+        side: 'long',
+        result: a('11.75'),
+        filledAt: new Date('2026-12-20T10:42:08.456Z'),
+        trade: {
+          openAt: new Date('2026-12-20T09:41:07.123Z'),
+          size: a('0.031'),
+          entryPrice: a('100000'),
+          closePrice: a('100000'),
+          pricePnl: a('12.5'),
+          feesTotal: a('0.75'),
+          fills: 2,
+          ...(told !== null && { fundingTotal: a(told) }),
+        },
+      },
+    ]);
+    expect(funding).toHaveBeenCalledTimes(1);
+  });
+
   // Catches: a person who opens the past and waits a minute for it behind nobody (the beta, 26 Dec 2026), and a crowd that takes the charts' share.
   it('the past of the first two in a minute is read at once, of the next ones behind everybody, and of a lent account an hour later too', async () => {
     const fills = vi.fn(async (_address: string, _turn?: string): Promise<RealLines<RealFill>> => ({ fromMs: null, lines: [] }));
@@ -993,16 +1073,16 @@ describe('a visitor sees an account and gets none', () => {
       traders: async () => [PUBLIC],
       fills,
     });
-    await vi.waitFor(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
+    await soon(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
     const [lent] = (await w.venue.borrowedBooks()).value;
     const visitors = ['a', 'b', 'c', 'd', 'e'];
-    const from = (one: string) => (one === 'e' ? { address: PUBLIC } : { book: lent!.id });
+    const from = (one: string) => (one === 'd' ? { book: lent!.id } : { address: OTHER });
     for (const one of visitors) await w.venue.visitorReading(one, from(one));
     const readings = new Map<string, string>();
     for (const one of visitors) {
-      await vi.waitFor(async () => expect((await asked(w, one))?.state).toBe('done'));
+      await soon(async () => expect((await asked(w, one))?.state).toBe('done'));
       readings.set(one, (await asked(w, one))!.id);
-      expect((await asked(w, one))!.book).toBe(one === 'e' ? null : lent!.id);
+      expect((await asked(w, one))!.book).toBe(one === 'd' ? lent!.id : null);
     }
     const before = async (one: string) => (await w.venue.visitorBefore(one, readings.get(one)!)).value;
     for (const one of ['a', 'b', 'c']) await before(one);
@@ -1014,6 +1094,67 @@ describe('a visitor sees an account and gets none', () => {
     expect(await before('e')).toBeNull();
     w.now += 61 * 60_000;
     expect(await before('d')).toBeNull();
+  });
+
+  // Catches: the third who looks at the same lent account in a minute standing before "Loading…" for half a minute, and the fifth told to come back
+  // later (the beta, 27 Dec 2026). And one list for all that lacks the trade that has ended since.
+  it('what a lent account did before is read once for everybody, and anew once a trade of it has ended', async () => {
+    const btc = (size: string) => long('BTC', size, { from: '96000', now: '100000' });
+    const [hype, tesla] = [long('HYPE', '-20', { from: '61', now: '60' }), long('xyz:TSLA', '4', { from: '390', now: '400' })];
+    let open = [btc('0.1'), hype, tesla];
+    const fills = vi.fn(async (_address: string, _turn?: string): Promise<RealLines<RealFill>> => ({ fromMs: null, lines: [] }));
+    const w = start({
+      ...reads(there({ dollars: '9000', open })),
+      account: async () => there({ dollars: '9000', open, atMs: w?.now }),
+      traders: async () => [PUBLIC],
+      fills,
+    });
+    await soon(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
+    const [lent] = (await w.venue.borrowedBooks()).value;
+    const looks = async (one: string) => {
+      await w.venue.visitorReading(one, { book: lent!.id });
+      await soon(async () => expect((await asked(w, one))?.state).toBe('done'));
+      const { id } = (await asked(w, one))!;
+      return async () => (await w.venue.visitorBefore(one, id)).value!.state;
+    };
+    const all = [];
+    for (const one of ['a', 'b', 'c', 'd', 'e', 'f']) all.push(await looks(one));
+    for (const before of all) expect(await before()).toBe('coming');
+    for (const before of all) await soon(async () => expect(await before()).toBe('here'));
+    expect(askedFills(fills)).toEqual(['person']);
+
+    // One that grew or shrank is the same trade.
+    w.now += 60_000;
+    open = [btc('0.05'), hype, tesla];
+    await (
+      await looks('g')
+    )();
+    expect(askedFills(fills)).toHaveLength(1);
+    // One that ended, or turned around, is not.
+    open = [btc('0.05'), hype];
+    await (
+      await looks('h')
+    )();
+    expect(askedFills(fills)).toHaveLength(2);
+    open = [btc('-0.1'), hype];
+    await (
+      await looks('i')
+    )();
+    expect(askedFills(fills)).toHaveLength(3);
+    // And after five minutes it is read anew in any case.
+    w.now += 4 * 60_000;
+    await (
+      await looks('j')
+    )();
+    expect(askedFills(fills)).toHaveLength(3);
+    w.now += 60_000;
+    // What didn't come serves nobody.
+    fills.mockRejectedValueOnce(new Error('TEST: away'));
+    const [away, next] = [await looks('k'), await looks('l')];
+    await away();
+    await soon(async () => expect(await away()).toBe('missing'));
+    await next();
+    expect(askedFills(fills)).toHaveLength(5);
   });
 
   it('a borrowed reading shows only times and worth from the record, to visitors and to people who sign in', async () => {
@@ -1028,14 +1169,14 @@ describe('a visitor sees an account and gets none', () => {
       traders: async () => [PUBLIC],
       record: async () => ({ now: { worth: a('24000'), futures: a('2500') }, points, futures: points }),
     });
-    await vi.waitFor(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
+    await soon(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
     const [one] = (await w.venue.borrowedBooks()).value;
     const from = { book: one!.id };
     await w.venue.visitorReading(ME, from);
-    await vi.waitFor(async () => expect((await asked(w))?.found?.history).toHaveLength(2));
+    await soon(async () => expect((await asked(w))?.found?.history).toHaveLength(2));
     const who = person('borrows');
     await w.venue.readForCopy(who.account, from);
-    await vi.waitFor(async () => expect((await view(w, who)).copy).not.toBeNull());
+    await soon(async () => expect((await view(w, who)).copy).not.toBeNull());
     const now = await view(w, who);
     const visitor = await asked(w);
     for (const reading of [visitor, now.reading]) {
@@ -1076,12 +1217,12 @@ describe('a visitor sees an account and gets none', () => {
     from.letGo();
     // Thirty in a minute, whatever they do. The rest goes on when that minute is over.
     const read = async () => (await Promise.all(crowd.slice(0, 42).map((one) => asked(w, one)))).filter((one) => one?.state === 'done');
-    await vi.waitFor(async () => expect(await read()).toHaveLength(30));
+    await soon(async () => expect(await read()).toHaveLength(30));
     w.venue.tick();
     expect(await read()).toHaveLength(30);
     w.now += 61_000;
     w.venue.tick();
-    await vi.waitFor(async () => expect(await read()).toHaveLength(42));
+    await soon(async () => expect(await read()).toHaveLength(42));
   });
 });
 
@@ -1168,11 +1309,11 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
   const before = [await equity(w, who), await coinsOf(w, who)];
 
   // The first tries failed, and then the exchange was started again. The next one finds it.
-  await vi.waitFor(() => expect(w.warnings.join()).toContain('the past of a copy was not read: no answer'));
+  await soon(() => expect(w.warnings.join()).toContain('the past of a copy was not read: no answer'));
   w.restart();
   w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
   w.venue.tick();
-  await vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 2, left: 2 }));
+  await soon(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 2, left: 2 }));
   expect([await equity(w, who), await coinsOf(w, who)]).toEqual(before);
   // Its funding goes back as far as its trades: without it an older trade would have come to more or less than it did.
   expect(await view(w, who)).toMatchObject({
@@ -1267,7 +1408,7 @@ describe('the last days come with the copy, and the older funding follows by its
     const who = person('whole at once');
     await w.venue.readForCopy(who.account, { address: PUBLIC });
     const seen: (AccountCopyPast | null)[] = [];
-    await vi.waitFor(async () => {
+    await soon(async () => {
       const { copy } = await view(w, who);
       if (copy) seen.push(copy.past);
       expect(copy).not.toBeNull();
@@ -1280,7 +1421,7 @@ describe('the last days come with the copy, and the older funding follows by its
 
     // One part more, and the exchange here is stopped in the middle of the next one.
     older.go();
-    await vi.waitFor(async () => expect((await times(w, who)).length).toBeGreaterThan(since.length));
+    await soon(async () => expect((await times(w, who)).length).toBeGreaterThan(since.length));
     waits();
     const part = await times(w, who);
     expect(part).toEqual(hours.slice(-part.length));
@@ -1289,7 +1430,7 @@ describe('the last days come with the copy, and the older funding follows by its
     older.go();
     w.venue.tick();
     const boughtDay = Math.floor(bought.atMs / (24 * HOUR)) * 24 * HOUR;
-    await vi.waitFor(async () =>
+    await soon(async () =>
       // Funding reads round down to 00:00 UTC of the opening day so older daily-aggregated funding rows are fetched.
       expect((await view(w, who)).copy?.past).toMatchObject({ older: false, fundingFrom: new Date(boughtDay) }),
     );
@@ -1310,12 +1451,19 @@ describe('the last days come with the copy, and the older funding follows by its
     });
     const w = start(from);
     const who = person('told late');
-    await w.venue.readForCopy(who.account, { address: PUBLIC });
-    // Nobody waits longer than two seconds for it: then the copy is there without it, and says so.
-    const copied = async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'coming', trades: 0, older: false });
-    await vi.waitFor(copied, 4_000);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await w.venue.readForCopy(who.account, { address: PUBLIC });
+      // Nobody waits longer than two seconds for it: then the copy is there without it, and says so.
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect((await view(w, who)).copy).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await view(w, who)).copy?.past).toMatchObject({ state: 'coming', trades: 0, older: false });
+    } finally {
+      vi.useRealTimers();
+    }
     late.go();
-    await vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 1 }));
+    await soon(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 1 }));
     expect(from.fills).toHaveBeenCalledTimes(1);
   });
 
@@ -1327,7 +1475,7 @@ describe('the last days come with the copy, and the older funding follows by its
     const who = person('too much');
     const { copy } = await pasted(w, who);
     const begins = copy!.past!.fundingFrom!;
-    await vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ older: false, fundingFrom: begins }));
+    await soon(async () => expect((await view(w, who)).copy?.past).toMatchObject({ older: false, fundingFrom: begins }));
     expect(await times(w, who)).toEqual(hours.filter((at) => at >= begins.getTime()));
   });
 
@@ -1385,7 +1533,7 @@ it('fetches opening-day daily-aggregated funding stamped at 00:00 UTC before the
   const w = start(from);
   const who = person('daily-opening-day');
   await pasted(w, who);
-  await vi.waitFor(async () =>
+  await soon(async () =>
     expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', older: false, fundingFrom: new Date(openDay) }),
   );
   const check = async () =>
@@ -1440,8 +1588,8 @@ it('the past ends at the reading, also when the yes comes minutes later', async 
   w.opens.push({ openMs: hour, open: '100000', high: '1', low: '1', close: '1', volume: '1' });
   w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
   await allowed(w, who, asked);
-  await vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 0 }));
-  await vi.waitFor(async () => {
+  await soon(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 0 }));
+  await soon(async () => {
     w.venue.tick();
     await w.venue.settleFunding();
     const hours = (await w.venue.fundingPayments(who.account, new Date(0), true)).value.map(({ periodAt }) =>
@@ -1495,11 +1643,11 @@ it.each([
   const { reading } = await pasted(w, who);
   // What it was worth before comes with the same answer, and everything else is told without it too.
   expect(reading?.found?.history?.map(({ worth }) => f(worth)) ?? null).toEqual(known && ['8900', '10000']);
-  await vi.waitFor(() => expect(w.warnings.join()).toContain('the past of a copy was not read'));
+  await soon(() => expect(w.warnings.join()).toContain('the past of a copy was not read'));
   w.now += hour;
   w.live('BTC', { bid: '109990', ask: '110010', mark: '110000' });
   w.venue.tick();
-  await vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here' }));
+  await soon(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here' }));
   const { accountValue } = (await w.venue.accountHistory(who.account, 'all')).value;
   if (!accountValue.known) throw new Error('the line is not known');
   // 960 of the 1,100 came after the copy.
@@ -1551,7 +1699,7 @@ it('a past from before the moves were told is read again, unless its address is 
   };
   const w = start(from);
   const [keeps, forgets] = [person('keeps'), person('forgets')];
-  const here = (who: Person) => vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 1 }));
+  const here = (who: Person) => soon(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 1 }));
   await pasted(w, keeps);
   await here(keeps);
   const { stands } = await pasted(w, forgets, OTHER);

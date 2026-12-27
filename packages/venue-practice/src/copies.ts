@@ -1,5 +1,12 @@
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { AddressReader, AddressReaderError, type RealAccount, type RealRecord } from '@intafaced/address-reader';
+import {
+  AddressReader,
+  AddressReaderError,
+  type RealAccount,
+  type RealFill,
+  type RealLines,
+  type RealRecord,
+} from '@intafaced/address-reader';
 import type {
   AccountBefore,
   AccountCopyForget,
@@ -14,10 +21,10 @@ import type {
   AccountWorthThen,
   UserVenueAccountCopy,
 } from '@intafaced/venue-contracts';
-import { beforeOf } from './before.js';
+import { beforeOf, heldFor, heldFrom, type WholeTrade } from './before.js';
 import { besideOf, historyOf, type CopySource } from './copy.js';
 
-export type AddressReads = Pick<AddressReader, 'account' | 'coins' | 'volume' | 'record' | 'role' | 'others' | 'fills'>;
+export type AddressReads = Pick<AddressReader, 'account' | 'coins' | 'volume' | 'record' | 'role' | 'others' | 'fills' | 'funding'>;
 
 /** The account a person has here right now. */
 export interface Standing {
@@ -78,7 +85,21 @@ const VISITORS = { atOnce: 2, line: 40, kept: 300, inMinute: 30, recordsInMinute
  * only the first two go at once. The next ones stand behind everything else.
  */
 const PASTS_AT_ONCE = 2;
+/**
+ * Everybody who is lent an account is lent one of the same few. So what it did before is read once for all of them, and anew after this long or once
+ * a trade of it has ended: the third in a minute stood before "Loading…" for half a minute (the beta, 27 Dec 2026).
+ */
+const LENT_PAST_MS = 5 * 60_000;
 const MINUTE_MS = 60_000;
+
+/** What a lent account did, up to `askedAt`. `held`: its open trades then, by coin. */
+interface LentPast {
+  readonly askedAt: number;
+  readonly held: ReadonlyMap<string, 'long' | 'short'>;
+  readonly lines: Promise<RealLines<RealFill>>;
+}
+const heldIn = ({ lists }: RealAccount): Map<string, 'long' | 'short'> =>
+  new Map(lists.flatMap(({ positions }) => positions.map(({ coin, size }) => [coin, size > 0n ? 'long' : 'short'] as const)));
 
 interface Job {
   readonly id: string;
@@ -107,6 +128,8 @@ interface Job {
  */
 export class AccountCopies {
   private readonly jobs = new Map<string, Job>();
+  /** By address. It never leaves this file. */
+  private readonly lentPasts = new Map<string, LentPast>();
   private readonly since: number;
   private asked = 0;
   private readingNow = 0;
@@ -213,11 +236,16 @@ export class AccountCopies {
   /** It costs many times what the account itself does. So it is read only for whoever wants to see it, and once. */
   private askBefore(job: Job, { address, coins, real, shown }: CopySource): AccountBefore {
     const told = (state: AccountBefore['state']): AccountBefore => ({ state, lent: !shown, tradesFrom: null, closed: [], fills: [] });
-    if (job.visitor && !this.roomFor('past')) return told('too_often');
+    const shared = shown ? null : this.sharedPast(address, real);
+    if (!shared && job.visitor && !this.roomFor('past')) return told('too_often');
     job.before = told('coming');
-    this.reads.fills(address, this.roomFor('soon') ? 'person' : 'past').then(
-      (lines) => {
-        job.before = beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs });
+    const read = () => this.reads.fills(address, this.roomFor('soon') ? 'person' : 'past');
+    (shared ?? (shown ? read() : this.readLentPast(address, real, read))).then(
+      async (lines) => {
+        const before = beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs });
+        // Its trades are here, so nobody waits with them for what holding the newest one cost.
+        job.before = shown ? { ...before, state: 'coming' } : before;
+        if (shown) job.before = await this.withFunding(address, before);
       },
       (error: unknown) => {
         job.before = told('missing');
@@ -226,6 +254,35 @@ export class AccountCopies {
       },
     );
     return job.before;
+  }
+
+  /** What holding the newest finished trade cost. It is one more question, so only that one gets it, and nobody waits long for it. */
+  private async withFunding(address: string, before: AccountBefore): Promise<AccountBefore> {
+    const [last, ...others] = before.closed.filter((one): one is WholeTrade => one.trade !== undefined);
+    if (!last) return before;
+    const asked = this.reads.funding(address, { fromMs: heldFrom(last), untilMs: last.filledAt.getTime() }, 'person');
+    const lines = await within(BESIDES_MS, asked, () => null).catch(() => null);
+    const fundingTotal = heldFor(last, others, lines);
+    if (fundingTotal === null) return before;
+    return { ...before, closed: [{ ...last, trade: { ...last.trade, fundingTotal } }, ...others] };
+  }
+
+  /** Null: nobody asked lately, or a trade that was open then is not any more, and the list would lack its end. */
+  private sharedPast(address: string, real: RealAccount): LentPast['lines'] | null {
+    const past = this.lentPasts.get(address);
+    if (!past || this.deps.now() - past.askedAt >= LENT_PAST_MS) return null;
+    const holds = heldIn(real);
+    return [...past.held].every(([coin, side]) => holds.get(coin) === side) ? past.lines : null;
+  }
+
+  private readLentPast(address: string, real: RealAccount, read: () => LentPast['lines']): LentPast['lines'] {
+    const now = this.deps.now();
+    for (const [old, { askedAt }] of this.lentPasts) if (now - askedAt >= LENT_PAST_MS) this.lentPasts.delete(old);
+    const past: LentPast = { askedAt: now, held: heldIn(real), lines: read() };
+    this.lentPasts.set(address, past);
+    // One that didn't come serves nobody.
+    past.lines.catch(() => this.lentPasts.get(address) === past && this.lentPasts.delete(address));
+    return past.lines;
   }
 
   private ask(owner: string, from: AccountCopyFrom, visitor: boolean): void {

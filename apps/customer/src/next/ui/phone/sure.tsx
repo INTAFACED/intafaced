@@ -35,6 +35,7 @@ import { takesAway } from '../columns/waiting.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import {
   GOING,
+  NOT_READY,
   arrives,
   draftTitle,
   notYet,
@@ -43,6 +44,7 @@ import {
   soldPage,
   useCuts,
   useFigures,
+  Anew,
   useReview,
   useWatchBook,
   type Going,
@@ -79,7 +81,17 @@ const SAYS = {
   sending: 'On its way, no second press needed',
   sent: 'Sent',
 } as const;
-export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number; said?: string | undefined }): JSX.Element {
+interface OrderAsk {
+  draft: Draft;
+  at: number;
+  said?: string | undefined;
+}
+export const PhoneSure = (p: OrderAsk): JSX.Element => (
+  <Anew>
+    <Order {...p} />
+  </Anew>
+);
+function Order({ draft: asked, at, said }: OrderAsk): JSX.Element {
   const plug = usePlug(),
     /** Made smaller here, so that it endangers nothing else. What was typed no longer says this order. */ [cut, cutTo] =
       useState<Draft | null>(null),
@@ -254,7 +266,7 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
         {no && step ? (
           <StepBar step={step} />
         ) : (
-          <Hold thumb off={!r || !awake || state !== 'read'} red={red} go={go}>
+          <Hold thumb off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} red={red} go={go}>
             {state === 'read' ? `Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}` : GOING[state]}
           </Hold>
         )}
@@ -291,9 +303,14 @@ const named = (words: string, to: string): ReactNode => {
  * The review of a move of money. The same rules as an order: read once, the last four of a new address typed and every named risk accepted
  * where the engine asks for them, then held until it fills. The six-digit code comes after, on the move's own page, as before.
  */
-export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element {
+export const PhoneSureMoney = (p: { draft: MoneyDraft; at: number }): JSX.Element => (
+  <Anew>
+    <Transfer {...p} />
+  </Anew>
+);
+function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element {
   const plug = usePlug(),
-    step = useStep('wallet'),
+    wallet = useStep('wallet'),
     money = plug.money!,
     open = useOpens(),
     safeOn = oneLineOn() && Boolean(plug.safeMoney),
@@ -302,6 +319,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
     once = useRef(false),
     look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
+    step = look.retired ? look.step : wallet,
     asks = useAsked(money, draft, r);
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   const safeDip = safeOn ? plug.safeMoney!.checkMove(draft) : null;
@@ -455,7 +473,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
             Move {exact(first.amount)} from trading first
           </button>
         ) : null}
-        {step && !r && !look.retired ? (
+        {step && !r ? (
           <StepBar step={step} />
         ) : (
           <Hold
@@ -493,7 +511,12 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
  * The review of a sale from the wallet: what leaves, what comes and what stays, as the engine fixed it. Held until it fills, it sells once;
  * a review older than its time is refused by the engine, said here, and read again; nothing is sold by it.
  */
-export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
+export const PhoneSureSell = (p: { ask: SaleAsk; at: number }): JSX.Element => (
+  <Anew>
+    <Sale {...p} />
+  </Anew>
+);
+function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
   const plug = usePlug(),
     sale = plug.money!.sale!,
     open = useOpens(),
@@ -503,7 +526,7 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
   const [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
     once = useRef<string | null>(null),
-    { r, old, no, awake } = useReview<SaleAsk, SaleReviewed>(
+    { r, old, no, awake, step } = useReview<SaleAsk, SaleReviewed>(
       ask,
       (d) => sale.review(d) as Promise<SaleReviewed | Refused>,
       state !== 'read',
@@ -580,9 +603,17 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
       ) : null}
       <p className="note">If the price falls by more than 0.5% before it goes, nothing is sold.</p>
       <div className="hold-box nodrag">
-        <Hold thumb off={!r || !awake || state !== 'read'} go={go}>
-          {state === 'sending' ? 'Selling…' : state === 'sent' ? 'Sold' : `Hold to sell ${s?.amount ? many(s.amount, 8) : ''} ${ask.asset}`}
-        </Hold>
+        {no && step ? (
+          <StepBar step={step} />
+        ) : (
+          <Hold thumb off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} go={go}>
+            {state === 'sending'
+              ? 'Selling…'
+              : state === 'sent'
+                ? 'Sold'
+                : `Hold to sell ${s?.amount ? many(s.amount, 8) : ''} ${ask.asset}`}
+          </Hold>
+        )}
       </div>
     </div>
   );

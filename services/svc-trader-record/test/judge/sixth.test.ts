@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-explicit-any -- the exchange answers in open JSON, and a wrong answer is what these tests hand in */
 import { describe, expect, it } from 'vitest';
-import { DOLLARS, PERPS_AND_COINS, tablesOf } from '../../src/domain/tables.js';
+import { DOLLARS, PERPS_AND_COINS, ROUNDING, tablesOf } from '../../src/domain/tables.js';
 import { pdfOf } from '../../src/files/pdf.js';
 import { signedBy } from '../../src/files/signed-by.js';
 import { summary } from '../../src/files/summary.js';
@@ -95,12 +95,22 @@ it('7: crumbs that the venue sold before the start make the dollars at the start
 });
 
 describe('8: the overview says what a sum leaves out', () => {
-  it('a perp that is paid in another coin is in no sum of dollars, and a coin without a price is named', async () => {
-    const trader = plain('6801')
-      .trade(at(6, 5), SPOT, 'B', '20', '10')
-      .receive(at(6, 6), 'JUNK', '7', '0.0', 'spotTransfer')
-      .trade(at(5, 5), 'ETH', 'B', '3000', '1')
-      .trade(at(4, 5), UNPRICED, 'B', '100', '1');
+  // The made-up exchange draws its funding from the date, and that decides whether the lines, each cut to cents, add up by themselves. So
+  // these two days are fixed: on the first they do, and on the second they lack a cent, which has to have a line of its own.
+  it.each([
+    ['2026-12-26', []],
+    ['2026-12-27', [ROUNDING]],
+  ])('a perp paid in another coin is in no sum of dollars, and a coin without a price is named (%s)', async (date, rounding) => {
+    const midnight = Date.parse(date);
+    const on = (daysAgo: number, minutes: number): number => midnight - daysAgo * DAY + minutes * 60_000;
+    const trader = new Trader('6801', midnight + 12 * HOUR)
+      .deposit(on(20, 1), '10000')
+      .trade(on(9, 5), 'BTC', 'B', '60000', '0.1')
+      .trade(on(8, 5), 'BTC', 'A', '60100', '0.1')
+      .trade(on(6, 5), SPOT, 'B', '20', '10')
+      .receive(on(6, 6), 'JUNK', '7', '0.0', 'spotTransfer')
+      .trade(on(5, 5), 'ETH', 'B', '3000', '1')
+      .trade(on(4, 5), UNPRICED, 'B', '100', '1');
     const r = await assess(trader.account(), null);
     expect(r.result.signable).toBe(false);
     const perps = tableOf(r, 'Result of perps, in USDC')!;
@@ -110,6 +120,7 @@ describe('8: the overview says what a sum leaves out', () => {
       'Funding',
       "Hyperliquid's fees",
       'Open at the end: ETH',
+      ...rounding,
     ]);
     const [together, ...parts] = perps.rows.map((row) => Math.round(Number(row.amount) * 100));
     expect(together).toBe(parts.reduce((sum, part) => sum + part, 0));
