@@ -1,0 +1,26 @@
+t = await home('phone');
+const at = (n) => t.page.getByRole('button', { name: n, exact: true }).first();
+const state = async (say) => {
+  const b = await t.page.evaluate(() => {
+    const v = (l) => [...document.querySelectorAll('input')].filter((i) => (i.getAttribute('aria-label') || '').includes(l)).map((i) => i.value)[0];
+    const r = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Review');
+    return { inputs: [...document.querySelectorAll('input')].map((i) => (i.getAttribute('aria-label') || '?') + '=' + i.value), off: r ? r.disabled || r.getAttribute('aria-disabled') : 'none', says: (document.body.innerText.match(/For a (long|short)[^\n]*/) || [])[0] };
+  });
+  print(say + ' ' + JSON.stringify(b));
+};
+for (const [coin, side, step] of [['SOL', 'Long', '−2%'], ['SOL', 'Short', '+3%'], ['BTC', 'Long', '−5%']]) {
+  await t.page.goto(new URL('/coin/' + coin, t.page.url()).href);
+  await at(side).click({ timeout: 20000 });
+  await t.page.waitForTimeout(1500);
+  if (await at('Loss').count()) await at('Loss').click();
+  await t.page.waitForTimeout(500);
+  await at('Worth').click();
+  await t.page.keyboard.press('Tab');
+  await t.page.locator('.sh-body input').first().fill('60');
+  await at('At a price').click();
+  await state(coin + ' ' + side + ' before');
+  await at(step).click();
+  await t.page.waitForTimeout(1200);
+  await state(coin + ' ' + side + ' ' + step);
+  await t.snap('80-' + coin + '-' + side);
+}
