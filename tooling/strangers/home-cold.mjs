@@ -82,7 +82,7 @@ const HERE = `https://127.0.0.1:${server.address().port}`;
 
 const WATCH = `(() => { if (location.protocol !== 'https:') return; const T = (window.__t = {}); let had = 0, n = 0; const see = (k, t) => { T[k] ??= Math.round(t); };
   new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.duration > 90) (T.long ??= []).push(Math.round(e.startTime) + '+' + Math.round(e.duration)); }).observe({ type: 'longtask', buffered: true });
-  const go = (t) => { n++; const all = document.querySelectorAll('.tile canvas.small').length, drawn = document.querySelectorAll('.tile canvas.small[data-drawn]').length;
+  let was = ''; const go = (t) => { n++; const now = (document.querySelector('.watch')?.innerText ?? '-').replace(/\\s+/g, ' ').slice(0, 24); if (now !== was) { was = now; (T.seen ??= []).push(Math.round(t) + ' ' + now); } const all = document.querySelectorAll('.tile canvas.small').length, drawn = document.querySelectorAll('.tile canvas.small[data-drawn]').length;
     const nav = performance.getEntriesByType('navigation')[0]; if (nav && nav.responseEnd) T.nav ??= [nav.connectStart, nav.connectEnd, nav.responseStart, nav.responseEnd].map(Math.round).join(' ');
     if (document.querySelector('.ft-input input')) see('question', t); if (all) see('boxes', t); if (drawn) see('first', t); if (all && drawn === all) { see('last', t); T.big = all; }
     if ([...document.querySelectorAll('.movers canvas.small')].length) see('rows', t); T.frames = n; T.now = Math.round(t); if (t < 25000) requestAnimationFrame(go); }; requestAnimationFrame(go); })()`;
@@ -96,6 +96,8 @@ async function once(name, { latency, mbps, cpu, w, h }, start) {
         '--no-default-browser-check',
         '--remote-debugging-port=0',
         '--ignore-certificate-errors',
+        // A new profile on Windows first looks for a proxy, for about a second. Whoever comes to the beta has done that long ago.
+        '--no-proxy-server',
         `--user-data-dir=${dir}`,
         '--window-position=0,0',
         `--window-size=${w},${h + 87}`,
@@ -207,8 +209,7 @@ async function once(name, { latency, mbps, cpu, w, h }, start) {
 const HOME = { latency: 40, mbps: 50, cpu: 1, w: 1710, h: 980 };
 const ways = [
   ['cold Home', HOME, 'home'],
-  ['cold Home, four times slower processor', { ...HOME, cpu: 4 }, 'home'],
-  ['desk, then own trades', HOME, 'desk'],
+  ['cold Home, far line', { ...HOME, latency: 250, mbps: 20 }, 'home'],
 ];
 console.log('COLD', os.cpus()[0]?.model, os.cpus().length, 'cores');
 const versions = sites
