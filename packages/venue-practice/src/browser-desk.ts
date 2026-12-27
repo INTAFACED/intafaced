@@ -98,17 +98,29 @@ const WORDS: Readonly<Record<number, string>> = { 404: 'NotFound', 422: 'Invalid
 /** The kind of the action before the first colon, as in every business key of ours. */
 const KEY = /^[a-z][a-z0-9.-]*:.+$/;
 const PROTECTION_ID = /^[A-Za-z0-9_-]{1,64}$/;
-const STOPS = { take_profit: 'take_profit', stop_loss: 'stop_loss', stop_market: 'stop_loss' } as const;
-const AT_LIMIT = { take_profit_limit: 'take_profit', stop_limit: 'stop_loss' } as const;
-const kindOf = (kind: string): { role: 'take_profit' | 'stop_loss'; atLimit: boolean } | null =>
-  Object.hasOwn(STOPS, kind)
-    ? { role: STOPS[kind as keyof typeof STOPS], atLimit: false }
-    : Object.hasOwn(AT_LIMIT, kind)
-      ? { role: AT_LIMIT[kind as keyof typeof AT_LIMIT], atLimit: true }
-      : null;
+interface ExitKind {
+  readonly role: 'take_profit' | 'stop_loss';
+  readonly atLimit: boolean;
+}
+const EXITS: ReadonlyMap<string, ExitKind> = new Map([
+  ['take_profit', { role: 'take_profit', atLimit: false }],
+  ['stop_loss', { role: 'stop_loss', atLimit: false }],
+  ['stop_market', { role: 'stop_loss', atLimit: false }],
+  ['take_profit_limit', { role: 'take_profit', atLimit: true }],
+  ['stop_limit', { role: 'stop_loss', atLimit: true }],
+]);
+const kindOf = (kind: string): ExitKind | null => EXITS.get(kind) ?? null;
+/** What a page sends says itself what it is. The rest of it is read field by field, where it is used. */
+const field = (value: unknown, name: string): unknown =>
+  typeof value === 'object' && value !== null ? Reflect.get(value, name) : undefined;
+const isIntent = (value: unknown): value is VenueIntent => typeof field(value, 'kind') === 'string';
+const isOrder = (value: unknown): value is PlaceUserOrderIntent => field(value, 'kind') === 'place_order';
+const isOwner = (value: unknown): value is VenueSigner => field(value, 'role') === 'owner' && typeof field(value, 'address') === 'string';
+const isSignature = (value: unknown): value is VenueSignature =>
+  ['signature', 'digest', 'signedBy'].every((name) => typeof field(value, name) === 'string');
+const isAmount = (value: unknown): value is Amount => typeof value === 'bigint';
 const positive = (value: unknown, name: string): Amount => {
-  const amount =
-    typeof value === 'bigint' ? (value as Amount) : typeof value === 'string' && /^\d+(\.\d+)?$/.test(value) ? parseAmount(value) : ZERO;
+  const amount = isAmount(value) ? value : typeof value === 'string' && /^\d+(\.\d+)?$/.test(value) ? parseAmount(value) : ZERO;
   return amount > ZERO ? amount : invalid(`${name} must be a positive decimal string`);
 };
 const same = (a: unknown, b: unknown): boolean => venueWireText(sorted(a)) === venueWireText(sorted(b));
@@ -326,8 +338,8 @@ export class BrowserDesk {
     return { ...order, builderFee: spotBuy ? null : { builder: this.options.terms.builder.address, feeBps: this.builderBps } };
   }
 
-  private checkOrder(order: PlaceUserOrderIntent | undefined): PlaceUserOrderIntent {
-    if (!order || typeof order !== 'object' || order.kind !== 'place_order') return invalid('an order is a place_order');
+  private checkOrder(order: unknown): PlaceUserOrderIntent {
+    if (!isOrder(order)) return invalid('an order is a place_order');
     if (typeof order.symbol !== 'string' || !/^\S{1,64}$/.test(order.symbol)) invalid('symbol must be a market symbol');
     if (order.side !== 'buy' && order.side !== 'sell') invalid('side must be buy or sell');
     if (order.type !== 'limit' && order.type !== 'market') invalid('type must be limit or market');
@@ -397,7 +409,7 @@ export class BrowserDesk {
   }
 
   private async preview(sent: Body) {
-    const order = this.withFee(this.checkOrder(sent.intent as PlaceUserOrderIntent | undefined));
+    const order = this.withFee(this.checkOrder(sent.intent));
     await this.checkWaits(order);
     await this.checkReach(order);
     const read = await this.venue.preview(this.account, order);
@@ -535,10 +547,9 @@ export class BrowserDesk {
   }
 
   private async prepare(sent: Body, { replaces = [] }: { readonly replaces?: readonly string[] } = {}) {
-    const named = sent.intent as VenueIntent | undefined;
-    if (!named || typeof named !== 'object' || typeof named.kind !== 'string') return invalid('intent is required');
-    const signer = sent.signer as VenueSigner | undefined;
-    if (signer?.role !== 'owner' || signer.address?.toLowerCase() !== this.account.owner)
+    const { intent: named, signer } = sent;
+    if (!isIntent(named)) return invalid('intent is required');
+    if (!isOwner(signer) || signer.address.toLowerCase() !== this.account.owner)
       return no('trade.venue.signature_mismatch', 'only this browser signs for its account', 422);
     if (!PREPARES.has(named.kind)) return this.notOffered();
     for (const order of ordersOf(named)) this.checkOrder(order);
@@ -647,9 +658,8 @@ export class BrowserDesk {
     const action = this.actions.get(key);
     if (!action) return no('trade.venue_action_unknown', `no prepared action under ${JSON.stringify(key)}: prepare it first`, 404);
     if (action.outcome?.definite) return { actionKey: key, outcome: action.outcome, readBack: null, replayed: true };
-    const signature = sent.signature as VenueSignature | undefined;
-    if (typeof signature?.signature !== 'string' || typeof signature.digest !== 'string' || typeof signature.signedBy !== 'string')
-      return invalid('signature must be { digest, signature, signedBy }');
+    const { signature } = sent;
+    if (!isSignature(signature)) return invalid('signature must be { digest, signature, signedBy }');
     // The engine takes one action once, whoever sends it and however often: this only says since when it is on its way.
     action.signedAt ??= this.options.clock();
     try {

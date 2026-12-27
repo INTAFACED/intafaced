@@ -314,6 +314,9 @@ importers:
         specifier: ^2.18.1
         version: 2.18.1(@types/node@26.6.5)(@types/react@19.3.0)
     devDependencies:
+      '@intafaced/venue-practice':
+        specifier: workspace:*
+        version: link:../../packages/venue-practice
       '@raycast/eslint-config':
         specifier: ^2.2.0
         version: 2.2.0(eslint@9.39.5(jiti@2.7.0))(prettier@3.10.3)(tsrs@7.1.0-rc.5)(typescript@5.9.3(patch_hash=b36ac69c8b1d9f2db6fd4bd090ccf2cae0dcd626658e2d06c479e6692ee80db1))

@@ -115,7 +115,8 @@ export function GlassLine() {
     say(null);
     read(null);
     ask(null);
-    asked_.current++;
+    // Their trades stand here already while the last of the reading is still on its way: then this is no "no" to it.
+    if (here) asked_.current++;
     if (form.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   });
   useEffect(() => {

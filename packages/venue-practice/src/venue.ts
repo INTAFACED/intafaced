@@ -110,7 +110,7 @@ import {
   type VenueSubmitOutcome,
   type VenueTradesListener,
 } from '@intafaced/venue-contracts';
-import { MarketReaderError, type ReadTurn } from '@intafaced/market-reader/types';
+import type { ReadTurn } from '@intafaced/market-reader';
 import { keccak256, toHex, type Hex } from 'viem';
 import { homeTermsAt } from '@intafaced/venue-hyperliquid/home-hours';
 import {
@@ -268,6 +268,13 @@ type Part = Level & { readonly mark?: Amount };
 const known = <T>(value: T | null | undefined): MaybeKnown<T> =>
   value === null || value === undefined ? { known: false } : { known: true, value };
 const times = (x: number): Amount => parseAmount(String(x));
+/** How long the reader of the real market is busy. It is known by its name: its class would bring a server's code along into a browser. */
+const busyMs = (error: unknown): number =>
+  error instanceof Error && error.name === 'MarketReaderError' && 'code' in error && error.code === 'busy'
+    ? 'retryAfterMs' in error && typeof error.retryAfterMs === 'number'
+      ? error.retryAfterMs
+      : 1_000
+    : 0;
 
 export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenueSubAccountReads, ChainAccounts {
   readonly venue: UserVenueDescriptor;
@@ -899,7 +906,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     try {
       return await read();
     } catch (error) {
-      const waits = error instanceof MarketReaderError && error.code === 'busy' ? (error.retryAfterMs ?? 1_000) : 0;
+      const waits = busyMs(error);
       if (waits > 0) throw new VenueReadsHeldError(this.venue.id, "The real market's history is on its way.", waits);
       this.options.warn?.(`the real market's history was not read: ${error instanceof Error ? error.message : String(error)}`);
       return this.refuse('venue_down', "The real market's history can't be read right now. Try again in a moment.");

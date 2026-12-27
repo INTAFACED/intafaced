@@ -161,7 +161,7 @@ export const PhoneCandles = memo(function PhoneCandles({
       ...marks.map((q) => ({
         v: toPixel(q.price),
         word: q.word,
-        color: q.says ? (/^−/.test(q.says) ? DOWN : /[1-9]/.test(q.says) ? UP : tint('t1')) : color(q.kind),
+        color: q.says ? (q.says.startsWith('−') ? DOWN : /[1-9]/.test(q.says) ? UP : tint('t1')) : color(q.kind),
         kind: q.kind as string,
         hand: q === hand,
         says: q.says,

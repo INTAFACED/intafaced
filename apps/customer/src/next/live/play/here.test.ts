@@ -90,7 +90,7 @@ async function page(market = pretendMarket()) {
     signsIn() {
       signedIn = true;
       offerHere(false);
-      for (const tell of [...turns]) tell();
+      for (const tell of Array.from(turns)) tell();
     },
     venue,
     tab,

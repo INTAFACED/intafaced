@@ -23,11 +23,13 @@ const ADDRESS = /^0x[0-9a-f]{40}$/i,
 /** "Show my trades". Its button asks their wallet for the address, or takes one that is pasted. Nothing is signed. Other words go on in the search. */
 export function AskLine({
   read,
+  arrived,
   drop,
   shut,
   find,
 }: {
   read(address: string): Promise<CopyNow | null> | undefined;
+  /** Whether their trades are on the page already: the line leaves then too, and that is no "no". */ arrived(): boolean;
   /** Leaves an account that was read after they said no to waiting for it. */ drop(): void;
   shut(): void;
   find(text: string): void;
@@ -39,10 +41,12 @@ export function AskLine({
     [reads, reading] = useState<string | null>(null),
     [said, say] = useState<string | null>(null),
     field = useRef<HTMLInputElement>(null),
-    here = useRef(true);
+    here = useRef<'here' | 'arrived' | 'left'>('here'),
+    asks_ = useRef(arrived);
+  asks_.current = arrived;
   useEffect(() => {
-    here.current = true;
-    return () => void (here.current = false);
+    here.current = 'here';
+    return () => void (here.current = asks_.current() ? 'arrived' : 'left');
   }, []);
   const text = typed.trim(),
     waits = !!asks || !!reads;
@@ -50,10 +54,11 @@ export function AskLine({
     field.current?.blur();
     reading(address);
     // The exchange answers a third look within a minute much later. What they have here goes on meanwhile, and they can say no.
-    const late = setTimeout(() => here.current && say('Hyperliquid is slow to answer. Still reading…'), SLOW_MS),
+    const late = setTimeout(() => here.current === 'here' && say('Hyperliquid is slow to answer. Still reading…'), SLOW_MS),
       next = await read(address)?.catch(() => null);
     clearTimeout(late);
-    if (!here.current) return void (next?.at === 'read' && drop());
+    if (here.current === 'left' && next?.at === 'read') drop();
+    if (here.current !== 'here') return;
     reading(null);
     if (next?.at === 'read') return shut();
     say(next?.at === 'failed' ? next.words : 'That account can’t be read right now.');
@@ -61,7 +66,7 @@ export function AskLine({
   async function fromWallet(wallet: OwnWallet): Promise<void> {
     ask(wallet.name);
     const address = await wallet.address().catch(() => null);
-    if (!here.current) return;
+    if (here.current !== 'here') return;
     ask(null);
     if (address) return look(address);
     paste(true);

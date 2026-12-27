@@ -158,7 +158,7 @@ export function openExchange({
         now.venue.onBook({ coin: coinOf(symbol), timeMs: book.at, bids: levels(book.bids), asks: levels(book.asks) });
         tellPrice(symbol, clock().getTime());
       }
-      for (const go of [...waiting]) go();
+      for (const go of Array.from(waiting)) go();
     });
   const follow = () => {
     const wanted = new Set([...held, ...asked]);

@@ -24,7 +24,7 @@ import type { ApiResult } from '../../shared/api';
 import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
-import { answered, api, firstStep, listing, personListing, polled, read, trader, userId, venue, type Reading } from './services';
+import { answered, api, firstStep, listing, personListing, polled, read, trader, venue, type Reading } from './services';
 import { marketFeed } from './play/feed';
 import { keepCandles, keptCandles } from './candles-kept';
 import { keptList } from './lists-kept';
@@ -90,7 +90,7 @@ function dayPrices(get: Get): Answer<VenueTickersRead> {
 
 /** The person's own listing, or an answer that says it isn't theirs to read yet. */
 const ownListing = (get: Get): Answer<readonly VenueMarket[]> =>
-  get(userId) === null ? { missing: 'unread', why: 'Sign in to see it.' } : answered(get(personListing));
+  get(firstStep) === 'sign-in' ? { missing: 'unread', why: 'Sign in to see it.' } : answered(get(personListing));
 /** How this one may be traded here, also in the account of a browser. Its prices aren't asked for: they are made from the ones below. */
 const tradedListing = (get: Get): Answer<readonly VenueMarket[]> =>
   get(trader) === null ? { missing: 'unread', why: 'Sign in to see it.' } : answered(get(listing));

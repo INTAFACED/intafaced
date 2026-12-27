@@ -37,8 +37,8 @@ export function wholeOrder(line: string, say: (line: string) => Said, future: (i
     if (!wrong) return null;
     let next: string | undefined;
     if (wrong.field === 'market') next = said.next.find((one) => one.split(/\s+/).some(future));
-    else if (wrong.field === 'size' && /^How much/.test(wrong.words)) next = `${now} ${AMOUNT}`;
-    else if (wrong.field === 'stop' && /^Where is the stop/.test(wrong.words)) next = `${now} ${STOP}`;
+    else if (wrong.field === 'size' && wrong.words.startsWith('How much')) next = `${now} ${AMOUNT}`;
+    else if (wrong.field === 'stop' && wrong.words.startsWith('Where is the stop')) next = `${now} ${STOP}`;
     if (!next || next === now) return null;
     now = next;
   }

@@ -27,7 +27,7 @@ export function offerHere(next: boolean): void {
   if (next === on) return;
   on = next;
   if (next) had = own.account();
-  for (const tell of [...watchers]) tell();
+  for (const tell of Array.from(watchers)) tell();
 }
 
 let real: RealMarket | null = null;

@@ -40,7 +40,6 @@ const NO_BOARD: Live<import('../../plug/markets.ts').Board> = { read: () => ({ i
 const coinOf = (x: Owned | undefined): string | null => (x ? `${x.market}|${x.stop?.trigger ?? ''}|${x.stopsRead}` : null);
 export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const a = useAsset(id),
-    m = useMarket(a?.main),
     [span, set] = useState<Span>('1D'),
     [spot] = useState(makeSpot),
     [more, turn] = useState(false),

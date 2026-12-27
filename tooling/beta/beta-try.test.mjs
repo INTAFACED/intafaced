@@ -189,11 +189,11 @@ test('customerWorkspaceDeps dynamically resolves transitive workspace deps of @i
   assert.ok(deps.includes('packages/auth'), 'includes transitive dep packages/auth via contracts');
   assert.ok(deps.includes('packages/config'), 'includes transitive dep packages/config');
   assert.ok(deps.includes('packages/ledger-client'), 'includes transitive dep packages/ledger-client');
+  assert.ok(deps.includes('packages/venue-practice'), 'includes direct dep packages/venue-practice, whose engine runs in the browser too');
   assert.ok(!deps.includes('apps/customer'), 'excludes @intafaced/customer itself');
   assert.ok(!deps.includes('packages/db'), 'excludes backend-only packages/db');
   assert.ok(!deps.includes('packages/events'), 'excludes backend-only packages/events');
   assert.ok(!deps.includes('packages/service-kit'), 'excludes backend-only packages/service-kit');
-  assert.ok(!deps.includes('packages/venue-practice'), 'excludes backend-only packages/venue-practice');
   assert.deepEqual(deps, [...deps].sort(), 'sorted deterministically');
 });
 

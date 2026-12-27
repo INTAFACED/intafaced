@@ -106,6 +106,8 @@ function Page({
     { last, ended, before } = useOwnLast(market),
     fills = useMemo(() => (own ? (last?.fills ?? ended?.fills) : undefined), [own, last, ended]),
     rings = useMemo(() => fills && fillLines(fills), [fills]);
+  const theirs = useRef(own);
+  theirs.current = own;
   /** Under the thumb: the order that is in its review lays its glass there. */
   const [foot, setFoot] = useState<HTMLElement | null>(null),
     [receipt, tell] = useState<Lines | null>(null);
@@ -123,7 +125,10 @@ function Page({
     [opens, own, market, spot],
   );
   useEffect(() => {
-    if (own) ask(null);
+    if (own) {
+      ask(null);
+      say(false);
+    }
     spot.set(null);
   }, [own, spot]);
   // ---- the picture reaches as far back as their trade does
@@ -334,7 +339,7 @@ function Page({
         ) : asked ? null : receipt ? (
           <Receipt of={receipt} shut={() => tell(null)} />
         ) : line ? (
-          <AskLine read={read} drop={back} shut={() => say(false)} find={find} />
+          <AskLine read={read} arrived={() => theirs.current} drop={back} shut={() => say(false)} find={find} />
         ) : (
           <>
             {more ? (

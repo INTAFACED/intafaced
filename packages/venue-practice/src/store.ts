@@ -11,14 +11,12 @@ import {
   type UserVenueDeposit,
   type UserVenueFill,
   type UserVenueFundingPayment,
-  type UserVenueHistoryPoint,
   type UserVenueLiquidation,
   type UserVenueMarginChange,
   type UserVenueOrderRecord,
-  type UserVenueWithdrawal,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
-import { moneyIn, newAccount, type AccountState, type OwedFunding, type PlacedOrder } from './account.js';
+import { moneyIn, newAccount, type AccountState, type PlacedOrder } from './account.js';
 import type { LentBook } from './books.js';
 import { orderKey } from './change.js';
 import { freeze, thaw } from './codec.js';

@@ -6,7 +6,7 @@ const lines = new Set<() => void>();
 let waits = false;
 export function askForTrades(): void {
   waits = !lines.size;
-  for (const open of [...lines]) open();
+  for (const open of Array.from(lines)) open();
 }
 export function onAsked(open: () => void): () => void {
   lines.add(open);

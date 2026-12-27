@@ -10,7 +10,7 @@ const feed = vi.hoisted(() => {
 vi.mock('./services', async (actual) => ({
   ...(await actual<typeof import('./services')>()),
   firstStep: feed.firstStep,
-  listing: feed.listing,
+  personListing: feed.listing,
 }));
 vi.mock('./lists-kept', () => ({ keptList: (name: 'markets' | 'prices') => feed[name] }));
 

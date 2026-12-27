@@ -40,6 +40,7 @@ vi.mock('../services', () => {
   return {
     api: w.api,
     userId: w.userId,
+    trader: w.userId,
     owner: w.owner,
     probably: w.store(null),
     signIn: w.store({ session: null, restoring: false, restoreFailed: false }),
@@ -48,6 +49,7 @@ vi.mock('../services', () => {
     walletNow: w.walletNow,
     venue: w.store({}),
     listing: w.listing,
+    personListing: w.listing,
     venueStatus: w.venueStatus,
     venueSays: w.venueSays,
     madeWallet: () => w.store({ data: { value: { wallet: null, provider: null } }, failure: null, at: 1 }),
