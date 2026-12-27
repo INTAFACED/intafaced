@@ -1,0 +1,140 @@
+# The four sentences that spoke without proof, by the rules the app has on main (project-state#5691). Never merged: it runs on its own branch.
+# No person, address or single amount leaves a machine's memory.
+name: App rules on real accounts
+
+on:
+  push:
+    branches:
+      - 'one-line/replay-run/app-rules*'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: app-rules-replay-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  prepare:
+    name: Planted accounts, candles, plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      shards: ${{ steps.plan.outputs.shards }}
+      target: ${{ steps.plan.outputs.target }}
+      minutes: ${{ steps.plan.outputs.minutes }}
+      pilot: ${{ steps.plan.outputs.pilot }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Plan
+        id: plan
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const p = JSON.parse(fs.readFileSync("tooling/replay-lines/app-rules-run.json", "utf8"));
+            const shards = Math.max(1, Math.min(64, p.shards));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, [
+              "matrix=" + JSON.stringify(Array.from({ length: shards }, (_, i) => i + 1)),
+              "shards=" + shards,
+              "target=" + Math.max(4, Math.min(40, p.target)),
+              "minutes=" + Math.max(3, Math.min(25, p.minutes)),
+              "pilot=" + Boolean(p.pilot),
+            ].join("\n") + "\n");
+          '
+      - name: Planted accounts
+        run: node --test tooling/replay-lines/*.test.mjs
+      - name: Candles and readers of run 52063412224
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: s3-prep
+          run-id: 52063412224
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/prep
+      - name: Four-hour candles beside them
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          tar -xf "$RUNNER_TEMP/prep/reader-dist.tar"
+          node tooling/replay-lines/fetch-candles-4h.mjs "$RUNNER_TEMP/prep/candles-beta2.json.gz" "$RUNNER_TEMP/prep/candles-4h.json.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prep
+          path: ${{ runner.temp }}/prep
+          retention-days: 2
+          compression-level: 1
+
+  people:
+    name: Machine ${{ matrix.shard }}
+    needs: [prepare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prep
+          path: ${{ runner.temp }}/prep
+      - run: tar -xf "$RUNNER_TEMP/prep/reader-dist.tar"
+      - name: Real people, in memory
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: ${{ needs.prepare.outputs.pilot == 'true' && '997' || needs.prepare.outputs.shards }}
+          TARGET_PER_SHARD: ${{ needs.prepare.outputs.target }}
+          MAX_MINUTES: ${{ needs.prepare.outputs.minutes }}
+        run: |
+          node --max-old-space-size=6144 tooling/replay-lines/fetch-shard-app-rules.mjs \
+            "$RUNNER_TEMP/prep/candles-beta2.json.gz" "$RUNNER_TEMP/prep/candles-4h.json.gz" "$RUNNER_TEMP/out/machine-${{ matrix.shard }}.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ needs.prepare.outputs.pilot != 'true' }}
+        with:
+          name: machine-${{ matrix.shard }}
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
+  verdicts:
+    name: Add up, by the rule written down before
+    needs: [prepare, people]
+    if: ${{ !cancelled() && needs.prepare.outputs.pilot != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: machine-*
+          path: ${{ runner.temp }}/all
+      - run: node tooling/replay-lines/aggregate-app-rules.mjs "$RUNNER_TEMP/all" "$RUNNER_TEMP/report"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: app-rules-report
+          path: ${{ runner.temp }}/report
+          retention-days: 14

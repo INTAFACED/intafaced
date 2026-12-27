@@ -23,10 +23,11 @@ export const INTERVAL_MS = Object.freeze({
   '5m': 5 * MINUTE_MS,
   '15m': 15 * MINUTE_MS,
   '1h': HOUR_MS,
+  '4h': 4 * HOUR_MS,
   '1d': DAY_MS,
 });
 
-const RESOLUTION_ORDER = ['1m', '5m', '15m', '1h', '1d'];
+const RESOLUTION_ORDER = ['1m', '5m', '15m', '1h', '4h', '1d'];
 
 /** Parse raw candle rows (tuple or object) into sorted exact BigInt bars. */
 export function normalizeCandles(rawByCoin) {

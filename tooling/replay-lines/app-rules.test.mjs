@@ -1,0 +1,232 @@
+/** Planted accounts, worked out by hand, for the four sentences of `app-rules.mjs`. */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  APP_RULE_ARMS,
+  firstTradeOf,
+  FIRST_ORDER_ARMS,
+  isBadDay,
+  lossStop,
+  maxSafeWithdrawal,
+  priceStep,
+  pricePoints,
+  rebuiltWell,
+  suggestDayLimit,
+  verdictOf,
+  walkFirstOrder,
+  walkTwoWorlds,
+  winOffer,
+} from './app-rules.mjs';
+import { buildMarginTiers, formatDec, parseDec, ZERO } from './money.mjs';
+import { normalizeCandles, reconstructAccount } from './reconstruct.mjs';
+
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const T0 = Date.UTC(2026, 6, 1);
+const d = parseDec;
+const MARKETS = new Map([
+  ['BTC', { coin: 'BTC', maxLeverage: 40, szDecimals: 5, tiers: buildMarginTiers([{ from: '0', maxLeverage: 40 }], 40) }],
+  ['SOL', { coin: 'SOL', maxLeverage: 20, szDecimals: 2, tiers: buildMarginTiers([{ from: '0', maxLeverage: 20 }], 20) }],
+]);
+const arm = (id) => APP_RULE_ARMS.find((a) => a.id === id);
+const firstArm = (id) => FIRST_ORDER_ARMS.find((a) => a.id === id);
+
+let order = 0;
+const fill = (h, side, size, price, before, made = null, more = {}) => ({
+  orderId: `o${(order += 1)}`,
+  coin: 'BTC',
+  side,
+  price: String(price),
+  size: String(size),
+  before: String(before),
+  made: made === null ? null : String(made),
+  taker: true,
+  fee: '0',
+  feeCoin: 'USDC',
+  liquidates: false,
+  atMs: T0 + h * HOUR,
+  ...more,
+});
+/** Hourly candles of BTC from `[hour, open, high, low, close]`; every hour not named stands still at the last close. */
+const hours = (rows, until) => {
+  const by = new Map(rows.map((r) => [r[0], r]));
+  let last = rows[0][1];
+  const out = [];
+  for (let h = -48; h < until; h += 1) {
+    const r = by.get(h) ?? [h, last, last, last, last];
+    last = r[4];
+    out.push([T0 + h * HOUR, ...r.slice(1).map(String)]);
+  }
+  return out;
+};
+const person = ({ money, fills, moves = [], candles = hours([[-48, 100, 100, 100, 100]], 100) }) =>
+  reconstructAccount(
+    { id: 'planted', initialCash: String(money), fills, moves, fillsFromMs: null },
+    { candlesByCoin: normalizeCandles({ BTC: { '1h': candles } }), marketMap: MARKETS },
+  );
+const usd = (v) => Number(formatDec(v));
+
+test('the app’s own figures: the limit offered, a bad day, the price step and the stop', () => {
+  assert.equal(formatDec(suggestDayLimit(d('9700'))), '475');
+  assert.equal(formatDec(suggestDayLimit(d('1000'))), '50');
+  assert.equal(formatDec(suggestDayLimit(d('150'))), '7');
+  assert.equal(isBadDay(d('24.99'), d('1000')), false);
+  assert.equal(isBadDay(d('25'), d('1250')), true);
+  assert.equal(isBadDay(d('25'), d('1251')), false);
+  assert.equal(isBadDay(d('5'), d('100')), true);
+  assert.equal(formatDec(priceStep(d('87123.4'), 5)), '1');
+  assert.equal(formatDec(priceStep(d('123.456'), 2)), '0.01');
+  assert.equal(formatDec(priceStep(d('0.1234567'), 0)), '0.00001');
+  // A day from 98 to 102 around 100 is 4 %, half of it 2 %: the stop of a long stands at 98.
+  assert.equal(formatDec(lossStop({ entry: d('100'), high: d('102'), low: d('98'), lever: 1, side: 'long', sizeDecimals: 2 })), '98');
+  assert.equal(formatDec(lossStop({ entry: d('100'), high: d('102'), low: d('98'), lever: 25, side: 'short', sizeDecimals: 2 })), '101');
+});
+
+test('money can leave only where no forced close comes nearer', () => {
+  const long = [{ coin: 'BTC', size: d('5'), mark: d('100'), entry: d('100') }];
+  assert.equal(formatDec(maxSafeWithdrawal([], d('1000'), MARKETS)), '1000');
+  // 5 at $100 with $1,000 behind them can't be force-closed: all but the trade, 90 days of funding twice and a cent.
+  assert.equal(formatDec(maxSafeWithdrawal(long, d('1000'), MARKETS)), '472.99');
+  assert.equal(maxSafeWithdrawal(long, d('400'), MARKETS), ZERO);
+  assert.equal(maxSafeWithdrawal([{ ...long[0], size: d('-0.1') }], d('1000'), MARKETS), ZERO);
+});
+
+test('whoever never hears a sentence ends to the cent as without it, and the copy with own sums ends there too', () => {
+  const calm = person({ money: 10000, fills: [fill(1, 'buy', 1, 100, 0), fill(3, 'sell', 1, 101, 1, 1)] });
+  for (const id of ['day_at_once', 'day_next_order', 'win_same', 'win_smaller']) {
+    const w = walkTwoWorlds(calm, arm(id));
+    assert.equal(w.spoken, 0, id);
+    assert.equal(w.change, ZERO, id);
+    assert.equal(w.ruined, w.ruinedReal, id);
+  }
+  assert.equal(rebuiltWell(calm).good, true);
+  assert.equal(usd(walkTwoWorlds(calm, null).end), 10001);
+});
+
+test('safe money: half of $1,000 is out before the trade that takes everything, and only the dollar for the way is the price otherwise', () => {
+  const candles = hours([[-48, 100, 100, 100, 100], [12, 100, 100, 90, 90]], 100);
+  const fills = [
+    fill(1, 'buy', 1, 100, 0, null),
+    fill(2, 'sell', 1, 100, 1, 0),
+    fill(10, 'buy', 90, 100, 0, null),
+    fill(12.5, 'sell', 90, 89.5, 90, -945, { liquidates: true }),
+  ];
+  const lost = walkTwoWorlds(person({ money: 1000, fills, candles }), arm('safe_50_same'));
+  assert.equal(lost.spoken, 1);
+  // $501 left trading and $500 arrived.
+  assert.equal(usd(lost.pot), 500);
+  assert.equal(lost.forcedReal && lost.forced, true);
+  assert.equal(usd(lost.endReal), 55);
+  // With $499 behind 90 at $100 it is closed within the same fall, and what lies outside is untouched.
+  assert.equal(usd(lost.end), 500);
+  assert.equal(verdictOf(lost), 'helped');
+
+  const quiet = walkTwoWorlds(person({ money: 1000, fills: fills.slice(0, 2) }), arm('safe_50_same'));
+  assert.equal(usd(quiet.change), -1);
+  assert.equal(verdictOf(quiet), 'same');
+});
+
+test('money outside can cost a trade that would have come back: closed only because it was thinner', () => {
+  const candles = hours([[-48, 100, 100, 100, 100], [12, 100, 100, 93, 100]], 100);
+  const fills = [fill(1, 'buy', 1, 100, 0), fill(2, 'sell', 1, 100, 1, 0), fill(10, 'buy', 100, 100, 0), fill(20, 'sell', 100, 110, 100, 1000)];
+  const w = walkTwoWorlds(person({ money: 1000, fills, candles }), arm('safe_50_same'));
+  assert.equal(w.ruinedReal, false);
+  assert.equal(w.forced, true);
+  assert.equal(usd(w.endReal), 2000);
+  assert.equal(usd(w.end), 500);
+  // In proportion it holds: 49.9 pieces with $499 are as far from it as 100 with $1,000.
+  const smaller = walkTwoWorlds(person({ money: 1000, fills, candles }), arm('safe_50_smaller'));
+  assert.equal(smaller.forced, false);
+  assert.equal(Math.round(usd(smaller.end)), 1498);
+});
+
+test('after a win: a third of $100 leaves, once, and not after a loss as the last trade', () => {
+  const won = person({ money: 1000, fills: [fill(1, 'buy', 10, 100, 0), fill(2, 'sell', 10, 110, 10, 100)] });
+  const w = walkTwoWorlds(won, arm('win_same'));
+  assert.equal(w.spoken, 1);
+  assert.equal(usd(w.movedOut), 33.33);
+  assert.equal(usd(w.change), -1);
+  const thenLost = person({
+    money: 1000,
+    fills: [fill(1, 'buy', 10, 100, 0), fill(2, 'sell', 10, 110, 10, 100), fill(2.005, 'buy', 100, 110, 0), fill(3, 'sell', 100, 109, 100, -100)],
+  });
+  assert.equal(walkTwoWorlds(thenLost, arm('win_same')).spoken, 0, 'the next trade began within a minute, and the last one lost');
+  assert.equal(winOffer([{ at: 2, result: d('49.99') }], 1, d('1000')), null);
+  assert.equal(formatDec(winOffer([{ at: 2, result: d('50') }], 1, d('1000'))), '16.66');
+  assert.equal(winOffer([{ at: 2, result: d('60') }], 2, d('1000')), null);
+});
+
+test('the day: offered at $300 of $10,000, reached at $500, no new trade until midnight UTC, closing goes on', () => {
+  const fills = [
+    fill(1, 'buy', 30, 100, 0),
+    fill(2, 'sell', 30, 90, 30, -300),
+    fill(3, 'buy', 20, 90, 0),
+    fill(4, 'sell', 20, 80, 20, -200),
+    // Not placed any more: it would have lost $1,000.
+    fill(5, 'buy', 100, 80, 0),
+    fill(6, 'sell', 100, 70, 100, -1000),
+    // The next day counts from nothing.
+    fill(26, 'buy', 10, 70, 0),
+    fill(27, 'sell', 10, 80, 10, 100),
+  ];
+  const candles = hours([[-48, 100, 100, 100, 100], [1, 100, 100, 90, 90], [3, 90, 90, 80, 80], [5, 80, 80, 70, 70], [26, 70, 80, 70, 80]], 60);
+  for (const id of ['day_at_once', 'day_next_order']) {
+    const w = walkTwoWorlds(person({ money: 10000, fills, candles }), arm(id));
+    assert.equal(w.spoken, 2, id);
+    assert.equal(w.blocked, 1, id);
+    assert.equal(usd(w.endReal), 8600, id);
+    assert.equal(usd(w.end), 9600, id);
+  }
+  // On an account of $5,000 the same $300 is past the $225 it would offer: it says nothing, the worst days are the silent ones.
+  assert.equal(walkTwoWorlds(person({ money: 5000, fills: fills.slice(0, 2), candles: hours([[-48, 100, 100, 100, 100]], 60) }), arm('day_next_order')).spoken, 0);
+});
+
+test('a withdrawal later on comes out of what already lies outside, and nothing is counted twice', () => {
+  const fills = [fill(1, 'buy', 1, 100, 0), fill(2, 'sell', 1, 100, 1, 0), fill(30, 'buy', 1, 100, 0), fill(31, 'sell', 1, 100, 1, 0)];
+  const moves = [{ what: 'withdrawal', amount: '-900', worth: '-900', atMs: T0 + 20 * HOUR }];
+  const w = walkTwoWorlds(person({ money: 1000, fills, moves }), arm('safe_50_same'));
+  assert.equal(usd(w.endReal), 100);
+  assert.equal(usd(w.end), 99);
+  assert.equal(w.ruined, false);
+});
+
+test('prices between two events: finest first, no extreme from outside the window', () => {
+  const by = normalizeCandles({
+    BTC: { '1h': [[T0, '100', '120', '80', '101'], [T0 + HOUR, '101', '130', '70', '102']], '1d': [[T0 - DAY, '90', '95', '60', '92'], [T0, '100', '200', '10', '102']] },
+  });
+  const seen = pricePoints(by, ['BTC'], T0 - 12 * HOUR, T0 + 1.5 * HOUR).map((p) => usd(p.prices[0][1]));
+  // Of yesterday only the close, of the first hour everything, of the second only the open.
+  assert.deepEqual(seen, [92, 100, 80, 120, 101, 101]);
+});
+
+test('the first order: the loss typed gives the size, the stop ends it, and more than 1 % is a difference', () => {
+  // Yesterday went from 98 to 102, so the stop stands at 98; 1 % of $1,000 is $10, and at $2 a piece and the fees that is 4.5 pieces.
+  const rows = [[-48, 100, 100, 100, 100], [-5, 100, 102, 98, 100], [3, 100, 100, 95, 95], [4, 95, 95, 90, 90]];
+  const fills = [fill(1, 'buy', 40, 100, 0, null, { fee: '2' }), fill(6, 'sell', 40, 90, 40, -400, { fee: '1.8' })];
+  const a = person({ money: 1000, fills, candles: hours(rows, 20) });
+  const trade = firstTradeOf(a);
+  assert.equal(trade.fills.length, 2);
+  const how = { money: d('1000'), bars: a.candlesByCoin.get('BTC').get('1h'), step: HOUR, sizeDecimals: 5 };
+  const w = walkFirstOrder(a, trade, how, firstArm('loss_0.01_for'));
+  assert.equal(w.stopped, true);
+  assert.equal(usd(w.endReal), 596.2);
+  // Exactly the $10 typed, fees in it, but for the size's last digit.
+  assert.ok(Math.abs(usd(w.end) - 990) < 0.01, String(usd(w.end)));
+  assert.equal(verdictOf(w), 'helped');
+  // Against the sentence it gets out 0.25 % worse.
+  assert.ok(usd(walkFirstOrder(a, trade, how, firstArm('loss_0.01_against')).end) < 989);
+  const own = walkFirstOrder(a, trade, how, firstArm('loss_own_for'));
+  // 40 pieces are $4,000 on $1,000, so 5x: never more than a quarter of the margin, and 2 % away is still nearer.
+  assert.equal(own.larger, false);
+  assert.ok(usd(own.end) > 910 && usd(own.end) < 925, String(usd(own.end)));
+});
+
+test('the first order: a trade that dips and comes back is the price of the stop', () => {
+  const rows = [[-48, 100, 100, 100, 100], [-5, 100, 102, 98, 100], [3, 100, 100, 97, 100], [6, 100, 120, 100, 120]];
+  const fills = [fill(1, 'buy', 10, 100, 0), fill(8, 'sell', 10, 120, 10, 200)];
+  const a = person({ money: 1000, fills, candles: hours(rows, 20) });
+  const w = walkFirstOrder(a, firstTradeOf(a), { money: d('1000'), bars: a.candlesByCoin.get('BTC').get('1h'), step: HOUR, sizeDecimals: 5 }, firstArm('loss_0.02_for'));
+  assert.equal(w.stopped, true);
+  assert.equal(usd(w.endReal), 1200);
+  assert.equal(verdictOf(w), 'hurt');
+});
