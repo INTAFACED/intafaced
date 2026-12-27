@@ -32,13 +32,26 @@ const timed = (name, f) => {
   return r;
 };
 say(run(['info', '--format', '{{.Driver}} {{.NCPU}} cpus']).stdout);
-timed('pull exporter', () => run(['pull', '-q', imageOf('blackbox-exporter')]));
-const layer = `set -e; r=prom/prometheus; t=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$r:pull" | jq -r .token)
-d=$(curl -fsS -H "Authorization: Bearer $t" -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' https://registry-1.docker.io/v2/$r/manifests/v3.0.1 | jq -r '.manifests[]|select(.platform.architecture=="amd64").digest')
-b=$(curl -fsS -H "Authorization: Bearer $t" -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' https://registry-1.docker.io/v2/$r/manifests/$d | jq -r '.layers[3].digest')
-curl -fsSL -H "Authorization: Bearer $t" https://registry-1.docker.io/v2/$r/blobs/$b | tar -xzO bin/promtool > /tmp/measure-promtool; ls -l /tmp/measure-promtool`;
-say(timed('promtool layer only', () => spawnSync('bash', ['-c', layer], { encoding: 'utf8' })).stdout);
-timed('pull prometheus', () => run(['pull', '-q', imageOf('prometheus')]));
+const sh = (name, script) =>
+  timed(name, () => say(`${name}\n${spawnSync('bash', ['-c', script], { encoding: 'utf8' }).stdout.replace(/^/gm, 'MEASURE   ')}`));
+const stamp = `while IFS= read -r l; do echo "$(date +%s.%3N) $l"; done`;
+sh(
+  'state',
+  'date +%s.%3N; grep -E "Dirty|Writeback:" /proc/meminfo; cat /proc/pressure/io /proc/pressure/cpu; systemctl is-active docker; cat /etc/docker/daemon.json',
+);
+sh(
+  'layers by curl',
+  `r=prom/blackbox-exporter; t=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$r:pull" | jq -r .token); date +%s.%3N
+A="Authorization: Bearer $t"; U=https://registry-1.docker.io/v2/$r
+curl -fsS -H "$A" -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' $U/manifests/sha256:67847e8aaec3c4852a2c7d84d5344e7931521962988c48df00cd980cd1b490a2 > /tmp/m.json; date +%s.%3N
+mkdir -p /tmp/rootfs; for b in $(jq -r '.layers[].digest' /tmp/m.json); do curl -fsSL -H "$A" $U/blobs/$b | tar -xz -C /tmp/rootfs; date +%s.%3N; done`,
+);
+sh(
+  'docker import',
+  `tar -c -C /tmp/rootfs . | docker import - measure:exporter; docker run --rm measure:exporter /bin/true; grep Dirty /proc/meminfo`,
+);
+sh('pull exporter', `docker pull ${imageOf('blackbox-exporter')} 2>&1 | ${stamp}; grep Dirty /proc/meminfo; cat /proc/pressure/io`);
+sh('docker log', `sudo -n journalctl -u docker --since -40s --no-pager | tail -15`);
 const containers = [];
 const dirs = [];
 after(() => {
