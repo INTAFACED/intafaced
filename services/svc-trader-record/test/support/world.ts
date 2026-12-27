@@ -81,7 +81,8 @@ export class World {
       TRADER_RECORD_OUR_SPOT_FEE_BPS: '8',
       TRADER_RECORD_RECORDS_PER_HOUR: '1000',
       TRADER_RECORD_WEIGHT_PER_MINUTE: '1000000',
-      TRADER_RECORD_RECHECK_MS: '50',
+      // How often it looks again stays as it is, only not how long it rests in between.
+      TRADER_RECORD_RECHECK_MS: '10',
       TRADER_RECORD_PUBLIC_URL: 'https://record.example',
       ...env,
     };
@@ -142,7 +143,7 @@ export class World {
   /** However long this computer takes. */
   async until(isSo: () => Promise<boolean>, what: string): Promise<void> {
     this.service.endRest();
-    await until(what, isSo, { good: (is) => is, seconds: 600, everyMs: 20, told: () => this.told() });
+    await until(what, isSo, { good: (is) => is, seconds: 600, everyMs: 5, told: () => this.told() });
   }
   /** What was asked of the venue since the last time. */
   async reads(): Promise<string[]> {

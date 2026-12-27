@@ -40,9 +40,9 @@ export class ReadyServers {
     child.stdin!.write(`${JSON.stringify(settings)}\n`);
     return child;
   }
-  /** Begun ahead of the first test, so that this one doesn't wait for the loading either. */
+  /** One is enough: a second would only take from the test that is working. The first is begun ahead of the first test. */
   fill(): void {
-    while (this.next.length < 2) this.next.push(this.begin());
+    if (this.next.length === 0) this.next.push(this.begin());
   }
   /** No server will be started any more. */
   stop(): void {
