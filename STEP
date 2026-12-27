@@ -1,5 +1,7 @@
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(6000);
-await page.getByText('Your account', { exact: true }).first().click(); await page.waitForTimeout(12000);
-await t.snap('account');
-print((await page.locator('body').innerText()).match(/[^\n]*(worst day|from liquidation|10%)[^\n]*/g));
-print(await page.locator('.y-news').allInnerTexts());
+const p = await home('phone'); const pg = p.page; await pg.waitForTimeout(8000);
+await p.snap('phone-home');
+print((await pg.locator('body').innerText()).match(/[^\n]*(worst day|from liquidation)[^\n]*/g));
+await pg.getByText('Your account', { exact: true }).first().click({ timeout: 5000 }).catch(async()=>{ const q = pg.getByLabel('Search or say what to do'); await q.click(); await q.fill('notifications'); await pg.waitForTimeout(2000); await q.press('Enter'); });
+await pg.waitForTimeout(6000);
+await p.snap('phone-news');
+print(await pg.locator('.y-news').allInnerTexts());
