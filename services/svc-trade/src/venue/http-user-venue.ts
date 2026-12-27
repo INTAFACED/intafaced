@@ -337,7 +337,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     const client = new HttpUserVenue(info.venue, info.chainId, opts, info.depositRoute, info.walletReads);
     const reads = userVenueReads((path, body) => client.read(path, body));
     return Object.assign(client, reads, {
-      fills: (account: UserVenueAccount, since: Date, past = false, opts?: { readonly fresh?: boolean }) =>
+      fills: (account: UserVenueAccount, since: Date, ...[past = false, opts]: [past?: boolean, opts?: { readonly fresh?: boolean }]) =>
         readFillPages(
           info.venue.id,
           (from) => client.readFillsPage({ account, since: from, past, ...(opts?.fresh === true ? { opts: { fresh: true } } : {}) }),
