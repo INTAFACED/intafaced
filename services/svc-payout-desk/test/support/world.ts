@@ -245,7 +245,7 @@ export class World {
     look: () => Promise<T | null | undefined | false>,
     options: { mine?: boolean | (() => Promise<boolean>); seconds?: number } = {},
   ): Promise<T> {
-    const end = Date.now() + (options.seconds ?? 240) * 1000;
+    const end = Date.now() + (options.seconds ?? 45) * 1000;
     for (let block = 0; ;) {
       const found = await look();
       if (found) return found;

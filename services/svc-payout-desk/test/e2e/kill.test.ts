@@ -108,7 +108,11 @@ describe.concurrent(`${PAYOUTS_OF_EACH * 5} payouts at once, with the server kil
           // Not reached in time, or the local chain did not take a block: that is not the same, so the reason is kept.
           await w.stopped(doomed, stopAt).then(
             () => reached.push(stopAt),
-            (err) => missed.push(`${reached.length + missed.length + 1}. ${stopAt}: ${String(err).slice(0, 500)}`),
+            (err) => {
+              missed.push(`${reached.length + missed.length + 1}. ${stopAt}: ${String(err).slice(0, 500)}`);
+              console.log(`LAB missed ${stopAt}\n` + doomed.output.split('\n').map((l: string) => 'LAB   ' + l.slice(0, 260)).join('\n'));
+              throw err;
+            },
           );
           await w.kill(doomed);
           await Promise.all(sent);
