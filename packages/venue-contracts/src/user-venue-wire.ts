@@ -265,21 +265,66 @@ export class VenueWireError extends Error {
   }
 }
 
+/** The same few prices, limits and times stand in answer after answer. Each keeps what was made of it, until so many are kept. */
+const MOST_KEPT = 16_384;
+/** The longest an amount can be written: a sign, 20 digits, the point and 18 more. Anything longer is read, but not kept. */
+const LONGEST_AMOUNT = 40;
+const amounts = new Map<string, bigint>();
+const amountTexts = new Map<bigint, string>();
+const timeTexts = new Map<number, string>();
+
+function keep<K, V>(kept: Map<K, V>, key: K, made: V): V {
+  if (kept.size >= MOST_KEPT) kept.clear();
+  kept.set(key, made);
+  return made;
+}
+
+function amountOf(text: string): bigint {
+  const before = amounts.get(text);
+  if (before !== undefined) return before;
+  const amount = parseAmount(text);
+  return text.length > LONGEST_AMOUNT ? amount : keep(amounts, text, amount);
+}
+const textOfAmount = (amount: bigint): string => amountTexts.get(amount) ?? keep(amountTexts, amount, formatAmount(amount));
+const textOfTime = (time: Date): string => timeTexts.get(time.getTime()) ?? keep(timeTexts, time.getTime(), time.toISOString());
+
 export function encodeVenueWire(value: unknown): unknown {
-  if (typeof value === 'bigint') return formatAmount(value);
-  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'bigint') return textOfAmount(value);
   if (value === null || typeof value !== 'object') return value;
-  if (Array.isArray(value)) return value.map(encodeVenueWire);
+  if (value instanceof Date) return textOfTime(value);
+  if (Array.isArray(value)) return value.map(encodeItem);
+  // A copy is made at its full size at once. An object that grows key by key is laid out anew every few keys.
+  const out: Record<string, unknown> = { ...value };
+  let gaps = false;
+  for (const key in out) {
+    const inner = out[key];
+    if (inner === undefined) gaps = true;
+    else if (key === '__proto__') return encodeByKey(value);
+    else if ((typeof inner === 'bigint' || (typeof inner === 'object' && inner !== null)) && (fieldOf(key).use & OPAQUE) === 0)
+      out[key] = encodeVenueWire(inner);
+  }
+  return gaps ? withoutGaps(out) : out;
+}
+
+const encodeItem = (item: unknown): unknown => encodeVenueWire(item);
+
+/** Assigning a key named `__proto__` sets no field, which a copy would. */
+function encodeByKey(value: object): unknown {
   const out: Record<string, unknown> = {};
   for (const [key, inner] of Object.entries(value)) {
-    if (inner === undefined) continue;
-    out[key] = OPAQUE_FIELDS.has(key) ? inner : encodeVenueWire(inner);
+    if (inner !== undefined) out[key] = OPAQUE_FIELDS.has(key) ? inner : encodeVenueWire(inner);
   }
   return out;
 }
 
+function withoutGaps(value: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key in value) if (value[key] !== undefined) out[key] = value[key];
+  return out;
+}
+
 export function decodeVenueWire<T>(value: unknown): T {
-  return decode(value, null, null) as T;
+  return decode<T>(value, PLAIN, false);
 }
 
 /** The values nobody can change any more, each with its text once there is one. A value takes its text along when it goes. */
@@ -309,11 +354,13 @@ export function venueWireText(answer: unknown): string {
   if (answer === null || typeof answer !== 'object' || !('value' in answer)) return written();
   const { value } = answer;
   if (value === null || typeof value !== 'object' || !lasting.has(value)) return written();
-  const fields = Object.entries(answer).flatMap(([key, inner]) => {
-    const text = key === 'value' ? lastingText(value) : JSON.stringify(encodeVenueWire({ [key]: inner })).slice(1, -1);
-    return text === '' ? [] : [key === 'value' ? `"value":${text}` : text];
-  });
-  return `{${fields.join(',')}}`;
+  // Put one behind the other and never joined: a join would copy the whole kept text for each reader.
+  let fields = '';
+  for (const [key, inner] of Object.entries(answer)) {
+    const text = key === 'value' ? `"value":${lastingText(value)}` : JSON.stringify(encodeVenueWire({ [key]: inner })).slice(1, -1);
+    if (text !== '') fields += fields === '' ? text : `,${text}`;
+  }
+  return `{${fields}}`;
 }
 
 const ANSWER_FIELDS: ReadonlySet<string> = new Set(['venueId,value,asOf,reportedAt', 'venueId,account,value,asOf,reportedAt']);
@@ -321,8 +368,9 @@ const ANSWER_BEGINS = /^\{"venueId":"[^"\\]*",(?:"account":"[^"\\]*",)?"value":/
 const ANSWER_ENDS = /^,"asOf":"[^"\\]*","reportedAt":(?:null|"[^"\\]*")\}$/;
 
 /** Reads an answer that came as `text`. What it says under `value` keeps the very words it came in, for whoever passes it on. */
-export function readVenueAnswer<T>(text: string, parsed: unknown = JSON.parse(text)): T {
-  const answer = decodeVenueWire<T>(parsed);
+export function readVenueAnswer<T>(text: string, parsed?: unknown): T {
+  // What is parsed here belongs to nobody else, so it is read in place.
+  const answer = parsed === undefined ? decode<T>(JSON.parse(text), PLAIN, true) : decode<T>(parsed, PLAIN, false);
   if (answer === null || typeof answer !== 'object' || !ANSWER_FIELDS.has(Object.keys(answer).join()) || !('value' in answer))
     return answer;
   const { value } = answer;
@@ -355,38 +403,92 @@ const MONEY_VALUE_PARENTS: ReadonlySet<string> = new Set([
 
 const STARTS_AS_AMOUNT = /^\s*-?\d/;
 
-function decode(value: unknown, key: string | null, parent: string | null): unknown {
-  if (key !== null && AMOUNT_FIELDS.has(key) && !AMOUNT_OR_OBJECT_FIELDS.has(key) && typeof value !== 'string') {
-    if (value === null && NULLABLE_AMOUNT_FIELDS.has(key)) return null;
+/** What a field's name says about it, all in one number, so that each key is looked up once. */
+const [AMOUNT, OR_OBJECT, NULLABLE, DATE, READ_AT_PARENT, OPAQUE, MONEY_PARENT, WORDS, PROTO] = [1, 2, 4, 8, 16, 32, 64, 128, 256] as const;
+interface Field {
+  readonly key: string;
+  readonly use: number;
+}
+/** A field whose name says nothing, and the answer itself. */
+const PLAIN: Field = { key: '', use: 0 };
+const FIELDS: ReadonlyMap<string, Field> = (() => {
+  const uses = new Map<string, number>([['__proto__', PROTO]]);
+  const named: readonly (readonly [ReadonlySet<string>, number])[] = [
+    [AMOUNT_FIELDS, AMOUNT],
+    [AMOUNT_OR_OBJECT_FIELDS, OR_OBJECT],
+    [NULLABLE_AMOUNT_FIELDS, NULLABLE],
+    [DATE_FIELDS, DATE],
+    [READ_AT_PARENTS, READ_AT_PARENT],
+    [OPAQUE_FIELDS, OPAQUE],
+    [MONEY_VALUE_PARENTS, MONEY_PARENT],
+  ];
+  for (const [names, use] of named) for (const name of names) uses.set(name, (uses.get(name) ?? 0) | use);
+  return new Map([...uses].map(([key, use]) => [key, { key, use }]));
+})();
+const fieldOf = (key: string): Field => FIELDS.get(key) ?? PLAIN;
+
+/** Two names mean what the field around them says: `value` may also be words, and `at` is only sometimes a time. */
+const VALUE_OR_WORDS: Field = { key: 'value', use: AMOUNT | OR_OBJECT | WORDS };
+const READ_AT: Field = { key: 'at', use: DATE };
+function fieldIn(parent: Field, key: string): Field {
+  if (key === 'value' && (parent.use & MONEY_PARENT) === 0) return VALUE_OR_WORDS;
+  if (key === 'at' && (parent.use & READ_AT_PARENT) !== 0) return READ_AT;
+  return fieldOf(key);
+}
+
+/** `own`: nobody else holds `value`, so it may be changed where it stands. */
+function decode<T>(value: unknown, field: Field, own: boolean): T;
+function decode(value: unknown, field: Field, own: boolean): unknown {
+  const { key, use } = field;
+  if (typeof value === 'string') return decodeText(value, field);
+  if ((use & (AMOUNT | OR_OBJECT)) === AMOUNT) {
+    if (value === null && (use & NULLABLE) !== 0) return null;
     if (typeof value === 'number') throw new VenueWireError(`${key} is a JSON number; money travels as a decimal string`);
     throw new VenueWireError(
       `${key} must be a decimal string, got ${value === null ? 'null' : Array.isArray(value) ? 'an array' : typeof value}`,
     );
   }
-  if (Array.isArray(value)) return value.map((item) => decode(item, key, parent));
-  if (value !== null && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, inner] of Object.entries(value)) out[k] = OPAQUE_FIELDS.has(k) ? inner : decode(inner, k, key);
-    return out;
-  }
-  if (key === null) return value;
-  if (AMOUNT_FIELDS.has(key)) {
-    if (typeof value === 'number') throw new VenueWireError(`${key} is a JSON number; money travels as a decimal string`);
-    if (typeof value === 'string') {
-      const words = key === 'value' && (parent === null || !MONEY_VALUE_PARENTS.has(parent)) && !STARTS_AS_AMOUNT.test(value);
-      // Known to be words before it is tried: a list of markets holds hundreds, and an error for each is slow.
-      if (words) return value;
-      try {
-        return parseAmount(value);
-      } catch (err) {
-        if (key === 'value' && (parent === null || !MONEY_VALUE_PARENTS.has(parent))) return value;
-        throw new VenueWireError(`${key}: ${err instanceof Error ? err.message : String(err)}`);
-      }
+  if (Array.isArray(value)) {
+    const items: unknown[] = own ? value : value.slice();
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (item === undefined) continue;
+      const read: unknown = decode(item, field, own);
+      if (read !== item) items[i] = read;
     }
+    return items;
+  }
+  if (value === null || typeof value !== 'object') {
+    if ((use & AMOUNT) !== 0 && typeof value === 'number')
+      throw new VenueWireError(`${key} is a JSON number; money travels as a decimal string`);
     return value;
   }
-  const isDate = DATE_FIELDS.has(key) || (key === 'at' && parent !== null && READ_AT_PARENTS.has(parent));
-  if (isDate && typeof value === 'string') {
+  // A copy is made at its full size at once. An object that grows key by key is laid out anew every few keys.
+  const out = own ? (value as Record<string, unknown>) : { ...value };
+  for (const k in out) {
+    const inner = out[k];
+    const innerField = fieldIn(field, k);
+    if ((innerField.use & OPAQUE) !== 0 || (innerField === PLAIN && (inner === null || typeof inner !== 'object'))) continue;
+    const read: unknown = decode(inner, innerField, own);
+    // Assigning a key named `__proto__` sets no field, and here one stands already.
+    if (innerField.use === PROTO) delete out[k];
+    if (read !== inner || innerField.use === PROTO) out[k] = read;
+  }
+  return out;
+}
+
+function decodeText(value: string, { key, use }: Field): unknown {
+  if ((use & AMOUNT) !== 0) {
+    // Known to be words before it is tried: a list of markets holds hundreds, and an error for each is slow.
+    if ((use & WORDS) !== 0 && !STARTS_AS_AMOUNT.test(value)) return value;
+    try {
+      return amountOf(value);
+    } catch (err) {
+      if ((use & WORDS) !== 0) return value;
+      throw new VenueWireError(`${key}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  if ((use & DATE) !== 0) {
     const at = new Date(value);
     if (Number.isNaN(at.getTime())) throw new VenueWireError(`${key} "${value}" is not a time`);
     return at;
