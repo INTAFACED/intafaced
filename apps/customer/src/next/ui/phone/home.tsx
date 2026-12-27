@@ -78,7 +78,7 @@ import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
 import { Track } from '../glass/parts.tsx';
 import { Small } from '../glass/small.tsx';
-import { useWould, type TradeThen } from '../glass/would.ts';
+import { useFreshLeverage, useWould, type TradeThen } from '../glass/would.ts';
 import { useOpens, type Any } from './opens.ts';
 import { Pane } from './pool.tsx';
 import { Scrub } from './scrub.tsx';
@@ -479,7 +479,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {trades.length || fresh || (expected && !visits) ? (
         <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
           <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open trades</Title>
-          {fresh ? <Then id={fresh.fresh!.market} t={fresh} was={null} lever={fresh.fresh!.leverage || '1'} /> : null}
+          {fresh?.fresh ? <Fresh t={fresh} fresh={fresh.fresh} /> : null}
           {trades.length ? (
             !visits && !first.previewing && !oneLineMode ? (
               <div className="trade-risks">
@@ -1315,7 +1315,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   );
 });
 /** The same trade as it would stand after the sentence that is being typed. Nothing of it was sent. */
-function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | null; lever: string }): JSX.Element {
+function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | null; lever: Dec | null }): JSX.Element {
   const plug = usePlug(),
     b = baseOf(plug, id),
     gone = isZero(t.size);
@@ -1326,7 +1326,7 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
       name={
         <>
           {b}
-          <em>{lever}×</em>
+          {lever ? <em>{lever}×</em> : null}
         </>
       }
       sub={<span className={t.side}>{t.side === 'long' ? 'Long' : 'Short'}</span>}
@@ -1339,6 +1339,9 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
   );
 }
 /** A trade that isn't there yet takes its place among the others while it is typed. */
+const Fresh = ({ t, fresh }: { t: TradeThen; fresh: NonNullable<TradeThen['fresh']> }): JSX.Element => (
+  <Then id={fresh.market} t={t} was={null} lever={useFreshLeverage(fresh)} />
+);
 const useFresh = (): TradeThen | null => useWould((x) => [...x.trades.values()].find((y) => y.fresh) ?? null);
 const First = ({ id, name, symbol, main }: { id: string; name: string; symbol: string; main: MarketId }): JSX.Element => {
   const path = useKnown(usePlug().daily?.paths?.('1D'))?.[id];

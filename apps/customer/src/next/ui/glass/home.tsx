@@ -68,7 +68,7 @@ import { Guard } from '../columns/guard.tsx';
 import { later, Waits } from '../columns/later.tsx';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
-import { useWould, type TradeThen } from './would.ts';
+import { useFreshLeverage, useWould, type TradeThen } from './would.ts';
 import { useKept } from '../columns/kept.ts';
 
 const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
@@ -983,7 +983,7 @@ function LastTrade({ p }: { p: Position }): JSX.Element {
   );
 }
 /** The same trade as it would stand after what is typed at the top. Nothing of it was sent. */
-function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | null; lever: string }): JSX.Element {
+function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | null; lever: Dec | null }): JSX.Element {
   const plug = usePlug(),
     b = baseOf(plug, id),
     gone = isZero(t.size);
@@ -993,7 +993,8 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
       <span className="name">
         <b>{b}</b>
         <small>
-          <span className={t.side}>{t.side === 'long' ? 'Long' : 'Short'}</span> {lever}×
+          <span className={t.side}>{t.side === 'long' ? 'Long' : 'Short'}</span>
+          {lever ? ` ${lever}×` : null}
           {was ? (
             <>
               , <i>{whole(was)}</i>
@@ -1012,8 +1013,11 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
 /** A trade that isn't there yet takes its place among the others while it is typed. */
 function Coming1(): JSX.Element | null {
   const t = useWould((x) => [...x.trades.values()].find((y) => y.fresh));
-  return t?.fresh ? <Then id={t.fresh.market} t={t} was={null} lever={t.fresh.leverage || '1'} /> : null;
+  return t?.fresh ? <Fresh t={t} fresh={t.fresh} /> : null;
 }
+const Fresh = ({ t, fresh }: { t: TradeThen; fresh: NonNullable<TradeThen['fresh']> }): JSX.Element => (
+  <Then id={fresh.market} t={t} was={null} lever={useFreshLeverage(fresh)} />
+);
 const summed = (all: readonly (Dec | null | undefined)[]): Dec | null =>
   all.length && all.every((x) => x) ? (all as Dec[]).reduce((a, b) => add(a, b)) : null;
 const Have = memo(function Have({ asset, name }: { asset: string; name: string }): JSX.Element {
