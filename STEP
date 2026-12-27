@@ -1,0 +1,30 @@
+// Ten ordinary public accounts are pasted within one minute, one every five seconds, each by another visitor. How long until each sees their last trade?
+const sets = [["0xfd8f979e26cce0c2891c6e00f18f208521e0e080", "0x78303ed98b6b4a55b9f499ba03682f23fa2d46ea", "0xf47237079aeec748370d5ac827747f490e8f5d8b", "0x3a528023d435c9d89f6a0e9c182b6d6d6dc0ac8c", "0xcf5b613e5df71952c0bc971dc7316923f8d03546", "0xa243ecc646b1ce99c8c2810b6581cce76ec6f989", "0x0369cfff192ab593feffb1be1c6820b06800eef2", "0x76c2cd1b8a249f465f8445c455cb78e0eed36f1e", "0x327d7d4278883f0664f4691d3af43365f8662937", "0x8b7b392bb6c6752ba345e1f3bdb9c8bfdb8e1b8a"], ["0x1da5bcd75d2bdc41d8372e976f2f665479e73151", "0xa6cbb549335b088f3d29166d82f588a675e93a97", "0x47bff18e462912ab61a465b2bc229e3857491aa6", "0x47add9a56df66b524d5e2c1993a43cde53b6ed85", "0x3d97425303dc382923335758f7524a0ef1b970d5", "0x876bbc52c64e1e34e68d30a18816d651aec2cb46", "0xb9911c4bfedc64224067cd2b829030bcca0b8eb9", "0x75dacaf3c87ffa170aaf0482af68086e091ccdaa", "0xc5ba6b6e5bbda82311d99c07b3f7c090d4f9dbbd", "0x603e7655b7bd063e9a413fcdfe2c5bbcd18606a3"], ["0xd1ff07e267bfad2259f7b3fde122c1b264c9db52", "0x15c4f32524082ba3193e093a1f6cf431e7bf3c54", "0xb8c23b4c0151c0919035b9faf0b46c70ef8d1406", "0x4675a6d0920adb300242db2d3de125623d0e5ec5", "0xa6eff0bdf849832e2611d41e1f0cfae4bcac51e8", "0xf68c95d18af57eb927c93315bb3cad294984628c", "0xb011f0a9c9bdecd921b90e906113e171ddacccce", "0x0903f51b010c75d921438593d96aaf2f54c36f81", "0x3e747d84f31d7669f90fa286d6f993e0e0719502", "0xca3978b46be66a00f8d88075b1c517db3fe0e4ac"]];
+const call = (path, input) => t.page.evaluate(async ([path, input]) => { const r = await fetch(`/api/trade/trpc/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) }); const x = await r.json(); return x.result?.data ?? x; }, [path, input]);
+const COINS = ['LTC', 'BCH', 'AVAX', 'LINK', 'DOT', 'UNI', 'AAVE', 'CRV', 'LDO', 'APT', 'ARB', 'OP', 'SUI', 'SEI', 'TIA', 'INJ', 'NEAR', 'ATOM', 'FIL', 'WLD', 'DOGE', 'XRP', 'BNB', 'ADA', 'TRX', 'TON', 'JUP', 'PYTH', 'ENA', 'PENDLE'];
+const chart = (coin) => t.page.evaluate(async (coin) => { const at = performance.now(); const r = await fetch(`/api/v1/venue/chart-candles?interval=5m&limit=240&symbol=${coin}-PERP`); await r.text(); return [Math.round(performance.now() - at), r.status]; }, coin);
+let nth = 0;
+const person = async (address) => {
+  const visitor = crypto.randomUUID(), t0 = Date.now();
+  let a = await call('accountLook.read', { visitor, address });
+  while (['waiting', 'reading'].includes(a.reading?.state)) { await kit.wait(100); a = await call('accountLook.read', { visitor }); }
+  const read = Date.now() - t0, r = a.reading;
+  if (r?.state !== 'done') return { failed: r?.failure ?? JSON.stringify(a).slice(0, 100) };
+  let shown = null, page = null, funded = null, first = null, later = 0, last = null, b;
+  for (;;) {
+    b = (await call('accountLook.before', { visitor, reading: r.id })).before;
+    if (shown === null && b && b.closed.length + b.fills.length) { shown = Date.now() - t0; page = b.fills; }
+    if (first === null && b?.closed.length) { first = Date.now() - t0; funded = b.closed[0].trade?.funding ?? null; if (funded !== null) funded = 'at once'; last = JSON.stringify(b.closed[0].closedAt) + b.closed[0].symbol + b.closed[0].result; }
+    if (!b || b.state === 'here' || b.state === 'missing' || Date.now() - t0 > 150000) break;
+    if (b.state === 'too_often') { later += 1; await kit.wait(61000); } else await kit.wait(first === null ? 200 : 1000);
+  }
+  const fills = page && b.state === 'here' ? JSON.stringify(page) === JSON.stringify(b.fills.slice(0, page.length)) : null;
+  return { read, shown, fills, funded,  ended: b?.closed.length ? 1 : 0, state: b?.state, first, whole: Date.now() - t0, state: b?.state, later, closed: b?.closed.length, same: first === null ? null : last === JSON.stringify(b.closed[0]?.closedAt) + b.closed[0]?.symbol + b.closed[0]?.result };
+};
+for (const [n, list] of sets.slice(0, 2).entries()) {
+  const at = Date.now(), charts = [];
+  const all = await Promise.all(list.map(async (address, i) => { await kit.wait(i * 5000); charts.push(chart(COINS[nth++ % COINS.length])); return person(address); }));
+  const c = await Promise.all(charts);
+  print(JSON.stringify({ round: n, took: Date.now() - at, shown: all.map((x) => x.shown ?? 'none'), fills: all.map((x) => x.fills), funded: all.map((x) => x.funded ?? null), states: all.map((x) => `${x.state} ${x.closed}`), first: all.map((x) => x.first ?? x.failed ?? 'none'), later: all.map((x) => x.later), whole: all.map((x) => x.whole), read: all.map((x) => x.read), same: all.map((x) => x.same), charts: c.map(([ms, s]) => (s === 200 ? ms : s)) }));
+  if (n + 1 < 2) await kit.wait(60000);
+}
