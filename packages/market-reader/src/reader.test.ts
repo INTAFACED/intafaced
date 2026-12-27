@@ -1,7 +1,7 @@
 import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSocket, OWN_CTXS, fakeFetch, listings, type Answers } from './fake-exchange.testkit.js';
-import { MarketReader, type KeptCandles, type KeptChart, type RealCandle } from './index.js';
+import { MarketReader, type KeptCandles, type KeptChart, type RealBook, type RealCandle } from './index.js';
 
 const START = 1_797_960_000_000;
 
@@ -28,6 +28,7 @@ const trade = (coin: string, tid: number, time: number, side = 'B') => ({
 async function following(coins: readonly string[], dexs: readonly string[] = [], answers?: Answers, kept?: KeptCandles) {
   const said: string[] = [];
   const warned: string[] = [];
+  const books: RealBook[] = [];
   const sockets: FakeSocket[] = [];
   const { fetch, calls } = fakeFetch(answers);
   const reader = new MarketReader({
@@ -41,8 +42,10 @@ async function following(coins: readonly string[], dexs: readonly string[] = [],
     },
     warn: (message) => warned.push(message),
     events: {
-      onBook: (b) =>
-        said.push(`book ${b.coin} ${b.bids.map((l) => `${l.px}x${l.sz}`).join(' ')} | ${b.asks.map((l) => `${l.px}x${l.sz}`).join(' ')}`),
+      onBook: (b) => {
+        books.push(b);
+        said.push(`book ${b.coin} ${b.bids.map((l) => `${l.px}x${l.sz}`).join(' ')} | ${b.asks.map((l) => `${l.px}x${l.sz}`).join(' ')}`);
+      },
       onTrades: (coin, trades) => said.push(`trades ${coin} ${trades.map((t) => `${t.id}:${t.takerSide}`).join(' ')}`),
       onPrices: (p) => said.push(`prices ${p.coin} ${p.mark}`),
       onAway: (names) => said.push(`away ${names.join(' ')}`),
@@ -53,7 +56,7 @@ async function following(coins: readonly string[], dexs: readonly string[] = [],
   const last = () => sockets.at(-1)!;
   last().open();
   const heard = () => said.splice(0);
-  return { reader, sockets, last, heard, warned, calls };
+  return { reader, sockets, last, heard, warned, calls, books };
 }
 
 const real = (socket: FakeSocket) => {
@@ -101,6 +104,44 @@ describe('the stream', () => {
     expect(heard()).toEqual(REAL);
     expect(reader.status()).toMatchObject({ away: [], restarts: 0 });
   });
+});
+
+// Catches: a book the consumer already has changing under it, and a level lost, doubled or out of place when little of a book is read again.
+it('a change moves only what it names, and the books told before it stay as they were', async () => {
+  const { reader, last, books } = await following(['BTC']);
+  last().say(
+    'l2',
+    book(
+      'BTC',
+      [
+        ['99.0', '1.0'],
+        ['98.0', '2.0'],
+        ['97.0', '3.0'],
+      ],
+      [['101.0', '1.0']],
+    ),
+  );
+  const moved = change(
+    'BTC',
+    [[0, 2], []],
+    [
+      [
+        { p: '96.0', s: '5.0' },
+        { p: '98.0', s: '4.0' },
+        { p: '98.5', s: '6.0' },
+      ],
+      [],
+    ],
+  );
+  last().say('l2', { u: moved });
+  last().say('l2', { u: change('BTC', [[], []], [[{ p: '98.0', s: '4.0' }], []], Date.now() + 1) });
+  last().say('l2', { u: change('BTC', [[1], []], [[], [{ p: '100.0', s: '7.0' }]], Date.now() + 2) });
+  expect(books.map(({ bids, asks }) => [bids, asks].map((side) => side.map(({ px, sz }) => `${px}x${sz}`).join(' ')))).toEqual([
+    ['99.0x1.0 98.0x2.0 97.0x3.0', '101.0x1.0'],
+    ['98.5x6.0 98.0x4.0 96.0x5.0', '101.0x1.0'],
+    ['98.5x6.0 96.0x5.0', '100.0x7.0 101.0x1.0'],
+  ]);
+  expect(reader.status().restarts).toBe(0);
 });
 
 describe('the price is away', () => {
