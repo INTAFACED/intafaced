@@ -2,25 +2,13 @@
  "runs": [],
  "pairs": [
   {
-   "name": "no-ps-1",
-   "before": "fe24617276b60bd253b4f1b74fd6bf626209c490",
-   "after": "x10/no-ps",
-   "mode": "starts"
-  },
-  {
-   "name": "all-starts-1",
-   "before": "fe24617276b60bd253b4f1b74fd6bf626209c490",
-   "after": "bench/services-starts-all",
-   "mode": "starts"
-  },
-  {
-   "name": "ahead-3",
-   "before": "bench/services-both-no-ps",
-   "after": "bench/services-starts-all",
+   "name": "starts-profile",
+   "before": "fe29c4e88afae3faa6772d6ed016e5439d93121a",
+   "after": "bench/services-both-no-ps",
    "mode": "starts"
   }
  ],
  "past": "",
  "script": "past.mjs",
- "at": 1798354926
+ "at": 1798355230
 }

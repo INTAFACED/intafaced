@@ -387,6 +387,12 @@ if (SET) {
     await set.inTurn('first', () => stack(['start', '--no-admin']));
     await set.againStarts({ result, stack, startCost, STATE, save, say, running, memory, round, sum }, 6);
     await stack(['stop']);
+    await set.inTurn('profiled', async () => {
+      const again = path.join(OUT, 'again');
+      await stack(['start', '--no-admin'], { NODE_OPTIONS: `--cpu-prof --cpu-prof-interval=500 --cpu-prof-dir=${again}` });
+      await stack(['stop']);
+      for (const file of fs.readdirSync(again)) say(`\n-- a start of the whole set, ${file}\n${topOf(path.join(again, file), REPO, 30)}`);
+    });
     process.exit(0);
   }
 }
