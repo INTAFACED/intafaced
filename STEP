@@ -1,35 +1,7 @@
-const ticket = page.locator('.ticket').first();
-const key = async () => (await ticket.locator('.orderAction').innerText()).replace(/\s+/g, ' ');
-const dialog = async () => (await page.locator('dialog[open]').last().innerText().catch(() => 'no window')).replace(/\s+/g, ' ').slice(0, 300);
-const orders = async () => (await page.locator('.panel', { hasText: 'Open orders' }).last().innerText()).replace(/\s+/g, ' ').slice(0, 80);
-// A market order opens its review.
-await ticket.locator('[data-label="Size"] input').fill('500');
-await page.waitForTimeout(700);
-print('MARKET ' + (await key()));
-await ticket.locator('.orderAction button.cta').click();
-await page.waitForTimeout(1500);
-print('MARKET WINDOW ' + (await dialog()));
-await t.snap('once-market');
-await page.keyboard.press('Escape');
-await page.waitForTimeout(600);
-// More than $10,000.
-await ticket.getByText('limit', { exact: true }).first().click();
-await ticket.locator('[data-label="Limit price"] input').fill('48500');
-await ticket.getByText('Auto-sell', { exact: true }).first().click();
-await page.waitForTimeout(700);
-print('LIMIT ' + (await key()));
-// Off again through the search.
-await page.keyboard.press('Control+k');
-await page.waitForTimeout(900);
-await page.keyboard.type('one-click trading');
-await page.waitForTimeout(1200);
-print('SEARCH ' + (await dialog()));
-await page.keyboard.press('Enter');
-await page.waitForTimeout(900);
-print('NOTICE ' + (await page.locator('.notice').innerText().catch(() => 'none')) + ' | window: ' + (await page.locator('dialog[open]').count()));
-print('OFF KEY ' + (await key()));
-await ticket.locator('.orderAction button.cta').click();
-await page.waitForTimeout(1500);
-print('OFF WINDOW ' + (await dialog()));
-await page.keyboard.press('Escape');
-print(await orders());
+const t1 = Date.now();
+await t.go('/trade/futures'); print('desk', Date.now() - t1); await t.snap('desk');
+await t.page.mouse.wheel(0, 600); await t.snap('desk-scrolled');
+await t.go('/money'); print('money', await t.page.evaluate(() => document.body.innerText).then((x) => x.slice(0, 200)));
+await t.snap('money');
+const p = await kit.another('phone').catch((e) => (print('another', String(e.message).slice(0, 200)), null));
+if (p) { const q = p.t ?? p; await q.go('/home'); await q.snap('home'); print('phone', await q.page.title()); }

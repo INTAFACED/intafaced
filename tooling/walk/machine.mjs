@@ -210,15 +210,11 @@ async function stand() {
     if (opened[size]) return opened[size];
     const from = size === 'laptop' ? null : await (await open()).keep();
     if (from) from.state.cookies = from.state.cookies.filter((c) => c.name !== 'ifc_rt');
-    return (opened[size] = await kit.openTester({ size, ...from }));
-  };
-  const home = async (size = 'laptop') => {
-    const t = await open(size);
-    await t.page.goto(`${kit.PUBLIC}/`);
-    await t.settle();
-    if (await kit.vis(kit.btn(t.page, 'Sign in').first())) await kit.signIn(t, who);
+    const t = (opened[size] = await kit.openTester({ size, ...from }));
+    if (from) await kit.comeIn(t, who);
     return t;
   };
+  const home = async (size = 'laptop') => kit.home(await open(size), who);
   let user = null;
   const screens = async (print) => {
     for (const [size, t] of Object.entries(opened)) print(`the ${size} screen then: ${await t.snap(`error-${Date.now()}`).catch(kit.why)}`);
@@ -258,12 +254,14 @@ async function stand() {
     }
   });
   if (!ready) return (process.exitCode = 1);
+  if (!start.first) await kit.rest().catch(() => {});
 
   const Step = stand.constructor;
   const step = (code) => async (print) => {
     let timer;
     const late = new Promise((_, no) => (timer = setTimeout(() => no(Error(`step exceeded ${STEP_MIN} min`)), STEP_MIN * 60_000)));
     try {
+      await kit.wake();
       const t = await open();
       const run = new Step('t', 'page', 'user', 'open', 'home', 'kit', 'print', code);
       const said = await Promise.race([run(t, t.page, user, open, home, kit, print), late]);
@@ -275,6 +273,8 @@ async function stand() {
       return false;
     } finally {
       clearTimeout(timer);
+      // Until the next step comes, half a minute on average, nobody looks.
+      await kit.rest().catch((e) => console.log(`the browser goes on between two steps: ${kit.why(e)}`));
     }
   };
   const git = (...args) => sh('git', ['-C', walk, ...args]);
