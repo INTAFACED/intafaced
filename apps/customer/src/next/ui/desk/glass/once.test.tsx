@@ -132,3 +132,83 @@ test('an order that was refused isn’t told as one', async () => {
   expect(document.querySelector('.glassReceipt')).toBeNull();
   expect(document.querySelector('dialog')!.textContent).toContain('No price now.');
 });
+
+/** The order column's button, behind the review's window: the page under a modal window gets no press of its own, so each lands on the window. */
+const column = () => {
+  const at = { left: 900, right: 1100, top: 600, bottom: 640 },
+    button = document.createElement('button');
+  button.dataset['places'] = 'true';
+  button.getBoundingClientRect = () => ({ ...at, x: at.left, y: at.top, width: 200, height: 40, toJSON: () => '' });
+  document.body.append(Object.assign(document.createElement('section'), { className: 'ticket' }));
+  document.querySelector('.ticket')!.append(button);
+  const press = (x: number, y: number) =>
+    act(async () => {
+      const on = document.querySelector('dialog')!,
+        where = { bubbles: true, clientX: x, clientY: y };
+      on.getBoundingClientRect = () => ({
+        left: 300,
+        right: 800,
+        top: 40,
+        bottom: 200,
+        x: 300,
+        y: 40,
+        width: 500,
+        height: 160,
+        toJSON: () => '',
+      });
+      on.dispatchEvent(new PointerEvent('pointerdown', where));
+      on.dispatchEvent(new MouseEvent('click', where));
+    });
+  return { press: () => press(1000, 620), beside: () => press(100, 700) };
+};
+
+// Catches: the column's big "Place order" that put the review away instead of placing, and one that places it a second time.
+test('the column’s button places the order that is in review, once', async () => {
+  send.mockResolvedValue(filled);
+  const { press } = column();
+  await press();
+  await act(async () => vi.advanceTimersByTime(200));
+  await press();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0]![0]).toMatchObject({ id: 'one', draft: buy });
+  expect(document.querySelector('.glassReceipt')?.textContent).toContain('Bought 0.01 BTC');
+  expect(close).not.toHaveBeenCalled();
+});
+test.each(['the review’s first', 'the column’s first'])('a double press across both buttons, %s, is one order', async (which) => {
+  let answer: (out: Outcome) => void = () => {};
+  send.mockReturnValue(new Promise((done) => (answer = done)));
+  const { press } = column(),
+    own = () => act(async () => last().click()),
+    both = which.startsWith('the review') ? [own, press] : [press, own];
+  for (const one of both) await one();
+  await act(async () => answer(filled));
+  // And again once it is told, each still inside a double click.
+  await act(async () => vi.advanceTimersByTime(150));
+  for (const one of both) await one();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect([close.mock.calls, popup.mock.calls]).toEqual([[], []]);
+});
+// Catches: a slow double click on "Review order", which sends an order nobody has read.
+test('the second click of “Review order” sends nothing and leaves the review open', async () => {
+  await act(async () => root.unmount());
+  root = createRoot(document.getElementById('root')!);
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ review: () => {}, popup, tell: () => {}, market: 'BTC-PERP' } as never}>
+          <Review draft={buy} close={close} accepted={() => {}} />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const { press } = column();
+  await act(async () => vi.advanceTimersByTime(600));
+  await press();
+  expect(send).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+});
+test('a press anywhere else beside the review still puts it away, and sends nothing', async () => {
+  await column().beside();
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(send).not.toHaveBeenCalled();
+});

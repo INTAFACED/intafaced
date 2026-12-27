@@ -38,7 +38,7 @@ import { freeMoments, thinLine } from './base/free';
 import { askPublic, publicRead } from './base/figures';
 import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
-import { seatAgain, takeFromFilm, type FromFilm } from './enter/from-film';
+import { beginsAt, seatAgain, seatOfVisitor, takeFromFilm, type FromFilm } from './enter/from-film';
 import { lastOfTheFilm } from './enter/last-of-the-film';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
@@ -606,7 +606,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
 export function begin(): void {
   const signedIn = pageSession.getState().session !== null,
     came = hearFilm();
-  seat = came?.seat ?? seatAgain();
+  seat = came?.seat ?? seatAgain() ?? (signedIn ? null : seatOfVisitor());
+  if (!signedIn && location.pathname === '/') history.replaceState(null, '', beginsAt(small()) + location.search);
   // Whoever is signed in goes to their own account where a visitor stands at the door.
   if (signedIn && came?.signedIn) history.replaceState(null, '', came.signedIn);
   const door = doorBefore(location, signedIn);

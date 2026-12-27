@@ -14,6 +14,7 @@ import type { Before } from '../../../plug/copy';
 import { base, Buffered, cash, day, doneAt, Icon, Pair, price, time, tone, units, useFeed, usePlug, useShell, val } from '../core';
 import { useLook } from '../look-up';
 import { Head } from '../look';
+import { LastWeek } from './Snapshot';
 import './own-trades.css';
 
 const NOT_READ: Live<Before> = still<Before>({ is: 'loading' });
@@ -198,8 +199,11 @@ export function OwnTicket({ m, of }: { m: Market; of: LastTrade }) {
             </p>
           </div>
         )}
-        <small className="viewOnly">View only · Read {time(read)}</small>
-        <BackToPlay />
+        <LastWeek m={m} />
+        <footer>
+          <small className="viewOnly">View only · Read {time(read)}</small>
+          <BackToPlay />
+        </footer>
       </div>
     </section>
   );
@@ -223,6 +227,7 @@ export function EndedTicket({ m, of }: { m: Market; of: Ended }) {
           <Pair name="Last price">{price(of.fills.at(-1)!.price, m)}</Pair>
         </div>
         <Fills fills={of.fills} count={null} m={m} />
+        <LastWeek m={m} />
         <OwnFoot />
       </div>
     </section>
@@ -235,7 +240,7 @@ export function OwnFoot() {
     before = useFeed(borrowed?.before ?? NOT_READ);
   if (!useOwnView() || at === undefined) return null;
   return (
-    <div className="ownTrade">
+    <footer className="ownTrade">
       {before.is === 'loading' && (
         <small className="muted" role="status">
           Reading your last trade…
@@ -244,7 +249,7 @@ export function OwnFoot() {
       {before.is === 'unknown' && <small className="muted">{before.why}</small>}
       <small className="viewOnly">View only · Read {time(at)}</small>
       <BackToPlay />
-    </div>
+    </footer>
   );
 }
 /** Their finished trades, the newest first. A press puts one on the chart and in the panel beside it. */

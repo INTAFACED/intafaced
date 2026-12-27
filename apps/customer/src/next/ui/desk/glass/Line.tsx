@@ -9,6 +9,7 @@ import type { OwnWallet } from '../../../plug';
 import { Icon, useFeed, usePlug, useShell, val } from '../core';
 import { pageSize } from '../../../base/size';
 import { onAsked, standsAt } from './ask';
+import { useHoldsEnter } from './keys';
 import { Return } from './Return';
 import { useHere } from '../parts/TakeOver';
 import './glass.css';
@@ -125,6 +126,7 @@ export function GlassLine() {
     return () => clearTimeout(t);
   }, [phase]);
   const open_ = phase === 'line' || phase === 'address';
+  useHoldsEnter('line', open_ && here);
   useEffect(() => {
     if (!open_) return;
     const beside = (e: Event) => {

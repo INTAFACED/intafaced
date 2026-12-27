@@ -70,6 +70,7 @@ import { useMeant } from '../columns/meant.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
 import { GuestDoor, useHere, useVisits } from './parts/TakeOver';
 import { briefOf, isBrief, isDone } from '../../base/brief';
+import { pressedBeside, useHoldsEnter, useLendsButton } from './glass/keys';
 import { GlassReceipt } from './glass/Receipt';
 import { Return } from './glass/Return';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
@@ -492,12 +493,14 @@ function Confirm({
   const reviewGuardCap = reviewSide ? stopCap(reviewSide) : MIXED_STOP_CAP;
   const reviewNoStop = reviewSide ? noStopStatus(reviewSide) : `No ${MIXED_STOP}`;
   const inBrief = glass ? briefOf(d, v, m, last ?? null, FIGURES) : null;
+  const off = busy || turning || !awake || !!held || stale || !remaining || (!!wider && !acknowledged);
+  useLendsButton(glass && d.do === 'open', !off, busy, () => send(keepWidth));
   const button = (
     <button
       ref={go}
       className={'primary ' + (danger ? 'danger' : (opens?.side ?? ''))}
       type="button"
-      disabled={busy || turning || !awake || !!held || stale || !remaining || (!!wider && !acknowledged)}
+      disabled={off}
       onKeyDown={(e) => {
         if (e.repeat) e.preventDefault();
       }}
@@ -568,9 +571,11 @@ function Confirm({
           />
         )}
         {wider && (
-          <label className="spread glassNote">
-            {wider.less ? cash(wider.less) + ' more at risk' : 'This moves your stop further away'}
+          <label className="glassNote glassAgrees">
             <input type="checkbox" checked={acknowledged} onChange={(e) => acknowledge(e.target.checked)} />
+            {wider.less
+              ? `Yes, I may lose ${cash(wider.less)} more than with the old stop.`
+              : 'Yes, my stop may stand further away than the old one.'}
           </label>
         )}
       </>
@@ -1519,6 +1524,9 @@ export function Review({
     [busy, setBusy] = useState(false),
     [out, result] = useState<Outcome | null>(null);
   const glass = useHere() && isBrief(draft);
+  useHoldsEnter('review', glass);
+  const [opened] = useState(() => performance.now()),
+    /** When it was sent, on the clock that no change of the time moves. */ gone = useRef<number | null>(null);
   const changed = useReviewChanged(p, busy || !!out),
     dismiss = changed && !busy && !out;
   useEffect(() => {
@@ -1686,6 +1694,7 @@ export function Review({
     }
     // Two clicks can arrive before React disables the button. Only the first starts the press.
     lock.current = true;
+    gone.current = performance.now();
     onStart();
     setSealed(read);
     refuse(null);
@@ -1775,7 +1784,15 @@ export function Review({
   /** There is nothing left to decide or to find out. */
   const final = late ? late.reached : out?.result === 'accepted' && (out.parts ?? []).every((x) => x.state === 'done');
   return (
-    <Window title={title} kind={glass ? 'review glass' : 'review'} busy={busy} beside={final || (glass && !out)} stop={stop} close={close}>
+    <Window
+      title={title}
+      kind={glass ? 'review glass' : 'review'}
+      busy={busy}
+      beside={final || (glass && !out)}
+      meant={glass ? (at) => pressedBeside(at, opened, gone.current) : undefined}
+      stop={stop}
+      close={close}
+    >
       {p.mode === 'watching' && <small>View only</small>}
       {!sealed && glass ? (
         <div className="glassSays" role="status">

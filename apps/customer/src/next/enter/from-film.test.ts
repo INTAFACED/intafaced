@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it } from 'vitest';
 import { hrefOf, visitAt } from '../places';
-import { seatAgain, takeFromFilm } from './from-film';
+import { beginsAt, seatAgain, seatOfVisitor, takeFromFilm } from './from-film';
 
 const arrive = (href: string, phone = false) => {
   const at = new URL(href, 'https://app.example'),
@@ -119,4 +119,13 @@ it('the desk stays the film’s one after a reload, and in this browser for whoe
 
   for (const store of [localStorage, sessionStorage]) for (const key of Object.keys(store)) store.setItem(key, 'withdraw');
   expect(seatAgain()).toBeNull();
+});
+
+// Catches: the bare address that shows somebody new another, half empty desk than the one the film ends on.
+it('whoever isn’t signed in begins at the film’s own desk, and on a phone with the page of Bitcoin', () => {
+  const film = arrive(`${DESK}?from=film&place=charts&layout=2`).film!.seat,
+    bare = seatOfVisitor();
+  expect([bare.desk, bare.charts]).toEqual([film.desk, film.charts]);
+  expect([bare.box, bare.take(), bare.sits()]).toEqual([null, null, false]);
+  expect([beginsAt(false), beginsAt(true)]).toEqual([DESK, '/coin/BTC']);
 });

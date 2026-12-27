@@ -84,6 +84,9 @@
       font-style: normal;
       color: var(--w3);
     }
+    & [data-open] {
+      text-align: end;
+    }
     & span {
       font-size: 13.5px;
       line-height: 19px;

@@ -65,17 +65,32 @@ function ToHome({ children }: { children: ReactNode }): ReactNode {
 const STILL_MS = 810;
 /** Once for each time the app is opened. */
 let came = false;
+/** The coin their play money stood at when they asked for their own trades: the way back ends there. */
+let left: string | null = null;
 /** The reading whose last trade this phone has gone to already. */
 let led: number | null = null;
 
 /** While an address is read, every part of the page asks that account, and nothing on it can be sent. */
 function HereCoin(p: { a: Asset; future: string; at: number }): JSX.Element {
   const house = useContext(HouseIs),
+    opens = useOpens(),
     own = useBorrowed(house.plug),
     around = useMemo(() => (own ? { ...house, plug: own } : house), [house, own]);
   return (
     <HouseIs.Provider value={around}>
-      <Page {...p} own={!!own} back={() => void house.plug.copy?.clear()} read={(address) => house.plug.copy?.read({ address })} />
+      <Page
+        {...p}
+        own={!!own}
+        back={() => {
+          void house.plug.copy?.clear();
+          if (left !== null && left !== p.a.id) opens({ k: 'coin', id: left }, p.at - 1);
+          left = null;
+        }}
+        read={(address) => {
+          left = p.a.id;
+          return house.plug.copy?.read({ address });
+        }}
+      />
     </HouseIs.Provider>
   );
 }
@@ -239,7 +254,9 @@ function Page({
     ) : (
       `${a.name ?? a.symbol} · ${PERIOD[span]}`
     );
-  const start = !p && m && quote?.mark ? firstOrder(m, quote.mark) : null,
+  // The first order stands there ready. Whoever has traded says what they want themselves, above all right after a loss.
+  const traded = !!useKnown(plug.fills)?.length,
+    start = !p && !traded && m && quote?.mark ? firstOrder(m, quote.mark) : null,
     form = (side: 'long' | 'short'): Any => ({ k: 'trade', id: a.id, market: future, side }),
     acts: [string, Any | null, string?][] = p
       ? [
@@ -250,11 +267,16 @@ function Page({
           ],
           ['Close', { k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } }, stop ? 'main' : ''],
         ]
-      : [
-          ['Review $500 buy', start && { k: 'sure', draft: start }, 'main wide'],
-          ['Long', form('long')],
-          ['Short', form('short')],
-        ],
+      : traded
+        ? [
+            ['Long', form('long'), 'main'],
+            ['Short', form('short')],
+          ]
+        : [
+            ['Review $500 buy', start && { k: 'sure', draft: start }, 'main wide'],
+            ['Long', form('long')],
+            ['Short', form('short')],
+          ],
     rest: [string, Any][] = p
       ? [
           ['Long', form('long')],

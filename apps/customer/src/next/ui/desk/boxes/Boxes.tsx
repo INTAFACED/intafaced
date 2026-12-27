@@ -88,7 +88,9 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
   const p = usePlug(),
     came = useContext(DeskSeat),
     size = useContext(DeskSize),
-    seat = p.borrowed ? null : came;
+    visits = val(useFeed(p.who))?.as === 'visitor',
+    // Somebody who isn't signed in looks at their own trades from the same seat.
+    seat = p.borrowed && !visits ? null : came;
   const initialOn = useRef(bolder ? 'open' : undefined),
     opens = useRef(size);
   const bench = useMemo<Bench>(() => {

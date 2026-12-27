@@ -207,6 +207,13 @@
       line-height: 1.4;
       border-top: 1px solid #ffffff13;
     }
+    & .glassAgrees {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding-inline-start: 13px;
+      cursor: pointer;
+    }
   }
 }
 /* The search is the same glass, opened. The chart beside it goes on showing what is chosen in the list. */

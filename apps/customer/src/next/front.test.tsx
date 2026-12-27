@@ -223,8 +223,27 @@ it('whoever comes from the film sits at the desk, and the words are gone from th
   root = createRoot(document.getElementById('root')!);
   localStorage.clear();
   sessionStorage.clear();
-  await arrive(DESK, 'a visitor');
+  await arrive(DESK, 'signed in');
   expect(stands()?.dataset['seat']).toBeUndefined();
+});
+
+// Catches: somebody new at the bare address who lands on Home, or at another desk than the one the film shows; and Home's own address that leads away.
+it('whoever isn’t signed in begins at the film’s desk, also without the film, and everybody else at Home', async () => {
+  for (const [href, who, to, seat] of [
+    ['/?utm=x', 'a visitor', '/trade/futures?utm=x', 'flow null'],
+    [DESK, 'a visitor', DESK, 'flow null'],
+    ['/home', 'a visitor', '/home', undefined],
+    ['/', 'signed in', '/', undefined],
+  ] as const) {
+    localStorage.clear();
+    sessionStorage.clear();
+    await arrive(href, who);
+    expect(here()).toBe(to);
+    expect(stands()?.dataset['seat']).toBe(seat);
+    if (!seat) expect(document.querySelector<HTMLElement>('[data-home]')?.dataset['home']).toBe('home');
+    await act(async () => root.unmount());
+    root = createRoot(document.getElementById('root')!);
+  }
 });
 
 it('"Search" in the film is the search from the press on, and "Me" is the door for a visitor and the account for whoever has one', async () => {

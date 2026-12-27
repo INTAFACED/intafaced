@@ -19,7 +19,7 @@
     }
     & .viewOnly {
       display: block;
-      padding-top: 6px;
+      padding-block: 5px 4px;
       color: var(--dim);
     }
     & .dragHint {
@@ -44,6 +44,15 @@
         opacity: 0.55;
       }
     }
+  }
+  /* The way back stays in sight, whatever stands above it. */
+  & .ownTrade > footer,
+  & footer.ownTrade {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin-top: auto;
+    background: var(--panel, #101112);
   }
   & .fillList > .spread {
     padding-bottom: 3px;

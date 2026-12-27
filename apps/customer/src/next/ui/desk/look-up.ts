@@ -15,6 +15,8 @@ export function useLook() {
       set('Enter a public address starting with 0x.');
       return;
     }
+    // Read first: once their play money is back, the desk says that it stands on the market of the account they leave.
+    const left = address === null ? placeLeft() : null;
     wait(true);
     set('');
     try {
@@ -25,7 +27,7 @@ export function useLook() {
         go(to.room, to.market, to.part);
       }
       // Back on their play money they stand where they left it.
-      else go('desk', (address === null && placeLeft()) || mostTraded(p));
+      else go('desk', left ?? mostTraded(p));
     } catch {
       set('Check the public address and try again.');
     } finally {

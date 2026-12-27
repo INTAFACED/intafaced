@@ -61,6 +61,7 @@ import { Margin } from './Margin';
 import { UnitPick, type UnitChoice } from './UnitPick';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
+import { PLACES, useEnterTaken, usePlacing } from '../glass/keys';
 export { Field };
 /** The exchange fires a stop or a target of a perpetual by its mark price, not by the last trade. */
 const NO_BILLS: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
@@ -572,6 +573,8 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   const brief = t.here && !selected && !byRisk && !t.ladder && m.kind === 'perp',
     /** Its order is in the review above the desk. */ reads = t.here && asking?.do === 'open' && asking.market === m.id,
     holdsOne = brief && pos && emptySize && !t.warning ? pos : null;
+  const placing = usePlacing(),
+    taken = useEnterTaken();
   // Whoever presses twice to place an order never opens what takes its place.
   const placed = useRef(0),
     wasAccepted = useRef(accepted);
@@ -1131,9 +1134,10 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             </button>
           ) : (
             <button
-              className={'cta ' + (selected ? 'short' : side)}
+              className={'cta ' + (selected ? 'short' : side) + (reads && !placing?.ready ? ' waits' : '')}
               disabled={!!t.issue || !v}
               type="submit"
+              {...(reads ? { [PLACES]: true } : {})}
               ref={go.ref}
               onPointerDown={(e) => {
                 go.onPointerDown();
@@ -1144,7 +1148,12 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             >
               {m.open ? (
                 <>
-                  {brief ? <span>{reads ? 'Place order' : 'Review order'}</span> : <span>Review · {label}</span>} <kbd>{ENTER}</kbd>
+                  {brief ? (
+                    <span>{!reads ? 'Review order' : placing?.sends ? 'Sending…' : 'Place order'}</span>
+                  ) : (
+                    <span>Review · {label}</span>
+                  )}{' '}
+                  {taken ? null : <kbd>{ENTER}</kbd>}
                 </>
               ) : (
                 <>Market closed</>

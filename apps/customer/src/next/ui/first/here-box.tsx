@@ -30,7 +30,7 @@ export function HereBox({ phone = false, go }: { phone?: boolean; go(market: str
       ) : null}
       <h2>Account value</h2>
       <strong>{all ? cash(all) : '…'}</strong>
-      <p className="hb-day">
+      <p className="hb-day" title={made === null && day.is === 'unknown' ? day.why : undefined}>
         {made !== null ? <b className={tone(made)}>{cash(made, true)}</b> : day.is === 'unknown' ? 'Not known' : '…'} <span>24h</span>
       </p>
       <dl>

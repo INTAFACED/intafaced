@@ -206,7 +206,10 @@ export function usePlan(m: Market) {
         ? anyFree
         : freeAt(anyFree, m.id, { orders, set: setting?.leverage ?? null, picked: lev, side, adds: p.mode === 'practice' });
   // Only a proposal to begin with, a small part of the account: it also stands while nobody can say yet what its leverage leaves free.
-  const proposed = free ?? anyFree,
+  const plays = p.replayAt === undefined && tradesHere(val(who)),
+    // With play money the first order stands there ready. Whoever has traded says how much themselves, above all right after a loss.
+    traded = !!val(useFeed(plays ? p.fills : NOT_YET))?.length,
+    proposed = plays && traded ? null : (free ?? anyFree),
     sizeText = size ?? (proposed && unit === 'quote' ? suggested(proposed, m) : '');
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
@@ -481,8 +484,7 @@ export function usePlan(m: Market) {
   useFeed(!blocked ? (p.rest?.rules ?? NOT_YET) : NOT_YET);
   return {
     p,
-    /** The account of this browser. Its figures count from the price that stands there. */ here:
-      p.replayAt === undefined && tradesHere(val(who)),
+    /** The account of this browser. Its figures count from the price that stands there. */ here: plays,
     options,
     online,
     account,

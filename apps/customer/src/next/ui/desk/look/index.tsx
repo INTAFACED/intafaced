@@ -140,6 +140,7 @@ export function Window({
   stop,
   typed = false,
   beside = true,
+  meant,
   close,
 }: {
   title: string;
@@ -152,6 +153,8 @@ export function Window({
   stop?: (() => void) | undefined;
   /** Whether a press beside it puts it away. That press does nothing else: the desk under it never hears of it. */
   beside?: boolean;
+  /** What a press beside it was meant for. True: for something this window stands for, and it stays. */
+  meant?: ((at: { clientX: number; clientY: number }) => boolean) | undefined;
   close: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
@@ -223,7 +226,7 @@ export function Window({
       onClick={(e) => {
         const closes = began.current && !busy && beside && isBeside(e);
         began.current = false;
-        if (closes) close();
+        if (closes && !meant?.(e)) close();
       }}
     >
       {!/ink|glass/.test(kind) && (

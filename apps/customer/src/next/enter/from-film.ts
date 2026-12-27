@@ -92,6 +92,10 @@ export function seatAgain(): Seat | null {
     desk = here ?? kept(BEGINS, inBrowser);
   return desk === null ? null : seatAt(desk, null, () => null, here !== null);
 }
+/** Nobody is signed in: they sit down at the desk that the film ends on, also when they never saw it. One they have set up themselves stays theirs. */
+export const seatOfVisitor = (): Seat => seatAt(DESKS.get('2')!, null, () => null, false);
+/** Where the app begins for whoever isn't signed in: at the desk, and on a phone with the page of Bitcoin. Home has an address of its own. */
+export const beginsAt = (phone: boolean): string => hrefOf(phone ? COIN : DESK);
 
 export interface FromFilm {
   /** The address for whoever is signed in, where it is another one than for a visitor. */
