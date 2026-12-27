@@ -1,4 +1,4 @@
-import { waitingSize } from '../../../base/distance.ts';
+import { nearestOf, waitingSize } from '../../../base/distance.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { Dec, Market, Order, Position } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
@@ -24,6 +24,8 @@ function atPrice(t: Plan, id: string, value: Dec) {
   const r = t.p.whatIf({ [id]: value }).positions.find((r) => r.market === id);
   return r && { ...r, profit: ifClosed(r) };
 }
+/** So many orders say what the trade makes at their price. Each asks the whole account, and with a thousand the page stood still at every new price. */
+const NEAREST = 8;
 export function AtLevels({ m, t }: { m: Market; t: Plan }) {
   const study = usePricePoint();
   const { at } = useShell(),
@@ -36,6 +38,12 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     () => (allOrders ?? []).filter((o) => o.market === m.id && o.kind === 'limit' && !o.waitsFor),
     [allOrders, m.id],
   );
+  // Orders at one price are one row, whatever their number.
+  const prices = useMemo(() => {
+    const at = new Map<Dec, { at: Dec; side: Order['side'] }>();
+    for (const { price, side } of marketOrders) if (price && !at.has(price)) at.set(price, { at: price, side });
+    return [...at.values()];
+  }, [marketOrders]);
   const marketOrdersKey = marketOrders.map((o) => `${o.id}:${o.side}:${o.price}:${o.size}:${waitingSize(o)}`).join('|');
   // One order or several: both have a stop, a target and an entry of their own.
   const opens = t.draft?.do === 'open' || t.draft?.do === 'ladder' ? t.draft : null;
@@ -101,7 +109,8 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     if (opens?.do === 'ladder') point('Average', t.preview?.average);
     else if (t.kind === 'limit' && t.draft) point('Limit', t.ref);
     point('Mark', t.quote?.mark);
-    for (const o of marketOrders) point(o.side === 'buy' ? 'Buy limit' : 'Sell limit', o.price);
+    for (const o of t.quote?.mark ? nearestOf(prices, t.quote.mark, NEAREST) : prices.slice(0, NEAREST))
+      point(o.side === 'buy' ? 'Buy limit' : 'Sell limit', o.at);
     if (!pos) {
       point('Last', t.quote?.last);
       point('Index', t.quote?.index);
@@ -176,6 +185,7 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
           </span>
         </button>
       ))}
+      {prices.length > NEAREST ? <small>{`Nearest ${NEAREST} of ${prices.length} order prices`}</small> : null}
       {pos ? (
         <small>Includes exits along the way</small>
       ) : rows.some((r) => r.scenario) ? (

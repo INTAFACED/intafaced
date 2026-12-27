@@ -1,5 +1,5 @@
 /** Prices that lie close together: how far one is from now, and in which order their labels stand. */
-import { abs, cmp, div, isZero, sub } from './dec.ts';
+import { abs, cmp, div, isZero, sub, toPixel } from './dec.ts';
 import { percent, price } from './format.ts';
 import type { Dec, Order } from '../plug.ts';
 
@@ -24,6 +24,13 @@ export const waitingSize = (o: Pick<Order, 'size' | 'filled'>): Dec =>
 /** Waiting orders in the order of their prices, the highest first, as they stand on the chart. One without a price comes last. */
 export const dearestFirst = <T extends Pick<Order, 'price' | 'trigger'>>(all: readonly T[]): T[] =>
   [...all].sort((a, b) => cmp(b.price ?? b.trigger ?? '-1', a.price ?? a.trigger ?? '-1'));
+/** Of many that wait, the `few` whose price is reached next, still in the order they came in. What waits for no price is always among them. */
+export function nearestOf<T extends { at: Dec | null }>(all: readonly T[], now: Dec, few: number): T[] {
+  const p = toPixel(now),
+    way = (x: T): number => (x.at === null ? -1 : Math.abs(toPixel(x.at) - p)),
+    kept = new Set([...all].sort((a, b) => way(a) - way(b)).slice(0, few));
+  return all.filter((x) => kept.has(x));
+}
 /** A line on a chart with its name: `at` is where it stands, in pixels from above. */
 export interface Named {
   at: number;
