@@ -85,7 +85,9 @@ if (!reachable) {
   let source: EvmChainSource;
 
   beforeAll(async () => {
+    const t0 = performance.now();
     const deployed = await deployDevVenue(clients);
+    console.log(`MEASURE chain deploy ${performance.now() - t0}`);
     venue = deployed.address;
     abi = deployed.abi;
     source = new EvmChainSource({ chainId: DEV_CHAIN_ID, rpcUrl, venue });
@@ -101,6 +103,7 @@ if (!reachable) {
   }
 
   async function publishAll(branch: Branch): Promise<number> {
+    const t0 = performance.now();
     const hash = await clients.walletClient.writeContract({
       address: venue,
       abi,
@@ -124,7 +127,9 @@ if (!reachable) {
       account,
       chain: clients.walletClient.chain,
     });
+    const t1 = performance.now();
     const receipt = await clients.publicClient.waitForTransactionReceipt({ hash });
+    console.log(`MEASURE chain write ${t1 - t0} receipt ${performance.now() - t1}`);
     return Number(receipt.blockNumber);
   }
 
@@ -148,6 +153,12 @@ if (!reachable) {
     });
   }
 
+  async function timedSync(indexer: Indexer): Promise<void> {
+    const t = performance.now();
+    await indexer.sync();
+    console.log(`MEASURE chain sync ${performance.now() - t}`);
+  }
+
   interface Harness {
     readonly label: string;
     store(): ProjectionStore;
@@ -162,14 +173,14 @@ if (!reachable) {
         const indexer = await indexerOver(store);
 
         await mine(clients.publicClient, 1);
-        await indexer.sync();
+        await timedSync(indexer);
         const forkPoint = (await store.head())!;
 
         const snap = await snapshot(clients.publicClient);
 
         const branchABlock = await publishAll({ price: '3000.5', quantity: '2.25', fillQuantity: '0.5', size: '0.5' });
         await mine(clients.publicClient, 2);
-        await indexer.sync();
+        await timedSync(indexer);
 
         const headA = (await store.head())!;
         expect(headA.height).toBeGreaterThan(forkPoint.height);
@@ -192,7 +203,7 @@ if (!reachable) {
         await mine(clients.publicClient, 2);
         expect(branchBBlock).toBe(branchABlock);
 
-        await indexer.sync();
+        await timedSync(indexer);
 
         const bookB = await store.book(MARKET, 10);
         expect(ladder(bookB.bids)).toEqual([['4000', '1']]);
@@ -223,12 +234,12 @@ if (!reachable) {
         const indexer = await indexerOver(store, 1);
 
         await mine(clients.publicClient, 1);
-        await indexer.sync();
+        await timedSync(indexer);
 
         const snap = await snapshot(clients.publicClient);
         await publishAll({ price: '900', quantity: '1', fillQuantity: '1', size: '1' });
         await mine(clients.publicClient, 4);
-        await indexer.sync();
+        await timedSync(indexer);
 
         await revertTo(clients.publicClient, snap);
         await bumpNextTimestamp(clients.publicClient, 120);
@@ -239,7 +250,7 @@ if (!reachable) {
         expect(indexer.halted).not.toBeNull();
         expect(indexer.halted!.reason).toContain('Reorg deeper than retained history');
 
-        const idle = await indexer.sync();
+        const idle = await timedSync(indexer);
         expect(idle.idle).toBe('halted');
         expect(idle.blocksApplied).toBe(0);
       }, 120_000);
@@ -267,6 +278,7 @@ if (!reachable) {
 
       const admin = await openH8aAdmin();
       adminStop = admin.stop;
+      const t0 = performance.now();
       db = await createTestDb({
         service: 'indexer',
         url: admin.url,
@@ -275,6 +287,7 @@ if (!reachable) {
           return (schema: string) => rewriteSchemaSql(body, 'indexer', schema);
         }),
       });
+      console.log(`MEASURE chain pg create ${performance.now() - t0}`);
     }, 120_000);
 
     afterAll(async () => {
@@ -286,7 +299,9 @@ if (!reachable) {
       label: 'PostgresProjectionStore',
       store: () => new PostgresProjectionStore(db.sql, DEV_CHAIN_ID),
       reset: async () => {
+        const tr = performance.now();
         await db.sql`TRUNCATE positions, fills, book_levels, blocks RESTART IDENTITY CASCADE`;
+        console.log(`MEASURE chain truncate ${performance.now() - tr}`);
       },
     });
   });

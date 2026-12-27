@@ -13,6 +13,8 @@ import { NullChainSource } from '../chain/memory-source.js';
 import { Indexer } from '../indexer.js';
 import { createIndexerRouter } from '../router.js';
 
+let truncMs = 0;
+let truncs = 0;
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 
@@ -58,6 +60,7 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
   let db!: TestDb;
 
   beforeAll(async () => {
+    const t0 = performance.now();
     const admin = await openH8aAdmin();
     adminStop = admin.stop;
     db = await createTestDb({
@@ -65,10 +68,14 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       url: admin.url,
       migrations: migrations.map((body) => (schema: string) => rewriteSchemaSql(body, 'indexer', schema)),
     });
+    console.log(`MEASURE pg create ${performance.now() - t0}`);
   }, 120_000);
 
   afterAll(async () => {
+    console.log(`MEASURE pg truncate ${truncMs} over ${truncs}`);
+    const t1 = performance.now();
     await db?.drop();
+    console.log(`MEASURE pg drop ${performance.now() - t1}`);
     await adminStop();
   });
 
@@ -77,14 +84,20 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
     return {
       store,
       reset: async () => {
+        const tr = performance.now();
         await db.sql`TRUNCATE positions, fills, book_levels, blocks RESTART IDENTITY CASCADE`;
+        truncMs += performance.now() - tr;
+        truncs += 1;
       },
     };
   });
 
   describe('svc-indexer · database-level guarantees', () => {
     it('serializes competing first writes of one hash before checking its identity', async () => {
+      const tr = performance.now();
       await db.sql`TRUNCATE positions, fills, book_levels, blocks RESTART IDENTITY CASCADE`;
+      truncMs += performance.now() - tr;
+      truncs += 1;
       const first = new PostgresProjectionStore(db.sql, CHAIN_ID);
       const second = new PostgresProjectionStore(db.sql, CHAIN_ID);
       const hash = `0x${'77'.repeat(32)}`;
@@ -99,7 +112,10 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
     });
 
     it('D-explorer-02: a re-included hash moves onto the winning block and a different hash stays orphaned', async () => {
+      const tr = performance.now();
       await db.sql`TRUNCATE positions, fills, book_levels, blocks, explorer_tx_seen RESTART IDENTITY CASCADE`;
+      truncMs += performance.now() - tr;
+      truncs += 1;
       const store = new PostgresProjectionStore(db.sql, CHAIN_ID);
       const zero = `0x${'00'.repeat(32)}`;
       const h0 = `0x${'51'.repeat(32)}`;
@@ -176,7 +192,10 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
     // Catches: ETH that arrived or left with no line in Activity (#16783), and one that a failed transaction gave back shown as
     // sent. The rows are valid either way.
     it('an address lists the coin a transaction carried and what a contract moved, never what a failed one gave back', async () => {
+      const tr = performance.now();
       await db.sql`TRUNCATE positions, fills, book_levels, blocks, explorer_tx_seen, explorer_tokens RESTART IDENTITY CASCADE`;
+      truncMs += performance.now() - tr;
+      truncs += 1;
       const store = new PostgresProjectionStore(db.sql, CHAIN_ID);
       const h = (n: number) => `0x${n.toString(16).padStart(2, '0').repeat(32)}`;
       const [me, other, fwd, made] = ['ab', 'cd', 'fe', 'ad'].map((b) => `0x${b.repeat(20)}`) as [string, string, string, string];
@@ -285,7 +304,10 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
     });
 
     it('refuses parent mismatch and height gaps without moving head', async () => {
+      const tr = performance.now();
       await db.sql`TRUNCATE positions, fills, book_levels, blocks RESTART IDENTITY CASCADE`;
+      truncMs += performance.now() - tr;
+      truncs += 1;
       const store = new PostgresProjectionStore(db.sql, CHAIN_ID);
       const H0 = `0x${'11'.repeat(32)}`;
       const H1 = `0x${'22'.repeat(32)}`;
@@ -314,7 +336,10 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
     });
 
     it('refuses planting a height below the current tip', async () => {
+      const tr = performance.now();
       await db.sql`TRUNCATE positions, fills, book_levels, blocks RESTART IDENTITY CASCADE`;
+      truncMs += performance.now() - tr;
+      truncs += 1;
       const store = new PostgresProjectionStore(db.sql, CHAIN_ID);
       const H0 = `0x${'11'.repeat(32)}`;
       const H1 = `0x${'22'.repeat(32)}`;
@@ -337,7 +362,10 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
     });
 
     it('refuses a known hash at another height and writes nothing at the caller height', async () => {
+      const tr = performance.now();
       await db.sql`TRUNCATE positions, fills, book_levels, blocks RESTART IDENTITY CASCADE`;
+      truncMs += performance.now() - tr;
+      truncs += 1;
       const store = new PostgresProjectionStore(db.sql, CHAIN_ID);
       const MARKET = 'IFC-USD';
       const ALICE = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
