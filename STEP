@@ -1,11 +1,32 @@
+const ask = async (page, line, sel) => page.evaluate(async ({ line, sel }) => {
+  const input = [...document.querySelectorAll('input,textarea')].filter((e) => e.checkVisibility() && /Search, trade|Search, buy|do anything|Ask|Search/i.test((e.ariaLabel ?? '') + (e.placeholder ?? ''))).at(-1);
+  if (!input) return { line, gone: true };
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  set.call(input, ''); input.dispatchEvent(new Event('input', { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 120));
+  const rows = () => {
+    const root = input.closest('[role=dialog]') ?? document.body;
+    return [...root.querySelectorAll('[role=option]')].filter((e) => e.checkVisibility()).slice(0, 3).map((e) => e.innerText.replace(/\s+/g, ' ').trim().slice(0, 260));
+  };
+  const said = () => (rows()[0] ?? '').replace(/[\d.,]+/g, '#');
+  const t0 = performance.now();
+  set.call(input, line); input.dispatchEvent(new Event('input', { bubbles: true }));
+  let last = null, at = 0;
+  while (performance.now() - t0 < 2500) {
+    const now = said();
+    if (now !== last) { last = now; at = performance.now() - t0; }
+    if (performance.now() - t0 - at > 700) break;
+    await new Promise((r) => setTimeout(r, 8));
+  }
+  return { line, ms: Math.round(at), rows: rows() };
+}, { line, sel });
+const LINES = ['long btc 500 stop 3%', 'long btc $500 stop 3%', 'btc long 500', 'short eth 1k 10x', 'buy 0.01 btc limit 45000', 'long sol 20x 200 tp 5% sl 2%', 'short hype 250 stop 72', 'lng btc 500', 'long bitcoin half my account', 'long btc 500 stop 60000', 'long dogecoinn 100', 'long btc', 'buy the dip', 'close half btc', 'close everything', 'flatten', 'btc stop to entry', 'cancel all', 'reverse btc', 'what can hurt me', 'can i walk away', 'am i safe', 'what if sol +10', 'what if btc -10', 'what if everything falls 10%', 'how much did i make today', 'funding eth', 'btc 44200 to liq', 'alert btc 45000', 'if btc closes the hour below 48200, buy $500 stop 2%', '500 usd in btc', 'btc 1m 15m 4h with book', 'four charts majors 5m', 'just the chart', 'what is my liquidation price', 'ladder btc 1000 48000 to 46000', '120*3', 'asdf qwer'];
 const p = V.page;
-const top = p.getByRole('button', { name: 'Change', exact: true }).first();
-await top.click(); await kit.wait(500);
-const f = p.getByLabel('Public Hyperliquid address').last();
-await f.fill('0x010461c14e146ac35fe42271bdc1134ee31c703a');
-const t0 = Date.now(); await f.press('Enter');
-let was = '';
-for (let i = 0; i < 50; i++) { const s = (await p.locator('body').innerText()).replace(/\s+/g, ' ').replace(/^.*?Desk /, '').slice(0, 330); const k = s.replace(/[\d.,:]+/g, '#'); if (k !== was) { print(Date.now() - t0, 'ms', s); was = k; } await kit.wait(200); }
-await V.snap('read-hlp');
-print('full', (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 2500));
-print('can press', await kit.pressable(p));
+const t0 = Date.now(); await p.getByRole('button', { name: 'Open desk ↗' }).click();
+await p.waitForURL(/futures/); print('desk url ms', Date.now() - t0); await kit.settlePage(p); print('settled ms', Date.now() - t0, p.url());
+await V.snap('desk-pasted');
+print('desk', (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700));
+await p.keyboard.press('Control+k'); await kit.wait(400);
+for (const l of ['what can hurt me', 'can i walk away', 'am i safe', 'what if sol +10', 'what if everything falls 10%', 'what is my liquidation price', 'long btc $500 stop 3%', 'close everything', 'close half lit', 'btc to liq']) { const r = await ask(p, l); print(`${r.ms}ms | ${r.line} => ${r.gone ? 'NO INPUT' : r.rows.slice(0, 2).join('  ##  ')}`); if (l === 'can i walk away') await V.snap('pasted-walk'); if (l === 'what if everything falls 10%') await V.snap('pasted-fall'); }
+await ask(p, 'long btc $500 stop 3%'); await p.keyboard.press('Enter'); await kit.wait(900); await V.snap('pasted-trade-enter');
+print('after enter', (await p.getByRole('dialog').last().innerText().catch(() => 'no dialog')).replace(/\s+/g, ' ').slice(0, 600));
