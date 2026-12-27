@@ -1,6 +1,7 @@
 // Safari's engine (Playwright's WebKit) on a Mac: does each page open, with its frame, keep a picture and come back to it, without an error? node measure/safari.mjs <dists> <out>
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { webkit } from 'playwright-core';
 import { livePrices } from '../apps/customer/speed/replay.mjs';
@@ -8,11 +9,10 @@ import { recording, serve } from './server.mjs';
 const [dists, out] = process.argv.slice(2);
 execSync('node measure/node_modules/playwright-core/cli.js install webkit', { stdio: 'inherit' });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const b = await webkit.launch();
 let bad = 0;
 const PAGES = { desk: ['/trade/futures', { viewport: { width: 1536, height: 730 }, deviceScaleFactor: 2 }, '.summit', 'last'], home: ['/home', { viewport: { width: 1536, height: 730 }, deviceScaleFactor: 2 }, '.glass', 'home'], phone: ['/home', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true }, '.ph', 'home'] };
 for (const visitor of [false, true]) for (const [name, [url, how, real, of]] of Object.entries(PAGES)) {
-  const server = await serve(path.join(dists, 'new'), { visitor }), c = await b.newContext({ ...how, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
+  const server = await serve(path.join(dists, 'new'), { visitor }), c = await webkit.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'safari-')), { ...how, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
   for (const turn of ['first', 'back']) {
     const p = await c.newPage(), errors = [];
     p.on('pageerror', (e) => errors.push(String(e.stack ?? e).slice(0, 300)));
@@ -55,4 +55,4 @@ for (const visitor of [false, true]) for (const [name, [url, how, real, of]] of 
   }
   await c.close(); server.close();
 }
-await b.close(); process.exit(bad ? 1 : 0);
+process.exit(bad ? 1 : 0);
