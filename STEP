@@ -1,4 +1,0 @@
-page.setDefaultTimeout(2500);
-await page.goto(new URL('/deal/ETH-PERP', page.url()).href); await page.waitForTimeout(2200); 
-await page.locator('button:visible',{hasText:/^\s*Close\s*$/}).last().click(); await page.waitForTimeout(1300); await t.snap('14-close');
-print((await page.evaluate(()=>[...document.querySelectorAll('[role=dialog]')].filter(d=>d.offsetParent).map(d=>d.innerText).join(' || '))).replace(/\n+/g,' / ').slice(-900));
