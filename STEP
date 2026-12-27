@@ -1,3 +1,5 @@
+await page.getByText('Ethereum', {exact:true}).last().click(); await page.waitForTimeout(3000);
 print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print((await page.locator('body').innerText()).slice(0,2000).replace(/0x[0-9a-fA-F]{6,}[^ \n]*/g,'0x…'));
-print(await t.snap('home'));
+const x=(await page.locator('body').innerText()); print(x.slice(0,2500));
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.map(s=>s.replace(/\n/g,' ')).filter(Boolean).join(' | ').slice(0,900)));
+print(await t.snap('eth'));
