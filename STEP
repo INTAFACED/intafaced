@@ -1,3 +1,4 @@
+const { page } = t; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 await page.goto('https://app.local-test.invalid/money').catch(() => {}); await wait(4000); print(await t.snap('glitch-1-plain'));
 await page.evaluate(() => { const d = document.createElement('div'); d.id = 'probe'; d.style.cssText = 'position:fixed;inset:auto 0 0 0;z-index:9999;background:#0b0c0c;color:#fff;font-size:22px;padding:14px;line-height:1.6'; d.textContent = 'ä é ₿ Привет Tiếng Việt'; document.querySelector('.glass, #root > *, body')?.append(d); }); await wait(1500); print(await t.snap('glitch-2-in-glass'));
 await page.evaluate(() => document.getElementById('probe').remove()); await wait(1500); print(await t.snap('glitch-3-removed'));
