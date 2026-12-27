@@ -426,7 +426,7 @@ function plugOf(): Plug {
       holdings: live(holdings),
       activity: live<Drawn>({ days, weeks, trades, untold: [], lines, more: false, gaps: [] }),
     }),
-    say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+    say: (line: string) => ({ draft: /^close half/i.test(line) ? HALF : null, parts: [], problems: [], next: [] }),
     // Every order here can be looked at, and none is ever sent.
     review: async (draft) =>
       ({ id: 'r1', draft, preview: fields.preview!(draft), words: 'What this order does.', until: Date.now() + 600_000 }) as Reviewed,
@@ -436,7 +436,7 @@ function plugOf(): Plug {
     insights: live([]) as never,
     glance: live([]) as never,
     events: live([]),
-    whatIf: () => ({ positions: [] }) as never,
+    whatIf: () => ({ equity: '900', change: '-100', openProfit: '1', free: '400', positions: [] }) as never,
     leaving: live({ words: 'ETH has no auto-close.', stays: { stops: 1, targets: 1, orders: 4 }, ends: 0, bare: ['ETH-PERP'], fix: null }),
     preview: (d: Draft) =>
       ({
@@ -824,6 +824,7 @@ const FORMS: Page[] = [
   { k: 'shift', from: 'trading', to: 'wallet' },
   { k: 'send', to: G, name: 'Grace' },
 ];
+const HALF: Draft = { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market' };
 const CLOSE: Draft = { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' };
 /** What comes after a press on a form: the look at it, and what became of it. */
 const AFTER: Page[] = [
@@ -915,6 +916,12 @@ const visitor = (p: Plug): Plug => {
     );
   return v;
 };
+const quiets = new WeakMap<Plug, Plug>();
+/** Somebody whose money came in long ago: nothing moves. */
+const quiet = (p: Plug): Plug => {
+  if (!quiets.has(p)) quiets.set(p, { ...p, money: { ...p.money!, moves: live([]) } });
+  return quiets.get(p)!;
+};
 const hands = partial<Hands>({
   press: (market, price, side) => void opened.push({ market, price, side }),
   review: (draft) => void opened.push({ k: 'sure', draft }),
@@ -954,6 +961,10 @@ const SCREENS: Screen[] = [
   ['columns moves', null, (p) => mac(<Moves a={assets[0]!} />, p), (p) => mac(<Moves a={assets[1]!} />, p)],
   ['columns head', null, (p) => mac(<Head name="Bitcoin" press={() => void opened.push({ k: 'coin', id: 'BTC' })} />, p)],
   ['phone home', null, (p) => mac(<PhoneHome under={false} />, p)],
+  ['mac home of a visitor', null, (p) => mac(<GlassHome dock={null} under={false} />, visitor(p))],
+  ['phone home of a visitor', null, (p) => mac(<PhoneHome under={false} />, visitor(p))],
+  ['mac money without moves', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, quiet(p))],
+  ['phone money without moves', null, (p) => mac(<PhoneMoney />, quiet(p))],
   ['phone markets', null, (p) => mac(<PhoneMarkets />, p)],
   ['phone money', null, (p) => mac(<PhoneMoney />, p)],
   ['phone activity', null, (p) => mac(<PhoneActivity />, p)],
@@ -1047,7 +1058,7 @@ function about(d: Dest): [string, string][] {
   if (d.id && ['order', 'move', 'line', 'paper'].includes(d.k!)) out.push([d.k!, d.id]);
   if (d.k === 'order') out.push(['coin', COIN_OF[d.id!]!]);
   if (d.k === 'place') out.push(['place', d['where'] as string]);
-  if (d.k === 'send') out.push(['somebody', d.to!]);
+  if (d.k === 'send' && THINGS.some(([, id]) => id === d.to)) out.push(['somebody', d.to!]);
   return out;
 }
 const KINDS = ['coin', 'order', 'move', 'line', 'place', 'paper', 'somebody'];
@@ -1081,7 +1092,7 @@ const edited = (d: Dest): unknown => d['edit'] ?? (d['popup'] as { edit?: unknow
 const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/\b(Add|Add money.*|Bringing money in.*)$/, is('add')],
   [/\bSending to somebody\b|^(Send|Send to somebody.*|New|Somebody new.*)$/, any(is('people'), is('send'), (d) => d['part'] === 'send')],
-  [/\b(Grace|Alan)\b/, is('send')],
+  [/\b(Grace|Alan)\b|^Go on$/, is('send')],
   [/^(Withdraw|To your wallet|Move (it )?to your wallet)$/, any(is('shift', { to: 'wallet' }), (d) => d['part'] === 'withdraw')],
   [/^(To trading|Move to trading)$/, is('shift', { to: 'trading' })],
   [/\b[Yy]our wallet to trading\b/, any(is('move'), is('shift', { from: 'wallet', to: 'trading' }))],
@@ -1260,7 +1271,7 @@ async function pressAll(page: string | null): Promise<string[]> {
         f.getAttribute('role') !== 'combobox' &&
         !/search|filter|find/i.test(`${f.getAttribute('aria-label')} ${f.placeholder}`)
       )
-        await typeIn(f, '50');
+        await typeIn(f, f.placeholder.startsWith('0x') ? '0x' + '3'.repeat(40) : '50');
   };
   for (let b = (await fill(), await next()); b && done.size < 300; await fill(), b = await next()) {
     const says = wordsOf(b),
@@ -1571,7 +1582,10 @@ async function pairs(): Promise<string[]> {
 async function arrows(): Promise<string[]> {
   const out: string[] = [];
   // One that the keyboard can’t reach is only for the hand.
-  const all = (): HTMLElement[] => here('[role=slider][tabindex="0"]');
+  const all = (): HTMLElement[] => here('[role=slider][tabindex="0"]'),
+    line = [...timesOf.values()].at(-1)?.line;
+  // Some stand only in an open part of the page.
+  for (const b of here('button[aria-expanded=false]')) if (FOLDS.test(wordsOf(b))) await press(b);
   for (let i = 0; i < all().length; i++) {
     const it = (): HTMLElement => all()[i]!,
       says = (): string => `${it().getAttribute('aria-valuenow')}|${inSight()}`,
@@ -1594,6 +1608,36 @@ async function arrows(): Promise<string[]> {
     await go('ArrowLeft');
     if (says() !== left) out.push(`arrow left on “${name}” doesn’t undo arrow right`);
     await go('ArrowRight');
+    if (!line || !/\btime\b/i.test(name ?? '')) continue;
+    // The line through time by key, and by hand: what the finger chose stays when it lifts. A week has days to stand on.
+    await act(async () => line.reach('week'));
+    line.now();
+    await go('ArrowLeft');
+    if (line.moment.is !== 'then') out.push(`arrow left on “${name}” doesn’t lead into the past`);
+    line.now();
+    await go('ArrowRight');
+    if (line.moment.is !== 'if') out.push(`arrow right on “${name}” doesn’t lead to “if”`);
+    for (const [x, is] of [
+      [200, 'then'],
+      [1500, 'if'],
+    ] as const) {
+      line.now();
+      for (const [k, clientX] of [
+        ['pointerdown', x + 40],
+        ['pointermove', x],
+        ['pointerup', x],
+      ] as const) {
+        await act(
+          async () =>
+            void it().dispatchEvent(
+              new PointerEvent(k, { clientX, clientY: 20, button: 0, pointerType: 'mouse', bubbles: true, cancelable: true }),
+            ),
+        );
+        await settle();
+      }
+      if (line.moment.is !== is || !line.held) out.push(`a drag on “${name}” to ${x} ends on “${line.moment.is}”`);
+    }
+    await act(async () => line.now());
   }
   return out;
 }
@@ -1654,7 +1698,7 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 const WAITS =
   /^(Type how much|Review$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$)/;
 /** How often each law had something to look at: one that never has holds nothing. */
-const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, now: 0, clears: 0, sets: 0, ends: 0, rows: 0 };
+const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, now: 0, clears: 0, sets: 0, ends: 0, answers: 0, rows: 0 };
 // Catches: a button that opens another coin, order, move, line or person than it names, keeps the one from before, stays dead after what it waited for came, or a second press, Enter, Escape or an arrow that does something else; the types are right either way, and the tests of one screen press only their own buttons.
 it.each(SCREENS)(
   '%s: what came late or was another before leads where it says, and no button is dead',
@@ -1710,10 +1754,13 @@ it('the desk: a command typed in the search does what it says', async () => {
   await show(desktop(plugOf()));
   const wrong: string[] = [],
     charts = (): string | undefined => wordsOf(button(/^How many charts/)).match(/now (\d)/)?.[1],
+    boxes = (): (string | null)[] => here('button[aria-label$=" box"]').map((b) => b.getAttribute('aria-label')),
     over = (): string => {
       const d = modal();
       return d ? `${d.getAttribute('aria-label') ?? ''} ${wordsOf(d)}`.slice(0, 300) : '';
     };
+  let was = boxes(),
+    was2 = was;
   const does: [string, () => boolean][] = [
     ['Watchlist', () => /watchlist/i.test(over())],
     ['Shortcuts', () => /keys/i.test(over())],
@@ -1726,10 +1773,18 @@ it('the desk: a command typed in the search does what it says', async () => {
     ['Open Trading', () => here('button[aria-pressed=true]').some((b) => /^Trading\b/.test(wordsOf(b)))],
     ['2 charts', () => charts() === '2'],
     ['1 chart', () => charts() === '1'],
+    ['Add Open orders', () => boxes().length === was.length + 1 || here('[role=tab]').some((t) => wordsOf(t).startsWith('Open orders'))],
+    ['Undo layout change', () => boxes().join() === was2.join()],
+    ...['Markets', 'Money', 'Activity', 'Account'].map((w): [string, () => boolean] => [
+      w,
+      () => (opened as Dest[]).some((d) => d['room'] === w.toLowerCase()),
+    ]),
     ['Home', () => (opened as Dest[]).some((d) => d['room'] === 'home')],
   ];
   for (const [words, done] of does) {
     opened.length = 0;
+    was2 = was;
+    was = boxes();
     await key(document.body, 'k', { ctrlKey: true });
     await settle();
     await typeIn(document.querySelector<HTMLInputElement>('dialog[open] input[role=combobox]')!, words);
@@ -1920,19 +1975,6 @@ it('the desk of a visitor: “Sign in” and “Create an account” lead to the
     [...doors.keys()].map((i) => (i % 2 ? 'Create an account: [{"room":"door","part":"new"}]' : 'Sign in: [{"room":"door"}]')),
   );
 });
-// Catches: a law that finds nothing to look at any more and so stays green for ever; no other check counts what a test touched.
-it('the laws met what they are about', () => {
-  if (met.screens < SCREENS.length) return;
-  expect(met.keys).toBeGreaterThan(0);
-  expect(met.fields).toBeGreaterThan(5);
-  expect(met.pairs).toBeGreaterThan(0);
-  expect(met.sliders).toBeGreaterThan(2);
-  expect(met.again).toBeGreaterThan(5);
-  expect(met.now).toBeGreaterThan(1);
-  expect(met.clears).toBeGreaterThan(1);
-  expect(met.sets).toBeGreaterThan(5);
-  expect(met.ends).toBeGreaterThan(5);
-});
 
 // Catches: a word of the bar that leads to another room, or a Back that ends in the wrong one; every room is a valid address.
 it.each(PRODUCTS)('%s: each word of the bar leads to its room, and Back to the one before', async (_name, draw) => {
@@ -2042,6 +2084,9 @@ it('the desk: every window goes with its cross, Escape and the key that opened i
       ['the key guide by its button', () => press(button('? Desk keys')), /keys/i],
       ['the account', () => press(button('Trading account')), /account/i],
       ['what can hurt', () => press(button('What can hurt me?')), /hurt/i],
+      ['the watchlists', () => press(button('Manage watchlists')), /watchlist/i],
+      ['the exits of a trade', () => press(button(/Edit BTC exits/)), /BTC/],
+      ['the look at an order', () => press(button(/^Close Click to review/)), /BTC|review/i],
     ];
   for (const [name, does, says] of open)
     for (const how of ['Escape', 'cross', 'again']) {
@@ -2050,7 +2095,7 @@ it('the desk: every window goes with its cross, Escape and the key that opened i
       await settle();
       const over = dialog();
       if (!over || !says.test(over.outerHTML)) {
-        wrong.push(`${name}: ${over ? 'another window' : 'nothing'} opens`);
+        wrong.push(`${name}: ${over ? `another window (${wordsOf(over).slice(0, 80)})` : 'nothing'} opens`);
         break;
       }
       if (how === 'Escape') await escape();
@@ -2095,6 +2140,38 @@ it.each(PRODUCTS)('%s: a coin typed in the search and Enter open that coin, and 
     }
   expect(wrong).toEqual([]);
 });
+// Catches: an answer of the search whose own button does nothing or something else than Enter; the search has both, and each its own way.
+it.each(PRODUCTS)('%s: the button of an answer does what Enter does', async (_name, draw) => {
+  wayBack();
+  await show(draw(plugOf()));
+  const field = (): HTMLInputElement => here('input[aria-label="Search or say what to do"]')[0] as HTMLInputElement,
+    line = (): string => `${inSight()}|${wordsOf(lies() ?? document.createElement('b'))}`,
+    ways: string[] = [];
+  for (const words of ['close half', 'what if everything falls 10%']) {
+    const ends: string[] = [];
+    for (const how of ['Enter', 'button']) {
+      await typeIn(field(), words);
+      await settle();
+      const b = here('.main-do,.ans-go')[0];
+      // The phone answers some of them without one.
+      if (!b) break;
+      met.answers++;
+      const was = line();
+      if (how === 'Enter') await key(field(), 'Enter');
+      else await press(b);
+      await settle();
+      if (line() === was) ways.push(`${how} on “${words}” does nothing`);
+      ends.push(line());
+      while (lies()) await back();
+      await escape();
+      await escape();
+      await settle();
+    }
+    if (ends.length > 1 && ends[0] !== ends[1])
+      ways.push(`“${words}”: Enter ${ends[0]!.slice(-160)} and its button ${ends[1]?.slice(-160)}`);
+  }
+  expect(ways).toEqual([]);
+});
 // Catches: arrows that go the wrong way in time, or a moment, a move or a coin that is asked for and not taken over; all of them are valid moments.
 it('the line through time: left is the past, right is “if”, and whatever is asked last is what it stands on', () => {
   const l = new Through();
@@ -2126,6 +2203,22 @@ it('the line through time: left is the past, right is “if”, and whatever is 
       l.reach(span === 'day' ? 'week' : 'day');
       expect([says(), l.held, l.span]).toEqual(['now', false, span === 'day' ? 'week' : 'day']);
     }
+  // Many steps lead slowly to the end of the scale and never over it, and back again.
+  for (const way of [1, -1] as const) {
+    let last = (l.now(), l.step(1, false), (l.moment as { move: number }).move);
+    for (let i = 0; i < 25; i++) {
+      l.step(way, false);
+      const at = (l.moment as { move: number }).move;
+      expect(Math.abs(at - last)).toBeLessThan(0.011);
+      last = at;
+    }
+    expect(last).toBeCloseTo(way * 0.2, 6);
+  }
+  // Held or let go at the same moment is told too.
+  l.put({ is: 'if', move: 0.1 }, true);
+  told = 0;
+  l.put({ is: 'if', move: 0.1 }, false);
+  expect([l.held, told]).toEqual([false, 1]);
   // A press on the line means the past left of now, now beside it, and “if” right of it: further left is longer ago, further right is more.
   for (const span of ['day', 'week', 'month', 'quarter', 'year'] as const) {
     expect(Math.round(spanOf(span).ms / 24 / HOUR)).toBe({ '1D': 1, '1W': 7, '1M': 30, '3M': 90, '1Y': 365 }[rangeOf(span)]);
@@ -2157,4 +2250,19 @@ it('the line through time: left is the past, right is “if”, and whatever is 
       l.put({ ...m }, held);
       expect([l.moment, l.held, told]).toEqual([m, held, 1]);
     }
+});
+
+// Catches: a law that finds nothing to look at any more and so stays green for ever; no other check counts what a test touched.
+it('the laws met what they are about', () => {
+  if (met.screens < SCREENS.length) return;
+  expect(met.keys).toBeGreaterThan(0);
+  expect(met.fields).toBeGreaterThan(5);
+  expect(met.pairs).toBeGreaterThan(0);
+  expect(met.sliders).toBeGreaterThan(2);
+  expect(met.again).toBeGreaterThan(5);
+  expect(met.now).toBeGreaterThan(1);
+  expect(met.clears).toBeGreaterThan(1);
+  expect(met.sets).toBeGreaterThan(5);
+  expect(met.ends).toBeGreaterThan(5);
+  expect(met.answers).toBeGreaterThan(3);
 });
