@@ -71,24 +71,20 @@ export class ServerProcess {
     const child = ServerProcess.next.shift() ?? begin();
     while (ServerProcess.next.length < 2) ServerProcess.next.push(begin());
     child.stdin.end(`${JSON.stringify({ APP_ENV: 'test', LOG_LEVEL: 'warn', HTTP_PORT: String(port), ...env })}\n`);
-    const server = new ServerProcess(`http://127.0.0.1:${port}`, child, new Promise((resolve) => child.once('exit', () => resolve())));
+    const server = new ServerProcess(`http://127.0.0.1:${port}`, child, new Promise((resolve) => child.once('close', () => resolve())));
     child.stdout.on('data', (chunk: Buffer) => (server.output += chunk.toString('utf8')));
     child.stderr.on('data', (chunk: Buffer) => (server.output += chunk.toString('utf8')));
     for (const end = Date.now() + 120_000; ;) {
+      // Why it ended can still be on its way to us when it has.
+      if (child.exitCode !== null) await server.gone;
       // Something else on this machine took the port between looking and listening.
       if (child.exitCode !== null && env.HTTP_PORT === undefined && server.output.includes('EADDRINUSE')) return ServerProcess.start(env);
       if (child.exitCode !== null) throw new Error(`the server did not start:\n${server.output}`);
-      // Not for longer: a server that comes to its stop point right now has taken the question and never answers it.
-      if (
-        await fetch(`${server.url}/health`, { signal: AbortSignal.timeout(2_000) }).then(
-          (r) => r.ok,
-          () => false,
-        )
-      )
-        return server;
+      // Its own word, not an answer on the port: there another test's server may answer, which took the port in between. Then this one ends.
+      if (server.output.includes('LISTENING\n')) return server;
       // A stop point can be reached before the server listens: it reads the chain once first.
       if (server.output.includes('STOPPED ')) return server;
-      if (Date.now() > end) throw new Error(`the server did not answer:\n${server.output}`);
+      if (Date.now() > end) throw new Error(`the server did not listen:\n${server.output}`);
       await sleep(LOOK_MS);
     }
   }
@@ -227,6 +223,8 @@ export class World {
         ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {}),
       },
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+      // Longer than a test waits for a server to come to its stop point: a question that hangs there ends when the server is killed.
+      signal: AbortSignal.timeout(300_000),
     });
     return { status: response.status, body: (await response.json()) as Reply<T>['body'] };
   }
