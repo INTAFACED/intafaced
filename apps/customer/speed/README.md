@@ -18,4 +18,6 @@ node apps/customer/speed/ruler.mjs --only 'phone home' --runs 3           # one 
   to write a file in which one is left. A new step, or a question the services answer in a new form, needs a new one:
   `node tooling/walk/walk.mjs run apps/customer/speed/record.walk.js --branch <pushed branch> --into <folder>`, about 8 minutes on GitHub's machine.
   What the ruler prints under "not in the recording" got a 404.
+- **`time.mjs`** is a report and never a check: where a first visit's time goes (download, reading the code, running, drawing, waiting for answers), on a
+  line and a processor of your choice. `--profile` writes a file for Chrome's flame chart.
 - **`replay.mjs`** serves the build and the recorded answers, `livePrices` the recorded prices, one message at a time.

@@ -119,9 +119,8 @@ export function filesOf(dist) {
       one.body ??= fs.readFileSync(one.file);
       one.raw ??= one.body.length;
       // The strength a person's browser gets it in differs with the server; this one is fixed, so a weight changes only with the file.
-      one.line ??= SMALL.test(name)
-        ? zlib.brotliCompressSync(one.body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }).length
-        : one.raw;
+      if (SMALL.test(name)) one.packed ??= zlib.brotliCompressSync(one.body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } });
+      one.line ??= one.packed?.length ?? one.raw;
       return one;
     },
   };
@@ -129,9 +128,9 @@ export function filesOf(dist) {
 
 /**
  * The server. An answer to a question waits until the ruler lets it go, one after another in a fixed order: a page that hears two answers in another
- * order draws another number of times.
+ * order draws another number of times. With `wait` it is sent by itself after so many milliseconds, for time.mjs.
  */
-export async function replay({ dist, recording, now }) {
+export async function replay({ dist, recording, now, wait }) {
   const files = filesOf(dist);
   const told = [];
   const held = [];
@@ -173,20 +172,26 @@ export async function replay({ dist, recording, now }) {
           });
           res.end(text);
         };
-        held.push({ key: `${parts.join(' ')} ${req.url}`, go });
+        if (wait === undefined) held.push({ key: `${parts.join(' ')} ${req.url}`, go });
+        else setTimeout(go, wait);
         return;
       }
       const name = files.has(url.pathname) && url.pathname !== '/' ? url.pathname : path.extname(url.pathname) ? null : '/index.html';
       const one = name && files.read(name);
       if (!one) return void res.writeHead(404).end();
       told.push({ kind: 'file', name, raw: one.raw, line: one.line });
+      // Only where time is measured does it matter how much goes over the line.
+      const packs = wait !== undefined && one.packed !== undefined;
       const lasting = /^\/(assets|coins|brand|voice)\//.test(name);
       res.writeHead(200, {
         'content-type': TYPES[path.extname(name)] ?? 'application/octet-stream',
-        'content-length': one.raw,
+        'content-length': packs ? one.packed.length : one.raw,
+        ...(packs && { 'content-encoding': 'br' }),
         'cache-control': lasting ? 'public, max-age=31536000, immutable' : 'no-store',
       });
-      res.end(one.body);
+      // The real server lets this empty sheet trickle for seconds: it holds the film's last picture (src/app/boot.ts).
+      if (wait !== undefined && name === '/hold.css') setTimeout(() => res.end(packs ? one.packed : one.body), 10_000);
+      else res.end(packs ? one.packed : one.body);
     });
   });
   await new Promise((up) => server.listen(0, '127.0.0.1', up));
