@@ -1,0 +1,4 @@
+const { spawnSync } = await import('node:child_process');
+const sh=(c,t=100000)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28}); print((r.stdout+r.stderr).slice(-9000));};
+sh(`cd apps/customer/tests/real-app; grep -n "ladder-mid\\|set-mark" -B2 -A6 *.mjs | head -60; grep -n "winHandled\\|profit from trading" -r ../../src/next/live/lines/safe/engine.ts | head; grep -n "leftRead\\|left:" -r ../../src/next/live/index.ts ../../src/next/live/money/*.ts | head -20; grep -n "async function testVenueAt\\|function testVenueAt" -A22 venue.mjs`);
+print(await t.book());
