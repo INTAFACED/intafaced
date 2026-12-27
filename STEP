@@ -1,4 +1,4 @@
-t = await home('phone'); await t.page.waitForTimeout(800);
+t = await home('phone'); await t.page.goto(new URL('/home', t.page.url()).href); await t.page.waitForTimeout(2500);
 await t.page.evaluate(() => {
   if (window.__l) return; const log = (window.__line = []); let was = null;
   const look = () => { const now = [...document.querySelectorAll('.one-line-copy')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' || '); if (now !== was) { log.push([Math.round(performance.now()), now]); was = now; } };
@@ -6,7 +6,7 @@ await t.page.evaluate(() => {
 });
 const go = async (cmd, name) => {
   for (let i = 0; i < 2 && (await t.page.getByRole('button', { name: 'Close this page' }).count()); i++) { await t.page.getByRole('button', { name: 'Close this page' }).last().click({ timeout: 1500 }).catch(() => {}); await t.page.waitForTimeout(400); }
-  await t.page.getByRole('button', { name: /Search or say/ }).last().click({ timeout: 5000 }); await t.page.waitForTimeout(700);
+  await t.page.getByText('Search or say what to do').last().click({ timeout: 5000 }); await t.page.waitForTimeout(700);
   await t.page.keyboard.type(cmd, { delay: 15 }); await t.page.waitForTimeout(1100); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(1800);
   const hold = t.page.locator('button:visible').filter({ hasText: /Hold to/ }).last(), what = await hold.innerText({ timeout: 3000 }).catch(() => null);
   if (!what) { await t.snap(name + '-nohold'); print(cmd, 'no hold button'); return false; }
