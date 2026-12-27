@@ -62,6 +62,11 @@ export interface Market {
   unread?: readonly ('minValue' | 'maxLeverage')[];
 }
 
+/** `move` "0.0065" is +0.65 % since the close at `at`. */
+export interface SinceClose {
+  at: Time;
+  move: Dec;
+}
 export interface Quote {
   mark: Dec;
   last: Dec | null;
@@ -70,6 +75,8 @@ export interface Quote {
   ask: Dec | null;
   /** "0.0170" is +1.70 %. */
   change24h: Dec | null;
+  /** A share listed in the US: what it did since New York closed at `at`. Left out for all else, and while the price then isn't known. Read it with `dayOf` (`base/day.ts`). */
+  sinceClose?: SinceClose;
   high24h: Dec | null;
   low24h: Dec | null;
   volume24h: Dec | null; // in quote
@@ -240,6 +247,8 @@ export interface Position {
   guards?: readonly Guard[];
   /** `unknown`: the guards couldn't be read. `old`: from an earlier read. Only `known` may say "no stop". */
   guardsRead: 'known' | 'old' | 'unknown';
+  /** `unknown` only because an order just left from here, and the list that knows what it did is on its way: nothing failed, so nobody says it did. */
+  guardsCome?: true;
   /** The whole trade so far: paid in fees and funding (below zero is received), and `taken` out by closing a part. */
   paid: { fees: Dec; funding: Dec } | null;
   taken?: Dec;

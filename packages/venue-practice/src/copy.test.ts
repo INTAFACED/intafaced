@@ -106,6 +106,7 @@ function there({ dollars = '0', coins = [], open = [], elsewhere = [], ...more }
     lists: [{ list: '', token: DOLLAR, worth: ZERO, positions: open }, ...elsewhere],
     coins: [...(total === ZERO ? [] : [{ token: DOLLAR, name: 'USDC', total }]), ...coins],
     orders: [],
+    ordersCut: false,
     sliced: [],
     leverage: new Map(),
     atMs: Date.parse('2026-12-22T10:10:00Z'),
@@ -462,6 +463,16 @@ it('is a person’s own from then on: a trade is closed and a stop moved, and it
   );
   // The trade it came with had cost 0.1 at 96,000.
   expect((await coinsOf(w, who))['USDC']).toBe(f(a('5000') + brought - a('9600')));
+});
+
+// Catches: a copy made of the first hundred orders that says nothing of the others, so that the app calls a trade unprotected (#19580).
+it('hands on that the exchange named only a part of the orders, before the copy and after it, and counts none it does not know', async () => {
+  const orders = Array.from({ length: 100 }, (_, i) => waits({ price: a(String(80_000 + i)), size: a('0.001') }));
+  const account = there({ dollars: '900000', open: [long('BTC', '0.1', { from: '96000', now: '100000' })], orders });
+  const cut = await pasted(start(reads({ ...account, ordersCut: true })), person('cut'));
+  for (const told of [cut.reading?.found, cut.copy]) expect(told).toMatchObject({ ordersCut: true, leftInAll: 0 });
+  const whole = await pasted(start(reads(account)), person('whole'));
+  for (const told of [whole.reading?.found, whole.copy]) expect(told).not.toHaveProperty('ordersCut');
 });
 
 // Catches: what nobody can own here going missing without a word, or counting as nothing where the exchange has a price for it.

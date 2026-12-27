@@ -43,6 +43,7 @@ import {
 } from './kit.tsx';
 import { known } from './trail.ts';
 import { useKept } from './kept.ts';
+import { useNearest } from './nearest.ts';
 import { SOME, Why, notKnownOf, useCoinUnread } from './state.tsx';
 
 const SPANS = [
@@ -142,6 +143,10 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
   const unread = useCoinUnread(a.symbol);
   const orders = (useKnown(plug.orders) ?? []).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && x.state === 'watching');
+  const waits = useNearest(
+    p?.market ?? a.main,
+    dearestFirst(orders).map((o) => ({ id: o.id, at: o.price ?? o.trigger, o })),
+  );
   const trades = (useKnown(everyTrade(plug)) ?? []).filter((t) => a.markets.includes(t.market)),
     did = useKnown(plug.daily?.did?.(a.id)),
     sold = !!did && (!!did.sold || !!did.unread?.includes('coins'));
@@ -149,7 +154,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     (mine.length ? 1 + mine.length * 2 : 0) +
     (coin ? 2 : 0) +
     (p ? 9 : 0) +
-    (orders.length ? 1 + orders.length : 0) +
+    (orders.length ? 1 + waits.shown.length + (waits.left ? 1 : 0) : 0) +
     (alerts.length ? 1 + alerts.length : 0) +
     (did ? 4 : 0) +
     (sold ? 1 : 0);
@@ -316,7 +321,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
       {orders.length ? (
         <>
           <Part name="Your orders" a="at" b="" c="away" />
-          {dearestFirst(orders).map((o) => (
+          {waits.shown.map(({ o }) => (
             <Row
               key={o.id}
               id={`order:${o.id}`}
@@ -334,6 +339,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               c={(o.price ?? o.trigger) ? <Away id={o.market} to={(o.price ?? o.trigger)!} /> : ''}
             />
           ))}
+          {waits.left ? <Row id="orders:all" press={waits.open} name={`${many(String(waits.left))} more, further away`} /> : null}
         </>
       ) : null}
       {alerts.length ? (

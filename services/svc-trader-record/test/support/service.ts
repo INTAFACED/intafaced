@@ -30,22 +30,30 @@ export interface Service {
 /** How often is looked again for what a server is about to do. */
 const LOOK_MS = 5;
 
+/** Megabytes for what is new in memory. With as few as Node takes by itself, a tenth of the loading is clearing them up again and again. */
+const ROOM = ['--min-semi-space-size=32', '--max-semi-space-size=32'];
+
 /** Servers that load their code while the last one still works. Each is a process of its own, is started once, and can be killed at any time. */
 export class ReadyServers {
   private readonly next: ChildProcess[] = [];
 
   take(settings: Record<string, string>): ChildProcess {
     const child = this.next.shift() ?? this.begin();
-    while (this.next.length < 2) this.next.push(this.begin());
+    this.fill();
     child.stdin!.write(`${JSON.stringify(settings)}\n`);
     return child;
+  }
+  /** One is enough: a second would only take from the test that is working. The first is begun ahead of the first test. */
+  fill(): void {
+    if (this.next.length === 0) this.next.push(this.begin());
   }
   /** No server will be started any more. */
   stop(): void {
     for (const child of this.next.splice(0)) child.kill('SIGKILL');
   }
   private begin(): ChildProcess {
-    const child = spawn(process.execPath, [fileURLToPath(new URL('./ready-server.mjs', import.meta.url))], { cwd, stdio: 'pipe' });
+    const program = fileURLToPath(new URL('./ready-server.mjs', import.meta.url));
+    const child = spawn(process.execPath, [...ROOM, program], { cwd, stdio: 'pipe' });
     // It has ended before it was told anything: whoever wants it to start hears of that by its exit.
     child.stdin.on('error', () => undefined);
     return child;
@@ -108,7 +116,9 @@ export async function startService(port: number, env: Record<string, string>, re
     },
     stop: async () => {
       child.kill('SIGTERM');
-      await gone;
+      // It sits out the rest it is in before it ends, and nobody waits for a round any more.
+      const hurry = setInterval(endRest, LOOK_MS);
+      await gone.finally(() => clearInterval(hurry));
     },
   };
 }

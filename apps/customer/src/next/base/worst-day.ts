@@ -208,7 +208,8 @@ function formatCappedUsd(raw: Dec, cap: Dec | null): { readonly shown: string; r
     const isWhole = round(exact, 0, 'floor') === round(exact, 0, 'ceil');
     return {
       cost: exact,
-      shown: `$${money(exact, { places: isWhole ? 0 : 2 })}`,
+      // The most it can take. Closed in the order book something is left, as the curve of all prices beside it shows.
+      shown: `up to $${money(exact, { places: isWhole ? 0 : 2 })}`,
     };
   }
 

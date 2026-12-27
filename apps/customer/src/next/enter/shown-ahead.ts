@@ -18,7 +18,7 @@ import { stoodAt } from '../base/first-picture';
 import { onceSeen } from '../base/windows';
 import type { Drawn } from './load';
 
-/** The film asks for a newer picture shortly before it lands. */
+/** The film writes this down before it opens the desk: it can land on a picture. Shortly before it lands it asks here for a newer one. */
 export const ASKS = 'intafaced.next.film.asks';
 /** So often it looks whether the desk is whole, and for so long. */
 const LOOKS_MS = 200,
@@ -266,6 +266,8 @@ export function showAhead(): void {
       for (const at of pictures) if (alive.delete(at)) URL.revokeObjectURL(at);
     };
   try {
+    // Only a film that can land on a picture asks for one, before it opens the desk. For any other one the desk is just opened.
+    if (localStorage.getItem(ASKS) === null) return;
     // The film hears that a desk is on its way. It doesn't wait for it: its own stands ready in any case.
     say();
   } catch {

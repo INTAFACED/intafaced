@@ -7,7 +7,7 @@ import { memo, useLayoutEffect, useRef, type JSX } from 'react';
 import type { Market, MarketId } from '../../plug.ts';
 import { onBlank } from '../../base/blank.ts';
 import type { PathPoint } from '../../plug/markets.ts';
-import { hour, pct, priced, useMarket } from '../columns/kit.tsx';
+import { hour, pct, priced, useDay, useMarket } from '../columns/kit.tsx';
 import { forget, ink, lay, under, type Kind, type Slot } from './small-ink.ts';
 import { look } from './tone.ts';
 
@@ -291,5 +291,12 @@ export const Small = memo(function Small({ path, m = null, kind = 'row', tone, w
   });
   return <canvas ref={el} className={`way small ${kind}`} style={w ? { width: w, height: h } : undefined} aria-hidden />;
 });
+/** A share's line wears the colour of the figure beside it, which counts from New York's close. Undefined: it counts 24 hours, as the line does. */
+export function useSinceTone(id: MarketId): 'up' | 'down' | undefined {
+  const { move, closed } = useDay(id);
+  return closed === null ? undefined : Number(move) < 0 ? 'down' : 'up';
+}
 /** The same, for a list that knows only which market it is. */
-export const SmallOf = ({ id, ...p }: Omit<Props, 'm'> & { id: MarketId }): JSX.Element => <Small {...p} m={useMarket(id)} />;
+export function SmallOf({ id, tone, ...p }: Omit<Props, 'm'> & { id: MarketId }): JSX.Element {
+  return <Small {...p} tone={useSinceTone(id) ?? tone} m={useMarket(id)} />;
+}

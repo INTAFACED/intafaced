@@ -3,7 +3,7 @@
  * to look at: no order, review or size can read anything out of it.
  *
  * It belongs to one person and one account, as their own screen does. Whoever signs out, in any tab, changes the account or hides their amounts takes it away,
- * and nobody finds the one of somebody else. Here stands whose it is and when it goes. How it is taken comes later, in a file of its own
+ * and nobody finds the one of somebody else. After seven days it goes the next time the app opens, whoever opens it. Here stands whose it is and when it goes. How it is taken comes later, in a file of its own
  * (`last-picture-take.ts`), because nobody waits for that.
  */
 import { onForgetDeviceSessionKeys } from '../../shared/device-session-key';
@@ -19,6 +19,15 @@ export const STORE = 'intafaced.last-picture';
 export const nameOf = (user: string | null): string => `intafaced.next.${user ?? 'visitor'}.last-picture`;
 const NAME = /^intafaced\.next\..+\.last-picture$/;
 const AFTER_MS = 4_000;
+/** After this long it isn't shown any more (`frame/last.ts`, which comes alone and so says it for itself), and nobody has to come back for it to go. */
+export const TOO_OLD_MS = 7 * 24 * 3_600_000;
+const old = (note: string | null): boolean => {
+  try {
+    return !(Date.now() - (JSON.parse(note!) as { at: number }).at < TOO_OLD_MS);
+  } catch {
+    return true;
+  }
+};
 
 export interface Whose {
   /** Null for a visitor, and as long as nobody knows. */
@@ -83,6 +92,8 @@ export function createLastPicture({ userId, visits, account, hidden }: Whose) {
     };
   }
   function start(): () => void {
+    // Before anybody has said who this is.
+    if (keptHere.names().some((name) => NAME.test(name) && old(keptHere.get(name)))) forget();
     look();
     const stops = [
       userId.watch(look),

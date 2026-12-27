@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { FRAME } from '../base/first-picture';
-import { createLastPicture, type Draw } from './last-picture';
+import { TOO_OLD_MS as shownFor } from '../frame/last';
+import { createLastPicture, TOO_OLD_MS, type Draw } from './last-picture';
 import { EVERY_MS, QUIET_MS } from './last-picture-take';
 import type { Store } from './store';
 
@@ -25,8 +26,8 @@ const ANN = 'intafaced.next.ann.last-picture',
   BEN = 'intafaced.next.ben.last-picture',
   NOBODY = 'intafaced.next.visitor.last-picture';
 const stops: (() => void)[] = [];
-const visit = (user: string | null, account: string | null = user && `${user}:one`) => {
-  const whose = { userId: here(user), account: here(account), visits: here(user === null), hidden: here(false) },
+const visit = (user: string | null, account: string | null = user && `${user}:one`, visits = user === null) => {
+  const whose = { userId: here(user), account: here(account), visits: here(visits), hidden: here(false) },
     { keep, start } = createLastPicture(whose);
   stops.push(start());
   return {
@@ -39,7 +40,9 @@ const visit = (user: string | null, account: string | null = user && `${user}:on
     },
   };
 };
-const picture = () => Promise.resolve({ picture: new Blob(['hers']), market: 'BTC-PERP' });
+const picture = () => Promise.resolve({ picture: new Blob(['hers']), at: Date.now(), market: 'BTC-PERP' });
+const note = (account: string, file: string, at: unknown = Date.now()) =>
+  JSON.stringify({ account, at, in: ['s', `/last-picture/${file}`] });
 /** The browser's own store. */
 let store: Map<string, string> | null = null;
 const stores = {
@@ -91,7 +94,12 @@ it('is taken when nobody looks, and in a quiet moment for a page that is only cl
   await vi.advanceTimersByTimeAsync(QUIET_MS + 5_000);
   expect(draw.mock.calls).toEqual([['ann']]);
   const [file] = files();
-  expect(JSON.parse(localStorage.getItem(ANN)!)).toEqual({ account: 'ann:one', market: 'BTC-PERP', in: ['intafaced.last-picture', file] });
+  expect(JSON.parse(localStorage.getItem(ANN)!)).toEqual({
+    account: 'ann:one',
+    at: expect.any(Number),
+    market: 'BTC-PERP',
+    in: ['intafaced.last-picture', file],
+  });
   expect(store!.get(file!)).toBe('hers');
   await vi.advanceTimersByTimeAsync(EVERY_MS - 20_000);
   expect(draw).toHaveBeenCalledTimes(1);
@@ -146,25 +154,25 @@ it('is gone at sign-out, at another account and for the next person', async () =
   await vi.advanceTimersByTimeAsync(5);
   expect(files()).toEqual([]);
 
-  localStorage.setItem(ANN, '{"account":"ann:one","in":["s","/last-picture/ann"]}');
-  localStorage.setItem(NOBODY, '{"account":"visitor","in":["s","/last-picture/nobody"]}');
+  localStorage.setItem(ANN, note('ann:one', 'ann'));
+  localStorage.setItem(NOBODY, note('visitor', 'nobody'));
   // Until the server has answered nobody knows, and then nobody is signed in any more, though nobody signed out.
   const ben = visit(null);
   ben.visits.set(false);
-  localStorage.setItem(ANN, '{"account":"ann:one","in":["s","/last-picture/ann"]}');
+  localStorage.setItem(ANN, note('ann:one', 'ann'));
   ben.account.set(null);
   expect(kept()).toHaveLength(2);
   ben.visits.set(true);
   expect(kept()).toEqual([NOBODY]);
   ben.userId.set('ben');
   expect(kept()).toEqual([]);
-  localStorage.setItem(BEN, '{"account":"ben:one","in":["s","/last-picture/ben"]}');
-  localStorage.setItem(ANN, '{"account":"ann:one","in":["s","/last-picture/ann"]}');
+  localStorage.setItem(BEN, note('ben:one', 'ben'));
+  localStorage.setItem(ANN, note('ann:one', 'ann'));
   store = new Map([
     ['/last-picture/ben', 'his'],
     ['/last-picture/ann', 'hers'],
   ]);
-  localStorage.setItem(ANN, '{"account":"ann:one","in":["s","/last-picture/ann"]}');
+  localStorage.setItem(ANN, note('ann:one', 'ann'));
   const again = visit('ben');
   expect(kept()).toEqual([BEN]);
   expect(files()).toEqual([]);
@@ -176,6 +184,24 @@ it('is gone at sign-out, at another account and for the next person', async () =
   see('visible');
   await again.keep(picture);
   expect(files()).toEqual(['/last-picture/ben']);
+});
+
+// Catches: somebody's screen that stays on a device for good because they never came back: only its own person would have taken it away.
+it('is deleted after seven days by whoever opens the app, before anybody has said who that is', async () => {
+  const opens = async () => {
+    store = new Map([['/last-picture/ann', 'hers']]);
+    visit(null, null, false);
+    await vi.advanceTimersByTimeAsync(5);
+    return [kept().length, files().length];
+  };
+  localStorage.setItem(ANN, note('ann:one', 'ann', Date.now() - TOO_OLD_MS + 60_000));
+  expect(await opens()).toEqual([1, 1]);
+  localStorage.setItem(ANN, note('ann:one', 'ann', Date.now() - TOO_OLD_MS));
+  expect(await opens()).toEqual([0, 0]);
+  // Nobody can say how old this one is.
+  localStorage.setItem(ANN, note('ann:one', 'ann', null).replace('null', '"?"'));
+  expect(await opens()).toEqual([0, 0]);
+  expect(TOO_OLD_MS).toBe(shownFor);
 });
 
 // Catches: amounts on the device of somebody who asked that nobody sees them.

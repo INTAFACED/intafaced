@@ -89,6 +89,7 @@ describe('urgent-notice-math (exact screen parity)', () => {
       coin: 'BTC',
       side: 'long',
       cost: '687',
+      costIsMost: false,
       basis: 'worst_day',
       distancePct: null,
       coveredShare: null,
@@ -107,6 +108,7 @@ describe('urgent-notice-math (exact screen parity)', () => {
       worstDay: wd,
     });
     expect(mainFinding?.cost).toBe('1,234.56'); // strictly floored, never rounded up past cap
+    expect(mainFinding?.costIsMost).toBe(true); // the push says "up to", like the app
 
     // Second HIP-3 list (xyz:NVDA-PERP) has separate collateral, so tiny $100 main-list equity MUST NOT cap it.
     const hip3Pos = makePosition({
@@ -119,6 +121,7 @@ describe('urgent-notice-math (exact screen parity)', () => {
     const hip3Finding = evaluateUnprotected({ position: hip3Pos, cover: { kind: 'none' }, mainEquity: parseAmount('100'), worstDay: wd });
     expect(hip3Finding?.coin).toBe('NVDA');
     expect(hip3Finding?.cost).toBe('3,500');
+    expect(hip3Finding?.costIsMost).toBe(false);
 
     // Isolated position capped at isolated backing (margin + unrealisedPnl).
     const isoPos = makePosition({
@@ -130,6 +133,7 @@ describe('urgent-notice-math (exact screen parity)', () => {
     });
     const isoFinding = evaluateUnprotected({ position: isoPos, cover: { kind: 'none' }, mainEquity: parseAmount('50000'), worstDay: wd });
     expect(isoFinding?.cost).toBe('550');
+    expect(isoFinding?.costIsMost).toBe(true);
   });
 
   it('stays quiet for a bare trade whose worst day this year would not force-close it, while keeping partial/late stops active', () => {
@@ -239,10 +243,17 @@ describe('urgent-notice-math (exact screen parity)', () => {
       coin: 'BTC',
       side: 'long',
       cost: '420',
+      costIsMost: false,
       basis: 'liquidation',
       distancePct: '4.2',
       coveredShare: null,
     });
+
+    // The same trade with less money behind it than the move costs: the figure is the most it can take.
+    expect(evaluateForcedClose(nearPos, parseAmount('300'))).toMatchObject({ cost: '300', costIsMost: true });
+    // Exactly at liquidation: no move is left to count, so the figure is the cap itself.
+    const atPos = makePosition({ liquidationPrice: { known: true, value: parseAmount('50000') } });
+    expect(evaluateForcedClose(atPos, parseAmount('300'))).toMatchObject({ cost: '300', costIsMost: true });
   });
 
   it('produces stable symbol names, dollar formats, and position fingerprints', () => {

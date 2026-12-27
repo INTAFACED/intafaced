@@ -1,4 +1,4 @@
-import { newYorkTime, utcDay, wallClock } from '../../base/shared.ts';
+import { newYorkTime, utcDay, wallClock } from './shared.ts';
 // NYSE core sessions, including scheduled half days. Calendar source:
 // https://www.nyse.com/trade/hours-calendars (2026–28). No guessed holidays beyond it.
 const shut = new Set(
@@ -13,6 +13,7 @@ const hour = 3600000;
 export const nyTime = (time: number) => newYorkTime(time);
 function sessions(now: number) {
   let close = 0,
+    before = 0,
     next = 0,
     open = false;
   const utc = Math.floor(now / (hour * 24)) * 24 * hour;
@@ -24,11 +25,12 @@ function sessions(now: number) {
     const start = day + (17 - wallClock(day + 17 * hour, 'America/New_York').hour) * hour;
     const from = start + 9.5 * hour,
       to = start + (early.has(id) ? 13 : 16) * hour;
-    if (now >= to) close = to;
+    if (now >= to) [before, close] = [close, to];
     if (now < from && !next) next = from;
     if (now >= from && now < to) open = true;
   }
-  return { close, next, open, label: close ? 'vs ' + nyTime(close) : 'NY close' };
+  /** `before`: the close before the last one. 0: not in this calendar. */
+  return { close, before, next, open, label: close ? 'vs ' + nyTime(close) : 'NY close' };
 }
 let saved: ReturnType<typeof sessions> | undefined,
   minute = 0;

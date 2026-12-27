@@ -147,17 +147,60 @@ it('goes box by box as each real one is as full, and the foot last', async () =>
   expect(picture()).toBeNull();
 });
 
-// Catches: a press on an old price that reaches the desk behind it, and a review or a menu under an old picture.
-it('goes at once with the first press, which reaches nothing, and under whatever opens', async () => {
+// Catches: a press on an old price that reaches the desk behind it. A browser looks for what a finger pressed only once it is lifted, so a picture that is
+// gone by then lets "Close all" of the real desk be pressed. Seen in Chromium with real touches.
+it('goes out of sight with the first press, and stays under the finger until that is over', async () => {
+  const press = (what: string, on: EventTarget = document.getElementById(FRAME)!) =>
+      on.dispatchEvent(new Event(what, { bubbles: true, composed: true })),
+    comes = () => stand(box('account1', 0) + box('book1', 0)),
+    unseen = () => picture()!.style.opacity === '0' && picture()!.style.clipPath === 'none' && picture()!.style.pointerEvents === 'auto';
   kept(ANN);
   await open()(ANN);
-  expect(document.getElementById(FRAME)!.hasAttribute('inert')).toBe(true);
-  await stand(box('account1', 0) + box('book1', 0));
-  expect(document.getElementById(FRAME)!.hasAttribute('inert')).toBe(false);
-  expect(picture()!.style.pointerEvents).toBe('auto');
-  dispatchEvent(new Event('pointerdown'));
+  await comes();
+  press('pointerdown');
+  await vi.advanceTimersByTimeAsync(400);
+  expect(unseen()).toBe(true);
+  press('pointerup');
+  await vi.advanceTimersByTimeAsync(300);
+  expect(unseen()).toBe(true);
+  press('click');
+  await vi.advanceTimersByTimeAsync(60);
   expect(picture()).toBeNull();
 
+  // A finger that pushes the page presses nothing, and one that was lifted elsewhere neither.
+  for (const [end, ms] of [
+    ['pointercancel', 60],
+    ['pointerup', 600],
+  ] as const) {
+    await open()(ANN);
+    await comes();
+    press('pointerdown');
+    press(end);
+    await vi.advanceTimersByTimeAsync(ms);
+    expect(picture()).toBeNull();
+  }
+
+  // It went down before the real desk stood, and that is full at once.
+  await open()(ANN);
+  press('pointerdown');
+  await stand(box('account1', 40) + box('book1', 100));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(unseen()).toBe(true);
+  press('pointerup');
+  press('click');
+  await vi.advanceTimersByTimeAsync(60);
+  expect(picture()).toBeNull();
+
+  // Beside what is left of it lies the real desk, and that is pressed.
+  await open()(ANN);
+  await comes();
+  press('pointerdown', document.querySelector('.panel')!);
+  expect(picture()).toBeNull();
+});
+
+// Catches: a review or a menu under an old picture.
+it('goes under whatever opens', async () => {
+  kept(ANN);
   await open()(ANN);
   // Closed menus always lie in the desk.
   await stand(box('account1', 0) + box('book1', 0) + '<div popover role="dialog"></div><dialog></dialog>');

@@ -176,6 +176,7 @@ export function boardOf(
     const alikeBtc = days && btc ? like(days, btc) : null;
     rows[asset.id] = {
       day: quote.change24h,
+      ...(quote.sinceClose ? { sinceClose: quote.sinceClose } : {}),
       week: days?.weekAgo ? text(move(mark, days.weekAgo)) : since(7),
       month: since(30),
       quarter: since(90),
