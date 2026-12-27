@@ -77,7 +77,7 @@ async function visit(when, happens, { full = false, slow = 1, on = 'close' } = {
     if (!f || !image) return f?.over ? { late: true } : null;
     const desk = document.querySelector(here.real);
     if (when === 'alone') return desk ? { late: true } : here.free;
-    const b = [...document.querySelectorAll(here[on])].find((x) => (on === 'order' ? here.note === 'last' || /^(Buy|Send)$/.test(x.textContent) : /close all|close/i.test(x.getAttribute('aria-label') ?? x.textContent)) && x.getClientRects().length);
+    const b = [...document.querySelectorAll(here[on])].find((x) => (on === 'order' ? here.note === 'last' || /^(Buy|Send)$/.test(x.textContent) : /close all|close/i.test(x.getAttribute('aria-label') ?? x.textContent)) && x.getClientRects().length && (() => { const r = x.getBoundingClientRect(); return document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).find((e) => e.id !== 'desk-frame') === x || x.contains(document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).find((e) => e.id !== 'desk-frame')); })());
     if (!b || (when === 'half' ? !image.style.clipPath.startsWith('poly') : f.over)) return f.over && when === 'coming' ? { late: true } : null;
     const r = b.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2, button: b.getAttribute('aria-label') ?? b.textContent };
@@ -108,7 +108,7 @@ const elsewhere = (change, down) => async ({ page, cdp, at, other }) => {
 };
 const signsOut = (name) => { localStorage.removeItem(name); localStorage.removeItem(name.replace(/(last|home)-picture$/, 'last-account')); }, hides = () => localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('intafaced.customer.view.v1') ?? '{}'), hideBalances: true })), changes = (name) => localStorage.setItem(name, localStorage.getItem(name).replace(/"account":"[^"]*"/, '"account":"another"'));
 const WAYS = {
-  'finger 60 ms': finger(60), 'finger 400 ms': finger(400), 'finger 2.6 s': finger(2600), 'mouse 60 ms': press(60), 'mouse 2.6 s': press(2600), 'two clicks': twice,
+  'finger 60 ms': finger(60), 'finger 400 ms': finger(400), 'finger 2.6 s': finger(2600), 'finger that pulls': async ({ page, cdp, at }) => { await touch(cdp, 'touchStart', at.x, at.y); for (let y = 0; y < 200; y += 20) { await touch(cdp, 'touchMove', at.x, at.y - y); await wait(16); } const during = await state(page); await touch(cdp, 'touchEnd'); await wait(900); return during; }, 'mouse 60 ms': press(60), 'mouse 2.6 s': press(2600), 'two clicks': twice,
   'Shift F': shiftF(0), 'Shift F held 2.5 s': shiftF(2500), Enter: enter, wheel,
   'sign-out in another tab': elsewhere(signsOut), 'sign-out in another tab, finger down': elsewhere(signsOut, true),
   'hidden in another tab': elsewhere(hides), 'hidden in another tab, finger down': elsewhere(hides, true),
@@ -121,6 +121,8 @@ for (const when of ['alone', 'coming', 'half']) for (const [name, happens] of Ob
   if (only && !`${when} ${name}`.startsWith(only)) continue;
   let r; for (let n = 0; n < 8; n++) { r = await visit(when, happens, { on, slow: [1, 1, 2, 2, 3, 3, 4, 4][n] }); r.slow = n > 1; r.early = typeof r.got !== 'string' && !r.got.there && r.gone?.[0] < (r.presses?.[0]?.[2] ?? r.keys ?? 0); if (r.early) say(`early ${when} ${name}: marks ${r.marks} came ${r.came} presses ${JSON.stringify(r.presses)}`); if (typeof r.got !== 'string' && !r.early) break; if (typeof r.got === 'string') say(`${r.got} ${when} ${name}: marks ${r.marks} came ${r.came}`); }
   const through = (r.log ?? []).filter((x) => /BUTTON/.test(x)).length || r.open?.length, still = r.end?.there, keyed = /Shift|Enter/.test(name) && r.log?.some((x) => /keydown/.test(x)) && when !== 'alone', seen = name.startsWith('nothing') ? false : when !== 'alone' || /another tab/.test(name) ? r.got.seen : false;
+  // On Home no such button can be pressed yet before the picture is cut.
+  if (r.got === 'TOO LATE' && on === 'order' && when === 'coming' && here.note === 'home') { say(`none  ${when} ${name}: nothing to order with stands there yet`); continue; }
   const fault = typeof r.got === 'string' || through || keyed || seen || (still && !/2\.6/.test(name)) || r.errors.length;
   if (fault) bad++;
   say(`${fault ? 'FAULT' : 'good '} ${when.padEnd(6)} ${name.padEnd(38)} ${r.slow ? 'slower ' : ''}${r.at ? `over "${r.at}"` : ''} during ${JSON.stringify(r.got)}; desk heard ${JSON.stringify(r.log)}; open ${JSON.stringify(r.open)}; end ${JSON.stringify(r.end)}${through ? ' presses ' + JSON.stringify(r.presses) + ' gone ' + r.gone : ''}${fault ? ' marks ' + r.marks + ' came ' + r.came : ''} ${r.errors.join(' ')}`);
