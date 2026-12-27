@@ -462,15 +462,19 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     },
   );
 
-  app.get<{ Querystring: Query & { base?: string; since?: string } }>('/api/v1/venue/funding-history', publicRead, async (req, reply) => {
-    return answer(reply, async (d) => {
-      const base = req.query.base ?? '';
-      if (!/^[A-Za-z0-9]{1,20}$/.test(base)) throw new VenueWireError('base is the asset, as BTC');
-      const since = new Date(req.query.since ?? '');
-      if (Number.isNaN(since.getTime())) throw new VenueWireError('since is required (an ISO time)');
-      return d.fundingHistory(base, since);
-    });
-  });
+  app.get<{ Querystring: Query & { base?: string; symbol?: string; since?: string } }>(
+    '/api/v1/venue/funding-history',
+    publicRead,
+    async (req, reply) => {
+      return answer(reply, async (d) => {
+        const { base = '', symbol } = req.query;
+        if (symbol === undefined && !/^[A-Za-z0-9]{1,20}$/.test(base)) throw new VenueWireError('base is the asset, as BTC');
+        const since = new Date(req.query.since ?? '');
+        if (Number.isNaN(since.getTime())) throw new VenueWireError('since is required (an ISO time)');
+        return d.fundingHistory(symbol === undefined ? { base } : { symbol: symbolOf(symbol) }, since);
+      });
+    },
+  );
 
   app.get<{ Querystring: Query & { symbol?: string; kind?: string; since?: string } }>(
     '/api/v1/venue/price-history',

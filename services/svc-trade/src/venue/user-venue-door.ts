@@ -1890,8 +1890,9 @@ export class UserVenueDoor {
           ...(m.feeTerms ? { feeTerms: m.feeTerms } : {}),
           ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
           ...(m.feed.known && m.feed.value.state === 'stale' ? { pricesOf: m.feed.value.lastOracleUpdateAt } : {}),
-          ...(m.kind === 'perpetual' ? perpFactsOf(m) : {}),
+          ...(m.kind === 'perpetual' ? { ...perpFactsOf(m), marginModes: m.marginModes } : {}),
         })),
+        limits: { marketSlippageBps: this.deps.slippageCapBps, closeSlippageBps: this.deps.closeSlippageBps ?? null },
         test,
         ...(test ? { label: 'TEST' } : {}),
       },
@@ -1950,15 +1951,18 @@ export class UserVenueDoor {
     return { ...read, test: isTestVenue(venue.venue) };
   }
 
-  async fundingHistory(base: string, since: Date) {
+  /** `of`: the asset, or the one market by its whole name, for an asset that several markets trade. */
+  async fundingHistory(of: { readonly base: string } | { readonly symbol: string }, since: Date) {
     const venue = await this.venue();
-    const wanted = base.toUpperCase();
-    const perp = (await this.markets()).value.find((m) => m.kind === 'perpetual' && m.baseAsset.toUpperCase() === wanted);
+    const perps = (await this.markets()).value.filter((m) => m.kind === 'perpetual');
+    const perp =
+      'symbol' in of ? perps.find((m) => m.symbol === of.symbol) : perps.find((m) => m.baseAsset.toUpperCase() === of.base.toUpperCase());
     if (!perp)
       throw new VenueRefusalError({
         venueId: venue.venue.id,
         code: 'not_offered',
-        detail: `no perpetual on ${wanted} is listed on this venue`,
+        detail:
+          'symbol' in of ? `${of.symbol} is not a perpetual we list` : `no perpetual on ${of.base.toUpperCase()} is listed on this venue`,
       });
     if (!venue.fundingHistory)
       throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: `this venue publishes no funding history` });
