@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import zlib from 'node:zlib';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -28,12 +29,14 @@ export function firstFiles(dist = DIST) {
   const every = new Set([...own(html, /<script[^>]*\ssrc="([^"]+)"/g), ...own(html, /<link[^>]*\shref="([^"]+\.(?:js|css))"/g)]);
   const boot = [...every].find((name) => /\/boot-[0-9a-f]+\.js$/.test(name));
   if (!boot) throw new Error('first-files: index.html names no boot file, so nobody knows what a page asks for');
-  // The packer shortens the names around it, but the pages and their addresses stay: desk:[`/assets/…`]
+  // The packer writes the list in its own way, desk:[`/assets/…`] or home:`/assets/…,/assets/…`.split(`,`), so it is read as the script that it is.
   const list = [
     ...read(boot)
       .toString()
-      .matchAll(/\b(desk|home|phone|door)["'`]?:\s*\[(["'`]\/[^\]]*)\]/g),
-  ];
+      .matchAll(/\{\s*["'`]?(?:desk|home|phone|door)["'`]?\s*:[^{}]*\}/g),
+  ]
+    .flatMap(([found]) => Object.entries(vm.runInNewContext(`(${found})`, {}, { timeout: 1000 })))
+    .filter(([page, files]) => /^(?:desk|home|phone|door)$/.test(page) && files?.length > 0 && files.every?.((one) => one.startsWith('/')));
   if (list.length !== 4) throw new Error(`first-files: the boot file names the files of ${list.length} pages and not of four`);
   const weights = new Map();
   const weigh = (name) => {
@@ -47,8 +50,8 @@ export function firstFiles(dist = DIST) {
     return weights.get(name);
   };
   return Object.fromEntries(
-    list.map(([, page, more]) => {
-      const all = ['index.html', ...new Set([...every, ...[...more.matchAll(/['"`]([^"'`]+)['"`]/g)].map((one) => one[1])])].map(weigh);
+    list.map(([page, more]) => {
+      const all = ['index.html', ...new Set([...every, ...more])].map(weigh);
       return [page, { packed: all.reduce((sum, one) => sum + one.packed, 0), scripts: all.reduce((sum, one) => sum + one.scripts, 0) }];
     }),
   );
