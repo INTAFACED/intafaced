@@ -10,12 +10,24 @@ let browser = null;
 let why = '';
 /** A page that only reads pictures, for every test. */
 let reader = null;
+const t0 = performance.now();
+const lap = (what) => console.log(`TIMES ${what} ${Math.round(performance.now() - t0)}`);
 beforeAll(async () => {
+  lap('hook');
+  await import('@playwright/test');
+  lap('imported');
   ({ browser, why } = await launchTestBrowser());
+  lap('launched');
   reader = await browser?.newPage();
+  lap('reader');
 }, BROWSER_HOOK_TIMEOUT);
-afterAll(() => browser?.close());
+afterAll(async () => {
+  lap('tests over');
+  await browser?.close();
+  lap('closed');
+});
 
+const WINDOW = { viewport: { width: 400, height: 600 }, deviceScaleFactor: 1 };
 const BAR = [255, 0, 0];
 const PAGE = `
   <style>#skip{position:absolute;left:-9999px}#skip:focus{left:0;top:0;z-index:2;background:#00f;color:#00f}</style>
@@ -25,11 +37,14 @@ const PAGE = `
     <div style="height:1540px"></div><button id="open">Menu</button><input id="field" aria-label="Field"><select id="pick" aria-label="Pick"><option>a</option><option>b</option></select>
   </main>`;
 
+/** Windows a test is done with. Opening one costs more than most tests here, so the next test loads its own page in it. */
+const free = [];
 async function pageOf(extra = '') {
-  const context = await browser.newContext({ viewport: { width: 400, height: 600 }, deviceScaleFactor: 1 });
-  const page = await context.newPage();
+  const used = free.pop();
+  await used?.goto('about:blank'); // a new document: nothing of the test before it is scrolled, focused or listening
+  const page = used ?? (await browser.newPage(WINDOW));
   await page.setContent(`<!doctype html><html lang="en"><body style="margin:0">${PAGE}${extra}</body></html>`);
-  return { page, close: () => context.close() };
+  return { page, close: () => void free.push(page) };
 }
 
 /** The colours at these places of one step picture (takePicture), read by drawing the picture on a canvas in the reader. */
@@ -119,7 +134,7 @@ describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT
     expect(await pixels(page, [200, 1510])).toEqual([BAR]);
     expect(await fromTop(page)).toBe('scrolled');
     expect(await pixels(page, [200, 10], [200, 1510])).toEqual([BAR, [255, 255, 255]]);
-    await close();
+    close();
   });
 
   it('a focused skip link is not drawn over the page', async (t) => {
@@ -130,7 +145,7 @@ describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT
     expect(await fromTop(page)).toBe('at top');
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     expect(await pixels(page, [5, 5])).toEqual([BAR]);
-    await close();
+    close();
   });
 
   it('an open menu keeps the page as the step left it: not scrolled, still focused', async (t) => {
@@ -140,7 +155,7 @@ describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT
     await page.focus('#open');
     expect(await fromTop(page)).toBe('kept: something open');
     expect(await page.evaluate(() => [window.scrollY, document.activeElement.id])).toEqual([1500, 'open']);
-    await close();
+    close();
   });
 
   it('under an open modal dialog the page still goes to the top, and the dialog keeps its focus', async (t) => {
@@ -153,7 +168,7 @@ describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT
     expect(await fromTop(page)).toBe('scrolled, dialog kept open');
     expect(await page.evaluate(() => [window.scrollY, document.activeElement.id])).toEqual([0, 'in']);
     expect(await pixels(page, [300, 10])).toEqual([BAR]);
-    await close();
+    close();
   });
 
   // Catches: a step picture that resizes the page under an open panel, so the next press finds it gone; only a real
@@ -169,7 +184,7 @@ describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT
     await page.evaluate(() => new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame))));
     expect(await page.locator('#panel').count()).toBe(1);
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([400, 600]);
-    await close();
+    close();
   });
 
   it('an open dialog that is not modal keeps the page as the step left it', async (t) => {
@@ -178,7 +193,7 @@ describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT
     await page.evaluate(() => window.scrollTo(0, 1500));
     expect(await fromTop(page)).toBe('kept: something open');
     expect(await page.evaluate(() => window.scrollY)).toBe(1500);
-    await close();
+    close();
   });
 
   it('a focused field is left unfocused while the page goes to the top, so the capture does not bring it back into view', async (t) => {
@@ -188,7 +203,7 @@ describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT
     await page.focus('#field');
     expect(await fromTop(page)).toBe('scrolled');
     expect(await page.evaluate(() => [window.scrollY, document.activeElement === document.body])).toEqual([0, true]);
-    await close();
+    close();
   });
 
   it('a picked list is left unfocused, so the whole-page picture is not scrolled back to it under the bar', async (t) => {
@@ -199,7 +214,7 @@ describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT
     expect(await fromTop(page)).toBe('scrolled');
     expect(await page.evaluate(() => [window.scrollY, document.activeElement === document.body])).toEqual([0, true]);
     expect(await pixels(page, [200, 10], [200, 1510])).toEqual([BAR, [255, 255, 255]]);
-    await close();
+    close();
   });
 
   it('a page left with a text field focused gets its bar at the top of the picture', async (t) => {
@@ -209,7 +224,7 @@ describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT
     await page.focus('#field');
     expect(await fromTop(page)).toBe('scrolled');
     expect(await pixels(page, [200, 10], [200, 1510])).toEqual([BAR, [255, 255, 255]]);
-    await close();
+    close();
   });
 
   it('a page that scrolls itself back after the scroll to the top is taken to the top again', async (t) => {
@@ -228,7 +243,7 @@ describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT
     expect(await fromTop(page)).toBe('scrolled again: the page scrolled itself back');
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     expect(await pixels(page, [200, 10], [200, 1510])).toEqual([BAR, [255, 255, 255]]);
-    await close();
+    close();
   });
 
   it('a dropdown still fading in is drawn whole, not see-through with the page showing through its rows', async (t) => {
@@ -240,7 +255,7 @@ describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT
     );
     expect(await fromTop(page)).toBe('at top');
     expect(await pixels(page, [100, 150])).toEqual([[0, 0, 0]]);
-    await close();
+    close();
   });
 
   it('a page that animates for ever (a loading shimmer) is still pictured, within the bound', async (t) => {
@@ -252,17 +267,17 @@ describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT
     const started = Date.now();
     expect((await takePicture(page)).length).toBeGreaterThan(0);
     expect(Date.now() - started).toBeLessThan(5000);
-    await close();
+    close();
   });
 
   it('a page held by a browser dialog is left as it stands after the bound, and readying never throws', async (t) => {
     if (!browser) return t.skip(`no Chromium to drive: ${why}`);
-    const { page, close } = await pageOf();
+    const { page } = await pageOf();
     page.on('dialog', () => {}); // a listener that leaves the dialog open, as a test that waits on one does
     await page.evaluate(() => window.scrollTo(0, 1500));
     void page.evaluate(() => alert('held')).catch(() => {});
     expect(await fromTop(page, 300)).toBe('not readied');
-    await close();
+    await page.close(); // never handed on: its dialog still stands
     expect(await fromTop(page)).toBe('not readied');
   });
 
@@ -280,6 +295,6 @@ describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT
     expect(text).toContain('- textbox "Password": (hidden)');
     expect(text).toContain('/reset?token=(hidden)&lang=en');
     expect(text).not.toMatch(/Plain-pass|quo|ted:|abc123/);
-    await close();
+    close();
   });
 });
