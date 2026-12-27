@@ -10,14 +10,17 @@ jobs:
       - uses: ./.github/actions/node-modules
       - run: |
           while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
-          arms=('main X=1' 'nocheck LAB_NOCHECK=1' 'nocheck+skip LAB_NOCHECK=1 LAB_SKIP=1' 'one LAB_CHECKERS=1' 'all LAB_NOCHECK=1 LAB_SKIP=1 LAB_CHECKERS=1' 'all+gc LAB_NOCHECK=1 LAB_SKIP=1 LAB_CHECKERS=1 GOGC=300')
+          B='LAB_NOCHECK=1 LAB_CHECKERS=1'
+          arms=("main;X=1;" "gc;GOGC=300;" "best;$B GOGC=300;" "gcoff;$B GOGC=off GOMEMLIMIT=2500MiB;" "best6;$B GOGC=300;--concurrency=6" "noapps;$B GOGC=300;--filter=!./apps/*" "apps;$B GOGC=300;--filter=./apps/*")
           pnpm turbo run build typecheck --env-mode=loose --force > /tmp/warm 2>&1
-          for i in 0 1 2 3 4 5; do
-            arm="${arms[$(( (i + ${{ matrix.n }}) % 6 ))]}"; name="${arm%% *}"; vars="${arm#* }"
+          for i in 0 1 2 3 4 5 6; do
+            IFS=';' read -r name vars opts <<< "${arms[$(( (i + ${{ matrix.n }}) % 7 ))]}"
             rm -rf packages/*/dist services/*/dist tooling/*/dist apps/*/dist apps/*/.next
             a=$(date +%s%3N); read -r _ u n s _ < /proc/stat; c0=$((u+n+s))
-            env $vars pnpm turbo run build typecheck --env-mode=loose --force > /tmp/out 2>&1; rc=$?
+            env $vars pnpm turbo run build typecheck --env-mode=loose --force $opts > /tmp/out 2>&1; rc=$?
             read -r _ u n s _ < /proc/stat; b=$(date +%s%3N)
-            echo "LAB m${{ matrix.n }} $name rc $rc wall $(( (b-a)/100 )) cpu $(( (u+n+s-c0)/100 ))"
-            echo "LABDIST m${{ matrix.n }} $name $(find packages/*/dist services/*/dist tooling/*/dist -type f 2>/dev/null | sort | xargs sha256sum | sha256sum | cut -c1-16)"
+            echo "LAB m${{ matrix.n }} $name rc $rc wall $(( (b-a)/100 )) cpu $(( (u+n+s-c0)/100 )) $(grep 'Tasks:' /tmp/out | tr -s ' ')"
           done
+          rm -rf packages/*/dist services/*/dist tooling/*/dist apps/*/dist apps/*/.next .turbo/runs
+          env $B GOGC=300 pnpm turbo run build typecheck --env-mode=loose --force --concurrency=1 --summarize > /tmp/out 2>&1
+          node -e 'const f=require("fs").readdirSync(".turbo/runs")[0]; const r=JSON.parse(require("fs").readFileSync(".turbo/runs/"+f)); const t=r.tasks.map(x=>[x.taskId,(x.execution.endTime-x.execution.startTime)/1000]).sort((a,b)=>b[1]-a[1]); console.log("LABT m${{ matrix.n }} sum "+t.reduce((a,b)=>a+b[1],0).toFixed(0)); for(const [k,v] of t.slice(0,22)) console.log("LABT m${{ matrix.n }} "+k+" "+v.toFixed(1))'
