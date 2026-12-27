@@ -44,21 +44,21 @@ const market = (base: string, name: string): Market => ({
 const MARKETS = [market('BTC', 'Bitcoin'), market('ETH', 'Ethereum')];
 const QUOTES = { 'BTC-PERP': { mark: '45000', bid: '45000', ask: '45000' }, 'ETH-PERP': { mark: '1500', bid: '1500', ask: '1500' } };
 const HELD = [
-  {
+  partial<Position>({
     market: 'BTC-PERP',
     side: 'long',
     size: '0.2',
     entry: '44000',
     leverage: '5',
     marginMode: 'cross',
-    margin: null,
+    margin: '1800',
     mark: '45000',
     value: '9000',
     profit: '200',
     stop: null,
     target: null,
-  },
-] as unknown as Position[];
+  }),
+];
 const quotes = { 'BTC-PERP': live(partial<Quote>(QUOTES['BTC-PERP'])), 'ETH-PERP': live(partial<Quote>(QUOTES['ETH-PERP'])) };
 const ACCOUNT = live(partial<Account>({ equity: '10000', free: '10000', everything: '10000' }));
 const asset = ({ base, name, id }: Market): Asset =>
@@ -124,7 +124,10 @@ function page(owns = true) {
   };
   return { coming, tries, plug, straight, box: () => boxOf(plug), straightBox: () => boxOf(straight) };
 }
-const settle = () => new Promise((go) => setTimeout(go));
+/** Lets the promises of a load that ended run on. */
+const settle = async () => {
+  for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+};
 const drafts = (box: Command) => box.read().rows.flatMap((r) => (r.thing.is === 'line' ? [r.thing.said.draft] : []));
 const heads = (box: Command) => box.read().rows.map((r) => [r.id, r.title, r.off, !!r.gone]);
 const COMES = 'Still getting ready to read this.';

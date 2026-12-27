@@ -52,7 +52,9 @@ export function createComing(load: () => Promise<Whole>) {
   const tell = (): void => {
     if (!early) return;
     turn += 1;
-    for (const one of [...hear]) one();
+    // Who hears it may leave and come back meanwhile.
+    const all = [...hear];
+    for (const one of all) one();
   };
   function ask(): void {
     if (whole || is === 'coming') return;
@@ -71,7 +73,7 @@ export function createComing(load: () => Promise<Whole>) {
     );
   }
   /** For a line that can't be read yet. After a failure only a hand asks again: the same line is read anew by itself, and would ask for ever. */
-  function wait(): string {
+  function tooEarly(): string {
     early = true;
     if (is === 'not asked') ask();
     return is === 'failed' ? FAILED : COMES;
@@ -85,7 +87,7 @@ export function createComing(load: () => Promise<Whole>) {
       return (text, here, how): Said => {
         read ??= whole?.createSay(deps) ?? null;
         if (read) return read(text, here, how);
-        const words = wait();
+        const words = tooEarly();
         return {
           draft: null,
           // With a word that it knows the search draws the line, off and with the reason.
@@ -105,10 +107,17 @@ export function createComing(load: () => Promise<Whole>) {
       // One that waits for a price stays one, so that nothing else reads it as an order for now.
       if (!WAITS.test(line) || ASKS.test(line) || (TELLS.test(line) && !CANDLE.test(line))) return null;
       return {
-        ...{ ask: null, does: null, effect: '', leaves: false, warns: null, when: null, closes: null, market: null },
+        ask: null,
+        does: null,
+        effect: '',
+        leaves: false,
+        warns: null,
+        when: null,
+        closes: null,
+        market: null,
         words: line.trim(),
         act: line.trim(),
-        problem: wait(),
+        problem: tooEarly(),
         next: [],
         until: reads.now + WAIT_LONGEST_MS,
       } satisfies WaitLook;
