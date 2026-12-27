@@ -90,7 +90,7 @@ class ChunkDecoder {
 /** How many bytes come before a letter that is cut off at the end; all of them when none is. */
 function wholeLetters(bytes: Uint8Array): number {
   for (let back = 1; back <= 3 && back <= bytes.length; back += 1) {
-    const byte = bytes[bytes.length - back]!;
+    const byte = bytes[bytes.length - back] ?? 0;
     if (byte < 0x80) break;
     if (byte < 0xc0) continue;
     const letter = byte < 0xe0 ? 2 : byte < 0xf0 ? 3 : 4;
