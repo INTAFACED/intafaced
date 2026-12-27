@@ -165,7 +165,7 @@ class Newest {
   private readonly lists = new Map<Trades, RealLines<RealFill>>();
   /** Not asked for yet, or something was traded since. */
   private readonly older = new Set<Trades>(TRADES);
-  /** What holding positions cost. Its hours are counted where it is used, so nothing goes wrong when one more is paid meanwhile. */
+  /** What holding positions cost. An hour that is paid meanwhile is missing here, and so may be the one before it for some seconds. */
   paid: RealLines<RealFunding> | null = null;
 
   constructor(private readonly address: string) {}
