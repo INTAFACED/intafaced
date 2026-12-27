@@ -2,7 +2,7 @@
  * Both futures room — lives inside Home's Night liquid glass (`ui/glass`) on desktop
  * and `ui/phone` on phone. Desk stays pure Desk with one quiet top line while picking a decision.
  */
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { createPortal } from 'react-dom';
 import type { ProductProps } from '../../base/house';
 import { foldDesk, RESULT } from '../../base/fold-desk';
@@ -30,6 +30,7 @@ import type {
   ReplayTrade,
 } from '../../plug/replay';
 import { Face } from '../columns/kit';
+import { later } from '../columns/later';
 import { Pane as GlassPane } from '../glass/pool';
 import { Pane as PhonePane } from '../phone/pool';
 import { AskOf } from '../phone/ten/ask';
@@ -43,7 +44,15 @@ import { rememberReplay } from './recent';
 import { createReplayPlug } from './replay-plug';
 import './replay.css';
 
-const Desktop = lazy(() => import('../desk'));
+type DeskProps = ComponentProps<typeof import('../desk').default>;
+const Desktop = later<DeskProps>(() => import('../desk').then((m) => m.default));
+/** The desk at once when its files are here: behind `lazy` the waiting line would stand for a third of a second even then. */
+function DeskHere(props: DeskProps) {
+  const way = Desktop.useWay(true);
+  // The room's guard says it, and its second try asks for the files anew.
+  if (way.failed) throw new Error('The desk of the replay did not load.');
+  return way.is ? createElement(way.is, props) : <div className="rp-state-msg">Opening the desk…</div>;
+}
 
 const ADDRESS_RE = /^0x[a-f0-9]{40}$/i;
 /** The reading outlived our service's memory of it. Another account in its place would be called "this account" on Home. */
@@ -75,6 +84,10 @@ export function ReplayRoom({
   readonly trade?: ReplayTrade | null;
 }) {
   const replay = plug.replay;
+  // Beside the search, not after it. The phone has a ticket of its own and never needs the desk.
+  useLayoutEffect(() => {
+    if (!phone) Desktop.near();
+  }, [phone]);
   const copyState = useLive(plug.copy?.now ?? NO_COPY);
   const walletsState = useLive(plug.person?.wallets ?? NO_WALLETS);
   const ownOwnerState = useLive(replay?.ownOwner ?? NO_OWN_OWNER);
@@ -741,17 +754,15 @@ export function ReplayRoom({
         ) : null}
 
         <div className="rp-desk-host" aria-label="Trade desk before the ten minutes unfold">
-          <Suspense fallback={<div className="rp-state-msg">Opening the desk…</div>}>
-            <Desktop
-              key={scenario.id}
-              plug={replayPlug}
-              version={1}
-              bolder={false}
-              at={deskAt}
-              here={handleDeskHere}
-              leave={handleDeskLeave}
-            />
-          </Suspense>
+          <DeskHere
+            key={scenario.id}
+            plug={replayPlug}
+            version={1}
+            bolder={false}
+            at={deskAt}
+            here={handleDeskHere}
+            leave={handleDeskLeave}
+          />
         </div>
         {disclosureModal}
       </div>
