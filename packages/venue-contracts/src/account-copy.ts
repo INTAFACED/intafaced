@@ -216,10 +216,13 @@ export interface AccountTradeBefore {
  * exact fill says whose an account is: of one that is lent there are only closed trades, with their day.
  */
 export interface AccountBefore {
-  /** `missing`: the exchange didn't tell it. `too_often`: too many ask right now. Both can be asked again a minute later. */
+  /**
+   * `coming`: nothing is known yet while the lists are empty. Once trades stand in them no more will come, and only what holding the newest one cost is
+   * still being read. `missing`: the exchange didn't tell it. `too_often`: too many ask right now. Both can be asked again a minute later.
+   */
   readonly state: 'coming' | 'here' | 'missing' | 'too_often';
   readonly lent: boolean;
-  /** From here on no trade is missing. Null: there never was an older one, or `state` isn't `here`. Of a lent account a day begins there. */
+  /** From here on no trade is missing. Null: there never was an older one, or the lists are empty and `state` isn't `here`. Of a lent account a day begins there. */
   readonly tradesFrom: Date | null;
   readonly closed: readonly AccountClosedTrade[];
   /** Empty for a lent account. */
