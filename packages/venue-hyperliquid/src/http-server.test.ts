@@ -473,12 +473,13 @@ describe('a caller that hangs up before its answer', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     try {
-      const signal = AbortSignal.timeout(300);
-      expect(await Promise.all([ask(url, '/submit', { prepared: {}, signature: {} }, signal), orders(url, 1, signal)])).toEqual([
-        'left',
-        'left',
-      ]);
-      await expect.poll(() => callers.get('read')?.aborted).toBe(true);
+      const leaving = new AbortController();
+      const { signal } = leaving;
+      const answers = Promise.all([ask(url, '/submit', { prepared: {}, signature: {} }, signal), orders(url, 1, signal)]);
+      await expect.poll(() => callers.size, { interval: 1 }).toBe(2);
+      leaving.abort();
+      expect(await answers).toEqual(['left', 'left']);
+      await expect.poll(() => callers.get('read')?.aborted, { interval: 1 }).toBe(true);
       expect(callers.get('submit')).toBeNull();
     } finally {
       server.closeAllConnections();
