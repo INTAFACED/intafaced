@@ -72,12 +72,12 @@ export function sentBeside(p: Plug, next: Dec, d: Draft, worth: Dec | null): voi
 /**
  * `wanted`: somebody is about to open something. `waits`: for a moment nobody knows yet with which size to begin. Once it began without a smaller one,
  * none takes its place while they look at it: an amount doesn't change by itself. `place`: its line has its room, also while it is still empty, so that
- * nothing below it moves when the answer comes.
+ * nothing below it moves when the answer comes. `equity`: null where the exchange doesn't say what the account is worth, and then there is no smaller size.
  */
 export function useSmallerNext(
   p: Plug,
   dollar: string,
-  equity: Dec | undefined,
+  equity: Dec | null | undefined,
   wanted: boolean,
 ): { readonly smaller: Smaller | null; readonly waits: boolean; readonly place: boolean } {
   const { kept, waits: asks, holds } = useUsualKept(p, dollar, wanted);
