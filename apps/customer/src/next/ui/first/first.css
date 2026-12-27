@@ -1124,8 +1124,40 @@
     overflow: auto;
   }
 }
-.ph .ft-first .ft-accept .press {
+.ph .ft-first .ft-accept .press,
+.ph .ft-finding > .press {
   --bh: 44px;
+}
+/* The price of a tried stop, under the sentence that answers to it. */
+.ph .ft-try {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  outline: none;
+  & > button:not(.ft-link) {
+    width: 52px;
+    height: 44px;
+    border: var(--hl) solid rgba(var(--t1), 0.2);
+    border-radius: var(--r);
+    background: rgba(var(--t1), 0.045);
+    color: var(--w1);
+    font-size: 19px;
+    text-align: center;
+  }
+  & > button:disabled {
+    color: var(--w4);
+  }
+  & output {
+    flex: 1;
+    color: var(--w1);
+    font-size: 18px;
+    font-weight: 620;
+    text-align: center;
+  }
+  & .ft-link {
+    min-height: 44px;
+    padding-inline: 8px;
+  }
 }
 :is(.glass, .ph) .ft-read {
   & .ft-plot {

@@ -3,14 +3,14 @@
 import { act, useContext, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
-import type { Account, Known, Live, Plug, Position } from '../../plug.ts';
+import type { Account, Known, Live, Market, Plug, Position } from '../../plug.ts';
 import type { ReplayScenarioPublic } from '../../plug/replay.ts';
 import type { Copied, CopyPart, Found } from '../../plug/copy.ts';
 import { THEIRS } from '../../base/recorded.ts';
 import { HouseIs, useOpen, type House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Opens, useOpens } from '../phone/opens.ts';
-import { Around, CostliestTenMinutes, FirstHome, ReadLine } from './book.tsx';
+import { Around, CostliestTenMinutes, Finding, FirstHome, ReadLine } from './book.tsx';
 import type { First } from './entry.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -211,6 +211,104 @@ it('an account that is only read still leads to its costliest ten minutes, and s
   draw(true);
   act(() => box.querySelector('button')!.click());
   expect(went[1]).toMatchObject({ room: 'replay' });
+  act(() => root.unmount());
+});
+
+// Catches: a tried stop that Home says stands there, a sum that isn't the one of that account's own desk, or a price for it that a stop can't have, 27 Dec 2026.
+it('on the phone a stop is tried right under the sentence, which answers with the sum that it makes', () => {
+  const btc = partial<Position>({
+      market: 'BTC-PERP',
+      side: 'long',
+      size: '1',
+      mark: '50000',
+      value: '50000',
+      profit: '0',
+      stop: null,
+      guardsRead: 'known',
+      liquidation: '47400',
+    }),
+    // A fall by five in a hundred. With a stop it ends there.
+    loses = (stop: string | null): string => (stop === null ? '-2500' : `-${50_000 - Number(stop)}`),
+    sum = (stop: string | null): ReturnType<Plug['whatIf']> => ({
+      change: loses(stop),
+      equity: null,
+      openProfit: loses(stop),
+      free: null,
+      positions: [{ market: 'BTC-PERP', profit: loses(stop), ends: stop === null ? null : 'stop' }],
+    }),
+    empty = partial<Plug>({
+      quotes: cell(known({})),
+      markets: cell(known([partial<Market>({ id: 'BTC-PERP', base: 'BTC', priceStep: () => '1' })])),
+      who: cell({ is: 'loading' }),
+      positions: cell(known([])),
+      holdings: cell(known([])),
+      orders: cell(known([])),
+      account: cell(known(worth('0'))),
+    }),
+    theirs = partial<Plug>({ ...empty, positions: cell(known([btc])), account: cell(known(worth('10000'))), whatIf: () => sum(null) }),
+    found = partial<Found>({
+      address: null,
+      at: READ,
+      others: [],
+      history: null,
+      dollars: '0',
+      trades: [],
+      orders: [],
+      coins: [],
+      left: [],
+      turned: [],
+    }),
+    asked: string[] = [],
+    tried = partial<NonNullable<NonNullable<Plug['borrowed']>['tried']>>({
+      whatIf: (of) => {
+        asked.push(of?.stop ?? '');
+        return () => sum(of?.stop ?? null);
+      },
+      set: () => {
+        throw new Error('Home never says that it stands there');
+      },
+    }),
+    first = partial<First>({
+      active: true,
+      visitor: true,
+      copied: false,
+      waits: false,
+      now: { at: 'read', found, asks: null, refused: null, made: null, visiting: true },
+      copy: partial<CopyPart>({
+        view: () => theirs,
+        desk: () => partial<Plug>({ borrowed: partial<NonNullable<Plug['borrowed']>>({ tried }) }),
+      }),
+    }),
+    box = document.createElement('div'),
+    root = createRoot(box);
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug: empty })}>
+        <FirstHome first={first}>
+          <Finding phone />
+        </FirstHome>
+      </HouseIs.Provider>,
+    ),
+  );
+  const said = (): string => (box.querySelector('h2')?.textContent ?? '').replace(/\s+/g, ' '),
+    named = (name: RegExp) =>
+      [...box.querySelectorAll('button')].find((b) => name.test(b.getAttribute('aria-label') ?? b.textContent ?? '')),
+    press = (name: RegExp) => act(() => named(name)!.click());
+  expect(said()).toContain('The BTC long has no ');
+  expect(said()).toContain('$2,500.00');
+  press(/^Try /);
+  const at = Number(asked.at(-1));
+  // Between the price of now and the one that would end the trade.
+  expect(at).toBeGreaterThan(47_400);
+  expect(at).toBeLessThan(50_000);
+  expect(said()).toMatch(/^With an? /);
+  expect(said()).toContain(`$${(50_000 - at).toLocaleString('en-US')}.00, not $2,500.00.`);
+  expect(box.textContent).toContain('only tried, nothing was sent');
+  for (let i = 0; i < 60 && !named(/^Lower/)!.disabled; i++) press(/^Lower/);
+  expect(named(/^Lower/)!.disabled).toBe(true);
+  expect(Number(asked.at(-1))).toBeGreaterThan(47_400);
+  press(/^Take it off/);
+  expect(said()).toContain('The BTC long has no ');
   act(() => root.unmount());
 });
 

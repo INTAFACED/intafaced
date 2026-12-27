@@ -12,7 +12,7 @@ import {
   type ReactNode,
   type PointerEvent,
 } from 'react';
-import { against, byLoss, distanceAsked, joining, percentAsked } from '../../base/trade-risk.ts';
+import { against, byLoss, distanceAsked, joining, moveOf, percentAsked } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { aStop, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
@@ -20,7 +20,7 @@ import { countedIn, madeInCents } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
 import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { still } from '../../base/known.ts';
-import type { Known, Live, MarketId, Plug, Time } from '../../plug.ts';
+import type { Dec, Known, Live, MarketId, Plug, Time } from '../../plug.ts';
 import type { Asked, Found } from '../../plug/copy.ts';
 import type { ReplayFrom, ReplayHeld, ReplayPart } from '../../plug/replay.ts';
 import { askAccount, bringTheirs, FIRST, readingAs, recordedOn, THEIRS } from '../../base/recorded.ts';
@@ -49,6 +49,7 @@ import { isOwn } from './own.ts';
 import { openedHere, ownFirst } from './opened-here.ts';
 import { Opens, type Any, type Open } from '../phone/opens.ts';
 import { Stop } from './risk.tsx';
+import { mayStand, TryStop } from './try-stop.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
@@ -838,6 +839,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
     every,
     theirs,
     desk,
+    original,
   } = useReading()!;
   const plug = usePlug(),
     m = useMarket(focus?.market);
@@ -849,6 +851,15 @@ export function Finding({ phone = false }: { phone?: boolean }) {
   const urgent = focus?.room != null && cmp(focus.room, '0.10') <= 0;
   const cover = focus ? coverOf(focus) : null;
   const amount = every ? answer?.change : end ? answer?.trades : null;
+  // On a phone that desk isn't there, so the stop is tried right here, by the same sums.
+  const sums = useMemo(
+      () => (phone && theirs ? first.copy?.desk?.(original, theirs).borrowed?.tried?.whatIf : undefined),
+      [phone, theirs, first.copy, original],
+    ),
+    triesHere = !!(sums && m && there && exposed && !every),
+    [tried, attempt] = useState<{ on: Found | null; market: MarketId; stop: Dec } | null>(null),
+    stop = triesHere && tried?.on === theirs && tried.market === focus.market && mayStand(focus, tried.stop) ? tried.stop : null,
+    withIt = stop !== null && focus ? moveOf(sums!({ market: focus.market, stop }), focus, distance).change : null;
   const joins = joining(end);
   const borrowed = state?.at === 'read' && !state.found.address;
   const gone = answer?.ends.filter((p) => p.ends === 'liquidation') ?? [];
@@ -929,7 +940,9 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             </div>
           ) : null}
           <h2>
-            {focus && !every ? (
+            {stop !== null ? (
+              `With ${aStop(focus!.side)} at ${priced(m, stop)}: `
+            ) : focus && !every ? (
               cover?.is === 'part' ? (
                 `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have an ${stopNoun(focus.side)}${cover.one ? ' at ' + priced(m, cover.at) : ''}. `
               ) : (
@@ -947,13 +960,18 @@ export function Finding({ phone = false }: { phone?: boolean }) {
                 </>
               )
             ) : null}
-            {every ? 'If every price' : 'If it'} {sign === 1 ? 'rises' : 'falls'}{' '}
+            {every ? 'If every price' : stop !== null ? 'if it' : 'If it'} {sign === 1 ? 'rises' : 'falls'}{' '}
             <Percent
               label="Price change in percent"
               value={Math.abs(distance)}
               change={(n) => (every ? rChange(n * sign) : set(n * sign))}
             />{' '}
-            {amount != null ? (
+            {stop !== null && amount != null && withIt !== null ? (
+              <>
+                {resultWords(withIt, borrowed)} <b className={tone(withIt)}>{cash(abs(withIt))}</b>
+                {cmp(withIt, amount) === 0 ? ' either way' : `, not ${cash(abs(amount))}`}.
+              </>
+            ) : amount != null && stop === null ? (
               <>
                 {resultWords(amount, borrowed)} <b className={tone(amount)}>{cash(abs(amount))}</b>
                 {held ? ' across open trades' : ''}.
@@ -965,6 +983,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           <small>
             {asOf(late) ? `${asOf(late)} · before fees` : 'From now · before fees'}
             {!every && end?.ends && end.ends !== 'liquidation' ? ' · ' + end.ends + ' at ' + priced(m, end.price) : ''}
+            {stop !== null ? ' · only tried, nothing was sent' : ''}
             {!every && joins ? ` · ${joins} waiting ${joins === 1 ? 'order fills' : 'orders fill'} on the way` : ''}
           </small>
           {held ? (
@@ -995,9 +1014,18 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           Try {aStop(focus!.side)} on {symbol}
         </button>
       ) : null}
+      {triesHere ? (
+        <TryStop
+          key={focus.market}
+          trade={focus}
+          m={m!}
+          stop={stop}
+          set={(next) => attempt(next === null ? null : { on: theirs, market: focus.market, stop: next })}
+        />
+      ) : null}
       {there ? <CostliestTenMinutes past={empty || dust} phone={phone} /> : null}
       {!empty && !dust && there ? <Tonight /> : null}
-      <Acceptance quiet={asksStop} />
+      <Acceptance quiet={asksStop || (triesHere && stop === null)} />
       <Holds name={phone ? 'warning-phone' : 'warning'} waits={!there && !empty} />
     </div>
   );
