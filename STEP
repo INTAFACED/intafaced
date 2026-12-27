@@ -1,0 +1,16 @@
+await t.page.evaluate(() => {
+  if (window.__l) return; const log = (window.__line = []); let was = null;
+  const look = () => { const now = [...document.querySelectorAll('.one-line-copy')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' || '); if (now !== was) { log.push([Math.round(performance.now()), now]); was = now; } };
+  new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true }); window.__l = 1; look();
+});
+const shut = async () => { for (let i = 0; i < 3 && (await t.page.locator('[role=dialog]:visible').count()); i++) { await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(300); } };
+const go = async (cmd) => {
+  await shut(); await t.page.keyboard.press('Control+k'); await t.page.waitForTimeout(450);
+  await t.page.keyboard.type(cmd, { delay: 20 }); await t.page.waitForTimeout(1000); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(1700);
+  const hold = t.page.locator('button:visible').filter({ hasText: /Hold to/ }).last(), what = await hold.innerText({ timeout: 4000 }).catch(() => null);
+  if (!what) { await t.snap('nohold'); return print(cmd, '-> no hold button', (await t.page.locator('[role=dialog]:visible').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 300)); }
+  const b = await hold.boundingBox(); await t.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await t.page.mouse.down(); await t.page.waitForTimeout(1500);
+  await t.page.evaluate(() => window.__line.push([Math.round(performance.now()), '=== held'])); await t.page.mouse.up(); await t.page.waitForTimeout(4500);
+  print(cmd, '->', what, JSON.stringify(await t.page.evaluate(() => window.__line.splice(0))));
+};
+await go('long sol $60000 10x no stop'); await go('close sol'); await go('short eth $60000 10x no stop'); await go('close eth');
