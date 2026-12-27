@@ -75,7 +75,6 @@ import {
 import {
   BPS_PER_X,
   FILLS_GRID_MS,
-  FILLS_LISTED,
   FILLS_PAGE_CAP,
   FUNDING_PAGE_CAP,
   HL_SUB_ACCOUNT_VOLUME,
@@ -101,7 +100,7 @@ import {
   HOUR_MS,
   NO_ACCOUNT,
   type HyperliquidTestnetOptions,
-  type ServerParts,
+  type OpenMarketStream,
   type Json,
   type Traded,
   numberOfOrder,
@@ -118,6 +117,7 @@ import { accountFeeRates } from './fee-rates.js';
 import { homeTermsAt } from './home-hours.js';
 import { freeOfSeparate, freeOfUnified, heldApart, MAIN_LIST, oneBalanceOf, type OneBalance, type Resting } from './free-margin.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
+import { PagedPast } from './paged-past.js';
 import {
   BUILDER_FEE_CAP_BPS,
   DEFAULT_MAX_OPEN_ORDERS,
@@ -166,19 +166,6 @@ interface ListedWithdrawal {
   readonly delta: { readonly [key: string]: Json };
 }
 
-/** A row can still come into the list a moment late, so what is younger than this isn't over yet. */
-const PAST_SETTLES_MS = 24 * HOUR_MS;
-/**
- * External: Hyperliquid joins the hours of a day of funding into one row when they are 11 to 12 days old. Until then a day's hours stay as they
- * are, and a joined day stays as it is for good.
- */
-const FUNDING_APART_MS = 10 * 24 * HOUR_MS;
-const FUNDING_JOINED_MS = 14 * 24 * HOUR_MS;
-const fundingStays = (timeMs: number, nowMs: number): number | null => {
-  if (timeMs <= nowMs - FUNDING_JOINED_MS) return Number.POSITIVE_INFINITY;
-  const dayJoins = Math.floor(timeMs / (24 * HOUR_MS)) * 24 * HOUR_MS + FUNDING_APART_MS;
-  return timeMs <= nowMs - PAST_SETTLES_MS && dayJoins > nowMs ? dayJoins : null;
-};
 /** An account's ledger updates from before `startTime`, all of them. */
 interface LongLedger {
   readonly before: readonly Json[];
@@ -317,10 +304,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   /** Withdrawals the venue has listed, by account and signed nonce. */
   private readonly listedWithdrawals = new Map<string, ListedWithdrawal>();
   private readonly longLedgers = new Map<string, LongLedger>();
+  private readonly pastPages = new PagedPast();
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
 
-  protected constructor(options: HyperliquidTestnetOptions, parts?: Partial<ServerParts>) {
-    super(options, parts);
+  protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
+    super(options, openStream);
   }
 
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
@@ -1629,21 +1617,16 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const user = this.user(account);
     const how = query.fresh === undefined ? {} : { fresh: query.fresh };
     const from = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
-    const rows = await this.past(
-      {
-        key: JSON.stringify(query.request(user, from)),
-        from,
-        ask: async (startTime, endTime) =>
-          arr(await this.info({ ...query.request(user, startTime), ...(endTime === undefined ? {} : { endTime }) }, how), query.what),
-        timeOf: (entry) => int(query.unwrap(entry).time, 'fill time'),
-        cap: FILLS_PAGE_CAP,
-        most: FILLS_LISTED,
-        goodUntil: (timeMs, nowMs) => (timeMs <= nowMs - PAST_SETTLES_MS ? Number.POSITIVE_INFINITY : null),
-        tooMany: (timeMs) =>
-          refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} ${query.what} at ${timeMs}: cannot page past them`),
-      },
-      query.fresh,
-    );
+    const rows = await this.pastPages.read({
+      key: JSON.stringify(query.request(user, 0)),
+      from,
+      ask: async (startTime, endTime) =>
+        arr(await this.info({ ...query.request(user, startTime), ...(endTime === undefined ? {} : { endTime }) }, how), query.what),
+      timeOf: (entry) => int(query.unwrap(entry).time, 'fill time'),
+      cap: FILLS_PAGE_CAP,
+      tooMany: (timeMs) =>
+        refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} ${query.what} at ${timeMs}: cannot page past them`),
+    });
     for (const entry of rows) {
       const f = query.unwrap(entry);
       const id = fillIdOf(f);
@@ -1729,14 +1712,13 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const sinceMs = since.getTime();
     const user = this.user(account);
     const from = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
-    const rows = await this.past({
-      key: JSON.stringify({ type: 'userFunding', user, startTime: from }),
+    const rows = await this.pastPages.read({
+      key: JSON.stringify({ type: 'userFunding', user }),
       from,
       ask: async (startTime, endTime) =>
         arr(await this.info({ type: 'userFunding', user, startTime, ...(endTime === undefined ? {} : { endTime }) }), 'funding'),
       timeOf: (entry) => int(obj(entry, 'funding entry').time, 'funding time'),
       cap: FUNDING_PAGE_CAP,
-      goodUntil: fundingStays,
       tooMany: (timeMs) =>
         refusal(this.venue.id, 'venue_rejected', `more than ${FUNDING_PAGE_CAP} funding payments at ${timeMs}: cannot page past them`),
     });

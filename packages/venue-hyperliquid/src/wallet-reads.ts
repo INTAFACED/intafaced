@@ -45,7 +45,7 @@ export class HyperliquidWalletReads extends HyperliquidReads {
             }
           : {}),
       },
-      { openStream: (stream) => new HyperliquidMarketStream(stream) },
+      (stream) => new HyperliquidMarketStream(stream),
     );
   }
 
