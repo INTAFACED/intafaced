@@ -86,43 +86,98 @@ describe('what the order of a fill was', () => {
     expect(venueWireText(start)).toBe(JSON.stringify(encodeVenueWire(start)));
   });
 
-  // Catches: a trade whose order came into the list a moment after it is told without its origin, because that list is now read beside the trades.
-  it('reads both lists side by side, and the orders once more only behind a trade of this minute or another account', async () => {
-    const steps: string[] = [];
-    const slowly = async <T>(what: string, answer: () => T): Promise<T> => {
-      steps.push(what);
-      await Promise.resolve();
-      steps.push(`${what} here`);
-      return answer();
-    };
-    const read = async (filledAt: Date, { listedLate = false, owners = ['1', '1'] }: { listedLate?: boolean; owners?: string[] } = {}) => {
-      steps.length = 0;
-      let asked = 0;
-      const got = await fillsWithOrigins(
-        {
-          fills: () => slowly('fills', () => ({ ...fills, account: '1', value: [{ ...fill('stop'), filledAt }] })),
-          orderHistory: () => {
-            const turn = asked++;
-            const value = listedLate && turn === 0 ? [] : [listed('stop', 'stop')];
-            return slowly('orders', () => ({ ...fills, account: owners[turn] ?? '1', value }));
-          },
+  describe('read side by side', () => {
+    const HOUR_AGO = Date.now() - 3_600_000;
+    const ordersOf = (...ids: string[]) => ids.map((id) => listed(id, 'stop'));
+    let people = 0;
+    /** One venue whose answers to each kind of question come one after the other, the last one staying. An `Error` is a read that fails. */
+    const venueOf = (answers: {
+      fills?: readonly (readonly UserVenueFill[])[];
+      orders: readonly (readonly UserVenueOrderRecord[] | Error)[];
+      owners?: readonly string[];
+    }) => {
+      const steps: string[] = [];
+      let [asked, listsAsked] = [0, 0];
+      const slowly = async <T>(what: string, value: T): Promise<T> => {
+        steps.push(what);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        steps.push(`${what} here`);
+        return value;
+      };
+      const venue: Pick<UserVenue, 'fills' | 'orderHistory'> = {
+        fills: () => {
+          const lists = answers.fills ?? [[{ ...fill('stop'), filledAt: new Date(HOUR_AGO) }]];
+          return slowly('fills', { ...fills, account: '1', value: lists[Math.min(listsAsked++, lists.length - 1)]! });
         },
-        account,
-        new Date(0),
-      );
-      return [got.value.map((one) => one.origin), asked];
+        orderHistory: async (_, opts) => {
+          const turn = asked++;
+          const value = answers.orders[Math.min(turn, answers.orders.length - 1)]!;
+          const got = await slowly(opts?.fresh ? 'orders anew' : 'orders', value);
+          if (got instanceof Error) throw got;
+          return { ...fills, account: answers.owners?.[turn] ?? '1', value: got };
+        },
+      };
+      const owner = `0xperson${people++}`;
+      const look = async () => {
+        steps.length = 0;
+        const got = await fillsWithOrigins(venue, { ...account, owner }, new Date(0));
+        return got.value.map((one) => one.origin);
+      };
+      return { look, steps };
     };
-    expect(await read(new Date(Date.now() - 3_600_000))).toEqual([['stop'], 1]);
-    expect(steps.slice(0, 2)).toEqual(['orders', 'fills']);
-    expect(await read(new Date(), { listedLate: true })).toEqual([['stop'], 2]);
-    expect(await read(new Date(0), { owners: ['2', '1'] })).toEqual([['stop'], 2]);
-  });
 
-  it('gives the fills without origins when there are no orders to read, and refuses with the fills', async () => {
-    const lists = { ...fills, value: [fill('stop')] };
-    expect(await fillsWithOrigins({ fills: async () => lists }, account, new Date(0))).toBe(lists);
-    const failed = () => Promise.reject(new Error('TEST: not read'));
-    expect(await fillsWithOrigins({ fills: async () => lists, orderHistory: failed }, account, new Date(0))).toBe(lists);
-    await expect(fillsWithOrigins({ fills: failed, orderHistory: failed }, account, new Date(0))).rejects.toThrow('TEST: not read');
+    it('takes the time of one read when the list names every order', async () => {
+      const { look, steps } = venueOf({ orders: [ordersOf('stop')] });
+      expect(await look()).toEqual(['stop']);
+      expect(steps.slice(0, 2)).toEqual(['orders', 'fills']);
+      expect(steps).toHaveLength(4);
+    });
+
+    // Catches: a stop that came into the list while the trades were loading told as an ending nobody knows, because its trade is 61 seconds old.
+    it.each([0, 61_000, 3_600_000, 86_400_000])(
+      'names an order that came into the list while the trades were loading, %d ms after its trade',
+      async (age) => {
+        const filledAt = new Date(Date.now() - age);
+        const { look } = venueOf({ fills: [[{ ...fill('stop'), filledAt }]], orders: [[], ordersOf('stop')] });
+        expect(await look()).toEqual(['stop']);
+      },
+    );
+
+    // Catches: every ending unknown because the one read that went beside the trades failed, although the next one works.
+    it('reads the orders anew when the read beside the trades failed', async () => {
+      const { look, steps } = venueOf({ orders: [new Error('TEST: not read'), ordersOf('stop')] });
+      expect(await look()).toEqual(['stop']);
+      expect(steps.at(-1)).toBe('orders anew here');
+    });
+
+    it('reads the orders anew when another account came to stand there in between', async () => {
+      const { look } = venueOf({ orders: [ordersOf('stop')], owners: ['2', '1'] });
+      expect(await look()).toEqual(['stop']);
+    });
+
+    // Catches: two reads of the orders at each look, for somebody whose oldest trades the venue no longer lists an order for.
+    it('goes on as before for an account whose orders are not all listed: the trades first, then one read of the orders', async () => {
+      const { look, steps } = venueOf({ fills: [[fill('stop'), fill('older')]], orders: [ordersOf('stop')] });
+      expect(await look()).toEqual(['stop', undefined]);
+      expect(steps.filter((step) => step === 'orders anew')).toHaveLength(1);
+      for (let again = 0; again < 3; again++) {
+        expect(await look()).toEqual(['stop', undefined]);
+        expect(steps).toEqual(['fills', 'fills here', 'orders', 'orders here']);
+      }
+    });
+
+    it('keeps what the first list named when the second read fails', async () => {
+      const { look } = venueOf({ fills: [[fill('stop'), fill('late')]], orders: [ordersOf('stop'), new Error('TEST: not read')] });
+      expect(await look()).toEqual(['stop', undefined]);
+    });
+
+    it('gives the fills without origins when there are no orders to read, and refuses with the fills', async () => {
+      const lists = { ...fills, value: [fill('stop')] };
+      const somebody = { ...account, owner: '0xnobody' };
+      expect(await fillsWithOrigins({ fills: async () => lists }, somebody, new Date(0))).toBe(lists);
+      const failed = () => Promise.reject(new Error('TEST: not read'));
+      expect(await fillsWithOrigins({ fills: async () => lists, orderHistory: failed }, somebody, new Date(0))).toBe(lists);
+      await expect(fillsWithOrigins({ fills: failed, orderHistory: failed }, account, new Date(0))).rejects.toThrow('TEST: not read');
+    });
   });
 });

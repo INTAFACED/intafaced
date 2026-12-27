@@ -63,24 +63,42 @@ export async function withOrigins(
   return { ...fills, value };
 }
 
-/** An order can come into the list this long after its trade. A list read beside the trades may lack those, one read after them has more of them. */
-const JUST_FILLED_MS = 60_000;
+/** How long an account whose orders were not all in the list read beside the trades is read the slow way: first the trades, then the orders. */
+const READ_AFTER_MS = 10 * 60_000;
+const readAfter = new Map<string, number>();
 
 /**
- * The fills with their origins, both lists read side by side. Only when a trade is so young that its order may be missing from a list read at the
- * same moment, or another account came to stand there in between, is that list read once more after the fills.
+ * The fills with their origins, both lists read side by side. That is only good when it names every order: one that came into the list while the
+ * trades were loading is missing from it, however old its trade is. Then, or when that read failed or answers for another account, the orders are
+ * read anew after the fills. An account with trades so old that the venue no longer lists their orders would pay that twice each time, so for it
+ * the fills come first for a while.
  */
 export async function fillsWithOrigins(
   venue: Pick<UserVenue, 'fills' | 'orderHistory'>,
   account: UserVenueAccount,
   since: Date,
 ): Promise<AsOf<readonly FillOfOrder[]>> {
-  const startedMs = Date.now();
-  const beside = Promise.resolve(venue.orderHistory?.(account) ?? null).catch(() => null);
+  if (!venue.orderHistory) return venue.fills(account, since, true);
+  const who = JSON.stringify([account.venueId, account.owner.toLowerCase(), account.subAccount]);
+  const until = readAfter.get(who);
+  if (until !== undefined && Date.now() < until) return withOrigins(venue, account, await venue.fills(account, since, true));
+  readAfter.delete(who);
+
+  const beside = venue.orderHistory(account).catch(() => null);
   const fills = await venue.fills(account, since, true);
   if (fills.value.length === 0) return fills;
-  const orders = await beside;
-  if (!orders) return fills;
-  const young = fills.value.some((fill) => fill.venueClientOrderId !== null && fill.filledAt.getTime() >= startedMs - JUST_FILLED_MS);
-  return withOrigins(young || orders.account !== fills.account ? venue : { orderHistory: async () => orders }, account, fills);
+  const early = await beside;
+  const told = (orders: AsOf<readonly UserVenueOrderRecord[]>) => withOrigins({ orderHistory: async () => orders }, account, fills);
+  if (early && early.account === fills.account && namesEvery(early.value, fills.value)) return told(early);
+
+  if (readAfter.size >= 5_000) readAfter.clear();
+  readAfter.set(who, Date.now() + READ_AFTER_MS);
+  // `fresh`, because the venue's client may still keep the very list that lacks the order.
+  const orders = (await venue.orderHistory(account, { fresh: true }).catch(() => null)) ?? early;
+  return orders ? told(orders) : fills;
+}
+
+function namesEvery(orders: readonly UserVenueOrderRecord[], fills: readonly UserVenueFill[]): boolean {
+  const listed = new Set(orders.map(({ order }) => order.venueClientOrderId));
+  return fills.every((fill) => fill.origin !== undefined || fill.venueClientOrderId === null || listed.has(fill.venueClientOrderId));
 }
