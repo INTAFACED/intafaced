@@ -11,6 +11,7 @@ import { venueApi } from '../../features/trade/venue-api';
 import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
+import { visitAt } from '../places';
 import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { oneLineOn } from '../base/one-line';
@@ -59,7 +60,8 @@ import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
-import { createSay, seenNow, type SayDeps } from './say';
+import { createComing } from './say/coming';
+import { seenNow, type SayDeps } from './say/seen-now';
 import {
   beginAsVisitor,
   answered,
@@ -459,6 +461,13 @@ const alerts = createAlerts({
   quote: market.quote,
   permission: () => readPermission(browserHost()),
 });
+/** What reads a typed line comes after the page. Both that need it share the one file. */
+const reader = createComing(() => import('./say/whole'));
+/** Home shows somebody with nothing open a sentence and what it would do, without a letter from them. As soon as Home reads that, the reader is on its way. */
+const openTrades: Plug['positions'] = reader.firstBy(
+  account.positions,
+  (now) => 'value' in now && now.value.length === 0 && visitAt(location).room === 'home',
+);
 const waiting = createWaits({
   api: () => api.read(),
   venue: () => venue.read(),
@@ -468,6 +477,7 @@ const waiting = createWaits({
   kept: derive((get) => map(get(watched.now), ({ items }) => items)),
   again: watched.again,
   seen: () => seenNow(typed),
+  read: reader.wait,
   positions: account.positions,
   holds: (id) => orders.seen(id)?.positions.map(({ symbol, side, size }) => ({ market: symbol, side, size })),
   preview: orders.preview,
@@ -512,7 +522,7 @@ const ownRules = createRules({
   },
 });
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
-const saying = createSay(typed);
+const saying = reader.say(typed);
 
 const { anew: inboxAnew, ...inbox } = createInbox({ api: () => api.read(), userId, own });
 const { which, ...ownCopy } = createCopy({
@@ -741,7 +751,7 @@ const plug: Plug = {
     return practice() ? 'practice' : 'test';
   },
   who,
-  markets: market.markets,
+  markets: reader.tells(market.markets),
   quotes: market.quotes,
   quote: market.quote,
   book(id, group, beside) {
@@ -769,7 +779,7 @@ const plug: Plug = {
     const last = access.status() ? null : copied.seen.read();
     return practice() || (last && 'value' in last && last.value.at === 'copied') ? copied : undefined;
   },
-  positions: account.positions,
+  positions: openTrades,
   orders: account.orders,
   fills: account.fills,
   trades,
@@ -893,6 +903,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
     access.start(),
     orders.start(),
     waiting.start(),
+    reader.start(),
     day.start(),
     sending.start(),
     oneLine.start(),
