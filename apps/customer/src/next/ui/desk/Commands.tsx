@@ -41,7 +41,7 @@ import { useCharts } from './boxes/DeskBar';
 import { charts, COUNTS } from './boxes/desks';
 import { type ChartChoice, chartPart, Spark, STUDIES, useBars } from './chart';
 import { RowView } from './CommandRow';
-import { useDeskWords } from './boxes/words';
+import { useBeside, useDeskWords } from './boxes/words';
 import { WaitCard } from './waits';
 import mark from './mark.svg';
 import { cap } from '../../base/keys.ts';
@@ -508,7 +508,8 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
   const { store, hand } = useBench(),
     now = useDesk(),
     countCharts = useCharts();
-  const says = useDeskWords();
+  const says = useDeskWords(),
+    beside = useBeside();
   const places: Place[] = useMemo(() => {
     const list: Place[] = [
       { id: 'watchlist', title: 'Watchlist', kind: 'room', go: () => popup('watch') },
@@ -637,6 +638,7 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     open: (id) => go('desk', id),
     places,
     says,
+    beside,
     review,
     prepareStop: (line) => runDeskLinePress(line, p, shell, val(p.positions.read()) ?? undefined),
     told: shell.tell,

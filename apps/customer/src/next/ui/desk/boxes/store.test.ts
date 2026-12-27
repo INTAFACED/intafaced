@@ -393,3 +393,59 @@ test('the number of charts goes with the window to every width, and the ready de
   none.measure(2552, 1378);
   expect(groups(none.read().desk.tree).map((g) => g.tabs.join())).toEqual(groups(plain.read().desk.tree).map((g) => g.tabs.join()));
 });
+
+// ---- "show me nvidia and gold"
+// Catches: another box, the main chart or the layout that changes along with the charts that were named, and a way back that keeps the new markets.
+test('named markets take the first charts beside the main one, nothing else changes, and one undo brings all of it back', () => {
+  const kept = account(null),
+    store = charts(kept, () => twenty);
+  store.face('BTC');
+  store.open('majors');
+  const before = store.read().desk;
+  expect(shown(store)).toEqual(['front', 'ETH', 'ZEC', 'SOL']);
+  expect(store.beside()).toEqual(['chart2', 'chart3', 'chart4']);
+  // SOL already stands on the last one: it stays there.
+  store.showBeside(['SOL', 'GOLD'], 'TEST');
+  expect(shown(store)).toEqual(['front', 'SOL', 'GOLD', 'SOL']);
+  const after = store.read().desk;
+  expect(after.tree).toEqual(before.tree);
+  for (const id of ids(before.tree))
+    if (id !== 'chart2' && id !== 'chart3') expect(after.boxes[id]!.market, id).toBe(before.boxes[id]!.market);
+  expect(store.read().said).toMatchObject({ words: 'TEST', back: true });
+  const again = charts(kept, () => twenty);
+  again.face('BTC');
+  expect(shown(again)).toEqual(['front', 'SOL', 'GOLD', 'SOL']);
+
+  store.undo();
+  expect(shown(store)).toEqual(['front', 'ETH', 'ZEC', 'SOL']);
+  store.redo();
+  expect(shown(store)).toEqual(['front', 'SOL', 'GOLD', 'SOL']);
+  // What a hand picked since is newer than the step.
+  store.market('chart3', 'M9');
+  store.undo();
+  expect(shown(store)).toEqual(['front', 'ETH', 'M9', 'SOL']);
+});
+test('a chart nobody named keeps its market, though the desk itself would find it another one', () => {
+  const store = charts(account(null), () => twenty);
+  store.face('BTC');
+  store.open('majors');
+  store.showBeside(['GOLD'], 'TEST');
+  expect(shown(store)).toEqual(['front', 'GOLD', 'ZEC', 'SOL']);
+  store.undo();
+  expect(shown(store)).toEqual(['front', 'ETH', 'ZEC', 'SOL']);
+});
+test('on a borrowed account the named markets and the way back stay out of the person’s own desk', () => {
+  const kept = account(null),
+    own = charts(kept, () => twenty);
+  own.face('BTC');
+  own.open('majors');
+  const mine = JSON.stringify(kept.read()),
+    lent = charts(kept, () => twenty);
+  lent.face('BTC', true);
+  const was = shown(lent);
+  lent.showBeside(['XRP', 'GOLD'], 'TEST');
+  expect(shown(lent)).toEqual(['front', 'XRP', 'GOLD', was[3]]);
+  lent.undo();
+  expect(shown(lent)).toEqual(was);
+  expect(JSON.stringify(kept.read())).toBe(mine);
+});
