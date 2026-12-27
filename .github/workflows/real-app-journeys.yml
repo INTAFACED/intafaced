@@ -516,6 +516,7 @@ jobs:
       - name: Sign in, buy, close
         env:
           JOURNEY_FILES: ${{ matrix.walk.file }}
+          DEBUG: pw:api
           SELECT: ${{ matrix.walk.select }}
           TESTS: ${{ matrix.walk.tests }}
         # The two slow cases beside the rest, each on its own stack (project-state#5643). An empty selection fails Playwright.
