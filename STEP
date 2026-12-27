@@ -1,20 +1,20 @@
-// Browser steps for a TEST-money tester: type a command into the search line, review it, confirm it.
+// Browser steps for a TEST-money tester: three more isolated trades, each with the stop the app offers.
 const closeAll = async () => {
   for (let i = 0; i < 4 && (await page.getByRole('dialog').count()); i++) {
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(200);
   }
 };
 const dialogText = async () => {
   const text = await page.getByRole('dialog').last().innerText().catch(() => 'closed');
-  return text.split('\n').filter(Boolean).join(' / ').slice(0, 1100);
+  return text.split('\n').filter(Boolean).join(' / ').slice(0, 900);
 };
 const typeIn = async (words) => {
   await closeAll();
   await page.keyboard.press('Control+k');
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(400);
   await page.keyboard.type(words);
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(1100);
   return dialogText();
 };
 const confirm = async () => {
@@ -25,24 +25,26 @@ const confirm = async () => {
   await button.click({ timeout: 4000 });
   return name.split('\n').join(' ');
 };
-
-await typeIn('btc isolated');
-await page.keyboard.press('Enter');
-print('ISOLATED pressed: ' + (await confirm()));
-await page.waitForTimeout(2000);
-print('then: ' + (await dialogText()).slice(0, 400));
-
-const offered = await typeIn('long BTC $30000 20x');
-const found = offered.split(' / ').find((x) => x.includes(' stop ') && x.startsWith('long'));
-print('offered: ' + found);
-if (found) {
+for (const [side, coin, usd, lev] of [
+  ['short', 'ETH', 30000, 20],
+  ['long', 'SOL', 25000, 20],
+  ['short', 'HYPE', 20000, 10],
+]) {
+  await typeIn(`${coin} isolated`);
+  await page.keyboard.press('Enter');
+  print(`${coin}: ${await confirm()}`);
+  await page.waitForTimeout(1800);
+  const offered = await typeIn(`${side} ${coin} $${usd} ${lev}x`);
+  const found = offered.split(' / ').find((x) => x.includes(' stop ') && x.startsWith(side));
+  if (!found) {
+    print('no stop offered: ' + offered);
+    continue;
+  }
   await typeIn(found);
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(1500);
-  print('REVIEW: ' + (await dialogText()));
-  print('pressed: ' + (await confirm()));
-  await page.waitForTimeout(3500);
-  print('AFTER: ' + (await dialogText()));
+  await page.waitForTimeout(1000);
+  print(`${found}: ${await confirm()}`);
+  await page.waitForTimeout(3000);
+  print('after: ' + (await dialogText()).slice(0, 220));
 }
-await t.snap('btc');
 print(kit.bookLine(await kit.venueBook(user)));
