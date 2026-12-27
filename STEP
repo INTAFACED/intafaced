@@ -2,7 +2,7 @@
 const cut = () => t.page.evaluate(() => [...document.querySelectorAll('.sh .row .name, .sh .part .name, .sh .row .n, .tell > span')].filter((e) => e.offsetWidth && (e.scrollWidth > e.clientWidth + 1)).map((e) => e.textContent.slice(0, 70)));
 const tall = () => t.page.evaluate(() => [...document.querySelectorAll('.sh .row')].filter((e) => e.offsetHeight > 46).map((e) => e.offsetHeight + ' ' + e.textContent.slice(0, 70)));
 const at = (n) => t.page.getByRole('button', { name: n, exact: true }).last();
-t = await home('phone');
+
 for (const [w, coin] of [[390, 'BTC']]) {
   await t.page.setViewportSize({ width: w, height: 844 });
   await t.page.goto(new URL('/coin/' + coin, t.page.url()).href);
