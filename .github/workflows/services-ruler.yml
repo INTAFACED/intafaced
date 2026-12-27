@@ -23,6 +23,7 @@ jobs:
     outputs:
       runs: ${{ steps.read.outputs.runs }}
       past: ${{ steps.read.outputs.past }}
+      script: ${{ steps.read.outputs.script }}
       pairs: ${{ steps.read.outputs.pairs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,6 +33,7 @@ jobs:
         run: |
           echo "runs=$(jq -c .runs RULER.json)" >> "$GITHUB_OUTPUT"
           echo "pairs=$(jq -c '.pairs // []' RULER.json)" >> "$GITHUB_OUTPUT"
+          echo "script=$(jq -r '.script // "past.mjs"' RULER.json)" >> "$GITHUB_OUTPUT"
           echo "past=$(jq -r '.past // ""' RULER.json)" >> "$GITHUB_OUTPUT"
 
   past:
@@ -56,7 +58,9 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node .ruler/tooling/services-ruler/past.mjs "$RUNNER_TEMP/past"
+      - run: node ".ruler/tooling/services-ruler/$SCRIPT" "$RUNNER_TEMP/past"
+        env:
+          SCRIPT: ${{ needs.plan.outputs.script }}
 
   ruler:
     name: ${{ matrix.run.name }}
