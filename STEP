@@ -1,0 +1,10 @@
+t = await home('laptop');
+const p = t.page, o = new URL(p.url()).origin, out = [];
+for (let i = 0; i < 9; i++) {
+  const calls = []; const on = async (r) => { if (/markets|together|tickers|market-states/.test(r.url())) calls.push(`${((Date.now() - s) / 1000).toFixed(1)} ${r.status()} ${decodeURIComponent(r.url()).replace(/.*\/api\//, '').replace(/owner=0x\w+/g, '').slice(0, 90)}`); };
+  const s = Date.now(); p.on('response', on);
+  await p.goto(o + (i % 3 === 0 ? '/trade/futures' : i % 3 === 1 ? '/trade/futures?from=film&place=charts&layout=2' : '/home'), { waitUntil: 'commit' });
+  let ok = null; while (Date.now() - s < 9000) { const b = await p.locator('body').innerText().catch(() => ''); if (/49,\d{3}|50,\d{3}/.test(b) && !/Not listed|Market unavailable/.test(b)) { ok = Date.now() - s; break; } await p.waitForTimeout(80); }
+  p.off('response', on); out.push(ok); if (ok === null) { await t.snap('stuck-' + i); out.push(calls.slice(0, 12)); }
+}
+print(JSON.stringify(out, null, 0));
