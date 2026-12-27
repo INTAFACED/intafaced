@@ -1,0 +1,5 @@
+const p = await home('phone');
+print(typeof p, Object.keys(p).join(' '));
+await p.snap('home');
+const pg = p.page ?? page;
+print(pg.url(), (await pg.locator('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).slice(0, 40).join(' | '));
