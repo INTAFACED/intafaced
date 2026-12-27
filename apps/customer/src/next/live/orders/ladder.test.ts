@@ -217,7 +217,7 @@ describe('how big each order of a ladder is', () => {
     const size = { in: 'risk', amount: '100' } as const;
     expect(stopsIt(ladder({ size }))).toEqual([['next.risk_needs_stop', 'Set a stop to size this trade by what it may lose.']]);
     expect(stopsIt(ladder({ size, stop: '49100' }))).toEqual([
-      ['trade.protection_wrong_side', 'For a long, the stop has to be below 49,000.'],
+      ['trade.protection_wrong_side', 'For a long, the auto-sell has to be below 49,000.'],
     ]);
     expect(stopsIt(ladder({ size, stop: '48990', from: '49000', to: '49010' }))).toEqual([
       [
@@ -358,14 +358,18 @@ describe('what a ladder comes to', () => {
   });
 
   it('refuses a stop or a target on the wrong side of any one of them, by the price it has to clear', () => {
-    expect(stopsIt(ladder({ stop: '49000' }))).toEqual([['trade.protection_wrong_side', 'For a long, the stop has to be below 49,000.']]);
-    expect(stopsIt(ladder({ stop: '49300' }))).toEqual([['trade.protection_wrong_side', 'For a long, the stop has to be below 49,000.']]);
+    expect(stopsIt(ladder({ stop: '49000' }))).toEqual([
+      ['trade.protection_wrong_side', 'For a long, the auto-sell has to be below 49,000.'],
+    ]);
+    expect(stopsIt(ladder({ stop: '49300' }))).toEqual([
+      ['trade.protection_wrong_side', 'For a long, the auto-sell has to be below 49,000.'],
+    ]);
     expect(stopsIt(ladder({ target: '49400' }))).toEqual([
       ['trade.protection_wrong_side', 'For a long, the target has to be above 49,500.'],
     ]);
     const short = { side: 'short', from: '50500', to: '51000' } as const;
     expect(stopsIt(ladder({ ...short, stop: '50900' }))).toEqual([
-      ['trade.protection_wrong_side', 'For a short, the stop has to be above 51,000.'],
+      ['trade.protection_wrong_side', 'For a short, the auto-close has to be above 51,000.'],
     ]);
     expect(stopsIt(ladder({ ...short, target: '50600' }))).toEqual([
       ['trade.protection_wrong_side', 'For a short, the target has to be below 50,500.'],

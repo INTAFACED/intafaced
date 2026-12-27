@@ -596,7 +596,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
         'stop',
         'next.loss_stop_side',
         buffered === false && sized.reason === 'stop_wrong_side'
-          ? `For a ${draft.side}, the stop has to be ${side === 'buy' ? 'below' : 'above'} ${shown(sized.price)}.`
+          ? `For a ${draft.side}, the ${stopNoun(draft.side)} has to be ${side === 'buy' ? 'below' : 'above'} ${shown(sized.price)}.`
           : 'Put the stop on the losing side of the entry and current price.',
       );
   }
@@ -635,7 +635,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       stops(
         field,
         WRONG_SIDE,
-        `For a ${draft.side}, the ${name} has to be ${(kind === 'take_profit') === (side === 'buy') ? 'above' : 'below'} ${shown(against)}.`,
+        `For a ${draft.side}, the ${kind === 'stop_loss' ? stopNoun(draft.side) : name} has to be ${(kind === 'take_profit') === (side === 'buy') ? 'above' : 'below'} ${shown(against)}.`,
       );
     else exits.push([kind, canonical(at)]);
   }
