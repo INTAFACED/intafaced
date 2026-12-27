@@ -1,5 +1,4 @@
-const confirm=page.getByRole('button',{name:/Confirm/});
-if(!(await confirm.isVisible().catch(()=>false))){ await page.getByRole('button',{name:/Review/}).click(); await page.waitForTimeout(2000);} 
-await confirm.click(); await page.waitForTimeout(12000); await t.snap('filled');
-await t.go('/').catch(async()=>await page.getByText('Home',{exact:true}).first().click()); await page.waitForTimeout(10000); await t.snap('home-pos');
-print((await page.locator('body').innerText()).split('\n').filter(l=>/auto-sell|auto-buy|worst|cost|close your|BTC|\$/i.test(l)).slice(0,30).join('\n'));
+const seen={}; const h=async r=>{const u=new URL(r.url()); if(/venue|trpc\/(trade|bank)/.test(u.pathname)) { let b=''; try{b=(await r.text())}catch{}; seen[u.pathname]=b.slice(0, /account|summary|risk/.test(u.pathname)?900:80)} };
+page.on('response',h);
+await page.reload(); await page.waitForTimeout(15000); page.off('response',h);
+print(Object.entries(seen).map(([k,v])=>k+' => '+v.replace(/0x[0-9a-fA-F]{40}/g,'0x…')).join('\n\n').slice(0,4000));
