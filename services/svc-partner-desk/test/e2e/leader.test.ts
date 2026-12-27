@@ -8,7 +8,7 @@ import { Person, newWallet } from '../support/client.js';
 import { SECRET, sendElsewhere, tell } from '../support/elsewhere.js';
 import { World } from '../support/world.js';
 
-/** Nobody sees another person's data: what a leader is told about members, what a member is told about the others, and when. */
+/** Nobody sees another person's data. What a leader is told about members, what a member is told about the others, and when. */
 let world: World;
 afterEach(() => world?.close());
 
