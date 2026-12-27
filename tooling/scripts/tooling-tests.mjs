@@ -287,6 +287,7 @@ async function main() {
     );
     process.exit(1);
   }
+  console.log(`MEASURE file ${results.find((r) => r.file.includes('probe-targets'))?.ms} ms`);
   const slowest = [...results]
     .sort((a, b) => b.ms - a.ms)
     .slice(0, 4)
