@@ -66,6 +66,12 @@ function world() {
         service.loss = dayLoss({ active: { mode: input['mode']!, limit: input['limit']! } }, { ...service.loss.today, reached });
         return service.loss;
       });
+    if (name === 'trade.dailyLoss.setForTomorrow')
+      return change(name, input, () => {
+        const pending = { terms: { mode: input['mode']!, limit: input['limit']! }, effectiveAt: MIDNIGHT };
+        service.loss = { ...service.loss, pending };
+        return service.loss;
+      });
     if (name === 'trade.dailyLoss.get') return ok(service.loss);
     if (name === 'trade.coolDown.get') return ok(service.pause);
     throw new Error(name);
@@ -252,6 +258,31 @@ describe('the most to lose in a day', () => {
     ]);
     expect(words(await running(rules.do(limit('500'))))).toMatch(/^New trades wait until .* 1 waiting order cancelled\.$/);
     expect(at(x)).toEqual([]);
+  });
+
+  // Catches: a limit for tomorrow that stops today's new trades or takes a waiting order away, because today lost more than that already.
+  it('from tomorrow leaves today as it is, also when today has lost more', async () => {
+    const { x, service, rules, bid } = world();
+    await bid('45000');
+    service.loss = dayLoss({}, { loss: '600' });
+    const order = { do: 'rule', dayLoss: { most: '500', hard: true, from: 'tomorrow' } } as const;
+    const { refused, takes } = rules.before(order);
+    expect(refused).toBeNull();
+    expect(takes.slice(0, 2)).toEqual([
+      expect.stringMatching(/^Counts from .*: when a day’s loss reaches 500 USDC, new trades wait until that day is over\.$/),
+      'Nothing changes today. You can still trade, and no order is cancelled.',
+    ]);
+    // Also when the answer is lost on its way: what the service keeps now is the answer.
+    service.lose = 'after';
+    const answer = await running(rules.do(order));
+    expect([answer.result, words(answer)]).toEqual([
+      'done',
+      expect.stringMatching(/^It counts from (?:tomorrow )?\d\d:\d\d\. Today stays as it is\.$/),
+    ]);
+    expect(service.asked).toEqual([{ name: 'trade.dailyLoss.setForTomorrow', input: { owner: '0xa1', limit: '500', mode: 'blocking' } }]);
+    expect(at(x)).toEqual(['45000']);
+    const now = (rules.rules.read() as { value: { met: object | null; dayLoss: { now: object | null; coming: object | null } } }).value;
+    expect(now).toMatchObject({ met: null, dayLoss: { now: null, coming: { to: { most: '500', hard: true }, at: Date.parse(MIDNIGHT) } } });
   });
 
   // Catches: "$0 lost" about an account that nobody could read, and "the limit is off" while its loss got smaller again.

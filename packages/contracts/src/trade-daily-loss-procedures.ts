@@ -76,6 +76,26 @@ export const DAILY_LOSS_SET = defineProcedure({
   ],
 });
 
+/**
+ * The same limit, from the next day on (00:00 UTC): today stays as it is, also when it has lost more already. A looser one still waits its 24 hours.
+ * A call of its own, because a service that doesn't know it has to refuse: one that ignored a word in `set` would stop new trades at once.
+ */
+export const DAILY_LOSS_SET_FOR_TOMORROW = defineProcedure({
+  ...base,
+  name: 'trade.dailyLoss.setForTomorrow',
+  kind: 'mutation',
+  path: 'dailyLoss.setForTomorrow',
+  access: WRITE,
+  refusals: refuse({ ...COMMON, 'trade.daily_loss_field_invalid': 'BAD_REQUEST' }),
+  input: z.object({ owner, limit: z.string().max(64), mode: z.enum(DAILY_LOSS_MODES).optional() }),
+  output: dailyLossViewSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: OWNER, limit: '250', mode: 'blocking' } },
+    { verdict: 'refuse', input: { owner: OWNER, limit: '100', mode: 'hard' } },
+    { verdict: 'refuse', input: { owner: OWNER } },
+  ],
+});
+
 export const DAILY_LOSS_OFF = defineProcedure({
   ...base,
   name: 'trade.dailyLoss.off',

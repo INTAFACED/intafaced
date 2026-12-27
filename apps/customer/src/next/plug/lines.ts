@@ -49,8 +49,8 @@ export type Open =
   | { readonly open: 'stop'; readonly market: MarketId; readonly at?: Dec }
   /** Open the walk-away / leaving check. */
   | { readonly open: 'walk'; readonly market?: MarketId }
-  /** Open the person's own daily loss limit rule, pre-filled with a sensible figure. */
-  | { readonly open: 'day-limit'; readonly most?: Dec }
+  /** Open the person's own daily loss limit rule, pre-filled with a sensible figure. `from`: today has lost more than that already, so it counts from the next day. */
+  | { readonly open: 'day-limit'; readonly most?: Dec; readonly from?: 'tomorrow' }
   /** Open the Money room (for example to keep safe money where it is or inspect balances). */
   | { readonly open: 'money'; readonly part?: 'move' | 'withdraw' | 'add' | 'safe' }
   /** Calmly acknowledge or decline without changing orders or money. */

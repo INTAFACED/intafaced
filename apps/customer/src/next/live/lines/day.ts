@@ -3,6 +3,7 @@
  *
  * - Says calmly when the person's own daily loss limit is reached (with `[OK]`, quiet until tomorrow).
  * - Offers a daily loss limit ONCE on a losing day, with a sensible exact figure already filled in.
+ * - Once a day has lost more than that limit, says what it lost and offers the limit from the next day on, on each such day.
  * - Closing always works: never speaks against a closing, protective, or cancelling draft.
  * - Completely silent for calm accounts.
  */
@@ -83,7 +84,7 @@ function isBadDay(lost: Dec, equity: Dec): boolean {
 /**
  * Pure speaker for "On a bad day" (`day`).
  * - Calmly tells the person when their own daily loss limit is reached (with `[OK]`).
- * - Offers a daily loss limit once on a losing day when none is set yet.
+ * - Offers a daily loss limit once on a losing day when none is set yet, and from the next day on once today lost more than that.
  * - Completely silent when calm, watching, or closing.
  */
 export function day(facts: Facts): Line | null {
@@ -159,31 +160,36 @@ export function day(facts: Facts): Line | null {
   }
 
   // 2. No daily limit is set yet (and none is pending): offer one ONCE on a genuinely losing day.
-  if (rules.dayLoss.coming !== null || facts.dayLimitOffered) return null;
+  if (rules.dayLoss.coming !== null) return null;
 
   const account = val(facts.account);
-  if (!account || account.unread?.includes('equity') || !isDec(account.equity) || sign(account.equity) <= 0) return null;
+  if (!account || account.unread?.includes('equity') || !isDec(account.equity)) return null;
 
   // Only the sum that the limit itself goes by. What is open in all, or the last 24 hours, are other sums, and neither is what today cost.
   const lostToday = rules.today.lost;
-  if (lostToday === null || !isDec(lostToday) || !isBadDay(lostToday, account.equity)) return null;
+  if (lostToday === null || !isDec(lostToday)) return null;
+  // The worst day of all leaves nothing: then a limit is measured by what there was before it.
+  const had = sign(account.equity) > 0 ? account.equity : add(account.equity, lostToday);
+  if (sign(had) <= 0 || !isBadDay(lostToday, had)) return null;
 
   const safeReserved = safeMoneyOf(facts);
   if (safeReserved === null) return null;
 
-  const suggested = suggestDayLimit(account.equity, safeReserved);
-  // One that is passed already would stop every new trade the moment it is set, and the button doesn't say that.
-  if (suggested === null || cmp(lostToday, suggested) >= 0) return null;
+  const suggested = suggestDayLimit(had, safeReserved);
+  if (suggested === null) return null;
+  // One that is passed already would stop every new trade the moment it is set. So it counts from the next day, and today is only told.
+  const passed = cmp(lostToday, suggested) >= 0;
+  if (!passed && facts.dayLimitOffered) return null;
 
   const until = Number.isFinite(rules.today.until) && rules.today.until > facts.now ? rules.today.until : nextUtcDay(facts.now);
 
   return {
-    id: 'day:offer',
+    id: passed ? `day:lost:${dayKey}` : 'day:offer',
     moment: 'day',
     urgency: 'day-limit',
     words: `You’ve lost ${usd(lostToday)} ${sinceOf(rules.today, facts.now)} with no daily limit.`,
-    button: `Set ${usd(suggested)} limit`,
-    press: { open: 'day-limit', most: suggested },
+    button: `Set ${usd(suggested)} limit${passed ? ' from tomorrow' : ''}`,
+    press: { open: 'day-limit', most: suggested, ...(passed ? { from: 'tomorrow' as const } : {}) },
     stake: lostToday,
     until,
     figures: [

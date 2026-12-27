@@ -130,16 +130,21 @@ export function limitLine(s: Seen, text: string): Row | null {
     .replace(/^i(?:['’]?m| am)?\s+(?:down|lose|lost|losing)\s*/i, '')
     .replace(/^(?:losing|a loss of)\s*/i, '');
   const now = rules?.dayLoss.now ?? null,
-    has = now ? usdc(now.most) : 'none now',
+    // The first one can wait for the next day. Nothing counts until then, and it can be taken away like any other.
+    first = now ? null : (rules?.dayLoss.coming ?? null),
+    has = now ? usdc(now.most) : first?.to ? `${usdc(first.to.most)} from ${moment(first.at, s.now())}` : 'none now',
+    is = now !== null || !!first?.to,
     fits = now ? [] : fitting(s, rules?.today.lost ?? null),
-    next = now ? ['day limit off'] : fits,
+    next = is ? ['day limit off'] : fits,
     asks = `How much may a day lose?${next.length ? '' : ' Such as 500.'}`;
   if (/^(?:off|none|no|remove|away)$/i.test(tail))
-    return row('limit', 'Take the day limit off', now ? has : '', now ? null : 'There is no day limit.', 'off', {
+    return row('limit', 'Take the day limit off', is ? has : '', is ? null : 'There is no day limit.', 'off', {
       acts: [{ id: 'review', title: 'Review', do: rest(s, { do: 'rule', dayLoss: null }, 'Take the day limit off', 'Take it off') }],
     });
   if (!tail) return row('limit', 'Day limit', has, asks, '', { next });
-  const n = /^(\$?\s?[\d.,]+\s?k?)\s*(.*)$/i.exec(tail),
+  // "300 from tomorrow": today stays as it is, also when it lost more already.
+  const later = /\s+(?:(?:from|starting)\s+)?tomorrow(?:\s+on)?$/i.exec(tail);
+  const n = /^(\$?\s?[\d.,]+\s?k?)\s*(.*)$/i.exec(later ? tail.slice(0, later.index) : tail),
     most = n && amountOf(n[1]!),
     left = n
       ? n[2]!
@@ -151,23 +156,22 @@ export function limitLine(s: Seen, text: string): Row | null {
     return row('limit', 'Day limit', has, left.trim() === '%' ? 'Say it as an amount, such as 500.' : strange(left), tail, { next });
   if (!most || sign(most) <= 0) return row('limit', 'Day limit', has, asks, tail, { next });
   const lost = rules?.today.lost ?? null,
-    to = { most, hard: true };
-  const over = lost !== null && cmp(lost, most) >= 0;
-  const note =
-    rules && looser(rules, { do: 'rule', dayLoss: to })
-      ? `now ${has} · larger counts a day later`
-      : lost === null
-        ? 'today’s loss can’t be read right now'
-        : over
-          ? `you lost ${usdc(lost)} today, so new trades would stop now`
-          : sign(lost) > 0
-            ? `${usdc(sub(most, lost))} left today`
-            : 'nothing lost today';
-  const part = over ? null : partOf(s, most);
-  return row('limit', `Day limit ${usdc(most)}`, part ? `${note} · ${part}` : note, null, clean(most), {
+    to = { most, hard: true, ...(later ? { from: 'tomorrow' as const } : {}) };
+  const over = !later && lost !== null && cmp(lost, most) >= 0;
+  const today = (): string => {
+    if (lost === null) return 'today’s loss can’t be read right now';
+    if (over) return `you lost ${usdc(lost)} today, so new trades would stop now`;
+    return sign(lost) > 0 ? `${usdc(sub(most, lost))} left today` : 'nothing lost today';
+  };
+  const begins = (): string =>
+    `counts from ${rules ? moment(rules.today.until, s.now()) : 'tomorrow'}${now ? '' : ', nothing changes today'}`;
+  const note = rules && looser(rules, { do: 'rule', dayLoss: to }) ? `now ${has} · larger counts a day later` : later ? begins() : today();
+  const part = over ? null : partOf(s, most),
+    when = later ? ' from tomorrow' : '';
+  return row('limit', `Day limit ${usdc(most)}${when}`, part ? `${note} · ${part}` : note, null, `${clean(most)}${when}`, {
     // One that is passed already does what it says, and the ones that leave something of the day stand under it.
     ...(over ? { next: fits } : {}),
-    acts: [{ id: 'review', title: 'Review', do: rest(s, { do: 'rule', dayLoss: to }, `Day limit ${usdc(most)}`, 'Set it') }],
+    acts: [{ id: 'review', title: 'Review', do: rest(s, { do: 'rule', dayLoss: to }, `Day limit ${usdc(most)}${when}`, 'Set it') }],
   });
 }
 

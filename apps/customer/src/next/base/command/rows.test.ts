@@ -1983,6 +1983,13 @@ it('offers day limits that fit the account and leave something of today', () => 
   expect(says('day limit 500', '28000')).toMatchObject({ is: 'you lost 28,000 USDC today, so new trades would stop now' });
   expect(says('day limit 500', '28000').next).toHaveLength(2);
   expect(says('day limit 40000', '28000')).toEqual({ is: '12,000 USDC left today · 3.1% of your account', next: [] });
+  // Where the button of the sentence about such a day leads.
+  for (const line of ['day limit 500 from tomorrow', 'day limit 500 tomorrow'])
+    expect(says(line, '28000')).toEqual({
+      is: expect.stringMatching(/^counts from .*, nothing changes today · under 0\.1% of your account$/),
+      next: [],
+    });
+  expect(says('day limit tomorrow', '28000').is).toMatch(/^I don’t know/);
   // Nobody guesses from an account, or from safe money, that can't be read.
   const unread = { is: 'How much may a day lose? Such as 500.', next: [] };
   expect(says('daily limit', '0', { account: live(partial<Account>({ equity: '0', unread: ['equity'] })) })).toEqual(unread);

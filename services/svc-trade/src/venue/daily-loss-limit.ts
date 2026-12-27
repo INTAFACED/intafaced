@@ -69,6 +69,13 @@ export function changedBy<T>(loosen: (from: T | null, to: T | null) => boolean) 
 
 export const changed = changedBy<DailyLossTerms>(loosens);
 
+/** The same from the next day on: what holds today holds until then. A looser one waits as long as ever, so this is no way around that wait. */
+export function changedTomorrow(rec: DailyLossRecord, to: DailyLossTerms, now: Date): DailyLossRecord {
+  const current = inForce(rec, now);
+  if (loosens(current.active, to)) return changed(rec, to, now);
+  return { ...current, pending: { terms: to, effectiveAt: nextUtcDay(startOfUtcDay(now)) }, updatedAt: now };
+}
+
 function limitField(raw: string): Amount {
   const v = (raw ?? '').trim();
   if (!DECIMAL_RE.test(v)) throw new DailyLossError('limit must be a number, like 250 or 100.5', 'trade.daily_loss_field_invalid');
@@ -152,21 +159,33 @@ export class VenueDailyLossLimits {
 
   async set(principal: Principal, input: { owner: string; limit: string; mode?: 'advisory' | 'blocking' }): Promise<DailyLossView> {
     const limit = limitField(input.limit);
-    return this.change(principal, input.owner, { mode: input.mode ?? 'advisory', limit });
+    return this.change(principal, input.owner, (rec, now) => changed(rec, { mode: input.mode ?? 'advisory', limit }, now));
+  }
+
+  async setForTomorrow(
+    principal: Principal,
+    input: { owner: string; limit: string; mode?: 'advisory' | 'blocking' },
+  ): Promise<DailyLossView> {
+    const to: DailyLossTerms = { mode: input.mode ?? 'advisory', limit: limitField(input.limit) };
+    return this.change(principal, input.owner, (rec, now) => changedTomorrow(rec, to, now));
   }
 
   async off(principal: Principal, owner: string): Promise<DailyLossView> {
-    return this.change(principal, owner, null);
+    return this.change(principal, owner, (rec, now) => changed(rec, null, now));
   }
 
-  private async change(principal: Principal, owner: string, to: DailyLossTerms | null): Promise<DailyLossView> {
+  private async change(
+    principal: Principal,
+    owner: string,
+    by: (rec: DailyLossRecord, now: Date) => DailyLossRecord,
+  ): Promise<DailyLossView> {
     const { account, venue } = await this.read(owner);
     const key = { userId: principal.userId, venueId: venue.venue.id, owner: account.owner };
     const had = await this.deps.store.get(key);
     const asset = had?.asset ?? (await this.assetOf(venue));
     const now = this.deps.now();
     const saved = await this.deps.store.update(key, (current) =>
-      changed(current ?? { ...key, asset, active: null, pending: null, createdAt: now, updatedAt: now }, to, now),
+      by(current ?? { ...key, asset, active: null, pending: null, createdAt: now, updatedAt: now }, now),
     );
     return this.view({ userId: principal.userId, venue, account, asset: saved.asset, rec: inForce(saved, now) });
   }

@@ -196,6 +196,43 @@ test('shows the safe-money sentence when returning to Phone Home from Money (<Ac
   expect(box.textContent).toContain('Your $2,500 safe money is still in trading. Move it out?');
 });
 
+// Catches: the button of a day that is past its limit setting one that counts today, which would stop new trades and cancel waiting orders at once.
+test('a limit from tomorrow is shown and set as one from tomorrow', async () => {
+  const { plug, times, lineNow, open, dismiss } = makePlug();
+  const line: Line = {
+    id: 'day:lost:2026-12-27',
+    moment: 'day',
+    urgency: 'day-limit',
+    words: 'You’ve lost $1,234.56 since 08:00 with no daily limit.',
+    button: 'Set $500 limit from tomorrow',
+    press: { open: 'day-limit', most: '500', from: 'tomorrow' },
+    stake: '1234.56',
+    until: null,
+  };
+  const before = vi.fn(() => ({ refused: null, takes: ['Counts from tomorrow 08:00.', 'Nothing changes today.'] }));
+  const set = vi.fn(async () => ({ result: 'done' as const, words: 'It counts from tomorrow 08:00.' }));
+  const rest = partial<NonNullable<Plug['rest']>>({ before, do: set });
+  act(() => {
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug: { ...plug, rest }, times })}>
+        <Opens.Provider value={open}>
+          <PhoneHome under={false} />
+        </Opens.Provider>
+      </HouseIs.Provider>,
+    );
+  });
+  act(() => lineNow.set(known(line)));
+  const button = (words: string) => [...box.querySelectorAll('button')].find((b) => b.textContent?.includes(words));
+  act(() => button('Set $500 limit from tomorrow')!.click());
+  expect(box.textContent).toContain('Counts from tomorrow 08:00. Nothing changes today.');
+  expect(set).not.toHaveBeenCalled();
+  await act(async () => button('Confirm $500 daily limit from tomorrow')!.click());
+  const order = { do: 'rule', dayLoss: { most: '500', hard: true, from: 'tomorrow' } };
+  expect(before).toHaveBeenCalledWith(order);
+  expect(set).toHaveBeenCalledExactlyOnceWith(order);
+  expect(dismiss).toHaveBeenCalledWith(line);
+});
+
 // Catches: the row that folds the smaller coins away saying "1 more coins" (#19346).
 test.each([
   [7, '1 more coin'],

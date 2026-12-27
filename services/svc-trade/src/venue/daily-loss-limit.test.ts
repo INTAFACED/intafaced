@@ -19,7 +19,7 @@ import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
-import { DailyLossGuard, LOOSENING_WAIT_MS, VenueDailyLossLimits, changed, inForce } from './daily-loss-limit.js';
+import { DailyLossGuard, LOOSENING_WAIT_MS, VenueDailyLossLimits, changed, changedTomorrow, inForce } from './daily-loss-limit.js';
 import { InMemoryDailyLossLimitStore, type DailyLossRecord } from './daily-loss-limit-store.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -101,6 +101,27 @@ describe('the daily loss limit rules', () => {
   });
   const adv = (limit: string) => ({ mode: 'advisory' as const, limit: a(limit) });
   const blk = (limit: string) => ({ mode: 'blocking' as const, limit: a(limit) });
+
+  // Catches: a limit for tomorrow that holds today, and one that is a way around the 24 hours a looser limit waits.
+  it('from tomorrow, a first or a smaller limit begins with the next day; a looser one still waits 24 hours', () => {
+    const midnight = new Date('2026-11-28T00:00:00Z');
+    const first = changedTomorrow(rec(null), blk('100'), T0);
+    expect(first).toMatchObject({ active: null, pending: { terms: blk('100'), effectiveAt: midnight } });
+    expect(inForce(first, new Date(midnight.getTime() - 1)).active).toBeNull();
+    expect(inForce(first, midnight)).toMatchObject({ active: blk('100'), pending: null });
+    // Nothing holds yet, so it goes at once.
+    expect(changed(first, null, T0)).toMatchObject({ active: null, pending: null });
+
+    expect(changedTomorrow(rec(blk('100')), blk('50'), T0)).toMatchObject({
+      active: blk('100'),
+      pending: { terms: blk('50'), effectiveAt: midnight },
+    });
+    for (const looser of [blk('300'), adv('100')])
+      expect(changedTomorrow(rec(blk('100')), looser, T0)).toMatchObject({
+        active: blk('100'),
+        pending: { terms: looser, effectiveAt: new Date(T0.getTime() + LOOSENING_WAIT_MS) },
+      });
+  });
 
   it('a tightening applies at once; a loosening waits exactly 24 hours, then applies', () => {
     const on = changed(rec(null), blk('100'), T0);
@@ -211,6 +232,31 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
         kindOf: async () => 'perpetual',
       }),
     ).toEqual([]);
+  });
+  // Catches: "from tomorrow" that turns down an order today, because today lost more than that already.
+  it('a limit from tomorrow lets today’s orders through, and holds from the next day', async () => {
+    const own = new InMemoryDailyLossLimitStore();
+    const mine = new VenueDailyLossLimits({ door: d, store: own, now });
+    const set = await mine.setForTomorrow(principal, { owner, limit: '0.01', mode: 'blocking' });
+    expect(set).toMatchObject({
+      active: null,
+      pending: { terms: { mode: 'blocking', limit: '0.01' }, effectiveAt: '2026-11-28T00:00:00.000Z' },
+      today: { reached: false, resetsAt: '2026-11-28T00:00:00.000Z' },
+    });
+    expect(compare(a(todayOf(set).loss!), a('0.01'))).toBeGreaterThan(0);
+    const guard = new DailyLossGuard({ store: own, now });
+    const v = await d.venue();
+    const admitted = (venue: typeof v) =>
+      guard.admit({ principal, venue, account: account(), intent: order(), kindOf: async () => 'perpetual' });
+    expect(await admitted(v)).toEqual([]);
+    expect(await own.blocking(v.venue.id, now())).toEqual([]);
+
+    const today = now().getTime();
+    at(Date.parse('2026-11-28T00:00:01Z'));
+    expect(await own.blocking(v.venue.id, now())).toHaveLength(1);
+    const unread = { ...v, fills: async () => Promise.reject(new Error('TEST venue down')) } as typeof v;
+    expect(await refusalOf(admitted(unread))).toMatchObject({ code: 'trade.daily_loss_unreadable' });
+    at(today);
   });
   it('a fill today whose fee is in a third asset leaves the loss uncounted: blocking refuses an opening order, advisory warns, the view shows no figure', async () => {
     const own = new InMemoryDailyLossLimitStore();
