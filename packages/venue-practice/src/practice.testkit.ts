@@ -237,9 +237,7 @@ interface By {
   readonly landBy?: Date;
 }
 
-export async function signed(
-  ...[w, who, intent, { signer = who, landBy } = {}]: [w: Pick<World, 'venue'>, who: Person, intent: VenueIntent, by?: By]
-) {
+export async function signed(...[w, who, intent, { signer = who, landBy } = {}]: [w: World, who: Person, intent: VenueIntent, by?: By]) {
   const as: VenueSigner = signer === who ? who.signer : { role: 'agent', address: signer.wallet.address };
   const prepared = await w.venue.prepare(who.account, as, intent, landBy);
   // What the wallet is shown is built here once more: the venue takes the signature only if it is what it prepared.

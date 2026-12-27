@@ -1,9 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { MarketReaderOptions } from '@intafaced/market-reader';
 import { decodeVenueWire, encodeVenueWire, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
-import { a, market, person, signed } from './practice.testkit.js';
+import { a, market, person } from './practice.testkit.js';
 import { freshFiles } from './fresh-file.testkit.js';
 import { PRACTICE_VENUE_ID, startPracticeServer } from './serve.js';
+import { practiceTypedData } from './signing.js';
 
 type Connect = NonNullable<MarketReaderOptions['connect']>;
 type Socket = ReturnType<Connect>;
@@ -13,6 +14,7 @@ interface Asked {
 }
 
 const freshFile = freshFiles();
+const CHAIN_ID = 421_614;
 const made = person('ann');
 const ann = { ...made, account: { ...made.account, venueId: PRACTICE_VENUE_ID } };
 const [TESLA, TSLA] = ['xyz:TSLA', 'xyz:TSLA-PERP'];
@@ -90,7 +92,7 @@ const start = async (exchange: Exchange, file: string) => {
     host: '127.0.0.1',
     port: 0,
     appEnv: 'test',
-    chainId: 421_614,
+    chainId: CHAIN_ID,
     file,
     start: '10000',
     coins: null,
@@ -108,11 +110,15 @@ const start = async (exchange: Exchange, file: string) => {
 };
 type Server = Awaited<ReturnType<typeof start>>;
 /** As the app's own service sends it. */
-const submit = async ({ url }: Server, order: Awaited<ReturnType<typeof signed>>): Promise<VenueSubmitOutcome> => {
+const submit = async ({ url }: Server, order: Awaited<ReturnType<typeof buy>>): Promise<VenueSubmitOutcome> => {
   const answer = await fetch(`${url}/submit`, { method: 'POST', body: JSON.stringify(encodeVenueWire(order)) });
   return decodeVenueWire(await answer.json());
 };
-const buy = (server: Server) => signed(server, ann, market('buy', { amount: '1', price: '410', symbol: TSLA }));
+const buy = async ({ venue }: Server) => {
+  const prepared = await venue.prepare(ann.account, ann.signer, market('buy', { amount: '1', price: '410', symbol: TSLA }));
+  const signature = await ann.wallet.signTypedData(practiceTypedData(PRACTICE_VENUE_ID, CHAIN_ID, prepared));
+  return { prepared, signature: { digest: prepared.digest, signature, signedBy: ann.wallet.address } };
+};
 const refused = { definite: true, accepted: false, refusal: { code: 'feed_stale' } };
 const fills = async ({ venue }: Server) => (await venue.fills(ann.account, new Date(0))).value.map(({ price }) => price);
 
