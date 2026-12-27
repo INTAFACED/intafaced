@@ -1,0 +1,30 @@
+const watchIt = () => {
+  window.__seen = [];
+  let last = '';
+  const look = () => {
+    const card = document.querySelector('.ft-risk');
+    if (card) {
+      const now = JSON.stringify({
+        said: card.querySelector('[role=status]')?.textContent ?? null,
+        busy: card.querySelector('.ft-figures')?.getAttribute('aria-busy') ?? null,
+        figures: [...card.querySelectorAll('.ft-figures b')].map((b) => b.textContent),
+        result: Math.round(card.querySelector('.ft-result').getBoundingClientRect().height),
+        card: Math.round(card.getBoundingClientRect().height),
+      });
+      if (now !== last) window.__seen.push([Math.round(performance.now()), now]);
+      last = now;
+    }
+    requestAnimationFrame(look);
+  };
+  look();
+};
+for (const size of ['phone', 'laptop']) {
+  const { page: p } = await home(size);
+  await p.addInitScript(watchIt);
+  for (const load of [1, 2]) {
+    await p.reload();
+    await p.waitForTimeout(5000);
+    print(size + ' load ' + load);
+    for (const [at, now] of await p.evaluate(() => window.__seen)) print(at + ' ' + now);
+  }
+}
