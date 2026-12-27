@@ -11,6 +11,7 @@ import {
   encodeVenueWire,
   venueClientOrderId,
   VenueRefusalError,
+  type PlaceUserOrderIntent,
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
@@ -26,6 +27,7 @@ import { InMemoryEngineProtectionStore } from './protection-store.js';
 import { ENGINE_LABEL, positionEnded, ProtectionError, VenueProtections } from './protections.js';
 import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
+import { recoverInThread, type RecoverSigner } from './signer-recovery.js';
 import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-keys.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore, MemoryVenueListingStore } from './venue-listing-store.js';
@@ -72,8 +74,14 @@ const REGION = 'DE';
 async function signed(prepared: PreparedVenueAction) {
   const t = prepared.typedData as TestVenueTypedData;
   const signature = await wallet.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+  SIGNED_HERE.set(`${prepared.digest} ${signature}`, owner);
   return { digest: prepared.digest, signature, signedBy: owner };
 }
+
+/** What the wallet above signed is known to be its own. Every other signature, and every changed one, is recovered as in the service. */
+const SIGNED_HERE = new Map<string, string>();
+const recoverSigner: RecoverSigner = async (hash, signature) =>
+  SIGNED_HERE.get(`${hash} ${signature}`) ?? (await recoverInThread(hash, signature));
 
 async function refused(p: Promise<unknown>): Promise<ProtectionError> {
   try {
@@ -140,6 +148,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       closeSlippageBps: CLOSE_BPS,
       ordersPageMax: 100,
       now: () => new Date(testNowMs),
+      recoverSigner,
     } as never);
   }
 
@@ -188,29 +197,23 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       expect(sim.testApplyUnsigned(account, { role: 'owner', address: owner }, intent)).toMatchObject({ definite: true, accepted: true });
   }
 
+  function openMarket(account: UserVenueAccount, order: Pick<PlaceUserOrderIntent, 'side' | 'amount' | 'price' | 'clientOrderKey'>) {
+    expect(
+      sim.testApplyUnsigned(
+        account,
+        { role: 'owner', address: owner },
+        { kind: 'place_order', symbol: ETH, type: 'market', timeInForce: 'IOC', reduceOnly: false, builderFee: null, ...order },
+      ),
+    ).toMatchObject({ definite: true, accepted: true });
+  }
+
   async function long(size: string) {
     tickClock(1_000);
     const entryKey = `order:${owner}:${id('open')}`;
     const account = await door.account(owner);
     sim.deposit(account, 'USDC', a('100000'), `chain:protections:${id('d')}`);
     allowTrading(account);
-    const opened = await door.prepare(person, {
-      owner,
-      signer: { role: 'owner', address: owner },
-      intent: {
-        kind: 'place_order',
-        symbol: ETH,
-        side: 'buy',
-        type: 'market',
-        amount: a(size),
-        price: a('3100'),
-        timeInForce: 'IOC',
-        reduceOnly: false,
-        clientOrderKey: entryKey,
-        builderFee: null,
-      },
-    });
-    expect((await send(opened)).outcome).toMatchObject({ definite: true, accepted: true });
+    openMarket(account, { side: 'buy', amount: a(size), price: a('3100'), clientOrderKey: entryKey });
     return entryKey;
   }
 
@@ -218,23 +221,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const account = await door.account(owner);
     sim.deposit(account, 'USDC', a('100000'), `chain:protections:${id('d')}`);
     allowTrading(account);
-    const opened = await door.prepare(person, {
-      owner,
-      signer: { role: 'owner', address: owner },
-      intent: {
-        kind: 'place_order',
-        symbol: ETH,
-        side: 'sell',
-        type: 'market',
-        amount: a(size),
-        price: a('2900'),
-        timeInForce: 'IOC',
-        reduceOnly: false,
-        clientOrderKey: `order:${owner}:${id('open')}`,
-        builderFee: null,
-      },
-    });
-    expect((await send(opened)).outcome).toMatchObject({ definite: true, accepted: true });
+    openMarket(account, { side: 'sell', amount: a(size), price: a('2900'), clientOrderKey: `order:${owner}:${id('open')}` });
   }
 
   async function flat() {
@@ -2293,6 +2280,7 @@ describe('engine protections against the real practice exchange (project-state#5
       closeSlippageBps: CLOSE_BPS,
       ordersPageMax: 100,
       now: () => new Date(clockMs),
+      recoverSigner,
     } as never);
     const store = new InMemoryEngineProtectionStore();
     const keys = new InMemoryServerAgentKeyStore();
@@ -2780,6 +2768,7 @@ describe(
         closeSlippageBps: CLOSE_BPS,
         ordersPageMax: 100,
         now: () => new Date(clockMs),
+        recoverSigner,
       } as never);
       const store = new InMemoryEngineProtectionStore();
       const keys = new InMemoryServerAgentKeyStore();

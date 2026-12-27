@@ -691,11 +691,16 @@ async function send(
 
 type Ask = readonly [key: string, method: string, url: string, payload: string | undefined, headers: Record<string, string>];
 
-function askers(payload: string | undefined): Array<[string, Record<string, string>]> {
-  return [
-    ...CALLERS.map(([name, caller]): [string, Record<string, string>] => [name, headers(caller)]),
-    ...SERVICES.map((service): [string, Record<string, string>] => [service, serviceAuthHeadersForBody(service, INTERNAL, payload ?? '')]),
+const ASKERS = new Map<string, ReadonlyArray<readonly [string, Record<string, string>]>>();
+
+/** Everyone who asks, with their signature over this payload: made once for each payload, because most requests share a few. */
+function askers(payload = '') {
+  const made = ASKERS.get(payload) ?? [
+    ...CALLERS.map(([name, caller]) => [name, headers(caller)] as const),
+    ...SERVICES.map((service) => [service, serviceAuthHeadersForBody(service, INTERNAL, payload)] as const),
   ];
+  ASKERS.set(payload, made);
+  return made;
 }
 
 /** No request depends on another one, so those of one call go at once: one after another, each waited a turn of the event loop for itself. */
@@ -705,6 +710,7 @@ async function askAll(app: Awaited<ReturnType<typeof serve>>['app'], asks: reado
 }
 
 async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
+  Error.stackTraceLimit = 0; // Thousands of refusals, each with a stack that no recorded answer holds.
   const routes: Array<{ method: string; url: string; body: unknown }> = [];
   const { app, router } = await serve(routes);
   const anyRouter: AnyRouter = router;
