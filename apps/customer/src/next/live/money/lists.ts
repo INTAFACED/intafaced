@@ -37,12 +37,12 @@ const allFunding = account.own<VenueFundingPayment[]>(
 const departed = account.own<Departed[]>(
   (one) => `next-departures:${one}`,
   (from, one, signal) => account.orNone(from.departures(one, signal)),
-  15_000,
+  account.MOVES_MS,
 );
 const apart = account.own<Apart[]>(
   (one) => `next-own-moves:${one}`,
   (from, one, signal) => account.orNone(from.ownMoves(one, signal)),
-  15_000,
+  account.MOVES_MS,
 );
 
 // ---------------------------------------------------------------- the wallet

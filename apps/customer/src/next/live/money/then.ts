@@ -8,7 +8,7 @@ import { everyDay, everySlice } from '../markets/pasts';
 import { lastVisit, type Seen } from '../markets/visit';
 import { answered, userId } from '../services';
 import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type Get } from '../store';
-import { createBehind, WAIT_MS } from './behind';
+import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { copyReadAt } from './copied';
@@ -82,7 +82,8 @@ export const answer = <T>(one: Known<T>): Answer<T> =>
     ? { value: one.value, at: one.at, ...(one.is === 'old' ? { late: true } : {}) }
     : one.is === 'loading'
       ? LOADING
-      : { missing: 'unread', why: one.why };
+      : // it stays as long as it can by itself, so nothing that stands on it does so longer
+        { missing: 'unread', why: one.why, over: true };
 
 const made = new WeakMap<object, Closes>();
 /** The same answer is worked out once. */
@@ -504,19 +505,13 @@ function groundFor(key: string, firstOnly = false) {
   const [now, of] = [groundNow(key, firstOnly), key.split(' ')[1] as Of];
   if (of === 'trading') return now;
   let last: { readonly whose: string; readonly is: Extract<Answer<Ground>, { value: Ground }> } | null = null;
-  let since: Time | null = null;
   return derive((get): Answer<Ground> => {
     // the coins are asked first: they remember since when each lies there
     const [coins, is, whose] = [get(coinsBehind), get(now), whichOne(get)];
     const waits = has(is) && (coins || (!atExchange(of) && get(behind)));
-    if (waits) {
-      since ??= Date.now();
-      const long = Date.now() - since > WAIT_MS;
-      // what was known before something moved is still true of every moment before it
-      if (last?.whose === whose) return long ? { ...last.is, late: true } : last.is;
-      return long ? { missing: 'unread', why: OLDER } : LOADING;
-    }
-    since = null;
+    if (waits && coins === 'over') return { missing: 'unread', why: OLDER, over: true };
+    // what was known before something moved is still true of every moment before it
+    if (waits) return last?.whose === whose ? last.is : LOADING;
     last = has(is) ? { whose, is } : null;
     return is;
   });

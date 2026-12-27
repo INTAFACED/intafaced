@@ -79,6 +79,21 @@ describe('a wallet that is read more often than the list of what moved in it', (
     // somebody whose coins the lists explain waits for nothing, whenever those were read
     expect(behind('ben', reward, [of('HYPE', '2')], start - 10_000)).toBe(false);
   });
+  // Catches: a past that was counted too high and stays so for ten seconds more, although the list tells of the coin by now.
+  it('with the time of the lists: lets a wrong past go at once when a list tells of what lay there, whatever else no list explains', () => {
+    const behind = createBehind(dec('0.01')!);
+    const lay = [
+      { ...of('HYPE', '2'), each: dec('40')! },
+      { ...of('PURR', '100'), each: dec('0.1')! },
+    ];
+    const start = Date.now();
+    expect(behind('ann', lay, [], start - 4_000)).toBe(false);
+    later(26);
+    expect(behind('ann', lay, [of('HYPE', '2')], start + 26_000)).toBe(false);
+    // a coin that left while no list tells of it yet is another matter
+    later(20);
+    expect(behind('ann', [lay[0]!], [of('HYPE', '2'), of('PURR', '5'), of('PURR', '-5')], start + 26_000)).toBe(true);
+  });
   it('with the time of the lists: goes on at once when they agree again, and believes a list that was read after the change', () => {
     const behind = createBehind(dec('0.01')!);
     const hype = (amount: string) => [{ ...of('HYPE', amount), each: dec('40')! }];

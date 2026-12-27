@@ -3,7 +3,7 @@ import { coinName } from '@intafaced/contracts/coin-name';
 import { add, dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import { coinFullName } from '../../../shared/coin-names';
-import type { Account, Dec, Holding, Known, Live, Quote } from '../../plug';
+import type { Account, Dec, Holding, Known, Live, Quote, Time } from '../../plug';
 import type { Gap, Place, Where } from '../../plug/money';
 import * as account from '../account';
 import { quotes } from '../market';
@@ -11,8 +11,8 @@ import { its } from '../moves/sending/own';
 import { keepers } from '../orders/aside';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
-import { all, derive, has, live, LOADING, map, perObject, type Answer, type Get, type Store } from '../store';
-import { createBehind } from './behind';
+import { all, derive, has, live, LOADING, map, perObject, reached, type Answer, type Get, type Store } from '../store';
+import { createBehind, WAIT_MS } from './behind';
 import { behindOf, written } from './cents';
 import { boughtOf, dayOf, soldInADay } from './coins';
 import { copyStands } from './copied';
@@ -27,7 +27,8 @@ import { createStands } from './stands';
 
 const asAnswer = <T>(one: Known<T>): Answer<T> => {
   if (one.is === 'known' || one.is === 'old') return { value: one.value, at: one.at, ...(one.is === 'old' ? { late: true } : {}) };
-  return one.is === 'loading' ? LOADING : { missing: 'unread', why: one.why };
+  // it stays as long as it can by itself, so nothing that stands on it does so longer
+  return one.is === 'loading' ? LOADING : { missing: 'unread', why: one.why, over: true };
 };
 const short = (symbol: string) => symbol.replace(/^[a-z0-9]+:/i, '').replace(/-PERP$/, '');
 const positive = (amount: string) => (dec(amount) ?? ZERO) > ZERO;
@@ -290,14 +291,17 @@ const part = <T>(pick: (all: Have) => T): Live<T> => live(account.whose, (get) =
 
 const CENT = dec('0.01')!;
 const isBehind = createBehind(CENT);
+let waiting: { readonly whose: string; readonly since: Time } | null = null;
 const coinsMoved = perObject((moved: readonly Moved[]) =>
   cameIn(moved).flatMap((one) => one.legs.filter((leg) => leg.where === 'trading' && !isDollar(leg.asset))),
 );
 /**
  * What lies in trading and the exchange's lists don't agree yet: a coin came or went that the lists can't tell of, because they were read before it did.
  * Counted together they say that it always lay there. Dollars have a check of their own (`driftOf`).
+ *
+ * `waits`: the next read of the lists tells. `over`: a minute went by and none came that can, so nobody knows it.
  */
-export const coinsBehind: Store<boolean> = derive((get) => {
+export const coinsBehind: Store<false | 'waits' | 'over'> = derive((get) => {
   const [cash, now, lists, prices] = [account.balances(get), asAnswer(get(have)), get(listed), asAnswer(get(quotes))];
   if (!has(cash) || (has(now) && now.value.copied)) return false;
   const priced = has(prices) ? prices.value : {};
@@ -309,12 +313,11 @@ export const coinsBehind: Store<boolean> = derive((get) => {
     isDollar(asset) ? [] : [{ asset, amount: dec(amount) ?? ZERO, each: dec(priced[`${asset}-USDC`]?.mark) }],
   );
   const silent = has(lists) ? lists.value.gaps.flatMap((one) => (one.of === 'trading' ? [one.words] : [])) : [];
-  return isBehind(
-    [whichOne(get), ...silent].join('\n'),
-    lies,
-    has(now) && has(lists) ? coinsMoved(lists.value.moved) : null,
-    coinsReadAt(get),
-  );
+  const [whose, told] = [whichOne(get), has(now) && has(lists) ? coinsMoved(lists.value.moved) : null];
+  const waits = isBehind([whose, ...silent].join('\n'), lies, told, coinsReadAt(get));
+  if (!waits || told === null) waiting = null;
+  else if (waiting?.whose !== whose) waiting = { whose, since: Date.now() };
+  return waits && (waiting && get(reached(waiting.since + WAIT_MS)) ? 'over' : 'waits');
 });
 
 /** The coins, each with what it did in a day and since it was bought, where the lists of what happened tell it. */
