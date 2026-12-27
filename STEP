@@ -31,7 +31,7 @@ const copyInto = async (owner, fits) => {
   return `${picked.n} trades told, ${picked.open} open`;
 };
 const few = globalThis.few ?? (globalThis.few = await kit.another('laptop', 'few'));
-print('few:', await copyInto(few.user, (n) => n > 0 && n <= 150));
+print('few: a new person with play money and no trade');
 const people = { many: t, few };
 const watch = () => {
   const said = (window.__said = {});
