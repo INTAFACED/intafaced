@@ -1,5 +1,2 @@
-await page.locator('button:visible', {hasText:/^\$100$/}).first().click(); await page.waitForTimeout(1500);
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.map(s=>s.replace(/\n/g,' ')).filter(s=>/buy|ETH/i.test(s)).join(' | ')));
-await page.locator('button:visible', {hasText:/^Buy .*(ETH|\$100)/}).last().click(); await page.waitForTimeout(8000);
-const x=(await page.locator('body').innerText()); const i=x.indexOf('You own'); print(x.slice(i<0?0:i-200, (i<0?0:i)+900));
-print(await t.snap('eth-bought'));
+const x=(await page.locator('body').innerText()); const i=x.indexOf('Buy ETH'); print(x.slice(i, i+700));
+print(await t.snap('eth-100'));
