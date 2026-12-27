@@ -2385,6 +2385,11 @@ async function arrows(): Promise<string[]> {
       await act(async () => it().focus());
       await key(it(), k);
       await settle();
+      // Home's line says in words where it stands. A screen reader hears the moment that is drawn above it, not the one before (#19446).
+      if (it().dataset['row'] !== 'line' || it().dataset['is'] === 'now') return;
+      const drawn = document.querySelector('.hero-sum h2')?.textContent,
+        heard = it().getAttribute('aria-valuetext');
+      if (heard !== drawn) out.push(`after ${k} “${name}” says ${heard} and shows ${drawn}`);
     };
     await go('ArrowLeft');
     const left = says(),
