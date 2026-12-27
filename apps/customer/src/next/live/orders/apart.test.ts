@@ -13,13 +13,14 @@ import { readFacts } from './facts';
 import { judgeOpen } from './rules';
 
 const OWNER = '0x00000000000000000000000000000000000000f1';
-const status = {
+const status: VenueUp = {
   enabled: true,
   available: true,
-  venue: { id: 'hyperliquid', displayName: 'Hyperliquid', proofLevel: 'testnet' },
+  venue: { id: 'hyperliquid', displayName: 'Hyperliquid', proofLevel: 'partner-sandbox' },
   test: true,
   chainId: null,
-} as unknown as VenueUp;
+  builder: { address: OWNER, feeBps: '1' },
+};
 
 type Three = readonly [equity: string, usedMargin: string, free: string];
 interface Said {
