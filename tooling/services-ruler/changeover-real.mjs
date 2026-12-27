@@ -9,7 +9,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 
 // `still`: as `full`, with connections that stay. `against`: as `accounts`, but nothing changes, and the second and third copy run the version of BEFORE.
 const [asked, out, minutes] = [process.argv[2], process.argv[3], Number(process.argv[4])];
-const mode = asked === 'still' ? 'full' : asked;
+// `asis`: as `accounts`, but the first copy changes when it does on its own, after more than two hours, and the exchange ends the others' connection after about three.
+const mode = asked === 'still' ? 'full' : asked === 'asis' ? 'accounts' : asked;
 const REPO = process.cwd();
 const CHAIN = 421_614;
 fs.mkdirSync(out, { recursive: true });
@@ -119,7 +120,7 @@ for (const [i, name] of names.entries()) {
   const started = await (i === 0 ? startPracticeServer : before)({
     host: '127.0.0.1', port: 9400 + i, appEnv: 'dev', chainId: CHAIN, chain: null, file: path.join(out, `${name}.sqlite`), candles: null,
     start: '10000', coins, dexs: ['xyz'], addresses: null,
-    reader: { connect: connectFor(v), changeAfterMs: changes ? CHANGE : 86_400_000 },
+    reader: { connect: connectFor(v), ...(asked === 'asis' && i === 0 ? {} : { changeAfterMs: changes ? CHANGE : 86_400_000 }) },
     log: (line) => { if (line.msg === 'practice.minute') v.minute = line; else if (line.msg === 'practice.prices_away') v.away.push({ at: Date.now(), ...line }); else if (line.level === 'warn') v.warned.push({ at: Date.now(), said: line.message ?? line.msg }); },
   });
   v.venue = started.venue;

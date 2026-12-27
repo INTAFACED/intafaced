@@ -35,7 +35,7 @@ jobs:
     name: ${{ matrix.run }}
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
