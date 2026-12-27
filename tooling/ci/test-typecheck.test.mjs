@@ -235,3 +235,24 @@ test('workspace invariant: every single-pass typecheck script provably covers bo
   }
   assert.ok(singlePassCount >= 20, `expected at least 20 single-pass packages, saw ${singlePassCount}`);
 });
+
+test('workspace invariant: what the compiler builds, the package type-checks apart, so a build on CI may leave the check to it', () => {
+  let built = 0;
+  for (const area of ['packages', 'services', 'apps', 'tooling']) {
+    for (const name of readdirSync(join(ROOT, area)).sort()) {
+      const dir = join(ROOT, area, name);
+      if (!existsSync(join(dir, 'package.json'))) continue;
+      const { build = '', typecheck = '' } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts ?? {};
+      if (!/\btsc\b/.test(build)) continue;
+      const key = `${area}/${name}`;
+      const [, project = 'tsconfig.json'] = /\btsc(?:\.mjs)?\b[^&|;]*?(?:-p|--project)[ =](\S+)/.exec(build) ?? [];
+      assert.equal(project, 'tsconfig.json', `${key} builds from ${project}, which its typecheck does not know`);
+      const passes = typecheck.split('&&').filter((step) => /\btsc(?:\.mjs)?\b.*--noEmit/.test(step) && !/--noCheck/.test(step));
+      const itself = passes.some((step) => !/(?:-p|--project)[ =](?!tsconfig\.json\b)/.test(step));
+      const withItsTests = passes.some((step) => /-p tsconfig\.test\.json\b/.test(step)) && testConfigCoversMain(dir, key);
+      assert.ok(itself || withItsTests, `${key} is built by the compiler, but its typecheck does not check tsconfig.json`);
+      built += 1;
+    }
+  }
+  assert.ok(built >= 35, `expected at least 35 packages built by the compiler, saw ${built}`);
+});
