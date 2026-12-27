@@ -1,9 +1,6 @@
-page.context().rig.fail = null; page.context().rig.slow = [];
-await page.reload(); await page.waitForTimeout(12000);
-await page.getByRole('tab',{name:/Open orders/}).click(); await page.waitForTimeout(3000);
-for (let i = 0; i < 2; i++) { const row = page.locator('tr.waitRow').first(); if (!(await row.count())) break; await row.getByRole('button').last().click(); await page.waitForTimeout(3000); }
-print('plans left', await page.locator('tr.waitRow').count());
-await page.getByRole('tab',{name:/Positions/}).click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Close',exact:true}).first().click(); await page.waitForTimeout(3000);
-await t.snap('close-review');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/Confirm|Hold|Close/i.test(x)));
+await page.getByRole('button',{name:'Allow trading'}).first().click(); await page.waitForTimeout(8000);
+let c = page.getByRole('button',{name:/Confirm/});
+if (!(await c.count())) { await page.getByRole('button',{name:'Close',exact:true}).last().click(); await page.waitForTimeout(3000); c = page.getByRole('button',{name:/Confirm/}); }
+await c.last().hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(9000);
+await t.snap('closed');
+print((await page.getByRole('tab',{name:/Positions/}).innerText()).replace(/\s+/g,' '), (await page.getByRole('tab',{name:/Open orders/}).innerText()).replace(/\s+/g,' '));
