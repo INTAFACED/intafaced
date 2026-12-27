@@ -1,14 +1,12 @@
-const pages = t.page.context().browser().contexts().flatMap((c) => c.pages()), p = pages.find((x) => (x.viewportSize()?.width ?? 999) < 500);
-const at = (n) => p.locator('.sh button').filter({ hasText: n }).last();
-const show = async (say) => print(say + ' ' + JSON.stringify(await p.evaluate(() => ({ f: [...document.querySelectorAll('.sh input')].filter((i) => i.offsetWidth).map((i) => i.getAttribute('aria-label') + '=' + i.value), says: (document.body.innerText.match(/For a (long|short)[^\n]*/) || [])[0] ?? null, foot: [...document.querySelectorAll('.sh button')].filter((b) => b.offsetWidth > 250).map((b) => b.textContent + ' off:' + (b.getAttribute('aria-disabled') ?? 'no')).slice(-1) }))));
-await at(/^Long$/).click({ timeout: 5000 });
-await p.waitForTimeout(1000);
-await show('opened');
-await p.locator('input[aria-label="Worth"]').fill('60');
-await at(/^At a price$/).click(); await p.waitForTimeout(300);
-const price = p.locator('input[aria-label="At or below, a price"]');
-await price.fill('60.1'); await p.waitForTimeout(700); await show('60.1');
-await at(/^−5%$/).click(); await p.waitForTimeout(900); await show('-5%');
-if (await at(/^Allow stops$/).count()) { await at(/^Allow stops$/).click(); await p.waitForTimeout(3000); }
-await at(/^Review$/).click({ timeout: 6000 }); await p.waitForTimeout(1500);
-print((await p.locator('.sh').last().innerText()).replace(/\n+/g, ' | ').slice(0, 900));
+const p = t.page;
+const frames = await p.evaluate(() => new Promise((d) => { let n = 0; const s = () => (n++, requestAnimationFrame(s)); requestAnimationFrame(s); setTimeout(() => d(n), 500); }));
+print('frames ' + frames + ' ' + p.url());
+await p.goto(new URL('/desk/SOL-PERP', p.url()).href); await p.waitForTimeout(2500);
+print(p.url() + ' ' + await p.evaluate(() => JSON.stringify([...document.querySelectorAll('[data-label] input')].filter((i) => i.offsetWidth).map((i) => i.closest('[data-label]').dataset.label + '=' + i.value))));
+const tab = p.locator('button').filter({ hasText: /^limit$/i }).first();
+await tab.click({ timeout: 5000 }); await p.waitForTimeout(500);
+const show = async (say) => print(say + ' ' + await p.evaluate(() => JSON.stringify({ f: [...document.querySelectorAll('[data-label] input')].filter((i) => i.offsetWidth).map((i) => i.closest('[data-label]').dataset.label + '=' + i.value), says: (document.body.innerText.match(/For a (long|short)[^\n]*/) || [])[0] ?? null })));
+const price = p.locator('[data-label="Limit price"] input').first(), size = p.locator('[data-label="Size"] input').first();
+await price.fill('60.1'); await size.fill('60'); await p.waitForTimeout(700); await show('60.1');
+await price.fill('57.3'); await p.waitForTimeout(900); await show('57.3');
+await t.snap('84-desk');
