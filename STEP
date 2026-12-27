@@ -1,0 +1,16 @@
+globalThis.S = undefined;
+const url = 'https://app.local-test.invalid';
+const tk = page.locator('.ticket:visible').first();
+const read = async (what) => print(what, '| size', await tk.locator('[data-label="Size"] input').first().inputValue(), '| line', JSON.stringify(await tk.locator('.offer').allInnerTexts()));
+const desk = async (m = 'BTC') => { await page.goto(url + '/trade/futures?symbol=' + m + '-PERP'); await page.waitForTimeout(6000); };
+const order = async (size) => {
+  await tk.locator('.method button').filter({ hasText: /market/i }).first().click({ timeout: 3000 }).catch(() => {});
+  if (size) await tk.locator('[data-label="Size"] input').first().fill(String(size));
+  await page.waitForTimeout(900);
+  await tk.locator('button.cta').first().click(); await page.waitForTimeout(1200);
+  await page.locator('button.primary').filter({ hasText: /Confirm/ }).first().click();
+  const d = page.locator('button').filter({ hasText: /^Done/ }).first(); await d.waitFor({ timeout: 15000 }); await d.click(); await page.waitForTimeout(700);
+};
+await desk();
+print((await tk.innerText()).replace(/\n+/g, ' | ').slice(0, 400));
+await t.snap('new');
