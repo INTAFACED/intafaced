@@ -394,4 +394,4 @@ it('shows only the account that stands there, in both tabs and in both direction
     expect([...lineEnds]).toEqual([460000]);
   }
 });
-// measuring 2
+// measuring 3

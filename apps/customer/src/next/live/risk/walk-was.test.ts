@@ -693,4 +693,4 @@ describe('our own reading of it', () => {
     expect(asked.has(book)).toBe(true);
   });
 });
-// measuring 2
+// measuring 3
