@@ -644,15 +644,19 @@ export async function loadPlaywright({ repoRoot = DEFAULT_REPO_ROOT } = {}) {
  * Launches a headless Chromium browser for reuse across isolated per-replay BrowserContexts.
  */
 export async function launchReplayBrowser({ repoRoot = DEFAULT_REPO_ROOT } = {}) {
+  const L0 = performance.now();
   assertHeadlessBrowserAllowed();
   const pw = await loadPlaywright({ repoRoot });
+  const L1 = performance.now();
   const executablePath = resolveReplayChromiumExecutable();
   const args = headlessChromiumArgs();
-  return pw.chromium.launch({
+  const br = await pw.chromium.launch({
     headless: true,
     ...(executablePath ? { executablePath } : {}),
     args,
   });
+  console.error(`# STAGE launch at ${Math.round(L0)} load ${Math.round(L1 - L0)} launch ${Math.round(performance.now() - L1)} ${executablePath}`);
+  return br;
 }
 
 function insideDir(baseDir, targetPath) {
@@ -995,6 +999,7 @@ export async function replayTape({
   if (!tape) throw new Error('replayTape requires tape');
   if (!distDir) throw new Error('replayTape requires distDir');
 
+  const S = [performance.now()];
   const startedWall = Date.now();
   const engine = providedEngine ?? (await loadFlightEngine({ repoRoot }));
 
@@ -1099,7 +1104,9 @@ export async function replayTape({
     });
     await context.addInitScript(initScript);
 
+    S.push(performance.now());
     const page = await context.newPage();
+    S.push(performance.now());
     const pageErrors = [];
     page.on('pageerror', (err) => {
       pageErrors.push({
@@ -1112,6 +1119,7 @@ export async function replayTape({
 
     const initialUrl = `${localOrigin}${prepared.initialRoute.startsWith('/') ? prepared.initialRoute : `/${prepared.initialRoute}`}`;
     await page.goto(initialUrl, { waitUntil: 'domcontentloaded', timeout: 15_000 });
+    S.push(performance.now());
     await page.waitForFunction(() => Boolean(globalThis.__rewindDriver), null, { timeout: 10_000 });
     await page.evaluate(() => globalThis.__rewindDriver.flushMicrotasks(10));
 
@@ -1218,6 +1226,8 @@ export async function replayTape({
     }
 
     await page.evaluate(() => globalThis.__rewindDriver.flushMicrotasks(12));
+    S.push(performance.now());
+    console.error(`# STAGE replay at ${Math.round(S[0])} context ${Math.round(S[1] - S[0])} page ${Math.round(S[2] - S[1])} goto ${Math.round(S[3] - S[2])} steps ${Math.round(S[4] - S[3])}`);
     const stepElapsedMs = Date.now() - stepStartedWall;
     const snap = await page.evaluate(() => globalThis.__rewindDriver.snapshot());
 
