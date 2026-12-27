@@ -20,7 +20,7 @@ M=[
 ('a second one that never opens is waited for for ever',"if (next.open ? now - next.openedMs >= SAME_MS : now - next.startedMs >= OPEN_MS)","if (next.open && now - next.openedMs >= SAME_MS)"),
 ('only the newest book is handed on',"for (const book of ahead) this.takeBook","for (const book of ahead.slice(-1)) this.takeBook"),
 ('room for only one connection at the address',"line.asked.size + first + MOST_ON_BOTH > MOST_AT_ONE_ADDRESS","false"),
-('the first book is missing at the change',"for (const wanted of [...line.asked.values()]) if (isFirst(wanted)) line.unask(wanted);\n    for (const coin of this.coins.values()) {","for (const wanted of [...line.asked.values()]) if (isFirst(wanted)) line.unask(wanted);\n    for (const coin of [...this.coins.values()].slice(1)) {"),
+('the first book is missing at the change',"for (const wanted of line.asked.values()) if (isFirst(wanted)) line.unask(wanted);\n    for (const coin of this.coins.values()) {","for (const wanted of line.asked.values()) if (isFirst(wanted)) line.unask(wanted);\n    for (const coin of [...this.coins.values()].slice(1)) {"),
 ('other marks do not matter', 'if (!line.quickPricesBroken && line.marks.get(name) !== next.marks.get(name)) return false;', ''),
 ('quick prices on the new one are not held', "} else if (channel === 'fastAssetCtxs') this.marksOf(next, payload, now);", '}'),
 ('the rest is never let go on the old one', "if (line === this.current && message?.method === 'subscribe' && !isFirst(message.wanted)) this.leaving?.unask(message.wanted);", ''),
