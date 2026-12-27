@@ -2930,9 +2930,11 @@
   & .smallerLine .chips button {
     flex: none;
     padding: 0 10px;
+    color: var(--text);
   }
-  & .smallerLine .active {
+  & .smallerLine .chips .active {
     box-shadow: var(--tick);
+    color: var(--fg);
   }
   & .offer:enabled:hover {
     color: var(--fg);
