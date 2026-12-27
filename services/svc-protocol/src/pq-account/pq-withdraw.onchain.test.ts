@@ -13,7 +13,7 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact, type ArtifactName } from '../chain/artifacts.js';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients, type DevChainClients } from '../../scripts/dev-chain.js';
-import { pqSign, pqTestKey } from '../../scripts/pq-test-keys.js';
+import { pqSign, pqTestKey } from '../../scripts/pq-test-keys.mjs';
 import {
   readPqAccount,
   readWithdrawalAddresses,
