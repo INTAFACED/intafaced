@@ -1,1 +1,2 @@
-await t.snap('n02-buy-bitcoin'); print((await page.evaluate(() => (document.querySelector('[role=dialog]')||document.body).innerText)).slice(0,1300));
+page.setDefaultTimeout(4000);
+print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog]')].filter(d=>d.offsetParent!==null).map(d=>d.innerText.slice(0,900)).join('\n---\n')));
