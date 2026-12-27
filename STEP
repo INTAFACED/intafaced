@@ -1,15 +1,8 @@
-t = await home('laptop');
 const p = t.page, o = new URL(p.url()).origin, out = []; const body = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' · ');
-const cut = (b, re, n = 220) => { const i = b.search(re); return i < 0 ? '-' : b.slice(i, i + n); };
-// close the open trade first
-await p.goto(o + '/trade/futures', { waitUntil: 'commit' }); await p.waitForFunction(() => /Positions\s*1/.test(document.body.innerText), null, { timeout: 15000 });
-await p.getByText('Close', { exact: true }).last().click({ timeout: 5000 }); const c = p.getByRole('button', { name: /^Confirm close/ }).last(); await c.waitFor({ timeout: 9000 }); await p.waitForTimeout(500); const s = Date.now(); await c.click();
-await p.waitForFunction(() => /Positions\s*0/.test(document.body.innerText), null, { timeout: 12000 }).then(() => out.push('closed after ' + (Date.now() - s)), () => out.push('NOT closed'));
-out.push('signed in: ' + cut(await body(), /(Trading|Play money) · \$/));
-// sign out
-await p.goto(o + '/uc/account', { waitUntil: 'commit' }); await p.getByRole('button', { name: 'Sign out', exact: true }).last().click({ timeout: 8000 }); await p.waitForTimeout(1200);
-const sure = p.getByRole('button', { name: /^Sign out/ }).last(); if (await sure.isVisible().catch(() => false)) await sure.click().catch(() => 0);
-await p.waitForTimeout(3000); await t.snap('out-1'); out.push('after signing out: ' + p.url().replace(o, '') + ' ' + (await body()).slice(0, 260));
-// from the film, signed out
-await p.goto(o + '/trade/futures?from=film&place=charts&exit=target&layout=2', { waitUntil: 'commit' }); await p.waitForSelector('.summit .box canvas', { timeout: 20000 }); await p.waitForTimeout(3000); await t.snap('out-film'); out.push('film desk signed out: ' + cut(await body(), /(Trading|Play money|No account open) · /));
+const cut = (b, re, n = 200) => { const i = b.search(re); return i < 0 ? '-' : b.slice(i, i + n); };
+await p.goto(o + '/trade/futures?from=film&place=charts&exit=target&layout=2', { waitUntil: 'commit' }); await p.waitForSelector('.summit .box canvas', { timeout: 20000 }); await p.waitForTimeout(2000);
+const go = p.getByRole('button', { name: /^(Review order|Place order|Buy)/ }).last(); out.push('button: ' + await go.innerText().catch(() => '-')); await go.click({ timeout: 5000 }); await p.waitForTimeout(1500); await t.snap('p-review');
+const pl = p.getByRole('button', { name: /^(Place order|Confirm)/ }).last(); out.push('then: ' + await pl.innerText().catch(() => '-')); await pl.click({ timeout: 5000 }).catch(() => out.push('no second button')); await p.waitForTimeout(3000); await t.snap('p-open'); let b = await body(); out.push(cut(b, /Play money · \$/, 170), cut(b, /Positions · \d/, 330));
+// now sign in with the account that already exists
+await p.getByText('Sign in', { exact: true }).first().click(); await p.waitForTimeout(1500); await t.snap('p-signin'); out.push('sign-in opens at ' + p.url().replace(o, ''));
 print(JSON.stringify(out, null, 1));
