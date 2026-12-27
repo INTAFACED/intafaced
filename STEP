@@ -5,6 +5,7 @@ for (const [name, address, size] of [['no-closed', '0xb8c23b4c0151c0919035b9faf0
   await v.page.getByPlaceholder(/Public address|0x/).first().fill(address).catch(async () => v.page.locator('input[aria-label="Public address"]').first().fill(address));
   const t0 = Date.now(); await v.page.getByRole('button', { name: 'Read account' }).first().click();
   const text = () => v.page.evaluate(() => document.querySelector('.historyNav')?.parentElement?.innerText.replace(/\s+/g, ' ').slice(0, 420) ?? '-');
-  let last = '';
-  for (let i = 0; i < 80; i++) { const now = await text(); if (now !== last) { print(name, Date.now() - t0, 'ms:', now); last = now; if (/reading older/i.test(now)) await v.snap(name); } await kit.wait(150); if (i === 40 && last === '-') { print(v.page.url(), (await v.page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 700)); await v.snap(name + '-where'); } }
+  await kit.wait(2500); const t1 = Date.now(); await v.page.getByRole('button', { name: /Open the desk|^Desk$/ }).first().click().catch((e) => print(String(e).slice(0, 200)));
+  let last = '', shot = 0;
+  for (let i = 0; i < 80; i++) { const now = await text(); if (now !== last) { print(name, Date.now() - t1, 'ms after opening the desk:', now); last = now; if (/reading older/i.test(now) && !shot++) await v.snap(name); } await kit.wait(150); if (i === 40 && last === '-') { print(v.page.url(), (await v.page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 700)); await v.snap(name + '-where'); } }
 }
