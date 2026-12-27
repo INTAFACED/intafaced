@@ -1,1 +1,13 @@
-print('g2 is there')
+const info = async (body) => { for (let i = 0; i < 6; i++) { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); if (r.ok) return r.json(); await kit.wait(12000); } return null; };
+const meta = await info({ type: 'metaAndAssetCtxs' });
+const names = meta[0].universe.map((u, i) => [u.name, Number(meta[1][i]?.dayNtlVlm ?? 0), u.isDelisted]).filter((x) => !x[2]).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+const seen = new Map();
+for (const coin of [...names.slice(0, 12), ...names.slice(40, 58), ...names.slice(100, 112)]) { for (const one of (await info({ type: 'recentTrades', coin })) ?? []) for (const u of one.users ?? []) seen.set(u, (seen.get(u) ?? 0) + 1); await kit.wait(700); }
+const people = [];
+for (const u of [...seen.keys()].slice(0, 170)) { const s = await info({ type: 'clearinghouseState', user: u }); people.push({ u, open: s?.assetPositions?.length ?? 0, worth: Number(s?.marginSummary?.accountValue ?? 0) }); await kit.wait(60); }
+people.sort((a, b) => b.open - a.open);
+print('looked at', people.length, 'most positions', people.slice(0, 12).map((p) => p.open).join(' '));
+for (const p of people.slice(0, 14)) { p.orders = (await info({ type: 'frontendOpenOrders', user: p.u }))?.length ?? 0; await kit.wait(900); }
+print('their orders', people.slice(0, 14).map((p) => `${p.open}/${p.orders}`).join(' '));
+globalThis.shapes = { positions: people[0], both: people.slice(0, 14).sort((a, b) => b.open * b.orders - a.open * a.orders)[0] };
+print('chosen', JSON.stringify(Object.entries(globalThis.shapes).map(([k, p]) => [k, p.open, p.orders, Math.round(p.worth)])));
