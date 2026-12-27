@@ -45,7 +45,11 @@ const order = (i: number, side: 'buy' | 'sell', price: number): Order =>
   });
 
 // Catches: with hundreds of waiting orders every label was squeezed into the axis, one over the other, and the price of now stood far from its line.
-it('keeps the price of now at its own height, whatever waits', () => {
+it.each([
+  [750, ['↑ 300 more', '↓ 300 more']],
+  // A narrow chart has no room for the word. The number stays: an arrow alone reads as one order.
+  [500, ['↑ 300', '↓ 300']],
+])('keeps the price of now at its own height, whatever waits, %i wide', (wide, outside) => {
   vi.stubGlobal(
     'Path2D',
     class {
@@ -57,8 +61,8 @@ it('keeps the price of now at its own height, whatever waits', () => {
   );
   const host = document.createElement('div'),
     said: Said[] = [];
-  Object.defineProperties(host, { clientWidth: { value: 750 }, clientHeight: { value: 500 } });
-  host.getBoundingClientRect = () => new DOMRect(0, 0, 750, 500);
+  Object.defineProperties(host, { clientWidth: { value: wide }, clientHeight: { value: 500 } });
+  host.getBoundingClientRect = () => new DOMRect(0, 0, wide, 500);
   const candles: Candle[] = Array.from({ length: 60 }, (_, i) => ({ t: i * 3_600_000, o: 1000, h: 1050, l: 950, c: 1000, v: 10 })),
     // Two hundred in the picture right under the price, and three hundred on each side outside it.
     orders = [
@@ -85,7 +89,7 @@ it('keeps the price of now at its own height, whatever waits', () => {
     stage.frame(16);
     const at = (word: string): number => said.find((x) => x.word === word)?.y ?? Number.NaN;
     expect(Math.abs(at('1,000.0') - stage.yAt(1000))).toBeLessThan(2);
-    expect(said.filter((x) => x.word.endsWith('300 more')).map((x) => x.word)).toEqual(['↑ 300 more', '↓ 300 more']);
+    expect(said.filter((x) => /^[↑↓]/.test(x.word)).map((x) => x.word)).toEqual(outside);
     const prices = said.filter((x) => /^\d[\d,]*\.\d$/.test(x.word)).sort((a, b) => a.y - b.y);
     for (const [i, x] of prices.entries()) if (i) expect(x.y - prices[i - 1]!.y).toBeGreaterThan(18);
     // Each order that says its price says it at the height of its line.
