@@ -47,7 +47,7 @@ export const waits = (box: Element): boolean =>
   [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
 const HEARS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'resize', 'storage'] as const;
 const hides = (): boolean => /"hideBalances":true/.test(localStorage.getItem('intafaced.customer.view.v1') ?? '');
-/** A canvas that nobody has drawn on yet has no width of its own. */
+/** A canvas that nobody has drawn on yet has no width of its own. It stands in `ui/columns/last-home.ts` too. */
 export const inksOf = (box: Element): number =>
   [...box.querySelectorAll<HTMLElement>('canvas[width]:not(.pool)')].filter((one) => one.offsetWidth).length;
 /** As much is written in it as there was, as many small charts are drawn, and a large one has its candles. */

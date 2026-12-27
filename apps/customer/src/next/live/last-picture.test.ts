@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { TOO_OLD_MS as shownFor } from '../frame/last';
-import { createLastPicture, DRAWN_MS, TOO_OLD_MS, type Draw, type Of } from './last-picture';
+import type { Known, Plug } from '../plug';
+import { createLastPicture, DRAWN_MS, ofNow, TOO_OLD_MS, type Draw, type Of } from './last-picture';
 import { EVERY_MS, QUIET_MS } from './last-picture-take';
 import type { Store } from './store';
 
@@ -284,6 +285,16 @@ it("keeps the desk's and Home's beside each other, and takes both away together"
     expect(files()).toEqual([]);
     for (const stop of stops.splice(0)) stop();
   }
+  // On the desk every box says itself what isn't of now, and Home doesn't.
+  const later = visit('ann'),
+    draw = vi.fn(picture);
+  later.fresh.set(false);
+  await later.keep(draw, 'home');
+  await leaves();
+  expect(draw).not.toHaveBeenCalled();
+  later.fresh.set(true);
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(kept()).toEqual([HOME]);
   // One that is too old, or of another account, takes the other along.
   for (const is of [note('ann:one', 'ann', Date.now() - TOO_OLD_MS), note('ann:copy', 'ann')]) {
     localStorage.setItem(ANN, note('ann:one', 'ann'));
@@ -427,4 +438,21 @@ it('keeps nothing as long as nobody can say whose account it is, and a visitor�
   await nobody.keep(draw);
   await leaves();
   expect(kept()).toEqual([NOBODY]);
+});
+
+// Catches: Home as it stood on their last visit kept as if it were of now, and the curve of another account that is still drawn while nobody can say what this
+// one has in all.
+it.each<[string, Record<string, Known<unknown>>, boolean]>([
+  ['everything is read', {}, true],
+  ['the sum is of the last visit', { account: { is: 'old', value: { equity: '5', everything: '9' }, at: 1 } }, false],
+  ['the sum isn’t known in all', { account: { is: 'known', value: { equity: '5', forCoins: '4', inTrading: null }, at: 1 } }, false],
+  ['the coins are still being read', { holdings: { is: 'loading' } }, false],
+  ['the trades can’t be read', { positions: { is: 'unknown', why: 'No answer.' } }, false],
+  ['the last 24 hours are of the last visit', { day: { is: 'old', value: {}, at: 1 } }, false],
+  ['nobody can say the last 24 hours', { day: { is: 'unknown', why: 'Their line begins today.' } }, true],
+])('knows whether Home is of now: %s', (_, is, may) => {
+  const now = (value: unknown = []) => here<Known<unknown>>({ is: 'known', value, at: 1 }),
+    seen = { account: now({ equity: '5', everything: '9' }), holdings: now(), positions: now(), day: now() };
+  for (const [name, one] of Object.entries(is)) seen[name as keyof typeof seen].set(one);
+  expect(ofNow((one) => one.read(), seen as NonNullable<Plug['seen']>)).toBe(may);
 });

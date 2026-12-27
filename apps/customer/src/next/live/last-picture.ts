@@ -9,7 +9,9 @@
  */
 import { onForgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { keptHere } from '../../shared/kept-here';
-import type { Store } from './store';
+import type { Live, Plug } from '../plug';
+import { totalOf } from '../base/total';
+import type { Get, Store } from './store';
 
 /**
  * The picture is a file in the browser's own store. Beside it lies a note that says whose it is and where it stands: without one nobody finds the file. Everything
@@ -57,6 +59,22 @@ export async function sweep(): Promise<void> {
   for (const one of await all.keys()) if (!named.includes(new URL(one.url).pathname)) await all.delete(one);
 }
 
+/**
+ * What stands on Home is of now, and not from their last visit or from an answer that can't be read again. As long as nobody can say what they have in all,
+ * the curve of that isn't drawn anew, and may be one of another account of theirs.
+ */
+export function ofNow(get: Get, { account, holdings, positions, ...others }: NonNullable<Plug['seen']>): boolean {
+  const sum = get(account);
+  return (
+    sum.is === 'known' &&
+    totalOf(sum.value) !== null &&
+    get(holdings).is === 'known' &&
+    positions !== undefined &&
+    get(positions).is === 'known' &&
+    Object.values<Live<unknown>>(others).every((one) => get(one).is !== 'old')
+  );
+}
+
 export interface Whose {
   /** Null for a visitor, and as long as nobody knows. */
   readonly userId: Store<string | null>;
@@ -65,7 +83,7 @@ export interface Whose {
   /** The person, their wallet, the exchange and the account behind it. Null while one of them isn't known. */
   readonly account: Store<string | null>;
   readonly hidden: Store<boolean>;
-  /** What stands on Home is of now, and not from their last visit or from an answer that can't be read again. */
+  /** What stands on Home is of now (`ofNow`), or it is a visitor's. */
   readonly fresh: Store<boolean>;
 }
 /** Gives the picture and what belongs on its note, or null when there is nothing worth keeping. It is asked only while the room stands. */

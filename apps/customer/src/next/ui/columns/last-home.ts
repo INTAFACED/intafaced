@@ -3,7 +3,7 @@
  * rules. Its glass is drawn by the graphics chip, and no copy of the page has that, so in the picture it is flat, as in a browser that can't draw it.
  */
 import { photo } from '../../base/photo';
-import { inksOf, type Shown } from '../../frame/last';
+import type { Shown } from '../../frame/last';
 import { size } from '../../frame/sign';
 import { asOf, blanked, OPEN, placeOf, share, wordsOf } from '../desk/last-picture';
 
@@ -11,6 +11,9 @@ const FLAT = `
 .glass { background: rgb(var(--g0)); }
 .glass .pane, .ph .page.bare .pane { background: rgb(var(--g1)); box-shadow: inset 0 1px rgba(var(--t1), .19), inset 0 0 0 1px rgba(var(--t1), .06); }
 .ph .page.bare { background: rgb(var(--g0)); }`;
+/** This one is the one of `frame/last.ts`, which the page asks for alone. The test holds them alike. */
+export const inksOf = (box: Element): number =>
+  [...box.querySelectorAll<HTMLElement>('canvas[width]:not(.pool)')].filter((one) => one.offsetWidth).length;
 const FLOATS = 'dialog,[popover],[role=tooltip],script,style';
 /** Where money goes to or comes from, and a person's letters: nobody needs them for the first moment. */
 const PRIVATE = /0x[\da-f]{3}|@/i;

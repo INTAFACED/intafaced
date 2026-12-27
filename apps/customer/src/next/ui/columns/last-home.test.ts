@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { asOld, stands } from './last-home';
+import { inksOf as shownBy } from '../../frame/last';
+import { asOld, inksOf, stands } from './last-home';
 
 const AT = Date.UTC(2026, 11, 27, 6, 2);
 const LIVE = '<span class="live"><i></i>Live</span>';
@@ -46,6 +47,14 @@ it.each<[string, () => HTMLElement, boolean]>([
   ['one that waits unseen', () => glass('You have $49,312.40 <b hidden>Reading…</b>'), true],
 ])('is taken of %s: %s', (_, room, may) => {
   expect(stands(room())).toBe(may);
+});
+
+// Catches: a picture that goes by another number of small charts than the one it was taken by, so it leaves before they are drawn, or late.
+it('counts the small charts as the picture does', () => {
+  const home = glass(
+    '<canvas width="9"></canvas><canvas></canvas><canvas class="pool" width="9"></canvas><i hidden><canvas width="9"></canvas></i>',
+  );
+  expect([inksOf(home), String(inksOf)]).toEqual([1, String(shownBy)]);
 });
 
 // Catches: old figures that pass for live ones, and in a picture of Home a name, an address, something opened or what lies in another room.
