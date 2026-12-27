@@ -131,6 +131,23 @@ describe('an order in a market whose book is not read yet', () => {
     expect((await fillsOf(w, ann)).map((x) => f(x.price))).toEqual(['405']);
   });
 
+  // Catches: an order that waited for the live book and fills at an older one, which came late, right behind it.
+  it('fills at the newest book when an older one comes behind it', async () => {
+    const w = world();
+    const { prepared, signature } = await signed(w, ann, buy());
+    pass(w, 11);
+    expect(await needed(w)).toBe(false);
+    w.books.come = false;
+    const answer = w.venue.submit(prepared, signature);
+    await vi.waitFor(async () => expect(await needed(w)).toBe(true));
+    const comes = (timeMs: number, bid: string, ask: string) =>
+      w.venue.onBook({ coin: 'xyz:TSLA', timeMs, bids: [{ px: bid, sz: '100' }], asks: [{ px: ask, sz: '100' }] });
+    comes(w.now, '404.8', '405');
+    comes(w.now - 500, '399.9', '400.1');
+    expect(await answer).toMatchObject({ accepted: true });
+    expect((await fillsOf(w, ann)).map((x) => f(x.price))).toEqual(['405']);
+  });
+
   // Catches: an order handed out to be signed whose time ran out while it waited for the book.
   it('is not made ready any more when its time ran out while it waited', async () => {
     const w = world();

@@ -185,6 +185,11 @@ export interface Market extends PracticeMarket {
   away: { readonly since: Date; readonly why: string } | null;
   fresh: { book: boolean; prices: boolean };
   sequence: number;
+  /**
+   * The exchange's own time of the newest book, also over a cut. After one the line can lead to a server that is a moment behind: a book from before
+   * is thrown away, and the same one again gives back nothing that was used up of it.
+   */
+  newestBook: number;
   readonly prints: VenuePrint[];
   readonly seen: Set<string>;
   readonly samples: { readonly mark: VenuePriceSample[]; readonly index: VenuePriceSample[] };
@@ -197,6 +202,8 @@ const SEEN_KEPT = 4_000;
 const SAMPLES_KEPT = 240;
 const SAMPLE_GAP_MS = 60_000;
 const PRICES_SILENT_MS = 60_000;
+/** No book is remembered as newer than this from now, so that a single wrong time never closes a market for good. */
+const CLOCKS_APART_MS = 60_000;
 const ORACLE_AT_HOUR_MS = 60_000;
 const POINT_EVERY_MS = 300_000;
 const FUNDING_EVERY_MS = 20_000;
@@ -337,6 +344,7 @@ export class PracticeEngine {
         away: { since, why: 'the real market has not answered yet' },
         fresh: { book: false, prices: false },
         sequence: 0,
+        newestBook: Number.NEGATIVE_INFINITY,
         prints: [],
         seen: new Set(),
         samples: { mark: [], index: [] },
@@ -376,7 +384,6 @@ export class PracticeEngine {
     m.followedSince = null;
     m.book = null;
     m.fresh.book = false;
-    this.taken.delete(m.symbol);
     this.back(m);
     this.tellFollowing();
   }
@@ -698,13 +705,14 @@ export class PracticeEngine {
 
   onBook(book: RealBook): void {
     const m = this.traded.get(symbolOf(book.coin));
-    if (!m || m.followedSince === null) return;
+    if (!m || m.followedSince === null || book.timeMs < m.newestBook) return;
+    if (book.timeMs > m.newestBook) this.taken.delete(m.symbol);
+    m.newestBook = Math.min(book.timeMs, this.clock().getTime() + CLOCKS_APART_MS);
     m.sequence = Math.max(m.sequence + 1, book.timeMs * 1_000);
     // Without a book no price was judged, so the last one still is.
     const none = m.book === null;
     m.book = bookOf(book, m.sequence);
     m.fresh.book = true;
-    this.taken.delete(m.symbol);
     this.back(m);
     if (m.away) return;
     for (const come of m.awaited) come();

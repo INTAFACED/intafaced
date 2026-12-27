@@ -137,6 +137,7 @@ describe('the price is away', () => {
 });
 
 describe('the books somebody needs', () => {
+  const ETH_BOOK = { type: 'l2', c: 'ETH' };
   const ETH = () => ({ channel: 'l2', data: book('ETH', [['9.9', '1.0']], [['10.1', '1.0']]) });
 
   // Catches: a coin that is away, or misses trades or prices, because its book is not read; and books read that nobody asked for, also after
@@ -175,6 +176,7 @@ describe('the books somebody needs', () => {
     last().say('trades', [trade('ETH', 1, START + 1)]);
     last().say('l2', { u: change('ETH', [[], []], [[{ p: '9.8', s: '1.0' }], []]) });
     expect(heard()).toEqual(['trades ETH 1:buy']);
+    last().confirms();
     last().say('l2', ETH().data);
     expect(heard()).toEqual(['book ETH 9.9x1.0 | 10.1x1.0']);
     expect(reader.status()).toMatchObject({ away: [], books: 2 });
@@ -219,12 +221,70 @@ describe('the books somebody needs', () => {
     last().say('l2', { s: old });
     last().say('l2', { u: change('ETH', [[], []], [[{ p: '7.8', s: '1.0' }], []]) });
     expect(heard()).toEqual([]);
-    last().confirms(2);
-    last().say('l2', { s: old });
-    expect(heard()).toEqual([]);
+    for (const confirmed of [2, 1]) {
+      last().confirms(confirmed);
+      last().say('l2', { s: old });
+      expect(heard()).toEqual([]);
+    }
     last().confirms(1);
     // External: the new book's own time is 0.1 to 0.8 seconds before it was asked for.
     last().say('l2', book('ETH', [['9.9', '1.0']], [['10.1', '1.0']], Date.now() - 900));
+    expect(heard()).toEqual(['book ETH 9.9x1.0 | 10.1x1.0']);
+  });
+
+  // Catches: an answer of the exchange that comes twice, or a refusal that doesn't say what it means, taken for the end of the book it sent before.
+  it.each([
+    ['the first request was confirmed again', ['subscribe']],
+    ['the end was confirmed again', ['unsubscribe']],
+    ['the end was confirmed twice', ['unsubscribe', 'unsubscribe']],
+    ['something was refused', ['refused', 'refused']],
+  ])('count only once its own request is confirmed, also when %s', async (_what, odd) => {
+    const { last, heard, reader } = await following(['BTC', 'ETH']);
+    real(last());
+    last().say('l2', ETH().data);
+    for (let twice = 0; twice < 2; twice += 1) {
+      last().confirms();
+      await vi.advanceTimersByTimeAsync(600);
+      reader.followBooks(['BTC']);
+      reader.followBooks(['BTC', 'ETH']);
+    }
+    heard();
+    for (const method of odd)
+      if (method === 'refused') last().say('error', 'Invalid subscription');
+      else last().say('subscriptionResponse', { method, subscription: ETH_BOOK });
+    const late = book('ETH', [['7.9', '1.0']], [['8.1', '1.0']], Date.now() - 300);
+    last().say('l2', late);
+    expect(heard()).toEqual([]);
+    last().confirms();
+    last().say('l2', book('ETH', [['8.9', '1.0']], [['9.1', '1.0']], Date.now() - 100));
+    expect(heard()).toEqual(['book ETH 8.9x1.0 | 9.1x1.0']);
+  });
+
+  // Catches: one lost answer after which a market stays without its book, because every later answer is taken for the one before it.
+  it('come with the next request when an answer to the first one is lost', async () => {
+    const { last, heard, reader } = await following(['BTC', 'ETH']);
+    real(last());
+    last().confirms();
+    const before = last().subscribed().length;
+    reader.followBooks(['BTC']);
+    reader.followBooks(['BTC', 'ETH']);
+    const comes = () => last().say('l2', book('ETH', [['9.9', '1.0']], [['10.1', '1.0']], Date.now() - 800));
+    last().say('subscriptionResponse', { method: 'subscribe', subscription: ETH_BOOK });
+    heard();
+    comes();
+    expect(heard()).toEqual([]);
+    for (let s = 1; s < 11; s += 1) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      last().say('l2', { u: change('BTC', [[], []], [[{ p: '97.0', s: `${s}.0` }], []]) });
+    }
+    expect(
+      last()
+        .subscribed()
+        .slice(before + 2),
+    ).toEqual(['unsubscribe l2:ETH', 'subscribe l2:ETH']);
+    heard();
+    for (const method of ['unsubscribe', 'subscribe']) last().say('subscriptionResponse', { method, subscription: ETH_BOOK });
+    comes();
     expect(heard()).toEqual(['book ETH 9.9x1.0 | 10.1x1.0']);
   });
 
@@ -269,6 +329,65 @@ describe('the books somebody needs', () => {
       if (quarter % 3 === 0) last().confirms(1);
     }
     expect(sent()).toEqual(expect.arrayContaining(eight.map((name) => `subscribe l2:${name}`)));
+  });
+});
+
+// After a cut the line can lead to another server of the exchange, which may be a moment behind.
+describe('a book older than the last one', () => {
+  const quiet = (time: number) => book('BTC', [['99.0', '1.0']], [['101.0', '1.0']], time);
+  const QUIET = 'book BTC 99.0x1.0 | 101.0x1.0';
+  const cut = async () => {
+    const all = await following(['BTC']);
+    all.last().say('l2', quiet(START + 500));
+    all.heard();
+    all.last().onclose?.();
+    await vi.advanceTimersByTimeAsync(1_000);
+    all.last().open();
+    all.heard();
+    return all;
+  };
+
+  // Catches: the book of before a cut passed on as the first one after it, and the newer one never told because no step of it moved.
+  it('is not passed on after a cut, and the change that makes it the newest is, also when nothing in it moved', async () => {
+    const { last, heard } = await cut();
+    last().say('l2', quiet(START + 499));
+    expect(heard()).toEqual([]);
+    last().say('l2', { u: change('BTC', [[], []], [[], []], START + 501) });
+    expect(heard()).toEqual([QUIET]);
+    last().say('l2', { u: change('BTC', [[], []], [[], []], START + 502) });
+    expect(heard()).toEqual([]);
+  });
+
+  // Catches: a market nobody trades in just then, away for a minute until its book is read again.
+  it('is asked for again after a second when nothing newer follows', async () => {
+    const { last, heard } = await cut();
+    last().say('l2', quiet(START + 499));
+    const before = last().subscribed().length;
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(last().subscribed().slice(before)).toEqual(['unsubscribe l2:BTC', 'subscribe l2:BTC']);
+    last().say('l2', quiet(Date.now()));
+    expect(heard()).toEqual([QUIET]);
+  });
+
+  // Catches: one book with a time far ahead, after which none is new enough and the market is away for good.
+  it('does not keep a market away for good when a single book had a time far ahead', async () => {
+    const { last, heard, sockets } = await following(['BTC']);
+    last().say('l2', quiet(START + 365 * 86_400_000));
+    await vi.advanceTimersByTimeAsync(61_000);
+    for (const tried = sockets.length; sockets.length === tried;) await vi.advanceTimersByTimeAsync(500);
+    last().open();
+    heard();
+    last().say('l2', quiet(Date.now()));
+    expect(heard()).toEqual([QUIET]);
+  });
+
+  // Catches: a late book put in the place of the newer one, and the next change made on it.
+  it('leaves the newer one in its place', async () => {
+    const { last, heard } = await following(['BTC']);
+    last().say('l2', quiet(START + 500));
+    last().say('l2', book('BTC', [['90.0', '1.0']], [['91.0', '1.0']], START + 499));
+    last().say('l2', { u: change('BTC', [[], []], [[{ p: '99.5', s: '2.0' }], []], START + 501) });
+    expect(heard()).toEqual([QUIET, 'book BTC 99.5x2.0 99.0x1.0 | 101.0x1.0']);
   });
 });
 

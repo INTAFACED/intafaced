@@ -58,6 +58,8 @@ const LATE_TICK_MS = 5_000;
 const HEALTHY_MS = 60_000;
 const RETRY_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
+/** No book is remembered as newer than this from now, so that a single wrong time never closes a market for good. */
+const CLOCKS_APART_MS = 60_000;
 const LISTING_MS = 300_000;
 const LISTING_AGAIN_MS = 10_000;
 const MARKETS_FRESH_MS = 60_000;
@@ -133,6 +135,8 @@ interface Coin {
   askedMs: number;
   /** Its book is on the way because somebody needs it now. Its prices never stopped, so its trades are passed on meanwhile. */
   opens: boolean;
+  /** The exchange's own time of the newest book, also over a cut: an older one is never passed on. */
+  newestMs: number;
   renewals: number;
   wholeAtMs: number;
 }
@@ -158,7 +162,10 @@ interface Link {
   pingedMs: number;
   /** Messages the exchange has not answered yet, the oldest first: it answers them in turn. */
   sent: { readonly message: Message; readonly atMs: number }[];
-  /** The books it was told to stop and has not said so yet, each with the number of the last such message. What comes until then is of before. */
+  /**
+   * The books it was told to stop, each with the number of the last such message, until it has confirmed the request after that. What comes before is
+   * still the old one.
+   */
   readonly ending: Map<string, number>;
   fastPricesBroken: boolean;
   readonly pricesMs: Map<string, number>;
@@ -279,6 +286,7 @@ export class MarketReader {
         awaitsWhole: false,
         askedMs: Number.NEGATIVE_INFINITY,
         opens: false,
+        newestMs: Number.NEGATIVE_INFINITY,
         renewals: 0,
         wholeAtMs: this.clock(),
       });
@@ -803,18 +811,17 @@ export class MarketReader {
   }
 
   /**
-   * The exchange has taken in one of our messages, and all that went out before it. A refusal doesn't say which one it means: it is the oldest.
+   * The exchange has taken in one of our messages. It answers them in turn, so an answer that isn't for the oldest one about the same thing came
+   * twice. What it refuses it doesn't name: that one just ends by itself.
    */
   private answered(link: Link, payload: Json): void {
     const said = messageIn(payload);
-    const at =
-      said === null ? 0 : link.sent.findIndex(({ message }) => message.method === said.method && keyOf(message.wanted) === said.key);
-    if (at < 0) return;
-    for (const { message } of link.sent.splice(0, at + 1)) {
-      if (message.wanted.type !== 'l2') continue;
-      const { coin } = message.wanted;
-      if (message.no >= (link.ending.get(coin) ?? Number.POSITIVE_INFINITY)) link.ending.delete(coin);
-    }
+    const at = link.sent.findIndex(({ message }) => keyOf(message.wanted) === said?.key);
+    const message = link.sent[at]?.message;
+    if (message === undefined || message.method !== said?.method) return;
+    link.sent.splice(at, 1);
+    const { method, wanted, no } = message;
+    if (method === 'subscribe' && wanted.type === 'l2' && no > (link.ending.get(wanted.coin) ?? no)) link.ending.delete(wanted.coin);
     this.flush();
   }
 
@@ -864,7 +871,7 @@ export class MarketReader {
       link.pingedMs = now;
       if (!this.send(PING)) return;
     }
-    link.sent = link.sent.filter(({ atMs }) => now - atMs < RENEW_MAX_MS);
+    link.sent = link.sent.filter(({ atMs }) => now - atMs < WHOLE_BOOK_MS);
     this.flush();
     this.charts.tick(this.mostTraded);
   }
@@ -893,7 +900,6 @@ export class MarketReader {
     else if (channel === 'subscriptionResponse') this.answered(link, payload ?? null);
     else if (channel === 'error') {
       this.warnOnce('error', `market reader: the exchange refused a message: ${JSON.stringify(payload).slice(0, 200)}`);
-      this.answered(link, null);
     }
   }
 
@@ -927,18 +933,23 @@ export class MarketReader {
         return;
       }
     }
+    if (before !== null && book.timeMs < before.timeMs) return;
     const problem = problemOf(book);
     if (problem !== null) {
       this.loseOne(coin, problem);
       return;
     }
-    const moved = before === null || !sameLevels(before, book);
+    const moved = before === null || before.timeMs < coin.newestMs || !sameLevels(before, book);
     if (moved) link.movedMs = now;
     if (before === null) coin.wholeAtMs = now;
     coin.book = book;
     coin.opens = false;
+    // After a cut the line can lead to a server that is a moment behind. Its book waits for the change that makes it the newest.
+    const behind = book.timeMs < coin.newestMs;
     if ('whole' in message && !old) coin.awaitsWhole = false;
-    if (!coin.awaitsWhole) coin.renewAtMs = now + QUIET_BOOK_MS;
+    if (!coin.awaitsWhole) coin.renewAtMs = now + (behind ? RETRY_MS : QUIET_BOOK_MS);
+    if (behind) return;
+    coin.newestMs = Math.min(book.timeMs, now + CLOCKS_APART_MS);
     if (!moved) return;
     coin.toldAway = false;
     const side = (at: 0 | 1) => book.sides[at].map(({ px, sz }) => ({ px, sz }));
