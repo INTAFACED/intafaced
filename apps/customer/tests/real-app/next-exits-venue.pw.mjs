@@ -178,7 +178,8 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   await position(page, '0.2', 'Short', '3,100.0 / None');
   await expect(markets).toBeHidden();
   await expect(markets, 'the room they left is still in the page').toBeAttached();
-  const mine = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Edit ETH exits', exact: true }) });
+  // By its market: the row hides its exits button while the stop moves.
+  const mine = page.locator('table.openPositions tr[data-market="ETH-PERP"]:visible');
   await mine.getByRole('cell').filter({ hasText: '3,000' }).first().click();
   await expect(mine).toBeFocused();
   await page.keyboard.press('s');
