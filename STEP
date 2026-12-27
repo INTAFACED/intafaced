@@ -1,5 +1,6 @@
-const real=[]; const h=async r=>{ if(!r.url().includes('account-summary')) return; try{ const j=await r.json(); const u=new URL(r.url()); const asks=u.searchParams.getAll('ask'); asks.forEach((a,i)=>{ if(a.includes('account-summary')){ const v=j.answers[i]?.body?.value; if(v) real.push([Date.now(),v.equity]); } }); }catch{} };
-page.on('response',h);
-const out=[];
-for(let i=0;i<12;i++){ await page.waitForTimeout(2500); const x=await page.locator('body').innerText(); const s=x.match(/costing up to (\$[\d,.]+)/)?.[1]; const last=real.at(-1); out.push(`shown ${s} | exchange says account is worth ${last?.[1]} (${last?Math.round((Date.now()-last[0])/1000):'-'} s ago)`); }
-page.off('response',h); print(out.join('\n'));
+await page.evaluate(()=>sessionStorage.setItem('look-mode','whole')); await page.reload();
+let got=null, t0=Date.now();
+while(Date.now()-t0<30000){ const x=await page.locator('body').innerText().catch(()=>''); const m=x.match(/[^\n]*can’t be read right now[^\n]*/)?.[0]; if(m&&/bad move/.test(m)){ await t.snap('unread-line'); got=m; break;} await page.waitForTimeout(100); }
+print('first', got);
+const x=await page.locator('body').innerText(); print(x.match(/Needs you[\s\S]{0,200}/)?.[0]);
+await page.waitForTimeout(8000); const y=await page.locator('body').innerText(); print('after', y.match(/Needs you[\s\S]{0,200}/)?.[0]);
