@@ -1343,30 +1343,65 @@ body {
     flex: 1 1 0;
   }
 }
-/* Two rows of small charts under the trades only where both fit: none is cut off by the window. */
+/* Two rows of small charts under the trades only where both fit: none is cut off by the window. A row has two of them, and four in a wide window. */
+@container mid (max-height: 440px) {
+  .home .trades:has(.trade:nth-child(3)) ~ .watch {
+    flex: 1 0 92px;
+    & > :nth-child(n + 5) {
+      display: none;
+    }
+  }
+}
+@container mid (max-height: 395px) {
+  .home .trades:has(.trade:nth-child(2)) ~ .watch {
+    flex: 1 0 92px;
+    & > :nth-child(n + 5) {
+      display: none;
+    }
+  }
+}
+@container mid (max-height: 345px) {
+  .home .trades ~ .watch {
+    flex: 1 0 92px;
+    & > :nth-child(n + 5) {
+      display: none;
+    }
+  }
+}
 @media (max-width: 1560px) {
   @container mid (max-height: 440px) {
-    .home .trades:has(.trade:nth-child(3)) ~ .watch {
-      flex: 1 0 92px;
-      & > :nth-child(n + 3) {
-        display: none;
-      }
+    .home .trades:has(.trade:nth-child(3)) ~ .watch > :nth-child(n + 3) {
+      display: none;
     }
   }
   @container mid (max-height: 395px) {
-    .home .trades:has(.trade:nth-child(2)) ~ .watch {
-      flex: 1 0 92px;
-      & > :nth-child(n + 3) {
-        display: none;
-      }
+    .home .trades:has(.trade:nth-child(2)) ~ .watch > :nth-child(n + 3) {
+      display: none;
     }
   }
   @container mid (max-height: 345px) {
-    .home .trades ~ .watch {
-      flex: 1 0 92px;
-      & > :nth-child(n + 3) {
-        display: none;
-      }
+    .home .trades ~ .watch > :nth-child(n + 3) {
+      display: none;
+    }
+  }
+}
+/* Without trades they have the whole column: as many rows of three, or of two, as it is high. */
+@media (min-width: 1561px) {
+  @container mid (max-height: 297px) {
+    .home.no-trades .watch > :nth-child(n + 7) {
+      display: none;
+    }
+  }
+  @container mid (max-height: 194px) {
+    .home.no-trades .watch > :nth-child(n + 4) {
+      display: none;
+    }
+  }
+}
+@media (min-width: 1021px) and (max-width: 1560px) {
+  @container mid (max-height: 194px) {
+    .home.no-trades .watch > :nth-child(n + 3) {
+      display: none;
     }
   }
 }
