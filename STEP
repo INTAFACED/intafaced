@@ -1,0 +1,20 @@
+t = await home(); page = t.page;
+const base = new URL(page.url()).origin;
+await page.goto(base+'/home'); await page.waitForTimeout(10000);
+const s=()=>page.locator('body').innerText().then(x=>x.replace(/\n+/g,' | '));
+if (await page.getByRole('button',{name:'Look at it'}).count() > 2) { await page.getByRole('button',{name:'Look at it'}).first().click(); await page.waitForTimeout(3000); await page.goto(base+'/home'); await page.waitForTimeout(8000); }
+const send = async (words, market) => {
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(3000);
+  await page.keyboard.type(words); await page.waitForTimeout(5000);
+  await page.keyboard.press('Enter'); 
+  const b = page.getByRole('button',{name:'Hold to long '+market});
+  await b.waitFor({timeout:40000}); for (let i=0;i<60;i++){ await page.waitForTimeout(1000); if (!/takes longer|Nothing is sent yet/.test(await s()) && await b.isEnabled()) break; } await page.waitForTimeout(3000);
+  print('REVIEW', words, ((await s()).split('Long '+market).slice(-1)[0]).slice(0,420));
+  const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+  await page.waitForTimeout(12000);
+  print('SENT', ((await s()).split('Long '+market).slice(-1)[0]).slice(-300));
+  await page.goto(base+'/home'); await page.waitForTimeout(8000);
+};
+await send('long btc 27000 10x stop 8%', 'BTC');
+print(kit.bookLine(await kit.venueBook(user)));
+print('HOME', (await s()).slice(150,800)); await t.snap('two-trades-home');
