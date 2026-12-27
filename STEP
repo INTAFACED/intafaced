@@ -1,6 +1,25 @@
-const { spawnSync } = await import('node:child_process'); const fs=await import('node:fs');
-spawnSync('bash',['-c','rm -rf /tmp/va; cp -r /tmp/let-dist /tmp/va']);
-const A='/tmp/va/assets/'; const n=fs.readdirSync(A); const boot=n.find(x=>/^boot-/.test(x)); const f=k=>'/assets/'+n.find(x=>x.startsWith(k)&&x.endsWith('.woff2'));
-let s=fs.readFileSync(A+boot,'utf8'); const has=s.split(f('inter-')).length-1; print('inter named',has);
-s=s.replace(f('inter-'),f('geist-')+(s.includes('`'+f('inter-')+'`')?'`,`':',')+f('instrument-sans-')); fs.writeFileSync(A+boot,s);
-print(spawnSync('bash',['-c','node --check /tmp/va/assets/'+boot+' && for i in 1 2; do for d in let-dist va; do echo $d; node apps/customer/speed/time.mjs --dist /tmp/$d --only "laptop first visit" --runs 5 --line 10,40 | tail -1; done; done; node apps/customer/speed/time.mjs --dist /tmp/va --only "laptop first visit" --runs 1 --line 10,40 --files | grep -E "woff|venue"'],{encoding:'utf8',maxBuffer:1<<28}).stdout);
+const { pathToFileURL } = await import('node:url'); const C='/home/runner/work/intafaced/intafaced/apps/customer/speed/';
+const fs=await import('node:fs');
+fs.writeFileSync('apps/customer/speed/x-inter.mjs', `
+import { chromium } from '@playwright/test';
+import { livePrices, openBrowser, readRecording, replay } from './replay.mjs';
+import { SCREENS, SIZES } from './screens.mjs';
+const recording = readRecording();
+for (const [size, name] of [['laptop','first visit'],['laptop','desk'],['laptop','home'],['phone','home']]) {
+  const screen = SCREENS[size].find(s=>s.name===name);
+  const server = await replay({ dist: '/tmp/let-dist', recording, now: Date.now, wait: 20 });
+  const browser = await openBrowser(chromium);
+  const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
+  await context.addInitScript(() => { const f=Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype,'font'); window.__cf={}; Object.defineProperty(CanvasRenderingContext2D.prototype,'font',{...f,set(v){window.__cf[v.replace(/^[\\d. ]+px |\\d+px/,'')]=1; f.set.call(this,v);}}); });
+  const page = await context.newPage(); server.asVisitor(screen.visitor===true);
+  const prices = livePrices(page, recording, Date.now); await prices.ready;
+  await page.goto(screen.path); await page.waitForTimeout(5000);
+  console.log('##', size, name, JSON.stringify(await page.evaluate(() => {
+    const out={}; const w=document.createTreeWalker(document.documentElement,NodeFilter.SHOW_TEXT);
+    for(let n=w.nextNode();n;n=w.nextNode()){ if(!n.data.trim()||/STYLE|SCRIPT|TITLE/.test(n.parentElement.tagName)) continue; const c=getComputedStyle(n.parentElement); const r=n.parentElement.getBoundingClientRect(); const k=c.fontFamily.split(',')[0]+(r.width&&r.height&&c.visibility!=='hidden'?'':' (unseen)'); (out[k]??=[]).push(n.parentElement.tagName+'.'+String(n.parentElement.className?.baseVal??n.parentElement.className).slice(0,20)+':'+n.data.trim().slice(0,16)); }
+    return { fonts: Object.fromEntries(Object.entries(out).map(([k,v])=>[k,[v.length,...new Set(v)].slice(0,12)])), canvas: Object.keys(window.__cf).slice(0,12), loaded:[...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family+' '+f.weight) };
+  }), null, 1));
+  await browser.close(); await server.close();
+}
+`);
+const { spawnSync } = await import('node:child_process'); const r=spawnSync('node',['apps/customer/speed/x-inter.mjs'],{encoding:'utf8',maxBuffer:1<<28}); print(r.stdout, r.stderr.slice(-800)); fs.unlinkSync('apps/customer/speed/x-inter.mjs');
