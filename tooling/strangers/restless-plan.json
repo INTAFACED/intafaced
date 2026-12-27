@@ -1,1 +1,11 @@
-{ "runners": [{ "name": "iphone", "os": "macos-15", "engine": "safari", "args": "", "iphone": true }] }
+{
+  "runners": [
+    {
+      "name": "safari on macos 15",
+      "os": "macos-15",
+      "engine": "safari",
+      "args": "",
+      "iphone": "safari"
+    }
+  ]
+}
