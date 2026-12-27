@@ -11,10 +11,11 @@ test('only the film on this address is shown anything', () => {
 });
 
 // Catches: menus that only show under a mouse stand open in the picture, because a picture has none.
-test('what the browser says about mouse and wishes is written into the look', () => {
-  const css = '@media (hover: hover) and (min-width: 900px){a{opacity:0}}@media (prefers-reduced-motion:reduce){b{top:0}}:root{--a:1}',
-    is = settled(css, (query) => query === '(hover: hover)');
-  expect(is).toBe('@media (min-width: 0) and (min-width: 900px){a{opacity:0}}@media (max-width: 0){b{top:0}}:is(:root, html){--a:1}');
+test('what the browser says about mouse, window and wishes is written into the look', () => {
+  const css =
+      '@media (hover: hover) and (min-width: 900px){a{opacity:0}}@media(prefers-reduced-motion:reduce){b{top:0}}c{top:calc(3vw + .5dvh + 9px)}:root{--a:1}',
+    is = settled(css, (query) => query === '(hover: hover) and (min-width: 900px)', 2);
+  expect(is).toBe('@media all{a{opacity:0}}@media not all{b{top:0}}c{top:calc(1.5vw + 0.25dvh + 9px)}:is(:root, html){--a:1}');
 });
 
 let ahead = false,
