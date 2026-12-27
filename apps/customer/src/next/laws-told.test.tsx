@@ -1114,6 +1114,8 @@ type View = readonly [name: string, draw: () => JSX.Element];
 const BRIEF =
   /^(glass|phone) (coin BTC|done (open|margin|protect|buy a coin|cancel)|sure (no stop|open without a stop|more margin|buy a coin|close, stop to entry|close at a price)|send .* 100|shift trading wallet 100|deal SOL-PERP c-stop|line f5)$/;
 async function screens(plug: Plug) {
+  // The desk by its own door first, as in the app: some of its parts load each other, and side by side one was now and then drawn before it was there.
+  await import('./ui/desk');
   const [
     { ColIs, HouseIs, useAsset },
     { Stage },
@@ -1337,6 +1339,8 @@ async function screens(plug: Plug) {
     import('./ui/desk/parts/TakeOver'),
     import('./ui/glass/sums'),
   ]);
+  /** Each product keeps its own draft in the app: here a form of another page would write into theirs. */
+  const [glassWould, phoneWould] = [new Would(), new Would()];
   const [{ Laddered }, { MarketPeek }, { Door }, { default: Desktop }, review, moved, strip, { DepthCost }] = await Promise.all([
     import('./ui/desk/Laddered'),
     import('./ui/desk/parts/MarketPeek'),
@@ -1610,8 +1614,24 @@ async function screens(plug: Plug) {
     ['desk whole', () => <Desktop plug={plug} version={1 as never} />],
     ['glass home', () => <Glass plug={plug} />],
     ['phone home', () => <Phone plug={plug} />],
-    ['glass own home', () => inHouse(<GlassHome under={false} dock={null} />)],
-    ['phone own home', () => inHouse(<PhoneHome under={false} />)],
+    [
+      'glass own home',
+      () =>
+        inHouse(
+          <WouldIs.Provider value={glassWould}>
+            <GlassHome under={false} dock={null} />
+          </WouldIs.Provider>,
+        ),
+    ],
+    [
+      'phone own home',
+      () =>
+        inHouse(
+          <WouldIs.Provider value={phoneWould}>
+            <PhoneHome under={false} />
+          </WouldIs.Provider>,
+        ),
+    ],
     ...(
       [
         ['BTC', 'BTC-PERP', '52000'],
@@ -1993,7 +2013,7 @@ const TRUE_NOW = `
  @ phone home → $14,168.73
  @ phone money → 1.2
  @ phone order → 2911.6
- @ phone own → $14,167.73
+ @ phone own → $14,168.73
  @ phone people → 1.2
  @ phone pin → $14,169 | +0.52%
  @ phone send → 1.2
@@ -2567,6 +2587,7 @@ C → 50,250 | +0.00
 Came in → +$2,814.40
 Can leave now @ column wide → $6,543.21
 Can leave now @ glass home → $6,543.21 | $13,290.67
+Can leave now @ glass money → $6,543.21 | $13,290.67
 Can leave now @ glass place → $817
 Can leave now @ phone home → $7,360.77 | $6,543
 Can leave now @ phone money → $7,360.77 | $6,543
@@ -2653,9 +2674,9 @@ Dollars @ phone place → $12,345.67 | $717.17
 Dollars @ phone worth → 92.6%
 Dollars in trading @ glass home → $12,345.67
 Dollars in trading @ glass if → $12,345.67 | $12,343.24
-Dollars in trading @ glass own → $12,345.67 | $12,095.67
+Dollars in trading @ glass own → $12,345.67
 Dollars in trading @ phone home → $12,345.67
-Dollars in trading @ phone own → $12,345.67 | $12,095.67
+Dollars in trading @ phone own → $12,345.67
 Dollars in trading @ phone shift → $12,345.67 | $12,445.67 | $12,524.96 | $10,709.87 | $13,062.84 | $5,802.46 | $12,405.67 | $12,285.67 | $12,346.87 | $12,344.47
 Dollars in trading then → $12,095.67
 Dollars in your wallet @ column room → $779.68
@@ -2663,12 +2684,12 @@ Dollars in your wallet @ glass add → $717.17 | $816.17 | $7,259.38
 Dollars in your wallet @ glass home → $717.17 | $657.17 | $715.97
 Dollars in your wallet @ glass if → $717.17
 Dollars in your wallet @ glass money → $717.17 | $657.17 | $715.97
-Dollars in your wallet @ glass own → $717.17 | $966.17
+Dollars in your wallet @ glass own → $717.17
 Dollars in your wallet @ glass people → $717.17 | $816.17 | $7,259.38
 Dollars in your wallet @ glass send → $717.17 | $816.17 | $7,259.38
 Dollars in your wallet @ glass shift → $717.17 | $617.17 | $816.17 | $7,259.38
 Dollars in your wallet @ phone home → $717.17
-Dollars in your wallet @ phone own → $717.17 | $966.17
+Dollars in your wallet @ phone own → $717.17
 Dollars in your wallet @ phone shift → $717.17 | $617.17 | $537.88 | $2,351.97 | $0.00 | $7,259.38 | $657.17 | $776.17 | $715.97 | $717.37
 Dollars in your wallet then → $597.17
 E → 3,400.0 | 8.7%
@@ -2782,7 +2803,9 @@ Ethereum is up # in a month → 3.81%
 Ethereum sold → $62.51
 Ethereum, future → 3,127.4 | +2.00%
 Everything you have @ glass home → $14,168.73 | +$73.49 | +0.52%
+Everything you have @ glass own → $14,168.73 | +$73.49 | +0.52%
 Everything you have @ phone home → $14,168 | 73 | +$73.49 | +0.52%
+Everything you have @ phone own → $14,168 | 73 | +$73.49 | +0.52%
 Everything you’d have → $14,466.23 | +$297.50 | $13,633.23 | −$535.50 | $14,023.63 | −$145.10 | $14,151.80 | −$16.93 | $14,549.25 | +$380.53
 Everything, before fees → −$373 | +$637
 Exchange fee → $0.32 | $0.20 | $0.68 | $0.14
@@ -3142,7 +3165,7 @@ On its way @ glass home → $60.50 | 0.4%
 On its way @ glass money → $60.50 | 0.4%
 Only you → $817.56
 Only you have the key @ glass home → $817.56 | $60.00 | $1.20
-Only you have the key @ glass money → $249.00 | $817.56
+Only you have the key @ glass money → $817.56 | $249.00
 Only you hold it → $817.56
 Open P&L @ desk market → −$184.30
 Open P&L @ desk ticket → −$48.30
@@ -3524,7 +3547,7 @@ Uniswap @ glass own → −2.93% | 1.0×
 Until now # → 55,500 | 5% | 10% | 15% | 25% | 50% | 47,100 | 1% | 2% | 3% | 8% | 133.70 | 12%
 Until now #, # away. → 167.86 10.9%
 Usual day → 2.8%
-Valid for → 26 | 19
+Valid for → 25 | 26 | 19 | 20
 Vol → 12.00
 Waiting for history → 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waits # → 47,000
@@ -3623,9 +3646,7 @@ You pay at most → $99.99 | $1,752.71 | $7,010.98 | $7,010.99 | $7,011.04 | $59
 You pay: # → 1.2
 You sell → 25% | 50% | 75%
 You sell: # → 0.01 | 1.2
-You would have @ glass if → $14,166.30
-You would have @ glass own → $14,167.73
-You would have @ phone own → $14,167 | 73
+You would have → $14,166.30
 Your # ETH → 0.0321 | +$100.39 | −$7.30 | −$100.39
 Your # ETH, from now → 0.0321 | −$7.30
 Your # ETH, in ~ → 0.0321 | +$1.97
@@ -3752,8 +3773,10 @@ in #h @ glass coin → 6.25 | 0.0321
 in #h @ glass home → +$498.77 | +3.65% | $60.00 | $13,290.67 | $1.20
 in #h @ glass markets → 6.25
 in #h @ glass money → $250.00 | $13,290.67
+in #h @ glass own → +$550.62 | +4.04% | +$498.77 | +3.65% | +$608.70 | +4.49%
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2 | 48,620 | 50,990
 in #h @ phone home → +$499 | 48,620 | 50,990 | 149.90 | 158.40 | 3,021.9 | 3,161.2
+in #h @ phone own → +$551 | +$499 | +$609
 in at # @ asked my → 149.20
 in at # @ asked when → 149.20
 in trading → $817
@@ -3927,15 +3950,13 @@ Coins @ phone own → −$104.54 | +$146.35
 Day @ glass coin → −3.1% | +2.0%
 Day @ glass home → +2.5%
 Dollars in trading @ glass if → $12,345.67 | $12,077.70 | $12,857.29
-Dollars in trading @ glass own → $12,345.67 | $12,077.70 | $12,857.29
+Dollars in trading @ glass own → $12,077.70 | $12,857.29
 Dollars in trading @ phone own → $12,077.70 | $12,857.29
 Dollars in trading @ phone shift → $12,345.67 | $12,445.67
 Dollars in your wallet @ glass home → $717.17
 Dollars in your wallet @ glass money → $717.17
-Dollars in your wallet @ glass own → $717.17
 Dollars in your wallet @ glass people → $717.17
 Dollars in your wallet @ glass shift → $717.17 | $617.17
-Dollars in your wallet @ phone own → $717.17
 Dollars in your wallet @ phone shift → $717.17 | $617.17
 ETH @ glass home → 1
 ETH, # traded @ phone markets → $455M | 3,127.4 | +2.00%
@@ -4072,7 +4093,7 @@ Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3064.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 154.33
 UNI, # traded @ phone markets → $120K | 6.125 | −2.93%
 Uniswap @ glass home → −2.93% | 1.0×
-Valid for → 25 | 24
+Valid for → 24 | 25 | 23
 What # could do @ glass trade → $500
 What happened, newest first @ column room → +$10.33
 What is left, at its stop # from now → 47,100, | −$269.96
@@ -4199,8 +4220,10 @@ Dollars in trading @ phone shift → $12,345.67 | $12,445.67
 Dollars in your wallet @ glass home → $717.17
 Dollars in your wallet @ glass if → $778
 Dollars in your wallet @ glass money → $717.17
+Dollars in your wallet @ glass own → $778
 Dollars in your wallet @ glass people → $717.17
 Dollars in your wallet @ glass shift → $717.17 | $617.17
+Dollars in your wallet @ phone own → $778
 Dollars in your wallet @ phone shift → $717.17 | $617.17
 ETH @ glass home → 1
 ETH, # traded @ phone markets → $455M | 3,127.4 | +2.00%
@@ -4316,7 +4339,7 @@ Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3064.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 154.33
 UNI, # traded @ phone markets → $120K | 6.125 | −2.93%
 Uniswap @ glass home → −2.93% | 1.0×
-Valid for → 23
+Valid for → 23 | 24
 What # could do @ glass trade → $500
 What happened, newest first @ column room → +$10.33
 What is left, at its stop # from now → 47,100, | −$269.96
@@ -4369,7 +4392,7 @@ const TRUE_LATER = `
  @ glass swap → 1.5625
  @ phone coin → $151.30 | $3,127.4
  @ phone home → $13,894.30
- @ phone own → $13,893.30
+ @ phone own → $13,894.30
  @ phone pin → $13,894
  @ phone there → −$45.00 | $13,849.30 | +$316.00 | $14,210.30 | −$470.14 | $13,424.16 | −$605.47 | $13,288.83
  · Stop / target → 18 | 144.20
@@ -4702,9 +4725,9 @@ Dollars @ phone place → $11,801.00 | $717.17
 Dollars @ phone worth → 90.6%
 Dollars in trading @ glass home → $11,801.00
 Dollars in trading @ glass if → $11,801.00
-Dollars in trading @ glass own → $11,801.00 | $11,551.00
+Dollars in trading @ glass own → $11,801.00
 Dollars in trading @ phone home → $11,801.00
-Dollars in trading @ phone own → $11,801.00 | $11,551.00
+Dollars in trading @ phone own → $11,801.00
 Dollars in trading @ phone shift → $11,801.00 | $11,802.20
 Dollars in trading then → $11,551.00
 Dollars in your wallet @ glass add → $717.17 | $7,259.38
@@ -4779,7 +4802,9 @@ Everything # lower: at worst → 20% | −$1,376
 Everything # lower: at worst about −⁠# # of equity. That liquidates yo → 20% $1,376, 12%
 Everything you have @ glass home → $13,894.30
 Everything you have @ glass if → $13,894.30
+Everything you have @ glass own → $13,894.30
 Everything you have @ phone home → $13,894 | 30
+Everything you have @ phone own → $13,894 | 30
 Everything you’d have → $13,849.30 | −$45.00 | $14,210.30 | +$316.00 | $13,424.16 | −$470.14 | $13,288.83 | −$605.47
 Everything, before fees → −$1,234 | +$1,125
 Fee @ glass if → $0.63 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00
@@ -4880,7 +4905,7 @@ It cost so far @ glass trade → −$2.82 | −$1.89
 It made → −$51.48
 It was under the smallest amount and doesn’t come back → +$3.20
 Kept back → $3,149.89 | 22.7%
-Kept by Hyperliquid → $250.00 | $13,003.34
+Kept by Hyperliquid → $1.20 | $13,003.34 | $250.00
 Kept by: Hyperliquid → $13,003.34
 LINK @ glass place → $51.17
 LINK @ phone place → $51.17
@@ -4961,6 +4986,7 @@ On its way @ glass home → $73.40 | 0.5% | +$73.40
 On its way @ glass money → $73.40 | 0.5%
 Only # of your # SOL long have an auto-sell, at #. → 12 30 144.2
 Only you have the key @ glass home → $817.56
+Only you have the key @ glass money → $1.20 | $817.56 | $249.00
 Open P&L @ desk account → +$0.71
 Open P&L @ desk market → −$222.35
 Open P&L @ desk whole → +$0.71
@@ -5220,8 +5246,6 @@ You have # in dollars → $12,591.57
 You lost # today. Your own limit is #. New trades open again tomorrow  → $544.67 $500
 You sell: # → 1.2
 You took out #. → $208.75
-You would have @ glass own → $13,893.30
-You would have @ phone own → $13,893 | 30
 Your # SOL, after your stop at # sells # → 6.25 133.70 6.25 | −$109.38
 Your # SOL, from now → 6.25 | +$55.00 | −$136.87
 Your BTC trades lost # in all → $346.00
@@ -5305,7 +5329,6 @@ more @ phone money → 0.3%
 network fee → $1.00 | $146.25
 no trade ended @ glass activity → 23 | 24 | 25 | 26 | 27 | 28 | 29 | $0.00 | 30 | 1 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29 | 14 | −$64.53 | 15
 no trade ended @ glass home → 23 | 24 | 25 | 26 | 27 | 28 | 29 | $0.00 | 30 | 1 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29 | 14 | −$64.53 | 15 | +$80.05 | 16 | −$334.08
-now → $13,894.30
 of @ glass activity → 4 | −$313.40 | 21 | +$503.30
 of @ glass home → 2 | −$345.86 | 1 | +$83.94 | −$51.48
 of what you trade with → −$118.01
@@ -5342,7 +5365,7 @@ const TRUE_CALM = `
  @ phone coin → $151.30 | $3,127.4
  @ phone exit → 148.18 | 158.76
  @ phone home → $5,648.23
- @ phone own → $5,647.23
+ @ phone own → $5,648.23
  @ phone pin → $5,648
  @ phone there → +$35.00 | $5,683.23 | −$110.00 | $5,538.23 | +$7.92 | $5,656.15 | −$19.08 | $5,629.15
 # # won @ asked how → 1, 1 | 2, 1
@@ -5547,6 +5570,7 @@ Buy limit @ desk whole → 49,050 | −$15.00
 By its price @ glass deal → −$40.80 | +$19.00
 By its price @ phone deal → −$40.80
 Can leave now @ glass home → $4,256.40 | $5,397.48
+Can leave now @ glass money → $4,256.40 | $5,397.48
 Can leave now @ glass place → $4,256 | $0
 Can leave now @ phone home → $4,256.40 | $4,256
 Can leave now @ phone money → $4,256.40 | $4,256
@@ -5592,20 +5616,20 @@ Dollars @ phone place → $5,261.40 | $250.75
 Dollars @ phone worth → 97.6%
 Dollars in trading @ glass home → $5,261.40
 Dollars in trading @ glass if → $5,261.40 | $5,261.11
-Dollars in trading @ glass own → $5,261.40 | $5,011.40
+Dollars in trading @ glass own → $5,261.40
 Dollars in trading @ phone home → $5,261.40
-Dollars in trading @ phone own → $5,261.40 | $5,011.40
+Dollars in trading @ phone own → $5,261.40
 Dollars in trading then → $5,011.40
 Dollars in your wallet @ glass add → $250.75 | $6,792.96
 Dollars in your wallet @ glass home → $250.75
 Dollars in your wallet @ glass if → $250.75
 Dollars in your wallet @ glass money → $250.75
-Dollars in your wallet @ glass own → $250.75 | $499.75
+Dollars in your wallet @ glass own → $250.75
 Dollars in your wallet @ glass people → $250.75 | $6,792.96
 Dollars in your wallet @ glass send → $250.75 | $6,792.96
 Dollars in your wallet @ glass shift → $250.75 | $6,792.96
 Dollars in your wallet @ phone home → $250.75
-Dollars in your wallet @ phone own → $250.75 | $499.75
+Dollars in your wallet @ phone own → $250.75
 ETH @ glass home → 1
 ETH long #, ending not known @ glass activity → +$17.62
 ETH long #, ending not known @ glass home → +$17.62
@@ -5637,7 +5661,9 @@ Ethereum @ phone markets → 3,127.4 | +3.81% | +2.0%
 Ethereum @ phone own → 3,127.4 | +2.00%
 Ethereum fell # or more within a day on none of the last ~. @ phone trade → 2.2%
 Everything you have @ glass home → $5,648.23
+Everything you have @ glass own → $5,648.23
 Everything you have @ phone home → $5,648 | 23
+Everything you have @ phone own → $5,648 | 23
 Everything you’d have → $5,683.23 | +$35.00 | $5,538.23 | −$110.00 | $5,656.15 | +$7.92 | $5,629.15 | −$19.08
 Everything, before fees → −$191 | +$137
 Fee @ desk waits → $0.26
@@ -5724,7 +5750,6 @@ It cost so far @ glass exit → −$0.45
 It cost so far @ glass trade → −$0.45
 It cost you # each. → 140.77
 It made → −$42.42
-Kept by Hyperliquid → $250.00 | $5,397.48
 Kept by: Hyperliquid → $5,397.48
 Kept by: Only you → $250.75
 Leaves → $250.00
@@ -5770,7 +5795,7 @@ Now @ glass stories → 50,250
 Of everything you have → 2.4%
 Only you → $250.75 | 4%
 Only you have the key @ glass home → $250.75
-Only you have the key @ glass money → $249.00 | $250.75
+Only you have the key @ glass money → $250.75
 Only you hold it → $250.75
 Open P&L @ desk account → +$9.00
 Open P&L @ desk market → −$61.00
@@ -5890,7 +5915,7 @@ Tuesday ~, #, no trade ended → $0.00
 USDC withdrawn @ glass lines → −$42.50
 USDC · Amount → −$42.50
 Uniswap @ glass home → −2.93% | 1.0×
-Valid for → 28
+Valid for → 27 | 28
 Waiting for history → 3,127.4 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waiting for the network’s fee → $250.75
 Wednesday ~ @ asked what → −$0.22
@@ -5942,9 +5967,7 @@ You need ETH on Base Sepolia for the network’s fee → $250.75
 You own # SOL, worth # → 0.9 $136.08
 You own @ asked will → $136.08
 You sell: # → 1.2
-You would have @ glass if → $5,647.94
-You would have @ glass own → $5,647.23
-You would have @ phone own → $5,647 | 23
+You would have → $5,647.94
 Your # SOL → 0.9 | +$27.22 | −$19.08 | −$27.22
 Your # SOL, from now → 0.9 | +$7.92 | −$19.08
 Your # SOL, since ~ → 0.9 | +$9.39
@@ -6364,7 +6387,7 @@ rose and @ glass markets → 1
 `;
 const TRUE_PART = `
  @ phone home → $13,793.91
- @ phone own → $14,168.73 | $13,793.91
+ @ phone own → $13,793.91
  @ phone there → +3.5% | −6.7% | +5.8% | −7.3% | −14.1% | $12,643.17 | −$569.50 | $11,776.17 | $12,200.57 | −$7.30 | $12,338.37 | $12,726.20 | $13,599.23 | $14,161.43 | +$357.40 | $14,526.13 | $11,810.17 | $12,328.74 | −$200.10 | −$9.63 | +$489.90 | +$261.00 | −$432.06 | −$639.00 | $13,748.91 | $14,109.91 | −$462.84 | $13,331.07 | $13,188.44 | −$67.00
  · High @ desk ticket → 152.36 | 146.31 | 138.74 | 151.30
  · Low @ desk ticket → 147.67 | 145.10 | 143.58 | 140.56 | 132.99 | 125.43 | 126.94 | 151.30
@@ -6512,7 +6535,7 @@ Trades @ glass own → −$506.26
 Trades @ phone own → −$506.26
 Trading @ glass money → $1.20
 Tuesday ~, #, checking… → $0.00
-Valid for → 18 | 17 | 12
+Valid for → 18 | 16 | 17 | 12
 Waiting for history → 50,250 | 3,127.4 | 151.30 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Wednesday ~, #, checking… → $0.00
 What # could do @ glass trade → $900
@@ -6593,7 +6616,6 @@ glass margin SOL SOL-PERP take 10: In this trade → $513.72
 glass markets: # times as far → 1 | 3
 glass money: closed → $1.00
 glass money: network fee → $1.00
-glass own home: Dollars in your wallet → $717.17
 glass own home: Everything you have → $0.00
 glass own home: Long → 47,100 | 55,500
 glass place trading: Year → $0.00
@@ -6681,8 +6703,8 @@ desk last → 0 0 0 0 0 0 0 0 0 3 0 0 0 5 0 5 0 0 0
 desk whole → 1 6 9 5 12 12 6 1 3 2 3 2 3 3 7 3 6 2 2
 glass home → 25 25 17 17 20 17 19 15 6 4 5 6 5 60 9 4 7 4 6
 phone home → 5 5 7 5 8 2 2 1 2 3 2 4 4 7 7 3 4 4 4
-glass own home → 14 14 5 2 2 5 6 1 5 4 4 6 5 7 8 4 6 4 6
-phone own home → 2 2 2 0 2 6 7 0 2 3 2 4 4 6 7 3 4 4 4
+glass own home → 14 14 5 3 2 5 6 2 5 4 4 6 5 9 8 4 6 4 6
+phone own home → 2 2 2 0 2 6 7 1 2 3 2 4 4 6 7 3 4 4 4
 phone there BTC 52000 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0
 phone there BTC 46900 → 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 1 1 0 0
 phone there SOL 160 → 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
@@ -7594,6 +7616,16 @@ beforeAll(async () => {
     await act(async () => all.forEach((one) => roots[views.indexOf(one)]!.render(one[1]())));
     await quiet();
   };
+  /**
+   * Every price goes one step up and comes back, the way prices come in the app: there none draws a page from its root, so it reaches only the parts that
+   * listen for it.
+   */
+  const pricesMove = async (): Promise<void> => {
+    const up = Object.fromEntries(
+      LISTED.map((m) => [m.symbol, { ...tickers.value[m.symbol]!, last: near(m, 1), mark: near(m, 1), index: near(m, 1) }]),
+    );
+    for (const value of [up, tickers.value]) await act(async () => w.tell('The prices could not be read.', { ...tickers, value }));
+  };
   const { asked } = await import('./ui/glass/asked');
   const { toldOf } = await import('./ui/glass/stage-told');
   /** `half`: every third question, in turn, for a state that much stands in already. */
@@ -7620,10 +7652,14 @@ beforeAll(async () => {
   const read = async (ms: number): Promise<Seen> => {
     await act(async () => w.lose({}));
     await quiet(ms);
+    await pricesMove();
     await again(views);
     await quiet(ms);
-    for (let i = 0; i < 3; i++)
-      await again(views.filter(([name]) => boxes.get(name)!.textContent!.match(/Reading (the market|what this trade holds)/)));
+    for (let i = 0; i < 3; i++) {
+      const waits = views.filter(([name]) => boxes.get(name)!.textContent!.match(/Reading (the market|what this trade holds)/));
+      if (waits.length) await pricesMove();
+      await again(waits);
+    }
     return look();
   };
   await missing(FILLS, () => [now]);
