@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** The services as two people see them. Each answer is under the key it was asked with, as in the real one. */
 const w = vi.hoisted(() => {
@@ -93,39 +93,6 @@ function history(owner: string) {
   w.answers.set('passage', ok(passage));
 }
 
-// The page's own files stand behind one another, and an import asks for them one at a time. Asked for side by side they are here in half the time.
-// Only their text is kept for the tests: `resetModules` lets every test run them anew.
-beforeAll(async () => {
-  await Promise.all([
-    import('./index'),
-    import('./then'),
-    import('./rooms'),
-    import('./lists'),
-    import('./reads'),
-    import('./activity'),
-    import('./between'),
-    import('./ways'),
-    import('./months'),
-    import('./names'),
-    import('../account'),
-    import('../market'),
-    import('../wallet'),
-    import('../copy/words'),
-    import('../moves/sending'),
-    import('../moves/sending/send'),
-    import('../orders/facts'),
-    import('../rest'),
-    import('../../base/reviews'),
-    import('../../../features/protocol/embedded-wallet/embedded-provider'),
-    import('../../../features/session/session-restore'),
-    import('../../../features/trade/risk/hurt'),
-    import('../../../features/trade/venue-api'),
-    import('../../../features/trade/venue/live-market'),
-    import('../../../features/trade/venue/send-action'),
-    import('../../../features/trade/venue/shared-read'),
-    import('../../../shared/api'),
-  ]);
-});
 beforeEach(() => {
   vi.resetModules();
   w.answers.clear();

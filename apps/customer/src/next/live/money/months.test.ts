@@ -27,7 +27,6 @@ function once<K, V>(of: (key: K) => V): (key: K) => V {
   };
 }
 const isoOnce = once(iso);
-const parsed = once((at: string) => Date.parse(at));
 
 interface Booked {
   readonly at: number;
@@ -92,14 +91,18 @@ const lived = once((seed: number) => {
   const coins = once((at: number) => total(until(at), 'coins'));
   const worth = once((at: number) => add(dollars(at), times(coins(at), coin(at))));
   const point = once((at: number) => ({ at: isoOnce(at), value: str(made(at)) }));
-  return { lists, coin: once(coin), dollars, coins, worth, point };
+  const movedUntil = once((now: number) => {
+    const fills = lists.fills.filter((one) => Date.parse(one.filledAt) <= now);
+    return movedOf({ ...lists, fills, arrivals: lists.arrivals.filter((one) => Date.parse(one.arrivedAt) <= now) });
+  });
+  return { coin: once(coin), dollars, coins, worth, point, movedUntil };
 });
 /**
  * One of them, as an exchange tells of them. `midnights`: it keeps a point at midnight itself, as our own does. Without it there is a point every four
  * hours for thirty days, and one a week before.
  */
 function somebody(seed: number, midnights: boolean) {
-  const { lists, coin, dollars, coins, worth, point } = lived(seed);
+  const { coin, dollars, coins, worth, point, movedUntil } = lived(seed);
   const record = (now: number) => {
     const at = new Set([OPENED - MINUTE, OPENED, now]);
     for (let t = OPENED + 7 * DAY; t < now; t += 7 * DAY) at.add(t);
@@ -109,8 +112,7 @@ function somebody(seed: number, midnights: boolean) {
   };
   /** As the page counts it. `found`: money that lay there from the first day, and that no list tells the coming of. `silent`: a place didn't answer. */
   const read = (now: number, kept: KeptMonths, more: { readonly found?: Scaled; readonly silent?: string } = {}) => {
-    const fills = lists.fills.filter((one) => parsed(one.filledAt) <= now);
-    const moved = movedOf({ ...lists, fills, arrivals: lists.arrivals.filter((one) => parsed(one.arrivedAt) <= now) });
+    const moved = movedUntil(now);
     const line = record(now);
     const end = dec(line.at(-1)!.value)!;
     const has = [
