@@ -58,8 +58,8 @@ const send = async (data: Hex, gas = 16_000_000n) =>
 const why = (data: Hex) => reader.simulate(data, submitter.address, 16_000_000n);
 const holds = (who: Address) => reader.balance(who);
 
-// Catches: one of the four small contracts that only read is changed and not compiled again (project-state#5738); the ordinary tests
-// compare only the contract that holds money with its source.
+// Catches: one of the four small contracts that only read is changed and not compiled again; the ordinary tests compare only the contract
+// that holds money with its source.
 it('the compiled code in the repository is what the source gives', () => {
   const run = spawnSync(process.execPath, ['scripts/compile.mjs', '--check'], { encoding: 'utf8' });
   // A machine without the compiler cannot check it, and says so.
@@ -67,8 +67,8 @@ it('the compiled code in the repository is what the source gives', () => {
 });
 
 describe('paying a list', () => {
-  // Catches: the money of a refused person stays in the contract (project-state#5738); the ordinary tests run a copy of the contract that
-  // is written in TypeScript, never the real code.
+  // Catches: the money of a refused person stays in the contract; the ordinary tests run a copy of the contract that is written in
+  // TypeScript, never the real code.
   it('holds nothing and loses nothing, whatever the list and whoever is refused', async () => {
     for (let round = 0; round < 12; round++) {
       const lines = people(1 + Math.floor(Math.random() * 20), BigInt(1 + Math.floor(Math.random() * 5_000_000)));
@@ -95,8 +95,8 @@ describe('paying a list', () => {
 });
 
 describe('what a stranger with the signature can do', () => {
-  // Catches: one payout is paid twice, with two lists that were both signed (project-state#5738); only the copy in TypeScript refuses it
-  // in the ordinary tests.
+  // Catches: one payout is paid twice, with two lists that were both signed; only the copy in TypeScript refuses it in the ordinary
+  // tests.
   it('cannot pay two signed versions of one payout', async () => {
     const [first, second] = [people(3), people(3)];
     const firm = await newWallet(usdc(100));
@@ -113,8 +113,7 @@ describe('what a stranger with the signature can do', () => {
 });
 
 describe('two people', () => {
-  // Catches: the contract pays without the second approver (project-state#5738); only the copy in TypeScript asks for that signature in
-  // the ordinary tests.
+  // Catches: the contract pays without the second approver; only the copy in TypeScript asks for that signature in the ordinary tests.
   it('the contract itself refuses without the second approver, and with anybody else', async () => {
     const lines = people(3);
     const [firm, second, stranger] = [await newWallet(usdc(50)), localAccount(2), localAccount(3)];
@@ -130,8 +129,8 @@ describe('two people', () => {
     expect((await send(payCall(t, { lines, firmSignature: money, secondSignature: await sign(second, approval) }))).status).toBe('success');
   });
 
-  // Catches: the signatures of a Safe's owners are put together in the order they came, and the Safe refuses to pay (project-state#5738);
-  // the network of the ordinary tests has no Safe.
+  // Catches: the signatures of a Safe's owners are put together in the order they came, and the Safe refuses to pay; the network of the
+  // ordinary tests has no Safe.
   it('a real Safe pays when enough of its owners signed, and not before', async () => {
     const owners = [localAccount(1), localAccount(2), localAccount(3)];
     const safe = await chain.newSafe(
@@ -155,8 +154,8 @@ describe('two people', () => {
   });
 });
 
-// Catches: "paid" is read together with the number of another block (project-state#5738); the ordinary tests answer this read from
-// TypeScript and never run its code.
+// Catches: "paid" is read together with the number of another block; the ordinary tests answer this read from TypeScript and never run
+// its code.
 it('whether it has paid, and in the same answer for which block', async () => {
   const firm = await newWallet(usdc(10));
   const lines = people(1);
@@ -172,8 +171,8 @@ it('whether it has paid, and in the same answer for which block', async () => {
   await expect(reader.paidAt(t.firm, t.chainPayoutId, hex(32))).rejects.toThrow();
 });
 
-// Catches: the number of transactions is proven with another account, so one could be sent again (project-state#5738); the ordinary tests
-// answer this read from TypeScript.
+// Catches: the number of transactions is proven with another account, so one could be sent again; the ordinary tests answer this read
+// from TypeScript.
 it('how many transactions an account had sent, proven, and in the same answer at which block', async () => {
   const { client } = chain;
   const at = async (block: Awaited<ReturnType<typeof client.getBlock>>, who = submitter.address) => reader.sentAt(who, block.hash!);
@@ -204,8 +203,7 @@ describe('the past of a block in one question', () => {
   const code =
     '0x3373fffffffffffffffffffffffffffffffffffffffe14604657602036036042575f35600143038111604257611fff81430311604257611fff9006545f5260205ff35b5f5ffd5b5f35611fff60014303065500';
 
-  // Catches: a block that nobody kept counts as known, with an empty hash (project-state#5738); the ordinary tests answer this read from
-  // TypeScript.
+  // Catches: a block that nobody kept counts as known, with an empty hash; the ordinary tests answer this read from TypeScript.
   it('is what the blocks themselves say, at a block given by its hash; and it cannot be said for that block itself or a later one', async () => {
     const { client } = chain;
     await client.mine({ blocks: 900 });
@@ -229,8 +227,7 @@ describe('the past of a block in one question', () => {
     await expect(reader.pastOf(hex(32), numbers.slice(0, 1))).rejects.toThrow();
   });
 
-  // Catches: a network that keeps no old blocks counts as one that does (project-state#5738); the ordinary tests answer this read from
-  // TypeScript.
+  // Catches: a network that keeps no old blocks counts as one that does; the ordinary tests answer this read from TypeScript.
   it('says that it cannot on a chain that does not keep them', async () => {
     await chain.client.setCode({ address: store, bytecode: '0x' });
     await chain.client.mine({ blocks: 1 });

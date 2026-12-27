@@ -1,7 +1,7 @@
 import { defineConfig, mergeConfig } from 'vitest/config';
 import short from './vitest.config.js';
 
-/** Every situation, every point where the service can stop, and the random desks. What it is for stands in README.md, "Commands". */
+/** Every situation, and every point where the service can stop. When to run it stands in README.md, "Commands". */
 export default mergeConfig(
   short,
   defineConfig({

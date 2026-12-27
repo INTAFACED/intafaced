@@ -196,7 +196,7 @@ The beta's guests have no wallet and no test money. With `PAYOUT_DESK_PRACTICE=o
 
 **Green here is no proof for the contract itself.** `pnpm test:long` runs against Anvil with Circle's, Safe's and our own real contracts. It needs Anvil and solc 0.8.28 on this computer, or named in `ANVIL` and `SOLC`, and fails without them. What only runs there stays because it caught a mistake planted in the code that nothing in `pnpm test` had caught.
 
-**Before the contract or anything in `src/chain/` changes, and before real money, the whole suite has to run again.** It stands in git at the tag `desks-all-tests-2026-12-27` and takes about an hour: replaced blocks, nodes that leave things out, stopped servers and random sequences. It was green against this service on 27 December 2026. The pretend network is kinder than a real one:
+**Before the contract or anything in `src/chain/` changes, and before real money, the whole suite has to run again.** It stands in git at the tag `desks-all-tests-2026-12-27` and takes about an hour (`git checkout` that tag's `services/svc-payout-desk/test` and `vitest.long.config.ts` into a branch of your own, then `pnpm test:long`): replaced blocks, nodes that leave things out, stopped servers and random sequences. It was green against this service on 27 December 2026. The pretend network is kinder than a real one:
 
 - **Our contract is written a second time there,** in TypeScript. What the real one does with 400 people, with bad signatures or with too little gas only Anvil shows.
 - **Gas costs next to nothing and never runs out,** and everybody has enough of it. Limits for fees, raised fees and failed transactions need Anvil too.

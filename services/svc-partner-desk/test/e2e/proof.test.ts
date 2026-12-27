@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FullStatement } from '../../src/domain/full-statement.js';
 import type { Person } from '../support/client.js';
-import { until } from '@intafaced/feature-test-kit';
+import { throughout, until } from '@intafaced/feature-test-kit';
 import { World } from '../support/world.js';
 
 let world: World;
@@ -13,7 +13,6 @@ const DAY = 86_400_000;
 /** Past midnight, and past the time by which a trade may carry a stamp from before it. */
 const CLOSED = DAY + 65_000;
 const offsetTo = (instant: string | number, plusMs = 0): number => new Date(instant).getTime() + plusMs - Date.now();
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const checked = (leader: Person, deskId: string): Promise<FullStatement> =>
   until(
     'the check',
@@ -32,7 +31,7 @@ const closing = (leader: Person, deskId: string, query: string, version = 1): Pr
 
 describe('a fill that closes the position proves nothing about the fills before it', () => {
   // Catches: an order counts as complete because one of its trades closed the position, so a missing trade is never paid and the day
-  // closes (project-state#5738); no ordinary test has a closing order with a trade missing in its middle.
+  // closes; no ordinary test has a closing order with a trade missing in its middle.
   it('a hole in the middle keeps the order open, and the day is neither matched nor closed', async () => {
     world = await World.open({ HL_FILLS_PAGE: '3' });
     const { leader, desk, member } = await world.desk();
@@ -44,14 +43,14 @@ describe('a fill that closes the position proves nothing about the fills before 
     await leader.statement(desk.id);
     const start = midnight();
     await world.set({ clockOffsetMs: offsetTo(start, CLOSED) });
-    await pause(1_500);
-    const s = await leader.statement(desk.id, day(start));
-    expect(s).toMatchObject({
-      state: 'open',
-      ordersWithFillsToCome: 1,
-      warnings: [expect.stringContaining('not complete')],
-    });
-    expect(['pending', 'mismatch']).toContain(s.result);
+    for (const s of await throughout(1_500, () => leader.statement(desk.id, day(start)))) {
+      expect(s).toMatchObject({
+        state: 'open',
+        ordersWithFillsToCome: 1,
+        warnings: [expect.stringContaining('not complete')],
+      });
+      expect(['pending', 'mismatch']).toContain(s.result);
+    }
     // As soon as the venue hands out the rest, everything is right.
     await world.set({ fillsPage: 2000 });
     expect(await closing(leader, desk.id, day(start))).toMatchObject({ result: 'matched', totals: { orders: 2, earned: '0.045' } });

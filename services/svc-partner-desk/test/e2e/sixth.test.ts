@@ -8,7 +8,6 @@ let world: World;
 afterEach(() => world?.close());
 
 const MINUTE = 60_000;
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const DAY = 86_400_000;
 const HOUR = 60 * MINUTE;
 
@@ -17,8 +16,8 @@ describe('2. an order just before midnight is never listed, and nothing is read 
   const at = (moment: number) => world.set({ clockOffsetMs: moment - Date.now() });
   const day = (from: number) => `?from=${new Date(from).toISOString().slice(0, 10)}&to=${new Date(from + DAY).toISOString().slice(0, 10)}`;
 
-  // Catches: money of a trade that the exchange never lists hides a payment that is missing on the next day (project-state#5738); no
-  // ordinary test has an order that is never listed.
+  // Catches: money of a trade that the exchange never lists hides a payment that is missing on the next day; no ordinary test has an
+  // order that is never listed.
   it.each([
     ['everything is paid', { lost: 0, next: 0 }],
     ['the trade after midnight is not paid', { lost: 0, next: 100 }],
@@ -79,14 +78,10 @@ describe('2. an order just before midnight is never listed, and nothing is read 
           await at(start + (n + 1) * DAY + 2 * HOUR + seconds * 1_000);
           await leader.statement(desk.id);
         }
-        const s = await until(
-          `day ${n}`,
-          async () => {
-            await pause(400);
-            return leader.statement(desk.id, day(start + n * DAY));
-          },
-          (x) => (n === 1 ? x.venue_read_at !== null && Date.parse(x.venue_read_at) > start + 2 * DAY : x.state === 'closed'),
-        );
+        const s = await until(`day ${n}`, () => leader.statement(desk.id, day(start + n * DAY)), {
+          good: (x) => (n === 1 ? x.venue_read_at !== null && Date.parse(x.venue_read_at) > start + 2 * DAY : x.state === 'closed'),
+          everyMs: 400,
+        });
         if (n === 1) {
           expect(s).toMatchObject({ state: 'open', result: 'pending', unsureOrders: named });
           expect(s.recipients[0]!.check).toMatchObject({ result: 'pending', othersPaid: false });
@@ -111,8 +106,8 @@ describe('2b. a reduce-only order whose size nobody can explain, and a trade of 
   const at = (moment: number) => world.set({ clockOffsetMs: moment - Date.now() });
   const day = (from: number) => `?from=${new Date(from).toISOString().slice(0, 10)}&to=${new Date(from + DAY).toISOString().slice(0, 10)}`;
 
-  // Catches: a day called matched without a word about an order whose size nobody knows (project-state#5738); no ordinary test has a
-  // reduce-only order of unknown size beside an unpaid trade.
+  // Catches: a day called matched without a word about an order whose size nobody knows; no ordinary test has a reduce-only order of
+  // unknown size beside an unpaid trade.
   it.each([
     ['in this desk', 'here'],
     ['in another desk of the same leader', 'same leader'],
@@ -171,8 +166,17 @@ describe('2b. a reduce-only order whose size nobody can explain, and a trade of 
       expect([csv.includes(closer.address), csv.includes(close.id)]).toEqual([false, false]);
 
       await at(first + DAY + 12 * HOUR);
-      await member.trade('next-day');
-      await pause(1_500);
+      const next = await member.trade('next-day');
+      await until(
+        'the trade of the next day',
+        () => member.order(next.id),
+        (o) => o.fills.length === 1,
+      );
+      await until(
+        'a reading of the total after it',
+        () => world.sql`SELECT 1 FROM partner_desk.accrual_readings WHERE begun_no > (SELECT max(seen_no) FROM partner_desk.fills)`,
+        (rows) => rows.length > 0,
+      );
       await at(first + 2 * DAY + 2 * HOUR);
       const after = await until(
         'the day after',
@@ -188,8 +192,8 @@ describe('2b. a reduce-only order whose size nobody can explain, and a trade of 
 });
 
 describe('3 and 5. what we know of an approval', () => {
-  // Catches: a trade came without our fee, and the next orders go out without it as well (project-state#5738); no ordinary test has a
-  // trade that arrives without the fee that was agreed.
+  // Catches: a trade came without our fee, and the next orders go out without it as well; no ordinary test has a trade that arrives
+  // without the fee that was agreed.
   it('a trade that arrives without the fee has the approval read again before the next order', async () => {
     world = await World.open();
     const { leader, desk, member } = await world.desk();

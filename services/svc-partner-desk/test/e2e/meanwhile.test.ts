@@ -21,7 +21,7 @@ async function inDoubt(firstLook: number | null) {
   await world.service.kill();
   await world.sql`UPDATE partner_desk.order_intents SET state = 'unconfirmed', absent_since_ms = ${firstLook}, contradiction = NULL, checked_at = now() WHERE id = ${id}`;
   const row = async () => (await world.sql<OrderRow[]>`SELECT * FROM partner_desk.order_intents WHERE id = ${id}`)[0]!;
-  const ctx = { sql: world.sql, env: { VENUE_LAG_MS: LAG, LOOK_AGAIN_MS: 60_000 } } as unknown as Context;
+  const ctx = { sql: world.sql, env: { VENUE_LAG_MS: LAG, LOOK_AGAIN_MS: 60_000 } } as Context;
   /** Ends a look with what was read before `meanwhile`, and then two more without a trace. */
   const ends = async (finding: Finding, meanwhile: () => Promise<unknown>) => {
     const read = await row();
@@ -45,8 +45,8 @@ const LOOKS: [string, number | null][] = [
 ];
 
 describe.each(LOOKS)('%s of two looks comes to its end', (_which, firstLook) => {
-  // Catches: an order that another copy of the service saw at the exchange is called "not placed", so the member places it twice
-  // (project-state#5738); the ordinary tests with two copies never let one write between another one's reading and its answer.
+  // Catches: an order that another copy of the service saw at the exchange is called "not placed", so the member places it twice; the
+  // ordinary tests with two copies never let one write between another one's reading and its answer.
   it.each<[string, Finding]>([
     ['saw no trace', { kind: 'absent' }],
     ['found that the position does not fit', { kind: 'against', why: 'position' }],
@@ -60,7 +60,7 @@ describe.each(LOOKS)('%s of two looks comes to its end', (_which, firstLook) => 
   );
 
   // Catches: a look counts as the second one although another copy found something against it meanwhile, and the order is called "not
-  // placed" (project-state#5738); no ordinary test writes in between.
+  // placed"; no ordinary test writes in between.
   it.each(['position', 'hole', 'unclear'])(
     'another copy noted "%s", and this look saw no trace: the counting begins again',
     async (why) => {

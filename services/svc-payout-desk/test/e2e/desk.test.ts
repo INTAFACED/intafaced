@@ -23,8 +23,8 @@ const refusal = async (reply: ReturnType<World['call']>) => {
 };
 
 describe('who may do what', () => {
-  // Catches: one firm changes the payout of another one (project-state#5738); types allow the query without its firm, and no ordinary
-  // test asks for a payout with somebody else's key.
+  // Catches: one firm changes the payout of another one; types allow the query without its firm, and no ordinary test asks for a payout
+  // with somebody else's key.
   it('a firm sees and changes only its own payouts', async () => {
     const [mine, theirs] = [await w.newFirm(), await w.newFirm()];
     const payout = await w.create(mine, w.people(1));
@@ -43,8 +43,7 @@ describe('who may do what', () => {
     expect(await refusal(w.call('GET', `/v1/receipts/${receipt}x`))).toBe('404 receipt_not_found');
   });
 
-  // Catches: a stolen key shuts the firm's other keys (project-state#5738); no ordinary test calls these doors with a key instead of the
-  // wallet.
+  // Catches: a stolen key shuts the firm's other keys; no ordinary test calls these doors with a key instead of the wallet.
   it('one key is shut or one webhook removed, with the wallet; a stolen key can only shut itself and silences nobody', async () => {
     const [firm, stranger] = [await w.newFirm(), await w.newFirm()];
     const newKey = async (scope: string) =>
@@ -116,7 +115,7 @@ describe('who may do what', () => {
     expect((await w.ok('GET', '/v1/webhooks', { key: firm.key })).webhooks.map((x: { id: string }) => x.id)).toEqual([again.id]);
   });
 
-  // Catches: a sign-in that somebody has seen works a second time (project-state#5738); no ordinary test sends the same one twice.
+  // Catches: a sign-in that somebody has seen works a second time; no ordinary test sends the same one twice.
   it('a sign-in works once, and only for its own wallet', async () => {
     const [wallet, stranger] = [localAccount(1), localAccount(3)];
     const { message } = await w.ok('POST', '/v1/sign-in', { body: { wallet: wallet.address } });
@@ -127,7 +126,7 @@ describe('who may do what', () => {
     expect(await refusal(open(signature))).toBe('401 sign_in_invalid');
   });
 
-  // Catches: a signature given for the settings signs somebody in (project-state#5738); no ordinary test uses one for the other.
+  // Catches: a signature given for the settings signs somebody in; no ordinary test uses one for the other.
   it('a signature that signs in cannot change settings, and one for settings sets exactly those and cannot sign in', async () => {
     const firm = await w.newFirm('two');
     await w.settings(firm, { secondApprover: firm.signers[1]!.address, maxPerPerson: '50' });

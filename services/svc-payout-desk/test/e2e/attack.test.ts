@@ -34,8 +34,6 @@ afterEach(async () => {
   await w.tidy();
 });
 const stranger = localAccount(4);
-/** Only ever for longer than the desk remembers something. A slow computer makes it longer still, which changes nothing. */
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function onlyOnce(people: readonly Person[]): Promise<void> {
   const received = await w.received();
   for (const p of people) expect(received.get(p.address)).toEqual([usdc(p.amount)]);
@@ -51,13 +49,15 @@ describe('a Safe changes how many owners must sign', () => {
   const threshold = (firm: TestFirm, n: number) =>
     w.chain.client.setStorageAt({ address: firm.wallet, index: 4, value: toHex(n, { size: 32 }) });
 
-  // Catches: a Safe asks for more signatures than were given, nobody is asked again, and the payout stands still (project-state#5738);
-  // the network of the ordinary tests has no Safe.
+  // Catches: a Safe asks for more signatures than were given, nobody is asked again, and the payout stands still; the network of the
+  // ordinary tests has no Safe.
   it('more, after everybody had signed: everybody approves again, and one alone is not enough', async () => {
     await w.start({ relayer: false });
     const firm = await w.newFirm('safe');
     await threshold(firm, 1);
-    await pause(5_500);
+    // The desk remembers a Safe for some seconds. A new start doesn't.
+    await w.kill();
+    await w.start({ relayer: false });
     const people = w.people(2);
     const asked = await w.asked(firm, people);
     await w.approve(asked, firm.signers[0]!);
@@ -110,8 +110,7 @@ describe('a Safe removes an owner', () => {
     await threshold(2);
   }
 
-  // Catches: an owner who was removed from the Safe still finishes a sign-in (project-state#5738); the network of the ordinary tests has
-  // no Safe.
+  // Catches: an owner who was removed from the Safe still finishes a sign-in; the network of the ordinary tests has no Safe.
   it('that owner cannot finish a sign-in, change settings or approve, not even in the same second', async () => {
     await w.start();
     const firm = await w.newFirm('safe');
@@ -137,7 +136,7 @@ describe('a Safe removes an owner', () => {
 });
 
 describe('one firm against everybody', () => {
-  // Catches: one owner alone takes over the desk of a whole Safe (project-state#5738); the network of the ordinary tests has no Safe.
+  // Catches: one owner alone takes over the desk of a whole Safe; the network of the ordinary tests has no Safe.
   it('one owner of a Safe cannot take over a desk that the whole Safe opened', async () => {
     await w.start();
     const [owner, second] = [localAccount(2), localAccount(3)];
@@ -161,8 +160,8 @@ describe('one firm against everybody', () => {
 });
 
 describe('smaller holes', () => {
-  // Catches: a wallet contract makes our server call an address inside our network (project-state#5738); the ordinary tests have no
-  // wallet with code of its own.
+  // Catches: a wallet contract makes our server call an address inside our network; the ordinary tests have no wallet with code of its
+  // own.
   it('a wallet contract cannot send our server to an address of its choice', async () => {
     let hits = 0;
     const inside = createServer((_, res) => {

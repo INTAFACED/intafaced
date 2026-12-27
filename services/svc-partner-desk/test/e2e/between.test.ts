@@ -15,14 +15,10 @@ afterEach(() => world?.close());
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const midnight = () => Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
 const day = (from: number): string =>
   `?from=${new Date(from).toISOString().slice(0, 10)}&to=${new Date(from + DAY).toISOString().slice(0, 10)}`;
-const clockAt = async (moment: number): Promise<void> => {
-  await world.set({ clockOffsetMs: moment - Date.now() });
-  await pause(1_100);
-};
+const clockAt = (moment: number) => world.set({ clockOffsetMs: moment - Date.now() });
 
 /** While `work` stands at the readings, `meanwhile` happens, and then a reading with this total is there. */
 async function between<T>(leader: Person, total: string, work: () => Promise<T>, meanwhile: () => Promise<void>): Promise<T> {
@@ -57,8 +53,8 @@ function holdsTogether(s: FullStatement, tradeAt: number): void {
   for (const { earned, check } of s.recipients) if (check.result === 'matched') expect(earned).toBe(check.creditedByVenue);
 }
 
-// Catches: a statement put together from several moments, so a trade is in its sum and not in its list (project-state#5738); no ordinary
-// test stores a trade while a statement is worked out.
+// Catches: a statement put together from several moments, so a trade is in its sum and not in its list; no ordinary test stores a trade
+// while a statement is worked out.
 it('an open statement: the list and the time up to which it goes are from the same moment', async () => {
   world = await World.open({ STATEMENT_READ_GAP_MS: '600000' });
   const { leader, desk, member } = await world.desk();
@@ -88,8 +84,7 @@ it('an open statement: the list and the time up to which it goes are from the sa
   holdsTogether(s, tradeAt);
 });
 
-// Catches: a day that closes for good without a trade that came while it was worked out (project-state#5738); no ordinary test stores a
-// trade in that moment.
+// Catches: a day that closes for good without a trade that came while it was worked out; no ordinary test stores a trade in that moment.
 it('closing: a day is never closed without a trade that came while it was worked out', async () => {
   world = await World.open({ STATEMENT_READ_GAP_MS: '600000' });
   const { leader, desk, member } = await world.desk();

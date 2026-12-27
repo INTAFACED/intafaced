@@ -41,7 +41,12 @@ export class RpcProxy {
             .writeHead(200, { 'content-type': 'application/json' })
             .end(JSON.stringify({ jsonrpc: '2.0', id: call.id, result: [] }));
         try {
-          const answer = await fetch(this.target, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+          const answer = await fetch(this.target, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body,
+            signal: AbortSignal.timeout(60_000),
+          });
           const text = await answer.text();
           if (verdict === 'lose the answer') return void res.writeHead(503).end('busy');
           res.writeHead(answer.status, { 'content-type': 'application/json' }).end(text);

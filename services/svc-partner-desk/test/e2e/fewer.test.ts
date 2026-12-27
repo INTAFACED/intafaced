@@ -10,8 +10,8 @@ afterEach(() => world?.close());
 
 const MINUTE = 60_000;
 
-// Catches: a closed day goes on naming a member's order as an exception after it was cleared up (project-state#5738); no ordinary test
-// clears one up after its day has closed.
+// Catches: a closed day goes on naming a member's order as an exception after it was cleared up; no ordinary test clears one up after its
+// day has closed.
 it('an unsure order that is cleared up without a new trade: the closed day gets a new version that no longer names the account', async () => {
   // Its trades are all here, but whether they are all of them takes the position to say, and that cannot be read for a while.
   world = await World.open({ ORDER_LOOK_GAP_MS: '600000', TOTAL_READ_EVERY_MS: '1000' });

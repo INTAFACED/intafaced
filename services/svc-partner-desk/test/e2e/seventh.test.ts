@@ -1,7 +1,7 @@
 /** A trade from just after midnight that covers a payment missing on the day before. */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FullStatement } from '../../src/domain/full-statement.js';
-import { until } from '@intafaced/feature-test-kit';
+import { throughout, until } from '@intafaced/feature-test-kit';
 import { World } from '../support/world.js';
 
 let world: World;
@@ -11,7 +11,6 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const LISTS = ['orderStatus', 'frontendOpenOrders', 'historicalOrders', 'userFillsByTime', 'userFills'];
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('1. an order trades just before the closing reading, for as much as a trade of that day that was not paid', () => {
   const at = (moment: number) => world.set({ clockOffsetMs: moment - Date.now() });
@@ -64,19 +63,15 @@ describe('1. an order trades just before the closing reading, for as much as a t
         await at(closing + minutes * MINUTE);
         // The wait until a closed day is worked out again goes by this PC's own clock. Where no look is set, none is made.
         await world.sql`UPDATE partner_desk.statement_checks SET next_at = now() WHERE next_at IS NOT NULL`;
-        for (let n = 0; n < 4; n += 1) {
-          const s = await read();
-          if (good(s)) return { s, minutes };
-          await pause(250);
-        }
+        for (const s of await throughout(750, read, 250)) if (good(s)) return { s, minutes };
       }
       throw new Error(`not within ${30 * step} minutes: ${JSON.stringify(await read())}`);
     };
     return { read, goesOn };
   }
 
-  // Catches: a late trade from just after midnight that no longer corrects the day whose missing payment it hid (project-state#5738); the
-  // ordinary tests have no trade that is older than its day's last reading and listed after it.
+  // Catches: a late trade from just after midnight that no longer corrects the day whose missing payment it hid; the ordinary tests have
+  // no trade that is older than its day's last reading and listed after it.
   it('a server stands still for longer than we allow for: the trade that comes late wakes the day up, although it is dated after midnight', async () => {
     const { goesOn } = await toTheClosing('here');
     // Two looks agree on a list that is too old. That is the one thing we assume does not happen.
