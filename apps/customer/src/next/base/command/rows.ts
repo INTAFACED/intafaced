@@ -793,9 +793,12 @@ const fromWallet = (s: Seen, one: OwnWallet, own: () => void): Do => ({
  * leads back to their own. On the desk of a person they are the list itself. Null: these are other words, or the product answers them (Home).
  */
 function ownTrades(s: Seen, names: Shelf, text: string): Group | null {
-  if (!MY_TRADES.test(plain(text))) return null;
+  const said = plain(text);
+  if (!MY_TRADES.test(said)) return null;
   const { host, plug } = s,
     who = val(plug.who.read());
+  // With an account here "use my trades" is a command of its own: a copy from a public address.
+  if (who?.as !== 'visitor' && /\b(?:use|nutze)\b/.test(said)) return null;
   const answer = (title: string, means: string, acts: readonly Act[]): Group => ({
     title: 'Answer',
     rows: [{ id: 'question', title, note: '', word: null, thing: { is: 'step' }, off: null, means: `question|${means}`, acts }],

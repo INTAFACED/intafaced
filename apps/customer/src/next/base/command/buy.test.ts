@@ -374,7 +374,10 @@ it('leads "show my trades" to where a visitor pastes an address, and on the desk
   // Not read yet is never "none".
   const unread = { ...plug, positions: { read: () => ({ is: 'loading' as const }), watch: () => () => undefined } } as Plug;
   expect(JSON.stringify(box(unread, 'my trades').read().rows)).not.toContain('no open trade');
-  for (const text of ['my closed trades', 'trades', 'my last trades', 'close my trades'])
+  // "Use my trades" is a command of its own there.
+  const copies = { ...mine, copy: partial<CopyPart>({ now: live<CopyNow>({ at: 'none' }) }) };
+  expect(box(copies, 'use my trades').read().rows[0]?.title).toBe('Use my trades');
+  for (const text of ['my closed trades', 'trades', 'my last trades', 'close my trades', 'use my trades'])
     expect([
       text,
       box(mine, text)

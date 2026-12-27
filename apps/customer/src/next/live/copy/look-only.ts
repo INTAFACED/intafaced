@@ -109,7 +109,8 @@ export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Ask
     watchlist: plug.watchlist,
     kept,
 
-    ...(plug.ownWallets && { ownWallets: plug.ownWallets }),
+    // Asked only for whoever has no account here: for a person who has one it isn't even looked at.
+    ownWallets: () => (mayRead() ? (plug.ownWallets?.() ?? []) : []),
     borrowed: { ...shared.borrowed, before, ...(plug.replay && { replays: true as const }) },
     looking: still({ is: 'known', value: { state: 'open', address: shared.key, words: null }, at }),
     async look(address) {
