@@ -104,7 +104,7 @@ const REFUSING_ENVS: ReadonlyArray<readonly [string, string | undefined]> = [
   ['unset', undefined],
 ];
 
-describe('svc-edge boot refuses local-test stand-ins outside explicit dev/test', () => {
+describe.concurrent('svc-edge boot refuses local-test stand-ins outside explicit dev/test', () => {
   describe.each(REFUSING_ENVS)('APP_ENV=%s', (_label, appEnv) => {
     it('refuses to start on a ZZ screening list', async () => {
       const out = await boot({ APP_ENV: appEnv, INTAFACED_SANCTIONS_REGIONS: ZZ_LIST, INTAFACED_SANCTIONS_LIST_SOURCE: REAL_SOURCE });
