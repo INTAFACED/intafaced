@@ -47,6 +47,6 @@ export function useWaiting(draft: Draft, out: Outcome): Waiting {
   };
 }
 
-/** What goes with it, on a review. A close of several trades says of all their stops at once that each stays until its trade is closed. */
-export const takesAway = (v: Preview | undefined): string | null =>
-  v?.removes?.length && !v.closes ? `This takes your ${v.removes.join(' and your ')} away.` : null;
+/** What goes with it, on a review. A close says that in its own sentence, for one trade as for several, so nothing repeats it. */
+export const takesAway = (v: Pick<Preview, 'removes' | 'closes' | 'effect'> | undefined): string | null =>
+  v?.removes?.length && !v.closes && v.effect !== 'closes' ? `This takes your ${v.removes.join(' and your ')} away.` : null;
