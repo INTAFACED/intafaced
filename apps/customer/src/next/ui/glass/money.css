@@ -178,6 +178,16 @@
     }
   }
 }
+@container (max-width: 405px) {
+  .money .m-keys:has(> :nth-child(3)) em {
+    &.whole {
+      display: none;
+    }
+    &.brief {
+      display: inline;
+    }
+  }
+}
 .money .m-keys {
   display: flex;
   gap: 4px;

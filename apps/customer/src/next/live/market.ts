@@ -332,6 +332,14 @@ const look = (market: MarketId | null, fromWatcher = false) => {
   const now = near.read();
   if (now.is === 'known' && now.value !== market) near.set({ is: 'known', value: market, at: Date.now() });
 };
+/**
+ * A screen names its market while it is being drawn, so the first time that market is in front at once. Once it listens, that listening alone decides:
+ * two screens that named theirs again at every draw took the front from each other, which changed both prices and drew both again, without end.
+ */
+const named = (market: MarketId): void =>
+  queueMicrotask(() => {
+    if (!activeFronts.includes(market)) look(market);
+  });
 const watchFront = <T>(market: MarketId, source: Live<T>): Live<T> => ({
   read: source.read,
   watch(onChange) {
@@ -455,7 +463,7 @@ const frontBookOf = perKey((key): Live<Book> => {
 export const book = (market: MarketId, group?: Dec, beside?: boolean): Live<Book> => {
   const key = group ? `${market} ${group}` : market;
   if (beside) return bookOf(key);
-  queueMicrotask(() => look(market));
+  named(market);
   return frontBookOf(key);
 };
 
@@ -478,7 +486,7 @@ const printsOf = perKey((market): Live<readonly Print[]> =>
 const frontPrintsOf = perKey((market): Live<readonly Print[]> => watchFront(market, printsOf(market)));
 
 export const prints = (market: MarketId): Live<readonly Print[]> => {
-  queueMicrotask(() => look(market));
+  named(market);
   return frontPrintsOf(market);
 };
 
