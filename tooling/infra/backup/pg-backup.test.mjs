@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-// TEMPORARY MEASUREMENT 1 (never merged)
+// TEMPORARY MEASUREMENT 2 (never merged)
 const said = [];
-for (const v of 'abbab') {
+for (const v of 'baaba') {
   const t = Date.now();
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
