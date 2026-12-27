@@ -1,24 +1,4 @@
-const { spawnSync } = await import('node:child_process'); const fs=await import('node:fs');
-const sh=(c,keep=9000,t=520000)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28}); print((r.stdout+r.stderr).slice(-keep));};
-fs.mkdirSync('/tmp/letters',{recursive:true});
-fs.writeFileSync('/tmp/h.py',`
-from fontTools.ttLib import TTFont
-from fontTools.varLib import instancer
-from fontTools import subset
-import io,logging,os,sys
-logging.disable(logging.WARNING)
-N='apps/customer/src/next/'
-def make(f,out,**k):
-    t=instancer.instantiateVariableFont(TTFont(N+f),k); b=io.BytesIO(); t.flavor=None; t.save(b); b.seek(0); t=TTFont(b)
-    o=subset.Options(); o.layout_features=['*']; o.notdef_outline=True; o.name_IDs=['*']; o.name_languages=['*']; o.glyph_names=False; o.recalc_bounds=False; o.drop_tables=[]
-    s=subset.Subsetter(o); s.populate(glyphs=t.getGlyphOrder()); s.subset(t)
-    t.flavor='woff2'; t.save('/tmp/letters/'+out); n=TTFont('/tmp/letters/'+out)
-    print(f,k,os.path.getsize(N+f),'->',os.path.getsize('/tmp/letters/'+out),'signs',len(TTFont(N+f).getBestCmap()),len(n.getBestCmap()),'glyphs',len(n.getGlyphOrder()),[(a.axisTag,a.minValue,a.defaultValue,a.maxValue) for a in n['fvar'].axes])
-make('ui/glass/glass.woff2','glass-a.woff2',wdth=(100,104))
-make('ui/glass/glass.woff2','glass.woff2',wdth=(100,104),wght=(400,900))
-make('base/fonts/inter.woff2','inter.woff2',wght=(400,900))
-make('base/fonts/geist.woff2','geist.woff2',wght=(400,900))
-make('ui/desk/look/fonts/instrument-sans.woff2','instrument-sans.woff2',wdth=(91,100))
-`);
-sh('python3 /tmp/h.py; ls -la /tmp/base-dist/assets/*.woff2 /tmp/new-dist/assets/*.woff2');
-sh('rm -rf /tmp/font-dist; cp -r /tmp/base-dist /tmp/font-dist; for f in glass inter geist instrument-sans; do for t in /tmp/font-dist/assets/$f-*.woff2; do cp /tmp/letters/$f.woff2 $t; done; done; ls -la /tmp/font-dist/assets/*.woff2; ls /tmp/base-dist/assets/*.br 2>/dev/null | head -3');
+const { spawnSync } = await import('node:child_process');
+const sh=(c,keep=9000,t=530000)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28}); print((r.stdout+r.stderr).slice(-keep));};
+sh('git fetch -q origin speed-ruler && rm -rf apps/customer/speed && git checkout FETCH_HEAD -- apps/customer/speed && git reset -q apps/customer/speed; ls apps/customer/speed');
+sh(`rm -rf /tmp/l; mkdir -p /tmp/l; s=$(date +%s); for d in base font; do (for w in "laptop home" "phone home" "phone sign-in" "laptop sign-in"; do node apps/customer/speed/ruler.mjs --dist /tmp/$d-dist --only "$w" --pictures /tmp/l/$d > /tmp/l/$d.txt 2>&1; done) & done; (for w in "laptop home" "phone home" "phone sign-in" "laptop sign-in"; do node apps/customer/speed/ruler.mjs --dist /tmp/base-dist --only "$w" --pictures /tmp/l/again > /tmp/l/again.txt 2>&1; done) & wait; echo $(( $(date +%s)-s )) s; ls /tmp/l/base | wc -l; node apps/customer/speed/pictures.mjs /tmp/l/base /tmp/l/font /tmp/l/again`);
