@@ -9,9 +9,9 @@ const homeSays = async () => { const b=(await P.locator('body').innerText()); fo
 const cash = async () => print('exchange:', kit.bookLine(await kit.venueBook(user)), '| money', (Number(await kit.venueMoney(user))/1e18).toFixed(6));
 const touchHold = async () => { const b = P.getByRole('button',{name:/^Hold to/i}).last(); await b.waitFor(); const x = await b.boundingBox(); print('HOLDING', await b.innerText()); const c = await P.context().newCDPSession(P); const pt=[{x:x.x+x.width/2,y:x.y+x.height/2}]; await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:pt}); await P.waitForTimeout(2200); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); await P.waitForTimeout(1500); };
 const dtext = async (n=700) => (await P.locator('[role=dialog]:visible').count()) ? (await D().innerText()).replace(/\n+/g,' | ').slice(-n) : '(no dialog)';
-const say = async (w, shot) => { await P.getByLabel('Search or say what to do').first().tap(); await P.waitForTimeout(400); await P.keyboard.type(w,{delay:15}); await P.waitForTimeout(800); await P.keyboard.press('Enter'); await P.waitForTimeout(1000); await T.snap(shot); const r=P.getByRole('button',{name:/^review/i}); if (await r.count()) { await r.last().tap(); await P.waitForTimeout(1100);} };
-await say('buy 50 dollars of dogecoin','50-buy-preview'); await T.snap('51-buy-review'); print('BUY', await dtext(650));
-await touchHold(); await T.snap('52-bought'); print('BOUGHT', (await dtext(2000)).slice(0,330)); await shut(); await P.waitForTimeout(500);
-await say('sell all my dogecoin','53-sell-preview'); await T.snap('54-sell-review'); print('SELL', await dtext(650));
-await touchHold(); await T.snap('55-sold'); print('SOLD', (await dtext(2000)).slice(0,330)); await cash(); await shut(); await P.waitForTimeout(500);
-await T.snap('56-home-end'); print('HOME', (await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(20,640));
+const b = (await P.locator('body').innerText()).replace(/\n+/g,' | '); print('PHONE 24H', b.slice(b.indexOf('In the last 24'), b.indexOf('What you own')));
+await P.getByLabel('Search or say what to do').first().tap(); await P.keyboard.type('short 50 dollars of ether with a stop at 5%',{delay:15}); await P.waitForTimeout(800); await P.keyboard.press('Enter'); await P.waitForTimeout(1000);
+await T.snap('57-1x-again'); const c=(await P.locator('body').innerText()).replace(/\n+/g,' | '); print('PREVIEW ROW', c.slice(c.indexOf('Open trades'), c.indexOf('Open trades')+110));
+await P.keyboard.press('Escape'); await P.waitForTimeout(400); await P.keyboard.press('Escape');
+const l=(await page.locator('body').innerText()).replace(/\n+/g,' | '); print('LAPTOP 24H', l.slice(l.indexOf('In the last 24'), l.indexOf('In the last 24')+200)); print('laptop total', l.slice(l.indexOf('Everything you have'), l.indexOf('Everything you have')+60), '| waiting tiles', (l.match(/Waiting for history/g)||[]).length);
+await t.snap('58-laptop-end'); await cash(); print(new Date().toISOString());
