@@ -45,6 +45,7 @@ import {
 const TOTAL_ACCOUNTS = 30_000;
 const BASE_NOW = Date.UTC(2026, 11, 26, 14, 0, 0);
 const DAY_MS = 86_400_000;
+
 /** The upper 32 bits of the 64-bit product of two 32-bit numbers. */
 function mulHigh(a: number, b: number): number {
   const a0 = a & 0xffff;
@@ -56,8 +57,8 @@ function mulHigh(a: number, b: number): number {
   return (a1 * b1 + (mid >>> 16) + (cross >>> 16)) >>> 0;
 }
 
-// Deterministic SplitMix64 PRNG (zero Math.random(), 100% reproducible). Its 64 bits are kept as two 32-bit halves: a million
-// draws on bigint cost more than the proof they feed.
+// Deterministic SplitMix64 PRNG (zero Math.random(), 100% reproducible). Its 64 bits are kept as two 32-bit halves, because
+// on bigint the draws alone took a sixth of this test.
 function createRng(seed: bigint) {
   let stateHi = Number((seed >> 32n) & 0xffff_ffffn);
   let stateLo = Number(seed & 0xffff_ffffn);
