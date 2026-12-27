@@ -1,1 +1,0 @@
-await page.setViewportSize({ width: 1536, height: 864 }); await page.goto(new URL('/trade/futures', page.url()).href, { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(9000); print(page.url()); await t.snap('desk-many');
