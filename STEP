@@ -1,4 +1,2 @@
-page.context().rig.fail = null;
-await page.goto('https://app.local-test.invalid/trade/perps?symbol=SOL-PERP'); await page.waitForTimeout(12000);
-await page.getByRole('button',{name:/Cross · 1×/}).click(); await page.waitForTimeout(3000);
+await page.getByText(/Cross · 1×/).first().click(); await page.waitForTimeout(3000);
 await t.snap('leverage');
