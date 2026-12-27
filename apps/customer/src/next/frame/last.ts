@@ -1,6 +1,6 @@
 /**
  * Somebody who comes back sees their own last screen (`live/last-picture.ts`) as soon as the server has said that it is them, with the time it is from, until
- * the real one is as full. It is one picture: nothing in it can be pressed, read or used, and a press on it takes it away.
+ * the real one is as full. It is one picture: nothing in it can be pressed, read or used, and a press on it takes it away and reaches nothing behind it.
  *
  * When the real desk stands, each box of the picture goes in the moment the box behind it is as full, and the foot, which says how old it is, goes last.
  */
@@ -19,11 +19,13 @@ export interface Shown {
   /** Where the picture lies in the browser's own store. */
   readonly in: readonly [store: string, file: string];
 }
-/** After this long it says too little about today. */
-const TOO_OLD_MS = 7 * 24 * 3_600_000;
+/** After this long it says too little about today, and the app deletes it (`live/last-picture.ts`). */
+export const TOO_OLD_MS = 7 * 24 * 3_600_000;
 /** What isn't full by then has something of its own to say. */
 const MOST_MS = 2_000;
 const LOOKS_MS = 50;
+/** A finger that was lifted has pressed by then. */
+const PRESSED_MS = 500;
 /** Something of its own is open over the desk. Its little menus always lie there, closed. This and the next stand in `ui/desk/last-picture.ts` too, because this file comes alone. */
 export const OPEN =
   'dialog[open],[role=dialog]:not(dialog,[popover]),[role=alertdialog]:not(dialog,[popover]),[role=menu]:not([popover]),:popover-open';
@@ -31,7 +33,8 @@ export const OPEN =
 export const waits = (box: Element): boolean =>
   !!box.querySelector('.pending[role=status]') ||
   [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
-const ENDS = ['pointerdown', 'keydown', 'wheel', 'resize', 'touchstart'] as const;
+const ENDS = ['pointerdown', 'keydown', 'wheel', 'resize'] as const,
+  PRESS = ['pointerdown', 'pointerup', 'pointercancel', 'click'] as const;
 
 const hides = (): boolean => /"hideBalances":true/.test(localStorage.getItem('intafaced.customer.view.v1') ?? '');
 /** As much is written in it as there was, and a chart has its candles. */
@@ -70,6 +73,16 @@ export default function last(frame: Frame): void {
       return null;
     }
   };
+  /**
+   * Until when a press that began on the picture isn't over. A browser looks for what a finger pressed only once it is lifted: were the picture gone by then,
+   * the finger would press whatever the real desk has there.
+   */
+  let pressed = 0;
+  const press = ({ type, target }: Event): void => {
+    const down = type === 'pointerdown';
+    if (down ? target === frame.shade.host : pressed)
+      pressed = performance.now() + (down ? MOST_MS : type === 'pointerup' ? PRESSED_MS : 0);
+  };
   // Unpacked ahead for whoever is likely. It is on the page only once the server has said that it is them.
   let one = find(frame.who);
   const show = (): void => {
@@ -81,7 +94,10 @@ export default function last(frame: Frame): void {
       () => {
         // Meanwhile the desk may have come, or somebody signed out, changed the account or hid their amounts in another tab.
         if (frame.over || frame.shown || frame.who !== who || frame.own(who, 'last-picture') !== now.note || hides()) return;
-        now.image.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+        // From here on a press on an old figure goes to the picture.
+        now.image.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:auto';
+        frame.shade.host.removeAttribute('inert');
+        for (const what of PRESS) addEventListener(what, press, { capture: true, passive: true });
         frame.shade.append(now.image);
         frame.shown = true;
         performance.mark(`${frame.shade.host.id}-last`);
@@ -100,7 +116,15 @@ export default function last(frame: Frame): void {
     let left: { box: Element; at: Place; words: number }[] = [];
     const gone = (): void => {
       clearTimeout(timer);
+      if (performance.now() < pressed) {
+        // Nobody sees it any more, and it stays under the finger.
+        image.style.opacity = '0';
+        image.style.clipPath = 'none';
+        timer = setTimeout(gone, LOOKS_MS);
+        return;
+      }
       for (const what of ENDS) removeEventListener(what, gone, { capture: true });
+      for (const what of PRESS) removeEventListener(what, press, { capture: true });
       host.remove();
       performance.mark(`${host.id}-last-over`);
     };
@@ -112,9 +136,6 @@ export default function last(frame: Frame): void {
     };
     // A page out of sight draws nothing, so it never comes that far.
     let timer = setTimeout(gone, MOST_MS);
-    // From here on a press on an old figure goes to the picture, and that is gone with it.
-    host.removeAttribute('inert');
-    image.style.pointerEvents = 'auto';
     for (const what of ENDS) addEventListener(what, gone, { capture: true, passive: true });
     frame.shade.querySelector('.summit')?.remove();
     // Where the boxes stand is worked out for the next drawing. To ask now would have the browser do it twice, while the desk still comes.
