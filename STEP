@@ -1,44 +1,16 @@
 await t.page.evaluate(() => {
-  if (window.__w) return;
-  const seen = new Map(), log = (window.__log = []), t0 = performance.now();
-  const look = () => {
-    const now = new Set(), w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let n; (n = w.nextNode()); ) {
-      const s = n.data;
-      if (!/can.t be read|couldn.t be read|is closed|Checking|not known/i.test(s)) continue;
-      const e = n.parentElement, b = e?.getBoundingClientRect();
-      if (!b || !b.width) continue;
-      const full = (e.closest('p,li,button,h1,h2,h3,[class]')?.innerText ?? s).replace(/\s+/g, ' ').slice(0, 220);
-      const where = [e, e.parentElement, e.parentElement?.parentElement, e.parentElement?.parentElement?.parentElement].map((x) => x && x.tagName.toLowerCase() + '.' + String(x.className?.baseVal ?? x.className).split(' ')[0]).join(' < ');
-      const k = full + ' @ ' + where;
-      now.add(k);
-      if (!seen.has(k)) { seen.set(k, 1); log.push([Math.round(performance.now() - t0), '+', k, Math.round(b.x), Math.round(b.y)]); }
-    }
-    for (const k of [...seen.keys()]) if (!now.has(k)) { seen.delete(k); log.push([Math.round(performance.now() - t0), '-', k]); }
-  };
-  let due = false;
-  new MutationObserver(() => { if (due) return; due = true; queueMicrotask(() => { due = false; look(); }); }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
-  window.__w = 1; look();
+  if (window.__l) return; const log = (window.__line = []); let was = null;
+  const look = () => { const now = [...document.querySelectorAll('.one-line-copy')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' || '); if (now !== was) { log.push([Math.round(performance.now()), now]); was = now; } };
+  new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true }); window.__l = 1; look();
 });
-const say = async (cmd, name) => {
-  for (let i = 0; i < 3 && (await t.page.locator('[role=dialog]:visible').count()); i++) { await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(350); }
-  await t.page.keyboard.press('Control+k'); await t.page.waitForTimeout(450);
-  await t.page.keyboard.type(cmd, { delay: 20 }); await t.page.waitForTimeout(1100);
-  await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(1800);
-  const hold = t.page.locator('button:visible').filter({ hasText: /Hold to/ }).last();
-  const what = await hold.innerText({ timeout: 4000 }).catch(() => null);
-  if (!what) { await t.snap(name + '-nohold'); print(cmd, '-> no hold button'); return; }
-  await t.page.evaluate(() => window.__log.push([0, '=== hold down', Math.round(performance.now())]));
-  const b = await hold.boundingBox(); await t.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await t.page.mouse.down(); await t.page.waitForTimeout(1500); await t.page.mouse.up();
-  for (let i = 0; i < 5; i++) { await t.page.waitForTimeout(300); if (i < 4) await t.snap(`${name}-${i}`); }
-  await t.page.waitForTimeout(2500);
-  print(cmd, '->', what, JSON.stringify(await t.page.evaluate(() => window.__log.splice(0))).slice(0, 2600));
+const shut = async () => { for (let i = 0; i < 3 && (await t.page.locator('[role=dialog]:visible').count()); i++) { await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(300); } };
+const go = async (cmd) => {
+  await shut(); await t.page.keyboard.press('Control+k'); await t.page.waitForTimeout(450);
+  await t.page.keyboard.type(cmd, { delay: 20 }); await t.page.waitForTimeout(1000); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(1700);
+  const hold = t.page.locator('button:visible').filter({ hasText: /Hold to/ }).last(), what = await hold.innerText({ timeout: 4000 }).catch(() => null);
+  if (!what) { await t.snap('nohold'); return print(cmd, '-> no hold button', (await t.page.locator('[role=dialog]:visible').allInnerTexts()).join(' ').replace(/\s+/g, ' ').slice(0, 300)); }
+  const b = await hold.boundingBox(); await t.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await t.page.mouse.down(); await t.page.waitForTimeout(1500);
+  await t.page.evaluate(() => window.__line.push([Math.round(performance.now()), '=== held'])); await t.page.mouse.up(); await t.page.waitForTimeout(4500);
+  print(cmd, '->', what, JSON.stringify(await t.page.evaluate(() => window.__line.splice(0))));
 };
-await say('long sol $5000 10x no stop', 'n1');
-for (let i = 0; i < 3 && (await t.page.locator('[role=dialog]:visible').count()); i++) { await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(350); }
-await t.page.waitForTimeout(2500); await t.snap('n1-home');
-print((await t.page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 700));
-await say('close sol', 'n2');
-for (let i = 0; i < 3 && (await t.page.locator('[role=dialog]:visible').count()); i++) { await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(350); }
-await t.page.waitForTimeout(2500); await t.snap('n2-home');
-print('after', JSON.stringify(await t.page.evaluate(() => window.__log.splice(0))).slice(0, 1500));
+await go('long sol $60000 10x no stop'); await go('close sol'); await go('short eth $60000 10x no stop'); await go('close eth');
