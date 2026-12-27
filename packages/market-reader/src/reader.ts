@@ -107,6 +107,8 @@ interface Coin {
   /** Its place in its list's prices; null while the exchange doesn't list it. */
   place: number | null;
   book: L2Book | null;
+  /** The last book the consumer heard, and what of it was said. */
+  told: { readonly book: L2Book; readonly sides: readonly [ToldSide, ToldSide] } | null;
   prices: RealPrices | null;
   /** When its own prices last came, beside its list's. */
   ownPricesMs: number;
@@ -153,12 +155,31 @@ const PRICE_FIGURES = [
   'dayVolume',
 ] as const satisfies readonly (keyof RealPrices)[];
 const samePrices = (a: RealPrices, b: RealPrices): boolean => PRICE_FIGURES.every((key) => a[key] === b[key]);
+/** `l2Changed` hands on what a change left alone, so most of a book is the same without reading it. */
 const sameLevels = (a: L2Book, b: L2Book): boolean =>
-  ([0, 1] as const).every(
-    (side) =>
-      a.sides[side].length === b.sides[side].length &&
-      a.sides[side].every((level, at) => level.px === b.sides[side][at]?.px && level.sz === b.sides[side][at]?.sz),
-  );
+  ([0, 1] as const).every((side) => {
+    const [was, is] = [a.sides[side], b.sides[side]];
+    return (
+      was === is ||
+      (was.length === is.length && was.every((level, at) => level === is[at] || (level.px === is[at]?.px && level.sz === is[at]?.sz)))
+    );
+  });
+
+type ToldSide = RealBook['bids'];
+
+/** A side as the consumer hears it. A level that stayed in the book is not copied again. */
+function toldSide(levels: L2Book['sides'][0], was: L2Book['sides'][0] | undefined, told: ToldSide | undefined): ToldSide {
+  if (was === undefined || told === undefined) return levels.map(({ px, sz }) => ({ px, sz }));
+  if (levels === was) return told;
+  let from = 0;
+  return levels.map((level) => {
+    const at = was.indexOf(level, from);
+    const known = at < 0 ? undefined : told[at];
+    if (known === undefined) return { px: level.px, sz: level.sz };
+    from = at + 1;
+    return known;
+  });
+}
 
 function problemOf(book: L2Book): string | null {
   const [bid, ask] = [book.sides[0][0], book.sides[1][0]];
@@ -241,6 +262,7 @@ export class MarketReader {
         dex: dexOfCoin(name),
         place: null,
         book: null,
+        told: null,
         prices: null,
         ownPricesMs: Number.NEGATIVE_INFINITY,
         toldPricesMs: Number.NEGATIVE_INFINITY,
@@ -587,6 +609,7 @@ export class MarketReader {
   private lose(coins: readonly Coin[], why: string): void {
     const lost = coins.filter((coin) => {
       coin.book = null;
+      coin.told = null;
       coin.prices = null;
       coin.ownPricesMs = Number.NEGATIVE_INFINITY;
       coin.renewAtMs = NEVER;
@@ -831,8 +854,11 @@ export class MarketReader {
     if (!coin.awaitsWhole) coin.renewAtMs = now + QUIET_BOOK_MS;
     if (!moved) return;
     coin.toldAway = false;
-    const side = (at: 0 | 1) => book.sides[at].map(({ px, sz }) => ({ px, sz }));
-    this.tell('onBook', () => this.events.onBook({ coin: coin.name, timeMs: book.timeMs, bids: side(0), asks: side(1) }));
+    const { told } = coin;
+    const side = (at: 0 | 1) => toldSide(book.sides[at], told?.book.sides[at], told?.sides[at]);
+    const [bids, asks] = [side(0), side(1)];
+    coin.told = { book, sides: [bids, asks] };
+    this.tell('onBook', () => this.events.onBook({ coin: coin.name, timeMs: book.timeMs, bids, asks }));
   }
 
   private onTrades(payload: Json): void {
