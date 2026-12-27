@@ -230,7 +230,12 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       if (latest.current.melts) {
         d?.set(1000);
         if (behind) rest(behind);
-        const how = { duration: quiet.matches ? 120 : MELTS, easing: 'ease-out', fill: 'forwards' } as const;
+        // Its words go first, so that they are never read over the new ones: only the two charts cross.
+        const calm = quiet.matches,
+          how = { duration: calm ? 120 : MELTS - 80, delay: calm ? 0 : 80, easing: 'ease-out', fill: 'both' } as const;
+        if (!calm)
+          for (const x of box.querySelectorAll('.sh-head, .sh-slim, .c-acts, .sh-body > :not(.c-chart)'))
+            x.animate([{ opacity: 0 }], { duration: 110, fill: 'forwards' });
         cover.animate([{ opacity: getComputedStyle(cover).opacity }, { opacity: 0 }], how);
         const goes = box.animate([{ opacity: 1 }, { opacity: 0 }], how);
         goes.onfinish = goes.oncancel = () => latest.current.gone();
