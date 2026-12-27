@@ -82,7 +82,10 @@ function sender(env) {
   if (!main) throw new Error('the workflow no longer brings actions/upload-artifact');
   // Its own defaults, which the runner would have filled in.
   const asks = readFileSync(path.join(main, '..', '..', '..', 'action.yml'), 'utf8').split(/^outputs:/m)[0];
-  const usual = [...asks.matchAll(/^ {2}([\w-]+):\n(?: {4}.*\n)*? {4}default: '?([^'\n]*)'?$/gm)].map(([, name, value]) => [name, value]);
+  const usual = [...asks.matchAll(/^ {2}([\w-]+):\n(?:(?: {4}.*)?\n)*? {4}default: '?([^'\n]*)'?$/gm)].map(([, name, value]) => [
+    name,
+    value,
+  ]);
   return async (name, dir) => {
     for (let go = 1; ; go++) {
       const mine = { name, path: dir, 'retention-days': 1, 'compression-level': 1, overwrite: go > 1 };
