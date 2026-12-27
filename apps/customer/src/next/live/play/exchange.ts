@@ -41,7 +41,7 @@ const BOOK_LIVES_MS = 15_000;
 /** So long an order waits for the first book of a market that nobody had open. */
 const READY_MS = 4_000;
 /** So long a question waits for the list of markets. Refused at once, a figure that is read once a minute would stay unknown that long. */
-const LIST_MS = 10_000;
+const LIST_MS = 14_000;
 /** Markets that were asked about last, beside those with a trade or an order in them. */
 const ASKED_KEPT = 6;
 
