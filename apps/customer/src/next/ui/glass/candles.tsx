@@ -389,6 +389,8 @@ export const Candles = memo(function Candles({
     }
     g.setLineDash([]);
     g.globalAlpha = 1;
+    /** Where the words over the chart end: before what waits above it. */
+    let ends = plot;
     tags.forEach((q, i) => {
       const Y = place[i]!,
         last = q.kind === 'last',
@@ -436,6 +438,7 @@ export const Candles = memo(function Candles({
         g.globalAlpha = 1;
         g.fillStyle = q.color;
         if (q.out) {
+          if (Y < 29) ends = Math.min(ends, X - ww - 18);
           g.globalAlpha = 0.7;
           g.fillStyle = tint('g1');
           g.beginPath();
@@ -530,7 +533,7 @@ export const Candles = memo(function Candles({
     const say = (w: string, color: string, bold: boolean, gap: number): void => {
       g.font = `${bold ? 560 : 480} 11px Glass, sans-serif`;
       const wide = g.measureText(w).width;
-      if (X + wide > plot) {
+      if (X + wide > ends) {
         X = plot;
         return;
       }
@@ -543,7 +546,7 @@ export const Candles = memo(function Candles({
       g.font = '480 11px Glass, sans-serif';
       const a = g.measureText(w).width;
       g.font = '560 11px Glass, sans-serif';
-      if (X + a + 5 + g.measureText(v).width > plot) {
+      if (X + a + 5 + g.measureText(v).width > ends) {
         X = plot;
         return;
       }

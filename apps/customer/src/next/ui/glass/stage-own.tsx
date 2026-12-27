@@ -482,7 +482,13 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
   return all.length ? (
     <Group name="Waits for its price" more="how far">
       {shown.map((x) => x.el)}
-      {left ? <Line press={open} face={<i />} name={`${many(String(left))} more, further away`} /> : null}
+      {left ? (
+        <Line
+          press={open}
+          face={<i className="side-dot" style={{ visibility: 'hidden' }} />}
+          name={`${many(String(left))} more, further away`}
+        />
+      ) : null}
     </Group>
   ) : null;
 }
