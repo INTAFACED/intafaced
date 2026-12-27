@@ -520,9 +520,12 @@ const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits
 const saying = createSay(typed);
 
 const { anew: inboxAnew, ...inbox } = createInbox({ api: () => api.read(), userId, own });
+const NOBODY = { address: null, unknown: false };
+/** The account a person has with us. The one of a browser is none: no copy of it is asked for, and our service has no past of it. */
+const personOwner = derive((get) => (get(here) ? NOBODY : get(owner)));
 const { which, ...ownCopy } = createCopy({
   api: () => api.read(),
-  owner,
+  owner: personOwner,
   changed() {
     const { address } = owner.read();
     standsAnew();
@@ -615,7 +618,7 @@ const withVisitors = forVisitors({
       return { is: 'known', value: made !== null && has(coins) && coins.at >= made, at: Date.now() };
     }),
   },
-  owner,
+  owner: personOwner,
 });
 
 /** What stands on the page from the last visit until the newest answers are there. */
@@ -819,7 +822,7 @@ const plug: Plug = {
     ...day.part,
   }),
   person,
-  replay: createReplay(() => api.read(), owner),
+  replay: createReplay(() => api.read(), personOwner),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft) {

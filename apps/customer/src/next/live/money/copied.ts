@@ -4,6 +4,7 @@
  */
 import type { Known } from '../../plug';
 import * as account from '../account';
+import { here } from '../play';
 import { owner, venueStatus } from '../services';
 import { has, kept, LOADING, map, type Answer, type Get, type Store } from '../store';
 
@@ -36,8 +37,8 @@ export function copyReadAt(get: Get): number | null {
 function whichStands(get: Get): Answer<Which | null> {
   const { up } = get(venueStatus);
   if (up) practice = up.venue.practice === true;
-  // only play money can be a copy, so nobody else is asked for it
-  if (!practice || which === null) return { value: null, at: Date.now() };
+  // only play money can be a copy, so nobody else is asked for it, and nothing is ever copied into the account of a browser
+  if (!practice || which === null || get(here)) return { value: null, at: Date.now() };
   const { address } = get(owner);
   if (address === null) return { value: null, at: Date.now() };
   const said = get(which);
