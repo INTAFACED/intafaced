@@ -1,0 +1,5 @@
+await page.setViewportSize({ width: 1536, height: 864 }); await page.goto(new URL('/coin/BTC', page.url()).href, { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(3500);
+await page.getByRole('button', { name: 'Long', exact: true }).first().click(); await page.waitForTimeout(1000); await page.getByRole('button', { name: '$1,000', exact: true }).click(); await page.waitForTimeout(1200);
+await page.locator('.glass button').filter({ visible: true, hasText: /^Review/ }).last().click(); await page.waitForTimeout(3000);
+const b = page.locator('.glass button').filter({ visible: true, hasText: /Hold to|Allow|agree/ }).last(); print(await b.innerText()); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2800); await page.mouse.up(); await page.waitForTimeout(6000);
+print(await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').match(/(You’re in|Your long|is open|Hold to|couldn).{0,140}/)?.[0] ?? 'nothing said')); await t.snap('pos1');
