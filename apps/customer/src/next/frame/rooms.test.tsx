@@ -110,21 +110,56 @@ it('asks a visitor on the phone what the app will ask them, and nobody else', ()
   expect(asks()).toBeUndefined();
 });
 
-// Catches: words that stand on nothing until the app has drawn its glass, and a frame that stays where none can be drawn.
-it('goes once the glass of the app is drawn', async () => {
-  const pool = (is: string) => `<canvas class="pool"${is}></canvas><div class="glass"><main></main></div>`;
+const pool = (is = '') => `<canvas class="pool"${is}></canvas><div class="glass"><main></main></div>`,
+  phone = (inside = '', is = ' width="390"') =>
+    `<div class="ph"><div class="page"><canvas class="pool"${is}></canvas>${inside}</div></div>`,
+  behind = () => document.getElementById(FRAME)!.style.zIndex === '-1';
+// Catches: Home's own words held back by a frame in front of them, words that stand on nothing until the app has drawn its glass, and a frame that stays
+// where none can be drawn or in another room.
+it("lies behind Home's own words, and goes once the glass of the app is drawn", async () => {
   open('home');
-  await app(pool(''));
-  expect(shade()).not.toBeNull();
+  expect(behind()).toBe(false);
+  await app(pool());
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(behind()).toBe(true);
+  // An empty canvas is black, and would lie over it.
+  expect(getComputedStyle(document.querySelector('canvas')!).visibility).toBe('hidden');
   document.querySelector('canvas')!.setAttribute('width', '1536');
   await vi.advanceTimersByTimeAsync(1);
   expect(shade()).toBeNull();
+  expect(getComputedStyle(document.querySelector('canvas')!).visibility).not.toBe('hidden');
   open('home');
-  await app(pool(''));
-  await vi.advanceTimersByTimeAsync(700);
+  await app(pool());
+  await vi.advanceTimersByTimeAsync(10_100);
   expect(shade()).toBeNull();
+  open('home');
+  await app(pool(' class="bare"').replace('class="pool" class="bare"', 'class="pool bare"'));
+  expect(shade()).toBeNull();
+  open('home');
+  await app(pool());
+  history.replaceState(null, '', '/money');
+  await app(pool());
+  expect(shade()).toBeNull();
+});
+
+// Catches: the phone's first card there, gone and there again, because the app asks its question a moment after the rest of the page.
+it('waits on the phone until the app asks a visitor its question, and for nothing else', async () => {
   open('phone');
-  await app('<div class="ph"><div class="page bare"><canvas class="pool"></canvas></div></div>');
+  await app(phone());
+  expect(shade()).not.toBeNull();
+  await app(phone('<div class="ft-visitor"></div>'));
+  expect(shade()).toBeNull();
+  // Where the app doesn't ask.
+  open('phone');
+  await app(phone());
+  await vi.advanceTimersByTimeAsync(1_600);
+  expect(shade()).toBeNull();
+  // In another room everything of the frame is there with the page.
+  open('phone', '/money');
+  await app(phone('', ''));
+  expect(shade()).toBeNull();
+  open('phone').says(ANN);
+  await app(phone('', ''));
   expect(shade()).toBeNull();
   // Something else opened there.
   open('phone');

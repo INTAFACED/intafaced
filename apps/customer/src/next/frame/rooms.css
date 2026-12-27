@@ -38,6 +38,10 @@ small {
 :host(.named) :is(small, strong) {
   visibility: visible;
 }
+/* Behind the app's own words only the glass is left of it. */
+:host([style*='-1']) :is(img, svg, small, .on, .door) {
+  visibility: hidden;
+}
 svg {
   display: block;
   width: 18px;

@@ -38,8 +38,11 @@ interface Given {
   /** Whoever the head script asked. It tells who this is as soon as the server has said so. */
   asked: Told | undefined;
 }
-/** A real desk that isn't whole after this long is seen as it is. */
-const WHOLE_MS = 600;
+/**
+ * A real page that isn't whole after this long is seen as it is. Behind the words of Home the frame does no harm, however long a machine without a graphics
+ * chip takes for the glass.
+ */
+const WHOLE_MS = { desk: 600, home: 10_000, phone: 1_500 };
 /** The version whose desk stood in this browser last. */
 const STOOD = 'intafaced.next.desk-files';
 /** Files out of the cache are here by then. */
@@ -74,7 +77,8 @@ const glazed = (root: Element): boolean => !!root.querySelector('canvas.pool:is(
 
 /** True when it asks for the letters of that page itself. */
 export default function first({ page: is = 'desk', sheets, letters, rest, last, version, asked }: Given): boolean {
-  const room = is === 'desk' ? -1 : roomAt(location.pathname.replace(/(.)\/+$/, '$1'));
+  const inRoom = (): number => roomAt(location.pathname.replace(/(.)\/+$/, '$1')),
+    room = is === 'desk' ? -1 : inRoom();
   // Another address of theirs opens something of its own.
   if (is !== 'desk' && room < 0) return false;
   const page = document.documentElement,
@@ -255,8 +259,21 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     const root = document.getElementById('root'),
       desk = root?.querySelector(room < 0 ? '.summit' : '.glass, .ph');
     if (!root?.firstElementChild) return;
-    if (!desk || (room < 0 ? whole(desk) : glazed(root))) leave(desk);
-    else soon ??= setTimeout(() => leave(desk), WHOLE_MS);
+    // The question to a visitor on the phone comes a moment after the rest of the page. Without one that page has all of this frame at once.
+    const asks = is === 'phone' && !!shade.querySelector('strong');
+    if (
+      !desk ||
+      (room < 0
+        ? whole(desk)
+        : inRoom() !== room || (is === 'phone' && !asks) || (glazed(root) && (!asks || !!root.querySelector('.ft-visitor'))))
+    )
+      return leave(desk);
+    soon ??= setTimeout(() => leave(desk), WHOLE_MS[is]);
+    if (is === 'home' && !host.firstChild) {
+      // The app's own words stand before its glass does: so long its cards are these, behind the words. An empty canvas would be black.
+      host.style.zIndex = '-1';
+      host.append(h('style', '', '.pool{visibility:hidden}'));
+    }
   });
   eye.observe(page, { childList: true, subtree: true, ...(room < 0 ? {} : { attributeFilter: ['width', 'class'] }) });
   if (asked)
