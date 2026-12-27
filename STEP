@@ -29,7 +29,9 @@ const closeIt = async (coin, name) => {
   const h = await hold(/^Hold to (close|sell|buy)/i); await w(700); await t.snap(name + '-2-closed'); await w(6500);
   print('held', h, '|', (await text(6000)).match(/[^.]{0,60}is closed.{0,160}/)?.[0], '| HEARD', await heard());
 };
-const out = async (name) => { await p.goto(base + '/home'); await w(2300); await hit(/^Withdraw$/); await w(1000); await hit(/^\$100$/); await w(1500); let x = await text(20000); print(name, 'form warns', /close them sooner/.test(x), '|', (await buttons()).slice(-90)); await hit(/^Review/); await w(2000); x = await text(900); print(name, 'review warns', /close them sooner/.test(await text(20000)), '|', x.slice(-430)); await t.snap('out-' + name); };
-await out('cross');
-await closeIt('SOL', 'o1');
-await p.goto(base + '/trade/futures?symbol=ETH-PERP'); await w(3500); print('mode', await hit(/^Cross\b/)); await w(900); print((await buttons()).slice(-300)); await t.snap('mode');
+const press = async (re) => { const o = p.getByRole('button', { name: re }).or(p.getByRole('radio', { name: re })).or(p.getByRole('tab', { name: re })); for (let i = (await o.count()) - 1; i >= 0; i--) if (await o.nth(i).isVisible().catch(() => false)) { await o.nth(i).click().catch(() => {}); await w(600); return true; } return false; };
+const out = async (name) => { await p.goto(base + '/money'); await w(1500); await p.goto(base + '/home'); await w(2300); await hit(/^Withdraw$/); await w(1000); await hit(/^\$100$/); await w(1500); print(name, 'form warns', /close them sooner/.test(await text(20000))); await hit(/^Review/); await w(2000); const x = await text(900); print(name, 'review warns', /close them sooner/.test(await text(20000)), '|', x.slice(x.indexOf('Withdraw'), x.indexOf('Withdraw') + 330)); await t.snap('out-' + name); };
+await p.goto(base + '/coin/SOL'); await w(2500); await hit(/^Close$/); await w(1200); print('closed', await hold(/^Hold to close/)); await w(3000);
+await p.goto(base + '/trade/futures?symbol=ETH-PERP'); await w(3500); print(await hit(/^Cross\b/), await press(/^Isolated$/i), await press(/^5/), await press(/^Apply now$/i)); await w(2500); print('now', (await text(20000)).match(/(Cross|Isolated) · \d+×/)?.[0]);
+await p.keyboard.press('Escape'); await p.getByRole('textbox', { name: /^Size/ }).first().fill('500'); await w(900); await hit(/^Review/); await w(1500); await hit(/^Allow/); await w(1500); print('confirm', await hit(/^Confirm/)); await w(3500); print((await text(20000)).match(/ETH ▲ Long.{0,120}/)?.[0]); await t.snap('isolated');
+await out('isolated');
