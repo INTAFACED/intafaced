@@ -1,4 +1,4 @@
-// Measuring main as it is, run 1 of 3. This line goes again.
+// Measuring main as it is, run 2 of 3. This line goes again.
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { Payout } from '@intafaced/payout-desk-contract';
 import { STOP_POINTS, type StopPoint } from '../../src/stop-point.js';
