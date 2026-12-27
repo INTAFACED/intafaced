@@ -102,7 +102,7 @@ function Page({
     p = positionsWithExits(useLive(plug.positions))?.find((x) => a.markets.includes(x.market)) ?? null,
     market = p?.market ?? future,
     m = useMarket(market),
-    known = 'value' in useLive(plug.positions) && 'value' in useLive(plug.account),
+    ready = [useLive(plug.positions), useLive(plug.account)].every((now) => 'value' in now),
     { last, ended, before } = useOwnLast(market),
     fills = useMemo(() => (own ? (last?.fills ?? ended?.fills) : undefined), [own, last, ended]),
     rings = useMemo(() => fills && fillLines(fills), [fills]);
@@ -159,7 +159,7 @@ function Page({
     return () => removeEventListener('pointerdown', press, true);
   }, [own]);
   // ---- the line that asks for their own trades comes once, after the page has stood still
-  const waits = !own && known && !p && !asked && !came;
+  const waits = !own && ready && !p && !asked && !came;
   useEffect(() => {
     if (!waits) return;
     let timer = 0,
