@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { ASKS, fromFilm, settled, showAhead, SHOWS, type Shows } from './shown-ahead';
+import { SHOWS } from '../base/film-picture';
+import { ASKS, fromFilm, settled, showAhead, type Shows } from './shown-ahead';
 
 // Catches: a picture of somebody's desk that is made for any other page than the film of this very address.
 test('only the film on this address is shown anything', () => {
@@ -19,10 +20,16 @@ test('what the browser says about mouse, window and wishes is written into the l
 });
 
 let ahead = false,
+  drawing: Promise<void> = Promise.resolve(),
   made: Blob[] = [],
   gone: string[] = [],
   drawn: string[] = [];
 const said = (): Shows | null => JSON.parse(localStorage.getItem(SHOWS) ?? 'null') as Shows | null;
+/** Another tab, or the film, changes something that every page of this browser can read. */
+const elsewhere = (key: string, newValue: string | null): void => {
+  if (newValue === null) localStorage.removeItem(key);
+  window.dispatchEvent(Object.assign(new Event('storage'), { key, newValue }));
+};
 const opens = (): void => {
   ahead = false;
   document.dispatchEvent(new Event('prerenderingchange'));
@@ -30,6 +37,7 @@ const opens = (): void => {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
   ahead = true;
+  drawing = Promise.resolve();
   [made, gone, drawn] = [[], [], []];
   localStorage.clear();
   Object.defineProperty(document, 'prerendering', { configurable: true, get: () => ahead });
@@ -49,7 +57,7 @@ beforeEach(async () => {
       set src(it: string) {
         drawn.push(decodeURIComponent(it));
       }
-      decode = async (): Promise<void> => undefined;
+      decode = (): Promise<void> => drawing;
     },
   );
   document.body.innerHTML = `<div class="summit">${['chart1', 'book1', 'account1'].map((name) => `<div class="box" data-box="${name}"><div class="panel">${name === 'account1' ? 'My $1,234.56' : ''}</div></div>`).join('')}<input type="password" value="hidden word"></div>`;
@@ -57,6 +65,7 @@ beforeEach(async () => {
   (await import('../base/first-picture')).letSee();
 });
 afterEach(() => {
+  opens();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -84,7 +93,7 @@ test('the picture lives in memory only, and is gone once the desk is seen', asyn
   const kept = Object.values({ ...localStorage, ...sessionStorage }).join();
   expect(kept).not.toMatch(/1,234|data:|My /);
   // A newer one takes its place when the film asks, and only for this page.
-  for (const id of ['another page', said()!.id]) window.dispatchEvent(Object.assign(new Event('storage'), { key: ASKS, newValue: id }));
+  for (const id of ['another page', said()!.id]) elsewhere(ASKS, id);
   await vi.advanceTimersByTimeAsync(3_000);
   expect([made.length, said()?.n, gone]).toEqual([2, 2, ['blob:1']]);
   opens();
@@ -107,4 +116,42 @@ test('a desk that still waits for something is not shown, but the film hears tha
   document.querySelector('.pending')!.remove();
   await vi.advanceTimersByTimeAsync(1_000);
   expect(said()?.n).toBe(1);
+});
+
+// Catches: somebody signs out or hides their amounts in another tab, and the next one at the film sees that desk all the same.
+test('taken away in another tab, the picture is gone for good, and so is one that is being made', async () => {
+  showAhead();
+  await vi.advanceTimersByTimeAsync(1_000);
+  const { id } = said()!;
+  let done = (): void => undefined;
+  drawing = new Promise((ready) => (done = ready));
+  elsewhere(ASKS, id);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(drawn.length).toBe(2);
+  elsewhere(SHOWS, null);
+  expect(gone).toEqual(['blob:1']);
+  done();
+  elsewhere(ASKS, id);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect([made.length, drawn.length, said()]).toEqual([1, 2, null]);
+});
+
+// Catches: the film lands on prices from a while ago because the newer picture didn't come, or on a desk that is loading again.
+test('a newer picture is made of a whole desk only, and one that fails takes the old one away', async () => {
+  showAhead();
+  await vi.advanceTimersByTimeAsync(1_000);
+  const { id } = said()!;
+  document.querySelector('.panel')!.insertAdjacentHTML('beforeend', '<div class="pending" role="status">Loading</div>');
+  elsewhere(ASKS, id);
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(said()?.n).toBe(1);
+  document.querySelector('.pending')!.remove();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(said()?.n).toBe(2);
+  drawing = Promise.reject(new Error('not drawn'));
+  drawing.catch(() => undefined);
+  elsewhere(ASKS, id);
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(said()).toEqual({ id, n: 2 });
+  expect(gone.sort()).toEqual(['blob:1', 'blob:2']);
 });
