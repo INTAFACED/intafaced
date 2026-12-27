@@ -226,7 +226,7 @@ export function Window({
         if (closes) close();
       }}
     >
-      {!kind.includes('ink') && (
+      {!/ink|glass/.test(kind) && (
         <div className="title">
           <b>{title}</b>
           <i className="grow" />

@@ -77,9 +77,10 @@ function choose(name: string, size: number | null): void {
 /** `vw` and `vh` don't follow the size, so the styles take the window's width and height from here. */
 function dress(doc: Document): void {
   const { style } = doc.documentElement;
-  if (now === null) for (const name of ['zoom', '--vw', '--vh']) style.removeProperty(name);
+  if (now === null) for (const name of ['zoom', '--vw', '--vh', '--size']) style.removeProperty(name);
   else {
     style.zoom = String(now);
+    style.setProperty('--size', String(now));
     style.setProperty('--vw', `calc(1vw / ${now})`);
     style.setProperty('--vh', `calc(1vh / ${now})`);
   }

@@ -7,7 +7,9 @@ import { stoodAt } from '../../../base/first-picture';
 import { away, onAway, onceSeen } from '../../../base/windows';
 import type { OwnWallet } from '../../../plug';
 import { Icon, useFeed, usePlug, useShell, val } from '../core';
+import { pageSize } from '../../../base/size';
 import { useLook } from '../look-up';
+import { onAsked } from './ask';
 import { Return } from './Return';
 import { useHere } from '../parts/TakeOver';
 import './glass.css';
@@ -40,23 +42,30 @@ export function GlassLine() {
   /** Exactly where Search stands, whatever the size of the desk. */
   const measure = () => {
     const search = form.current?.parentElement?.querySelector<HTMLElement>(':scope > .search');
-    if (search)
-      sit({
-        '--sx': search.offsetLeft + 'px',
-        '--sy': search.offsetTop + 'px',
-        '--sw': search.offsetWidth + 'px',
-        '--sh': search.offsetHeight + 'px',
-      } as CSSProperties);
+    if (!search) return;
+    // The line is drawn at its own size where the desk is drawn smaller, so the place of Search is told in the line's own pixels.
+    const by = Math.min(1, pageSize.read() ?? 1),
+      px = (n: number) => n * by + 'px';
+    sit({
+      '--sx': px(search.offsetLeft),
+      '--sy': px(search.offsetTop),
+      '--sw': px(search.offsetWidth),
+      '--sh': px(search.offsetHeight),
+    } as CSSProperties);
   };
   const open = useEffectEvent(() => {
     if (came || document.querySelector('.summit dialog[open]')) return;
     came = true;
     measure();
-    // Drawn once at the place of Search, so that it grows out of there.
     set('line');
-    const at = document.activeElement;
-    if (!at || at === document.body) field.current?.focus({ preventScroll: true });
   });
+  // Something of the desk that leads to their own trades was pressed.
+  const asked = useEffectEvent(() => {
+    came = true;
+    measure();
+    set('line');
+  });
+  useEffect(() => onAsked(asked), []);
   const wanted = here && ready && !trades && !came;
   useEffect(() => {
     if (!wanted) return;
@@ -129,7 +138,10 @@ export function GlassLine() {
     };
   }, [open_]);
   useLayoutEffect(() => {
-    if (phase === 'address') field.current?.focus({ preventScroll: true });
+    const at = document.activeElement;
+    // Whoever writes somewhere else already keeps the cursor there.
+    if (phase === 'address' || (phase === 'line' && (!at || !at.matches('input,textarea,select'))))
+      field.current?.focus({ preventScroll: true });
   }, [phase]);
   if (!here || phase === 'closed') return <form ref={form} className="glassLine" hidden />;
 

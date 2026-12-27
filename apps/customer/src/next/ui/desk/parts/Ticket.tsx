@@ -1080,7 +1080,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             ) : t.protect && !selected ? (
               t.when != null || t.kind === 'limit' ? (
                 `${stopCap(side)} waits for a fill`
-              ) : v?.price && valid(t.stopValue) ? (
+              ) : brief ? null : v?.price && valid(t.stopValue) ? (
                 <StopHistory m={m} side={side} anchor={v.price} stop={t.stopValue} />
               ) : (
                 `With ${aStop(side)}`

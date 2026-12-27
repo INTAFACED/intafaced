@@ -136,7 +136,14 @@ const history = perKey((range) =>
     SLOW_MS,
   ),
 );
-export const historyOf = (get: Get, range: VenueHistoryRange) => history(range)(get);
+/** The account of a browser tells its past to this page alone, and it costs nobody anything: a trade of now is in the day's change at once. */
+const hereHistory = perKey((range) =>
+  own(
+    (one) => `next-here-history:${one}:${range}`,
+    (from, one, signal) => from.accountHistory(one, range as VenueHistoryRange, signal),
+  ),
+);
+export const historyOf = (get: Get, range: VenueHistoryRange) => (get(here) ? hereHistory : history)(range)(get);
 export const funding = own<VenueFundingPayment[]>(
   (one) => `next-funding:${one}`,
   (from, one, signal) => from.fundingPayments(one, since, signal),

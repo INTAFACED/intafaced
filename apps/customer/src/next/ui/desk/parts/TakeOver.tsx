@@ -12,6 +12,7 @@ import { clockTime, dayHeading } from '../../../base/shared';
 import type { Live } from '../../../plug';
 import type { ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay';
 import { spaced } from '../../glass/apart';
+import { askForTrades } from '../glass/ask';
 import { toOwnTrades } from '../../replay/own-trades';
 import { cash, Icon, pct, price, tone, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import './take-over.css';
@@ -138,8 +139,9 @@ const Hour = memo(function Hour({ of: s, position: p }: { of: ReplayScenarioPubl
 /** Their own trades are one press away too: where Home reads a public address, or borrows an account. The cursor stands in the field already. */
 export function useOwnTrades(): () => void {
   const p = usePlug(),
-    { go } = useShell();
-  return () => toOwnTrades(p, () => go('home'), false);
+    { go } = useShell(),
+    here = useHere();
+  return () => (here ? askForTrades() : toOwnTrades(p, () => go('home'), false));
 }
 
 /** Stands in the empty Positions box of a desk nobody is signed in to. */

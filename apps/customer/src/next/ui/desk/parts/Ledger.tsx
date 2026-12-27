@@ -20,7 +20,7 @@ import { AfterLine } from '../after';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { recordedOffered } from '../../../base/recorded';
-import { TakeOver, useGuest } from './TakeOver';
+import { TakeOver, useGuest, useHere } from './TakeOver';
 import { Decide } from '../recorded/Decide';
 import { useRecorded } from '../recorded/now';
 import {
@@ -285,6 +285,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   const keep = useKeep(isPositions);
   const guest = useGuest(),
     stranger = val(useFeed(p.who))?.as === 'visitor',
+    playsHere = useHere(),
     recorded = useRecorded();
   const [rows, extend] = useState(32);
   const [held, freeze] = useState<string[] | null>(null);
@@ -545,9 +546,14 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
           ) : null}
         </div>
         {recorded && isPositions && !!ps?.length && <Decide />}
+        {playsHere && !isPositions && !!os?.length && os.length + waits.length < 4 && (
+          <div className="scroll remainder">
+            <FirstSteps orders />
+          </div>
+        )}
         {remainder && !recorded && (
           <div className="scroll remainder">
-            <FirstSteps orders={false} held={remainder} />
+            <FirstSteps orders={false} held={remainder} guest={playsHere} />
           </div>
         )}
       </section>
