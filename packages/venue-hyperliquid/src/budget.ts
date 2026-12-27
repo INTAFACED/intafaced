@@ -109,7 +109,7 @@ export class WeightBudget {
       let lastRefusal: BudgetRefusal | null = null;
       for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         if (!wanted()) return { ok: false, refusal: { reason: 'nobody_waits', retryInMs: 0 } };
-        const spent = this.check(lane, who, weight, most);
+        const spent = this.check(lane, who, { weight, most });
         const refusal = spent ?? this.waitsForOthers(lane, most);
         if (refusal === null) {
           const entry: Spent = { atMs: this.clock().getTime(), weight, mayAdd: Math.max(0, most - weight), user: who, lane };
@@ -163,7 +163,11 @@ export class WeightBudget {
     return { reason: ownJob(lane) ? 'background_share_spent' : 'box_limit', retryInMs: ANSWERED_SOON_MS };
   }
 
-  private check(lane: VenueLane, user: string | null, weight: number, most: number): BudgetRefusal | null {
+  private check(
+    lane: VenueLane,
+    user: string | null,
+    { weight, most }: { readonly weight: number; readonly most: number },
+  ): BudgetRefusal | null {
     this.prune();
     const nowMs = this.clock().getTime();
     const total = this.used();
