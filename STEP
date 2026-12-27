@@ -1,6 +1,15 @@
-await t.go('/home');
-await t.snap('start');
-const b = page.getByRole('button',{name:/Borrow a public account/});
-await b.first().waitFor({timeout:40000}).catch(()=>{});
-print('offers', await b.count(), (await page.locator('body').innerText()).slice(0,900));
-if (await b.count()) { await b.first().click(); await page.waitForTimeout(12000); print((await page.locator('body').innerText()).slice(0,1500)); await t.snap('first-copy'); }
+const text = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
+await page.context().clearCookies();
+await page.goto('https://app.local-test.invalid/home').catch(e=>print(String(e)));
+const b = page.getByRole('button',{name:/Borrow a public account/}).first();
+await b.waitFor({timeout:25000}); await b.click();
+await page.getByText('Make an account to keep it').first().waitFor({timeout:25000});
+print('visitor:', (await text()).slice(0,500)); await t.snap('visitor');
+const g = page.goto.bind(page);
+page.goto = async (u,...r) => { if (!/\/login/.test(String(u))) return g(u,...r);
+  const s = page.getByRole('button',{name:'Sign in',exact:true}).filter({visible:true}); 
+  const boxes = await Promise.all((await s.all()).map(async x=>({x,b:await x.boundingBox()})));
+  boxes.sort((a,c)=>a.b.y-c.b.y); print('sign-ins at', boxes.map(o=>Math.round(o.b.x)+','+Math.round(o.b.y)).join(' | ')); await boxes[0].x.click(); };
+try { await home(); } finally { page.goto = g; }
+await page.getByRole('button',{name:'Copy it here'}).first().waitFor({timeout:20000}).catch(()=>print('NO QUESTION'));
+print('after:', page.url(), (await text()).slice(0,900)); await t.snap('question');
