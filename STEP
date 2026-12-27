@@ -4,7 +4,7 @@ const words = async (p = page) => (await p.locator('body').innerText()).replace(
 const calls = [], bad = []; let slow = 0; page.on('response', (r) => r.status() >= 400 && bad.push(r.status() + ' ' + r.request().method() + ' ' + new URL(r.url()).pathname));
 await page.route(/./, async (r) => { const q = r.request(); if (!['GET', 'HEAD'].includes(q.method())) { calls.push(q.method() + ' ' + new URL(q.url()).pathname); if (slow && /list|watch|star/i.test(q.url())) { await wait(1500); if (slow > 1) return r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }); } } await r.continue(); });
 await page.goto('https://app.local-test.invalid/home').catch(() => {}); await wait(3000);
-await page.locator('button', { hasText: 'Markets' }).first().click(); await wait(2500); print(page.url()); print(await t.snap('s2-markets'));
+await page.locator('button:visible', { hasText: 'Markets' }).first().click(); await wait(2500); print(page.url()); print(await t.snap('s2-markets'));
 const at = () => page.evaluate(() => [...document.querySelectorAll('button,[role=button]')].filter((e) => e.offsetParent && (/follow|star/i.test(e.getAttribute('aria-label') || '') || e.hasAttribute('aria-pressed'))).slice(0, 14).map((e) => (e.getAttribute('aria-label') || e.innerText).slice(0, 40).replace(/\n/g, ' ') + '=' + e.getAttribute('aria-pressed')));
 print(JSON.stringify(await at()));
 const unseen = () => page.evaluate(() => [...document.querySelectorAll('.unseen,[role=status],[aria-live]')].map((e) => e.innerText || e.textContent).filter(Boolean).join(' / ').slice(0, 200));
