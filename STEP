@@ -1,7 +1,5 @@
 t = await home();
-const row = t.page.getByRole('button', { name: /^Buy/ });
-print(await row.evaluateAll((l) => l.map((x) => x.getAttribute('aria-label') ?? x.textContent).slice(0, 14)));
-await t.page.locator('.coins .have, .have').filter({ hasText: 'Hyperliquid' }).getByText('Buy', { exact: true }).click({ timeout: 6000 });
-await t.page.waitForTimeout(2000);
-print((await t.page.locator('body').innerText()).slice(-1500));
-await t.snap('buy');
+await t.page.locator('input:visible').last().fill('0.31 hype').catch((e) => print(String(e).slice(0, 200)));
+await t.page.waitForTimeout(1500);
+print(await t.page.getByRole('button').evaluateAll((l) => l.map((x) => x.textContent).filter((x) => /hype|review|buy/i.test(x)).slice(-8)));
+await t.snap('typed');
