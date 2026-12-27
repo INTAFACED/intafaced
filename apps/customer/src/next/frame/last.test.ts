@@ -4,19 +4,20 @@ import { FRAME } from '../base/first-picture';
 import { sizeAhead } from '../base/size';
 import first from './first';
 import last, { shape, type Shown } from './last';
-import { sign } from './sign';
+import { sign, size } from './sign';
 
 const ANN = '0f6c1c5e-0000-4000-8000-00000000000a',
   BEN = '0f6c1c5e-0000-4000-8000-00000000000b';
 const nameOf = (who: string | null) => `intafaced.next.${who ?? 'visitor'}.last-picture`;
+const boxOf = (name: string) => `.box:not([hidden])[data-box="${name}"]`;
 const kept = (who: string | null, is: Partial<Shown> = {}) => {
   const one: Shown = {
     at: Date.now() - 60_000,
     sign: sign(who),
     market: 'BTC-PERP',
     boxes: [
-      { is: 'account1', at: [0, 0.1, 0.2, 0.3], words: 40 },
-      { is: 'book1', at: [0.5, 0.1, 0.2, 0.3], words: 100 },
+      { is: boxOf('account1'), at: [0, 0.1, 0.2, 0.3], words: 40 },
+      { is: boxOf('book1'), at: [0.5, 0.1, 0.2, 0.3], words: 100 },
     ],
     foot: [0, 0.97, 1, 0.03],
     in: ['store', `/last-picture/${who ?? 'nobody'}`],
@@ -26,14 +27,14 @@ const kept = (who: string | null, is: Partial<Shown> = {}) => {
 };
 /** Files that aren't there any more. */
 const gone = new Set<string>();
-const picture = () => document.getElementById(FRAME)?.shadowRoot?.querySelector('img') ?? null;
+const picture = () => document.getElementById(FRAME)?.shadowRoot?.querySelector<HTMLImageElement>('img[src^="blob:"]') ?? null;
 const turn = () => vi.advanceTimersByTimeAsync(5);
 /** Opens the page. What it returns is the server saying who this is. */
-const open = () => {
+const open = (page: 'desk' | 'home' | 'phone' = 'desk') => {
   document.getElementById(FRAME)?.remove();
   document.body.innerHTML = '<div id="root"></div>';
   const asked: { tell?: (userId: string | null) => void } = {};
-  first({ sheets: [], asked, last: '/last.js', version: 'one' });
+  first({ page, sheets: [], asked, last: '/last.js', version: 'one' });
   last(window.__ifcFrame!);
   return async (userId: string | null) => {
     asked.tell!(userId);
@@ -51,7 +52,7 @@ const stand = async (inside: string) => {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('requestAnimationFrame', (draw: () => void) => draw());
-  for (const side of ['clientWidth', 'clientHeight'])
+  for (const side of ['clientWidth', 'clientHeight', 'offsetWidth'])
     Object.defineProperty(HTMLElement.prototype, side, { configurable: true, get: () => 900 });
   HTMLImageElement.prototype.decode = () => Promise.resolve();
   // The browser's own store: what lies there is its name here.
@@ -144,6 +145,119 @@ it('goes box by box as each real one is as full, and the foot last', async () =>
   expect(picture()!.style.clipPath).not.toContain(spot([0, 0.1, 0.2, 0.3]));
   // A box that has less to say today doesn't stay covered.
   await vi.advanceTimersByTimeAsync(2_100);
+  expect(picture()).toBeNull();
+});
+
+/** The real Home comes, with its glass. */
+const home = (inside: string, sheet = '') =>
+  (document.getElementById('root')!.innerHTML =
+    `<canvas class="pool" width="1"></canvas><div class="glass"><header>Bar</header><main class="home">${inside}</main>${sheet}</div>`);
+// Catches: somebody's Home before anybody has said that it is them, the desk's picture there or Home's in another room, one of a window that was wider,
+// and one that comes late, in front of the app's own words.
+it('shows Home there, by the same rules, and only before the app has words of its own', async () => {
+  sizeAhead('home');
+  const stands = `home ${size()}`,
+    note = (is: Partial<Shown> = {}) =>
+      localStorage.setItem(
+        nameOf(ANN).replace('last-', 'home-'),
+        JSON.stringify({
+          at: Date.now() - 60_000,
+          sign: stands,
+          boxes: [{ is: '.home > .hero', at: [0, 0.1, 0.5, 0.3], words: 40 }],
+          foot: [0.8, 0, 0.1, 0.06],
+          in: ['store', `/last-picture/home`],
+          ...is,
+        }),
+      );
+  kept(ANN);
+  await open('home')(ANN);
+  expect(picture()).toBeNull();
+  note();
+  history.replaceState(null, '', '/money');
+  await open('home')(ANN);
+  expect(picture()).toBeNull();
+  history.replaceState(null, '', '/');
+  note({ sign: stands.replace('home', 'phone') });
+  await open('home')(ANN);
+  expect(picture()).toBeNull();
+  note();
+  await open('home')(BEN);
+  expect(picture()).toBeNull();
+  let said = open('home');
+  await turn();
+  expect(picture()).toBeNull();
+  await said(ANN);
+  expect(picture()?.src).toContain('home');
+  home('<section class="hero" data-at="0,0.1,0.5,0.3">Reading</section>');
+  await vi.advanceTimersByTimeAsync(60);
+  // Nothing of the frame is left beside it, and what it covers is only what isn't full.
+  expect([...document.getElementById(FRAME)!.shadowRoot!.children].filter((one) => !one.matches('style, link'))).toEqual([picture()]);
+  expect(picture()!.style.clipPath).not.toBe('');
+  // The page's own glass was hidden behind it, and is seen where a part of it has gone.
+  expect(document.getElementById(FRAME)!.childElementCount).toBe(0);
+  document.querySelector('.hero')!.textContent = '7'.repeat(40);
+  await vi.advanceTimersByTimeAsync(60);
+  expect(picture()).toBeNull();
+
+  said = open('home');
+  document.getElementById('root')!.innerHTML = '<canvas class="pool"></canvas><div class="glass"><main class="home">Today</main></div>';
+  await turn();
+  await said(ANN);
+  expect(picture()).toBeNull();
+});
+
+// Catches: a page on the phone that is uncovered while its parts still move each other down, because it is longer than its place in the picture.
+it("covers the phone's page until that is as full, however long it is", async () => {
+  const at: Shown['foot'] = [0, 0.1, 1, 0.7];
+  sizeAhead('home');
+  localStorage.setItem(
+    nameOf(ANN).replace('last-', 'home-'),
+    JSON.stringify({
+      at: Date.now(),
+      sign: `phone ${size()}`,
+      boxes: [{ is: '.home', at, words: 100, long: true }],
+      foot: [0.1, 0, 0.3, 0.1],
+      in: ['store', '/last-picture/home'],
+    }),
+  );
+  await open('phone')(ANN);
+  const stands = (words: number) =>
+    (document.getElementById('root')!.innerHTML =
+      `<div class="ph"><div class="page"><canvas class="pool" width="1"></canvas><div class="home" data-at="0,0,1,2.4">${'7'.repeat(words)}</div></div></div>`);
+  stands(30);
+  await vi.advanceTimersByTimeAsync(60);
+  expect(picture()!.style.clipPath).toContain(shape([at]).slice('polygon('.length, -1));
+  stands(90);
+  document.querySelector('.home')!.textContent = '7'.repeat(90);
+  await vi.advanceTimersByTimeAsync(2_100);
+  expect(picture()).toBeNull();
+});
+
+// Catches: a curve or a figure that goes and comes back, because the picture left while the real Home was still reading it. And one that stays to its end over a
+// Home where everything is there.
+it.each<[string, string, boolean]>([
+  ['a line that says so', '<p>Reading your trades…</p>', true],
+  ['dots in place of a figure', '<b>…</b>', true],
+  ['an amount that was cut', '<b>0.01234567…</b>', false],
+  ['a line that nobody sees yet', '<p data-at="0,1.2,1,0.1">Reading…</p>', false],
+])('waits while the real one has %s: %s', async (_, inside, stays) => {
+  sizeAhead('home');
+  const at: Shown['foot'] = [0, 0.1, 0.5, 0.3];
+  localStorage.setItem(
+    nameOf(ANN).replace('last-', 'home-'),
+    JSON.stringify({
+      at: Date.now(),
+      sign: `home ${size()}`,
+      boxes: [{ is: '.home > .hero', at, words: 40, inks: 0 }],
+      foot: [0.8, 0, 0.1, 0.06],
+      in: ['store', '/last-picture/home'],
+    }),
+  );
+  await open('home')(ANN);
+  home(`<section class="hero" data-at="${at.join()}">${'7'.repeat(40)}${inside}</section>`);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(!!picture()).toBe(stays);
+  await vi.advanceTimersByTimeAsync(2_000);
   expect(picture()).toBeNull();
 });
 

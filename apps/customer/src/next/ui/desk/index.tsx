@@ -870,7 +870,7 @@ function WorkspaceApp({
   front.current = place.market;
   useEffect(() => {
     if (under || p.replayAt !== undefined || p.mode === 'watching') return;
-    return p.lastPicture?.((user) => import('./last-picture').then((one) => one.take(user, front.current)));
+    return p.lastPicture?.('last', (user) => import('./last-picture').then((one) => one.take(user, front.current)));
   }, [p, under]);
   const seat = useContext(DeskSeat);
   useEffect(() => {
