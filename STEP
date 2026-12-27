@@ -1,5 +1,11 @@
-await page.goto('https://payouts.local-test.invalid/desk'); await page.waitForTimeout(5000);
-print(page.url(), new Date().toISOString());
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
-print(await page.locator('button:visible').allInnerTexts(), await page.locator('input:visible').count());
-await t.snap('1-door');
+await page.getByPlaceholder('Shown to the people you pay').fill('Test firm');
+await page.getByRole('button',{name:'Sign in with this wallet'}).click(); await page.waitForTimeout(3000);
+await page.goto('https://payouts.local-test.invalid/desk#new'); await page.waitForTimeout(2000);
+await page.locator('button.go-to',{hasText:'Three made-up people'}).click();
+print(await page.locator('textarea').first().inputValue());
+await page.getByRole('button',{name:'Check the list'}).click(); await page.waitForTimeout(4000);
+print(page.url());
+await page.getByRole('button',{name:/^Ask for approval/}).first().click(); await page.waitForTimeout(4000);
+print(new Date().toISOString(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500));
+print(await page.locator('a[href*="/approve/"]').evaluateAll(a=>a.map(x=>x.pathname)));
+await t.snap('2-waiting');
