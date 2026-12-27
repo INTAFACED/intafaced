@@ -849,8 +849,8 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     moves.set({ is: 'loading' });
     trades.set({ is: 'known', value: [won!, earlier], at: NOW });
     expect(words()).toBeNull();
-    const left = { from: { where: 'trading' }, to: { where: 'wallet' }, state: 'arrived', startedAt: NOW - 10 * 60_000 };
-    moves.set({ is: 'known', value: [left as unknown as Move], at: NOW });
+    const left: Partial<Move> = { from: { where: 'trading' }, to: { where: 'wallet' }, state: 'arrived', startedAt: NOW - 10 * 60_000 };
+    moves.set({ is: 'known', value: [left as Move], at: NOW });
     expect(words()).toBe('Move $300 of your $900 profit from trading to your wallet?');
     moves.set({ is: 'known', value: [], at: NOW });
     trades.set({ is: 'known', value: [won!], at: NOW });
