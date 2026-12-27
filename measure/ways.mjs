@@ -108,7 +108,7 @@ const elsewhere = (change, down) => async ({ page, cdp, at, other }) => {
 };
 const signsOut = (name) => { localStorage.removeItem(name); localStorage.removeItem(name.replace(/(last|home)-picture$/, 'last-account')); }, hides = () => localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('intafaced.customer.view.v1') ?? '{}'), hideBalances: true })), changes = (name) => localStorage.setItem(name, localStorage.getItem(name).replace(/"account":"[^"]*"/, '"account":"another"'));
 const WAYS = {
-  'finger 60 ms': finger(60), 'finger 400 ms': finger(400), 'finger 2.6 s': finger(2600), 'mouse 60 ms': press(60), 'mouse 2.6 s': press(2600), 'two clicks': twice,
+  'finger 60 ms': finger(60), 'finger 400 ms': finger(400), 'finger 2.6 s': finger(2600), 'finger that pulls': async ({ page, cdp, at }) => { await touch(cdp, 'touchStart', at.x, at.y); for (let y = 0; y < 200; y += 20) { await touch(cdp, 'touchMove', at.x, at.y - y); await wait(16); } const during = await state(page); await touch(cdp, 'touchEnd'); await wait(900); return during; }, 'mouse 60 ms': press(60), 'mouse 2.6 s': press(2600), 'two clicks': twice,
   'Shift F': shiftF(0), 'Shift F held 2.5 s': shiftF(2500), Enter: enter, wheel,
   'sign-out in another tab': elsewhere(signsOut), 'sign-out in another tab, finger down': elsewhere(signsOut, true),
   'hidden in another tab': elsewhere(hides), 'hidden in another tab, finger down': elsewhere(hides, true),
