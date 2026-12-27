@@ -199,6 +199,22 @@ it("lies behind Home's own words, and goes once the glass of the app is drawn", 
   expect(shade()).toBeNull();
 });
 
+// Catches: the edge of the frame's cards over the app's own, which is brighter for the moment in which both stand there.
+it("leaves the edge to the app's cards where they have one", async () => {
+  const edge = () => !document.getElementById(FRAME)!.matches('.edged');
+  expect(read('frame/rooms.css')).toMatch(/:host\(\.behind\.edged\) :is\(b, \.line, nav\) \{\s+box-shadow: none;/);
+  open('home');
+  await app(pool());
+  expect([behind(), edge()]).toEqual([true, true]);
+  chip.done = false;
+  document.querySelector('canvas')!.setAttribute('data-css-rim', '');
+  await vi.advanceTimersByTimeAsync(5);
+  expect(edge()).toBe(false);
+  open('phone', '/money');
+  await app(phone('', ''));
+  expect([behind(), edge()]).toEqual([true, false]);
+});
+
 // Catches: the phone's first card there, gone and there again, because the app asks its question a moment after the rest of the page, and its glass for a
 // moment under the card that stood there before.
 it('waits on the phone until the app asks a visitor its question, and for nothing else', async () => {
