@@ -222,6 +222,7 @@ const lines = [
   line('l2', 'BTC', 'BTC long closed', 30, { trade: 'c2' }),
   line('l3', null, 'Dollars came in', 40, { move: 'm1' }),
   line('l4', 'DOGE', 'DOGE long closed', 60, { trade: 'c3' }),
+  line('l7', null, 'More dollars came in', 43, { move: 'm2' }),
   line('l5', 'BTC', 'BTC funding', 41, { what: 'funding' }),
   line('l6', 'ETH', 'ETH funding', 42, { what: 'funding' }),
 ];
@@ -594,7 +595,7 @@ function plugOf(): Plug {
           preview: fields.money!.preview(draft),
           words: 'Where it goes.',
           steps: [],
-          must: [],
+          must: [{ must: 'accept', id: 'first', words: 'I know this address' }],
           until: Date.now() + 600_000,
         }) as never,
       preview: () => ({ problems: [], way: null, amount: '1', fee: '0', arrives: '1', takes: 1, from: null, to: null, risk: null }),
@@ -868,6 +869,7 @@ const AFTER: Page[] = [
     out: { result: 'accepted', filled: '2', price: '60000', orders: [], protected: true, left: null },
   },
   { k: 'sold', asset: 'SOL', amount: '1', price: '150', gets: '150', fee: '1', left: '0', dollars: '1150', at: NOW },
+  { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: '50', from: 'trading', to: 'wallet' } },
   { k: 'told', words: 'It is done', good: true },
   { k: 'margin', id: 'BTC', market: 'BTC-PERP', way: 'add' },
 ];
@@ -885,7 +887,7 @@ const ELSE: Record<string, string> = {
   m2: 'm1',
   m1: 'm2',
   l2: 'l1',
-  l3: 'l2',
+  l3: 'l7',
   m3: 'm4',
   m4: 'm3',
   c2: 'c1',
@@ -950,7 +952,11 @@ const visitor = (p: Plug): Plug => {
 const quiets = new WeakMap<Plug, Plug>();
 /** Somebody whose money came in long ago: nothing moves. */
 const quiet = (p: Plug): Plug => {
-  if (!quiets.has(p)) quiets.set(p, { ...p, money: { ...p.money!, moves: live([]) } });
+  const arrived = ['l3', 'l7'].map((id) => {
+    const l = lines.find((x) => x.id === id)!;
+    return { id, at: l.at, what: 'deposit' as const, words: l.words, market: null, amount: '1', state: 'done' as const };
+  });
+  if (!quiets.has(p)) quiets.set(p, { ...p, events: live(arrived), money: { ...p.money!, moves: live([]) } });
   return quiets.get(p)!;
 };
 /** The same account with something else in it, one for each plug. */
@@ -963,6 +969,11 @@ const but = (more: (p: Plug) => Partial<Plug>) => {
 };
 /** Somebody with money and nothing open yet. */
 const newcomer = but(() => ({ positions: live([]), orders: live([]) }));
+/** Somebody who follows nothing. */
+const listless = but((p) => ({
+  watchlist: { ...live([]), set: () => undefined },
+  daily: { ...p.daily!, lists: { ...p.daily!.lists, ...live([{ id: 'x', name: 'First list', markets: [] }]) } as never },
+}));
 /** Somebody whose trade is close to its end. */
 const inDanger = but(() => ({
   positions: live([position('ETH', 'short', { liquidation: '3030', noLiquidation: false, room: '0.01' })]),
@@ -1048,6 +1059,7 @@ const SCREENS: Screen[] = [
   ['desk first trade', null, (p) => desk(<FirstSteps orders={false} />, newcomer(p))],
   ['desk first order', null, (p) => desk(<FirstSteps orders />, newcomer(p))],
   ['desk first steps of a guest', null, (p) => desk(<FirstSteps orders={false} guest />, visitor(p))],
+  ['desk empty watchlist', 'ETH', (p) => desk(<>{parts.filter((x) => x.kind === 'watchlist').map(boxed)}</>, listless(p))],
   ['desk next trade', null, (p) => desk(<FirstSteps orders={false} held="ETH-PERP" />, p)],
   [
     'desk window of a trade',
@@ -1185,7 +1197,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Close all$/, (d) => d.draft?.do === 'close all'],
   [/^Close part$/, is('close')],
   [/^Cancel all$/, (d) => d.draft?.do === 'cancel' && (d.draft.orders as unknown) === 'all'],
-  [/^Cancel\b/, (d) => d.draft?.do === 'cancel'],
+  [/^Cancel\b/, (d) => d.draft?.do === 'cancel' && !!d.draft.orders?.length],
   [/^Edit margin$/, (d) => !!(d['popup'] as { margin?: unknown }).margin],
   [/^Share this trade$/, (d) => !!(d['popup'] as { share?: unknown }).share],
   [/^Close position$/, (d) => d.draft?.do === 'close' && d.draft.share === '1'],
@@ -1233,6 +1245,11 @@ const SENDS: [RegExp, RegExp][] = [
   [/^Go on Enter$/, /^reply m4 "go on"/],
   [/^Call it back\b/, /^reply m1 "stop"/],
   [/^(Take off|Unfollow|Stop watching|Remove .* from)\b/, /^change .*"remove"/],
+];
+/** Which way money is about to go after a word that fills in the form beside it. */
+const STANDS: [RegExp, [RegExp, RegExp]][] = [
+  [/^Take back$/, [/spending/i, /wallet/i]],
+  [/from your wallet to spending$/, [/wallet/i, /spending/i]],
 ];
 /** A held button says so itself, “Last” puts in the last price, which can stand there already, and a button that tells what was done has done it. */
 const QUIET = /^(Hold |It is set|Press a key|Last$)/;
@@ -1421,6 +1438,11 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
         d = opened.length ? kindOf(opened[0] as Dest) : calls[0]!.split(' ')[0]!;
       if (w.length > 1) (LEDS.get(w) ?? LEDS.set(w, new Map()).get(w)!).set(screen, d);
     }
+    const ends = STANDS.find(([w]) => w.test(says))?.[1],
+      stand = here('[aria-label=From],[aria-label=To]').map((x) =>
+        wordsOf([...x.querySelectorAll('[aria-checked=true],[aria-pressed=true]')][0] ?? x),
+      );
+    if (ends && stand.length > 1 && ends.some((e, i) => !e.test(stand[i]!))) wrong.push(`“${says}” moves it from ${stand.join(' to ')}`);
     const send = SENDS.find(([w]) => w.test(says));
     if (send) for (const c of calls) if (!send[1].test(c)) wrong.push(`“${says}” does “${c}”`);
     if (!opened.length && !calls.length && !changed && chosen !== 'true' && !QUIET.test(says)) wrong.push(`“${says}” does nothing`);
@@ -1545,7 +1567,9 @@ async function again(): Promise<string[]> {
     was = shown().join();
   for (let i = 0; i < Math.min(free().length, 4); i++) {
     const says = wordsOf(free()[i]!),
-      it = (): HTMLElement | undefined => here('button[aria-pressed]').find((b) => wordsOf(b) === says);
+      one = free()[i]!,
+      // Its words can change with it.
+      it = (): HTMLElement | undefined => (one.isConnected ? one : here('button[aria-pressed]').find((b) => wordsOf(b) === says));
     opened.length = 0;
     const field = typed();
     await press(it()!);
@@ -1720,12 +1744,46 @@ async function pairs(): Promise<string[]> {
   return out;
 }
 
+/** What the finger chose on the line through time stays when it lifts: left of now is the past, right of it “if”. */
+async function drags(it: () => HTMLElement, line: Through): Promise<string[]> {
+  const out: string[] = [],
+    name = it().getAttribute('aria-label');
+  for (const [x, is] of [
+    [200, 'then'],
+    [1500, 'if'],
+  ] as const) {
+    line.now();
+    for (const [k, clientX] of [
+      ['pointerdown', x + 40],
+      ['pointermove', x],
+      ['pointerup', x],
+    ] as const) {
+      await act(
+        async () =>
+          void it().dispatchEvent(
+            new PointerEvent(k, { clientX, clientY: 20, button: 0, pointerType: 'mouse', bubbles: true, cancelable: true }),
+          ),
+      );
+      await settle();
+    }
+    if (line.moment.is !== is || !line.held) out.push(`a drag on “${name}” to ${x} ends on “${line.moment.is}”`);
+  }
+  await act(async () => line.now());
+  return out;
+}
 /** Arrows: right and up is more or later, left and down is less or earlier, and the one undoes the other. A row of tabs goes on to the next. */
 async function arrows(): Promise<string[]> {
   const out: string[] = [];
   // One that the keyboard can’t reach is only for the hand.
   const all = (): HTMLElement[] => here('[role=slider][tabindex="0"]'),
     line = [...timesOf.values()].at(-1)?.line;
+  // The phone’s line is only for the hand.
+  const byHand = (): HTMLElement =>
+    here('[role=slider]:not([tabindex])').find((x) => /\btime\b/i.test(x.getAttribute('aria-label') ?? ''))!;
+  if (line && byHand()) {
+    await act(async () => line.reach('week'));
+    out.push(...(await drags(byHand, line)));
+  }
   // Some stand only in an open part of the page.
   for (const b of here('button[aria-expanded=false]')) if (FOLDS.test(wordsOf(b))) await press(b);
   for (let i = 0; i < all().length; i++) {
@@ -1759,27 +1817,7 @@ async function arrows(): Promise<string[]> {
     line.now();
     await go('ArrowRight');
     if (line.moment.is !== 'if') out.push(`arrow right on “${name}” doesn’t lead to “if”`);
-    for (const [x, is] of [
-      [200, 'then'],
-      [1500, 'if'],
-    ] as const) {
-      line.now();
-      for (const [k, clientX] of [
-        ['pointerdown', x + 40],
-        ['pointermove', x],
-        ['pointerup', x],
-      ] as const) {
-        await act(
-          async () =>
-            void it().dispatchEvent(
-              new PointerEvent(k, { clientX, clientY: 20, button: 0, pointerType: 'mouse', bubbles: true, cancelable: true }),
-            ),
-        );
-        await settle();
-      }
-      if (line.moment.is !== is || !line.held) out.push(`a drag on “${name}” to ${x} ends on “${line.moment.is}”`);
-    }
-    await act(async () => line.now());
+    out.push(...(await drags(it, line)));
   }
   return out;
 }
@@ -1847,7 +1885,7 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 // ---- the laws
 /** What may wait although everything is known: for something typed or chosen first, or at the end of a way. */
 const WAITS =
-  /^(Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$)/;
+  /^(Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$|Hold to )/;
 /** How often each law had something to look at: one that never has holds nothing. */
 const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, now: 0, clears: 0, sets: 0, ends: 0, answers: 0, rows: 0 };
 // Catches: a button that opens another coin, order, move, line or person than it names, keeps the one from before, stays dead after what it waited for came, or a second press, Enter, Escape or an arrow that does something else; the types are right either way, and the tests of one screen press only their own buttons.
@@ -2342,8 +2380,15 @@ const LEADS: [RegExp, RegExp][] = [
 it.each(SEARCHES)('%s: whatever the search offers does what it is called', async (name, draw) => {
   wayBack();
   await show(draw(plugOf()));
-  const wrong: string[] = [],
-    where = (): Element => (name === 'desk' ? modal()! : box),
+  const wrong: string[] = [];
+  // A press beside the phone’s search leaves it.
+  if (name === 'phone') {
+    await ask(name, 'btc');
+    await act(async () => box.querySelector<HTMLElement>('.found-veil')!.click());
+    await settle();
+    if (box.querySelector('.found-veil.on')) wrong.push('a press beside the search keeps it');
+  }
+  const where = (): Element => (name === 'desk' ? modal()! : box),
     offers = (): HTMLElement[] =>
       [...where().getElementsByTagName('button')].filter((x) => {
         for (let el: Element | null = x, i = 0; el && i < 4; el = el.parentElement, i++)
@@ -2351,6 +2396,7 @@ it.each(SEARCHES)('%s: whatever the search offers does what it is called', async
         return false;
       });
   for (const words of ['', 'btc', 'nothing of this name']) {
+    const led = new Map<string, string>();
     await ask(name, words);
     const many = offers().length;
     for (let i = 0; i < many; i++) {
@@ -2377,6 +2423,9 @@ it.each(SEARCHES)('%s: whatever the search offers does what it is called', async
         if (to && !to[1].test(over)) wrong.push(`“${says}” opens “${over.slice(0, 80)}”`);
         if (b.getAttribute('role') === 'option' && firstCoin(says)) {
           met.rows++;
+          // Two lines, two pages; only an open trade stands on the page of its coin.
+          if (led.has(over) && !/ (long|short) (?!.*closed)/.test(says)) wrong.push(`“${says}” and “${led.get(over)}” open the same`);
+          led.set(over, says);
           const price = name === 'phone' && says.match(/\b5\d,000/)?.[0];
           if (firstCoin(over) !== firstCoin(says) || (price && !`${over} ${typed()}`.replace(/,/g, '').includes(price.replace(',', ''))))
             wrong.push(`“${says}” opens “${over.slice(0, 80)}”`);
@@ -2428,6 +2477,12 @@ it('the line through time: left is the past, right is “if”, and whatever is 
       last = at;
     }
     expect(last).toBeCloseTo(way * 0.2, 6);
+  }
+  // Moved on without a word about the finger, it stays as it was: held or not.
+  for (const held of [true, false]) {
+    l.put({ is: 'if', move: 0.1 }, held);
+    l.put({ is: 'if', move: 0.15 });
+    expect(l.held).toBe(held);
   }
   // Held or let go at the same moment is told too.
   l.put({ is: 'if', move: 0.1 }, true);
