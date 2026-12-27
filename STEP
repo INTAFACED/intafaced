@@ -1,6 +1,5 @@
-const { spawnSync } = await import('node:child_process');
-const sh=(c,keep=14000,t=535000)=>{const s=Date.now();const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print('$ '+c.slice(0,60)+' -> '+r.status+' '+Math.round((Date.now()-s)/1000)+' s'); print((r.stdout+r.stderr).slice(-keep));};
-sh(`git fetch -q origin x10/lighter-letters; rm -rf /tmp/let-dist; cp -r /tmp/all-dist /tmp/let-dist; for f in ui/glass/glass base/fonts/inter base/fonts/geist ui/desk/look/fonts/instrument-sans; do n=$(basename $f); git show FETCH_HEAD:apps/customer/src/next/$f.woff2 > /tmp/w; for t in /tmp/let-dist/assets/$n-*.woff2; do cp /tmp/w $t; done; done; ls -la /tmp/let-dist/assets/*.woff2 | awk '{print $5,$9}'
-for l in "50,20" "10,40" "4,40"; do for d in base all let; do echo "== laptop first visit $l $d"; node apps/customer/speed/time.mjs --dist /tmp/$d-dist --only "laptop first visit" --runs 5 --line $l 2>&1 | tail -3; done; done
-for d in base all let; do echo "== phone home 10,40 slow 4 $d"; node apps/customer/speed/time.mjs --dist /tmp/$d-dist --only "phone home" --runs 5 --line 10,40 --slow 4 2>&1 | tail -3; done
-for d in base all let; do echo "== laptop home 10,40 $d"; node apps/customer/speed/time.mjs --dist /tmp/$d-dist --only "laptop home" --runs 5 --line 10,40 2>&1 | tail -3; done`);
+const { pathToFileURL } = await import('node:url'); const fs=await import('node:fs'); const zlib=await import('node:zlib');
+fs.writeFileSync('/tmp/names.mjs', fs.readFileSync('apps/customer/deployment/first-files.mjs','utf8'));
+const { firstNames } = await import('/tmp/names.mjs');
+const D='/tmp/let-dist'; const p=firstNames(D); const w=(n)=>{const b=fs.readFileSync(D+'/'+n);return /\.(js|css|html)$/.test(n)?zlib.brotliCompressSync(b,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:10}}).length:b.length;};
+for (const [page,all] of Object.entries(p)) { const r=all.map(n=>[n,w(n),fs.statSync(D+'/'+n).size]).sort((a,b)=>b[1]-a[1]); print(page,r.reduce((s,x)=>s+x[1],0),r.length,'files'); for(const x of r.slice(0,page==='desk'?26:12)) print('  ',x[1],x[2],x[0].replace('/assets/','').slice(0,80)); }
