@@ -1,4 +1,5 @@
 /** Phone Markets room and reusable market picker list. */
+import { dayOf } from '../../base/day.ts';
 import { memo, startTransition, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp, isZero, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
@@ -9,7 +10,7 @@ import { Face, Moved, Price, biggest, pct, tone, useKnown, usePlug } from '../co
 import { Why, useGap, useWhy } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
-import { Small } from '../glass/small.tsx';
+import { Small, useSinceTone } from '../glass/small.tsx';
 import { Line, Tile, still } from './home.tsx';
 import { useOpens } from './opens.ts';
 import { apart } from './place.ts';
@@ -66,7 +67,7 @@ export function MarketsRoom(): JSX.Element {
     return all
       .flatMap((a) => {
         const f = board?.rows[a.id],
-          c = back === '1D' ? quotes?.[a.main]?.change24h : f?.[OF[back]];
+          c = back === '1D' ? dayOf(quotes?.[a.main]).move : f?.[OF[back]];
         return f && toPixel(f.volume ?? '0') > 2e6 && c ? [[a.id, Math.abs(Number(c))] as const] : [];
       })
       .sort((x, y) => y[1] - x[1])
@@ -136,7 +137,7 @@ export function MarketsRoom(): JSX.Element {
               id={id}
               back={back}
               far={today ? null : (board?.rows[id]?.[OF[back]] ?? '')}
-              more={today ? timesOf(board?.rows[id]) : `${pct(board?.rows[id]?.day, 1)} in 24h`}
+              more={today ? timesOf(board?.rows[id]) : 'day'}
             />
           ))}
         </section>
@@ -176,7 +177,7 @@ export function MarketsList({
   const ranked = useKept([choices, sort, back, ready], () => {
     if (!moving) return choices;
     const quotes = known(plug.quotes.read()),
-      change = (a: Asset) => (back === '1D' ? quotes?.[marketOf(a, buy)]?.change24h : board?.rows[a.id]?.[OF[back]]);
+      change = (a: Asset) => (back === '1D' ? dayOf(quotes?.[marketOf(a, buy)]).move : board?.rows[a.id]?.[OF[back]]);
     return [...choices].sort((a, b) => {
       const x = change(a),
         y = change(b);
@@ -186,7 +187,7 @@ export function MarketsList({
   // A price tick only changes membership when a change arrives, goes away or crosses zero.
   const today = known(
     usePart(plug.quotes, (quotes) =>
-      moving && back === '1D' ? ranked.map((a) => direction(quotes[marketOf(a, buy)]?.change24h)).join('') : null,
+      moving && back === '1D' ? ranked.map((a) => direction(dayOf(quotes[marketOf(a, buy)]).move)).join('') : null,
     ),
   );
   const sides = moving && back !== '1D' ? ranked.map((a) => direction(board?.rows[a.id]?.[OF[back]])).join('') : today;
@@ -355,7 +356,8 @@ const MarketRow = memo(function MarketRow({
   /** What it did in the week or the month; null while the list shows the day, which moves with the price. */ far: Dec | null;
 }): JSX.Element {
   const open = useOpens(),
-    place = apart(usePlug(), a);
+    place = apart(usePlug(), a),
+    ink = useSinceTone(marketOf(a, buy));
   return (
     <Line
       className="have"
@@ -363,7 +365,7 @@ const MarketRow = memo(function MarketRow({
       face={<Face of={a.symbol} share={a.group === 'stock'} />}
       name={a.name ?? a.symbol}
       sub={<span data-open>{`${a.symbol}${place ? ` ${place}` : ''}${says ? `, ${says}` : ''}`}</span>}
-      mid={<Small path={path} hand={still} {...(back !== '1D' && far ? { tone: tone(far, 4) as 'up' } : {})} />}
+      mid={<Small path={path} hand={still} tone={far === null ? ink : back !== '1D' && far ? (tone(far, 4) as 'up') : undefined} />}
       b={<Price id={marketOf(a, buy)} />}
       d={far === null ? <Moved id={marketOf(a, buy)} /> : <span className={tone(far || null, 4)}>{far ? pct(far) : '–'}</span>}
     />

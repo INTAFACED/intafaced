@@ -80,7 +80,6 @@ export function Scrub(): JSX.Element {
       if (v === null) return null;
       return s !== null && Math.abs(Number(v) - Number(s)) < seeing(Number(v)) ? s : (stood.current = v);
     }),
-    lost = read.is === 'unknown',
     only = usePartOnly(),
     all = only ? null : known(read),
     span = useSyncExternalStore(line.watch, () => line.span),
@@ -96,10 +95,10 @@ export function Scrub(): JSX.Element {
     trades = known(usePart(plug.positions, (p) => p.length > 0)),
     asked = useWould((t) => t.total) !== null,
     some = coins !== false || trades !== false || asked,
-    // The right side is a sum of everything, so it waits until everything is there. The page keeps its height meanwhile.
+    // The right side is a sum of everything, so it waits until everything is there. The page keeps its height meanwhile, and while it can't be read.
     counted = useCounted(),
     moves_ = some && counted === 'all',
-    H = some && !lost ? HIGH : LOW;
+    H = some ? HIGH : LOW;
   const box = useRef<HTMLDivElement>(null),
     ink = useRef<HTMLCanvasElement>(null),
     [w, setW] = useState(0),

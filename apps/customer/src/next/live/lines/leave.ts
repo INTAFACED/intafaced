@@ -145,6 +145,11 @@ function positionCandidate(
 
   // Never say "has no stop" when stops couldn't be read (`guardsRead === 'unknown' || guardsRead === 'old'`).
   if (cover.is === 'unread') {
+    // Right after an order of theirs the list is only on its way. After a close the trade itself is gone a moment later.
+    if (pos.guardsCome) {
+      stillRead.add(pos.market);
+      return null;
+    }
     const stake = isDec(pos.value) && sign(pos.value) > 0 ? pos.value : '0';
     return {
       rank: 1,
@@ -301,6 +306,12 @@ function positionCandidate(
       market: pos.market,
     },
   };
+}
+
+/** A trade lacks a part of its protection, and what it could lose is still being read: its sentence follows in a moment. */
+export function leaveComes(facts: Facts): boolean {
+  const positions = facts.mode === 'watching' ? null : val(facts.positions);
+  return !!positions?.some((pos) => isDec(pos.size) && sign(pos.size) > 0 && coverOf(pos).is !== 'whole' && lossComes(pos.market, facts));
 }
 
 /** Exact dollar stake of waiting entry orders that could open a position while away. */

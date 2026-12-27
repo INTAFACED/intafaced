@@ -1,6 +1,7 @@
 import { madeInCents } from '../../../base/total.ts';
 import { whileItRests } from '../../../base/press';
 import { LossLine } from '../../columns/LossLine.tsx';
+import { SmallerLine } from '../../columns/SmallerLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
@@ -274,10 +275,12 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             : null
           : null
         : (aim?.makes ?? atTarget(v));
+  /** Whose auto-sell or auto-close the words mean: the open position's while the order only makes it smaller, else the order's own. */
+  const guarded = selected ? selected.side : side;
   const exitLabel = (what: 'stop' | 'target') => {
     const fromNow = !own && aheadAt(v, what) !== null;
     const basis = fromNow ? ' from now' : !part && v?.effect === 'adds' ? ' from entry' : '';
-    const word = what === 'stop' ? stopNoun(side) : 'target';
+    const word = what === 'stop' ? stopNoun(guarded) : 'target';
     return <span aria-label={`Estimated profit or loss${basis} if filled at the ${word}`}>{`At ${word}${basis}`}</span>;
   };
   const smaller =
@@ -369,7 +372,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     // Post only has its tick. The list is there only for what the tick can't say.
     fills = rests && !t.ladder && (t.ways?.once || t.ways?.time || t.lasts === 'now or never' || t.lasts === 'time');
   const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
-  const guardCap = stopCap(side);
+  const guardCap = stopCap(guarded);
   const exits: Exit[] = [];
   if (!selected && t.protect)
     exits.push({
@@ -726,6 +729,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             />
           )}
         </Field>
+        {t.smaller && <SmallerLine {...t.smaller} chips="chips" chosen="active" press={t.typeSize} />}
         {byLoss && (
           <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
             Details
@@ -793,7 +797,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               type="button"
               onClick={(e) => {
                 t.enableTarget(!t.targetEnabled);
-                t.targetTo(t.targetEnabled ? '' : t.ref && valid(t.ref) ? shifted(m, t.ref, side === 'long' ? '1.04' : '0.96') : '');
+                t.targetTo(
+                  t.targetEnabled ? '' : t.starts && valid(t.starts) ? shifted(m, t.starts, side === 'long' ? '1.04' : '0.96') : '',
+                );
                 if (t.targetEnabled) return;
                 // Its distances stand there at once, without a press on the field. Another ticket may be open: only this one's field is meant.
                 const ticket = e.currentTarget.closest('.ticket');
@@ -843,7 +849,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           )}
         </div>
         {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
-        <ExitFields m={m} from={t.when ?? t.ref} exits={exits} />
+        <ExitFields m={m} from={t.when ?? t.starts} exits={exits} />
         {v?.value != null && (
           <div className="estimate sizing">
             <Pair name={units(v.size) + ' ' + m.base}>
@@ -954,7 +960,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                   <small>Est. after fees</small>
                 </Pair>
                 {part && (
-                  <Pair name={`${stopCap(side)} covers`}>
+                  <Pair name={`${guardCap} covers`}>
                     <span className="warn">
                       {units(part.covers)} of {units(part.of)}
                     </span>
@@ -966,7 +972,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                       {exitLabel('stop')}
                       <b className={tone(ifStop)}>{makes(ifStop)}</b>
                       {near && <small>{makes(near) + ' opened at ' + price(v?.price, m)}</small>}
-                      {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m), side)}</small>}
+                      {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m), guarded)}</small>}
                     </span>
                   )}
                   {ifTarget != null && (

@@ -1,4 +1,6 @@
 /** The few pieces every page is made of: a head, a section, a row, a field, a button. All stand on the same lines, 25 px apart. */
+import { dayOf, type DayMove } from '../../base/day.ts';
+import { DaySpan, NyMark } from '../../base/day-words.tsx';
 import { dateWords } from './locale.ts';
 import {
   createContext,
@@ -204,18 +206,19 @@ export const costOf = (n: Need): string =>
   n.cost
     ? `${cash(n.cost)}${n.when ? ` ${n.when}` : ''}`
     : (n.says ?? (n.market ? 'What that can cost isn’t known right now' : 'It stays where it is until then'));
-/** An amount of a coin, in at most `most` figures: nobody reads the eighth digit in a list. */
+/** Up to this many figures an amount always stands whole, however little room its list asked for: a trade of 0.00998 BTC never reads 0.0099. */
+const WHOLE = 8;
+/** An amount of a coin. A longer one keeps about `most` figures and ends in "…", so that what is left of it is never read as the amount. */
 export function many(of: Dec, most = 6): string {
   const a = seen(of);
   if (a === null) return '–';
-  // a tiny amount keeps its first two digits: it is never shown as none
   const [w = '0', d = ''] = abs(a).split('.'),
-    keep = Math.max(
-      0,
-      Math.min(d.length, w === '0' && /[1-9]/.test(d) ? Math.max(most, d.search(/[1-9]/) + 2) : most - (w === '0' ? 0 : w.length)),
-    );
-  const cut = round(a, Math.min(18, keep), 'floor').split('.');
-  return `${cut[0]!.replace('-', '−').replace(/\B(?=(\d{3})+$)/g, ',')}${cut[1] ? `.${cut[1]}` : ''}`;
+    whole = `${sign(a) < 0 ? '−' : ''}${w.replace(/\B(?=(\d{3})+$)/g, ',')}`,
+    before = w === '0' ? 0 : w.length;
+  if (!d || before + d.length <= Math.max(most, WHOLE)) return d ? `${whole}.${d}` : whole;
+  // a tiny amount keeps its first two digits: it is never shown as none. One decimal always stays, or "…" would read as more thousands.
+  const keep = Math.max(1, most - before, before ? 0 : d.search(/[1-9]/) + 2);
+  return keep < d.length ? `${whole}.${d.slice(0, keep)}…` : `${whole}.${d}`;
 }
 /** A waiting order on a chart, in a list or in the answer to a question. */
 export const waitingOrder = (o: Order): string => `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(waitingSize(o))}`;
@@ -260,9 +263,32 @@ export const Price = memo(function Price({ id, live }: { id: MarketId; live?: bo
     m = useMarket(id);
   return <span>{p ? priced(m, p) : p === undefined ? '…' : '–'}</span>;
 });
-export const Moved = memo(function Moved({ id, live }: { id: MarketId; live?: boolean }): JSX.Element {
-  const p = quoteOf(id, live, (q) => q.change24h);
-  return <span className={tone(p, 4)}>{p ? pct(p) : '–'}</span>;
+/** Both parts of one reading, so that a figure never stands under the label of another. */
+export function useDay(id: MarketId, live?: boolean): DayMove {
+  const k = quoteOf(id, live, (q) => {
+      const { move, closed } = dayOf(q);
+      return `${move ?? ''}|${closed ?? ''}`;
+    }),
+    [move, closed] = (k ?? '|').split('|');
+  return { move: move || null, closed: closed ? Number(closed) : null };
+}
+export const Moved = memo(function Moved({ id, live, hangs }: { id: MarketId; live?: boolean; hangs?: boolean }): JSX.Element {
+  const { move, closed } = useDay(id, live);
+  return (
+    <span className={tone(move, 4)}>
+      {move ? pct(move) : '–'}
+      <NyMark closed={closed} hangs={hangs} />
+    </span>
+  );
+});
+/** The same where its label stands beside it: "+0.65% in 24h", and for a share "since NY close". */
+export const MovedIn = memo(function MovedIn({ id, live, places }: { id: MarketId; live?: boolean; places?: number }): JSX.Element {
+  const { move, closed } = useDay(id, live);
+  return (
+    <>
+      <span className={tone(move, 4)}>{move ? pct(move, places) : '–'}</span> <DaySpan closed={closed} else="in 24h" />
+    </>
+  );
 });
 /** How far the price has to go until there. */
 export const Away = memo(function Away({ id, to }: { id: MarketId; to: Dec }): JSX.Element {

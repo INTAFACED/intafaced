@@ -1251,6 +1251,51 @@ describe('whose money it is', () => {
     expect(then.pastFor('1W everything').read()).toMatchObject({ value: { note: `${why}, so it isn’t counted here.` } });
     expect(moneyWith().statements.read()).toEqual({ is: 'unknown', why: `${why}.` });
   });
+  // Catches: "Correction −$11,848.56" and a month that begins under zero (the beta, 27 Dec 2026): the exchange paid into the person's own wallet, the
+  // money went on from there, and the wallet's list begins later or lost it. Then the way in counted alone. Nothing but the figures shows it.
+  it.each([
+    ['begins later', 3, [400, 420.5], 'What moved in your wallet on Base Sepolia before then isn’t listed.'],
+    ['lost it', null, [400, 400, 420.5], 'Some dollars left your wallet in a way no list shows, so you may have had more then.'],
+  ])('counts nothing back past a payment to an empty wallet whose list %s', async (_what, days, line, why) => {
+    account('0xann', 'ann', '420.5');
+    history('0xann');
+    const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    const known = (...of: [number, string][]) => ({ known: true, value: of.map(([n, value]) => ({ at: ago(n), value })) });
+    const pnl = known([6.9, '0'], [3.5, '0'], [2, '0'], [0, '20.5']);
+    const record = ok({ pnl, accountValue: known([6.9, '0'], [3.5, '400'], [2, '400'], [0, '420.5']) });
+    for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+    const fees = { fee: { known: true, value: '0' }, networkFee: { known: true, value: '1' } };
+    const left = { nonce: '1', asset: 'USDC', amount: '600', destination: '0xann', status: 'done', askedAt: ago(4), ...fees };
+    w.answers.set('next-withdrawals:0xann', ok([left]));
+    const from = days === null ? 0 : Date.parse(ago(days));
+    w.answers.set('passage', ok({ network: 'Base Sepolia', chainId: 84532, from, coins: null, rows: [], costs: [] }));
+    w.answers.set('wallet', ok({ rows: [], unread: [] }));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    // the first month was kept while the list still told all of it
+    w.answers.set('months', ok({ opening: { at: ago(6.9), value: '0', made: '0', prices: [] }, months: [] }));
+    const [then, { moneyWith }] = [await import('./then'), await import('./rooms')];
+    const worth = then.worth('1W', 'everything').read();
+    expect('value' in worth && worth.value.map((one) => one.v)).toEqual(line);
+    expect(then.change('1W', 'everything').read()).toEqual({ is: 'unknown', why });
+    const now = moneyWith().statements.read();
+    if (!('value' in now)) throw new Error(now.is);
+    const first = now.value.at(-1)!;
+    expect([first.start, first.note, now.value.some((one) => one.corrected)]).toEqual(['400', why, false]);
+  });
+  // Catches: "Your first month begins when money comes in" for somebody who has money, for as long as one of their networks is silent.
+  it('says why a first month can’t be told, instead of that no money ever came', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    w.answers.set('wallet', no);
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const at = new Date(Date.now() - 6.9 * 86_400_000).toISOString();
+    w.answers.set('months', ok({ opening: { at, value: '250', made: '0', prices: [] }, months: [] }));
+    const { moneyWith } = await import('./rooms');
+    expect(moneyWith().statements.read()).toEqual({
+      is: 'unknown',
+      why: 'Your wallet on Base Sepolia couldn’t be read, so it isn’t counted here.',
+    });
+  });
   it.each([
     ['holds something', ok({ rows: [{ symbol: 'ETH', token: null, amount: '1' }], unread: [] })],
     ['has a coin that can’t be read', ok({ rows: [], unread: ['USDC'] })],
@@ -1411,6 +1456,61 @@ describe('whose money it is', () => {
     });
     for (const one of [money.days!('1M'), money.years!, money.results('1M'), money.statements])
       expect(one.read()).toEqual({ is: 'unknown', why: `${why}.` });
+  });
+  // Catches: a failed list of withdrawals or of what was sent told as "nothing left trading", so that profit already taken out was offered again (#19651).
+  it('knows what left trading only once the exchange’s lists of it are read', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const [{ leftRead }, { moneyWith }] = [await import('./lists'), await import('./rooms')];
+    expect(leftRead.read()).toBe(true);
+    const nothing = { data: null, failure: null, at: 0 };
+    for (const list of ['next-withdrawals:0xann', 'next-departures:0xann']) {
+      const reading = w.readings.get(list)!;
+      reading.set(no);
+      expect([moneyWith().moves.read().is, leftRead.read()]).toEqual(['known', false]);
+      reading.set(nothing);
+      expect(leftRead.read()).toBe(false);
+      reading.set(ok([]));
+      expect(leftRead.read()).toBe(true);
+    }
+  });
+  // Catches: $600 gone from the exchange without a line in its list of withdrawals, and the profit from before it offered as if it still lay there. And no
+  // offer for a minute after every close, because the exchange's record is from before it and a price moved in between.
+  it('knows whether the lists explain what lies in trading, also right after a trade that the exchange’s record doesn’t have yet', async () => {
+    const [now, soon] = [Date.now(), Date.now() + 60_000].map((at) => new Date(at).toISOString());
+    const left = ok([{ departureId: '1:0x2', kind: 'withdrawal', asset: 'USDC', amount: '600', fee: null, to: '0xann', leftAt: now }]);
+    const costs = { venueFee: '4', builderFee: '0', feeAsset: 'USDC' };
+    const closed = {
+      fillId: 'c',
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      price: '20000',
+      amount: '0.5',
+      role: 'taker',
+      realisedPnl: '44',
+      ...costs,
+    };
+    const traded = ok([{ ...closed, filledAt: soon }]);
+    const [list, week, record] = ['next-departures:0xann', 'f:0xann:origins', 'perps-account-history:0xann:all'];
+    for (const [dollars, answers, is] of [
+      ['1020.5', {}, true],
+      ['420.5', {}, false],
+      ['420.5', { [list]: left }, true],
+      ['1060.5', {}, false],
+      ['1060.5', { [week]: traded }, true],
+      ['460.5', { [week]: traded }, false],
+      ['1020.5', { [record]: no }, false],
+      ['1020.5', { [record]: { data: null, failure: null, at: 0 } }, 'loading'],
+    ] as const) {
+      vi.resetModules();
+      w.readings.clear();
+      w.answers.clear();
+      account('0xann', 'ann', dollars);
+      history('0xann');
+      for (const [key, answer] of Object.entries(answers)) w.answers.set(key, answer);
+      const { explained } = await import('./then');
+      expect([dollars, Object.keys(answers), explained.read()]).toEqual([dollars, Object.keys(answers), is]);
+    }
   });
   // Catches: eight lists silent at once, and the headline of the week went from $1,207.25 to $1,210.25, the fees of those that were left, over days
   // that came to $1,207.26 (a walk on the beta, 25 Dec 2026).

@@ -537,6 +537,8 @@ export interface Money {
   ways: Live<readonly Way[]>;
   /** Open ones first, then the newest. */
   moves: Live<readonly Move[]>;
+  /** Those of them that came into trading or left it, without waiting for years of trades. Known only while no list behind them is missing. */
+  crossed?: Live<readonly Move[]>;
   move(id: string): Live<Move | null>;
   /** Everybody they sent money to, the last one first, then those they only named: `times` 0 and `lastSent` null. */
   people: Live<readonly Somebody[]>;

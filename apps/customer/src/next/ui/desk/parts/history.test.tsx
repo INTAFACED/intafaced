@@ -438,6 +438,46 @@ test('History of a lent account has closed trades with their day, and of a paste
   ]);
 });
 
+// Catches: a coin sale in a person's own History read 'Entry', the word of the purchases (27 Dec 2026).
+test('your own coin sale is never called an entry, and a fill that opened a trade still is', async () => {
+  const fill = (id: string, market: string, side: Fill['side'], profit: Fill['profit']): Fill => ({
+    id,
+    market,
+    side,
+    size: '1.44',
+    price: '68.85',
+    fee: '0.05',
+    profit,
+    at: 0,
+  });
+  const plug = partial<Plug>({
+    who: IN,
+    fills: known([
+      fill('sold', 'HYPE-USDC', 'sell', null),
+      fill('sold-told', 'HYPE-USDC', 'sell', '3.20'),
+      fill('bought', 'HYPE-USDC', 'buy', null),
+      fill('short', 'BTC-PERP', 'sell', null),
+      fill('closed', 'BTC-PERP', 'buy', '-2.50'),
+    ]),
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  expect([...document.querySelectorAll('tbody tr')].map((row) => row.querySelectorAll('td')[5]?.textContent)).toEqual([
+    'Unknown',
+    '+$3.20',
+    'Entry',
+    'Entry',
+    '−$2.50',
+  ]);
+});
+
 // Catches: on a wide screen, and beside a recorded trade, Open orders and an empty History stood next to each other with the same price ranges in both.
 test('an empty History is one quiet line and repeats no other box', async () => {
   vi.doMock('../FirstTrade', () => ({ FirstSteps: () => <table /> }));

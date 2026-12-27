@@ -7,6 +7,7 @@ import { costOf, typedNumber } from './kit.tsx';
 import { hear } from './left.ts';
 import { closesWhat, draftTitle, guarded, notYet } from './sure.tsx';
 import { coinRisks, leadsTo, needs, received, pressOf } from './trail.ts';
+import { takesAway } from './waiting.ts';
 
 // Catches: "Hold to set the target" and "Your target stands" for a target that was taken away.
 it('never says of a stop or a target that was taken away that it stands', () => {
@@ -18,6 +19,12 @@ it('never says of a stop or a target that was taken away that it stands', () => 
   expect(says('entry', 'keep')).toEqual(['Set the stop', 'Your stop stands']);
   expect(says('50', '70')).toEqual(['Set the stop and the target', 'Your stop and the target stand']);
   expect(says('50', 'none')).toEqual(['Change the stop and the target', 'Your stop and the target are changed']);
+});
+
+// Catches: "Its auto-sell goes with it." and right below it "This takes your stop away." on the review of a close.
+it('says once that a stop goes: a close does so in its sentence', () => {
+  expect(takesAway({ removes: ['stop'], effect: 'closes' })).toBeNull();
+  expect(takesAway({ removes: ['stop'] })).toBe('This takes your stop away.');
 });
 
 // Catches: "Hold to close everything" on a review that leaves one trade open or closes only a share.

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
 import { askEarly } from '../shared/early-question';
+import { watchFiles } from './late-files';
 import { NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
 
 /** The files that each page of the app starts with, beside those that every page needs. */
@@ -78,7 +79,7 @@ export const STILL = `function (desk, narrow, W, H) {
  * What runs in the head, before any file of the app is there: it asks who is signed in, and asks for the files of the page that this address opens.
  * Each file names the next one only once it runs, a step to the server every time, so all of them are asked for here, in one.
  */
-export const bootScript = (files: PageFiles) => `(function () {
+export const bootScript = (files: PageFiles, frame = '', sheets: readonly string[] = [], rest?: string) => `(function () {
   try {${askEarly}
   } catch (e) {}
   var files = ${JSON.stringify(files)};
@@ -170,7 +171,21 @@ export const bootScript = (files: PageFiles) => `(function () {
       line.append(again);
     });
   }
-  files[page !== 'door' && narrow ? 'phone' : page].forEach(function (href) {
+  var own = files[page !== 'door' && narrow ? 'phone' : page], font = /[.]woff2$/, lettered;
+  // Until the files are here the desk's own frame stands (\`next/frame/\`), for everybody who doesn't come from the film. It asks for its other half itself,
+  // and on a first visit for its letters. The name of this script is the version: it holds the names of all files.
+  if (page === 'desk' && !narrow && !held) try {
+    ${frame}
+    lettered = deskFrame({
+      sheets: ${JSON.stringify(sheets)},
+      letters: own.find(function (href) { return font.test(href); }),
+      rest: ${JSON.stringify(rest)},
+      version: (document.currentScript || {}).src,
+      asked: asked,
+    });
+  } catch (e) {}
+  own.forEach(function (href) {
+    if (href === ${JSON.stringify(rest ?? '')} || (lettered && font.test(href))) return;
     var hint = document.createElement('link');
     hint.rel = /[.]js$/.test(href) ? 'modulepreload' : 'preload';
     if (hint.rel === 'preload') hint.as = /[.]css$/.test(href) ? 'style' : 'font';
@@ -178,6 +193,7 @@ export const bootScript = (files: PageFiles) => `(function () {
     hint.setAttribute('href', href);
     document.head.append(hint);
   });
+  if (!held) (${watchFiles})(page === 'desk' && !narrow);
 })();
 `;
 
@@ -191,6 +207,8 @@ const NEXT_PAGE: Readonly<Record<NextPage, RegExp>> = {
   phone: /\/src\/next\/ui\/phone\/index\.tsx$/,
   door: /\/src\/next\/ui\/door\/index\.tsx$/,
 };
+/** What the desk's frame has beside its first picture. The head script asks for it, and no other file. */
+const REST = /\/src\/next\/frame\/run\.ts$/;
 
 /** The letters each page writes with. Until they are there it shows no figure, and by itself a browser asks for them only once the first word is laid out. */
 const LETTERS: Readonly<Record<NextPage, readonly string[]>> = {
@@ -229,8 +247,10 @@ function firstFiles(bundle: Rolldown.OutputBundle, page: string, base: string): 
     Object.values(bundle).flatMap((one) =>
       one.type === 'asset' && one.originalFileNames.some((name) => LETTERS[is].includes(name)) ? [base + one.fileName] : [],
     );
-  const more = (is: NextPage) => [...files(NEXT_PAGE[is]).filter((name) => !start.includes(name)), ...letters(is)];
-  return { start, pages: { desk: more('desk'), home: more('home'), phone: more('phone'), door: more('door') } };
+  const more = (is: NextPage, first: readonly string[] = []) => [
+    ...new Set([...first, ...files(NEXT_PAGE[is]).filter((name) => !start.includes(name)), ...letters(is)]),
+  ];
+  return { start, pages: { desk: more('desk', files(REST)), home: more('home'), phone: more('phone'), door: more('door') } };
 }
 
 /** What the modules of a build belong to. Every set holds whatever its members import, too. */
@@ -311,6 +331,8 @@ function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
     const name = owners && owners.size === 1 ? `${[...owners][0]}_later` : rawName;
     return { name, owners, modules: reach(root) };
   });
+  // Nothing of the app imports the rest of the desk's frame: the page itself asks for it. So what it shares with the desk has a file of its own.
+  more.push({ name: 'frame', owners: null, modules: reach(app.replace(/boot\.tsx$/, 'frame/run.ts')) });
   return { page: reach(page), door: reach(door), start: reach(app), pages, more };
 }
 
@@ -352,7 +374,8 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
   }));
 }
 
-export function pageBoot(small: (script: string) => string = (script) => script): Plugin {
+/** `frame`: the first picture of the desk as one plain script that holds the function `deskFrame` (`next/frame/first.ts`). */
+export function pageBoot(small: (script: string) => string = (script) => script, frame = async (): Promise<string> => ''): Plugin {
   let base = '/';
   return {
     name: 'intafaced:page-boot',
@@ -361,7 +384,7 @@ export function pageBoot(small: (script: string) => string = (script) => script)
     configResolved(config) {
       base = config.base;
     },
-    generateBundle(_options, bundle) {
+    async generateBundle(_options, bundle) {
       const lost = Object.entries(NEXT_PAGE).find(([, part]) => filesOf(bundle, part).scripts.length === 0);
       if (lost) return this.error(`page-boot: no file holds the app's ${lost[0]}, so it would open a step later`);
       const mute = Object.values(LETTERS)
@@ -372,7 +395,12 @@ export function pageBoot(small: (script: string) => string = (script) => script)
       if (!html || html.type !== 'asset' || typeof html.source !== 'string') return this.error('page-boot: index.html is missing');
       if (!html.source.includes('</title>')) return this.error('page-boot: index.html has no <title>');
       const { start, pages } = firstFiles(bundle, html.source, base);
-      const source = small(bootScript(pages));
+      const [rest] = filesOf(bundle, REST).scripts;
+      const late = filesOf(bundle, REST).scripts.find((name) => start.includes(base + name));
+      if (late) return this.error(`page-boot: the desk's frame needs ${late}, so it would stand no sooner than the app itself`);
+      // In the order in which the desk loads them: those of every page first.
+      const sheets = [...start, ...pages.desk].filter((name) => name.endsWith('.css'));
+      const source = small(bootScript(pages, await frame(), sheets, rest && base + rest));
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });
       // Every page needs these, so they stand in the page itself: a browser asks for them before any script has run.

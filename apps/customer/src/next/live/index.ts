@@ -11,7 +11,8 @@ import { venueApi } from '../../features/trade/venue-api';
 import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
-import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
+import { visitAt } from '../places';
+import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { oneLineOn } from '../base/one-line';
 import { worstDayFromPastPrices, worstDayFromVenueCandles, type WorstDayMove } from '../base/worst-day';
@@ -37,11 +38,11 @@ import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
 import { drawn, moneyWith } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
-import { everyFundingKey } from './money/lists';
+import { everyFundingKey, leftRead } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
-import { createLines, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
+import { createLines, createSoldLine, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
@@ -59,7 +60,8 @@ import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
-import { createSay, seenNow, type SayDeps } from './say';
+import { createComing } from './say/coming';
+import { seenNow, type SayDeps } from './say/seen-now';
 import {
   beginAsVisitor,
   answered,
@@ -417,7 +419,18 @@ const own = <T>(name: string, load: (signal: AbortSignal) => Promise<ApiResult<T
     },
   };
 };
-const watched = own<AlertList>('watched', (signal) => listAlerts(api.read(), signal), WATCHED_MS, 'What waits can’t be read right now.');
+const newestWatched = cell<AlertList | null>({ is: 'known', value: null, at: 0 });
+const watched = own<AlertList>(
+  'watched',
+  async (signal) => {
+    const user = userId.read();
+    const now = await listAlerts(api.read(), signal);
+    if (now.ok && !signal.aborted && userId.read() === user) newestWatched.set({ is: 'known', value: now.data, at: Date.now() });
+    return now;
+  },
+  WATCHED_MS,
+  'What waits can’t be read right now.',
+);
 const rang = own(
   'rang',
   (signal) => listAlertTriggers(api.read(), { limit: 100 }, signal),
@@ -435,6 +448,7 @@ const alerts = createAlerts({
   api: () => api.read(),
   userId,
   kept: watched.now,
+  newest: newestWatched,
   rang: derive((get) => map(get(rang.now), ({ items }) => items)),
   quota: quota.now,
   ways: derive((get) => map(get(notifyChannels.now), alertWaysOf)),
@@ -447,6 +461,13 @@ const alerts = createAlerts({
   quote: market.quote,
   permission: () => readPermission(browserHost()),
 });
+/** What reads a typed line comes after the page. Both that need it share the one file. */
+const reader = createComing(() => import('./say/whole'));
+/** Home shows somebody with nothing open a sentence and what it would do, without a letter from them. As soon as Home reads that, the reader is on its way. */
+const openTrades: Plug['positions'] = reader.firstBy(
+  account.positions,
+  (now) => 'value' in now && now.value.length === 0 && visitAt(location).room === 'home',
+);
 const waiting = createWaits({
   api: () => api.read(),
   venue: () => venue.read(),
@@ -456,6 +477,7 @@ const waiting = createWaits({
   kept: derive((get) => map(get(watched.now), ({ items }) => items)),
   again: watched.again,
   seen: () => seenNow(typed),
+  read: reader.wait,
   positions: account.positions,
   holds: (id) => orders.seen(id)?.positions.map(({ symbol, side, size }) => ({ market: symbol, side, size })),
   preview: orders.preview,
@@ -500,7 +522,7 @@ const ownRules = createRules({
   },
 });
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
-const saying = createSay(typed);
+const saying = reader.say(typed);
 
 const { anew: inboxAnew, ...inbox } = createInbox({ api: () => api.read(), userId, own });
 const { which, ...ownCopy } = createCopy({
@@ -577,6 +599,8 @@ const safeMoney = createSafeMoneyPart({
     ),
   ways: liveMoney.ways,
   moves: liveMoney.moves,
+  leftRead,
+  explained: then.explained,
   trades,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
   moneyPreview: (draft) => liveMoney.preview(draft),
@@ -696,6 +720,8 @@ const devicePushWays: Live<readonly NoticeWay[]> = derive((get): Known<readonly 
   return { ...state, value };
 });
 const lineKept = keeper(riskScope, { visitor: false });
+/** What their orders usually came to, from the moment money left trading. */
+const usualSize = lineKept<UsualKept | null>('usual-size', null);
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
   account: money.ownAccount,
@@ -720,8 +746,18 @@ const oneLine = createLines({
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
   noticeWays: devicePushWays,
   permission: () => readPermission(browserHost()),
-  extraLines: [safeMoney.line],
+  extraLines: [safeMoney.line, createSoldLine({ fills: account.readFills, quote: market.quote, markets: market.markets })],
 });
+
+/** Whether it had something to say, for the place that is kept for it at the next visit. */
+const said = remembered(
+  'said',
+  derive((get): Known<boolean> => {
+    const [now, soon] = [get(oneLine.lines.now), oneLine.lines.soon && get(oneLine.lines.soon)];
+    if ('value' in now && now.value) return { is: 'known', value: true, at: now.at };
+    return soon && (!('value' in soon) || soon.value !== 'no') ? { is: 'loading' } : { is: 'known', value: false, at: Date.now() };
+  }),
+);
 
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
@@ -729,7 +765,7 @@ const plug: Plug = {
     return practice() ? 'practice' : 'test';
   },
   who,
-  markets: market.markets,
+  markets: reader.tells(market.markets),
   quotes: market.quotes,
   quote: market.quote,
   book(id, group, beside) {
@@ -748,7 +784,7 @@ const plug: Plug = {
   began: then.began,
   holdings: then.holdings,
   owned,
-  seen,
+  seen: { ...seen, said },
   money: liveMoney,
   safeMoney,
   ownWallets,
@@ -757,7 +793,7 @@ const plug: Plug = {
     const last = access.status() ? null : copied.seen.read();
     return practice() || (last && 'value' in last && last.value.at === 'copied') ? copied : undefined;
   },
-  positions: account.positions,
+  positions: openTrades,
   orders: account.orders,
   fills: account.fills,
   trades,
@@ -783,6 +819,7 @@ const plug: Plug = {
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
   usualStop,
+  usualSize,
   reading: lazyLive(() =>
     import('./reading').then(({ createReading }) => createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined))),
   ),
@@ -881,6 +918,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
     access.start(),
     orders.start(),
     waiting.start(),
+    reader.start(),
     day.start(),
     sending.start(),
     oneLine.start(),
