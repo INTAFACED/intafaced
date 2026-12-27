@@ -183,6 +183,7 @@ const ROOMS = [
   '/replay', '/coin/BTC',
 ];
 let bearer = null;
+let desk = null;
 const heard = new Map();
 const acts = new Map();
 /** A batch is several questions in one envelope: each is asked alone here, so that each has a number of its own. */
@@ -192,6 +193,10 @@ function hear(room, req) {
   const auth = req.headers().authorization;
   if (auth) bearer = auth;
   const trpc = /^\/api\/([^/]+)\/trpc\/(.+)$/.exec(url.pathname);
+  if (desk) {
+    const name = `${req.method()} ${trpc ? `${trpc[1]} ${decodeURIComponent(trpc[2])}` : url.pathname}`;
+    desk.set(name, (desk.get(name) ?? 0) + 1);
+  }
   if (req.method() !== 'GET') {
     const name = `${req.method()} ${url.pathname}`;
     acts.set(name, (acts.get(name) ?? 0) + 1);
@@ -384,7 +389,10 @@ say('processes:', [...procs.keys()].join(', '));
 await t.page.goto(`${kit.PUBLIC}/trade/futures`);
 await t.settle();
 await wait(10_000);
+desk = new Map();
 result.deskOpen = await window(procs, 45);
+result.deskAsks = Object.fromEntries([...desk].sort((a, b) => b[1] - a[1]));
+desk = null;
 await fresh();
 await wait(20_000);
 result.idle = await window(procs, 60);
@@ -393,6 +401,7 @@ save();
 say('\nprocessor ms a minute, nobody there', JSON.stringify(result.idle));
 say('processor ms a minute, one desk open', JSON.stringify(result.deskOpen));
 say('memory MB', JSON.stringify(result.memory));
+say('what one open desk asks in 45 s', JSON.stringify(result.deskAsks));
 
 await fresh();
 result.questions = await measureQuestions(questions, procs);
@@ -402,26 +411,31 @@ const line = (q) =>
 say('\n     p50      p95      cpu queries   talk    bytes times status   question');
 for (const q of [...result.questions].sort((a, b) => b.p50 - a.p50)) say(line(q));
 
-say('\n== each service started again by itself');
+say('\n== each part started again by itself');
 result.starts = {};
-const services = [...procs].filter(([name]) => fs.existsSync(`services/svc-${name}`) || fs.existsSync(`crates/svc-${name}`));
-for (const [name, pid] of services) {
+const isNode = (pid) => fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0] === process.execPath;
+const parts = [...procs].filter(
+  ([name, pid]) => fs.existsSync(`services/svc-${name}`) || fs.existsSync(`crates/svc-${name}`) || (name === 'test-venue' && isNode(pid)),
+);
+const inspectors = new Map();
+for (const [i, [name, pid]] of parts.entries()) {
   const how = howItRuns(pid);
   const node = how.argv[0] === process.execPath;
   await stopAlone(pid);
   const runs = [];
   let now;
-  for (let i = 0; i < STARTS; i++) {
+  for (let go = 0; go < STARTS; go++) {
     now = await startAlone(name, how);
     runs.push({ ms: now.ms, cpu: now.cpu });
     await wait(300);
     await stopAlone(now.pid);
   }
   if (node) {
-    const flags = ['--cpu-prof', '--cpu-prof-interval=500', `--cpu-prof-dir=${path.join(OUT, 'profiles')}`];
-    now = await startAlone(name, how, [...flags, `--cpu-prof-name=${name}-start.cpuprofile`]);
+    const prof = ['--cpu-prof', '--cpu-prof-interval=500', `--cpu-prof-dir=${path.join(OUT, 'profiles')}`];
+    now = await startAlone(name, how, [...prof, `--cpu-prof-name=${name}-start.cpuprofile`]);
     await stopAlone(now.pid);
-    now = await startAlone(name, how, [...flags, `--cpu-prof-name=${name}-work.cpuprofile`]);
+    now = await startAlone(name, how, [`--inspect=127.0.0.1:${9300 + i}`]);
+    inspectors.set(name, 9300 + i);
   } else now = await startAlone(name, how);
   procs.set(name, now.pid);
   result.starts[name] = { ms: at(runs.map((r) => r.ms), 0.5), cpuMs: at(runs.map((r) => r.cpu), 0.5), runs, node };
@@ -429,27 +443,105 @@ for (const [name, pid] of services) {
 }
 save();
 
-say('\n== the same questions once more, with the profiler on');
-await wait(5000);
+say('\n== the first ask after a start');
+await wait(3000);
 await fresh();
-for (let i = 0; i < 20; i++) for (const q of questions) await ask(q).catch(() => {});
+// The person's own page has warmed some of it, so every part starts once more before each question is asked for the first time.
+result.cold = [];
+const plain = parts.map(([name]) => [name, howItRuns(procs.get(name))]);
+for (const [name] of plain) await stopAlone(procs.get(name));
+for (const [name, how] of plain) procs.set(name, (await startAlone(name, how)).pid);
+await wait(8000);
+for (const q of questions) {
+  const got = await ask(q).catch((e) => ({ ms: null, status: kit.why(e) }));
+  result.cold.push({ name: q.name, ms: round(got.ms), status: got.status });
+}
+say([...result.cold].sort((a, b) => b.ms - a.ms).slice(0, 25).map((c) => `${String(c.ms).padStart(8)} ${c.status} ${c.name}`).join('\n'));
+save();
+
+/** Talks to one process' own inspector. */
+async function inspector(port) {
+  const { webSocketDebuggerUrl } = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json())[0];
+  const ws = new WebSocket(webSocketDebuggerUrl);
+  await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = no)));
+  let id = 0;
+  const waiting = new Map();
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id) waiting.get(d.id)?.(d);
+  };
+  const send = (method, params = {}) =>
+    new Promise((ok, no) => {
+      waiting.set(++id, (d) => (d.error ? no(new Error(`${method}: ${d.error.message}`)) : ok(d.result)));
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  return { send, close: () => ws.close() };
+}
+const watched = new Map();
+for (const [name, port] of inspectors) {
+  const one = await inspector(port);
+  await one.send('Profiler.enable');
+  await one.send('Profiler.setSamplingInterval', { interval: 500 });
+  await one.send('HeapProfiler.enable');
+  watched.set(name, one);
+}
+/** Profiles of every part over the same stretch of time, and what each allocates in it. */
+async function profiled(stretch, work, heap = false) {
+  await Promise.all([...watched.values()].map((w) => (heap ? w.send('HeapProfiler.startSampling', { samplingInterval: 16384, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true }) : w.send('Profiler.start'))));
+  await work();
+  for (const [name, w] of watched) {
+    const { profile } = await w.send(heap ? 'HeapProfiler.stopSampling' : 'Profiler.stop');
+    fs.writeFileSync(path.join(OUT, 'profiles', `${name}-${stretch}.${heap ? 'heapprofile' : 'cpuprofile'}`), JSON.stringify(profile));
+  }
+}
+say('\n== an open desk, a quiet minute and the questions, with the profiler on');
 await t.page.goto(`${kit.PUBLIC}/trade/futures`);
-await wait(20_000);
+await t.settle();
+await wait(8000);
+await profiled('desk', () => wait(45_000));
+await profiled('desk', () => wait(30_000), true);
 await t.page.goto('about:blank');
-await wait(20_000);
+await wait(15_000);
+await profiled('quiet', () => wait(60_000));
+await fresh();
+await profiled('questions', async () => {
+  for (let i = 0; i < 20; i++) for (const q of questions) await ask(q).catch(() => {});
+});
+result.heap = {};
+for (const [name, w] of watched) {
+  await w.send('HeapProfiler.collectGarbage');
+  const { result: r } = await w.send('Runtime.evaluate', {
+    expression: 'JSON.stringify({...process.memoryUsage(), modules: process.getBuiltinModule("node:v8").getHeapCodeStatistics()})',
+  });
+  const m = JSON.parse(r.value);
+  const mb = (n) => round(n / 1048576, 1);
+  result.heap[name] = { usedMb: mb(m.heapUsed), totalMb: mb(m.heapTotal), outsideMb: mb(m.external), rssMb: mb(m.rss), codeMb: mb(m.modules.code_and_metadata_size + m.modules.bytecode_and_metadata_size), sourceMb: mb(m.modules.external_script_source_size) };
+  w.close();
+}
+say('heap after a collection', JSON.stringify(result.heap));
 resetStatements();
 for (const q of questions) await ask(q).catch(() => {});
 result.widestStatements = sql(
   `select r.rolname, calls, round(total_exec_time::numeric,1), rows, left(regexp_replace(query,'\\s+',' ','g'),260) from pg_stat_statements s join pg_roles r on r.oid=s.userid where r.rolname like 'svc_%' order by total_exec_time desc limit 40`,
 );
-for (const [name] of services) await stopAlone(procs.get(name));
+await t.page.goto('about:blank');
+await wait(10_000);
+resetStatements();
+await wait(60_000);
+result.quietStatements = sql(
+  `select r.rolname, calls, round(total_exec_time::numeric,1), rows, left(regexp_replace(query,'\\s+',' ','g'),200) from pg_stat_statements s join pg_roles r on r.oid=s.userid where r.rolname like 'svc_%' order by calls desc limit 40`,
+);
 save();
 for (const file of fs.readdirSync(path.join(OUT, 'profiles')).sort()) {
+  if (!file.endsWith('.cpuprofile')) continue;
   say(`\n-- ${file}`);
   say(topOf(path.join(OUT, 'profiles', file), REPO));
 }
 say('\n-- statements by time, each question once');
 for (const row of result.widestStatements) say(row.join(' | '));
+say('\n-- statements in a quiet minute, by count');
+for (const row of result.quietStatements) say(row.join(' | '));
+for (const [name] of parts) await stopAlone(procs.get(name));
 
 say('\n== the whole set, as it is served');
 await stack(['stop'], alone).catch((e) => say(kit.why(e)));
