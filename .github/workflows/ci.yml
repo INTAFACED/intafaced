@@ -16,6 +16,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # Now and then GitHub's server stops in the middle of a checkout and says nothing for one to three minutes (33 of 454 runs on 26 and
+  # 27 December 2026). Git gives up after 15 silent seconds, and the checkout asks again.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 15
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
@@ -58,12 +62,7 @@ jobs:
             exit 1
           fi
           echo "judging $head merged onto main $(git rev-parse HEAD^1)"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node-modules
       # One step for all three: a part whose name says nothing known ends red instead of green with nothing run.
       - name: This part
         timeout-minutes: 10 # a hung one stops here
@@ -165,9 +164,11 @@ jobs:
           fetch-depth: 2
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name != 'pull_request'
-        with:
-          fetch-depth: 0
-          filter: blob:none
+      # Which files changed needs main's last commits and their folders, not 2,000 branches back to the first day. A base further
+      # back than this counts as none, and then everything runs.
+      - name: Main's last 300 commits
+        if: github.event_name != 'pull_request'
+        run: git fetch --no-tags --quiet --depth=300 --filter=blob:none origin "$GITHUB_SHA" +refs/heads/main:refs/remotes/origin/main
       - name: What main's newest green run already tested
         id: base
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -284,6 +285,7 @@ jobs:
         if: env.RUST_PART != ''
         env:
           PART: ${{ matrix.part }}
+          RUST_TEST_THREADS: '8' # twice the cores: these tests mostly wait for Postgres (27 December: 30.1 to 25.9 s, 52.2 to 47.8 s)
         run: node tooling/ci/rust-scope.mjs --run-part "$PART" -- $RUST_PART
       - name: Save main's Cargo cache
         if: github.event_name != 'pull_request' && steps.scope.outputs.save_cache == 'true' && env.RUST_PART != '' && steps.cargo.outputs.cache-hit != 'true'
@@ -325,11 +327,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
+      - uses: ./.github/actions/node-modules
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version && cargo clippy --version
       - name: Which crates
@@ -377,7 +375,6 @@ jobs:
           key: ${{ steps.scope.outputs.cache_key }}
       - name: The ledger's recorded gate tables match packages/ledger-client
         run: |
-          pnpm install --frozen-lockfile
           pnpm --filter "@intafaced/ledger-client^..." build
           TZ=UTC node --import tsx crates/svc-ledger/scripts/record-posting.mjs --check
           TZ=UTC node --import tsx crates/svc-ledger/scripts/record-post-recipe.mjs --check
@@ -392,20 +389,19 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '0' }}
           filter: ${{ github.event_name == 'pull_request' && '' || 'blob:none' }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/node-modules
         with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          save: true
       - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
-      - name: Restore this pull request's turbo cache
-        if: github.event_name == 'pull_request'
+      # A branch keeps its own under a name of its own. GitHub looks on the branch before it looks on main, so under main's name an
+      # older one from the branch would hide what main built since.
+      - name: Restore this branch's turbo cache
+        if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
@@ -414,6 +410,7 @@ jobs:
       - name: Build & typecheck
         env:
           TURBO_RUN_SUMMARY: true
+          TYPES_CHECKED_APART: 1 # by each package's `typecheck`, in this same run
           MAIN_BASE: ${{ needs.changes.outputs.main_base }}
           FULL: ${{ needs.changes.outputs.full }}
           AFFECTED: ${{ needs.changes.outputs.affected }}
@@ -455,7 +452,7 @@ jobs:
                 fi
                 [ "$seen" = false ] && extra+=("$bf")
               done
-              [ ${#extra[@]} -gt 0 ] && pnpm turbo run build "${extra[@]}"
+              [ ${#extra[@]} -gt 0 ] && TYPES_CHECKED_APART= pnpm turbo run build "${extra[@]}"
               pnpm turbo run build typecheck "${tc_filters[@]}"
             fi
           else echo "docs only: nothing to build or typecheck"; fi
@@ -475,13 +472,13 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `tasks=${keep.size}\n`);
           '
       - name: Save main's turbo cache
-        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name != 'pull_request'
+        if: steps.turbo-prune.outputs.tasks != '0' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
-      - name: Save this pull request's turbo cache
-        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name == 'pull_request'
+      - name: Save this branch's turbo cache
+        if: steps.turbo-prune.outputs.tasks != '0' && github.ref != 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
@@ -541,12 +538,7 @@ jobs:
       - name: Main's tip
         if: matrix.shard != 'changed'
         run: git fetch --no-tags --quiet --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node-modules
       - uses: ./.github/actions/test-infra
         if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
         with:
@@ -587,22 +579,44 @@ jobs:
       - name: Deploy the smart-account suite and cross-check CREATE2
         if: steps.pick.outputs.protocol == 'true'
         run: pnpm --filter @intafaced/svc-protocol chain:deploy
-      - name: Compiled contracts match a fresh compile
+      - name: Keep the contracts' compiled output
         if: steps.pick.outputs.protocol == 'true'
-        run: pnpm --filter @intafaced/svc-protocol --filter @intafaced/svc-indexer contracts:build --check
-      - name: Foundry fuzz (S-A8)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/contracts-cache
+          key: contracts-${{ runner.os }}-${{ github.sha }}
+          # An older one is safe: both checks look their output up by the hash of its sources and settings.
+          restore-keys: contracts-${{ runner.os }}-
+      - name: Compiled contracts match their sources, and Foundry fuzz (S-A8)
         if: steps.pick.outputs.protocol == 'true'
-        run: pnpm --filter @intafaced/svc-protocol test:forge
+        run: |
+          pnpm --filter @intafaced/svc-protocol test:forge > "$RUNNER_TEMP/forge.log" 2>&1 &
+          forge=$!
+          failed=0
+          pnpm --filter @intafaced/svc-protocol --filter @intafaced/svc-indexer contracts:build --check || { failed=1; echo "::error::The compiled contracts do not match their sources"; }
+          wait "$forge" || { failed=1; echo "::error::Foundry's fuzz and invariant tests failed"; }
+          cat "$RUNNER_TEMP/forge.log"
+          exit "$failed"
         env:
           CI: 'true'
+          CONTRACTS_CACHE: ${{ runner.temp }}/contracts-cache
       - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
+      - name: Restore this branch's turbo cache
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-pr-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-pr-${{ runner.os }}-
       - name: Build this job's packages
         id: build-deps
+        env:
+          TYPES_CHECKED_APART: 1 # by "Typecheck & build"
         run: |
           filters=()
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"

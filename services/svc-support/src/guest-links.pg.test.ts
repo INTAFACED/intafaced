@@ -1,23 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { GuestVerificationEraseReceipt, GuestVerificationReceipt, SupportTicket } from '@intafaced/contracts';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { partial } from '@intafaced/service-kit/testing';
 import { GuestRequests, type GuestTicketDesk } from './guest-requests.js';
 import type { GuestVerificationDoor } from './guest-verification-client.js';
-
-const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
+import { createSupportDatabase } from './support-database.testkit.js';
 
 let db: TestDatabase | undefined;
 beforeAll(async () => {
-  db = await createTestDatabase({ service: 'support', url: process.env.TEST_DATABASE_URL, migrations });
+  db = await createSupportDatabase();
 }, 120_000);
 afterAll(async () => {
   await db?.drop();

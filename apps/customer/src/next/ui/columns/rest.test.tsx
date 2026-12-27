@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** What is drawn in the room that is left never changes how much room that is. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';

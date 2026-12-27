@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 /** Whole dollars. TEST figures. */
 import { expect, it } from 'vitest';
 import { rough, usable, whole } from './kit.tsx';

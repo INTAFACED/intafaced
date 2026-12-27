@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { OrderRequest } from '@nktkas/hyperliquid/api/exchange';
@@ -74,10 +74,35 @@ const account: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: OWNER, 
 const ownerSigner: VenueSigner = { role: 'owner', address: OWNER };
 const agentSigner: VenueSigner = { role: 'agent', address: AGENT };
 
+const bytesOf = (typed: HlTypedData) => JSON.stringify(typed, (_key, value: unknown) => (typeof value === 'bigint' ? `${value}n` : value));
+
+/** Who signed is worked out once for the same bytes and the same signature. One changed byte in either is worked out anew. */
+vi.mock('./signing.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./signing.js')>();
+  const signers = new Map<string, Promise<string | null>>();
+  return {
+    ...real,
+    recoverTypedDataSigner: (typed: HlTypedData, signature: string) => {
+      const key = `${signature} ${bytesOf(typed)}`;
+      const signer = signers.get(key) ?? real.recoverTypedDataSigner(typed, signature);
+      signers.set(key, signer);
+      return signer;
+    },
+  };
+});
+
+/** One key gives the same bytes the same signature every time, and most of the orders here are the same bytes. */
+const signatures = new Map<string, string>();
+
 async function sign(key: ReturnType<typeof testKey>, prepared: PreparedVenueAction): Promise<VenueSignature> {
   const typed = prepared.typedData as HlTypedData;
-  const signature =
-    typed.primaryType === 'Agent' ? await key.signTypedData(typed as L1TypedData) : await key.sign({ hash: typedDataDigest(typed) });
+  const bytes = `${key.address} ${bytesOf(typed)}`;
+  let signature = signatures.get(bytes);
+  if (signature === undefined) {
+    signature =
+      typed.primaryType === 'Agent' ? await key.signTypedData(typed as L1TypedData) : await key.sign({ hash: typedDataDigest(typed) });
+    signatures.set(bytes, signature);
+  }
   return { digest: prepared.digest, signature, signedBy: key.address.toLowerCase() };
 }
 
@@ -165,7 +190,8 @@ function fakeVenue(): Fake {
   return fake;
 }
 
-function venueWith(fake: Fake, timeoutMs = 50) {
+// The fake answers at once or never, so only an answer that never comes waits this long.
+function venueWith(fake: Fake, timeoutMs = 1) {
   return new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), timeoutMs, readBackGapMs: 0 });
 }
 

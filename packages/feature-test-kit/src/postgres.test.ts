@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readdir, stat, writeFile } from 'node:fs/promises';
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { expect, it, vi } from 'vitest';
-import { postgresProcesses, serverOf, startPostgres } from './postgres.js';
+import { freePort, postgresProcesses, serverOf, startPostgres } from './postgres.js';
 import { until } from './wait.js';
 
 /** The one folder of this name, and every process of the server that runs on it. */
@@ -22,6 +23,20 @@ async function running(feature: string): Promise<{ dir: string; pids: number[] }
 }
 const stillThere = async (pids: number[]): Promise<number[]> =>
   (await postgresProcesses()).map((p) => p.pid).filter((pid) => pids.includes(pid));
+
+// Catches: a port that the system or this process gives to somebody else before its server listens there.
+it('a free port is not one that is taken, is given once, and is none that the system hands out by itself', async () => {
+  const next = (await freePort()) + 1;
+  const taken = createServer();
+  await new Promise<void>((resolve) => taken.once('error', () => resolve()).listen(next, '127.0.0.1', resolve));
+  const ports: number[] = [];
+  for (let i = 0; i < 50; i++) ports.push(await freePort());
+  taken.close();
+  expect(ports).not.toContain(next);
+  expect(new Set(ports).size).toBe(50);
+  const [first] = (await readFile('/proc/sys/net/ipv4/ip_local_port_range', 'utf8').catch(() => '49152')).split(/\s/);
+  expect(Math.max(...ports)).toBeLessThan(Number(first));
+});
 
 it('starts, takes a table, and leaves neither a process nor a folder', async () => {
   const server = await startPostgres('feature-test-kit');
@@ -68,14 +83,28 @@ it('runs under a user without rights, also when the tests run as root, and ends 
   }
 });
 
-it('reports a slow statement, a long wait for a lock and a deadlock, and only when it is asked to', async () => {
+// From here on the tests run side by side: each has databases and folders of its own. The two above stay alone, because the second one listens
+// to every `process.kill` of this process.
+it.concurrent('reports a slow statement, a long wait for a lock and a deadlock, and only when it is asked to', async () => {
   const said: string[] = [];
   const spy = vi.spyOn(process.stderr, 'write').mockImplementation((text) => said.push(String(text)) > 0);
+  const LIMITS = ['deadlock_timeout', 'log_lock_waits', 'log_min_duration_statement'];
+  let limits: Iterable<{ name: string; value: string }> = [];
+  const limitsNow = () => Object.fromEntries([...limits].map((row) => [row.name, row.value]));
   /** Two that want what the other one holds. Postgres ends one of them. */
   const quarrel = async (reports?: boolean): Promise<string[]> => {
     said.length = 0;
     const server = await startPostgres('feature-test-kit', reports === undefined ? {} : { reports });
-    const sql = postgres(await server.database('try_me'), { max: 2 });
+    const url = await server.database('try_me');
+    const settings = postgres(url, { max: 1 });
+    // What the kit has set is whole seconds, and is compared below. This one database then gets less, so that nobody has to sit them out.
+    limits = await settings<
+      { name: string; value: string }[]
+    >`SELECT name, current_setting(name) AS value FROM pg_settings WHERE name IN ${settings(LIMITS)} ORDER BY name`;
+    await settings`ALTER DATABASE try_me SET deadlock_timeout = '50ms'`;
+    await settings`ALTER DATABASE try_me SET log_min_duration_statement = '100ms'`;
+    await settings.end({ timeout: 5 });
+    const sql = postgres(url, { max: 2 });
     try {
       await sql`CREATE TABLE rows (id int PRIMARY KEY, n int)`;
       await sql`INSERT INTO rows VALUES (1, 0), (2, 0)`;
@@ -100,7 +129,11 @@ it('reports a slow statement, a long wait for a lock and a deadlock, and only wh
       await sql.begin(async (tx) => {
         await tx`UPDATE rows SET n = 3 WHERE id = 1`;
         const waits = sql`UPDATE rows SET n = 4 WHERE id = 1`.execute();
-        await tx`SELECT pg_sleep(3.5)`;
+        await until('the other one to wait for the row', async () => (await tx`SELECT 1 FROM pg_locks WHERE NOT granted`).length, {
+          good: (n) => n > 0,
+          everyMs: 5,
+        });
+        await tx`SELECT pg_sleep(0.3)`;
         void waits;
       });
     } finally {
@@ -112,13 +145,15 @@ it('reports a slow statement, a long wait for a lock and a deadlock, and only wh
   try {
     const lines = (await quarrel(true)).join('');
     for (const what of ['deadlock detected', 'still waiting for', 'duration: ']) expect(lines).toContain(what);
+    expect(limitsNow()).toEqual({ deadlock_timeout: '2s', log_lock_waits: 'on', log_min_duration_statement: '3s' });
     expect(await quarrel()).toEqual([]);
+    expect(limitsNow()).toEqual({ deadlock_timeout: '1s', log_lock_waits: 'off', log_min_duration_statement: '-1' });
   } finally {
     spy.mockRestore();
   }
 });
 
-it('what a killed run has left is gone when the next one has started', async () => {
+it.concurrent('what a killed run has left is gone when the next one has started', async () => {
   const feature = 'feature-test-kit-killed';
   const code = `import { startPostgres } from ${JSON.stringify(new URL('./postgres.ts', import.meta.url).href)};
     await startPostgres('${feature}'); console.log('READY'); setInterval(() => undefined, 1000);`;
@@ -178,7 +213,7 @@ const foldersOf = async (feature: string): Promise<string[]> =>
 const comes = <T>(look: () => T | Promise<T>): Promise<NonNullable<T>> =>
   until('what this waits for', look, { good: (found): found is NonNullable<T> => Boolean(found), everyMs: 5 });
 
-it.each([
+it.concurrent.each([
   ['once the database runs', 'ready', 'a'],
   ['while the folder of the database is being made', 'initdb', 'b'],
   ['while the server is starting', 'start', 'c'],

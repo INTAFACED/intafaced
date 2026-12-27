@@ -21,7 +21,7 @@ function MarketRow({ id, choose }: { id: MarketId; choose: () => void }) {
   const s = useQuote(id),
     q = val(s);
   return (
-    <button className="pickRow" onClick={choose}>
+    <button type="button" className="pickRow" onClick={choose}>
       <b>{base(id)}</b>
       <span>{price(q?.mark)}</span>
       <span title="24h" className={tone(q?.change24h, 'percent')}>

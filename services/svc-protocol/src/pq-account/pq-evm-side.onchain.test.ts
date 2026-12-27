@@ -1,11 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 import {
   bytesToHex,
   decodeAbiParameters,
   encodeAbiParameters,
   getAddress,
-  hexToBytes,
   keccak256,
   parseAbi,
   parseAbiItem,
@@ -16,6 +14,7 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact, type ArtifactName } from '../chain/artifacts.js';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients, type DevChainClients } from '../../scripts/dev-chain.js';
+import { PQ_SEND_GAS, pqSign, pqTestKey } from '../../scripts/pq-test-keys.mjs';
 import {
   moveToEvmToSign,
   readPqAccount,
@@ -44,12 +43,9 @@ const TOKEN_ABI = parseAbi(['function mint(address to, uint256 amount)', 'functi
 const DELAY = 60n;
 const DAY_LIMIT = 50n * 10n ** 8n;
 const USD = 10n ** 6n;
-const pqKey = (seedByte: number) => slh_dsa_sha2_128s.keygen(new Uint8Array(48).fill(seedByte));
-const MAIN = pqKey(31);
-const BACKUP = pqKey(32);
-const STRANGER = pqKey(33);
-const sign = (digest: string, key: { secretKey: Uint8Array }) =>
-  bytesToHex(slh_dsa_sha2_128s.sign(hexToBytes(digest as Hex), key.secretKey));
+const MAIN = pqTestKey(31);
+const BACKUP = pqTestKey(32);
+const STRANGER = pqTestKey(33);
 const someAddress = () => privateKeyToAccount(generatePrivateKey()).address;
 
 describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)', () => {
@@ -70,6 +66,7 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
       chain: clients.walletClient.chain,
       to,
       data,
+      gas: PQ_SEND_GAS,
     });
     return { status: 200, body: { hash } };
   };
@@ -110,7 +107,7 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
       to,
       deadline: signed.deadline,
       by: 'main',
-      signature: sign(signed.digest, MAIN),
+      signature: await pqSign(signed.digest, MAIN),
     });
   };
 
@@ -171,7 +168,7 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
         ),
       ),
     );
-    const signature = sign(signed.digest, BACKUP);
+    const signature = await pqSign(signed.digest, BACKUP);
     const done = await sendMoveToEvm(deps(), account, { amount: '10', deadline: signed.deadline, by: 'backup', signature });
     expect(done).toMatchObject({ account, amount: '10', nonce: signed.nonce });
 
@@ -205,7 +202,12 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
     const signed = await moveToEvmToSign({ chain, chainId, account, amount: '1' });
     const count = sent.length;
     await expect(
-      sendMoveToEvm(deps(), account, { amount: '1', deadline: signed.deadline, by: 'main', signature: sign(signed.digest, STRANGER) }),
+      sendMoveToEvm(deps(), account, {
+        amount: '1',
+        deadline: signed.deadline,
+        by: 'main',
+        signature: await pqSign(signed.digest, STRANGER),
+      }),
     ).rejects.toThrow(/^protocol\.pq_signature:/);
     expect(sent).toHaveLength(count);
   }, 120_000);
@@ -242,13 +244,20 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
     );
     const venue = await withdrawToSign({ chain, chainId, account, to: usable, amount: '10' });
     expect(venue.digest).not.toBe(signed.digest);
+    const [venueSignature, signature] = await Promise.all([pqSign(venue.digest, MAIN), pqSign(signed.digest, MAIN)]);
     const count = sent.length;
-    await expect(
-      evmSend({ to: usable, amount: '10', deadline: venue.deadline, by: 'main', signature: sign(venue.digest, MAIN) }),
-    ).rejects.toThrow(/^protocol\.pq_signature:/);
+    await expect(evmSend({ to: usable, amount: '10', deadline: venue.deadline, by: 'main', signature: venueSignature })).rejects.toThrow(
+      /^protocol\.pq_signature:/,
+    );
     expect(sent).toHaveLength(count);
 
-    const done = await evmSend({ to: usable, amount: '10', deadline: signed.deadline, by: 'main', signature: sign(signed.digest, MAIN) });
+    const done = await evmSend({
+      to: usable,
+      amount: '10',
+      deadline: signed.deadline,
+      by: 'main',
+      signature,
+    });
     expect(done).toMatchObject({ account, from: 'evm', to: usable, amount: '10', nonce: signed.nonce });
     expect(await holds(usable)).toBe(10n * USD);
     expect(await holds(account)).toBe(0n);
@@ -275,7 +284,7 @@ describe.skipIf(!reachable)('PqAccount HyperEVM side on chain (J-wallet-27 #9)',
     const signed = await evmPrepare(usable, '5');
     const count = sent.length;
     await expect(
-      evmSend({ to: usable, amount: '5', deadline: signed.deadline, by: 'main', signature: sign(signed.digest, STRANGER) }),
+      evmSend({ to: usable, amount: '5', deadline: signed.deadline, by: 'main', signature: await pqSign(signed.digest, STRANGER) }),
     ).rejects.toThrow(/^protocol\.pq_signature:/);
     expect(sent).toHaveLength(count);
     expect((await read()).leftToday).toBe(left);

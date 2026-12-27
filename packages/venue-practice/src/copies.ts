@@ -21,10 +21,10 @@ import type {
   AccountWorthThen,
   UserVenueAccountCopy,
 } from '@intafaced/venue-contracts';
-import { beforeOf } from './before.js';
+import { beforeOf, heldFor, heldFrom, type WholeTrade } from './before.js';
 import { besideOf, historyOf, type CopySource } from './copy.js';
 
-export type AddressReads = Pick<AddressReader, 'account' | 'coins' | 'volume' | 'record' | 'role' | 'others' | 'fills'>;
+export type AddressReads = Pick<AddressReader, 'account' | 'coins' | 'volume' | 'record' | 'role' | 'others' | 'fills' | 'funding'>;
 
 /** The account a person has here right now. */
 export interface Standing {
@@ -241,8 +241,11 @@ export class AccountCopies {
     job.before = told('coming');
     const read = () => this.reads.fills(address, this.roomFor('soon') ? 'person' : 'past');
     (shared ?? (shown ? read() : this.readLentPast(address, real, read))).then(
-      (lines) => {
-        job.before = beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs });
+      async (lines) => {
+        const before = beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs });
+        // Its trades are here, so nobody waits with them for what holding the newest one cost.
+        job.before = shown ? { ...before, state: 'coming' } : before;
+        if (shown) job.before = await this.withFunding(address, before);
       },
       (error: unknown) => {
         job.before = told('missing');
@@ -251,6 +254,17 @@ export class AccountCopies {
       },
     );
     return job.before;
+  }
+
+  /** What holding the newest finished trade cost. It is one more question, so only that one gets it, and nobody waits long for it. */
+  private async withFunding(address: string, before: AccountBefore): Promise<AccountBefore> {
+    const [last, ...others] = before.closed.filter((one): one is WholeTrade => one.trade !== undefined);
+    if (!last) return before;
+    const asked = this.reads.funding(address, { fromMs: heldFrom(last), untilMs: last.filledAt.getTime() }, 'person');
+    const lines = await within(BESIDES_MS, asked, () => null).catch(() => null);
+    const fundingTotal = heldFor(last, others, lines);
+    if (fundingTotal === null) return before;
+    return { ...before, closed: [{ ...last, trade: { ...last.trade, fundingTotal } }, ...others] };
   }
 
   /** Null: nobody asked lately, or a trade that was open then is not any more, and the list would lack its end. */
