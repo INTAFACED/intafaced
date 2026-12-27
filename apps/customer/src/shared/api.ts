@@ -5,6 +5,7 @@ import {
   type ProcedureRecord,
   type TrpcTransport,
 } from '@intafaced/contracts/procedure';
+import { dropAhead, takeAhead } from './ahead';
 import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
 import { canWaitForPolls, gatherer, readParsedBody } from './together';
 import { trpcBatcher } from './trpc-batch';
@@ -163,6 +164,7 @@ export function createApiClient(
       return typeof next === 'string' && next !== token ? ask(url, method, schema, input, raw, requestOptions, next) : undefined;
     };
     const sessionEnds = (code?: string) => !overridden && !(code !== undefined && requestOptions.keepSessionFor?.includes(code));
+    if (method !== 'GET' && !url.startsWith('/api/identity/')) dropAhead();
     if (token) headers.authorization = `Bearer ${token}`;
     if (requestOptions.idempotencyKey) headers['Idempotency-Key'] = requestOptions.idempotencyKey;
     const controller = new AbortController();
@@ -177,6 +179,7 @@ export function createApiClient(
       const kept =
         method === 'GET'
           ? (takePrimed(primedKey(url, token, credentials)) ??
+            takeAhead(url, token) ??
             (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, requestOptions.signal) : undefined) ??
             (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
               ? batcher(url, token, credentials, controller.signal, canWaitForPolls(requestOptions.signal))
