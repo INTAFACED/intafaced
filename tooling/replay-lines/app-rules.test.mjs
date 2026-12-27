@@ -13,6 +13,7 @@ import {
   priceStep,
   pricePoints,
   rebuiltWell,
+  keptAfter,
   smallerNext,
   suggestDayLimit,
   verdictOf,
@@ -262,24 +263,29 @@ test('after taking out half: orders half as big are in proportion, as big as bef
   assert.deepEqual(afterOwnWithdrawals(person({ money: 1000, moves, fills: [...before, ...round(30, 5)] })), { same: 0, smaller: 0 });
 });
 
-test('the smaller next order: the usual size less the share that left, for three orders, and gone when the money is back', () => {
+test('the smaller next order: the usual size less the share that left, until the money is back', () => {
   const opens = (...rows) => rows.map(([at, usd]) => ({ at, usd: d(String(usd)) }));
   const out = (at, usd) => ({ at, out: d(String(usd)) });
-  const told = (o, m, equity) => {
-    const t = smallerNext(o, m, d(String(equity)));
+  const told = (o, m, equity, kept = null) => {
+    const t = smallerNext(keptAfter(kept, o, m), m, d(String(equity)));
     return t && [usd(t.usual), usd(t.left), usd(t.next)];
   };
   const habit = opens([5, 1000], [4, 900], [3, 5000]);
   assert.deepEqual(told(habit, [out(10, 500)], 500), [1000, 500, 500]);
   assert.deepEqual(told(habit, [out(10, 500)], 499.99), [1000, 500, 499]);
-  // Two orders since: still. Three: no more, and none of them counts as the usual size.
-  assert.deepEqual(told([...opens([12, 1], [11, 1]), ...habit], [out(10, 500)], 500), [1000, 500, 500]);
-  assert.equal(told([...opens([13, 1], [12, 1], [11, 1]), ...habit], [out(10, 500)], 500), null);
-  // Without an end after three orders it still stands, and still takes only what came before as the usual size.
-  assert.equal(usd(smallerNext([...opens([13, 1], [12, 1], [11, 1]), ...habit], [out(10, 500)], d('500'), Infinity).next), 500);
-  // Part of it came back, then all.
-  assert.deepEqual(told(habit, [out(11, -250), out(10, 500)], 750), [1000, 250, 750]);
-  assert.equal(told(habit, [out(11, -500), out(10, 500)], 1000), null);
+  // However many orders follow, and also when none of the old ones is listed any more: the size from before the money left.
+  const kept = keptAfter(null, habit, [out(10, 500)]);
+  const later = opens(...Array.from({ length: 12 }, (_, i) => [30 - i, 500]));
+  for (const o of [[...later, ...habit], later, []]) assert.deepEqual(told(o, [out(10, 500)], 500, kept), [1000, 500, 500]);
+  assert.equal(told(later, [out(10, 500)], 500), null);
+  // Part of it came back, then all but the fee. Three orders later the next money that leaves starts anew.
+  assert.deepEqual(told(habit, [out(11, -250), out(10, 500)], 750, kept), [1000, 250, 750]);
+  const home = [out(20, -499), out(10, 500)];
+  assert.equal(told(habit, home, 999, kept), null);
+  assert.deepEqual(told([...opens([22, 700]), ...habit], [out(23, 300), ...home], 700, kept), [1000, 301, 699]);
+  const since = [...opens([22, 700], [21.5, 700], [21, 700]), ...habit];
+  assert.equal(keptAfter(kept, since, home), null);
+  assert.deepEqual(told(since, [out(23, 300), ...home], 700, kept), [700, 300, 490]);
   // Too few orders to call it usual, less than 1 % gone, an order the market doesn't take, nothing left.
   assert.equal(told(habit.slice(1), [out(10, 500)], 500), null);
   assert.equal(told(habit, [out(10, 9)], 991), null);
@@ -289,21 +295,18 @@ test('the smaller next order: the usual size less the share that left, for three
   assert.equal(told(opens(...Array.from({ length: 12 }, (_, i) => [9 - i, i < 10 ? 100 * (i + 1) : 1])), [out(10, 100)], 100)[0], 500);
 });
 
-test('whoever follows takes the smaller size three times, and then their old dollars', () => {
+test('whoever follows stays smaller for as long as the money is away', () => {
   const round = (h, size, made = 0) => [fill(h, 'buy', size, 100, 0), fill(h + 1, 'sell', size, 100 + made / size, size, made)];
   // Three rounds of $1,000, a win of $100, and then five orders of $2,000 that make $20 each.
   const fills = [...round(1, 10), ...round(3, 10), ...round(5, 10), ...round(7, 10, 100), ...[30, 32, 34, 36, 38].flatMap((h) => round(h, 20, 20))];
   const follow = (id) => walkTwoWorlds(person({ money: 1000, fills }), FOLLOW_ARMS.find((a) => a.id === id));
-  const same = walkTwoWorlds(person({ money: 1000, fills }), arm('win_same'));
-  assert.equal(usd(same.change), -2, 'a third of the first win left, and a third of the next day’s once it was $50');
-  const exact = follow('win_follow_exact');
-  // $33.33 left $1,100: $969 of the usual $1,000 twice, then $970 as the account grew: $29.08 instead of $60. The last two are their own again.
-  assert.equal(exact.suggested, 3);
-  assert.ok(Math.abs(usd(exact.change) - (-2 - (60 - 29.08))) < 0.0001, String(usd(exact.change)));
-  assert.equal(follow('win_week_exact').suggested, 5);
+  const exact = follow('win_back_exact');
+  // $33.33 left $1,100: $969, or a little more as the account grows, instead of $2,000. Each makes about $9.70 instead of $20.
+  assert.equal(exact.suggested, 5);
+  assert.ok(usd(exact.change) < -2 - 5 * 10 && usd(exact.change) > -2 - 5 * 10.5, String(usd(exact.change)));
   const small = [...fills.slice(0, 8), ...round(30, 5, 5)];
   const one = (id) => usd(walkTwoWorlds(person({ money: 1000, fills: small }), FOLLOW_ARMS.find((a) => a.id === id)).change);
   // A $500 order: exactly what is filled in makes it $969 and earns $9.69, and who only goes smaller keeps the $500. Both paid the dollar.
-  assert.ok(Math.abs(one('win_follow_exact') - (-1 + 9.69 - 5)) < 0.0001, String(one('win_follow_exact')));
-  assert.equal(one('win_follow_less'), -1);
+  assert.ok(Math.abs(one('win_back_exact') - (-1 + 9.69 - 5)) < 0.0001, String(one('win_back_exact')));
+  assert.equal(one('win_back_less'), -1);
 });

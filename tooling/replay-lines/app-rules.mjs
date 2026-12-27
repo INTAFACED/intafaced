@@ -60,28 +60,21 @@ export const APP_RULE_ARMS = Object.freeze([
   { id: 'win_smaller', sentence: 'win', after: 'smaller' },
 ]);
 /**
- * After money has left, the app fills in the usual size made smaller by the share that left, for three orders (`base/smaller-next.ts`).
- * `exact`: they take what is filled in. `less`: only where it is below what they would have typed. After that they go on in their old dollars.
+ * After money has left, the app fills in the usual size made smaller by the share that left, until the money is back (`base/smaller-next.ts`).
+ * `exact`: they take what is filled in. `less`: only where it is below what they would have typed.
  */
-export const FOLLOW_ARMS = Object.freeze(
-  [
-    ['follow', 3],
-    // The second question, asked after the first answer: until the money is back, as long as the app can see their usual size (seven days).
-    ['week', Infinity],
-  ].flatMap(([name, orders]) => [
-    ...['0.25', '0.5', '0.75'].flatMap((share) =>
-      ['exact', 'less'].map((follow) => ({
-        id: `safe_${Number(share) * 100}_${name}_${follow}`,
-        sentence: 'safe',
-        share: parseDec(share),
-        after: 'same',
-        follow,
-        orders,
-      })),
-    ),
-    ...['exact', 'less'].map((follow) => ({ id: `win_${name}_${follow}`, sentence: 'win', after: 'same', follow, orders })),
-  ]),
-);
+export const FOLLOW_ARMS = Object.freeze([
+  ...['0.25', '0.5', '0.75'].flatMap((share) =>
+    ['exact', 'less'].map((follow) => ({
+      id: `safe_${Number(share) * 100}_back_${follow}`,
+      sentence: 'safe',
+      share: parseDec(share),
+      after: 'same',
+      follow,
+    })),
+  ),
+  ...['exact', 'less'].map((follow) => ({ id: `win_back_${follow}`, sentence: 'win', after: 'same', follow })),
+]);
 export const FIRST_ORDER_ARMS = Object.freeze(
   ['0.005', '0.01', '0.02', 'own'].flatMap((typed) =>
     ['against', 'for'].map((doubt) => ({ id: `loss_${typed}_${doubt}`, sentence: 'loss', typed, doubt })),
@@ -151,41 +144,61 @@ export function winOffer(trades, since, most) {
   return move >= WIN_LEAST && move >= LEAST && move >= FEE * 5n ? move : null;
 }
 
-const FOR_ORDERS = 3;
 const HABIT = { least: 3, most: 10 };
 const HABIT_MS = 7 * DAY_MS;
 const LEAST_FILLED = parseDec('12');
 /**
- * `base/smaller-next.ts`. `opens`: the orders that opened or added something, the newest first. `moves`: what left trading, below zero
- * what came in. Null: nothing is suggested.
+ * `base/smaller-next.ts`, written a second time to check it. `opens`: the orders of the last seven days that opened or added something, the newest
+ * first. `flows`: what left trading, below zero what came in, the newest first. Kept: `{ since, usual }`, or null.
  */
-export function smallerNext(opens, moves, equity, forOrders = FOR_ORDERS) {
-  const ordersIn = (from, to) => opens.filter((o) => o.at > from && o.at <= to).length;
-  // What comes in fills up what left within three orders before it. Only the rest is new money.
-  const flows = moves.map((m) => ({ ...m })).reverse().sort((a, b) => a.at - b.at);
-  for (const [i, back] of flows.entries()) {
-    if (back.out >= ZERO) continue;
-    for (const gone of flows.slice(0, i).reverse()) {
-      if (gone.out <= ZERO || back.out === ZERO || ordersIn(gone.at, back.at) >= forOrders) continue;
-      const filled = min(gone.out, -back.out);
-      gone.out = sub(gone.out, filled);
-      back.out = add(back.out, filled);
+export function keptAfter(kept, opens, flows) {
+  const placed = (from, to) => {
+    let n = 0;
+    for (const o of opens) if (o.at > from && o.at < to) n += 1;
+    return n;
+  };
+  const start = (from) => {
+    for (let i = flows.length - 1; i >= 0; i -= 1) {
+      if (flows[i].at <= from || flows[i].out <= ZERO) continue;
+      const habit = [];
+      for (const o of opens) if (o.at < flows[i].at && habit.length < HABIT.most) habit.push(o);
+      if (habit.length < HABIT.least) continue;
+      const by = habit.map((o) => o.usd).sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+      return { since: Math.max(from, habit[2].at), usual: by[Math.floor((by.length - 1) / 2)] };
     }
-  }
+    return null;
+  };
+  // Back is when at most a fiftieth of what left is still away. It ends there once three orders followed before the next money left.
+  const end = (since) => {
+    let [away, left] = [ZERO, ZERO];
+    let at = since;
+    for (let i = flows.length; i >= 0; i -= 1) {
+      if (i < flows.length) {
+        if (flows[i].at <= since) continue;
+        at = flows[i].at;
+        away = add(away, flows[i].out);
+        if (flows[i].out > ZERO) left = add(left, flows[i].out);
+      }
+      if (away * 50n > left) continue;
+      let next = Infinity;
+      for (const f of flows) if (f.at > at && f.out > ZERO) next = Math.min(next, f.at);
+      if (placed(at, next) >= 3) return at;
+    }
+    return null;
+  };
+  let now = kept ?? start(-Infinity);
+  for (let over = now && end(now.since); over !== null && now; over = now && end(now.since)) now = start(over);
+  return now;
+}
+/** Null: nothing is suggested. */
+export function smallerNext(kept, flows, equity) {
+  if (!kept || equity <= ZERO) return null;
   let left = ZERO;
-  let first = Infinity;
-  for (const m of flows) {
-    if (ordersIn(m.at, Infinity) >= forOrders) continue;
-    left = add(left, m.out);
-    if (m.out > ZERO) first = Math.min(first, m.at);
-  }
+  for (const f of flows) if (f.at > kept.since) left = add(left, f.out);
   const whole = add(equity, left);
-  if (left <= ZERO || equity <= ZERO || left * 100n < whole) return null;
-  const habit = opens.filter((o) => o.at < first).slice(0, HABIT.most).map((o) => o.usd).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  if (habit.length < HABIT.least) return null;
-  const usual = habit[(habit.length - 1) >> 1];
-  const next = floorTo(div(mul(usual, equity, 'floor'), whole, 'floor'), ONE);
-  return next < LEAST_FILLED ? null : { usual, left, next };
+  if (left <= ZERO || left * 100n < whole) return null;
+  const next = floorTo(div(mul(kept.usual, equity, 'floor'), whole, 'floor'), ONE);
+  return next < LEAST_FILLED ? null : { usual: kept.usual, left, next };
 }
 
 // ---------------------------------------------------------------- the price between two events
@@ -347,6 +360,14 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
   /** What they placed and what left trading in their world, the newest first, as far back as the app reads. */
   let opened = [];
   let flows = [];
+  let kept = null;
+  const keep = (at) => {
+    if (!spec?.follow) return;
+    opened = opened.filter((o) => o.at > at - HABIT_MS);
+    kept = keptAfter(kept, opened, flows);
+    const oldest = Math.min(at - HABIT_MS, kept?.since ?? Infinity);
+    flows = flows.filter((m) => m.at > oldest);
+  };
   let suggested = 0;
   const orderWorth = new Map();
   for (const e of events) {
@@ -427,6 +448,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
     says();
     them.cash = sub(them.cash, amount);
     flows.unshift({ at, out: amount });
+    keep(at);
     pot = add(pot, sub(amount, FEE));
     movedOut = add(movedOut, amount);
     lastOut = at;
@@ -472,7 +494,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
       share = ONE;
       if (spec?.after === 'smaller') share = realNow > ZERO ? min(ONE, max(ZERO, div(eq, realNow, 'floor'))) : ONE;
       if (spec?.follow && opens === f.size) {
-        const told = smallerNext(opened, flows, eq, spec.orders);
+        const told = smallerNext(kept, flows, eq);
         const own = orderWorth.get(keyOf(f)) ?? ZERO;
         if (told && own > ZERO && (spec.follow === 'exact' || told.next < own)) {
           share = div(told.next, own, 'floor');
@@ -596,8 +618,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
     if (opens > ZERO) {
       const feeIn = closed > ZERO ? sub(f.usd, mul(f.usd, div(closed, f.size, 'half-up'), 'half-up')) : f.usd;
       const seen = scaleOf.has(keyOf(f));
-      opened = opened.filter((o) => o.at > f.atMs - HABIT_MS);
-      flows = flows.filter((m) => m.at > f.atMs - HABIT_MS);
+      if (!seen) keep(f.atMs);
       const share = shareOf(f, opens);
       if (!seen && share > ZERO && closed === ZERO) opened.unshift({ at: f.atMs, usd: mul(orderWorth.get(keyOf(f)) ?? ZERO, scaleOf.get(keyOf(f)) ?? ONE, 'half-up') });
       const long = f.side === 'buy';
@@ -634,6 +655,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
     if (m.worth >= ZERO || !parted || pot === ZERO) {
       them.cash = add(them.cash, m.worth);
       flows.unshift({ at: m.atMs, out: -m.worth });
+      keep(m.atMs);
     } else {
       // They take out as much as they really did: from trading what is free there, the rest from what already lies outside.
       const eq = theirEq();
@@ -642,6 +664,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
       const taken = min(wants, free);
       them.cash = sub(them.cash, taken);
       flows.unshift({ at: m.atMs, out: taken });
+      keep(m.atMs);
       const rest = sub(wants, taken);
       const fromPot = min(rest, pot);
       pot = sub(pot, fromPot);
