@@ -20,7 +20,11 @@ env:
 
 jobs:
   gates:
-    name: Doctrine gates
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false # a red part must not hide what the others found
+      matrix:
+        part: ['Doctrine gates', 'Tooling tests (1/2)', 'Tooling tests (2/2)']
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -55,15 +59,14 @@ jobs:
           fi
           echo "judging $head merged onto main $(git rev-parse HEAD^1)"
       - uses: ./.github/actions/node-modules
-        id: install
-      - name: Doctrine gates
-        timeout-minutes: 10 # a hung gate stops here
-        run: pnpm gates --without-tooling-tests
-      # A step here and no job of its own: setting a machine up took longer than the tests. The merge seal asks for it by name.
-      - name: Tooling tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        timeout-minutes: 10
-        run: node tooling/scripts/tooling-tests.mjs
+      # One step for all three: a part whose name says nothing known ends red instead of green with nothing run.
+      - name: This part
+        timeout-minutes: 10 # a hung one stops here
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$PART" = 'Doctrine gates' ]; then pnpm gates --without-tooling-tests
+          else piece=${PART#Tooling tests (} && node tooling/scripts/tooling-tests.mjs --shard "${piece%)}"; fi
 
   rules:
     name: Rules from main

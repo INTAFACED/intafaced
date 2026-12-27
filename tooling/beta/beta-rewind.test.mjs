@@ -1,15 +1,14 @@
-// tooling-tests: first. Runs headless Chromium replay fixtures (~20-30 s on CI).
+// tooling-tests: first. Runs headless Chromium replay fixtures (~20 s on CI).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createECDH, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import { stripTypeScriptTypes } from 'node:module';
-import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { buildAnswers } from './beta-rewind-answers.mjs';
-import { emitRegressionTest } from './beta-rewind-emit-test.mjs';
+import { makeBaseTape, makeTempDir, removeTempDirs, writeDistApp } from './beta-rewind-fixtures.mjs';
 import { loadFlightEngine, readTapeFile, sessionRecordToFlightTape } from './beta-rewind-flight.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { actorHash, assertZeroLeaks, scrubTogetherResponse, syntheticUserId } from './beta-rewind-scrub.mjs';
@@ -26,45 +25,10 @@ import {
   replayTape,
   resolveReplay,
   resolveSession,
-  runCompare,
   runWhatIf,
 } from './beta-rewind.mjs';
 
-const tempDirs = [];
 let sharedBrowser = null;
-
-function makeTempDir(prefix) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
-
-function writeDistApp(html, extraFiles = {}) {
-  const dir = makeTempDir('rewind-app-');
-  fs.writeFileSync(path.join(dir, 'index.html'), html, 'utf8');
-  for (const [rel, content] of Object.entries(extraFiles)) {
-    const full = path.join(dir, rel);
-    fs.mkdirSync(path.dirname(full), { recursive: true });
-    fs.writeFileSync(full, content, 'utf8');
-  }
-  return dir;
-}
-
-function makeBaseTape(events, overrides = {}) {
-  return {
-    version: 1,
-    sessionId: overrides.sessionId ?? `sess_${randomBytes(4).toString('hex')}`,
-    actor: overrides.actor ?? `a_${randomBytes(8).toString('hex')}`,
-    startedAtMs: overrides.startedAtMs ?? 1_760_000_000_000,
-    servedCommit: overrides.servedCommit ?? 'abc1234',
-    initialRoute: overrides.initialRoute ?? '/desk?symbol=BTC-PERP',
-    viewport: overrides.viewport ?? { width: 1280, height: 800, dpr: 1 },
-    reducedMotion: overrides.reducedMotion ?? false,
-    initialStorage: overrides.initialStorage ?? {},
-    events,
-    ...(overrides.blobs ? { blobs: overrides.blobs } : {}),
-  };
-}
 
 before(async () => {
   sharedBrowser = await launchReplayBrowser();
@@ -77,11 +41,7 @@ after(async () => {
     } catch {}
     sharedBrowser = null;
   }
-  for (const dir of tempDirs) {
-    try {
-      fs.rmSync(dir, { recursive: true, force: true });
-    } catch {}
-  }
+  removeTempDirs();
 });
 
 // ============================================================================
@@ -1039,179 +999,6 @@ test('RewindStore bridge synthesizes server-only httpByRid, slices long sessions
   assert.equal(res.verdict.reproduced, true, res.verdict.summary);
   assert.equal(res.verdict.matchedReason, 'belief');
   assert.equal(res.finalBelief?.quote?.mark, '51234');
-});
-
-// ============================================================================
-// 7. --emit-test End-to-End Proof (FAILS on buggy build, PASSES on repaired!)
-// ============================================================================
-test('emitRegressionTest produces zero-leak private test that FAILS on buggy build and PASSES on repaired build', async () => {
-  const buggyDist = writeDistApp(`<!doctype html>
-<html data-money-mode="test">
-<body>
-  <button data-testid="submit-btn">Place Order</button>
-  <script>
-    document.querySelector('[data-testid="submit-btn"]').addEventListener('click', () => {
-      throw new Error('OrderFormCrash: null quantity precision');
-    });
-  </script>
-</body>
-</html>`);
-
-  const repairedDist = writeDistApp(`<!doctype html>
-<html data-money-mode="test">
-<body>
-  <button data-testid="submit-btn">Place Order</button>
-  <div id="ok"></div>
-  <script>
-    document.querySelector('[data-testid="submit-btn"]').addEventListener('click', () => {
-      document.getElementById('ok').textContent = 'submitted safely';
-    });
-  </script>
-</body>
-</html>`);
-
-  const tape = makeBaseTape([
-    { kind: 'ui.press', seq: 1, tMs: 20, target: { tag: 'button', testId: 'submit-btn' } },
-    { kind: 'fault', seq: 2, tMs: 25, faultKind: 'error', name: 'Error', message: 'OrderFormCrash: null quantity precision' },
-  ]);
-
-  // Verify runCompare detects the fix cleanly!
-  const cmp = await runCompare({
-    tape,
-    recordedDistDir: buggyDist,
-    todayDistDir: repairedDist,
-    captureScreenshots: false,
-  });
-  assert.equal(cmp.recorded.verdict.reproduced, true);
-  assert.equal(cmp.today.verdict.reproduced, false);
-  assert.equal(cmp.today.faults.length, 0);
-  assert.equal(cmp.fixed, true);
-
-  const missingButton = writeDistApp('<!doctype html><html data-money-mode="test"><body></body></html>');
-  const incomplete = await runCompare({
-    tape,
-    recordedDistDir: buggyDist,
-    todayDistDir: missingButton,
-    browser: sharedBrowser,
-    captureScreenshots: false,
-  });
-  assert.equal(incomplete.today.divergences[0].kind, 'ui_target_missing');
-  assert.equal(incomplete.fixed, false);
-
-  // A press that something covers is told as a difference, and the picture of the moment is still made.
-  const coveredButton = writeDistApp(
-    '<!doctype html><html data-money-mode="test"><body><button data-testid="submit-btn">Place Order</button><div style="position:fixed;inset:0"></div></body></html>',
-  );
-  const covered = await replayTape({ tape, distDir: coveredButton, browser: sharedBrowser, outDir: makeTempDir('rewind-covered-') });
-  assert.deepEqual(
-    covered.divergences.map((d) => d.kind),
-    ['ui_action_failed'],
-  );
-  assert.ok(fs.existsSync(covered.screenshots.end));
-  assert.match(formatReport(covered), /A PRESS WAS LOST \(1\): this picture may not be the moment/);
-  assert.doesNotMatch(formatReport(cmp.recorded), /A PRESS WAS LOST/);
-  assert.match(incomplete.summary, /incomplete/i);
-
-  // 1) Default private output under <rewindDir>/tests/ (mode 0o600)
-  const tempRewindDir = makeTempDir('rewind-private-');
-  const privEmit = emitRegressionTest({
-    tape,
-    verdict: cmp.recorded.verdict,
-    rewindDir: tempRewindDir,
-    recordedBuild: buggyDist,
-  });
-  assert.equal(privEmit.privateByDefault, true);
-  assert.ok(privEmit.outPath.startsWith(path.join(tempRewindDir, 'tests') + path.sep));
-  assert.equal(fs.statSync(privEmit.outPath).mode & 0o777, 0o600);
-  const emittedSource = fs.readFileSync(privEmit.outPath, 'utf8');
-  assert.match(emittedSource, /replayTape/);
-  assert.doesNotMatch(emittedSource, /example\.invalid/);
-
-  // 2) Refuse to emit if a canary leak is present
-  const canaryViewer = `canary_${randomBytes(4).toString('hex')}@example.invalid`;
-  assert.throws(
-    () =>
-      emitRegressionTest({
-        tape: makeBaseTape([{ kind: 'fault', seq: 1, tMs: 10, faultKind: 'error', name: 'Error', message: `leak ${canaryViewer}` }]),
-        outPath: path.join(makeTempDir('rewind-leak-'), 'should-not-exist.test.mjs'),
-        canaryContext: { viewerEmail: canaryViewer },
-      }),
-    /rewind secret leak detected/,
-  );
-
-  // 3) Actually EXECUTE the emitted test file against buggyDist -> MUST FAIL on the target assertion!
-  const childEnvBase = { ...process.env };
-  delete childEnvBase.NODE_TEST_CONTEXT;
-
-  let buggyExitStatus = 0;
-  let buggyOutput = '';
-  try {
-    execFileSync(process.execPath, ['--test', privEmit.outPath], {
-      env: { ...childEnvBase, REWIND_RECORDED_DIST: buggyDist, REWIND_TARGET_DIST: buggyDist },
-      encoding: 'utf8',
-      stdio: 'pipe',
-      timeout: 90_000,
-    });
-  } catch (err) {
-    buggyExitStatus = err.status;
-    buggyOutput = `${err.stdout ?? ''}\n${err.stderr ?? ''}`;
-  }
-  assert.equal(
-    buggyExitStatus,
-    1,
-    `emitted regression test MUST FAIL with exit 1 on buggy build (got ${String(buggyExitStatus)}):\n${buggyOutput}`,
-  );
-  assert.match(buggyOutput, /OrderFormCrash/, `emitted failure must cite the exact recorded fault:\n${buggyOutput}`);
-
-  // 4) Actually EXECUTE the EXACT SAME emitted test file against repairedDist -> MUST PASS!
-  const passOut = execFileSync(process.execPath, ['--test', privEmit.outPath], {
-    env: { ...childEnvBase, REWIND_RECORDED_DIST: buggyDist, REWIND_TARGET_DIST: repairedDist },
-    encoding: 'utf8',
-    timeout: 90_000,
-  });
-  assert.match(passOut, /pass 2/i, `emitted regression test must pass both subtests on repaired build:\n${passOut}`);
-});
-
-// Catches: a second swap in the generated test undoing the race that triggered the fault, or another build shown as the recorded moment.
-test('a repair test runs the changed order exactly once and rejects a missing press', async () => {
-  const dir = makeTempDir('rewind-swap-test-');
-  const cli = path.join(import.meta.dirname, 'beta-rewind.mjs');
-  const tape = makeBaseTape([
-    { kind: 'ui.press', seq: 1, tMs: 20, target: { testId: 'quote' } },
-    { kind: 'ui.press', seq: 2, tMs: 40, target: { testId: 'review' } },
-    { kind: 'fault', seq: 3, tMs: 50, faultKind: 'error', name: 'Error', message: 'Missing quote' },
-  ]);
-  const file = path.join(dir, 'fixture.json');
-  const emitted = path.join(dir, 'order.test.mjs');
-  const build = path.join(dir, 'builds', tape.servedCommit);
-  const today = path.join(dir, 'apps', 'customer', 'dist');
-  const buttons = `<!doctype html><html data-money-mode="test"><body>
-    <button data-testid="quote">Quote</button><button data-testid="review">Review</button>`;
-  fs.mkdirSync(today, { recursive: true });
-  fs.writeFileSync(path.join(today, 'index.html'), buttons);
-  fs.writeFileSync(file, JSON.stringify(tape));
-  const input = ['--tape', file, '--dir', dir];
-  await assert.rejects(rewindMain([...input, '--compare'], { repoRoot: dir }), /without the archived/);
-  await assert.rejects(rewindMain(input, { repoRoot: dir }), /without the archived/);
-  fs.mkdirSync(build, { recursive: true });
-  fs.writeFileSync(
-    path.join(build, 'index.html'),
-    buttons +
-      `<script>
-    let ready = false;
-    document.querySelector('[data-testid=quote]').onclick = () => { ready = true; };
-    document.querySelector('[data-testid=review]').onclick = () => { if (!ready) throw new Error('Missing quote'); };
-  </script>`,
-  );
-  const env = { ...process.env, REWIND_TARGET_DIST: today, REWIND_RECORDED_DIST: build };
-  delete env.NODE_TEST_CONTEXT;
-  const opts = { env, timeout: 60_000, encoding: 'utf8', stdio: 'pipe' };
-  const report = JSON.parse(execFileSync(process.execPath, [cli, ...input, '--swap', '1,2', '--emit-test', emitted, '--json'], opts));
-  assert.equal(report.verdict.reproduced, true);
-  const run = () => execFileSync(process.execPath, ['--test', emitted], opts);
-  assert.match(run(), /pass 2/i);
-  fs.writeFileSync(path.join(today, 'index.html'), '<html data-money-mode="test"><body></body></html>');
-  assert.throws(run, (error) => error.status === 1 && /incomplete target replay/.test(error.stdout));
 });
 
 // ============================================================================
