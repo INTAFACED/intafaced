@@ -1,9 +1,9 @@
-// the coin's own page closes, then its selling form opens from "What you own" with the coin still on Home
 const ph = await home('phone'), q = ph.page;
-for (let i = 0; i < 3; i++) { const c = q.getByRole('button', { name: 'Close this page' }).last(); if (await c.isVisible().catch(() => false)) { await c.tap().catch(() => {}); await q.waitForTimeout(900); } }
+for (let i = 0; i < 3; i++) { const c = q.getByRole('button', { name: /close/i }).last(); if (await q.getByText('Nothing is here').isVisible().catch(() => false)) { await c.tap().catch(() => {}); await q.waitForTimeout(900); } }
 await ph.go('/'); await q.waitForTimeout(1500);
-await ph.go('/markets'); await q.waitForTimeout(2000);
-await q.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Bitcoin/.test(x.textContent.trim()) && x.offsetWidth && !x.closest('[inert]')); b?.click(); });
-await q.waitForTimeout(3000);
+print(await q.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetWidth && !b.closest('[inert]')).map((b) => (b.getAttribute('aria-label') ?? b.textContent).trim().slice(0, 40))));
+await q.getByRole('button', { name: /^Markets/ }).last().tap(); await q.waitForTimeout(2500);
+await q.evaluate(() => { const b = [...document.querySelectorAll('button')].filter((x) => /^(Bitcoin|BTC)/.test(x.textContent.trim()) && x.offsetWidth && !x.closest('[inert]')).at(-1); b?.click(); });
+await q.waitForTimeout(3500);
 await q.evaluate(() => [...document.querySelectorAll('.part')].find((x) => /Closed trades/.test(x.textContent))?.scrollIntoView({ block: 'center' })); await q.waitForTimeout(800);
-print('PHONE COIN', (await cutOn(q)).join('\n')); print(await q.evaluate(() => [...document.querySelectorAll('.fact .name')].map((x) => x.textContent).slice(-6))); print(await ph.snap('closed-5'));
+print('PHONE COIN', (await cutOn(q)).join('\n')); print(await q.evaluate(() => [...document.querySelectorAll('.fact .name')].map((x) => x.textContent).slice(-6))); print(await ph.snap('closed-6'));
