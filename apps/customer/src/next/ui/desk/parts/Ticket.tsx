@@ -26,7 +26,7 @@ import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncEx
 import { IfItMoves } from './Borrowed';
 import { DESK_URGENCY_RANK, TicketOneLine, useDeskOneLine, useDeskTicketGate } from '../one-line';
 import { urgencyOf } from '../../../base/one-line';
-import type { Bill, Dec, Live, Market } from '../../../plug';
+import type { Bill, Live, Market } from '../../../plug';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
 import { abs, cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';

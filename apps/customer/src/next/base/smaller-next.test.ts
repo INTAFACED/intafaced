@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { OrderRecord, UsualKept } from '../plug.ts';
+import type { Draft, OrderRecord, Plug, UsualKept } from '../plug.ts';
 import type { End, Move } from '../plug/money.ts';
+import { still } from './known.ts';
 import { keptAfter, largerSent, smallerNext } from './smaller-next.ts';
+import { sentBeside } from './use-smaller-next.ts';
 
 const order = (from: number, worth: string, did: OrderRecord['did'] = 'opened') => ({ from, did, size: worth, price: '1' }) as OrderRecord;
 const move = (startedAt: number, amount: string, from: End['where'], to: End['where'], over: Partial<Move> = {}) =>
@@ -82,6 +84,28 @@ describe('the next order after money left trading', () => {
     expect(told(habit, moves, '500', kept)).toBeNull();
     expect(keptAfter(kept, habit, moves, 'USDC')).toBe(kept);
     expect(told(habit, [...moves, out(14, '250')], '250', kept)).toEqual({ usual: '1000', less: '250', whole: true, next: '500' });
+  });
+
+  // Catches: an order at the smaller size, or a trade that closes, taken for a no to it.
+  it('counts only an order that opens for more than the smaller size', () => {
+    let kept: UsualKept | null = { asset: 'USDC', since: 1, usual: '1000', larger: 0 };
+    const usualSize = () => ({
+      ...still<UsualKept | null>({ is: 'known', value: kept, at: 1 }),
+      set: (to: UsualKept | null) => void (kept = to),
+    });
+    const sent = (draft: object, worth: string | null = null) => {
+      sentBeside({ usualSize: usualSize() } as Partial<Plug> as Plug, '500', draft as Draft, worth);
+      return kept?.larger;
+    };
+    const quote = (amount: string) => ({ do: 'open', size: { in: 'quote', amount } });
+    expect(sent(quote('500'), '501')).toBe(0);
+    expect(sent({ do: 'close' }, '900')).toBe(0);
+    expect(sent({ do: 'open', size: { in: 'free', amount: '0.1' } }, '499.9')).toBe(0);
+    expect(sent(quote('501'))).toBe(1);
+    expect(sent({ do: 'open', size: { in: 'free', amount: '1' } }, '900')).toBe(2);
+    expect(sent(quote('700'))).toBe(0);
+    expect(kept.usual).toBeNull();
+    expect(sent(quote('700'))).toBe(0);
   });
 
   it('says nothing with too few orders to call one usual, with next to nothing gone, or with nothing left', () => {
