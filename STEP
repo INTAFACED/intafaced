@@ -12,7 +12,13 @@ const info = async (body) => {
 };
 const venueId = (await call('/venue')).venue.id;
 const account = { venueId, owner: user, subAccount: null };
-const picked = { u: globalThis.shapes['both'].u };
+
+const info2 = async (body) => { for (let i = 0; i < 6; i++) { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); if (r.ok) return r.json(); await kit.wait(12000); } return null; };
+if (!globalThis.mid) { const seen2 = new Set(); for (const coin of ['BTC', 'ETH', 'SOL', 'HYPE', 'XRP', 'DOGE', 'SUI', 'AAVE', 'LINK', 'TAO', 'ENA', 'AVAX']) { for (const one of (await info2({ type: 'recentTrades', coin })) ?? []) for (const u of one.users ?? []) seen2.add(u); await kit.wait(500); }
+  let best = null; for (const u of [...seen2].slice(0, 220)) { const s = await info2({ type: 'clearinghouseState', user: u }); const open = s?.assetPositions?.length ?? 0; await kit.wait(60); if (open < 12 || open > 40) continue; const orders = (await info2({ type: 'frontendOpenOrders', user: u }))?.length ?? 0; await kit.wait(500); if (orders < 40 || orders > 300) continue; best = { u, open, orders }; break; }
+  if (!best) throw new Error('nobody fits'); globalThis.mid = best; }
+print('middle:', globalThis.mid.open, 'positions', globalThis.mid.orders, 'orders');
+const picked = { u: globalThis.mid.u };
 let copy = (await call('/read-for-copy', { account, from: { address: picked.u } })).value;
 for (let i = 0; i < 120 && copy.reading?.state !== 'done'; i++) {
   if (copy.reading?.state === 'failed') throw new Error(`reading failed: ${copy.reading.failure}`);
@@ -45,3 +51,6 @@ const calm = async (path) => { await t.page.goto('about:blank'); await t.page.go
   print(`${path}: today's figure after ${stands} ms, then of ${s[2]} ms stood still ${s[0]}, longest ${s[1]}`);
   if (s[0] > 150) { const top = (m, n) => [...m].filter(([k]) => !/^\((idle|root|program)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, ms]) => `${Math.round(ms)} ${k}`).join(' ; '); print('   self:', top(self, 14)); print('   with calls:', top(total, 34)); } };
 for (const p of ['/money', '/money/activity', '/trade/futures', '/home']) await calm(p);
+const slow = await t.ctx.newCDPSession(t.page); await slow.send('Emulation.setCPUThrottlingRate', { rate: 4 }); print('processor 4 times slower, like a phone');
+for (const p of ['/money', '/money/activity', '/trade/futures', '/home']) await calm(p);
+await slow.send('Emulation.setCPUThrottlingRate', { rate: 1 });
