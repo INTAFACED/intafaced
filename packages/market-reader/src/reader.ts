@@ -72,8 +72,9 @@ const WARN_AGAIN_MS = 600_000;
 const MOST_SUBSCRIPTIONS = 900;
 /**
  * External: the quick prices say each new mark of every market about once a second, and never later than a market's own prices do (6,812 steps of 150
- * markets, 28 Dec 2026). So the mark comes from there alone. A market's own prices bring its other figures every second instead of every 20: only
- * those somebody needs ask for them. Without quick prices the busiest ones do, because the lists alone are slow.
+ * markets, 28 Dec 2026). So the mark comes from there alone. A market's own prices bring its other figures every second (never more than 1.4 s apart,
+ * also when nothing changed) instead of every 20: every one somebody needs asks for them, because money is worked out from them. Without quick prices
+ * the busiest ones do too, because the lists alone are slow.
  */
 const MOST_OWN_PRICES = 150;
 const OWN_PRICES_MS = 5_000;
@@ -191,6 +192,7 @@ const PRICE_FIGURES = [
   'openInterest',
   'dayBaseVolume',
   'dayVolume',
+  'listed',
 ] as const satisfies readonly (keyof RealPrices)[];
 const samePrices = (a: RealPrices, b: RealPrices): boolean => PRICE_FIGURES.every((key) => a[key] === b[key]);
 const sameLevels = (a: L2Book, b: L2Book): boolean =>
@@ -785,13 +787,18 @@ export class MarketReader {
     const volumeOf = (coin: Coin) => places.get(coin.name)?.dayVolume ?? ZERO;
     const byVolume = [...followed].sort((a, b) => (volumeOf(a) === volumeOf(b) ? 0 : volumeOf(a) > volumeOf(b) ? -1 : 1));
     this.mostTraded = byVolume.map((coin) => coin.name);
-    const spare = MOST_SUBSCRIPTIONS - fixed - followed.length - followed.filter((coin) => this.hasBook(coin)).length;
-    const most = Math.max(0, Math.min(spare, MOST_OWN_PRICES));
-    const own = new Set((link.fastPricesBroken ? byVolume : byVolume.filter((coin) => this.hasBook(coin))).slice(0, most));
+    const needed = byVolume.filter((coin) => this.hasBook(coin));
+    const wantOwn = [...new Set([...needed, ...(link.fastPricesBroken ? byVolume.slice(0, MOST_OWN_PRICES) : [])])];
+    const own = new Set(wantOwn.slice(0, Math.max(0, MOST_SUBSCRIPTIONS - fixed - followed.length - needed.length)));
     for (const coin of followed) {
       const wanted = { type: 'activeAssetCtx', coin: coin.name } as const;
       if (own.has(coin)) this.ask(wanted);
-      else this.unask(wanted);
+      else {
+        this.unask(wanted);
+        // Nothing brings them every second any more.
+        coin.ownPricesMs = Number.NEGATIVE_INFINITY;
+        if (coin.prices?.listed === false) this.emitPrices(coin, { ...coin.prices, listed: true }, this.clock());
+      }
     }
     for (const coin of followed) this.ask({ type: 'trades', coin: coin.name });
     this.flush();
@@ -1020,7 +1027,7 @@ export class MarketReader {
     link.pricesMs.set(dex, now);
     for (const coin of this.coins.values()) {
       if (coin.dex !== dex || coin.place === null || now - coin.ownPricesMs < OWN_PRICES_MS) continue;
-      this.takePrices(coin, ctxs[coin.place], now);
+      this.takePrices(coin, { raw: ctxs[coin.place], listed: true }, now);
       if (this.link !== link) return;
     }
   }
@@ -1035,7 +1042,7 @@ export class MarketReader {
     const coin = this.coins.get(name);
     if (!coin || !this.asked.has(`activeAssetCtx:${name}`)) return;
     coin.ownPricesMs = now;
-    this.takePrices(coin, obj(payload, 'prices').ctx, now);
+    this.takePrices(coin, { raw: obj(payload, 'prices').ctx, listed: false }, now);
   }
 
   private onFastPrices(link: Link, payload: Json, now: number): void {
@@ -1067,7 +1074,7 @@ export class MarketReader {
     this.place();
   }
 
-  private takePrices(coin: Coin, raw: Json | undefined, now: number): void {
+  private takePrices(coin: Coin, { raw, listed }: { readonly raw: Json | undefined; readonly listed: boolean }, now: number): void {
     let prices: RealPrices;
     try {
       prices = pricesOf(coin.name, raw);
@@ -1076,7 +1083,7 @@ export class MarketReader {
       if (!known) this.loseOne(coin, messageOf(error));
       return;
     }
-    this.emitPrices(coin, { ...prices, mark: this.link?.marks.get(coin.name) ?? prices.mark }, now);
+    this.emitPrices(coin, { ...prices, listed, mark: this.link?.marks.get(coin.name) ?? prices.mark }, now);
   }
 
   private emitPrices(coin: Coin, prices: RealPrices, now: number): void {
