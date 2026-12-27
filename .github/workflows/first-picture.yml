@@ -1,0 +1,75 @@
+# Throwaway: how long the desk needs to its first picture, on calm machines. Never merged.
+name: First picture of the desk
+on:
+  push:
+    branches: ['measure/first-picture**']
+permissions:
+  contents: read
+concurrency:
+  group: first-picture-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Build ${{ matrix.which }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        which: [old, new]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Take the version
+        run: git checkout -q "$(cat measure/${{ matrix.which }}.txt)" -- apps packages
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the front
+        env:
+          VITE_MONEY: test
+          LOCAL_STACK_FAST_FRONT: '1'
+        run: pnpm --filter @intafaced/customer... build
+      - run: tar -czf "$RUNNER_TEMP/${{ matrix.which }}.tgz" -C apps/customer/dist .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: front-${{ matrix.which }}
+          path: ${{ runner.temp }}/${{ matrix.which }}.tgz
+          retention-days: 1
+          compression-level: 0
+  measure:
+    name: Measure on ${{ matrix.os }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: front-*
+          merge-multiple: true
+          path: fronts
+      - name: Measure
+        shell: bash
+        run: |
+          for w in old new; do mkdir -p dist/$w; tar -xzf fronts/$w.tgz -C dist/$w; done
+          node measure/many.mjs dist measure/rec.json out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: out-${{ matrix.os }}
+          path: out
+          retention-days: 2
