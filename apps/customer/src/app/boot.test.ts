@@ -83,6 +83,26 @@ it.each([
   expect(hints.some((one) => one.endsWith('.woff2'))).toBe(drawn !== true);
 });
 
+// Catches: a frame of Home that is seen a tenth of a second late, because the letters of its figures are asked for ahead of it; and figures without any.
+it.each([true, false])("asks for a page's other letters right after its frame, where there is one: %s", (lettered) => {
+  vi.useFakeTimers();
+  let paint = () => {};
+  vi.stubGlobal('requestAnimationFrame', (go: () => void) => (paint = go));
+  vi.stubGlobal('drawFrame', () => lettered);
+  vi.stubGlobal('navigator', {});
+  vi.stubGlobal('location', { pathname: '/home', search: '' });
+  vi.stubGlobal('screen', { width: 1440, height: 900 });
+  vi.stubGlobal('innerWidth', 1440);
+  new Function(bootScript({ ...FILES, home: [...FILES.home, '/figures.woff2'] }, FRAME))();
+  const hints = () => [...document.head.querySelectorAll('link[as=font]')].map((one) => one.getAttribute('href'));
+  expect(hints()).toEqual(lettered ? [] : ['/home.woff2', '/figures.woff2']);
+  paint();
+  expect(hints()).toHaveLength(lettered ? 0 : 2);
+  vi.advanceTimersByTime(1);
+  expect(hints()).toContain('/figures.woff2');
+  vi.useRealTimers();
+});
+
 // Catches: a desk drawn for whoever was here last, although the server has named somebody else or nobody, and one drawn for nobody because it didn't answer.
 it.each([
   [200, 'ann', 'ann'],

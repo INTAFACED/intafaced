@@ -189,13 +189,18 @@ export const bootScript = (files: PageFiles, frame = '', sheets: readonly string
   } catch (e) {}
   own.forEach(function (href) {
     if (href === ${JSON.stringify(rest ?? '')} || (lettered && href === letters)) return;
+    // For letters that are asked for ahead of it Chrome holds back the page's first picture, up to 100 ms. Where that is the frame, the others come right after.
+    if (lettered && /[.]woff2$/.test(href)) requestAnimationFrame(function () { setTimeout(ask, 0, href); });
+    else ask(href);
+  });
+  function ask(href) {
     var hint = document.createElement('link');
     hint.rel = /[.]js$/.test(href) ? 'modulepreload' : 'preload';
     if (hint.rel === 'preload') hint.as = /[.]css$/.test(href) ? 'style' : 'font';
     hint.crossOrigin = '';
     hint.setAttribute('href', href);
     document.head.append(hint);
-  });
+  }
   if (!held) (${watchFiles})(!!window.__ifcFrame);
 })();
 `;
