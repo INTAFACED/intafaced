@@ -1,4 +1,16 @@
 t = await home('phone');
 const p = t.page;
-await p.waitForTimeout(500);
-print(JSON.stringify({ url: p.url(), inputs: await p.locator('input,button').evaluateAll((l) => l.slice(0, 40).map((e) => (e.placeholder || e.getAttribute('aria-label') || e.innerText || '').slice(0, 40))) }));
+await p.route(/venue|info|together/, () => {}); // reads that never answer
+await p.getByRole('button', { name: /^SOL/ }).first().click().catch(() => 0);
+await p.waitForTimeout(400);
+await p.getByRole('button', { name: 'Close', exact: true }).last().click({ timeout: 5000 });
+const out = [];
+for (let n = 0; n < 14; n++) {
+  const b = p.getByRole('button', { name: /Hold to|Not ready|Try again/ }).first();
+  const name = await b.innerText({ timeout: 300 }).catch(() => '-'); const off = await b.getAttribute('aria-disabled', { timeout: 300 }).catch(() => '-');
+  if (off === 'true') { const x = await b.boundingBox(); await p.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await p.mouse.down(); await p.waitForTimeout(150); const said = await p.locator('[role=dialog]').last().innerText().catch(() => ''); await t.snap('close-off'); await p.mouse.up(); out.push({ name, off, said: said.slice(-160) }); break; }
+  out.push({ name, off }); await p.waitForTimeout(250);
+}
+await p.unrouteAll({ behavior: 'ignoreErrors' });
+await t.snap('close-later');
+print(JSON.stringify({ out }));
