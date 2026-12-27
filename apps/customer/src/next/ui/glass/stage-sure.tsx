@@ -421,7 +421,13 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
                 m?.kind === 'spot' && z === null ? null : (
                   <Tell key={w} name={w} was={cash(a)}>
-                    <i className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{afterwards(a, z)}</i>
+                    <i
+                      className={
+                        a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : a !== null && z === null ? 'later' : ''
+                      }
+                    >
+                      {afterwards(a, z)}
+                    </i>
                   </Tell>
                 ),
               )}

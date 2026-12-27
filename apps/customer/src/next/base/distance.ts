@@ -53,3 +53,40 @@ export function namesOf(lines: readonly Named[], tall: number, from = 2): Map<nu
   say();
   return out;
 }
+
+/** More lines than this in one place are a stack: their prices no longer all have room beside them. */
+const STACK = 8;
+/** A price beside a chart: where its line stands, in pixels from above, and whether it has to be read whatever else stands there. */
+export interface Priced {
+  at: number;
+  v: number;
+  kind: string;
+  firm: boolean;
+}
+/**
+ * Which lines carry their price at the right, by their place in the list, for lines that already stand in the order of their prices. A few that lie
+ * close together make room for each other and all keep it. In a stack a price only stands at the height of its own line, or an axis with a hundred
+ * orders would say a price where another one is: what has to be read stays, then come the orders nearest to `now`, and alerts last.
+ */
+export function pricedOf(lines: readonly Priced[], tall: number, now: number): Set<number> {
+  const out = new Set<number>();
+  let run: number[] = [];
+  const say = (): void => {
+    if (run.length <= STACK) for (const i of run) out.add(i);
+    else {
+      const kept = run.filter((i) => lines[i]!.firm),
+        rank = (i: number): number => (lines[i]!.kind === 'alert' ? 1 : 0),
+        far = (i: number): number => Math.abs(lines[i]!.v - now);
+      for (const i of run.filter((i) => !lines[i]!.firm).sort((a, b) => rank(a) - rank(b) || far(a) - far(b)))
+        if (kept.every((k) => Math.abs(lines[k]!.at - lines[i]!.at) >= tall)) kept.push(i);
+      for (const i of kept) out.add(i);
+    }
+    run = [];
+  };
+  lines.forEach((q, i) => {
+    if (run.length && Math.abs(q.at - lines[run.at(-1)!]!.at) >= tall) say();
+    run.push(i);
+  });
+  say();
+  return out;
+}
