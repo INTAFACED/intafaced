@@ -108,6 +108,9 @@ export function climb({ days, base = 0, credited = null, said = '', soon = null,
   };
 }
 
+/** When the first day is counted, about an hour after its midnight UTC. `from`: a moment on that day. */
+export const firstCount = (from) => from - (from % 86_400_000) + 86_400_000 + 3_600_000;
+
 /**
  * The first day, when nothing is counted yet: how far it is, and when the first amount stands here. `from` is when the link was made, or
  * midnight UTC if nobody traded on that day.
@@ -116,7 +119,7 @@ export function firstDay({ from, now }) {
   return (w, y) => {
     const DAY = 86_400_000,
       ends = from - (from % DAY) + DAY,
-      counted = ends + 3_600_000,
+      counted = firstCount(from),
       X = (t) => ((w - 12) * (t - from)) / (counted - from) + 6,
       line = Math.min(y - 44, Math.max(74, y * 0.52)),
       at = X(Math.min(now, counted)),
