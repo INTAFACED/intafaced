@@ -21,6 +21,8 @@ const w = vi.hoisted(() => {
     answers,
     api: store<unknown>({}),
     readings: new Map<string, ReturnType<typeof store<unknown>>>(),
+    /** How often each is read again. */
+    every: new Map<string, number>(),
     userId: store<string | null>('ann'),
     listing: store<unknown>(null),
     venueStatus: store<{ up: unknown; closed: string | null }>({ up: null, closed: null }),
@@ -33,7 +35,8 @@ const w = vi.hoisted(() => {
 
 vi.mock('../services', () => {
   const nothing = { data: null, failure: null, at: 0 };
-  const read = (key: string) => {
+  const read = (key: string, _load: unknown, everyMs: number) => {
+    w.every.set(key, everyMs);
     if (!w.readings.has(key))
       w.readings.set(key, w.store(w.answers.get(/^next-(passage|wallet|months):/.exec(key)?.[1] ?? key) ?? nothing));
     return w.readings.get(key);
@@ -81,7 +84,8 @@ function account(owner: string, user: string, equity: string) {
     [`next-deposits:${owner}`]: ok([]),
     [`next-withdrawals:${owner}`]: ok([]),
     [`next-vaults:${owner}`]: ok([]),
-    [`next-loans:${owner}`]: now([]),
+    // young enough for the first look, however long this machine takes to load the page
+    [`next-loans:${owner}`]: { ...ok([]), at: Date.now() + 60_000 },
     [`next-money-spaces:${user}`]: ok(null),
     [`next-money-pools:${user}`]: ok(null),
     [`next-money-venue:${user}`]: ok({ enabled: false }),
@@ -621,6 +625,114 @@ describe('whose money it is', () => {
     expect(total()).toEqual([open ? '1000' : null, null, null]);
     loansAgain([{ asset: 'USDC', lent: '0', owed: '500' }]);
     expect(total()).toEqual(['1000', '1000', { lent: '0', owed: '500' }]);
+  });
+  /** $1,000 of their own. `lies`: what the balance and the exchange's own figure of the account say from now on. */
+  const borrower = async (dollars: string, open = '0', loans: unknown = null) => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    onTestFinished(() => void vi.useRealTimers());
+    account('0xann', 'ann', dollars);
+    const held = { symbol: 'BTC-PERP', side: 'long', size: '1', entryPrice: open, markPrice: open, margin: '100', unrealisedPnl: '0' };
+    if (open !== '0') w.answers.set('p:0xann:true', ok([{ ...held, liquidationPrice: { known: false } }]));
+    w.answers.set('next-own-moves:0xann', now([]));
+    if (loans) w.answers.set('next-loans:0xann', loans);
+    const money = await import('./index');
+    const { totalOf } = await import('../../base/total');
+    onTestFinished(money.ownAccount.watch(() => undefined));
+    onTestFinished(money.have.watch(() => undefined));
+    const set = (key: string, value: unknown) => w.readings.get(key)!.set(now(value));
+    return {
+      money,
+      set,
+      cash: (total: string) => set('b:0xann', [{ asset: 'USDC', free: total, locked: '0', total }]),
+      sum: (equity: string) =>
+        set('perps-account-summary:0xann', { asset: 'USDC', equity, free: equity, usedMargin: '0', withdrawable: equity }),
+      /** The one figure for everything that they have. Null: it says that it doesn't know. */
+      total: () => {
+        const own = money.ownAccount.read();
+        return own.is === 'known' ? totalOf(own.value) : own.is;
+      },
+    };
+  };
+  const owes = (owed: string) => [{ asset: 'USDC', lent: '0', owed }];
+  // Catches: $1,000 that stands as known two minutes after $200 were paid in and $500 borrowed, because the exchange never said what is borrowed. Nothing
+  // else is read meanwhile.
+  it('says after half a minute that the total isn’t known where the loans never come', async () => {
+    const { money, cash, sum, total } = await borrower('1000');
+    expect(total()).toBe('1000');
+    vi.advanceTimersByTime(45_000);
+    cash('1700');
+    sum('1700');
+    vi.advanceTimersByTime(29_000);
+    expect(total()).toBe('1000');
+    vi.advanceTimersByTime(1_000);
+    expect(total()).toBeNull();
+    expect(money.have.read()).toMatchObject({
+      is: 'known',
+      value: {
+        everything: null,
+        gaps: expect.arrayContaining([
+          expect.objectContaining({ where: 'trading', words: 'What you lend out and owe at the exchange couldn’t be read' }),
+        ]),
+      },
+    });
+    vi.advanceTimersByTime(90_000);
+    expect(total()).toBeNull();
+    loansAgain(owes('500'));
+    expect(total()).toBe('1200');
+  });
+  it('says the same on the first look', async () => {
+    const { total } = await borrower('1500', '0', { data: null, failure: null, at: 0 });
+    expect(total()).toBeNull();
+    vi.advanceTimersByTime(29_000);
+    expect(total()).toBeNull();
+    vi.advanceTimersByTime(1_000);
+    expect(total()).toBeNull();
+  });
+  // Catches: $1,500 for $1,000 that stands for longer than half a minute after 500 were borrowed. For some seconds nobody can know: the list of loans was
+  // read four seconds before the page opened, or the exchange's figure of the account came before its balance.
+  it('is right again at the next list of loans where the first one was a little too old', async () => {
+    const { set, total } = await borrower('1500', '0', { ...ok([]), at: Date.now() - 4_000 });
+    expect(total()).toBe('1500');
+    // each of them is asked for so often, and never says something older than 28 seconds (`account.test.ts`)
+    for (const list of ['loans', 'own-moves', 'arrivals', 'departures'])
+      expect([list, w.every.get(`next-${list}:0xann`)]).toEqual([list, 13_000]);
+    vi.advanceTimersByTime(26_000);
+    set('next-loans:0xann', owes('500'));
+    expect(total()).toBe('1000');
+  });
+  it('is right again with the balance where the account’s own figure came before it', async () => {
+    const { cash, sum, total } = await borrower('1000');
+    vi.advanceTimersByTime(45_000);
+    sum('1500');
+    expect(total()).toBe('1500');
+    // it is read every two seconds, and what is borrowed is asked for in the same moment
+    vi.advanceTimersByTime(2_000);
+    cash('1500');
+    vi.advanceTimersByTime(1_000);
+    loansAgain(owes('500'));
+    expect(total()).toBe('1000');
+  });
+  // Catches: $40 borrowed that stand among their own for up to a minute, because $10,000 of open trades can win or lose as much between two looks. Above
+  // $1 and half a percent of what is open, the exchange is asked at once.
+  it('takes a small loan beside big trades for their result until the exchange’s list names it', async () => {
+    const { cash, set, sum, total } = await borrower('1000', '10000');
+    vi.advanceTimersByTime(20_000);
+    cash('1040');
+    sum('1040');
+    vi.advanceTimersByTime(14_000);
+    expect(total()).toBe('1040');
+    vi.advanceTimersByTime(12_000);
+    const row = { moveId: 'b', with: 'loan', direction: 'in', asset: 'USDC', amount: '40', place: '', movedAt: new Date().toISOString() };
+    set('next-own-moves:0xann', [row]);
+    loansAgain(owes('40'));
+    expect(total()).toBe('1000');
+
+    vi.advanceTimersByTime(1_000);
+    cash('1092');
+    sum('1092');
+    expect(total()).toBe('1000');
+    loansAgain(owes('92'));
+    expect(total()).toBe('1000');
   });
   // Catches: a debt of 10 HYPE that costs nothing as long as nobody knows its price, and $1,000 told as theirs (#19648).
   it('doesn’t know what they have while a debt has no price', async () => {
@@ -1524,7 +1636,11 @@ describe('whose money it is', () => {
     const before = Date.parse(at(1));
     return {
       heard,
-      comes: () => w.readings.get('b:0xann')!.set(read([dollars, reward])),
+      comes: () => {
+        w.readings.get('b:0xann')!.set(read([dollars, reward]));
+        // none of it is borrowed
+        loansAgain();
+      },
       /** Every list is read again: `told`, and it tells of the reward now. */
       again: (told: boolean) => {
         for (const list of ['arrivals', 'departures'])

@@ -49,7 +49,11 @@ export function otherSide(
 }
 
 const stepped = createSteps();
-/** What they lend out and owe, never older than the last change of what lies in the account beside it: then it is asked for again, and is still coming. */
+const NOT_SAID = 'The exchange didn’t say what of your money there is borrowed.';
+/**
+ * What they lend out and owe, never older than the last change of what lies in the account beside it: then it is asked for again, and is still coming. What
+ * doesn't come in time isn't known.
+ */
 function loansNow(get: Get): ReturnType<typeof account.loans> {
   const [cash, now, held, prices] = [account.balances(get), account.summary(get), account.heldPositions(get), asAnswer(get(quotes))];
   // where the exchange doesn't say what the account is worth, nothing is added up
@@ -64,12 +68,11 @@ function loansNow(get: Get): ReturnType<typeof account.loans> {
     held.value.map((one) => times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO)).map((one) => (one < ZERO ? -one : one)),
   );
   const { since, first } = stepped(account.whose(get) ?? '', lies, open, loansNamed(get));
-  if (first) {
-    const known = account.loans(get);
-    if (!has(known) || known.at >= since - AT_ONCE_MS) return known;
-  }
-  const asked = account.loans(get, since);
-  return has(asked) && asked.at < since ? LOADING : asked;
+  const known = first ? account.loans(get) : null;
+  // two first answers are of one moment, or nearly
+  const [one, from] = known && (!has(known) || known.at >= since - AT_ONCE_MS) ? [known, 0] : [account.loans(get, since), since];
+  if (has(one) ? one.at >= from : one.missing === 'unread') return one;
+  return get(reached(since + SOON_MS)) ? { missing: 'unread', why: NOT_SAID } : LOADING;
 }
 /** The loans are being asked for, so what lies in trading isn't counted with them yet. */
 export const loansBehind: Store<boolean> = derive((get) => isComing(loansNow(get)));
@@ -84,7 +87,7 @@ function trading(get: Get): Answer<Trading> {
     // borrowed dollars lie among their own until the exchange says which are borrowed
     if (lastTrading?.whose !== whose || !has(lastTrading.is)) return LOADING;
     lastTrading.waits ??= Date.now();
-    return Date.now() - lastTrading.waits < ASKS_MS ? lastTrading.is : LOADING;
+    return get(reached(lastTrading.waits + ASKS_MS)) ? LOADING : lastTrading.is;
   }
   const is = tradingWith(get, loans);
   lastTrading = { whose, is, waits: null };

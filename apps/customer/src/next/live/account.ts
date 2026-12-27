@@ -223,8 +223,8 @@ const lentAndOwed = perKey((since) =>
   own<VenueLoan[]>(
     (one) => (since === '0' ? `next-loans:${one}` : `next-loans:${one}:${since}`),
     (from, one, signal) => orNone(from.loans(one, signal, since === '0' ? undefined : new Date(Number(since)).toISOString())),
-    TERMS_MS,
-    SLOW_MS,
+    // whoever never had one is told so by the list of moves, which is read anyway
+    MOVES_MS,
   ),
 );
 /**
