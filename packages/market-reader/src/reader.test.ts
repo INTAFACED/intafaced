@@ -534,7 +534,7 @@ const pack = (payload: unknown) => deflateRawSync(JSON.stringify(payload)).toStr
 // Catches: a coin whose mark is told before it has any other price, a mark that goes back to an older one when a list or the coin's own prices come, and
 // their other figures lost with it. A stop fires at the mark, and types and schemas don't see which of three sources spoke last.
 it('the mark comes from the quick prices alone, and all other figures from the rest', async () => {
-  const { last, heard } = await following(['BTC', 'ETH']);
+  const { last, heard, warned } = await following(['BTC', 'ETH']);
   const quick = (marks: unknown) => last().say('fastAssetCtxs', pack(marks));
   quick({ BTC: { markPx: '100.5', midPx: '100.4' } });
   expect(heard()).toEqual([]);
@@ -547,9 +547,13 @@ it('the mark comes from the quick prices alone, and all other figures from the r
   expect(heard()).toEqual(['prices BTC 101.5']);
   last().say('activeAssetCtx', { coin: 'BTC', ctx: { ...OWN_CTXS[0], funding: '0.0002' } });
   expect(heard()).toEqual(['prices BTC 101.5']);
-  await vi.advanceTimersByTimeAsync(5_000);
+  for (let s = 0; s < 14; s += 1) {
+    await vi.advanceTimersByTimeAsync(1_000);
+    quick({ OTHER: { markPx: `${s}.5` } });
+  }
   last().say('assetCtxs', { dex: '', ctxs: OWN_CTXS.map((one) => ({ ...one, openInterest: '11.0' })) });
   expect(heard()).toEqual(['prices BTC 101.5', 'prices ETH 10.0']);
+  expect(warned).toEqual([]);
 });
 
 // Catches: every mark standing still, and no stop firing, because the quick prices can't be read or don't come any more while all the rest goes on.
