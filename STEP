@@ -1,1 +1,0 @@
-await home(); print(page.url(), 'loads', N()); await page.reload(); await t.settle(); print(await t.snap('reloaded'));

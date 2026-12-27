@@ -175,21 +175,9 @@ async function start(options) {
   };
   return ctx;
 }
-/** A window of its own whose pictures wait to be asked for. */
-async function windowOf(options) {
-  const first = !browser && !options.storageState ? await start(options) : null;
-  if (!browser) await (await start({})).pages()[0]?.close();
-  const known = async () => (await root.send('Target.getBrowserContexts')).browserContextIds;
-  const before = await known();
-  const ctx = first ?? (await browser.newContext(options));
-  const browserContextId = (await known()).find((id) => !before.includes(id));
-  const empty = ctx.pages();
-  const [page] = await Promise.all([
-    ctx.waitForEvent('page'),
-    root.send('Target.createTarget', { url: 'about:blank', ...(browserContextId && { browserContextId }), enableBeginFrameControl: true }),
-  ]);
-  await Promise.all(empty.map((one) => one.close()));
-  const cdp = await ctx.newCDPSession(page);
+/** From here on this page's pictures wait to be asked for. */
+async function watch(page) {
+  const cdp = await page.context().newCDPSession(page);
   const one = { cdp, calls: 0, last: Date.now(), fps: 0, asleep: false, pid: 0 };
   one.moves = () => !one.asleep && (one.fps > 0 || one.calls > 0 || Date.now() - one.last < AFTER);
   one.frame = () =>
@@ -201,13 +189,36 @@ async function windowOf(options) {
     signal([one.pid], 'SIGCONT');
     await settlePage(page, 3000);
   };
+  hearsAsking(page);
   pages.set(page, one);
+  page.once('close', () => pages.delete(page));
   (async () => {
-    for (; !page.isClosed(); await wait(1000 / (one.fps || FPS))) if (one.moves()) await one.frame().catch(noop);
-    pages.delete(page);
+    for (; pages.has(page); await wait(1000 / (one.fps || FPS))) if (one.moves()) await one.frame().catch(noop);
   })();
+  return one;
+}
+/** A window of its own, for one person at one size. Whatever page opens in it later, by the app or by a step, is drawn the same way. */
+async function windowOf(options) {
+  const first = !browser && !options.storageState ? await start(options) : null;
+  if (!browser) await (await start({})).pages()[0]?.close();
+  const known = async () => (await root.send('Target.getBrowserContexts')).browserContextIds;
+  const before = await known();
+  const ctx = first ?? (await browser.newContext(options));
+  const browserContextId = (await known()).find((id) => !before.includes(id));
+  const empty = ctx.pages();
+  const watched = new WeakMap();
+  ctx.on('page', (page) => watched.set(page, watch(page).catch(noop)));
+  ctx.newPage = async () => {
+    const target = { url: 'about:blank', ...(browserContextId && { browserContextId }), enableBeginFrameControl: true };
+    const [page] = await Promise.all([ctx.waitForEvent('page'), root.send('Target.createTarget', target)]);
+    await watched.get(page);
+    return page;
+  };
+  const page = await ctx.newPage();
+  await Promise.all(empty.map((one) => one.close()));
+  const one = pages.get(page);
   // For whoever judges a motion: this many pictures a second until it is told 0, also while nobody calls.
-  return { ctx, page, cdp, one, draws: (fps) => (one.fps = fps) };
+  return { ctx, page, cdp: one.cdp, draws: (fps) => (one.fps = fps) };
 }
 let stopped = [];
 function signal(ids, name) {
@@ -255,7 +266,6 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
   // Nothing else runs on this machine: what isn't there after 20 seconds isn't coming, and the step says so at once.
   page.setDefaultTimeout(20_000);
   page.setDefaultNavigationTimeout(LONG);
-  hearsAsking(page);
   let wallet = null;
   page.on('response', async (r) => {
     if (!/embeddedWallet\.(?:status|create)(?:\?|$)/.test(r.url()) || !r.ok()) return;
