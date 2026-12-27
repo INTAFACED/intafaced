@@ -71,7 +71,11 @@ export function useRoomCard(
     walk = useAlone(plug, trades && !why && !comes),
     words = leaving?.words ?? (!calm ? null : plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.');
   if (why || comes || !words) return { title: 'What needs you', words: why ?? 'Reading your account…', read: false };
-  return { title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk) : 'What needs you', words: words + aloneBut(walk), read: true };
+  return {
+    title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk) : 'What needs you',
+    words: words + aloneBut(walk),
+    read: true,
+  };
 }
 
 export interface PushOfferState {
