@@ -1886,13 +1886,16 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    *
    * What is listed never changes, so a long list is kept up to its last page, and the next look asks for that one only: the account of
    * 24 Dec 2026 with 31,000 entries takes 25 reads, more than one account may spend in a minute, and goes on where it stopped.
+   *
+   * `askedAt`: when its newest page was asked for. What reads the list says so, or a list from before a move looks as if it knew that nothing moved.
    */
-  private async ledgerUpdates(user: string): Promise<readonly Json[]> {
+  private async ledgerUpdates(user: string): Promise<{ readonly entries: readonly Json[]; readonly askedAt: Date }> {
     const timeOf = (entry: Json) => int(obj(entry, 'ledger update').time, 'ledger update time');
     let { before, startTime } = this.longLedgers.get(user) ?? { before: [], startTime: 0 };
     for (;;) {
-      const page = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime }), 'ledger updates');
-      if (page.length < LEDGER_UPDATES_SURELY_WHOLE) return [...before, ...page];
+      const { answer, askedAt } = await this.infoAsked({ type: 'userNonFundingLedgerUpdates', user, startTime });
+      const page = arr(answer, 'ledger updates');
+      if (page.length < LEDGER_UPDATES_SURELY_WHOLE) return { entries: [...before, ...page], askedAt };
       const lastTime = page.reduce<number>((last, entry) => Math.max(last, timeOf(entry)), startTime);
       if (lastTime === startTime)
         throw refusal(this.venue.id, 'venue_rejected', `${page.length} ledger updates at ${startTime}: cannot page past them`);
@@ -1975,7 +1978,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   private async fastRoutes(ways: FastWithdrawals, account: UserVenueAccount): Promise<readonly UserVenueFastWithdrawal[] | null> {
     try {
       const user = this.user(account);
-      const [open, updates, mids] = await Promise.all([ways.open(), this.ledgerUpdates(user), this.info({ type: 'allMids' })]);
+      const [open, { entries: updates }, mids] = await Promise.all([ways.open(), this.ledgerUpdates(user), this.info({ type: 'allMids' })]);
       if (open.length === 0) return [];
       const sendFee = await ways.sendCost(amt(obj(mids, 'allMids').HYPE, 'HYPE price'));
       const openingFee = owesOpeningFee(updates, user) ? OPENING_FEE : ZERO;
@@ -2015,8 +2018,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async deposits(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>> {
-    const credits = await this.credits(account);
-    return this.asOf(
+    const { credits, askedAt } = await this.credits(account);
+    return this.asAsked(
       credits
         .filter((c) => c.kind === 'deposit')
         .map((c): UserVenueDeposit => ({
@@ -2032,12 +2035,13 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           explorerUrl: null,
         }))
         .reverse(),
+      askedAt,
     );
   }
 
   async arrivals(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>> {
-    const credits = await this.credits(account);
-    return this.asOf(
+    const { credits, askedAt } = await this.credits(account);
+    return this.asAsked(
       credits.map((c): UserVenueArrival => ({
         arrivalId: c.ref,
         kind: c.kind,
@@ -2046,6 +2050,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         arrivedAt: c.at,
         ...(c.fee === ZERO ? {} : { accountFee: c.fee }),
       })),
+      askedAt,
     );
   }
 
@@ -2057,7 +2062,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    */
   async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
     const user = this.user(account);
-    const raw = await this.ledgerUpdates(user);
+    const { entries: raw, askedAt } = await this.ledgerUpdates(user);
     const seen = new Map<string, number>();
     const value: UserVenueDeparture[] = [];
     for (const entry of raw) {
@@ -2095,7 +2100,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         ...(nonce === undefined ? {} : { nonce }),
       });
     }
-    return this.asOf(value.sort((a, b) => a.leftAt.getTime() - b.leftAt.getTime()));
+    return this.asAsked(
+      value.sort((a, b) => a.leftAt.getTime() - b.leftAt.getTime()),
+      askedAt,
+    );
   }
 
   /**
@@ -2117,7 +2125,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    */
   async ownMoves(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>> {
     const user = this.user(account);
-    const raw = await this.ledgerUpdates(user);
+    const { entries: raw, askedAt } = await this.ledgerUpdates(user);
     const seen = new Map<string, number>();
     const value: UserVenueOwnMove[] = [];
     for (const entry of raw) {
@@ -2188,7 +2196,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         ...(fee === ZERO ? {} : { accountFee: fee }),
       });
     }
-    return this.asOf(value.sort((a, b) => a.movedAt.getTime() - b.movedAt.getTime()));
+    return this.asAsked(
+      value.sort((a, b) => a.movedAt.getTime() - b.movedAt.getTime()),
+      askedAt,
+    );
   }
 
   /**
@@ -2198,9 +2209,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * from another is a credit. An `internalTransfer` that opens the account brings its amount less the fee (1000 with a fee of 1 brought
    * 999); the sender pays the fee of the others. Shapes as the testnet answers them.
    */
-  private async credits(account: UserVenueAccount): Promise<readonly AccountCredit[]> {
+  private async credits(account: UserVenueAccount): Promise<{ readonly credits: readonly AccountCredit[]; readonly askedAt: Date }> {
     const user = this.user(account);
-    const raw = await this.ledgerUpdates(user);
+    const { entries: raw, askedAt } = await this.ledgerUpdates(user);
     const seen = new Map<string, number>();
     const value: AccountCredit[] = [];
     for (const entry of raw) {
@@ -2232,7 +2243,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         at,
       });
     }
-    return value.sort((a, b) => a.at.getTime() - b.at.getTime());
+    return { credits: value.sort((a, b) => a.at.getTime() - b.at.getTime()), askedAt };
   }
 
   /**
@@ -2342,7 +2353,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         `${this.venue.displayName} pays ${b}'s referral and builder rewards in one claim, so its builder claims cannot be told apart`,
       );
     }
-    const raw = await this.ledgerUpdates(b);
+    const { entries: raw, askedAt } = await this.ledgerUpdates(b);
     const seen = new Map<string, number>();
     const claims: UserVenueBuilderClaim[] = [];
     for (const entry of raw) {
@@ -2360,7 +2371,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         claimedAt: new Date(int(e.time, 'rewardsClaim time')),
       });
     }
-    return this.asOf(claims.sort((x, y) => x.claimedAt.getTime() - y.claimedAt.getTime()));
+    return this.asAsked(
+      claims.sort((x, y) => x.claimedAt.getTime() - y.claimedAt.getTime()),
+      askedAt,
+    );
   }
 
   private async builderRewards(

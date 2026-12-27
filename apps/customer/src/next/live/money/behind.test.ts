@@ -64,4 +64,38 @@ describe('a wallet that is read more often than the list of what moved in it', (
     later(10);
     expect(behind('ann', lies('118'), came)).toBe(false);
   });
+  // Catches: $1,080 for yesterday's $1,000 while the exchange's list was from before a reward of $80 (an outside reader, 27 Dec 2026).
+  it('with the time of the lists: counts what no list tells only once they were read after it came, also on the first look', () => {
+    const behind = createBehind(dec('0.01')!);
+    const reward = [{ ...of('HYPE', '2'), each: dec('40')! }];
+    const start = Date.now();
+    expect(behind('ann', reward, null)).toBe(true);
+    // no minute is long enough while nobody reads the lists again
+    for (const seconds of [0, 30, 300]) {
+      later(seconds);
+      expect(behind('ann', reward, [], start - 10_000)).toBe(true);
+    }
+    expect(behind('ann', reward, [], start)).toBe(false);
+    // somebody whose coins the lists explain waits for nothing, whenever those were read
+    expect(behind('ben', reward, [of('HYPE', '2')], start - 10_000)).toBe(false);
+  });
+  it('with the time of the lists: goes on at once when they agree again, and believes a list that was read after the change', () => {
+    const behind = createBehind(dec('0.01')!);
+    const hype = (amount: string) => [{ ...of('HYPE', amount), each: dec('40')! }];
+    const start = Date.now();
+    expect(behind('ann', hype('5'), [of('HYPE', '3')], start)).toBe(false);
+    later(20);
+    expect(behind('ann', hype('7'), [of('HYPE', '3')], start + 15_000)).toBe(true);
+    // the list tells of it, and is right by its amount alone
+    expect(behind('ann', hype('7'), [of('HYPE', '3'), of('HYPE', '2')], start + 15_000)).toBe(false);
+    later(20);
+    // nothing tells where this one came from: known only once every list was read after it
+    expect(behind('ann', hype('8'), [of('HYPE', '5')], start + 39_000)).toBe(true);
+    later(15);
+    expect(behind('ann', hype('8'), [of('HYPE', '5')], start + 55_000)).toBe(false);
+    // the list is the first to tell that it left: what lies there is read every two seconds
+    expect(behind('ann', hype('8'), [of('HYPE', '4')], start + 55_000)).toBe(true);
+    later(2);
+    expect(behind('ann', hype('7'), [of('HYPE', '4')], start + 55_000)).toBe(false);
+  });
 });
