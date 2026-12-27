@@ -22,6 +22,14 @@ const THROWAWAY = `[gc]
 \tfsync = none
 [commit]
 \tgpgsign = false
+[user]
+\temail = t@example.invalid
+\tname = t
+`;
+// The remote is named from the checkout, so that a copy pushes to the remote copied with it.
+const CHECKOUT = `${THROWAWAY}[remote "origin"]
+\turl = ../remote.git
+\tfetch = +refs/heads/*:refs/remotes/origin/*
 `;
 /** One program to its end, without holding up the other tests. */
 const run = (command, args, { input = '', ...options }) =>
@@ -72,12 +80,8 @@ function plantedOn(base) {
   const dir = join(TEMP, `base-${planted.size}`);
   const remote = join(dir, 'remote.git');
   const work = join(dir, 'work');
-  execFileSync('git', ['init', '-q', '--bare', '--template=', remote]);
   execFileSync('git', ['init', '-q', '-b', 'main', '--template=', work]);
-  appendFileSync(join(remote, 'config'), THROWAWAY);
-  appendFileSync(join(work, '.git', 'config'), THROWAWAY);
-  git(work, 'config', 'user.email', 't@example.invalid');
-  git(work, 'config', 'user.name', 't');
+  appendFileSync(join(work, '.git', 'config'), CHECKOUT);
   mkdirSync(join(work, '.githooks'), { recursive: true });
   copyFileSync(join(ROOT, '.githooks', 'pre-push'), join(work, '.githooks', 'pre-push'));
   chmodSync(join(work, '.githooks', 'pre-push'), 0o755);
@@ -87,10 +91,9 @@ function plantedOn(base) {
   writeAll(work, base);
   git(work, 'add', '-A');
   git(work, 'commit', '-q', '-m', 'base');
-  // Named from the checkout, so that a copy pushes to the remote copied with it.
-  git(work, 'remote', 'add', 'origin', '../remote.git');
-  git(work, 'push', '-q', 'origin', 'main');
-  git(work, 'fetch', '-q', 'origin');
+  git(work, 'clone', '-q', '--bare', '--template=', '.', remote);
+  appendFileSync(join(remote, 'config'), THROWAWAY);
+  git(work, 'update-ref', 'refs/remotes/origin/main', 'main');
   git(work, 'config', 'core.hooksPath', '.githooks');
   git(work, 'checkout', '-q', '-b', 'feat');
   planted.set(key, dir);

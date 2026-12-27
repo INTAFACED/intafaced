@@ -23,10 +23,8 @@ const ownSource = {
 // The registry imports every record, so a record always looks used. Reading it here, in a tooling test that every pull
 // request runs, refuses one whose call left its server.
 export async function contractRecords() {
-  for (const name of ['contracts', 'exchange-contract', 'ledger-client'])
-    await registrySource(join(REPO, 'packages', name), 'RECORDS', './procedure.js');
   // One bundle: translating each of these hundreds of files by itself takes seconds.
-  const { outputFiles } = await resolveEsbuild(REPO).build({
+  const bundle = resolveEsbuild(REPO).build({
     stdin: {
       contents: `export { CONTRACT_PROCEDURES } from './procedure-registry.ts';\nexport { procedureJsonSchema } from './procedure.ts';`,
       resolveDir: join(REPO, 'packages/contracts/src'),
@@ -38,6 +36,12 @@ export async function contractRecords() {
     logLevel: 'warning',
     plugins: [ownSource],
   });
+  // The bundler works in a process of its own meanwhile.
+  const doors = (async () => {
+    for (const name of ['contracts', 'exchange-contract', 'ledger-client'])
+      await registrySource(join(REPO, 'packages', name), 'RECORDS', './procedure.js');
+  })();
+  const [{ outputFiles }] = await Promise.all([bundle, doors]);
   const dir = mkdtempSync(join(tmpdir(), 'contract-records-'));
   try {
     const file = join(dir, 'records.cjs');

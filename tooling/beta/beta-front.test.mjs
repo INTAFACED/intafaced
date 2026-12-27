@@ -481,9 +481,10 @@ test("the front names when the viewer's account changed, and an open tab reloads
 const ADDRESS_FIELD = /(^|[a-z])(email|Email)$|^identifier$/;
 const NOT_OWN = new Set(['scope', 'service']);
 
-/** Read once: both tests below ask for the same list. */
-let addressCalls;
-const routerAddressCalls = () => (addressCalls ??= readRouterAddressCalls());
+/** Read once, and begun while the first tests run: two tests below ask for the same list. */
+const addressCalls = readRouterAddressCalls();
+addressCalls.catch(() => undefined); // told by the tests that ask for it
+const routerAddressCalls = () => addressCalls;
 
 async function readRouterAddressCalls() {
   const fs = await import('node:fs');
