@@ -1,7 +1,28 @@
-const reqs = [];
-const on = (r) => { if (/together/.test(r.url())) reqs.push(decodeURIComponent(new URL(r.url()).search).replace(/0x[0-9a-fA-F]{8,}/g, '0x').slice(0, 700)); };
-page.context().on('request', on);
+const has = (u) => /builder-fee-approval|fee-tier/.test(decodeURIComponent(u));
+const held = [];
+let release;
+const gate = new Promise((r) => (release = r));
+const handler = async (route) => {
+  if (!has(route.request().url())) return route.fallback();
+  held.push(1); await gate; await route.fallback().catch(() => {});
+};
+await page.route('**/api/v1/**', handler);
 await page.reload();
-await page.waitForTimeout(4000);
-page.context().off('request', on);
-print(reqs.join('\n').slice(0, 3000));
+const card = async (what) => {
+  const c = page.locator('.ft-risk');
+  print(what, held.length, JSON.stringify({
+    figs: await c.locator('.ft-figures b').allInnerTexts(),
+    busy: await c.locator('.ft-figures').getAttribute('aria-busy'),
+    said: await c.locator('.ft-result small[role=status]').innerText(),
+    h: Math.round((await c.boundingBox()).height),
+  }));
+};
+await page.waitForTimeout(4000); await card('held 4 s');
+await page.waitForTimeout(9000); await card('held 13 s');
+print(await t.snap('fees-held'));
+await page.locator('.ft-risk button.ft-query').click(); await page.waitForTimeout(2500);
+print('review while held:', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 500));
+print(await t.snap('fees-held-review'));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+release(); await page.waitForTimeout(5000); await card('released');
+await page.unroute('**/api/v1/**', handler);
