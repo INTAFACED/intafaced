@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -550,8 +551,29 @@ interface RunningChild {
 
 const liveChildren = new Set<ChildProcess>();
 
-async function spawnRole(role: 'venue-practice' | 'svc-trade', extraEnv: Record<string, string>): Promise<RunningChild> {
-  const proc = spawn(process.execPath, ['--import', 'tsx', THIS_FILE], {
+/**
+ * This file and what it imports, as one file of plain JavaScript. Eleven processes start in this test, and each one took a second to
+ * translate and load hundreds of files. The esbuild is the one `tsx` translates with. venue-sim reads its own folder, so it stays outside,
+ * and with it the packages it shares with the service, so that a process holds one copy of their classes.
+ */
+async function buildChild(outfile: string): Promise<void> {
+  const tsx = createRequire(import.meta.url).resolve('tsx/package.json');
+  const esbuild = createRequire(tsx)('esbuild') as { build(options: Record<string, unknown>): Promise<unknown> };
+  await esbuild.build({
+    entryPoints: [THIS_FILE],
+    outfile,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: `node${process.versions.node}`,
+    external: ['vitest', '@intafaced/venue-sim', '@intafaced/venue-contracts', '@intafaced/ledger-client'],
+    banner: { js: "import { createRequire as requireFrom } from 'node:module'; const require = requireFrom(import.meta.url);" },
+    logLevel: 'error',
+  });
+}
+
+async function spawnRole(childFile: string, role: 'venue-practice' | 'svc-trade', extraEnv: Record<string, string>): Promise<RunningChild> {
+  const proc = spawn(process.execPath, [childFile], {
     cwd: PKG,
     env: {
       PATH: process.env.PATH ?? '',
@@ -643,6 +665,8 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
 
     let db: TestDatabase;
     let tempDir: string;
+    let childDir: string;
+    let childFile: string;
     let sqliteFile: string;
     let clockFile: string;
     let pgProxy: PgProxy;
@@ -670,7 +694,7 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
     };
 
     const startVenue = async (): Promise<RunningChild> => {
-      const child = await spawnRole('venue-practice', {
+      const child = await spawnRole(childFile, 'venue-practice', {
         KILL_TEST_SQLITE_FILE: sqliteFile,
         KILL_TEST_CHAIN_ID: String(CHAIN_ID),
         KILL_TEST_CLOCK_FILE: clockFile,
@@ -680,7 +704,7 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
     };
 
     const startSvc = async (): Promise<RunningChild> => {
-      const child = await spawnRole('svc-trade', {
+      const child = await spawnRole(childFile, 'svc-trade', {
         KILL_TEST_PG_URL: proxyPgUrl(),
         KILL_TEST_VENUE_URL: `http://127.0.0.1:${venueProxy.port}`,
         KILL_TEST_USER_ID: USER_ID,
@@ -750,6 +774,10 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
       sqliteFile = join(tempDir, 'practice-accounts.sqlite');
       clockFile = join(tempDir, 'clock-ahead-ms');
       writeFileSync(clockFile, '0');
+      // Inside the package, so that it finds what it still imports.
+      childDir = mkdtempSync(join(PKG, 'node_modules', '.kill-at-every-step-'));
+      childFile = join(childDir, 'child.mjs');
+      await buildChild(childFile);
       const v = await startVenue();
       venueId = v.venueId ?? PRACTICE_VENUE_ID;
       const directVenue = await HttpUserVenue.connect({ baseUrl: `http://127.0.0.1:${v.port}`, timeoutMs: 5000 });
@@ -775,7 +803,7 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
       liveChildren.clear();
       await venueProxy?.close().catch(() => undefined);
       await pgProxy?.close().catch(() => undefined);
-      if (tempDir) rmSync(tempDir, { recursive: true, force: true });
+      for (const dir of [tempDir, childDir]) if (dir) rmSync(dir, { recursive: true, force: true });
       await db?.drop().catch(() => undefined);
     }, 30_000);
 
