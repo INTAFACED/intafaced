@@ -53,7 +53,7 @@ export function devAccount(index = 0): HDAccount {
  * receipt every 4 s by default (about a second per write in practice), which put long on-chain tests at their
  * 30 s timeout.
  */
-export const DEV_RECEIPT_POLL_MS = 50;
+export const DEV_RECEIPT_POLL_MS = 5;
 
 /**
  * External: Wrap a transport so `eth_estimateGas` returns twice the estimate.

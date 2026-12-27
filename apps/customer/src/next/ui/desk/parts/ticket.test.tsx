@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import '../no-owner-stacks.testkit.ts';
 import { act, Activity, Profiler, type ReactNode, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';

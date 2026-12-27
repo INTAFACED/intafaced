@@ -1,13 +1,20 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiClient } from '../../shared/api';
 import { accountChanged, accountHeard } from '../../shared/account-stands';
+import { inTime, soon } from '../../shared/test-clock.testkit';
 import { approveAgent, approveFee, endAgent } from '../../features/trade/venue/approvals.testkit';
 import { askedNext, createAccess } from './access';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
 const BUILDER = '0x00000000000000000000000000000000000000bb';
 const OTHER = '0x00000000000000000000000000000000000000cc';
+
+// The page asks the other tabs for 750 ms and looks again after 700, and nobody has to sit through that.
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+/** What is waited for is there within a few milliseconds: look again sooner than every 50. */
+const QUICK = { interval: 5 };
 
 /** An exchange that answers everything at once, except what the test holds back: whether this tab may trade. */
 function stand(
@@ -134,22 +141,22 @@ describe('a permission that was just given', () => {
   ])('is not asked for again when a look that began meanwhile %s', async (_, late) => {
     const { access, sign, waiting, missing } = stand();
     const first = access.look();
-    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    await vi.waitFor(() => expect(waiting).toHaveLength(1), QUICK);
     waiting[0]!.answer(false);
-    await first;
+    await inTime(first);
     expect(missing()).toEqual(['trading']);
 
     const pressed = access.allow('trading');
-    await vi.waitFor(() => expect(waiting).toHaveLength(2));
+    await vi.waitFor(() => expect(waiting).toHaveLength(2), QUICK);
     const look = access.look();
-    await vi.waitFor(() => expect(waiting).toHaveLength(3));
+    await vi.waitFor(() => expect(waiting).toHaveLength(3), QUICK);
     waiting[1]!.answer(true);
-    expect(await pressed).toBeNull();
+    expect(await inTime(pressed)).toBeNull();
     expect(missing()).toEqual([]);
 
     if (late === null) return;
     waiting[2]!.answer(late);
-    await look;
+    await inTime(look);
     expect(missing()).toEqual([]);
     expect(access.acting().session()?.live).toBeTruthy();
     expect(sign).toHaveBeenCalledTimes(1);
@@ -159,13 +166,13 @@ describe('a permission that was just given', () => {
   it('is asked for again once a later look says that it ended', async () => {
     const { access, waiting, missing } = stand();
     const answerNext = async (count: number, allowed: boolean) => {
-      await vi.waitFor(() => expect(waiting).toHaveLength(count));
+      await vi.waitFor(() => expect(waiting).toHaveLength(count), QUICK);
       waiting[count - 1]!.answer(allowed);
     };
-    await Promise.all([access.look(), answerNext(1, false)]);
-    await Promise.all([access.allow('trading'), answerNext(2, true)]);
+    await inTime(Promise.all([access.look(), answerNext(1, false)]));
+    await inTime(Promise.all([access.allow('trading'), answerNext(2, true)]));
     expect(missing()).toEqual([]);
-    await Promise.all([access.look(), answerNext(3, false)]);
+    await inTime(Promise.all([access.look(), answerNext(3, false)]));
     expect(missing()).toEqual(['trading']);
   });
 });
@@ -215,9 +222,9 @@ describe('what the wallet is asked to allow', () => {
   const open = async (wrong: Parameters<typeof stand>[3], allowed: boolean) => {
     const one = stand({}, [], undefined, wrong);
     const look = one.access.look();
-    await vi.waitFor(() => expect(one.waiting).toHaveLength(1));
+    await vi.waitFor(() => expect(one.waiting).toHaveLength(1), QUICK);
     one.waiting[0]!.answer(allowed);
-    await look;
+    await inTime(look);
     one.asked.length = 0;
     return one;
   };
@@ -232,22 +239,22 @@ describe('what the wallet is asked to allow', () => {
     ['our fee, higher than it says', { fee: approveFee(BUILDER, '0.05%') }, 'fee'],
   ] as const)('is never signed when it is something else: %s', async (_, wrong, what) => {
     const one = await open(wrong, false);
-    expect(await one.access.allow(what)).toMatchObject({ refused: 'next.not_what_was_asked' });
+    expect(await inTime(one.access.allow(what))).toMatchObject({ refused: 'next.not_what_was_asked' });
     nothingSent(one);
   });
 
   it('is never signed when taking trading back would allow another key', async () => {
     const one = await open({ end: approveAgent(OTHER) }, true);
-    expect(await one.access.end('trading')).toMatchObject({ refused: 'next.not_what_was_asked' });
+    expect(await inTime(one.access.end('trading'))).toMatchObject({ refused: 'next.not_what_was_asked' });
     nothingSent(one);
   });
 
   it('is signed when it is what was asked for: our fee, and taking trading back', async () => {
     const { access, sign } = await open({}, true);
     void access.allow('fee');
-    await vi.waitFor(() => expect(sign).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(sign).toHaveBeenCalledTimes(1), QUICK);
     void access.end('trading');
-    await vi.waitFor(() => expect(sign).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(sign).toHaveBeenCalledTimes(2), QUICK);
   });
 });
 
@@ -259,7 +266,7 @@ describe('a page that was just opened', () => {
     const said: unknown[] = [];
     void access.look();
     const asked = access.mayTrade().then((may) => said.push(may));
-    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    await vi.waitFor(() => expect(waiting).toHaveLength(1), QUICK);
     expect(said).toEqual([]);
     waiting[0]!.answer(false);
     await asked;
@@ -279,11 +286,11 @@ describe('taking back what the stops may do', () => {
   ])('is refused, and nothing is signed or sent, when %s', async (_, uses, code) => {
     const { access, sign, waiting, asked } = stand(uses);
     const look = access.look();
-    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    await vi.waitFor(() => expect(waiting).toHaveLength(1), QUICK);
     waiting[0]!.answer(false);
-    await look;
+    await inTime(look);
     asked.length = 0;
-    expect(await access.end('stops')).toMatchObject({ refused: code });
+    expect(await inTime(access.end('stops'))).toMatchObject({ refused: code });
     expect(sign).not.toHaveBeenCalled();
     expect(asked.filter((path) => /revoke|submit/.test(path))).toEqual([]);
   });
@@ -294,13 +301,13 @@ describe('the permissions of the other devices', () => {
   it('are named from the service’s answer, and the end goes out for exactly the one that was meant', async () => {
     const { access, waiting, ended } = stand({}, [{ sessionId: 'phone.2', startedAt: '', validUntil: null, signedIn: false }]);
     const look = access.look();
-    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    await vi.waitFor(() => expect(waiting).toHaveLength(1), QUICK);
     waiting[0]!.answer(true);
-    await look;
+    await inTime(look);
     const now = access.now.read();
     expect('value' in now && now.value.elsewhere).toEqual([{ session: 'phone.2', until: null, signedIn: false }]);
-    await access.end('trading', 'phone.2');
-    await access.end('trading');
+    await inTime(access.end('trading', 'phone.2'));
+    await inTime(access.end('trading'));
     expect(ended).toEqual([{ owner: OWNER, sessionId: 'phone.2' }, { owner: OWNER }]);
   });
 });
@@ -309,30 +316,30 @@ describe('one balance for coins and futures', () => {
   const open = async (mode: string) => {
     const one = stand({}, [], { mode });
     const look = one.access.look();
-    await vi.waitFor(() => expect(one.waiting).toHaveLength(1));
+    await vi.waitFor(() => expect(one.waiting).toHaveLength(1), QUICK);
     one.waiting[0]!.answer(true);
-    await look;
+    await inTime(look);
     return one;
   };
 
   // Catches: two signatures for two presses, and a wallet that is asked although nothing lies apart, which would undo what the person chose.
   it('is signed once, however often it is pressed, and for nothing but dollars that lie apart', async () => {
     const { access, sign, changes, kept } = await open('standard');
-    expect(await Promise.all([access.allow('balance'), access.allow('balance')])).toEqual([null, null]);
+    expect(await inTime(Promise.all([access.allow('balance'), access.allow('balance')]))).toEqual([null, null]);
     expect(changes).toMatchObject([{ kind: 'set_account_mode', mode: 'unified' }]);
     expect([sign.mock.calls.length, kept.mode]).toEqual([1, 'unified']);
-    expect(await access.allow('balance')).toBeNull();
+    expect(await inTime(access.allow('balance'))).toBeNull();
     expect(sign).toHaveBeenCalledTimes(1);
 
     const chosen = await open('portfolio_margin');
-    expect(await chosen.access.allow('balance')).toBeNull();
+    expect(await inTime(chosen.access.allow('balance'))).toBeNull();
     expect([chosen.sign.mock.calls.length, chosen.kept.mode]).toEqual([0, 'portfolio_margin']);
   });
 
   it('says that the wallet turned it down, and changes nothing', async () => {
     const { access, sign, changes, kept } = await open('standard');
     sign.mockResolvedValueOnce({ status: 'rejected' } as never);
-    expect(await access.allow('balance')).toMatchObject({ refused: 'next.wallet_rejected' });
+    expect(await inTime(access.allow('balance'))).toMatchObject({ refused: 'next.wallet_rejected' });
     expect([changes.length, kept.mode]).toEqual([1, 'standard']);
   });
 });
@@ -495,21 +502,24 @@ it('knows about our fee before anybody asks, and asks again as soon as another a
     { access, asked, waiting } = stand(kept as never, [], undefined, {}),
     fees = () => asked.filter((path) => path === '/venue/builder-fee-approval').length,
     answers = async () => {
-      await vi.waitFor(() => expect(waiting.length).toBeGreaterThan(0));
+      await vi.waitFor(() => expect(waiting.length).toBeGreaterThan(0), QUICK);
       for (const one of waiting.splice(0)) one.answer(true);
     };
   accountHeard(OWNER, { account: 'own', asOf: '2026-12-26T00:00:00.000Z' });
   expect(access.feeAgreed(OWNER)).toBeNull();
   const stop = access.start();
   try {
-    await vi.waitFor(() => expect(access.feeAgreed(OWNER)).toBe(true));
+    await vi.waitFor(() => expect(access.feeAgreed(OWNER)).toBe(true), QUICK);
     expect(access.feeAgreed(OTHER)).toBeNull();
     const before = fees();
     kept.value = '0';
     accountChanged(OWNER, 'copy');
     expect(access.feeAgreed(OWNER)).toBeNull();
+    // Meanwhile it asks the other tabs for their key: once that question is out, it waits for them by the clock.
+    const running = vi.getTimerCount();
     await answers();
-    await vi.waitFor(() => expect(access.feeAgreed(OWNER)).toBe(false));
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(running), QUICK);
+    await soon(() => expect(access.feeAgreed(OWNER)).toBe(false));
     expect(fees()).toBe(before + 1);
   } finally {
     stop();

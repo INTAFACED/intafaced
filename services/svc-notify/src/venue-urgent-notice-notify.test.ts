@@ -1,12 +1,13 @@
-import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
-import { describe, expect, it } from 'vitest';
+import { MemoryEventBus, type PayloadOf, type Payload, payDepositCreditPosted } from '@intafaced/events';
+import { describe, expect, it, vi } from 'vitest';
+import { en } from '@intafaced/i18n';
 import { MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
 import { ChannelDeliveryError, ChannelRefusal, type NotificationChannel, type OutboundMessage } from './channels/channel.js';
 import { InAppChannel } from './channels/gateway.js';
 import { ChannelRegistry, channelsFromEnv } from './channels/registry.js';
 import { NotificationDispatcher } from './dispatch.js';
 import { subscribeNotificationEvents } from './events.js';
-import { NotifyService } from './notify-service.js';
+import { NotifyService, type CreateResult } from './notify-service.js';
 import { EMPTY_MUTE_PREFS, type ChannelMutePrefs } from './preferences/mute.js';
 import { pushKeyPolicy } from './push-key.js';
 import { MemoryNotifyStore } from './store.js';
@@ -522,5 +523,249 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(await notify.removeTarget(ALICE, 'push')).toBe(true);
     await bus.publish('venueUrgentNotice', makeUrgent({ userId: ALICE, alertKey: 'urgent:beta-walk:2' }));
     expect(delivered).toHaveLength(2);
+  });
+});
+
+describe('one order is one notice', () => {
+  const PERSON = '44444444-4444-4444-8444-4444444444b4';
+  const OWNER = `0x${'a1'.repeat(20)}`;
+  const OTHER = `0x${'b2'.repeat(20)}`;
+  type Filled = Payload<'venueOrderFilled'>;
+  type Fill = NonNullable<Filled['fills']>[number];
+
+  const fill = (n: number, stillOpen: string): Fill => ({
+    fillId: `f-${n}`,
+    filledAt: new Date(Date.UTC(2026, 11, 25, 0, 0, n)).toISOString(),
+    price: '3.02',
+    amount: '1',
+    result: '0.1',
+    fee: '0.01',
+    stillOpen,
+  });
+  const filled = (order: string, fills: Fill[], owner = OWNER): Filled => ({
+    fillKey: `venue-fill:practice:${owner}:-:${fills[0]!.fillId}~${fills.at(-1)!.fillId}`,
+    orderKey: `venue-order:practice:${owner}:-:${order}`,
+    userId: PERSON,
+    venueId: 'practice',
+    owner,
+    subAccount: null,
+    symbol: 'ANT-PERP',
+    market: 'perpetual',
+    side: 'buy',
+    price: '3.02',
+    amount: String(fills.length),
+    test: true,
+    filledAt: fills.at(-1)!.filledAt,
+    result: '0.1',
+    fee: '0.01',
+    asset: 'USDC',
+    stillOpen: fills.at(-1)!.stillOpen!,
+    fills,
+  });
+
+  async function inbox() {
+    const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+    const bus = new MemoryEventBus('svc-trade');
+    await subscribeNotificationEvents(bus, notify);
+    const list = async () => (await notify.list({ userId: PERSON, limit: 20, unreadOnly: false })).items;
+    /** By the name of the order: two notices of the same millisecond stand in no order. */
+    const byOrder = async () => new Map((await list()).map((one) => [String(one.params.order).split(':').at(-1)!, one]));
+    return { notify, bus, list, byOrder };
+  }
+
+  // Catches: "2.65458 is still open" beside "2.66196 is still open" for one purchase, a fill that counts twice because it was told again after a stop, and
+  // an order that went on filling after it was read and says nothing new.
+  it('keeps the newest message of an order, with every fill once, and counts it once', async () => {
+    const { notify, bus, list, byOrder } = await inbox();
+    await bus.publish('venueOrderFilled', filled('one', [fill(1, '9'), fill(2, '8')]));
+    await bus.publish('venueOrderFilled', filled('other', [fill(9, '0')]));
+    await notify.markAllRead(PERSON);
+    await bus.publish('venueOrderFilled', filled('one', [fill(1, '9'), fill(2, '8'), fill(3, '7')]));
+    expect(await list()).toHaveLength(2);
+    const [one, other] = [(await byOrder()).get('one'), (await byOrder()).get('other')];
+    expect(one!.params.fills).toMatchObject([
+      { id: 'f-1', qty: '1', stillOpen: '9' },
+      { id: 'f-2', qty: '1', stillOpen: '8' },
+      { id: 'f-3', qty: '1', stillOpen: '7' },
+    ]);
+    expect([one!.readAt, other!.readAt]).toEqual([null, expect.any(Date)]);
+    expect(await notify.unreadCount(PERSON)).toBe(1);
+  });
+
+  // Catches: the notices of a copy that stay unread after it was cleared, and the ones of the person's own account that go with them.
+  it('lets the notices of a copy go with it, and nothing else', async () => {
+    const { notify, bus, list, byOrder } = await inbox();
+    await bus.publish('venueOrderFilled', filled('before', [fill(1, '0')]));
+    await new Promise((next) => setImmediate(next));
+    const copiedAt = new Date(Math.max(Date.now(), (await list())[0]!.createdAt.getTime() + 1));
+    while (Date.now() < copiedAt.getTime()) await new Promise((next) => setImmediate(next));
+    await bus.publish('venueOrderFilled', filled('of-the-copy', [fill(2, '3')]));
+    await bus.publish('venueOrderFilled', filled('of-another-wallet', [fill(3, '3')], OTHER));
+    await bus.publish('venueCopyClosed', {
+      copyKey: `venue-copy:practice:${OWNER}:-:2`,
+      userId: PERSON,
+      venueId: 'practice',
+      owner: OWNER,
+      subAccount: null,
+      copiedAt: copiedAt.toISOString(),
+      leftAt: new Date().toISOString(),
+    });
+    expect([...(await byOrder()).keys()].sort()).toEqual(['before', 'of-another-wallet']);
+    expect(await notify.unreadCount(PERSON)).toBe(2);
+  });
+
+  // Catches: a short stop-loss fill calling itself "auto-sell" in emails/notifications (`project-state#5690`).
+  it('uses side-aware auto-sell (long) and auto-close (short) titles for stop-loss fills', async () => {
+    const { bus, byOrder } = await inbox();
+    await bus.publish('venueOrderFilled', {
+      ...filled('long-sl', [fill(1, '0')]),
+      side: 'sell',
+      exit: { as: 'stop_loss', trigger: '2.9' },
+      test: false,
+    });
+    await bus.publish('venueOrderFilled', {
+      ...filled('short-sl', [fill(2, '0')]),
+      side: 'buy',
+      exit: { as: 'stop_loss', trigger: '3.2' },
+      test: false,
+    });
+    const map = await byOrder();
+    expect(map.get('long-sl')!.titleKey).toBe('notify.trade.venue_exit.stop_loss.title_long');
+    expect(map.get('short-sl')!.titleKey).toBe('notify.trade.venue_exit.stop_loss.title_short');
+  });
+});
+
+// Catches: a stop our engine could not set or close with shown only on the desk, so a person who left it never learns (#16490).
+describe('failed stop or target notice (#16490)', () => {
+  const PERSON = '44444444-4444-4444-8444-4444444444b4';
+
+  it.each(['stop_loss', 'take_profit'] as const)('one inbox row per failed %s, however often it is published', async (kind) => {
+    const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+    const bus = new MemoryEventBus('svc-trade');
+    await subscribeNotificationEvents(bus, notify);
+    const failed = {
+      exitKey: 'entry-exit:0d8d6c1e-1111-4111-8111-111111111111',
+      userId: PERSON,
+      symbol: 'ETH-PERP',
+      kind,
+      triggerPrice: '2850',
+      unprotected: '0.5',
+    };
+    await bus.publish('venueExitFailed', failed);
+    await bus.publish('venueExitFailed', failed);
+    const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      kind: `trade.exit_failed.${kind}`,
+      titleKey: `notify.trade.exit_failed.${kind}.title`,
+      params: { symbol: 'ETH-PERP', price: '2850', amount: '0.5' },
+      href: '/trade/futures',
+      severity: 'action',
+    });
+    const body = en[`notify.trade.exit_failed.${kind}.body`];
+    for (const p of ['{symbol}', '{price}', '{amount}']) expect(body).toContain(p);
+  });
+});
+
+const PERSON = '44444444-4444-4444-8444-4444444444c7';
+
+// Catches: a person who still counts on their automatic top-up because nobody told them it ended, who is told again at every restart, or by email or push.
+it.each([
+  { unanswered: false, body: 'notify.trade.auto_top_up.ended.body' },
+  { unanswered: true, body: 'notify.trade.auto_top_up.ended.body_unanswered' },
+] as const)('says once that an automatic top-up has ended (unanswered: $unanswered)', async ({ unanswered, body }) => {
+  const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+  const create = vi.spyOn(notify, 'create');
+  const bus = new MemoryEventBus('svc-trade');
+  await subscribeNotificationEvents(bus, notify);
+  const ended = {
+    endKey: 'auto-top-up-ended:0d8d6c1e-1111-4111-8111-111111111111:1',
+    userId: PERSON,
+    symbol: 'ETH-PERP',
+    unanswered,
+    endedAt: '2026-12-26T08:00:00.000Z',
+  };
+  await bus.publish('venueAutoTopUpEnded', ended);
+  await bus.publish('venueAutoTopUpEnded', { ...ended, endedAt: '2026-12-26T08:01:00.000Z' });
+  expect(create.mock.calls.map(([input]) => input.outOfApp)).toEqual([false, false]);
+  const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({
+    kind: 'trade.auto_top_up.ended',
+    titleKey: 'notify.trade.auto_top_up.ended.title',
+    bodyKey: body,
+    params: { coin: 'ETH' },
+  });
+  expect(en[body]).toContain('Nothing goes into your {coin} trade by itself any more.');
+});
+
+describe('deposit credited notices (W-deposit-09, J-wallet-02 #7)', () => {
+  const ALICE = '11111111-1111-4111-8111-111111111111';
+  const BOB = '22222222-2222-4222-8222-222222222222';
+
+  const credited = {
+    depositId: '33333333-3333-4333-8333-333333333333',
+    userId: ALICE,
+    assetId: 'USDT',
+    networkId: 'ethereum',
+    amount: '100',
+    txHash: `0x${'ab'.repeat(32)}`,
+    ledgerTxId: '44444444-4444-4444-8444-444444444444',
+    creditedAt: '2026-10-24T12:00:00.000Z',
+  };
+
+  async function wired(notify: NotifyService) {
+    const bus = new MemoryEventBus('svc-pay');
+    await subscribeNotificationEvents(bus, notify);
+    return bus;
+  }
+
+  it('tells the customer the deposit is in their balance, once however often svc-pay announces it', async () => {
+    const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+    const bus = await wired(notify);
+
+    await bus.publish('payDepositCreditPosted', credited);
+    await bus.publish('payDepositCreditPosted', credited);
+
+    const inbox = await notify.list({ userId: ALICE, limit: 10, unreadOnly: false });
+    expect(inbox.items).toHaveLength(1);
+    expect(inbox.items[0]).toMatchObject({
+      kind: 'bank.deposit.credited',
+      titleKey: 'notify.bank.deposit.credited.title',
+      bodyKey: 'notify.bank.deposit.credited.body',
+      params: {
+        amount: '100',
+        asset: 'USDT',
+        networkId: 'ethereum',
+        depositId: credited.depositId,
+        txHash: credited.txHash,
+        ledgerTxId: credited.ledgerTxId,
+      },
+      href: null,
+      sourceSubject: payDepositCreditPosted.subject,
+      sourceIdempotencyKey: credited.depositId,
+    });
+    expect((await notify.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toHaveLength(0);
+  });
+
+  it('keeps the inbox row and asks for a retry when an out-of-app channel wants one', async () => {
+    class ChannelDown extends NotifyService {
+      override async create(input: Parameters<NotifyService['create']>[0]): Promise<CreateResult> {
+        const result = await super.create(input);
+        return {
+          ...result,
+          dispatch: {
+            notificationId: 'n-deposit',
+            retry: true,
+            outcomes: [{ channel: 'email', status: 'failed', code: null, detail: 'gateway 503', retryable: true }],
+          },
+        };
+      }
+    }
+    const notify = new ChannelDown(new MemoryNotifyStore(), { fanoutEnabled: true });
+    const bus = await wired(notify);
+
+    await expect(bus.publish('payDepositCreditPosted', credited)).rejects.toThrow(/retry/);
+    expect((await notify.list({ userId: ALICE, limit: 10, unreadOnly: false })).items).toMatchObject([{ kind: 'bank.deposit.credited' }]);
   });
 });
