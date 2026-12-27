@@ -1,8 +1,15 @@
-print('user is', typeof user);
-await page.keyboard.press('Enter');
-await page.waitForTimeout(2500);
-await t.snap('04-review2');
-print(page.url());
-for (const d of await page.locator('[role=dialog]:visible').all()) print('DIALOG:', (await d.innerText()).slice(0,1500));
-print('BTN', (await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).filter(Boolean).slice(0,14).join(' | '));
-print('book', kit.bookLine(await kit.venueBook(user)));
+const b = page.getByRole('button',{name:/Hold to short ETH/i}).last();
+const dlg = page.locator('[role=dialog]:visible').last();
+const before = (await dlg.innerText()).split('Short ETH')[1]?.slice(0,330);
+print('REVIEW AT HOLD:', before);
+const bx = await b.boundingBox(); await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2);
+const s=Date.now(); await page.mouse.down();
+let bk; 
+for (let i=0;i<24;i++){ await page.waitForTimeout(250); if(i===9) await page.mouse.up(); bk = i>9 ? await kit.venueBook(user) : null; if (bk?.positions?.length && bk?.orders?.length) break; }
+await page.mouse.up();
+print('ms until position+stop at exchange', Date.now()-s);
+await t.snap('05-after-hold');
+print('RAW', JSON.stringify(bk));
+print('LINE', kit.bookLine(bk));
+for (const d of await page.locator('[role=dialog]:visible').all()) print('DIALOG:', (await d.innerText()).slice(0,1300));
+print('STATUS', (await page.locator('[role=status]:visible,[role=alert]:visible').allInnerTexts()).join(' / '));
