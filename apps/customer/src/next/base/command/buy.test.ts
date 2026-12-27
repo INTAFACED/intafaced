@@ -390,18 +390,22 @@ it('asks a visitor\u2019s own wallet for the address only on the press, and read
     asked = vi.fn(async (): Promise<string | null> => address),
     read = vi.fn(async () => partial<Extract<CopyNow, { at: 'read' }>>({ at: 'read', visiting: true })),
     visit = vi.fn(),
+    own = vi.fn(),
     who = { as: 'visitor' as 'visitor' | 'person', name: null, blocked: null };
   const out = partial<Plug>({
     ...plug,
     who: { read: () => ({ is: 'known', value: who, at: 0 }), watch: () => () => undefined } as Plug['who'],
     copy: partial<CopyPart>({ now: live<CopyNow>({ at: 'none' }), read }),
-    ownWallets: () => [{ name: 'Walle', address: asked }],
+    ownWallets: () => [
+      { name: 'Walle', address: asked },
+      { name: 'Other', address: async () => null },
+    ],
   });
   const box = (owns: boolean, text = 'show my trades') => {
     const one = new Command(out, {
       here: () => null,
       open: () => undefined,
-      own: () => undefined,
+      own,
       visit,
       ...(owns ? { owns: true as const } : {}),
     });
@@ -418,7 +422,10 @@ it('asks a visitor\u2019s own wallet for the address only on the press, and read
     [true, 'home'],
   ] as const) {
     const one = box(owns);
-    expect(one.read().rows.map((r) => r.title)).toEqual(['Ask Walle for your address', 'Paste your address', 'Sign in']);
+    expect(one.read().rows.map((r) => [r.id, r.acts?.map((a) => a.title)])).toEqual([
+      ['question', ['Ask Walle', 'Paste your address', 'Sign in']],
+      ['step:wallet 0 Other', undefined],
+    ]);
     expect(asked).not.toHaveBeenCalled();
     await said(one);
     expect([read.mock.calls, visit.mock.calls, one.read().open]).toEqual([[[{ address }]], [[{ room }]], false]);
@@ -432,12 +439,12 @@ it('asks a visitor\u2019s own wallet for the address only on the press, and read
   asked.mockResolvedValueOnce(null);
   const no = box(false);
   await said(no);
-  expect([no.read().open, no.read().hint, read.mock.calls]).toEqual([true, 'Walle gave no address. You can paste one instead.', []]);
+  expect([own.mock.calls.length, no.read().open, read.mock.calls]).toEqual([1, false, []]);
   asked.mockImplementationOnce(async () => {
     who.as = 'person';
     return address;
   });
   const late = box(false);
   await said(late);
-  expect(read).not.toHaveBeenCalled();
+  expect([read.mock.calls, own.mock.calls.length]).toEqual([[], 1]);
 });

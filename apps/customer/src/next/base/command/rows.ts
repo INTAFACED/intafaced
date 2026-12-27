@@ -773,8 +773,11 @@ function nothingYet(s: Seen, text: string): Row | null {
 
 const MY_TRADES =
   /^(?:(?:please|bitte) )?(?:(?:can you )?(?:show|see|open|view|use|get|give|list)(?: me)? |(?:zeige?|offne|nutze)(?: mir)? )?(?:all )?(?:my|meine?|own|eigenen?)(?: (?:own|open|current|eigenen|offenen|aktuellen))* (?:trades?|positions?|positionen)$/;
-/** Their own wallet says which address is theirs, after their press and their yes in it, and signs nothing. Then it is an address like a pasted one. */
-const fromWallet = (s: Seen, one: OwnWallet): Do => ({
+/**
+ * Their own wallet says which address is theirs, after their press and their yes in it, and signs nothing. Then it is an address like a pasted one. After a
+ * no they stand in the field for one.
+ */
+const fromWallet = (s: Seen, one: OwnWallet, own: () => void): Do => ({
   to: 'work',
   words: `Say yes in ${one.name}. It only gives your address.`,
   run: async () => {
@@ -782,7 +785,7 @@ const fromWallet = (s: Seen, one: OwnWallet): Do => ({
     // They may have signed in meanwhile, and there an address that is read becomes a copy in their account.
     if (val(s.plug.who.read())?.as !== 'visitor')
       return { to: 'told', words: 'You are signed in now. Type “my trades” again.', good: false };
-    return address ? seeAccount(s, address) : { to: 'told', words: `${one.name} gave no address. You can paste one instead.`, good: false };
+    return address ? seeAccount(s, address) : { to: 'go', run: own };
   },
 });
 /**
@@ -801,23 +804,19 @@ function ownTrades(s: Seen, names: Shelf, text: string): Group | null {
     const signIn: Act = { id: 'in', title: 'Sign in', do: room(s, 'door') },
       { own } = host,
       wallets = plug.ownWallets?.() ?? [];
-    if (own && wallets.length)
-      return {
-        title: 'Your trades',
-        rows: [
-          ...wallets.map((one, i) =>
-            step(s, `wallet ${i} ${one.name}`, `Ask ${one.name} for your address`, 'nothing to sign', fromWallet(s, one)),
-          ),
-          step(s, 'own', 'Paste your address', 'you need no account', { to: 'go', run: own }),
-          step(s, 'in', 'Sign in', '', signIn.do),
-        ],
-      };
-    return own
-      ? answer('Your trades open from your public address. You need no account.', 'own trades', [
-          { id: 'own', title: 'Paste your address', do: { to: 'go', run: own } },
-          signIn,
-        ])
-      : answer('Sign in to see your trades.', 'own trades', [signIn]);
+    if (!own) return answer('Sign in to see your trades.', 'own trades', [signIn]);
+    const [first, ...more] = wallets,
+      paste: Act = { id: 'own', title: 'Paste your address', do: { to: 'go', run: own } };
+    if (!first) return answer('Your trades open from your public address. You need no account.', 'own trades', [paste, signIn]);
+    const now = answer('Your trades open from your public address. Nothing to sign.', `own trades|${first.name}`, [
+      { id: 'wallet', title: `Ask ${first.name}`, do: fromWallet(s, first, own) },
+      paste,
+      signIn,
+    ]);
+    const others = more.map((one, i) =>
+      step(s, `wallet ${i} ${one.name}`, `Ask ${one.name} for your address`, 'nothing to sign', fromWallet(s, one, own)),
+    );
+    return { ...now, rows: [...now.rows, ...others] };
   }
   if (borrowedNow(plug))
     return answer('You are looking at somebody else’s account.', 'back to own', [
