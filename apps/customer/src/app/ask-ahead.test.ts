@@ -26,7 +26,8 @@ const STATUS = {
   chainId: 421614,
   builder: null,
 };
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const signedIn = (accessToken: string) => json({ result: { data: { accessToken, userId: 'TEST-person' } } });
 
 /** Our services, as the head script asks them. `asked`: every question, with the sign-in it came with. */
@@ -41,7 +42,11 @@ function services({ status = STATUS as object, wallet = { address: OWNER.toUpper
     const url = String(input),
       at = new URL(url, 'https://intafaced.test'),
       batch = at.searchParams.has('batch'),
-      parts = url.startsWith('/api/v1/together') ? at.searchParams.getAll('ask') : batch ? at.pathname.split('/').at(-1)!.split(',') : [url];
+      parts = url.startsWith('/api/v1/together')
+        ? at.searchParams.getAll('ask')
+        : batch
+          ? at.pathname.split('/').at(-1)!.split(',')
+          : [url];
     asked.push({ url, bearer: new Headers(init?.headers).get('authorization'), parts });
     if (url.startsWith('/api/v1/together')) return json({ answers: parts.map((part) => ({ status: 200, body: one(part) })) });
     return json(batch ? parts.map((part) => one(`/trpc/${part}`)) : one(url));
@@ -63,7 +68,13 @@ function app(token: string) {
   const read = (path: string) => api.rest(path, z.object({ of: z.string() }));
   return { api, asked, read };
 }
-const settled = () => new Promise<void>((go) => setTimeout(go));
+/** Everything the head script asked for has its answer. What is about the wallet goes out only once that one is known, so it looks twice. */
+async function settled() {
+  const ahead: { who: Promise<unknown>; of: Record<string, Promise<unknown>> } = Reflect.get(globalThis, '__ifcAhead');
+  await ahead.who;
+  await Promise.all(Object.values(ahead.of));
+  await Promise.all(Object.values(ahead.of));
+}
 
 beforeEach(() => vi.stubGlobal('window', globalThis));
 afterEach(() => {
@@ -163,14 +174,13 @@ describe('what the desk asks for while its code is still on the way', () => {
     let answer: (one: Response) => void = () => undefined;
     head(new Promise<Response>((go) => (answer = go)));
     const mine = app('TEST-1');
-    const waits = mine.api.rest('/venue/tickers', z.object({ of: z.string() }));
-    await settled();
-    expect(mine.asked).toHaveLength(0);
+    const waits = mine.read('/venue/tickers');
     answer(signedIn('TEST-1'));
     expect(await waits).toMatchObject({ ok: true });
+    expect(mine.asked).toHaveLength(0);
     vi.stubGlobal('fetch', async () => json({}, 503));
     head(Promise.resolve(signedIn('TEST-1')));
-    expect(await mine.api.rest('/venue/tickers', z.object({ of: z.string() }))).toMatchObject({ ok: false });
+    expect(await mine.read('/venue/tickers')).toMatchObject({ ok: false });
     expect(mine.asked).toHaveLength(1);
   });
 
