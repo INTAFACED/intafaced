@@ -206,7 +206,7 @@ async function start(): Promise<Worker[]> {
     });
     const t2 = performance.now();
     const made = await Promise.all(
-      Array.from({ length: Math.min(4, availableParallelism()) }, async () => {
+      Array.from({ length: Number(process.env.THREADS ?? 4) }, async () => {
         const thread = new Worker(pathToFileURL(outfile), { workerData: THREAD, execArgv: [] });
         // Then it has read its file. An error in there comes out here.
         await once(thread, 'message');
