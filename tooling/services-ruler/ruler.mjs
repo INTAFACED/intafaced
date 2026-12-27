@@ -463,7 +463,7 @@ if (process.env.RULER_MODE === 'heap') {
   await stack(['stop']);
   await stack(['start', '--no-admin'], { NODE_OPTIONS: `--require=${here}heap-hook.cjs`, RULER_HEAP_DIR: dir });
   const procs = running();
-  for (const room of rooms) { await t.page.goto(`${kit.PUBLIC}${room}`).catch(() => {}); await wait(2500); }
+  for (const room of ROOMS) { await t.page.goto(`${kit.PUBLIC}${room}`).catch(() => {}); await wait(2500); }
   await t.page.goto(`${kit.PUBLIC}/trade/futures`).catch(() => {});
   await wait(60_000);
   say(JSON.stringify(Object.fromEntries(Object.entries(memory(procs)).map(([n, m]) => [n, m.pssMb]))));
