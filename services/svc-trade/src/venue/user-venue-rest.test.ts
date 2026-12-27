@@ -15,8 +15,21 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { InMemoryDailyLossLimitStore } from './daily-loss-limit-store.js';
+import { attachTogether } from '../together.js';
 import { attachUserVenueRoutes, type UserVenueRestDeps } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
+import {
+  asOf,
+  joinVenueMarket,
+  marketRuleRows,
+  venueMarketFiguresReadSchema,
+  venueMarketRuleColumnsSchema,
+  venueMarketRulesSchema,
+  venueMarketSchema,
+  withMovedFigures,
+  type VenueMarketFigures,
+} from '@intafaced/contracts/trade-venue-door';
+import { z } from 'zod';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -47,8 +60,9 @@ async function mount(
   slippageCapBps: number | null = null,
   verified = true,
   marginSamples: UserVenueRestDeps['marginSamples'] = null,
+  into: FastifyInstance = Fastify(),
 ) {
-  app = Fastify();
+  app = into;
   const router = door
     ? new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => new Date(TEST_NOW_MS) })
     : null;
@@ -100,6 +114,79 @@ function doorDeps(
 }
 
 describe('/api/v1/venue/*', () => {
+  // Catches: a price that moved but isn't sent, or a rule, a new or a removed market that stays "unchanged" (#19383). Every answer is
+  // valid by its schema, so types and schemas can't tell.
+  it('the two halves of the market list always make the whole list, and rules that stay the same say 304', async () => {
+    type Row = Record<string, unknown> & { symbol: string; mark: unknown; lotSize: string };
+    let change = (rows: Row[]): Row[] => rows;
+    let venueReads = 0;
+    const connect = () =>
+      HttpUserVenue.connect({
+        baseUrl: url,
+        timeoutMs: 2000,
+        fetch: async (input, init) => {
+          const res = await fetch(input, init);
+          if (!String(input).endsWith('/markets')) return res;
+          venueReads++;
+          const read = (await res.json()) as { value: Row[] };
+          return Response.json({ ...read, value: change(read.value) });
+        },
+      });
+    app = Fastify();
+    attachTogether(app, { requirePrincipal: () => USER });
+    await mount(new UserVenueDoor({ ...doorDeps(), connect }), null, true, null, app);
+
+    let etag = '';
+    let rules: z.infer<typeof venueMarketRulesSchema>[] = [];
+    let held: { version: string; value: readonly VenueMarketFigures[] } | undefined;
+    const look = async () => {
+      const query = new URLSearchParams([
+        ['ask', '/api/v1/venue/market-rules'],
+        ['ask', `/api/v1/venue/market-figures${held ? `?since=${held.version}` : ''}`],
+        ...(etag ? [['inm', `0:${etag}`] satisfies [string, string]] : []),
+      ]);
+      const before = venueReads;
+      const [first, second] = (await app.inject({ url: `/api/v1/together?${query}` })).json().answers;
+      expect(venueReads - before).toBe(1);
+      if (first.status === 200) {
+        const columns = asOf(venueMarketRuleColumnsSchema).parse(first.body).value;
+        rules = z.array(venueMarketRulesSchema).parse(marketRuleRows(columns));
+      }
+      etag = first.etag;
+      expect(second.status).toBe(200);
+      const read = venueMarketFiguresReadSchema.parse(second.body);
+      held = { version: read.version, value: withMovedFigures(held, read)! };
+      const whole = (await app.inject({ url: '/api/v1/venue/markets' })).json();
+      const joined = rules.map((one, i) => joinVenueMarket(one, held!.value[i]!));
+      expect(held.value).toHaveLength(rules.length);
+      expect(JSON.stringify(joined)).toBe(JSON.stringify(z.array(venueMarketSchema).parse(whole.value)));
+      return { rules: first.status, moved: read.since === null ? 'all' : read.value };
+    };
+
+    expect(await look()).toEqual({ rules: 200, moved: 'all' });
+    expect(await look()).toEqual({ rules: 304, moved: [] });
+    const of = (symbol: string, now: Partial<Row>) => (rows: Row[]) =>
+      rows.map((row) => (row.symbol === symbol ? { ...row, ...now } : row));
+    const price = { known: true, value: '61234.500000000000000001' };
+    change = of('BTC-PERP', { mark: price });
+    expect(await look()).toEqual({ rules: 304, moved: [{ symbol: 'BTC-PERP', mark: price }] });
+    const stale = held;
+    change = (rows) => of('BTC-PERP', { mark: price })(of('XAU-PERP', { mark: price })(rows));
+    expect(await look()).toEqual({ rules: 304, moved: [{ symbol: 'XAU-PERP', mark: price }] });
+    change = (rows) => rows;
+    // Somebody who looked away for two turns gets all that moved since, also what went back.
+    held = stale;
+    expect((await look()).moved).toHaveLength(2);
+    change = of('BTC-PERP', { lotSize: '0.5' });
+    expect(await look()).toEqual({ rules: 200, moved: [] });
+    change = (rows) => rows.filter((row) => row.symbol !== 'XAU-PERP');
+    expect(await look()).toEqual({ rules: 200, moved: 'all' });
+    change = (rows) => rows;
+    expect(await look()).toEqual({ rules: 200, moved: 'all' });
+    held = { version: 'another-service.7', value: [] };
+    expect(await look()).toEqual({ rules: 304, moved: 'all' });
+  });
+
   // Catches: asking for a fresh setting at confirmation, then dropping that request on the way to the venue.
   it('the venue can tell a confirmation from an ordinary look at leverage', async () => {
     const asked: unknown[] = [];

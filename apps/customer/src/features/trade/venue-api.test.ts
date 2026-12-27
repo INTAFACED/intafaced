@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { hashTypedData } from 'viem';
 import { createApiClient } from '../../shared/api';
 import { keys, onStep, venueApi, walletTypedData } from './venue-api';
+import { marketHalves } from './venue/market-halves.testkit';
+import { recordedVenueAccount } from '../../shared/recorded-venue.testkit';
 import { closeMarketPrice, closeWorstPrice } from './screen/futures/close-prices';
 import { refuseReason } from '../protocol/wallet/eip1193';
 
@@ -34,6 +36,58 @@ const SIM_TYPED = {
 const OWNER = '0x00000000000000000000000000000000000000AA';
 
 describe('venue client', () => {
+  // Catches: a price put on another market's rules, or a page that lost its list because the service is older or began anew (#19383). Each
+  // half is right by its own schema, so nothing else notices.
+  it('makes the market list out of its two halves only where they belong together, and asks for the whole list otherwise', async () => {
+    const { markets } = await recordedVenueAccount('J-derivatives-03-hl-venue');
+    const list = { venueId: 'sim', asOf: '2026-12-27T00:00:00.000Z', value: markets };
+    const halves = marketHalves(list);
+    const [first] = markets;
+    const mark = { known: true, value: '7.000000000000000001' };
+    const moved = { ...halves['/venue/market-figures'], value: [{ symbol: first!.symbol, mark }], version: 'TEST.1', since: 'TEST.0' };
+    let bodies: Record<string, object> = halves;
+    const asked: string[] = [];
+    const api = createApiClient({
+      token: () => 'token',
+      fetch: async (input) => {
+        const at = new URL(String(input), 'https://here.test');
+        const answer = (part: string) => {
+          asked.push(part.replace('/api/v1/venue', ''));
+          const body = bodies[new URL(part, at).pathname.replace('/api/v1', '')];
+          return body ? { status: 200, body } : { status: 404, body: { message: 'Route not found' } };
+        };
+        if (at.pathname === '/api/v1/together') return Response.json({ answers: at.searchParams.getAll('ask').map(answer) });
+        const { status, body } = answer(at.pathname);
+        return Response.json(body, { status });
+      },
+    });
+    const read = async () => {
+      asked.length = 0;
+      return { answer: await venueApi(api).markets(), asked: [...asked] };
+    };
+    const whole = { ok: true, data: list };
+    const same = await read();
+    expect(JSON.stringify(same.answer)).toBe(JSON.stringify({ ok: true, data: { venueId: 'sim', value: markets, asOf: list.asOf } }));
+
+    bodies = { ...halves, '/venue/market-figures': moved };
+    const next = await read();
+    expect(next.asked).toEqual(['/market-rules', '/market-figures?since=TEST.0']);
+    expect(next.answer).toEqual({ ok: true, data: { ...list, value: [{ ...first, mark }, ...markets.slice(1)] } });
+
+    // It follows on a version this page doesn't hold; it names other markets; the service has no halves yet.
+    const others = marketHalves({ ...list, value: [...markets.slice(1), first!] });
+    for (const wrong of [moved, others['/venue/market-figures'], undefined]) {
+      bodies = {
+        '/venue/markets': list,
+        '/venue/market-rules': halves['/venue/market-rules'],
+        ...(wrong && { '/venue/market-figures': wrong }),
+      };
+      const { answer, asked: at } = await read();
+      expect(at.at(-1)).toBe('/markets');
+      expect(answer).toEqual(whole);
+    }
+  });
+
   it('declares EIP712Domain so the wallet signs the digest the venue checks, and the sheet accepts it', () => {
     const asWallet = walletTypedData(SIM_TYPED);
     expect(asWallet.types.EIP712Domain).toEqual([

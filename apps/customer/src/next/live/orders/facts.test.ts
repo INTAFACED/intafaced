@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { venueApi } from '../../../features/trade/venue-api';
 import type { VenueUp } from '../../../features/trade/plain';
 import { createApiClient } from '../../../shared/api';
+import { marketHalves } from '../../../features/trade/venue/market-halves.testkit';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { inCompany } from '../../../shared/together';
 import { readFacts } from './facts';
@@ -53,14 +54,14 @@ it('polls together and splits a press into figures and review checks without adv
     '/api/trade/trpc/dailyLoss.get',
     '/api/trade/trpc/coolDown.get',
   ];
-  const market = ['/api/v1/venue/markets', '/api/v1/venue/best-prices'];
+  const best = '/api/v1/venue/best-prices';
+  const list = ['/api/v1/venue/market-rules', '/api/v1/venue/market-figures'];
   const account = ['/api/v1/venue/positions', '/api/v1/venue/orders/open', '/api/v1/venue/account-summary', '/api/v1/venue/leverage'];
   // On a cold start the account reads first need to learn who reads the wallet.
   // The list of all markets goes by itself, so that no price and nothing of the account waits until all of it is read.
-  const [list, best] = market;
-  expect(await asked()).toEqual([review, [best, '/api/v1/venue/status'], [list], account]);
-  expect(await asked()).toEqual([review, [best, ...account], [list]]);
-  expect(await asked(inCompany())).toEqual([[...review, ...market, ...account]]);
+  expect(await asked()).toEqual([review, [best, '/api/v1/venue/status'], list, account]);
+  expect(await asked()).toEqual([review, [best, ...account], list]);
+  expect(await asked(inCompany())).toEqual([[...review, ...list, best, ...account]]);
   // A ticket must not request an entire day of trades on every poll when there is no loss limit.
   expect(loss).toHaveLength(3);
   for (const input of loss) expect(input).toEqual({ owner: OWNER, terms: true });
@@ -75,7 +76,7 @@ it('shows ticket figures while the protection agent and daily loss are still bei
   const rule = { owner: OWNER, venue: { id: 'sim', name: 'sim', test: true }, active: null, pending: null };
   const bodies: Record<string, unknown> = {
     '/venue/status': status,
-    '/venue/markets': read(markets.filter((market) => market.symbol === symbol)),
+    ...marketHalves({ ...read(null), value: markets.filter((market) => market.symbol === symbol) }),
     '/venue/best-prices': { ...read({ symbol, bid: '60000', ask: '60001' }), slippageCapBps: { known: false } },
     '/venue/positions': read([]),
     '/venue/orders/open': read([]),

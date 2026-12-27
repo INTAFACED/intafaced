@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { VenueMarginSamples } from './venue-margin-samples.js';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
@@ -10,6 +11,7 @@ import {
   VenueWireError,
   decodeVenueWire,
   encodeVenueWire,
+  lastingWire,
   venueBalanceFigures,
   venuePositionFigures,
   type VenueIntent,
@@ -31,6 +33,8 @@ import { fillsWithOrigins } from './fill-origins.js';
 import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBeforeSending } from './user-venue-door.js';
 import type { PartsCover } from './entry-exits.js';
 import type { UserVenueRouter } from './venue-router.js';
+import { isRecord } from '@intafaced/contracts/guards';
+import { marketRuleColumns, splitVenueMarket, type VenueMarketRuleColumns } from '@intafaced/contracts/trade-venue-door';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 import { SessionKeys } from './session-key.js';
 import { takesBack } from './wallet-connection.js';
@@ -260,6 +264,103 @@ async function streamPublicBook(
   keepalive.unref();
 }
 
+/** Whether two values that came off the wire (text, amounts, times, lists and plain objects) say the same. It allocates nothing: a list of markets has some forty thousand of them. */
+function readsTheSame(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a instanceof Date) return b instanceof Date && a.getTime() === b.getTime();
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((one, i) => readsTheSame(one, b[i]));
+  if (!isRecord(a) || !isRecord(b) || b instanceof Date) return false;
+  for (const key in a) if (!readsTheSame(a[key], b[key])) return false;
+  for (const key in b) if (!(key in a)) return false;
+  return true;
+}
+
+type MarketsRead = Awaited<ReturnType<UserVenueDoor['markets']>>;
+type MarketHalves = ReturnType<typeof splitVenueMarket<MarketsRead['value'][number]>>;
+type Figures = MarketHalves['figures'];
+const sameFields = (a: Figures, b: Figures): boolean => a.symbol === b.symbol && Object.keys(a).join() === Object.keys(b).join();
+
+/**
+ * The list of markets for a page, in its two halves. Each answer comes from a read of the venue that was under way or started when it was
+ * asked for: what is kept here only tells what moved since, and never answers for the venue. Nothing that checks an order reads it.
+ */
+class MarketHalvesDesk {
+  private reading: Promise<MarketsRead> | null = null;
+  private rules: readonly MarketHalves['rules'][] = [];
+  private columns: VenueMarketRuleColumns = lastingWire(marketRuleColumns([]));
+  /** Each market's figures, and the turn in which each of them last changed. */
+  private moving: readonly { readonly figures: Figures; readonly changedIn: ReadonlyMap<string, number> }[] = [];
+  private series = '';
+  private turn = 0;
+
+  constructor(private readonly door: UserVenueDoor) {}
+
+  /** The two halves are asked for in one breath, so they come from one read. */
+  private read(): Promise<MarketsRead> {
+    this.reading ??= this.door
+      .markets()
+      .then((read) => {
+        this.take(read.value.map((market) => splitVenueMarket(market)));
+        return read;
+      })
+      .finally(() => (this.reading = null));
+    return this.reading;
+  }
+
+  private take(halves: readonly MarketHalves[]): void {
+    const rules = halves.map((one) => one.rules);
+    // The same rules keep the text they were written in.
+    if (!readsTheSame(rules, this.rules)) {
+      this.rules = rules;
+      this.columns = lastingWire(marketRuleColumns(rules.map(encodeVenueWire)));
+    }
+    const turn = this.turn + 1;
+    let changed = false;
+    const next = halves.flatMap(({ figures }, i) => {
+      const before = this.moving[i];
+      if (!before || !sameFields(figures, before.figures)) return [];
+      const old: Record<string, unknown> = before.figures;
+      const now = Object.entries(figures).filter(([field, value]) => !readsTheSame(value, old[field]));
+      if (now.length === 0) return [before];
+      changed = true;
+      return [{ figures, changedIn: new Map([...before.changedIn, ...now.map(([field]) => [field, turn] as const)]) }];
+    });
+    if (this.series !== '' && next.length === halves.length && halves.length === this.moving.length) {
+      this.moving = next;
+      if (changed) this.turn = turn;
+      return;
+    }
+    // Another market, or a figure that came or went: whoever held the list before gets all of it.
+    this.series = randomUUID();
+    this.turn = 0;
+    this.moving = halves.map(({ figures }) => ({ figures, changedIn: new Map() }));
+  }
+
+  async rulesNow() {
+    const read = await this.read();
+    return { ...read, value: this.columns };
+  }
+
+  async figuresNow(since: string | undefined) {
+    const read = await this.read();
+    const version = `${this.series}.${this.turn}`;
+    const from = this.turnOf(since);
+    if (from === null) return { ...read, value: this.moving.map((one) => one.figures), version, since: null };
+    const value = this.moving.flatMap(({ figures, changedIn }) => {
+      const moved = Object.entries(figures).filter(([field]) => (changedIn.get(field) ?? 0) > from);
+      return moved.length === 0 ? [] : [{ symbol: figures.symbol, ...Object.fromEntries(moved) }];
+    });
+    return { ...read, value, version, since };
+  }
+
+  /** The turn a version names, if it is one of this series. Any other reader gets every market. */
+  private turnOf(version: string | undefined): number | null {
+    const [series, turn, more] = (version ?? '').split('.');
+    if (series !== this.series || turn === undefined || more !== undefined || !/^\d{1,15}$/.test(turn)) return null;
+    return Number(turn) <= this.turn ? Number(turn) : null;
+  }
+}
+
 export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRouter | null, deps: UserVenueRestDeps): void {
   const publicBookStreamCap = new PublicBookStreamCap();
   const publicTradesStreamCap = new PublicBookStreamCap('trades', PUBLIC_TRADES_STREAM_LIMIT_CODE);
@@ -332,6 +433,22 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   app.get('/api/v1/venue/markets', privateRead, async (req, reply) => {
     if (!(await admit(req, reply, 'trade:read'))) return;
     return answer(reply, async (d) => d.markets(), (req.query as Query).venueId);
+  });
+
+  const halvesDesks = new WeakMap<UserVenueDoor, MarketHalvesDesk>();
+  const halvesOf = (d: UserVenueDoor): MarketHalvesDesk => {
+    const desk = halvesDesks.get(d) ?? new MarketHalvesDesk(d);
+    halvesDesks.set(d, desk);
+    return desk;
+  };
+  /** The same list in two halves: its rules, which `/together` answers with 304 while they stay the same, and what moves. */
+  app.get<{ Querystring: Query }>('/api/v1/venue/market-rules', privateRead, async (req, reply) => {
+    if (!(await admit(req, reply, 'trade:read'))) return;
+    return answer(reply, async (d) => halvesOf(d).rulesNow(), req.query.venueId);
+  });
+  app.get<{ Querystring: Query }>('/api/v1/venue/market-figures', privateRead, async (req, reply) => {
+    if (!(await admit(req, reply, 'trade:read'))) return;
+    return answer(reply, async (d) => halvesOf(d).figuresNow(req.query.since), req.query.venueId);
   });
 
   app.get<{ Querystring: Query }>('/api/v1/venue/gated-list', privateRead, async (req, reply) => {
