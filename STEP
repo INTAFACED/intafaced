@@ -1,0 +1,2 @@
+await t.snap('home-start');
+print(page.url().replace(/https:\/\/[^/]+/,''), (await page.locator('body').innerText()).slice(0,1500));
