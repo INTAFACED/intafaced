@@ -7,5 +7,5 @@ await two.goto('https://app.local-test.invalid/trade/futures', { waitUntil: 'com
 const state = () => page.evaluate(() => document.visibilityState + ' ' + document.hasFocus()); print(await state()); 
 const net = []; page.on('request', (r) => net.push('> ' + r.url().slice(30, 150))); page.on('response', (r) => net.push('< ' + r.status() + ' ' + r.url().slice(30, 120)));
 const doing = t.out(100).then((x) => print(x), (e) => print('NO ' + String(e).slice(0, 80)));
-for (let i = 0; i < 8; i++) { await wait(1000); print(i + ' ' + net.splice(0).length + ' :: ' + await page.evaluate(() => [...document.querySelectorAll('.hold,[role=dialog]')].map((e) => e.textContent.replace(/\s+/g, ' ').slice(0, 200) + (e.getAttribute('aria-disabled') ? ' [OFF]' : '')).filter(Boolean).join(' || '))); }
-go(); await doing; await two.close();
+for (let i = 0; i < 5; i++) { await wait(1000); print(i + ' ' + net.splice(0).length + ' :: ' + await page.evaluate(() => [...document.querySelectorAll('.hold,[role=dialog]')].map((e) => e.textContent.replace(/\s+/g, ' ').slice(0, 200) + (e.getAttribute('aria-disabled') ? ' [OFF]' : '')).filter(Boolean).join(' || '))); }
+print((await page.locator('.hold').first().locator('xpath=ancestor::section[1]').innerText().catch((e) => String(e).slice(0,100))).replace(/\s+/g,' ')); await look('mv4'); await two.close(); await wait(2500); print('two gone ' + await page.evaluate(() => [...document.querySelectorAll('.hold')].map((e) => e.getAttribute('aria-disabled')).join())); go(); await doing;
