@@ -1,29 +1,19 @@
-t = await home('phone');
-const p = t.page ?? page; p.setDefaultTimeout(5000);
-const base = new URL(p.url()).origin, w = (ms) => p.waitForTimeout(ms);
-const seen = async (re, sel = 'button, summary, a, [role=button], [role=radio], [role=tab], label') => { const l = p.locator(sel).filter({ hasText: re }); for (let i = (await l.count()) - 1; i >= 0; i--) { const o = l.nth(i); if ((await o.isVisible().catch(() => false)) && !(await o.evaluate((e) => !!e.closest('[inert]') || e.disabled).catch(() => true))) return o; } return null; };
-const hit = async (re) => { const o = await seen(re); if (!o) return false; await o.click({ timeout: 3000 }).catch(() => {}); await w(500); return true; };
-const hold = async (re, ms = 2200) => { const o = await seen(re); if (!o) return false; const said = (await o.innerText()).replace(/\s+/g, ' '); const b = await o.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await w(ms); await p.mouse.up(); return said; };
-const text = async (n = 500) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(-n);
-const buttons = () => p.evaluate(() => [...document.querySelectorAll('button')].filter((b) => !b.closest('[inert]') && b.offsetParent).map((b) => (b.disabled ? 'OFF ' : '') + b.innerText.replace(/\s+/g, ' ').slice(0, 34)).filter(Boolean).join(' | '));
-const listen = () => p.evaluate(() => { const re = /[^.\n]*(can.t be read|can.t see|cannot be read|couldn.t|unknown|not known|unavailable|no longer)[^.\n]*/gi; const S = (window.__said = {}); const t0 = performance.now(); const look = () => { for (const m of document.body.innerText.match(re) ?? []) { const k = m.trim().slice(0, 120); (S[k] ??= [Math.round(performance.now() - t0), 0])[1] = Math.round(performance.now() - t0); } window.__f = requestAnimationFrame(look); }; look(); });
-const heard = () => p.evaluate(() => { cancelAnimationFrame(window.__f); return JSON.stringify(window.__said); });
-const all = async (re) => { const l = p.getByRole('button', { name: re }).or(p.getByRole('radio', { name: re })), r = []; for (let i = 0; i < (await l.count()); i++) { const o = l.nth(i); if ((await o.isVisible().catch(() => false)) && !(await o.evaluate((e) => !!e.closest('[inert]')).catch(() => true))) r.push(o); } return r; };
-const openIt = async (coin, side, amount, stop) => {
-  await p.goto(base + '/coin/' + coin); await w(2500);
-  await hit(new RegExp('^' + side + '$')); if (await p.viewportSize().width < 600 || (await all(/^Worth$/)).length) { await hit(/^Worth$/); if (!(await all(/^None$/)).length) await hit(/^Details$/); }
-  const f = p.locator('input:visible'); const names = []; let box = null;
-  for (let i = 0; i < (await f.count()); i++) { const n = (await f.nth(i).getAttribute('aria-label')) ?? (await f.nth(i).evaluate((e) => e.labels?.[0]?.innerText ?? e.name)); names.push(n); if (/worth|amount|how much|size/i.test(n)) box = f.nth(i); }
-  await box?.fill(String(amount)).catch(() => print('not filled'));
-  if (!stop) { const n = await all(/^None$/); if (n.length) await n.at(-2 < -n.length ? 0 : -2).click().catch(() => {}); } await w(800);
-  let r = await hit(/^Review/); await w(1500); if (await hit(/^Allow/)) await w(3000);
-  const h = await hold(/^Hold to/); await w(3000);
-  print('opened', coin, side, JSON.stringify(names), 'review', r, 'hold', h, '|', /(long|short) is open|It didn.t go out|Protected now [^.]*?(?= This)|(Auto-sell|Auto-close)[^$]{0,40}none/i.exec(await text(900))?.[0], '|', (await text(420)));
-};
-const fields = () => p.evaluate(() => [...document.querySelectorAll('input')].filter((i) => i.offsetParent && !i.closest('[inert]') && i.type !== 'checkbox').map((i) => (i.getAttribute('aria-label') || i.labels?.[0]?.innerText || '?').replace(/\s+/g, ' ').slice(0, 24) + '=' + i.value).slice(-5).join(' · ') + ' || ' + [...document.querySelectorAll('button')].filter((b) => !b.closest('[inert]') && b.offsetParent && /^(review|allow)/i.test(b.innerText)).map((b) => (b.disabled ? 'OFF ' : 'ON ') + b.innerText.replace(/\s+/g, ' ').slice(0, 30)).join() + ' || ' + (/For a (long|short)[^\n]*/.exec(document.body.innerText)?.[0] ?? ''));
-await p.goto(base + '/coin/SOL'); await w(2300);
-await p.locator('button:visible').last().click(); await w(900); print('long', await hit(/^Long$/)); await w(900); await hit(/^Worth$/); if (!(await all(/^At a price$/)).length) await hit(/^Details$/); await hit(/^At a price$/); await w(500);
-print('opens', await fields(), '|', (await buttons()).slice(-330)); await t.snap('w-long');
-const price = p.locator('input:visible'); let box = null; for (let i = 0; i < (await price.count()); i++) { const n = await price.nth(i).getAttribute('aria-label'); if (/^(price|your price|buy at|limit|at a price|worth)/i.test(n ?? '')) print(i, n); }
-for (const re of [/^[−-]5%$/, /^[−-]2%$/]) { print(String(re), await hit(re)); await p.getByRole('textbox', { name: /^Worth/ }).last().fill('60').catch(() => {}); await w(1200); print(await fields()); }
-await t.snap('w-phone-2');
+t = await home('laptop');
+const base = new URL((t.page ?? page).url()).origin, ctx = (t.page ?? page).context();
+const LOCK = 'ifc-session-refresh';
+const film = (lends) => `<!doctype html><title>film</title><p>the film</p><script>
+const T='intafaced.next.film.turn'; window.log=[]; let free=null;
+${lends ? `addEventListener('storage',(e)=>{ if(e.key!==T||!e.newValue)return; const [word,id]=e.newValue.split(' '); log.push(word+' '+Math.round(performance.now())); if(word==='done'&&free){free();free=null;} if(word==='wants') navigator.locks.request(LOCK_,()=>new Promise((f)=>{free=f;localStorage.setItem(T,'yours '+id);})); });` : ''}
+const s=document.createElement('script'); s.type='speculationrules'; s.textContent=JSON.stringify({prerender:[{source:'list',urls:['/home'],eagerness:'immediate'}]}); document.head.append(s);
+</script>`.replace('LOCK_', JSON.stringify(LOCK));
+const say = async (q, name) => print(name, JSON.stringify(await q.evaluate(() => ({ ahead: performance.getEntriesByType('navigation')[0]?.activationStart ?? null, words: document.body.innerText.replace(/\s+/g, ' ').slice(0, 170), signIn: /\b(Sign in|Log in|Opening the desk)\b/i.exec(document.body.innerText)?.[0] ?? null }))));
+for (const lends of [true, false]) {
+  const f = await ctx.newPage(); let asked = 0; ctx.on('request', (r) => { if (/auth\.(refresh|session)|refresh/i.test(r.url())) asked++; });
+  await f.route('**/film-here', (r) => r.fulfill({ contentType: 'text/html', body: film(lends) }));
+  await f.goto(base + '/film-here'); await f.waitForTimeout(400);
+  const other = await ctx.newPage(); await other.goto(base + '/money'); await f.bringToFront(); await f.waitForTimeout(lends ? 9000 : 5000);
+  print('lends', lends, 'log', JSON.stringify(await f.evaluate(() => log)), 'supports', await f.evaluate(() => HTMLScriptElement.supports('speculationrules')));
+  await Promise.all([f.waitForNavigation({ timeout: 8000 }).catch(() => {}), f.evaluate(() => { location.href = '/home'; })]); await f.waitForTimeout(300); await say(f, 'come in, at once'); await f.waitForTimeout(4000); await say(f, 'come in, 4 s'); await say(other, 'the other tab');
+  await other.reload(); await other.waitForTimeout(3500); await say(other, 'the other tab anew'); await f.reload(); await f.waitForTimeout(3500); await say(f, 'come in, anew'); print('renewals asked', asked);
+  await f.close(); await other.close();
+}
