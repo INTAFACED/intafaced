@@ -997,3 +997,4 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
 function maxBigNonZero(v: bigint): bigint {
   return v > 1n ? v : 1n;
 }
+// before, run 1
