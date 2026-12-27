@@ -275,6 +275,8 @@ test('the smaller next order: the usual size less the share that left, for three
   // Two orders since: still. Three: no more, and none of them counts as the usual size.
   assert.deepEqual(told([...opens([12, 1], [11, 1]), ...habit], [out(10, 500)], 500), [1000, 500, 500]);
   assert.equal(told([...opens([13, 1], [12, 1], [11, 1]), ...habit], [out(10, 500)], 500), null);
+  // Without an end after three orders it still stands, and still takes only what came before as the usual size.
+  assert.equal(usd(smallerNext([...opens([13, 1], [12, 1], [11, 1]), ...habit], [out(10, 500)], d('500'), Infinity).next), 500);
   // Part of it came back, then all.
   assert.deepEqual(told(habit, [out(11, -250), out(10, 500)], 750), [1000, 250, 750]);
   assert.equal(told(habit, [out(11, -500), out(10, 500)], 1000), null);
@@ -298,6 +300,7 @@ test('whoever follows takes the smaller size three times, and then their old dol
   // $33.33 left $1,100: $969 of the usual $1,000 twice, then $970 as the account grew: $29.08 instead of $60. The last two are their own again.
   assert.equal(exact.suggested, 3);
   assert.ok(Math.abs(usd(exact.change) - (-2 - (60 - 29.08))) < 0.0001, String(usd(exact.change)));
+  assert.equal(follow('win_week_exact').suggested, 5);
   const small = [...fills.slice(0, 8), ...round(30, 5, 5)];
   const one = (id) => usd(walkTwoWorlds(person({ money: 1000, fills: small }), FOLLOW_ARMS.find((a) => a.id === id)).change);
   // A $500 order: exactly what is filled in makes it $969 and earns $9.69, and who only goes smaller keeps the $500. Both paid the dollar.

@@ -63,13 +63,25 @@ export const APP_RULE_ARMS = Object.freeze([
  * After money has left, the app fills in the usual size made smaller by the share that left, for three orders (`base/smaller-next.ts`).
  * `exact`: they take what is filled in. `less`: only where it is below what they would have typed. After that they go on in their old dollars.
  */
-export const FOLLOW_ARMS = Object.freeze([
-  ...['0.25', '0.5', '0.75'].flatMap((share) =>
-    ['exact', 'less'].map((follow) => ({ id: `safe_${Number(share) * 100}_follow_${follow}`, sentence: 'safe', share: parseDec(share), after: 'same', follow })),
-  ),
-  { id: 'win_follow_exact', sentence: 'win', after: 'same', follow: 'exact' },
-  { id: 'win_follow_less', sentence: 'win', after: 'same', follow: 'less' },
-]);
+export const FOLLOW_ARMS = Object.freeze(
+  [
+    ['follow', 3],
+    // The second question, asked after the first answer: until the money is back, as long as the app can see their usual size (seven days).
+    ['week', Infinity],
+  ].flatMap(([name, orders]) => [
+    ...['0.25', '0.5', '0.75'].flatMap((share) =>
+      ['exact', 'less'].map((follow) => ({
+        id: `safe_${Number(share) * 100}_${name}_${follow}`,
+        sentence: 'safe',
+        share: parseDec(share),
+        after: 'same',
+        follow,
+        orders,
+      })),
+    ),
+    ...['exact', 'less'].map((follow) => ({ id: `win_${name}_${follow}`, sentence: 'win', after: 'same', follow, orders })),
+  ]),
+);
 export const FIRST_ORDER_ARMS = Object.freeze(
   ['0.005', '0.01', '0.02', 'own'].flatMap((typed) =>
     ['against', 'for'].map((doubt) => ({ id: `loss_${typed}_${doubt}`, sentence: 'loss', typed, doubt })),
@@ -147,11 +159,11 @@ const LEAST_FILLED = parseDec('12');
  * `base/smaller-next.ts`. `opens`: the orders that opened or added something, the newest first. `moves`: what left trading, below zero
  * what came in. Null: nothing is suggested.
  */
-export function smallerNext(opens, moves, equity) {
+export function smallerNext(opens, moves, equity, forOrders = FOR_ORDERS) {
   let left = ZERO;
   let first = Infinity;
   for (const m of moves) {
-    if (opens.filter((o) => o.at > m.at).length >= FOR_ORDERS) continue;
+    if (opens.filter((o) => o.at > m.at).length >= forOrders) continue;
     left = add(left, m.out);
     if (m.out > ZERO) first = Math.min(first, m.at);
   }
@@ -448,7 +460,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
       share = ONE;
       if (spec?.after === 'smaller') share = realNow > ZERO ? min(ONE, max(ZERO, div(eq, realNow, 'floor'))) : ONE;
       if (spec?.follow && opens === f.size) {
-        const told = smallerNext(opened, flows, eq);
+        const told = smallerNext(opened, flows, eq, spec.orders);
         const own = orderWorth.get(keyOf(f)) ?? ZERO;
         if (told && own > ZERO && (spec.follow === 'exact' || told.next < own)) {
           share = div(told.next, own, 'floor');

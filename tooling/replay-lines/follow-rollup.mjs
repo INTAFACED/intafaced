@@ -13,6 +13,8 @@ export const RULES = Object.freeze({
 export const WAYS = Object.freeze({
   follow_exact: 'They take exactly what is filled in, three orders long, then their old dollars again',
   follow_less: 'They take it only where it is below what they would have typed, three orders long, then their old dollars again',
+  week_exact: 'They take exactly what is filled in until the money is back, seven days at most, then their old dollars again',
+  week_less: 'They take it only where it is below what they would have typed, until the money is back, seven days at most, then their old dollars again',
   smaller: 'The smaller size becomes their size for good',
 });
 const mixed = (a, b, f) => ({
