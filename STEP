@@ -5,7 +5,7 @@ await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40
 await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); await cdp.send('Network.clearBrowserCache');
 const scripts = []; cdp.on('Debugger.scriptParsed', (s) => { if (/\/assets\/.*\.js/.test(s.url)) scripts.push(s); }); await cdp.send('Debugger.enable');
 await page.goto(where, { waitUntil: 'commit' }); await wait(3500);
-let found = null; for (const s of scripts) { const { scriptSource } = await cdp.send('Debugger.getScriptSource', { scriptId: s.scriptId }); const i = scriptSource.indexOf('__ifcAhead'); if (i >= 0 && !/boot-/.test(s.url)) { found = { url: s.url, src: scriptSource, i }; } }
+let found = null; for (const s of scripts) { const got = await cdp.send('Debugger.getScriptSource', { scriptId: s.scriptId }).catch(() => null); if (!got) continue; const { scriptSource } = got; const i = scriptSource.indexOf('__ifcAhead'); if (i >= 0 && !/boot-/.test(s.url)) { found = { url: s.url, src: scriptSource, i }; } }
 print('IN ' + found.url + ' ' + found.src.slice(found.i - 40, found.i + 1300));
 const logs = []; page.on('console', (m) => { if (/^AH /.test(m.text())) logs.push(m.text().slice(0, 1500)); });
 const lines = (at) => { const before = found.src.slice(0, at); return { lineNumber: before.split('\n').length - 1, columnNumber: at - before.lastIndexOf('\n') - 1 }; };
