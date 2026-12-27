@@ -15,7 +15,7 @@ function line() {
         tries.push({ arrive: () => resolve(code), fail: () => reject(new TypeError('Failed to fetch')) }),
       ),
   );
-  const work = vi.fn((_: Late): Answer<string> => ({ value: 'the days', at: 1 }));
+  const work = vi.fn<(late: Late) => Answer<string>>(() => ({ value: 'the days', at: 1 }));
   const days = () =>
     live(
       () => 'ann',
