@@ -139,4 +139,4 @@ describe('page-level module guard', () => {
   });
 });
 // before, run 2
-// after, run 1
+// after, run 2
