@@ -72,7 +72,27 @@ const idle = (go: () => void): unknown => (typeof requestIdleCallback === 'funct
 const whole = (desk: Element): boolean => !desk.querySelector('.box:not([hidden]) > .boxHost > .pending');
 
 /** Home and the phone draw their glass on a canvas, a moment after their words. Before that there would be words on nothing. */
-const glazed = (root: Element): boolean => !!root.querySelector('canvas.pool:is([width], .bare), .bare > canvas.pool');
+const glassOf = (root: Element): HTMLCanvasElement | null => root.querySelector('canvas.pool:is([width], .bare), .bare > canvas.pool');
+/**
+ * What the page asks of the graphics chip stands there a moment later, and until then the canvas is black: on a first visit up to 0.2 s. The glass also
+ * follows a card that has only just come by one picture.
+ */
+const drawn = (glass: HTMLCanvasElement, go: () => void): void => {
+  if (glass.matches('.bare, .bare > *')) return go();
+  const next = (then: () => void) => requestAnimationFrame(then);
+  next(() =>
+    next(() => {
+      const gl = glass.getContext('webgl2'),
+        all = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0),
+        look = (): void => {
+          if (all && !gl!.isContextLost() && gl!.getSyncParameter(all, gl!.SYNC_STATUS) !== gl!.SIGNALED) next(look);
+          else go();
+        };
+      gl?.flush();
+      look();
+    }),
+  );
+};
 
 /** True when it asks for the letters of that page itself. */
 export default function first({ page: is = 'desk', sheets, letters, rest, last, version, asked }: Given): boolean {
@@ -270,7 +290,8 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
   } else words();
   lastOne();
 
-  let soon: ReturnType<typeof setTimeout> | undefined;
+  let soon: ReturnType<typeof setTimeout> | undefined,
+    glazed = false;
   const leave = (desk?: Element | null): void => {
     if (frame.over) return;
     frame.over = true;
@@ -294,22 +315,18 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     const root = document.getElementById('root'),
       desk = root?.querySelector(room < 0 ? '.summit' : '.glass, .ph');
     if (!root?.firstElementChild) return;
-    // The question to a visitor on the phone comes a moment after the rest of the page. Without one that page has all of this frame at once.
-    const asks = is === 'phone' && !!shade.querySelector('strong');
-    if (
-      !desk ||
-      frame.touched ||
-      (room < 0
-        ? whole(desk)
-        : inRoom() !== room || (is === 'phone' && !asks) || (glazed(root) && (!asks || !!root.querySelector('.ft-visitor'))))
-    )
-      return leave(desk);
+    if (!desk || frame.touched || (room < 0 ? whole(desk) : inRoom() !== room)) return leave(desk);
     soon ??= setTimeout(() => leave(desk), WHOLE_MS[is]);
-    if (is === 'home' && !host.firstChild) {
+    // The question to a visitor on the phone comes a moment after the rest of the page. Without one that page has all of this frame at once.
+    if (room < 0 || (is === 'phone' && shade.querySelector('strong') && !root.querySelector('.ft-visitor'))) return;
+    if (!host.firstChild) {
       // The app's own words stand before its glass does: so long its cards are these, behind the words. An empty canvas would be black.
       host.style.zIndex = '-1';
-      host.append(h('style', '', '.pool{visibility:hidden}'));
+      host.append(h('style', '', '.pool{visibility:hidden}.ph,.ph .scene{background:none!important}'));
     }
+    const glass = glassOf(root);
+    if (glass && !glazed) drawn(glass, () => leave(desk));
+    glazed ||= !!glass;
   });
   eye.observe(page, { childList: true, subtree: true, ...(room < 0 ? {} : { attributeFilter: ['width', 'class'] }) });
   if (asked) asked.tell = frame.tell;

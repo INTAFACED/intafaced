@@ -39,7 +39,7 @@ small {
   visibility: visible;
 }
 /* Behind the app's own words only the glass is left of it. */
-:host([style*='-1']) :is(img, svg, small, .on, .door) {
+:host([style*='-1']) :is(img, svg, small, strong, .on, .door) {
   visibility: hidden;
 }
 svg {

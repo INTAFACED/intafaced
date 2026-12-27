@@ -17,13 +17,21 @@ const here = dirname(fileURLToPath(import.meta.url)),
   read = (file: string) => readFileSync(join(here, '..', file), 'utf8');
 const ANN = '0f6c1c5e-0000-4000-8000-00000000000a';
 const shade = () => document.getElementById(FRAME)?.shadowRoot ?? null;
+/** The page's first picture comes at once here, and every later one after 16 ms. */
+const pictures = { first: true };
+const begins = (given: Parameters<typeof first>[0]): boolean => {
+  pictures.first = true;
+  const drew = first(given);
+  pictures.first = false;
+  return drew;
+};
 /** Opens that address. What it returns is the server saying who this is. */
 const open = (page: 'home' | 'phone', path = '/home') => {
   document.getElementById(FRAME)?.remove();
   document.body.innerHTML = '<div id="root"></div>';
   history.replaceState(null, '', path);
   const asked: { tell?: (userId: string | null) => void } = {},
-    drew = first({ page, sheets: [], letters: '/glass.woff2', asked });
+    drew = begins({ page, sheets: [], letters: '/glass.woff2', asked });
   return { drew, says: (userId: string | null) => asked.tell!(userId) };
 };
 const app = async (inside: string) => {
@@ -33,7 +41,7 @@ const app = async (inside: string) => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal('requestAnimationFrame', (draw: () => void) => draw());
+  vi.stubGlobal('requestAnimationFrame', (draw: () => void) => (pictures.first ? draw() : setTimeout(draw, 16)));
   vi.stubGlobal(
     'FontFace',
     class {
@@ -127,30 +135,52 @@ it('asks for no letters where this version of that page has stood before', async
   const comes = (page: 'home' | 'phone') => {
     document.getElementById(FRAME)?.remove();
     document.body.innerHTML = '<div id="root"></div>';
-    return first({ page, sheets: [], letters: '/glass.woff2', asked: {}, version: 'one' });
+    return begins({ page, sheets: [], letters: '/glass.woff2', asked: {}, version: 'one' });
   };
   expect(comes('home')).toBe(true);
   await app(pool(' width="1536"'));
+  await vi.advanceTimersByTimeAsync(50);
   expect(shade()).toBeNull();
   expect(comes('home')).toBe(false);
   expect(shade()!.querySelector('nav')).not.toBeNull();
   expect(comes('phone')).toBe(true);
 });
 
-// Catches: Home's own words held back by a frame in front of them, words that stand on nothing until the app has drawn its glass, and a frame that stays
-// where none can be drawn or in another room.
+/** The graphics chip of the page, which is done when this says so. */
+const chip = { done: false };
+beforeEach(() => {
+  chip.done = true;
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+    () =>
+      ({
+        SIGNALED: 1,
+        fenceSync: () => ({}),
+        flush: () => undefined,
+        isContextLost: () => false,
+        getSyncParameter: () => Number(chip.done),
+      }) as never,
+  );
+});
+const glass = () => getComputedStyle(document.querySelector('canvas')!).visibility;
+// Catches: Home's own words held back by a frame in front of them, words that stand on nothing until the glass of the app is on the screen, and a frame
+// that stays where none can be drawn or in another room.
 it("lies behind Home's own words, and goes once the glass of the app is drawn", async () => {
   open('home');
   expect(behind()).toBe(false);
+  chip.done = false;
   await app(pool());
   await vi.advanceTimersByTimeAsync(3_000);
   expect(behind()).toBe(true);
   // An empty canvas is black, and would lie over it.
-  expect(getComputedStyle(document.querySelector('canvas')!).visibility).toBe('hidden');
+  expect(glass()).toBe('hidden');
   document.querySelector('canvas')!.setAttribute('width', '1536');
-  await vi.advanceTimersByTimeAsync(1);
+  await vi.advanceTimersByTimeAsync(300);
+  // The page has asked for the glass, and the chip hasn't drawn it yet.
+  expect([behind(), glass()]).toEqual([true, 'hidden']);
+  chip.done = true;
+  await vi.advanceTimersByTimeAsync(20);
   expect(shade()).toBeNull();
-  expect(getComputedStyle(document.querySelector('canvas')!).visibility).not.toBe('hidden');
+  expect(glass()).not.toBe('hidden');
   open('home');
   await app(pool());
   await vi.advanceTimersByTimeAsync(10_100);
@@ -165,25 +195,33 @@ it("lies behind Home's own words, and goes once the glass of the app is drawn", 
   expect(shade()).toBeNull();
 });
 
-// Catches: the phone's first card there, gone and there again, because the app asks its question a moment after the rest of the page.
+// Catches: the phone's first card there, gone and there again, because the app asks its question a moment after the rest of the page, and its glass for a
+// moment under the card that stood there before.
 it('waits on the phone until the app asks a visitor its question, and for nothing else', async () => {
   open('phone');
   await app(phone());
-  expect(shade()).not.toBeNull();
+  await vi.advanceTimersByTimeAsync(300);
+  // In front of a page that is about to change.
+  expect([shade() !== null, behind()]).toEqual([true, false]);
   await app(phone('<div class="ft-visitor"></div>'));
+  expect([behind(), glass()]).toEqual([true, 'hidden']);
+  await vi.advanceTimersByTimeAsync(50);
   expect(shade()).toBeNull();
   // Where the app doesn't ask.
   open('phone');
   await app(phone());
   await vi.advanceTimersByTimeAsync(1_600);
   expect(shade()).toBeNull();
-  // In another room everything of the frame is there with the page.
-  open('phone', '/money');
-  await app(phone('', ''));
-  expect(shade()).toBeNull();
-  open('phone').says(ANN);
-  await app(phone('', ''));
-  expect(shade()).toBeNull();
+  // In another room everything of the frame is there with the page, and so are somebody's own words.
+  for (const somebody of [false, true]) {
+    const page = open('phone', somebody ? '/' : '/money');
+    if (somebody) page.says(ANN);
+    await app(phone('', ''));
+    expect(behind()).toBe(true);
+    await app(phone());
+    await vi.advanceTimersByTimeAsync(50);
+    expect(shade()).toBeNull();
+  }
   // Something else opened there.
   open('phone');
   await app('<p>Another page</p>');
