@@ -22,13 +22,6 @@ it('both ask as much as they can for more than a minute: together they stay unde
   const other = await world.copy(async () => undefined);
   const [went, refused]: [Set<string>, Set<string>] = [new Set(), new Set()];
   let over = false;
-  const tally: Record<string, Record<string, number>> = {};
-  const t0 = Date.now();
-  const said = (what: string): void => {
-    const at = String(Math.floor((Date.now() - t0) / 4000) * 4);
-    const row = (tally[at] ??= {});
-    row[what] = (row[what] ?? 0) + 1;
-  };
   const goOn = async (everyMs: number, ask: () => Promise<unknown>): Promise<void> => {
     for (; !over; await sleep(everyMs)) await ask();
   };
@@ -42,14 +35,8 @@ it('both ask as much as they can for more than a minute: together they stay unde
         let i = 0;
         const trade = () =>
           p.trade(`${name}-${n}-${(i += 1)}`, { size: '0.001' }).then(
-            () => {
-              went.add(name);
-              said('yes');
-            },
-            (e: unknown) => {
-              refused.add(name);
-              said(`no ${String((e as Error)?.message ?? e).replace(/\d+/g, '#').slice(0, 90)}`);
-            },
+            () => went.add(name),
+            () => refused.add(name),
           );
         await goOn(400, trade);
       }),
@@ -70,19 +57,23 @@ it('both ask as much as they can for more than a minute: together they stay unde
   const began = Date.now();
   const loads = Promise.all([load(member.base, 'here'), load(other, 'other')]);
   await spentSince(began);
-  process.stdout.write(`TALLY skip at ${Date.now() - t0}\n`);
-  await world.minuteGoesOn(SKIPPED_MS);
-  await Promise.all([member.base, other].map((url) => forward({ service: serviceAt(url) }, SKIPPED_MS, true)));
-  // The minute is over a few seconds later. Then both get something again, and spend that too.
-  const second = await spentSince(Date.now() + SKIPPED_MS);
+  let [ahead, shares, next] = [0, 1, { points: 0, quietMs: 0 }];
+  // Who gets something is chance, and an order needs several answers. In the second share both nearly always got one through, else in the next.
+  do {
+    await world.minuteGoesOn(SKIPPED_MS);
+    await Promise.all([member.base, other].map((url) => forward({ service: serviceAt(url) }, SKIPPED_MS, true)));
+    ahead += SKIPPED_MS;
+    shares += 1;
+    // The minute is over a few seconds later. Then both get something again, and spend that too.
+    next = await spentSince(Date.now() + ahead);
+  } while (went.size < 2 && shares < 4);
   const ways = [new Set(went), new Set(refused)];
   // Who still waits for a share can wait another minute for it. So both copies end here.
   over = true;
   await Promise.all([member.base, other].map((url) => serviceAt(url).kill()));
   await loads;
   const most = (await world.pointsInAMinute()).at(-1)!;
-  for (const [at, row] of Object.entries(tally)) process.stdout.write(`TALLY ${at} ${JSON.stringify(row)}\n`);
-  process.stdout.write(`SHARE two copies ${JSON.stringify({ ...most, second: second.points })}\n`);
+  process.stdout.write(`SHARE two copies ${JSON.stringify({ ...most, last: next.points, shares })}\n`);
   expect(most).toMatchObject({ share: 400 });
   expect(most.most).toBeLessThanOrEqual(400);
   // Both wanted more than there was, and both got some of it.
