@@ -163,9 +163,11 @@ async function push(sha, branch) {
   await git(['update-ref', remote(branch), sha]);
 }
 
-async function claim() {
-  for (let i = 1; i <= MOST; i++) {
-    const n = `g${i}`;
+/** The number nobody has used for longest: somebody may still say "stop g1" long after their own g1 has ended. */
+export async function claim() {
+  const used = (n) => fs.statSync(at(n), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  const all = Array.from({ length: MOST }, (_, i) => `g${i + 1}`).map((n) => ({ n, used: used(n) }));
+  for (const { n } of all.sort((a, b) => a.used - b.used)) {
     fs.mkdirSync(at(n), { recursive: true, mode: 0o700 });
     const held = at(n, 'held');
     try {
@@ -249,7 +251,7 @@ async function start({ out, branch, commit: wanted, untouched, first = null, say
     if (said.length) say(`The first person didn't get in, which can be a fault of the app:\n${said.join('\n')}`);
     return tester;
   } catch (e) {
-    stop(n);
+    stopOwn(n);
     throw e;
   }
 }
@@ -283,7 +285,7 @@ async function step(n, code) {
   }
   fs.writeFileSync(at(n, 'tester.json'), JSON.stringify({ ...tester, tip: sha }, null, 2));
   const got = await answer(tester.run, sha.slice(0, 12), tester.out).catch((e) => {
-    if (/has ended/.test(e.message)) fs.rmSync(at(n, 'held'), { force: true });
+    if (/has ended/.test(e.message) && known()?.run === tester.run) fs.rmSync(at(n, 'held'), { force: true });
     throw e;
   });
   putBack(code, got.files, tester.out);
@@ -300,6 +302,10 @@ function stop(n) {
       .unref();
   fs.rmSync(at(n, 'held'), { force: true });
 }
+/** The same for a tester this process started. If its machine has ended, the number may be somebody else's by now, and so may its machine. */
+export function stopOwn(n) {
+  if (fs.existsSync(at(n, 'held')) && fs.readFileSync(at(n, 'held'), 'utf8') === `${process.pid}`) stop(n);
+}
 
 async function runFiles(files, { branch, commit: wanted, untouched, into }) {
   const codes = files.map((f) => toSend(fs.readFileSync(f, 'utf8')));
@@ -309,7 +315,7 @@ async function runFiles(files, { branch, commit: wanted, untouched, into }) {
       const out = path.join(into, path.basename(file).replace(/\.\w+$/, ''));
       try {
         const tester = await start({ out, branch, commit: wanted, untouched, first: codes[i], say: () => {} });
-        const got = await answer(tester.run, tester.tip.slice(0, 12), out).finally(() => stop(tester.n));
+        const got = await answer(tester.run, tester.tip.slice(0, 12), out).finally(() => stopOwn(tester.n));
         return { file, ...got, link: tester.link, out };
       } catch (e) {
         return { file, ok: false, said: `ERROR ${e.message}\n`, out };
