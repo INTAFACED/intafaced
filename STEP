@@ -1,12 +1,16 @@
-const at = () => page.evaluate(()=>{const a=document.activeElement, d=a?.closest('[role=dialog]'); return {on:a?.tagName+'.'+String(a?.className).slice(0,30), text:(a?.innerText||a?.getAttribute('aria-label')||'').slice(0,30).replace(/\n/g,' '), dialog:d?(d.getAttribute('aria-label')||d.className).slice(0,40):null};});
-const path=()=>new URL(page.url()).pathname;
-await page.getByText('Activity',{exact:true}).first().click(); await page.waitForTimeout(2500);
-const btns = await page.evaluate(()=>[...document.querySelectorAll('button,a')].filter(e=>/add money/i.test(e.innerText)&&e.offsetParent).map(e=>e.tagName+' '+e.innerText.replace(/\n/g,' ')+' .'+e.className));
-print(path(), btns);
-if (btns.length) { const b = page.locator('button:visible',{hasText:/add money/i}).first(); await b.focus(); await page.keyboard.press('Enter');
-  for (const ms of [200,1000,2000]) { await page.waitForTimeout(ms); print('after +'+ms, await at()); }
-  await page.keyboard.press('Tab'); print('tab', await at());
-  await page.locator('[role=dialog] button.x:visible').first().click(); await page.waitForTimeout(1000); print('after cross', await at());
-  await b.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); print('reopened', await at()); await page.keyboard.press('Escape'); await page.waitForTimeout(1000); print('after Escape', await at());
-  await b.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); print('reopened', await at()); await page.goBack(); await page.waitForTimeout(1500); print('after Back', path(), await at());
+const at = () => page.evaluate(()=>{const a=document.activeElement, d=a?.closest('[role=dialog]'); return {on:a?.tagName+'.'+String(a?.className).slice(0,30), text:(a?.innerText||a?.getAttribute('aria-label')||'').slice(0,20).replace(/\n/g,' '), dialog:d?(d.getAttribute('aria-label')||d.className).slice(0,40):null};});
+const line = async (q) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type(q); await page.waitForTimeout(600); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); };
+await page.getByText('Home',{exact:true}).first().click(); await page.waitForTimeout(1500);
+for (const q of ['move','send']) {
+  await line(q); print(q, await at());
+  await line('add money'); print(q+' -> add money (line at top)', await at());
+  await page.keyboard.press('Escape'); await page.waitForTimeout(800); print('Escape', await at());
 }
+// the sheet's own tabs
+await line('add money');
+for (const tab of ['Move','Add money','Send','Add money']) { await page.locator('[role=dialog]:visible button',{hasText:new RegExp('^'+tab+'$')}).first().click(); await page.waitForTimeout(1000); print('tab click '+tab, await at()); }
+await page.locator('[role=dialog] button.x:visible').first().click(); await page.waitForTimeout(800); print('cross', await at());
+// Money room's own Add money
+await page.getByText('Money',{exact:true}).first().click(); await page.waitForTimeout(2500);
+print(await page.evaluate(()=>[...document.querySelectorAll('button,a,[data-opens]')].filter(e=>/add money/i.test(e.innerText)&&e.offsetParent).map(e=>e.tagName+' '+e.innerText.replace(/\n/g,' ').slice(0,40)+' opens='+e.getAttribute('data-opens'))));
+await t.snap('money');
