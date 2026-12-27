@@ -22,7 +22,7 @@ import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { createGroup } from './group';
-import { groupDoor } from './group/door';
+import { exampleDoor } from './group/example';
 import { createReplay } from './replay';
 import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
@@ -805,7 +805,7 @@ const plug: Plug = {
   person,
   replay: createReplay(() => api.read(), owner),
   group: createGroup({
-    door: groupDoor(() => api.read()),
+    door: exampleDoor(() => api.read()),
     userId,
     wallet: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
     open: connect,
