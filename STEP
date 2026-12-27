@@ -1,6 +1,7 @@
 t = await open('phone'); page = t.page;
-await page.getByText('Bitcoin', {exact:true}).filter({visible:true}).first().click(); await t.settle();
+await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).first().click(); await t.settle();
 print(page.url());
-await t.snap('p-btc');
-print((await page.locator('body').innerText()).slice(0,900));
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
+await t.snap('p-buy');
+print((await page.locator('body').innerText()).slice(-900));
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-20).join(' | '));
+print((await page.locator('input:visible').evaluateAll(e=>e.map(i=>i.getAttribute('aria-label')||i.name||i.id))).join(', '));
