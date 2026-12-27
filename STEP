@@ -3,13 +3,11 @@ const ask = async (text, shot) => { await page.keyboard.press('Control+k'); awai
 const enter = async () => { await page.keyboard.press('Enter'); await page.waitForTimeout(3000); };
 const esc = async () => { for (let i = 0; i < 3 && await page.getByRole('dialog').count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); } };
 const undo = async () => { await page.keyboard.press('Alt+z'); await page.waitForTimeout(2500); };
-await page.getByText('Chart focus', { exact: true }).first().click(); await page.waitForTimeout(5000);
-print('focus desk charts', await charts());
-print(await ask('nvidia and gold', 'desk-focus-none')); await enter(); print('after', await charts(), 'dialogs', await page.getByRole('dialog').count());
-print(await t.snap('desk-focus-none-after')); await esc();
-await page.getByText('Open charts', { exact: true }).first().click(); await page.waitForTimeout(4000);
-print('back', await charts());
+await esc();
+await page.getByText('Trading', { exact: true }).first().click(); await page.waitForTimeout(4000);
+print('trading desk charts', await charts());
+print(await ask('nvidia and gold', 'desk-trading')); await enter(); print('after', await charts()); await esc();
 await page.getByText('Home', { exact: true }).first().click(); await page.waitForTimeout(5000);
-for (const s of ['show me nvidia and gold', 'nvidia vs gold', 'show me nvidia and blorf', 'buy btc and eth']) { print(s, '=>', await ask(s, 'home-' + s.replace(/\W+/g, '-'))); await esc(); }
+for (const s of ['show me nvidia and gold', 'nvidia vs gold', 'show me nvidia and blorf', 'buy btc and eth', 'open btc, eth and sol']) { print(s, '=>', await ask(s, 'home-' + s.replace(/\W+/g, '-'))); await esc(); }
 print(await ask('show me nvidia and gold')); await enter(); print('enter opens', page.url().replace(/^https:\/\/[^/]+/, ''), await page.getByRole('dialog').count());
 print(await t.snap('home-enter'));
