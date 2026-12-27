@@ -1,8 +1,5 @@
 cd services/svc-identity
 export LAB_OUT=$RUNNER_TEMP/lab.txt
 : > "$LAB_OUT"
-node_modules/.bin/vitest run --shard=1/3 2>&1 | tee $RUNNER_TEMP/v.log | tail -400 | cut -c1-260; 
-node -e '
-const l=require("fs").readFileSync(process.env.LAB_OUT,"utf8").trim().split("\n").map(x=>x.split("\t"));
-const s={};for(const [k,ms] of l){(s[k]??=[]).push(+ms)}
-for(const [k,a] of Object.entries(s)){a.sort((x,y)=>x-y);console.log("LAB",k,"n",a.length,"sum",Math.round(a.reduce((x,y)=>x+y,0)),"mid",a[a.length>>1].toFixed(1),"max",a.at(-1).toFixed(1))}'
+for i in 1 2 3; do node_modules/.bin/vitest run $HOW > $RUNNER_TEMP/v.log 2>&1; grep -E "Test Files|  Tests |Duration" $RUNNER_TEMP/v.log | sed "s/^/LAB $HOW /"; grep -E "^ FAIL" $RUNNER_TEMP/v.log | sort | uniq | head -40; done
+grep -hE "✓ .*test.ts" $RUNNER_TEMP/v.log | awk '{t=$NF; sub("ms","",t); print t"\t"$0}' | sort -n -r | head -25
