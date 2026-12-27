@@ -1,0 +1,243 @@
+// @vitest-environment happy-dom
+/** One share says one figure for its day, with the time it counts, wherever somebody meets it. TEST figures. */
+import './desk/no-owner-stacks.testkit.ts';
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { shelf } from '../base/command/markets.ts';
+import type { Row, Seen } from '../base/command/rows.ts';
+import { answer } from '../base/command/typed.ts';
+import { cell } from '../live/cell.ts';
+import { movedOf } from '../live/markets/moved.ts';
+import type { Account, Candle, Market, Plug, Preview, Quote, Said } from '../plug.ts';
+import type { Asset, Figures, Found, MarketsPart } from '../plug/markets.ts';
+import { HouseIs, type House } from './columns/kit.tsx';
+import { RowView } from './desk/CommandRow.tsx';
+import { Engine, Shell } from './desk/core.tsx';
+import { Strip, Watch } from './desk/parts/Markets.tsx';
+import { asked } from './glass/asked.tsx';
+import { MarketsRoom } from './glass/markets.tsx';
+import { CoinIs } from './glass/stage.tsx';
+import { PhoneCoin } from './phone/coin.tsx';
+import { Opens } from './phone/opens.ts';
+import { MarketsList } from './phone/room-markets.tsx';
+
+vi.mock('./glass/pool.tsx', async (real) => ({
+  ...(await real<object>()),
+  Pane: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock('./phone/pool.tsx', async (real) => ({
+  ...(await real<object>()),
+  Pane: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock('./phone/lens.tsx', () => ({ Lens: () => null }));
+vi.mock('./glass/stage-forms.tsx', () => ({}));
+vi.mock('./glass/candles.tsx', () => ({ Candles: () => null, FITS: {}, LENGTHS: [] }));
+vi.mock('./phone/candles.tsx', () => ({ PhoneCandles: () => null }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const partial = <T,>(some: Partial<T>): T => some as T;
+const known = <T,>(value: T) => cell<T>({ is: 'known', value, at: 1 });
+const SUNDAY = Date.parse('2026-12-27T12:00:00Z'),
+  CLOSED = Date.parse('2026-12-24T18:00:00Z'),
+  SINCE = 'since New York closed, Thu 13:00';
+const HOURS = [0, 1, 2].map((h) => ({ t: SUNDAY - (3 - h) * 3_600_000, o: 200, h: 201, l: 199, c: 200, v: 1 }));
+type Kind = readonly [symbol: string, name: string, group: Market['group'], since: string | null];
+const NVDA: Kind = ['NVDA', 'NVIDIA', 'stock', '0.0123'],
+  DARK: Kind = ['AAPL', 'Apple', 'stock', null],
+  OTHERS: readonly Kind[] = [
+    ['BTC', 'Bitcoin', 'crypto', null],
+    ['GOLD', 'Gold', 'metal', null],
+    ['SP500', 'S&P 500', 'index', null],
+    ['SMSN', 'Samsung', 'stock', null],
+  ];
+
+function world(kinds: readonly Kind[]) {
+  // Somebody who holds a chart asks for nothing yet; whoever watches it does.
+  const asks = vi.fn(() => () => undefined),
+    candles = () => ({ read: () => ({ is: 'loading' }) as const, watch: asks, older: async () => false });
+  const markets = kinds.map(([base, name, group]) =>
+      partial<Market>({ id: `${base}-PERP`, base, name, group, kind: 'perp', open: true, quote: 'USDC', priceStep: () => '0.1' }),
+    ),
+    assets = kinds.map(([symbol, name, group]) =>
+      partial<Asset>({
+        id: symbol,
+        symbol,
+        name,
+        group,
+        main: `${symbol}-PERP`,
+        future: `${symbol}-PERP`,
+        own: null,
+        markets: [`${symbol}-PERP`],
+        about: null,
+      }),
+    ),
+    // 0.65% down in 24 hours for all: whoever still reads that for NVIDIA shows it.
+    quotes = Object.fromEntries(
+      kinds.map(([symbol, , , move]) => [
+        `${symbol}-PERP`,
+        partial<Quote>({
+          mark: '200',
+          index: '200',
+          change24h: '-0.0065',
+          volume24h: '5000000',
+          ...(move ? { sinceClose: { at: CLOSED, move } } : {}),
+        }),
+      ]),
+    ),
+    rows = Object.fromEntries(
+      kinds.map(([symbol, , , move]) => [
+        symbol,
+        partial<Figures>({
+          day: '-0.0065',
+          ...(move ? { sinceClose: { at: CLOSED, move } } : {}),
+          times: '1',
+          volume: '5000000',
+          counts: true,
+        }),
+      ]),
+    ),
+    assetOf = (id: string) => assets.find((a) => a.id === id || a.markets.includes(id))!;
+  const plug = partial<Plug>({
+    mode: 'test',
+    who: known({ as: 'person' as const, name: 'TEST', blocked: null }),
+    markets: known(markets),
+    quotes: known(quotes),
+    quote: (id) => known(quotes[id]!),
+    candles,
+    // The day by the hour of every market, which our service reads once for all: a list takes its small lines from it.
+    lately: known(Object.fromEntries(markets.map((m) => [m.id, HOURS]))),
+    preview: () => partial<Preview>({ problems: [] }),
+    say: () => partial<Said>({ draft: null }),
+    account: known(partial<Account>({ equity: '100', free: '100' })),
+    positions: known([]),
+    orders: known([]),
+    trades: known([]),
+    holdings: known([]),
+    dangers: known([]),
+    watchlist: { ...known(markets.map((m) => m.id)), set: () => undefined },
+    daily: partial<MarketsPart>({
+      assets: known(assets),
+      asset: (id) => known(assetOf(id)),
+      board: known({ rows, groups: [] }),
+      moved: () => known(movedOf(assets, quotes, 'test')),
+      lists: cell() as never,
+      find: (w) => assets.filter((a) => a.name!.toLowerCase() === w.toLowerCase()).map((asset) => partial<Found>({ asset, why: null })),
+    }),
+  });
+  return { plug, markets, asks };
+}
+type World = ReturnType<typeof world>;
+
+const go = vi.fn();
+const onDesk = ({ plug, markets }: World, what: ReactNode) => (
+  <Engine.Provider value={plug}>
+    <Shell.Provider value={{ market: markets[0]!.id, go, popup: go } as never}>{what}</Shell.Provider>
+  </Engine.Provider>
+);
+const outside = ({ plug }: World, what: ReactNode) => (
+  <HouseIs.Provider value={partial<House>({ plug, open: go, desk: go })}>
+    <Opens.Provider value={go}>{what}</Opens.Provider>
+  </HouseIs.Provider>
+);
+const found = (m: Market): Row =>
+  partial<Row>({ id: `market:${m.id}`, title: m.name!, note: '', word: null, off: null, thing: { is: 'market', market: m } });
+/** Every room in which somebody meets the first market, and the part of it that is about that market's day. */
+const ROOMS: readonly (readonly [string, (w: World) => ReactNode, string])[] = [
+  ['the desk’s list', (w) => onDesk(w, <Watch />), '.watchrow:not(.labels)'],
+  ['the desk’s top line', (w) => onDesk(w, <Strip m={w.markets[0]!} />), '.stat0'],
+  ['the desk’s search', (w) => onDesk(w, <RowView row={found(w.markets[0]!)} plug={w.plug} props={{}} />), '.k-end'],
+  ['Markets', (w) => outside(w, <MarketsRoom trail={[]} back={go} shut={go} />), '.m-day'],
+  ['its page', (w) => outside(w, <CoinIs id={w.markets[0]!.base} shown={null} free readOnly />), '.c-price p'],
+  ['the phone’s list', (w) => outside(w, <MarketsList at={-1} />), '.have'],
+  ['its page on the phone', (w) => outside(w, <PhoneCoin id={w.markets[0]!.base} at={0} />), '.c-now small'],
+];
+
+let box: HTMLDivElement, root: Root;
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: SUNDAY });
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(900);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(readonly tell: (seen: unknown[]) => void) {}
+      observe = (target: Element) => this.tell([{ target, contentRect: { width: 900, height: 900 } }]);
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+    },
+  );
+  box = document.body.appendChild(document.createElement('div'));
+  root = createRoot(box);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+async function part(w: World, [, draw, where]: (typeof ROOMS)[number]): Promise<HTMLElement> {
+  await act(async () => root.render(draw(w)));
+  const one = box.querySelector<HTMLElement>(where);
+  if (!one) throw new Error(`nothing at ${where} in ${box.innerHTML.slice(0, 600)}`);
+  return one;
+}
+
+describe('a day’s change', () => {
+  // Catches: NVIDIA with one figure in Markets and another on the desk (#18561), or a figure since the close that is called 24h.
+  it.each(ROOMS)('of a US share counts from the close in %s, and says which', async (...room) => {
+    const it_ = await part(world([NVDA]), room);
+    expect(it_.textContent).toContain('+1.23%');
+    expect(it_.textContent).not.toMatch(/0\.65|24h/);
+    const label = it_.querySelector(`[aria-label="${SINCE}"]`);
+    expect(label?.getAttribute('title')).toBe(SINCE);
+    expect(label?.textContent).toMatch(/^(NY|since NY close)$/);
+  });
+
+  // Catches: a coin, a metal, an index or a share from elsewhere said to count from New York, and an unknown close shown as zero.
+  it.each(ROOMS.flatMap((room) => [DARK, ...OTHERS].map((kind) => [room[0], kind[1], room, kind] as const)))(
+    'in %s stays the 24 hours for %s',
+    async (_, __, room, kind) => {
+      const it_ = await part(world([kind]), room);
+      expect(it_.textContent).toContain('−0.65%');
+      expect(it_.textContent).not.toMatch(/NY|New York/);
+      expect(it_.innerHTML).not.toContain('New York');
+      if (/page|top line/.test(room[0])) expect(it_.textContent).toContain('24h');
+    },
+  );
+
+  // Catches: the sentence in the search and the answer in "Ask" saying another figure than the lists.
+  it('is the same in words', () => {
+    const line = (kind: Kind, text: string) => {
+        const { plug, markets } = world([kind]),
+          seen = { plug, host: { here: () => null, open: () => undefined }, now: () => SUNDAY, volume: new Map() } as unknown as Seen;
+        const said = answer(seen, shelf(markets), text);
+        return `${said?.title} ${said?.note}`;
+      },
+      title = (kind: Kind, text: string) => asked(world([kind]).plug, text, false)?.title;
+    expect(line(NVDA, 'nvda change')).toContain(`+1.23% NVDA ${SINCE}`);
+    expect(line(NVDA, 'nvda price')).toContain(`+1.23% ${SINCE}`);
+    expect(line(DARK, 'aapl change')).toContain('−0.65% AAPL in 24 hours');
+    expect(title(NVDA, 'is nvidia up today')).toBe(`NVIDIA is up 1.23% ${SINCE}`);
+    expect(title(DARK, 'is apple up today')).toBe('Apple is down 0.65% in 24 hours');
+    expect(title(NVDA, 'which stock rose most today')).toBe(`NVIDIA rose most ${SINCE}`);
+  });
+
+  // Catches: a share that fell since the close standing among those that rose, because the order went by another figure than the one beside it.
+  it('orders what moved by the figure that is shown, and counts all of them over the same 24 hours', () => {
+    const now = world([NVDA, DARK]).plug.daily!.moved().read();
+    if (now.is !== 'known') throw new Error('not known');
+    expect(now.value.up.map((a) => a.id)).toEqual(['NVDA']);
+    expect(now.value.down.map((a) => a.id)).toEqual(['AAPL']);
+    expect([now.value.rose, now.value.fell]).toEqual([0, 2]);
+  });
+
+  // Catches: a chart of its own asked for each share, only to know what it cost at the close.
+  it.each(ROOMS.filter(([name]) => /list|Markets/.test(name)))('asks for nothing more in %s', async (...room) => {
+    const w = world(['NVDA', 'TSLA', 'MSFT', 'META', 'AMZN', 'GOOGL', 'AMD', 'INTC'].map((s): Kind => [s, s, 'stock', '0.0123']));
+    await part(w, room);
+    expect(box.querySelectorAll(`[aria-label="${SINCE}"]`).length).toBeGreaterThanOrEqual(8);
+    expect(w.asks).not.toHaveBeenCalled();
+  });
+});

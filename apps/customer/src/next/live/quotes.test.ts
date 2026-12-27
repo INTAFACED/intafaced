@@ -69,3 +69,42 @@ it('tells everybody the coming funding, and somebody signed in what their own li
   });
   expect(funding()).toBeNull();
 });
+
+// Catches: a coin, a metal, an index or a share of another country counted from New York's close; a share whose close nobody knows said as 0% or under
+// the wrong label; and a request of its own for each share. TEST prices.
+it('gives what a share did since New York closed, to US shares alone and from the one read of all prices', () => {
+  const at = '2026-12-24T18:00:00.000Z',
+    asked = vi.spyOn(globalThis, 'fetch'),
+    stocks = { known: true, value: { schedule: { covers: 'stocks' } } },
+    covers = (what: string) => ({ known: true, value: { schedule: { covers: what } } });
+  const all = [
+    { symbol: 'xyz:NVDA-PERP', baseAsset: 'xyz:NVDA', session: stocks },
+    { symbol: 'xyz:AAPL-PERP', baseAsset: 'xyz:AAPL', session: stocks },
+    { symbol: 'xyz:SMSN-PERP', baseAsset: 'xyz:SMSN', session: stocks },
+    { symbol: 'xyz:GOLD-PERP', baseAsset: 'xyz:GOLD', session: covers('commodities') },
+    { symbol: 'xyz:SP500-PERP', baseAsset: 'xyz:SP500', session: covers('indices') },
+    { symbol: 'BTC-PERP', baseAsset: 'BTC', session: { known: false }, assetClass: 'crypto' },
+  ].map((one) => ({ kind: 'perpetual', ...one }));
+  const row = { mark: '201.3', bid: '1', open: '200' };
+  feed.firstStep.set('sign-in');
+  feed.markets.set({ value: { value: { markets: all } }, at: 1 });
+  feed.prices.set({
+    value: {
+      value: Object.fromEntries(
+        all.map(({ symbol }) => [symbol, { ...row, sinceClose: { at, price: symbol.includes('AAPL') ? null : '198' } }]),
+      ),
+    },
+    at: 1,
+  });
+  const now = quotes.read();
+  if (!('value' in now)) throw new Error('no prices');
+  for (const { symbol } of all) {
+    const one = now.value[symbol]!;
+    expect(one.change24h).toBe('0.0065');
+    if (symbol === 'xyz:NVDA-PERP') {
+      expect(one.sinceClose?.at).toBe(Date.parse(at));
+      expect(Number(one.sinceClose?.move)).toBeCloseTo(0.0166667, 7);
+    } else expect(one, symbol).not.toHaveProperty('sinceClose');
+  }
+  expect(asked).not.toHaveBeenCalled();
+});
