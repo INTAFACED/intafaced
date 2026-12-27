@@ -3,14 +3,16 @@ spawnSync('bash',['-c','rm -rf /tmp/covspeed apps/customer/speed-cov; cp -r /tmp
 const { count } = await import(process.cwd()+'/apps/customer/speed-cov/ruler.mjs'); const { readRecording } = await import(process.cwd()+'/apps/customer/speed-cov/replay.mjs');
 const dist='/tmp/x10-plain'; const recording=readRecording();
 const out={};
-const regions={}; const regionsOf=(file)=>{ if(regions[file]!==undefined) return regions[file]; const p=dist+'/assets/'+file; if(!fs.existsSync(p)) return regions[file]=null; const s=fs.readFileSync(p,'utf8'); const r=[]; const re=/^\/\/#region (.*)$|^\/\/#endregion$/gm; let m, open=null; while((m=re.exec(s))){ if(m[1]) open={name:m[1].replace(/^(\.\.\/)+/,'').replace(/^.*node_modules\/(?!.*node_modules\/)/,'~').replace(/^.*?(apps\/customer\/)?src\/next\//,'next/'),from:m.index}; else if(open){ open.to=m.index; r.push(open); open=null; } } return regions[file]={r,len:s.length}; };
-for (const only of ['phone home','laptop first visit']) {
+const V={}; 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c,i)=>V[c]=i);
+const clean=(x)=>x.replace(/^(\.\.\/)+/,'').replace(/^.*node_modules\/(?!.*node_modules\/)/,'~').replace(/^.*?(apps\/customer\/src|packages)\//,(_, a)=>a==='packages'?'packages/':'').replace(/^src\//,'');
+const regions={}; const regionsOf=(file)=>{ if(regions[file]!==undefined) return regions[file]; const p=dist+'/assets/'+file; if(!fs.existsSync(p+'.map')) return regions[file]=null; const s=fs.readFileSync(p,'utf8'); const m=JSON.parse(fs.readFileSync(p+'.map','utf8')); const names=m.sources.map(clean); const lines=s.split('\n'); const r=[]; let at=0, src=0, cur=-1; m.mappings.split(';').forEach((row,l)=>{ let first=null; if(row) for(const seg of row.split(',')){ const n=[];let v=0,sh=0; for(const c of seg){const x=V[c]; v|=(x&31)<<sh; if(x&32) sh+=5; else {n.push(v&1?-(v>>1):v>>1); v=0; sh=0;}} if(n.length>3){src+=n[1]; first??=src;} } if(first!==null) cur=first; const len=(lines[l]??'').length+1; if(cur>=0) r.push({name:names[cur],from:at,to:at+len}); at+=len; }); return regions[file]={r,len:s.length+1}; };
+for (const only of ['phone home','laptop first visit','laptop desk','laptop home','phone markets','phone first visit','phone sign-in']) {
   const { rows } = await count({ dist, recording, only, beside: 2 });
   for (const row of rows.filter(r=>r.what==='stands')) {
     const files={}; for (const f of row.figures.ran) (files[f.file]??=[]).push(f);
     const res={};
     for (const [file,fs_] of Object.entries(files)) { const R=regionsOf(file); if(!R) continue; const used=new Uint8Array(R.len); for (const f of fs_.sort((a,b)=>a.at-b.at||b.to-a.to)) used.fill(f.ran>0?1:0,f.at,f.to);
-      for (const g of R.r) { let u=0; for(let i=g.from;i<g.to;i++) u+=used[i]; res[file+' '+g.name]=[g.to-g.from,u]; } }
+      for (const g of R.r) { let u=0; for(let i=g.from;i<g.to;i++) u+=used[i]; const q=(res[file+' '+g.name]??=[0,0]); q[0]+=g.to-g.from; q[1]+=u; } }
     out[row.size+' '+row.screen]=res;
   }
 }
