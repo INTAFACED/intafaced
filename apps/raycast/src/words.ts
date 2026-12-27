@@ -1,5 +1,7 @@
 /** The answers as Raycast shows them. Every word that isn't fixed here comes from the app. */
-import type { Told } from './engine/tell';
+import type { Shown } from './answer';
+
+type Told = Extract<Shown, { is: 'told' }>['told'];
 
 /** The page that reads the same public account. The address stands after the #, which a browser never sends. */
 const APP = 'https://beta.intafaced.com/walk-away';
@@ -15,6 +17,11 @@ const ONLY =
   'This only sees your trades on Hyperliquid. Your safe money and your bills are in the INTAFACED app. Beta accounts can’t be shown here.';
 const foot = (told: Told): string => `---\n\nChecked at ${clock(told.at)}. ${ONLY}`;
 
+/** While a trade that isn't compared yet could still change the answer. */
+const sofar = ({ here, of }: NonNullable<Told['sofar']>): string => `So far: ${here} of ${of} trades compared.`;
+const rest = ({ failed }: NonNullable<Told['sofar']>): string =>
+  failed ? 'Hyperliquid didn’t send the rest. I ask again in about a minute.' : 'The rest comes by itself in about a minute.';
+
 /** The app's search puts its parts into one line. Here each stands alone, as a sentence. */
 export const ended = (words: string): string => {
   const whole = `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
@@ -27,16 +34,17 @@ export function safeText(told: Told): string {
     `# ${plain(ended(safe.words))}`,
     ...(safe.why === '' ? [] : [`**${plain(ended(safe.why))}**`]),
     ...(safe.todo === null ? [] : [plain(ended(safe.todo))]),
+    ...(told.sofar ? [`${sofar(told.sofar)} ${rest(told.sofar)}`] : []),
     ...(safe.is === 'yes' && told.have.total !== null ? [`You have ${plain(told.have.total)} there now.`] : []),
     foot(told),
   ].join('\n\n');
 }
 
 /** For the card and the menu bar: the answer and its reason in two lines, with the time it was true. */
-export function shortly({ safe, at }: Told): readonly [title: string, below: string] {
+export function shortly({ safe, at, sofar: some }: Told): readonly [title: string, below: string] {
   const good = safe.is === 'yes';
   const title = good || safe.why === '' ? safe.words : `${safe.words}: ${safe.why}`;
-  return [title, `${good && safe.why !== '' ? `${ended(safe.why)} ` : ''}Checked at ${clock(at)}.`];
+  return [title, `${good && safe.why !== '' ? `${ended(safe.why)} ` : ''}${some ? `${sofar(some)} ` : ''}Checked at ${clock(at)}.`];
 }
 
 export function hurtText(told: Told): string {

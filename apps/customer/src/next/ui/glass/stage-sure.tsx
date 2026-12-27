@@ -41,6 +41,7 @@ import {
 import { dealAfter, trades } from '../columns/landed.ts';
 import {
   GOING,
+  NOT_READY,
   arrives,
   closesWhat,
   doneTitle,
@@ -420,7 +421,13 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
                 m?.kind === 'spot' && z === null ? null : (
                   <Tell key={w} name={w} was={cash(a)}>
-                    <i className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{afterwards(a, z)}</i>
+                    <i
+                      className={
+                        a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : a !== null && z === null ? 'later' : ''
+                      }
+                    >
+                      {afterwards(a, z)}
+                    </i>
                   </Tell>
                 ),
               )}
@@ -435,7 +442,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
             {null}
           </Press>
         ) : (
-          <Hold off={!r || !awake || state !== 'read'} red={red} go={go}>
+          <Hold off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} red={red} go={go}>
             {state === 'read' ? `Hold to ${low(title)}` : GOING[state]}
           </Hold>
         )}
@@ -528,7 +535,7 @@ function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
             {null}
           </Press>
         ) : (
-          <Hold off={!r || !awake || state !== 'read'} go={go}>
+          <Hold off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} go={go}>
             {state === 'sending'
               ? 'Selling…'
               : state === 'sent'

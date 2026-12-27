@@ -1,12 +1,13 @@
-// tooling-tests: first. Pulls blackbox-exporter + prometheus images (~8 s on CI).
+// tooling-tests: first. Fetches the pinned blackbox-exporter and promtool (~3 s on CI).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, copyFileSync, rmSync, chmodSync, mkdirSync } from 'node:fs';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
+import { openSync, statfsSync, mkdtempSync, readFileSync, writeFileSync, rmSync, chmodSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomBytes } from 'node:crypto';
-import { composeConfig, render, targetsOf, OUT } from './probe-targets.mjs';
+import { randomBytes, randomInt } from 'node:crypto';
+import { inThread } from './image-programs.mjs';
+import { render, targetsOf, OUT } from './probe-targets.mjs';
 
 const INFRA = import.meta.dirname;
 const COMPOSE = readFileSync(join(INFRA, '..', '..', 'docker-compose.yml'), 'utf8');
@@ -22,20 +23,97 @@ const blockOf = (service) => {
 };
 const run = (args) => spawnSync('docker', args, { encoding: 'utf8' });
 const containers = [];
+const children = [];
 const dirs = [];
 after(() => {
   for (const id of containers) run(['rm', '-f', id]);
+  for (const c of children) c.kill('SIGKILL');
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
-const tempDir = (prefix) => {
-  const d = mkdtempSync(join(tmpdir(), prefix));
+const tempDir = (prefix, parent = tmpdir()) => {
+  const d = mkdtempSync(join(parent, prefix));
   chmodSync(d, 0o755);
   dirs.push(d);
   return d;
 };
 
-test('probe-targets.json is what docker-compose.apps.yml gives today, and holds every service with a healthcheck', () => {
-  const config = composeConfig();
+// Linux runs the images' own programs as they are (image-programs.mjs says why). Elsewhere Docker runs the images.
+const DIRECT = process.platform === 'linux';
+// What the programs are and what they write stays in memory, if there is room and programs may run there. On CI over 1 GB
+// waits for the disk when this starts: more would have Linux write it now, and whoever reads or saves a file waits for it.
+const memoryDir = () => {
+  try {
+    const { bavail, bsize } = statfsSync('/dev/shm');
+    if (bavail * bsize < 2 ** 30) return tmpdir();
+    const probe = join(tempDir('probe-memory-', '/dev/shm'), 'runs');
+    writeFileSync(probe, '#!/bin/sh\n', { mode: 0o755 });
+    return spawnSync(probe).status === 0 ? '/dev/shm' : tmpdir();
+  } catch {
+    return tmpdir();
+  }
+};
+const MEMORY = memoryDir();
+const programs = async (service, only) => {
+  const dir = tempDir(`probe-${service}-`, MEMORY);
+  await inThread(import.meta.resolve('./image-programs.mjs'), 'unpackImage', imageOf(service), dir, only);
+  return join(dir, 'bin');
+};
+// These start now, side by side, each in a thread of its own: a test that waits for a process holds none of them up.
+const promtoolBin = DIRECT && programs('prometheus', 'bin/promtool');
+const exporterBin = DIRECT && programs('blackbox-exporter');
+const composed = inThread(import.meta.resolve('./probe-targets.mjs'), 'composeConfig');
+for (const started of [promtoolBin, exporterBin]) if (started) started.catch(() => {});
+
+const outcome = (cmd, args, options = {}) =>
+  new Promise((done, fail) => {
+    const child = execFile(cmd, args, { encoding: 'utf8', ...options }, (_, stdout, stderr) =>
+      child.exitCode === null
+        ? fail(new Error(`${cmd} did not run to its end: ${stderr}`))
+        : done({ status: child.exitCode, stdout, stderr }),
+    );
+  });
+// It ends within a second or two, so it needn't clean up its own memory.
+const PROMTOOL_ENV = { ...process.env, TMPDIR: MEMORY, GOGC: 'off' };
+const promtoolTest = async (dir, files) => {
+  if (!DIRECT) {
+    const mount = ['-v', `${dir}:/cfg:ro`, '-w', '/cfg'];
+    return [
+      await outcome('docker', ['run', '--rm', '--entrypoint', 'promtool', ...mount, imageOf('prometheus'), 'test', 'rules', ...files]),
+    ];
+  }
+  const cmd = join(await promtoolBin, 'promtool');
+  return Promise.all(files.map((f) => outcome(cmd, ['test', 'rules', f], { cwd: dir, env: PROMTOOL_ENV })));
+};
+// promtool takes the groups of a file one after the other, though each has a database of its own: one file for each group.
+const groupsOf = (text) => {
+  const [head, ...groups] = text.split(/^(?=  - name: )/m);
+  assert.match(head, /^tests:\n$/m);
+  assert.ok(groups.length > 1 && groups.length === text.match(/^ *- name:/gm).length, 'a group of rule tests was not found');
+  assert.ok(
+    groups.every((g) => !/^\S/m.test(g.replace(/^#.*$/gm, ''))),
+    'something stands behind the groups of rule tests',
+  );
+  return groups.map((g) => head + g);
+};
+const plantedRun = async () => {
+  const dir = tempDir('alerts-probe-planted-');
+  const files = groupsOf(readFileSync(join(INFRA, 'prometheus-alerts.test.yaml'), 'utf8')).map((text, i) => {
+    writeFileSync(join(dir, `group-${i}.test.yaml`), text);
+    return `group-${i}.test.yaml`;
+  });
+  const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');
+  const planted = rules.replace(/(expr: up\{job!~"prometheus\|app-health"\} == 0) or probe_success\{job="app-health"\} == 0\n/, '$1\n');
+  assert.notEqual(planted, rules, 'the plant did not apply');
+  writeFileSync(join(dir, 'prometheus-alerts.yaml'), planted);
+  const runs = await promtoolTest(dir, files);
+  return { status: Math.max(...runs.map((r) => r.status)), said: runs.map((r) => r.stdout + r.stderr).join('') };
+};
+// Runs beside the tests before its own, which reads the answer and throws what went wrong.
+const planted = plantedRun();
+planted.catch(() => {});
+
+test('probe-targets.json is what docker-compose.apps.yml gives today, and holds every service with a healthcheck', async () => {
+  const config = await composed;
   assert.equal(readFileSync(OUT, 'utf8'), render(config), 'stale: run node tooling/infra/probe-targets.mjs');
   assert.ok(config.services['svc-edge'].environment.EDGE_UPSTREAMS_OFF.split(',').includes('AGENTS_URL'));
   assert.ok(!config.services['svc-agents']);
@@ -84,7 +162,7 @@ test('Prometheus reads the probe list, the compose file mounts it, and the expor
   assert.doesNotMatch(bb, /ports:/);
 });
 
-test('each probe module passes a live target and fails a dead one, in the pinned exporter', () => {
+test('each probe module passes a live target and fails a dead one, in the pinned exporter', async () => {
   const www = tempDir('probe-www-');
   mkdirSync(join(www, 'cgi-bin'));
   const cgi = (name, status, body) => {
@@ -96,61 +174,68 @@ test('each probe module passes a live target and fails a dead one, in the pinned
   cgi('sick', '503 Service Unavailable', '{"status":"down"}');
   cgi('rpc', '200 OK', '{"jsonrpc":"2.0","id":1,"result":"0x1"}');
   cgi('rpc-error', '200 OK', '{"jsonrpc":"2.0","id":1,"error":{"code":-32601}}');
-  const id = execFileSync(
-    'docker',
-    [
-      'run',
-      '-d',
-      '--name',
-      `probe-test-${randomBytes(4).toString('hex')}`,
-      '-v',
-      `${join(INFRA, 'blackbox.yaml')}:/etc/blackbox/blackbox.yaml:ro`,
-      '-v',
-      `${www}:/www:ro`,
-      '--entrypoint',
-      'sh',
-      imageOf('blackbox-exporter'),
-      '-c',
-      'httpd -p 8545 -h /www && exec blackbox_exporter --config.file=/etc/blackbox/blackbox.yaml',
-    ],
-    { encoding: 'utf8' },
-  ).trim();
-  containers.push(id);
-  const ready = run([
-    'exec',
-    id,
+  // An address of its own, so that nothing else on this machine is in the way or answers in its place.
+  const ip = `127.${randomInt(1, 255)}.${randomInt(256)}.${randomInt(1, 255)}`;
+  const web = `${ip}:29115`;
+  const live = `${ip}:28545`;
+  let inside;
+  let logs;
+  if (DIRECT) {
+    const env = { ...process.env, PATH: `${await exporterBin}:${process.env.PATH}` };
+    const out = join(www, 'log');
+    const start = (cmd, args) => children.push(spawn(cmd, args, { env, stdio: ['ignore', 'ignore', openSync(out, 'a')] }));
+    start('httpd', ['-f', '-p', live, '-h', www]);
+    start('blackbox_exporter', [`--config.file=${join(INFRA, 'blackbox.yaml')}`, `--web.listen-address=${web}`]);
+    inside = (args) => spawnSync(args[0], args.slice(1), { encoding: 'utf8', env });
+    logs = () => readFileSync(out, 'utf8');
+  } else {
+    const id = execFileSync(
+      'docker',
+      [
+        'run',
+        '-d',
+        '--name',
+        `probe-test-${randomBytes(4).toString('hex')}`,
+        '-v',
+        `${join(INFRA, 'blackbox.yaml')}:/etc/blackbox/blackbox.yaml:ro`,
+        '-v',
+        `${www}:/www:ro`,
+        '--entrypoint',
+        'sh',
+        imageOf('blackbox-exporter'),
+        '-c',
+        `httpd -p ${live} -h /www && exec blackbox_exporter --config.file=/etc/blackbox/blackbox.yaml --web.listen-address=${web}`,
+      ],
+      { encoding: 'utf8' },
+    ).trim();
+    containers.push(id);
+    inside = (args) => run(['exec', id, ...args]);
+    logs = () => run(['logs', id]).stderr;
+  }
+  const ready = inside([
     'sh',
     '-c',
-    'for i in $(seq 300); do wget -qO- http://127.0.0.1:9115/-/healthy >/dev/null 2>&1 && exit 0; sleep 0.1; done; exit 1',
+    `for i in $(seq 300); do wget -qO- http://${web}/-/healthy >/dev/null 2>&1 && wget -qO- http://${live}/cgi-bin/health >/dev/null 2>&1 && exit 0; sleep 0.1; done; exit 1`,
   ]);
-  assert.equal(ready.status, 0, run(['logs', id]).stderr);
+  assert.equal(ready.status, 0, logs());
   const probe = (module, target) => {
-    const r = run(['exec', id, 'wget', '-qO-', `http://127.0.0.1:9115/probe?module=${module}&target=${encodeURIComponent(target)}`]);
+    const r = inside(['wget', '-qO-', `http://${web}/probe?module=${module}&target=${encodeURIComponent(target)}`]);
     assert.equal(r.status, 0, r.stderr);
     const m = /^probe_success (\d)$/m.exec(r.stdout);
     assert.ok(m, r.stdout);
     return Number(m[1]);
   };
-  assert.equal(probe('http_2xx', 'http://127.0.0.1:8545/cgi-bin/health'), 1);
-  assert.equal(probe('http_2xx', 'http://127.0.0.1:8545/cgi-bin/sick'), 0);
-  assert.equal(probe('http_2xx', 'http://127.0.0.1:1/health'), 0);
-  assert.equal(probe('tcp_connect', '127.0.0.1:8545'), 1);
-  assert.equal(probe('tcp_connect', '127.0.0.1:1'), 0);
-  assert.equal(probe('evm_rpc', 'http://127.0.0.1:8545/cgi-bin/rpc'), 1);
-  assert.equal(probe('evm_rpc', 'http://127.0.0.1:8545/cgi-bin/rpc-error'), 0);
+  assert.equal(probe('http_2xx', `http://${live}/cgi-bin/health`), 1);
+  assert.equal(probe('http_2xx', `http://${live}/cgi-bin/sick`), 0);
+  assert.equal(probe('http_2xx', `http://${ip}:1/health`), 0);
+  assert.equal(probe('tcp_connect', live), 1);
+  assert.equal(probe('tcp_connect', `${ip}:1`), 0);
+  assert.equal(probe('evm_rpc', `http://${live}/cgi-bin/rpc`), 1);
+  assert.equal(probe('evm_rpc', `http://${live}/cgi-bin/rpc-error`), 0);
 });
 
-const promtool = (dir, args) =>
-  run(['run', '--rm', '--entrypoint', 'promtool', '-v', `${dir}:/cfg:ro`, '-w', '/cfg', imageOf('prometheus'), ...args]);
-
-test('the rule tests fail on a planted fault: ServiceDown no longer reading the probes', () => {
-  const dir = tempDir('alerts-probe-planted-');
-  copyFileSync(join(INFRA, 'prometheus-alerts.test.yaml'), join(dir, 'prometheus-alerts.test.yaml'));
-  const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');
-  const planted = rules.replace(/(expr: up\{job!~"prometheus\|app-health"\} == 0) or probe_success\{job="app-health"\} == 0\n/, '$1\n');
-  assert.notEqual(planted, rules, 'the plant did not apply');
-  writeFileSync(join(dir, 'prometheus-alerts.yaml'), planted);
-  const r = promtool(dir, ['test', 'rules', 'prometheus-alerts.test.yaml']);
+test('the rule tests fail on a planted fault: ServiceDown no longer reading the probes', async () => {
+  const r = await planted;
   assert.notEqual(r.status, 0, 'promtool passed a planted fault');
-  assert.match(r.stdout + r.stderr, /svc-bank is down/);
+  assert.match(r.said, /svc-bank is down/);
 });

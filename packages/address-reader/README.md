@@ -24,5 +24,7 @@ positions, orders, coins and dollars at one moment. It can only read.
 - **One thing that nobody here can own doesn't refuse the rest.** A side of a prediction market is held like a coin, has no number in the answer
   and comes with its price. A balance nobody can name has `token: null`, and the copy lists it as left out. What refuses the whole account is
   what would make every sum wrong: an amount, a way of keeping money or the money of a market list that can't be read.
+- **It never takes a hundred orders for all of them.** The exchange's list of waiting orders ends at 100 entries and doesn't say so. `ordersCut` says
+  that there may be more, and then nobody may say that a trade has no stop.
 - What can't be read is an error, never an empty account. Only the exchange itself says that nothing is there.
 - It differs from `account-reader`, which follows an account live in the visitor's own browser, on a page that can't reach our servers.

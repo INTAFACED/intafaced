@@ -99,6 +99,19 @@ it('tells every kind of order apart, and an exit from the entry it hangs on', as
   expect(leverage.get('ETH')).toEqual({ leverage: 3, isolated: true });
 });
 
+// Catches: "Your BTC long has no auto-sell" about an account whose stop is number 101 of its orders (#19580).
+it('says that orders may be missing once the exchange named as many as it ever names, and counts no exit inside an entry as one', async () => {
+  const some = (many: number) => Array.from({ length: many }, (_, i) => order({ oid: 1_000 + i }));
+  const cut = async (orders: Moment['orders']) => (await reading({ open: [position()], orders }).reader.account(ADDRESS)).ordersCut;
+  const inside = order({
+    oid: 1,
+    children: [order({ oid: 2, orderType: 'Stop Market', isTrigger: true, triggerPx: '90000.0', side: 'A' })],
+  });
+  expect(await cut(some(100))).toBe(true);
+  expect(await cut([...some(98), inside])).toBe(false);
+  expect(await cut([])).toBe(false);
+});
+
 it('says whose account a trading key trades for, and which other accounts somebody has', async () => {
   const { exchange, reader } = reading({});
   exchange.answers['userRole'] = { role: 'agent', data: { user: ADDRESS } };
@@ -146,6 +159,47 @@ it('tells every fill from the moment on at which both lists are whole, and count
     [100, 'past'],
     [1, 'past'],
   ]);
+});
+
+// Catches: somebody waiting ten seconds and more for trades that are here, because the minute has no room for what they cost (measured, 27 Dec 2026).
+// And a search, or a list that goes on, no longer waiting for it, so that many of them take more than their share.
+it('hands the trades over as soon as they are here and still counts what they cost. What goes on asking waits for room first', async () => {
+  const { exchange, allowance, reader } = reading();
+  exchange.answers.userFills = Array.from({ length: 2_000 }, (_, i) => ({
+    coin: 'BTC',
+    side: 'B',
+    px: '100.0',
+    sz: '1.0',
+    startPosition: '0.0',
+    dir: 'Open Long',
+    closedPnl: '0.0',
+    crossed: true,
+    fee: '0.01',
+    feeToken: 'USDC',
+    tid: i,
+    oid: i,
+    time: 9_000 - i,
+  }));
+  exchange.answers.userTwapSliceFills = [];
+  exchange.answers.userFunding = Array.from({ length: 499 }, (_, i) => ({
+    time: i,
+    delta: { coin: 'BTC', szi: '0.1', fundingRate: '0.0000125', usdc: '-0.12' },
+  }));
+  let makeRoom = (): void => undefined;
+  const room = new Promise<undefined>((go) => (makeRoom = () => go(undefined)));
+  // a full minute: a question still fits, what its answer cost doesn't
+  allowance.room.mockImplementation(async (weight) => (weight > 20 ? room : undefined));
+  expect((await reader.fills(ADDRESS, 'person')).lines).toHaveLength(1_999);
+  expect(allowance.room.mock.calls).toContainEqual([100, 'person']);
+
+  const waits = [reader.fills(ADDRESS, 'replay'), reader.funding(ADDRESS, { fromMs: 0, untilMs: 9_000 }, 'person')];
+  const done = vi.fn();
+  for (const one of waits) void one.then(done);
+  await vi.waitFor(() => expect(allowance.room.mock.calls.filter(([weight]) => weight > 20)).toHaveLength(3));
+  await new Promise((go) => setImmediate(go));
+  expect(done).not.toHaveBeenCalled();
+  makeRoom();
+  await Promise.all(waits);
 });
 
 // Catches: the funding of one stretch of time told with a hole in it, or with hours of another one, so that a sum is wrong and nobody sees it.

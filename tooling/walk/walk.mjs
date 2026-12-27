@@ -9,12 +9,15 @@
  *
  * WALK_WITHIN=<seconds>: a start that takes longer gives up.
  *
+ * The pages beside the app (partner desks, payouts, the trader's record) run there as on the beta, on their practice networks. A step opens
+ * them under the beta's own addresses, which become names of that machine on the way.
+ *
  * The person has allowed trading already, as somebody who used the app before. With --untouched they have only signed up.
  *
  * A tester's steps are commits on its own branch walks/<this computer>-<n>, and its answers are artifacts of that run
  * (.github/workflows/walk.yml). Both are public, so a step names nobody and holds nothing private.
  */
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,7 +29,10 @@ const REPO = 'INTAFACED/intafaced';
 const HOME = process.env.WALKS_HOME ?? path.join(os.homedir(), '.intafaced', 'walks');
 const GIT = path.join(HOME, 'repo.git');
 const MOST = 40;
-const HOST = 'app.local-test.invalid';
+/** The pages beside the app that a walk's machine opens too, each under its own name. */
+export const BESIDE = ['desks', 'payouts', 'record'];
+/** One of these names, or none where a step puts the address together from pieces. */
+const OURS = new RegExp(String.raw`(?<![\w-])(beta|${BESIDE.join('|')}|)(\\?\.)intafaced\\?\.com`, 'g');
 const at = (n, ...rest) => path.join(HOME, n, ...rest);
 const readJson = (file) => {
   try {
@@ -122,14 +128,13 @@ async function fetchRefs(branches) {
   }
 }
 
-/** What a step may say in public. Our beta's address becomes the walk's own. */
+/** What a step may say in public. The addresses of our beta become the walk's own. */
 export function toSend(code) {
   if (/[?&]try=/.test(code)) throw new Error('?try= opens a build on our own box. Start the tester with --branch <that branch> instead.');
   const out = code
-    .replaceAll('beta.intafaced.com', HOST)
-    .replaceAll('beta\\.intafaced\\.com', HOST.replaceAll('.', '\\.'))
+    .replace(OURS, (_, name, dot) => [name === 'beta' ? 'app' : name, 'local-test', 'invalid'].join(dot))
     .replaceAll(os.homedir(), '/tmp/home');
-  const other = /\b(?!app\b)[a-z-]+\.intafaced\.com/.exec(out);
+  const other = /\b(?!app\b)[\w-]+\\?\.intafaced\\?\.com/.exec(out);
   if (other) throw new Error(`${other[0]} runs only on our own box.`);
   const secret = process.env.WALK_PRIVATE && new RegExp(process.env.WALK_PRIVATE, 'iu').exec(out);
   if (secret) throw new Error(`"${secret[0]}" may not go into a public walk. Say it another way.`);
@@ -158,9 +163,11 @@ async function push(sha, branch) {
   await git(['update-ref', remote(branch), sha]);
 }
 
-async function claim() {
-  for (let i = 1; i <= MOST; i++) {
-    const n = `g${i}`;
+/** The number nobody has used for longest: somebody may still say "stop g1" long after their own g1 has ended. */
+export async function claim() {
+  const used = (n) => fs.statSync(at(n), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  const all = Array.from({ length: MOST }, (_, i) => `g${i + 1}`).map((n) => ({ n, used: used(n) }));
+  for (const { n } of all.sort((a, b) => a.used - b.used)) {
     fs.mkdirSync(at(n), { recursive: true, mode: 0o700 });
     const held = at(n, 'held');
     try {
@@ -234,13 +241,17 @@ async function start({ out, branch, commit: wanted, untouched, first = null, say
     fs.writeFileSync(at(n, 'tester.json'), JSON.stringify(tester, null, 2));
     const got = await answer(run.id, 'ready', out, until);
     if (!got.ok) throw new Error(`${got.said}${got.files.join(' ')}\n${run.html_url}`);
+    const said = got.said.trim().split('\n');
+    const dollars = said.pop();
     say(
-      `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${got.said.trim()} play dollars. ` +
-        `Next: do ${n}, with await t.snap('name') for a picture and t = await home('phone') for the phone. It closes itself after 15 minutes without a step. Pictures: ${out}. ${run.html_url}`,
+      `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${dollars} play dollars. ` +
+        `The pages beside the app stand there too: ${BESIDE.map((name) => `https://${name}.intafaced.com`).join(', ')} (payouts needs a minute), and \`await kit.clock('<UTC time>')\` moves the machine's clock forward, to see a day end. ` +
+        `Next: do ${n}, with await t.snap('name') for a picture (WebP), await t.go('/money') to walk to a room as a person does, by its button (page.goto loads the whole app anew), await t.draws(30) while you judge a motion, and t = await home('phone') for the phone. Between two steps the page stands still. It closes itself after 15 minutes without a step. Pictures: ${out}. ${run.html_url}`,
     );
+    if (said.length) say(`The first person didn't get in, which can be a fault of the app:\n${said.join('\n')}`);
     return tester;
   } catch (e) {
-    await stop(n);
+    stopOwn(n);
     throw e;
   }
 }
@@ -274,17 +285,26 @@ async function step(n, code) {
   }
   fs.writeFileSync(at(n, 'tester.json'), JSON.stringify({ ...tester, tip: sha }, null, 2));
   const got = await answer(tester.run, sha.slice(0, 12), tester.out).catch((e) => {
-    if (/has ended/.test(e.message)) fs.rmSync(at(n, 'held'), { force: true });
+    if (/has ended/.test(e.message) && known()?.run === tester.run) fs.rmSync(at(n, 'held'), { force: true });
     throw e;
   });
   putBack(code, got.files, tester.out);
   return got;
 }
 
-async function stop(n) {
+/** Nobody waits for the machine to end. One that never hears it ends by itself after 15 minutes without a step. */
+function stop(n) {
   const tester = readJson(at(n, 'tester.json'));
-  if (tester) await promisify(execFile)('gh', ['api', '-X', 'POST', `repos/${REPO}/actions/runs/${tester.run}/cancel`]).catch(() => {});
+  const cancel = ['api', '-X', 'POST', `repos/${REPO}/actions/runs/${tester?.run}/cancel`];
+  if (tester)
+    spawn('gh', cancel, { detached: true, stdio: 'ignore' })
+      .on('error', () => {})
+      .unref();
   fs.rmSync(at(n, 'held'), { force: true });
+}
+/** The same for a tester this process started. If its machine has ended, the number may be somebody else's by now, and so may its machine. */
+export function stopOwn(n) {
+  if (fs.existsSync(at(n, 'held')) && fs.readFileSync(at(n, 'held'), 'utf8') === `${process.pid}`) stop(n);
 }
 
 async function runFiles(files, { branch, commit: wanted, untouched, into }) {
@@ -295,7 +315,7 @@ async function runFiles(files, { branch, commit: wanted, untouched, into }) {
       const out = path.join(into, path.basename(file).replace(/\.\w+$/, ''));
       try {
         const tester = await start({ out, branch, commit: wanted, untouched, first: codes[i], say: () => {} });
-        const got = await answer(tester.run, tester.tip.slice(0, 12), out).finally(() => stop(tester.n));
+        const got = await answer(tester.run, tester.tip.slice(0, 12), out).finally(() => stopOwn(tester.n));
         return { file, ...got, link: tester.link, out };
       } catch (e) {
         return { file, ok: false, said: `ERROR ${e.message}\n`, out };
@@ -323,7 +343,7 @@ async function main(argv) {
     const got = await step(rest[0], fs.readFileSync(0, 'utf8'));
     return void process.stdout.write(got.said);
   }
-  if (cmd === 'stop' && rest[0]) return void (await stop(rest[0]), console.log(`tester ${rest[0]} is closed`));
+  if (cmd === 'stop' && rest[0]) return void (stop(rest[0]), console.log(`tester ${rest[0]} is closed`));
   if (cmd === 'run' && rest.length)
     return void ((await runFiles(rest, { branch, commit, untouched, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1));
   throw new Error(

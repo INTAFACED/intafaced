@@ -41,11 +41,13 @@ export function evaluateInvariants(raw = {}) {
       ? raw.exactAmounts
       : amountChecks.length > 0
         ? verifyExactAmounts(amountChecks)
-        : {
-            ok: false,
-            checks: [],
-            mismatches: [{ label: 'amount_checks_missing', shown: null, expected: 'at least one check', ok: false }],
-          };
+        : raw.stoppedBeforeAmounts === true
+          ? { ok: true, notReached: true, checks: [], mismatches: [] }
+          : {
+              ok: false,
+              checks: [],
+              mismatches: [{ label: 'amount_checks_missing', shown: null, expected: 'at least one check', ok: false }],
+            };
 
   const entryOrderCount = raw.entryOrderCount === undefined || raw.entryOrderCount === null ? null : nonNegInt(raw.entryOrderCount);
   const maxEntryOrders = nonNegInt(raw.maxEntryOrders ?? 1) || 1;
@@ -179,8 +181,18 @@ export function gradeStrangerRun(input) {
 
   const invariants = evaluateInvariants(input.invariants ?? {});
   const allStagesPassed = REQUIRED_STAGES.every((name) => stages[name].ok && !stages[name].stuck);
+  // The app's words or steps moved on since the recording. That says nothing about the app, and it is never clean either.
+  const recording = {
+    findings: asArray(input.recording?.findings).map(String),
+    stoppedAt: input.recording?.stoppedAt ?? null,
+  };
   const neverStuck = stuckEvents.length === 0 && REQUIRED_STAGES.every((name) => !stages[name].stuck);
-  const cleanPass = allStagesPassed && neverStuck && invariants.ok && windowsFaults === 0;
+  const cleanPass = allStagesPassed && neverStuck && invariants.ok && windowsFaults === 0 && recording.findings.length === 0;
+  // A recording that stopped leaves its later stages undone. Only what was really seen to go wrong counts against the app then.
+  const recordingStopped = recording.findings.length > 0 && recording.stoppedAt !== null;
+  const appFailed =
+    !cleanPass && (stuckEvents.length > 0 || !invariants.ok || windowsFaults > 0 || (!allStagesPassed && !recordingStopped));
+  const outcome = cleanPass ? 'clean' : appFailed ? 'app failed' : 'recording out of date';
   const cleanOnRealWindows = cleanPass && windows.verifiedOnRealWindows;
 
   return {
@@ -198,6 +210,8 @@ export function gradeStrangerRun(input) {
     neverStuck,
     cleanPass,
     cleanOnRealWindows,
+    outcome,
+    recording,
     counts: {
       hesitations: hesitations.length,
       wrongPresses: wrongPresses.length,
@@ -217,6 +231,9 @@ export function gradeStrangerRun(input) {
     findings: asArray(input.findings),
   };
 }
+
+/** What came of a run. A line written before there were three outcomes knows only clean or not. */
+const outcomeOf = (run) => run.outcome ?? (run.cleanPass ? 'clean' : 'app failed');
 
 /** Compute trailing consecutive clean streak from an ordered list of graded runs. */
 export function trailingStreak(runs, predicate) {
@@ -283,6 +300,18 @@ export function rankWorstFindings(runs) {
         strangerId: run.id,
         realWindows: rw,
         picture: s.picture,
+      });
+    }
+    for (const d of run.recording?.findings ?? []) {
+      add(`recording:${run.id}:${d.slice(0, 80)}`, {
+        kind: 'recording_out_of_date',
+        summary: `#${run.id} ${run.persona}: ${d}`,
+        stage: 'recording',
+        firstFiveMinutes: false,
+        severityScore: 300,
+        strangerId: run.id,
+        realWindows: rw,
+        picture: run.pictures.at(-1) ?? null,
       });
     }
     for (const d of run.windows.replayDivergences) {
@@ -372,6 +401,9 @@ export function summarizeScoreboard(rawRuns) {
     completedAllFour: runs.filter((r) => r.allStagesPassed).length,
     neverStuck: runs.filter((r) => r.neverStuck).length,
     cleanPass: runs.filter((r) => r.cleanPass).length,
+    recordingOutOfDate: runs.filter((r) => outcomeOf(r) === 'recording out of date').length,
+    appFailed: runs.filter((r) => outcomeOf(r) === 'app failed').length,
+    tradedAndClosed: runs.filter((r) => r.invariants.noOrderTwice.entryOrderCount > 0 && r.stages.closeTrade.ok).length,
     realWindowsVerified: runs.filter((r) => r.windows.verifiedOnRealWindows).length,
     realWindowsClean: runs.filter((r) => r.cleanOnRealWindows).length,
     linuxOnly: runs.filter((r) => !r.windows.verifiedOnRealWindows).length,
@@ -429,6 +461,9 @@ export function renderScoreboardMarkdown(board) {
     `- **Strangers run:** ${t.strangers} / ${board.targetTotal}`,
     `- **Completed all 4 stages (sign in -> trade+stop -> close -> withdraw):** ${t.completedAllFour} / ${t.strangers}`,
     `- **Clean (zero stuck, all 5 invariants green, zero Windows faults):** ${t.cleanPass} / ${t.strangers}`,
+    `- **Recording out of date (says nothing about the app):** ${t.recordingOutOfDate} / ${t.strangers}`,
+    `- **The app failed:** ${t.appFailed} / ${t.strangers}`,
+    `- **Really sent an order and closed it (asked at the exchange):** ${t.tradedAndClosed} / ${t.strangers}`,
     `- **Verified on Real Windows + Real Chrome:** ${t.realWindowsVerified} (${t.realWindowsClean} clean) · Linux-only so far: ${t.linuxOnly}`,
     `- **Current clean streak (trailing):** ${board.streaks.clean} (Real Windows Chrome streak: ${board.streaks.realWindowsClean} / ${board.targetCleanStreak})`,
     `- **Friction totals:** ${t.hesitations} hesitations · ${t.wrongPresses} wrong presses · ${t.misreadSentences} misread sentences · ${t.waitSeconds.toFixed(1)}s waited · ${t.stuckEvents} stuck events · ${t.windowsFaults} Windows faults · ${t.invariantFailures} invariant failures`,

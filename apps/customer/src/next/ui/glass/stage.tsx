@@ -24,6 +24,7 @@ import {
   usePlug,
   type Col,
 } from '../columns/kit.tsx';
+import { goBack, nowhere, openedFrom } from '../columns/later.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { Why } from '../columns/state.tsx';
 import { takenIn, useTakenIn } from '../columns/taken.ts';
@@ -102,9 +103,16 @@ export function Stage(p: Props): JSX.Element {
     lens = useLens<HTMLDivElement>(12, 26, 60),
     last = p.trail.at(-1)!,
     still = useStill(p.trail),
-    id = useCoin(p.trail, false);
+    id = useCoin(p.trail, false),
+    // Read while it is drawn: a field in it takes the focus before anything here runs.
+    [from] = useState(openedFrom);
   useOn([], () => {
     if (!lens.ref.current?.contains(document.activeElement)) lens.ref.current?.focus({ preventScroll: true });
+    return () => goBack(from);
+  });
+  // The button that led on to the next page went with its own.
+  useOn([keyOf(last)], () => {
+    if (nowhere()) lens.ref.current?.focus({ preventScroll: true });
   });
   return (
     <>

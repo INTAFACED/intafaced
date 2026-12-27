@@ -50,6 +50,17 @@ export interface Found extends Problem {
   /** What the person has to allow first. */
   readonly allow?: Offered;
 }
+/** A size by what it may lose needs every fee. The exchange's part may still be on its way with a first look; our own part never is. */
+export const feesUnknown = (f: Pick<Facts, 'partial' | 'status'>): Found => ({
+  field: 'size',
+  weight: 'stops',
+  ...(f.partial && f.status.builder
+    ? { code: 'trade.risk_size.fee_unread', words: 'Reading the fees.', reading: true }
+    : {
+        code: 'trade.risk_size.fee_unpublished',
+        words: "The fees aren't known right now, so a size by risk can't be worked out.",
+      }),
+});
 /** Whether they agreed to our fee isn't known, so nothing with a fee goes out: either its answer is on its way, or it didn't come. */
 export const feeUnread = (f: Pick<Facts, 'partial'>): Found => ({
   field: 'account',
@@ -589,14 +600,13 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
             ? `Enter at least ${shown(centsUp(sized.minLoss))} ${quote} to cover the smallest order at this stop.`
             : `The smallest order here would lose ${shown(sized.minLoss)} ${quote} at that stop.`,
       );
-    else if (sized.reason === 'fee_unpublished' || sized.reason === 'fee_unread')
-      stops('size', `trade.risk_size.${sized.reason}`, "The fees aren't known right now, so a size by risk can't be worked out.");
+    else if (sized.reason === 'fee_unpublished' || sized.reason === 'fee_unread') problems.push(feesUnknown(f));
     else if (lossUnit)
       stops(
         'stop',
         'next.loss_stop_side',
         buffered === false && sized.reason === 'stop_wrong_side'
-          ? `For a ${draft.side}, the stop has to be ${side === 'buy' ? 'below' : 'above'} ${shown(sized.price)}.`
+          ? `For a ${draft.side}, the ${stopNoun(draft.side)} has to be ${side === 'buy' ? 'below' : 'above'} ${shown(sized.price)}.`
           : 'Put the stop on the losing side of the entry and current price.',
       );
   }
@@ -635,7 +645,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       stops(
         field,
         WRONG_SIDE,
-        `For a ${draft.side}, the ${name} has to be ${(kind === 'take_profit') === (side === 'buy') ? 'above' : 'below'} ${shown(against)}.`,
+        `For a ${draft.side}, the ${kind === 'stop_loss' ? stopNoun(draft.side) : name} has to be ${(kind === 'take_profit') === (side === 'buy') ? 'above' : 'below'} ${shown(against)}.`,
       );
     else exits.push([kind, canonical(at)]);
   }

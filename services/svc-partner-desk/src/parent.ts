@@ -36,3 +36,11 @@ export function answerParent(ctx: Context): void {
     );
   });
 }
+
+/**
+ * Says to the program that started this one that it is this one that listens. An answer on the port doesn't say that: a service of somebody else
+ * may have taken it first. Where there is no such channel, nothing is said.
+ */
+export function tellParentItListens(): void {
+  if (process.connected) process.send?.({ listening: true });
+}

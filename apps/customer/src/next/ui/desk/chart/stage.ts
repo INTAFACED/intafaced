@@ -3,8 +3,10 @@
  * tick changes (the last candle, the prices beside the chart), `over` what the pointer changes. One loop draws them all.
  */
 import type { Alert } from '../../../plug/markets.ts';
+import { opensAhead } from '../../../../data/page-away.ts';
 import { onBlank } from '../../../base/blank.ts';
 import { cmp, fromPixel, toPixel, toStep } from '../../../base/dec.ts';
+import { drawnOf, pricedOf } from '../../../base/distance.ts';
 import { money, percent, price as stepped, short } from '../../../base/format.ts';
 import { sameKnown } from '../../../base/known.ts';
 import { boxOf, pointOf, rollOf, sharpOf } from '../../../base/size.ts';
@@ -85,6 +87,8 @@ const PAD = 12,
   FIRST = 8.25,
   THIN = 0.6,
   WIDE = 64;
+/** From the middle of one label beside the chart to the next. */
+const GAP = 23;
 /** How long the light of a fill lives. */
 const LANDS = 950;
 const wordWidth = new Map<string, number>();
@@ -332,9 +336,13 @@ export class Stage implements Drawn {
         if (!this.pointer) this.lay('over');
       }),
     );
+    // It also speaks once at the start. The chart may stand by then: only if its size is another one is it drawn again (`measure`).
+    let heard = false;
     const size = new ResizeObserver(() => {
       this.needMeasure = true;
-      this.redraw();
+      if (heard) this.redraw();
+      else wake(this, this.win);
+      heard = true;
     });
     size.observe(host);
     this.ends.push(() => size.disconnect(), this.listen());
@@ -727,7 +735,9 @@ export class Stage implements Drawn {
       else more = true;
       this.back = this.live = this.over = true;
     }
-    const near = (ms: number) => (this.ears.still ? 1 : 1 - Math.exp(-passed / ms));
+    // Before somebody sees the page nothing walks to its place: it stands there.
+    const still = this.ears.still || opensAhead();
+    const near = (ms: number) => (still ? 1 : 1 - Math.exp(-passed / ms));
     if (this.bar !== this.barTo) {
       const next = this.bar * (this.barTo / this.bar) ** near(45);
       this.bar = Math.abs(next / this.barTo - 1) < 0.0008 ? this.barTo : next;
@@ -776,7 +786,7 @@ export class Stage implements Drawn {
     // The last candle walks to its new price instead of jumping there.
     const target = this.lastPrice();
     if (target === target && this.price !== target) {
-      const by = this.price === this.price && !this.ears.still ? near(38) : 1;
+      const by = this.price === this.price && !still ? near(38) : 1;
       this.price += Number.isFinite(this.price) ? (target - this.price) * by : 0;
       if (!Number.isFinite(this.price) || by === 1 || Math.abs(this.yAt(this.price) - this.yAt(target)) < 0.25) this.price = target;
       else more = true;
@@ -1657,8 +1667,8 @@ export class Stage implements Drawn {
     const tiny = this.w < 300,
       top = this.top - 8,
       bottom = this.bottom + 2,
-      all: Shown[] = [],
       quiet: Shown[] = [];
+    let all: Shown[] = [];
     const last = Number(this.stands?.at ?? 0);
     for (const m of this.marks) {
       if (tiny && m.kind !== 'last' && m.kind !== 'entry' && m.kind !== 'stop' && m.kind !== 'target') continue;
@@ -1714,19 +1724,29 @@ export class Stage implements Drawn {
         right: 0,
       });
     }
-    // More than there is room for: what lies furthest away becomes one line that says how many.
+    // More than there is room for: all that waits outside the picture becomes one line that says how many, and in the picture a price only stands
+    // at the height of its own line. The price itself, the entry, the first stop and target and whatever is in hand always keep theirs.
     const most = Math.max(4, Math.floor((bottom - top) / 21) + 1),
-      far = (l: Shown) => Math.max(this.top - 24 - l.y, l.y - this.bottom - 8, 0);
+      far = (l: Shown) => Math.max(this.top - 24 - l.y, l.y - this.bottom - 8, 0),
+      crowd: Shown[] = [];
     if (all.length > most) {
-      const spare = all
-        .filter((l) => (l.kind === 'order' || l.kind === 'alert' || l.kind === 'wait') && far(l) > 0)
-        .sort((a, b) => far(b) - far(a))
-        .slice(0, all.length - most + 2);
+      const off = (l: Shown) => Math.abs(Number(l.value) - last),
+        first = (kind: Mark['kind']) => all.filter((l) => l.kind === kind).sort((a, b) => off(a) - off(b))[0],
+        kept = new Set([first('stop'), first('target')]),
+        loose = (l: Shown) =>
+          !kept.has(l) &&
+          l.key !== 'asked' &&
+          l.key !== 'new' &&
+          l.key !== 'wait-typed' &&
+          l.key !== this.drag?.mark.key &&
+          l.key !== this.hover?.key &&
+          (['order', 'alert', 'wait', 'stop', 'target'].includes(l.kind) || l.key.startsWith('draft-rung-'));
       for (const side of [1, -1]) {
-        const those = spare.filter((l) => Math.sign(l.y - this.top) === side),
-          near = those.at(-1);
+        const those = all.filter((l) => far(l) > 0 && Math.sign(l.y - this.top) === side && loose(l)).sort((a, b) => far(a) - far(b)),
+          near = those[0];
         if (!near || those.length < 2) continue;
-        for (const l of those) all.splice(all.indexOf(l), 1);
+        const gone = new Set(those);
+        all = all.filter((l) => !gone.has(l));
         all.push({
           key: `more${side}`,
           kind: 'order',
@@ -1741,16 +1761,44 @@ export class Stage implements Drawn {
           right: 0,
         });
       }
+      all.sort((a, b) => a.y - b.y);
+      const written = pricedOf(
+        all.map((l) => ({
+          at: Math.min(bottom, Math.max(top, l.y)),
+          v: Number(l.value),
+          kind: l.kind,
+          firm: l.key.startsWith('more') || !loose(l),
+        })),
+        GAP,
+        last,
+      );
+      const faint = drawnOf(
+        all.map((l) => ({ at: l.y })),
+        written,
+        GAP / 3,
+      );
+      crowd.push(...all.filter((_, i) => faint.has(i)));
+      all = all.filter((_, i) => written.has(i));
     }
     all.sort((a, b) => a.y - b.y || (a.kind === 'last' ? -1 : b.kind === 'last' ? 1 : 0));
-    stack(all, Math.min(23, (bottom - top) / Math.max(1, all.length - 1)), top + 4, bottom - 1);
+    stack(all, Math.min(GAP, (bottom - top) / Math.max(1, all.length - 1)), top + 4, bottom - 1);
     // On the way into the desk the chart loads candle by candle (enter/load.ts), in the dots of the window.
     const win = c.canvas.ownerDocument.defaultView ?? window,
       size = sharpOf(win) / win.devicePixelRatio;
-    const candles = { last: this.xOf(this.shown.length - 1) * size, step: this.bar * size };
-    (c.canvas as HTMLCanvasElement & { candles?: { last: number; step: number } }).candles = candles;
+    const candles = { last: this.xOf(this.shown.length - 1) * size, step: this.bar * size, price: this.yAt(this.price) * size };
+    (c.canvas as HTMLCanvasElement & { candles?: typeof candles }).candles = candles;
     const X = this.X,
       edge = this.w - 9;
+    for (const l of crowd) {
+      const y = this.mid(l.y);
+      c.setLineDash(l.firm ? [6, 4] : [3, 5]);
+      c.strokeStyle = ink[l.ink] + '24';
+      c.beginPath();
+      c.moveTo(PAD, y);
+      c.lineTo(X, y);
+      c.stroke();
+    }
+    c.setLineDash([]);
     for (const l of all) {
       const color = ink[l.ink],
         lastOne = l.kind === 'last',
@@ -1773,6 +1821,8 @@ export class Stage implements Drawn {
         if (extra && fw + this.width(`${name} ${extra}`, nameFont) + 29 <= room) name = `${name} ${extra}`;
         while ((name.length > 6 || name.includes(' ')) && fw + this.width(name, nameFont) + 29 > room)
           name = name.includes(' ') ? name.slice(0, name.lastIndexOf(' ')) : name.slice(0, -1);
+        // Too narrow for "↑ 79 more": the number stays, because the arrow alone reads as one order at that price.
+        if (l.key.startsWith('more') && !/\d/.test(name)) name = arrow + l.name.split(' ')[0];
       }
       const close = hot && l.gone && !this.drag ? 15 : 0;
       const wide = Math.ceil(fw + (name ? this.width(name, nameFont) + 29 : 14)) + close,

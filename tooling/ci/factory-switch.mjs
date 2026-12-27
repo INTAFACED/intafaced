@@ -9,6 +9,8 @@ export const SWITCH_FILE = 'FACTORY';
 export const WAIT_FAST_MS = 4_000;
 export const WAIT_SLOW_MS = 15_000;
 const FAST_TRIES = 8;
+/** How often a commit without any seal is looked up: a little over a minute in all. */
+const EMPTY_TRIES = 11;
 export const waitMsFor = (n) => (n <= FAST_TRIES ? WAIT_FAST_MS : WAIT_SLOW_MS);
 
 export function judgeSwitch(text) {
@@ -47,8 +49,9 @@ export async function judgeAgain({ repo, sha, get, post, tries = 1, sleep = (ms)
       `/repos/${repo}/actions/workflows/merge-seal.yml/runs?head_sha=${sha}&event=pull_request_target&per_page=100`,
     );
     const run = workflow_runs.sort((a, b) => b.id - a.id)[0];
-    if (!run) throw new Error('no seal has run on this commit');
-    if (run.status === 'completed') {
+    // GitHub's list can be empty for a moment, and nobody else asks for this commit again.
+    if (!run && n >= Math.min(tries, EMPTY_TRIES)) throw new Error('no seal has run on this commit');
+    if (run?.status === 'completed') {
       const { status, message = '' } = await post(`/repos/${repo}/actions/runs/${run.id}/rerun`);
       if (status === 201) return 'its seal is judged again';
       if (status !== 403 || !/already running/i.test(message))

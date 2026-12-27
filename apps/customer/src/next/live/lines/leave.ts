@@ -117,6 +117,13 @@ function fixForPosition(
   return proposeStop(pos, market, equity, usual) ?? { open: 'stop', market: pos.market };
 }
 
+/**
+ * What the loss is worked out from comes in several answers: the coin's year, the worth of the account, and the most this trade can lose. With one of
+ * them still on its way the same trade would be told with another loss a moment later. One that can't be read is an answer too.
+ */
+const lossComes = (market: MarketId, { account, dangers, worstDay }: Facts): boolean =>
+  account.is === 'loading' || dangers.is === 'loading' || (worstDay !== undefined && worstDay[market] === undefined);
+
 function positionCandidate(
   pos: Position,
   facts: Facts,
@@ -125,6 +132,7 @@ function positionCandidate(
   equity: Dec | null,
   usual: Dec | null,
   quietBareMarkets: Set<MarketId>,
+  stillRead: Set<MarketId>,
 ): UnprotectedCandidate | null {
   if (!isDec(pos.size) || sign(pos.size) <= 0) return null;
   const cover = coverOf(pos);
@@ -204,6 +212,11 @@ function positionCandidate(
     };
   }
 
+  if (lossComes(pos.market, facts)) {
+    stillRead.add(pos.market);
+    return null;
+  }
+
   const bareSize = cover.is === 'part' ? cover.bare : pos.size;
   const kindTag = cover.is === 'late' || danger?.kind === 'late stop' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
   const button = kindTag === 'late-stop' ? stopAction(true, pos.side) : kindTag === 'part-stop' ? 'Cover it' : stopAction(false, pos.side);
@@ -235,7 +248,9 @@ function positionCandidate(
     danger && danger.when?.startsWith('at worst') && danger.cost !== null && isDec(danger.cost) && sign(danger.cost) > 0
       ? danger.cost
       : null;
-  const maxLoss = maxRealLossForPosition(pos, bareSize, equity, liqCap);
+  // It hangs on shared money that nobody can read: without that end the sum could be more than there is, so none is said.
+  const endless = pos.marginMode === 'cross' && !pos.market.includes(':') && equity === null && liqCap === null;
+  const maxLoss = endless ? '0' : maxRealLossForPosition(pos, bareSize, equity, liqCap);
   const estimate = unprotectedLine({
     coin,
     side: pos.side,
@@ -339,8 +354,9 @@ export function leave(facts: Facts): Line | null {
   // Evaluate every open position for missing, partial, late, fired, or unreadable stops.
   const candidates: UnprotectedCandidate[] = [];
   const quietBareMarkets = new Set<MarketId>();
+  const stillRead = new Set<MarketId>();
   for (const pos of positions) {
-    const candidate = positionCandidate(pos, facts, dangers, markets, equity, usual, quietBareMarkets);
+    const candidate = positionCandidate(pos, facts, dangers, markets, equity, usual, quietBareMarkets, stillRead);
     if (candidate) candidates.push(candidate);
   }
 
@@ -348,6 +364,7 @@ export function leave(facts: Facts): Line | null {
     candidates.sort((a, b) => a.rank - b.rank || cmp(b.stake, a.stake) || (a.market < b.market ? -1 : a.market > b.market ? 1 : 0));
     return candidates[0]!.line;
   }
+  if (stillRead.size > 0) return null;
 
   // All open positions either have whole stops or were intentionally kept quiet by `no_stop_prod_wd_liq`.
   // Check the night's walk-away judge (`live/risk/walk.ts`), without re-emitting a silenced bare-stop trade.
