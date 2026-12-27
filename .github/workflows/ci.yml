@@ -54,13 +54,8 @@ jobs:
             exit 1
           fi
           echo "judging $head merged onto main $(git rev-parse HEAD^1)"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - id: install
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node-modules
+        id: install
       - name: Doctrine gates
         timeout-minutes: 10 # a hung gate stops here
         run: pnpm gates --without-tooling-tests
@@ -322,11 +317,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
+      - uses: ./.github/actions/node-modules
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version && cargo clippy --version
       - name: Which crates
@@ -374,7 +365,6 @@ jobs:
           key: ${{ steps.scope.outputs.cache_key }}
       - name: The ledger's recorded gate tables match packages/ledger-client
         run: |
-          pnpm install --frozen-lockfile
           pnpm --filter "@intafaced/ledger-client^..." build
           TZ=UTC node --import tsx crates/svc-ledger/scripts/record-posting.mjs --check
           TZ=UTC node --import tsx crates/svc-ledger/scripts/record-post-recipe.mjs --check
@@ -389,12 +379,9 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '0' }}
           filter: ${{ github.event_name == 'pull_request' && '' || 'blob:none' }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/node-modules
         with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          save: true
       - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -538,12 +525,7 @@ jobs:
       - name: Main's tip
         if: matrix.shard != 'changed'
         run: git fetch --no-tags --quiet --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node-modules
       - uses: ./.github/actions/test-infra
         if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
         with:
