@@ -1,5 +1,3 @@
-const list = p => p.evaluate(() => [...document.querySelectorAll('button,a[href],[role=tab],input,[role=combobox]')].filter(e=>e.getClientRects().length&&e.checkVisibility()).map(e=>(e.tagName[0]+':'+(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim().slice(0,38))).filter((x,i,a)=>a.indexOf(x)===i).slice(0,75).join(' | '));
-const rooms={home:'/home',markets:'/trade',money:'/money',activity:'/money/activity',account:'/uc/account',coin:'/coin/BTC',desk:'/trade/futures'};
-for (const [n,u] of Object.entries(rooms)) { await page.goto(kit.PUBLIC+u); await t.settle(); await t.snap('r-'+n); print('L',n,await list(page)); }
-const ph = await home('phone');
-for (const [n,u] of Object.entries(rooms)) { await ph.page.goto(kit.PUBLIC+u); await ph.settle(); await ph.snap('r-'+n); print('P',n,await list(ph.page)); }
+const got={}; page.on('websocket', w=>w.on('framereceived', f=>{ try{const m=JSON.parse(f.payload); const k=[m.ch??m.op,m.market??'',m.interval??'',m.data?.type??''].join('|'); (got[k]??=[]).push(String(f.payload));}catch{} }));
+await page.goto(kit.PUBLIC+'/trade/futures'); await kit.wait(9000);
+for (const [k,v] of Object.entries(got)) print(k, 'n='+v.length, 'len='+Math.round(v.reduce((a,b)=>a+b.length,0)/v.length), v[Math.min(1,v.length-1)].slice(0,420));
