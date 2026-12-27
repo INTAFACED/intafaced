@@ -116,10 +116,12 @@ export function everyday(t, user) {
     await there(button(sheet, 'Worth'), `"Worth" in the ${side} sheet of ${coin}`);
     await press(button(sheet, 'Worth'));
     await box('Worth').fill(String(worth));
+    // "None" first: for an order that waits the sheet asks for the permission for stops, and "None" stands there no more.
+    if (stop === false) await press(button(sheet, 'None'));
     await press(button(sheet, limit === undefined ? 'Now' : 'At a price'));
     if (limit !== undefined) await box(/^At or (below|above), a price$/).fill(String(limit));
     if (leverage) await press(button(sheet, `${leverage}×`));
-    if (stop !== undefined) await box(/^Auto-(sell|close), a price$/).fill(String(stop || ''));
+    if (stop) await box(/^Auto-(sell|close), a price$/).fill(String(stop));
     if (target) await box('Target, a price').fill(String(target));
     await reviewed(sheet, button(sheet, 'Review'), `${side} ${worth} of ${coin}`);
     return held(/^Hold to (long|short)/i, `${side} ${worth} of ${coin}`, otherBook, send);
