@@ -4,8 +4,8 @@ await page.reload(); await wait(3000);
 const two = await context.newPage(); let go; const held = new Promise((g) => (go = g));
 await two.route(/\/assets\/start-[^/]*\.js/, async (r) => { await held; await r.continue(); });
 await two.goto('https://app.local-test.invalid/trade/futures', { waitUntil: 'commit' }); await wait(900);
-const state = () => page.evaluate(() => document.visibilityState + ' ' + document.hasFocus()); print(await state()); await page.bringToFront(); print(await state());
+const state = () => page.evaluate(() => document.visibilityState + ' ' + document.hasFocus()); print(await state()); 
 const net = []; page.on('request', (r) => net.push('> ' + r.url().slice(30, 150))); page.on('response', (r) => net.push('< ' + r.status() + ' ' + r.url().slice(30, 120)));
 const doing = t.out(100).then((x) => print(x), (e) => print('NO ' + String(e).slice(0, 80)));
-for (let i = 0; i < 8; i++) { await wait(1000); print(i + ' ' + net.splice(0).join('  ').slice(0, 500) + ' :: ' + await page.evaluate(() => [...document.querySelectorAll('.hold,[role=dialog]')].map((e) => e.textContent.replace(/\s+/g, ' ').slice(0, 200) + (e.getAttribute('aria-disabled') ? ' [OFF]' : '')).filter(Boolean).join(' || '))); }
+for (let i = 0; i < 8; i++) { await wait(1000); print(i + ' ' + net.splice(0).length + ' :: ' + await page.evaluate(() => [...document.querySelectorAll('.hold,[role=dialog]')].map((e) => e.textContent.replace(/\s+/g, ' ').slice(0, 200) + (e.getAttribute('aria-disabled') ? ' [OFF]' : '')).filter(Boolean).join(' || '))); }
 go(); await doing; await two.close();
