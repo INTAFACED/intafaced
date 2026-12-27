@@ -1,5 +1,30 @@
-for (const i of [2, 3]) {
-  await page.reload();
-  await page.waitForTimeout(12000);
-  print('laptop load', i, await page.evaluate(() => window.__card));
+const ph = await home('phone');
+const p = ph.page;
+await p.addInitScript(() => {
+  window.__card = [];
+  let last = '';
+  const tick = () => {
+    const c = document.querySelector('.ft-risk');
+    if (c) {
+      const r = c.querySelector('.ft-result');
+      const row = {
+        said: r?.querySelector('small[role=status]')?.textContent ?? null,
+        busy: r?.querySelector('.ft-figures')?.getAttribute('aria-busy') ?? '',
+        figs: [...(r?.querySelectorAll('.ft-figures b') ?? [])].map((b) => b.textContent).join(' | '),
+        card: Math.round(c.getBoundingClientRect().height),
+        result: Math.round(r?.getBoundingClientRect().height ?? 0),
+        market: !!c.querySelector('.ft-loading'),
+      };
+      const s = JSON.stringify(row);
+      if (s !== last) { last = s; window.__card.push({ t: Math.round(performance.now()), ...row }); }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+});
+for (const i of [1, 2, 3]) {
+  await p.reload();
+  await p.waitForTimeout(12000);
+  print('phone load', i, await p.evaluate(() => window.__card));
 }
+print(await ph.snap('home-phone'));
