@@ -1,13 +1,7 @@
-const down = async (p) => { const b = p.locator('button.hold-it:visible').last(); await b.waitFor(); const x = await b.boundingBox(); await p.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await p.mouse.down(); };
-const says = (p) => p.locator('button.hold-it:visible').last().innerText().catch(() => 'no button');
-const CUT = /\/api\/v1\/(together|venue\/(account|positions|orders|summary|open|state|user))/;
-const hang = async (r) => { await new Promise((d) => setTimeout(d, 60000)); await r.abort().catch(() => {}); };
-print('before:', kit.bookLine(await kit.venueBook(user)));
-const L = await home('laptop'); const pg = L.page; pg.setDefaultTimeout(9000); await pg.waitForTimeout(4000);
-await pg.route(CUT, hang); await pg.waitForTimeout(5000);
-await pg.keyboard.press('Control+k'); await pg.waitForTimeout(700); await pg.keyboard.type('close sol', { delay: 15 }); await pg.waitForTimeout(1500); await pg.keyboard.press('Enter');
-await down(pg); await pg.waitForTimeout(300); print('too early:', await says(pg)); await pg.mouse.up(); await pg.waitForTimeout(5000);
-await down(pg); await pg.waitForTimeout(1500); await pg.mouse.up(); await pg.waitForTimeout(5000); print('then held when ready:', kit.bookLine(await kit.venueBook(user)));
-await pg.unrouteAll({ behavior: 'ignoreErrors' });
-const P = await home('phone'); const q = P.page; q.setDefaultTimeout(9000); await q.waitForTimeout(1500); await P.snap('phone-home');
-print('phone fields:', (await q.locator('input:visible,textarea:visible').evaluateAll((l) => l.map((e) => e.placeholder || e.ariaLabel || e.name))).join(' | '));
+const P = await home('phone'); const q = P.page; q.setDefaultTimeout(9000); await q.waitForTimeout(1000);
+await q.getByText('See it', { exact: false }).first().click(); await q.waitForTimeout(3000); await P.snap('phone-see');
+await q.route(/\/api\/v1\/(together|venue\/)/, async (r) => { await new Promise((d) => setTimeout(d, 30000)); await r.abort().catch(() => {}); });
+print((await q.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).slice(-8).join(' | '));
+const b = q.locator('button.hold-it:visible').last();
+if (!(await b.count())) { await q.locator('button:visible', { hasText: /^Review/ }).last().click(); await b.waitFor(); }
+const x = await b.boundingBox(); await q.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await q.mouse.down(); await q.waitForTimeout(300); print('phone:', await b.innerText(), 'off', await b.getAttribute('aria-disabled')); await P.snap('phone-held'); await q.mouse.up();
