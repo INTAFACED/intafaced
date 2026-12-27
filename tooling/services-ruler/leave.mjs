@@ -54,17 +54,17 @@ const told = (list) => `${list.length}: p50 ${at(list, 0.5)} p95 ${at(list, 0.95
   await wait(20_000);
   const book = (coin) => new Promise((done) => { const late = setTimeout(() => done(null), 5_000); waiting.set(coin, (b) => { clearTimeout(late); waiting.delete(coin); done(b); }); });
   for (let round = 1; round <= 3; round += 1) {
-    const first = [], again = [], age = []; let none = 0;
+    const first = [], again = [], age = []; const none = [];
     for (let i = 0; i < coins.length; i += 4) {
       const some = coins.slice(i, i + 4);
-      const get = async (into) => { const from = Date.now(); const got = await Promise.all(some.map(async (c) => [await book(c), Date.now() - from])); for (const [b, ms] of got) if (b === null) none += 1; else { into.push(ms); if (into === again) age.push(from - b.timeMs); } };
+      const get = async (into) => { const from = Date.now(); const got = await Promise.all(some.map(async (c) => [await book(c), Date.now() - from])); for (const [b, ms] of got) if (b === null) none.push(some.join(' ')); else { into.push(ms); if (into === again) age.push(from - b.timeMs); } };
       const one = get(first); reader.followBooks(some); await one;
       reader.followBooks([]);
       const two = get(again); reader.followBooks(some); await two;
       reader.followBooks([]);
-      await wait(250);
+      await wait(900);
     }
-    console.log(`round ${round}: opened`, told(first), '| left and opened again at once', told(again), '| the new book\'s own time before that', told(age), '| never came', none, '| away since the start', away);
+    console.log(`round ${round}: opened`, told(first), '| left and opened again at once', told(again), '| the new book\'s own time before that', told(age), '| never came', none.length, none.join(' '), '| away since the start', away);
     await wait(30_000);
   }
   console.log('warned', warned.length, JSON.stringify(warned.slice(-4)), JSON.stringify(reader.status()).slice(0, 300));
