@@ -129,7 +129,7 @@ const Hour = memo(function Hour({ of: s, position: p }: { of: ReplayScenarioPubl
 });
 
 /** Their own trades are one press away too: where Home reads a public address, or borrows an account. The cursor stands in the field already. */
-function useOwnTrades(): () => void {
+export function useOwnTrades(): () => void {
   const p = usePlug(),
     { go } = useShell();
   return () => toOwnTrades(p, () => go('home'), false);

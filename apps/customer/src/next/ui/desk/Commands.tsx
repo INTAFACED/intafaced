@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
+import { FIRST, RECORDED_ALSO, RECORDED_TITLE, recordedOn, takeOver } from '../../base/recorded.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../../base/replay-of.ts';
 import { pageSize } from '../../base/size';
 import {
@@ -616,6 +617,17 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
         also: REPLAY_ALSO,
         kind: 'room',
         go: () => go('replay'),
+      });
+    if (shell.connected && p.replay && recordedOn())
+      list.push({
+        id: 'recorded',
+        title: RECORDED_TITLE,
+        also: RECORDED_ALSO,
+        kind: 'room',
+        go: () => {
+          popup(null);
+          takeOver(FIRST);
+        },
       });
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;

@@ -19,6 +19,7 @@ import { pressRow } from '../look/walk';
 import { AfterLine } from '../after';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
+import { recordedOffered } from '../../../base/recorded';
 import { TakeOver, useGuest } from './TakeOver';
 import { Decide } from '../recorded/Decide';
 import { useRecorded } from '../recorded/now';
@@ -45,7 +46,9 @@ import {
   val,
 } from '../core';
 
-const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode }>(() => import('../FirstTrade').then((m) => m.FirstSteps));
+const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode; guest?: boolean }>(() =>
+  import('../FirstTrade').then((m) => m.FirstSteps),
+);
 const PositionRow = memo(function PositionRow({
   row: r,
   old,
@@ -444,7 +447,11 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
           {!online && !(type === 'Positions' ? ps : os) ? (
             <SavedHours orders={type === 'Open orders'} />
           ) : guest && isPositions && !ps ? (
-            <TakeOver />
+            recordedOffered() ? (
+              <TakeOver />
+            ) : (
+              <FirstSteps orders={false} guest />
+            )
           ) : guest && !isPositions && !os ? (
             <FirstSteps orders />
           ) : type === 'Positions' ? (

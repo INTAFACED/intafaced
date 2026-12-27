@@ -124,3 +124,17 @@ test('the phone has a switch of its own: while it is off, an address that names 
   expect(await read('/trade/futures?recorded=btc-dec24-1815&ten-minutes-phone=1')).toEqual({ desk: true, phone: true });
   expect(await read('/home?ten-minutes=0&ten-minutes-phone=1')).toEqual({ desk: false, phone: false });
 });
+
+// Catches: the losing trade put in front of a newcomer again, on the desk or first on the phone's Home (owner, 27 Dec 2026).
+test('nobody is offered the recorded trade, and an address still opens it', async () => {
+  const read = async (address: string) => {
+    sessionStorage.clear();
+    history.replaceState(null, '', address);
+    vi.resetModules();
+    const it = await import('./recorded.ts');
+    return { offered: it.recordedOffered(), at: it.recordedAt() };
+  };
+  expect(await read('/trade/futures')).toEqual({ offered: false, at: null });
+  expect(await read('/trade/futures?recorded=btc-dec24-1815')).toEqual({ offered: false, at: 'btc-dec24-1815' });
+  expect(await read('/trade/futures?ten-minutes-offer=1')).toEqual({ offered: true, at: null });
+});
