@@ -1,6 +1,6 @@
-page.setDefaultTimeout(4000); for (let i=0;i<3;i++){await page.keyboard.press('Escape'); await page.waitForTimeout(250);}
+page.setDefaultTimeout(3000);
 const q = page.locator('input[aria-label="Search or say what to do"]');
-for (const [i,s] of ['Am I safe?','buy 50 dollars of bitcoin','how do I close a trade','what is leverage','short gold 200 stop 1%'].entries()) {
-  await q.fill(s); await page.waitForTimeout(1600); await t.snap('n1'+i+'-ask');
-  print('##',s,'=>',(await page.evaluate(()=>{const i=document.querySelector('input[aria-label="Search or say what to do"]'); let e=i; for(let k=0;k<7&&e.parentElement;k++){e=e.parentElement; if(e.innerText.length>60&&e.tagName!=='BODY') break;} return e.innerText.replace(/\n+/g,' / ').slice(0,700)})));
+for (const [i,s] of ['close my trade','why did I lose money','sell everything','btc','where are my trades','set a stop on eth','help'].entries()) {
+  await q.fill(s); await page.waitForTimeout(900);
+  print('##',s,'=>',(await page.evaluate(()=>{const i=document.querySelector('input[aria-label="Search or say what to do"]'); let e=i; for(let k=0;k<7&&e.parentElement;k++){e=e.parentElement; if(e.innerText.length>40&&e.tagName!=='BODY') break;} return e.innerText.replace(/\n+/g,' / ').slice(0,330)})));
 }
