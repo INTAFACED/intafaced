@@ -134,38 +134,47 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   const settle = useCallback((): void => due.current?.come(), []);
   useEffect(() => () => due.current?.off(), []);
   /** Everything from the `from`th sheet on goes. Each says itself when it is out of sight, and is taken away then. */
-  const shut = useCallback((from: number): void => {
-    settle();
-    setStack((s) => {
-      const gone = new Set(
-        s
-          .filter((x) => !x.out)
-          .slice(from)
-          .map((x) => x.id),
-      );
-      return gone.size ? s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x)) : s;
-    });
-  }, []);
-  const shutId = useCallback((id: number): void => {
-    settle();
-    setStack((s) => {
-      const keep = s.filter((x) => !x.out),
-        i = keep.findIndex((x) => x.id === id);
-      if (i < 0) return s;
-      const gone = new Set(keep.slice(i).map((x) => x.id));
-      return s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x));
-    });
-  }, []);
-  const shutAbove = useCallback((id: number): void => {
-    settle();
-    setStack((s) => {
-      const keep = s.filter((x) => !x.out),
-        i = keep.findIndex((x) => x.id === id);
-      if (i < 0) return s;
-      const gone = new Set(keep.slice(i + 1).map((x) => x.id));
-      return gone.size ? s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x)) : s;
-    });
-  }, []);
+  const shut = useCallback(
+    (from: number): void => {
+      settle();
+      setStack((s) => {
+        const gone = new Set(
+          s
+            .filter((x) => !x.out)
+            .slice(from)
+            .map((x) => x.id),
+        );
+        return gone.size ? s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x)) : s;
+      });
+    },
+    [settle],
+  );
+  const shutId = useCallback(
+    (id: number): void => {
+      settle();
+      setStack((s) => {
+        const keep = s.filter((x) => !x.out),
+          i = keep.findIndex((x) => x.id === id);
+        if (i < 0) return s;
+        const gone = new Set(keep.slice(i).map((x) => x.id));
+        return s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x));
+      });
+    },
+    [settle],
+  );
+  const shutAbove = useCallback(
+    (id: number): void => {
+      settle();
+      setStack((s) => {
+        const keep = s.filter((x) => !x.out),
+          i = keep.findIndex((x) => x.id === id);
+        if (i < 0) return s;
+        const gone = new Set(keep.slice(i + 1).map((x) => x.id));
+        return gone.size ? s.map((x) => (gone.has(x.id) ? { ...x, out: true } : x)) : s;
+      });
+    },
+    [settle],
+  );
   const gone = useCallback((id: number): void => setStack((s) => s.filter((x) => x.id !== id || !x.out)), []);
   /** Taken out of the air and put back, unless another has come up meanwhile. */
   const stay = useCallback((id: number): boolean => {
@@ -441,7 +450,10 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   // Keep visited rooms alive in hidden <Activity>.
   // Drop hidden rooms synchronously on sign-out or account switch (`scope` bump).
   const [visited, setVisited] = useState<{ scope: number; rooms: readonly PhoneRoom[] }>(() => ({ scope, rooms: [room] }));
-  const mounted = visited.scope === scope ? (visited.rooms.includes(room) ? visited.rooms : [...visited.rooms, room]) : [room];
+  const mounted = useMemo(
+    () => (visited.scope === scope ? (visited.rooms.includes(room) ? visited.rooms : [...visited.rooms, room]) : [room]),
+    [visited, scope, room],
+  );
   useEffect(() => {
     setVisited((prev) => {
       if (prev.scope !== scope) return { scope, rooms: [room] };
