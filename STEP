@@ -1,6 +1,0 @@
-const P = await home('phone'); const q = P.page; q.setDefaultTimeout(8000); await q.waitForTimeout(1500); await P.snap('phone-1');
-const ins = await q.locator('input:visible,textarea:visible,[contenteditable=true]:visible,[role=searchbox]:visible').evaluateAll((l) => l.map((e) => `${e.tagName} ${e.placeholder ?? ''} ${e.ariaLabel ?? ''}`)); print(ins.join(' | '));
-await q.locator('input:visible').first().fill('long sol $500 no stop'); await q.waitForTimeout(2500); await P.snap('phone-2'); await q.keyboard.press('Enter');
-await q.route(/\/api\/v1\/(together|venue\/)/, async (r) => { await new Promise((d) => setTimeout(d, 30000)); await r.abort().catch(() => {}); });
-const b = q.locator('button.hold-it:visible').last(); await b.waitFor(); const x = await b.boundingBox();
-await q.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await q.mouse.down(); await q.waitForTimeout(300); print('phone:', await b.innerText(), 'off', await b.getAttribute('aria-disabled')); await P.snap('phone-held'); await q.mouse.up();
