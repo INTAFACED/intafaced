@@ -7,7 +7,7 @@
 import type { JSX, ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import type { Draft, MarketId, Outcome, Plug } from './plug';
+import type { Dec, Draft, MarketId, Outcome, Plug } from './plug';
 import type { Moment } from './ui/sheet/moment';
 
 const w = vi.hoisted(() => {
@@ -1189,6 +1189,8 @@ async function screens(plug: Plug) {
     { k: 'shift', from: 'wallet', to: 'trading', amount: '100' },
     { k: 'deal', market: 'SOL-PERP', id: null },
     { k: 'deal', market: 'BTC-PERP', id: 'BTC-PERP:f6' },
+    { k: 'deal', market: 'SOL-PERP', id: 'c-stop' },
+    { k: 'deal', market: 'ETH-PERP', id: 'c-cut' },
     { k: 'told', words: 'TEST words', good: true },
     { k: 'account' },
     { k: 'add' },
@@ -1601,7 +1603,9 @@ async function screens(plug: Plug) {
     // The columns draw their pages as the phone does, and the phone these two as the glass.
     ...pages.flatMap((page): View[] => [
       [`glass ${nameOf(page)}`, () => inHouse(<Stage {...room} trail={[page]} />)],
-      ...(/^(trades|deal)$|^order c-part|^line f[17]/.test(/^(order|line)$/.test(page.k) ? nameOf(page) : page.k)
+      ...(/^trades$|^deal .*(:f[46]|c-stop|c-cut)|^order c-part|^line f[17]/.test(
+        /^(order|line|deal)$/.test(page.k) ? nameOf(page) : page.k,
+      )
         ? []
         : ([[`phone ${nameOf(page)}`, () => inHouse(<Sheet page={page} />)]] satisfies View[])),
     ]),
@@ -1943,16 +1947,19 @@ const TRUE_NOW = `
 # BTC @ glass home → 0.085
 # BTC @ glass trade → 0.0425 | 0.17
 # BTC @ phone coin → 0.17 | $8,542.50 | 0.085
+# BTC @ phone deal → 0.17
 # BTC @ phone home → 0.17 | $8,542.50 | 0.085
 # BTC @ phone sure → 0.085 | 0.0297
 # BTC at # @ glass activity → 0.11 47,010
 # BTC at # @ glass done → 0.085 50,250
+# BTC at # @ glass home → 0.17 48,700
 # BTC at # @ glass line → 0.11 47,010
 # BTC at # @ glass stories → 0.17 48,700
 # BTC at # @ phone activity → 0.17 48,700 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # BTC at # @ phone home → 0.17 48,700 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # BTC at # @ phone line → 0.11 47,010
-# BTC at # · fee # → 0.17 48,700 $3.73 | 0.11 46,450 $2.29 | 0.11 47,010 $2.33 | −$63.93
+# BTC at # · fee # @ glass deal → 0.17 48,700 $3.73 | 0.11 46,450 $2.29 | 0.11 47,010 $2.33 | −$63.93
+# BTC at # · fee # @ phone deal → 0.17 48,700 $3.73
 # BTC open, # → 0.17 5× | 50,250 | +2.53%
 # BTC · # → 0.0425 $2,135.58 | 0.17 $8,542.33 | 0.17 $8,713.35 | 0.00117 $59.97 | 0.00002 $1.03
 # BTC, # @ glass coin → 0.17 $8,543 | +$263.50 | +15.9%
@@ -2296,6 +2303,7 @@ BTC @ phone close → 25% | 50% | 75%
 BTC auto-sell → 47,100 | −$539.90 | 6.3%
 BTC bought @ column room → −$63.93
 BTC bought @ column wide → −$63.93
+BTC bought @ glass home → $8,279.00
 BTC bought @ glass line → −$66.22
 BTC bought @ phone home → $8,279.00
 BTC closed: # at # @ desk moved → 0.17 50,249
@@ -2423,7 +2431,7 @@ Buy back if the mark price rises to → 0.5% | 1% | 2% | 3% | 5%
 Buy limit @ desk a → 2,911.6
 Buying a coin → 0.045% | 0.015%
 Buys → 0.8628 | 0.8387 | 0.0167
-By its price → +$87.92 | −$61.60
+By its price @ glass deal → +$87.92 | −$61.60
 Came in → +$2,814.40
 Can leave now @ column wide → $6,543.21
 Can leave now @ glass home → $6,543.21 | $13,290.67
@@ -2635,6 +2643,7 @@ Falls to → 47,000
 Fee @ desk waits → $2.20
 Fee @ glass activity → $2.01 | $2.33
 Fee @ glass add → $1.00
+Fee @ glass home → $3.73
 Fee @ glass if → $2.35 | $0.48 | $2.17 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00
 Fee @ glass line → $2.01 | $1.54 | $0.60 | $2.33
 Fee @ glass lines → $1.00
@@ -2660,7 +2669,8 @@ Fees @ glass home → −$15.47
 Fees @ glass money → −$15.47
 Fees @ glass read → −$13.18
 Fees @ glass worth → −$15.47 | −$6.27
-Fees @ phone worth → −$15.47 | −$6.27
+Fees @ phone deal → −$3.73 | −$1.54
+Fees @ phone worth → −$15.47
 Fees and funding so far → −$4.18 | −$1.61
 Filter activity: # → 1.2
 For futures → $12,345.67
@@ -2698,6 +2708,7 @@ Funding @ glass home → −$0.52
 Funding @ glass money → −$0.52
 Funding @ glass stories → −$0.07
 Funding @ glass worth → −$0.52
+Funding @ phone deal → −$0.45 | −$0.07
 Funding @ phone worth → −$0.52
 Funding of # trades → −$0.21
 Funding, past ~ @ desk holding → −$0.45 | −$0.07
@@ -2818,7 +2829,7 @@ It is yours, kept in trading → 151.20 | −2.95%
 It made → +$83.94
 It was @ column wide → $10,855.56 | $10,745.63
 It was @ column worth → $10,803.71 | $10,855.56 | $10,745.63
-It was @ phone worth → $10,803.71 | $14,095.24 | $10,745.63
+It was @ phone worth → $10,803.71
 Keep BTC: # → 0.17
 Kept back → $3,580.24 | 25.2%
 Kept by Hyperliquid, → +$71.52
@@ -3300,7 +3311,7 @@ What # could do @ glass exit → $3,480 | $8,543 | $945
 What # could do @ glass swap → $100
 What # could do @ glass trade → $500 | $100
 What a long of # pays, or gets, for one day → $1,000
-What came out → +$83.94 | −$66.22
+What came out @ glass deal → +$83.94 | −$66.22
 What fits · → $7,011.11 | $500.00
 What happened, newest first @ column room → +$10.33 | +$11.85 | −$1.00 | −$0.52
 What happened, newest first @ column wide → +$11.85 | −$1.00 | −$0.52
@@ -3416,7 +3427,7 @@ Your coins @ glass if → −$105 | +$125
 Your coins @ glass money → +$76.02
 Your coins @ glass read → −$104.54
 Your coins @ glass worth → +$69.10 | −$26.78 | +$74.95 | +$78.03
-Your coins @ phone worth → +$74.95 | −$26.78 | +$78.03
+Your coins @ phone worth → +$74.95
 Your last trade: ETH long, # → +$83.94
 Your long # → 5× | +$427.13
 Your long #, ends at its stop → 5× | −$535.50
@@ -3444,7 +3455,7 @@ Your trades @ glass if → −$268 | +$512
 Your trades @ glass money → +$491.66
 Your trades @ glass read → −$267.97
 Your trades @ glass worth → +$445.66 | +$107.06 | +$491.66 | +$546.66
-Your trades @ phone worth → +$491.66 | +$107.06 | +$546.66
+Your trades @ phone worth → +$491.66
 Your trades and other fees → +$100.27
 Your trades are worth # times what lies in trading → 1.0
 Your trades lost # on Monday, costs inside → $64.53
@@ -3567,7 +3578,7 @@ you can lose about # if it rises # → $465.42 10.9%
 your wallet → $1.00
 ~, ~ UTC → $10,802.64
 ~, ~ to ~, held ~ → +$83.94
-~, ~ to ~, ~, held ~ → −$66.22
+~, ~ to ~, ~, held ~ @ glass deal → −$66.22
 ~, ~ · the whole trade, after fees → +$83.94 | −$66.22
 · # stop → 2%
 · #d @ desk funding → −$0.52
@@ -3668,7 +3679,6 @@ Ethereum @ glass own → +$1.97 | +2.0% | 0.0321 | 2,814.7 | −$10.04 | $90.35 
 Ethereum @ phone markets → 3,127.4 | +2.00%
 Ethereum fell # or more within a day on none of the last ~. @ phone trade → 3.0%
 Fees @ glass worth → −$15.47
-Fees @ phone worth → −$15.47
 Fills → −$80.46
 Free to use @ glass margin → $7,011.11 | $6,961.11 | $7,021.11
 Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11
@@ -3695,7 +3705,6 @@ In this trade @ phone margin → $513.72 | $563.72 | $503.72
 It brings, fees included @ phone close → +$129.31 | −$52.06
 It cost so far @ glass home → −$4.18
 It was @ column worth → $10,803.71
-It was @ phone worth → $10,803.71
 LINK, # traded @ phone markets → $270K | 14.62 | −3.18%
 LTC, # traded @ phone markets → $95.0K | 81.40 | +1.62%
 Liq. # @ desk ticket → 10,822 | 167.97
@@ -3779,10 +3788,8 @@ You pay at most → $99.99
 You sell: # → 0.01
 Your coins @ column worth → +$74.95
 Your coins @ glass worth → +$69.10
-Your coins @ phone worth → +$74.95
 Your trades @ column worth → +$491.66
 Your trades @ glass worth → +$445.66
-Your trades @ phone worth → +$491.66
 a day @ glass home → −$0.41
 buy at # → 2,911.6 | −$80.46
 for a loss of about → $39.56
@@ -3877,7 +3884,6 @@ Ethereum @ glass own → +$1.97 | +2.0% | 0.0321 | 2,792.8 | $90 | +11.98%
 Ethereum @ phone markets → 3,127.4 | +2.00%
 Ethereum fell # or more within a day on none of the last ~. @ phone trade → 3.0%
 Fees @ glass worth → −$15.47
-Fees @ phone worth → −$15.47
 Free to use @ glass margin → $7,011.11 | $6,961.11 | $7,021.11
 Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11
 Free to use after → $7,862.93
@@ -3902,7 +3908,6 @@ In your wallet, coins and dollars @ column worth → $867
 It brings, fees included @ phone close → +$129.31 | −$52.06
 It cost so far @ glass home → −$4.18
 It was @ column worth → $10,803.71
-It was @ phone worth → $10,803.71
 It was then → $14,168.73
 LINK, # traded @ phone markets → $270K | 14.62 | −3.18%
 LTC, # traded @ phone markets → $95.0K | 81.40 | +1.62%
@@ -3969,10 +3974,8 @@ You pay at most → $99.99
 You sell: # → 0.01
 Your coins @ column worth → +$74.95
 Your coins @ glass worth → +$69.10
-Your coins @ phone worth → +$74.95
 Your trades @ column worth → +$491.66
 Your trades @ glass worth → +$445.66
-Your trades @ phone worth → +$491.66
 a day @ glass home → −$0.41
 for a loss of about → $39.56
 in #h @ glass home → +$498.77 | +3.65%
@@ -4004,7 +4007,8 @@ const TRUE_LATER = `
 # BTC @ desk ticket → 0.70113
 # BTC at # @ phone activity → 0.17 47,100 | −$279.64 | 0.17 48,700 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # BTC at # @ phone home → 0.17 47,100 | −$279.64 | 0.17 48,700
-# BTC at # · fee # → 0.17 48,700 $3.73 | 0.17 47,100 $3.60 | −$275.60 | 0.11 46,450 $2.29 | 0.11 47,010 $2.33 | −$63.93
+# BTC at # · fee # @ glass deal → 0.17 48,700 $3.73 | 0.17 47,100 $3.60 | −$275.60 | 0.11 46,450 $2.29 | 0.11 47,010 $2.33 | −$63.93
+# BTC at # · fee # @ phone deal → 0.17 48,700 $3.73 | 0.17 47,100 $3.60 | −$275.60
 # BTC · # → 0.05733 $2,880.78
 # BTC, # @ phone there → 0.05733 −$118.01 | 0.03228 −$118.01
 # ETH @ desk a → 19.1075 | $59,754.88
@@ -4251,7 +4255,8 @@ Buy # SOL @ phone own → 2.35 | 141.7 | 6.3%
 Buy # SOL @ phone told → 2.35 | 141.7 | 6.3%
 Buy limit @ desk a → 2,951.3 | −$665.38
 Buy limit @ desk ticket → 47,800 | −5% | 47,738 | +$1,722.75
-By its price → −$272.00 | +$87.92 | −$61.60
+By its price @ glass deal → −$272.00 | +$87.92 | −$61.60
+By its price @ phone deal → −$272.00
 Can leave now @ glass home → $7,000.55 | $13,003.34
 Can leave now @ glass place → $7,000 | $817
 Can leave now @ phone home → $7,818.11 | $7,000
@@ -4393,6 +4398,7 @@ Fees @ asked what → −$24.06 | −$26.35 | −$7.71 | $0.00
 Fees @ glass activity → −$26.35 | −$45.10
 Fees @ glass deal → −$7.33 | −$3.98 | −$1.89 | −$4.62
 Fees @ glass home → −$26.35
+Fees @ phone deal → −$7.33 | −$1.89
 Fees and funding so far → −$1.89 | −$2.82
 For futures → $11,801.00
 Free → $7,000.55 | 50.4%
@@ -4412,6 +4418,7 @@ From trading → $60.50
 Funding @ asked what → −$0.52 | −$0.16 | $0.00
 Funding @ glass activity → −$0.52 | $0.00
 Funding @ glass deal → −$0.31 | $0.00
+Funding @ phone deal → −$0.31 | $0.00
 Funding, past ~ @ desk holding → −$0.07
 Funding, past ~ @ desk market → $0.00
 Furthest in ~ → $3,127.4
@@ -4743,7 +4750,8 @@ Wednesday ~ @ phone activity → +$85.30 | +$45.80
 Wednesday ~, #, # of # won → −$107.20 0 1 | +$45.80 1 1 | +$85.30 1 1
 Wednesday ~, #, no trade ended → $0.00
 What # could do @ glass exit → $4,539 | $945
-What came out → −$279.64 | +$83.94 | −$66.22
+What came out @ glass deal → −$279.64 | +$83.94 | −$66.22
+What came out @ phone deal → −$279.64
 What fits · → $7,432.10 | $500.00
 What happened, newest first @ column room → −$0.52 | +$66.25 | +$68.77 | −$2.00
 What is left, at its stop # → 144.20
@@ -4878,7 +4886,8 @@ worst → −$280 | −$116
 worth @ glass trade → $5,942.06 | $4,539.00
 worth @ phone trade → $4,590.00
 ~ should receive → $146.25
-~, ~ to ~, ~, held ~ → −$279.64 | −$66.22
+~, ~ to ~, ~, held ~ @ glass deal → −$279.64 | −$66.22
+~, ~ to ~, ~, held ~ @ phone deal → −$279.64
 `;
 const TRUE_CALM = `
  @ desk ticket → 1.2
@@ -4898,11 +4907,13 @@ const TRUE_CALM = `
 # BTC @ glass deal → 0.02
 # BTC @ glass home → 0.01
 # BTC @ phone coin → 0.02 | $1,005.00 | 0.01
+# BTC @ phone deal → 0.02
 # BTC already waiting → 0.02 | 0.0697
 # BTC at # @ glass stories → 0.01 49,050 | 0.01 50,550
 # BTC at # @ phone home → 0.01 49,050 | 0.01 50,550
 # BTC at # or better → 0.03 49,050
-# BTC at # · fee # → 0.01 50,550 $0.23 | 0.01 49,050 $0.22
+# BTC at # · fee # @ glass deal → 0.01 50,550 $0.23 | 0.01 49,050 $0.22
+# BTC at # · fee # @ phone deal → 0.01 50,550 $0.23 | 0.01 49,050 $0.22
 # BTC open, # → 0.02 1× | 50,250 | +2.53%
 # BTC, # @ glass coin → 0.02 $1,005 | +$9.00 | +0.9%
 # BTC, # @ glass deal → 0.02 $1,005.00
@@ -4911,7 +4922,10 @@ const TRUE_CALM = `
 # BTC, # @ glass trade → 0.02 $1,005 | +$9.00 | +0.9%
 # ETH @ desk a → 1.3534 | $4,232.49
 # ETH @ desk shared → 0.428
+# ETH @ glass deal → 0.5
 # ETH at # @ phone home → 0.5 3,088 | +$17.62 | 0.5 3,050
+# ETH at # or better · nothing filled → 0.8 3,050.0
+# ETH at # · fee # → 0.5 3,050.0 $0.69 | 0.5 3,088.0 $0.69 | +$18.31
 # ETH · # @ phone there → 0.2134 $667.41
 # ETH · # @ phone trade → 0.0167 $51.18
 # ETH, # → 0.2134 −$52.61
@@ -5069,7 +5083,8 @@ Buy # BTC @ phone own → 0.02 | 49,050 | 2.4%
 Buy # BTC @ phone told → 0.02 | 49,050 | 2.4%
 Buy # BTC at market, at no more than #. It has no auto-sell. → 0.0297 50,502
 Buy limit @ desk ticket → 49,050 | −$15.00
-By its price → −$40.80
+By its price @ glass deal → −$40.80 | +$19.00
+By its price @ phone deal → −$40.80
 Can leave now @ glass home → $4,256.40 | $5,261.40
 Can leave now @ glass place → $4,256 | $0
 Can leave now @ phone home → $4,256.40 | $4,256
@@ -5166,8 +5181,9 @@ Fees @ asked how → −$1.38 | −$1.15 | −$4.76
 Fees @ asked my → −$4.76
 Fees @ asked what → −$1.76 | −$3.38 | −$0.23 | −$0.45 | $0.00
 Fees @ glass activity → −$4.76
-Fees @ glass deal → −$0.45 | −$1.62
+Fees @ glass deal → −$0.45 | −$1.62 | −$1.38
 Fees @ glass home → −$4.76
+Fees @ phone deal → −$0.45 | −$1.62
 Fees and funding so far → −$0.45
 Free → $4,256.40 | 77.2%
 Free to use after → $5,260.83
@@ -5187,6 +5203,7 @@ Funding @ desk answer → $0.00
 Funding @ glass activity → $0.00
 Funding @ glass deal → $0.00
 Funding @ glass home → $0.00
+Funding @ phone deal → $0.00
 Funding, past ~ @ desk holding → $0.00
 Funding, past ~ @ desk market → $0.00
 Highest ever @ glass home → 70,350
@@ -5217,7 +5234,7 @@ In at # @ phone coin → 49,800
 In at # @ phone home → 49,800
 In at # @ phone own → 49,800
 In at @ glass coin → 49,800
-In at @ glass deal → 49,800 | 149.00
+In at @ glass deal → 49,800 | 149.00 | 3,050.0
 In at @ glass exit → 49,800
 In at @ glass home → 49,800
 In at @ glass stories → 140.60 | 49,800
@@ -5292,7 +5309,7 @@ Open trades @ glass if → +$9.00
 Open trades @ glass own → +$9.00
 Open trades @ phone home → +$9.00
 Open trades @ phone own → +$9.00
-Out at @ glass deal → 152.40
+Out at @ glass deal → 152.40 | 3,088.0
 Out at @ glass stories → 150.40
 Position at price @ desk ticket → −5%
 Price change · # at # estimated # → −5% 47,738, −$67.48
@@ -5393,7 +5410,8 @@ Waiting for the network’s fee → $250.75
 Wednesday ~ @ asked what → −$0.22
 Wednesday ~, #, no trade ended → $0.00
 What # could do @ glass exit → $1,005
-What came out → −$42.42
+What came out @ glass deal → −$42.42 | +$17.62
+What came out @ phone deal → −$42.42
 What fits · → $4,256.40 | $500.00
 What happened, newest first @ column room → $0.00
 What it changed in all you have → −$42.50
@@ -5509,6 +5527,7 @@ worth @ phone trade → $1,025.10
 you can lose about # if it falls # → $100.50 10%
 ~ received # → $41.50
 ~, ~ to ~, held ~ → −$42.42
+~, ~ to ~, ~, held ~ @ glass deal → +$17.62
 `;
 const TRUE_EMPTY = `
  @ desk ticket → 1.2
@@ -5912,7 +5931,6 @@ Isolated · # → 1×
 It is → $14,108.23
 It was @ column wide → $10,685.13
 It was @ column worth → $10,685.13
-It was @ phone worth → $10,685.13
 Kept by: Only you → $717.17
 Leverage @ phone trade → 40×
 Liquidation @ phone coin → 61.5%
@@ -6152,7 +6170,7 @@ phone money → 2 2 2 2 1 1 2 1 5 1 2 1 5 0 5 0 5 6
 phone activity → 2 2 2 0 0 0 0 1 0 1 1 1 0 1 1 0 1 1
 phone markets → 2 2 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0
 glass worth → 1 1 1 1 0 3 3 1 4 1 1 1 4 1 5 1 4 7
-phone worth → 1 1 1 1 0 4 4 1 2 0 1 0 2 0 4 0 3 6
+phone worth → 1 1 1 1 0 4 3 1 2 0 1 0 2 0 4 0 3 6
 glass taken → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 phone taken → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 glass trades → 1 1 1 0 0 0 0 1 0 0 1 0 1 1 1 1 1 0
@@ -6191,6 +6209,7 @@ phone alert BTC BTC-PERP 52000 → 1 1 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0
 glass share BTC-PERP → 2 2 1 1 1 1 0 1 0 1 1 0 0 1 1 0 1 0
 phone share BTC-PERP → 1 1 1 1 1 1 0 1 0 1 1 0 0 1 1 0 1 0
 glass deal BTC-PERP  → 2 2 2 1 1 1 0 2 0 2 2 2 4 2 0 0 2 2
+phone deal BTC-PERP  → 1 1 1 1 1 1 0 1 0 1 1 1 4 1 0 0 1 1
 glass deal ETH-PERP ETH-PERP:f4 → 2 2 2 0 0 0 0 2 0 2 2 2 0 2 2 0 2 2
 glass trade BTC BTC-PERP short 900 5 51200 48000 → 2 2 1 0 0 0 0 0 0 1 0 0 0 2 0 1 0 0
 phone trade BTC BTC-PERP short 900 5 51200 48000 → 1 1 1 0 0 0 0 0 0 1 0 0 0 1 0 0 0 0
@@ -6219,7 +6238,10 @@ phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 1 1 2
 glass shift wallet trading 100 → 1 1 1 2 0 4 2 1 4 0 1 1 1 0 1 1 0 6
 phone shift wallet trading 100 → 2 2 2 2 0 0 2 2 0 2 2 0 2 1 1 2 1 2
 glass deal SOL-PERP  → 2 2 2 1 1 1 0 2 0 2 2 2 0 2 0 0 2 2
+phone deal SOL-PERP  → 1 1 1 1 1 1 0 1 0 1 1 1 0 1 0 0 1 1
 glass deal BTC-PERP BTC-PERP:f6 → 2 2 2 0 0 0 0 2 0 2 2 2 0 2 2 0 2 2
+glass deal SOL-PERP c-stop → 2 2 2 2 2 2 0 2 0 2 2 2 0 2 0 0 2 2
+glass deal ETH-PERP c-cut → 2 2 2 2 2 2 0 2 0 2 2 2 0 2 0 0 2 2
 phone account → 6 6 6 5 5 5 5 6 5 5 6 6 5 5 5 5 5 5
 glass add → 1 1 1 0 0 4 2 1 4 0 1 1 1 0 1 1 0 6
 phone add → 2 2 2 0 0 0 0 2 0 1 2 1 0 0 1 1 1 1
@@ -6394,73 +6416,53 @@ const ANYWAY =
   /^Not (moved|sent|credited): |^The time, or a move of every price|^Only dollars can be sent from here\. |^(I can’t answer that yet|Nothing is sent yet\.|Only your own money|Open your wallet first: it signs\..*|The account changed\. Nothing was sent\.|Nobody can tell you that|We give no advice .*|(Bitcoin|Solana) (rose|fell) # or more within a day on none of the last ~\.|It waits until the price is there\. Nothing is traded before that\.|We watch until .* Then we ask you: nothing is sent without your yes\.|(If the auto-(sell|close) only fills at|.*# if it only fills at) #|The exchange doesn’t say how much may leave, .*|Waiting for the day’s price range\. You can set a stop yourself\.|Digital money that no company .*|There will never be more than # million of them\.|If everything goes to zero, you lose #|SOL has no auto-close at the exchange\. .*)$/;
 /** A heading beside its figure, or the choice of a form. */
 const HEADING = /^(Can leave now|Spending, can leave now|# can leave your trading account)$/;
-/** Real faults of the app that these laws found. Whoever repairs one takes its line out. */
-const KNOWN: readonly (readonly [view: RegExp, line: RegExp, unless?: RegExp])[] = [
-  // The choice of how much, and the review of an exit that is being set.
-  [
-    /^glass exit (BTC|SOL) \S+-PERP /,
-    /^(All of it|(Stop|Auto-sell), not set yet|(\. )?If the auto-(exit|sell) only fills at #:?|Set the auto-sell of .*)$/,
-  ],
-  // True of a trade that is read and has none.
-  [/^glass exit BTC /, /^None$/, /positions/],
+/** Real faults of the app that these laws found, and lines that are true, each only in the states where it stands. Whoever repairs a fault takes its line out. */
+const KNOWN: readonly (readonly [view: RegExp, line: RegExp, only: RegExp])[] = [
   // #19364
-  [/ trades$/, /^no (auto-sell|target)$/],
-  [/ share BTC-PERP$/, /^none$/],
-  [/^phone exit BTC/, /^Set a target$/],
+  [/ trades$/, /^no (auto-sell|target)$/, /"orders|positions/],
+  [/ share BTC-PERP$/, /^none$/, /"orders|positions/],
+  [/^phone exit BTC/, /^Set a target$/, /"orders|positions/],
   // #19366
-  [/ worth$/, /^(Every trade has its auto-(close|sell)|No trade is open)\.$/],
+  [/ worth$/, /^(Every trade has its auto-(close|sell)|No trade is open)\.$/, /"orders/],
   // #19572
-  [/^phone shift trading wallet /, /^\$0\.00$/, /^(?!.*coins)/],
-  [/^phone shift wallet trading /, /^\$0\.00$/, /^(?!.*account)/],
+  [/^phone shift trading wallet /, /^\$0\.00$/, /"coins/],
+  [/^phone shift wallet trading /, /^\$0\.00$/, /"account/],
   // True: a day on which no trade ended.
-  [/^glass activity$/, /^\$0\.00$/, /:/],
+  [/^glass activity$/, /^\$0\.00$/, /\{\}/],
   // The price of a line in the chart, and the costs of a trade of which only some fills are there.
-  [/^desk ticket /, /^\$0\.00$/, /^(?!.*coin stops)/],
-  [/^glass deal /, /^\$0\.00$/, /":/],
-  // True: their account is read, and nothing is in it.
-  [/^glass sure change$/, /^\$0\.00$/, /account|now/],
+  [/^desk ticket /, /^\$0\.00$/, /coin stops/],
+  [/^glass deal /, /^\$0\.00$/, /\{\}/],
   // #19506
-  [/ exit SOL SOL-USDC /, /^You have no SOL in trading any more\.$/],
-  [/^column (room|wide) activity/, /^Nothing has happened yet\./],
-  [/^phone activity$/, /^Nothing yet$/],
-  [/^desk waits$/, /^No$/],
+  [/ exit SOL SOL-USDC /, /^You have no SOL in trading any more\.$/, /"account/],
+  [/^column (room|wide) activity/, /^Nothing has happened yet\./, /later/],
+  [/^phone activity$/, /^Nothing yet$/, /later/],
+  [/^desk waits$/, /^No$/, /"orders|\{\}/],
   // #19540, and true: it has none.
   [
     / sure close at a price$/,
     /^Close all of your BTC long, .* your auto-sell stays as it is\.|^(None|all of it can go|none, all of it can go)$/,
-    /orders/,
+    /calm .*account/,
   ],
   // True of the bookings, which are read; and of the coins in their wallet, the only ones it can see.
-  [/^asked /, /^(Nothing was booked|No trade of yours closed) /, /trades|funding/],
-  [/^desk (first|positions|a ticket and its stops)$/, /^No open positions$/, /positions/],
-  [/^asked /, /^Your coins have no auto-sell, worth$/],
+  [/^asked /, /^(Nothing was booked|No trade of yours closed) /, /"account|positions/],
+  [/^desk (first|positions|a ticket and its stops)$/, /^No open positions$/, /empty .*account/],
+  [/^asked /, /^Your coins have no auto-sell, worth$/, /"account/],
   // The review of an order whose side isn’t read yet names no side.
-  [/ sure protect$/, /^(Stop, not set yet|(\. )?If the auto-exit only fills at #:?)$/],
-  // The page of a coin that stands open on their home, as it does for everybody after a press.
-  [/^glass home$/, /^(The coin of Ethereum|Every use of the network|(No auto-close|No target|Set a target|none yet|all of it can go)$)/],
+  [/ sure protect$/, /^(Stop, not set yet|(\. )?If the auto-exit only fills at #:?)$/, /coin stops/],
   // The heading over what they have.
-  [/^glass sure /, /^All of it$/],
+  [/^glass sure /, /^All of it$/, /^(new|back|later)/],
   // True, and the same page says so with an amount once all is read.
-  [/ answer am i safe$/, /^ETH has no auto-sell\.$/],
+  [/ answer am i safe$/, /^ETH has no auto-sell\.$/, /\{\}/],
   // A review opens from what is read, so nobody meets it before their account is.
-  [/ sure /, /^((BTC|SOL): )?Connect the wallet you trade with first\.( SOL: Connect the wallet you trade with first\.)?$/],
+  [/ sure /, /^((BTC|SOL): )?Connect the wallet you trade with first\.( SOL: Connect the wallet you trade with first\.)?$/, /"\*"/],
   // True of the trade it opens, whose side isn’t read yet.
-  [/^desk sure flip$/, /^No auto-exit$/],
-  // True: their SOL has none, and the review that would give it one waits for its price.
-  [/^glass if protect$/, /^No (auto-close|target)$/],
-  // The title of an example, which is about no account.
-  [/^desk price ranges/, /^No open orders$/],
+  [/^desk sure flip$/, /^No auto-exit$/, /coin stops|positions/],
   // True: ETH has none.
-  [/^glass read$/, /^Your (ETH|BTC) long has no auto-sell\.$/, /orders/],
-  // #19366: ETH has none, SOL has one for a part.
-  [/ worth$/, /^Don’t leave it alone yet: ETH and SOL have no auto-sell\.$/],
-  [/^asked am i safe$/, /^SOL: # of # has no auto-sell: /],
-  // True: it has none, and they were told so before the orders stopped answering.
-  [/^phone home$/, /^Don’t leave it alone yet: SOL has no auto-close\.$/],
+  [/^glass read$/, /^Your (ETH|BTC) long has no auto-sell\.$/, /"account|\{\}/],
   // The answer in the column that says whether an order can only close.
-  [/^desk orders$/, /^No$/],
+  [/^desk orders$/, /^No$/, /\{\}/],
   // The form of a trade that turns into one that makes theirs smaller, once theirs is read.
-  [/ trade BTC .* short /, /^None$/],
+  [/ trade BTC .* short /, /^None$/, /"\*"|coin stops|positions/],
 ];
 /** What a screen says of nothing, or of all being well, only while something isn't read. */
 function early({ seen, whole, missing }: (typeof partly)[number]): string[] {
@@ -6477,7 +6479,7 @@ function early({ seen, whole, missing }: (typeof partly)[number]): string[] {
         usual.every((it) => often > (it.get(line) ?? 0)) &&
         TELLS.test(line) &&
         ![UNREAD, ANYWAY, HEADING].some((it) => it.test(line)) &&
-        !KNOWN.some(([where, what, unless]) => where.test(view) && what.test(line) && !unless?.test(missing))
+        !KNOWN.some(([where, what, only]) => where.test(view) && what.test(line) && only.test(missing))
       )
         wrong.add(`${view}: “${line}”`);
   }
@@ -6535,7 +6537,7 @@ const behind: Map<string, ReturnType<typeof readFrom>> = new Map(),
   laterBehind: typeof behind = new Map();
 /** What sends, signs, copies or leaves. */
 const NEVER =
-  /^ *(Review|Set it|Add bill|\+ Add|Save|Trade picture|Hide my|Send\b|Sign\b|Copy|Confirm|Delete|Remove|Close|Half|Cancel|Withdraw|Try again|Back\b|Take the line away)/i;
+  /^ *(TEST|Review|Set it|Add bill|\+ Add|Save|Trade picture|Hide my|Send\b|Sign\b|Copy|Confirm|Delete|Remove|Close|Half|Cancel|Withdraw|Try again|Back\b|Take the line away)/i;
 const SPAN = /^ *(~|\d+ min|# ?[dhmw]|(Day|Week|Month|Year)( ?#[A-Z])?|# months?)$/i;
 /** One of the days of a calendar. */
 const DAYS = /^ *(\w+day|Yesterday|Today)\b.*(,|\d|#)/;
