@@ -1,5 +1,5 @@
-await page.setViewportSize({ width: 1440, height: 900 });
+t = await home('phone');
+const pg = t.page ?? page;
 for (const [n, p] of [['home', '/home'], ['markets', '/trade'], ['coin', '/coins/BTC']]) {
-  await page.goto('https://app.local-test.invalid' + p); await page.waitForTimeout(7000); await t.snap('v-' + n); print(n + ' ' + page.url());
+  await pg.goto('https://app.local-test.invalid' + p); await pg.waitForTimeout(7000); await t.snap('v-' + n); print(n + ' ' + pg.url());
 }
-const seen = await page.evaluate(() => document.title); print(seen);
