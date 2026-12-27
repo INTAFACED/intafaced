@@ -1,7 +1,7 @@
 const t1 = Date.now();
 await t.go('/trade/futures'); print('desk', Date.now() - t1); await t.snap('desk');
 await t.page.mouse.wheel(0, 600); await t.snap('desk-scrolled');
-await t.go('/money'); print('money', await t.page.locator('main').innerText().then((x) => x.slice(0, 200)));
+await t.go('/money'); print('money', await t.page.locator('main:visible').first().innerText().then((x) => x.slice(0, 200)));
 await t.snap('money');
 const p = await another({ size: 'phone' }).catch((e) => (print('another', String(e.message).slice(0, 200)), null));
 if (p) { await p.go('/home'); await p.snap('phone-home'); print('phone', await p.page.title()); }
