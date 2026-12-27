@@ -220,7 +220,7 @@ async function follow(seed: number, options: Partial<MarketReaderOptions> = {}) 
     dexs: [],
     fetch,
     connect: exchange.connect,
-    changeAfter: { ms: CHANGE_MS },
+    changeAfterMs: CHANGE_MS,
     warn: (message) => told.warned.push(message),
     events: {
       onBook: ({ coin, timeMs: time, bids }) => told.books.get(coin)!.push({ time, bids }),
@@ -373,7 +373,7 @@ describe('before the exchange ends a connection, another one takes over', () => 
     const reader = new MarketReader({
       fetch,
       connect: (url) => sockets[sockets.push(new FakeSocket(url)) - 1]!,
-      changeAfter: { ms: 7_000 },
+      changeAfterMs: 7_000,
       warn: (message) => warned.push(message),
       events: { onBook: () => undefined, onTrades: () => undefined, onPrices: () => undefined, onAway: () => undefined },
     });
@@ -387,14 +387,6 @@ describe('before the exchange ends a connection, another one takes over', () => 
     }
     expect(sockets).toHaveLength(connections);
     expect(warned).toEqual(warnings);
-  });
-
-  it('also when it is not the time but the number of messages that makes it end', async () => {
-    const all = await follow(7, { changeAfter: { messages: 500 } });
-    await all.pass(CHANGE_MS);
-    expect(all.reader.status().changes).toBeGreaterThanOrEqual(1);
-    expect(all.told.away).toEqual([]);
-    whole(all);
   });
 });
 
@@ -420,7 +412,11 @@ describe('while two connections are open', () => {
     ['never brings the quick prices', (one) => (one.silent = 'fastAssetCtxs:')],
     [
       'has a book that can’t be right',
-      (one) => ((one.silent = 'l2:M1'), setTimeout(() => one.say('l2', book(Date.now() + 5_000, '102.0', '101.0')), 1_500)),
+      (one) => {
+        one.silent = 'l2:M1';
+        setTimeout(() => one.say('l2', book(START, '90.0', '91.0')), 1_500);
+        setTimeout(() => one.say('l2', book(Date.now() + 5_000, '102.0', '101.0')), 1_500);
+      },
     ],
     [
       'is behind with one of the books',
@@ -469,7 +465,7 @@ describe('while two connections are open', () => {
       for (let look = 0; look < 12; look += 1, await pass(6_000)) await chart();
       return { reads: await chart(), changes: reader.status().changes };
     };
-    const one = await reads({ changeAfter: {} });
+    const one = await reads({ changeAfterMs: undefined });
     const several = await reads({});
     expect(one.changes).toBe(0);
     expect(several.changes).toBeGreaterThanOrEqual(2);

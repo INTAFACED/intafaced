@@ -80,11 +80,10 @@ const QUICK_STILL_MS = 10_000;
 /** A price that has not changed is told again this often, so a quiet market is never taken for one whose prices stopped. */
 const SAME_PRICES_AGAIN_MS = 15_000;
 /**
- * External: the exchange ends every connection after about three hours, and what is told in between is lost. So a second one takes over before that.
- * It also goes by what came over it, in case the exchange counts that.
+ * External: the exchange ends every connection after 167 to 181 minutes, whatever came over it: one with 2,552 messages as one with 4.7 million (seven on
+ * 27 Dec 2026). What is told until the next one stands is lost, so a second one takes over before that.
  */
 const CHANGE_AFTER_MS = 7_500_000;
-const CHANGE_AFTER_MESSAGES = 2_500_000;
 /** The second one says the same as the first within a second of its opening. After this long it is given up. */
 const SAME_MS = 30_000;
 const CHANGE_AGAIN_MS = 30_000;
@@ -109,8 +108,8 @@ export interface MarketReaderOptions {
   readonly kept?: KeptCandles | null;
   /** Offline synthetic test markets only: bypasses the exchange's per-minute read-weight throttle. */
   readonly unpaced?: boolean;
-  /** After how long, or how many messages, another connection takes over. Less only to measure it. */
-  readonly changeAfter?: { readonly ms?: number; readonly messages?: number };
+  /** After how long another connection takes over. Less only to measure it. */
+  readonly changeAfterMs?: number;
 }
 
 export interface MarketReaderStatus {
@@ -216,7 +215,7 @@ export class MarketReader {
   private changeTries = 0;
   private changedMs = 0;
   private changes = 0;
-  private readonly changeAfter: { readonly ms: number; readonly messages: number };
+  private readonly changeAfterMs: number;
   private starting = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private ticker: ReturnType<typeof setInterval> | null = null;
@@ -234,7 +233,7 @@ export class MarketReader {
     this.clock = options.clock ?? Date.now;
     this.connect = options.connect ?? platformSocket;
     this.log = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
-    this.changeAfter = { ms: CHANGE_AFTER_MS, messages: CHANGE_AFTER_MESSAGES, ...options.changeAfter };
+    this.changeAfterMs = options.changeAfterMs ?? CHANGE_AFTER_MS;
     this.info = new InfoLine(options.fetch ?? platformFetch, this.clock, options.unpaced ?? false);
     this.sends = new MinuteBudget(this.clock);
     this.charts = new Candles(
@@ -816,7 +815,7 @@ export class MarketReader {
   // One line takes over from another
 
   private changeTimeOf({ startedMs }: Line): number {
-    return startedMs + this.changeAfter.ms * (1 + Math.random() / 8);
+    return startedMs + this.changeAfterMs * (1 + Math.random() / 8);
   }
 
   private changeOver(line: Line, now: number): void {
@@ -827,7 +826,6 @@ export class MarketReader {
         this.putOff(next.open ? `it did not say the same within ${SAME_MS / 1000} s` : 'it did not open');
       return;
     }
-    if (line.messages >= this.changeAfter.messages && this.changeTries === 0) this.changeAtMs = Math.min(this.changeAtMs, now);
     if (now < this.changeAtMs) return;
     const first = [...line.asked.values()].filter(isFirst).length;
     if (line.asked.size + first + MOST_ON_BOTH > MOST_AT_ONE_ADDRESS) return this.putOff('there is no room for both');
@@ -854,7 +852,6 @@ export class MarketReader {
    */
   private saysTheSame(line: Line, next: Line): boolean {
     for (const dex of line.pricesMs.keys()) if (!next.ahead.lists.has(dex)) return false;
-    if (next.quickPricesBroken && !line.quickPricesBroken) return false;
     for (const { name, place, book: held } of this.coins.values()) {
       if (place === null) continue;
       if (line.asked.has(`l2:${name}`)) {
@@ -862,7 +859,6 @@ export class MarketReader {
         const [first, last] = [books?.[0], books?.at(-1)];
         if (books === undefined || first === undefined || last === undefined) return false;
         if (held === null) continue;
-        if (books.some((book) => problemOf(book) !== null)) return false;
         if (first.timeMs > held.timeMs && !sameLevels(first, held)) return false;
         if (last.timeMs < held.timeMs && !sameLevels(last, held)) return false;
       }
@@ -925,10 +921,9 @@ export class MarketReader {
       const last = before.at(-1);
       const book = 'whole' in message ? message.whole : last && l2Changed(last, message.change);
       if (book === undefined) return;
-      const heldMs = this.coins.get(name)?.book?.timeMs ?? NEVER;
-      const all = [...before, book];
-      const reached = all.findLastIndex(({ timeMs }) => timeMs <= heldMs);
-      books.set(name, all.slice(Math.max(0, reached)));
+      const problem = problemOf(book);
+      if (problem !== null) return this.putOff(`${name}: ${problem}`);
+      books.set(name, [...before, book]);
     } else if (channel === 'assetCtxs') {
       const { dex, ctxs } = this.listIn(payload);
       if (!this.fits(dex, ctxs)) return;
@@ -982,7 +977,6 @@ export class MarketReader {
   private onMessage(line: Line, data: unknown): void {
     const now = this.clock();
     line.heardMs = this.lastHeardMs = now;
-    line.messages += 1;
     this.messages += 1;
     let channel: Json | undefined;
     let payload: Json;

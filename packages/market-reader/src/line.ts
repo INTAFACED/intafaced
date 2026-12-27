@@ -45,8 +45,6 @@ export class Line {
   openedMs: number;
   heardMs: number;
   movedMs: number;
-  /** How many messages came over it. */
-  messages = 0;
   readonly asked = new Map<string, Subscription>();
   /**
    * The books it was told to stop, each with the number of the last such message, until it has confirmed the request after that. What comes before is
@@ -58,7 +56,7 @@ export class Line {
   /** What the quick prices last said of each coin, and when they last came. */
   readonly marks = new Map<string, string>();
   marksMs: number;
-  /** What it brought before it carried the markets: of each book the one that the line which carries it has got to, and all that came after that. */
+  /** What it brought before it carried the markets: every state of each book, so that none is missing at the change, and the newest lists. */
   readonly ahead = {
     books: new Map<string, readonly L2Book[]>(),
     lists: new Map<string, { readonly ctxs: readonly Json[]; readonly atMs: number }>(),
