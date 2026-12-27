@@ -71,7 +71,20 @@ const own = {
     ],
   ],
 };
-const xyz = { universe: [{ name: 'xyz:TSLA', szDecimals: 3, maxLeverage: 20, marginTableId: 20, onlyIsolated: true }], marginTables: [] };
+const xyz = {
+  universe: [
+    {
+      name: 'xyz:TSLA',
+      szDecimals: 3,
+      maxLeverage: 20,
+      marginTableId: 20,
+      onlyIsolated: true,
+      deployerFeeScale: '1.0',
+      growthMode: 'enabled',
+    },
+  ],
+  marginTables: [],
+};
 
 export const OWN_CTXS = [ctx('100.0'), ctx('1.0'), ctx('10.0'), ctx('1.0', { openInterest: '0.0' })];
 

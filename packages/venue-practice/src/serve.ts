@@ -3,7 +3,7 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { AddressReader, type AddressReaderOptions } from '@intafaced/address-reader';
 import { MarketReader, type MarketReaderOptions, type RealMarket } from '@intafaced/market-reader';
 import type { UserVenueDepositRoute } from '@intafaced/venue-contracts';
-import { userVenueHandler } from '@intafaced/venue-hyperliquid';
+import { deployedMarketTerms, userVenueHandler } from '@intafaced/venue-hyperliquid';
 import { startChainDeposits } from '@intafaced/venue-sim';
 import { CandleFile } from './candle-file.js';
 import type { ListedCoin } from './market.js';
@@ -44,7 +44,11 @@ export interface PracticeServerOptions {
   readonly addresses?: Omit<AddressReaderOptions, 'allowance'> | null;
 }
 
-const listedOf = (m: RealMarket): ListedCoin => ({ ...m, dex: m.dex?.fullName ?? null });
+export function listedOf({ dex, deployerFeeScale, growthMode, ...m }: RealMarket): ListedCoin {
+  if (dex === null) return { ...m, dex };
+  const terms = deployedMarketTerms({ deployerFeeScale, growthMode });
+  return { ...m, dex: dex.fullName, ...(terms.known ? { feeTerms: terms.value } : {}) };
+}
 
 export async function startPracticeServer(
   options: PracticeServerOptions,

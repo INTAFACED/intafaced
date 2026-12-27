@@ -81,10 +81,7 @@ const text = (price) => String(Number(price.toPrecision(5)));
 
 export function testRealMarket({ now = Date.now } = {}) {
   const coins = new Map(
-    [...OWN, ...STOCKS].map(([name, price], rank) => [
-      name,
-      { price, rank, isStock: name.startsWith('xyz:'), moved: [] },
-    ]),
+    [...OWN, ...STOCKS].map(([name, price], rank) => [name, { price, rank, isStock: name.startsWith('xyz:'), moved: [] }]),
   );
   const sockets = new Set();
   let trades = 0;
@@ -140,7 +137,14 @@ export function testRealMarket({ now = Date.now } = {}) {
   const ctxs = (dex) => DEXS[dex].map(([name]) => ctx(name));
   const list = (dex) => [
     {
-      universe: DEXS[dex].map(([name, , szDecimals, maxLeverage]) => ({ name, szDecimals, maxLeverage, marginTableId: maxLeverage })),
+      universe: DEXS[dex].map(([name, , szDecimals, maxLeverage]) => ({
+        name,
+        szDecimals,
+        maxLeverage,
+        marginTableId: maxLeverage,
+        // External: what the exchange names for a stock beside the account's own rate (27 Dec 2026).
+        ...(dex === '' ? {} : { deployerFeeScale: '1.0', growthMode: 'enabled' }),
+      })),
       marginTables: [],
     },
     ctxs(dex),

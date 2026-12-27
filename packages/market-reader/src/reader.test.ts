@@ -135,6 +135,14 @@ describe('the price is away', () => {
   });
 });
 
+// Catches: what a stock or gold charges lost on the way, so that a trade there is charged as one in Bitcoin.
+it('lists each market with the exchange’s own words for what it charges', async () => {
+  const { reader } = await following(['BTC'], ['xyz']);
+  const markets = await reader.markets();
+  expect(markets.find((m) => m.coin === 'xyz:TSLA')).toMatchObject({ deployerFeeScale: '1.0', growthMode: 'enabled' });
+  expect(markets.find((m) => m.coin === 'BTC')).toMatchObject({ deployerFeeScale: null, growthMode: null });
+});
+
 // Catches: every open desk spending reads of its own on the book far from the price, and one market's book shown as another's.
 it('the book in wide steps is one read for everybody who looks within five seconds', async () => {
   let coin = 'BTC';

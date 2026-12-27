@@ -83,6 +83,8 @@ describe('svc-trade replayRouter', () => {
       expect(loaded.scenario.id).toBe(first.id);
       expect(loaded.scenario.leadCandles.length).toBeGreaterThan(0);
       expect('revealedCandles' in loaded.scenario).toBe(false);
+      // What each market charges crosses with it, so the desk doesn't fall back on the account's own rate for gold or a stock.
+      expect(loaded.scenario.markets[0]).toMatchObject({ makerFeeBps: '1.5', takerFeeBps: '4.5' });
 
       // Identical decisions always yield identical $0.00 receipts across tRPC
       const same = await caller.run({ visitor: VISITOR_A, scenarioId: first.id, decisionB: null, decisionA: null });

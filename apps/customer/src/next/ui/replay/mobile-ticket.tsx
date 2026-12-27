@@ -78,7 +78,7 @@ export function MobileTicket({
         setError('Increase the amount so the order is worth $10 after rounding to the size step.');
         return;
       }
-      const fee = div(mul(notional, scenario.takerFeeBps, 'ceil'), '10000', 'ceil');
+      const fee = div(mul(notional, market.takerFeeBps ?? scenario.takerFeeBps, 'ceil'), '10000', 'ceil');
       const needed = add(div(notional, String(lev), 'ceil'), fee);
       if (cmp(needed, scenario.free) > 0) {
         setError(`Needs ${usd(needed)} free cash (margin + fee); ${usd(scenario.free)} is free at this minute.`);
@@ -361,8 +361,7 @@ export function MobileTicket({
             <>
               {multiStops ? (
                 <p className="rp-m-note">
-                  Standing stops at this minute:{' '}
-                  <b>{existingStops.map((s) => px(s.triggerPrice ?? '0', market.tickSize)).join(', ')}</b>
+                  Standing stops at this minute: <b>{existingStops.map((s) => px(s.triggerPrice ?? '0', market.tickSize)).join(', ')}</b>
                 </p>
               ) : existingStop?.triggerPrice ? (
                 <p className="rp-m-note">

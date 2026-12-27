@@ -37,6 +37,9 @@ export interface ReplayMarketInfo {
   readonly markPrice: Dec;
   readonly bid: Dec;
   readonly ask: Dec;
+  /** What this market charges the account at that minute. Without them it is the account's own rate. */
+  readonly makerFeeBps?: Dec;
+  readonly takerFeeBps?: Dec;
 }
 
 export interface ReplayPosition {

@@ -59,7 +59,7 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
 - **No price, no fill.** When a market's live prices are away, only cancelling works there. A resting order that the price
   passed meanwhile is worked out from the real trades of that time, or stays open.
 - **The exchange's own rules** come from its public pages: tick and lot sizes, margin steps, liquidation, hourly funding, fee
-  tiers, reduce-only orders, and an entry that leaves together with its stop and target. Those two stand once the entry has
+  tiers and what each market charges of them, reduce-only orders, and an entry that leaves together with its stop and target. Those two stand once the entry has
   filled whole, and leave with it when it ends before that. Each rule says where it was read.
 - **Its signatures are its own.** They carry the name `INTAFACED Practice` and a test chain, so none of them means anything
   on the real exchange.

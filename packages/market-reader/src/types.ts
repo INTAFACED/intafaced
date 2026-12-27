@@ -7,6 +7,9 @@ export interface RealMarket {
   readonly maxLeverage: number;
   readonly onlyIsolated: boolean;
   readonly marginTiers: readonly { readonly from: string; readonly maxLeverage: number }[];
+  /** What it charges beside the account's own rate, in the exchange's words. The exchange's own list names neither. */
+  readonly deployerFeeScale: string | null;
+  readonly growthMode: string | null;
 }
 
 export interface RealBook {
