@@ -31,6 +31,18 @@ test('no step opens the beta or another room of our box', () => {
   assert.equal(toSend('/payouts\\.intafaced\\.com\\/desk/'), '/payouts\\.local-test\\.invalid\\/desk/');
 });
 
+// The ready steps press what the app's recorded walks press. Whoever renames one of those helpers hears it here and not from a walk that stops.
+test('every helper the ready steps take from the recorded walks is there', () => {
+  const steps = readFileSync(new URL('./steps.mjs', import.meta.url), 'utf8');
+  const taken = [...steps.matchAll(/recorded\('([\w.-]+)'\)\)\s*\.(\w+)/g)].map(([, file, name]) => [file, name]);
+  for (const [, name] of steps.matchAll(/(?<!-)\bfront\.(\w+)/g)) taken.push(['next-front.mjs', name]);
+  assert.ok(taken.length > 8, `only ${taken.length} found`);
+  for (const [file, name] of taken) {
+    const text = readFileSync(new URL(`../../apps/customer/tests/real-app/${file}`, import.meta.url), 'utf8');
+    assert.ok(new RegExp(`export (async )?(function|const) ${name}\\b`).test(text), `${file} has no ${name}`);
+  }
+});
+
 test('every page beside the app on the beta opens in a walk too', () => {
   assert.deepEqual(ROOMS.map((room) => room.host).sort(), BESIDE.map((name) => `${name}.intafaced.com`).sort());
 });
