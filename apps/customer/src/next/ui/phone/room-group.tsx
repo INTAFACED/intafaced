@@ -33,11 +33,15 @@ export function GroupRoom({
           <button type="button" className="gi-quiet" onClick={() => enter()}>
             Sign in
           </button>
-        ) : null}
+        ) : (
+          <button type="button" className="gi-quiet" onClick={home}>
+            Home
+          </button>
+        )}
       </div>
       {at.group ? (
         <>
-          <Asks group={at.group} />
+          <Asks group={at.group} isIn={at.isIn} />
           <Pane className="gi-pane" label="What a trade costs">
             <Costs group={at.group} />
           </Pane>

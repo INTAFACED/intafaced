@@ -3,7 +3,7 @@
  * worked out from what an order here really carries, to its last digit. The Mac and the phone each lay these pieces out in glass of their own.
  */
 import { useState, type JSX, type ReactNode } from 'react';
-import { add, mul, places } from '../../base/dec.ts';
+import { add, cmp, isZero, mul, places } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import { useLive } from '../../base/use-live.ts';
 import { still } from '../../base/known.ts';
@@ -102,15 +102,25 @@ const Line = ({ name, of, note, mark }: { name: ReactNode; of: string; note?: st
   </div>
 );
 
-export function Asks({ group }: { group: Group }): JSX.Element {
+/** What the leader has from a trade, said only as far as it is so now: without a fee of ours there is nothing to share. */
+export const pays = (g: Group): string =>
+  isZero(g.cost.leader)
+    ? `INTAFACED takes no part of a trade now, so ${leaderOf(g)} gets nothing from yours.`
+    : `Whenever you do, ${leaderOf(g)} gets a part of the fee you pay anyway.`;
+/** What the same trade costs somebody who is in no group. */
+export function without({ cost }: Group, dollars: Dec): string {
+  const here = costsOf(cost, dollars).all,
+    alone = add(mul(cost.exchange, dollars, 'half-up'), mul(cost.most, dollars, 'half-up'));
+  return cmp(here, alone) === 0 ? `Without the group you pay the same ${exactly(here)}.` : `Without the group you pay ${exactly(alone)}.`;
+}
+
+export function Asks({ group, isIn }: { group: Group; isIn: boolean }): JSX.Element {
   return (
     <header className="gi-asks">
-      <p>{group.ledBy ? `${group.ledBy} invites you to` : 'You are invited to'}</p>
+      <p>{isIn ? 'You trade in' : group.ledBy ? `${group.ledBy} invites you to` : 'You are invited to'}</p>
       <h1>{group.name}</h1>
-      <p className="gi-lead">
-        You trade for yourself, with your own money. Whenever you do, {leaderOf(group)} gets a part of the fee you pay anyway.
-      </p>
-      <p className="gi-who">Nobody checks what a leader calls themselves. Join only if you know who sent you the link.</p>
+      <p className="gi-lead">You trade for yourself, with your own money. {pays(group)}</p>
+      {isIn ? null : <p className="gi-who">Nobody checks what a leader calls themselves. Join only if you know who sent you the link.</p>}
     </header>
   );
 }
@@ -146,7 +156,7 @@ export function Costs({ group }: { group: Group }): JSX.Element {
         <Line mark="le" name={leaderOf(group)} of={exactly(c.leader)} />
         <Line mark="us" name="INTAFACED" of={exactly(c.ours)} />
       </Rows>
-      <p className="gi-foot">Without the group you pay the same {exactly(c.all)}. An order that waits for its price costs less.</p>
+      <p className="gi-foot">{without(group, size)} An order that waits for its price costs less.</p>
     </>
   );
 }
@@ -205,12 +215,12 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
   const { group, who, isIn, other, busy, no } = at;
   if (!group) return null;
   const visitor = who?.as === 'visitor',
-    say = isIn ? 'Make your first trade' : busy ? 'Joining…' : visitor ? `Sign up and join` : `Join ${group.name}`,
+    say = isIn ? 'Trade Bitcoin' : busy ? 'Joining…' : visitor ? `Sign up and join` : `Join ${group.name}`,
     under = isIn
-      ? `You are in ${group.name}. Leave whenever you like.`
+      ? 'Your first ticket opens without leverage.'
       : other
         ? `You trade in ${other.name} now. Leave that group first, in your account.`
-        : `One signature: a trade never pays more than ${percentOf(group.cost.most)} beside the exchange. Leave whenever you like.`;
+        : `One signature: never more than ${percentOf(group.cost.most)} on top of the exchange’s own fee. Leave whenever you like.`;
   return (
     <div className="gi-join">
       <button type="button" className="press" disabled={busy || !who || !!other} onClick={at.press}>

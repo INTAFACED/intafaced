@@ -66,7 +66,7 @@ const ReplayRoom = later<{
   leave?: ProductProps['leave'];
   onDeskOpen?: (open: boolean) => void;
 }>(() => import('../replay/asked.tsx').then((m) => m.AskedReplayRoom));
-const GroupRoom = later<{ plug: Plug; code: string; enter(part?: string): void; start(): void; home(): void }>(() =>
+const GroupRoom = later<{ plug: Plug; code: string; enter(part?: string): void; start(): void; home(): void; way: RoomProps }>(() =>
   import('./group.tsx').then((m) => m.GroupRoom),
 );
 const Stage = later<RoomProps>(
@@ -93,8 +93,8 @@ const QUIET_WAY: RoomProps = { trail: [], back: () => {}, shut: () => {}, ahead:
 const OPENS = '.glass main button:not([type=submit]), .glass .found button';
 const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
 
-/** Where somebody who came by a leader's link makes their first trade. */
-const FIRST_MARKET = 'BTC-PERP';
+/** Where a leader's link leads once somebody has joined. Nobody who came by a link finds leverage chosen for them. */
+const FIRST_TRADE: Page = { k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long', lever: 1 };
 const REVIEW_PAGES: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell']);
 const FORMS = new Set([
   'swap',
@@ -375,7 +375,8 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                           plug={plug}
                           code={invitedTo(at) ?? ''}
                           enter={(part) => visit('door', part)}
-                          start={() => leave?.({ room: 'desk', market: FIRST_MARKET })}
+                          start={() => open('', 0, '', FIRST_TRADE)}
+                          way={way}
                           home={() => visit('home')}
                         />
                       ) : null
