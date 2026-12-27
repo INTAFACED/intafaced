@@ -8,7 +8,7 @@
  */
 import { ONCE_IN_MS, OPENED_AGAIN } from './stopped';
 
-/** So long without any file of ours. On a line of 1 Mbit/s even the largest comes sooner. */
+/** So long without any file of ours, or as long as all of them took so far where that is longer: the last ones are the largest. */
 export const LATE_MS = 6_000;
 
 /** `framed`: the desk's frame stands there, and the words belong in its middle. */
@@ -37,11 +37,7 @@ export const watchFiles = `function (framed) {
     if (framed) line.style.cssText = 'z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);gap:12px;padding:10px 16px;border-radius:5px;background:#131415;box-shadow:0 0 0 1px rgb(233 239 237 / 0.1);white-space:nowrap';
     line.lastChild.textContent = words;
   }
-  /** Whatever still hangs lets go of its connection first. With all of them taken the page itself would wait behind those. */
-  function reload() {
-    window.stop();
-    location.reload();
-  }
+  function reload() { location.reload(); }
   /** Once a minute at most: whatever hangs again right after that would open the page for ever. */
   function open() {
     try {
@@ -64,11 +60,15 @@ export const watchFiles = `function (framed) {
   }
   function look() {
     if (stands()) return;
-    var now = files(), wait = now.last + ${LATE_MS} - performance.now();
+    var now = files(), wait = now.last + Math.max(${LATE_MS}, now.last) - performance.now();
     if (wait > 0) return void setTimeout(look, wait);
     // With all of them here it is the app's turn.
     if (!now.missing.length) return;
-    if (asked) return open();
+    if (asked) {
+      // Nothing comes on any connection. The page itself would wait behind whatever hangs there.
+      window.stop();
+      return open();
+    }
     asked = true;
     say('Some files haven’t arrived. Asking again…');
     setTimeout(look, ${LATE_MS});

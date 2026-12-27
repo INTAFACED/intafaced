@@ -99,7 +99,8 @@ it('lets a slow line go on', async () => {
     await pass(LATE_MS - 500);
     comes(name);
   }
-  await pass(LATE_MS - 500);
+  // What took so long for the small ones takes as long again for the largest.
+  await pass(3 * (LATE_MS - 500) - 500);
   expect(says()).toBe('Opening');
   expect(ask).not.toHaveBeenCalled();
   await pass(1_000);

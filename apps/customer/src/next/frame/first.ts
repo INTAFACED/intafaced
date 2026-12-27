@@ -61,7 +61,7 @@ function likely(): Who {
   return all.length > 1 ? undefined : (all[0] ?? null);
 }
 /** When the page has nothing else to do. Where a browser can't say, not before the desk has had its time. */
-const idle = (go: () => void): unknown => (window.requestIdleCallback ? requestIdleCallback(go) : setTimeout(go, 2_000));
+const idle = (go: () => void): unknown => (typeof requestIdleCallback === 'function' ? requestIdleCallback(go) : setTimeout(go, 2_000));
 /** Whether everything that stands in a real desk has come. Its parts may follow it by a moment. */
 const whole = (desk: Element): boolean => !desk.querySelector('.box:not([hidden]) > .boxHost > .pending');
 
