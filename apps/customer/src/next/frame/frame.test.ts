@@ -124,6 +124,16 @@ it('shows how a person set up their desk, and says its name only to them', async
   expect(shade()!.textContent).toContain('Create an account');
 });
 
+// Catches: a visitor's frame without a way to sign in, because its words were there before the server's answer.
+it('says that nobody is signed in once the server has said so, and not before', async () => {
+  const asked = open();
+  await vi.waitFor(() => expect(shade()!.textContent).toContain('Markets'));
+  expect(shade()!.textContent).not.toContain('Sign in');
+  asked.tell!(null);
+  expect(shade()!.querySelector('.topbar')!.textContent).toContain('Sign in');
+  expect(shade()!.querySelector('.wallet')!.textContent).toContain('Create an account');
+});
+
 // Catches: the desk of one of two people who both use this browser, shown to the other one.
 it('puts no box anywhere while two people may be the one', () => {
   for (const who of [ANN, BOB]) {
