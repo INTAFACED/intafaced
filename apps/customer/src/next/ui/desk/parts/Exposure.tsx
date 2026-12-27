@@ -13,10 +13,12 @@ export function Exposure({ draft: d, preview: v, id, busy }: { draft: Draft | nu
     orders = useFeed(p.orders),
     positions = useFeed(p.positions),
     { review, popup } = useShell();
-  const session = newYork(useNow(30000));
-  const stock = m?.group === 'stock',
-    known = stock && usListed.has(m.base) && !!session.next;
-  const exchange = stock && (!known || !session.open);
+  const now = useNow(30000),
+    stock = m?.group === 'stock',
+    // Only a share asks: the first look at New York's clock costs the browser more than all the rest of this line.
+    session = stock ? newYork(now) : null,
+    known = stock && usListed.has(m.base) && !!session?.next;
+  const exchange = stock && (!known || !session?.open);
   const row = positions.is === 'known' ? positions.value.find((r) => r.market === id) : undefined;
   const side = (d?.do === 'open' && !d.closesOnly) || d?.do === 'ladder' ? d.side : null;
   const pending =
