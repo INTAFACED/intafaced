@@ -1,4 +1,5 @@
-const nav = page.getByRole('link', { name: 'Activity', exact: true }).first();
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+const nav = page.getByRole('navigation').getByText('Activity', { exact: true }).first();
 await nav.click(); await page.waitForTimeout(6000);
 const list = page.getByRole('region', { name: 'What happened' }).or(page.locator('.a-list')).first();
 const say = async (tag) => { print(tag, JSON.stringify((await list.innerText()).replace(/\n+/g,' | ').slice(0,700))); };
