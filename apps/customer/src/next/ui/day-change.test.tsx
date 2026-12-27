@@ -9,7 +9,7 @@ import type { Row, Seen } from '../base/command/rows.ts';
 import { answer } from '../base/command/typed.ts';
 import { cell } from '../live/cell.ts';
 import { movedOf } from '../live/markets/moved.ts';
-import type { Account, Candle, Market, Plug, Preview, Quote, Said } from '../plug.ts';
+import type { Account, Market, Plug, Preview, Quote, Said } from '../plug.ts';
 import type { Asset, Figures, Found, MarketsPart } from '../plug/markets.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { RowView } from './desk/CommandRow.tsx';
@@ -211,7 +211,7 @@ describe('a day’s change', () => {
   it('is the same in words', () => {
     const line = (kind: Kind, text: string) => {
         const { plug, markets } = world([kind]),
-          seen = { plug, host: { here: () => null, open: () => undefined }, now: () => SUNDAY, volume: new Map() } as unknown as Seen;
+          seen = partial<Seen>({ plug, host: { here: () => null, open: () => undefined }, now: () => SUNDAY, volume: new Map() });
         const said = answer(seen, shelf(markets), text);
         return `${said?.title} ${said?.note}`;
       },
