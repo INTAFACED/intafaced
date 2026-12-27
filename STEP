@@ -1,15 +1,18 @@
 const h = await home('phone'); const p = h.page;
-await p.waitForTimeout(3000);
-const read = () => p.evaluate(() => ({ pin: document.querySelector('.pin')?.textContent, opacity: getComputedStyle(document.querySelector('.pin')).opacity, vis: getComputedStyle(document.querySelector('.pin')).visibility, money: (document.body.innerText.match(/(Your money|What could be read)[\s\S]{0,140}/)||[''])[0] }));
-print('before scroll', await read());
+const read = () => p.evaluate(() => ({ pin: document.querySelector('.pin')?.textContent, opacity: getComputedStyle(document.querySelector('.pin')).opacity, money: (document.body.innerText.match(/(Your money|What could be read)[\s\S]{0,90}/)||[''])[0] }));
+// every place at once: the wallet, the exchange and Spending
+await p.unrouteAll({ behavior: 'ignoreErrors' });
+await p.route('**/*', async r => { const q = r.request(), u = q.url(), d = q.postData()||''; if ((u.includes('__test-wallet-provider/client/rpc') && /eth_call|eth_getBalance/.test(d)) || /\/api\/bank\/trpc\/|\/api\/v1\/together/.test(u)) return r.abort(); return r.continue(); });
+await p.reload(); await p.waitForTimeout(30000);
+print('several blocked', await read());
 await p.mouse.move(180, 500); await p.mouse.wheel(0, 900); await p.waitForTimeout(2000);
-print('scrolled', await read());
-await h.snap('normal-scrolled');
-// make the wallet reads fail: every balance read on the test chain is dropped
-await p.route('**/__test-wallet-provider/client/rpc', async r => { const d = r.request().postData()||''; if (/eth_call|eth_getBalance/.test(d)) return r.abort(); return r.continue(); });
-await p.reload(); await p.waitForTimeout(25000);
-print('wallet blocked, top', await read());
-await h.snap('wallet-blocked-top');
+print('several blocked, scrolled', await read());
+await h.snap('several-blocked-scrolled');
+await p.locator('.pin').click(); await p.waitForTimeout(2000);
+print('after touching the pin', await read());
+await h.snap('several-blocked-top');
+await p.unrouteAll({ behavior: 'ignoreErrors' });
+await p.reload(); await p.waitForTimeout(12000);
 await p.mouse.move(180, 500); await p.mouse.wheel(0, 900); await p.waitForTimeout(2000);
-print('wallet blocked, scrolled', await read());
-await h.snap('wallet-blocked-scrolled');
+print('all read again, scrolled', await read());
+await h.snap('read-again-scrolled');
