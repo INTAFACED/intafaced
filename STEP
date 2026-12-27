@@ -1,5 +1,9 @@
-const p = await home('phone');
-print(typeof p, Object.keys(p).join(' '));
-await p.snap('home');
-const pg = p.page ?? page;
-print(pg.url(), (await pg.locator('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).slice(0, 40).join(' | '));
+const p = await home('phone'); const pg = p.page;
+const words = async () => (await pg.locator('body').innerText()).replace(/\s+/g, ' ').slice(-900);
+await pg.getByText('Solana', { exact: true }).first().click();
+await pg.waitForTimeout(1500);
+print((await pg.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).slice(-30).join(' | '));
+const long = pg.locator('button:visible', { hasText: /^(Long|Buy)/ }).last();
+await long.click(); await pg.waitForTimeout(1500);
+print('---', (await pg.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).slice(-30).join(' | '));
+await p.snap('sol-order');
