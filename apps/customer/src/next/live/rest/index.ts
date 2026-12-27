@@ -57,7 +57,8 @@ export function comingAnswers(load: () => Promise<Answers>) {
     if (!early) return;
     turn += 1;
     // Who hears it may leave and come back meanwhile.
-    for (const one of [...hear]) one();
+    const all = [...hear];
+    for (const one of all) one();
   };
   function ask(): void {
     if (here || is === 'coming') return;
