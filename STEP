@@ -15,16 +15,24 @@ const sum = (buf, label, secs) => {
   }
   for (const e of ev) if (/^(DrawFrame|Commit|Paint|UpdateLayoutTree|Layout|RasterTask|FireAnimationFrame|Display::DrawAndSwap|Graphics.Pipeline.DrawAndSwap|LayerTreeHostImpl::DrawLayers|FunctionCall|WebSocketReceive)$/.test(e.name) && e.ph !== 'E') frames[e.name] = (frames[e.name] ?? 0) + 1;
   print(`\n## ${label} (${secs} s) counts ${JSON.stringify(frames)}`);
-  print(Object.entries(th).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${(v / 1e6).toFixed(2)} ${k}`).join('\n'));
-  print('--'); print(Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 34).map(([k, v]) => `${(v / 1e6).toFixed(3)} ${k}`).join('\n'));
+  print(Object.entries(th).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([k, v]) => `${(v / 1e6).toFixed(2)} ${k}`).join('\n'));
+  print('--'); print(Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 16).map(([k, v]) => `${(v / 1e6).toFixed(3)} ${k}`).join('\n'));
 };
 const categories = ['toplevel', 'blink', 'blink.user_timing', 'devtools.timeline', 'disabled-by-default-devtools.timeline', 'v8', 'v8.execute', 'disabled-by-default-v8.compile', 'disabled-by-default-v8.gc', 'cc', 'viz', 'gpu', 'skia', 'loading', 'benchmark', 'net', 'ipc', 'mojom'];
 const during = async (T, label, work) => { await T.browser.startTracing(T.page, { categories, screenshots: false }); const s = Date.now(); await work(); const secs = (Date.now() - s) / 1000; sum(await T.browser.stopTracing(), label, secs); };
+
 await L.page.goto(K.PUBLIC + '/'); await L.settle();
-await during(L, 'laptop home, load', async () => { await L.page.goto(K.PUBLIC + '/home'); await L.settle(); });
-await during(L, 'laptop home, 5 s still', () => K.wait(5000));
-await during(L, 'laptop home, 3 pictures', async () => { for (let i = 0; i < 3; i++) await L.snap('p' + i); });
-await during(L, 'desk, load', async () => { await L.page.goto(K.PUBLIC + '/trade/futures'); await L.settle(); });
-await during(L, 'desk, 5 s live', () => K.wait(5000));
 const from = await L.keep(); from.state.cookies = from.state.cookies.filter((c) => c.name !== 'ifc_rt');
-await L.ctx.close();
+const P = await K.openTester({ size: 'phone', ...from });
+const p2 = JSON.parse(JSON.stringify(from));
+await during(P, 'phone, signed out first load', async () => { await P.page.goto(K.PUBLIC + '/'); await P.settle(); });
+print(await P.page.evaluate(() => [...document.querySelectorAll('canvas')].map((c) => `${c.width}x${c.height} ${c.className} ${c.parentElement?.className} gl=${!!(c.getContext('webgl2') ?? c.getContext('webgl'))}`).join('\n')));
+await during(P, 'phone, 5 s still', () => K.wait(5000));
+await during(P, 'phone, 3 pictures', async () => { for (let i = 0; i < 3; i++) await P.snap('p' + i); });
+await P.page.goto(K.PUBLIC + '/trade/futures'); await P.settle();
+print(P.page.url(), await P.page.evaluate(() => [...document.querySelectorAll('canvas')].map((c) => `${c.width}x${c.height} ${c.className} ${c.parentElement?.className}`).join('\n')));
+await during(P, 'phone desk, 5 s still', () => K.wait(5000));
+await during(P, 'phone desk, 3 pictures', async () => { for (let i = 0; i < 3; i++) await P.snap('d' + i); });
+await L.page.goto(K.PUBLIC + '/money'); await L.settle();
+await during(L, 'money, one whole picture', () => L.snap('w', { fullPage: true }));
+print(await L.page.evaluate(() => [...document.querySelectorAll('canvas')].map((c) => `${c.width}x${c.height} ${c.className} ${c.parentElement?.className}`).join('\n')));
