@@ -24,12 +24,10 @@ const takeOut = async (much) => {
   await page.waitForTimeout(1000);
   await page.locator('input[placeholder="0"]:visible').first().fill(String(much)); await page.waitForTimeout(900); await hold();
 };
-await desk(); await tk.locator('.unitNow').first().click(); await page.waitForTimeout(700);
-await tk.locator('button').filter({ hasText: /^USDC$/ }).first().click(); await page.waitForTimeout(500);
-for (const s of [1000, 900, 1200]) await order(s);
-await kept(); await takeOut(5000); await kept();
-
-await desk('ETH'); await read('desk, 5000 out'); print('pressed', await tk.locator('.smallerLine button').getAttribute('aria-pressed'));
-await look('desk-1').catch((e) => print(String(e).slice(0, 200)));
-await order(100); await read('desk, right after an order'); print('pressed', await tk.locator('.smallerLine button').getAttribute('aria-pressed'), 'cta', (await tk.locator('button.cta').first().innerText()).slice(0, 60));
-await look('desk-2').catch((e) => print(String(e).slice(0, 200)));
+const pressed = () => tk.locator('.smallerLine button').getAttribute('aria-pressed', { timeout: 2000 }).catch(() => 'none');
+print(await t.snap('desk-1'));
+await order(100); await read('desk, right after an order'); print('pressed', await pressed(), '| button', (await tk.locator('button.cta').first().innerText()).slice(0, 60));
+print(await t.snap('desk-2'));
+await tk.locator('.smallerLine button').click(); await page.waitForTimeout(600); await read('desk, pressed'); print('pressed', await pressed());
+print(await t.snap('desk-3'));
+await tk.locator('[data-label="Size"] input').first().fill('800'); await page.waitForTimeout(500); await read('desk, 800 typed'); print('pressed', await pressed());
