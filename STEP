@@ -5,9 +5,9 @@ const words = async (p = page) => (await p.locator('body').innerText()).replace(
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const errors = []; const hears = (p) => { p.on('pageerror', (e) => errors.push('ERR ' + String(e).slice(0, 200))); p.on('console', (m) => m.type() === 'error' && errors.push('console ' + m.text().slice(0, 160))); };
 hears(page);
-const got = async (path, p = page) => { const files = []; const h = (r) => { const u = r.url(); if (/\.woff2/.test(u)) files.push(u.split('/').pop()); }; p.on('response', h); await p.goto('https://app.local-test.invalid' + path, { waitUntil: 'commit' }).catch(() => {}); await wait(4500); p.off('response', h); return path + ' letters: ' + files.join(', ') + ' | families drawn: ' + await p.evaluate(() => [...new Set([...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family))].join(', ')); };
-print(await got('/trade/futures')); print(await t.snap('try-19556-desk'));
-print(await got('/home')); print(await got('/login')); 
-await t.go('/home'); await t.go('/trade/futures'); await wait(2000); print(await t.snap('try-19556-desk-from-home'));
-const ph = await home('phone'); print(await got('/home', ph.page)); print(await ph.snap('try-19556-phone'));
+await page.goto('https://app.local-test.invalid/home').catch(() => {}); await wait(4000); print(await t.snap('try-19547-home'));
+print(await page.evaluate(async () => { const out = []; for (const e of performance.getEntriesByType('resource')) if (/\.woff2/.test(e.name)) out.push(e.name.split('/').pop() + ' ' + e.encodedBodySize); return out.join(', '); }));
+await page.evaluate(() => { const d = document.createElement('div'); d.id = 'probe'; d.style.cssText = 'position:fixed;inset:auto 0 0 0;z-index:9999;background:#0b0c0c;color:#fff;font-size:22px;padding:14px;line-height:1.6'; d.innerHTML = 'Bitcoin ₿ Ethereum Ξ ä é ö ü ß ñ ç € £ ¥ Привет Tiếng Việt Łódź ğ ş −$1,234.56 +0.81% → ↑ ↓ ≈ ≥'; document.querySelector('.glass, #root > *, body')?.append(d); }); await wait(1500); print(await t.snap('try-19547-letters'));
+await t.go('/money'); await wait(1500); print(await t.snap('try-19547-money'));
+const ph = await home('phone'); await ph.page.goto('https://app.local-test.invalid/home'); await wait(3500); print(await ph.snap('try-19547-phone'));
 print('ERRORS ' + JSON.stringify(errors));
