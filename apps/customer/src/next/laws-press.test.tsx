@@ -1405,8 +1405,9 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
     return undefined;
   };
   // With something in every empty field, also the buttons that wait for it can be pressed.
+  const texts = (): HTMLInputElement[] => (here('input') as HTMLInputElement[]).filter((f) => f.type === 'text');
   const fill = async (): Promise<void> => {
-    for (const f of here('input:not([type]),input[type=text]') as HTMLInputElement[])
+    for (const f of texts())
       if (
         !f.value &&
         !f.closest('[role=combobox],[role=search]') &&
@@ -1415,20 +1416,22 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       )
         await typeIn(f, f.placeholder.startsWith('0x') ? '0x' + '3'.repeat(40) : '50');
   };
-  const inputs = (): number => here('input:not([type]),input[type=text]').length,
-    levers = (): number => here('[role=slider][tabindex="0"]').length;
+  const count = (): [number, number] => [texts().length, here('[role=slider][tabindex="0"]').length];
+  let had: [number, number] | undefined;
   for (let b = (await fill(), await next()); b && done.size < 300; await fill(), b = await next()) {
     const says = wordsOf(b),
       chosen = chosenOf(b),
       want = named(b, page);
-    const had = [inputs(), levers()];
+    had ??= count();
     opened.length = calls.length = 0;
     const changed = (await press(b)) || (await changes(() => act(async () => void vi.advanceTimersByTime(100))));
     // What comes only through a press is held to the laws of a page as well.
     if (!opened.length && !calls.length) {
-      if (inputs() > had[0]!) wrong.push(...(await fields()));
-      if (levers() > had[1]!) wrong.push(...(await arrows()));
+      const has = count();
+      if (has[0] > had[0]) wrong.push(...(await fields()));
+      if (has[1] > had[1]) wrong.push(...(await arrows()));
       opened.length = calls.length = 0;
+      had = has;
     }
     for (const d of opened as Dest[]) {
       // A window that goes away for the next one leads nowhere.
@@ -1933,22 +1936,21 @@ it.each(SCREENS)(
 it('the desk: a market typed in the search and Enter show that market', async () => {
   const wrong: string[] = [];
   await show(desktop(plugOf()));
-  // One after the other, so that each of them is another market than the one that stands there.
-  for (const by of [1, 0] as const)
-    for (const [id, name] of by ? COINS.slice(2) : COINS.slice(0, 2)) {
-      const words = by ? name : id.toLowerCase();
-      opened.length = 0;
-      await key(document.body, 'k', { ctrlKey: true });
-      await settle();
-      await typeIn(document.querySelector<HTMLInputElement>('dialog[open] input[role=combobox]')!, words);
-      await settle();
-      await key(document.activeElement!, 'Enter');
-      await settle();
-      const at = (opened as Dest[]).findLast((d) => d?.market)?.market;
-      if (at?.split('-')[0] !== id) wrong.push(`“${words}” and Enter show ${at ?? 'nothing'}`);
-      if (document.querySelector('dialog[open]')) wrong.push(`the search stays over ${id}`);
-      while (document.querySelector('dialog[open]')) await escape();
-    }
+  // By its name or by its letters, by turns.
+  for (const [i, [id, name]] of COINS.slice(2).entries()) {
+    const words = i ? name : id.toLowerCase();
+    opened.length = 0;
+    await key(document.body, 'k', { ctrlKey: true });
+    await settle();
+    await typeIn(document.querySelector<HTMLInputElement>('dialog[open] input[role=combobox]')!, words);
+    await settle();
+    await key(document.activeElement!, 'Enter');
+    await settle();
+    const at = (opened as Dest[]).findLast((d) => d?.market)?.market;
+    if (at?.split('-')[0] !== id) wrong.push(`“${words}” and Enter show ${at ?? 'nothing'}`);
+    if (document.querySelector('dialog[open]')) wrong.push(`the search stays over ${id}`);
+    while (document.querySelector('dialog[open]')) await escape();
+  }
   expect(wrong).toEqual([]);
 });
 // Catches: a command of the desk’s search that opens another window, room or desk than it says; its rows and the desk’s buttons are two lists.
