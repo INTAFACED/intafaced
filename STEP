@@ -1,0 +1,5 @@
+t = await home('phone');
+print(await t.long('BTC', 200, { leverage: 5, stop: 48500, target: 52000 }));
+await t.go('/markets/BTC').catch((e) => print('go: ' + e.message.slice(0, 200)));
+print(page.url());
+await t.snap('after');
