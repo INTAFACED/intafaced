@@ -12,6 +12,8 @@ export async function serve(dist, { visitor = true } = {}) {
   const files = filesOf(dist), packed = new Map(), missing = new Set(), shift = Date.now() - recording.at;
   for (const name of files.names()) if (/\.(js|css|html|svg|json|webmanifest)$/.test(name)) packed.set(name, zlib.brotliCompressSync(files.read(name).body, q(6)));
   const answerTo = (part) => {
+    // Whoever signs out is a visitor from then on.
+    if (/auth\.logout/.test(part)) return (visitor = true), { status: 200, body: { result: { data: { ok: true } } } };
     if (visitor && / \/api\/identity\/trpc\/auth\.refresh/.test(part)) return recording.nobody;
     const found = (visitor && recording.visitor[part]) || recording.answers[part] || alike(part);
     if (!found) missing.add(part.slice(0, 140));
