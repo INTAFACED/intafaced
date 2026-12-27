@@ -5,7 +5,9 @@
 import { afterEach, expect, it } from 'vitest';
 import type { OrderView } from '@intafaced/partner-desk-contract';
 import type { Person } from '../support/client.js';
+import { sleep } from '@intafaced/contracts/sleep';
 import { throughout, until } from '@intafaced/feature-test-kit';
+import { serviceAt } from '../support/processes.js';
 import { World } from '../support/world.js';
 
 let world: World;
@@ -137,12 +139,16 @@ it('both ask as much as they can for more than a minute: together they stay unde
       }),
     ]);
   };
-  await Promise.all([load(member.base, 'here'), load(other, 'other')]);
+  // Who still waits for a share when the time is over can wait another minute for it. So both copies end here: nothing is on its way any more
+  // when the points are counted, and a trade that only this breaks off counts for neither of the two.
+  await Promise.race([Promise.all([load(member.base, 'here'), load(other, 'other')]), sleep(time)]);
+  const ways = [new Set(went), new Set(refused)];
+  await Promise.all([member.base, other].map((url) => serviceAt(url).kill()));
   const most = (await world.pointsInAMinute()).at(-1)!;
   process.stdout.write(`SHARE two copies ${JSON.stringify(most)}\n`);
   expect(most).toMatchObject({ share: 400 });
   expect(most.most).toBeLessThanOrEqual(400);
   // Both wanted more than there was, and both got some of it.
   expect(most.most).toBeGreaterThan(300);
-  expect([went, refused]).toEqual([new Set(['here', 'other']), new Set(['here', 'other'])]);
+  expect(ways).toEqual([new Set(['here', 'other']), new Set(['here', 'other'])]);
 }, 300_000);
