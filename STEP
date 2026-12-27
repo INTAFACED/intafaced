@@ -1,5 +1,5 @@
 const T = await open('phone'); const p = T.page;
-const amt = p.getByRole('textbox', {name:'Amount', exact:true}).filter({visible:true}).last(); await amt.fill('17.17'); await p.waitForTimeout(3000);
-await T.snap('withdraw-form-empty-wallet');
-print((await p.locator('body').innerText()).slice(-900));
-print(await p.locator('button:visible').allInnerTexts());
+await p.getByRole('button', {name:'Review', exact:true}).filter({visible:true}).last().click(); await p.waitForTimeout(5000);
+await T.snap('review-empty-wallet');
+const txt = await p.locator('body').innerText(); print(txt.slice(txt.lastIndexOf('Money moved')>0 ? -1000 : -1000));
+print((await p.locator('button:visible').allInnerTexts()).slice(-8));
