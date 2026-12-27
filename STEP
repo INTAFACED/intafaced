@@ -1,17 +1,27 @@
-const text = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
-const d = page.getByRole('dialog',{name:'Your account'});
-const email = await d.getByRole('textbox',{name:'Email, phone or handle'}).inputValue();
-await d.getByRole('button',{name:'Sign in',exact:true}).click();
-const asks = page.getByRole('heading',{name:'New on this browser',exact:true});
-await Promise.race([asks.waitFor({timeout:15000}), page.waitForURL(u=>!u.pathname.startsWith('/login'),{timeout:15000})]).catch(()=>{});
-if (await asks.isVisible()) await page.getByRole('textbox',{name:'The 6 digits'}).fill(await t.mailedCode(email,'new-device-code'));
-const q = page.getByRole('button',{name:'Copy it here'}).first();
+const o = await open('phone'), p = o.page;
+const text = async () => (await p.locator('body').innerText()).replace(/\s+/g,' ');
+await p.context().clearCookies(); await p.goto('https://app.local-test.invalid/home');
+const b = p.getByRole('button',{name:/Borrow a public account/}).first();
+await b.waitFor({timeout:25000}); await b.click();
+await p.getByText('Make an account to keep it').first().waitFor({timeout:25000});
+const g = p.goto.bind(p);
+p.goto = async (u,...r) => { if (!/\/login/.test(String(u))) return g(u,...r);
+  const all = await p.getByRole('button',{name:'Sign in',exact:true}).filter({visible:true}).all();
+  const at = await Promise.all(all.map(async x=>({x,b:await x.boundingBox(),k:await x.getAttribute('class')})));
+  at.sort((a,c)=>a.b.y-c.b.y); print('sign-ins', at.map(v=>v.k+'@'+Math.round(v.b.x)+','+Math.round(v.b.y)).join(' | ')); await at[0].x.click(); };
+try { await home('phone'); } catch (e) {
+  print('by hand:', String(e.message).slice(0,80));
+  const f = p.locator('form').filter({has:p.getByRole('textbox',{name:'Password'})}).last();
+  const email = await p.getByRole('textbox',{name:'Email, phone or handle'}).inputValue();
+  await f.getByRole('button',{name:'Sign in',exact:true}).click();
+  const asks = p.getByRole('heading',{name:'New on this browser',exact:true});
+  await Promise.race([asks.waitFor({timeout:15000}), p.waitForURL(u=>!u.pathname.startsWith('/login'),{timeout:15000})]).catch(()=>{});
+  if (await asks.isVisible()) await p.getByRole('textbox',{name:'The 6 digits'}).fill(await o.mailedCode(email,'new-device-code'));
+} finally { p.goto = g; }
+const q = p.getByRole('button',{name:'Copy it here'}).first();
 await q.waitFor({timeout:25000}).catch(()=>print('NO QUESTION'));
-await page.waitForTimeout(3000);
-print('after:', (await text()).slice(0,400), '|| question:', await page.locator('.ft-accept').first().innerText().catch(()=>'none')); await t.snap('question');
-// begins anew
-await page.reload(); await q.waitFor({timeout:25000}).catch(()=>print('NO QUESTION AFTER RELOAD'));
-print('reload:', await page.locator('.ft-accept').first().innerText().catch(()=>'none')); 
-// no
-await page.getByRole('button',{name:'Close reading'}).first().click(); await page.waitForTimeout(3000);
-print('closed:', (await text()).slice(0,350), 'question', await q.count()); await t.snap('closed');
+await p.waitForTimeout(2000);
+print('phone:', (await text()).slice(0,250), '|| question:', await p.locator('.ft-accept').first().innerText().catch(()=>'none'));
+await q.scrollIntoViewIfNeeded(); await o.snap('question');
+await q.click(); await p.waitForTimeout(12000);
+print('yes:', (await text()).slice(0,350), '|| question', await q.count()); await o.snap('copied');
