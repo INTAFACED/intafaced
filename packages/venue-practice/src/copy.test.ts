@@ -1173,9 +1173,12 @@ describe('a visitor sees an account and gets none', () => {
     const waits = [await looks('busy', busy), await looks('slow', slow), await looks('one more', slow)];
     expect(await waits[0]!()).toMatchObject({ state: 'coming', closed: [{ result: a('12') }] });
     expect(turns.slice(2)).toEqual(['person', 'past']);
-    expect(await waits[1]!()).toMatchObject({ state: 'coming', closed: [] });
+    // How it ended is known at once, and never what it came to. That holds for whoever finds no room in this minute, too.
+    const ended = { state: 'coming', closed: [], fills: [{ id: '4:sell' }] };
+    expect(await waits[1]!()).toMatchObject(ended);
     expect(turns.slice(4)).toEqual(['person']);
-    expect(await waits[2]!()).toMatchObject({ state: 'too_often', closed: [] });
+    expect(await waits[2]!()).toMatchObject(ended);
+    expect(turns).toHaveLength(5);
 
     answer();
     for (const before of [people[0]!, waits[0]!]) {
