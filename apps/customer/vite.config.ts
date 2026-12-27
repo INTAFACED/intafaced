@@ -159,12 +159,14 @@ export async function deskFrame(): Promise<string> {
       target: 'es2022',
       write: false,
       minify: false,
+      cssMinify: true,
       lib: { entry: 'src/next/frame/index.ts', formats: ['iife'], name: 'deskFrame' },
     },
   });
   const files = [built].flat().flatMap((one) => ('output' in one ? one.output : []));
   const [script] = files;
-  if (files.length !== 1 || script?.type !== 'chunk') throw new Error(`The desk's frame is ${files.length} files. The head can run only one.`);
+  if (files.length !== 1 || script?.type !== 'chunk')
+    throw new Error(`The desk's frame is ${files.length} files. The head can run only one.`);
   return script.code;
 }
 

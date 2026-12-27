@@ -101,7 +101,11 @@ it('stands as the desk somebody comes back to', () => {
 it('shows how a person set up their desk, and says its name only to them', async () => {
   localStorage.setItem('intafaced.next.size.desk.plain', '1');
   const hers = pulled(40),
-    named = { ...hers, on: 'mine', all: [...hers.all, { ...hers.all.find((one) => one.id === 'trading')!, id: 'mine', name: 'Rent money', made: null }] };
+    named = {
+      ...hers,
+      on: 'mine',
+      all: [...hers.all, { ...hers.all.find((one) => one.id === 'trading')!, id: 'mine', name: 'Rent money', made: null }],
+    };
   keep(ANN, named);
   keep(BOB, pulled(-20));
   signedInLast(ANN);

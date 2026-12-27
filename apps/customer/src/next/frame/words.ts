@@ -1,6 +1,6 @@
 /**
  * What is written on the desk before anything is known: its bar, the names of its boxes, its foot. Each word stands in the element that the desk itself
- * writes it in, so that the desk's own sheet puts both on the same pixels; `frame.test.ts` holds them together. No figure is among them.
+ * writes it in, so that the desk's own sheet puts both on the same pixels; `words.test.tsx` holds them together. No figure is among them.
  */
 import { cap, keys } from '../base/keys';
 import { type Desk, type Desks, desksOn, type SetUp, TOLD } from '../ui/desk/boxes/desks';
@@ -73,7 +73,7 @@ export const foot = (): HTMLElement =>
     h('span', '', h('i', 'dot'), h('span', 'sayAll', 'Opening the desk…'), h('span', 'sayShort', 'Opening the desk…')),
     grow(),
     h('button', '', '↑ ↓ Markets'),
-    h('button', '', `${keys('mod K')} Search`),
+    h('button', '', keys('mod K'), ' Search'),
     h('button', '', '?'),
     h('button', '', 'What can hurt me?'),
   );
@@ -187,17 +187,15 @@ export function inBox(g: Group, { desk, who, market, times: all }: Known, { w }:
       );
     }
     case 'book':
-      return h(
-        'section',
-        'panel book',
-        head(is.name),
-        h('div', 'level labels', 'Price', h('span', '', 'Size'), h('span', '', 'Total')),
-      );
+      return h('section', 'panel book', head(is.name), h('div', 'level labels', 'Price', h('span', '', 'Size'), h('span', '', 'Total')));
     case 'trades':
       return h(
         'section',
         'panel prints',
-        head(h('div', 'tabs', h('button', 'active', 'Trades'), h('button', '', 'Large')), ...(tabs ? [grow(), h('button', '', 'Large')] : [])),
+        head(
+          h('div', 'tabs', h('button', 'active', 'Trades'), h('button', '', 'Large')),
+          ...(tabs ? [grow(), h('button', '', 'Large')] : []),
+        ),
       );
     case 'ticket':
       return h('section', 'panel ticket', head(is.name, grow()));

@@ -48,6 +48,50 @@ it.each([
   ]);
 });
 
+// Catches: the desk's frame over another page, on a phone or over the film's last picture; a desk without letters, or with letters that wait behind the
+// app's scripts; and a frame that breaks and takes the page's files with it.
+const FRAME = 'var deskFrame = function (is) { framed(is); };';
+it.each([
+  ['/trade/futures', '', 1440, true],
+  ['/trade/futures/', '?symbol=ETH-PERP', 1440, true],
+  ['/trade/futures', '?from=film&place=order', 1440, false],
+  ['/trade/futures', '', 393, false],
+  ['/', '', 1440, false],
+  ['/login', '', 1440, false],
+])('draws the desk before its files are here: %s%s in a window of %i, %s', (pathname, search, width, drawn) => {
+  const framed = vi.fn(() => {
+    throw new Error('broken');
+  });
+  vi.stubGlobal('framed', framed);
+  vi.stubGlobal('navigator', {});
+  vi.stubGlobal('location', { pathname, search });
+  vi.stubGlobal('screen', { width: 1440, height: 900 });
+  vi.stubGlobal('innerWidth', width);
+  new Function(bootScript(FILES, FRAME, ['/start.css', '/desk.css']))();
+  expect(framed.mock.calls).toEqual(drawn ? [[{ sheets: ['/start.css', '/desk.css'], letters: '/desk.woff2', asked: undefined }]] : []);
+  const hints = [...document.head.querySelectorAll('link:not(#film-held)')].map((one) => one.getAttribute('href')!);
+  expect(hints).toHaveLength(drawn ? 2 : 3);
+  expect(hints.includes('/desk.woff2')).toBe(!drawn && pathname.startsWith('/trade') && width > 1000);
+});
+
+// Catches: a desk drawn for whoever was here last, although the server has named somebody else or nobody, and one drawn for nobody because it didn't answer.
+it.each([
+  [200, 'ann', 'ann'],
+  [401, undefined, null],
+  [403, undefined, null],
+  [503, undefined, undefined],
+])('tells the frame whose page this is: an answer of %i with %s is %s', async (status, userId, told) => {
+  vi.stubGlobal('navigator', { locks: { request: (_: string, turn: () => unknown) => Promise.resolve(turn()) } });
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ result: { data: { userId } } }), { status })));
+  vi.stubGlobal('location', { pathname: '/trade/futures', search: '' });
+  vi.stubGlobal('innerWidth', 1440);
+  const tell = vi.fn();
+  vi.stubGlobal('framed', ({ asked }: { asked: { tell?: typeof tell } }) => (asked.tell = tell));
+  new Function(bootScript(FILES, FRAME))();
+  await new Promise((go) => setTimeout(go, 20));
+  expect(tell.mock.calls).toEqual(told === undefined ? [] : [[told]]);
+});
+
 // Catches: a dark or white page between the film's last picture and ours, one that waits for ever when our files don't come, a figure or a press while it waits,
 // and a wait for anybody else. And the boxes of one desk that another one then replaces (#19090).
 const KEPT = 'intafaced.next.visitor.desk:boxes';

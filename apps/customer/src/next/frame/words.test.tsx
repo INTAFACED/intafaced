@@ -45,7 +45,7 @@ const plug = new Proxy(
     get: (all, name) =>
       name in all
         ? all[name as keyof Plug]
-        : /^(account|fills|holdings|trades|activity)$/.test(String(name))
+        : /^(account|fills|holdings|trades|activity|events)$/.test(String(name))
           ? live()
           : /^(quote|book|prints|candles|preview)$/.test(String(name))
             ? () => live()
@@ -65,8 +65,10 @@ function said(root: ParentNode): Map<string, string> {
   for (const part of root.querySelectorAll('.topbar, .foot, .box:not([hidden])')) {
     const name = part.getAttribute('data-box') ?? part.className.split(' ')[0]!;
     const walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.nodeValue!.trim()) all.set(`${name}: ${n.nodeValue!.trim()} in ${way(n.parentElement)}`, name);
-    for (const path of part.querySelectorAll('path')) all.set(`${name}: icon ${path.getAttribute('d')} in ${way(path.closest('svg'))}`, name);
+    for (let n = walk.nextNode(); n; n = walk.nextNode())
+      if (n.nodeValue!.trim()) all.set(`${name}: ${n.nodeValue!.trim()} in ${way(n.parentElement)}`, name);
+    for (const path of part.querySelectorAll('path'))
+      all.set(`${name}: icon ${path.getAttribute('d')} in ${way(path.closest('svg'))}`, name);
   }
   return all;
 }
@@ -106,6 +108,8 @@ it('says nothing that the desk does not say in the same element', async () => {
   // The foot says what the page is doing, and that is another thing before the desk is here.
   const others = [...ours.keys()].filter((one) => !real.has(one) && !one.includes('Opening the desk…'));
   expect(others).toEqual([]);
-  expect(new Set(ours.values())).toEqual(new Set(['topbar', 'foot', 'account1', 'watchlist1', 'strip1', 'chart1', 'book1', 'positions1', 'ticket1']));
+  expect(new Set(ours.values())).toEqual(
+    new Set(['topbar', 'foot', 'account1', 'watchlist1', 'strip1', 'chart1', 'book1', 'positions1', 'ticket1']),
+  );
   expect(ours.size).toBeGreaterThan(50);
 });

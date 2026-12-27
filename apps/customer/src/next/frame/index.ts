@@ -20,6 +20,8 @@ import { bar, foot, inBox, type Who } from './words';
 interface Given {
   /** The desk's own sheets, in the order in which the app loads them. */
   sheets: readonly string[];
+  /** The file with the desk's letters. */
+  letters?: string | undefined;
   /** Whoever the head script asked. It tells who this is as soon as the server has said so. */
   asked: { tell?: (userId: string | null) => void } | undefined;
 }
@@ -70,7 +72,7 @@ const market = (): string => {
 /** Whether everything that stands in a real desk has come. Its parts may follow it by a moment. */
 const whole = (desk: Element): boolean => !desk.querySelector('.box:not([hidden]) > .boxHost > .pending');
 
-export default function frame({ sheets, asked }: Given): void {
+export default function frame({ sheets, letters, asked }: Given): void {
   const page = document.documentElement,
     film = kept(() => sessionStorage, HERE) ?? kept(() => localStorage, BEGINS);
   sizeAhead('desk');
@@ -157,7 +159,7 @@ export default function frame({ sheets, asked }: Given): void {
       said = true;
       draw();
     };
-  void words(shade, sheets).then(
+  void words(shade, sheets, letters).then(
     () => {
       if (over) return;
       dressed = true;
@@ -169,20 +171,23 @@ export default function frame({ sheets, asked }: Given): void {
   );
 }
 
-/** Brings the desk's own sheets, and with them its letters. */
-async function words(shade: ShadowRoot, sheets: readonly string[]): Promise<void> {
-  const links = sheets.map((href) => h('link', { rel: 'stylesheet', crossorigin: 'anonymous', href }) as HTMLLinkElement);
-  const come = links.map((link) => new Promise((here, gone) => ((link.onload = here), (link.onerror = gone))));
+/**
+ * Brings the desk's own sheets and letters. A letter that is asked for like this goes ahead of the app's scripts on the line, where one that is only
+ * hinted at would wait behind all of them.
+ */
+async function words(shade: ShadowRoot, sheets: readonly string[], letters: string | undefined): Promise<void> {
+  const links = sheets.map((href) => h('link', { rel: 'stylesheet', crossorigin: 'anonymous', href }) as HTMLLinkElement),
+    come = links.map((link) => new Promise((here, gone) => ((link.onload = here), (link.onerror = gone)))),
+    inter = letters && new FontFace('Inter', `url(${letters})`, { weight: '100 900' });
   shade.prepend(...links);
-  await Promise.all(come);
-  // A sheet in a shadow tree brings no letters, so the page gets the desk's from it: the same files that the app is about to name.
+  if (inter) document.fonts.add(inter);
+  await Promise.all([...come, inter && inter.load()]);
+  // The signs on the keys are this computer's own letters. A sheet in a shadow tree brings none, so the page gets them from it.
   for (const { sheet } of links)
     for (const rule of sheet?.cssRules ?? [])
       if (rule instanceof CSSFontFaceRule) {
-        const is = (name: string): string => rule.style.getPropertyValue(name),
-          family = is('font-family').replace(/["']/g, '');
-        if (family !== 'Inter' && family !== 'Keys') continue;
-        document.fonts.add(new FontFace(family, is('src'), { weight: is('font-weight'), unicodeRange: is('unicode-range') || 'U+0-10FFFF' }));
+        const is = (name: string): string => rule.style.getPropertyValue(name);
+        if (is('font-family').replace(/["']/g, '') !== 'Keys') continue;
+        document.fonts.add(new FontFace('Keys', is('src'), { weight: is('font-weight'), unicodeRange: is('unicode-range') }));
       }
-  await document.fonts.load('450 12px Inter');
 }

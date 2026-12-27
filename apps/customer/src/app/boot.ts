@@ -170,7 +170,13 @@ export const bootScript = (files: PageFiles, frame = '', sheets: readonly string
       line.append(again);
     });
   }
+  // Until the files are here the desk's own frame stands (\`next/frame/\`), for everybody who doesn't come from the film. It asks for the letters itself.
+  if (page === 'desk' && !narrow && !/[?&]from=film(&|$)/.test(location.search)) try {
+    ${frame}
+  } catch (e) {}
+  var framed = typeof deskFrame === 'function', letters;
   files[page !== 'door' && narrow ? 'phone' : page].forEach(function (href) {
+    if (framed && /[.]woff2$/.test(href)) return void (letters = href);
     var hint = document.createElement('link');
     hint.rel = /[.]js$/.test(href) ? 'modulepreload' : 'preload';
     if (hint.rel === 'preload') hint.as = /[.]css$/.test(href) ? 'style' : 'font';
@@ -178,10 +184,8 @@ export const bootScript = (files: PageFiles, frame = '', sheets: readonly string
     hint.setAttribute('href', href);
     document.head.append(hint);
   });
-  // The files are on their way. Until they are here the desk's own frame stands (\`next/frame/\`), for everybody who doesn't come from the film.
-  if (page === 'desk' && !narrow && !/[?&]from=film(&|$)/.test(location.search)) try {
-    ${frame}
-    if (typeof deskFrame === 'function') deskFrame({ sheets: ${JSON.stringify(sheets)}, asked: asked });
+  if (framed) try {
+    deskFrame({ sheets: ${JSON.stringify(sheets)}, letters: letters, asked: asked });
   } catch (e) {}
 })();
 `;
