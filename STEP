@@ -1,0 +1,17 @@
+t = await home('laptop');
+const p = t.page ?? page; p.setDefaultTimeout(5000);
+const base = new URL(p.url()).origin, w = (ms) => p.waitForTimeout(ms);
+const seen = async (re, sel = 'button, summary, a, [role=button], [role=radio], [role=tab], label') => { const l = p.locator(sel).filter({ hasText: re }); for (let i = (await l.count()) - 1; i >= 0; i--) { const o = l.nth(i); if ((await o.isVisible().catch(() => false)) && !(await o.evaluate((e) => !!e.closest('[inert]') || e.disabled).catch(() => true))) return o; } return null; };
+const hit = async (re) => { const o = await seen(re); if (!o) return false; await o.click({ timeout: 3000 }).catch(() => {}); await w(500); return true; };
+const hold = async (re, ms = 2200) => { const o = await seen(re); if (!o) return false; const said = (await o.innerText()).replace(/\s+/g, ' '); const b = await o.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await w(ms); await p.mouse.up(); return said; };
+const text = async (n = 500) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(-n);
+const buttons = () => p.evaluate(() => [...document.querySelectorAll('button')].filter((b) => !b.closest('[inert]') && b.offsetParent).map((b) => (b.disabled ? 'OFF ' : '') + b.innerText.replace(/\s+/g, ' ').slice(0, 34)).filter(Boolean).join(' | '));
+const listen = () => p.evaluate(() => { const re = /[^.\n]*(can.t be read|can.t see|cannot be read|couldn.t|unknown|not known|unavailable|no longer)[^.\n]*/gi; const S = (window.__said = {}); const t0 = performance.now(); const look = () => { for (const m of document.body.innerText.match(re) ?? []) { const k = m.trim().slice(0, 120); (S[k] ??= [Math.round(performance.now() - t0), 0])[1] = Math.round(performance.now() - t0); } window.__f = requestAnimationFrame(look); }; look(); });
+const heard = () => p.evaluate(() => { cancelAnimationFrame(window.__f); return JSON.stringify(window.__said); });
+await p.goto(base + '/coin/SOL'); await w(2500);
+await hit(/^Long/); print(await buttons());
+await p.getByRole('textbox', { name: /^(worth|amount|size)/i }).last().fill('900').catch(() => print('no field'));
+await hit(/^None$/); await w(800); print(await buttons());
+print('review', await hit(/^Review/)); await w(1500); print(await buttons());
+print('hold', await hold(/^Hold to/)); await w(3500); print(await text(400));
+await p.goto(base + '/home'); await w(3000); print((await text(3000)).slice(0, 1500)); await t.snap('c0-home');
