@@ -1,3 +1,2 @@
-await page.getByText('This trade, from its first order on').click(); await page.waitForTimeout(1800); await t.snap('07-this-trade');
-print((await page.evaluate(() => (document.querySelector('[role=dialog]')||document.body).innerText)).slice(0,1500));
-await page.keyboard.press('Escape'); await page.waitForTimeout(600); await page.keyboard.press('Escape'); await page.waitForTimeout(1500); await t.snap('08-home-with-trade');
+print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog]')].map(d=>`[${d.getAttribute('aria-label')}|${d.offsetParent!==null}] ${d.innerText.slice(0,900)}`).join('\n---\n')));
+print('BODY', (await page.evaluate(() => document.body.innerText)).slice(0,900));
