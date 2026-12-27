@@ -1,7 +1,0 @@
-t = await home('laptop');
-const p = t.page, out = [];
-const body = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' · ');
-const s = Date.now(); await p.locator('button:visible', { hasText: /^Leave$/ }).first().click({ timeout: 5000 });
-await p.waitForFunction(() => /Everything you have/.test(document.body.innerText), null, { timeout: 9000 }).then(() => out.push('own account back after ms ' + (Date.now() - s)), () => out.push('still borrowed'));
-await p.waitForTimeout(800); await t.snap('k-left'); out.push((await body()).slice(0, 200));
-print(JSON.stringify(out, null, 1));
