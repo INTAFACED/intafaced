@@ -1,11 +1,5 @@
-await page.keyboard.press('Escape');
 t = await open('phone'); page = t.page;
-await page.reload(); await page.waitForTimeout(8000);
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.locator('button:visible',{hasText:/^Withdraw$/}).first().click(); await page.waitForTimeout(2000);
-await page.locator('button:visible',{hasText:/^25%$/}).first().click(); await page.waitForTimeout(2000);
-await t.snap('wd-iso-preview');
-print('preview: ' + /close them sooner/.test(await page.locator('body').innerText()));
-await page.locator('button:visible',{hasText:/^Review/}).first().click(); await page.waitForTimeout(4000);
-await t.snap('wd-iso-review');
-print('review: ' + /close them sooner/.test(await page.locator('body').innerText()));
+await page.locator('button:visible',{hasText:/^×$/}).first().click().catch(()=>page.keyboard.press('Escape')); await page.waitForTimeout(1500);
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.locator('button:visible',{hasText:/^Send$/}).first().click(); await page.waitForTimeout(2500);
+await t.snap('send-sheet');
