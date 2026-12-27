@@ -3,7 +3,13 @@ const where = 'https://app.local-test.invalid/trade/futures';
 const cdp = await page.context().newCDPSession(page); await cdp.send('Network.enable');
 await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 10e6 / 8, uploadThroughput: 10e6 / 8 });
 await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); await cdp.send('Network.clearBrowserCache');
-await page.addInitScript(() => { const push = window.fetch; window.__writes = []; window.fetch = function (u, o) { if (o?.method && o.method !== 'GET') window.__writes.push(Math.round(performance.now()) + ' ' + o.method + ' ' + String(u).slice(0, 90) + ' ' + String(o.body ?? '').slice(0, 100)); return push.apply(this, arguments); }; });
-const errs = []; page.on('pageerror', (e) => errs.push(String(e.stack ?? e).slice(0, 700)));
-await page.goto(where, { waitUntil: 'commit' }); await wait(4000);
-print('WRITES ' + JSON.stringify(await page.evaluate(() => window.__writes), null, 1)); print('ERRS ' + JSON.stringify(errs));
+const scripts = []; cdp.on('Debugger.scriptParsed', (s) => { if (/\/assets\/.*\.js/.test(s.url)) scripts.push(s); }); await cdp.send('Debugger.enable');
+await page.goto(where, { waitUntil: 'commit' }); await wait(3500);
+let found = null; for (const s of scripts) { const { scriptSource } = await cdp.send('Debugger.getScriptSource', { scriptId: s.scriptId }); const i = scriptSource.indexOf('__ifcAhead'); if (i >= 0 && !/boot-/.test(s.url)) { found = { url: s.url, src: scriptSource, i }; } }
+print('IN ' + found.url + ' ' + found.src.slice(found.i - 40, found.i + 1300));
+const logs = []; page.on('console', (m) => { if (/^AH /.test(m.text())) logs.push(m.text().slice(0, 1500)); });
+const lines = (at) => { const before = found.src.slice(0, at); return { lineNumber: before.split('\n').length - 1, columnNumber: at - before.lastIndexOf('\n') - 1 }; };
+const places = []; for (const m of found.src.matchAll(/delete\s+\w+(\[\w+\]|\.__ifcAhead)|\.gone\[\w+\]\s*=\s*!0/g)) if (Math.abs(m.index - found.i) < 3000) places.push(m.index);
+for (const at of places) print('BREAK ' + found.src.slice(at - 20, at + 40) + ' ' + JSON.stringify(await cdp.send('Debugger.setBreakpointByUrl', { url: found.url, ...lines(at), condition: `console.log('AH ' + Math.round(performance.now()) + ' ' + ${JSON.stringify(found.src.slice(at, at + 24))} + ' ' + (typeof e === 'string' ? e : '') + ' ' + new Error().stack.replace(/https:\\/\\/[^ ]*\\/assets\\//g, '').split('\\n').slice(2, 11).join(' < ')), false` })).slice(0, 200));
+await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); await cdp.send('Network.clearBrowserCache');
+await page.goto(where, { waitUntil: 'commit' }); await wait(3500); print(logs.slice(0, 14).join('\n'));
