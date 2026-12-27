@@ -12,7 +12,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const PAGES = { desk: ['/trade/futures', { viewport: { width: 1536, height: 730 }, deviceScaleFactor: 2 }, '.summit', 'last'], home: ['/home', { viewport: { width: 1536, height: 730 }, deviceScaleFactor: 2 }, '.glass', 'home'], phone: ['/home', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true }, '.ph', 'home'] };
 for (const visitor of [false, true]) for (const [name, [url, how, real, of]] of Object.entries(PAGES)) {
-  const server = await serve(path.join(dists, 'new'), { visitor }), c = await webkit.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'safari-')), { ...how, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
+  const server = await serve(path.join(dists, 'new'), { visitor }), b = await webkit.launch(), c = await b.newContext({ ...how, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
   for (const turn of ['first', 'back']) {
     const p = await c.newPage(), errors = [];
     p.on('pageerror', (e) => errors.push(String(e.stack ?? e).slice(0, 300)));
@@ -35,6 +35,7 @@ for (const visitor of [false, true]) for (const [name, [url, how, real, of]] of 
       requestAnimationFrame(see);
     }, [real, recording.at]);
     await p.goto(url, { waitUntil: 'commit' });
+    if (turn === 'back') for (const ms of [250, 350, 500]) { await wait(ms === 250 ? 250 : 150); await p.screenshot({ path: path.join(out, `safari-${name}-${visitor ? 'visitor' : 'person'}-back-${ms}.png`) }).catch(() => {}); }
     await wait(turn === 'first' ? 9000 : 5000);
     await p.screenshot({ path: path.join(out, `safari-${name}-${visitor ? 'visitor' : 'person'}-${turn}.png`) });
     let kept = null;
@@ -51,8 +52,9 @@ for (const visitor of [false, true]) for (const [name, [url, how, real, of]] of 
     const ok = !errors.length && t.real && t.frame !== undefined && !(t.frameEnd > t.real + 3500);
     if (!ok) bad++;
     console.log(`${ok ? 'GOOD' : 'FAULT'} SAFARI ${name} ${visitor ? 'visitor' : 'person'} ${turn} ${JSON.stringify(t)} ${kept ? 'kept ' + kept : ''} ${errors.join(' || ')}`);
-    await p.close();
+    // This build of the engine forgets what it keeps once no page of it is open. Safari itself doesn't (cachetest.mjs).
+    if (turn === 'back') await p.close();
   }
-  await c.close(); server.close();
+  await c.close(); await b.close(); server.close();
 }
 process.exit(bad ? 1 : 0);
