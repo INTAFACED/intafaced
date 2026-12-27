@@ -2,7 +2,7 @@ import { add, ZERO } from '@intafaced/ledger-client/money';
 import { encodeVenueWire, type UserVenueAccount } from '@intafaced/venue-contracts';
 import { describe, expect, it } from 'vitest';
 import { BOX_WEIGHT_BUDGET } from './budget.js';
-import { FILLS_LISTED, FILLS_PAGE_CAP, FUNDING_PAGE_CAP, HL_TESTNET_VENUE_ID, type Json } from './core.js';
+import { FILLS_LISTED, FILLS_PAGE_CAP, FUNDING_PAGE_CAP, HL_TESTNET_VENUE_ID, int, obj, type Json } from './core.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
 const MINUTE = 60_000;
@@ -75,6 +75,8 @@ function fundingAt(now: number): Row[] {
   return rows;
 }
 
+const timeOf = (row: Json) => int(obj(row, 'row').time, 'time');
+
 /** The exchange as it answers: oldest first, at most a page, and only the newest `listed` of all. */
 function exchange(of: (user: string, now: number) => { fills?: readonly Row[]; funding?: readonly Row[] }, listed = FILLS_LISTED) {
   let now = START;
@@ -83,7 +85,7 @@ function exchange(of: (user: string, now: number) => { fills?: readonly Row[]; f
     meta: () => ({ universe: COINS.map((name) => ({ name, szDecimals: 4, maxLeverage: 25 })) }),
     spotMeta: () => ({ tokens: [{ name: 'USDC', szDecimals: 8, weiDecimals: 8, index: 0 }], universe: [] }),
     userTwapSliceFillsByTime: () => [],
-    userFillsByTime: ({ user = '' }) => [...(of(user, now).fills ?? []).slice(-listed)],
+    userFillsByTime: ({ user = '' }) => (of(user, now).fills ?? []).slice(-listed),
     userFunding: ({ user = '' }) => [...(of(user, now).funding ?? [])],
   };
   const fetch = async (_url: string, init: { body: string }) => {
@@ -92,7 +94,7 @@ function exchange(of: (user: string, now: number) => { fills?: readonly Row[]; f
     const cap = body.type === 'userFunding' ? FUNDING_PAGE_CAP : FILLS_PAGE_CAP;
     const answer =
       Array.isArray(all) && body.startTime !== undefined
-        ? (all as readonly Row[]).filter(({ time }) => time >= body.startTime! && time <= (body.endTime ?? Infinity)).slice(0, cap)
+        ? all.filter((row) => timeOf(row) >= (body.startTime ?? 0) && timeOf(row) <= (body.endTime ?? Infinity)).slice(0, cap)
         : all;
     asked.push({ type: body.type, rows: Array.isArray(answer) ? answer.length : 0 });
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };

@@ -32,6 +32,12 @@ interface Gap {
   readonly toMs: number | null;
 }
 
+interface Read {
+  readonly rows: readonly Json[];
+  /** False: the next page couldn't be had. */
+  readonly ended: boolean;
+}
+
 /** 2,000 trades take about 100 KB. */
 const MOST_BYTES = 48 * 1024 * 1024;
 
@@ -39,11 +45,7 @@ const pack = (rows: readonly Json[]): Buffer => deflateRawSync(JSON.stringify(ro
 const unpack = ({ packed }: Part): readonly Json[] => JSON.parse(inflateRawSync(packed).toString('utf8'));
 
 /** The past as the venue lists it, one page after another. `read` gets everything so far, also when a page can't be had. */
-export async function walkPast(
-  q: PastQuestion,
-  { afterMs, toMs }: Gap,
-  read?: (rows: readonly Json[], whole: boolean) => void,
-): Promise<Json[]> {
+export async function walkPast(q: PastQuestion, { afterMs, toMs }: Gap, read?: (sofar: Read) => void): Promise<Json[]> {
   let rows: Json[] = [];
   let edge = 0;
   let startTime = Math.max(afterMs, q.from);
@@ -52,7 +54,7 @@ export async function walkPast(
     try {
       page = await (toMs === null ? q.ask(startTime) : q.ask(startTime, toMs));
     } catch (error) {
-      if (pages > 1) read?.(rows, false);
+      if (pages > 1) read?.({ rows, ended: false });
       throw error;
     }
     const lastMs = page.reduce<number>((last, row) => Math.max(last, q.timeOf(row)), startTime);
@@ -60,7 +62,7 @@ export async function walkPast(
     rows.push(...page);
     if (page.length >= q.cap && lastMs === startTime && page.length > edge) throw q.tooMany(startTime);
     if (page.length < q.cap || lastMs === startTime) {
-      if (pages > 1) read?.(rows, true);
+      if (pages > 1) read?.({ rows, ended: true });
       return rows;
     }
     edge = page.filter((row) => q.timeOf(row) === lastMs).length;
@@ -88,7 +90,7 @@ export class ClosedPast {
     const now = this.clock();
     const parts = (this.pasts.get(q.key) ?? []).filter(({ goodUntilMs }) => goodUntilMs > now);
     this.set(q.key, parts);
-    if (parts.length === 0) return walkPast(q, whole, (rows, ended) => this.keep(q, whole, rows, ended));
+    if (parts.length === 0) return walkPast(q, whole, (sofar) => this.keep(q, whole, sofar));
 
     const held = parts.map((part) => ({ ...part, rows: unpack(part) }));
     const gaps: Gap[] = [];
@@ -103,47 +105,51 @@ export class ClosedPast {
     const beginMs = held[0]?.afterMs === whole.afterMs && held[0].rows[0] !== undefined ? q.timeOf(held[0].rows[0]) : null;
     const [beginning, ...read] = await Promise.all([
       beginMs === null ? [] : q.ask(q.from, beginMs),
-      ...gaps.map(async (gap) => ({ ...gap, rows: await walkPast(q, gap, (rows, ended) => this.keep(q, gap, rows, ended)) })),
+      ...gaps.map(async (gap) => ({ ...gap, rows: await walkPast(q, gap, (sofar) => this.keep(q, gap, sofar)) })),
     ]);
     const begins = beginMs === null ? [] : at(held[0]?.rows ?? [], beginMs);
-    const asBefore =
-      beginning.length === begins.length &&
-      beginning.every((row, i) => JSON.stringify(row) === begins[i]) &&
-      held.every((part) => {
-        const next = read.find((gap) => gap.afterMs === part.toMs);
-        if (!next) return true;
-        const listed = new Set(at(next.rows, part.toMs));
-        return at(part.rows, part.toMs).every((row) => listed.has(row));
-      });
+    let asBefore = beginning.length === begins.length && beginning.every((row, i) => JSON.stringify(row) === begins[i]);
+    // the rows where a kept part ends come with what follows it, so each of them is told once
+    const told = held.map((part) => {
+      const next = read.find((gap) => gap.afterMs === part.toMs);
+      if (!next) return part;
+      const listed = new Set(at(next.rows, part.toMs));
+      asBefore &&= at(part.rows, part.toMs).every((row) => listed.has(row));
+      return { ...part, rows: part.rows.filter((row) => q.timeOf(row) !== part.toMs) };
+    });
     if (!asBefore) {
       this.set(q.key, []);
-      return walkPast(q, whole, (rows, ended) => this.keep(q, whole, rows, ended));
+      return walkPast(q, whole, (sofar) => this.keep(q, whole, sofar));
     }
-    return [...held, ...read].sort((a, b) => a.afterMs - b.afterMs).flatMap(({ rows }) => rows);
+    return [...told, ...read].sort((a, b) => a.afterMs - b.afterMs).flatMap(({ rows }) => rows);
   }
 
   /** What took more than one page to read, as far as it is over. Of a read that broke off, the last moment may lack rows. */
-  private keep(q: PastQuestion, { afterMs }: Gap, read: readonly Json[], ended: boolean): void {
+  private keep(q: PastQuestion, { afterMs }: Gap, { rows, ended }: Read): void {
     const before = this.pasts.get(q.key) ?? [];
-    if (q.most !== undefined && read.length >= q.most) return this.set(q.key, []);
+    if (q.most !== undefined && rows.length >= q.most) return this.set(q.key, []);
     const now = this.clock();
-    const brokeMs = ended ? Number.POSITIVE_INFINITY : read.reduce<number>((last, row) => Math.max(last, q.timeOf(row)), afterMs);
-    const rows = read.filter((row) => q.timeOf(row) > afterMs && q.timeOf(row) < brokeMs);
-    const parts: Part[] = [];
-    let from = afterMs;
-    for (let i = 0; i < rows.length;) {
-      const goodUntilMs = q.goodUntil(q.timeOf(rows[i]!), now);
-      let end = i;
-      while (end < rows.length && q.goodUntil(q.timeOf(rows[end]!), now) === goodUntilMs) end += 1;
-      const toMs = q.timeOf(rows[end - 1]!);
-      if (goodUntilMs !== null) parts.push({ afterMs: from, toMs, goodUntilMs, packed: pack(rows.slice(i, end)) });
-      from = toMs;
-      i = end;
+    const brokeMs = ended ? Number.POSITIVE_INFINITY : rows.reduce<number>((last, row) => Math.max(last, q.timeOf(row)), afterMs);
+    const spans: { afterMs: number; toMs: number; goodUntilMs: number | null; rows: Json[] }[] = [];
+    for (const row of rows) {
+      const timeMs = q.timeOf(row);
+      if (timeMs <= afterMs || timeMs >= brokeMs) continue;
+      const goodUntilMs = q.goodUntil(timeMs, now);
+      const last = spans.at(-1);
+      if (last !== undefined && timeMs < last.toMs) return;
+      if (last?.goodUntilMs === goodUntilMs) {
+        last.rows.push(row);
+        last.toMs = timeMs;
+      } else spans.push({ afterMs: last?.toMs ?? afterMs, toMs: timeMs, goodUntilMs, rows: [row] });
     }
-    const isNew = (one: Part) => before.every((other) => one.toMs <= other.afterMs || one.afterMs >= other.toMs);
+    const parts = spans.flatMap(({ goodUntilMs, rows: over, ...span }): Part[] =>
+      goodUntilMs === null || before.some((other) => span.toMs > other.afterMs && span.afterMs < other.toMs)
+        ? []
+        : [{ ...span, goodUntilMs, packed: pack(over) }],
+    );
     this.set(
       q.key,
-      [...before, ...parts.filter(isNew)].sort((a, b) => a.afterMs - b.afterMs),
+      [...before, ...parts].sort((a, b) => a.afterMs - b.afterMs),
     );
   }
 
