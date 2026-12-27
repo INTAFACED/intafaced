@@ -14,7 +14,9 @@ def sub(t,core=True,feat=None):
     u=[c for c in t.getBestCmap() if (0x20<=c<=0x7e or c in (0xa0,0xb7,0xd7,0xb1,0xb0,0xa3,0xa7) or c>=0x2000)] if core else list(t.getBestCmap())
     s=subset.Subsetter(o); s.populate(unicodes=u); s.subset(t); return t
 def L(f,**k): 
-    t=TTFont(f); return instancer.instantiateVariableFont(t,k) if k else t
+    t=TTFont(f)
+    if not k: return t
+    t=instancer.instantiateVariableFont(t,k); b=io.BytesIO(); t.flavor=None; t.save(b); b.seek(0); return TTFont(b)
 print('glass as is again',w(L(G)))
 print('glass no names',w(sub(L(G),False)))
 for k in [dict(wdth=(100,104)),dict(wdth=(100,104),wght=(400,700)),dict(wdth=(100,104),wght=(200,700)),dict(wdth=100,wght=(400,700)),dict(wght=(400,700))]:
