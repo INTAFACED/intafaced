@@ -1,6 +1,14 @@
-const rig = page.context().rig; rig.fail = /\/api\/v1\/venue\/positions|accountLook/; rig.hits.clear();
-await page.evaluate(() => { try { localStorage.clear(); } catch {} });
+page.context().rig.fail = null;
+await page.reload(); await page.waitForTimeout(12000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(1500);
+await page.keyboard.type('if sol closes the hour below 56, buy $100 of sol perp'); await page.waitForTimeout(4000);
+await t.snap('open-plan-typed');
+await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
+await page.getByRole('tab',{name:/Open orders/}).click(); await page.waitForTimeout(3000);
+print('read', await page.locator('tr.waitRow').allInnerTexts().then(x=>x.map(s=>s.replace(/\s+/g,' '))));
+page.context().rig.fail = /\/api\/v1\/venue\/positions|accountLook/;
 await page.reload(); await page.waitForTimeout(16000);
 await page.getByRole('tab',{name:/Open orders/}).click(); await page.waitForTimeout(8000);
-await t.snap('plan-row-unread');
-print(await page.locator('tr.waitRow td').allInnerTexts(), [...rig.hits], await page.getByRole('tab',{name:/Positions/}).innerText());
+print('trade unread', await page.locator('tr.waitRow').allInnerTexts().then(x=>x.map(s=>s.replace(/\s+/g,' '))));
+await t.snap('both-plans-unread');
+page.context().rig.fail = null;
