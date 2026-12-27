@@ -1719,7 +1719,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
         stop(what, 'That far the price can’t fall.');
         return null;
       }
-      return text(toStep(m!, from + away * mul(from, a.n / 100n)));
+      return text(toStep(m!, from + away * mul(from, a.n / 80n)));
     }
     if (a.unit === 'r') {
       if (stopAt === null) {
