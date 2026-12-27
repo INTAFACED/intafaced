@@ -154,7 +154,7 @@ it('never fills an order at the book of a subscription it had ended', async () =
   const order = await buy(server);
   const before = Date.now();
   vi.setSystemTime(before + 11 * 60_000);
-  for (const dex of ['', 'xyz']) exchange.prices(dex);
+  for (const dex of Object.keys(LISTS)) exchange.prices(dex);
   exchange.book('BTC', '100011.0');
   exchange.holds = true;
   await vi.waitFor(() => expect(exchange.asked.at(-1)).toBe(`unsubscribe ${TESLA}`), 5_000);
