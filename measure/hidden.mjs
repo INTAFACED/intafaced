@@ -29,7 +29,7 @@ await sleep(4000);
 const first = (await ask('Target.getTargets')).targetInfos.find((x) => x.type === 'page' && x.url === at);
 for (let n = 0; n < 40; n++) { const all = (await ask('Target.getTargets')).targetInfos; if (all.some((x) => x.title === 'a')) break; await sleep(500); }
 await ask('Target.createTarget', { url: 'about:blank' });
-await sleep(6000);
+await sleep(25000);
 const { sessionId } = await ask('Target.attachToTarget', { targetId: first.targetId, flatten: true });
 const said = await ask('Runtime.evaluate', { expression: 'JSON.stringify([document.visibilityState, log])', returnByValue: true }, sessionId);
 console.log(said.result?.value ?? JSON.stringify(said));
