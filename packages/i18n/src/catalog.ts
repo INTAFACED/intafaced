@@ -228,7 +228,7 @@ export const en = {
   'notify.trade.auto_top_up.ended.body_unanswered':
     'Nothing goes into your {coin} trade by itself any more. The exchange never confirmed the last top-up, so look at the margin of that trade. You can still add margin yourself.',
   'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
-  'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. That would cost you ${cost}.',
+  'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. Getting there would cost you ${cost}.',
   'notify.trade.urgent.forced_close.body_liquidation_most': '{coin} is {distancePct}% from liquidation. That would cost you up to ${cost}.',
   'notify.trade.urgent.forced_close.body_unread': '{coin} is {distancePct}% from liquidation.',
   'notify.trade.urgent.no_stop.title': '{coin} has no auto-sell',

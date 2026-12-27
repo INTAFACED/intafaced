@@ -181,7 +181,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
 
     expect(push.sent).toHaveLength(4);
     expect(push.sent[0]?.title).toBe('BTC is near liquidation');
-    expect(push.sent[0]?.body).toBe('BTC is 4.2% from liquidation. That would cost you $4,189.41.');
+    expect(push.sent[0]?.body).toBe('BTC is 4.2% from liquidation. Getting there would cost you $4,189.41.');
     expect(push.sent[1]?.title).toBe('BTC has no auto-close');
     expect(push.sent[1]?.body).toBe('A 10% rise would close your BTC trade, costing $500.');
     expect(push.sent[2]?.title).toBe('BTC auto-sell is partial');
@@ -198,11 +198,13 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     const { push, targets, bus } = await setup();
     await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice-device-token' });
 
-    type Case = readonly [Partial<PayloadOf<'venueUrgentNotice'>>, string];
+    type Case = readonly [Partial<PayloadOf<'venueUrgentNotice'>>, certain: string, most?: string];
     const cases: readonly Case[] = [
       [
         { danger: 'forced_close', basis: 'liquidation', distancePct: '4.2' },
-        'SOL is 4.2% from liquidation. That would cost you $9,878.88.',
+        // A sure figure is what the way to that price costs. The most is what the liquidation itself can take.
+        'SOL is 4.2% from liquidation. Getting there would cost you $9,878.88.',
+        'SOL is 4.2% from liquidation. That would cost you up to $9,878.88.',
       ],
       [{ danger: 'no_stop' }, 'SOL’s worst day this year would close your trade, costing $9,878.88.'],
       [{ danger: 'no_stop', basis: 'ten_pct' }, 'A 10% fall would close your SOL trade, costing $9,878.88.'],
@@ -232,11 +234,11 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       ],
     ];
 
-    for (const [i, [over, certain]] of cases.entries()) {
+    for (const [i, [over, certain, most = certain.replace('$', 'up to $')]] of cases.entries()) {
       const notice = { symbol: 'SOL-PERP', coin: 'SOL', cost: '9,878.88', ...over };
       await bus.publish('venueUrgentNotice', makeUrgent({ ...notice, alertKey: `urgent:exact:${i}`, costIsMost: false }));
       await bus.publish('venueUrgentNotice', makeUrgent({ ...notice, alertKey: `urgent:most:${i}`, costIsMost: true }));
-      expect(push.sent.slice(-2).map((m) => m.body)).toEqual([certain, certain.replace('$', 'up to $')]);
+      expect(push.sent.slice(-2).map((m) => m.body)).toEqual([certain, most]);
     }
   });
 

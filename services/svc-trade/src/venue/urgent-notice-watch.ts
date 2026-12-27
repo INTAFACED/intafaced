@@ -9,11 +9,19 @@
  * - Idle accounts (no open trade): `positions` only (weight 2) every 60 minutes (0 `openOrders`, 0 `accountSummary`, 0 `candles`).
  * - Open-trade accounts: `positions` (weight 2) every 3 minutes; `openOrders` (weight 20) immediately on new/resized
  *   positions or fills/orders, then every 30 minutes to catch stops cancelled outside INTAFACED.
- * - `accountSummary` (weight 2–4) ONLY when a cross-margin position actually raises an urgent danger needing equity cap.
+ * - `accountSummary` ONLY when a trade that shares its money, in any list of markets, actually raises an urgent danger: its loss needs what is behind it.
  * - Daily candles (`1d`, 372 bars, weight 26) cached per unique coin for 6 hours and shared across all accounts.
  */
 import { compare, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { isTestVenue, VenueRefusalError, type UserVenue, type UserVenueAccount, type UserVenueOrder } from '@intafaced/venue-contracts';
+import {
+  isTestVenue,
+  VenueRefusalError,
+  type UserVenue,
+  type UserVenueAccount,
+  type UserVenueAccountSummary,
+  type UserVenueOrder,
+  type UserVenuePosition,
+} from '@intafaced/venue-contracts';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
 import {
   evaluateForcedClose,
@@ -117,6 +125,18 @@ interface CachedWorstDay {
   readonly move: WorstDayMove;
   readonly transientError: boolean;
   readonly expiresAtMs: number;
+}
+
+/**
+ * What the money is worth that a trade with shared margin in this market has behind it. Where each list of markets has money of its own, it is what
+ * lies in that list alone. Null: nobody could read it.
+ */
+function moneyBehind(summary: UserVenueAccountSummary | null, symbol: string): Amount | null {
+  if (summary === null || summary.whole?.known === false) return null;
+  const list = /^([^:]+):/.exec(symbol)?.[1];
+  // This is the exchange's own list, or one balance is behind all of them.
+  if (list === undefined || summary.dexEquity === undefined) return summary.equity;
+  return summary.dexEquity.known ? (summary.dexEquity.value.find((one) => one.dex === list)?.equity ?? null) : null;
 }
 
 export class UrgentNoticeWatch {
@@ -337,20 +357,18 @@ export class UrgentNoticeWatch {
 
     const openOrders: readonly UserVenueOrder[] | null = needsOrders ? (await venue.openOrders(account)).value : null;
 
-    // Evaluate each open position; lazily fetch `accountSummary` (weight 2–4) ONLY if a cross main-list danger fires.
-    let mainEquityLoaded = false;
-    let mainEquity: Amount | null = null;
-    const loadMainEquity = async (): Promise<Amount | null> => {
-      if (mainEquityLoaded) return mainEquity;
-      mainEquityLoaded = true;
-      if (!venue.accountSummary) return null;
-      try {
-        const sum = (await venue.accountSummary(account)).value;
-        mainEquity = sum.whole?.known === false ? null : sum.equity;
-      } catch {
-        mainEquity = null;
-      }
-      return mainEquity;
+    // Evaluate each open position; lazily fetch `accountSummary` ONLY if a trade that shares its money is in danger, and once for all of them.
+    let summary: Promise<UserVenueAccountSummary | null> | null = null;
+    const sharedBehind = async (pos: UserVenuePosition): Promise<Amount | null> => {
+      if (pos.marginMode !== 'cross') return null;
+      summary ??= (async () => {
+        try {
+          return venue.accountSummary ? (await venue.accountSummary(account)).value : null;
+        } catch {
+          return null;
+        }
+      })();
+      return moneyBehind(await summary, pos.symbol);
     };
 
     const findings = new Map<string, { readonly forced: UrgentFinding | null; readonly unprotected: UrgentFinding | null }>();
@@ -364,13 +382,7 @@ export class UrgentNoticeWatch {
         safeForcedSymbols.add(pos.symbol);
       }
 
-      const needsCrossEquity = pos.marginMode === 'cross' && !pos.symbol.includes(':');
-      const provisionalForced = evaluateForcedClose(pos, null);
-      let forced: UrgentFinding | null = null;
-      if (provisionalForced !== null) {
-        const eq = needsCrossEquity ? await loadMainEquity() : null;
-        forced = evaluateForcedClose(pos, eq);
-      }
+      const forced = evaluateForcedClose(pos, null) === null ? null : evaluateForcedClose(pos, await sharedBehind(pos));
 
       let unprotected: UrgentFinding | null = null;
       if (openOrders !== null) {
@@ -379,12 +391,8 @@ export class UrgentNoticeWatch {
           coveredSymbols.add(pos.symbol);
         } else if (forced === null) {
           // Only compute & emit unprotected when forced_close is not already speaking for this position.
-          const [eq, wd] = await Promise.all([
-            needsCrossEquity ? loadMainEquity() : Promise.resolve(null),
-            this.worstDayOf(venue, pos.symbol, nowMs),
-          ]);
-          const equityUnread = needsCrossEquity && eq === null;
-          unprotected = evaluateUnprotected({ position: pos, cover, mainEquity: eq, equityUnread, worstDay: wd.move });
+          const [shared, wd] = await Promise.all([sharedBehind(pos), this.worstDayOf(venue, pos.symbol, nowMs)]);
+          unprotected = evaluateUnprotected({ position: pos, cover, shared, worstDay: wd.move });
           if (cover.kind === 'none' && wd.transientError && unprotected === null) {
             hadTransientWorstDayMiss = true;
           }

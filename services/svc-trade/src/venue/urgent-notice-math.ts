@@ -222,31 +222,25 @@ export function evaluateStopCover(position: UserVenuePosition, openOrders: reado
 }
 
 /**
- * Maximum dollar loss the person can really suffer on `bareSize` of `position`.
- * Matches `maxRealLossForPosition` in `apps/customer/src/next/base/worst-day.ts`:
- * - Isolated: at most current isolated backing (`margin + unrealisedPnl`, or `margin` if backing <= 0).
- * - Cross on the main perp list (`!symbol.includes(':')`): at most main-list account `equity`.
- *   Second HIP-3 lists (`xyz:`) keep separate collateral and are never capped by main-list `equity`.
- * - Longs: also never above `bareSize * markPrice` (price cannot drop below 0).
+ * What stands behind a trade, which is all that it can take: its own margin and result, or `shared`, what the money it shares is worth now. Null: nobody
+ * could read that. The size of the trade is no answer then, because it can be many times what there is.
  */
-export function maxRealLoss(position: UserVenuePosition, bareSize: Amount, mainEquity: Amount | null): Amount | null {
+function behind(position: UserVenuePosition, shared: Amount | null): Amount | null {
+  if (position.marginMode !== 'isolated') return shared !== null && shared > ZERO ? shared : null;
+  const own = add(position.margin, position.unrealisedPnl);
+  if (own > ZERO) return own;
+  return position.margin > ZERO ? position.margin : null;
+}
+
+/**
+ * Maximum dollar loss the person can really suffer on `bareSize` of `position`: what stands behind it, and for a long never more than `bareSize` is
+ * worth, because no price falls below 0. The same rule as `maxRealLossForPosition` in `apps/customer/src/next/base/worst-day.ts`. Null: not known.
+ */
+export function maxRealLoss(position: UserVenuePosition, bareSize: Amount, shared: Amount | null): Amount | null {
   if (bareSize <= ZERO || position.markPrice <= ZERO) return null;
-  const bareValue = mul(bareSize, position.markPrice, 'ceil');
-  let cap: Amount | null = position.side === 'long' ? bareValue : null;
-  const tighten = (limit: Amount | null) => {
-    if (limit === null || limit <= ZERO) return;
-    cap = cap === null ? limit : min(cap, limit);
-  };
-
-  if (position.marginMode === 'isolated') {
-    const isoBacking = add(position.margin, position.unrealisedPnl);
-    if (isoBacking > ZERO) tighten(isoBacking);
-    else if (position.margin > ZERO) tighten(position.margin);
-  } else if (!position.symbol.includes(':')) {
-    tighten(mainEquity);
-  }
-
-  return cap;
+  const most = behind(position, shared);
+  if (most === null) return null;
+  return position.side === 'long' ? min(most, mul(bareSize, position.markPrice, 'ceil')) : most;
 }
 
 /** Distance from mark to liquidation as a non-negative fraction of mark, or null if unknown/none. */
@@ -263,17 +257,21 @@ export function liquidationDistanceRatio(position: UserVenuePosition): Amount | 
 /**
  * Evaluate near-liquidation urgency (`forced_close`, `< 10%` from liquidation).
  * Returns null when distance is unknown, none, or `>= 10%`.
+ *
+ * What the way to that price costs needs no other answer than the position itself: the exchange works the price out from all that stands behind the trade
+ * and what must be left there, so the way to it never costs more than there is. At the price or past it no way is left to count. Then only
+ * what stands behind the trade is an answer, and where nobody could read that, no sum is said.
  */
-export function evaluateForcedClose(position: UserVenuePosition, mainEquity: Amount | null): UrgentFinding | null {
+export function evaluateForcedClose(position: UserVenuePosition, shared: Amount | null): UrgentFinding | null {
   if (position.size <= ZERO || position.markPrice <= ZERO) return null;
   const ratio = liquidationDistanceRatio(position);
   if (ratio === null || compare(ratio, NEAR_LIQUIDATION_THRESHOLD) >= 0) return null;
 
   const coin = coinOfSymbol(position.symbol);
   const liqPrice = position.liquidationPrice.known ? position.liquidationPrice.value : ZERO;
-  const moveLoss = mul(position.size, abs(sub(position.markPrice, liqPrice)), 'ceil');
-  const cap = maxRealLoss(position, position.size, mainEquity);
-  const cost = moveLoss > ZERO ? formatCappedUsd(moveLoss, cap) : cap !== null && cap > ZERO ? formatCappedUsd(cap, cap) : null;
+  const moveLoss = ratio > ZERO ? mul(position.size, abs(sub(position.markPrice, liqPrice)), 'ceil') : ZERO;
+  const cap = maxRealLoss(position, position.size, shared);
+  const cost = moveLoss > ZERO ? formatCappedUsd(moveLoss, cap) : cap !== null ? formatCappedUsd(cap, cap) : null;
 
   return {
     bucket: 'forced_close',
@@ -282,7 +280,7 @@ export function evaluateForcedClose(position: UserVenuePosition, mainEquity: Amo
     coin,
     side: position.side,
     cost,
-    // Exactly at liquidation there is no move left to count, and the figure said is the cap itself.
+    // At liquidation there is no move left to count, and the figure said is the cap itself.
     costIsMost: cost !== null && (moveLoss <= ZERO || isCapped(moveLoss, cap)),
     basis: cost === null ? 'unread' : 'liquidation',
     distancePct: formatDistancePct(ratio),
@@ -293,9 +291,8 @@ export function evaluateForcedClose(position: UserVenuePosition, mainEquity: Amo
 export interface UnprotectedInput {
   readonly position: UserVenuePosition;
   readonly cover: StopCover;
-  readonly mainEquity: Amount | null;
-  /** The trade shares its money, and nobody could read how much that is: then no sum is said, because it could be more than there is. */
-  readonly equityUnread?: boolean;
+  /** What the money is worth that a trade with shared margin has behind it. Null: nobody could read it, and then no sum is said. */
+  readonly shared: Amount | null;
   readonly worstDay: WorstDayMove | null;
 }
 
@@ -303,13 +300,7 @@ export interface UnprotectedInput {
  * Evaluate unprotected-trade urgency (`no_stop` / `part_stop` / `late_stop`) using the exact same
  * past-year worst-day (or explicit 10% fallback) math as the screen (`base/worst-day.ts`).
  */
-export function evaluateUnprotected({
-  position,
-  cover,
-  mainEquity,
-  equityUnread = false,
-  worstDay,
-}: UnprotectedInput): UrgentFinding | null {
+export function evaluateUnprotected({ position, cover, shared, worstDay }: UnprotectedInput): UrgentFinding | null {
   if (position.size <= ZERO || cover.kind === 'whole') return null;
   const coin = coinOfSymbol(position.symbol);
   const danger: UrgentDangerKind = cover.kind === 'late' ? 'late_stop' : cover.kind === 'part' ? 'part_stop' : 'no_stop';
@@ -351,8 +342,8 @@ export function evaluateUnprotected({
   }
 
   const raw = hasHistory ? mul(bareValue, historyMove, 'ceil') : div(bareValue, TEN, 'ceil');
-  const basis: UrgentNoticeBasis = equityUnread ? 'unread' : hasHistory ? 'worst_day' : 'ten_pct';
-  const cap = maxRealLoss(position, bareSize, mainEquity);
+  const cap = maxRealLoss(position, bareSize, shared);
+  const basis: UrgentNoticeBasis = cap === null ? 'unread' : hasHistory ? 'worst_day' : 'ten_pct';
 
   return {
     bucket: 'unprotected',
@@ -360,8 +351,8 @@ export function evaluateUnprotected({
     symbol: position.symbol,
     coin,
     side: position.side,
-    cost: equityUnread ? null : formatCappedUsd(raw, cap),
-    costIsMost: !equityUnread && isCapped(raw, cap),
+    cost: cap === null ? null : formatCappedUsd(raw, cap),
+    costIsMost: isCapped(raw, cap),
     basis,
     distancePct: null,
     coveredShare,
