@@ -7,7 +7,7 @@ import { recording, serve } from './server.mjs';
 const [dists, out] = process.argv.slice(2);
 // slow-first and slow-back: the same with the processor at a quarter of its speed, on one size and one line.
 const CPU = process.env.PART?.startsWith('slow-') ? 4 : 1;
-if (CPU > 1) Object.assign(process.env, { PART: process.env.PART.slice(5), SIZES: 'win', LINES_MBIT: '10', TIMES: '7', CACHED: '12' });
+if (CPU > 1) Object.assign(process.env, { PART: process.env.PART.slice(5), SIZES: 'win', LINES_MBIT: '10', TIMES: '5', CACHED: '26' });
 const AT = CPU > 1 ? ' a quarter of the speed' : '';
 fs.mkdirSync(out, { recursive: true });
 const SIZES = { win: { viewport: { width: 1536, height: 730 }, deviceScaleFactor: 1.25 }, mac: { viewport: { width: 1710, height: 980 }, deviceScaleFactor: 2 } };
