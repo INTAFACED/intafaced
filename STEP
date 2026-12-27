@@ -4,7 +4,7 @@ const errors = []; const hears = (p) => { p.on('pageerror', (e) => errors.push('
 hears(page);
 await page.unrouteAll().catch(() => {});
 const ph = await home('phone'); hears(ph.page); const p = ph.page; const cdp = await p.context().newCDPSession(p);
-print('OPENED ' + JSON.stringify(await ph.long('ETH', 131, { stop: false }).catch((e) => String(e).slice(0, 300))).slice(0, 200));
+print('OPENED ' + JSON.stringify(await ph.long('ETH', 142, { stop: false }).catch((e) => String(e).slice(0, 300))).slice(0, 200));
 const sheets = () => p.evaluate(() => [...document.querySelectorAll('[role=dialog]')].filter((e) => e.getClientRects().length && e.textContent.trim()).map((e) => (e.getAttribute('aria-label') || e.textContent).replace(/\s+/g, ' ').slice(0, 60)));
 // Two quick taps on the same place, and when the button first says that it heard.
 const twice = async (label, spot) => { const b = await spot.boundingBox(); if (!b) return print(label + ' isn’t there'); const x = b.x + b.width / 2, y = b.y + b.height / 2;
@@ -13,10 +13,11 @@ const twice = async (label, spot) => { const b = await spot.boundingBox(); if (!
 const back = async () => { await p.keyboard.press('Escape'); await wait(900); await p.keyboard.press('Escape'); await wait(900); };
 const by = (re) => p.getByRole('button', { name: re }).filter({ visible: true }).first();
 const word = (w) => p.locator('button:visible', { hasText: new RegExp('^\\s*' + w + '\\s*$') }).last();
-for (const slow of [1, 4]) for (const where of ['coin/ETH', 'home']) {
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }); await p.goto('https://app.local-test.invalid/' + where).catch(() => {}); await wait(3500);
-  if (where === 'home') { await by(/ETH|Ethereum/).tap(); await wait(1500); } await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
-  await twice(where + ' Close, speed 1/' + slow, word('Close')); if (slow === 1) print(await ph.snap('try-19755-close-' + where.slice(0, 4)));
+const look = () => p.evaluate(() => [...document.querySelectorAll('[role=dialog]')].filter((e) => e.getClientRects().length).map((e) => (e.getAttribute('aria-label') || '?') + ':' + e.className.slice(0, 40)).join(' , ') + ' || ' + (document.elementFromPoint(innerWidth / 2, innerHeight - 60)?.closest('button,[role=dialog]')?.textContent ?? '').replace(/\s+/g, ' ').slice(0, 80));
+for (const taps of [1, 2]) {
+  await p.goto('https://app.local-test.invalid/home').catch(() => {}); await wait(3500); await by(/ETH|Ethereum/).tap(); await wait(1500);
+  const b = await word('Close').boundingBox(); const x = b.x + b.width / 2, y = b.y + b.height / 2; print(taps + ' taps at ' + Math.round(x) + ',' + Math.round(y));
+  for (let i = 0; i < taps; i++) await p.touchscreen.tap(x, y);
+  for (let i = 0; i < 6; i++) { await wait(300); print('  ' + (i + 1) * 300 + ' ' + await look()); }
 }
-await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 print('CLOSED ' + JSON.stringify(await ph.close('ETH').catch((e) => String(e).slice(0, 300))).slice(0, 200)); print('ERRORS ' + JSON.stringify(errors).slice(0, 500));
