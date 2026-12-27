@@ -693,8 +693,9 @@ const lastPicture = createLastPicture({
   }),
   account: riskScope,
   hidden: derive((get) => {
-    const now = get(person.settings);
-    return 'value' in now && now.value.hideAmounts;
+    // As long as nobody can say it, they are.
+    const now = person.settings && get(person.settings);
+    return !now || !('value' in now) || now.value.hideAmounts !== false;
   }),
 });
 

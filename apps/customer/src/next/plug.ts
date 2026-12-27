@@ -1305,7 +1305,7 @@ export interface Plug {
    * Keeps how a room looks for the first moment of this person's next visit (`live/last-picture.ts`). `draw` gives it, for whoever this is, and is asked while
    * nobody needs the page. What it returns ends that. Absent for an account that is only looked at.
    */
-  lastPicture?(draw: (user: string | null) => Promise<Readonly<Record<string, unknown>> | null>): () => void;
+  lastPicture?(draw: (user: string | null) => Promise<object | null>): () => void;
   /** Home, Markets, a coin's page, search, lists, price alerts, messages, and buying without the desk: `plug/markets.ts`. */
   daily?: MarketsPart;
   /** The door, the first minutes and the account: signing in, security, devices, keys, notes, settings. See `plug/person.ts`. */

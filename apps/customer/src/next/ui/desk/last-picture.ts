@@ -4,12 +4,12 @@
  */
 import { photo } from '../../base/photo';
 import { clockTime, dayDate } from '../../base/shared';
+import { OPEN, waits } from '../../frame/filled';
 import { sign } from '../../frame/sign';
 import type { Shown } from '../../frame/last';
 import type { Drawn } from '../../enter/load';
 
-const OPEN =
-    'dialog,.later.over,.workArea[inert],[role=dialog],[role=alertdialog],[role=menu],:popover-open,.waitReady,.stopResult,.boxBroken',
+const BUSY = `${OPEN},.later.over,.workArea[inert],.waitReady,.stopResult,.boxBroken`,
   FLOATS = 'dialog,[popover],[role=tooltip],.notice,.foot .warn,script,style';
 
 /** Everything on it is there and of now, and nobody is in the middle of something. */
@@ -19,8 +19,8 @@ export function stands(desk: HTMLElement): boolean {
     boxes.length > 0 &&
     !desk.hasAttribute('data-asleep') &&
     !!desk.querySelector('.foot:not(.old, .waking)') &&
-    !desk.querySelector(OPEN) &&
-    !desk.querySelector('.box:not([hidden]) .pending[role=status]') &&
+    !desk.querySelector(BUSY) &&
+    !boxes.some(waits) &&
     boxes
       .filter((one) => one.dataset['box']?.startsWith('chart'))
       .every((one) => [...one.querySelectorAll<Drawn>('canvas')].some((c) => c.candles))
@@ -36,7 +36,11 @@ export function asOld(copy: HTMLElement, at: number): void {
   for (const one of copy.querySelectorAll('input')) one.removeAttribute('value');
   for (const ticket of copy.querySelectorAll('.box[data-box^=ticket]')) {
     const words = document.createTreeWalker(ticket, NodeFilter.SHOW_TEXT);
-    while (words.nextNode()) if (/\d/.test(words.currentNode.nodeValue ?? '')) words.currentNode.nodeValue = '';
+    // Room as wide as the figure was, so nothing moves up.
+    while (words.nextNode()) {
+      const one = words.currentNode;
+      if (/\d/.test(one.nodeValue ?? '')) one.nodeValue = one.nodeValue!.replace(/\S/g, '\u2007');
+    }
     for (const one of ticket.querySelectorAll('[placeholder]')) one.removeAttribute('placeholder');
   }
   const foot = copy.querySelector('.foot'),
@@ -61,5 +65,5 @@ export async function take(user: string | null, market: string): Promise<Shown |
     is = sign(user);
   const url = await photo(desk, (copy) => asOld(copy, at));
   // The desk went on being arranged meanwhile.
-  return is === sign(user) ? { at, sign: is, market, boxes, foot, url } : null;
+  return url !== null && is === sign(user) ? { at, sign: is, market, boxes, foot, url } : null;
 }

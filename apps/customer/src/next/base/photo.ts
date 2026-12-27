@@ -36,24 +36,50 @@ export const written = (css: string, is: (query: string) => boolean, sharp: numb
     .replace(ASKED, (_, query: string) => (is(query.trim()) ? '@media all{' : '@media not all{'))
     .replace(/:root\b/g, ':is(:root, html)');
 
-const named = (family: string): string => family.replace(/["']/g, '');
+const named = (family: string): string => family.trim().replace(/["']/g, '');
+const FACE = /@font-face\s*\{[^}]*\}/g;
+/**
+ * A sheet as it was written, for a picture: with those of its letters inside that the page really uses. The browser's own `cssText` won't do, because it leaves
+ * out a `font` that has a variable in it. The letters go in last, so nothing that looks for a unit ever finds one in them.
+ */
+export async function packed(
+  css: string,
+  used: ReadonlySet<string>,
+  change: (css: string) => string,
+  get: (at: string) => Promise<string>,
+): Promise<string> {
+  const faces: string[] = [],
+    rules = change(css.replace(FACE, (one) => (faces.push(one), ''))),
+    letters = faces.map(async (one) => {
+      const at = /url\((["']?)([^"')]+)\1\)/.exec(one)?.[2];
+      if (!at) return one;
+      return used.has(named(/font-family:([^;}]+)/.exec(one)?.[1] ?? '')) ? one.replace(at, await get(at)) : '';
+    });
+  return [...(await Promise.all(letters)), rules].join('\n');
+}
+const texts = new Map<string, Promise<string>>();
+function textOf(at: string): Promise<string> {
+  let one = texts.get(at);
+  if (!one) {
+    one = fetch(at, { cache: 'force-cache' }).then((got) => (got.ok ? got.text() : Promise.reject(new Error('not there'))));
+    texts.set(at, one);
+    one.catch(() => texts.delete(at));
+  }
+  return one;
+}
 async function look(): Promise<string> {
   const used = new Set([...document.fonts].filter((one) => one.status === 'loaded').map((one) => named(one.family))),
-    rules: (string | Promise<string>)[] = [];
-  for (const sheet of document.styleSheets) {
-    if (sheet.disabled) continue;
-    for (const rule of sheet.cssRules) {
-      if (!(rule instanceof CSSFontFaceRule)) {
-        rules.push(rule.cssText);
-        continue;
-      }
-      const at = /url\((["']?)([^"')]+)\1\)/.exec(rule.style.getPropertyValue('src'))?.[2];
-      if (at && used.has(named(rule.style.getPropertyValue('font-family'))))
-        rules.push(inside(new URL(at, sheet.href ?? document.baseURI).href).then((data) => rule.cssText.replace(at, data)));
-    }
-  }
-  const css = (await Promise.all(rules)).join('\n');
-  return `${written(css, (query) => matchMedia(query).matches, devicePixelRatio)}
+    is = (query: string): boolean => matchMedia(query).matches,
+    sheets = [...document.styleSheets].filter((one) => !one.disabled && (!one.media.length || is(one.media.mediaText))),
+    all = sheets.map(async ({ href, ownerNode }) =>
+      packed(
+        href ? await textOf(href) : (ownerNode?.textContent ?? ''),
+        used,
+        (css) => written(css, is, devicePixelRatio),
+        (at) => inside(new URL(at, href ?? document.baseURI).href),
+      ),
+    );
+  return `${(await Promise.all(all)).join('\n')}
 *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important }`;
 }
 
@@ -101,10 +127,14 @@ function copied(room: HTMLElement): { copy: HTMLElement; come: Promise<unknown>[
   return { copy, come };
 }
 
+/** `innerHeight` is a round number. The window needn't be one: 730.4 is 913 dots at 1.25. */
 const dots = (side: number): number => Math.ceil(side * devicePixelRatio - 0.01);
-export async function photo(room: HTMLElement, change: (copy: HTMLElement) => void): Promise<string> {
+/** Without loss as long as it is no larger than this, because it holds letters and lines. A large screen's is a little rougher then, and one that is still larger is none. */
+const MOST = 1_100_000;
+export async function photo(room: HTMLElement, change: (copy: HTMLElement) => void): Promise<string | null> {
   const sharp = devicePixelRatio,
-    [w, h] = [dots(innerWidth), dots(innerHeight)],
+    { width, height } = document.documentElement.getBoundingClientRect(),
+    [w, h] = [dots(width), dots(height)],
     { copy, come } = copied(room);
   change(copy);
   // Whatever it stands in decides on its look too, but nothing of what stands beside it.
@@ -128,8 +158,10 @@ export async function photo(room: HTMLElement, change: (copy: HTMLElement) => vo
   await image.decode();
   const canvas = new OffscreenCanvas(w, h);
   canvas.getContext('2d', { alpha: false })!.drawImage(image, 0, 0);
-  // Without loss: these are letters and lines.
-  const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 1 });
-  if (blob.type !== 'image/webp') throw new Error('not packed');
-  return inBase64(blob);
+  for (const quality of [1, 0.9]) {
+    const blob = await canvas.convertToBlob({ type: 'image/webp', quality });
+    if (blob.type !== 'image/webp') throw new Error('not packed');
+    if (blob.size <= MOST) return inBase64(blob);
+  }
+  return null;
 }

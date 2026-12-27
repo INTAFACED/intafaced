@@ -60,7 +60,7 @@ export function createLastPicture({ userId, visits, account, hidden }: Whose) {
   };
 
   /** `draw` gives the picture as text, or null when there is nothing worth keeping. It is asked only while the room stands. */
-  function keep(draw: (user: string | null) => Promise<Readonly<Record<string, unknown>> | null>): () => void {
+  function keep(draw: (user: string | null) => Promise<object | null>): () => void {
     let touched = Date.now(),
       taken = 0,
       busy = false,

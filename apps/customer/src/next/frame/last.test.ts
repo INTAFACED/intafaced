@@ -112,7 +112,11 @@ it('goes box by box as each real one is as full, and the foot last', async () =>
   const spot = (at: Shown['foot']) => shape([at]).slice('polygon('.length, -1);
   expect(picture()!.style.clipPath).toContain(spot([0, 0.1, 0.2, 0.3]));
   expect(picture()!.style.clipPath).toContain(spot([0.5, 0.1, 0.2, 0.3]));
-  document.querySelector('[data-box=account1] .panel')!.textContent = '7'.repeat(40);
+  const account = document.querySelector('[data-box=account1] .panel')!;
+  account.innerHTML = `${'7'.repeat(40)}<span class="muted">Reading…</span>`;
+  await vi.advanceTimersByTimeAsync(60);
+  expect(picture()!.style.clipPath).toContain(spot([0, 0.1, 0.2, 0.3]));
+  account.textContent = '7'.repeat(40);
   await vi.advanceTimersByTimeAsync(60);
   expect(picture()!.style.clipPath).not.toContain(spot([0, 0.1, 0.2, 0.3]));
   expect(picture()!.style.clipPath).toContain(spot([0, 0.97, 1, 0.03]));
@@ -140,8 +144,11 @@ it('goes at once with the first press, which reaches nothing, and under whatever
   expect(picture()).toBeNull();
 
   await open()(ANN);
-  await stand(box('account1', 0) + box('book1', 0));
-  document.querySelector('.summit')!.append(document.createElement('dialog'));
+  // Closed menus always lie in the desk.
+  await stand(box('account1', 0) + box('book1', 0) + '<div popover role="dialog"></div><dialog></dialog>');
+  await vi.advanceTimersByTimeAsync(60);
+  expect(picture()).not.toBeNull();
+  document.querySelector('dialog')!.setAttribute('open', '');
   await vi.advanceTimersByTimeAsync(60);
   expect(picture()).toBeNull();
 });

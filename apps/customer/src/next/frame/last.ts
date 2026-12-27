@@ -6,6 +6,7 @@
  */
 import type { Drawn } from '../enter/load';
 import type { Frame, Who } from './frame';
+import { OPEN, waits } from './filled';
 
 /** In shares of the window. */
 type Place = readonly [x: number, y: number, w: number, h: number];
@@ -23,13 +24,12 @@ const TOO_OLD_MS = 7 * 24 * 3_600_000;
 /** What isn't full by then has something of its own to say. */
 const MOST_MS = 2_000;
 const LOOKS_MS = 50;
-const OPEN = 'dialog,[role=dialog],[role=menu],:popover-open';
 const ENDS = ['pointerdown', 'keydown', 'wheel', 'resize', 'touchstart'] as const;
 
 const hides = (): boolean => /"hideBalances":true/.test(localStorage.getItem('intafaced.customer.view.v1') ?? '');
 /** As much is written in it as there was, and a chart has its candles. */
 function full(box: Element, words: number): boolean {
-  if ((box.textContent?.length ?? 0) < words * 0.7 || box.querySelector('.pending[role=status]')) return false;
+  if ((box.textContent?.length ?? 0) < words * 0.7 || waits(box)) return false;
   const all = [...box.querySelectorAll<Drawn>('canvas')];
   return !all.length || !box.querySelector('.chart') || all.some((one) => one.candles);
 }

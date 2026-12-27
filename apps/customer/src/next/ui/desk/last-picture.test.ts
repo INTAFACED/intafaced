@@ -34,12 +34,15 @@ it('has no figure in the ticket, nothing typed, and says how old it is', () => {
 // Catches: a picture of a review or of a question that waits for a yes, of prices that weren't live, and of boxes that had nothing yet.
 it.each([
   ['a whole desk', desk(), true],
+  ['its closed menus', desk('<div popover role="dialog" class="boxMenu"></div><dialog></dialog>'), true],
+  ['an open question', desk('<div role="alertdialog"></div>'), false],
   ['a review', desk('<dialog open></dialog>'), false],
   ['a menu', desk('<div role="menu"></div>'), false],
   ['a stop that is being moved', desk('<div class="stopResult"></div>'), false],
   ['an answer that is still open', desk('<div class="after waitReady"></div>'), false],
   ['old prices', desk('', 'foot old'), false],
   ['a box that waits', desk('<div class="box" data-box="x"><div class="pending" role="status">Loading</div></div>'), false],
+  ['a figure that waits', desk('<div class="box" data-box="x">Available <span class="muted">Reading…</span></div>'), false],
   ['a chart without candles', desk('<div class="box" data-box="chart1"><canvas></canvas></div>'), false],
 ])('is taken of %s: %s', (_, one, may) => {
   expect(stands(one)).toBe(may);
