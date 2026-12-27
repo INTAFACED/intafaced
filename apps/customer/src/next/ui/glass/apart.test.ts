@@ -19,4 +19,3 @@ test('the hours under a chart keep their room to each other and to the one that 
   expect(spaced(at(30, 80, 130, 180), [200], 42)).toEqual(at(30, 80, 130));
   expect(spaced(at(20, 50, 80, 110), [130], 42)).toEqual(at(20, 80));
 });
-// Measuring main (#19440): this line only makes CI pick the app, and goes again.
