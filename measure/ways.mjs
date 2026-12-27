@@ -74,7 +74,7 @@ async function visit(when, happens, { full = false, press = true, on = 'close' }
     if (!b || (when === 'half' ? !image.style.clipPath.startsWith('poly') : f.over)) return f.over && when === 'coming' ? { late: true } : null;
     const r = b.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2, button: b.getAttribute('aria-label') ?? b.textContent };
-  }, [when, on], { timeout: 30000, polling: 'raf' }).then((h) => h.jsonValue(), () => null);
+  }, [when, on], { timeout: 12000, polling: 'raf' }).then((h) => h.jsonValue(), () => null);
   const got = !at ? 'NO CHANCE' : at.late ? 'TOO LATE' : await happens({ page, cdp, at, other });
   const end = await state(page).catch(() => null), log = await page.evaluate(() => ({ log: window.__log, presses: window.__press, keys: window.__key, came: window.__came, marks: performance.getEntriesByType('mark').filter((e) => /desk-frame/.test(e.name)).map((e) => e.name.slice(11) + ' ' + Math.round(e.startTime)), gone: performance.getEntriesByName('desk-frame-last-over').map((e) => Math.round(e.startTime)), open: [...document.querySelectorAll('dialog[open],[role=dialog]:not([popover]),:popover-open')].filter((d) => d.checkVisibility()).map((d) => d.textContent.slice(0, 40)) })).catch(() => null);
   await page.close();
@@ -106,14 +106,15 @@ const WAYS = {
   'account in another tab': elsewhere(changes), 'account in another tab, finger down': elsewhere(changes, true),
   'nothing (time over)': async ({ page }) => { await wait(1000); const during = await state(page); await wait(1800); return during; },
 };
-let bad = 0;
+let bad = 0, tries = 0;
+const say = (words) => console.log(words.slice(0, 900));
 for (const when of ['alone', 'coming', 'half']) for (const [name, happens] of Object.entries(WAYS)) for (const on of /finger \d|mouse 60/.test(name) && when !== 'alone' ? ['close', 'order'] : ['close']) {
-  if (only && !`${when} ${name}`.includes(only)) continue;
-  let r; for (let n = 0; n < 8; n++) { r = await visit(when, happens, { on }); r.early = typeof r.got !== 'string' && !r.got.there && r.gone?.[0] < (r.presses?.[0]?.[2] ?? r.keys ?? 0); if (r.early) console.log(`early ${when} ${name}: marks ${r.marks} came ${r.came} presses ${JSON.stringify(r.presses)}`); if (typeof r.got !== 'string' && !r.early) break; }
+  if (only && !`${when} ${name}`.startsWith(only)) continue;
+  let r; for (let n = 0; n < 8; n++) { r = await visit(when, happens, { on }); r.early = typeof r.got !== 'string' && !r.got.there && r.gone?.[0] < (r.presses?.[0]?.[2] ?? r.keys ?? 0); if (r.early) say(`early ${when} ${name}: marks ${r.marks} came ${r.came} presses ${JSON.stringify(r.presses)}`); if (typeof r.got !== 'string' && !r.early) break; }
   const through = (r.log ?? []).filter((x) => /BUTTON/.test(x)).length || r.open?.length, still = r.end?.there, keyed = /Shift|Enter/.test(name) && r.log?.some((x) => /keydown/.test(x)) && when !== 'alone', seen = name.startsWith('nothing') ? false : when !== 'alone' || /another tab/.test(name) ? r.got.seen : false;
   const fault = typeof r.got === 'string' || through || keyed || seen || (still && !/2\.6/.test(name)) || r.errors.length;
   if (fault) bad++;
-  console.log(`${fault ? 'FAULT' : 'good '} ${when.padEnd(6)} ${name.padEnd(38)} ${r.at ? `over "${r.at}"` : ''} during ${JSON.stringify(r.got)}; desk heard ${JSON.stringify(r.log)}; open ${JSON.stringify(r.open)}; end ${JSON.stringify(r.end)}${through ? ' presses ' + JSON.stringify(r.presses) + ' gone ' + r.gone + ' marks ' + r.marks + ' came ' + r.came : ''} ${r.errors.join(' ')}`);
+  say(`${fault ? 'FAULT' : 'good '} ${when.padEnd(6)} ${name.padEnd(38)} ${r.at ? `over "${r.at}"` : ''} during ${JSON.stringify(r.got)}; desk heard ${JSON.stringify(r.log)}; open ${JSON.stringify(r.open)}; end ${JSON.stringify(r.end)}${through ? ' presses ' + JSON.stringify(r.presses) + ' gone ' + r.gone + ' marks ' + r.marks + ' came ' + r.came : ''} ${r.errors.join(' ')}`);
 }
 console.log(bad ? `${bad} faults` : 'no fault');
 await b.close(); server.close(); process.exit(process.env.CI && bad ? 1 : 0);
