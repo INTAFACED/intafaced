@@ -3,11 +3,13 @@ import { onceSeen } from '../base/windows';
 
 /** So soon after the desk stands nobody has seen it yet and answered: what comes then was meant for the film. */
 const FIRST_MS = 400;
-/** So short a rest ends the wheel, and so long it goes on at most. */
-const REST_MS = 250,
-  MOST_MS = 2_000;
+/** A scroll runs out longer than a press: so long none is the desk's, then a rest so short ends it, and so long it goes on at most, on a trackpad. */
+const SCROLL_MS = 800,
+  REST_MS = 250,
+  MOST_MS = 4_000;
 /** Nothing is held back for longer than this, also where no desk comes. */
 const OVER_MS = 12_000;
+const TOUCH = ['touchstart', 'touchmove'] as const;
 const PRESS = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick'] as const;
 
 const swallow = (e: Event): void => {
@@ -30,11 +32,12 @@ export function lastOfTheFilm(): void {
       return stood === null ? null : Math.max(stood, seen);
     };
     let turned = 0,
-      held = false;
+      held = false,
+      touched = false;
     // Each has the hand's own time: while the desk is being built, turns and presses wait in a row and come later than they were made.
     const turn = (e: WheelEvent): void => {
       const from = since(),
-        until = from === null ? null : Math.min(Math.max(from + FIRST_MS, turned + REST_MS), from + MOST_MS);
+        until = from === null ? null : Math.min(Math.max(from + SCROLL_MS, turned + REST_MS), from + MOST_MS);
       if (until !== null && e.timeStamp > until) return window.removeEventListener('wheel', turn, true);
       turned = e.timeStamp;
       if (until !== null) swallow(e);
@@ -49,10 +52,21 @@ export function lastOfTheFilm(): void {
       if (early || held) return swallow(e);
       for (const one of PRESS) window.removeEventListener(one, press, true);
     };
+    // A finger that came down too early scrolls nothing, for as long as it stays down.
+    const touch = (e: TouchEvent): void => {
+      const from = since();
+      if (from === null) return;
+      if (e.type === 'touchstart') {
+        touched = e.timeStamp <= from + SCROLL_MS;
+        if (!touched) for (const one of TOUCH) window.removeEventListener(one, touch, true);
+      } else if (touched && e.cancelable) e.preventDefault();
+    };
     window.addEventListener('wheel', turn, { capture: true, passive: false });
+    for (const one of TOUCH) window.addEventListener(one, touch, { capture: true, passive: false });
     for (const one of PRESS) window.addEventListener(one, press, true);
     setTimeout(() => {
       window.removeEventListener('wheel', turn, true);
+      for (const one of TOUCH) window.removeEventListener(one, touch, true);
       for (const one of PRESS) window.removeEventListener(one, press, true);
     }, OVER_MS);
   });
