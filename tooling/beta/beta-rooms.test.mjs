@@ -11,6 +11,9 @@ import { frontRoom, viewerToken } from './beta-front.mjs';
 import { revokeInvited } from './beta-invited.mjs';
 import { envOf, keep, nextWait, offIn, pageOf, practiceOf, practiceUrl, roleSql, roomPaths, settingsOf } from './beta-rooms.mjs';
 import { ROOMS } from './beta-rooms-list.mjs';
+import { ownTemp } from '../scripts/own-temp.test-util.mjs';
+
+process.env.TMPDIR = ownTemp();
 
 const folder = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `beta-rooms-${name}-`));
 /** Lets everything else that is ready run first. */

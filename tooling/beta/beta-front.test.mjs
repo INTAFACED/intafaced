@@ -7,6 +7,9 @@ import { PUBLIC_ORIGIN, VIEWER_HEADER, appRequestHeaders, viewerFromAccess, view
 import { viewerRows } from './beta-host.mjs';
 import { TOKEN_RE, agentsInvite } from './beta-invited.mjs';
 import { contractRecords } from '../scripts/contract-records.mjs';
+import { ownTemp } from '../scripts/own-temp.test-util.mjs';
+
+process.env.TMPDIR = ownTemp();
 
 const ownBetaDir = () => mkdtempSync(join(tmpdir(), 'beta-front-own-'));
 

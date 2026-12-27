@@ -5,6 +5,9 @@ import { appendFileSync, chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ownTemp } from './own-temp.test-util.mjs';
+
+process.env.TMPDIR = ownTemp();
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const git = (cwd, ...a) =>
@@ -63,7 +66,6 @@ function test(name, body) {
 }
 
 const TEMP = mkdtempSync(join(tmpdir(), 'pre-push-'));
-process.on('exit', () => rmSync(TEMP, { recursive: true, force: true, maxRetries: 3 }));
 
 function writeAll(work, files) {
   for (const [f, body] of Object.entries(files)) {

@@ -27,6 +27,9 @@ import {
 } from './beta-host.mjs';
 import * as host from './beta-host.mjs';
 import { holdOf } from './beta-front.mjs';
+import { ownTemp } from '../scripts/own-temp.test-util.mjs';
+
+process.env.TMPDIR = ownTemp();
 
 const OLD = 'a'.repeat(40);
 const CEILING = 400;
