@@ -1,2 +1,14 @@
 const { spawnSync } = await import('node:child_process');
-print(spawnSync('bash',['-c','rm -rf apps/customer/speed; git checkout -q -f; git clean -qfd apps packages; git fetch -q origin x10/tonight-more; git checkout -qf FETCH_HEAD; git log --oneline -1'],{encoding:'utf8'}).stdout);
+fs.writeFileSync('/tmp/x10-graph.mjs', `
+import { build, loadConfigFromFile, mergeConfig } from 'vite';
+import fs from 'node:fs';
+process.chdir('apps/customer');
+const all = {};
+await build({ build: { outDir: '/tmp/x10-graph-dist', emptyOutDir: true, write: false }, plugins: [{ name: 'graph', buildEnd() {
+  for (const id of this.getModuleIds()) { const i = this.getModuleInfo(id); all[id] = [i.importedIds, i.dynamicallyImportedIds]; }
+  fs.writeFileSync('/tmp/x10-graph.json', JSON.stringify(all)); } }] });
+`);
+fs.copyFileSync('/tmp/x10-graph.mjs','apps/customer/x10-graph.mjs');
+fs.writeFileSync('apps/customer/x10-graph.mjs', fs.readFileSync('apps/customer/x10-graph.mjs','utf8').replace("process.chdir('apps/customer');",''));
+const r=spawnSync(process.execPath,['x10-graph.mjs'],{cwd:'apps/customer',encoding:'utf8',timeout:400000,env:{...process.env,NODE_ENV:'production'}}); print(r.status, r.stderr.slice(-1500), r.stdout.slice(-500));
+const g=JSON.parse(fs.readFileSync('/tmp/x10-graph.json','utf8')); print(Object.keys(g).length);
