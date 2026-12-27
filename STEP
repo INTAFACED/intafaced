@@ -11,7 +11,7 @@ const heard = () => p.evaluate(() => { cancelAnimationFrame(window.__f); return 
 const all = async (re) => { const l = p.getByRole('button', { name: re }).or(p.getByRole('radio', { name: re })), r = []; for (let i = 0; i < (await l.count()); i++) { const o = l.nth(i); if ((await o.isVisible().catch(() => false)) && !(await o.evaluate((e) => !!e.closest('[inert]')).catch(() => true))) r.push(o); } return r; };
 const openIt = async (coin, side, amount, stop) => {
   await p.goto(base + '/coin/' + coin); await w(2500);
-  await hit(new RegExp('^' + side + '$')); if (!(await all(/^None$/)).length) await hit(/^Details$/);
+  await hit(new RegExp('^' + side + '$')); if (await p.viewportSize().width < 600 || (await all(/^Worth$/)).length) { await hit(/^Worth$/); if (!(await all(/^None$/)).length) await hit(/^Details$/); }
   const f = p.locator('input:visible'); const names = []; let box = null;
   for (let i = 0; i < (await f.count()); i++) { const n = (await f.nth(i).getAttribute('aria-label')) ?? (await f.nth(i).evaluate((e) => e.labels?.[0]?.innerText ?? e.name)); names.push(n); if (/worth|amount|how much|size/i.test(n)) box = f.nth(i); }
   await box?.fill(String(amount)).catch(() => print('not filled'));
@@ -20,6 +20,14 @@ const openIt = async (coin, side, amount, stop) => {
   const h = await hold(/^Hold to/); await w(3000);
   print('opened', coin, side, JSON.stringify(names), 'review', r, 'hold', h, '|', /(long|short) is open|It didn.t go out|Protected now [^.]*?(?= This)|(Auto-sell|Auto-close)[^$]{0,40}none/i.exec(await text(900))?.[0], '|', (await text(420)));
 };
-await openIt('SOL', 'Long', 900, false); await t.snap('c1-open');
-await p.goto(base + '/home'); await w(2500); const x = await text(4000); print(x.slice(0, 500));
-print('row', await hit(/^\s*SOL\s+Long|Solana.*Long|Long.*SOL/)); await w(1200); print((await buttons()).slice(-420)); await t.snap('c2-row');
+const rowOf = async (coin) => { const l = p.locator('button, a, [role=button], tr, li').filter({ hasText: new RegExp('^\\s*' + coin + '\\b') }).filter({ hasText: /Long|Short/ }); for (let i = 0; i < (await l.count()); i++) if (await l.nth(i).isVisible().catch(() => false)) return l.nth(i); return null; };
+const closeIt = async (coin, name) => {
+  await p.goto(base + '/home'); await w(2500); const x = await text(6000); const at = x.search(new RegExp('Open trades|Your trades (?!and)')); print(name, 'home:', x.slice(at, at + 170), '|', /[^.]*would close your trade[^.]*\.[^.]*\./.exec(x)?.[0]);
+  await listen(); const r = await rowOf(coin); if (!r) return print('no row', coin, (await buttons()).slice(0, 600));
+  await r.click({ timeout: 3000 }).catch((e) => print('row not pressed', String(e).slice(0, 200))); await w(1200); await t.snap(name + '-1-trade');
+  const c = await hit(/^Close( all| it| SOL| XRP| trade)?$/i) || (await hit(/^Close\b/i)); await w(1200); print('close pressed', c, '|', (await buttons()).slice(-200)); if (await hit(/^Review/)) await w(1000);
+  const h = await hold(/^Hold to (close|sell|buy)/i); await w(700); await t.snap(name + '-2-closed'); await w(6500);
+  print('held', h, '|', (await text(6000)).match(/[^.]{0,60}is closed.{0,160}/)?.[0], '| HEARD', await heard());
+};
+await openIt('XRP', 'Long', 700, false); await t.snap('p-open');
+await closeIt('XRP', 'p1');
