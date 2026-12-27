@@ -1,9 +1,5 @@
-page.context().rig.slow = []; page.context().rig.fail = null;
-await page.goto('https://app.local-test.invalid/trade/perps?symbol=SOL-PERP'); await page.waitForTimeout(14000);
+await page.getByRole('button',{name:'Allow trading'}).click(); await page.waitForTimeout(8000);
 await page.getByText(/Cross · 10×/).first().click(); await page.waitForTimeout(2000);
 await page.getByRole('button',{name:'20×',exact:true}).click(); await page.waitForTimeout(1000);
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-await page.mouse.dblclick(1360,133); await page.keyboard.press('Control+a'); await page.keyboard.type('40000'); await page.waitForTimeout(2000);
-const box = page.getByRole('checkbox',{name:/Auto-sell/}); if (await box.isChecked()) await box.click();
-await page.waitForTimeout(2000);
-await t.snap('add-ticket');
+await page.getByRole('button',{name:'Apply now'}).click(); await page.waitForTimeout(8000);
+await t.snap('lev20');
