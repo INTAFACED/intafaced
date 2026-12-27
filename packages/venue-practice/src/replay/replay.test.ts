@@ -890,7 +890,7 @@ describe('ten-minute twin-future replay', () => {
       history: baseHistory,
     });
     expect(builderUnlisted.ok).toBe(false);
-    if (!builderUnlisted.ok) expect(builderUnlisted.words).toContain('xyz:TSLA');
+    if (!builderUnlisted.ok) expect(builderUnlisted.words).toMatch(/(?<!:)\bTSLA\b/); // named as the app does (#19351)
 
     // 3. Open non-USDC perp position (`token: 362`) is refused cleanly.
     const nonUsdc = await buildScenarioFromAddress({
