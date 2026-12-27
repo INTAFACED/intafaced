@@ -72,7 +72,7 @@ it('reports a slow statement, a long wait for a lock and a deadlock, and only wh
   const said: string[] = [];
   const spy = vi.spyOn(process.stderr, 'write').mockImplementation((text) => said.push(String(text)) > 0);
   const LIMITS = ['deadlock_timeout', 'log_lock_waits', 'log_min_duration_statement'];
-  let limits: Iterable<Record<string, unknown>> = [];
+  let limits: Iterable<{ name: string; value: string }> = [];
   const limitsNow = () => Object.fromEntries([...limits].map((row) => [row.name, row.value]));
   /** Two that want what the other one holds. Postgres ends one of them. */
   const quarrel = async (reports?: boolean): Promise<string[]> => {
@@ -81,7 +81,9 @@ it('reports a slow statement, a long wait for a lock and a deadlock, and only wh
     const url = await server.database('try_me');
     const settings = postgres(url, { max: 1 });
     // What the kit has set is whole seconds, and is compared below. This one database then gets less, so that nobody has to sit them out.
-    limits = await settings`SELECT name, current_setting(name) AS value FROM pg_settings WHERE name IN ${settings(LIMITS)} ORDER BY name`;
+    limits = await settings<
+      { name: string; value: string }[]
+    >`SELECT name, current_setting(name) AS value FROM pg_settings WHERE name IN ${settings(LIMITS)} ORDER BY name`;
     await settings`ALTER DATABASE try_me SET deadlock_timeout = '50ms'`;
     await settings`ALTER DATABASE try_me SET log_min_duration_statement = '250ms'`;
     await settings.end({ timeout: 5 });
