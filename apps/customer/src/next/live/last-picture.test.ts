@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { FRAME } from '../base/first-picture';
 import { TOO_OLD_MS as shownFor } from '../frame/last';
-import { createLastPicture, TOO_OLD_MS, type Draw } from './last-picture';
+import { createLastPicture, TOO_OLD_MS, type Draw, type Of } from './last-picture';
 import { EVERY_MS, QUIET_MS } from './last-picture-take';
 import type { Store } from './store';
 
@@ -32,8 +32,8 @@ const visit = (user: string | null, account: string | null = user && `${user}:on
   stops.push(start());
   return {
     ...whose,
-    keep: async (draw: Draw) => {
-      stops.push(keep(draw));
+    keep: async (draw: Draw, of: Of = 'last') => {
+      stops.push(keep(of, draw));
       // The file that takes it comes once the room has settled.
       await vi.advanceTimersByTimeAsync(4_000);
       await vi.dynamicImportSettled();
@@ -66,7 +66,7 @@ const leaves = async () => {
   see('hidden');
   await vi.advanceTimersByTimeAsync(5);
 };
-const kept = () => Object.keys(localStorage).filter((name) => name.endsWith('.last-picture'));
+const kept = () => Object.keys(localStorage).filter((name) => name.endsWith('-picture'));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -184,6 +184,43 @@ it('is gone at sign-out, at another account and for the next person', async () =
   see('visible');
   await again.keep(picture);
   expect(files()).toEqual(['/last-picture/ben']);
+});
+
+// Catches: one room's picture that takes the other's away, and Home's left behind where the desk's is deleted.
+it("keeps the desk's and Home's beside each other, and takes both away together", async () => {
+  const HOME = ANN.replace('last-', 'home-');
+  const both = async () => {
+    const ann = visit('ann');
+    // One room after the other.
+    for (const of of ['last', 'home'] as const) {
+      await ann.keep(picture, of);
+      await leaves();
+      see('visible');
+      stops.pop()!();
+    }
+    expect(kept().sort()).toEqual([HOME, ANN]);
+    expect(files()).toHaveLength(2);
+    return ann;
+  };
+  for (const end of [
+    (ann: ReturnType<typeof visit>) => ann.account.set('ann:copy'),
+    (ann: ReturnType<typeof visit>) => ann.hidden.set(true),
+    (ann: ReturnType<typeof visit>) => (ann.userId.set('ben'), ann.account.set('ben:one')),
+    () => forgetDeviceSessionKeys(),
+  ]) {
+    end(await both());
+    expect(kept()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(files()).toEqual([]);
+    for (const stop of stops.splice(0)) stop();
+  }
+  // One that is too old, or of another account, takes the other along.
+  for (const is of [note('ann:one', 'ann', Date.now() - TOO_OLD_MS), note('ann:copy', 'ann')]) {
+    localStorage.setItem(ANN, note('ann:one', 'ann'));
+    localStorage.setItem(HOME, is);
+    visit('ann');
+    expect(kept()).toEqual([]);
+  }
 });
 
 // Catches: somebody's screen that stays on a device for good because they never came back: only its own person would have taken it away.

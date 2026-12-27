@@ -159,6 +159,11 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     },
     [set],
   );
+  // How it looks, for the first moment of their next visit.
+  useEffect(() => {
+    if (room !== 'home' || under || plug.mode === 'watching') return;
+    return plug.lastPicture?.('home', () => import('../columns/last-home').then((one) => one.take()));
+  }, [plug, room, under]);
   const times = useMemo(() => new Times(plug, false), [plug]);
   useEffect(() => {
     times.open();

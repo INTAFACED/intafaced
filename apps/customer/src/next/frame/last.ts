@@ -9,12 +9,22 @@ import type { Frame, Unpacked, Who } from './frame';
 
 /** In shares of the window. */
 type Place = readonly [x: number, y: number, w: number, h: number];
+interface Part {
+  readonly is: string;
+  readonly at: Place;
+  readonly words: number;
+  /** The live one goes on beyond its place: a page that is scrolled. */
+  readonly long?: true;
+}
 export interface Shown {
   readonly at: number;
   /** How the desk stood (`sign.ts`): only there every box lies over itself. */
   readonly sign: string;
-  readonly market: string;
-  readonly boxes: readonly { readonly is: string; readonly at: Place; readonly words: number }[];
+  /** Of the desk alone. */
+  readonly market?: string;
+  /** Each part of it, by the selector that finds the live one. */
+  readonly boxes: readonly Part[];
+  /** The place that says from when it is. */
   readonly foot: Place;
   /** Where the picture lies in the browser's own store. */
   readonly in: readonly [store: string, file: string];
@@ -62,12 +72,12 @@ export const shape = (places: readonly Place[]): string =>
 
 export default function last(frame: Frame): void {
   const find = (who: Who): (Unpacked & { who: Who; is: Shown }) | null => {
-    const note = who === undefined ? null : frame.own(who, 'last-picture');
+    const note = frame.note(who);
     if (note === null) return null;
     try {
       const is = JSON.parse(note) as Shown,
         market = new URLSearchParams(location.search).get('symbol') ?? 'BTC-PERP';
-      if (is.sign !== frame.sign(who) || is.market !== market || Date.now() - is.at > TOO_OLD_MS || hides()) return null;
+      if (is.sign !== frame.sign(who) || (is.market ?? market) !== market || Date.now() - is.at > TOO_OLD_MS || hides()) return null;
       return { ...frame.unpack(note), who, is };
     } catch {
       return null;
@@ -93,7 +103,9 @@ export default function last(frame: Frame): void {
     now.here.then(
       () => {
         // Meanwhile the desk may have come, or somebody signed out, changed the account or hid their amounts in another tab.
-        if (frame.over || frame.shown || frame.who !== who || frame.own(who, 'last-picture') !== now.note || hides()) return;
+        // The app's own words may stand in front of the frame already (`first.ts`).
+        if (frame.over || frame.shown || frame.shade.host.firstChild || frame.who !== who || frame.note(who) !== now.note || hides())
+          return;
         // From here on a press on an old figure goes to the picture.
         now.image.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:auto';
         frame.shade.host.removeAttribute('inert');
@@ -113,7 +125,7 @@ export default function last(frame: Frame): void {
     const { is, image } = one,
       host = frame.shade.host as HTMLElement,
       until = performance.now() + MOST_MS;
-    let left: { box: Element; at: Place; words: number }[] = [];
+    let left: (Part & { box: Element })[] = [];
     const gone = (): void => {
       clearTimeout(timer);
       if (performance.now() < pressed) {
@@ -137,14 +149,14 @@ export default function last(frame: Frame): void {
     // A page out of sight draws nothing, so it never comes that far.
     let timer = setTimeout(gone, MOST_MS);
     for (const what of ENDS) addEventListener(what, gone, { capture: true, passive: true });
-    frame.shade.querySelector('.summit')?.remove();
+    for (const one of [...frame.shade.children]) if (one !== image && !one.matches('style, link')) one.remove();
     // Where the boxes stand is worked out for the next drawing. To ask now would have the browser do it twice, while the desk still comes.
     requestAnimationFrame(() => {
       if (!host.isConnected) return;
       clearTimeout(timer);
-      left = is.boxes.flatMap(({ is, at, words }) => {
-        const box = desk.querySelector(`.box:not([hidden])[data-box="${CSS.escape(is)}"]`);
-        return box && near(box.getBoundingClientRect(), at) ? [{ box, at, words }] : [];
+      left = is.boxes.flatMap((one) => {
+        const box = desk.querySelector(one.is);
+        return box && (one.long || near(box.getBoundingClientRect(), one.at)) ? [{ ...one, box }] : [];
       });
       // The desk is drawn first, under the picture. Cutting that anew is work for the drawing after it.
       timer = setTimeout(look);

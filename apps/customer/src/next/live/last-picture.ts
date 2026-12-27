@@ -16,8 +16,11 @@ import type { Store } from './store';
  * in `localStorage` is read before the page's first picture, so nothing large belongs there.
  */
 export const STORE = 'intafaced.last-picture';
-export const nameOf = (user: string | null): string => `intafaced.next.${user ?? 'visitor'}.last-picture`;
-const NAME = /^intafaced\.next\..+\.last-picture$/;
+/** The desk's, and that of Home, which a computer and a phone have each for themselves. */
+export type Of = 'last' | 'home';
+export const nameOf = (user: string | null, of: Of): string => `intafaced.next.${user ?? 'visitor'}.${of}-picture`;
+export const namesOf = (user: string | null): string[] => [nameOf(user, 'last'), nameOf(user, 'home')];
+const NAME = /^intafaced\.next\..+\.(?:last|home)-picture$/;
 const AFTER_MS = 4_000;
 /** After this long it isn't shown any more (`frame/last.ts`, which comes alone and so says it for itself), and nobody has to come back for it to go. */
 export const TOO_OLD_MS = 7 * 24 * 3_600_000;
@@ -48,10 +51,10 @@ export function createLastPicture({ userId, visits, account, hidden }: Whose) {
     if (userId.read() !== null) return account.read();
     return visits.read() ? 'visitor' : null;
   };
-  const forget = (but?: string): void => {
+  const forget = (but: readonly string[] = []): void => {
     let gone = false;
     for (const name of keptHere.names())
-      if (NAME.test(name) && name !== but) {
+      if (NAME.test(name) && !but.includes(name)) {
         keptHere.drop(name);
         gone = true;
       }
@@ -63,23 +66,28 @@ export function createLastPicture({ userId, visits, account, hidden }: Whose) {
   const look = (): void => {
     if (hidden.read()) return forget();
     const user = userId.read(),
-      mine = nameOf(user),
+      mine = namesOf(user),
       now = account.read();
     if (user === null && !visits.read()) return;
     // Also when the server says that nobody is signed in any more, though nobody signed out.
     forget(mine);
     // What a note begins with says whose it is.
-    if (user !== null && now !== null && keptHere.get(mine)?.startsWith(`{"account":${JSON.stringify(now)},`) === false) forget();
+    if (
+      user !== null &&
+      now !== null &&
+      mine.some((name) => keptHere.get(name)?.startsWith(`{"account":${JSON.stringify(now)},`) === false)
+    )
+      forget();
   };
 
-  function keep(draw: Draw): () => void {
+  function keep(of: Of, draw: Draw): () => void {
     let stop: (() => void) | null = null,
       over = false;
     const timer = setTimeout(
       () =>
         void import('./last-picture-take').then(
           ({ takes }) => {
-            if (!over) stop = takes(() => ({ user: userId.read(), whose: whose() }), draw);
+            if (!over) stop = takes(() => ({ user: userId.read(), whose: whose() }), of, draw);
           },
           () => undefined,
         ),

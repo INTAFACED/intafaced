@@ -29,6 +29,8 @@ export interface Frame {
   readonly links: readonly HTMLLinkElement[];
   /** The desk's sheets and letters are here. */
   readonly come: Promise<unknown>;
+  /** The note beside the last picture of this page, if this person has one (`live/last-picture.ts`). */
+  note(who: Who): string | null;
   /** What this person kept here under that name, as it stands there. */
   own(who: Who, name: string): string | null;
   /** The desk the film leads to, for whoever sits there. */

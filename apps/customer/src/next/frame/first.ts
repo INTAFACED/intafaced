@@ -20,7 +20,7 @@ import sheet from './frame.css?inline';
 import { h } from './h';
 import type { Shown } from './last';
 import { roomAt, rooms } from './rooms';
-import { film, own, sign, size } from './sign';
+import { film, kept, own, sign, size } from './sign';
 
 interface Given {
   /** What this address opens in this window. */
@@ -43,8 +43,6 @@ interface Given {
  * chip takes for the glass.
  */
 const WHOLE_MS = { desk: 600, home: 10_000, phone: 1_500 };
-/** The version whose desk stood in this browser last. */
-const STOOD = 'intafaced.next.desk-files';
 /** Files out of the cache are here by then. */
 const CACHED_MS = 250;
 /** Later than this it is something else that the desk waits for, and there is time for words. */
@@ -59,13 +57,6 @@ function likely(): Who {
     // nothing is kept here
   }
   return all.length > 1 ? undefined : (all[0] ?? null);
-}
-function stoodLast(): string | null {
-  try {
-    return localStorage.getItem(STOOD);
-  } catch {
-    return null;
-  }
 }
 /** When the page has nothing else to do. Where a browser can't say, not before the desk has had its time. */
 const idle = (go: () => void): unknown => (typeof requestIdleCallback === 'function' ? requestIdleCallback(go) : setTimeout(go, 2_000));
@@ -85,7 +76,9 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     host = h('div', { id: FRAME, 'aria-hidden': 'true', inert: 'inert' }),
     shade = host.attachShadow({ mode: 'open' }),
     links: HTMLLinkElement[] = [],
-    known = version !== undefined && stoodLast() === version,
+    // The version whose desk, Home or phone stood in this browser last.
+    stood = `intafaced.next.${is}-files`,
+    known = version !== undefined && kept(stood) === version,
     // A word that needs the letters, though nobody sees it, brings them with the first drawing and ahead of the app's scripts. A hint waits behind those,
     // and for a hint or a `load()` Chrome holds back the page's first picture, up to 100 ms.
     word = h('i', { style: 'position:absolute;visibility:hidden;font:12px Inter' }, 'a');
@@ -105,9 +98,9 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     more = (): void => load(rest),
     // The app's own start keeps the page busy for a good while. A picture that is ready before stands there as soon as the server has said who this is.
     lastOne = (): void => {
-      const note = frame.who === undefined ? null : own(frame.who, 'last-picture');
+      const note = frame.note(frame.who);
       // One of another desk or another window would never be shown.
-      if (!note?.includes(JSON.stringify(sign(frame.who)))) return;
+      if (!note?.includes(JSON.stringify(frame.sign(frame.who)))) return;
       frame.unpack(note);
       load(last);
     };
@@ -150,6 +143,7 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     shade,
     links,
     come: new Promise((go) => (came = go)),
+    note: (who) => (who === undefined || room > 0 ? null : own(who, room < 0 ? 'last-picture' : 'home-picture')),
     own,
     film,
     rest,
@@ -157,7 +151,7 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     area: { w: 0, h: 0 },
     drawn: '',
     size,
-    sign,
+    sign: room < 0 ? sign : () => `${is} ${size()}`,
     unpack(note) {
       if (ahead?.note === note) return ahead;
       const image = new Image(),
@@ -249,7 +243,7 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     idle(more);
     if (known || version === undefined) return;
     try {
-      localStorage.setItem(STOOD, version);
+      localStorage.setItem(stood, version);
     } catch {
       // the next visit is like a first one
     }
@@ -268,8 +262,9 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
         : inRoom() !== room || (is === 'phone' && !asks) || (glazed(root) && (!asks || !!root.querySelector('.ft-visitor'))))
     )
       return leave(desk);
-    soon ??= setTimeout(() => leave(desk), WHOLE_MS[is]);
-    if (is === 'home' && !host.firstChild) {
+    // In front of the page it is never for long.
+    soon ??= setTimeout(() => leave(desk), WHOLE_MS[frame.shown ? 'desk' : is]);
+    if (is === 'home' && !frame.shown && !host.firstChild) {
       // The app's own words stand before its glass does: so long its cards are these, behind the words. An empty canvas would be black.
       host.style.zIndex = '-1';
       host.append(h('style', '', '.pool{visibility:hidden}'));

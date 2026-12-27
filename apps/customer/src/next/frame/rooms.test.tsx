@@ -114,6 +114,21 @@ const pool = (is = '') => `<canvas class="pool"${is}></canvas><div class="glass"
   phone = (inside = '', is = ' width="390"') =>
     `<div class="ph"><div class="page"><canvas class="pool"${is}></canvas>${inside}</div></div>`,
   behind = () => document.getElementById(FRAME)!.style.zIndex === '-1';
+// Catches: whoever opens Home every day waiting for letters that only a first visit's frame needs. The app itself asks for them.
+it('asks for no letters where this version of that page has stood before', async () => {
+  const comes = (page: 'home' | 'phone') => {
+    document.getElementById(FRAME)?.remove();
+    document.body.innerHTML = '<div id="root"></div>';
+    return first({ page, sheets: [], letters: '/glass.woff2', asked: {}, version: 'one' });
+  };
+  expect(comes('home')).toBe(true);
+  await app(pool(' width="1536"'));
+  expect(shade()).toBeNull();
+  expect(comes('home')).toBe(false);
+  expect(shade()!.querySelector('nav')).not.toBeNull();
+  expect(comes('phone')).toBe(true);
+});
+
 // Catches: Home's own words held back by a frame in front of them, words that stand on nothing until the app has drawn its glass, and a frame that stays
 // where none can be drawn or in another room.
 it("lies behind Home's own words, and goes once the glass of the app is drawn", async () => {
