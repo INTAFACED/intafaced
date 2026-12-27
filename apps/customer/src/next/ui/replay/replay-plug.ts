@@ -480,8 +480,9 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
   ];
 
   const ordersComplete =
-    (scenario.source === 'practice' || scenario.source === 'recorded') &&
-    !scenario.gaps.some((g) => g.includes('left out of the starting book'));
+    scenario.ordersWhole ??
+    ((scenario.source === 'practice' || scenario.source === 'recorded') &&
+      !scenario.gaps.some((g) => g.includes('left out of the starting book')));
   const dangers: readonly Danger[] = ordersComplete
     ? positions
         .filter((p) => !p.stop)

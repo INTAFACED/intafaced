@@ -70,6 +70,16 @@ export interface RealOrder {
   readonly behind: string | null;
 }
 
+/** An order as the exchange last told of it, whether it still stands or not. `size`: what it had left then. */
+export interface RealPastOrder extends RealOrder {
+  /** What it was for when it was placed. Zero with `wholePosition`. */
+  readonly sent: Amount;
+  /** When its trigger was reached: from then on it is an order like any other. Null: it never was, or it has none. */
+  readonly firedAtMs: number | null;
+  /** Null: it still stands. */
+  readonly endedAtMs: number | null;
+}
+
 /** An order the exchange works off piece by piece. */
 export interface RealSlicedOrder {
   readonly coin: string;
