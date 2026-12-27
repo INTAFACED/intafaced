@@ -64,7 +64,7 @@ import { Ends, OrderSlip, Review, ReviewSale } from './stage-sure.tsx';
 import { useRecord } from '../columns/made.ts';
 import { Fresh, Now } from '../columns/fresh.tsx';
 import { useKept, useOn } from '../columns/kept.ts';
-import { Why } from '../columns/state.tsx';
+import { Why, useNoneInTrading } from '../columns/state.tsx';
 
 const NO_QUOTE: Live<Quote> = { read: () => ({ is: 'loading' }), watch: () => () => {} },
   NO_BOOK: Live<Book> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
@@ -1077,6 +1077,7 @@ function One({
     ahead = p ? endAhead(p, what, v) : null,
     past = p && !p.coin ? sinceAt(v, what) : null,
     spot = m?.kind === 'spot',
+    none = useNoneInTrading(a?.symbol ?? id),
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
     dangers = useKnown(plug.dangers),
     held = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
@@ -1108,7 +1109,7 @@ function One({
           <b>{spot || !known(plug.positions.read()) ? (a?.name ?? id) : 'This trade is closed'}</b>
         </Head>
         {spot ? (
-          <Why what="What you own" of={[plug.owned ?? plug.holdings]} none={`You have no ${a?.symbol ?? id} in trading any more.`} />
+          <Why what="What you own" of={[plug.owned ?? plug.holdings]} none={none} />
         ) : (
           <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
         )}

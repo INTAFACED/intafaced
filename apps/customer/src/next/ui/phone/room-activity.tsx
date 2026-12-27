@@ -203,7 +203,7 @@ export function ActivityRoom(): JSX.Element {
           <Why what="What happened" of={[plug.money?.activity({ what })]} />
         </Pane>
       )}
-      {a && !a.lines.length ? (
+      {a && !a.lines.length && !a.coming?.length ? (
         <Pane label="Nothing yet">
           <Title>Nothing yet</Title>
           <p className="words">What you do shows up here.</p>
