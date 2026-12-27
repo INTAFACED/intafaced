@@ -695,22 +695,31 @@ test('the jobs the beta waits for exist, and the short walk runs on main on the 
   );
   for (const { file } of short.strategy.matrix.walk)
     assert.ok(fs.existsSync(new URL(`../../apps/customer/tests/real-app/${file}`, import.meta.url)), file);
-  // Catches: two green runners both testing the same half of the money journey.
-  assert.deepEqual(short.strategy.matrix.walk.map(({ file, select }) => [file, select]).sort(), [
-    ['next-front-venue.pw.mjs', '--grep'],
-    ['next-front-venue.pw.mjs', '--grep-invert'],
-  ]);
+  // Catches: two green runners testing the same part of the money journey, and a test that none of them runs.
+  const walked = short.strategy.matrix.walk.filter(({ file }) => file === 'next-front-venue.pw.mjs');
+  const titles = fs
+    .readFileSync(new URL('../../apps/customer/tests/real-app/next-front-venue.pw.mjs', import.meta.url), 'utf8')
+    .matchAll(/^test\((['"`])(.*?)\1,/gm);
+  const runs = [...titles].map(([, , title]) => walked.filter((w) => new RegExp(w.tests).test(title) === (w.select === '--grep')).length);
+  assert.ok(runs.length >= 4 && runs.every((n) => n === 1), `machines that run each test: ${runs}`);
+  assert.deepEqual(walked.map(({ select }) => select).sort(), ['--grep', '--grep', '--grep-invert']);
   const step = short.steps.find((s) => s.env?.JOURNEY_FILES);
   assert.equal(step.env.SELECT, '${{ matrix.walk.select }}');
-  assert.match(step.run, /journey-shard\.sh journeys "\$SELECT" /);
+  assert.equal(step.env.TESTS, '${{ matrix.walk.tests }}');
+  assert.match(step.run, /journey-shard\.sh journeys "\$SELECT" "\$TESTS"$/);
   assert.equal(short.if, "github.ref == 'refs/heads/main'");
   assert.ok([short, ...short.steps].every((s) => s['continue-on-error'] === undefined));
   const takes = (job) => job.steps.find((s) => s.uses?.startsWith('actions/download-artifact@')).with.name;
   assert.equal(takes(short), takes(journeys));
   // Beta pages are built and uploaded directly inside `build`, with no separate serial `fronts` job blocking `short`.
   assert.equal(fronts, undefined, 'beta-fronts should be built inline in build, not in a separate serial fronts job');
-  assert.deepEqual([short.needs].flat(), ['build']);
-  assert.deepEqual([tryShort.needs].flat(), ['build']);
+  // Its machines get ready beside the build, wait for it, and end red when it ends without one.
+  assert.deepEqual([short.needs, tryShort.needs], [undefined, undefined]);
+  const names = short.steps.map((s) => s.name ?? s.uses);
+  const waits = short.steps.find((s) => s.name === "Wait for the run's build");
+  assert.ok(names.indexOf(waits.name) < names.findIndex((name) => name.startsWith('actions/download-artifact@')));
+  assert.ok(waits.run.includes(`select(.name == "${build.name}")`) && waits.run.includes('artifacts?name=beta-fronts'));
+  assert.match(waits.run, /exit 1/);
   assert.ok(
     build.steps.some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'beta-fronts'),
     'build uploads the beta-fronts artifact',
