@@ -14,24 +14,16 @@ const stage = async (b, ctxo, fps) => { const ctx = await b.newContext(ctxo); if
 const BFC = ['--enable-begin-frame-control', '--run-all-compositor-stages-before-draw'];
 let state = (await t.keep()).state; await t.browser.close();
 const LAP = { viewport: { width: 1440, height: 900 } };
-// What a page costs while nobody presses anything, in five ways of resting, on the desk and on the phone's Home.
-const cdpOf = async (s) => s.cdp ?? (await s.ctx.newCDPSession(s.page));
-const setVis = (p, h) => p.evaluate((h) => { const d = document, o = (value) => ({ configurable: true, value }); h ? Object.defineProperties(d, { hidden: o(true), visibilityState: o('hidden') }) : (delete d.hidden, delete d.visibilityState); d.dispatchEvent(new Event('visibilitychange')); }, h);
-const pids = () => { const all = []; for (const e of fs.readdirSync('/proc')) if (/^\d+$/.test(e)) try { const c = fs.readFileSync(`/proc/${e}/cmdline`, 'utf8'); if (/headless_shell|chrome-linux|headless-shell/.test(c.split('\0')[0])) all.push(+e); } catch {} return all; };
-for (let n = 0; n < 3; n++) for (const fps of [0, 8]) {
-  const v = fps ? 'bfc8' : 'new headless';
-  const b = await chromium.launch({ channel: fps ? undefined : 'chromium', args: [...base, ...(fps ? BFC : [])] }), s = await stage(b, { ...LAP, storageState: state }, fps), p = s.page, c = await cdpOf(s);
-  await p.goto(kit.PUBLIC + '/trade/futures'); await p.getByText('Order book').first().waitFor({ timeout: 9000 }); await p.waitForTimeout(2500);
-  await cost(v, 'desk 8 s', () => kit.wait(8000));
-  if (fps) { s.rate(0); await cost(v, 'no frames 8 s', () => kit.wait(8000)); s.rate(8); await kit.wait(500); }
-  await cost(v, 'hidden 8 s', async () => { await setVis(p, true); await kit.wait(8000); }); 
-  if (fps) { s.rate(0); await cost(v, 'hidden no frames 8 s', () => kit.wait(8000)); s.rate(8); }
-  await setVis(p, false); await kit.wait(600);
-  await cost(v, 'frozen 8 s', async () => { await c.send('Page.setWebLifecycleState', { state: 'frozen' }); await kit.wait(8000); });
-  await cost(v, 'thaw', async () => { await c.send('Page.setWebLifecycleState', { state: 'active' }); await kit.wait(1500); });
-  s.rate(0); await kit.wait(200); const ps = pids(); await cost(v, 'stopped 8 s', async () => { for (const x of ps) process.kill(x, 'SIGSTOP'); await kit.wait(8000); for (const x of ps) process.kill(x, 'SIGCONT'); }); s.rate(8);
-  await cost(v, 'after stop 1.5 s', () => kit.wait(1500));
-  if (n === 0) { await p.screenshot({ timeout: 8000, path: path.join(H.out, `after-stop-${fps}.png`) }).catch((e) => print(kit.why(e))); print(v, await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(-200))); }
-  state = await s.ctx.storageState(); s.stop(); await b.close();
-}
-clearInterval(poll); table();
+const tally = {}, add = (k, n) => { (tally[k] ??= [0, 0])[0]++; tally[k][1] += n; };
+const b = await chromium.launch({ channel: 'chromium', args: base });
+const tr = b._connection.toImpl(b)._connection._transport; const ids = new Map();
+const send = tr.send.bind(tr); tr.send = (m) => { ids.set(m.id, m.method); add('> ' + m.method, JSON.stringify(m).length); return send(m); };
+const on = tr.onmessage; tr.onmessage = (m) => { add(m.method ? '< ' + m.method : '< answer ' + ids.get(m.id), JSON.stringify(m).length); return on.call(tr, m); };
+const s = await stage(b, { ...LAP, storageState: state }, 0), p = s.page; const c = await s.ctx.newCDPSession(p); await c.send('Network.enable');
+const reqs = {}; c.on('Network.responseReceived', (e) => (reqs[e.requestId] = new URL(e.response.url).pathname)); const big = []; c.on('Network.loadingFinished', (e) => big.push([e.encodedDataLength, reqs[e.requestId]]));
+const show = (label) => { print('\n## ' + label, 'sum', Object.values(tally).reduce((a, x) => a + x[1], 0)); print(Object.entries(tally).sort((a, b) => b[1][1] - a[1][1]).slice(0, 12).map(([k, v]) => `${v[1]} in ${v[0]} ${k}`).join('\n')); print('net', big.reduce((a, x) => a + x[0], 0), big.length, big.sort((a, b) => b[0] - a[0]).slice(0, 14).map((x) => x.join(' ')).join(' | ')); for (const k of Object.keys(tally)) delete tally[k]; big.length = 0; };
+await p.goto(kit.PUBLIC + '/'); await p.waitForTimeout(2500); show('home');
+await p.goto(kit.PUBLIC + '/trade/futures'); await p.waitForTimeout(2500); show('desk');
+await p.waitForTimeout(8000); show('desk 8 s');
+await p.goto(kit.PUBLIC + '/money'); await p.waitForTimeout(2500); show('money');
+clearInterval(poll); await b.close();
