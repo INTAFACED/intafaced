@@ -15,6 +15,8 @@ export interface Mark {
   name: string;
   /** Behind the name when there is room. */
   extra?: string;
+  /** What stands behind the name is what somebody came to read: it gets its room over the chart. */
+  wide?: true;
   ink: MarkInk;
   /** Works at the exchange now. Everything else is drawn with a broken edge, so that nobody takes it for protection. */
   firm: boolean;
@@ -46,6 +48,8 @@ export interface Mine {
   size(value: Dec): string;
   /** The nearest price that this market has. */
   step(value: Dec): Dec;
+  /** For the account of this browser: what the drafted order and the open trade come to at a stop, fees included, as the panel says it. */
+  comesTo?: { readonly drafted: Dec | null; at(stop: Dec): Dec | null };
 }
 
 /**
@@ -104,6 +108,7 @@ export function marksOf(m: Mine): Mark[] {
       const sure = p.guardsRead === 'known';
       const first = (g.kind === 'stop' ? p.stop : p.target)?.orderId,
         only = alike.some((x) => x.orderId === first);
+      const made = whole && sure && g.kind === 'stop' && g.state === 'armed' ? m.comesTo?.at(g.trigger) : null;
       const name = !sure ? `${word}?` : { armed: word, waiting: `${word} waits`, asked: `${word} sent`, lost: `${word} lost` }[g.state];
       out.push({
         key: g.orderId,
@@ -112,6 +117,7 @@ export function marksOf(m: Mine): Mark[] {
         value: g.trigger,
         name,
         ...(whole || g.state !== 'armed' ? {} : { extra: m.share(div(covers, p.size, 'floor')) }),
+        ...(made ? { extra: m.cash(made), wide: true as const } : {}),
         ink: g.state === 'lost' ? 'risk' : g.kind === 'stop' ? 'warn' : 'up',
         firm: sure && g.state === 'armed', // a moved stop takes the place of every other, whichever of them was pulled
         drag: sure && (only || g.kind === 'stop') && g.state === 'armed',
@@ -188,7 +194,16 @@ export function marksOf(m: Mine): Mark[] {
     }
     const stands = (kind: 'stop' | 'target', at: Dec) => p?.[kind] && cmp(p[kind].trigger, at) === 0;
     if (h.draft.stop !== 'none' && !stands('stop', h.draft.stop))
-      out.push({ key: 'draft-stop', kind: 'draft stop', value: h.draft.stop, name: 'Stop', ink: 'warn', firm: false, drag: true });
+      out.push({
+        key: 'draft-stop',
+        kind: 'draft stop',
+        value: h.draft.stop,
+        name: 'Stop',
+        ...(m.comesTo?.drafted ? { extra: m.cash(m.comesTo.drafted), wide: true as const } : {}),
+        ink: 'warn',
+        firm: false,
+        drag: true,
+      });
     if (h.draft.target !== 'none' && !stands('target', h.draft.target))
       out.push({
         key: 'draft-target',

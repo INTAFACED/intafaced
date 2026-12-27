@@ -4,7 +4,10 @@
  */
 import type { Alert } from '../../../plug/markets.ts';
 import { onBlank } from '../../../base/blank.ts';
+import { ifClosed } from '../../../base/at-price.ts';
 import { cmp, fromPixel, toPixel, toStep } from '../../../base/dec.ts';
+import { stopOf } from '../../../base/exits.ts';
+import { tradesHere } from '../../../base/outside.ts';
 import { money, percent, price as stepped, short } from '../../../base/format.ts';
 import { sameKnown } from '../../../base/known.ts';
 import { boxOf, pointOf, rollOf, sharpOf } from '../../../base/size.ts';
@@ -584,6 +587,17 @@ export class Stage implements Drawn {
     this.pickedStop = value;
     this.remark();
   }
+  private comesTo(): NonNullable<Parameters<typeof marksOf>[0]['comesTo']> {
+    const { held } = this.mine,
+      drafted = held?.draft.do === 'open' ? stopOf(held.preview) : null;
+    return {
+      drafted: drafted?.near ?? drafted?.makes ?? null,
+      at: (stop) => {
+        const then = this.plug.whatIf({ [this.market.id]: stop }).positions.find((one) => one.market === this.market.id);
+        return then ? ifClosed(then) : null;
+      },
+    };
+  }
   private remark(): void {
     const m = this.mine,
       stands = this.stands;
@@ -598,6 +612,7 @@ export class Stage implements Drawn {
               .replace(/(\.\d*?)0+$/, '$1')
               .replace(/\.$/, ''),
           step: (v) => toStep(v, this.market.priceStep(v), 'half-up'),
+          ...(tradesHere(val(this.plug.who.read())) && !this.looks ? { comesTo: this.comesTo() } : {}),
         })
       : [];
     // On an account that somebody only looks at, a line stands where it stands: nothing moves it and nothing takes it away.
@@ -1822,7 +1837,7 @@ export class Stage implements Drawn {
       const away = pinned && last && !lastOne ? `${Math.abs((Number(l.value) / last - 1) * 100).toFixed(1)}%` : '';
       const extra = pinned && l.kind !== 'entry' && !l.key.startsWith('more') ? away : l.extra;
       const arrow = pinned ? (l.y < this.top ? '↑ ' : '↓ ') : '';
-      const room = this.gutter + (this.w >= 1000 ? 24 : 0) - 12;
+      const room = l.wide && this.w >= 460 ? 210 : this.gutter + (this.w >= 1000 ? 24 : 0) - 12;
       if (tiny) name = arrow.trim();
       else {
         name = arrow + name;
