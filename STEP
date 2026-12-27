@@ -1,4 +1,19 @@
-const ticket = page.locator('.ticket').first();
-await page.waitForTimeout(500);
-print((await ticket.innerText()).split('\n').slice(0, 40).join(' | '));
-print('KEY HTML ' + (await ticket.locator('.orderAction').evaluate((n) => n.outerHTML)).slice(0, 600));
+print(await page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => /one-click/.test(k)))));
+print(await page.evaluate(() => {
+  const node = document.querySelector('.orderAction');
+  const k = Object.keys(node).find((x) => x.startsWith('__reactFiber'));
+  let f = node[k];
+  const out = [];
+  while (f) {
+    const seen = [];
+    let h = f.memoizedState, i = 0;
+    while (h && typeof h === 'object' && 'next' in h && i < 80) {
+      const v = h.memoizedState;
+      try { const s = JSON.stringify(v, (kk, vv) => (typeof vv === 'bigint' ? String(vv) : vv instanceof Node ? '[node]' : vv)); if (s && /problems/.test(s)) seen.push(i + ':' + s.slice(0, 1800)); } catch {}
+      h = h.next; i++;
+    }
+    if (seen.length) { out.push((f.type?.name ?? '?') + ' ' + seen.join('\n  ')); break; }
+    f = f.return;
+  }
+  return out.join('\n').slice(0, 5000);
+}));
