@@ -432,23 +432,28 @@ function happenedIn(seed: number): Happened {
 
 export const total = (list: readonly Amount[]): Amount => list.reduce((s, x) => s + x, 0n);
 
-/** Faults that these histories have to notice: what a judge that had them would be asked. */
-export const PLANTED = {
+type Twists = Record<string, (q: Question) => Question>;
+/** Faults that these histories have to notice: what a judge that had them would be asked. These are about times, */
+export const ABOUT_TIMES = {
   'an old total is believed at once': (q) => ({ ...q, confirmMs: 0 }),
-  'a trade that is not listed yet counts as later than the reading': (q) => ({
-    ...q,
-    trades: q.trades.map((t) => ({ ...t, sentNo: Number.POSITIVE_INFINITY })),
-  }),
   'the time of a reading is what a server that is behind says': (q) => ({
     ...q,
     readings: q.readings.map((r) => ({ ...r, at: r.started + 900, endedNo: null })),
     trades: q.trades.map((t) => ({ ...t, sentNo: null })),
   }),
+  'a period is closed at midnight': (q) => ({ ...q, closesAt: q.to, trades: q.trades.filter((t) => t.seenNo! < q.to) }),
+} satisfies Twists;
+/** and these about trades that are not listed. */
+export const ABOUT_TRADES = {
+  'a trade that is not listed yet counts as later than the reading': (q) => ({
+    ...q,
+    trades: q.trades.map((t) => ({ ...t, sentNo: Number.POSITIVE_INFINITY })),
+  }),
   'a day is final although trades from before its reading are not known yet': (q) => ({ ...q, knownUpTo: Number.POSITIVE_INFINITY }),
   'orders that are never listed are nobody’s business': (q) => ({ ...q, neverListed: [] }),
-  'a period is closed at midnight': (q) => ({ ...q, closesAt: q.to, trades: q.trades.filter((t) => t.seenNo! < q.to) }),
-} satisfies Record<string, (q: Question) => Question>;
-export type Fault = keyof typeof PLANTED;
+} satisfies Twists;
+const PLANTED = { ...ABOUT_TIMES, ...ABOUT_TRADES };
+type Fault = keyof typeof PLANTED;
 
 /** Holds every answer about these histories against the venue's own books. */
 function examineHere(first: number, stories: number, twist?: (q: Question) => Question) {

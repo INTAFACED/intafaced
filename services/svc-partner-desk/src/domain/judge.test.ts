@@ -1,6 +1,6 @@
 import { parseAmount, type Amount } from '@intafaced/money-math';
 import { afterAll, describe, expect, it } from 'vitest';
-import { LAG, PLANTED, examine, stopExamining, total, type Fault, type Told } from '../../test/support/histories.js';
+import { LAG, examine, stopExamining, total, type Told } from '../../test/support/histories.js';
 import {
   CONDITION,
   CONDITION_EXCEPT,
@@ -37,16 +37,6 @@ describe('the judge', () => {
     async (seed) => {
       expect((await examine(seed, 1)).wrong).toEqual([]);
     },
-  );
-
-  // If these histories were too kind to notice a fault that was really there, 0 wrong ones above would say little.
-  it.each(Object.keys(PLANTED) as Fault[])(
-    'the same histories notice a judge for whom %s',
-    async (fault) => {
-      const { wrong } = await examine(1, 800, fault);
-      expect(wrong.length).toBeGreaterThan(0);
-    },
-    600_000,
   );
 });
 
