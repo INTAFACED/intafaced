@@ -151,3 +151,15 @@ describe('push-device helpers', () => {
     expect(listeners.size).toBe(0);
   });
 });
+
+describe('the file that subscribes this browser', () => {
+  // Catches: a press on "Alerts on this device" that ends in nothing, or can never work again, after its file was lost once. No type knows that a file can be.
+  it('says so when it can’t be loaded, and a second try works', async () => {
+    vi.doMock('./push-subscribe', () => {
+      throw new Error('no file');
+    });
+    expect(await deviceAddress(makeHost(), VAPID_KEY)).toMatchObject({ ok: false, words: expect.stringContaining('didn’t load') });
+    vi.doUnmock('./push-subscribe');
+    expect(await deviceAddress(makeHost(), VAPID_KEY)).toMatchObject({ ok: true });
+  });
+});

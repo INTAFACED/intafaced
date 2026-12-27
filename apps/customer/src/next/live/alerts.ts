@@ -28,7 +28,7 @@ import { nearestStep } from '../../features/trade/screen/futures/ticket-size';
 import { behindSince } from '../../features/trade/screen/perps/wait-rows';
 import type { ApiClient } from '../../shared/api';
 import type { Known, Live, Market, MarketId, Quote, Refused } from '../plug';
-import type { Alert, AlertAsk, AlertLook, Alerts, Done, MarketsPart, Way } from '../plug/markets';
+import type { Alert, AlertAsk, AlertLook, Alerts, MarketsPart, Way } from '../plug/markets';
 import { clock } from './orders/words';
 import { lateCode, type LateCode } from './late-code';
 import { live, map, type Answer, type Get, type Store } from './store';

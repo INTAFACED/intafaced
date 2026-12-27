@@ -2,7 +2,6 @@
  * Everything that changes an alert: sending a new one, another price, pausing, removing, and how an alert reaches somebody. No first screen runs it, so it is a
  * file of its own that `alerts.ts` asks for. What stands in the list is kept there.
  */
-import type { AlertWay } from '../../features/notifications/screen/alert-ways';
 import { createPriceAlert, setPriceAlertActive, updatePriceAlert, type AlertEdit } from '../../features/notifications/screen/alert-changes';
 import { canEdit, settleFailure, type Refusal } from '../../features/notifications/screen/alerts-model';
 import {
