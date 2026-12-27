@@ -48,14 +48,14 @@ jobs:
         id: rust
         run: |
           id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
-          echo "id=$RUNNER_OS-$id" >> "$GITHUB_OUTPUT"
+          { echo "bins=stack-bins-$RUNNER_OS-$id"; echo "release=stack-rust-release-$RUNNER_OS-$id"; } >> "$GITHUB_OUTPUT"
       - name: Main's Rust builds
         id: bins
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             crates/*/dist
-          key: stack-bins-${{ steps.rust.outputs.id }}
+          key: ${{ steps.rust.outputs.bins }}
           restore-keys: stack-bins-${{ runner.os }}-
       - name: Main's Rust packages, when the Rust code changed
         if: steps.bins.outputs.cache-hit != 'true'
@@ -68,7 +68,7 @@ jobs:
             ${{ runner.temp }}/stack-state/cargo-target/release/deps
             ${{ runner.temp }}/stack-state/cargo-target/release/build
             ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
-          key: stack-rust-release-${{ steps.rust.outputs.id }}
+          key: ${{ steps.rust.outputs.release }}
           restore-keys: stack-rust-release-${{ runner.os }}-
       - name: Install the browser
         timeout-minutes: 5
