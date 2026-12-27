@@ -174,7 +174,7 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   await page.getByRole('tab', { name: 'Markets', exact: true }).click();
   const markets = page.getByRole('listbox', { name: 'Markets', includeHidden: true });
   await expect(markets).toBeVisible(wait);
-  await page.getByRole('button', { name: /^Desk\b/ }).click();
+  await page.getByRole('button', { name: 'Open the desk', exact: true }).click();
   await position(page, '0.2', 'Short', '3,100.0 / None');
   await expect(markets).toBeHidden();
   await expect(markets, 'the room they left is still in the page').toBeAttached();
