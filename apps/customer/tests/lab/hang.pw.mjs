@@ -25,14 +25,28 @@ async function visit(context, page, which, id) {
   say(execSync("ps -eo pid,ppid,etimes,stat,wchan:24,args | grep -iE 'webkit|minibrowser|WPE' | grep -v 'grep\\|node ' | cut -c1-140 | sed 's/^/LAB  ps /' | head -24").toString());
   return false;
 }
+// Three ways in turn on the same machine: as today, the page opened on a tiny file of the site before anything is put into it, and no wallet at all.
+const WAYS = ['now', 'warm', 'bare'];
+async function ready(page, way, which) {
+  if (way !== 'warm') return;
+  const t = Date.now();
+  const r = await race(page.goto('/brand/mark-micro.svg', { timeout: 60_000 }).then(() => 'ok'), 15000);
+  say(`N ${way} ${which}-ready ${Date.now() - t}`);
+  if (r !== 'ok') { say(`LAB hang ${way} ${which}-ready ${r} url=${page.url()}`); say('LAB  again: ' + await race(page.goto('/brand/mark-micro.svg').then(() => 'ok'), 10000)); }
+}
 test('first pages', async ({ page, context, browser }, info) => {
-  await installTestWallet(page, { chainId: 998 });
-  if (!(await visit(context, page, 'first', info.repeatEachIndex))) return;
+  const way = WAYS[info.repeatEachIndex % 3];
+  await ready(page, way, 'first');
+  if (way !== 'bare') await installTestWallet(page, { chainId: 998 });
+  if (!(await visit(context, page, way + ' first', info.repeatEachIndex))) return;
   const next = await context.newPage();
-  await next.exposeFunction('previousPersonShown', () => {});
-  await next.addInitScript(() => { new MutationObserver(() => {}).observe(document, { childList: true, subtree: true, characterData: true }); });
-  await installTestWallet(next, { chainId: 998 });
-  await visit(context, next, 'second', info.repeatEachIndex);
+  await ready(next, way, 'second');
+  if (way !== 'bare') {
+    await next.exposeFunction('previousPersonShown', () => {});
+    await next.addInitScript(() => { new MutationObserver(() => {}).observe(document, { childList: true, subtree: true, characterData: true }); });
+    await installTestWallet(next, { chainId: 998 });
+  }
+  await visit(context, next, way + ' second', info.repeatEachIndex);
   await next.close();
   if (process.env.FRESH === '1') await browser.close();
 });
