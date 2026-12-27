@@ -185,6 +185,14 @@ it('has the colours of the desk and its times', () => {
   expect(TIMES).toEqual(FAVOURITES);
 });
 
+// Catches: the same letters under two ranges of weights, which the browser takes for two faces and may fetch twice.
+it('has the letters of the desk in the same weights', () => {
+  const read = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
+  expect(/FontFace\('Inter'.*weight: '([\d ]+)'/.exec(read('./first.ts'))![1]).toBe(
+    /font-family: Inter;[^}]*font-weight: ([\d ]+);/.exec(read('../base/fonts.css'))![1],
+  );
+});
+
 // Catches: the frame of a ready desk that jumps to the person's own a moment later, and the film's desk that one of theirs replaces.
 it('stands as the desk somebody comes back to', () => {
   localStorage.setItem('intafaced.next.size.desk.plain', '1');
