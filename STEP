@@ -1,0 +1,12 @@
+const wait = (ms) => new Promise((go) => setTimeout(go, ms)); const words = (p = page) => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+const errs = []; page.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
+const KEY = 'intafaced.customer.view.v1'; const kept = () => page.evaluate((k) => localStorage.getItem(k), KEY);
+await t.go('/home'); await wait(2500); print('KEPT ' + await kept()); print('HOME ' + (await words()).slice(0, 160));
+const hide = page.getByRole('button', { name: 'Hide my amounts', exact: true }).first(); await hide.click(); await wait(600);
+print('HIDDEN ' + (await words()).slice(0, 160)); print('KEPT ' + (await kept())?.slice(0, 700));
+await page.reload(); await wait(3000); print('AFTER RELOAD ' + (await words()).slice(0, 160)); print(await t.snap('hidden'));
+await page.getByRole('button', { name: /Show my amounts/ }).first().click(); await wait(500); print('SHOWN ' + (await words()).slice(0, 120));
+await page.evaluate((k) => localStorage.setItem(k, '{"theme":"light","hideBalances":true,"oldField":1}'), KEY); await page.reload(); await wait(3000);
+print('OLD VERSION KEPT ' + (await words()).slice(0, 120) + ' | light: ' + await page.evaluate(() => document.documentElement.outerHTML.slice(0, 200)));
+await page.evaluate((k) => localStorage.setItem(k, '{broken'), KEY); await page.reload(); await wait(3000); print('BROKEN ' + (await words()).slice(0, 120));
+await page.evaluate((k) => localStorage.removeItem(k), KEY); print('ERRORS ' + JSON.stringify(errs));
