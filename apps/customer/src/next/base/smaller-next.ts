@@ -10,7 +10,7 @@
  */
 import type { Dec, OrderRecord, Time } from '../plug.ts';
 import type { Move } from '../plug/money.ts';
-import { add, cmp, div, mul, round, sub } from './dec.ts';
+import { add, cmp, div, min, mul, round, sub } from './dec.ts';
 
 const ORDERS = 3;
 const HABIT = { least: 3, most: 10 } as const;
@@ -21,6 +21,12 @@ export interface Smaller {
   readonly less: Dec;
   /** In whole dollars, never more than the share that stayed. */
   readonly next: Dec;
+}
+
+interface Flow {
+  readonly at: Time;
+  readonly out: boolean;
+  left: Dec;
 }
 
 /** Dollars that left the trading account, or are on their way out of it. What never went, or came back, didn't leave. */
@@ -40,16 +46,26 @@ export function smallerNext(orders: readonly OrderRecord[], moves: readonly Move
       (did === 'opened' || did === 'added') && price !== null ? [{ at: from, value: mul(size, price, 'half-up') }] : [],
     )
     .sort((a, b) => b.at - a.at);
-  let less: Dec = '0';
-  let first: Time = Infinity;
-  for (const one of moves) {
-    const out = leftTrading(one, dollar);
-    if (!out && !cameIn(one, dollar)) continue;
-    const at = out ? one.startedAt : (one.endedAt ?? one.startedAt);
-    if (opened.filter((order) => order.at > at).length >= ORDERS) continue;
-    less = out ? add(less, one.amount) : sub(less, one.arrives ?? one.amount);
-    if (out) first = Math.min(first, at);
+  const ordersIn = (from: Time, to: Time) => opened.filter((order) => order.at > from && order.at <= to).length;
+  const flows = moves
+    .flatMap((one): Flow[] => {
+      if (leftTrading(one, dollar)) return [{ at: one.startedAt, out: true, left: one.amount }];
+      return cameIn(one, dollar) ? [{ at: one.endedAt ?? one.startedAt, out: false, left: one.arrives ?? one.amount }] : [];
+    })
+    .sort((a, b) => a.at - b.at);
+  // What comes in fills up what left within three orders before it. Only the rest is new money, and counts against what leaves later.
+  for (const [i, back] of flows.entries()) {
+    if (back.out) continue;
+    for (const gone of flows.slice(0, i).reverse()) {
+      if (!gone.out || ordersIn(gone.at, back.at) >= ORDERS) continue;
+      const filled = min(gone.left, back.left);
+      gone.left = sub(gone.left, filled);
+      back.left = sub(back.left, filled);
+    }
   }
+  const recent = flows.filter((one) => ordersIn(one.at, Infinity) < ORDERS);
+  const less = recent.reduce((sum, one) => (one.out ? add(sum, one.left) : sub(sum, one.left)), '0');
+  const first = Math.min(...recent.filter((one) => one.out && cmp(one.left, '0') > 0).map((one) => one.at));
   const before = add(equity, less);
   if (cmp(less, '0') <= 0 || cmp(mul(less, '100', 'floor'), before) < 0) return null;
   const habit = opened

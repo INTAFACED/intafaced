@@ -48,6 +48,19 @@ describe('the next order after money left trading', () => {
     expect(told(habit, [out(10, '500'), back(11, '500', { elsewhere: true })], '500')?.next).toBe('500');
   });
 
+  // Catches: money that came back for one withdrawal taken off the next one as well, so its suggestion ends an order too early.
+  it('counts money that came back once, for what left shortly before it', () => {
+    const twice = [out(10, '5000'), back(12, '4999'), out(13, '3000')];
+    const orders = [order(11, '800'), ...habit];
+    expect(told(orders, twice, '7000')).toEqual({ usual: '1000', less: '3001', next: '699' });
+    expect(told([order(15, '1'), order(14, '1'), ...orders], twice, '7000')).toEqual({ usual: '900', less: '3000', next: '630' });
+    expect(told([order(16, '1'), order(15, '1'), order(14, '1'), ...orders], twice, '7000')).toBeNull();
+    // three orders after a withdrawal, what comes in is new money: more is in trading than when they were placed
+    const late = [order(13, '1'), order(12, '1'), order(11, '1'), ...habit];
+    expect(told(late, [out(10, '500'), back(14, '500'), out(15, '300')], '700')).toBeNull();
+    expect(told(late, [out(10, '500'), back(14, '100'), out(15, '300')], '300')?.less).toBe('200');
+  });
+
   it('says nothing with too few orders to call one usual, with next to nothing gone, or with nothing left', () => {
     expect(told(habit.slice(1), [out(10, '500')], '500')).toBeNull();
     expect(told(habit, [out(2, '500')], '500')).toBeNull();
