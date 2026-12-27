@@ -481,7 +481,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       <div ref={veil} className={`sh-veil${on ? ' on' : ''}`} onClick={top ? close : undefined} style={{ zIndex: 20 + z * 2 }} />
       <div
         ref={el}
-        className={`sh${on ? ' on' : ''}${top ? '' : ' under'}${tall(p) ? ' tall' : ''}${types && top ? ' typing' : ''}`}
+        className={`sh${on ? ' on' : ''}${top ? '' : ' beneath'}${tall(p) ? ' tall' : ''}${types && top ? ' typing' : ''}`}
         style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, tall(p)) : {}) }}
         role="dialog"
         aria-modal="true"
