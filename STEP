@@ -1,2 +1,2 @@
-await page.mouse.click(631,444); await page.waitForTimeout(5000);
-await t.snap('sol-page'); print(page.url());
+await page.getByText('Set auto-sell',{exact:true}).click(); await page.waitForTimeout(4000);
+await t.snap('autosell-form'); print(page.url()); print(await page.evaluate(()=>JSON.stringify(history.state)?.slice(0,300)));
