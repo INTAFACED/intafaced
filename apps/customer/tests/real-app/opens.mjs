@@ -1,8 +1,8 @@
 /**
  * Playwright's WebKit now and then never opens a tab's first page: the request leaves, the answer is there, and the tab stays empty for as
- * long as the walk waits. That happened in 3 of about 864 runs, and in 1 of 260 second tabs in a hunt on GitHub (27 December 2026). It has
+ * long as the walk waits. That failed 3 of about 864 runs, and in two hunts on GitHub 48 of 29,000 tabs stood still (27 December 2026). It has
  * nothing to do with the app: a small picture alone stands still as often. Only a tab's very first page does. After a picture opened, the
- * app's first page never stood still, in 13,000 tabs.
+ * app's first page never stood still, in 29,000 tabs.
  *
  * So each new tab opens one small picture first, and is asked again when that doesn't come. A walk's own first page is the app's, and it is
  * asked for once and waited for as long as ever: an app that hangs on its first page still fails the walk.
