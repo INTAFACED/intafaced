@@ -1,27 +1,8 @@
-const read = async (what) => {
-  await page.waitForTimeout(2500);
-  const c = page.locator('.ft-risk');
-  print(what, JSON.stringify({
-    figs: await c.locator('.ft-figures b').allInnerTexts(),
-    said: await c.locator('.ft-result small[role=status]').innerText(),
-    button: await c.locator('button.ft-query').innerText(),
-    off: await c.locator('button.ft-query').isDisabled(),
-    mark: await c.locator('.ft-price').innerText(),
-    h: Math.round((await c.boundingBox()).height),
-  }));
-};
-const c = page.locator('.ft-risk');
-await read('start');
-await c.getByRole('button', { name: 'BTC' }).click(); await read('BTC');
-await c.getByRole('button', { name: 'SOL' }).click(); await read('SOL');
-await c.getByRole('button', { name: /short|fall|down/i }).first().click().catch((e) => print(String(e).slice(0, 200))); await read('short');
-await c.getByRole('button', { name: 'ETH' }).click(); await read('ETH short');
-const risk = c.getByLabel('Risk in dollars');
-await risk.fill('250'); await read('risk 250');
-await risk.fill('0.01'); await read('risk 0.01');
-await risk.fill('999999999'); await read('risk huge');
-await risk.fill('100'); await read('risk 100');
-print(await t.snap('card-actions'));
-await c.locator('button.ft-query').click(); await page.waitForTimeout(4000);
-print(page.url(), (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
-print(await t.snap('see-it'));
+await page.keyboard.press('Escape');
+const seen = [];
+const on = (r) => { const u = new URL(r.url()); if (/assets|\.woff|\.png|\.svg/.test(u.pathname)) return; seen.push(r.method() + ' ' + u.host + u.pathname.slice(0, 160) + ' ' + String(r.postData() ?? '').replace(/0x[0-9a-fA-F]{8,}/g, '0x').slice(0, 90)); };
+page.on('request', on);
+await page.goto(new URL('/home', page.url()).href);
+await page.waitForTimeout(5000);
+page.off('request', on);
+print(seen.filter((s) => /fee|Fee|rate|trpc|info/.test(s)).join('\n').slice(0, 5000));
