@@ -546,9 +546,9 @@ function groundFor(key: string, firstOnly = false) {
   if (of === 'trading') return now;
   let last: { readonly whose: string; readonly is: Extract<Answer<Ground>, { value: Ground }> } | null = null;
   return derive((get): Answer<Ground> => {
-    // the coins are asked first: they remember since when each lies there
-    const [coins, is, whose] = [get(coinsBehind), get(now), whichOne(get)];
-    const waits = has(is) && (coins || (!atExchange(of) && get(behind)));
+    // both are always asked, and first: they remember for whom and since when what lies there
+    const [coins, wallet, is, whose] = [get(coinsBehind), !atExchange(of) && get(behind), get(now), whichOne(get)];
+    const waits = has(is) && (coins || wallet);
     if (waits && coins === 'over') return { missing: 'unread', why: OLDER, over: true };
     // what was known before something moved is still true of every moment before it
     if (waits) return last?.whose !== whose ? LOADING : coins === 'late' ? { ...last.is, late: true } : last.is;
