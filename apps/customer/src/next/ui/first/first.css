@@ -723,8 +723,10 @@
   min-height: 145px;
 }
 /* A copy with nothing open says first what it is worth, whole in any window. */
-.glass .home.ft-reading .aside > :has(> .ft-balance) {
-  flex: none;
+@media (min-width: 1021px) {
+  .glass .home.ft-reading .aside > :has(> .ft-balance) {
+    flex: none;
+  }
 }
 /* A low window, such as a small laptop's: the lists of the market show as many rows as there is room for, and none stands there as a heading alone. */
 @media (min-width: 1021px) and (max-height: 700px) {
