@@ -1,5 +1,6 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
-await page.getByRole('tab',{name:/Open orders/}).click(); await page.waitForTimeout(3000);
-await t.snap('plan-row-read');
-print((await page.locator('tr.waitRow').allInnerTexts()), (await page.locator('thead tr').filter({hasText:'Reduce only'}).first().innerText().catch(()=>'')));
-print(await page.locator('tr.waitRow td').allInnerTexts());
+const rig = page.context().rig; rig.fail = /\/api\/v1\/venue\/positions|accountLook/; rig.hits.clear();
+await page.evaluate(() => { try { localStorage.clear(); } catch {} });
+await page.reload(); await page.waitForTimeout(16000);
+await page.getByRole('tab',{name:/Open orders/}).click(); await page.waitForTimeout(8000);
+await t.snap('plan-row-unread');
+print(await page.locator('tr.waitRow td').allInnerTexts(), [...rig.hits], await page.getByRole('tab',{name:/Positions/}).innerText());
