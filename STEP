@@ -25,8 +25,14 @@ const takeOut = async (much) => {
   await page.locator('input[placeholder="0"]:visible').first().fill(String(much)); await page.waitForTimeout(900); await hold();
 };
 await page.addInitScript(() => {
-  const seen = []; globalThis.__seen = seen; let last = null; globalThis.__shift = [];
-  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) globalThis.__shift.push([Math.round(e.startTime), +e.value.toFixed(4), e.sources?.map((s) => s.node?.className || s.node?.nodeName).slice(0, 3)]); }).observe({ type: 'layout-shift', buffered: true }); } catch {}
-  setInterval(() => { const i = document.querySelector('.ticket [data-label="Size"] input'); const now = i ? i.value + ' | ' + (document.querySelector('.ticket .offer')?.textContent.slice(0, 14) ?? '') : 'no field'; if (now !== last) { last = now; seen.push([Math.round(performance.now()), now]); } }, 25);
+  const t0 = setInterval(() => { const i = document.querySelector('.ticket [data-label="Size"] input'); if (i && i.value) { globalThis.__first = Math.round(performance.now()); clearInterval(t0); } }, 5);
 });
-for (const n of [1, 2, 3]) { await desk('ETH'); await page.waitForTimeout(3000); print(JSON.stringify(await page.evaluate(() => globalThis.__seen)), 'moved', JSON.stringify(await page.evaluate(() => globalThis.__shift.slice(-4)))); }
+await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes('usual-size')) { localStorage.setItem('was-usual', localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify({ asset: 'USDC', since: Date.now(), usual: null, larger: 0 })); } });
+const times = { on: [], off: [] };
+for (let n = 0; n < 12; n += 1) for (const way of n % 2 ? ['on', 'off'] : ['off', 'on']) {
+  await page.goto(url + '/trade/futures?symbol=ETH-PERP&one-line=' + (way === 'on' ? 1 : 0));
+  await page.waitForFunction(() => globalThis.__first, null, { timeout: 15000 }).catch(() => {});
+  times[way].push(await page.evaluate(() => globalThis.__first ?? null));
+}
+const mid = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+print(JSON.stringify(times), 'middle on', mid(times.on), 'off', mid(times.off));
