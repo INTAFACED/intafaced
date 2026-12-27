@@ -1,22 +1,24 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-const trade = async (coin, side) => {
-  await page.goto('https://app.local-test.invalid/trade/futures/' + coin + '-PERP');
-  await page.waitForTimeout(5000);
-  const ticket = page.locator('.ticket').first();
-  if (side === 'short') await ticket.getByText('Sell / Short').first().click();
-  await ticket.locator('input').first().fill('20');
-  await page.waitForTimeout(1500);
-  await ticket.locator('.orderAction .cta').click();
+// Goes round the open trades until the price of one has passed its costs, then puts that stop at the entry with fees.
+let done = null;
+for (let i = 0; i < 90 && !done; i++) {
+  for (const coin of ['ETH', 'SOL', 'ZEC', 'BTC']) {
+    await page.locator('.watch button.watchrow', { hasText: coin }).first().click();
+    await page.waitForTimeout(700);
+    await page.keyboard.press('e');
+    await page.waitForTimeout(300);
+    if (await page.evaluate(() => !!document.querySelector('.workArea tr[data-moving]'))) { done = coin; break; }
+  }
+}
+print('taken: ' + done);
+if (done) {
+  await t.snap('e-moved');
+  print('row ' + (await page.locator('.workArea tr[data-moving]').innerText()).replace(/\s+/g, ' '));
+  await page.keyboard.press('Enter');
   await page.waitForTimeout(2500);
+  print((await page.locator('dialog,[role=dialog]').last().innerText().catch(() => 'no dialog')).slice(0, 500));
+  await t.snap('e-review');
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(4000);
-  print(coin + ' ' + (await page.locator('dialog,[role=dialog]').last().innerText().catch(() => 'no dialog')).slice(0, 90).replace(/\n/g, ' '));
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(500);
-};
-await trade('ETH', 'short');
-await trade('ZEC', 'short');
-await trade('SOL', 'long');
-await trade('BTC', 'long');
-print((await page.locator('.openPositions').innerText()).slice(0, 600));
-await t.snap('positions');
+  await page.waitForTimeout(6000);
+  print('stands ' + (await page.locator('.openPositions').innerText()).replace(/\s+/g, ' ').slice(0, 500));
+  await t.snap('e-after');
+}
