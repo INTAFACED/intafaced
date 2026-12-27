@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Account, Change, Event, Known, Live, Market, Order, Past, Plug, Position, Quote, Trade, Who } from '../../plug';
 import type { Move, Place } from '../../plug/money';
 import { cell, type Cell } from '../cell';
@@ -6,7 +6,8 @@ import { movedOf, type Landing } from '../money/moved';
 import { movesOf } from '../money/moves';
 import { untoldOf, type Untold } from '../trades-of';
 import type { Paid } from '../../plug/rest';
-import { answersFrom } from './index';
+import { answersFrom, comingAnswers } from './index';
+import * as answers from './told';
 import { spanOf } from './when';
 
 // a Thursday, by this machine's own clock
@@ -38,7 +39,7 @@ function world() {
     reach: NOW - 7 * DAY,
     now: () => NOW,
   };
-  return { reads, ...answersFrom(reads) };
+  return { reads, ...answersFrom(reads, { ...comingAnswers(async () => answers), now: () => answers }) };
 }
 const long = (market: string, more: Partial<Position> = {}) =>
   partial<Position>({
@@ -296,5 +297,40 @@ describe('questions about the own account', () => {
     expect(from('since monday')).toBe('unknown');
     expect(from('in june')).toBe('unknown');
     expect(from('fees')).toBeNull();
+  });
+});
+
+describe('the file of the answers', () => {
+  // Catches: the page fetching it while it opens, or a second time after a double press.
+  it('comes once, by itself', async () => {
+    const load = vi.fn(async () => answers);
+    const coming = comingAnswers(load);
+    expect(load).not.toHaveBeenCalled();
+    const { reads } = world();
+    const { told, paid } = answersFrom(reads, coming);
+    const heard = vi.fn();
+    const off = paid.watch(heard);
+    const before = paid.read();
+    reads.positions.set(known([long('BTC-PERP')]));
+    expect([told('which have no stop?')?.title, told('which have no stop?')?.title]).toEqual(Array(2).fill('Reading your account…'));
+    await vi.waitFor(() => expect(told('which have no stop?')?.title).toBe('No auto-sell on BTC'));
+    expect(load).toHaveBeenCalledTimes(1);
+    // whoever listens draws again, although nothing about the account changed
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(paid.read()).not.toBe(before);
+    expect(paid.read()).toEqual(before);
+    off();
+  });
+
+  // Catches: an early answer about a coin that doesn't name it, which the search drops for "No matches".
+  it('names the coin that was asked about while it reads', () => {
+    const { reads } = world();
+    reads.markets.set(known([partial<Market>({ id: 'BTC-PERP', base: 'BTC', name: 'Bitcoin' })]));
+    const { told } = answersFrom(
+      reads,
+      comingAnswers(() => new Promise(() => undefined)),
+    );
+    for (const text of ['is my btc stop set?', 'is my bitcoin stop set?'])
+      expect(told(text)?.lines, text).toMatchObject([{ words: 'BTC' }]);
   });
 });

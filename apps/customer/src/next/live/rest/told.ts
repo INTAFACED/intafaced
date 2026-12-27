@@ -1,6 +1,6 @@
 /**
  * Questions answered from the person's own account: each figure comes from the field that answers it on every other screen. What
- * couldn't be read isn't told as "none": then nothing of theirs answers, and the general answer stands.
+ * couldn't be read isn't told as "none": then nothing of theirs answers, and the general answer stands. It comes after the page (`./index`).
  */
 import { carried } from '../../base/carried';
 import { coverOf, openPart } from '../../base/cover';
@@ -17,7 +17,6 @@ import type {
   Dec,
   Draft,
   Event,
-  Known,
   Live,
   Market,
   MarketId,
@@ -36,6 +35,7 @@ import { cents, coinOf, shown } from '../orders/words';
 import type { Untold } from '../trades-of';
 import { inCents } from './fees';
 import { find } from './help';
+import { isAbove, isBare, isUnderWay, isWeak, scaled, valueOf } from './index';
 import { spanOf, type Span } from './when';
 
 export interface ToldReads {
@@ -72,13 +72,6 @@ const NOTHING = { kind: 'something else', id: null } as const;
 const DESK = { words: 'Open Desk', to: 'desk' } as const;
 const MONEY = { words: 'Open Money', to: 'money' } as const;
 
-/** Null while nobody knows. */
-export const valueOf = <T>(one: Pick<Live<T>, 'read'>): T | null => {
-  const now: Known<T> = one.read();
-  return now.is === 'known' || now.is === 'old' ? now.value : null;
-};
-const scaled = (amount: Dec | null | undefined) => dec(amount) ?? ZERO;
-export const isAbove = (amount: Dec | null | undefined): boolean => scaled(amount) > ZERO;
 /** What was paid or made is told to the nearest cent, in a title and in its lines, as every other screen writes the same sum. */
 const cent = (amount: Dec): Dec => str(roundScaled(scaled(amount), 2));
 const was = (amount: Dec): string => usd(cent(amount));
@@ -199,11 +192,6 @@ function liquidation(open: readonly Position[], topic: Topic | null): Told {
   return { title, lines: near.map(line), go: DESK, topic, about: NOTHING };
 }
 
-/** It has no stop, and that was read. */
-export const isBare = (one: Position): boolean => !one.stop && !one.fired && one.guardsRead !== 'unknown' && one.guardsRead !== 'old';
-/** Its stop closes only a part of it, or nothing because the liquidation comes first. */
-export const isWeak = (one: Position): boolean => /part|late/.test(coverOf(one).is);
-
 function stops(open: readonly Position[], topic: Topic | null): Told {
   const [bare, weak] = [open.filter(isBare), open.filter(isWeak)];
   const fired = open.filter((one) => !one.stop && one.fired);
@@ -240,9 +228,6 @@ function stops(open: readonly Position[], topic: Topic | null): Told {
             : `Every position has an ${groupGuard(open)}`;
   return { title, lines, go: DESK, topic, about: NOTHING };
 }
-
-/** It left and nobody has seen it arrive. */
-export const isUnderWay = (one: Move): boolean => one.endedAt === null;
 
 function moves(reads: ToldReads, topic: Topic | null): Told | null {
   const all = valueOf(reads.moves);

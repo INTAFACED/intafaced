@@ -1867,11 +1867,18 @@ describe('whose money it is', () => {
         costs: [{ hash: '0x9', at, network: 'Test', asset, amount: '0.08', failed: false }],
       });
     w.answers.set('passage', paidIn('USDC'));
-    const [{ answersFrom, createRest }, { moneyWith }] = [await import('../rest'), await import('./rooms')];
+    const [{ answersFrom, comingAnswers, createRest }, answers, { moneyWith }] = [
+      await import('../rest'),
+      await import('../rest/told'),
+      await import('./rooms'),
+    ];
     const none = { read: () => ({ is: 'known', value: [], at: 1 }), watch: () => () => undefined };
     const who = { ...none, read: () => ({ is: 'known', value: { as: 'person' }, at: 1 }) };
     const { paid } = createRest(none as never, () => ({}) as never);
-    const { told, uncounted } = answersFrom({ who, positions: none, events: none, paid, reach: 0, now: Date.now } as never);
+    const { told, uncounted } = answersFrom({ who, positions: none, events: none, paid, reach: 0, now: Date.now } as never, {
+      ...comingAnswers(async () => answers),
+      now: () => answers,
+    });
     expect(moneyWith().results('1W').read()).toMatchObject({ value: { fees: '-3.24' } });
     const asks = 'what did I pay in fees in the last 7 days?';
     expect(told(asks)).toMatchObject({

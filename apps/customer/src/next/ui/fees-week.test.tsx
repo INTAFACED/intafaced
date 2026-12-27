@@ -4,7 +4,8 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { cell, type Cell } from '../live/cell.ts';
-import { answersFrom } from '../live/rest/index.ts';
+import { answersFrom, comingAnswers } from '../live/rest/index.ts';
+import * as answers from '../live/rest/told.ts';
 import { dec } from '../../data/decimal.ts';
 import { resultsBaseOf, rowsOf } from '../live/money/activity.ts';
 import { cost, fill, hash, none as nothing, passed } from '../live/money/month.testkit.ts';
@@ -61,6 +62,24 @@ const bitcoin = partial<Asset>({
 
 let paid: Cell<readonly Paid[]>, events: Cell<readonly Event[]>, plug: Plug;
 let box: HTMLDivElement, root: Root;
+/** The file of the answers is here already. */
+const HERE = { ...comingAnswers(async () => answers), now: () => answers };
+const restWith = (coming: Parameters<typeof answersFrom>[1]) =>
+  answersFrom(
+    partial<ToldReads>({
+      who: plug.who,
+      positions: plug.positions,
+      markets: plug.markets,
+      account: cell<Account>(),
+      moves: cell(known([])),
+      past: cell(known([])),
+      paid,
+      events,
+      reach: NOW - 7 * DAY,
+      now: () => NOW,
+    }),
+    coming,
+  );
 /** The exchange answers: 7.25 of fees and 1.50 of funding since Monday, and more of both the Thursday before. */
 const arrives = (): void => {
   const funding = (at: number, amount: string) => partial<Event>({ what: 'funding', at, amount });
@@ -79,19 +98,6 @@ beforeEach(() => {
   plug = partial<Plug>({
     mode: 'test',
     who,
-    rest: answersFrom(
-      partial<ToldReads>({
-        who,
-        positions: none,
-        account: cell<Account>(),
-        moves: none,
-        past: none,
-        paid,
-        events,
-        reach: NOW - 7 * DAY,
-        now: () => NOW,
-      }),
-    ),
     events,
     markets: cell(
       known([
@@ -140,6 +146,7 @@ beforeEach(() => {
     preview: () => partial<Preview>({ fee: '0.45' }),
     say: () => ({ draft: null, parts: [], problems: [], next: [] }),
   });
+  Object.assign(plug, { rest: restWith(HERE) });
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
 });
@@ -223,6 +230,58 @@ test.each(['Home', 'desk', 'phone'])('on the %s "fees this week" is what was pai
     expect(says(), text).not.toMatch(/\$\d/);
   }
 });
+
+/** The answers are still on their way. `arrive` and `fail` end the newest try. */
+function heldBack() {
+  const tries: { arrive(): void; fail(): void }[] = [];
+  const coming = comingAnswers(
+    () => new Promise((yes, no) => tries.push({ arrive: () => yes(answers), fail: () => no(new Error('offline')) })),
+  );
+  Object.assign(plug, { rest: restWith(coming) });
+  return { tries, start: coming.start, end: (how: 'arrive' | 'fail') => act(async () => tries.at(-1)![how]()) };
+}
+
+// Catches: "No matches" or a general answer for somebody who asked before the file of the answers was there, and a line that waits for the next letter.
+test.each(['Home', 'desk', 'phone'])(
+  'on the %s a question asked too early says that it reads, and is answered by itself',
+  async (screen) => {
+    const { tries, end } = heldBack();
+    act(arrives);
+    const type = on(screen);
+    for (const text of ['fees this week', 'which of my trades have no stop?']) {
+      type(text);
+      expect(says(), text).toContain('Reading your account…');
+      expect(says(), text).not.toMatch(/No matches|understand|\$/);
+    }
+    type('what did I pay in fees this week?');
+    expect(tries).toHaveLength(1);
+    await end('arrive');
+    expect(says()).toContain('−$7.25 in fees this week');
+    expect(tries).toHaveLength(1);
+  },
+);
+
+// Catches: a file that didn't load told as "No matches", asked for without end, or never again.
+test.each(['Home', 'desk', 'phone'])(
+  'on the %s it says when the answers could not be loaded, and the next letter gets them',
+  async (screen) => {
+    const { tries, start, end } = heldBack();
+    const stop = start();
+    act(arrives);
+    const type = on(screen);
+    type('fees this week');
+    await end('fail');
+    expect(says()).toContain('A part of the app didn’t load');
+    expect(says()).toContain('The next letter tries again.');
+    expect(tries).toHaveLength(1);
+    type('fees this week?');
+    expect(tries).toHaveLength(2);
+    expect(says()).toContain('Reading your account…');
+    await end('arrive');
+    expect(says()).toContain('−$7.25 in fees this week');
+    stop();
+  },
+);
 
 // Catches: the short words taking what the row counts back from now, so that "fees 7d" gets two sums or another one.
 test.each(['Home', 'desk', 'phone'])('on the %s the last 7 and 30 days stay with the row', (screen) => {

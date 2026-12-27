@@ -2,7 +2,8 @@
 import { expect, it, vi } from 'vitest';
 import { Command } from '../../base/command/index.ts';
 import { cell } from '../../live/cell.ts';
-import { answersFrom } from '../../live/rest/index.ts';
+import { answersFrom, comingAnswers } from '../../live/rest/index.ts';
+import * as answers from '../../live/rest/told.ts';
 import type { ToldReads } from '../../live/rest/told.ts';
 import type { Account, Change, Event, Known, Live, Market, Plug, Quote, Who } from '../../plug.ts';
 import type { Money, Results } from '../../plug/money.ts';
@@ -47,6 +48,7 @@ it('gives a question about the last days one answer, the same as the findings, a
         reach: NOW - 7 * DAY,
         now: () => NOW,
       }),
+      { ...comingAnswers(async () => answers), now: () => answers },
     ),
     plug = partial<Plug>({
       mode: 'test',
