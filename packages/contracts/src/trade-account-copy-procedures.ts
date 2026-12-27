@@ -321,7 +321,30 @@ const accountBeforeSchema = z.object({
       /** From here on no trade is missing. Null: there never was an older one, or `state` isn't `here`. */
       from: z.string().nullable(),
       /** Trades in futures that are over. `result` is after their fees, and what holding them cost or brought is not in it. */
-      closed: z.array(z.object({ symbol: z.string(), side: z.enum(['long', 'short']), result: amount, closedAt: z.string() })),
+      closed: z.array(
+        z.object({
+          symbol: z.string(),
+          side: z.enum(['long', 'short']),
+          result: amount,
+          closedAt: z.string(),
+          /** How it went, exact. Never there for a borrowed book. */
+          trade: z
+            .object({
+              openedAt: z.string(),
+              size: amount,
+              /** Both are averages over its fills, rounded half up. */
+              entry: amount,
+              exit: amount,
+              /** Before fees: `result` is this less `fees`. */
+              made: amount,
+              fees: amount,
+              fills: z.number().int(),
+              /** Below zero: it was paid. Null: not known to the last hour, or it isn't the newest trade. */
+              funding: amount.nullable(),
+            })
+            .optional(),
+        }),
+      ),
       fills: z.array(
         z.object({
           id: z.string(),
