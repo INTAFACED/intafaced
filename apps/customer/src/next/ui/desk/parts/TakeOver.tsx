@@ -6,6 +6,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import { firstLook } from '../../../base/first-look';
 import { recordedDone, recordedOn, recordedSession, takeOver } from '../../../base/recorded';
 import { holds, whenOf } from '../../../base/recorded-words';
+import { WholeWords } from '../../../base/whole-words';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { clockTime, dayHeading } from '../../../base/shared';
 import type { Live } from '../../../plug';
@@ -176,7 +177,9 @@ export function TakeOver() {
     <div className="takeOver">
       <div className="takeOverWords">
         <small>{whenOf(s)} · Recorded prices</small>
-        <h3>{holds(s)}</h3>
+        <h3>
+          <WholeWords>{holds(s)}</WholeWords>
+        </h3>
         <p>The next ten minutes are hidden.</p>
         <dl>
           <div>

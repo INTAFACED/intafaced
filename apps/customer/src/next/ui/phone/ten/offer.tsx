@@ -8,6 +8,7 @@ import { FIRST_WORDS, coin, figure, holds, whenOf } from '../../../base/recorded
 import { stopNoun } from '../../../base/stop-words.ts';
 import { dayHeading } from '../../../base/shared.ts';
 import { useLive } from '../../../base/use-live.ts';
+import { WholeWords } from '../../../base/whole-words.tsx';
 import type { Live, Plug } from '../../../plug.ts';
 import type { ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay.ts';
 import { What } from '../../first/what.tsx';
@@ -57,7 +58,9 @@ export function Offer({ ten }: { ten: Ten | null }): JSX.Element {
     <Pane className={waited ? 'tn-offer tn-came' : 'tn-offer'} label="A recorded trade">
       <What />
       <small className="tn-when">{whenOf(ten?.hour ?? FIRST_WORDS)} · Recorded prices</small>
-      <h2>{ten ? holds(ten.hour) : FIRST_WORDS.holds}</h2>
+      <h2>
+        <WholeWords>{ten ? holds(ten.hour) : FIRST_WORDS.holds}</WholeWords>
+      </h2>
       <p>The next ten minutes are hidden.</p>
       {ten ? (
         <Hour of={ten.hour} position={ten.position} />
