@@ -31,7 +31,7 @@ jobs:
       - name: The version it walks
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 080bc38b2dc9f8caf62d365fd42a1a447fb7292b
+          ref: d50f3f150a275a86bbeabd7fbb492ccf30a8b646
           persist-credentials: false
       - name: The walk's own files
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
