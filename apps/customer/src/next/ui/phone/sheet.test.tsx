@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, useInsertionEffect, type ReactNode } from 'react';
+import { act, useInsertionEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi, type Mock, onTestFinished } from 'vitest';
 import { HELD, letSee } from '../../base/first-picture.ts';
@@ -220,6 +220,71 @@ it('absorbs a tap on the leaving panel but lets a drag catch it', () => {
   }
 });
 
+// Catches: two quick taps on Close, Buy or Long open the sheet and shut it again (#19764).
+it('stays open for a tap beside it on its way up, and shuts for one once it stands', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const flights: Animation[] = [];
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => {
+    const one = partial<Animation>({ currentTime: 0, onfinish: null, cancel() {} });
+    flights.push(one);
+    return one;
+  });
+  const button = document.createElement('button'),
+    box = document.createElement('div');
+  document.body.append(button, box);
+  const root = createRoot(box);
+  function Page() {
+    const [stack, setStack] = useState<readonly number[]>([]);
+    button.onclick = () => setStack((s) => [...s, s.length + 1]);
+    return stack.map((id) => (
+      <SheetIs
+        key={id}
+        sheet={{ id, page: { k: 'add' }, line: null, out: false }}
+        {...{ at: 0, z: 0, top: true, next: null, from: null, stay: () => true, gone: () => undefined, under: () => null }}
+        close={() => setStack((s) => s.filter((x) => x !== id))}
+      />
+    ));
+  }
+  const sheets = () => box.querySelectorAll('.sh').length,
+    // Whatever lies on top there takes the tap: the button, and once a sheet comes the shade beside it.
+    spot = () => box.querySelector<HTMLElement>('.sh-veil.on') ?? button,
+    down = (on: HTMLElement) => act(() => void on.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))),
+    lift = (on: HTMLElement) =>
+      act(() => {
+        on.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        on.click();
+      }),
+    tap = () => {
+      const on = spot();
+      down(on);
+      lift(on);
+    },
+    land = () => act(() => flights.forEach((x) => x.onfinish?.(partial<AnimationPlaybackEvent>({}))));
+  try {
+    act(() => root.render(<Page />));
+    tap();
+    expect(sheets()).toBe(1);
+    tap();
+    expect(sheets()).toBe(1);
+
+    // The finger came down on its way up and leaves once it stands: still the same quick tap.
+    const shade = spot();
+    down(shade);
+    land();
+    lift(shade);
+    expect(sheets()).toBe(1);
+
+    tap();
+    expect(sheets()).toBe(0);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    button.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
 // Catches: a late sale erasing the review that took its place (#18360). Pure stack tests supply the opener id themselves.
 it.each(['open', 'dismissed'])('keeps the right pages under a sale receipt when the original review is %s', async (state) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -372,7 +437,7 @@ it.each([true, false])('stands in its place at once when it is the first picture
 });
 
 // Catches: a sheet mounted behind the sign-in door staying unblurred, running its Lens WebGL reflection, and animating while covered.
-it('rests in place, blurs via .under, and pauses Lens when mounted behind the door (top=false)', () => {
+it('rests in place, blurs via .beneath, and pauses Lens when mounted behind the door (top=false)', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   lensProps.length = 0;
   const animate = vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ currentTime: 0, cancel() {} }) as Animation);
@@ -398,7 +463,7 @@ it('rests in place, blurs via .under, and pauses Lens when mounted behind the do
       ),
     );
     const sheet = box.querySelector<HTMLElement>('.sh')!;
-    expect(sheet.classList.contains('under')).toBe(true);
+    expect(sheet.classList.contains('beneath')).toBe(true);
     expect(sheet.hasAttribute('data-still')).toBe(true);
     expect(document.activeElement).not.toBe(sheet);
     expect(animate).not.toHaveBeenCalled();

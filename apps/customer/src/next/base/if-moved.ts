@@ -167,20 +167,42 @@ export function coinAtStops(x: Owned): { change: Dec; fees: boolean } | null {
  * `move`: "-0.1" is 10 % down. `trades` and `coins` are those that move with it, and `opening` the markets where an order waits that would open
  * a trade: that one needs margin too. `to`: the price that was named for one coin, so that an order at exactly that price is met.
  */
-export function ifMoved(
+export const ifMoved = (
   whatIf: Plug['whatIf'],
   trades: readonly Pick<Position, 'market' | 'mark'>[],
   coins: readonly Coin[],
   move: Dec,
-  opening: readonly { readonly market: MarketId; readonly mark: Dec | null }[] = [],
+  opening: readonly Opening[] = [],
   to: Dec | null = null,
-): IfMoved {
-  const at = add('1', move);
-  const goes = [...opening, ...trades].flatMap(({ market, mark }) => (mark === null ? [] : [[market, mul(mark, at, 'half-up')] as const]));
-  const there = goes.length ? whatIf(Object.fromEntries(goes)) : null;
+): IfMoved => movesOf(whatIf, trades, coins, opening)(move, to);
+interface Opening {
+  readonly market: MarketId;
+  readonly mark: Dec | null;
+}
+/** The same for many moves of one account, such as a line: what is the same for all of them is made once. */
+export function movesOf(
+  whatIf: Plug['whatIf'],
+  trades: readonly Pick<Position, 'market' | 'mark'>[],
+  coins: readonly Coin[],
+  opening: readonly Opening[] = [],
+): (move: Dec, to?: Dec | null) => IfMoved {
+  const marks = [...opening, ...trades].flatMap(({ market, mark }) => (mark === null ? [] : [{ market, mark }]));
   // Without a price nobody can ask what the order makes, so it is told as one that isn't counted.
   const unpriced = opening.flatMap(({ market, mark }) => (mark === null ? [{ market, profit: null, met: [], ends: null }] : []));
-  const own = coins.filter((one) => one.asset !== 'USDC' && one.value !== null).map((one) => coinThere(one, move, to));
+  const priced = coins.filter((one) => one.asset !== 'USDC' && one.value !== null);
+  return (move, to = null) => moved(whatIf, marks, unpriced, priced, move, to);
+}
+function moved(
+  whatIf: Plug['whatIf'],
+  marks: readonly { readonly market: MarketId; readonly mark: Dec }[],
+  unpriced: IfMoved['opened'],
+  coins: readonly Coin[],
+  move: Dec,
+  to: Dec | null,
+): IfMoved {
+  const at = add('1', move);
+  const there = marks.length ? whatIf(Object.fromEntries(marks.map(({ market, mark }) => [market, mul(mark, at, 'half-up')]))) : null;
+  const own = coins.map((one) => coinThere(one, move, to));
   const made = there ? (there.change ?? null) : '0';
   const held = add('0', ...own.map((one) => one.change));
   return {

@@ -3,16 +3,16 @@ import { sharpOf } from '../base/size';
 import { BEGINS, HERE } from '../enter/seat-keys';
 import type { Who } from './frame';
 
-const kept = (where: () => Storage, key: string): string | null => {
+export const kept = (key: string, where = (): Storage => localStorage): string | null => {
   try {
     return where().getItem(key);
   } catch {
     return null;
   }
 };
-export const own = (who: Who, name: string): string | null => kept(() => localStorage, `intafaced.next.${who ?? 'visitor'}.${name}`);
+export const own = (who: Who, name: string): string | null => kept(`intafaced.next.${who ?? 'visitor'}.${name}`);
 /** The desk the film leads to, for whoever sits there. */
-export const film = (): string | null => kept(() => sessionStorage, HERE) ?? kept(() => localStorage, BEGINS);
+export const film = (): string | null => kept(HERE, () => sessionStorage) ?? kept(BEGINS);
 export const size = (): string => `${innerWidth} ${innerHeight} ${sharpOf()}`;
 export function sign(who: Who): string {
   let n = 0;

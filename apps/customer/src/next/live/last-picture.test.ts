@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { TOO_OLD_MS as shownFor } from '../frame/last';
-import { createLastPicture, TOO_OLD_MS, type Draw } from './last-picture';
+import { createLastPicture, DRAWN_MS, TOO_OLD_MS, type Draw } from './last-picture';
 import { EVERY_MS, QUIET_MS } from './last-picture-take';
 import type { Store } from './store';
 
@@ -332,6 +332,47 @@ it('leaves no file behind when somebody signs out while it is written', async ()
   await vi.advanceTimersByTimeAsync(5);
   expect(kept()).toEqual([]);
   expect(files()).toEqual([]);
+});
+
+// Catches: the charts of whoever was here before in the next one's picture. A tab that nobody looks at gets no frames, so they still stand there.
+it.each([
+  ['nobody is signed in', (now: ReturnType<typeof visit>) => (now.userId.set(null), now.account.set(null), now.visits.set(true)), NOBODY],
+  // Until the server has answered nobody knows who it is, and that may take longer than the page needs for being drawn.
+  [
+    'nobody is signed in, said late',
+    async (now: ReturnType<typeof visit>) => {
+      now.userId.set(null);
+      now.account.set(null);
+      see('visible');
+      await vi.advanceTimersByTimeAsync(DRAWN_MS + 100);
+      see('hidden');
+      now.visits.set(true);
+    },
+    NOBODY,
+  ],
+  ['somebody else is here', (now: ReturnType<typeof visit>) => (now.userId.set('ben'), now.account.set('ben:one')), BEN],
+  ['their account is another one', (now: ReturnType<typeof visit>) => now.account.set('ann:two'), ANN],
+])('is taken only once the page was drawn again after %s', async (_, change, name) => {
+  const waiting: FrameRequestCallback[] = [],
+    frame = (f: FrameRequestCallback) => (document.visibilityState === 'visible' ? Number(setTimeout(() => f(0), 16)) : waiting.push(f)),
+    looks = async () => {
+      see('visible');
+      waiting.splice(0).forEach(frame);
+      await vi.advanceTimersByTimeAsync(DRAWN_MS / 2);
+    };
+  vi.stubGlobal('requestAnimationFrame', frame);
+  const draw = vi.fn<Draw>(() => Promise.resolve(null)),
+    ann = visit('ann');
+  await ann.keep(draw);
+  await leaves();
+  expect(draw).toHaveBeenCalledTimes(1);
+  draw.mockImplementation(picture);
+  await change(ann);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect([draw.mock.calls.length, kept()]).toEqual([1, []]);
+  await looks();
+  await leaves();
+  expect([draw.mock.calls.length, kept()]).toEqual([2, [name]]);
 });
 
 it('keeps nothing as long as nobody can say whose account it is, and a visitor’s own', async () => {
