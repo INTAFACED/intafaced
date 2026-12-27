@@ -38,7 +38,7 @@ import {
   usePlug,
   type House,
 } from '../columns/kit.tsx';
-import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
+import { baseOf, coinOf, known } from '../columns/trail.ts';
 import { hadWords, useHad, useWhy } from '../columns/state.tsx';
 import { Holds } from '../columns/holds.tsx';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
@@ -349,12 +349,8 @@ function Reading({
       replay: house.plug.replay && house.leave ? () => house.leave?.({ room: 'replay' }) : null,
       around: { house, opens },
     };
-  /** A coin that it has a trade in is chosen here, and what would tell of somebody's own money doesn't open. Any other coin, and the markets, belong to everybody. */
-  const stays = (page: Any | null | undefined): boolean => {
-    const trade = page?.k === 'coin' && known(source.positions.read())?.find((p) => idOf(source, p.market) === page.id);
-    if (trade) r.choose(trade.market);
-    return !!trade || (page?.k !== 'coin' && page?.k !== 'markets');
-  };
+  /** What would tell of somebody's own money doesn't open. Every coin and the markets belong to everybody. A trade is chosen in the rows of the trades. */
+  const stays = (page: Any | null | undefined): boolean => page?.k !== 'coin' && page?.k !== 'markets';
   // A read is local to Home. The session's time line, order tools and private account pages belong to the signed-in trader.
   // Keep the chart and its selected date mounted as the confirmed account takes over.
   return (
