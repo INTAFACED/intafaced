@@ -1,16 +1,11 @@
 const p = V.page;
-for (let i = 0; i < 4 && await p.getByRole('dialog').count(); i++) { await p.keyboard.press('Escape'); await kit.wait(250); }
-await p.getByText('Use my own trades').click();
-await kit.wait(1500);
-print('url', p.url()); print('after press', (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
-print('fields', await p.evaluate(() => [...document.querySelectorAll('input')].filter((e) => e.checkVisibility()).map((e) => [e.ariaLabel, e.placeholder].join('|')).join('\n')));
-await V.snap('own-trades');
-const f = p.locator('input').filter({ visible: true }).last();
-const t0 = Date.now();
-await f.fill('0xdfc24b077bc1425ad1dea75bcb6f8158e10df303');
-await kit.wait(300);
-if (await p.getByRole('button', { name: /^(Read|Show|Look|See|Open|Continue|Use)/ }).filter({ visible: true }).count()) await f.press('Enter');
+const top = p.getByRole('button', { name: 'Change', exact: true }).first();
+await top.click(); await kit.wait(500);
+const f = p.getByLabel('Public Hyperliquid address').last();
+await f.fill('0x010461c14e146ac35fe42271bdc1134ee31c703a');
+const t0 = Date.now(); await f.press('Enter');
 let was = '';
-for (let i = 0; i < 24; i++) { const s = (await p.locator('main, [role=dialog], body').last().innerText()).replace(/\s+/g, ' ').slice(0, 260); const k = s.replace(/[\d.,]+/g, '#'); if (k !== was) { print(Date.now() - t0, 'ms', s); was = k; } await kit.wait(500); }
-await V.snap('pasted');
-print('url', p.url()); print('full', (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 2600));
+for (let i = 0; i < 50; i++) { const s = (await p.locator('body').innerText()).replace(/\s+/g, ' ').replace(/^.*?Desk /, '').slice(0, 330); const k = s.replace(/[\d.,:]+/g, '#'); if (k !== was) { print(Date.now() - t0, 'ms', s); was = k; } await kit.wait(200); }
+await V.snap('read-hlp');
+print('full', (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 2500));
+print('can press', await kit.pressable(p));
