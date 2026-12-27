@@ -84,7 +84,7 @@ if (does('back')) {
   const NAMES = ['session', 'first-paint', 'words seen', 'last seen', 'last over seen', 'desk seen', 'money seen', 'rows seen', 'watch seen', 'candles seen', 'lcp'];
   // 0: everything lies in the browser's cache. Otherwise a new version came out since, so all files come again over that line.
   for (const size of only) for (const line of [0, ...LINES]) {
-    const got = { old: [], new: [] };
+    const got = { old: [], new: [] }; let kept = 0;
     for (let n = 1; n <= (line ? TIMES : +(process.env.CACHED ?? TIMES)); n++) for (const which of n % 2 ? ['old', 'new'] : ['new', 'old']) {
       const first = await open(which, size, 0, { server: people[which] });
       await first.page.waitForFunction(() => window.__m?.at.candles && window.__m.at.money, null, { timeout: 15000, polling: 100 }).catch(async () => console.log('first visit lacks something', which, size, await first.page.evaluate(() => window.__m?.at)));
@@ -104,6 +104,7 @@ if (does('back')) {
         const url = blob && (await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); }));
         return { ms, long, kB: Math.round((blob?.size ?? 0) / 1000), picture: note && url ? { ...note, url } : null };
       });
+      if (which === 'new' && took.kB) kept++;
       if (n === 1 && !line && took.picture) {
         const { url, ...rest } = took.picture;
         fs.writeFileSync(path.join(out, `${size}-${which}-kept.webp`), Buffer.from(url.split(',')[1], 'base64'));
@@ -125,6 +126,7 @@ if (does('back')) {
       got[which].push(at);
       await context.close();
     }
+    console.log(`KEPT ${process.platform} ${size} ${line}: ${kept} of ${got.new.length} came back to a picture${kept < got.new.length ? ', SO THESE NUMBERS SAY LITTLE' : ''}`);
     if (!line) {
       const turns = got.old.map((one, i) => got.new[i]['desk seen'] - one['desk seen']).filter(Number.isFinite), all = (which) => got[which].map((x) => Math.round(x['desk seen'] ?? NaN)).sort((a, b) => a - b).join(' ');
       console.log(`CACHED ${process.platform} ${size}: the desk ${mid(got.old.map((x) => x['desk seen']))} -> ${mid(got.new.map((x) => x['desk seen']))}, turn by turn ${mid(turns)} ms (${turns.filter((t) => t > 0).length} of ${turns.length} later); old ${all('old')}; new ${all('new')}`);
