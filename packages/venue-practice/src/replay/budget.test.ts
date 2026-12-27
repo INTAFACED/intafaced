@@ -89,6 +89,7 @@ const EMPTY_ACCOUNT: RealAccount = {
   lists: [{ list: '', token: 0, worth: a('50000'), positions: [] }],
   coins: [{ token: 0, name: 'USDC', total: a('50000') }],
   orders: [],
+  ordersCut: false,
   sliced: [],
   leverage: new Map(),
   atMs: NOW_MS,
