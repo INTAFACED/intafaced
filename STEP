@@ -1,0 +1,10 @@
+const seenBin=[]; page.on('response', r=>{ if(/talk-net|whole|coming/.test(r.url())) seenBin.push(r.status()+' '+r.url().replace(/^https?:\/\/[^/]+/,'')+' '+(r.headers()['content-encoding']||'-')+' '+(r.headers()['content-length']||'?')); });
+const res = async()=> await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>/talk-net|whole/.test(e.name)).map(e=>e.name.split('/').pop()+' '+Math.round(e.startTime)+' '+Math.round(e.duration)+'ms '+e.transferSize));
+print(page.url(), JSON.stringify(await res()));
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+print(await page.evaluate(()=>document.activeElement?.outerHTML.slice(0,300)));
+await page.keyboard.type('put 200 bucks on eth going up and get me out if it drops 3 percent',{delay:60});
+await page.waitForTimeout(3000);
+print(JSON.stringify(await res()), JSON.stringify(seenBin));
+await t.snap('typed');
+print((await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).slice(0,900));
