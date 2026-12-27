@@ -1,31 +1,24 @@
 const { spawnSync } = await import('node:child_process'); const fs=await import('node:fs');
 const sh=(c,keep=9000,t=520000)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28}); print((r.stdout+r.stderr).slice(-keep));};
-fs.writeFileSync('/tmp/g.py',`
+fs.mkdirSync('/tmp/letters',{recursive:true});
+fs.writeFileSync('/tmp/h.py',`
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 from fontTools import subset
-import io,logging
+import io,logging,os,sys
 logging.disable(logging.WARNING)
-def w(t):
-    b=io.BytesIO(); t.flavor='woff2'; t.save(b); return len(b.getvalue())
-G='apps/customer/src/next/ui/glass/glass.woff2'; I='apps/customer/src/next/base/fonts/inter.woff2'; S='apps/customer/src/next/base/fonts/geist.woff2'; N='apps/customer/src/next/ui/desk/look/fonts/instrument-sans.woff2'
-def sub(t,core=True,feat=None):
-    o=subset.Options(); o.layout_features=feat or ['*']; o.notdef_outline=True; o.name_IDs=['*']; o.glyph_names=False
-    u=[c for c in t.getBestCmap() if (0x20<=c<=0x7e or c in (0xa0,0xb7,0xd7,0xb1,0xb0,0xa3,0xa7) or c>=0x2000)] if core else list(t.getBestCmap())
-    s=subset.Subsetter(o); s.populate(unicodes=u); s.subset(t); return t
-def L(f,**k): 
-    t=TTFont(f)
-    if not k: return t
-    t=instancer.instantiateVariableFont(t,k); b=io.BytesIO(); t.flavor=None; t.save(b); b.seek(0); return TTFont(b)
-print('glass as is again',w(L(G)))
-print('glass no names',w(sub(L(G),False)))
-for k in [dict(wdth=(100,104)),dict(wdth=(100,104),wght=(400,700)),dict(wdth=(100,104),wght=(200,700)),dict(wdth=100,wght=(400,700)),dict(wght=(400,700))]:
-    print('glass',k,w(sub(L(G,**k),False)),'core',w(sub(L(G,**k))))
-print('glass core only',w(sub(L(G))))
-print('inter as is',w(L(I)),'no names',w(sub(L(I),False)),'core',w(sub(L(I))))
-for k in [dict(wght=(400,700)),dict(wght=(400,700),opsz=(14,24))]:
-    print('inter',k,w(sub(L(I,**k),False)),'core',w(sub(L(I,**k))))
-print('geist',w(L(S)),'no names',w(sub(L(S),False)),'core',w(sub(L(S))), '400-700',w(sub(L(S,wght=(400,700)),False)),'core',w(sub(L(S,wght=(400,700)))))
-print('instr',w(L(N)),'no names',w(sub(L(N),False)),'core',w(sub(L(N))),'91-100',w(sub(L(N,wdth=(91,100)),False)))
+N='apps/customer/src/next/'
+def make(f,out,**k):
+    t=instancer.instantiateVariableFont(TTFont(N+f),k); b=io.BytesIO(); t.flavor=None; t.save(b); b.seek(0); t=TTFont(b)
+    o=subset.Options(); o.layout_features=['*']; o.notdef_outline=True; o.name_IDs=['*']; o.name_languages=['*']; o.glyph_names=False; o.recalc_bounds=False; o.drop_tables=[]
+    s=subset.Subsetter(o); s.populate(glyphs=t.getGlyphOrder()); s.subset(t)
+    t.flavor='woff2'; t.save('/tmp/letters/'+out); n=TTFont('/tmp/letters/'+out)
+    print(f,k,os.path.getsize(N+f),'->',os.path.getsize('/tmp/letters/'+out),'signs',len(TTFont(N+f).getBestCmap()),len(n.getBestCmap()),'glyphs',len(n.getGlyphOrder()),[(a.axisTag,a.minValue,a.defaultValue,a.maxValue) for a in n['fvar'].axes])
+make('ui/glass/glass.woff2','glass-a.woff2',wdth=(100,104))
+make('ui/glass/glass.woff2','glass.woff2',wdth=(100,104),wght=(400,900))
+make('base/fonts/inter.woff2','inter.woff2',wght=(400,900))
+make('base/fonts/geist.woff2','geist.woff2',wght=(400,900))
+make('ui/desk/look/fonts/instrument-sans.woff2','instrument-sans.woff2',wdth=(91,100))
 `);
-sh('python3 /tmp/g.py');
+sh('python3 /tmp/h.py; ls -la /tmp/base-dist/assets/*.woff2 /tmp/new-dist/assets/*.woff2');
+sh('rm -rf /tmp/font-dist; cp -r /tmp/base-dist /tmp/font-dist; for f in glass inter geist instrument-sans; do for t in /tmp/font-dist/assets/$f-*.woff2; do cp /tmp/letters/$f.woff2 $t; done; done; ls -la /tmp/font-dist/assets/*.woff2; ls /tmp/base-dist/assets/*.br 2>/dev/null | head -3');
