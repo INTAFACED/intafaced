@@ -6,7 +6,7 @@ import { isWithout } from '../../base/fired.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
+import { Around, CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /**
@@ -144,7 +144,7 @@ export function Line({
     <div className={cls}>{inside}</div>
   );
 }
-export const Title = ({ children, more, to }: { children: ReactNode; more?: ReactNode; to?: Any }): JSX.Element => {
+export const Title = ({ children, more, to }: { children: ReactNode; more?: ReactNode; to?: Any | undefined }): JSX.Element => {
   const open = useOpens(),
     inside = (
       <>
@@ -415,7 +415,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <PriceNotice />
         </header>
       ) : (
-        <Top plug={reading?.original ?? plug} visitor={stranger} />
+        <Around>
+          <Top plug={reading?.original ?? plug} visitor={stranger} />
+        </Around>
       )}
       {visits && !scenario ? (
         <>
@@ -528,7 +530,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {holdings?.length ? (
         <Pane className="coins" label={holdingsTitle}>
           <Title
-            to={{ k: 'worth' }}
+            to={reading?.snapshot ? undefined : { k: 'worth' }}
             more={
               again ? (
                 <span className="dim">Reading the newest…</span>
@@ -957,7 +959,7 @@ const Have = memo(function Have({
     had = !usd && all.length ? all.map((x) => x.amount).reduce((a, b) => add(a, b)) : null;
   const line = (
     <Line
-      to={usd ? { k: 'place', where: where! } : { k: 'coin', id: asset }}
+      to={!usd ? { k: 'coin', id: asset } : reading?.snapshot ? null : { k: 'place', where: where! }}
       className={`${usd ? 'thin' : 'have'}${would ? ' would' : ''}`}
       face={<Face of={asset} />}
       name={name}

@@ -282,7 +282,15 @@ export const Track = memo(function Track({
   );
 });
 
-export const Title = ({ children, more, press }: { children: ReactNode; more?: ReactNode; press?: () => void }): JSX.Element => (
+export const Title = ({
+  children,
+  more,
+  press,
+}: {
+  children: ReactNode;
+  more?: ReactNode;
+  press?: (() => void) | undefined;
+}): JSX.Element => (
   <header className="title">
     {press ? (
       <h2>
