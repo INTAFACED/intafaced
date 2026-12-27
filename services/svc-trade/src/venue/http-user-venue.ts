@@ -26,6 +26,7 @@ import {
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { readServerEvents } from '@intafaced/contracts/push-stream';
+import { askOverOpenLine, type ReadAnswer } from './read-line.js';
 import { requestLane, type RequestLane } from './venue-lane.js';
 
 export interface HttpUserVenueOptions {
@@ -257,7 +258,7 @@ function etagEntryOf(next: {
 }
 
 function parse304Times(
-  headers: Headers,
+  headers: ReadAnswer['headers'],
 ):
   | { readonly ok: true; readonly asOf: Date; readonly reportedAt: Date | null | undefined }
   | { readonly ok: false; readonly detail: string } {
@@ -389,11 +390,12 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     readonly timeoutMs?: number | undefined;
   }): Promise<{ ok: true; value: T } | { ok: false; failure: Failure }> {
     const { path, bodyJson, lane, accountKey = null, timeoutMs = this.opts.timeoutMs } = req;
-    const f = this.opts.fetch ?? fetch;
-    const etagKey = SINGLEFLIGHT_READS.has(path) ? `${path}\u0000${bodyJson}` : null;
+    const reads = SINGLEFLIGHT_READS.has(path);
+    const f = this.opts.fetch ?? (reads ? askOverOpenLine : fetch);
+    const etagKey = reads ? `${path}\u0000${bodyJson}` : null;
     const startEpoch = accountKey === null ? 0 : (this.accountEpochs.get(accountKey) ?? 0);
     const cached = etagKey === null ? undefined : this.etagReads.get(etagKey);
-    let res: Response;
+    let res: ReadAnswer;
     try {
       res = await f(new URL(path, this.opts.baseUrl), {
         method: 'POST',
