@@ -38,6 +38,8 @@ export const SCREENS = {
     { name: 'activity', path: '/money/activity', stands: [/SOL bought/, /ETH bought/] },
     { name: 'account', path: '/uc/account', stands: [/Your wallet/, /Write to us/, /Bought 8 SOL/] },
     { name: 'coin', path: '/coin/BTC', stands: [/Auto-sell/, /47,000/, /15 min/] },
+    // Who comes for the first time: the desk's own files and prices, and nobody's money.
+    { name: 'first visit', path: '/trade/futures', visitor: true, stands: [/Order book/, /4\d,\d{3}\s+\d+\.\d{5}/] },
     {
       name: 'desk',
       path: '/trade/futures',

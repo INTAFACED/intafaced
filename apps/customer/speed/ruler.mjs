@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { livePrices, readRecording, replay } from './replay.mjs';
+import { livePrices, openBrowser, readRecording, replay } from './replay.mjs';
 import { press, SCREENS, SIZES } from './screens.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -237,7 +237,7 @@ export async function count({
   // The longest first, so that the last machine half isn't busy with one of them alone.
   const queue = jobs.map((_, i) => i).sort((a, b) => (jobs[b].screen.presses?.length ?? 0) - (jobs[a].screen.presses?.length ?? 0));
   const work = async () => {
-    const browser = await chromium.launch(launch).catch(() => chromium.launch({ ...launch, channel: 'chrome' }));
+    const browser = await openBrowser(chromium, launch);
     try {
       for (let i = queue.shift(); i !== undefined; i = queue.shift()) {
         const { size, screen } = jobs[i];

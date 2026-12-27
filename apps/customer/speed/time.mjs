@@ -6,13 +6,13 @@
  *   node apps/customer/speed/time.mjs --only 'laptop desk' --runs 5
  *     --dist <folder>    another build        --line <Mbit/s>,<ms>   the way to the server (default 50,20)
  *     --answer <ms>      how long the services take for an answer (default 40)      --slow <n>   a processor n times slower
- *     --visitor          nobody is signed in    --query <words>  behind the address, such as from=film
+ *     --query <words>    behind the address, such as from=film
  *     --profile <folder>   a .cpuprofile of each screen, for Chrome's flame chart
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { livePrices, readRecording, replay } from './replay.mjs';
+import { livePrices, openBrowser, readRecording, replay } from './replay.mjs';
 import { SCREENS, SIZES } from './screens.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -62,13 +62,13 @@ function watch(words) {
   ).observe({ type: 'largest-contentful-paint', buffered: true });
 }
 
-async function visit({ chromium, dist, recording, size, screen, line, wait, slow, query, visitor, profile }) {
+async function visit({ chromium, dist, recording, size, screen, line, wait, slow, query, profile }) {
   const server = await replay({ dist, recording, now: Date.now, wait });
-  const browser = await chromium.launch();
+  const browser = await openBrowser(chromium);
   try {
     const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
     const page = await context.newPage();
-    server.asVisitor(screen.visitor === true || visitor);
+    server.asVisitor(screen.visitor === true);
     await livePrices(page, recording, Date.now).ready;
     const cdp = await context.newCDPSession(page);
     await cdp.send('Network.enable');
@@ -187,7 +187,6 @@ const how = {
   wait: Number(given('answer', 40)),
   slow: Number(given('slow', 1)),
   query: given('query', ''),
-  visitor: process.argv.includes('--visitor'),
   profile,
 };
 const NAMES = [

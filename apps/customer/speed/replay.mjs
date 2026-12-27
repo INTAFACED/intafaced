@@ -11,6 +11,21 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const RECORDING = path.join(HERE, 'recording.json.br');
 export const readRecording = (file = RECORDING) => JSON.parse(zlib.brotliDecompressSync(fs.readFileSync(file)).toString());
 
+/** Playwright's own browser, the machine's Chrome, or the Chromium that lies ready where nothing can be installed. Two builds are compared in the same one. */
+export async function openBrowser(chromium, options = {}) {
+  const ready = process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/opt/pw-browsers';
+  const lies = fs.globSync(`${ready}/chromium{,_headless_shell}-*/chrome-*/{chrome,chrome-headless-shell,headless_shell}`).sort();
+  let why;
+  for (const own of [{}, { channel: 'chrome' }, ...lies.map((executablePath) => ({ executablePath }))]) {
+    try {
+      return await chromium.launch({ ...options, ...own });
+    } catch (error) {
+      why ??= error;
+    }
+  }
+  throw why;
+}
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -163,14 +178,16 @@ export async function replay({ dist, recording, now, wait }) {
           const status =
             how === 'together' ? 200 : how === 'batch' ? (new Set(all.map((x) => x.status)).size > 1 ? 207 : all[0].status) : all[0].status;
           const text = Buffer.from(JSON.stringify(body));
-          const line = zlib.brotliCompressSync(text, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }).length;
-          told.push({ kind: 'answer', name: `${req.method} ${req.url}`, parts, raw: text.length, line });
+          const packed = zlib.brotliCompressSync(text, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } });
+          told.push({ kind: 'answer', name: `${req.method} ${req.url}`, parts, raw: text.length, line: packed.length });
+          const packs = wait !== undefined;
           res.writeHead(status, {
             'content-type': 'application/json; charset=utf-8',
             'cache-control': 'no-store',
-            'content-length': text.length,
+            'content-length': packs ? packed.length : text.length,
+            ...(packs && { 'content-encoding': 'br' }),
           });
-          res.end(text);
+          res.end(packs ? packed : text);
         };
         if (wait === undefined) held.push({ key: `${parts.join(' ')} ${req.url}`, go });
         else setTimeout(go, wait);
