@@ -1,3 +1,8 @@
-const see = async (p) => p.evaluate(() => JSON.stringify({all:document.querySelectorAll('img.coin').length,two:[...document.querySelectorAll('.coin.letters')].filter(x=>x.textContent.length===2).map(x=>{let e=x;for(let i=0;i<5&&e.textContent.length<6;i++)e=e.parentElement;return e.textContent.replace(/\s+/g,' ').slice(0,45)})}));
-await t.go('/trade'); await page.waitForTimeout(2500); print(page.url()); await t.snap('l1'); print(await see(page));
-const ph = await home('phone'); await ph.go('/trade'); await ph.page.waitForTimeout(2500); print(ph.page.url()); await ph.snap('p1'); print(await see(ph.page));
+const ph = await home('phone');
+for (const [w, p, n] of [[t, page, 'l2'], [ph, ph.page, 'p2']]) {
+  await p.getByText('Shares', { exact: true }).locator('visible=true').first().click({ timeout: 5000 });
+  await p.waitForTimeout(1200);
+  await p.locator('img.coin[src$="share-skhynix.svg"]').locator('visible=true').first().scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
+  await p.waitForTimeout(1200); await w.snap(n);
+  print(await p.evaluate(() => JSON.stringify({ broken: [...document.querySelectorAll('img.coin')].filter((i) => i.complete && !i.naturalWidth).map((i) => i.src), files: [...new Set([...document.querySelectorAll('img.coin')].map((i) => i.src.split('/').pop()))] })));
+}
