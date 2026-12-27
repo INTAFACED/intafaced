@@ -1,0 +1,2 @@
+await t.snap('start');
+return (await page.locator('body').innerText()).slice(0,1500);
