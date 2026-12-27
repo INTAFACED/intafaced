@@ -16,7 +16,7 @@ import { compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } 
 import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { isRecord } from '@intafaced/contracts/guards';
-import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
+import { upcomingMaintenanceFor, type UpcomingMaintenance } from '@intafaced/contracts/market-maintenance';
 import type { VenueActionReleased, VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueOwnActions } from '@intafaced/contracts/trade-venue-own-actions-procedures';
 import { readOwnActions } from './own-actions.js';
@@ -107,7 +107,13 @@ import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '..
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
 import { partOf, withLeadersPart, type DeskAnswer, type LeaderPartNote, type LeaderParts } from '../partner-desk/desk-terms.js';
 import type { OwnOrderNotes, PlacingKind, PreparedActionStore, RecordedOutcome, StoredVenueAction } from './prepared-action-store.js';
-import { VenueRouteRefusal, type ListedVenueMarket, type VenueRouteRefusalCode, type VenueRoutingGate } from './venue-listing.js';
+import {
+  VenueRouteRefusal,
+  type ListedVenueMarket,
+  type ShownListing,
+  type VenueRouteRefusalCode,
+  type VenueRoutingGate,
+} from './venue-listing.js';
 import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
 import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
 import {
@@ -261,8 +267,75 @@ function perpetualTicker(p: VenuePerpetualPrice): VenueTickerRow {
 
 /** The first market in the list is the one a desk opens on, and it is never left to the venue's own order. */
 function bitcoinFirst(markets: readonly ListedVenueMarket[]): ListedVenueMarket[] {
-  const isLead = (m: ListedVenueMarket) => m.kind === 'perpetual' && m.baseAsset === 'BTC' && !m.listing.delisted;
-  return [...markets.filter(isLead), ...markets.filter((m) => !isLead(m))];
+  const lead: ListedVenueMarket[] = [];
+  const others: ListedVenueMarket[] = [];
+  for (const m of markets) (m.kind === 'perpetual' && m.baseAsset === 'BTC' && !m.listing.delisted ? lead : others).push(m);
+  return lead.length === 0 ? others : lead.concat(others);
+}
+
+/** What a listing says, field by field. One that comes to the type and not to here doesn't compile, so none goes uncompared. */
+const LISTING_SAYS: Readonly<Record<keyof ShownListing, (listing: ShownListing) => unknown>> = {
+  version: (l) => l.version,
+  opensAt: (l) => l.opensAt.getTime(),
+  delistsAt: (l) => l.delistsAt?.getTime(),
+  routing: (l) => l.routing,
+  open: (l) => l.open,
+  delisted: (l) => l.delisted,
+  maxOrderQty: (l) => l.maxOrderQty,
+  maxOrderNotional: (l) => l.maxOrderNotional,
+};
+const LISTING_FIELDS = Object.values(LISTING_SAYS);
+
+function sameListing(a: ShownListing, b: ShownListing): boolean {
+  if (a === b) return true;
+  for (const says of LISTING_FIELDS) if (says(a) !== says(b)) return false;
+  return true;
+}
+
+function sameMaintenance(a: UpcomingMaintenance | undefined, b: UpcomingMaintenance | undefined): boolean {
+  if (a === b) return true;
+  if (a === undefined || b === undefined || a.status !== b.status) return false;
+  if (!('noticeId' in a) || !('noticeId' in b)) return !('noticeId' in a) && !('noticeId' in b);
+  return a.noticeId === b.noticeId && a.title === b.title && a.startsAt === b.startsAt && a.endsAt === b.endsAt;
+}
+
+function marketStateOf(m: ListedVenueMarket) {
+  return {
+    symbol: m.symbol,
+    kind: m.kind,
+    baseAsset: m.baseAsset,
+    quoteAsset: m.quoteAsset,
+    tickSize: m.tickSize,
+    priceSignificantFigures: m.priceSignificantFigures ?? null,
+    lotSize: m.lotSize,
+    status: m.status,
+    session: m.session,
+    listing: {
+      opensAt: m.listing.opensAt,
+      delistsAt: m.listing.delistsAt,
+      routing: m.listing.routing,
+      open: m.listing.open,
+      delisted: m.listing.delisted,
+    },
+    openingWindowEndsAt: m.openingWindowEndsAt ?? null,
+    zone: m.zone ?? null,
+    zoneOrderCap: m.zoneOrderCap ?? null,
+    assetClass: m.assetClass ?? null,
+    ...(m.feeTerms ? { feeTerms: m.feeTerms } : {}),
+    ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
+    ...(m.feed.known && m.feed.value.state === 'stale' ? { pricesOf: m.feed.value.lastOracleUpdateAt } : {}),
+    ...(m.kind === 'perpetual' ? perpFactsOf(m) : {}),
+  };
+}
+
+/** What `make` gives for an object, made once and kept as long as that object is. */
+function madeOnce<K extends object, V>(make: (from: K) => V): (from: K) => V {
+  const made = new WeakMap<K, V>();
+  return (from) => {
+    let value = made.get(from);
+    if (value === undefined) made.set(from, (value = make(from)));
+    return value;
+  };
 }
 
 export interface DoorCaller {
@@ -1832,6 +1905,11 @@ export class UserVenueDoor {
     });
   }
 
+  /** The markets of the venue with our listing on them, for as long as the row the venue gave and what we say about it stay the same. */
+  private readonly listedMarkets = new WeakMap<UserVenueMarket, ListedVenueMarket>();
+  private readonly marketState = madeOnce(marketStateOf);
+  private readonly perpetualRow = madeOnce(perpetualTicker);
+
   /** Read anew every time: it carries each market's mark and state, and from a 2-second copy the desk refused good orders (#17359). */
   async markets() {
     const venue = await this.venue();
@@ -1844,16 +1922,19 @@ export class UserVenueDoor {
     if (this.marketList) {
       for (const m of read.value) this.marketList.markets.set(m.symbol, m);
     }
+    // With nothing planned, or nothing known, every market hears the same.
+    const forAll = board === null || board.windows.length === 0 ? upcomingMaintenanceFor('', board, now) : null;
     const value: ListedVenueMarket[] = [];
     for (const m of read.value) {
       const listing = shown.get(m.symbol);
-      if (listing) {
-        value.push({
-          ...m,
-          listing,
-          ...(this.deps.maintenanceBoard ? { upcomingMaintenance: upcomingMaintenanceFor(m.symbol, board, now) } : {}),
-        });
+      if (!listing) continue;
+      const upcoming = this.deps.maintenanceBoard ? (forAll ?? upcomingMaintenanceFor(m.symbol, board, now)) : undefined;
+      let listed = this.listedMarkets.get(m);
+      if (!listed || !sameListing(listed.listing, listing) || !sameMaintenance(listed.upcomingMaintenance, upcoming)) {
+        listed = { ...m, listing, ...(upcoming ? { upcomingMaintenance: upcoming } : {}) };
+        this.listedMarkets.set(m, listed);
       }
+      value.push(listed);
     }
     return { ...read, value: bitcoinFirst(value) };
   }
@@ -1866,32 +1947,7 @@ export class UserVenueDoor {
       venueId: read.venueId,
       value: {
         venue: { id: venue.venue.id, displayName: venue.venue.displayName, ...saysPractice(venue.venue) },
-        markets: read.value.map((m) => ({
-          symbol: m.symbol,
-          kind: m.kind,
-          baseAsset: m.baseAsset,
-          quoteAsset: m.quoteAsset,
-          tickSize: m.tickSize,
-          priceSignificantFigures: m.priceSignificantFigures ?? null,
-          lotSize: m.lotSize,
-          status: m.status,
-          session: m.session,
-          listing: {
-            opensAt: m.listing.opensAt,
-            delistsAt: m.listing.delistsAt,
-            routing: m.listing.routing,
-            open: m.listing.open,
-            delisted: m.listing.delisted,
-          },
-          openingWindowEndsAt: m.openingWindowEndsAt ?? null,
-          zone: m.zone ?? null,
-          zoneOrderCap: m.zoneOrderCap ?? null,
-          assetClass: m.assetClass ?? null,
-          ...(m.feeTerms ? { feeTerms: m.feeTerms } : {}),
-          ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
-          ...(m.feed.known && m.feed.value.state === 'stale' ? { pricesOf: m.feed.value.lastOracleUpdateAt } : {}),
-          ...(m.kind === 'perpetual' ? perpFactsOf(m) : {}),
-        })),
+        markets: read.value.map(this.marketState),
         test,
         ...(test ? { label: 'TEST' } : {}),
       },
@@ -2289,10 +2345,14 @@ export class UserVenueDoor {
   async publicTickers() {
     const venue = await this.venue();
     const listed = await this.markets();
-    const spots = listed.value.filter((m) => m.kind === 'spot');
+    const spots: ListedVenueMarket[] = [];
     const rows: Record<string, VenueTickerRow> = {};
     let asOf = listed.asOf;
-    const perps = new Set(listed.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
+    const perps = new Set<string>();
+    for (const m of listed.value) {
+      if (m.kind === 'spot') spots.push(m);
+      else if (m.kind === 'perpetual') perps.add(m.symbol);
+    }
     const [days, now, futures] = await Promise.all([
       spots.length > 0 && venue.spotDays ? venue.spotDays().catch(() => null) : null,
       spots.length > 0 ? spotNow(venue) : NOTHING_TOLD,
@@ -2334,17 +2394,17 @@ export class UserVenueDoor {
     );
     if (futures) {
       if (futures.asOf.getTime() > asOf.getTime()) asOf = futures.asOf;
-      const closed = new Map(
-        listed.value.flatMap((m): [string, Date][] => {
-          const at = m.session.known ? m.session.value.schedule?.lastCloseAt : undefined;
-          return at ? [[m.symbol, at]] : [];
-        }),
-      );
+      const closed = new Map<string, Date>();
+      for (const m of listed.value) {
+        const at = m.session.known ? m.session.value.schedule?.lastCloseAt : undefined;
+        if (at) closed.set(m.symbol, at);
+      }
       for (const p of futures.value) {
         if (!perps.has(p.symbol)) continue;
         const closedAt = closed.get(p.symbol);
         const sinceClose = closedAt && this.deps.sinceClose?.(listed.venueId, p.symbol, closedAt);
-        rows[p.symbol] = { ...perpetualTicker(p), ...(sinceClose ? { sinceClose } : {}) };
+        const row = this.perpetualRow(p);
+        rows[p.symbol] = sinceClose ? { ...row, sinceClose } : row;
       }
     }
     return { venueId: listed.venueId, value: rows, asOf, test: isTestVenue(venue.venue) };
