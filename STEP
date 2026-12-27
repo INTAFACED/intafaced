@@ -1,4 +1,5 @@
-await page.getByRole('checkbox').first().uncheck().catch(async()=>await page.getByText('Auto-sell',{exact:true}).first().click());
-await page.waitForTimeout(500);
-await page.locator('input:visible:not([type=checkbox])').last().fill('4'); await page.waitForTimeout(3000); await t.snap('size2');
-await page.getByRole('button',{name:/Review/}).click(); await page.waitForTimeout(3000); await t.snap('review');
+const confirm=page.getByRole('button',{name:/Confirm/});
+if(!(await confirm.isVisible().catch(()=>false))){ await page.getByRole('button',{name:/Review/}).click(); await page.waitForTimeout(2000);} 
+await confirm.click(); await page.waitForTimeout(12000); await t.snap('filled');
+await t.go('/').catch(async()=>await page.getByText('Home',{exact:true}).first().click()); await page.waitForTimeout(10000); await t.snap('home-pos');
+print((await page.locator('body').innerText()).split('\n').filter(l=>/auto-sell|auto-buy|worst|cost|close your|BTC|\$/i.test(l)).slice(0,30).join('\n'));
