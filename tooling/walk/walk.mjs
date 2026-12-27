@@ -26,7 +26,10 @@ const REPO = 'INTAFACED/intafaced';
 const HOME = process.env.WALKS_HOME ?? path.join(os.homedir(), '.intafaced', 'walks');
 const GIT = path.join(HOME, 'repo.git');
 const MOST = 40;
-const HOST = 'app.local-test.invalid';
+/** The pages beside the app that a walk's machine opens too, each under its own name. */
+export const BESIDE = ['desks', 'payouts', 'record'];
+/** One of these names, or none where a step puts the address together from pieces. */
+const OURS = new RegExp(String.raw`(?<![\w-])(beta|${BESIDE.join('|')}|)(\\?\.)intafaced\\?\.com`, 'g');
 const at = (n, ...rest) => path.join(HOME, n, ...rest);
 const readJson = (file) => {
   try {
@@ -122,14 +125,13 @@ async function fetchRefs(branches) {
   }
 }
 
-/** What a step may say in public. Our beta's address becomes the walk's own. */
+/** What a step may say in public. The addresses of our beta become the walk's own. */
 export function toSend(code) {
   if (/[?&]try=/.test(code)) throw new Error('?try= opens a build on our own box. Start the tester with --branch <that branch> instead.');
   const out = code
-    .replaceAll('beta.intafaced.com', HOST)
-    .replaceAll('beta\\.intafaced\\.com', HOST.replaceAll('.', '\\.'))
+    .replace(OURS, (_, name, dot) => [name === 'beta' ? 'app' : name, 'local-test', 'invalid'].join(dot))
     .replaceAll(os.homedir(), '/tmp/home');
-  const other = /\b(?!app\b)[a-z-]+\.intafaced\.com/.exec(out);
+  const other = /\b(?!app\b)[\w-]+\\?\.intafaced\\?\.com/.exec(out);
   if (other) throw new Error(`${other[0]} runs only on our own box.`);
   const secret = process.env.WALK_PRIVATE && new RegExp(process.env.WALK_PRIVATE, 'iu').exec(out);
   if (secret) throw new Error(`"${secret[0]}" may not go into a public walk. Say it another way.`);
