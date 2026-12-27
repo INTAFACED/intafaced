@@ -46,7 +46,7 @@ const SAFE_SHORTFALL_LINE: Line = {
   until: null,
 };
 
-function makePlug(over: { holds?: readonly Hold[] } = {}) {
+function makePlug(over: { holds?: readonly Hold[]; coins?: readonly string[] } = {}) {
   const lineNow = cell<Line | null>(known(null));
   const ignore = vi.fn();
   const dismiss = vi.fn();
@@ -56,6 +56,9 @@ function makePlug(over: { holds?: readonly Hold[] } = {}) {
   const holdings = cell<readonly Holding[]>(
     known([
       partial<Holding>({ asset: 'USDC', name: 'USD Coin', where: 'trading', amount: '5000', value: '5000', price: '1', change24h: '0' }),
+      ...(over.coins ?? []).map((asset) =>
+        partial<Holding>({ asset, name: asset, where: 'wallet', amount: '1', value: '10', price: '10', change24h: '0' }),
+      ),
     ]),
   );
   const emptyWatchlist = known<readonly string[]>([]);
@@ -191,4 +194,23 @@ test('shows the safe-money sentence when returning to Phone Home from Money (<Ac
   act(() => lineNow.set(known(null)));
   act(() => lineNow.set(known(SAFE_SHORTFALL_LINE)));
   expect(box.textContent).toContain('Your $2,500 safe money is still in trading. Move it out?');
+});
+
+// Catches: the row that folds the smaller coins away saying "1 more coins" (#19346).
+test.each([
+  [7, '1 more coin'],
+  [8, '2 more coins'],
+])('with %i coins, the row under the last listed one reads "%s"', (owned, words) => {
+  const { plug, times, open } = makePlug({ coins: ['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'LINK', 'AVAX'].slice(0, owned) });
+  act(() => {
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, times })}>
+        <Opens.Provider value={open}>
+          <PhoneHome under={false} />
+        </Opens.Provider>
+      </HouseIs.Provider>,
+    );
+  });
+  const row = box.querySelector('.others');
+  expect(row?.textContent).toMatch(new RegExp(`${words}(?!s)`));
 });
