@@ -10,7 +10,7 @@ import { getAddress, type Address } from 'viem';
  * around it. "Team 2, Berlin" is in, "Berlin, 2" is not.
  */
 
-/** Small and good enough: mulberry32. */
+/** Small and good enough: mulberry32. What it is at is one number, so `dice(d.at())` goes on exactly where `d` stands. */
 export function dice(seed: number) {
   let a = seed >>> 0;
   const next = () => {
@@ -21,6 +21,7 @@ export function dice(seed: number) {
   };
   const below = (n: number) => Math.floor(next() * n);
   return {
+    at: () => a,
     below,
     chance: (p: number) => next() < p,
     pick: <T>(of: readonly T[]): T => of[below(of.length)]!,
