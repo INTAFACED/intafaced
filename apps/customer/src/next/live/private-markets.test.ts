@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
+import { marketHalvesAnswer } from '../../features/trade/venue/market-halves.testkit';
 import type { Session } from '../../features/session/plain';
 import { pageSession } from '../../features/session/page-session';
 import { ownListing } from './account';
@@ -17,9 +18,10 @@ it('keeps public quotes live while private markets wait for sign-in and resume o
   let mark = '100';
   vi.stubGlobal('fetch', async (url: string) => {
     const read = (value: unknown) => reply(200, { venueId: 'TEST', asOf: new Date().toISOString(), test: true, value });
-    if (String(url).includes('/venue/markets')) {
+    const list = marketHalvesAnswer(String(url), { venueId: 'TEST', asOf: new Date().toISOString(), value: [] } as { value: [] });
+    if (list) {
       markets++;
-      return read([]);
+      return reply(200, list);
     }
     if (String(url).includes('/venue/tickers')) {
       const row = {
