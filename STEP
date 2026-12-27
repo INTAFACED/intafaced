@@ -1,15 +1,1 @@
-t = await home('laptop'); page = t.page;
-await t.go('/'); await page.waitForTimeout(1500);
-const rows = () => page.evaluate(() => [...document.querySelectorAll('.home .have')].slice(0, 3).map((x) => { const n = x.querySelector('.name'), s = n?.querySelector('small'); if (!s) return ''; const a = n.getBoundingClientRect(), b = s.getBoundingClientRect(); return `${x.className} | ${s.textContent} | name ${Math.round(a.width)} small ${Math.round(b.width)} over ${Math.round(b.right - a.right)}`; }));
-const first = page.viewportSize();
-for (const say of ['buy $70 of btc', 'sell 5.55 hype']) {
-  for (const [width, height] of [[1440, 900], [1280, 800], [1100, 760], [1710, 980]]) {
-    await page.setViewportSize({ width, height }); await page.waitForTimeout(700);
-    await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
-    await page.keyboard.press('Control+a'); await page.keyboard.type(say); await page.waitForTimeout(2200);
-    print(say, `${width}`, await rows());
-    if (width === 1280) print(await t.snap(`would-8-${say.split(' ')[0]}`));
-    await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-  }
-}
-await page.setViewportSize(first);
+print(await t.go("/").then(() => page.waitForTimeout(1500)).then(() => page.evaluate(() => /Your (long|short)|Waits for its price/i.test(document.body.innerText) ? "something open" : "no trade and no order open")));
