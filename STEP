@@ -1,3 +1,3 @@
 page.setDefaultTimeout(2500);
-await page.getByText('What would you have done?').click(); await page.waitForTimeout(2500); await t.snap('n21-costly-minutes');
-print((await page.evaluate(()=>[...document.querySelectorAll('[role=dialog]')].filter(d=>d.offsetParent).map(d=>d.innerText).join(' || ')||document.body.innerText)).replace(/\n+/g,' / ').slice(0,1200));
+await page.getByText('Your account',{exact:true}).first().click({force:true}); await page.waitForTimeout(1500); await t.snap('n22-your-account');
+print((await page.evaluate(()=>[...document.querySelectorAll('[role=dialog]')].filter(d=>d.offsetParent).map(d=>d.innerText).join(' || ')||document.body.innerText)).replace(/\n+/g,' / ').slice(0,1300));
