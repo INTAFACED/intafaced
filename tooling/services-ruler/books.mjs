@@ -84,6 +84,12 @@ async function main(out) {
       banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
       nodePaths: fs.readdirSync(path.join(REPO, 'packages')).map((d) => path.join(REPO, 'packages', d, 'node_modules')).filter((d) => fs.existsSync(d)),
       plugins: [{ name: 'ours', setup(b) {
+        // A file that reads what lies beside it still finds it from inside the one file.
+        b.onLoad({ filter: /packages\/[^/]+\/src\/.*\.ts$/ }, ({ path: file }) => {
+          const text = fs.readFileSync(file, 'utf8');
+          if (!text.includes('import.meta.')) return null;
+          return { loader: 'ts', contents: text.replaceAll('import.meta.url', JSON.stringify(pathToFileURL(file).href)).replaceAll('import.meta.dirname', JSON.stringify(path.dirname(file))).replaceAll('import.meta.filename', JSON.stringify(file)) };
+        });
         b.onResolve({ filter: /^@intafaced\// }, ({ path: want }) => {
           const [, pkg, ...rest] = want.split('/');
           const dir = path.join(root, 'packages', pkg);

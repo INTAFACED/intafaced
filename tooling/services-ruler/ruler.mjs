@@ -371,8 +371,9 @@ const save = () => fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringif
 result.machine.calibrationMs = calibration();
 say('machine', JSON.stringify(result.machine));
 
+const MEMORY = process.env.RULER_MODE === 'memory';
 const SET = ['set', 'starts'].includes(process.env.RULER_MODE);
-const alone = SET ? {} : { LOCAL_STACK_HOST: 'off' };
+const alone = SET || MEMORY ? {} : { LOCAL_STACK_HOST: 'off' };
 /** Processor time of everything a start left running, from its first moment on. */
 const startCost = (state) => {
   const pids = new Set(Object.values(readJson(stackRecordsFile(state))).map((rec) => rec?.pid).filter((pid) => pid && fs.existsSync(`/proc/${pid}`)));
@@ -446,6 +447,12 @@ try {
 } catch (e) {
   await t.snap('error').catch(() => {});
   throw e;
+}
+if (MEMORY) {
+  const { memoryTrials } = await import('./memory.mjs');
+  await memoryTrials({ stack, say, wait, result, save, round, sum, running, memory, window, t, kit, rooms: ROOMS, STATE });
+  await stack(['stop']);
+  process.exit(0);
 }
 if (process.env.RULER_MODE === 'heavy') {
   // The exchange's own market-making vault, whose account anybody can read: thousands of trades, as somebody who trades every day has them.
