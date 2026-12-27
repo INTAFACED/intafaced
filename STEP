@@ -1,8 +1,8 @@
-t = await home('laptop'); page = t.page;
-const origin = new URL(page.url()).origin;
-await page.context().clearCookies();
-await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
-await page.goto(origin + '/');
-await page.waitForTimeout(8000);
-await t.snap('visitor-start');
-return JSON.stringify({ url: page.url().replace(origin,''), inputs: await page.locator('input').evaluateAll(els => els.map(e => e.placeholder)), top: (await page.locator('body').innerText()).slice(0,700) });
+const box = page.getByPlaceholder('Public address');
+await box.fill('0x010461c14e146ac35fe42271bdc1134ee31c703a');
+await box.press('Enter');
+await page.waitForTimeout(15000);
+await t.snap('visitor-read');
+const body = await page.locator('body').innerText();
+const n = await page.locator('.ft-accept').count();
+return JSON.stringify({ accept: n ? await page.locator('.ft-accept').first().innerText() : null, lines: body.split('\n').filter(l => /100 waiting|could be a stop|couldn.t be|has no auto|trading while/i.test(l)).slice(0,12), none: (body.match(/No auto-sell|No auto-close/g)||[]).length, top: body.slice(0,1500) });
