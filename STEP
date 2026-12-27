@@ -1,14 +1,13 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-if (await page.locator('[role=dialog]:visible').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(600); }
-await t.snap('06-home-with-short');
-print('dialogs left', await page.locator('[role=dialog]:visible').count());
-const txt=(await page.locator('main').first().innerText()); print('HOME:', txt.slice(0,900));
-const i=txt.indexOf('What you own'); print('OWN:', txt.slice(i,i+350));
-await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
-await page.keyboard.type('close half of my ether short',{delay:20}); await page.waitForTimeout(1000);
-await t.snap('07-close-half-search');
-print('ACTIVE', await page.evaluate(()=>document.activeElement?.value));
-await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-await t.snap('08-close-half');
-for (const d of await page.locator('[role=dialog]:visible').all()) print('DIALOG:', (await d.innerText()).slice(-900));
-print('BTN', (await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).filter(Boolean).slice(0,10).join(' | '));
+await page.keyboard.press('Enter');
+const b = page.getByRole('button',{name:/^Hold to/i}).last();
+await b.waitFor({timeout:8000}); await page.waitForTimeout(500);
+await t.snap('09-close-half-review');
+const dtx = await page.locator('[role=dialog]:visible').last().innerText();
+print('REVIEW:', dtx.slice(0,1100)); print('BUTTON', await b.innerText());
+const bx = await b.boundingBox(); await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2);
+await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up();
+let bk; for (let i=0;i<16;i++){ bk=await kit.venueBook(user); if(bk.positions[0]?.size==='0.0158') break; await page.waitForTimeout(250);}
+await page.waitForTimeout(900);
+await t.snap('10-half-closed');
+print('LINE', kit.bookLine(bk)); print('stop amount', bk.orders.map(o=>o.amount+' '+o.trigger?.price+' ro='+o.reduceOnly).join(';'), 'money', String(await kit.venueMoney(user)));
+print('AFTER:', (await page.locator('[role=dialog]:visible').last().innerText()).slice(0,700));
