@@ -18,9 +18,12 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 // A change to one of these can move any package's tests.
 export const FULL_TRIGGERS = [
+  '.github/actions/node/',
+  '.github/actions/node-modules/',
   '.github/actions/test-infra/',
   '.github/workflows/ci.yml',
   'tooling/ci/ci-affected.mjs',
+  'tooling/ci/services.sh',
   'tooling/ci/test-env.sh',
   'tooling/ci/test-shards.mjs',
   'tooling/ci/test-typecheck.mjs',
