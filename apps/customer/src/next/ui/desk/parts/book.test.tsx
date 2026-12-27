@@ -151,11 +151,11 @@ test('beside a long price sizes and sums are said as short as the narrow box nee
   expect((await shown(330, 'book'))[1]).toEqual(['0.003817', '12,010,313', '12.7M']);
   expect(document.querySelector('.head b')?.textContent).toBe('Order book');
   expect(await shown(194, 'tape')).toEqual([
-    ['0.003815', '10,523'],
+    ['0.003815', '10.5K'],
     ['0.003815', '242K'],
   ]);
   expect([...document.querySelectorAll<HTMLElement>('.level.tape:not(.labels)')].map((row) => row.title)).toEqual([
-    'Set limit',
+    'Set limit · 10,523 kPEPE',
     'Set limit · 241,668 kPEPE',
   ]);
   expect((await shown(330, 'tape'))[1]).toEqual(['0.003815', '241,668']);
