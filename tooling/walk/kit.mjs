@@ -136,6 +136,7 @@ const PRESS =
   /^(click|dblclick|tap|hover|check|uncheck|dragAndDrop|mouse|keyboard|touchscreen|fill|type|press|selectOption|scrollIntoView)/;
 let browser = null;
 let root = null;
+let heard = null;
 let opening = Promise.resolve();
 /** The pictures of all pages go one after the other: two at once and the browser's graphics process ends itself. */
 let turn = Promise.resolve();
@@ -169,6 +170,9 @@ async function start(options) {
   root = await browser.newBrowserCDPSession();
   // Every call a step makes goes through here, so this is where it shows which page somebody uses.
   const calls = browser._connection;
+  // A second browser, after the first was closed, speaks through the same one.
+  if (heard === calls) return ctx;
+  heard = calls;
   const send = calls.sendMessageToServer.bind(calls);
   calls.sendMessageToServer = async (object, method, ...more) => {
     const resizes = method === 'setViewportSize' || /^Emulation\.\w*DeviceMetrics/.test(more[0]?.method ?? '');
