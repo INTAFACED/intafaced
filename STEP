@@ -1,7 +1,7 @@
 const p = t.page;
 const frames = await p.evaluate(() => new Promise((d) => { let n = 0; const s = () => (n++, requestAnimationFrame(s)); requestAnimationFrame(s); setTimeout(() => d(n), 500); }));
 print('frames ' + frames + ' ' + p.url());
-await p.goto(new URL('/desk/SOL-PERP', p.url()).href); await p.waitForTimeout(2500);
+await p.goto(new URL('/trade?symbol=SOL-PERP', p.url()).href); await p.waitForTimeout(2500);
 print(p.url() + ' ' + await p.evaluate(() => JSON.stringify([...document.querySelectorAll('[data-label] input')].filter((i) => i.offsetWidth).map((i) => i.closest('[data-label]').dataset.label + '=' + i.value))));
 const tab = p.locator('button').filter({ hasText: /^limit$/i }).first();
 await tab.click({ timeout: 5000 }); await p.waitForTimeout(500);
