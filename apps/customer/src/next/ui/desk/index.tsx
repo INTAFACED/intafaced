@@ -14,6 +14,7 @@ import { useAcceptedMargins } from './margins';
 import { later } from '../columns/later.tsx';
 import {
   createElement,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -639,7 +640,11 @@ function WorkspaceApp({
     heard.current = told.at;
     if (!reviewing) tell(told.words, told.reached);
   }, [told, reviewing, tell]);
-  const [settings, setSettings] = useStored<DeskOptions>('desk', { volume: true, rail: true, levels: true });
+  const [settings, keepSettings] = useStored<DeskOptions>('desk', { volume: true, rail: true, levels: true });
+  // It is a new function at every draw. As one that stays, the shell below stays too, and with it every box that reads it: a new shell draws the whole desk.
+  const keeps = useRef(keepSettings);
+  keeps.current = keepSettings;
+  const setSettings = useCallback((next: DeskOptions) => keeps.current(next), []);
   const [limit, limitTo] = useState<{ market: string; price: string; side?: 'long' | 'short' } | null>(null);
   const [instruction, instruct] = useState<Intent | null>(null);
   const [accepted, setAccepted] = useState<Draft | null>(null);
@@ -876,18 +881,7 @@ function WorkspaceApp({
             style={{ '--px': 1 / sharp + 'px', '--one': Math.max(1, Math.round(sharp)) / sharp + 'px' } as CSSProperties}
           >
             <div className="workArea" inert={!!modal || under} aria-hidden={modal || under ? true : undefined}>
-              <Pulse />
-              <ActivityNotice />
-              <Top />
-              <TicketLink>
-                <WithHands>
-                  <MovingStop>
-                    <Desk />
-                    <Rooms />
-                  </MovingStop>
-                </WithHands>
-              </TicketLink>
-              <Footer />
+              {WORK}
             </div>
             {notice.words && (
               <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
@@ -951,6 +945,23 @@ function WorkspaceApp({
     </Shell.Provider>
   );
 }
+/** Each part of it hears by itself of what it shows. As one piece it isn't drawn again with everything around it, such as at each way here and back. */
+const WORK = (
+  <>
+    <Pulse />
+    <ActivityNotice />
+    <Top />
+    <TicketLink>
+      <WithHands>
+        <MovingStop>
+          <Desk />
+          <Rooms />
+        </MovingStop>
+      </WithHands>
+    </TicketLink>
+    <Footer />
+  </>
+);
 // Forget retained rows, draft edits and pending dialogs at an account boundary.
 function AccountScope({
   source,
@@ -965,7 +976,7 @@ function AccountScope({
   return <WorkspaceApp key={scope} {...props} looking={state} />;
 }
 /** The desk. Alone it opens as `out/desk.html`; inside the desktop it is one of its rooms. */
-export default function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
+function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
   useWake();
   useLayoutEffect(() => {
     finish.set(version);
@@ -999,3 +1010,5 @@ function RecordedWorkspace({ market, leave, bolder }: { market: string; leave: P
   const at = useMemo(() => ({ room: 'desk' as const, market }), [market]);
   return <WorkspaceApp at={at} leave={leave} bolder={bolder} />;
 }
+/** The page around it draws itself again at every step; the desk only when something it was given changed. */
+export default memo(Desktop);

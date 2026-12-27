@@ -1061,6 +1061,12 @@
   align-items: center;
   min-block-size: 65px;
 }
+/* The same on the phone, or everything under it moves down when the offer comes. */
+.ph .ft-first.ft-visitor .ft-alt {
+  display: grid;
+  align-items: center;
+  min-block-size: 60.3px;
+}
 .ph .ft-first.ft-start .ft-alt {
   & button {
     gap: 10px;

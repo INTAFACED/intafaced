@@ -171,30 +171,38 @@ export const bootScript = (files: PageFiles, frame = '', sheets: readonly string
       line.append(again);
     });
   }
-  var own = files[page !== 'door' && narrow ? 'phone' : page], font = /[.]woff2$/, lettered;
-  // Until the files are here the desk's own frame stands (\`next/frame/\`), for everybody who doesn't come from the film. It asks for its other half itself,
-  // and on a first visit for its letters. The name of this script is the version: it holds the names of all files.
-  if (page === 'desk' && !narrow && !held) try {
+  var is = page !== 'door' && narrow ? 'phone' : page, own = files[is], lettered;
+  var letters = own.find(function (href) { return /[.]woff2$/.test(href); });
+  // Until the files are here a frame of that page stands (\`next/frame/\`), for everybody who doesn't come from the film. The desk's asks for its other half
+  // itself, and on a first visit for its letters. The name of this script is the version: it holds the names of all files.
+  if (is !== 'door' && !held) try {
     ${frame}
+    var desk = is === 'desk';
     lettered = deskFrame({
-      sheets: ${JSON.stringify(sheets)},
-      letters: own.find(function (href) { return font.test(href); }),
-      rest: ${JSON.stringify(rest)},
-      last: ${JSON.stringify(last)},
+      page: is,
+      sheets: desk ? ${JSON.stringify(sheets)} : [],
+      letters: letters,
+      rest: desk ? ${JSON.stringify(rest)} : undefined,
+      last: desk ? ${JSON.stringify(last)} : undefined,
       version: (document.currentScript || {}).src,
       asked: asked,
     });
   } catch (e) {}
   own.forEach(function (href) {
-    if (href === ${JSON.stringify(rest ?? '')} || (lettered && font.test(href))) return;
+    if (href === ${JSON.stringify(rest ?? '')} || (lettered && href === letters)) return;
+    // For letters that are asked for ahead of it Chrome holds back the page's first picture, up to 100 ms. Where that is the frame, the others come right after.
+    if (lettered && /[.]woff2$/.test(href)) requestAnimationFrame(function () { setTimeout(ask, 0, href); });
+    else ask(href);
+  });
+  function ask(href) {
     var hint = document.createElement('link');
     hint.rel = /[.]js$/.test(href) ? 'modulepreload' : 'preload';
     if (hint.rel === 'preload') hint.as = /[.]css$/.test(href) ? 'style' : 'font';
     hint.crossOrigin = '';
     hint.setAttribute('href', href);
     document.head.append(hint);
-  });
-  if (!held) (${watchFiles})(page === 'desk' && !narrow);
+  }
+  if (!held) (${watchFiles})(!!window.__ifcFrame);
 })();
 `;
 
@@ -246,9 +254,10 @@ function firstFiles(bundle: Rolldown.OutputBundle, page: string, base: string): 
     return [...names].filter((name) => !page.includes(name)).map((name) => base + name);
   };
   const start = files(DOOR, APP);
+  // The first of them are those that nearly all of the page is written in.
   const letters = (is: NextPage) =>
-    Object.values(bundle).flatMap((one) =>
-      one.type === 'asset' && one.originalFileNames.some((name) => LETTERS[is].includes(name)) ? [base + one.fileName] : [],
+    LETTERS[is].flatMap((name) =>
+      Object.values(bundle).flatMap((one) => (one.type === 'asset' && one.originalFileNames.includes(name) ? [base + one.fileName] : [])),
     );
   const more = (is: NextPage, first: readonly string[] = []) => [
     ...new Set([...first, ...files(NEXT_PAGE[is]).filter((name) => !start.includes(name)), ...letters(is)]),
