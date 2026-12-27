@@ -79,6 +79,7 @@ import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
 import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
 import { turn } from './tuner-state.ts';
+import { FIRST as RECORDED } from '../../base/recorded.ts';
 import { createRoomCommand } from '../room-command.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
@@ -107,7 +108,8 @@ export function useCommand({ plug, go, room, here }: Props) {
           if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
           else if (v.market) to(coinOf(plug, v.market));
           else if (looking) return;
-          else if (v.room === 'desk' || v.room === 'replay') now.current.room(v.room);
+          else if (v.room === 'desk') now.current.room('desk', v.part === RECORDED ? v.part : undefined);
+          else if (v.room === 'replay') now.current.room('replay');
           else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
           else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
           else if (v.room === 'door') now.current.room('door', v.part);
