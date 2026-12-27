@@ -34,7 +34,7 @@ import {
 } from './activity';
 import { copyStands } from './copied';
 import { flying, gaps, mayLeave, places } from './index';
-import { listed, type Listed } from './lists';
+import { listed, passing, type Listed } from './lists';
 import { keep, keptMonths } from './months-kept';
 import { recalled } from './recalled';
 import { keptAlone, monthsOf } from './months';
@@ -352,7 +352,10 @@ const years = part((get): Answer<readonly Year[]> => {
 // ---------------------------------------------------------------- moving
 
 const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get))));
-const movesWhole = part((get): Answer<boolean> => map(get(listed), ({ gaps: unread }) => !unread.some((one) => one.of === 'trading')));
+/** Without the trades, which can take a while: those of the exchange's lists that say what came into trading and what left it, or nothing. */
+const crossed = part((get): Answer<readonly Move[]> =>
+  map(get(passing), (rows) => movesOf(rows, Date.now()).filter((one) => one.from.where === 'trading' || one.to.where === 'trading')),
+);
 const moveOn = perKey((id): Live<Move | null> =>
   part((get) => map(answer(get(moves)), (rows) => rows.find((one) => one.id === id) ?? null)),
 );
@@ -525,7 +528,7 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   gaps,
   ways,
   moves,
-  movesWhole,
+  crossed,
   move: moveOn,
   people,
   name: call,

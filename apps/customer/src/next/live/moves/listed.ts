@@ -73,6 +73,13 @@ export function withMoves(money: Money, { rows, verified, coins }: Moving): Mone
     return map(answer(get(money.ways)), (all) => alsoToSomebody(onlyTaken(all, known), has(level) ? level.value : null));
   });
   const moves = live(account.whose, (get) => movesOf(answer(get(money.moves)), answer(get(rows))));
+  const { crossed: listed } = money;
+  const crossed =
+    listed &&
+    live(account.whose, (get): Answer<readonly Move[]> => {
+      const [all, own] = [answer(get(listed)), answer(get(rows))];
+      return has(all) && has(own) ? map(all, (said) => together(said, own.value)) : has(all) ? own : all;
+    });
   const one = perKey((id) =>
     live<Move | null>(account.whose, (get) => {
       const own = answer(get(rows));
@@ -87,5 +94,5 @@ export function withMoves(money: Money, { rows, verified, coins }: Moving): Mone
       return has(own) ? answer(get(money.move(id))) : own;
     }),
   );
-  return { ...money, ways, moves, move: one };
+  return { ...money, ways, moves, ...(crossed ? { crossed } : {}), move: one };
 }

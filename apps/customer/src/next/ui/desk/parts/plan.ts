@@ -220,7 +220,7 @@ export function usePlan(m: Market) {
       cmp(usual.smaller.next, mul(mul(proposed, lev, 'floor'), '0.96', 'floor')) <= 0
         ? usual.smaller
         : null,
-    sizeText = size ?? (proposed && unit === 'quote' ? (smaller?.next ?? suggested(proposed, m)) : '');
+    sizeText = size ?? (proposed && unit === 'quote' && !usual.waits ? (smaller?.next ?? suggested(proposed, m)) : '');
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
   function typeSize(raw: string) {

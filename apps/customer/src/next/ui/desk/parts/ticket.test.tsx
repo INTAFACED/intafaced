@@ -1396,7 +1396,7 @@ test('while money is away from trading the size begins with the usual one made s
   const suggested = () => asked.findLast((draft) => draft.do === 'open' && draft.stop !== 'none');
   try {
     // $1,234.79 is there and $411.60 left: three quarters stayed.
-    const money = partial<NonNullable<Plug['money']>>({ moves: live([took('411.6')]), movesWhole: live(true) });
+    const money = partial<NonNullable<Plug['money']>>({ crossed: live([took('411.6')]) });
     left = { records: live(ordered), money, usualSize };
     await showTicket();
     expect(box().value).toBe('749');
@@ -1406,10 +1406,23 @@ test('while money is away from trading the size begins with the usual one made s
     await typeIntoFocus('1000');
     expect(box().value).toBe('1000');
     expect(shown()).toBeUndefined();
-    // As long as a list of moves is missing, nothing is said and nothing forgotten.
+    // While the lists are read, nothing stands there that would change by itself a moment later. If it takes long, it begins as for everybody.
     const newer = ordered.map((one) => ({ ...one, from: at }));
-    await anew({ records: live(newer), money: { ...money, moves: live([]), movesWhole: live(false) } });
-    expect(shown()).toBeUndefined();
+    let moves: Known<readonly Move[]> = { is: 'loading' };
+    const told = new Set<() => void>();
+    const slow: Live<readonly Move[]> = { read: () => moves, watch: (run) => (told.add(run), () => void told.delete(run)) };
+    vi.useFakeTimers();
+    for (const late of [false, true]) {
+      moves = { is: 'loading' };
+      await anew({ records: live(newer), money: { ...money, crossed: slow } });
+      expect(box().value).toBe('');
+      if (late) await act(async () => vi.advanceTimersByTime(2_000));
+      expect(box().value).toBe(late ? '100' : '');
+      moves = money.crossed!.read();
+      await act(async () => told.forEach((run) => run()));
+      expect(box().value).toBe(late ? '100' : '749');
+    }
+    vi.useRealTimers();
     // A week on the exchange lists none of the orders from before the money left.
     left = { ...left, records: live(newer) };
     for (const typed of ['749', '1000', '1000', '1000']) {
@@ -1431,6 +1444,7 @@ test('while money is away from trading the size begins with the usual one made s
     expect(shown()).toBeUndefined();
     expect(usual.value?.usual).toBe('60000');
   } finally {
+    vi.useRealTimers();
     left = {};
     localStorage.removeItem(ONE_LINE_STORAGE_KEY);
   }
