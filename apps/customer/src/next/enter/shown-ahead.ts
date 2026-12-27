@@ -212,9 +212,8 @@ function places(): Omit<Shows, 'id' | 'n' | 'at'> {
   let price: Spot | null = null;
   for (const c of canvases(document.querySelector('.summit .box[data-box=chart1]') ?? document)) {
     if (!c.candles || !Number.isFinite(c.candles.price)) continue;
-    const r = c.getBoundingClientRect(),
-      zoom = r.width / (c.offsetWidth || r.width);
-    price = [r.left + c.candles.last * zoom, r.top + (c.candles.price ?? 0) * zoom];
+    const r = c.getBoundingClientRect();
+    price = [r.left + c.candles.last, r.top + (c.candles.price ?? 0)];
   }
   return {
     w: innerWidth,
