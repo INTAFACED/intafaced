@@ -34,11 +34,12 @@ export const beforeOfOwn =
 
 const toldOf = ({ from, closed, fills, lent }: Told): Before => ({
   from: from === null ? null : Date.parse(from),
-  closed: closed.map(({ symbol, closedAt, ...one }, i) => ({
+  closed: closed.map(({ symbol, closedAt, trade, ...one }, i) => ({
     ...one,
     id: `${closed.length - i}`,
     market: symbol,
     at: Date.parse(closedAt),
+    ...(trade && !lent && { trade: { ...trade, openedAt: Date.parse(trade.openedAt) } }),
   })),
   fills: lent ? null : fills.map(({ symbol, made, at, ...one }) => ({ ...one, market: symbol, profit: made, at: Date.parse(at) })),
 });

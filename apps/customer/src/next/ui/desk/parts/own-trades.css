@@ -1,0 +1,117 @@
+.summit {
+  & .ownTrade {
+    & .pair {
+      min-height: 20px;
+    }
+    & .ownLeft {
+      display: grid;
+      gap: 1px;
+      padding-bottom: 2px;
+      & b {
+        font-size: calc(var(--body) * 1.42);
+        font-weight: 590;
+        letter-spacing: -0.01em;
+        font-variant-numeric: tabular-nums;
+      }
+      & small {
+        color: var(--soft);
+      }
+    }
+    & .viewOnly {
+      display: block;
+      padding-top: 6px;
+      color: var(--dim);
+    }
+    & .dragHint {
+      margin: 5px 0 0;
+      padding: 6px 9px;
+      display: grid;
+      gap: 1px;
+      border: 1px solid var(--line);
+      border-radius: var(--corner);
+      & span {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      & small {
+        color: var(--soft);
+      }
+      & i {
+        width: 5px;
+        height: 11px;
+        background: radial-gradient(circle, currentColor 0.8px, transparent 1.1px) 0 0 / 3px 4px;
+        opacity: 0.55;
+      }
+    }
+  }
+  & .fillLine {
+    display: grid;
+    grid-template-columns: 1fr 1.35fr auto;
+    gap: 8px;
+    align-items: baseline;
+    min-height: 19px;
+    font-variant-numeric: tabular-nums;
+    & time {
+      color: var(--soft);
+      white-space: nowrap;
+    }
+  }
+  & .backToPlay {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+    min-height: 27px;
+    margin-top: 2px;
+    border: 1px solid var(--edge-strong, #ffffff52);
+    border-radius: var(--corner);
+    color: var(--fg);
+    font-weight: 560;
+    &:hover {
+      background: var(--lift);
+    }
+  }
+  /* Whose trades these are, and since when, in the bar. */
+  & .ownBar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    color: var(--soft);
+    font-size: var(--sm);
+    white-space: nowrap;
+  }
+  /* What was left of the trade that is drawn on the chart. */
+  & .plot .told {
+    position: absolute;
+    left: 12px;
+    top: 30px;
+    z-index: 3;
+    max-width: calc(100% - 110px);
+    border: 1px solid var(--edge);
+    border-radius: var(--corner);
+    background: var(--glass);
+    font-size: var(--sm);
+    & > button {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 9px;
+      color: var(--soft);
+      white-space: nowrap;
+      & b {
+        font-size: var(--body);
+        font-weight: 590;
+      }
+    }
+    & .toldSums {
+      display: grid;
+      gap: 1px;
+      padding: 3px 9px 7px;
+      border-top: 1px solid var(--line);
+      min-width: 190px;
+    }
+  }
+}

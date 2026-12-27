@@ -11,8 +11,9 @@ import { hour } from '../../columns/kit.tsx';
 import { Percent } from '../../first/percent.tsx';
 import type { Dec, Live, Market, Position } from '../../../plug';
 import type { Asked } from '../../../plug/copy';
-import { cash, tone, useFeed, usePlug, useShell, val } from '../core';
+import { cash, time, tone, useFeed, usePlug, useShell, val } from '../core';
 import { useLook } from '../look-up';
+import { useOwnView } from './OwnTrades';
 import './borrowed.css';
 
 const FIRST: Asked = { market: null, move: null, all: false };
@@ -25,6 +26,18 @@ function useAsked(): [Asked, (part: Partial<Asked>) => void] {
 
 /** In the bar, so that it stands there in every layout. */
 export function LookOnly() {
+  return useOwnView() ? <OwnBar /> : <LookOnlyBar />;
+}
+/** Their own address, read without a wallet: when it was read, and from where. The button beside it says whose it is. */
+function OwnBar() {
+  const { at, address } = usePlug().borrowed!;
+  return (
+    <span className="ownBar" title={`${address}\nRead from Hyperliquid at ${time(at)}. Prices are live.`}>
+      Read {time(at)}
+    </span>
+  );
+}
+function LookOnlyBar() {
   const p = usePlug(),
     { market } = useShell(),
     { look, busy, message } = useLook(),

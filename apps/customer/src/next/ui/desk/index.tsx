@@ -69,6 +69,7 @@ import { DeskBar } from './boxes/DeskBar';
 import { GuestDoor, useVisits } from './parts/TakeOver';
 import { Flow } from './parts/Book';
 import { LookOnly } from './parts/Borrowed';
+import { BackToPlay, ToLastTrade, useOwnView } from './parts/OwnTrades';
 import { Watch } from './parts/Markets';
 import { Card, Window } from './card';
 import { AGAIN, useLook, useDeskReader } from './look-up';
@@ -235,7 +236,8 @@ function AccountBox() {
     lies = a && inTrading(a),
     { go, popup, connected, out } = useShell(),
     name = val(useFeed(p.who))?.name,
-    visits = useVisits();
+    visits = useVisits(),
+    ownView = useOwnView();
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
   return (
@@ -262,6 +264,7 @@ function AccountBox() {
         </Buffered>
       )}
       {p.mode === 'watching' && p.glance && <AccountGlance feed={p.glance} />}
+      {ownView && <BackToPlay />}
       {p.mode !== 'watching' && connected && !visits && (
         <>
           <button className="primary" onClick={() => go('money')}>
@@ -384,7 +387,8 @@ function Top() {
     asked = useSuggestion(p),
     /* a replay is over: nothing there needs them now */ asks = p.replayAt === undefined ? asked : null,
     /* a replay has its own way Home above the desk */ says = connected && p.replayAt === undefined,
-    recorded = useRecorded();
+    recorded = useRecorded(),
+    ownView = useOwnView();
   return (
     <header className="topbar">
       <button className={says ? 'brand named' : 'brand tip'} aria-label="Home" {...presses} onPointerLeave={drop} onPointerCancel={drop}>
@@ -411,12 +415,19 @@ function Top() {
         <kbd>K</kbd>
       </button>
       <GlassLine />
+      {ownView && <ToLastTrade />}
       <div className="status">
         {p.borrowed ? <LookOnly /> : <Mode />}
         {/* The words beside it say whose account this is. */}
         <button aria-label={p.borrowed ? 'Account details' : 'Trading account'} onClick={() => popup('account')}>
           <Icon name="money" size={13} />
-          <span className="accountName">{p.borrowed ? 'Details' : 'Trading account'}</span>
+          <span className="accountName">
+            {ownView
+              ? `${p.borrowed!.address!.slice(0, 6)}…${p.borrowed!.address!.slice(-4)} · Hyperliquid`
+              : p.borrowed
+                ? 'Details'
+                : 'Trading account'}
+          </span>
           <Icon name="down" size={12} />
         </button>
         <Tool name="settings" label="Desk settings" click={() => popup('settings')} />

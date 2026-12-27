@@ -221,6 +221,19 @@ export interface Borrowed {
   readonly replays?: true;
 }
 
+/** A finished trade from its own fills. `result` beside it is `made` less `fees`. */
+export interface ClosedTrade {
+  readonly openedAt: Time;
+  readonly size: Dec;
+  /** Averages over its fills. */
+  readonly entry: Dec;
+  readonly exit: Dec;
+  readonly made: Dec;
+  readonly fees: Dec;
+  readonly fills: number;
+  /** Below zero: it was paid. Null: not known to the last hour, or it isn't the newest trade. */
+  readonly funding: Dec | null;
+}
 /** What a looked-at account did before it was read. Every list begins with the newest. */
 export interface Before {
   /** Since then nothing is missing. Null: there never was anything older. */
@@ -233,6 +246,8 @@ export interface Before {
     readonly result: Dec;
     /** Of an account that the app lent it is only the day, as it is in UTC. */
     readonly at: Time;
+    /** How it went. Absent of an account that the app lent, and while our service doesn't say it. */
+    readonly trade?: ClosedTrade;
   }[];
   /** Null for an account that the app lent: the public list of trades names both sides, so one exact fill would tell whose it is. */
   readonly fills: readonly Fill[] | null;

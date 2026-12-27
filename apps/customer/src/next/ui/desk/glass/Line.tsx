@@ -8,7 +8,7 @@ import { away, onAway, onceSeen } from '../../../base/windows';
 import type { OwnWallet } from '../../../plug';
 import { Icon, useFeed, usePlug, useShell, val } from '../core';
 import { pageSize } from '../../../base/size';
-import { onAsked } from './ask';
+import { onAsked, standsAt } from './ask';
 import { Return } from './Return';
 import { useHere } from '../parts/TakeOver';
 import './glass.css';
@@ -27,7 +27,7 @@ type Phase = 'closed' | 'line' | 'address' | 'going';
 export function GlassLine() {
   const here = useHere(),
     p = usePlug(),
-    { popup } = useShell(),
+    { popup, market } = useShell(),
     ready = [val(useFeed(p.account)), val(useFeed(p.markets)), val(useFeed(p.positions))].every(Boolean),
     trades = (val(useFeed(p.positions))?.length ?? 0) > 0;
   const [phase, set] = useState<Phase>('closed'),
@@ -65,6 +65,9 @@ export function GlassLine() {
     set('line');
   });
   useEffect(() => onAsked(asked), []);
+  useEffect(() => {
+    if (here) standsAt(market);
+  }, [here, market]);
   const wanted = here && ready && !trades && !came;
   useEffect(() => {
     if (!wanted) return;

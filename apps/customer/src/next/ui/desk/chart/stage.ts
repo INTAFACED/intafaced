@@ -129,6 +129,17 @@ export interface Ghost {
   trade: { from: Time; to: Time; entry: number; long: boolean };
 }
 
+/** A finished trade that stands on the living chart: every fill in its place, and a line from how it began to how it ended. */
+export interface Told {
+  from: Time;
+  to: Time;
+  entry: number;
+  exit: number;
+  fills: readonly { t: Time; p: number; side: 'buy' | 'sell' }[];
+  /** What stands beside its beginning and its end: "Buy 0.25", "3 sells". */
+  words: readonly [{ text: string; side: 'buy' | 'sell' }, { text: string; side: 'buy' | 'sell' }];
+}
+
 /** Between two candles the close of the one before is still the last trade, for as long as the next one may take to arrive. */
 const JUST = 15_000;
 export class Stage implements Drawn {
@@ -462,6 +473,27 @@ export class Stage implements Drawn {
     if (!ghost) this.home();
     this.redraw();
   }
+  private told: Told | null = null;
+  tell(told: Told | null): void {
+    this.told = told;
+    this.redraw();
+  }
+  /** The trade fills the chart. While the present fits beside it, the present stays at the edge, as on every chart. */
+  showTrade({ from, to }: Pick<Told, 'from' | 'to'>): void {
+    const list = this.feed.list;
+    if (!list.length) return;
+    const a = placeOf(list, from, this.setup.iv),
+      n = list.length - 1,
+      wide = (this.X - PAD) / FIRST;
+    if (n - a > wide * 1.35) return this.show(from, to);
+    this.follow = true;
+    this.anchor = null;
+    this.manual = null;
+    this.barTo = Math.max(THIN, Math.min(14, (this.X - PAD) / Math.max(24, (n - a) * 1.16 + 2)));
+    this.bar = this.barTo;
+    this.right = this.homeRight(this.bar);
+    this.redraw();
+  }
   /** Brings a stretch of time into the middle of the chart. */
   show(from: Time, to: Time): void {
     const list = this.feed.list,
@@ -556,7 +588,8 @@ export class Stage implements Drawn {
         })
       : [];
     // On an account that somebody only looks at, a line stands where it stands: nothing moves it and nothing takes it away.
-    if (this.plug.mode === 'watching') this.marks = this.marks.map((one) => ({ ...one, gone: undefined, drag: false }));
+    // The label of its entry can be pulled all the same: that asks what the trade would come to at another price, and lets go of nothing.
+    if (this.looks) this.marks = this.marks.map((one) => ({ ...one, gone: undefined, drag: one.kind === 'entry' && !!this.plug.borrowed }));
     if (this.pickedStop) {
       this.marks = this.marks.filter((x) => x.kind !== 'stop' && x.kind !== 'draft stop');
       this.marks.push({
@@ -1441,6 +1474,11 @@ export class Stage implements Drawn {
         buy = f.side === 'buy',
         y = buy ? this.yAt(b.l) + 9 : this.yAt(b.h) - 9,
         k = buy ? 1 : -1;
+      // The fills of the trade that is told stand at their own prices, and a second mark for each would only be in the way.
+      if (this.told && !this.ghost && f.t >= this.told.from && f.t <= this.told.to) {
+        this.arrows.push({ x, y: this.yAt(f.p), i, side: f.side });
+        continue;
+      }
       c.beginPath();
       c.moveTo(x, y - 4 * k);
       c.lineTo(x + 4.2, y + 3 * k);
@@ -1520,6 +1558,7 @@ export class Stage implements Drawn {
       });
       this.normal(c, x);
     }
+    if (this.told && !this.ghost && this.setup.scale !== 'percent') this.trade(c, this.told);
     if (this.landed && !this.ghost) this.lands(c, this.landed, now);
     if (!this.ghost) this.awaits(c);
     if (!this.ghost) this.beside(c);
@@ -1679,15 +1718,15 @@ export class Stage implements Drawn {
     }
     if (this.drag?.moved && this.drag.mark.kind === 'entry') {
       const p = this.mine.position as Position,
-        as = exitAt(p, this.drag.to, this.quote?.mark ?? p.mark);
+        as = this.looks ? 'even' : exitAt(p, this.drag.to, this.quote?.mark ?? p.mark);
       all.push({
         ...this.drag.mark,
         key: 'new',
         kind: as,
-        name: as === 'stop' ? 'New stop' : 'New target',
+        name: as === 'even' ? 'At' : as === 'stop' ? 'New stop' : 'New target',
         extra: undefined,
         value: this.drag.to,
-        ink: as === 'stop' ? 'warn' : 'up',
+        ink: as === 'even' ? 'text' : as === 'stop' ? 'warn' : 'up',
         firm: false,
         y: this.yAt(Number(this.drag.to)),
         at: 0,
@@ -1961,6 +2000,61 @@ export class Stage implements Drawn {
       c.stroke();
     });
   }
+  /** A finished trade on the living chart. */
+  private trade(c: CanvasRenderingContext2D, told: Told): void {
+    const [x0, y0, x1, y1] = [this.xAt(told.from), this.yAt(told.entry), this.xAt(told.to), this.yAt(told.exit)];
+    if (x1 < PAD || x0 > this.X) return;
+    this.clip(c, 0, this.bottom + 8, () => {
+      c.save();
+      c.strokeStyle = thin(ink.last, 0.72);
+      c.lineWidth = 1;
+      c.setLineDash([5, 4]);
+      c.beginPath();
+      c.moveTo(x0, y0);
+      c.lineTo(x1, y1);
+      c.stroke();
+      c.setLineDash([]);
+      const drawn: { x: number; y: number; side: string }[] = [];
+      for (const { t, p, side } of told.fills) {
+        const x = this.xAt(t),
+          y = this.yAt(p);
+        // Hundreds of fills at one price are one ring.
+        if (drawn.some((one) => one.side === side && Math.hypot(one.x - x, one.y - y) < 3)) continue;
+        drawn.push({ x, y, side });
+        c.beginPath();
+        c.arc(x, y, 3.1, 0, 7);
+        c.fillStyle = ink.surface;
+        c.fill();
+        c.lineWidth = 1.5;
+        c.strokeStyle = side === 'buy' ? ink.up : ink.down;
+        c.stroke();
+      }
+      c.restore();
+      // The words stand outside of the line, or it would run through them.
+      const rises = y1 < y0,
+        near = Math.abs(x1 - x0) < 90,
+        type = face(560);
+      told.words.forEach(({ text, side }, i) => {
+        const [x, y] = i ? [x1, y1] : [x0, y0],
+          up = i ? rises : !rises,
+          w = Math.ceil(this.width(text, type)) + 14,
+          left = Math.max(PAD, Math.min(this.X - w - 4, near ? (i ? x + 9 : x - w - 9) : x - w / 2)),
+          top = Math.max(this.top - 20, Math.min(this.bottom - 14, y + (up ? -28 : 10))),
+          color = side === 'buy' ? ink.up : ink.down;
+        c.beginPath();
+        c.roundRect(this.crisp(left), this.crisp(top), w, 18, corner());
+        c.fillStyle = ink.surface;
+        c.fill();
+        c.fillStyle = thin(color, 0.16);
+        c.fill();
+        c.fillStyle = color;
+        c.font = type;
+        c.textAlign = 'left';
+        c.textBaseline = 'middle';
+        c.fillText(text, this.crisp(left) + 7, this.crisp(top) + 9.5);
+      });
+    });
+  }
   private normal(c: CanvasRenderingContext2D, x: number): void {
     const b = this.band;
     if (!b) return;
@@ -2008,7 +2102,7 @@ export class Stage implements Drawn {
         now = this.quote?.mark ?? this.drag.to;
       if (this.drag.moved) {
         const y = this.yAt(Number(this.drag.to)),
-          kind = m.kind === 'entry' && pos ? exitAt(pos, this.drag.to, now) : m.kind;
+          kind = m.kind === 'entry' && pos && !this.looks ? exitAt(pos, this.drag.to, now) : m.kind;
         this.stretch(c, kind, y);
         this.card.set({
           is: 'drag',
@@ -2016,7 +2110,7 @@ export class Stage implements Drawn {
           y,
           price: this.drag.to,
           mark: m,
-          draft: asks(m, this.drag.to, pos, now),
+          draft: this.looks ? null : asks(m, this.drag.to, pos, now),
           as: kind === 'stop' || kind === 'draft stop' ? 'stop' : kind === 'target' || kind === 'draft target' ? 'target' : 'price',
           still: false,
         });
@@ -2532,7 +2626,7 @@ export class Stage implements Drawn {
   private settle(m: Mark, to: Dec, pos: Position | undefined): void {
     const held = this.manual;
     this.manual = null;
-    if (m.kind.startsWith('draft') || cmp(to, m.value) === 0) return;
+    if (this.looks || m.kind.startsWith('draft') || cmp(to, m.value) === 0) return;
     if (m.kind === 'alert' && m.id) {
       void this.plug.daily?.alerts.change(m.id, { price: to }).then((a) => {
         if ('refused' in a) this.ears.say(a.words);
@@ -2593,6 +2687,10 @@ export class Stage implements Drawn {
     else if (m.kind === 'last' || m.kind === 'liq') this.ears.hands.press(this.market.id, m.value);
   }
   /** For the keyboard: the marks that can be moved, and moving one by the market's own step. */
+  /** The account on this desk belongs to somebody else, or is only read: nothing is asked of it. */
+  private get looks(): boolean {
+    return this.plug.mode === 'watching';
+  }
   standing(): readonly Mark[] {
     return this.marks;
   }

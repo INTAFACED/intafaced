@@ -2,10 +2,10 @@ import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
 import { useAskAhead } from '../../../base/ask-ahead';
-import { atThat } from '../../../base/at-price';
+import { atThat, moved } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget, winsAt } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
+import { abs, cmp, div, round, sub, toPixel } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { veil } from '../../../base/veil';
 import type { Dec, Market, MarketId, Position, Time, Trade } from '../../../plug';
@@ -44,6 +44,7 @@ import { FAVOURITES, INTERVALS, lasts, madeOf, readInterval, type Interval } fro
 import type { Kind } from './scale';
 import { fit, INKS, nameOf, STUDIES, studyOf, type Used } from './studies';
 import { useBox } from './Lines';
+import { intervalOf, ToldTrade, useTold } from './Told';
 import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
 import { growing, onTheWay } from './point';
@@ -225,7 +226,11 @@ function View({
   const [menu, open] = useState<{ x: number; y: number; price: Dec; mark: Mark | null; drawing: Drawing | null } | null>(null);
   const [drawings, keep] = useStored<readonly Drawing[]>('drawings:' + m.id, NONE);
   const [played, play] = useState<Trade | null>(null);
-  const iv = played ? fitting(played) : chosen.step;
+  /** Their last finished trade stands on the chart at the interval that shows it, until they choose another one. */
+  const told = useTold(m),
+    [framed, frame] = useState(true),
+    [seen] = useState(Date.now),
+    iv = played ? fitting(played) : told && framed ? intervalOf(told, seen) : chosen.step;
   const setup = useMemo<Setup>(
     () => ({
       iv,
@@ -384,7 +389,14 @@ function View({
             </>
           )}
         </Drop>
-        <Intervals value={iv} small={w < 560} set={(v) => set({ step: v })} />
+        <Intervals
+          value={iv}
+          small={w < 560}
+          set={(v) => {
+            frame(false);
+            set({ step: v });
+          }}
+        />
         {w >= 640 && (
           <button
             type="button"
@@ -466,6 +478,9 @@ function View({
             <Normal stage={stage} m={m} />
             {writing && <Note key={writing.id} stage={stage} d={writing} done={() => write(null)} />}
             {menu && <AtPrice {...menu} m={m} stage={stage} close={() => open(null)} />}
+            {told && !played && w >= 380 && (
+              <ToldTrade key={told.id} of={told} stage={stage} m={m} iv={iv} framed={framed} frame={() => frame(true)} />
+            )}
             {played && <Replay key={played.id} trade={played} stage={stage} m={m} close={() => play(null)} />}
           </>
         ) : (
@@ -1275,7 +1290,35 @@ function Curve({ stage, m, at, equity, pos }: { stage: Stage; m: Market; at: Dec
   );
 }
 /** What a stop, a target or an order would mean at the price it is dragged to. */
-function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
+/** What an open trade of a looked-at account would come to at another price. It asks for nothing and sends nothing. */
+function AtAnother({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
+  const plug = usePlug(),
+    q = val(useFeed(useMemo(() => plug.quote(m.id), [plug, m.id]))),
+    mine = val(useFeed(plug.positions))?.find((p) => p.market === m.id),
+    result = mine ? round(moved(mine.side, mine.size, mine.entry, card.price), 2, 'half-up') : null,
+    away = q?.mark ? div(sub(card.price, q.mark), q.mark, 'half-up') : null;
+  return (
+    <div className="atPointer wide" ref={at} role="status">
+      <div className="first">
+        <span>{m.base} at</span>
+        <b>{price(card.price, m)}</b>
+      </div>
+      <div className="worth">
+        <b className={tone(result)}>{makes(result)}</b>
+        <span>P&amp;L of the whole position, before fees</span>
+      </div>
+      <div className="pair">
+        <span>From the price now</span>
+        <span>{away ? pct(away) : 'Unknown'}</span>
+      </div>
+      <p className="quiet">View only. Let go and nothing changes.</p>
+    </div>
+  );
+}
+function DragCard(spot: { card: Of<'drag'>; m: Market } & Spot) {
+  return usePlug().mode === 'watching' && !spot.card.still ? <AtAnother {...spot} /> : <OwnDragCard {...spot} />;
+}
+function OwnDragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
   const plug = usePlug(),
     held = val(useFeed(useHands().held)),
     [within] = useHorizon(),
