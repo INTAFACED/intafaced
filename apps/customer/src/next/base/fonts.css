@@ -1,8 +1,9 @@
-/* Inter 4 (SIL Open Font License), from @fontsource-variable/inter 5.3.2: the app's own copy gives digits uneven widths. It lies inside the page. `boot.tsx` loads it; use font-family: Inter. Digits have one width by default. */
+/* Inter 4 (SIL Open Font License), from @fontsource-variable/inter 5.3.2: the app's own copy gives digits uneven widths. It lies inside the page. `boot.tsx` loads it; use font-family: Inter. Digits have one width by default.
+ * Each letter file holds only the weights and widths its @font-face names, which are the ones our pages write in: a weight outside them needs a new file. */
 @font-face {
   font-family: Inter;
   src: url('./fonts/inter.woff2') format('woff2');
-  font-weight: 100 900;
+  font-weight: 400 900;
   font-style: normal;
   font-display: block;
 }

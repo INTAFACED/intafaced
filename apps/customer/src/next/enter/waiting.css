@@ -3,7 +3,7 @@
   font-family: Waiting;
   src: url('../ui/glass/glass.woff2') format('woff2');
   font-weight: 200 900;
-  font-stretch: 75% 125%;
+  font-stretch: 100% 104%;
   font-display: fallback;
 }
 .waiting {
