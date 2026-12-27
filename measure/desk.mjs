@@ -44,8 +44,8 @@ for (const size of only) for (const line of LINES) {
   for (let n = 1; n <= TIMES; n++) for (const which of n % 2 ? ['old', 'new'] : ['new', 'old']) {
     if (!servers[which]) continue;
     const { page, context, errors } = await open(which, size, line);
-    await page.waitForFunction(() => window.__m?.at.candles && window.__m.at['whole seen'], null, { timeout: 40000 }).catch(() => console.log('never whole', which, size, line, errors.slice(0, 3)));
-    await wait(300);
+    await page.waitForFunction(() => window.__m?.at['whole seen'], null, { timeout: 15000 }).catch(() => console.log('never whole', which, size, line, errors.slice(0, 3)));
+    await page.waitForFunction(() => window.__m?.at.candles, null, { timeout: 2500 }).catch(() => {});
     const m = await page.evaluate(() => { const { at, shift, lcpIs } = window.__m; return { at, shift, lcpIs }; });
     got[which].push(m.at);
     all.push({ which, size, line, n, ...m, errors });
