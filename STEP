@@ -1,0 +1,5 @@
+await t.go('/markets');
+await page.waitForTimeout(3000);
+await t.snap('laptop-markets');
+print(page.url());
+print(await page.evaluate(() => { const l=[...document.querySelectorAll('.coin.letters')].map(x=>x.closest('button,a,li,[role=row]')?.innerText.replace(/\s+/g,' ').slice(0,50)); const i=[...document.querySelectorAll('img.coin')].map(x=>x.getAttribute('src').split('/').pop()); return JSON.stringify({letters:l,n:i.length,i}); }));
