@@ -18,28 +18,42 @@ export const PIECE_SECONDS = 70;
 export const WHOLE_SHARD_SECONDS = 70;
 
 export const NO_SERVICES = new Set([
+  '@intafaced/account-reader',
+  '@intafaced/address-reader',
   '@intafaced/admin',
   '@intafaced/auth',
   '@intafaced/config',
   '@intafaced/contracts',
   '@intafaced/customer',
   '@intafaced/exchange-contract',
+  '@intafaced/feature-kit',
+  '@intafaced/feature-test-kit',
   '@intafaced/i18n',
   '@intafaced/invitation',
   '@intafaced/ledger-client',
   '@intafaced/market-data',
   '@intafaced/market-reader',
   '@intafaced/money-math',
+  '@intafaced/partner-desk-contract',
+  '@intafaced/payout-desk-contract',
+  '@intafaced/pretend-chain',
+  '@intafaced/pretend-venue',
   '@intafaced/safe-regex',
   '@intafaced/service-kit',
   '@intafaced/svc-edge',
+  // The three desks start a Postgres of their own (packages/feature-test-kit).
+  '@intafaced/svc-partner-desk',
+  '@intafaced/svc-payout-desk',
+  '@intafaced/svc-trader-record',
   '@intafaced/svc-ws',
   '@intafaced/telemetry',
+  '@intafaced/trader-record-contract',
   '@intafaced/ui',
   '@intafaced/venue-contracts',
   '@intafaced/venue-hyperliquid',
   '@intafaced/venue-practice',
   '@intafaced/venue-sim',
+  'intafaced-answers',
   'mobile',
 ]);
 
@@ -49,7 +63,6 @@ export function splitOf(seconds, limit = PIECE_SECONDS) {
   return out;
 }
 
-export const SPLIT = splitOf(readSeconds());
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage']);
 
@@ -63,6 +76,10 @@ function countTestFiles(dir) {
   return n;
 }
 
+// A package nobody has measured yet counts as a slow one, so it is split at once. Guessed from the others it was one job: 29 files of
+// svc-partner-desk took 12 minutes in it, and every change that reached them waited.
+export const UNMEASURED_FILE_SECONDS = 12;
+
 export function testPackages(root = process.cwd(), seconds = readSeconds(root)) {
   const found = [];
   for (const g of GROUPS) {
@@ -75,17 +92,10 @@ export function testPackages(root = process.cwd(), seconds = readSeconds(root)) 
       found.push({ name: pkg.name, files: 1 + countTestFiles(join(root, g, d)) });
     }
   }
-  const measured = found.filter((p) => seconds[p.name] !== undefined);
-  const perFile =
-    measured.reduce((n, p) => n + seconds[p.name], 0) /
-      Math.max(
-        1,
-        measured.reduce((n, p) => n + p.files, 0),
-      ) || 1;
-  return found.map((p) => {
-    return { name: p.name, weight: seconds[p.name] ?? Math.round(p.files * perFile) };
-  });
+  return found.map((p) => ({ name: p.name, weight: seconds[p.name] ?? p.files * UNMEASURED_FILE_SECONDS }));
 }
+
+export const SPLIT = splitOf(Object.fromEntries(testPackages(ROOT).map((p) => [p.name, p.weight])));
 
 export const needsServices = (shard, free = NO_SERVICES) => shard.names.some((name) => !free.has(name));
 

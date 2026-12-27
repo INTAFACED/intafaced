@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +15,7 @@ import {
   plan,
   shardCount,
   shardList,
+  splitOf,
   testPackages,
 } from './test-shards.mjs';
 
@@ -147,4 +151,29 @@ test('shardCount: the whole packages get as many shards as keep each under the l
     3,
   );
   assert.equal(shardCount([{ name: 'b', weight: 10 }], { gone: 3 }, 100), 1);
+});
+
+// Catches: a new package guessed from its number of files, so 29 slow ones were one job of 12 minutes for every change that reached it.
+test('testPackages: a package nobody has measured counts as a slow one and is split, a measured one keeps its seconds', () => {
+  const root = mkdtempSync(join(tmpdir(), 'test-shards-'));
+  try {
+    for (const [name, files] of [
+      ['measured', 29],
+      ['new', 29],
+    ]) {
+      const dir = join(root, 'services', name);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ name, scripts: { test: 'vitest run' } }));
+      for (let i = 0; i < files; i++) writeFileSync(join(dir, `${i}.test.ts`), '');
+    }
+    const found = testPackages(root, { measured: 9 });
+    const seconds = Object.fromEntries(found.map((p) => [p.name, p.weight]));
+    assert.equal(seconds.measured, 9);
+    assert.ok(seconds.new >= 29 * 10, `the new one is taken for a slow one: ${seconds.new} s`);
+    const split = splitOf(seconds);
+    assert.equal(split.measured, undefined);
+    assert.ok(split.new >= 4, `the new one runs in pieces: ${split.new}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
