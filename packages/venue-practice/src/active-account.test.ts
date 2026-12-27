@@ -1,4 +1,4 @@
-import { copyFileSync } from 'node:fs';
+import { copyFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -83,16 +83,20 @@ async function exchangeAndWallet(key: Hex) {
 // changes, somebody else's account.
 describe('an account that is filled with a past', () => {
   it('adds up from its own records, for its new owner, and leaves everybody else alone', async () => {
+    const t0 = performance.now();
     const [{ live, Past }, { bring }, money] = await Promise.all(
       ['active-account-life.mjs', 'active-account.mjs', 'active-account-money.mjs'].map(tool),
     );
+    writeSync(2, `PHASE tools ${Math.round(performance.now() - t0)}\n`);
     const folder = ownDir('active-account-');
     const file = join(folder, 'accounts.sqlite');
     const lived = join(folder, 'lived.sqlite');
     const { wallet, PracticeVenue } = await exchangeAndWallet(keccak256(toHex('an account with a past')));
+    writeSync(2, `PHASE exchange ${Math.round(performance.now() - t0)}\n`);
     const modules = { PracticeVenue, PracticeStore, PRACTICE_VENUE_ID, parseAmount, formatAmount };
     const starts = [100_000, 60, 400];
     const pasts = new Map(COINS.map((c, i) => [c.coin, new Past(past(starts[i]!, i + 1), c)]));
+    writeSync(2, `PHASE pasts ${Math.round(performance.now() - t0)}\n`);
     const store = new PracticeStore(':memory:');
     const friend = person('a friend').wallet.address.toLowerCase();
     const until = FROM + DAYS * DAY;
@@ -133,10 +137,12 @@ describe('an account that is filled with a past', () => {
       appEnv: 'test',
       chainId: 421_614,
     });
+    writeSync(2, `PHASE live ${Math.round(performance.now() - t0)}\n`);
     await store.copyTo(lived);
     store.close();
     expect(out.warnings).toEqual([]);
 
+    writeSync(2, `PHASE copy ${Math.round(performance.now() - t0)}\n`);
     // Somebody else is there already, and the new owner has only opened the exchange once.
     const other = person('somebody else').wallet.address.toLowerCase();
     const owner = person('the new owner').wallet.address.toLowerCase();
@@ -160,6 +166,7 @@ describe('an account that is filled with a past', () => {
     const before = [];
     for (const who of [other, owner]) before.push(await venue.balances({ venueId: PRACTICE_VENUE_ID, owner: who, subAccount: null }));
     theirs.close();
+    writeSync(2, `PHASE open ${Math.round(performance.now() - t0)}\n`);
     bring(modules, { lived, file, owner, user: 'a user id' });
     // Once more: a filled account is lived again. One that somebody has used since is left alone.
     bring(modules, { lived, file, owner, user: 'a user id' });
@@ -170,6 +177,7 @@ describe('an account that is filled with a past', () => {
     touched.close();
     expect(() => bring(modules, { lived, file: used, owner, user: 'a user id' })).toThrow('somebody has used this account by hand');
 
+    writeSync(2, `PHASE brought ${Math.round(performance.now() - t0)}\n`);
     const db = new DatabaseSync(file, { readOnly: true });
     const n = (value: { $n: string } | null): bigint => (value === null ? 0n : BigInt(value.$n));
     const no = Number(db.prepare('SELECT no FROM accounts WHERE owner = ?').get(owner)?.no);
@@ -207,6 +215,7 @@ describe('an account that is filled with a past', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM accounts').get()?.n).toBe(2);
     db.close();
 
+    writeSync(2, `PHASE sums ${Math.round(performance.now() - t0)}\n`);
     const after = new PracticeStore(file);
     const [first, mine] = after.load();
     after.close();
