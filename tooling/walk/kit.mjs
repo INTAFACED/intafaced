@@ -143,6 +143,8 @@ async function start(options) {
       '--disable-threaded-animation',
       '--disable-threaded-scrolling',
       '--disable-checker-imaging',
+      // Words as wide as in everybody's browser: without it the spaces between them nearly close.
+      '--font-render-hinting=none',
       `--host-resolver-rules=MAP *.${ZONE}:443 ${here.door}, MAP *.intafaced.com 127.0.0.1:1`,
       `--ignore-certificate-errors-spki-list=${here.spki}`,
     ],
@@ -190,7 +192,10 @@ async function windowOf(options) {
   const cdp = await ctx.newCDPSession(page);
   const one = { cdp, calls: 0, last: Date.now(), fps: 0, asleep: false, pid: 0 };
   one.moves = () => !one.asleep && (one.fps > 0 || one.calls > 0 || Date.now() - one.last < AFTER);
-  one.frame = () => (turn = turn.catch(noop).then(() => cdp.send('HeadlessExperimental.beginFrame')));
+  one.frame = () =>
+    (turn = turn
+      .catch(noop)
+      .then(() => Promise.race([cdp.send('HeadlessExperimental.beginFrame'), wait(5000).then(() => fail('a picture of the page never came'))])));
   one.goesOn = async () => {
     one.asleep = false;
     signal([one.pid], 'SIGCONT');
@@ -271,11 +276,12 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
   });
   for (const credential of credentials) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential });
   const snap = async (name, shot = {}) => {
-    const file = shotName(String(name).replace(/\.(png|webp|jpe?g)$/, ''));
+    // A tenth of the same picture as PNG, and made in half the time.
+    const type = shot.type ?? 'webp';
+    const file = shotName(String(name).replace(/\.(png|webp|jpe?g)$/, '')).replace(/webp$/, type);
     if (size === 'laptop') await page.mouse.move(SIZES.laptop.viewport.width / 2, SIZES.laptop.viewport.height - 10);
     await wait(600);
-    // A tenth of the same picture as PNG, and quicker made.
-    await page.screenshot({ type: 'webp', quality: 80, ...shot, path: path.join(here.out, file) });
+    await page.screenshot({ type, ...(type !== 'png' && { quality: 75 }), ...shot, path: path.join(here.out, file) });
     return file;
   };
   return {
@@ -300,19 +306,21 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
 /** The rooms by the buttons that lead there. */
 const ROOMS = { '/home': 'Home', '/trade': 'Markets', '/money': 'Money', '/money/activity': 'Activity', '/trade/futures': 'Open the desk' };
 /** Walks to a room as a person does, by its button and from the desk over Home, for a third of what a page costs that loads anew. Where no button leads there it loads. */
-async function go(page, to) {
+async function go(page, where) {
+  const to = String(where).replace(PUBLIC, '');
   const press = async (room) => {
-    const [name, there] = [ROOMS[room], (u) => u.pathname === room];
-    const button = page.getByRole('button', { name, exact: true }).or(page.getByRole('tab', { name, exact: true }));
-    const seen = button.filter({ visible: true }).first();
-    if (!name || there(new URL(page.url())) || !(await vis(seen))) return false;
+    const there = (u) => u.pathname === room;
+    const by = (role) => page.getByRole(role, { name: ROOMS[room], exact: true });
+    const seen = by('button').or(by('tab')).filter({ visible: true }).first();
+    if (there(new URL(page.url())) || !(await vis(seen))) return false;
     await seen.click();
     return page.waitForURL(there, { timeout: 3000, waitUntil: 'commit' }).then(
       () => true,
       () => false,
     );
   };
-  if (!(await press(to)) && !(to !== '/home' && (await press('/home')) && (await press(to)))) await page.goto(PUBLIC + to);
+  const walked = ROOMS[to] && ((await press(to)) || (to !== '/home' && (await press('/home')) && (await press(to))));
+  if (!walked) await page.goto(PUBLIC + to);
   return settlePage(page);
 }
 
@@ -413,7 +421,7 @@ export async function allowTrading(t) {
 /** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
 export async function another(size = 'laptop', name = 'second') {
   const who = freshTester();
-  const t = await openTester({ size, shotName: (x) => `${name}-${size}-${x}.png` });
+  const t = await openTester({ size, shotName: (x) => `${name}-${size}-${x}.webp` });
   await signUp(t, who);
   const user = (await getFunded(t)).address.toLowerCase();
   await allowTrading(t);
