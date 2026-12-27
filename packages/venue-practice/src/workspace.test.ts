@@ -4,11 +4,10 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
+import { ownDir } from './workspace.testkit.js';
 
-const built = mkdtempSync(join(tmpdir(), 'workspace-kit-'));
-const KIT = join(built, 'kit.mjs');
-afterAll(() => rmSync(built, { recursive: true, force: true }));
+const KIT = join(ownDir('kit-'), 'kit.mjs');
 /**
  * The real fixture and what it imports, from the sources as they are now, as one file of plain JavaScript. Seven processes start here, and
  * each one took a second to translate and load hundreds of files. The esbuild is the one `tsx` translates with.
