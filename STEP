@@ -1,6 +1,10 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
-await page.keyboard.press('Control+a'); await page.keyboard.type('long eth 0.5 stop 3%', { delay: 6 }); await page.waitForTimeout(1800);
-await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
-print('URL', page.url().replace(/^https?:\/\/[^/]+/, '')); await t.snap('c-review');
-const bs = await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.innerText.replace(/\n+/g, ' ').trim()).filter(x => /place|confirm|send|open|hold|long|yes|order/i.test(x)).slice(0, 20));
-print('BUTTONS', bs);
+const h = page.getByRole('button', { name: /Hold to long ETH/ }).last();
+const bb = await h.boundingBox(); await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.down(); await page.waitForTimeout(1500); await page.mouse.up();
+await page.waitForTimeout(3000); await t.snap('c-after');
+const ask = async (s, shot) => {
+  await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(300);
+  await page.keyboard.press('Control+a'); await page.keyboard.type(s, { delay: 5 }); await page.waitForTimeout(1800);
+  const d = await page.evaluate(() => { let e = document.activeElement; for (let n = 0; n < 9 && e?.parentElement; n++) { e = e.parentElement; if (e.innerText?.length > 60 && e.offsetHeight > 160) break; } return e?.innerText?.replace(/\n+/g, ' | ').split('| Live | Your account')[0].slice(0, 380); });
+  print('SAY', s); print('  ->', d); if (shot) await t.snap(shot);
+};
+await ask('Am I safe?', 'c-safe'); await ask('is my money ok tonight?', 'c-safe2'); await ask('how much can i lose'); await ask('sell half my eth when it hits 1700'); await ask('get me out of ethereum'); await ask('move my stop to where i got in');
