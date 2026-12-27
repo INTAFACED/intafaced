@@ -1,0 +1,27 @@
+t = await home('phone');
+const p = t.page;
+const sample = async (what, doIt) => {
+  await p.evaluate(() => {
+    const log = (window.__log = []);
+    const from = performance.now();
+    const go = () => {
+      const room = document.querySelector('.ph .room');
+      const tiles = document.querySelector('section.tiles');
+      const parts = [...(document.querySelector('.ph .home')?.querySelectorAll('section') ?? [])].map((s) => `${s.getAttribute('aria-label') ?? s.className.slice(0, 12)}@${Math.round(s.getBoundingClientRect().top)}`);
+      const line = `${Math.round(room?.scrollTop ?? -1)} tiles@${tiles ? Math.round(tiles.getBoundingClientRect().top) : 'none'} | ${parts.join(' ')}`;
+      if (log.at(-1)?.[1] !== line) log.push([Math.round(performance.now() - from), line]);
+      if (performance.now() - from < 4000) requestAnimationFrame(go);
+    };
+    go();
+  });
+  await doIt();
+  await p.waitForTimeout(4200);
+  print(what, JSON.stringify(await p.evaluate(() => window.__log), null, 0).slice(0, 2500));
+};
+await p.waitForTimeout(2500);
+await t.snap('phone-home');
+await p.goto(new URL('/coin/XRP', p.url()).href, { waitUntil: 'domcontentloaded' });
+await p.waitForTimeout(2500);
+await t.snap('phone-coin');
+await sample('close after an address', () => p.getByRole('button', { name: 'Close this page' }).last().click());
+await t.snap('phone-back');
