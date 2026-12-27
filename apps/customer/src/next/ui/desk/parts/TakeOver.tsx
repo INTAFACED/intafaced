@@ -3,7 +3,6 @@
  * after it that nobody has shown them. Every size, price and time here is read from the loaded session.
  */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { firstLook } from '../../../base/first-look';
 import { recordedDone, recordedOn, recordedSession, takeOver } from '../../../base/recorded';
 import { holds, whenOf } from '../../../base/recorded-words';
 import { WholeWords } from '../../../base/whole-words';
@@ -12,6 +11,7 @@ import { clockTime, dayHeading } from '../../../base/shared';
 import type { Live } from '../../../plug';
 import type { ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay';
 import { spaced } from '../../glass/apart';
+import { toOwnTrades } from '../../replay/own-trades';
 import { cash, Icon, pct, price, tone, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import './take-over.css';
 
@@ -128,11 +128,11 @@ const Hour = memo(function Hour({ of: s, position: p }: { of: ReplayScenarioPubl
   );
 });
 
-/** Their own trades are one press away too: where Home reads a public address, or borrows an account. */
+/** Their own trades are one press away too: where Home reads a public address, or borrows an account. The cursor stands in the field already. */
 function useOwnTrades(): () => void {
   const p = usePlug(),
     { go } = useShell();
-  return () => (p.copy ? firstLook(p.copy, () => go('home')) : go('home'));
+  return () => toOwnTrades(p, () => go('home'), false);
 }
 
 /** Stands in the empty Positions box of a desk nobody is signed in to. */
