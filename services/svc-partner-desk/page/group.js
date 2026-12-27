@@ -6,6 +6,7 @@ import { go, lines, reach, toTheName } from './page.js';
 import { person, store } from './person.js';
 import { D, ONE, api, exchange, isPractice, now } from './service.js';
 import { Act, AllOf, DAY, HOUR, KV, Pane, Press, Sheet, after, cents, copy, linkFor, state, tell, toast, today } from './shared.js';
+import { notTraded } from './way.js';
 
 const RESULT = {
   matched: ['Matched', 'good'],
@@ -367,18 +368,7 @@ export function makeGroup() {
               ),
           ],
         ],
-        [
-          g.trading,
-          'trade',
-          // Who trades is told once a day is closed. Before that nobody is "ready": they may have traded long ago.
-          desk.earned.closedDays && g.feeSigned > g.trading
-            ? more(
-                g.feeSigned - g.trading,
-                g.trading ? '1 more is ready.' : '1 is ready.',
-                g.trading ? '# more are ready.' : '# are ready.',
-              )
-            : 'Counted when the day closes.',
-        ],
+        [g.trading, 'trade', notTraded(desk.earned.closedDays, g)],
       ],
       max = Math.max(1, ...rows.map((x) => x[0]));
     put(
