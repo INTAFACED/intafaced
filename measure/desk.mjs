@@ -97,10 +97,12 @@ if (does('back')) {
         Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
         const t = performance.now();
         document.dispatchEvent(new Event('visibilitychange'));
-        while (!name() && performance.now() - t < 6000) await new Promise((r) => setTimeout(r, 20));
+        while (!name() && performance.now() - t < 9000) await new Promise((r) => setTimeout(r, 20));
         const ms = Math.round(performance.now() - t);
         await new Promise((r) => setTimeout(r, 300));
-        return { ms, long, kB: Math.round((localStorage[name()]?.length ?? 0) / 1000), picture: name() ? JSON.parse(localStorage[name()]) : null };
+        const note = name() ? JSON.parse(localStorage[name()]) : null, got = note && (await caches.match(note.in[1], { cacheName: note.in[0] })), blob = await got?.blob();
+        const url = blob && (await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); }));
+        return { ms, long, kB: Math.round((blob?.size ?? 0) / 1000), picture: note && url ? { ...note, url } : null };
       });
       if (n === 1 && !line && took.picture) {
         const { url, ...rest } = took.picture;
@@ -186,8 +188,10 @@ if (REAL) for (const size of only) {
     const name = () => Object.keys(localStorage).find((k) => k.endsWith('.last-picture')), t = performance.now();
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
     document.dispatchEvent(new Event('visibilitychange'));
-    while (!name() && performance.now() - t < 6000) await new Promise((r) => setTimeout(r, 20));
-    return name() ? JSON.parse(localStorage[name()]) : null;
+    while (!name() && performance.now() - t < 9000) await new Promise((r) => setTimeout(r, 20));
+    if (!name()) return null;
+    const note = JSON.parse(localStorage[name()]), blob = await (await caches.match(note.in[1], { cacheName: note.in[0] })).blob();
+    return { ...note, url: await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); }) };
   });
   const shot = path.join(out, `${size}-picture-desk.png`);
   await first.page.screenshot({ path: shot });
