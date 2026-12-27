@@ -34,7 +34,7 @@ async function page(user: string | null) {
   const api = {
     call: async (record: { path: string }, input: { value: WatchlistsValue }) => {
       if (record.path === 'preferences.get') return { ok: true, data: { namespace: WATCHLISTS_NAMESPACE, ...state } };
-      const says = await new Promise((answer) => asked.push(answer));
+      const says = await new Promise<string>((answer) => asked.push(answer));
       if (says === 'no answer') return { ok: false, reason: 'uncertain', message: 'cut' };
       if (says === 'refused') return { ok: false, reason: 'error', status: 403, message: 'no' };
       Object.assign(state, { version: state.version + 1, value: input.value });
@@ -65,7 +65,7 @@ async function page(user: string | null) {
   await act(async () =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug, open: () => undefined })}>
-        <MarketsRoom {...({ trail: [], back() {}, shut() {} } as never)} />
+        <MarketsRoom trail={[]} back={() => {}} shut={() => {}} />
       </HouseIs.Provider>,
     ),
   );

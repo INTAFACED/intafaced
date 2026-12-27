@@ -961,7 +961,7 @@ it('says that a market couldn’t be put on the watchlist, also when the box is 
     box = new Command({ ...plug, watchlist: { ...live([]), set } }, { here: () => 'ETH-PERP', open: () => undefined, told }),
     press = () => {
       box.type('watch eth');
-      const row = box.read().rows.find((r) => r.title === 'Watch ETH' || /watch/i.test(r.title))!;
+      const row = box.read().rows.find((r) => /watch/i.test(r.title))!;
       box.run(row);
     };
   box.open();
@@ -978,12 +978,12 @@ it('says that a market couldn’t be put on the watchlist, also when the box is 
   box.close();
   asked.shift()!(refused);
   asked.shift()!({ done: true });
-  await new Promise((r) => setTimeout(r));
-  expect(told).not.toHaveBeenCalled();
 
   box.open();
   press();
   box.close();
   asked.shift()!(refused);
   await vi.waitFor(() => expect(told).toHaveBeenCalledWith(words, false));
+  // and nothing was said of the first of the two presses, which no longer stood
+  expect(told).toHaveBeenCalledTimes(1);
 });

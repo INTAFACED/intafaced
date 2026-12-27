@@ -494,7 +494,7 @@ export function askWord(s: Wording, word: string, line0: string): Ask {
       return {
         to: 'stay',
         said: `Saved. Type “${w}”${/\{market\}/.test(shape) ? `, or “${w} eth”` : ''}.`,
-        run: () => s.mine.keep(next),
+        run: () => void s.mine.keep(next),
       };
     },
   };
@@ -512,7 +512,7 @@ function askAlias(s: Seen, r: Row): Ask {
       if (wrong) return { field: 'word', words: wrong };
       const next: Word = { word: w, row: r.id, title: r.title };
       if (isPersonalWord(next)) return { field: 'word', words: 'Personal details can’t be saved.' };
-      return { to: 'stay', run: () => s.mine.keep(next) };
+      return { to: 'stay', run: () => void s.mine.keep(next) };
     },
   };
 }
@@ -1802,8 +1802,8 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         'Forget this word',
         {
           to: 'stay',
-          run: () => s.mine.drop(w.word),
-          undo: { words: `forgetting “${w.word}”`, do: { to: 'stay', run: () => s.mine.keep(w) } },
+          run: () => void s.mine.drop(w.word),
+          undo: { words: `forgetting “${w.word}”`, do: { to: 'stay', run: () => void s.mine.keep(w) } },
         },
         { danger: true },
       );
@@ -1836,11 +1836,11 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
   }
   if (t.is === 'market' || (t.is === 'place' && r.id !== 'beside') || /^(do|set):/.test(r.id)) {
     act('alias', r.word ? 'Change its short word…' : 'Give it a short word…', { to: 'ask', ask: askAlias(s, r) });
-    if (r.word) act('unword', 'Forget its short word', { to: 'stay', run: () => s.mine.drop(r.word!) });
+    if (r.word) act('unword', 'Forget its short word', { to: 'stay', run: () => void s.mine.drop(r.word!) });
   }
   // An answer is no habit: beside it Enter would throw something away instead of doing nothing.
   if (r.id !== 'question' && s.mine.points(r.id) > 0)
-    act('forget', 'Forget that I use this', { to: 'stay', run: () => s.mine.forget(r.id) });
+    act('forget', 'Forget that I use this', { to: 'stay', run: () => void s.mine.forget(r.id) });
   const keys = ['enter', 'mod+enter', 'alt+enter'] as const;
   const shown = out.map((a, i) => (i < 3 && !a.key ? { ...a, key: keys[i]! } : a));
   return r.gone ? shown.map((a) => ({ ...a, off: GONE })) : shown;
