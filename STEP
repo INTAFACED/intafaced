@@ -1,8 +1,12 @@
+const base = new URL(page.url()).origin;
 const txt = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+await page.keyboard.press('Escape'); const b = await txt();
+await page.getByRole('button', { name: 'Desk settings' }).first().click({ timeout: 2500 }).catch(() => print('no')); await page.waitForTimeout(900);
+const a = await txt(); print('DESK SETTINGS', a.split(' | ').filter(z => !b.split(' | ').includes(z) && !/^[\d.,+−%$\s\tK]+$/.test(z)).slice(0, 60).join(' | ')); await t.snap('d-settings');
 await page.keyboard.press('Escape');
-await page.getByRole('button', { name: /settings|preferences|adjust|display/i }).first().click({ timeout: 2000 }).catch(() => print('no settings by name'));
-await page.waitForTimeout(700); const s = await txt(); print('SETTINGS', (s.match(/(Settings|Preferences|Display|Layout).{0,900}/) || [''])[0].slice(0, 900)); await t.snap('d-settings');
-await page.keyboard.press('Escape');
-await page.getByText('Details').first().click({ timeout: 2000 }).catch(() => print('no details')); await page.waitForTimeout(600);
-const o = await txt(); print('TICKET', (o.match(/How much can you lose.{0,700}|Buy \/ Long.{0,700}/) || [''])[0].slice(0, 700)); await t.snap('d-ticket');
-print('ARIA', await page.evaluate(() => [...document.querySelectorAll('button[aria-label],[role=switch]')].filter(b => b.offsetParent).map(b => b.getAttribute('aria-label') || b.innerText).filter(Boolean).slice(0, 60).join(' ; ')));
+await page.goto(base + '/trade', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(5000);
+const r = await page.evaluate(() => {
+  const out = { img: 0, letters: [] };
+  for (const e of document.querySelectorAll('*')) { const w = e.offsetWidth, h = e.offsetHeight; if (w >= 14 && w <= 44 && Math.abs(w - h) < 3) { const s = getComputedStyle(e); if (parseFloat(s.borderRadius) >= w / 2 - 2 || s.borderRadius.includes('50%')) { const x = e.innerText?.trim(); if (e.querySelector('img,svg') || e.tagName === 'IMG') out.img++; else if (x && x.length <= 3) out.letters.push(x + ':' + (e.parentElement?.innerText || '').replace(/\n+/g, ' ').slice(0, 26)); } } } return out; });
+print('LOGOS pictures', r.img, 'letters', r.letters.length, r.letters.slice(0, 40)); await t.snap('e-markets');
+print('ROWS', (await txt()).length);
