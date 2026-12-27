@@ -20,10 +20,7 @@ const openIt = async (coin, side, amount, stop) => {
   const h = await hold(/^Hold to/); await w(3000);
   print('opened', coin, side, JSON.stringify(names), 'review', r, 'hold', h, '|', /(long|short) is open|It didn.t go out|Protected now [^.]*?(?= This)|(Auto-sell|Auto-close)[^$]{0,40}none/i.exec(await text(900))?.[0], '|', (await text(420)));
 };
-const fields = () => p.evaluate(() => [...document.querySelectorAll('input')].filter((i) => i.offsetParent && !i.closest('[inert]')).map((i) => (i.getAttribute('aria-label') || i.labels?.[0]?.innerText || '?').replace(/\s+/g, ' ').slice(0, 24) + '=' + i.value).slice(-5).join(' · ') + ' || ' + [...document.querySelectorAll('button')].filter((b) => !b.closest('[inert]') && b.offsetParent && /^(review|allow)/i.test(b.innerText)).map((b) => (b.disabled ? 'OFF ' : 'ON ') + b.innerText.slice(0, 22)).join() + ' || ' + (/For a (long|short)[^\n]*/.exec(document.body.innerText)?.[0] ?? ''));
-await openIt('SOL', 'Long', 300, true);
-for (const [side, far] of [['Long', /^[−-]10%$/], ['Long', /^[−-]5%$/], ['Long', /^[−-]2%$/]]) {
-  await p.goto(base + '/coin/SOL'); await w(2300); await hit(new RegExp('^' + side + '$')); await hit(/^Worth$/); if (!(await all(/^At a price$/)).length) await hit(/^Details$/);
-  await hit(/^At a price$/); await p.getByRole('textbox', { name: /^Worth/ }).last().fill('60').catch(() => {}); const c = await hit(far); await w(1200); print('phone', String(far), c, await fields());
-}
-print((await buttons()).slice(-300)); await t.snap('w-phone');
+const fields = () => p.evaluate(() => [...document.querySelectorAll('input')].filter((i) => i.offsetParent && !i.closest('[inert]') && i.type !== 'checkbox').map((i) => (i.getAttribute('aria-label') || i.labels?.[0]?.innerText || '?').replace(/\s+/g, ' ').slice(0, 24) + '=' + i.value).slice(-5).join(' · ') + ' || ' + [...document.querySelectorAll('button')].filter((b) => !b.closest('[inert]') && b.offsetParent && /^(review|allow)/i.test(b.innerText)).map((b) => (b.disabled ? 'OFF ' : 'ON ') + b.innerText.replace(/\s+/g, ' ').slice(0, 30)).join() + ' || ' + (/For a (long|short)[^\n]*/.exec(document.body.innerText)?.[0] ?? ''));
+await p.goto(base + '/coin/SOL'); await w(2300);
+await p.locator('button:visible').last().click(); await w(900); print('dots:', (await buttons()).slice(-300)); await t.snap('w-dots');
+t = await home('laptop'); { const p = t.page ?? page; await p.goto(base + '/money/activity'); await p.waitForTimeout(3500); const x = (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' '); print('activity', x.slice(x.indexOf('Activity'), x.indexOf('Activity') + 1200)); await t.snap('act-l'); }
