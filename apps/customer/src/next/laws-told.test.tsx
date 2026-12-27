@@ -1841,6 +1841,23 @@ const QUESTIONS = [
   'what if everything falls 25%',
   'what if btc falls 60%',
   'my trades',
+  'my best day',
+  'my worst week',
+  'my best month',
+  'what did i make on doge',
+  'what did i make this year',
+  'what did i make in 3 days',
+  'how much is btc',
+  'how did eth do this month',
+  'why is btc up',
+  'how much cash do i have',
+  'how much money is in spending',
+  'how much does funding cost me a day',
+  'how much do my trades cost me a day',
+  'how is crypto today',
+  'which did better, sol or eth',
+  'how much risk do i have',
+  'what did i pay for eth',
 ];
 
 // ---------------------------------------------------------------- what a screen tells
@@ -1992,7 +2009,7 @@ const TRUE_NOW = `
  · Size @ desk ticket → $1.00K | $5.00K | $10.0K | $25.0K
  · Size @ desk whole → $25.0K | $100K | $500K | $1.00M
 # # won @ asked how → 2, 1 | 1, 0
-# # won @ asked my → 2, 1
+# # won @ asked my → 2, 1 | 1, 1
 # # won @ asked what → 2, 1 | 1, 1
 # # won @ glass answer → 2, 1
 # BTC @ desk whole → 0.0099 | 0.17 | +263.50
@@ -2485,7 +2502,9 @@ Bitcoin @ phone alert → 50,250 | +2.53%
 Bitcoin @ phone coin → 50,250 | +2.53%
 Bitcoin @ phone home → 50,250 | +2.53%
 Bitcoin @ phone markets → 50,250 | +2.53% | +6.38% | +3.81%
+Bitcoin is at # up # in ~ → 50,250, 2.53%
 Bitcoin is up # in a week → 6.38%
+Bitcoin is up # in ~. The reason isn’t known here → 2.53%
 Bitcoin long # → 5× | 50,250 | +2.53%
 Bitcoin stands # under its highest price → 29%
 Bitcoin, future → 50,250 | +2.53%
@@ -2562,7 +2581,7 @@ Close your BTC long at its entry and you’d still be down #. → $8.73
 Close: # → 1.2
 Closed → +$83.94
 Closed, whole or in part @ asked how → +$26.32 | −$61.60
-Closed, whole or in part @ asked my → +$26.32
+Closed, whole or in part @ asked my → +$26.32 | +$87.92
 Closed, whole or in part @ asked what → +$26.32 | +$87.92
 Closed, whole or in part @ glass answer → +$26.32
 Closes → 0.085
@@ -2738,6 +2757,7 @@ Ethereum fell # or more within a day on none of the last ~. @ phone taken → 3.
 Ethereum fell # or more within a day on none of the last ~. @ phone there → 7.3%
 Ethereum fell # or more within a day on none of the last ~. @ phone trade → 3.0% | 2.2%
 Ethereum is at #, up # in ~ → 3,127.4 2.00%
+Ethereum is up # in a month → 3.81%
 Ethereum sold → $62.51
 Ethereum, future → 3,127.4 | +2.00%
 Everything you have @ glass home → $14,168.73 | +$73.49 | +0.52%
@@ -2765,7 +2785,7 @@ Fee @ phone shift → $1.00
 Fee @ phone sure → $2.35 | $6.62 | $3.84 | $0.39 | $0.32 | $0.83 | $0.23
 Fee inside it @ column room → $0.03
 Fees @ asked how → $0.00 | −$13.18 | −$2.93 | −$15.47
-Fees @ asked my → −$15.47
+Fees @ asked my → −$15.47 | −$7.71 | −$2.29
 Fees @ asked what → −$13.18 | −$15.47 | −$7.71 | −$3.73 | $0.00
 Fees @ column wide → −$15.47
 Fees @ column worth → −$15.47
@@ -2802,7 +2822,7 @@ From your entry @ phone home → −$280.59
 From your entry @ phone sure → −$138.21 | +$575.40 | −$206.01 | +$208.21 | +$1,146.63
 From your wallet to trading → $717.17
 Funding @ asked how → $0.00 | −$0.52
-Funding @ asked my → −$0.52
+Funding @ asked my → −$0.52 | −$0.16 | $0.00
 Funding @ asked what → −$0.52 | −$0.16 | −$0.45 | $0.00
 Funding @ column wide → −$0.52
 Funding @ column worth → −$0.52
@@ -2874,7 +2894,7 @@ In a month @ asked btc → +3.81%
 In a month @ asked how → +3.81% | +3.80%
 In a month @ asked price → +3.81%
 In a month @ asked should → +3.81%
-In a month @ asked why → +3.80%
+In a month @ asked why → +3.80% | +3.81%
 In a month @ asked will → +3.80%
 In a week @ asked btc → +6.38%
 In a week @ asked how → +6.38%
@@ -2919,7 +2939,7 @@ In your wallet, coins and dollars @ column wide → $817.56
 In your wallet, coins and dollars @ column worth → $817.56
 In your wallet, coins and dollars @ phone worth → $817.56
 In ~ @ asked btc → +2.53%
-In ~ @ asked how → −$28.75 | +$1.97 | +2.53% | −3.07%
+In ~ @ asked how → −$28.75 | +$1.97 | +2.53% | −3.07% | +2.00%
 In ~ @ asked price → +2.00%
 In ~ @ asked should → +2.53%
 In ~ @ asked will → −3.07%
@@ -3136,7 +3156,7 @@ Price change · # at # estimated # → −5% 47,738, −$308.49
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$12.70 | −5% 2,971.0 +$24.44 | −5% 2,971.0 +$24.62
 Price change · # at #, estimated # @ desk ticket → −5% 143.74 +$122.15 | +5% 158.87 −$226.03
 Price now @ asked btc → 50,250
-Price now @ asked how → 50,250 | 151.30
+Price now @ asked how → 50,250 | 151.30 | 3,127.4
 Price now @ asked price → 3,127.4
 Price now @ asked should → 50,250
 Price now @ asked will → 151.30
@@ -3152,6 +3172,7 @@ Result → −$146.70
 Review · Close # → 25%
 S @ glass activity → −$48.30 | +$12.62
 S @ glass home → −$48.30 | +$12.62
+SOL #, ETH # → −3.1% +2.0% | +6.4% +6.4% | +3.8% +3.8%
 SOL @ column wide → $945.00
 SOL @ desk ticket → 10% | 25% | 50%
 SOL @ desk whole → 151.30 | −3.07%
@@ -3191,6 +3212,7 @@ SOL you own, auto-sell @ phone next → 133.7 | −$109.83 | 11.6%
 SOL you own, auto-sell @ phone own → 133.7 | −$109.83 | 11.6%
 SOL you own, auto-sell @ phone told → 133.7 | −$109.83 | 11.6%
 SOL you own, to its auto-sell → −$109.83
+SOL ±#, ETH ±# → 2.8% 2.8%
 SOL · Amount → −$0.07 | −$1.54
 SOL · Entry → 149.20
 SOL · Fee → $1.54 | $0.60
@@ -3369,6 +3391,7 @@ The smallest order here is # SOL, worth at least #. @ phone swap → 0.067 $10
 The smallest sale is # SOL now, about #. → 0.067 $10.13
 The stop would fire at once: the price is # now. → 151.3
 The week → 30
+The week from ~ was your worst week, # → −$2.29
 The whole trade @ glass activity → +$83.94 | −$66.22
 The whole trade @ glass stories → +$83.94
 The whole trade at its auto-sells → −$383.22
@@ -3441,6 +3464,7 @@ Try SOL long at # → 1×
 Try exit · net → +5% | 3,283.8 | +$23.75 | +2.5% | 3,205.6 | +$11.60
 Tue # → +$80.05
 Tuesday ~ @ asked what → −$3.89
+Tuesday ~ was your best day, # → +$80.05
 Turn SOL around → $6,960.26
 Turn your SOL short of # into a long of the same size. Close all of yo → 23 23 152.82 $52.06 23 152.06
 UNI @ glass markets → 6.125 | −2.93% | 1.0 | +6.3% | +3.8% | −29% | 2.8% | 100 | 2025
@@ -3635,10 +3659,12 @@ Your trades @ phone worth → +$491.66
 Your trades and other fees → +$100.27
 Your trades are worth # times what lies in trading → 1.0
 Your trades lost # on Monday, costs inside → $64.53
+Your trades made # in ~, costs inside → $12.62
 Your trades made # last month, costs inside → $0.00
 Your trades made # on Friday, costs inside → $0.00
 Your trades made # this month, costs inside → $10.33
 Your trades made # this week, costs inside → $12.62
+Your trades made # this year, costs inside → $10.33
 Your trades made # yesterday, costs inside → $80.05
 Your trading account, in ~ → +$71.52
 Your wallet @ asked how → $817.56
@@ -3782,6 +3808,7 @@ worth @ glass trade → $8,542.50 | $3,410.21
 worth @ phone trade → $8,542.50 | $8,713.35
 you can lose about # if it rises # → $465.42 10.9%
 your wallet → $1.00
+~ was your best month, # → +$10.33
 ~, ~ UTC → $10,802.64
 ~, ~ to ~, held ~ → +$83.94
 ~, ~ to ~, ~, held ~ @ glass deal → −$66.22
@@ -4226,8 +4253,8 @@ const TRUE_LATER = `
  @ phone there → −$45.00 | $13,849.30 | +$316.00 | $14,210.30 | −$470.14 | $13,424.16 | −$605.47 | $13,288.83
  · Stop / target → 18 | 144.20
 # # won @ asked how → 1, 0 | 4, 1 | 26, 15
-# # won @ asked my → 26, 15
-# # won @ asked what → 4, 1 | 1, 1
+# # won @ asked my → 26, 15 | 1, 1 | 4, 1 | 21, 14
+# # won @ asked what → 4, 1 | 1, 1 | 26, 15
 # AAVE → 0.31 | $46.10 | +$1.39 | +3.12%
 # AVAX → 4.2 | $89.67 | +$1.89 | +2.15%
 # BTC @ desk whole → 0.0099
@@ -4515,8 +4542,8 @@ Close # positions at market: ETH long # and SOL long #. At the prices  → 2 1.9
 Close part of SOL → +$82.17
 Closed → −$51.48
 Closed, whole or in part @ asked how → −$51.00 | −$293.98 | −$61.60 | +$141.52
-Closed, whole or in part @ asked my → +$141.52
-Closed, whole or in part @ asked what → −$293.98 | +$87.92
+Closed, whole or in part @ asked my → +$141.52 | +$140.00 | −$293.98 | +$486.50
+Closed, whole or in part @ asked what → −$293.98 | +$87.92 | +$141.52
 Coins @ desk account → $1,202.34
 Coins @ glass home → $1,202.34 | 8.6%
 Coins @ glass money → $1,202.34 | 8.6%
@@ -4632,8 +4659,8 @@ Fee @ glass stories → −$1.00 | $1.89 | $1.57 | $2.82
 Fee @ glass sure → $0.63
 Fee inside it @ glass lines → $1.00
 Fees @ asked how → −$2.20 | −$24.06 | −$2.93 | −$74.75
-Fees @ asked my → −$74.75
-Fees @ asked what → −$24.06 | −$26.35 | −$7.71 | $0.00
+Fees @ asked my → −$74.75 | −$2.20 | −$24.06 | −$46.20
+Fees @ asked what → −$24.06 | −$26.35 | −$7.71 | $0.00 | −$74.75
 Fees @ glass activity → −$26.35 | −$45.10
 Fees @ glass deal → −$7.33 | −$3.98 | −$1.89 | −$4.62
 Fees @ glass home → −$26.35
@@ -4654,6 +4681,7 @@ From the mark price now @ phone exit → +0.5%
 From the price now @ phone alert → −10.0%
 From the price now @ phone exit → −2.0% | +5.0%
 From trading → $60.50
+Funding @ asked my → −$0.52 | $0.00
 Funding @ asked what → −$0.52 | −$0.16 | $0.00
 Funding @ glass activity → −$0.52 | $0.00
 Funding @ glass deal → −$0.31 | $0.00
@@ -4795,6 +4823,7 @@ Now @ desk whole → $7,432.10
 Now @ glass stories → 151.30 | 3,127.4
 Now it brings → −$83.57
 Oct → +$59.30
+October # was your best month, # → 2026 +$440.30
 Of everything you have → 6.8% | 0.7%
 On its way @ asked how → $73.40
 On its way @ glass home → $73.40 | 0.5% | +$73.40
@@ -4939,6 +4968,7 @@ The exchange would then close this trade near #, before your stop at # @ glass m
 The exchange would then close this trade near #, before your stop at # @ phone margin → 167.8 144.2 | $16.59
 The new short can't be opened, so nothing would be closed either: You  → $544.67 $500
 The price since then @ glass stories → +$331.50 | −$330.79
+The week from ~ was your worst week, # → −$318.56
 The whole trade @ glass stories → −$51.48
 This also closes your ETH long # now. → 1.9
 This close alone @ glass stories → −$49.87
@@ -4975,6 +5005,7 @@ Try exit · net → +5% | 52,763 | +$24.30 | +2.5% | 51,506 | +$11.87
 Tuesday ~ @ asked what → +$83.94 | −$3.89
 Tuesday ~ @ glass home → +$36.80
 Tuesday ~ @ phone activity → +$36.80 | −$88.10
+Tuesday ~ was your best day, # → +$137.80
 Tuesday ~, #, # of # won → +$137.80 1 1 | −$88.10 0 1 | +$36.80 1 1
 Tuesday ~, #, no trade ended → $0.00
 UNI @ column room → 0.3%
@@ -5084,9 +5115,11 @@ Your stop at # sells # SOL on the way. → 133.70 6.25
 Your trades @ asked what → −$1,090.13 | −$3,671.24 | −$1,786.87
 Your trades @ glass if → −$1,090 | +$969
 Your trades are worth # times what lies in trading → 0.9
+Your trades lost # in ~, costs inside → $318.56
 Your trades lost # last month, costs inside → $53.20
 Your trades lost # this month, costs inside → $320.85
 Your trades lost # this week, costs inside → $318.56
+Your trades made # this year, costs inside → $66.25
 Your wallet @ glass home → $817.56 | 5.9%
 Your wallet @ glass money → $817.56 | 5.9%
 Your worst trade last month: ETH long, # → −$53.20
@@ -5168,7 +5201,8 @@ const TRUE_CALM = `
  @ phone pin → $5,648
  @ phone there → +$35.00 | $5,683.23 | −$110.00 | $5,538.23 | +$7.92 | $5,656.15 | −$19.08 | $5,629.15
 # # won @ asked how → 1, 1 | 2, 1
-# # won @ asked what → 1, 0
+# # won @ asked my → 2, 1 | 1, 1 | 1, 0
+# # won @ asked what → 1, 0 | 2, 1
 # BTC @ desk whole → 0.00841
 # BTC @ glass coin → 0.01
 # BTC @ glass deal → 0.02
@@ -5397,8 +5431,8 @@ Close all of your BTC long, # BTC, at # or better. Nothing closes unti → 0.02 
 Closed → −$42.42
 Closed and sold → −$15.96
 Closed, whole or in part @ asked how → +$19.00 | −$21.80
-Closed, whole or in part @ asked my → −$21.80
-Closed, whole or in part @ asked what → −$40.80
+Closed, whole or in part @ asked my → −$21.80 | +$19.00 | −$40.80
+Closed, whole or in part @ asked what → −$40.80 | −$21.80
 Closes → 0.01
 Coins @ desk account → $136.08
 Coins @ glass home → $136.08 | 2.4%
@@ -5481,8 +5515,8 @@ Fee @ glass if → $0.28 | $0.26 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00
 Fee @ glass stories → −$1.00 | $0.07 | $0.22 | $0.23
 Fee inside it @ glass lines → $1.00
 Fees @ asked how → −$1.38 | −$1.67 | −$1.10 | −$4.67
-Fees @ asked my → −$4.67
-Fees @ asked what → −$1.67 | −$3.29 | −$0.28 | −$0.45 | $0.00
+Fees @ asked my → −$4.67 | −$0.69 | −$1.62 | −$1.38
+Fees @ asked what → −$1.67 | −$3.29 | −$0.28 | −$0.45 | $0.00 | −$4.67
 Fees @ glass activity → −$4.67
 Fees @ glass deal → −$0.45 | −$1.62 | −$1.38
 Fees @ glass home → −$4.67
@@ -5493,6 +5527,7 @@ Free → $4,256.40 | 75.4%
 Free to use after → $5,260.83
 Friday ~ @ glass home → +$18.31
 Friday ~ @ phone home → +$18.31
+Friday ~ was your best day, # → +$18.31
 Friday ~, #, # of # won → +$18.31 1 1
 Friday ~, #, no trade ended → $0.00
 From now: → −$2.72
@@ -5554,7 +5589,7 @@ In trading @ phone coin → 0.9 | $136.08 | −2.95%
 In your wallet @ asked how → $250.75
 In your wallet, coins and dollars @ column worth → $250.75
 In your wallet, coins and dollars @ phone worth → $250.75
-In ~ @ asked how → −$4.14 | +2.53% | −3.07%
+In ~ @ asked how → −$4.14 | +2.53% | −3.07% | +2.00%
 Isolated · # → 1×
 It brings @ glass if → +$4.21 | +$23.29
 It brings, fees included @ phone close → +$7.97
@@ -5631,7 +5666,6 @@ Positions → 1
 Price change · # at # estimated # → −5% 47,738, −$67.48
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 +$206.99
 Price change · # at #, estimated # @ desk ticket → −5% 143.74 +$1.99
-Price now @ asked how → 3,127.4 | 50,250 | 151.30
 Price now @ glass if → 50,249 | 3,127.5 | 50,251 | 151.21 | 2,973.8
 Price of one → 152.71
 Price you get @ phone close → 50,249
@@ -5698,6 +5732,7 @@ Target @ phone trade → 3% | 5% | 8% | 12%
 Target price: # → 1.2
 The price since then @ glass stories → +$9.00
 The week → 16
+The week from ~ was your worst week, # → −$42.42
 This also closes your BTC long # now. → 0.02
 Thursday ~ @ glass home → −$42.42 | −$0.69
 Thursday ~ @ phone home → −$42.42 | −$0.69
@@ -5811,7 +5846,9 @@ Your trades @ glass if → −$177 | +$121
 Your trades are worth # times what lies in trading → 0.2
 Your trades lost # on Monday, costs inside → $1.10
 Your trades lost # this month, costs inside → $38.25
+Your trades lost # this year, costs inside → $20.63
 Your trades lost # yesterday, costs inside → $0.28
+Your trades made # in ~, costs inside → $4.17
 Your trades made # last month, costs inside → $17.62
 Your trades made # this week, costs inside → $4.17
 Your wallet @ asked how → $250.75
@@ -5880,6 +5917,7 @@ worth @ glass trade → $1,005.00
 worth @ phone trade → $1,025.10
 you can lose about # if it falls # → $100.50 10%
 ~ received # → $41.50
+~ was your best month, # → +$17.62
 ~, ~ to ~, held ~ → −$42.42
 ~, ~ to ~, ~, held ~ @ glass deal → +$17.62
 `;
@@ -5906,6 +5944,7 @@ const TRUE_EMPTY = `
 # can go @ glass people → $0.00
 # can go @ glass send → $0.00
 # can go @ glass shift → $0.00
+# for # of Bitcoin → $0.05 $100
 # free → $0.00
 # in funding in the last ~ → $0.00
 # in funding this week → $0.00
@@ -6054,7 +6093,7 @@ If you get in at # → 3,127.5 | −$26.92
 In the last ~ → $0.00
 In your wallet, coins and dollars @ column worth → $0.00
 In your wallet, coins and dollars @ phone worth → $0.00
-In ~ @ asked how → +2.53% | −3.07%
+In ~ @ asked how → +2.53% | −3.07% | +2.00%
 Isolated · # → 1×
 It is → $0.00
 It was @ column worth → $0.00
@@ -6087,7 +6126,6 @@ Open on the desk @ glass home → 48,620 50,990
 Open on the desk @ glass order → 3,021.9 3,161.2 | 48,620 50,990
 Open orders → 0
 Positions → 0
-Price now @ asked how → 151.30 | 3,127.4 | 50,250
 Price now @ glass if → 3,127.5 | 50,251 | 151.21 | 2,973.8
 Price of one → 152.71
 SOL @ glass home → 151.20 | −3.07%
@@ -6167,9 +6205,11 @@ Your price → 3,200.0
 Your trades @ column worth → $0.00
 Your trades @ glass if → $0
 Your trades @ phone worth → $0.00
+Your trades made # in ~, costs inside → $0.00
 Your trades made # on Monday, costs inside → $0.00
 Your trades made # this month, costs inside → $0.00
 Your trades made # this week, costs inside → $0.00
+Your trades made # this year, costs inside → $0.00
 Your trades made # yesterday, costs inside → $0.00
 Your trading account, in ~ → $0.00
 Your wallet @ asked how → $0.00
@@ -6409,6 +6449,7 @@ Your coins @ glass if → +$126 | −$134 | +$144 | −$13
 Your long # → −$5,125.50 | −$100.50 | −$65.00
 Your long #, after your buy at # → −$7,712.84
 Your other coins have no auto-sell, worth → $257.34
+Your trade lost # in the last ~ → $42.42
 Your trades @ asked what → −$1,774.07 | −$10,780.24 | −$100.50 | −$251.25
 Your trades @ glass if → −$506 | +$644 | −$1,162 | −$101
 Your wallet @ asked how → $717.17
@@ -6769,6 +6810,11 @@ asked how much eth did i buy → 0 0 2 2 2 2 0 2 0 2 0 2 0 2 2 0 2 0 2 0 0 2
 asked what if everything falls 25% → 2 2 2 2 0 0 2 0 2 0 2 0 2 0 0 2 0 1 0 2 2 0
 asked what if btc falls 60% → 0 0 2 2 3 1 0 2 0 2 0 2 0 2 2 0 0 0 2 0 0 1
 asked my trades → 2 2 2 0 0 0 0 0 2 0 0 0 2 0 0 0 0 0 0 0 2 0
+asked why is btc up → 0 0 2 2 2 2 0 2 0 2 0 2 0 2 2 0 2 0 2 0 0 2
+asked how much cash do i have → 0 0 0 2 0 0 2 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0
+asked how much money is in spending → 0 0 0 2 1 1 0 2 0 0 0 0 0 0 2 0 1 0 0 0 0 0
+asked how much does funding cost me a day → 2 2 2 1 0 0 2 0 2 0 1 0 2 0 0 1 0 1 0 1 2 0
+asked how much risk do i have → 2 2 2 2 0 0 5 0 2 0 5 0 2 0 0 5 0 2 0 2 2 0
 `;
 /** How many figures of a page are a dash once all is read: now, after the presses, an hour later, of the calm one, of the new one, and behind a press. */
 const UNTOLD = `
