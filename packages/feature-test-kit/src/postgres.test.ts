@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readdir, stat, writeFile } from 'node:fs/promises';
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { expect, it, vi } from 'vitest';
-import { postgresProcesses, serverOf, startPostgres } from './postgres.js';
+import { freePort, postgresProcesses, serverOf, startPostgres } from './postgres.js';
 import { until } from './wait.js';
 
 /** The one folder of this name, and every process of the server that runs on it. */
@@ -22,6 +23,20 @@ async function running(feature: string): Promise<{ dir: string; pids: number[] }
 }
 const stillThere = async (pids: number[]): Promise<number[]> =>
   (await postgresProcesses()).map((p) => p.pid).filter((pid) => pids.includes(pid));
+
+// Catches: a port that the system or this process gives to somebody else before its server listens there.
+it('a free port is not one that is taken, is given once, and is none that the system hands out by itself', async () => {
+  const next = (await freePort()) + 1;
+  const taken = createServer();
+  await new Promise<void>((resolve) => taken.once('error', () => resolve()).listen(next, '127.0.0.1', resolve));
+  const ports: number[] = [];
+  for (let i = 0; i < 50; i++) ports.push(await freePort());
+  taken.close();
+  expect(ports).not.toContain(next);
+  expect(new Set(ports).size).toBe(50);
+  const [first] = (await readFile('/proc/sys/net/ipv4/ip_local_port_range', 'utf8').catch(() => '49152')).split(/\s/);
+  expect(Math.max(...ports)).toBeLessThan(Number(first));
+});
 
 it('starts, takes a table, and leaves neither a process nor a folder', async () => {
   const server = await startPostgres('feature-test-kit');

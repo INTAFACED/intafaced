@@ -2,23 +2,29 @@
  * A look reads what is known about an order, asks for a while, and writes down what it means. In between another copy of the service can have
  * written something. Here the look comes to its end with what it had read before that.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Context } from '../../src/context.js';
 import type { Finding } from '../../src/domain/look.js';
 import { conclude, type OrderRow } from '../../src/domain/settle.js';
 import { World } from '../support/world.js';
 
 let world: World;
-afterEach(() => world?.close());
-
-const LAG = 300_000;
-/** An order in doubt, after one look without a trace or before any. Only its row matters from here on, so the service is stopped. */
-async function inDoubt(firstLook: number | null) {
+/** Orders that never arrived, one for each test. Only its own row matters to a test, so they share a database, and the service is stopped. */
+let lost: string[] = [];
+beforeAll(async () => {
   world = await World.open();
   const { member } = await world.desk();
   await world.set({ answer: 'lost_before_handling', answerFor: 1_000_000 });
-  const { id } = await member.trade('lost');
+  lost = (await Promise.all(Array.from({ length: 10 }, (_, n) => member.trade(`lost-${n}`)))).map((o) => o.id);
   await world.service.kill();
+});
+afterAll(() => world?.close());
+
+const LAG = 300_000;
+/** An order in doubt, after one look without a trace or before any. */
+async function inDoubt(firstLook: number | null) {
+  const id = lost.pop();
+  if (id === undefined) throw new Error('there are more tests than lost orders: let `beforeAll` lose more');
   await world.sql`UPDATE partner_desk.order_intents SET state = 'unconfirmed', absent_since_ms = ${firstLook}, contradiction = NULL, checked_at = now() WHERE id = ${id}`;
   const row = async () => (await world.sql<OrderRow[]>`SELECT * FROM partner_desk.order_intents WHERE id = ${id}`)[0]!;
   const ctx = { sql: world.sql, env: { VENUE_LAG_MS: LAG, LOOK_AGAIN_MS: 60_000 } } as Context;

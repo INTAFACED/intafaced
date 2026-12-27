@@ -54,6 +54,8 @@ export const REFUSED: Readonly<Record<'money_on_its_way' | 'read_again', string>
   read_again: 'This was read too long ago. Read the account again.',
 };
 export const RESTLESS = 'It was trading while we read it, so something of that second may be missing.';
+export const ORDERS_CUT =
+  'Hyperliquid names at most 100 waiting orders at once. This account may have more, and those aren’t here. One could be a stop.';
 export const BY_KEY = 'That is a key that only trades. This is the account it trades for.';
 
 const counted = (many: number, one: string): string => `${shown(String(many))} ${one}${many === 1 ? '' : 's'}`;

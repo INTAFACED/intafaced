@@ -17,7 +17,7 @@ import {
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { venueStatusSchema } from '@intafaced/contracts/trade-venue-door';
-import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { PracticeStore, PracticeVenue, type ListedCoin } from '@intafaced/venue-practice';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryEntryExitStore } from './entry-exit-store.js';
@@ -32,6 +32,7 @@ import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-key
 import { UserVenueDoor, type UserVenueDoorDeps } from './user-venue-door.js';
 import { listedTestStore, MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+import { applyUnsigned, askDirectly, seedTestVenueUnsigned, SignedHere } from './venue-without-wait.testkit.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-22T00:00:00.000Z');
 const a = parseAmount;
@@ -46,6 +47,7 @@ let server: http.Server;
 let sim: TestVenueSimulator;
 let url: string;
 let runs = 0;
+const signedHere = new SignedHere();
 const left: { readonly account: UserVenueAccount; readonly entryKey: string }[] = [];
 
 beforeAll(async () => {
@@ -64,7 +66,7 @@ beforeEach(async () => {
   vi.setSystemTime(clock);
   sim.setMark(ETH, a('3000'));
   sim.setIndex(ETH, a('3000'));
-  await seedTestVenue(sim);
+  await seedTestVenueUnsigned(sim);
   sim.declareExitsWithEntry(true);
 });
 afterEach(async () => {
@@ -105,7 +107,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
   const sent: PreparedVenueAction[] = [];
   const hidden = new Set<string>();
   const connect = async (): Promise<UserVenue> => {
-    const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 });
+    const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000, fetch: askDirectly(server) });
     return new Proxy(inner, {
       get(target, prop) {
         const v = Reflect.get(target, prop, target) as unknown;
@@ -143,6 +145,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     closeSlippageBps: CLOSE_BPS,
     ordersPageMax: 100,
     now,
+    recoverSigner: signedHere.recover,
     ...over,
   });
   const keySeed = `intafaced unit TEST entry with exits seed ${tag}`;
@@ -174,11 +177,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     now,
   });
   const account = await door.account(owner);
-  const sign = async (prepared: PreparedVenueAction, by = wallet) => {
-    const t = prepared.typedData as TestVenueTypedData;
-    const signature = await by.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
-    return { digest: prepared.digest, signature, signedBy: by.address.toLowerCase() };
-  };
+  const sign = (prepared: PreparedVenueAction, by = wallet) => signedHere.sign(by, prepared);
   const byWallet = { role: 'owner' as const, address: owner };
   const bySession = { role: 'agent' as const, address: agent };
   const wallets = async (intent: VenueIntent, actionKey?: string) => {
@@ -186,12 +185,9 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     return door.submit(person, made.actionKey, await sign(made.prepared));
   };
   sim.deposit(account, 'USDC', a('100000'), `chain:entry-with-exits:${tag}`);
-  for (const [what, intent] of [
-    ['leverage', { kind: 'update_leverage', symbol: ETH, leverageBps: 50_000, marginMode: 'isolated' }],
-    ['fee', { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') }],
-    ['agent-approve', { kind: 'approve_agent', agentAddress: agent, agentName: 'desk', validUntil: null }],
-  ] as const)
-    expect((await wallets(intent, `${what}:${owner}:${tag}`)).outcome).toMatchObject({ accepted: true });
+  applyUnsigned(sim, account, { kind: 'update_leverage', symbol: ETH, leverageBps: 50_000, marginMode: 'isolated' });
+  applyUnsigned(sim, account, { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') });
+  applyUnsigned(sim, account, { kind: 'approve_agent', agentAddress: agent, agentName: 'desk', validUntil: null });
 
   const base = `order:${owner}:${ETH}:${tag}`;
   left.push({ account, entryKey: `${base}:entry` });
@@ -693,7 +689,7 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       // Stops other tests left standing would fire at 2,840 and sell into this trader's resting entry, so they go first.
       sim.setMark(ETH, a('2840'));
       sim.setMark(ETH, a('3000'));
-      await seedTestVenue(sim);
+      await seedTestVenueUnsigned(sim);
       const t = await trader();
       await waiting(t);
       await t.approveEngine();
@@ -774,7 +770,7 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
   // that opens a position, or cover above what filled.
   it('invariant: whatever fills, our standing stops cover no less than the position once a pass has run, and firing them leaves it flat', async () => {
     for (const parts of [['1'], ['0.3', '0.7'], ['0.2', '0.2', '0.6'], ['0.5']]) {
-      await seedTestVenue(sim);
+      await seedTestVenueUnsigned(sim);
       const t = await trader();
       await t.approveEngine();
       await t.enter(group(t.base, LIMIT, { stop_loss: '2850' }));

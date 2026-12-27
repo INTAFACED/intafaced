@@ -71,24 +71,20 @@ export class ServerProcess {
     const child = ServerProcess.next.shift() ?? begin();
     while (ServerProcess.next.length < 2) ServerProcess.next.push(begin());
     child.stdin.end(`${JSON.stringify({ APP_ENV: 'test', LOG_LEVEL: 'warn', HTTP_PORT: String(port), ...env })}\n`);
-    const server = new ServerProcess(`http://127.0.0.1:${port}`, child, new Promise((resolve) => child.once('exit', () => resolve())));
+    const server = new ServerProcess(`http://127.0.0.1:${port}`, child, new Promise((resolve) => child.once('close', () => resolve())));
     child.stdout.on('data', (chunk: Buffer) => (server.output += chunk.toString('utf8')));
     child.stderr.on('data', (chunk: Buffer) => (server.output += chunk.toString('utf8')));
     for (const end = Date.now() + 120_000; ;) {
+      // Why it ended can still be on its way to us when it has.
+      if (child.exitCode !== null) await server.gone;
       // Something else on this machine took the port between looking and listening.
       if (child.exitCode !== null && env.HTTP_PORT === undefined && server.output.includes('EADDRINUSE')) return ServerProcess.start(env);
       if (child.exitCode !== null) throw new Error(`the server did not start:\n${server.output}`);
-      // Not for longer: a server that comes to its stop point right now has taken the question and never answers it.
-      if (
-        await fetch(`${server.url}/health`, { signal: AbortSignal.timeout(2_000) }).then(
-          (r) => r.ok,
-          () => false,
-        )
-      )
-        return server;
+      // Its own word, not an answer on the port: there another test's server may answer, which took the port in between. Then this one ends.
+      if (server.output.includes('LISTENING\n')) return server;
       // A stop point can be reached before the server listens: it reads the chain once first.
       if (server.output.includes('STOPPED ')) return server;
-      if (Date.now() > end) throw new Error(`the server did not answer:\n${server.output}`);
+      if (Date.now() > end) throw new Error(`the server did not listen:\n${server.output}`);
       await sleep(LOOK_MS);
     }
   }
@@ -227,6 +223,8 @@ export class World {
         ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {}),
       },
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+      // Longer than a test waits for a server to come to its stop point: a question that hangs there ends when the server is killed.
+      signal: AbortSignal.timeout(300_000),
     });
     return { status: response.status, body: (await response.json()) as Reply<T>['body'] };
   }
@@ -245,14 +243,14 @@ export class World {
   async until<T>(
     what: string,
     look: () => Promise<T | null | undefined | false>,
-    options: { mine?: boolean; seconds?: number } = {},
+    options: { mine?: boolean | (() => Promise<boolean>); seconds?: number } = {},
   ): Promise<T> {
     const end = Date.now() + (options.seconds ?? 240) * 1000;
     for (let block = 0; ;) {
       const found = await look();
       if (found) return found;
       if (Date.now() > end) throw new Error(`waited too long for: ${what}\n${this.server.output.slice(-3000)}`);
-      if (options.mine !== false && Date.now() >= block) {
+      if (options.mine !== false && Date.now() >= block && (typeof options.mine !== 'function' || (await options.mine()))) {
         await this.chain.client.mine({ blocks: 1 });
         block = Date.now() + BLOCK_MS;
       }
@@ -260,14 +258,15 @@ export class World {
     }
   }
 
+  /** Whether the server has read everything up to this block. */
+  private async hasRead(block: bigint): Promise<boolean> {
+    const [cursor] = await this.sql<{ head: string; whole: boolean }[]>`SELECT head_number::text AS head, whole FROM scan_cursor`;
+    return cursor !== undefined && cursor.whole && BigInt(cursor.head) >= block;
+  }
   /** Waits until the server has read everything up to the block that is the newest now. */
   async caughtUp(): Promise<void> {
     const tip = await this.chain.client.getBlockNumber({ cacheTime: 0 });
-    const look = async () => {
-      const [cursor] = await this.sql<{ head: string; whole: boolean }[]>`SELECT head_number::text AS head, whole FROM scan_cursor`;
-      return cursor !== undefined && cursor.whole && BigInt(cursor.head) >= tip;
-    };
-    await this.until(`block ${tip} to be read`, look, { mine: false });
+    await this.until(`block ${tip} to be read`, () => this.hasRead(tip), { mine: false });
   }
 
   /** After a test that failed: nothing of it is left to the next one. */
@@ -277,9 +276,16 @@ export class World {
     await this.chain.client.setAutomine(true);
   }
 
-  /** Waits until a server stands still at its stop point. Requests that hang there are the caller's to let go. */
-  stopped(server: ServerProcess, name: StopPoint, mine = true): Promise<boolean> {
-    return this.until(`the stop at ${name}`, async () => server.isStoppedAt(name), { mine });
+  /**
+   * Waits until a server stands still at its stop point. Requests that hang there are the caller's to let go.
+   *
+   * The chain moves on only when the server has read its newest block. With a block every so many milliseconds, a server on a busy machine
+   * finds a payout under so many blocks that it is paid, or even final, the first time it is read, and never passes the points before that.
+   * To be only seen there may be no block on top at all, so then only the payouts themselves make blocks.
+   */
+  stopped(server: ServerProcess, name: StopPoint, mine = name !== 'scan.seen'): Promise<boolean> {
+    const whenRead = async () => this.hasRead(await this.chain.client.getBlockNumber({ cacheTime: 0 }));
+    return this.until(`the stop at ${name}`, async () => server.isStoppedAt(name), { mine: mine && whenRead });
   }
 
   async sign(wallet: PrivateKeyAccount, data: TypedData): Promise<Hex> {

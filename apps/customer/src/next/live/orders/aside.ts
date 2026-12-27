@@ -32,14 +32,35 @@ export const reckoned = (o: VenueOrder, { status }: Pick<Held, 'status'>): strin
 /** With all of that size, as if it closed nothing. */
 const inFull = (o: VenueOrder, leverageBps: number, held: Pick<Held, 'status'>): Scaled =>
   (times(dec(reckoned(o, held))!, dec(o.price)!) * 10_000n) / BigInt(leverageBps);
+interface Opposed {
+  readonly trade: VenuePosition;
+  readonly practice: boolean;
+  /** All orders against the trade together just close it. */
+  readonly closes: boolean;
+  /** What the exchange lists for them already leaves out what they close. */
+  readonly says: boolean;
+}
+/** The same for each of a trade's orders, and an account may have a thousand: reckoned anew for each, the page stood still for seconds. */
+const opposed = new WeakMap<Held['orders'], Map<string, Opposed>>();
+function opposedTo(trade: VenuePosition, held: Pick<Held, 'orders' | 'status'>): Opposed {
+  const practice = held.status.venue.practice === true;
+  const here = opposed.get(held.orders) ?? new Map<string, Opposed>();
+  const known = here.get(trade.symbol);
+  if (known?.trade === trade && known.practice === practice) return known;
+  const all = held.orders.filter((one) => one.symbol === trade.symbol && opposes(one, trade.side));
+  const closes = all.reduce((sum, one) => add(sum, dec(reckoned(one, held))!), ZERO) <= dec(trade.size)!;
+  const says = !closes && all.some((one) => (dec(one.locked) ?? ZERO) < inFull(one, trade.leverageBps, held));
+  const now = { trade, practice, closes, says };
+  opposed.set(held.orders, here.set(trade.symbol, now));
+  return now;
+}
 /**
  * What an order against an open trade keeps. It closes that trade first, and only what goes beyond it needs margin. One exchange says exactly
  * that. Another is read order by order as if none of them closed anything: then the sum is known only where all of them together just close.
  */
 function against(o: VenueOrder, trade: VenuePosition, held: Pick<Held, 'orders' | 'status'>): Scaled | null {
-  const all = held.orders.filter((one) => one.symbol === o.symbol && opposes(one, trade.side));
-  if (all.reduce((sum, one) => add(sum, dec(reckoned(one, held))!), ZERO) <= dec(trade.size)!) return ZERO;
-  return all.some((one) => (dec(one.locked) ?? ZERO) < inFull(one, trade.leverageBps, held)) ? dec(o.locked) : null;
+  const { closes, says } = opposedTo(trade, held);
+  return closes ? ZERO : says ? dec(o.locked) : null;
 }
 /** The dollars one order keeps. Null: it has to keep some, and the exchange doesn't say how many. */
 export function keptBy(o: VenueOrder, held: Held): Scaled | null {

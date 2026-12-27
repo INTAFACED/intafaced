@@ -269,6 +269,7 @@ test('the two Move groups agree with the reviewed direction and changing source 
     open = show(<ShiftForm from="trading" to="spending" at={2} />, {
       money,
       account: cell<Account>(),
+      holdings: cell([]),
       who: cell({ as: 'person' as const, name: null, blocked: null }),
     });
   const side = (name: string, selected: string) => {
