@@ -41,7 +41,6 @@ it('the question under a losing trade in a share opens the replay of that trade,
       markets: still(known([])),
       quotes: still(known({})),
       candles: () => ({ ...still(known([])), older: () => Promise.resolve(false) }),
-      steps: () => still(known([])),
       replay: partial<NonNullable<Plug['replay']>>({
         ownOwner: still(known({ address: `0x${'a'.repeat(40)}`, unknown: false })),
         ownAccount: () => Promise.reject(new Error('only the room asks')),
