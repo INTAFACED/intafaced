@@ -1,2 +1,1 @@
-export const CREW: number;
-export function bringIn(inviteCode: string, say: (through: number) => void): Promise<void>;
+export function bringIn(inviteCode: string, free: readonly number[], say: (through: number) => void): Promise<void>;

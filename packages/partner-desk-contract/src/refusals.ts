@@ -34,6 +34,7 @@ export const REFUSALS = {
   'member.earns_from_desk': 'FORBIDDEN',
   'member.already_in_a_desk': 'CONFLICT',
   'member.not_in_a_desk': 'FORBIDDEN',
+  'member.place_taken': 'CONFLICT',
   'split.not_accepted': 'CONFLICT',
   'wallet.not_a_test_network': 'BAD_REQUEST',
   'approval.not_found': 'NOT_FOUND',

@@ -161,4 +161,38 @@ describe('a chart whose candles did not come', () => {
     await vi.advanceTimersByTimeAsync(450);
     expect(inFront()).toBeNull();
   });
+
+  // Catches: a coin's page that drew itself again at every frame. Its buy form and the desk's order form behind it each named their market at every draw,
+  // took the front from each other, and "24 hours" under the chart came and went.
+  it('two screens that name their markets again at every draw leave the front where it is', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    vi.stubGlobal('fetch', () => new Promise(() => undefined));
+    vi.resetModules();
+    const { book, inFront, prints, quote } = await import('./market');
+
+    const stopDesk = book('BTC-PERP').watch(() => undefined);
+    const stopForm = book('BTC-USDC').watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inFront()).toBe('BTC-USDC');
+    const drawn = vi.fn();
+    const ends = ['BTC-PERP', 'BTC-USDC'].map((one) => quote(one).watch(drawn));
+    await vi.advanceTimersByTimeAsync(1);
+    drawn.mockClear();
+    for (let draw = 0; draw < 5; draw++) {
+      book('BTC-PERP');
+      prints('BTC-PERP');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(inFront()).toBe('BTC-USDC');
+      book('BTC-USDC');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(inFront()).toBe('BTC-USDC');
+    }
+    expect(drawn).not.toHaveBeenCalled();
+
+    // A market that nobody listens to yet comes in front as soon as it is named, before the screen has finished drawing.
+    book('ETH-PERP');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inFront()).toBe('ETH-PERP');
+    for (const end of [...ends, stopForm, stopDesk]) end();
+  });
 });

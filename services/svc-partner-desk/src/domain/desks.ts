@@ -24,7 +24,7 @@ import { Once } from '../once.js';
 import { onBehalfOf } from '../venue/client.js';
 import { signedBody } from './order-bytes.js';
 import { maximumToShow, readMaximum } from './approval.js';
-import { closeOfToday, earnedFor, membersFor } from './for-leader.js';
+import { closeOfToday, earnedFor, madeUpIn, membersFor } from './for-leader.js';
 import { mustNotKeepFailing } from './orders.js';
 import { VENUE_CAP_TENTHS_BP, checkedRecipients, mayGiveOut, feePercent, splitOf, termsOf } from './split.js';
 import { SEEN_BEFORE } from './settle.js';
@@ -181,6 +181,7 @@ export async function deskView(ctx: Context, leader: string, deskId: string): Pr
       'Hyperliquid holds the money under each payout address. Open app.hyperliquid-testnet.xyz/referrals with that wallet and press Claim Rewards. INTAFACED never holds it.',
     leaderPart: await leaderPart(ctx, leader),
     closeToday: await closeOfToday(ctx, desk.id, now),
+    madeUp: await madeUpIn(ctx, desk.id),
   };
 }
 
@@ -333,9 +334,17 @@ export async function join(
   }: {
     account: string;
     deskId: string;
-    input: { inviteCode: string; splitVersion: number; walletChainId?: number | undefined; trade?: string | undefined };
+    input: {
+      inviteCode: string;
+      splitVersion: number;
+      walletChainId?: number | undefined;
+      trade?: string | undefined;
+      madeUp?: number | undefined;
+    };
   },
 ): Promise<MembershipView> {
+  if (input.madeUp !== undefined && ctx.env.PARTNER_DESK_PRACTICE !== 'on')
+    throw new Refusal('request.invalid', 'Made-up people only join where the money isn’t real.');
   const chain = walletChain(input.walletChainId);
   const invite = await readInvite(ctx, input.inviteCode);
   if (invite.deskId !== deskId) throw new Refusal('invite.not_found', 'This invite link is for another group.');
@@ -361,8 +370,8 @@ export async function join(
       let memberId = active?.id;
       if (memberId === undefined) {
         const [row] = await tx<{ id: string }[]>`
-          INSERT INTO partner_desk.members (desk_id, account, agreed_max_tenths_bp, accepted_version, came_by)
-          VALUES (${deskId}, ${account}, ${split.feeTenthsBp}, ${split.version}, ${input.trade ?? null}) RETURNING id`;
+          INSERT INTO partner_desk.members (desk_id, account, agreed_max_tenths_bp, accepted_version, came_by, made_up)
+          VALUES (${deskId}, ${account}, ${split.feeTenthsBp}, ${split.version}, ${input.trade ?? null}, ${input.madeUp ?? null}) RETURNING id`;
         memberId = sure(row).id;
       } else {
         await tx`UPDATE partner_desk.members SET agreed_max_tenths_bp = ${split.feeTenthsBp}, accepted_version = ${split.version} WHERE id = ${memberId}`;
@@ -383,6 +392,8 @@ export async function join(
     .catch((error: unknown) => {
       if (isUniqueViolation(error, 'members_one_active_desk'))
         throw new Refusal('member.already_in_a_desk', 'You joined a group a moment ago. Reload the page.');
+      if (isUniqueViolation(error, 'members_one_made_up_set'))
+        throw new Refusal('member.place_taken', 'This made-up person is in the group already. Each of them joins once.');
       throw error;
     });
 }

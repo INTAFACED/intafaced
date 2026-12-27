@@ -7,6 +7,8 @@
  *   walk.mjs stop g<n>
  *   walk.mjs run <file.js> [more ...] [--branch <branch>] [--into <folder>]   each file on a machine of its own, all at once
  *
+ * WALK_WITHIN=<seconds>: a start that takes longer gives up.
+ *
  * The person has allowed trading already, as somebody who used the app before. With --untouched they have only signed up.
  *
  * A tester's steps are commits on its own branch walks/<this computer>-<n>, and its answers are artifacts of that run
@@ -177,8 +179,9 @@ async function claim() {
 }
 
 /** Waits for one answer of the run and puts its pictures into `out`. */
-async function answer(run, name, out) {
+async function answer(run, name, out, until = Infinity) {
   for (let i = 0; ; i++) {
+    if (Date.now() > until) throw new Error('no machine was ready in time');
     const found = (await patient(() => api(`/actions/runs/${run}/artifacts?per_page=5&name=${name}`))).artifacts?.[0];
     const zip = found && (await patient(() => zipOf(found.id)));
     if (zip) {
@@ -195,11 +198,11 @@ async function answer(run, name, out) {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     }
-    if (i % 5 === 4) {
+    if (i % 12 === 11) {
       const now = await patient(() => api(`/actions/runs/${run}`));
       if (now.status === 'completed') throw new Error(`the machine has ended (${now.conclusion}): ${now.html_url}`);
     }
-    await wait(1000);
+    await wait(name === 'ready' ? 1000 : 300);
   }
 }
 
@@ -209,7 +212,9 @@ async function start({ out, branch, commit: wanted, untouched, first = null, say
   await fetchRefs(['walks/root', tool, branch ?? 'main']);
   const app = wanted ?? (await git(['rev-parse', remote(branch ?? 'main')]));
   if (!/^[0-9a-f]{40}$/.test(app)) throw new Error('--at needs a whole commit id');
+  const until = Date.now() + (Number(process.env.WALK_WITHIN) || 30 * 60) * 1000;
   const n = await claim();
+  fs.rmSync(at(n, 'tester.json'), { force: true });
   try {
     const mine = `walks/${fs.readFileSync(path.join(HOME, 'name'), 'utf8')}-${n.slice(1)}`;
     const parent = (await has(remote(mine))) ?? (await git(['rev-parse', remote('walks/root')]));
@@ -227,15 +232,15 @@ async function start({ out, branch, commit: wanted, untouched, first = null, say
     }
     const tester = { n, run: run.id, link: run.html_url, branch: mine, tip: sha, app, tool: remote(tool), files, out };
     fs.writeFileSync(at(n, 'tester.json'), JSON.stringify(tester, null, 2));
-    const got = await answer(run.id, 'ready', out);
+    const got = await answer(run.id, 'ready', out, until);
     if (!got.ok) throw new Error(`${got.said}${got.files.join(' ')}\n${run.html_url}`);
     say(
-      `READY: tester ${n} on a GitHub machine, on ${branch ?? 'the version'} ${app.slice(0, 7)}, a new person with ${got.said.trim()} play dollars. ` +
-        `Next: do ${n}. It closes itself after 15 minutes without a step. Pictures: ${out}. ${run.html_url}`,
+      `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${got.said.trim()} play dollars. ` +
+        `Next: do ${n}, with await t.snap('name') for a picture and t = await home('phone') for the phone. It closes itself after 15 minutes without a step. Pictures: ${out}. ${run.html_url}`,
     );
     return tester;
   } catch (e) {
-    fs.rmSync(at(n, 'held'), { force: true });
+    await stop(n);
     throw e;
   }
 }

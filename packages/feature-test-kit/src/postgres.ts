@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chown, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -61,6 +61,19 @@ export interface LocalPostgres {
 const OWNER = 'owner.pid';
 const run = promisify(execFile);
 const remove = (dir: string): Promise<void> => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+
+interface User {
+  readonly uid: number;
+  readonly gid: number;
+}
+const isRoot = (): boolean => process.platform === 'linux' && process.getuid?.() === 0;
+/** Postgres refuses to run as root, as everything does in some cloud sessions. There it runs as `nobody`, whom every Linux has. */
+async function withoutRights(): Promise<User | undefined> {
+  if (!isRoot()) return undefined;
+  const id = async (which: '-u' | '-g'): Promise<number> => Number((await run('id', [which, 'nobody'])).stdout);
+  return { uid: await id('-u'), gid: await id('-g') };
+}
+
 function alive(pid: number): boolean {
   if (!(pid > 0)) return false;
   try {
@@ -94,11 +107,12 @@ export async function postgresProcesses(): Promise<PostgresProcess[]> {
         ]
       : ['ps', ['-A', '-o', 'pid=,ppid=,args=']];
   const { stdout } = await run(program, args, { maxBuffer: 1 << 26, windowsHide: true });
-  return [...stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(.*postgres.*)$/gim)].map(([, pid, parent, command = '']) => ({
-    pid: Number(pid),
-    parent: Number(parent),
-    command,
-  }));
+  return (
+    [...stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(.*postgres.*)$/gim)]
+      .map(([, pid, parent, command = '']) => ({ pid: Number(pid), parent: Number(parent), command }))
+      // It has ended. Only its number stays until process 1 has asked after it, which takes a while in some containers.
+      .filter(({ command }) => !command.trimEnd().endsWith('<defunct>'))
+  );
 }
 
 /**
@@ -117,7 +131,10 @@ async function shutDown(dir: string): Promise<void> {
 async function askToStop(dir: string, pid: number): Promise<void> {
   if (alive(pid)) {
     const control = join(binaries(), 'native', 'bin', process.platform === 'win32' ? 'pg_ctl.exe' : 'pg_ctl');
-    await run(control, ['stop', '-D', join(dir, 'data'), '-m', 'fast', '-w', '-t', '30'], { windowsHide: true }).catch(() => undefined);
+    // `pg_ctl` refuses root too, and only listens to the user whose folder it is.
+    const folder = isRoot() ? await stat(dir).catch(() => undefined) : undefined;
+    const args = ['stop', '-D', join(dir, 'data'), '-m', 'fast', '-w', '-t', '30'];
+    await run(control, args, { windowsHide: true, uid: folder?.uid, gid: folder?.gid }).catch(() => undefined);
   }
   end([pid]);
 }
@@ -171,8 +188,10 @@ export async function startPostgres(
   const prefix = `${feature}-pg-`;
   await sweep(prefix);
   await linkLibraries();
+  const user = await withoutRights();
   const dir = await mkdtemp(join(tmpdir(), prefix));
   await writeFile(join(dir, OWNER), String(process.pid));
+  if (user) await chown(dir, user.uid, user.gid);
   const port = await freePort();
   const server = new EmbeddedPostgres({
     databaseDir: join(dir, 'data'),
@@ -196,6 +215,8 @@ export async function startPostgres(
     },
     onError: () => undefined,
   });
+  // As root the library looks for a user `postgres`, whom not every computer has. This is where it asks who that is.
+  if (user) Reflect.set(server, 'getUidAndGid', () => Promise.resolve(user));
   /**
    * The library listens for the first Ctrl+C only. With nobody listening, a second one ends the program in the middle of its cleaning up. The
    * library stops listening just before it calls us, and writes out what was said after we are through. So this listens from before the first
@@ -220,7 +241,7 @@ export async function startPostgres(
   const stop = (): Promise<void> => (stopped ??= cleanUp());
   /**
    * This reaches into the library, so its version is pinned exactly: `embedded-postgres` 16.16.0-beta.19. Whoever updates it looks at both of
-   * these again, and runs the tests of Ctrl+C.
+   * these and at `getUidAndGid` above again, and runs the tests of Ctrl+C.
    * - On Ctrl+C it calls `stop` of every server and ends the program when they are through, after five seconds at the latest. It does not wait
    *   for anything else. So its `stop` has to be ours, or the folder stays.
    * - `process` is the server it has started. It would end it once more, by its number, and wait for an exit that has passed.

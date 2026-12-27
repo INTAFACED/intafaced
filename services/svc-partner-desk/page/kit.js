@@ -81,11 +81,6 @@ export function figure(v) {
     tail.length > 2 ? h('span.tail', { style: 'font-size:.56em;letter-spacing:0;margin-left:1px' }, tail.slice(2)) : null,
   ];
 }
-export const brief = (v) => {
-  const n = Number(D.say(big(v))),
-    k = n >= 1e7 ? 10 : 100;
-  return n >= 1e6 ? `$${(Math.floor((n / 1e6) * k) / k).toFixed(n >= 1e7 ? 1 : 2)}M` : `$${commas(String(Math.floor(n)))}`;
-};
 export const many = (t) => {
   const [w, r] = String(t).split('.');
   return commas(w) + (r ? `.${r}` : '');
