@@ -1,4 +1,5 @@
 await page.evaluate(()=>{ for(const k of ['look-mode','look-table','look-guard','look-older','look-hold','look2','look3','look-h']) sessionStorage.removeItem(k); });
-const out=[]; const h=async r=>{ if(!r.url().includes('/api/v1/')) return; const u=new URL(r.url()); const asks=u.searchParams.getAll('ask'); let j; try{j=await r.json()}catch(e){out.push('unreadable '+u.pathname+' '+r.status());return} asks.forEach((a,i)=>{ if(/withdrawals|departures|funding-payments|deposits/.test(a)){ const x=j.answers[i]; out.push(a.split('?')[0]+(a.includes('1970')?' (all)':'')+' -> '+x?.status+' '+(x?.body?JSON.stringify(x.body.message??(x.body.value?.length??x.body.value)):'(unchanged)')); } }); };
-page.on('response',h); await page.reload(); await page.waitForTimeout(20000); page.off('response',h); print(out.join('\n'));
-const x=await page.locator('body').innerText(); print(x.match(/Move \$[\d,.]+ of your[^\n]*/)?.[0]??'no offer'); print(x.match(/Month by month[\s\S]{0,120}/)?.[0]?.replace(/\n/g,' ')); print(x.match(/What moved lately[\s\S]{0,220}/)?.[0]?.replace(/\n/g,' '));
+await runLook('hold-after','hold-after',20);
+await runLook('hold-before','hold-before',20);
+await runLook('fail-after','fail-after',25);
+await page.evaluate(()=>sessionStorage.removeItem('look3'));
