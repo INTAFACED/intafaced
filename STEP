@@ -1,7 +1,15 @@
-const at = () => page.evaluate(()=>{const a=document.activeElement, d=a?.closest('[role=dialog]'); const open=[...document.querySelectorAll('[role=dialog]')].filter(e=>!e.className.includes('floating')&&e.offsetParent!==null||e===d); return {on:a?.tagName+'.'+String(a?.className).slice(0,30), text:(a?.innerText||a?.getAttribute('aria-label')||a?.placeholder||'').slice(0,30).replace(/\n/g,' '), dialog:d?(d.getAttribute('aria-label')||d.querySelector('h1,h2,h3')?.textContent||d.className).slice(0,40):null, inSheet:!!d};});
-// the report's way: Ctrl K, add money, Enter
-await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('add money'); await page.waitForTimeout(500); await page.keyboard.press('Enter');
-for (const ms of [200,800,1500,2500]) { await page.waitForTimeout(ms); print('after +'+ms, await at()); }
-await t.snap('add-open');
-for (let i=0;i<4;i++){ await page.keyboard.press('Tab'); print('tab', await at()); }
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000); print('after Escape', await at());
+globalThis.x=1;
+const at = () => page.evaluate(()=>{const a=document.activeElement, d=a?.closest('[role=dialog]'); return {on:a?.tagName+'.'+String(a?.className).slice(0,30), text:(a?.innerText||a?.getAttribute('aria-label')||'').slice(0,30).replace(/\n/g,' '), dialog:d?(d.getAttribute('aria-label')||d.className).slice(0,40):null};});
+// report's other way: Activity, Add money button, Enter
+await page.getByText('Activity',{exact:true}).first().click(); await page.waitForTimeout(2500);
+const btns = await page.evaluate(()=>[...document.querySelectorAll('button,a')].filter(e=>/add money/i.test(e.innerText)&&e.offsetParent).map(e=>e.innerText.replace(/\n/g,' ')+' '+e.className));
+print(location.pathname, btns); await t.snap('activity');
+if (btns.length) { const b = page.locator('button:visible',{hasText:/add money/i}).first(); await b.focus(); await page.keyboard.press('Enter');
+  for (const ms of [200,1000,2000]) { await page.waitForTimeout(ms); print('after +'+ms, await at()); }
+  await page.keyboard.press('Tab'); print('tab', await at());
+  // cross
+  await page.locator('[role=dialog] button.x:visible').first().click(); await page.waitForTimeout(1000); print('after cross', await at());
+  // again, then Escape, then Back
+  await b.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); print('reopened', await at()); await page.keyboard.press('Escape'); await page.waitForTimeout(1000); print('after Escape', await at());
+  await b.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); print('reopened', await at()); await page.goBack(); await page.waitForTimeout(1500); print('after Back', location.pathname, await at());
+}
