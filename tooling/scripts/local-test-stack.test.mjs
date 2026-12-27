@@ -237,6 +237,10 @@ async function servesOnlyTheBuild() {
   }
 }
 
+let shipped;
+/** Every service's settings with nothing switched on, worked out once for all checks that only read them. */
+const shippedServices = async () => (shipped ??= (await import('./local-test-stack.mjs')).localTestServiceEnvs());
+
 // These run the script as a program and mostly wait for it, so they go beside the rest of this file. Each is awaited in its place below.
 const [records, restarts, plan, folders, build] = [
   refusesRecords(),
@@ -405,7 +409,7 @@ console.log('local-test-stack: 6 refusal checks passed');
   const { createPrivateKey, createPublicKey } = await import('node:crypto');
   const { SERVICE_NAMES: contractsNames } = await tsImport('../../packages/contracts/src/service-keys.ts', import.meta.url);
   assert.ok(contractsNames.includes('svc-trade') && contractsNames.includes('svc-ledger'), 'packages/contracts lists the signing services');
-  const stackSvcs = localTestServiceEnvs().map((d) => d.env.SERVICE_NAME);
+  const stackSvcs = (await shippedServices()).map((d) => d.env.SERVICE_NAME);
   assert.deepEqual(
     [...S2S_SERVICES].sort(),
     stackSvcs.filter((n) => contractsNames.includes(n)).sort(),
@@ -461,8 +465,7 @@ await restarts;
 console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S is refused before anything stops');
 
 {
-  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const services = localTestServiceEnvs();
+  const services = await shippedServices();
   assert.equal(
     services.find((service) => service.name === 'p2p'),
     undefined,
@@ -511,8 +514,7 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
 }
 
 {
-  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const envs = localTestServiceEnvs();
+  const envs = await shippedServices();
   const edge = envs.find((service) => service.name === 'edge');
   const off = (edge.env.EDGE_UPSTREAMS_OFF ?? '').split(',').map((s) => s.trim());
   assert.ok(off.includes('PAY_URL'), 'edge keeps PAY_URL disabled via EDGE_UPSTREAMS_OFF after svc-pay removal');
@@ -527,9 +529,8 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
 }
 
 {
-  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
   const { LOCAL_TEST_SANCTIONED_ADDRESS } = await import('./local-stack-services/bank.mjs');
-  const bank = localTestServiceEnvs().find((service) => service.name === 'bank');
+  const bank = (await shippedServices()).find((service) => service.name === 'bank');
   assert.equal(bank.env.BANK_DESTINATION_SANCTIONS, `*:${LOCAL_TEST_SANCTIONED_ADDRESS}`);
   console.log('local-test-stack: bank carries the LOCAL TEST destination sanctions list');
 }

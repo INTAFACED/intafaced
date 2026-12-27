@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { compilerArgsOf, planOf, run, shouldEnsureBuilt, threadsOf } from './tsc.mjs';
 
@@ -22,30 +22,68 @@ function wrapper(args, { cwd, env }) {
   });
 }
 
+const PACKAGES = mkdtempSync(join(tmpdir(), 'tsc-wrapper-'));
+after(() => rmSync(PACKAGES, { recursive: true, force: true }));
+
 /** A package of one file, with `skipLibCheck` and `lib` as in tsconfig.base.json: TypeScript's own files were most of the work. */
-function onePackage(t, name, compilerOptions = {}, text = 'export const a: number = 1;\n') {
-  const pkg = mkdtempSync(join(tmpdir(), name));
-  t.after(() => rmSync(pkg, { recursive: true, force: true }));
-  mkdirSync(join(pkg, 'src'));
+function onePackage(name, compilerOptions = {}, text = 'export const a: number = 1;\n') {
+  const pkg = join(PACKAGES, name);
+  mkdirSync(join(pkg, 'src'), { recursive: true });
   const options = { strict: true, skipLibCheck: true, lib: ['ES2023'], module: 'nodenext', ...compilerOptions };
   writeFileSync(join(pkg, 'tsconfig.json'), JSON.stringify({ compilerOptions: options, include: ['src'] }));
   writeFileSync(join(pkg, 'src', 'a.ts'), text);
   return pkg;
 }
 const EMITS = { rootDir: 'src', outDir: 'dist' };
+const envWithout = (...names) => Object.fromEntries(Object.entries(process.env).filter(([k]) => !names.includes(k)));
 
-test('a type error fails the check every time, in the file that has it and in the ones that use it', async (t) => {
-  const pkg = onePackage(t, 'tsc-wrapper-');
+// The compiler runs below don't need each other, and each has a package of its own. So all start now, and each test awaits its own.
+
+/** One check that passes, then a type error in a file that another one uses, checked twice. */
+const broken = (async () => {
+  const pkg = onePackage('broken');
   const write = (name, text) => writeFileSync(join(pkg, name), text);
   write('src/b.ts', "import { a } from './a.js';\nexport const b: number = a + 1;\n");
-  const localEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI'));
-  const check = () => wrapper(['--noEmit'], { cwd: pkg, env: localEnv });
-  assert.equal((await check()).status, 0);
+  const check = () => wrapper(['--noEmit'], { cwd: pkg, env: envWithout('CI') });
+  const before = await check();
   write('src/a.ts', "export const a: string = 'one';\n");
-  for (const round of [1, 2]) {
-    const bad = await check();
-    assert.notEqual(bad.status, 0, `round ${round}`);
-    assert.match(bad.stdout, /src\/b\.ts\(2,14\): error TS2322/, `round ${round}`);
+  return { before, rounds: [await check(), await check()] };
+})();
+
+const single = onePackage('single', EMITS);
+const singleRuns = Promise.all(
+  [['--noEmit'], ['-p', 'tsconfig.json']].map((args) => wrapper(args, { cwd: single, env: envWithout('CI') })),
+);
+
+const onCi = onePackage('on-ci');
+const onCiRuns = Promise.all(
+  [onCi, onePackage('on-ci-wrong', {}, "export const a: number = 'bad';\n")].map((cwd) =>
+    wrapper(['--noEmit'], { cwd, env: { ...process.env, CI: 'true', TURBO_HASH: 'test-hash', GOMAXPROCS: '1' } }),
+  ),
+);
+
+/** An emit build in this process, with what it asked `ensureBuilt` for. */
+const emitWith = async (name, env) => {
+  const pkg = onePackage(name, EMITS);
+  const calls = [];
+  const ensure = async (dir, tasksFor) => {
+    calls.push({ own: dir === pkg, tasksFor });
+  };
+  return { code: await run(['-p', 'tsconfig.json'], { cwd: pkg, env: { ...envWithout('CI', 'TURBO_HASH'), ...env }, ensure }), calls };
+};
+const emitRuns = Promise.all([
+  emitWith('emit-local', {}),
+  emitWith('emit-ci', { CI: 'true' }),
+  emitWith('emit-local-turbo', { TURBO_HASH: 'turbo-local' }),
+  emitWith('emit-ci-turbo', { CI: 'true', TURBO_HASH: 'turbo-ci' }),
+]);
+
+test('a type error fails the check every time, in the file that has it and in the ones that use it', async () => {
+  const { before, rounds } = await broken;
+  assert.equal(before.status, 0);
+  for (const [i, bad] of rounds.entries()) {
+    assert.notEqual(bad.status, 0, `round ${i + 1}`);
+    assert.match(bad.stdout, /src\/b\.ts\(2,14\): error TS2322/, `round ${i + 1}`);
   }
 });
 
@@ -67,32 +105,24 @@ test('off CI both tsrs and tsc run single-threaded in check and emit modes; CI a
   assert.deepEqual(threadsOf(['--noEmit'], { CI: 'true' }), ['--noEmit']);
 });
 
-test('off CI the wrapper succeeds with tsrs and --singleThreaded in both --noEmit and emit modes', async (t) => {
-  const pkg = onePackage(t, 'tsc-tsrs-single-', EMITS);
-  const localEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI'));
-
-  const [noEmit, emit] = await Promise.all(
-    [['--noEmit'], ['-p', 'tsconfig.json']].map((args) => wrapper(args, { cwd: pkg, env: localEnv })),
-  );
+test('off CI the wrapper succeeds with tsrs and --singleThreaded in both --noEmit and emit modes', async () => {
+  const [noEmit, emit] = await singleRuns;
   assert.equal(noEmit.status, 0, `${noEmit.stdout}${noEmit.stderr}`);
   if (existsSync(TSRS)) {
-    assert.equal(existsSync(join(pkg, 'node_modules', '.cache', 'tsc', 'tsconfig.tsrs.tsbuildinfo')), true);
+    assert.equal(existsSync(join(single, 'node_modules', '.cache', 'tsc', 'tsconfig.tsrs.tsbuildinfo')), true);
   }
 
   assert.equal(emit.status, 0, `${emit.stdout}${emit.stderr}`);
-  assert.equal(existsSync(join(pkg, 'dist', 'a.js')), true);
+  assert.equal(existsSync(join(single, 'dist', 'a.js')), true);
 });
 
-test('on CI planOf skips incremental buildinfo and shouldEnsureBuilt skips under TURBO_HASH; tsconfig.base.json keeps checkers: 1 OOM guard', async (t) => {
-  const pkg = onePackage(t, 'tsc-ci-fast-');
-  const wrong = onePackage(t, 'tsc-ci-fast-wrong-', {}, "export const a: number = 'bad';\n");
-
-  const ciPlan = planOf(['--noEmit'], pkg, 'tsc', { CI: 'true' });
+test('on CI planOf skips incremental buildinfo and shouldEnsureBuilt skips under TURBO_HASH; tsconfig.base.json keeps checkers: 1 OOM guard', async () => {
+  const ciPlan = planOf(['--noEmit'], onCi, 'tsc', { CI: 'true' });
   assert.deepEqual(ciPlan.args, ['--noEmit']);
   assert.equal(ciPlan.buildInfo, undefined);
-  assert.equal(ciPlan.project, join(pkg, 'tsconfig.json'));
+  assert.equal(ciPlan.project, join(onCi, 'tsconfig.json'));
 
-  const localPlan = planOf(['--noEmit'], pkg, 'tsc', {});
+  const localPlan = planOf(['--noEmit'], onCi, 'tsc', {});
   assert.ok(localPlan.args.includes('--incremental'));
   assert.ok(localPlan.buildInfo?.endsWith('tsconfig.tsbuildinfo'));
 
@@ -108,30 +138,16 @@ test('on CI planOf skips incremental buildinfo and shouldEnsureBuilt skips under
     'tsconfig.base.json must keep checkers: 1 (#9366 OOM guard for bare tsc calls that bypass tsc.mjs)',
   );
 
-  const ciEnv = { ...process.env, CI: 'true', TURBO_HASH: 'test-hash', GOMAXPROCS: '1' };
-  const [ok, bad] = await Promise.all([pkg, wrong].map((cwd) => wrapper(['--noEmit'], { cwd, env: ciEnv })));
+  const [ok, bad] = await onCiRuns;
   assert.equal(ok.status, 0, `${ok.stdout}${ok.stderr}`);
-  assert.equal(existsSync(join(pkg, 'node_modules', '.cache', 'tsc')), false, 'CI --noEmit must not write .tsbuildinfo or lockfiles');
+  assert.equal(existsSync(join(onCi, 'node_modules', '.cache', 'tsc')), false, 'CI --noEmit must not write .tsbuildinfo or lockfiles');
 
   assert.notEqual(bad.status, 0);
   assert.match(bad.stdout + bad.stderr, /error TS2322/);
 });
 
-test('standalone emit builds call ensureBuilt outside Turbo and skip it under TURBO_HASH', async (t) => {
-  const localEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI' && k !== 'TURBO_HASH'));
-  const ciStandaloneEnv = { ...localEnv, CI: 'true' };
-  const localTurboEnv = { ...localEnv, TURBO_HASH: 'turbo-local' };
-  const ciTurboEnv = { ...localEnv, CI: 'true', TURBO_HASH: 'turbo-ci' };
-
-  const emits = async (env) => {
-    const pkg = onePackage(t, 'tsc-emit-ensure-', EMITS);
-    const calls = [];
-    const ensure = async (dir, tasksFor) => {
-      calls.push({ own: dir === pkg, tasksFor });
-    };
-    return { code: await run(['-p', 'tsconfig.json'], { cwd: pkg, env, ensure }), calls };
-  };
-  const [local, ciStandalone, localTurbo, ciTurbo] = await Promise.all([localEnv, ciStandaloneEnv, localTurboEnv, ciTurboEnv].map(emits));
+test('standalone emit builds call ensureBuilt outside Turbo and skip it under TURBO_HASH', async () => {
+  const [local, ciStandalone, localTurbo, ciTurbo] = await emitRuns;
   const built = [{ own: true, tasksFor: ['build'] }];
 
   assert.equal(local.code, 0);
