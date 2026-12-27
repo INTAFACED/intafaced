@@ -477,7 +477,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                           plug={plug}
                           code={invitedTo(at) ?? ''}
                           enter={(part) => leave?.({ room: 'door', ...(part ? { part } : {}) })}
-                          start={() => open({ k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' })}
+                          start={() => open({ k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long', lever: 1 })}
                           home={home}
                         />
                       ) : r === 'replay' ? (
