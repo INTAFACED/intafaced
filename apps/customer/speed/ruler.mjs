@@ -9,13 +9,14 @@
  *     --runs <n>            so often, and says where two runs differ
  *     --json <file>         the figures as data      --against <file>      that table beside this one
  *     --pictures <folder>   a picture of every screen and after every press; two builds that look the same give the same pictures
+ *     --liquid              the pictures with the liquid behind the glass, which moves by itself: for the eye, not to compare
  *     --most <n>            the functions that ran most often (names need an unminified build: LOCAL_STACK_FAST_FRONT=1)
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { livePrices, readRecording, replay } from './replay.mjs';
+import { livePrices, openBrowser, readRecording, replay } from './replay.mjs';
 import { press, SCREENS, SIZES } from './screens.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -79,7 +80,7 @@ function inPage(painted) {
 const sum = (all, of) => all.reduce((total, one) => total + of(one), 0);
 const kB = (n) => Math.round(n / 100) / 10;
 
-async function openScreen({ browser, server, recording, size, screen, pictures, clock: moment }) {
+async function openScreen({ browser, server, recording, size, screen, pictures, liquid, clock: moment }) {
   const from = recording.at;
   const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
   const page = await context.newPage();
@@ -89,7 +90,7 @@ async function openScreen({ browser, server, recording, size, screen, pictures, 
   const now = () => moment.now;
   const prices = livePrices(page, recording, now);
   await prices.ready;
-  await page.addInitScript(inPage, !!pictures);
+  await page.addInitScript(inPage, !!liquid);
   await page.clock.install({ time: from - 1000 });
   await page.clock.pauseAt(from);
   const cdp = await context.newCDPSession(page);
@@ -223,6 +224,7 @@ export async function count({
   dist,
   only = '',
   pictures,
+  liquid,
   recording,
   launch = LAUNCH,
   say = () => {},
@@ -237,7 +239,7 @@ export async function count({
   // The longest first, so that the last machine half isn't busy with one of them alone.
   const queue = jobs.map((_, i) => i).sort((a, b) => (jobs[b].screen.presses?.length ?? 0) - (jobs[a].screen.presses?.length ?? 0));
   const work = async () => {
-    const browser = await chromium.launch(launch).catch(() => chromium.launch({ ...launch, channel: 'chrome' }));
+    const browser = await openBrowser(chromium, launch);
     try {
       for (let i = queue.shift(); i !== undefined; i = queue.shift()) {
         const { size, screen } = jobs[i];
@@ -245,7 +247,7 @@ export async function count({
         const clock = { now: recording.at };
         const server = await replay({ dist, recording, now: () => clock.now });
         try {
-          rows[i] = await openScreen({ browser, server, recording, size, screen, pictures, clock });
+          rows[i] = await openScreen({ browser, server, recording, size, screen, pictures, liquid, clock });
           for (const [part, times] of server.missing) missing.set(part, (missing.get(part) ?? 0) + times);
           say(`${size} ${screen.name}: ${((Date.now() - began) / 1000).toFixed(1)} s`);
         } finally {
@@ -289,6 +291,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process
         recording,
         only: given('only'),
         pictures: run === 1 ? given('pictures') : undefined,
+        liquid: process.argv.includes('--liquid'),
         say: (words) => console.error(words),
       }),
     );

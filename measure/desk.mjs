@@ -13,6 +13,7 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-bac
 const servers = {};
 for (const which of ['old', 'new']) if (fs.existsSync(path.join(dists, which))) servers[which] = await serve(path.join(dists, which));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const soon = (ms, what) => Promise.race([what, wait(ms).then(() => null)]);
 async function open(which, size, line, { film, hold, trace, server = servers[which], context, again } = {}) {
   context ??= await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
   const page = await context.newPage(), errors = [];
@@ -55,7 +56,8 @@ if (process.env.STRESS) {
   process.exit(0);
 }
 // Somebody who was here yesterday: the files lie in the browser's cache, and what the desk keeps of them on the device.
-if (process.env.BACK) {
+const PART = process.env.PART ?? 'all', does = (part) => PART === 'all' || PART === part;
+if (does('back')) {
   const people = {};
   for (const which of Object.keys(servers)) people[which] = await serve(path.join(dists, which), { visitor: false });
   const NAMES = ['session', 'first-paint', 'words seen', 'desk seen', 'money seen', 'rows seen', 'watch seen', 'candles seen', 'lcp'];
@@ -92,6 +94,7 @@ if (process.env.BACK) {
   for (const [which, s] of Object.entries(people)) console.log(which, 'not recorded:', [...s.missing].slice(0, 12)), s.close();
 }
 const all = [];
+if (does('first')) {
 const NAMES = ['first-paint', 'boot in', 'frame', 'words', 'words seen', 'over', 'desk seen', 'whole seen', 'start in', 'letters in', 'candles', 'lcp'];
 for (const size of only) for (const line of LINES) {
   const got = { old: [], new: [] };
@@ -133,13 +136,14 @@ for (const size of only) {
   fs.writeFileSync(path.join(out, `${size}-things.json`), JSON.stringify({ frame, real, later }));
   await context.close();
 }
+}
 // A file that never comes: what stands there, and when the desk does after all.
 const once = (wanted) => { const had = new Set(); return (name) => wanted.test(name) && !had.has(name) && had.add(name); };
 const HANGS = {
   'the largest file': () => once(/\/assets\/start-.*js$/), 'the first file': () => once(/\/assets\/index-.*js$/), "the desk's own file": () => once(/\/assets\/page-desk-(?!frame).*js$/),
   "the frame's other half": () => once(/\/assets\/frame-.*js$/), 'every file, on every connection': (server) => (name) => server.is.pages < 2 && !/index[.]html|boot-/.test(name), 'nothing, on 0.5 Mbit/s': () => null,
 };
-for (const [what, make] of Object.entries(HANGS)) for (const which of ['old', 'new']) {
+if (does('hang')) for (const [what, make] of Object.entries(HANGS)) for (const which of ['old', 'new']) {
   if (!servers[which]) continue;
   const server = await serve(path.join(dists, which)), slow = /0[.]5/.test(what);
   server.is.hangs = make(server);
@@ -148,17 +152,17 @@ for (const [what, make] of Object.entries(HANGS)) for (const which of ['old', 'n
   const end = Date.now() + (which === 'old' && !slow ? 20000 : 45000);
   let whole = null;
   while (Date.now() < end && whole === null) {
-    const at = await page.evaluate(() => ({ line: document.querySelector('#root:empty + .opening')?.textContent.trim(), whole: !!window.__m?.at.whole })).catch(() => null);
-    if (at?.line && !/^Opening/.test(at.line) && at.line !== said) { words ??= Date.now() - t; said = at.line; await page.screenshot({ path: path.join(out, name + '.png') }).catch(() => {}); }
+    const at = await soon(1500, page.evaluate(() => ({ line: document.querySelector('#root:empty + .opening')?.textContent.trim(), whole: !!window.__m?.at.whole })).catch(() => null));
+    if (at?.line && !/^Opening/.test(at.line) && at.line !== said) { words ??= Date.now() - t; said = at.line; await page.screenshot({ path: path.join(out, name + '.png'), timeout: 4000 }).catch((e) => console.log('no picture', String(e).slice(0, 120))); }
     if (at?.whole) whole = Date.now() - t;
     await wait(50);
   }
   console.log(`HANG ${process.platform} ${what} ${which}: words after ${words ?? '-'} ("${said}"), the desk after ${whole ?? 'NEVER'}, opened ${server.is.pages} times ${JSON.stringify(errors.slice(0, 2))}`);
-  if (whole === null) await page.screenshot({ path: path.join(out, name + '-end.png') }).catch(() => {});
-  await context.close();
+  if (whole === null) await page.screenshot({ path: path.join(out, name + '-end.png'), timeout: 4000 }).catch(() => {});
+  await soon(5000, context.close());
   server.close();
 }
-for (const size of only) for (const which of ['old', 'new']) {
+if (does('first')) for (const size of only) for (const which of ['old', 'new']) {
   if (!servers[which]) continue;
   const line = +(process.env.FILM_MBIT ?? 10), { page, context, frames } = await open(which, size, line, { film: true });
   await wait(4000);
@@ -169,12 +173,13 @@ for (const size of only) for (const which of ['old', 'new']) {
   console.log(`FILM ${size} ${which} at ${line} Mbit/s: ${frames.map(([at]) => Math.round(at - zero)).join(' ')}`);
   await context.close();
 }
-for (const which of ['old', 'new']) if (servers[which]) {
+if (does('first')) for (const which of ['old', 'new']) if (servers[which]) {
   const { page, context } = await open(which, 'win', 50, { trace: path.join(out, `trace-${which}.json`) });
   await page.waitForFunction(() => window.__m?.at['whole seen'], null, { timeout: 15000 }).catch(() => {});
   await browser.stopTracing();
   await context.close();
 }
 for (const [which, s] of Object.entries(servers)) console.log(which, 'not recorded:', [...s.missing].slice(0, 12));
-await browser.close();
+await soon(5000, browser.close());
 for (const s of Object.values(servers)) s.close();
+process.exit(0);

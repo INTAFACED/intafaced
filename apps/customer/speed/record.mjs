@@ -67,9 +67,10 @@ export async function record({ pages, visitor, origin, wait, print }) {
     page.on('websocket', hear);
     for (const screen of SCREENS[size].filter((one) => !one.visitor)) {
       // As in a browser that was never here, except for its permission to trade: what it kept it wouldn't ask for.
-      await page.evaluate(() =>
-        Object.keys(localStorage).forEach((key) => /trading-key|made-wallet|venue\.turn/.test(key) || localStorage.removeItem(key)),
-      );
+      if (page.url().startsWith(origin))
+        await page.evaluate(() =>
+          Object.keys(localStorage).forEach((key) => /trading-key|made-wallet|venue\.turn/.test(key) || localStorage.removeItem(key)),
+        );
       await page.goto(origin + screen.path);
       await wait(screen.live ? 14_000 : 5000);
       const text = await page.evaluate(() => document.body.innerText);

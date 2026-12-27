@@ -1,4 +1,4 @@
-/* global t, page, open, kit, print */
+/* oxlint-disable no-undef -- t, page, kit and print are handed to a walk step by tooling/walk/machine.mjs */
 // A step for tooling/walk/walk.mjs, which gives it t, page, user, open, kit and print: it makes recording.json.br new (README.md).
 const { pathToFileURL } = await import('node:url');
 const { writeFileSync } = await import('node:fs');
@@ -41,7 +41,7 @@ for (const { market, side, size, under, over, at, closes } of trades) {
   await desk.send(all);
   print(market, 'closed:', (await desk.answer(all)).result);
 }
-const phone = await open('phone');
+const phone = await home('phone');
 const [laptopVisitor, phoneVisitor] = [await kit.openTester({ size: 'laptop' }), await kit.openTester({ size: 'phone' })];
 const recording = await record({
   pages: { laptop: page, phone: phone.page },

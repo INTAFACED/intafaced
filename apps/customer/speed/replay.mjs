@@ -11,6 +11,21 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const RECORDING = path.join(HERE, 'recording.json.br');
 export const readRecording = (file = RECORDING) => JSON.parse(zlib.brotliDecompressSync(fs.readFileSync(file)).toString());
 
+/** Playwright's own browser, the machine's Chrome, or the Chromium that lies ready where nothing can be installed. Two builds are compared in the same one. */
+export async function openBrowser(chromium, options = {}) {
+  const ready = process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/opt/pw-browsers';
+  const lies = fs.globSync(`${ready}/chromium{,_headless_shell}-*/chrome-*/{chrome,chrome-headless-shell,headless_shell}`).sort();
+  let why;
+  for (const own of [{}, { channel: 'chrome' }, ...lies.map((executablePath) => ({ executablePath }))]) {
+    try {
+      return await chromium.launch({ ...options, ...own });
+    } catch (error) {
+      why ??= error;
+    }
+  }
+  throw why;
+}
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -119,9 +134,8 @@ export function filesOf(dist) {
       one.body ??= fs.readFileSync(one.file);
       one.raw ??= one.body.length;
       // The strength a person's browser gets it in differs with the server; this one is fixed, so a weight changes only with the file.
-      one.line ??= SMALL.test(name)
-        ? zlib.brotliCompressSync(one.body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }).length
-        : one.raw;
+      if (SMALL.test(name)) one.packed ??= zlib.brotliCompressSync(one.body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } });
+      one.line ??= one.packed?.length ?? one.raw;
       return one;
     },
   };
@@ -129,9 +143,9 @@ export function filesOf(dist) {
 
 /**
  * The server. An answer to a question waits until the ruler lets it go, one after another in a fixed order: a page that hears two answers in another
- * order draws another number of times.
+ * order draws another number of times. With `wait` it is sent by itself after so many milliseconds, for time.mjs.
  */
-export async function replay({ dist, recording, now }) {
+export async function replay({ dist, recording, now, wait }) {
   const files = filesOf(dist);
   const told = [];
   const held = [];
@@ -164,29 +178,37 @@ export async function replay({ dist, recording, now }) {
           const status =
             how === 'together' ? 200 : how === 'batch' ? (new Set(all.map((x) => x.status)).size > 1 ? 207 : all[0].status) : all[0].status;
           const text = Buffer.from(JSON.stringify(body));
-          const line = zlib.brotliCompressSync(text, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }).length;
-          told.push({ kind: 'answer', name: `${req.method} ${req.url}`, parts, raw: text.length, line });
+          const packed = zlib.brotliCompressSync(text, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } });
+          told.push({ kind: 'answer', name: `${req.method} ${req.url}`, parts, raw: text.length, line: packed.length });
+          const packs = wait !== undefined;
           res.writeHead(status, {
             'content-type': 'application/json; charset=utf-8',
             'cache-control': 'no-store',
-            'content-length': text.length,
+            'content-length': packs ? packed.length : text.length,
+            ...(packs && { 'content-encoding': 'br' }),
           });
-          res.end(text);
+          res.end(packs ? packed : text);
         };
-        held.push({ key: `${parts.join(' ')} ${req.url}`, go });
+        if (wait === undefined) held.push({ key: `${parts.join(' ')} ${req.url}`, go });
+        else setTimeout(go, wait);
         return;
       }
       const name = files.has(url.pathname) && url.pathname !== '/' ? url.pathname : path.extname(url.pathname) ? null : '/index.html';
       const one = name && files.read(name);
       if (!one) return void res.writeHead(404).end();
       told.push({ kind: 'file', name, raw: one.raw, line: one.line });
+      // Only where time is measured does it matter how much goes over the line.
+      const packs = wait !== undefined && one.packed !== undefined;
       const lasting = /^\/(assets|coins|brand|voice)\//.test(name);
       res.writeHead(200, {
         'content-type': TYPES[path.extname(name)] ?? 'application/octet-stream',
-        'content-length': one.raw,
+        'content-length': packs ? one.packed.length : one.raw,
+        ...(packs && { 'content-encoding': 'br' }),
         'cache-control': lasting ? 'public, max-age=31536000, immutable' : 'no-store',
       });
-      res.end(one.body);
+      // The real server lets this empty sheet trickle for seconds: it holds the film's last picture (src/app/boot.ts).
+      if (wait !== undefined && name === '/hold.css') setTimeout(() => res.end(packs ? one.packed : one.body), 10_000);
+      else res.end(packs ? one.packed : one.body);
     });
   });
   await new Promise((up) => server.listen(0, '127.0.0.1', up));
