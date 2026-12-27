@@ -1,0 +1,6 @@
+const g = await kit.guest?.('desktop') ?? null; print(Object.keys(kit).join(' '), '| guest', !!g);
+const page = (g ?? t).page; print(page.url());
+await page.goto(new URL('/', page.url()).href); await kit.wait(5000);
+print((await page.evaluate(() => document.body.innerText)).slice(0, 700));
+print(JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('input,button')].map((x) => x.placeholder || x.getAttribute('aria-label') || x.textContent?.trim().slice(0, 40)).filter(Boolean).slice(0, 70))));
+await (g ?? t).snap('visitor');
