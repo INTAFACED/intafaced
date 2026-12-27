@@ -50,17 +50,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, screen: wide, size: '1920,1080', flags: '--headless=new' }
           - {
               os: windows-latest,
               screen: laptop,
-              size: '1536,864',
+              size: '1920,1080',
               flags: '--headless=new --force-device-scale-factor=1.25',
             }
+          - { os: macos-latest, screen: mac, size: '1512,945', flags: '--headless=new' }
           - {
               os: macos-latest,
               screen: macbook,
-              size: '1512,945',
+              size: '3024,1890',
               flags: '--headless=new --force-device-scale-factor=2',
             }
     steps:
