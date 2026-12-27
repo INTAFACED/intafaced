@@ -17,19 +17,11 @@ import { codeOf, usdc, type TestFirm, type World } from '../support/world.js';
  * Most of the time a test waits: for blocks and for a delivery. So they run side by side, most of them as firms of one server on a network
  * that makes its own blocks.
  */
-const ends: Array<() => Promise<void>> = [];
-afterAll(() => Promise.all(ends.map((end) => end())));
-/** A world that is there until all tests are done. */
-async function world(chain: { blockSeconds?: number } = {}): Promise<World> {
-  const { w, end } = await newWorld(chain);
-  ends.push(end);
-  return w;
-}
 let shared: Promise<World> | undefined;
 const it = inVitest.extend<{ w: World }>({
   // oxlint-disable-next-line no-empty-pattern -- vitest reads from this pattern what is needed
   w: async ({}, use) => {
-    shared ??= world({ blockSeconds: 0.2 }).then((w) => startAlone(w).then(() => w));
+    shared ??= newWorld({ blockSeconds: 0.2 }).then((w) => startAlone(w).then(() => w));
     await use(await shared);
   },
 }).concurrent;
@@ -53,7 +45,7 @@ const test = inVitest.extend<{ w: World; server: (relayer: boolean) => Promise<v
     turn = new Promise<void>((resolve) => (done = resolve));
     await before;
     try {
-      const w = await (quiet ??= world());
+      const w = await (quiet ??= newWorld());
       await use(w);
       // One that failed in the middle must not leave its own to the others.
       if (task.result?.state === 'fail') await w.tidy().then(() => (relays = undefined));
@@ -71,6 +63,11 @@ const test = inVitest.extend<{ w: World; server: (relayer: boolean) => Promise<v
     });
   },
 }).concurrent;
+
+afterAll(async () => {
+  await (await shared)?.stop();
+  await (await quiet)?.stop();
+});
 
 // The longest go first, so that the short ones fill the time beside them.
 describe.concurrent('one person cannot be paid', () => {
@@ -97,7 +94,8 @@ describe.concurrent('one person cannot be paid', () => {
     const early = await w.call('POST', `/v1/payouts/${asked.id}/retry`, { key: firm.key });
     expect(early.body.error?.code).toBe('payout_desk.not_possible_now');
     expect(early.body.error?.message).toContain('15 minutes');
-    await finalizeGently(w);
+    // No other test here does this, so it can be more of them.
+    await finalizeGently(w, 6);
     await w.until('a final payout', async () => (await w.payout(firm, asked.id)).final, { mine: false });
     // It is only shown, so the service remembers it for two seconds.
     const left = formatAmount(parseAmount('100000') - parseAmount(statement.paid));

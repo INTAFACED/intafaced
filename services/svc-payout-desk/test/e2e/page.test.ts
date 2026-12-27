@@ -13,12 +13,11 @@ import { codeOf, usdc, type Person, type World } from '../support/world.js';
  * firm, wallets, people and titles of its own. The longest go first, so that the short ones fill the time beside them.
  */
 let w: World;
-let end: () => Promise<void>;
 beforeAll(async () => {
-  ({ w, end } = await newWorld({ blockSeconds: 0.2 }));
+  w = await newWorld({ blockSeconds: 0.2 });
   await startAlone(w, { env: { PAYOUT_DESK_TWO_APPROVERS_FROM: '1000' } });
 });
-afterAll(() => end?.());
+afterAll(() => w?.stop());
 
 const wallet = () => privateKeyToAccount(generatePrivateKey());
 const csv = (people: readonly Person[]): string =>

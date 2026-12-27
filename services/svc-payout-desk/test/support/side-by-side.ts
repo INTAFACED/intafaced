@@ -5,11 +5,9 @@ import { ServerProcess, World, type StartOptions } from './world.js';
 
 /** What tests need that run side by side as firms of one server, so that a whole file starts as few of them as it can. */
 
-/** A world on a copy of the database that has our tables. `end` takes both away. */
-export async function newWorld(chain: { blockSeconds?: number } = {}): Promise<{ w: World; end: () => Promise<void> }> {
-  const { url, drop } = await copyOf(inject('ready')!);
-  const w = await World.create(url, chain, true);
-  return { w, end: () => w.stop().finally(drop) };
+/** A world on a copy of the database that has our tables. The copy goes with the Postgres of the run. */
+export async function newWorld(chain: { blockSeconds?: number } = {}): Promise<World> {
+  return World.create((await copyOf(inject('ready')!)).url, chain, true);
 }
 
 /** A server alone. A world begins two more with each, for a test that kills one after another: here they would only slow down the first. */
@@ -28,11 +26,12 @@ export async function startAlone(w: World, options: StartOptions = {}): Promise<
 
 /**
  * Makes everything that is in a block now final, a few blocks at a time. While a server reads as many at once as make a payment final, it
- * answers everybody "Try again in a moment", and the other tests are its customers too.
+ * answers everybody "Try again in a moment", and the other tests are its customers too. `atOnce`: well under `finalAfter`, also when two
+ * tests do this at the same moment.
  */
-export async function finalizeGently(w: World): Promise<void> {
-  for (let left = w.chain.finalAfter + 2; left > 0; left -= 4) {
-    await w.chain.client.mine({ blocks: Math.min(left, 4) });
+export async function finalizeGently(w: World, atOnce = 4): Promise<void> {
+  for (let left = w.chain.finalAfter + 2; left > 0; left -= atOnce) {
+    await w.chain.client.mine({ blocks: Math.min(left, atOnce) });
     await w.caughtUp();
   }
 }
