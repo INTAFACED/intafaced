@@ -880,10 +880,12 @@ function badHour(): void {
     order('b-coin', 'SOL-USDC', 'buy', 'limit', '141.7', '2.35'),
     order('b-sell', 'ETH-PERP', 'sell', 'limit', '3310', '1.9', { reduceOnly: true, filled: '0.4', remaining: '1.5' }),
   ]);
+  const lay = history.accountValue.value;
   const worth = {
     asset: 'USDC',
     pnl: yes([...history.pnl.value.slice(0, -1), { at: ago(0), value: '-12.4' }]),
-    accountValue: yes([...history.accountValue.value.slice(0, -1), { at: ago(0), value: '11801' }]),
+    // The lists explain what lies there since then, or the app would wait for them: $147.25 left four minutes ago, so that much more lay there before.
+    accountValue: yes([...lay.slice(0, -2), { ...lay.at(-2)!, value: '12518.15' }, { at: ago(0), value: '11801' }]),
   };
   for (const range of ['day', 'week', 'month', 'all']) w.tell(`perps-account-history:${ME}:${range}`, { range, ...worth });
   const out = { asset: 'USDC', destination: ME, fee: yes('0'), networkFee: yes('1') };
@@ -1011,7 +1013,8 @@ function calm(): void {
   has('5261.4', '1005', '-38.6', [
     [40, '5300'],
     [6, '5310.5'],
-    [2, '5247.2'],
+    // What was traded and bought since then makes it $5,261.40, so the lists explain that.
+    [2, '5401.7'],
     [0, '5261.4'],
   ]);
   w.tell('ask:balances', [

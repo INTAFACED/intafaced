@@ -329,11 +329,14 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
       host.style.zIndex = '0';
       host.append(h('style', '', '.pool{visibility:hidden}body,.ph,.ph .scene{background:none!important}'));
     }
+    // The phone's cards have an edge of their own, and Home's where no chip draws one. Two over each other would be brighter for that moment.
+    // This hears of its own classes too, so it says that once.
+    if (!host.matches('.edged') && (is === 'phone' || root.querySelector('[data-css-rim]'))) host.classList.add('edged');
     const glass = glassOf(root);
     if (glass && !glazed) drawn(glass, () => leave(desk));
     glazed ||= !!glass;
   });
-  eye.observe(page, { childList: true, subtree: true, ...(room < 0 ? {} : { attributeFilter: ['width', 'class'] }) });
+  eye.observe(page, { childList: true, subtree: true, ...(room < 0 ? {} : { attributeFilter: ['width', 'class', 'data-css-rim'] }) });
   if (asked) asked.tell = frame.tell;
   return !known;
 }

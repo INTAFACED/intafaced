@@ -42,6 +42,9 @@ small {
 :host(.behind) :is(img, svg, small, strong, .on, .door) {
   visibility: hidden;
 }
+:host(.behind.edged) :is(b, .line, nav) {
+  box-shadow: none;
+}
 svg {
   display: block;
   width: 18px;
