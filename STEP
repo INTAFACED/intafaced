@@ -1,0 +1,23 @@
+t = await home('phone');
+print(await t.long('ETH', 1000));
+const p = t.page ?? page;
+print(await t.close('ETH', { send: false }));
+const close = () => p.locator('.sh[data-page="close"]');
+const shade = async () => { const b = await p.locator('.sh.on').last().boundingBox(); return { x: 195, y: Math.max(20, b.y / 2) }; };
+const shutAll = async () => { for (let i = 0; i < 4 && (await close().count()); i++) { const s = await shade(); await p.touchscreen.tap(s.x, s.y); await p.waitForTimeout(1200); } };
+await shutAll();
+print('a tap beside the standing sheet leaves', await close().count(), 'Close sheets');
+const b = p.locator('.sh.on').last().getByRole('button', { name: /^Close\b(?! this)/ }).last();
+await b.scrollIntoViewIfNeeded();
+for (const gap of [60, 120, 180]) {
+  const r = await b.boundingBox();
+  const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+  await p.touchscreen.tap(x, y);
+  await p.waitForTimeout(gap);
+  const still = await p.evaluate(() => [...document.querySelectorAll('.sh.on')].map((e) => e.dataset.page + ':' + ('still' in e.dataset)).join(' '));
+  await p.touchscreen.tap(x, y);
+  await p.waitForTimeout(1500);
+  print(`two taps, ${gap} ms between, second at y ${Math.round(y)}, sheets before it: ${still}; open Close sheets after: ${await close().count()}`);
+  await shutAll();
+  print('after a tap beside it:', await close().count());
+}
