@@ -1,0 +1,42 @@
+{
+  "runners": [
+    {
+      "name": "visitors windows",
+      "os": "windows-latest",
+      "engine": "chrome",
+      "args": "--play-here 1 --lively 1 --from 10601 --count 8 --at-once 3"
+    },
+    {
+      "name": "visitors sign in",
+      "os": "windows-latest",
+      "engine": "chrome",
+      "args": "--play-here 1 --lively 1 --from 10641 --count 8 --at-once 3 --kind \"plays, then signs in\""
+    },
+    {
+      "name": "visitors phone",
+      "os": "windows-latest",
+      "engine": "chrome",
+      "args": "--play-here 1 --lively 1 --from 10681 --count 8 --at-once 3 --shape \"phone\""
+    },
+    {
+      "name": "visitors phone in Safari",
+      "os": "ubuntu-24.04",
+      "engine": "webkit",
+      "args": "--play-here 1 --lively 1 --from 10701 --count 6 --at-once 3 --shape \"phone in Safari\""
+    },
+    {
+      "name": "in and out laptop",
+      "os": "windows-latest",
+      "engine": "chrome",
+      "args": "--play-here 1 --from 10741 --count 2 --at-once 1 --shape \"laptop 1536\" --kind \"plays here\" --limit 600",
+      "plants": ["a visitor signs in and out"]
+    },
+    {
+      "name": "in and out phone",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "args": "--play-here 1 --from 10751 --count 2 --at-once 1 --shape \"phone\" --kind \"plays here\" --limit 600",
+      "plants": ["a visitor signs in and out"]
+    }
+  ]
+}
