@@ -20,7 +20,7 @@ import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
 import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
 import type { Dec, Draft, Live, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused, Side } from '../../plug';
 import {
@@ -1950,7 +1950,8 @@ export function EditMargin({ r }: { r: Position }) {
 function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
   const m = useMarket(r.market),
     { review, popup } = useShell(),
-    p = usePlug();
+    p = usePlug(),
+    here = useHere();
   const positions = useFeed(p.positions);
   const current = currentPosition(positions, r.market);
   const changedPosition =
@@ -1975,6 +1976,12 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
     target: target === (goal.trigger ?? '') ? 'keep' : target || 'none',
   };
   const canEdit = changed && (!stop || valid(stop)) && (!target || valid(target));
+  /** Enter in a price asks for the same review as the button. */
+  const enters = (e: ReactKeyboardEvent) => {
+    if (e.key !== 'Enter' || e.repeat || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement) || !canEdit) return;
+    e.preventDefault();
+    review(exits);
+  };
   const trial = canEdit && current && !changedPosition ? p.preview(exits) : null;
   const wider = trial && current && valid(stop) ? lessAtStop(current, stop, trial.ifStop) : null;
   if (changedPosition || (positions.is === 'known' && !current))
@@ -1990,13 +1997,15 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       </Pair>
       <Pair name="Entry">{price(r.entry)}</Pair>
       <HoldingCost r={r} />
-      <div className="stopField">
+      <div className="stopField" onKeyDown={enters}>
         <Field step={m?.priceStep(valid(stop) ? stop : r.mark)} label={stopFormLabel(r.side)} value={stop} change={setStop}>
           <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
         </Field>
         {proposed && <small className="warn">Not set yet</small>}
       </div>
-      <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} />
+      <div onKeyDown={enters}>
+        <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} />
+      </div>
       {r.guards?.map((g) => (
         <Pair
           key={g.orderId}
@@ -2040,7 +2049,8 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       <button className="primary" data-start={initialStop && canEdit ? '' : undefined} disabled={!canEdit} onClick={() => review(exits)}>
         Review exits{initialStop ? <kbd>{ENTER}</kbd> : null}
       </button>
-      {(recordOf(p) || p.mode === 'practice') && positions.is === 'known' && (
+      {/* A trade with play money isn't a trade anybody can check: there is nothing of it to share. */}
+      {!here && (recordOf(p) || p.mode === 'practice') && positions.is === 'known' && (
         <button className="minor" onClick={() => popup({ share: current! })}>
           Share this trade
         </button>

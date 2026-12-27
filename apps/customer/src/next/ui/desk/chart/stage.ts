@@ -630,7 +630,7 @@ export class Stage implements Drawn {
         kind: 'stop',
         value: this.pickedStop,
         name: 'Stop · if hit',
-        ink: 'warn',
+        ink: 'down',
         firm: false,
         drag: false,
       });
@@ -1765,7 +1765,7 @@ export class Stage implements Drawn {
         name: as === 'even' ? 'At' : as === 'stop' ? 'New stop' : 'New target',
         extra: undefined,
         value: this.drag.to,
-        ink: as === 'even' ? 'text' : as === 'stop' ? 'warn' : 'up',
+        ink: as === 'even' ? 'text' : as === 'stop' ? 'down' : 'up',
         firm: false,
         y: this.yAt(Number(this.drag.to)),
         at: 0,
@@ -1782,7 +1782,7 @@ export class Stage implements Drawn {
         name: as === 'stop' ? 'New stop' : as === 'target' ? 'New target' : mark.name,
         extra: undefined,
         value: to,
-        ink: mark.kind === 'entry' ? (as === 'stop' ? 'warn' : 'up') : mark.ink,
+        ink: mark.kind === 'entry' ? (as === 'stop' ? 'down' : 'up') : mark.ink,
         firm: false,
         drag: false,
         gone: undefined,
@@ -2244,7 +2244,7 @@ export class Stage implements Drawn {
   }
   /** From the price now to where the mark is pulled: the piece that is won or lost. */
   private stretch(c: CanvasRenderingContext2D, kind: Mark['kind'], y: number): void {
-    const color = kind === 'stop' || kind === 'draft stop' ? ink.warn : kind === 'target' || kind === 'draft target' ? ink.up : ink.draft;
+    const color = kind === 'stop' || kind === 'draft stop' ? ink.down : kind === 'target' || kind === 'draft target' ? ink.up : ink.draft;
     const from = this.yAt(this.price),
       x0 = Math.max(PAD, this.xOf(this.shown.length - 1)),
       fill = c.createLinearGradient(0, from, 0, y);

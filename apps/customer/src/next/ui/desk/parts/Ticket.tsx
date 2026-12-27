@@ -568,7 +568,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
   /** The account of this browser says what it comes to in fewer words. A loss that is asked for and a ladder keep the figures only they have. */
   const brief = t.here && !selected && !byRisk && !t.ladder && m.kind === 'perp',
-    /** Its order is in the review above the desk. */ reads = t.here && !!asking && 'market' in asking && asking.market === m.id,
+    /** Its order is in the review above the desk. */ reads = t.here && asking?.do === 'open' && asking.market === m.id,
     holdsOne = brief && pos && emptySize && !t.warning ? pos : null;
   // Whoever presses twice to place an order never opens what takes its place.
   const placed = useRef(0),

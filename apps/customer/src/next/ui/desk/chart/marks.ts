@@ -118,7 +118,7 @@ export function marksOf(m: Mine): Mark[] {
         name,
         ...(whole || g.state !== 'armed' ? {} : { extra: m.share(div(covers, p.size, 'floor')) }),
         ...(made ? { extra: m.cash(made), wide: true as const } : {}),
-        ink: g.state === 'lost' ? 'risk' : g.kind === 'stop' ? 'warn' : 'up',
+        ink: g.state === 'lost' ? 'risk' : g.kind === 'stop' ? 'down' : 'up',
         firm: sure && g.state === 'armed', // a moved stop takes the place of every other, whichever of them was pulled
         drag: sure && (only || g.kind === 'stop') && g.state === 'armed',
       });
@@ -134,7 +134,7 @@ export function marksOf(m: Mine): Mark[] {
         value: e.trigger,
         name: (kind === 'stop' ? 'Stop' : 'Target') + (sure ? '' : '?'),
         ...(e.covers ? { extra: m.share(e.covers) } : {}),
-        ink: kind === 'stop' ? 'warn' : 'up',
+        ink: kind === 'stop' ? 'down' : 'up',
         firm: sure,
         drag: sure,
       });
@@ -169,7 +169,7 @@ export function marksOf(m: Mine): Mark[] {
           kind: 'order',
           value: at,
           name: kind === 'stop' ? 'Stop waits' : 'Target waits',
-          ink: kind === 'stop' ? 'warn' : 'up',
+          ink: kind === 'stop' ? 'down' : 'up',
           firm: false,
           drag: false,
         });
@@ -200,7 +200,7 @@ export function marksOf(m: Mine): Mark[] {
         value: h.draft.stop,
         name: 'Stop',
         ...(m.comesTo?.drafted ? { extra: m.cash(m.comesTo.drafted), wide: true as const } : {}),
-        ink: 'warn',
+        ink: 'down',
         firm: false,
         drag: true,
       });
