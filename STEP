@@ -1,4 +1,0 @@
-const say = async (n) => print(n, JSON.stringify(await t.page.evaluate(() => { const box = [...document.querySelectorAll('*')].filter((e) => e.textContent.includes('Withdraw') && e.textContent.includes('Month by month')).at(-1); const up = []; for (let e = box; e && up.length < 8; e = e.parentElement) up.push(`${e.tagName}.${String(e.className).slice(0, 30)}[${e.getAttribute('role') ?? ''}]`); return { mains: [...document.querySelectorAll('main,[role=main]')].map((m) => [m.className, m.checkVisibility(), m.getBoundingClientRect().width]), up }; })));
-await t.page.goto(kit.PUBLIC + '/trade/futures'); await kit.wait(3000); await say('desk');
-await t.page.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await say('home');
-await t.page.getByRole('button', { name: 'Money', exact: true }).or(t.page.getByRole('link', { name: 'Money', exact: true })).first().click(); await kit.wait(3000); await say('money');
