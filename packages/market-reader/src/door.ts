@@ -185,12 +185,38 @@ export function openStream(connect: (url: string) => ReaderSocket): ReaderSocket
   return connect(STREAM_URL);
 }
 
-export const platformFetch: ReaderFetch = (url, init) => globalThis.fetch(url, init);
+const x10: any = ((globalThis as any).x10 ??= { a: [], m: [], w: [] });
+const x10say = (text: string) => console.warn(`x10 ${new Date().toISOString().slice(14, 23)} ${text}`);
+const x10minute = (list: any[]) => {
+  while (list.length && list[0][0] < Date.now() - 60_000) list.shift();
+  return list.reduce((sum: number, one: any) => sum + one[1], 0);
+};
+x10.every ??= setInterval(() => x10say(`sent account ${x10minute(x10.a)} market ${x10minute(x10.m)} weight ${x10minute(x10.w)}`), 5_000).unref();
+const x10told = (who: string, data: unknown) => {
+  if (typeof data === 'string' && data.startsWith('{"channel":"error"')) x10say(`${who} refused ${data.slice(0, 220)}`);
+};
+const x10asked = async (who: string, init: any, answer: Promise<any>) => {
+  const { type } = JSON.parse(init.body);
+  const few = ['l2Book', 'allMids', 'clearinghouseState', 'orderStatus', 'spotClearinghouseState', 'exchangeStatus'];
+  const entry = [Date.now(), few.includes(type) ? 2 : type === 'userRole' ? 60 : 20];
+  x10.w.push(entry);
+  const res = await answer;
+  if (!res.ok) x10say(`${who} ${type} got ${res.status}, weight ${x10minute(x10.w)}, sent ${x10minute(x10.a)}+${x10minute(x10.m)}`);
+  const text = await res.text();
+  const lines = res.ok && text.startsWith('[') ? JSON.parse(text).length : 0;
+  if (['recentTrades', 'historicalOrders', 'userFills', 'userFillsByTime', 'fundingHistory', 'userFunding', 'userNonFundingLedgerUpdates', 'userTwapSliceFills', 'userTwapSliceFillsByTime'].includes(type)) entry[1]! += Math.ceil(lines / 20);
+  if (type === 'candleSnapshot') entry[1]! += Math.ceil(lines / 60);
+  return { ok: res.ok, status: res.status, headers: res.headers, text: async () => text };
+};
+export const platformFetch: ReaderFetch = (url, init) => x10asked('market-reader', init, globalThis.fetch(url, init));
 
 export function platformSocket(url: string): ReaderSocket {
   const ws = new globalThis.WebSocket(url);
   const socket: ReaderSocket = {
-    send: (data) => ws.send(data),
+    send: (data) => {
+      x10.m.push([Date.now(), 1]);
+      ws.send(data);
+    },
     close: () => ws.close(),
     onopen: null,
     onmessage: null,
@@ -198,7 +224,10 @@ export function platformSocket(url: string): ReaderSocket {
     onerror: null,
   };
   ws.onopen = () => socket.onopen?.();
-  ws.onmessage = (event) => socket.onmessage?.({ data: event.data });
+  ws.onmessage = (event) => {
+    x10told('market-reader', event.data);
+    socket.onmessage?.({ data: event.data });
+  };
   ws.onclose = () => socket.onclose?.();
   ws.onerror = () => socket.onerror?.();
   return socket;
