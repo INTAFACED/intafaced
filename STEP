@@ -1,8 +1,10 @@
-await page.keyboard.press('Escape');
-const seen = [];
-const on = (r) => { const u = new URL(r.url()); if (/assets|\.woff|\.png|\.svg/.test(u.pathname)) return; seen.push(r.method() + ' ' + u.host + u.pathname.slice(0, 160) + ' ' + String(r.postData() ?? '').replace(/0x[0-9a-fA-F]{8,}/g, '0x').slice(0, 90)); };
-page.on('request', on);
-await page.goto(new URL('/home', page.url()).href);
+const seen = [], sockets = [];
+const ctx = page.context();
+const on = (r) => { const u = new URL(r.url()); if (/assets|\.woff|\.png|\.svg/.test(u.pathname)) return; if (/trpc/.test(u.pathname)) return; seen.push(r.method() + ' ' + u.host + u.pathname.slice(0, 120) + ' ' + String(r.postData() ?? '').replace(/0x[0-9a-fA-F]{8,}/g, '0x').slice(0, 120)); };
+ctx.on('request', on);
+page.on('websocket', (w) => { sockets.push(w.url().slice(0, 100)); w.on('framesent', (f) => { if (/fee|Fee/.test(String(f.payload))) sockets.push('sent ' + String(f.payload).replace(/0x[0-9a-fA-F]{8,}/g, '0x').slice(0, 160)); }); });
+await page.reload();
 await page.waitForTimeout(5000);
-page.off('request', on);
-print(seen.filter((s) => /fee|Fee|rate|trpc|info/.test(s)).join('\n').slice(0, 5000));
+ctx.off('request', on);
+print([...new Set(seen)].join('\n').slice(0, 4000));
+print(sockets.join('\n').slice(0, 1500));
