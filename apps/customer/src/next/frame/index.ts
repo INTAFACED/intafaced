@@ -97,6 +97,7 @@ export default function dress(frame: Frame): void {
   void frame.come
     // Whatever already waits for its turn goes first: the question who this is, and the start of the app.
     .then(() => new Promise((go) => setTimeout(go)))
+    .then(() => new Promise<void>((go) => frame.spare(go)))
     .then(
       () => {
         if (frame.over) return;

@@ -4,14 +4,14 @@ import { LATE_MS, watchFiles } from './late-files';
 import { ONCE_IN_MS } from './stopped';
 
 const at = (name: string) => `https://x.test/assets/${name}`;
-let here: { name: string; responseEnd: number; initiatorType: string; responseStatus: number }[], now: number;
+let here: { name: string; startTime: number; responseEnd: number; initiatorType: string; responseStatus: number }[], now: number;
 const reload = vi.fn(),
   stop = vi.fn(),
   ask = vi.fn();
 const lineBack: (() => void)[] = [];
 /** A file of the page is here. */
-const comes = (name: string, by = 'link', status = 200) =>
-  here.push({ name: at(name), responseEnd: now, initiatorType: by, responseStatus: status });
+const comes = (name: string, by = 'link', status = 200, startTime = 0) =>
+  here.push({ name: at(name), startTime, responseEnd: now, initiatorType: by, responseStatus: status });
 const pass = async (ms: number) => {
   now += ms;
   await vi.advanceTimersByTimeAsync(ms);
@@ -111,6 +111,21 @@ it('lets a slow line go on', async () => {
   await pass(3 * LATE_MS);
   expect(reload).not.toHaveBeenCalled();
   expect(document.querySelector('.opening button')).toBeNull();
+});
+
+// Catches: words that come after twelve seconds instead of seven, because the app fetched something else while it waited for the file that hangs.
+it('takes no file that was asked for later for a sign that the missing one is still coming', async () => {
+  open();
+  await pass(900);
+  comes('start.js');
+  await pass(LATE_MS - 800);
+  await pass(100);
+  comes('search.js', 'script', 200, now - 60);
+  await pass(500);
+  expect(says()).toBe('Opening');
+  await pass(200);
+  expect(says()).toMatch(/Asking again/);
+  expect(ask.mock.calls.map(([name]) => name)).toEqual([at('desk.js')]);
 });
 
 // Catches: a file that the server doesn't have any more after a new version, taken for one that came.
