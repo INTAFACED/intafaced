@@ -79,14 +79,17 @@ export const createRollup = () => ({
   byFate: {},
   leftOut: {},
   nearExchange: 0,
+  /** People who took out a quarter or more themselves, by how most of their times went on. */
+  tookOut: { same: 0, smaller: 0, even: 0, times: { same: 0, smaller: 0 } },
+  /** The first three sentences again, only on accounts whose rebuilt end fits the exchange's own count. */
+  near: Object.fromEntries(APP_RULE_ARMS.map((a) => [a.id, emptyArm()])),
   arms: Object.fromEntries(ARMS.map((a) => [a.id, emptyArm()])),
 });
 export const count = (into, key, by = 1) => {
   into[key] = (into[key] ?? 0) + by;
 };
 
-export function foldWalk(rollup, id, walk, { orders, size }) {
-  const arm = rollup.arms[id];
+export function foldWalk(rollup, id, walk, { orders, size }, arm = rollup.arms[id]) {
   if (walk.silent) {
     count(arm.silent, walk.silent);
     return;
@@ -218,5 +221,11 @@ export function render(rollup) {
     }
     lines.push('');
   }
+  const n = rollup.tookOut;
+  lines.push('## How people really trade on after taking out a quarter or more', '');
+  lines.push(`Nearer to the old size: ${n.same} people. Nearer to the size in proportion: ${n.smaller}. Even: ${n.even}. Times: ${JSON.stringify(n.times)}.`, '');
+  lines.push('## Only accounts that end where the exchange says', '', '| Arm | It spoke to | Helped / hurt | by chance | Saved / newly ruined |', '| --- | ---: | ---: | ---: | ---: |');
+  for (const [arm, a] of Object.entries(rollup.near))
+    lines.push(`| \`${arm}\` | ${a.spoke} | ${a.helped} / ${a.hurt} | ${byChance(a.helped, a.hurt).toExponential(1)} | ${a.saved} / ${a.newlyRuined} |`);
   return lines.join('\n');
 }

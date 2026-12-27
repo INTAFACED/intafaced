@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  afterOwnWithdrawals,
   APP_RULE_ARMS,
   firstTradeOf,
   FIRST_ORDER_ARMS,
@@ -247,4 +248,14 @@ test('the first order: a trade that dips and comes back is the price of the stop
   assert.equal(w.stopped, true);
   assert.equal(usd(w.endReal), 1200);
   assert.equal(verdictOf(w), 'hurt');
+});
+
+test('after taking out half: orders half as big are in proportion, as big as before are the same', () => {
+  const round = (h, size) => [fill(h, 'buy', size, 100, 0), fill(h + 1, 'sell', size, 100, size, 0)];
+  const moves = [{ what: 'withdrawal', amount: '-500', worth: '-500', atMs: T0 + 20 * HOUR }];
+  const before = [...round(1, 10), ...round(3, 10), ...round(5, 10)];
+  const how = (size) => afterOwnWithdrawals(person({ money: 1000, moves, fills: [...before, ...round(30, size), ...round(32, size), ...round(34, size)] }));
+  assert.deepEqual(how(5), { same: 0, smaller: 1 });
+  assert.deepEqual(how(9), { same: 1, smaller: 0 });
+  assert.deepEqual(afterOwnWithdrawals(person({ money: 1000, moves, fills: [...before, ...round(30, 5)] })), { same: 0, smaller: 0 });
 });

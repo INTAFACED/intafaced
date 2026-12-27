@@ -247,7 +247,7 @@ export function startingMoney(account) {
  * One person twice. `spec` null: nobody says anything. `ownSums`: the second world never takes the exchange's figure for a closed
  * trade, but works out each from its own entry. It has to end where the first one does, or the account isn't rebuilt well.
  */
-export function walkTwoWorlds(account, spec, { ownSums = false } = {}) {
+export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal = null } = {}) {
   const { marketMap, candlesByCoin } = account;
   const startMs = account.firstEventMs;
   // What came before the first fill is in the money it begins with.
@@ -550,6 +550,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false } = {}) {
   };
 
   const onMove = (m) => {
+    if (m.what === 'withdrawal' && onOwnWithdrawal) onOwnWithdrawal(m.atMs, realEq(), abs(m.worth));
     realDay.flow(realEq(), m.worth);
     theirDay.flow(theirWorth(), m.worth);
     real.cash = add(real.cash, m.worth);
@@ -631,6 +632,39 @@ export function walkTwoWorlds(account, spec, { ownSums = false } = {}) {
     movedOut,
     pot,
   };
+}
+
+const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+/**
+ * How somebody really traded on after taking out at least a quarter of their money: orders that open in the 14 days before and after,
+ * up to the next deposit or withdrawal, at least three each. For each such time: nearer to the old size, or to the old size in
+ * proportion to what was left?
+ */
+export function afterOwnWithdrawals(account) {
+  const orders = new Map();
+  for (const f of account.fills) {
+    if (f.before !== ZERO && f.before > ZERO !== (f.side === 'buy')) continue;
+    const o = orders.get(keyOf(f)) ?? { at: f.atMs, worth: ZERO };
+    o.worth = add(o.worth, mul(f.size, f.price, 'half-up'));
+    orders.set(keyOf(f), o);
+  }
+  const opening = [...orders.values()].map((o) => ({ at: o.at, usd: Number(o.worth) / 1e18 }));
+  const moves = account.moves.filter((m) => m.worth !== ZERO).map((m) => m.atMs);
+  const out = { same: 0, smaller: 0 };
+  walkTwoWorlds(account, null, {
+    onOwnWithdrawal: (at, equity, amount) => {
+      if (equity < MIN_START || amount * 4n < equity || amount >= equity) return;
+      const left = 1 - Number(amount) / Number(equity);
+      const from = Math.max(at - 14 * DAY_MS, ...moves.filter((m) => m < at));
+      const to = Math.min(at + 14 * DAY_MS, ...moves.filter((m) => m > at));
+      const before = opening.filter((o) => o.at > from && o.at < at).map((o) => o.usd);
+      const after = opening.filter((o) => o.at > at && o.at < to).map((o) => o.usd);
+      if (before.length < 3 || after.length < 3) return;
+      const by = Math.log(middle(after) / middle(before));
+      out[Math.abs(by - Math.log(left)) < Math.abs(by) ? 'smaller' : 'same'] += 1;
+    },
+  });
+  return out;
 }
 
 /** Money there at the start and everything that came in. */

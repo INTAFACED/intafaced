@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { APP_RULE_ARMS, firstTradeOf, FIRST_ORDER_ARMS, moneyIn, rebuiltWell, startingMoney, walkFirstOrder, walkTwoWorlds } from './app-rules.mjs';
+import { afterOwnWithdrawals, APP_RULE_ARMS, firstTradeOf, FIRST_ORDER_ARMS, moneyIn, rebuiltWell, startingMoney, walkFirstOrder, walkTwoWorlds } from './app-rules.mjs';
 import { count, createRollup, foldWalk, ownCheck } from './app-rules-rollup.mjs';
 import { assertAnonymizedForPublicRepo, classifyAccount, randomRowId, shardForAddress } from './classifier.mjs';
 import { abs, buildMarginTiers, formatDec, ZERO } from './money.mjs';
@@ -47,6 +47,8 @@ for (const row of list.leaderboardRows ?? []) {
 }
 // The last eight characters of an address have nothing to do with how somebody did.
 queue.sort((x, y) => (x.slice(-8) < y.slice(-8) ? -1 : 1));
+// The second run begins at the other end, so it never meets anybody the first one looked at.
+if (process.env.FROM_THE_END === 'true') queue.reverse();
 console.log(`Machine ${shard} of ${shards}: ${queue.length} on the list, ${target} wanted`);
 
 const rowOf = {
@@ -125,10 +127,20 @@ async function one(addr) {
       rollup.people += 1;
       count(rollup.bySize, size);
       count(rollup.byFate, cls.fate);
-      for (const arm of APP_RULE_ARMS) foldWalk(rollup, arm.id, walkTwoWorlds(year, arm), { orders: year.totalOrders, size });
       const last = year.recordPoints.at(-1);
-      const end = walkTwoWorlds(year, null).endReal;
-      if (last && abs(end - last.worth) * 20n <= moneyIn(year)) rollup.nearExchange += 1;
+      const near = last !== undefined && abs(walkTwoWorlds(year, null).endReal - last.worth) * 20n <= moneyIn(year);
+      if (near) rollup.nearExchange += 1;
+      for (const arm of APP_RULE_ARMS) {
+        const walk = walkTwoWorlds(year, arm);
+        foldWalk(rollup, arm.id, walk, { orders: year.totalOrders, size });
+        if (near) foldWalk(rollup, arm.id, walk, { orders: year.totalOrders, size }, rollup.near[arm.id]);
+      }
+      const took = afterOwnWithdrawals(year);
+      if (took.same + took.smaller > 0) {
+        count(rollup.tookOut, took.same > took.smaller ? 'same' : took.smaller > took.same ? 'smaller' : 'even');
+        count(rollup.tookOut.times, 'same', took.same);
+        count(rollup.tookOut.times, 'smaller', took.smaller);
+      }
     }
   } else count(rollup.leftOut, 'no trade this year or no starting money');
 

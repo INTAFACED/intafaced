@@ -104,6 +104,7 @@ jobs:
           SHARD_TOTAL: ${{ needs.prepare.outputs.pilot == 'true' && '997' || needs.prepare.outputs.shards }}
           TARGET_PER_SHARD: ${{ needs.prepare.outputs.target }}
           MAX_MINUTES: ${{ needs.prepare.outputs.minutes }}
+          FROM_THE_END: 'true'
         run: |
           node --max-old-space-size=6144 tooling/replay-lines/fetch-shard-app-rules.mjs \
             "$RUNNER_TEMP/prep/candles-beta2.json.gz" "$RUNNER_TEMP/prep/candles-4h.json.gz" "$RUNNER_TEMP/out/machine-${{ matrix.shard }}.json"
