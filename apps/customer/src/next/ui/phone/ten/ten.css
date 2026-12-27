@@ -241,6 +241,10 @@
     border-radius: calc(11px * var(--k));
     text-align: start;
   }
+  /* Rows of the list pass under it. */
+  & button::before {
+    background: linear-gradient(rgba(var(--g2), 0.9), rgba(var(--g1), 0.95));
+  }
   & span {
     flex: 1;
     min-width: 0;
