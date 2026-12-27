@@ -119,8 +119,7 @@ export function everyday(t, user) {
     await press(button(sheet, limit === undefined ? 'Now' : 'At a price'));
     if (limit !== undefined) await box(/^At or (below|above), a price$/).fill(String(limit));
     if (leverage) await press(button(sheet, `${leverage}×`));
-    if (stop === false || stop === null) await press(button(sheet, 'None'));
-    else if (stop) await box(/^Auto-(sell|close), a price$/).fill(String(stop));
+    if (stop !== undefined) await box(/^Auto-(sell|close), a price$/).fill(String(stop || ''));
     if (target) await box('Target, a price').fill(String(target));
     await reviewed(sheet, button(sheet, 'Review'), `${side} ${worth} of ${coin}`);
     return held(/^Hold to (long|short)/i, `${side} ${worth} of ${coin}`, otherBook, send);
