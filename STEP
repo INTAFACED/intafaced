@@ -1,6 +1,10 @@
-const ex = kit.here.exchange; const user2 = user;
-const post = async (at, body) => (await fetch(ex + at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
-const venueId = (await (await fetch(ex + '/venue')).json()).venue.id; const account = { venueId, owner: user2, subAccount: null };
-const c = (await post('/account-copy', { account })).value.copy; const waiting = (await post('/open-orders', { account })).value;
-print('WHO', JSON.stringify(c).match(/0x[0-9a-fA-F]{40}/g)?.find((a) => a.toLowerCase() !== user2.toLowerCase()) ?? 'none');
-const by = {}; for (const o of waiting ?? []) { const k = `${o.symbol} ${o.side} ${o.reduceOnly ? 'closes only' : ''}`; by[k] = (by[k] ?? 0) + 1; } print('open orders', waiting?.length, JSON.stringify(by).slice(0, 600));
+const seenOf = async (p, path) => {
+  await p.page.goto('about:blank');
+  await p.page.goto(kit.PUBLIC + path, { waitUntil: 'commit' });
+  const box = { '/money': '.m-all', '/money/activity': '.a-made' }[path];
+  const stands = box ? await p.page.waitForFunction((b) => { const el = document.querySelector(b); const sum = el?.querySelector('strong')?.textContent ?? ''; return /\$\s?[\d,]/.test(sum) && !/until|was|had|last/i.test(el.querySelector('h2')?.textContent ?? '') ? Math.round(performance.now()) : false; }, box, { timeout: 90000, polling: 50 }).then((h) => h.jsonValue()).catch(() => null) : null;
+  await kit.wait(4000);
+  const s = await p.page.evaluate(async () => { const gaps = []; let last = performance.now(); const end = last + 10000; while (performance.now() < end) { await new Promise((d) => setTimeout(d, 10)); const now = performance.now(); gaps.push(now - last - 10); last = now; } gaps.sort((a, b) => a - b); return [Math.round(gaps.filter((g) => g > 50).reduce((n, g) => n + g, 0)), Math.round(gaps.at(-1)), Math.round(gaps.reduce((n, g) => n + g + 10, 0))]; });
+  return `${path} now-figure after ${stands} ms, then of ${s[2]} ms stood still ${s[0]}, longest ${s[1]}`;
+};
+for (const path of ['/money', '/money/activity', '/trade/futures']) print(await seenOf(t, path));
