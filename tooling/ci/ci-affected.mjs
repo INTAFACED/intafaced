@@ -70,7 +70,7 @@ const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_
 // The app's own folder. Everything outside reaches it only through the door (app/next-door.ts, held by next/wall.test.ts), so
 // until the launch a change in there waits for its own tests alone (project-state decision PR #5549).
 const NEXT_FRONT = 'apps/customer/src/next/';
-export const NEXT_SHARD = 'next';
+export const NEXT_SHARDS = ['next 1/2', 'next 2/2'];
 export const onlyNextFront = (files, early = building) =>
   early && files.some((f) => f.startsWith(NEXT_FRONT)) && files.every((f) => f.startsWith(NEXT_FRONT) || f.endsWith('.md'));
 
@@ -297,7 +297,7 @@ export function baseRef(env = process.env) {
 
 export function bareShards(matrix, list = getShardList(), tested = null) {
   return matrix.filter((id) => {
-    if (id === NEXT_SHARD) return true;
+    if (NEXT_SHARDS.includes(id)) return true;
     const m = /^(\d+)\/(\d+)$/.exec(id);
     if (m === null) return Array.isArray(tested) && tested.length > 0 && !needsServices({ names: tested });
     return Number(m[2]) === list.length && !needsServices(list[Number(m[1]) - 1]);
@@ -307,7 +307,7 @@ export function bareShards(matrix, list = getShardList(), tested = null) {
 // `tested`: what the one job of a small change tests, or null when nobody could say.
 export function evmShards(matrix, list = getShardList(), tested = null) {
   return matrix.filter((id) => {
-    if (id === NEXT_SHARD) return false;
+    if (NEXT_SHARDS.includes(id)) return false;
     const m = /^(\d+)\/(\d+)$/.exec(id);
     if (m === null) return tested === null || needsEvm({ names: tested });
     return Number(m[2]) !== list.length || needsEvm(list[Number(m[1]) - 1]);
@@ -338,7 +338,7 @@ function githubOutput(flags, tested = [], nextOnly = false) {
   for (const line of lines) console.log(line);
   if (tested === null) console.log('turbo could not list the tested packages: all the shards run');
   else if (tested.length) console.log(`tested packages (${tested.length}): ${tested.join(' ')}`);
-  const matrix = nextOnly ? [NEXT_SHARD] : shardMatrix(flags, tested);
+  const matrix = nextOnly ? NEXT_SHARDS : shardMatrix(flags, tested);
   const shards = `shards=${JSON.stringify(matrix)}`;
   const bare = `bare=${JSON.stringify(bareShards(matrix, undefined, tested))}`;
   const evm = `evm=${JSON.stringify(evmShards(matrix, undefined, tested))}`;
