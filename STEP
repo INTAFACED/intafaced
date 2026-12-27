@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:/Review/}).click(); await page.waitForTimeout(3000);
-await t.snap('review-long');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/Hold|Confirm|Place|Buy/i.test(x)));
+const b = page.getByRole('button',{name:/Confirm/});
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
+await page.waitForTimeout(8000);
+await t.snap('long-open');
