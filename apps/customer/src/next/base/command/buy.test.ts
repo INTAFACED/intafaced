@@ -388,7 +388,7 @@ it('leads "show my trades" to where a visitor pastes an address, and on the desk
 it('asks a visitor\u2019s own wallet for the address only on the press, and reads it like a pasted one', async () => {
   const address = `0x${'aB'.repeat(20)}`,
     asked = vi.fn(async (): Promise<string | null> => address),
-    read = vi.fn(async () => ({ at: 'read', visiting: true }) as unknown as CopyNow),
+    read = vi.fn(async () => partial<Extract<CopyNow, { at: 'read' }>>({ at: 'read', visiting: true })),
     visit = vi.fn(),
     who = { as: 'visitor' as 'visitor' | 'person', name: null, blocked: null };
   const out = partial<Plug>({
