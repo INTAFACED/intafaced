@@ -3,8 +3,9 @@ import { utcDay } from '../shared.ts';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { Plug, Step, Trade } from '../../plug.ts';
 import { useLive } from '../use-live.ts';
-import { draw, type Inks, type Shape } from './draw.ts';
+import type { Inks } from './draw.ts';
 import { covers, span, stepFor, STEPS, stepTime } from './facts.ts';
+import type { Shape } from './sizes.ts';
 
 export type Card = { is: 'drawing' } | { is: 'none'; why: string } | { is: 'ready'; canvas: HTMLCanvasElement; url: string; name: string };
 let letters: Promise<unknown> | null = null;
@@ -67,8 +68,9 @@ export function useCard(plug: Plug, trade: Trade, ink: Inks, shape: Shape, dolla
       return;
     }
     let alive = true;
-    void ready()
-      .then(() => {
+    // How it is drawn is a file of its own: nobody waits for it before they ask for a picture.
+    void Promise.all([import('./draw.ts'), ready()])
+      .then(([{ draw }]) => {
         if (!alive) return;
         const canvas = document.createElement('canvas');
         draw(canvas, {

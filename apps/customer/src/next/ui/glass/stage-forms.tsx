@@ -14,6 +14,7 @@ import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
 import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
 import type { Bill, Book, Dec, Draft, Live, MarketId, Preview, Problem, Quote } from '../../plug.ts';
@@ -194,7 +195,8 @@ export function TradeForm({
     hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
     safeOrBillsUnread =
       (Boolean(plug.bills) && billsFeed.is !== 'known') || (safeOn && Boolean(plug.safeMoney) && safeSettingFeed.is !== 'known'),
-    mark = known(useLive(plug.quote(market)))?.mark,
+    quote = known(useLive(plug.quote(market))),
+    mark = quote?.mark,
     all = useMarks(a);
   useKnown(plug.previewChanges);
   useKnown(hasBills || hasSafeTarget ? plug.money?.places : undefined);
@@ -223,7 +225,7 @@ export function TradeForm({
   const [when, wait] = useState<When>(waits ? 'at' : 'now'),
     [rest, lay] = useState<string>(waits ?? ''),
     /** What it waits for. */ limit = when === 'at' ? good(rest) : null,
-    from = limit ?? mark,
+    /** What its stop and its target are counted from. */ from = limit ? startsAt(side, limit, quote) : mark,
     {
       same,
       against,
@@ -257,7 +259,7 @@ export function TradeForm({
         : typedTarget === null
           ? 'target'
           : null,
-    stopAt = less || stop === 'none' ? 'none' : typedStop === undefined ? (same?.stop?.trigger ?? offer) : typedStop,
+    stopAt = less || stop === 'none' ? 'none' : typedStop === undefined ? (stopFor(same?.stop?.trigger, side, limit) ?? offer) : typedStop,
     targetAt = less ? null : typedTarget === undefined ? (same?.target?.trigger ?? null) : typedTarget;
   // While it only makes that one smaller it can do nothing else: a price that dips a moment later never turns it into a trade of its own, without a stop.
   const how = limit ? { kind: 'limit' as const, price: limit } : { kind: 'market' as const },

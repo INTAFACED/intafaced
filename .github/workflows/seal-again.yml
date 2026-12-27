@@ -1,5 +1,5 @@
 # Has the merge seal judge a commit again each time one of the runs it reads finishes, by re-running the seal's own
-# newest run on it. It is a file of its own because the repository's Actions policy lets merge-seal.yml start on
+# newest run on it, unless that one stayed and was judged with it already. It is a file of its own because the repository's Actions policy lets merge-seal.yml start on
 # pull_request_target and issue_comment only. It holds no key and judges nothing.
 name: Judge again
 
@@ -26,6 +26,7 @@ jobs:
     permissions:
       contents: read # the default branch's scripts
       actions: write # re-run the seal's newest run on this commit
+      checks: read # which runs the seal was judged with
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,5 +39,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.workflow_run.head_sha }}
+          ENDED: ${{ github.event.workflow_run.id }}.${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
           API_BUDGET_WAIT_MIN: 61
         run: node tooling/ci/factory-switch.mjs --again

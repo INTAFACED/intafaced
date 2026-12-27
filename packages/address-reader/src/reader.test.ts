@@ -99,6 +99,19 @@ it('tells every kind of order apart, and an exit from the entry it hangs on', as
   expect(leverage.get('ETH')).toEqual({ leverage: 3, isolated: true });
 });
 
+// Catches: "Your BTC long has no auto-sell" about an account whose stop is number 101 of its orders (#19580).
+it('says that orders may be missing once the exchange named as many as it ever names, and counts no exit inside an entry as one', async () => {
+  const some = (many: number) => Array.from({ length: many }, (_, i) => order({ oid: 1_000 + i }));
+  const cut = async (orders: Moment['orders']) => (await reading({ open: [position()], orders }).reader.account(ADDRESS)).ordersCut;
+  const inside = order({
+    oid: 1,
+    children: [order({ oid: 2, orderType: 'Stop Market', isTrigger: true, triggerPx: '90000.0', side: 'A' })],
+  });
+  expect(await cut(some(100))).toBe(true);
+  expect(await cut([...some(98), inside])).toBe(false);
+  expect(await cut([])).toBe(false);
+});
+
 it('says whose account a trading key trades for, and which other accounts somebody has', async () => {
   const { exchange, reader } = reading({});
   exchange.answers['userRole'] = { role: 'agent', data: { user: ADDRESS } };

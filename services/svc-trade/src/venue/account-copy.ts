@@ -63,11 +63,15 @@ const refusalOf: RefusalOf = (err) => {
 
 const some = (amount: Amount | null): string | null => (amount === null ? null : formatAmount(amount));
 
-type Source = Pick<AccountCopyMade, 'address' | 'at' | 'steady' | 'there' | 'here' | 'elsewhere' | 'left' | 'leftInAll' | 'turned'>;
-const sourceOf = ({ address, at, steady, there, here, elsewhere, left, leftInAll, turned }: Source) => ({
+type Source = Pick<
+  AccountCopyMade,
+  'address' | 'at' | 'steady' | 'ordersCut' | 'there' | 'here' | 'elsewhere' | 'left' | 'leftInAll' | 'turned'
+>;
+const sourceOf = ({ address, at, steady, ordersCut, there, here, elsewhere, left, leftInAll, turned }: Source) => ({
   address,
   at: at.toISOString(),
   steady,
+  ...(ordersCut && { ordersCut }),
   there: formatAmount(there),
   here: formatAmount(here),
   elsewhere: some(elsewhere),
