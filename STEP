@@ -1,9 +1,9 @@
 t = await home('laptop');
-const p = t.page; await p.setViewportSize({ width: 1536, height: 730 });
-const o = new URL(p.url()).origin, out = [], bad = [];
-p.on('pageerror', (e) => bad.push(e.message.slice(0, 120))); p.on('response', (r) => { if (r.status() >= 400) bad.push(r.status() + ' ' + new URL(r.url()).pathname.slice(0, 60)); });
-for (const [n, u] of [['home', '/home'], ['markets', '/markets'], ['money', '/money'], ['activity', '/activity'], ['desk-film', '/trade/futures?from=film&place=charts&layout=2'], ['account', '/account']]) {
-  const s = Date.now(); await p.goto(o + u, { waitUntil: 'commit' }); await p.waitForTimeout(6500); await t.snap('r-' + n);
-  const x = await p.locator('body').innerText(); out.push([n, p.url().replace(o, ''), x.length, (x.match(/[^\n]*(can't be|Waiting for|Reading|slow right now|not reached|Try again)[^\n]*/g) ?? []).slice(0, 5)]);
+const p = t.page, o = new URL(p.url()).origin, out = [];
+for (const u of ['/home', '/trade/futures?from=film&place=charts&layout=2', '/home', '/trade/futures?from=film&place=charts&layout=2']) {
+  const s = Date.now(); let full = null, n = null; await p.goto(o + u, { waitUntil: 'commit' });
+  await p.waitForTimeout(700);
+  for (; Date.now() - s < 11000; ) { n = ((await p.locator('body').innerText()).match(/Waiting for history|Loading candles/g) ?? []).length; if (n === 0) { full = Date.now() - s; break; } await p.waitForTimeout(100); }
+  out.push([u.slice(0, 14), full, n]);
 }
-print(JSON.stringify({ out, bad: [...new Set(bad)] }));
+print(JSON.stringify(out));
