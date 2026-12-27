@@ -1,3 +1,6 @@
-await home(); await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(5000);
-print(page.url(), (await page.locator('body').innerText()).slice(0, 1500));
-await t.snap('money');
+await page.locator('a:visible,button:visible').filter({ hasText: /^Desk$/ }).first().click(); await page.waitForTimeout(6000);
+print(page.url());
+const tk = page.locator('.ticket:visible').first();
+print((await tk.innerText()).slice(0, 700));
+print('size', await tk.locator('[data-label="Size"] input, [data-label="How much can you lose?"] input').first().inputValue(), await tk.locator('.unitNow').first().innerText().catch(() => 'no unit'));
+await t.snap('desk1');
