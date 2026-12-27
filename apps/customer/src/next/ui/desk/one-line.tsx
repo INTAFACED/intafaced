@@ -22,6 +22,7 @@ export const DESK_URGENCY_RANK: Readonly<Record<Urgency, number>> = {
   'day-limit': 2,
   'safe-money': 3,
   win: 4,
+  told: 5,
 };
 
 interface DeskClaimStore {

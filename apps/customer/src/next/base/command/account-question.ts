@@ -219,7 +219,8 @@ function read(s: Seen, q: Question): Row {
     if (q.intent === 'transfers') facts.moves = current(p.money?.moves);
     if (q.intent === 'safety' || q.intent === 'sleep' || q.intent === 'trouble') {
       const shared = p.lines?.now.read();
-      line = shared?.is === 'known' ? shared.value : null;
+      // What a stop sold says nothing about what is open now.
+      line = shared?.is === 'known' && shared.value?.moment !== 'sold' ? shared.value : null;
       facts.line = line;
       facts.worstDay = current(p.lines?.worstDay);
       // A program allowed to trade tomorrow affects the overnight check, not what's open right now.

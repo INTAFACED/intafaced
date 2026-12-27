@@ -393,7 +393,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     if (!oneLine && laterId !== null) setLaterId(null);
   }, [oneLine, laterId]);
   const pushOffer = usePushOffer(plug);
-  const phoneOneLine = oneLine && laterId !== oneLine.id ? oneLine : null;
+  // What a stop sold asks for nothing, so it never stands in the place of what does.
+  const phoneOneLine = oneLine && laterId !== oneLine.id && !(oneLine.moment === 'sold' && need.length > 0) ? oneLine : null;
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)
@@ -728,11 +729,13 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
     onPress();
   };
 
+  const sold = line.moment === 'sold',
+    title = sold ? 'Last trade' : 'Needs you';
   return (
-    <Pane className="needs warm one-line-pane" needs label="Needs you">
+    <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
       <Title
         more={
-          urgencyOf(line) !== 'forced' && line.press !== null && !confirmMost ? (
+          urgencyOf(line) !== 'forced' && line.press !== null && !sold && !confirmMost ? (
             <button
               type="button"
               className="dim"
@@ -746,7 +749,7 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
           ) : null
         }
       >
-        Needs you
+        {title}
       </Title>
       {confirmMost ? (
         <>
