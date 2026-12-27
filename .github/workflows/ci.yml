@@ -3,18 +3,21 @@ on: { workflow_dispatch: {} }
 permissions: { contents: read }
 jobs:
   tb:
-    strategy: { fail-fast: false, matrix: { n: [1, 2, 3], how: ["X=1", "LAB_NOCHECK=1", "LAB_NOCHECK=1 LAB_SKIP=1", "LAB_NOCHECK=1 LAB_SKIP=1 LAB_CHECKERS=1", "LAB_NOCHECK=1 LAB_SKIP=1 LAB_CHECKERS=2", "LAB_NOCHECK=1 LAB_SKIP=1 LAB_CHECKERS=1 GOGC=300", "LAB_CHECKERS=1"] } }
+    strategy: { fail-fast: false, matrix: { n: [0, 1, 2, 3, 4, 5] } }
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/node-modules
       - run: |
           while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
-          export ${{ matrix.how }}
-          a=$(date +%s.%N); read -r _ u n s _ < /proc/stat; c0=$((u+n+s))
-          pnpm turbo run build typecheck --env-mode=loose > /tmp/out 2>&1; rc=$?
-          read -r _ u n s _ < /proc/stat; b=$(date +%s.%N)
-          echo "LAB ${{ matrix.how }} rc $rc wall $(echo "$b - $a" | bc) cpu $(( (u+n+s-c0)/100 )) mem $(awk '/MemAvail/{print $2/1e6}' /proc/meminfo)"
-          grep -E "Tasks:|Cached:|LABSKIP|LABKEEP" /tmp/out | sed 's/^/LAB  /'
-          for d in $(ls -d packages/*/dist services/*/dist tooling/*/dist 2>/dev/null); do echo "LABDIST $d $(cd $d && find . -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"; done
-          [ $rc = 0 ] || tail -40 /tmp/out
+          arms=('main X=1' 'nocheck LAB_NOCHECK=1' 'nocheck+skip LAB_NOCHECK=1 LAB_SKIP=1' 'one LAB_CHECKERS=1' 'all LAB_NOCHECK=1 LAB_SKIP=1 LAB_CHECKERS=1' 'all+gc LAB_NOCHECK=1 LAB_SKIP=1 LAB_CHECKERS=1 GOGC=300')
+          pnpm turbo run build typecheck --env-mode=loose --force > /tmp/warm 2>&1
+          for i in 0 1 2 3 4 5; do
+            arm="${arms[$(( (i + ${{ matrix.n }}) % 6 ))]}"; name="${arm%% *}"; vars="${arm#* }"
+            rm -rf packages/*/dist services/*/dist tooling/*/dist apps/*/dist apps/*/.next
+            a=$(date +%s%3N); read -r _ u n s _ < /proc/stat; c0=$((u+n+s))
+            env $vars pnpm turbo run build typecheck --env-mode=loose --force > /tmp/out 2>&1; rc=$?
+            read -r _ u n s _ < /proc/stat; b=$(date +%s%3N)
+            echo "LAB m${{ matrix.n }} $name rc $rc wall $(( (b-a)/100 )) cpu $(( (u+n+s-c0)/100 ))"
+            echo "LABDIST m${{ matrix.n }} $name $(find packages/*/dist services/*/dist tooling/*/dist -type f 2>/dev/null | sort | xargs sha256sum | sha256sum | cut -c1-16)"
+          done
