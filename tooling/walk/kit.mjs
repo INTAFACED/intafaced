@@ -205,12 +205,16 @@ export async function getFunded(t) {
   await until('no play money for the new wallet', async () => (await venueMoney(made.address).catch(() => 0n)) > 0n);
   return made;
 }
-/** The two things the desk asks a person once, before a first order: may this browser trade, and our fee. */
+/** The two things the desk asks a person once, before a first order: may this browser trade, and our fee. Done when Review stands there. */
 export async function allowTrading(t) {
   await t.page.goto(`${PUBLIC}/trade/futures`);
-  const ask = t.page.getByRole('button', { name: /^Allow trading/ }).first();
-  await ask.click();
-  await ask.waitFor({ state: 'hidden' });
+  const ticket = t.page.getByRole('form', { name: /^Order for / });
+  const [ask, review] = [ticket.getByRole('button', { name: /^(Allow|Agree to the fee)/ }), ticket.locator('button[type="submit"]')];
+  await ask.or(review).first().waitFor();
+  for (const end = Date.now() + LONG; !(await vis(review)); await wait(200)) {
+    if (Date.now() > end) fail(`trading was not allowed: "${(await squash(ticket)).slice(0, 200)}"`);
+    if (await vis(ask.first())) await ask.first().click({ timeout: 2000 }).catch(noop);
+  }
 }
 /** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
 export async function another(size = 'laptop', name = 'second') {
