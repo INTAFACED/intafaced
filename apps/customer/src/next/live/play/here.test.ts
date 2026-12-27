@@ -133,6 +133,29 @@ async function sent(tab: Orders, made: Reviewed): Promise<Outcome> {
   return answer;
 }
 
+// Catches: "Not known" beside $10,000.00 for a whole minute, because the first question came before the list of markets and was refused at once.
+it('a question that comes before the list of markets waits for it, and one that waits too long is refused', async () => {
+  const market = pretendMarket();
+  let listed = false;
+  const { fedBy, here, hereFetch, offerHere } = await import('./index');
+  await import('./exchange');
+  fedBy({ ...market.real, markets: () => (listed ? market.real.markets() : null) });
+  offerHere(true);
+  const venue = venueApi(createApiClient({ fetch: hereFetch })),
+    of = here.read()!.address;
+  const never = await running(venue.accountHistory(of, 'day'));
+  expect(never.ok).toBe(false);
+  let answer: Awaited<ReturnType<typeof venue.accountHistory>> | null = null;
+  void venue.accountHistory(of, 'day').then((now) => (answer = now));
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(answer).toBeNull();
+  listed = true;
+  market.to(BTC, '50000', '50001');
+  await vi.advanceTimersByTimeAsync(500);
+  expect(answer).toMatchObject({ ok: true });
+  expect(left).toEqual([]);
+});
+
 describe('the account of this browser', () => {
   // Catches: somebody's first picture with another sum than 10,000.00, a trade they never made, or a past nobody had.
   it('begins with exactly 10,000 and nothing else, in the form the desk reads', async () => {

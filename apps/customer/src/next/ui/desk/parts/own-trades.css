@@ -53,6 +53,8 @@
     z-index: 1;
     margin-top: auto;
     background: var(--panel, #101112);
+    /* over the column's own margin as well, so that nothing shows below it or beside it */
+    box-shadow: 0 8px 0 5px var(--panel, #101112);
   }
   & .fillList > .spread {
     padding-bottom: 3px;

@@ -27,7 +27,7 @@
     .item.need:first-child > em,
     .ttl + .need > em,
     .c-bar .main,
-    .top > *,
+    .top > :not(.quiet),
     .hold,
     .hold-it
   ),

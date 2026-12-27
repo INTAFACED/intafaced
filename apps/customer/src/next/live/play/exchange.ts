@@ -40,6 +40,8 @@ const PRICES_EVERY_MS = 5_000;
 const BOOK_LIVES_MS = 15_000;
 /** So long an order waits for the first book of a market that nobody had open. */
 const READY_MS = 4_000;
+/** So long a question waits for the list of markets. Refused at once, a figure that is read once a minute would stay unknown that long. */
+const LIST_MS = 10_000;
 /** Markets that were asked about last, beside those with a trade or an order in them. */
 const ASKED_KEPT = 6;
 
@@ -196,7 +198,19 @@ export function openExchange({
     if (now || listFrom === null) return;
     now = make();
     holds();
+    for (const go of Array.from(listWaits)) go();
   };
+  const listWaits = new Set<() => void>();
+  const listComes = (): Promise<void> =>
+    new Promise((done) => {
+      const go = () => {
+        listWaits.delete(go);
+        clearTimeout(late);
+        done();
+      };
+      const late = setTimeout(go, LIST_MS);
+      listWaits.add(go);
+    });
   /** Another tab wrote it: the account is read again, and its trades are followed again. */
   const again = () => {
     if (!now) return;
@@ -264,6 +278,7 @@ export function openExchange({
       const at = new URL(url, 'http://here');
       const query = Object.fromEntries(at.searchParams);
       const trpc = at.pathname.startsWith(TRADE);
+      if (!now) await listComes();
       if (!now) return refused(503, 'trade.venue.venue_down', 'The list of markets hasn’t come yet.', trpc);
       const writes = method !== 'GET';
       if (writes && !kept.acts()) await kept.take();
@@ -289,6 +304,7 @@ export function openExchange({
       for (const stop of [...stops, ...watched.values()]) stop();
       watched.clear();
       now = null;
+      for (const go of Array.from(listWaits)) go();
     },
   };
 }
