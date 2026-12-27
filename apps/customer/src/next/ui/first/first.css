@@ -632,6 +632,10 @@
       order: 1;
       flex: 0 0 100%;
     }
+    /* Its list has as many rows as there is room for, so it follows the others and never makes the row taller itself. */
+    & > .aside > .movers {
+      contain: size;
+    }
   }
   /* An account that is only read has its question there alone. Its trades and the markets stand above it already. */
   .glass .home.ft-look {
