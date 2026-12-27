@@ -62,7 +62,7 @@ async function visit(when, happens, { full = false, slow = 1, on = 'close' } = {
     window.__hear = () => { for (const what of ['keydown', 'keyup', 'click', 'mousedown']) document.addEventListener(what, (e) => { const t = e.composedPath()[0], b = t.closest?.('button'); if (what !== 'click' && what !== 'mousedown') log.push(what + ' ' + e.code + (e.repeat ? ' again' : '')); else if (b) log.push(what + ' BUTTON ' + (b.getAttribute('aria-label') ?? b.textContent).slice(0, 24)); }, true); for (const what of ['pointerdown', 'pointerup']) addEventListener(what, (e) => (window.__press ??= []).push([what.slice(7), Math.round(performance.now()), Math.round(e.timeStamp)]), true); addEventListener('keydown', (e) => (window.__key ??= Math.round(e.timeStamp)), true); };
     window.__hear();
     addEventListener('storage', () => (window.__stored ??= performance.timeOrigin + performance.now()));
-    window.__came = []; for (const what of ['resize', 'storage', 'visibilitychange', 'blur']) addEventListener(what, (e) => window.__came.push(what + (e.key ? ' ' + e.key.slice(-14) : '') + ' ' + innerWidth + 'x' + innerHeight + ' ' + Math.round(performance.now())), true);
+    window.__came = []; for (const what of ['resize', 'storage', 'visibilitychange', 'blur', 'wheel', 'scroll', 'touchmove']) addEventListener(what, (e) => window.__came.push(what + (e.key ? ' ' + e.key.slice(-14) : '') + ' ' + innerWidth + 'x' + innerHeight + ' ' + Math.round(performance.now())), true);
     // One box goes on loading as long as this says so.
     window.__hold = ${JSON.stringify(when === 'coming')};
     new MutationObserver(() => {
@@ -123,7 +123,7 @@ for (const when of ['alone', 'coming', 'half']) for (const [name, happens] of Ob
   const through = (r.log ?? []).filter((x) => /BUTTON/.test(x)).length || r.open?.length, still = r.end?.there, keyed = /Shift|Enter/.test(name) && r.log?.some((x) => /keydown/.test(x)) && when !== 'alone', seen = name.startsWith('nothing') ? false : when !== 'alone' || /another tab/.test(name) ? r.got.seen : false;
   const fault = typeof r.got === 'string' || through || keyed || seen || (still && !/2\.6/.test(name)) || r.errors.length;
   if (fault) bad++;
-  say(`${fault ? 'FAULT' : 'good '} ${when.padEnd(6)} ${name.padEnd(38)} ${r.slow ? 'slower ' : ''}${r.at ? `over "${r.at}"` : ''} during ${JSON.stringify(r.got)}; desk heard ${JSON.stringify(r.log)}; open ${JSON.stringify(r.open)}; end ${JSON.stringify(r.end)}${through ? ' presses ' + JSON.stringify(r.presses) + ' gone ' + r.gone + ' marks ' + r.marks + ' came ' + r.came : ''} ${r.errors.join(' ')}`);
+  say(`${fault ? 'FAULT' : 'good '} ${when.padEnd(6)} ${name.padEnd(38)} ${r.slow ? 'slower ' : ''}${r.at ? `over "${r.at}"` : ''} during ${JSON.stringify(r.got)}; desk heard ${JSON.stringify(r.log)}; open ${JSON.stringify(r.open)}; end ${JSON.stringify(r.end)}${through ? ' presses ' + JSON.stringify(r.presses) + ' gone ' + r.gone : ''}${fault ? ' marks ' + r.marks + ' came ' + r.came : ''} ${r.errors.join(' ')}`);
 }
 console.log(bad ? `${bad} faults` : 'no fault');
 await b.close(); server.close(); process.exit(process.env.CI && bad ? 1 : 0);
