@@ -1402,8 +1402,8 @@ test('a call is never held longer than the app waits: it is answered as not sent
   const h = await frontHarness({ pauseFile, heldMost: () => 100 });
   try {
     fs.writeFileSync(pauseFile, '');
-    for (const path of ['/api/v1/venue/submit', '/api/bank/trpc/ownMoves.toWallet']) {
-      const answer = await h.ask(path, { body: { amount: '5' } });
+    const held = ['/api/v1/venue/submit', '/api/bank/trpc/ownMoves.toWallet'].map((path) => h.ask(path, { body: { amount: '5' } }));
+    for (const answer of await Promise.all(held)) {
       assert.equal(answer.status, 503);
       assert.deepEqual({ ...JSON.parse(answer.text), message: '' }, { code: 'edge.not_sent', message: '', sent: false });
     }

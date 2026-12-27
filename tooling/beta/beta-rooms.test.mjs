@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { generateKeyPair, sign } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import { betaPaths, syncRooms } from './beta-host.mjs';
 import { frontRoom, viewerToken } from './beta-front.mjs';
 import { revokeInvited } from './beta-invited.mjs';
@@ -15,6 +16,8 @@ import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
 process.env.TMPDIR = ownTemp();
 
+/** Two people's keys, made beside the first tests: finding their primes takes a while. */
+const keys = Promise.all([1, 2].map(() => promisify(generateKeyPair)('rsa', { modulusLength: 2048 })));
 const folder = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `beta-rooms-${name}-`));
 /** Lets everything else that is ready run first. */
 const turn = () => new Promise((resolve) => setImmediate(resolve));
@@ -265,21 +268,24 @@ test('a room that practises stands on a network of our own, on a database of its
   assert.notEqual(networks[1].child.signalCode ?? networks[1].child.exitCode, null, 'none is left behind');
 
   // One that never gets ready is an ordinary failure of this room, and ends with it.
-  for (const script of ['setInterval(() => {}, 1000)', 'process.exit(3)', 'console.log("READY nonsense"); setInterval(() => {}, 1000)']) {
+  const never = ['setInterval(() => {}, 1000)', 'process.exit(3)', 'console.log("READY nonsense"); setInterval(() => {}, 1000)'];
+  const ends = async (script) => {
+    const apart = roomPaths(folder('never'));
     const bad = program(script);
     let last;
     const lacks = keep(bad, {
-      paths,
+      paths: apart,
       say: () => undefined,
       sleep: noNextTry,
       version: () => 'v1',
-      practise: () => (last = practiceOf(bad, { paths, repo, withinMs: 300 })),
+      practise: () => (last = practiceOf(bad, { paths: apart, repo, withinMs: 300 })),
       prepare: (_env, practice) => practice(),
       start: () => assert.fail('started without its network'),
     });
     await until(() => lacks.state.last.startsWith('not started') && (last.child.exitCode ?? last.child.signalCode) !== null);
     await lacks.stop();
-  }
+  };
+  await Promise.all(never.map(ends));
 });
 
 test("partner desks ask the exchange only while the beta's own desk trades elsewhere", async () => {
@@ -391,7 +397,7 @@ test("a room is open to the beta's guests alone, and says so when it is away", a
   });
   const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
   const [one] = ROOMS;
-  const [login, stranger] = [1, 2].map(() => generateKeyPairSync('rsa', { modulusLength: 2048 }));
+  const [login, stranger] = await keys;
   const certs = async () => [{ ...login.publicKey.export({ format: 'jwk' }), kid: 'one' }];
   const front = frontRoom(one, { upstream: await listen(service), invitedFile, tunnelFile, cacheMs: 0, certs });
   const port = await listen(front);

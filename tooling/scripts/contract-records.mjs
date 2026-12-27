@@ -1,12 +1,27 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire, registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { registrySource } from '../../packages/contracts/scripts/procedure-registry.mjs';
 import { resolveEsbuild } from './fast-emit-ts.mjs';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
+
+/** What refuses a record without a door. Nobody reads the registry it writes here, so nobody waits for Prettier to lay that out. */
+async function registryReader() {
+  const asItIs = 'export default { resolveConfig: async () => null, format: async (text) => text };';
+  const hooks = registerHooks({
+    resolve: (specifier, context, next) =>
+      specifier === 'prettier'
+        ? { url: `data:text/javascript,${encodeURIComponent(asItIs)}`, shortCircuit: true }
+        : next(specifier, context),
+  });
+  try {
+    return (await import('../../packages/contracts/scripts/procedure-registry.mjs')).registrySource;
+  } finally {
+    hooks.deregister();
+  }
+}
 
 /** Our own packages are read from their source, so nothing has to be built first. */
 const ownSource = {
@@ -38,6 +53,7 @@ export async function contractRecords() {
   });
   // The bundler works in a process of its own meanwhile.
   const doors = (async () => {
+    const registrySource = await registryReader();
     for (const name of ['contracts', 'exchange-contract', 'ledger-client'])
       await registrySource(join(REPO, 'packages', name), 'RECORDS', './procedure.js');
   })();
