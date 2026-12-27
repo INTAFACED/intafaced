@@ -63,8 +63,12 @@ async function namesOf(people: Person[], orders: OrderView[]): Promise<string[]>
 const found = (text: string, names: string[]): string[] => names.filter((name) => text.toLowerCase().includes(name.toLowerCase()));
 
 describe("the leader's list shows what the pay needs", () => {
-  it('today is rounded, hourly and only with five who traded; the pay is exact for closed days alone; no answer names a member', async () => {
-    world = await World.open();
+  // Catches: five wallets of the leader's own that switch a number for today on, and with it what the one real member just did.
+  it.each([
+    ['today has no number, however many traded', false],
+    ['in practice today is rounded, hourly and only with five who traded', true],
+  ])('%s; the pay is exact for closed days alone; no answer names a member', async (_what, practice) => {
+    world = await World.open(practice ? { PARTNER_DESK_PRACTICE: 'on' } : {});
     const { leader, desk, member: first } = await world.desk();
     const members = [first];
     while (members.length < 5) members.push(await world.member(desk));
@@ -100,14 +104,15 @@ describe("the leader's list shows what the pay needs", () => {
     expect((await told()).today, 'five, and the fifth in this very hour').toEqual(nothingYet);
     const five = await hour(13);
     // Exactly 1.51375: five times 0.25, and 0.26375.
-    expect(five).toMatchObject({ about: '1.5', until: `${dayOf(tomorrow)}T13:00:00.000Z` });
+    if (practice) expect(five).toMatchObject({ about: '1.5', until: `${dayOf(tomorrow)}T13:00:00.000Z` });
+    else expect(five, 'five have traded').toEqual(nothingYet);
     await trade(1, '0.2');
     expect((await told()).today, 'it moves with the hour and not with a trade').toEqual(five);
-    expect((await hour(14)).about).toBe('4');
+    expect((await hour(14)).about).toBe(practice ? '4' : null);
     const open = { month: '0', total: '0', closedDays: 0, lastClosedDay: null };
     expect(await told()).toMatchObject(open);
     expect((await leader.desk(desk.id)).members).toEqual(
-      [1, 2, 3, 4, 5].map((member) => ({ member, here: true, feeSigned: true, trades: false, broughtAbout: '0' })),
+      [1, 2, 3, 4, 5].map((member) => ({ member, here: true, feeSigned: true, trades: false, broughtAbout: '0', madeUp: false })),
     );
     expect(await leader.statementAsLeader(desk.id, day(tomorrow))).toMatchObject({
       state: 'open',
@@ -262,7 +267,7 @@ it('the invitation says it before somebody joins, and the terms they agree to ho
   const { desk } = await world.desk();
   const terms = JSON.stringify(await (await fetch(`${world.serviceUrl}/v1/invites/${desk.inviteCode}`)).json());
   expect(terms).toContain(
-    'Your leader sees a number instead of you, how far you are and about what you bring in: not who you are, and not which trades. Trades on Hyperliquid are public, so in a small group your leader could still work out which are yours.',
+    'Your leader sees a number instead of you, how far you are and about what you bring in: not who you are, and not which trades. Trades on Hyperliquid are public, so in a small group, or one that is mostly your leader’s own accounts, they could still work out which are yours.',
   );
 });
 

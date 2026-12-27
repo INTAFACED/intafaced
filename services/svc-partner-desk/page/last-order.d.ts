@@ -16,6 +16,7 @@ export function lastOrder(page: {
   unclear(): LastOrder | null;
   place(order: PrepareOrder): Promise<OrderView | null>;
   ask(): Promise<OrderView | null>;
+  boughtNothing(): boolean;
   see(orders: readonly OrderView[]): OrderView | null;
   told(order: Pick<OrderView, 'id' | 'state' | 'inDoubt'>): void;
   letGo(key: string): void;

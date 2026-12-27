@@ -1,7 +1,8 @@
 /**
  * Where the money isn't real, six people who aren't real either join a group and trade in it, so that one person alone sees what a leader of a
- * full group sees. Each has a wallet of their own and goes the way of every member, through the same calls: the service can't tell them apart
- * and treats them no differently. Their keys are gone once they are done, and outside practice nothing here runs.
+ * full group sees. Each has a wallet of their own and goes the way of every member, through the same calls. They join as what they are, so the
+ * service marks them for good, and each of the six has one place that is taken once. Their keys are gone once they are done, and outside practice
+ * nothing here runs.
  */
 import { onPrice, orderFor } from './market.js';
 import { allowKey } from './person.js';
@@ -18,7 +19,6 @@ const PEOPLE = [
   { side: 'sell', coin: 'HYPE', usd: '7600' },
   null,
 ];
-export const CREW = PEOPLE.length;
 
 /** The order for this wish at the price of now. */
 async function orderNow(wish) {
@@ -35,7 +35,7 @@ async function orderNow(wish) {
   throw new Error('The prices didn’t come. Try again in a moment.');
 }
 
-async function one(group, inviteCode, wish) {
+async function one(group, inviteCode, place) {
   const key = newKey(),
     address = addressOf(key);
   const { nonce, message } = await api('POST', '/v1/session/challenge', { address }, {}, null);
@@ -46,7 +46,9 @@ async function one(group, inviteCode, wish) {
       inviteCode,
       splitVersion: group.splitVersion,
       walletChainId: CHAIN,
+      madeUp: place,
     });
+    const wish = PEOPLE[place - 1];
     if (wish === null) return;
     await as('POST', `/v1/desks/${group.deskId}/members/me/approval`, {
       approvalId: approval.approvalId,
@@ -64,12 +66,17 @@ async function one(group, inviteCode, wish) {
   }
 }
 
-/** Lets them in one after the other. `say` hears how many are through. Whoever is in stays, also when the next one can't get in. */
-export async function bringIn(inviteCode, say) {
+/**
+ * Lets them in one after the other, each to one of the `free` places. `say` hears before each one how many are through. Whoever is in stays, also
+ * when the next one can't get in. Another window can be at it too: whoever it has let in already is left out here.
+ */
+export async function bringIn(inviteCode, free, say) {
   if (!(await settings()).practice) throw new Error('Only where the money isn’t real.');
   const group = await api('GET', `/v1/invites/${encodeURIComponent(inviteCode)}`);
-  for (const [n, wish] of PEOPLE.entries()) {
+  for (const [n, place] of free.entries()) {
     say(n);
-    await one(group, inviteCode, wish);
+    await one(group, inviteCode, place).catch((e) => {
+      if (e.code !== 'member.place_taken') throw e;
+    });
   }
 }
