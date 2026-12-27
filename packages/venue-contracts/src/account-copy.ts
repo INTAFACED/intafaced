@@ -192,6 +192,23 @@ export interface AccountClosedTrade {
   readonly result: Amount;
   /** When its last fill was. Of an account that is lent only the day, at 00:00 UTC. */
   readonly filledAt: Date;
+  /** How it went. Never of an account that is lent: every figure in it would help to find out whose it is. */
+  readonly trade?: AccountTradeBefore;
+}
+
+/** How a trade that is over went, from its own fills. Every amount in dollars is exact. The two prices are averages, rounded half up. */
+export interface AccountTradeBefore {
+  readonly openAt: Date;
+  /** All that was opened, and closed again. */
+  readonly size: Amount;
+  readonly entryPrice: Amount;
+  readonly closePrice: Amount;
+  /** Before fees. `result` is this less the fees. */
+  readonly pricePnl: Amount;
+  readonly feesTotal: Amount;
+  readonly fills: number;
+  /** What holding it brought, or cost when it is below zero. Absent: it isn't known to the last hour, so nobody is told a sum. */
+  readonly fundingTotal?: Amount;
 }
 
 /**
