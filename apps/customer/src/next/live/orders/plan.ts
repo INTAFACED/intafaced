@@ -243,7 +243,7 @@ export const cancelStep = (f: Facts, ids: readonly string[], words: string, remo
   removesStop,
 });
 const leverageSaid = ({ leverageBps, marginMode }: Omit<NonNullable<Facts['leverage']>, 'symbol'>): string =>
-  `${leverageBps / 10_000}x, ${marginMode} margin`;
+  `${leverageBps / 10_000}×, ${marginMode} margin`;
 const setsLeverage = (step: Step): boolean => step.do === 'act' && step.intent.kind === 'update_leverage';
 const leverageStep = (f: Facts, { leverageBps, marginMode }: NonNullable<Facts['leverage']>): Step => ({
   do: 'act',
@@ -471,7 +471,10 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   const then = order.moves.filter((one) => !replaced(one, order.moves));
   const words = [
     close,
-    ...(rests ? [`Nothing closes until the price gets there, and your ${stopNoun(position.side)} stays as it is.`] : []),
+    // While it rests, `exits` is what stands on the whole trade now: the same figure the review writes below this sentence.
+    ...(rests
+      ? [`Nothing closes until the price gets there${preview.exits?.stop ? `, and your ${stopNoun(position.side)} stays as it is` : ''}.`]
+      : []),
     `At ${rests ? 'that price' : 'the price now'} ${order.earns?.whole ? 'the whole trade' : rests ? 'it' : 'that'} ${made.startsWith('-') ? 'loses' : 'makes'} about ${cents(made).replace('-', '')} ${market.quoteAsset}, ${fees}.`,
     ...then.map((one) => `Once it has closed: ${sayExit(one, position).replace(/^./, (first) => first.toLowerCase())}`),
     ...sayGone(order.moves, position.side),
@@ -730,7 +733,7 @@ function planLeverage(draft: Extract<Draft, { do: 'leverage' }>, f: Facts): Plan
   if (!/^[1-9]\d{0,3}$/.test(draft.leverage)) return no('next.leverage_whole', 'Leverage is a whole number, 1 or more.');
   const leverageBps = Number(draft.leverage) * 10_000;
   if (market.maxLeverageBps !== null && leverageBps > market.maxLeverageBps)
-    return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}x.`);
+    return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}×.`);
   if (!market.marginModes.includes(draft.marginMode)) return no('next.margin_mode', `${coin} doesn't offer ${draft.marginMode} margin.`);
   // External: Hyperliquid answers "Cannot switch leverage type with open position." (its test network, 25 Dec 2026).
   const open = positionIn(f);

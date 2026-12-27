@@ -47,7 +47,20 @@ export function scopeArgs(scope, graph) {
 }
 
 export const SPLIT = ['svc-bank', 'svc-ledger'];
-export const SHARDS = { 'svc-ledger': 2 };
+export const SHARDS = { 'svc-bank': 3, 'svc-ledger': 4 };
+/**
+ * Seconds on GitHub of the integration tests that take more than five, each a search that keeps all four cores busy. So they are dealt out
+ * by what they take. All the others are alike, about an eighth of a second each. A name that is gone, or not here, only makes the parts uneven.
+ */
+export const SECONDS = {
+  'invariants::a_book_of_accepted_posts_conserves_every_asset_and_keeps_every_balance_in_its_sign': 8,
+  'invariants::a_retried_post_matches_its_booking_exactly_when_it_moves_the_same_money': 10,
+  'invariants::every_own_funds_post_a_recipe_builds_can_be_reversed_by_an_operator': 9,
+  'invariants::every_post_a_recipe_builds_from_inputs_it_accepts_is_a_valid_post': 9,
+  'invariants::the_chain_hash_changes_with_every_field_and_only_with_one': 8,
+  'invariants_pg::the_book_a_concurrent_search_writes_reconciles_verifies_and_matches_its_model': 21,
+};
+const OTHERS = 1 / 8;
 export const PARTS = [...SPLIT, 'rest'];
 export const CI_PARTS = [...SPLIT.flatMap((c) => (SHARDS[c] ? Array.from({ length: SHARDS[c] }, (_, i) => `${c}-${i + 1}`) : [c])), 'rest'];
 const ALL_PARTS = new Set([...PARTS, ...CI_PARTS]);
@@ -87,10 +100,18 @@ export function parseListedTests(output) {
   return [...names].sort();
 }
 
-export function shardSlice(tests, shard, shards) {
+/** This part's tests: the longest goes first, and each to the part that has the least to do so far. */
+export function shardSlice(tests, shard, shards, seconds = SECONDS) {
   if (!Number.isInteger(shard) || !Number.isInteger(shards) || shard < 1 || shard > shards)
     throw new Error(`rust-scope: invalid shard ${shard}/${shards}`);
-  return tests.filter((_, i) => i % shards === shard - 1);
+  const takes = (test) => seconds[test] ?? OTHERS;
+  const parts = Array.from({ length: shards }, () => ({ tests: [], sum: 0 }));
+  for (const test of [...tests].sort((a, b) => takes(b) - takes(a))) {
+    const least = parts.reduce((a, b) => (b.sum < a.sum ? b : a));
+    least.tests.push(test);
+    least.sum += takes(test);
+  }
+  return parts[shard - 1].tests.sort();
 }
 
 export function integrationTargets(metadata, crate) {

@@ -9,6 +9,7 @@ import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug'
 import { freeAt, freeIn, modeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
 import { beginReview } from '../../../base/warm-review';
+import { startsAt, stopFor } from '../../../base/their-stop';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
 import { useOverdue } from '../overdue';
@@ -251,8 +252,10 @@ export function usePlan(m: Market) {
   /** The end that the price meets first, and the one that it meets last. */
   const ends = valid(from) && valid(to) ? (cmp(from, to) > 0 === buy ? { near: from, far: to } : { near: to, far: from }) : null;
   const ref = ladder ? ends?.near : kind === 'limit' ? (limit ?? (waits0 ? rest.price : start)) : mark;
+  /** Where the order starts, and the first of a ladder's: a limit that would trade at once starts at the price now. */
+  const starts = ref && valid(ref) && kind === 'limit' && !ladder ? startsAt(side, ref, quote) : ref;
   // A stop for all of its orders lies behind the last of them.
-  const reference = when ?? (ladder ? ends?.far : ref);
+  const reference = when ?? (ladder ? ends?.far : starts);
   // A stop that comes after the liquidation is none to follow: the ticket starts with one that works.
   const theirStop = pos?.side === side ? coverage(pos) : null;
   // Where the stop there is for a part, a new part gets one only from somebody who says so: here, or in the review, which offers it.
@@ -261,12 +264,16 @@ export function usePlan(m: Market) {
     (protected0 ??
       (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all)));
   const oldStop = theirStop?.status === 'After liquidation' ? null : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null));
-  const stopValue = byLoss
-    ? (stop ?? oldStop ?? lossStop(m, q.is === 'known' ? quote : undefined, reference, side, lev) ?? '')
-    : (stop ??
-      // The stop there is may lie between the orders of a ladder, where it would fire before all of them filled.
-      (oldStop && ladder && ends && cmp(oldStop, ends.far) !== (buy ? -1 : 1) ? null : oldStop) ??
-      (reference && valid(reference) ? stopPrice(m, reference, side) : ''));
+  // It may lie before the price this order waits for, or between the orders of a ladder, where it would fire before all of them filled.
+  const nextStop = stopFor(oldStop, side, (kind === 'limit' || when != null) && reference && valid(reference) ? reference : null);
+  const stopValue =
+    stop ??
+    nextStop ??
+    (byLoss
+      ? (lossStop(m, q.is === 'known' ? quote : undefined, reference, side, lev) ?? '')
+      : reference && valid(reference)
+        ? stopPrice(m, reference, side)
+        : '');
   const targetValue = targetEnabled ? (target ?? (pos?.side === side ? coverage(pos, 'target').trigger : null) ?? '') : '';
   // The position took its target with it: the ticket doesn't go on asking for one.
   const theirs = !!pos && pos.side === side && coverage(pos, 'target').full;
@@ -511,6 +518,7 @@ export function usePlan(m: Market) {
     free,
     limitTo,
     ref,
+    starts,
     /** Several orders across a band, instead of one. */
     ladder,
     canLadder,

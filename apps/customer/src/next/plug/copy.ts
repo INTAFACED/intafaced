@@ -73,6 +73,8 @@ export interface Found {
   readonly others: readonly { readonly name: string; readonly address: string }[];
   /** Null, or that it was trading while it was read, so something of that second may be missing. */
   readonly restless: string | null;
+  /** That Hyperliquid named only a part of its waiting orders, so a stop may be among the others. Null or absent: it named all. */
+  readonly ordersCut?: string | null;
   /** What the account is worth there, and what the copy is worth here, at the same prices. */
   readonly there: Dec;
   readonly here: Dec;

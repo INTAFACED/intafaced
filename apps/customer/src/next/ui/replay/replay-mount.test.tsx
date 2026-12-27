@@ -369,6 +369,40 @@ test('the desktop race shows both markets at the current step, then the leading 
   expect(document.querySelector('.rp-done-right')?.textContent).toContain('BTC · 1m$48,900');
 });
 
+// Catches: the minutes end by themselves under the thumb that wanted "Skip to receipt", and the press leads away from the result nobody has read yet.
+test.each([true, false])('a press meant for "Skip to receipt" never leads away from the result (phone: %s)', async (phone) => {
+  mockReducedMotion(false);
+  vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(1);
+  let now = 1_000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const away = vi.fn();
+  await act(async () => {
+    root.render(
+      <OutcomeView
+        phone={phone}
+        ownAccount={false}
+        scenario={SCENARIO}
+        result={makeResult('692.15', '3550', '4242.15', '647.5', '100')}
+        lastDecision={{ kind: 'close_all' }}
+        running={false}
+        onOwn={away}
+        onTryAgain={away}
+      />,
+    );
+  });
+  const press = (name: string) =>
+    act(async () => [...document.querySelectorAll('button')].find((button) => button.textContent === name)!.click());
+  await press('Skip to receipt');
+  now += 200;
+  await press('Now with my own trades');
+  await press('Try another decision');
+  expect(away).not.toHaveBeenCalled();
+  now += 600;
+  await press('Now with my own trades');
+  await press('Try another decision');
+  expect(away).toHaveBeenCalledTimes(2);
+});
+
 test('reduced motion opens the receipt immediately and honors own-vs-borrowed wording without "Adds up to the cent"', async () => {
   mockReducedMotion(true);
   const winning = makeResult('692.15', '3550', '4242.15', '647.5', '100');

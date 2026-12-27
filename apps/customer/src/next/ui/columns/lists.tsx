@@ -15,7 +15,7 @@ import {
   Face,
   Field,
   Head,
-  Moved,
+  MovedIn,
   Part,
   Price,
   Row,
@@ -116,7 +116,7 @@ export function Activity(): JSX.Element {
             </div>
           );
         })}
-        {a && !a.lines.length ? <p className="empty">Nothing has happened yet. What you do shows up here.</p> : null}
+        {a && !a.lines.length && !a.coming?.length ? <p className="empty">Nothing has happened yet. What you do shows up here.</p> : null}
       </div>
       {live ? <Rest of={live} /> : null}
     </>
@@ -416,7 +416,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         figure={<Price live id={o.market} />}
         more={
           <>
-            <Moved live id={o.market} /> in 24h
+            <MovedIn live id={o.market} />
           </>
         }
       />
