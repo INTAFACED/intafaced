@@ -1,11 +1,16 @@
 import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { bundleEntrypoint } from './test-entrypoint.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PKG = join(HERE, '..');
-const ENTRYPOINT = join(HERE, 'index.ts');
+let entrypoint: Awaited<ReturnType<typeof bundleEntrypoint>>;
+beforeAll(async () => {
+  entrypoint = await bundleEntrypoint();
+});
+afterAll(() => entrypoint?.remove());
 
 const cred = (scheme: string, user: string, password: string, rest: string) => [scheme, '://', user, ':', password, '@', rest].join('');
 const UNREACHABLE_DB = cred('postgres', 'svc_notify', 'Zr7LpT4nBw9Kq2Xs', '127.0.0.1:1/intafaced_notify_test');
@@ -21,7 +26,7 @@ const SMS_CREDS = {
 
 function boot(over: Record<string, string>): Promise<{ code: number | null; signal: NodeJS.Signals | null; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--import', 'tsx', ENTRYPOINT], {
+    const child = spawn(process.execPath, [entrypoint.file], {
       cwd: PKG,
       env: {
         PATH: process.env.PATH ?? '',
@@ -76,7 +81,7 @@ function assertExitedByItself(code: number | null, signal: NodeJS.Signals | null
   expect(code).not.toBe(0);
 }
 
-describe('svc-notify does not start when a channel it depends on has no credentials', () => {
+describe.concurrent('svc-notify does not start when a channel it depends on has no credentials', () => {
   it(
     'refuses to boot, names both missing variables, and never reaches the database',
     async () => {
