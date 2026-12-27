@@ -116,6 +116,25 @@
     {
       "step": 12,
       "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "Size in",
+      "index": 0,
+      "once": "How much can you lose?",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 12.1,
+      "stage": "tradeWithStop",
+      "action": "click_text",
+      "text": "USDC",
+      "index": 0,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 12.2,
+      "stage": "tradeWithStop",
       "action": "type",
       "intoText": "Size",
       "clear": true,
@@ -127,7 +146,7 @@
       "step": 13,
       "stage": "tradeWithStop",
       "action": "type",
-      "intoText": "Stop price",
+      "intoText": "Auto-sell price",
       "clear": true,
       "relativeToMarkBps": 500,
       "decimals": 0,
@@ -148,7 +167,7 @@
       "step": 15,
       "stage": "tradeWithStop",
       "action": "type",
-      "intoText": "Stop price",
+      "intoText": "Auto-sell price",
       "clear": true,
       "relativeToMarkBps": -200,
       "decimals": 0,

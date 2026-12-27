@@ -78,7 +78,7 @@
       "step": 7,
       "stage": "tradeWithStop",
       "action": "click_text",
-      "text": "SOL",
+      "text": "Try SOL long at 1×",
       "index": 0,
       "doubleClick": false,
       "screenChanged": true,

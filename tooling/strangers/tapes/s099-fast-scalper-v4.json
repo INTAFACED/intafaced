@@ -161,7 +161,8 @@
       "text": "Size in",
       "index": 0,
       "screenChanged": true,
-      "alertsAfter": []
+      "alertsAfter": [],
+      "once": "How much can you lose?"
     },
     {
       "step": 15.1,
