@@ -775,6 +775,7 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     });
     const moves = cell<readonly Move[]>({ is: 'known', value: [], at: NOW });
     const leftLists = cell<null>({ is: 'known', value: null, at: NOW });
+    const explained = cell<boolean | 'loading'>({ is: 'known', value: true, at: NOW });
     const trades = cell<readonly Trade[]>({
       is: 'known',
       value: [
@@ -816,6 +817,10 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       ways,
       moves,
       leftRead: derive((get) => get(leftLists).is === 'known'),
+      explained: derive((get) => {
+        const now = get(explained);
+        return now.is === 'known' && now.value;
+      }),
       trades,
       platformFeeBps: () => '0',
       moneyPreview: (d) => ({ amount: d.amount === 'all' ? '2500' : d.amount }),
@@ -860,6 +865,22 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     leftLists.set({ is: 'unknown', why: 'No answer.' });
     expect(words()).toBeNull();
     leftLists.set({ is: 'known', value: null, at: NOW });
+    // Catches: "Move $501 of your $1,504 profit" where only $902 of it was made after money left that the exchange's list of withdrawals doesn't show.
+    trades.set({
+      is: 'known',
+      value: [
+        { ...won!, result: '902' },
+        { ...earlier, result: '602' },
+      ],
+      at: NOW,
+    });
+    expect(words()).toBe('Move $501.33 of your $1,504 profit from trading to your wallet?');
+    explained.set({ is: 'known', value: false, at: NOW });
+    expect([words(), part.line.read().is]).toEqual([null, 'known']);
+    // Catches: what stands under it on Home jumping when the offer comes a moment later, because nobody said that one may follow (#19678).
+    explained.set({ is: 'known', value: 'loading', at: NOW });
+    expect(part.line.read()).toEqual({ is: 'loading' });
+    explained.set({ is: 'known', value: true, at: NOW });
     trades.set({ is: 'known', value: [won!], at: NOW });
 
     // Set safe money to $2,500 -> fully covered by $2,500 in wallet -> win offer appears!

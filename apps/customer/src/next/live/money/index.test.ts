@@ -1474,6 +1474,44 @@ describe('whose money it is', () => {
       expect(leftRead.read()).toBe(true);
     }
   });
+  // Catches: $600 gone from the exchange without a line in its list of withdrawals, and the profit from before it offered as if it still lay there. And no
+  // offer for a minute after every close, because the exchange's record is from before it and a price moved in between.
+  it('knows whether the lists explain what lies in trading, also right after a trade that the exchange’s record doesn’t have yet', async () => {
+    const [now, soon] = [Date.now(), Date.now() + 60_000].map((at) => new Date(at).toISOString());
+    const left = ok([{ departureId: '1:0x2', kind: 'withdrawal', asset: 'USDC', amount: '600', fee: null, to: '0xann', leftAt: now }]);
+    const costs = { venueFee: '4', builderFee: '0', feeAsset: 'USDC' };
+    const closed = {
+      fillId: 'c',
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      price: '20000',
+      amount: '0.5',
+      role: 'taker',
+      realisedPnl: '44',
+      ...costs,
+    };
+    const traded = ok([{ ...closed, filledAt: soon }]);
+    const [list, week, record] = ['next-departures:0xann', 'f:0xann:origins', 'perps-account-history:0xann:all'];
+    for (const [dollars, answers, is] of [
+      ['1020.5', {}, true],
+      ['420.5', {}, false],
+      ['420.5', { [list]: left }, true],
+      ['1060.5', {}, false],
+      ['1060.5', { [week]: traded }, true],
+      ['460.5', { [week]: traded }, false],
+      ['1020.5', { [record]: no }, false],
+      ['1020.5', { [record]: { data: null, failure: null, at: 0 } }, 'loading'],
+    ] as const) {
+      vi.resetModules();
+      w.readings.clear();
+      w.answers.clear();
+      account('0xann', 'ann', dollars);
+      history('0xann');
+      for (const [key, answer] of Object.entries(answers)) w.answers.set(key, answer);
+      const { explained } = await import('./then');
+      expect([dollars, Object.keys(answers), explained.read()]).toEqual([dollars, Object.keys(answers), is]);
+    }
+  });
   // Catches: eight lists silent at once, and the headline of the week went from $1,207.25 to $1,210.25, the fees of those that were left, over days
   // that came to $1,207.26 (a walk on the beta, 25 Dec 2026).
   it('keeps the last whole sum when a list goes silent that had answered, and adds nothing up while one has never answered', async () => {
