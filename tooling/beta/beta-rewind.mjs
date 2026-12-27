@@ -1431,6 +1431,12 @@ function verdictLine({ verdict }) {
   return `no error was recorded here, so judge the picture (${known})`;
 }
 
+/** A copied account is private, so its answer stays off the tape. Every sum on these parts waits for it (apps/customer/src/next/live/money/copied.ts). */
+const PARTS_WITHOUT = Object.freeze({
+  '/api/trade/trpc/accountCopy.get':
+    "the total, the account boxes, the chart of everything, What you own and the list of what happened. Whether this is a copied account is private and not on the tape, so they load or say it can't be read. That comes from the replay, not from the app the person saw",
+});
+
 export function formatReport(result) {
   const lines = [
     `REWIND ${result.sessionId} (${result.engineSource})`,
@@ -1454,7 +1460,12 @@ export function formatReport(result) {
   if (result.divergences.length > 0) {
     lines.push(`  Divergences: ${result.divergences.length} (first: ${result.divergences[0].kind} at seq ${result.divergences[0].seq})`);
   }
-  if (result.notKept?.length > 0) lines.push(`  Not kept on the tape, so loading or missing in the picture: ${result.notKept.join(', ')}`);
+  for (const read of result.notKept ?? []) {
+    if (Object.hasOwn(PARTS_WITHOUT, read)) lines.push(`  NOT THE PERSON'S SCREEN: ${PARTS_WITHOUT[read]}.`);
+  }
+  if (result.notKept?.length > 0) {
+    lines.push(`  Not kept on the tape, so failed, loading or missing in the picture: ${result.notKept.join(', ')}`);
+  }
   if (result.blockedExternalRequests.length > 0) {
     lines.push(`  Blocked external requests: ${result.blockedExternalRequests.length}`);
   }
