@@ -117,6 +117,16 @@ const PER_ITEM_READS = new Set([
   'userFunding',
   'userNonFundingLedgerUpdates',
 ]);
+// External: the longest list Hyperliquid answers to each of them (its info endpoint).
+const MOST_ENTRIES: Readonly<Record<string, number>> = {
+  historicalOrders: 2_000,
+  userFills: 2_000,
+  userFillsByTime: 2_000,
+  userTwapSliceFillsByTime: 2_000,
+  userNonFundingLedgerUpdates: 2_000,
+  fundingHistory: 500,
+  userFunding: 500,
+};
 const BACKGROUND_SPENT = "the box's background share of the venue's weight is spent";
 const baseWeight = (type: string): number => (LIGHT_READS.has(type) ? 2 : 20);
 function readWeight(type: string, answer: Json | undefined): number {
@@ -141,6 +151,7 @@ function askedWeight(body: Record<string, Json>): number {
   const bars = Math.min(CANDLES_PER_SNAPSHOT, Math.ceil((endTime - startTime + 1) / stepMs));
   return baseWeight(type) + Math.floor(bars / 60);
 }
+const mostWeight = (body: Record<string, Json>): number => askedWeight(body) + Math.floor((MOST_ENTRIES[String(body.type)] ?? 0) / 20);
 export interface VenueWeightMinute {
   readonly minute: string;
   readonly weight: number;
@@ -680,6 +691,7 @@ export abstract class HyperliquidCore {
       const lane = this.laneOf();
       counted = await this.weightBudget.admit(lane, user?.toLowerCase() === NO_ACCOUNT ? null : user, {
         weight: askedWeight(body),
+        most: mostWeight(body),
         wanted,
       });
       if (!counted.ok) {
@@ -752,6 +764,7 @@ export abstract class HyperliquidCore {
       throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} failed: ${(error as Error).message}`);
     } finally {
       clearTimeout(timer);
+      if (counted?.ok) this.weightBudget?.settle(counted.entry, 0);
     }
   }
 

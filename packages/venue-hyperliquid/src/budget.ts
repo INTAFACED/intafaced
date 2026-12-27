@@ -40,6 +40,8 @@ const WINDOW_MS = 60_000;
 interface Spent {
   readonly atMs: number;
   weight: number;
+  /** What the exchange may add to it with the answer: 0 once it has answered, or never will. */
+  mayAdd: number;
   readonly user: string | null;
   readonly lane: VenueLane;
 }
@@ -48,6 +50,9 @@ export interface BudgetRefusal {
   readonly reason: 'background_share_spent' | 'box_limit' | 'account_share_spent' | 'nobody_waits';
   readonly retryInMs: number;
 }
+
+/** How soon a read asks again that waits for the others to be answered. */
+const ANSWERED_SOON_MS = 50;
 
 const ownJob = (lane: VenueLane): boolean => lane === 'background' || lane === 'watch';
 
@@ -90,8 +95,11 @@ export class WeightBudget {
   async admit(
     lane: VenueLane,
     user: string | null,
-    /** `wanted` is asked each time just before room is taken: a read nobody waits for any more takes none. */
-    { weight, wanted = () => true }: { readonly weight: number; readonly wanted?: () => boolean },
+    /**
+     * `weight` is what the read costs at least, and `most` with the longest list the exchange answers.
+     * `wanted` is asked each time just before room is taken: a read nobody waits for any more takes none.
+     */
+    { weight, most = weight, wanted = () => true }: { readonly weight: number; readonly most?: number; readonly wanted?: () => boolean },
   ): Promise<{ ok: true; entry: Spent } | { ok: false; refusal: BudgetRefusal }> {
     const who = user === null ? null : user.toLowerCase();
     const startMs = this.clock().getTime();
@@ -101,15 +109,16 @@ export class WeightBudget {
       let lastRefusal: BudgetRefusal | null = null;
       for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         if (!wanted()) return { ok: false, refusal: { reason: 'nobody_waits', retryInMs: 0 } };
-        const refusal = this.check(lane, who, weight);
+        const spent = this.check(lane, who, weight, most);
+        const refusal = spent ?? this.waitsForOthers(lane, most);
         if (refusal === null) {
-          const entry: Spent = { atMs: this.clock().getTime(), weight, user: who, lane };
+          const entry: Spent = { atMs: this.clock().getTime(), weight, mayAdd: Math.max(0, most - weight), user: who, lane };
           this.spent.push(entry);
           return { ok: true, entry };
         }
         lastRefusal = refusal;
         const waited = this.clock().getTime() - startMs;
-        if (ownJob(lane) || waited + refusal.retryInMs > this.budget.waitMs) return { ok: false, refusal };
+        if ((spent !== null && ownJob(lane)) || waited + refusal.retryInMs > this.budget.waitMs) return { ok: false, refusal };
         if (who !== null && !waits) {
           waits = true;
           this.waiting.set(who, (this.waiting.get(who) ?? 0) + 1);
@@ -140,17 +149,27 @@ export class WeightBudget {
     return limit - keptFor('background', backgroundFloor) - keptFor('order', orderFloor) - keptFor('watch', watch);
   }
 
+  /** The exchange has answered and this is what it counted, or it gave no answer (0). */
   settle(entry: Spent, weight: number): void {
     if (weight > entry.weight) entry.weight = weight;
+    entry.mayAdd = 0;
   }
 
-  private check(lane: VenueLane, user: string | null, weight: number): BudgetRefusal | null {
+  /** Long lists that are read at once can each cost their most, so whoever has no room for that waits until some are answered. An order never does. */
+  private waitsForOthers(lane: VenueLane, most: number): BudgetRefusal | null {
+    if (lane === 'order') return null;
+    const mayAdd = this.spent.reduce((a, s) => a + s.mayAdd, 0);
+    if (mayAdd === 0 || this.used() + mayAdd + most <= this.roomFor(lane)) return null;
+    return { reason: ownJob(lane) ? 'background_share_spent' : 'box_limit', retryInMs: ANSWERED_SOON_MS };
+  }
+
+  private check(lane: VenueLane, user: string | null, weight: number, most: number): BudgetRefusal | null {
     this.prune();
     const nowMs = this.clock().getTime();
     const total = this.used();
     const backgroundUsed = this.used({ lane: 'background' });
-    const room = (cap: number, entries: readonly Spent[]): BudgetRefusal['retryInMs'] => {
-      let over = entries.reduce((a, s) => a + s.weight, 0) + weight - cap;
+    const room = (cap: number, entries: readonly Spent[], needed = weight): BudgetRefusal['retryInMs'] => {
+      let over = entries.reduce((a, s) => a + s.weight, 0) + needed - cap;
       for (const s of entries) {
         over -= s.weight;
         if (over <= 0) return Math.max(0, s.atMs + WINDOW_MS - nowMs);
@@ -176,7 +195,9 @@ export class WeightBudget {
       return null;
     }
     const cap = this.roomFor(lane);
-    if (total + weight > cap) return { reason: 'box_limit', retryInMs: room(cap, this.spent) };
+    // A person's read needs room for the most it can cost. An order is never held back for that.
+    const needed = lane === 'person' ? Math.min(most, cap) : weight;
+    if (total + needed > cap) return { reason: 'box_limit', retryInMs: room(cap, this.spent, needed) };
     if (user !== null) {
       const own = this.spent.filter((s) => s.user === user && s.lane === lane);
       const share = this.share(user, lane);
