@@ -2343,7 +2343,6 @@ BTC ±#, ETH ±# → 2.8% 2.8%
 BTC ±#, SOL ±# → 2.8% 2.8%
 BTC · Amount → −$0.14 | −$0.15 | −$0.16 | −$3.73 | −$63.93 | −$2.29
 BTC · At stop → −$293.58
-BTC · Change → +2.53%
 BTC · Distance → 78.5%
 BTC · Entry @ desk history → 46,450
 BTC · Entry @ desk last → 48,700
@@ -2490,7 +2489,7 @@ Costs covered @ desk ticket → 48,752 | +$0.10 | 149.04 | +$0.18
 Cover the added # too → 0.0297
 Cross · # @ desk a → 1×
 Cross · # @ desk ticket → 5×
-Current exits @ desk ticket → −$172.19 | +$122.15 | −5% | +$681.59 | +$254.62 | 50,250 | +5% | −$226.03 | −$51.83 | 151.30
+Current exits @ desk ticket → −$172.19 | +$122.15 | −5% | +$681.59 | +$254.62 | 50,250 | +5% | −$226.03
 Cut to # → $42,342.78
 Day @ glass coin → +2.5% | −3.1% | +2.0%
 Day @ glass exit → −3.1% | +2.5%
@@ -2564,7 +2563,6 @@ ETH sold @ column wide → +$85.91
 ETH sold @ glass line → +$83.94
 ETH · Amount → +$85.91 | −$1.97
 ETH · At stop → −$12.98
-ETH · Change → +2.00%
 ETH · Entry → 3,127.7
 ETH · Exit → 3,190.5
 ETH · Fee → $2.01 | $1.97
@@ -2999,7 +2997,7 @@ Position at price @ desk ticket → −5% | +5% | 0%
 Price → 140.00
 Price change · # at # estimated # → −5% 47,738, −$308.49 | −5% 47,738, −$172.19 | +5% 52,763, +$681.59 | 0% 50,250, +$254.62
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$12.70 | −5% 2,971.0 +$24.44 | −5% 2,971.0 +$24.62
-Price change · # at #, estimated # @ desk ticket → −5% 143.74 +$122.15 | +5% 158.87 −$226.03 | 0% 151.30 −$51.83
+Price change · # at #, estimated # @ desk ticket → −5% 143.74 +$122.15 | +5% 158.87 −$226.03
 Price now @ asked btc → 50,250
 Price now @ asked how → 50,250 | 151.30
 Price now @ asked price → 3,127.4
@@ -3053,7 +3051,6 @@ SOL you own, auto-sell @ phone own → 133.7 | −$109.83 | 11.6%
 SOL you own, auto-sell @ phone told → 133.7 | −$109.83 | 11.6%
 SOL you own, to its auto-sell → −$109.83
 SOL · Amount → −$0.07 | −$1.54
-SOL · Change → −3.07%
 SOL · Entry → 149.20
 SOL · Fee → $1.54 | $0.60
 SOL · Liquidation @ desk positions → 167.86 | 10.9%
@@ -5656,6 +5653,7 @@ Avalanche @ glass home → +2.15% | 0.8×
 Avalanche @ glass if → +2.15% | 0.8×
 Avalanche @ glass markets → +2.15%
 Avalanche @ glass own → +2.15% | 0.8×
+BTC · Change → +2.53%
 BTC · Rate → +0.0017%
 Bid @ desk a → 3,127.3
 Bid @ desk ticket → 50,249 | −1% | 49,748 | +$312.70 | −2.5% | 48,994 | +$841.64 | 151.29
@@ -5683,6 +5681,7 @@ Dollars in your wallet @ glass people → $0.00 | $6,542.21
 Dollars in your wallet @ glass send → $0.00 | $6,542.21
 Dollars in your wallet @ glass shift → $0.00 | $6,542.21
 Dollars in your wallet @ phone shift → $0.00 | $0.20
+ETH · Change → +2.00%
 ETH · Rate → +0.0017%
 Equity # @ desk ticket → −$20.09
 Estimated loss on # of Bitcoin → $100
@@ -5780,6 +5779,7 @@ SOL @ glass money → 151.20 | −3.07%
 SOL @ glass own → 151.20 | −3.07%
 SOL @ phone home → 151.30 | −3.07%
 SOL @ phone own → 151.30 | −3.07%
+SOL · Change → −3.07%
 SOL · Rate → −0.0021%
 Size @ glass if → 0.2227 | 0.4 | 0.0297 | 1.974 | 0.3026
 Size step @ desk ticket → $35,231.08
@@ -6492,14 +6492,9 @@ glass margin SOL SOL-PERP take 10 › Take out → 0 0 0 0 0 1 0
 glass margin SOL SOL-PERP take 10 › typed 1.2 → 0 0 0 0 0 1 0
 glass margin SOL SOL-PERP take 10 › typed 60 → 0 0 0 0 0 1 0
 glass markets → 22 4 22 4 4 0 0
-glass markets › # a day → 0 0 0 0 0 4 0
 glass markets › #h → 0 0 0 0 0 4 0
-glass markets › Held open → 0 0 0 0 0 4 0
-glass markets › Here since → 0 0 0 0 0 4 0
 glass markets › Month → 0 0 0 0 0 4 0
 glass markets › Sort by traded → 0 0 0 0 0 4 0
-glass markets › Stop following BTC → 0 0 0 0 0 4 0
-glass markets › Traded → 0 0 0 0 0 4 0
 glass markets › Yours → 0 0 0 0 0 4 0
 glass markets › × usual → 0 0 0 0 0 4 0
 glass money → 4 4 3 3 8 0 0
@@ -7044,6 +7039,9 @@ beforeAll(async () => {
       }
       if (!turn.length) break;
       await act(async () => turn.forEach(({ one }) => one.click()));
+      // A page behind a press may still be on its way, and how long that takes is the machine's: nobody looks before it is there.
+      for (let i = 0; i < 5 && turn.some(({ box }) => box.textContent!.includes('Opening…')); i++)
+        await act(async () => vi.dynamicImportSettled());
       for (const { name, box, said, id, was } of turn)
         // What does nothing here does nothing on the next page either.
         if (box.textContent === was) idle.add(id);
