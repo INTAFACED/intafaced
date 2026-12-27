@@ -1,5 +1,7 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
-import { isOutside } from '../outside.ts';
+import { isOutside, tradesHere } from '../outside.ts';
+import { BACK_TO_PLAY } from '../play-words.ts';
+import { hereWords } from './here-words.ts';
 import type { AccountPicture } from './account-picture.ts';
 import { accountQuestion, questionsOn } from './account-question.ts';
 import { soundsLikeQuestion } from './question-words.ts';
@@ -838,10 +840,43 @@ function ownTrades(s: Seen, names: Shelf, text: string): Group | null {
     : answer('You have no open trade.', 'no trades', [{ id: 'past', title: 'See what happened', do: room(s, 'activity') }]);
 }
 
+/** The order box of the desk begins with the same: one order that anybody can try, with its stop. */
+const FIRST_ORDER = 'buy $500 of bitcoin';
+/** What works for whoever trades with the account of this browser, as the empty line and "help" offer it. */
+function hereOffers(s: Seen, names: Shelf): Row[] {
+  const held = val(s.plug.positions.read())?.[0],
+    pair = find(s, 'show me nvidia and gold')[0]?.rows[0],
+    order = held ? null : find(s, FIRST_ORDER)[0]?.rows[0],
+    base = held && (names.by.get(held.market)?.base ?? held.market);
+  return [
+    held
+      ? step(s, 'here close', `Close ${base}`, 'Review', {
+          to: 'review',
+          draft: { do: 'close', market: held.market, share: '1', kind: 'market' },
+        })
+      : order?.thing.is === 'line' && order.thing.said.draft
+        ? step(s, 'here buy', 'Buy $500 of Bitcoin', 'With a stop', { to: 'review', draft: order.thing.said.draft })
+        : null,
+    s.host.own ? step(s, 'here own', 'Show my trades', 'Hyperliquid', { to: 'go', run: s.host.own }) : null,
+    pair?.thing.is === 'place' && !pair.off ? { ...pair, title: 'Show me Nvidia and gold', note: 'Charts' } : null,
+    step(s, 'here home', 'Open Home', 'View', room(s, 'home')),
+  ].filter((one): one is Row => !!one);
+}
+/** Whether the desk stands on the account of this browser. */
+const isHere = (s: Seen): boolean => !s.host.owns && s.plug.mode !== 'watching' && tradesHere(val(s.plug.who.read()));
+
 export function find(s: Seen, words: string): readonly Group[] {
-  const raw = ownMoney(words),
-    text = reads(s, raw),
-    names = marketsOf(s.plug),
+  const names = marketsOf(s.plug);
+  let raw = ownMoney(words);
+  if (isHere(s) && raw.trim()) {
+    const here = hereWords(raw, s.plug, s.here, (word) => names.calls.get(word)?.[0]?.base ?? null);
+    if (here && 'shows' in here) {
+      const title = here.shows === 'help' ? 'Try one of these' : `You hold no ${here.coin ?? 'trade'} yet`;
+      return [{ title, rows: hereOffers(s, names) }];
+    }
+    if (here) raw = here.line;
+  }
+  const text = reads(s, raw),
     q = typedOf(text),
     hits: Hit[] = [];
   const mine = ownTrades(s, names, text);
@@ -1423,6 +1458,12 @@ function named(line: string, names: Shelf): string {
 
 /** Before a letter is typed: what is wrong, what is in front, what is theirs, what they do most. */
 function start(s: Seen, names: Shelf): readonly Group[] {
+  if (isHere(s)) return [{ title: 'Suggestions', rows: hereOffers(s, names) }];
+  // Their own trades, read only: the first thing is the way back.
+  if (!s.host.owns && s.plug.mode === 'watching' && tradesHere(val(s.plug.who.read()))) {
+    const back = step(s, 'here back', BACK_TO_PLAY, 'As you left it', { to: 'look', address: null });
+    return [{ title: 'Suggestions', rows: [back, ...hereOffers(s, names).filter((one) => !/^step:here (?:close|buy|own)$/.test(one.id))] }];
+  }
   const { plug } = s,
     positions = list(plug.positions),
     used = new Set<string>(),

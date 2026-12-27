@@ -95,6 +95,12 @@
       border: 0;
       box-shadow: none;
       caret-color: #dae1ff;
+      /* The cursor in the line says where one writes. */
+      &:focus,
+      &:focus-visible {
+        outline: none;
+        box-shadow: none;
+      }
       &::placeholder {
         color: #e2e5ed;
         opacity: 1;
@@ -170,7 +176,7 @@
       }
     }
   }
-  & dialog.window.glass {
+  & dialog.window.glass.review {
     inset: 4px auto auto 50%;
     translate: -50% 0;
     margin: 0;
@@ -252,6 +258,29 @@
       &::placeholder {
         color: #b9bed0;
       }
+    }
+  }
+  & .caps {
+    flex: none;
+    display: flex;
+    padding: 6px 4px 12px;
+    & > div {
+      flex: 1;
+      display: grid;
+      gap: 5px;
+      padding: 0 8px;
+      border-inline-end: 1px solid #ffffff14;
+      &:last-child {
+        border: 0;
+      }
+    }
+    & small {
+      font-size: 11px;
+      color: #b5bbca;
+    }
+    & b {
+      font-size: 13px;
+      font-weight: 515;
     }
   }
   & .commandFoot {

@@ -1,3 +1,6 @@
+import { tradesHere } from '../../base/outside';
+import { askForTrades } from './glass/ask';
+import { useHere } from './parts/TakeOver';
 import { runDeskLinePress } from './one-line.tsx';
 import { suggestionFor } from '../../base/command/account-question.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
@@ -27,6 +30,7 @@ import {
   units,
   useFeed,
   usePlug,
+  useMarket,
   useQuote,
   useShell,
   val,
@@ -199,6 +203,32 @@ function Ask({ box }: { box: Box }) {
     </div>
   );
 }
+/** What the account of this browser holds, over the empty line. */
+function Caps() {
+  const here = useHere(),
+    p = usePlug(),
+    a = val(useFeed(p.account)),
+    btc = val(useQuote('BTC-PERP')),
+    m = useMarket('BTC-PERP'),
+    open = val(useFeed(p.positions))?.length;
+  if (!here || !a) return null;
+  return (
+    <div className="caps">
+      <div>
+        <small>Available</small>
+        <b>{cash(a.free)}</b>
+      </div>
+      <div>
+        <small>Bitcoin</small>
+        <b>{price(btc?.mark, m)}</b>
+      </div>
+      <div>
+        <small>Open P&L</small>
+        <b className={open ? tone(a.openProfit) : undefined}>{open ? cash(a.openProfit, true) : '—'}</b>
+      </div>
+    </div>
+  );
+}
 /** The figures of an answer in the desk's own writing. */
 function useInk(): Ink {
   const markets = val(useFeed(usePlug().markets));
@@ -342,6 +372,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
           <kbd>Esc</kbd>
         </button>
       </div>
+      {!s.text && <Caps />}
       <div className="scroll inkbody" {...box.list}>
         {waits && <WaitCard look={waits} />}
         {!preview && match?.is === 'market' && (
@@ -645,9 +676,13 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     told: shell.tell,
     visit: (to) => go(to.room, to.market, to.part),
     // Beside an account they borrowed, that one goes first: then the field for their own stands on Home again.
-    own: p.copy
-      ? () => toOwnTrades(p, () => go('home'), false)
-      : p.look && (() => void p.look!(null).then(() => toOwnTrades(p, () => go('home'), false))),
+    own: tradesHere(val(p.who.read()))
+      ? p.mode === 'watching'
+        ? undefined
+        : askForTrades
+      : p.copy
+        ? () => toOwnTrades(p, () => go('home'), false)
+        : p.look && (() => void p.look!(null).then(() => toOwnTrades(p, () => go('home'), false))),
   });
   const { command, state } = box;
   const markets = val(useFeed(p.markets)) ?? [];
