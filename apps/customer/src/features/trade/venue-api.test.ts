@@ -149,4 +149,53 @@ describe('venue client', () => {
     expect(result.ok).toBe(true);
     expect(urls).toEqual(['/api/v1/venue/submit']);
   });
+
+  describe('who reads the own account is known from the status the page asked for', () => {
+    const AS_OF = '2026-12-27T10:00:00.000Z';
+    const STATUS = { enabled: false };
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+    /** A page on a device that never heard it before. Each status question is answered only when the test says so. */
+    function page() {
+      const asked: string[] = [];
+      const says: (() => void)[] = [];
+      const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(String(input), 'https://app.example').pathname.replace('/api/v1/venue', '');
+        asked.push(path);
+        if (path !== '/status') return json({ venueId: 'sim', value: [], asOf: AS_OF });
+        return new Promise<Response>((answer, fail) => {
+          says.push(() => answer(json(STATUS)));
+          init?.signal?.addEventListener('abort', () => fail(new DOMException('gone', 'AbortError')), { once: true });
+        });
+      });
+      return { asked, says, venue: venueApi(createApiClient({ fetch: fetch as typeof globalThis.fetch })) };
+    }
+
+    // Catches: the page asks for the status, and the own account waits for a second question about the same.
+    it('asks once, and the positions follow that answer', async () => {
+      const { asked, says, venue } = page();
+      const status = venue.status();
+      const positions = venue.positions(OWNER);
+      await vi.waitFor(() => expect(says).toHaveLength(1));
+      expect(asked).toEqual(['/status']);
+      says[0]!();
+      expect((await status).ok).toBe(true);
+      expect((await positions).ok).toBe(true);
+      expect(asked).toEqual(['/status', '/positions']);
+    });
+
+    // Catches: whoever asked for the status left the page, and the own account stays empty with them.
+    it('asks again by itself when the first question was given up', async () => {
+      const { asked, says, venue } = page();
+      const left = new AbortController();
+      const status = venue.status(left.signal);
+      const positions = venue.positions(OWNER);
+      await vi.waitFor(() => expect(says).toHaveLength(1));
+      left.abort();
+      expect((await status).ok).toBe(false);
+      await vi.waitFor(() => expect(says).toHaveLength(2));
+      says[1]!();
+      expect((await positions).ok).toBe(true);
+      expect(asked).toEqual(['/status', '/status', '/positions']);
+    });
+  });
 });
