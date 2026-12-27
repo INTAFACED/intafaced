@@ -72,7 +72,7 @@ it('both ask as much as they can for more than a minute: together they stay unde
   await spentSince(began);
   process.stdout.write(`TALLY skip at ${Date.now() - t0}\n`);
   await world.minuteGoesOn(SKIPPED_MS);
-  await Promise.all([member.base, other].map((url) => forward({ service: serviceAt(url) }, SKIPPED_MS)));
+  await Promise.all([member.base, other].map((url) => forward({ service: serviceAt(url) }, SKIPPED_MS, true)));
   // The minute is over a few seconds later. Then both get something again, and spend that too.
   const second = await spentSince(Date.now() + SKIPPED_MS);
   const ways = [new Set(went), new Set(refused)];
