@@ -398,6 +398,14 @@ export async function comeIn(t, who) {
     JSON.stringify({ identifier: who.email, password: who.password }),
   );
 }
+/** The same person at another size, in a window of its own and signed in there. */
+export async function sameAt(size, t, who, more = {}) {
+  const { state, credentials } = await t.keep();
+  state.cookies = state.cookies.filter((c) => c.name !== 'ifc_rt');
+  const other = await openTester({ size, state, credentials, ...more });
+  await comeIn(other, who);
+  return other;
+}
 /** The tester's Home at one size, signed in. */
 export async function home(t, who) {
   await go(t.page, '/home');
@@ -459,9 +467,16 @@ export async function clock(to) {
 /** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
 export async function another(size = 'laptop', name = 'second') {
   const who = freshTester();
-  const t = await openTester({ size, shotName: (x) => `${name}-${size}-${x}.webp` });
+  const shotName = (x) => `${name}-${size}-${x}.webp`;
+  let t = await openTester({ shotName });
   await signUp(t, who);
   const user = (await getFunded(t)).address.toLowerCase();
   await allowTrading(t);
+  if (size !== 'laptop') {
+    // The phone's desk keeps its order form behind a button, so trading is allowed on a laptop first, as for the first person.
+    const laptop = t;
+    t = await sameAt(size, laptop, who, { shotName });
+    await laptop.ctx.close();
+  }
   return Object.assign(t, { who, user });
 }

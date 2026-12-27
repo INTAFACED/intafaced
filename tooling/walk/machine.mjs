@@ -208,11 +208,7 @@ async function stand() {
   const opened = {};
   const open = async (size = 'laptop') => {
     if (opened[size]) return opened[size];
-    const from = size === 'laptop' ? null : await (await open()).keep();
-    if (from) from.state.cookies = from.state.cookies.filter((c) => c.name !== 'ifc_rt');
-    const t = (opened[size] = await kit.openTester({ size, ...from }));
-    if (from) await kit.comeIn(t, who);
-    return t;
+    return (opened[size] = size === 'laptop' ? await kit.openTester({ size }) : await kit.sameAt(size, await open(), who));
   };
   const home = async (size = 'laptop') => kit.home(await open(size), who);
   let user = null;
