@@ -278,6 +278,9 @@ jobs:
       REQUIRE_POSTGRES: '1'
       CARGO_INCREMENTAL: '0'
     steps:
+      - &postgres-image
+        name: Postgres' image, while the files come
+        run: docker pull --quiet postgres:16-alpine > "$RUNNER_TEMP/images.log" 2>&1 &
       - &just-the-files
         name: The files
         env:
@@ -354,6 +357,7 @@ jobs:
       REQUIRE_POSTGRES: '1'
       CARGO_INCREMENTAL: '0'
     steps:
+      - *postgres-image
       - *just-the-files
       - *rust-postgres
       - uses: ./.github/actions/node-modules
@@ -538,6 +542,9 @@ jobs:
       contents: read
       actions: read # main's runs on and before this pull request's base: jobs and test-results artifacts (base-failures.mjs)
     steps:
+      - name: The databases' images, while the files come
+        if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
+        run: for image in postgres:16-alpine redis:7-alpine; do docker pull --quiet "$image" & done > "$RUNNER_TEMP/images.log" 2>&1
       - name: The files
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

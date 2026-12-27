@@ -24,7 +24,9 @@ case $1 in
   start)
     : > "$log"
     (
-      up postgres --publish 5432:5432 --env POSTGRES_USER=intafaced --env POSTGRES_PASSWORD=intafaced --env "POSTGRES_DB=$2" postgres:16-alpine &
+      # In memory: on the disk its first start waits until the packages, a gigabyte just unpacked, are written down.
+      up postgres --publish 5432:5432 --tmpfs /var/lib/postgresql/data --env POSTGRES_USER=intafaced --env POSTGRES_PASSWORD=intafaced \
+        --env "POSTGRES_DB=$2" postgres:16-alpine &
       if [ "${3:-}" = redis ]; then up redis --publish 6379:6379 redis:7-alpine & fi
       wait
     ) < /dev/null >> "$log" 2>&1 &
