@@ -13,7 +13,7 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-bac
 const servers = {};
 for (const which of ['old', 'new']) if (fs.existsSync(path.join(dists, which))) servers[which] = await serve(path.join(dists, which));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function open(which, size, line, { film, hold } = {}) {
+async function open(which, size, line, { film, hold, trace } = {}) {
   const context = await browser.newContext({ ...SIZES[size], baseURL: servers[which].origin, locale: 'en-US', timezoneId: 'UTC' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(String(e.stack ?? e).slice(0, 400)));
@@ -33,12 +33,13 @@ async function open(which, size, line, { film, hold } = {}) {
     cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => (frames.push([metadata.timestamp * 1000, data]), cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})));
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1, maxWidth: SIZES[size].viewport.width, maxHeight: SIZES[size].viewport.height });
   }
+  if (trace) await browser.startTracing(page, { path: trace, categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'loading', 'blink.user_timing', 'cc', 'viz', 'toplevel', 'blink'] });
   await page.goto('/trade/futures', { waitUntil: 'commit' });
   return { page, context, frames, errors, release };
 }
 const mid = (a) => { const s = a.filter((x) => x !== undefined).sort((x, y) => x - y); return s.length ? Math.round(s[s.length >> 1]) : null; };
 const all = [];
-const NAMES = ['first-paint', 'frame', 'words seen', 'desk seen', 'whole seen', 'over', 'candles', 'lcp'];
+const NAMES = ['first-paint', 'boot in', 'frame', 'words', 'words seen', 'over', 'desk seen', 'whole seen', 'start in', 'letters in', 'candles', 'lcp'];
 for (const size of only) for (const line of LINES) {
   const got = { old: [], new: [] };
   for (let n = 1; n <= TIMES; n++) for (const which of n % 2 ? ['old', 'new'] : ['new', 'old']) {
@@ -46,7 +47,7 @@ for (const size of only) for (const line of LINES) {
     const { page, context, errors } = await open(which, size, line);
     await page.waitForFunction(() => window.__m?.at['whole seen'], null, { timeout: 15000 }).catch(() => console.log('never whole', which, size, line, errors.slice(0, 3)));
     await page.waitForFunction(() => window.__m?.at.candles, null, { timeout: 2500 }).catch(() => {});
-    const m = await page.evaluate(() => { const { at, shift, lcpIs } = window.__m; return { at, shift, lcpIs }; });
+    const m = await page.evaluate(() => { const { at, shift, lcpIs } = window.__m; for (const e of performance.getEntriesByType('resource')) { const n = /\/assets\/(boot|start|inter)-[^/]*\.(js|woff2)$/.exec(e.name)?.[1]; if (n) at[{ boot: 'boot in', start: 'start in', inter: 'letters in' }[n]] ??= e.responseEnd; } return { at, shift, lcpIs }; });
     got[which].push(m.at);
     all.push({ which, size, line, n, ...m, errors });
     await context.close();
@@ -88,6 +89,12 @@ for (const size of only) for (const which of ['old', 'new']) {
   fs.mkdirSync(dir, { recursive: true });
   frames.forEach(([at, data], i) => fs.writeFileSync(path.join(dir, `${String(i).padStart(3, '0')}-${Math.round(at - zero)}.jpg`), Buffer.from(data, 'base64')));
   console.log(`FILM ${size} ${which} at ${line} Mbit/s: ${frames.map(([at]) => Math.round(at - zero)).join(' ')}`);
+  await context.close();
+}
+for (const which of ['old', 'new']) if (servers[which]) {
+  const { page, context } = await open(which, 'win', 50, { trace: path.join(out, `trace-${which}.json`) });
+  await page.waitForFunction(() => window.__m?.at['whole seen'], null, { timeout: 15000 }).catch(() => {});
+  await browser.stopTracing();
   await context.close();
 }
 for (const [which, s] of Object.entries(servers)) console.log(which, 'not recorded:', [...s.missing].slice(0, 12));
