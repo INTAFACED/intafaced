@@ -1,10 +1,11 @@
-const base = new URL(page.url()).origin; const br = page.context().browser();
-const see = async (size, path, name) => {
-  const c = await br.newContext(size === 'phone' ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, ignoreHTTPSErrors: true } : { viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
-  const p = await c.newPage(); await p.goto(base + path, { waitUntil: 'domcontentloaded' }).catch(e => print(String(e).slice(0, 100))); await p.waitForTimeout(6000);
-  print('##', size, path, '->', p.url().replace(base, '')); print((await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 700));
-  await kit.wait(1); const f = '/tmp/' + name + '.png'; await p.screenshot({ path: f }).catch(() => {}); return { c, p };
+const base = new URL(page.url()).origin;
+await page.goto(base + '/home', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(3500);
+const ask = async (s, shot, ms = 1900) => {
+  await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(300);
+  await page.keyboard.press('Control+a'); await page.keyboard.type(s, { delay: 5 }); await page.waitForTimeout(ms);
+  const d = await page.evaluate(() => { let e = document.activeElement; for (let n = 0; n < 9 && e?.parentElement; n++) { e = e.parentElement; if (e.innerText?.length > 60 && e.offsetHeight > 160) break; } return e?.innerText?.replace(/\n+/g, ' | ').split('| Live | Your account')[0].slice(0, 420); });
+  print('SAY', s); print('  ->', d); if (shot) await t.snap(shot);
 };
-const a = await see('laptop', '/', 'x1'); const d = await see('phone', '/', 'x2');
-page.__x = 1;
-for (const [o, n] of [[a, 'f-new-laptop'], [d, 'f-new-phone']]) { const buf = await o.p.screenshot({ type: 'jpeg', quality: 60 }); await page.context().newPage().then(async q => { await q.setViewportSize(o === a ? { width: 1440, height: 900 } : { width: 390, height: 844 }); await q.setContent('<body style="margin:0"><img style="width:100%" src="data:image/jpeg;base64,' + buf.toString('base64') + '">'); await q.waitForTimeout(400); const old = t.page; t.page = q; await t.snap(n).catch(e => print('snap', String(e).slice(0, 120))); t.page = old; await q.close(); }); await o.c.close(); }
+await ask('show me my most expensive ten minutes', 'g-ten'); await ask('let me live my worst night again', 'g-night'); await ask('replay');
+await ask('turn on one click trading', 'g-oneclick');
+await ask('long btc 3 no stop', 'g-danger', 3000); await ask('buy half a bitcoin'); await ask('save this as my morning trade');
