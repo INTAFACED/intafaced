@@ -20,7 +20,7 @@ const swallow = (e: Event): void => {
 /**
  * Whoever comes from the film came by scrolling or by a press, and the hand goes on for a moment when the desk already stands. What it does then belongs
  * to the film. The last turns of the wheel would press a chart's candles together, and the second click of a double click on "Open desk" would open the
- * search, which stands in the same place. Either would count as the first thing somebody does here. Before the desk stands nothing is held back: what
+ * search, which stands in the same place. Either would count as the first thing somebody does here. Before the desk stands no press is held back: what
  * is there then, such as a word that it couldn't load, can be pressed at once.
  */
 export function lastOfTheFilm(): void {
@@ -40,7 +40,8 @@ export function lastOfTheFilm(): void {
         until = from === null ? null : Math.min(Math.max(from + SCROLL_MS, turned + REST_MS), from + MOST_MS);
       if (until !== null && e.timeStamp > until) return window.removeEventListener('wheel', turn, true);
       turned = e.timeStamp;
-      if (until !== null) swallow(e);
+      // Also before the desk stands: its lists may be there already, behind the film's picture.
+      swallow(e);
     };
     const press = (e: Event): void => {
       const from = since();

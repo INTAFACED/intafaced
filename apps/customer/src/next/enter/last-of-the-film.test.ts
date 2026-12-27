@@ -43,6 +43,8 @@ test('the last turns of the wheel belong to the film, and after its first rest t
 
 // Catches: a trackpad that runs out for a second and more scrolls the watchlist or the book of a desk that has only just come.
 test('a scroll that rests early or runs on for long is still the film\u2019s, and nobody waits for ever', () => {
+  // The lists are there before anybody sees them.
+  does('wheel', 1_000, 2_000);
   stands();
   // A rest within the first moments counts for nothing: the next push of the same hand is on its way.
   does('wheel', 3_050, 3_400, 3_790);
