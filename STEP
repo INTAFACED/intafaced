@@ -1,0 +1,22 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+const trade = async (coin, side) => {
+  await page.goto('https://app.local-test.invalid/trade/futures/' + coin + '-PERP');
+  await page.waitForTimeout(5000);
+  const ticket = page.locator('.ticket').first();
+  if (side === 'short') await ticket.getByText('Sell / Short').first().click();
+  await ticket.locator('input').first().fill('20');
+  await page.waitForTimeout(1500);
+  await ticket.locator('.orderAction .cta').click();
+  await page.waitForTimeout(2500);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(4000);
+  print(coin + ' ' + (await page.locator('dialog,[role=dialog]').last().innerText().catch(() => 'no dialog')).slice(0, 90).replace(/\n/g, ' '));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+};
+await trade('ETH', 'short');
+await trade('ZEC', 'short');
+await trade('SOL', 'long');
+await trade('BTC', 'long');
+print((await page.locator('.openPositions').innerText()).slice(0, 600));
+await t.snap('positions');
