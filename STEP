@@ -1,4 +1,1 @@
-const h = page.getByRole('button',{name:/Hold to long/}); const b = await h.boundingBox();
-await page.mouse.move(b.x+b.width/2,b.y+b.height/2); const t0=Date.now(); await page.mouse.down(); await page.waitForTimeout(700); await t.snap('04-holding'); await page.waitForTimeout(900); await page.mouse.up();
-await page.waitForTimeout(400); await t.snap('05-just-sent'); await page.waitForTimeout(4000); await t.snap('06-after-trade');
-print((await page.evaluate(() => (document.querySelector('[role=dialog]')||document.body).innerText)).slice(0,1500));
+print((await page.evaluate(() => (document.querySelector('[role=dialog]')||document.body).innerText)).slice(0,1300));
