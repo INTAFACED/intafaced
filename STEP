@@ -1,17 +1,8 @@
-await page.context().unroute('**/*'); page.removeAllListeners('response'); page.removeAllListeners('request');
-globalThis.cut = 0;
-await page.context().route('**/*', async (route) => { const r = route.request(), u = r.url(); if ((r.postData()||'').includes('"userFunding"')) return route.abort(); if (!u.includes('funding-payments')) return route.fallback(); if (!u.includes('/together?')) return route.abort(); const [head, q] = u.split('/together?'); const rest = q.split('&').filter(x => !x.includes('funding-payments')); if (!rest.length) return route.abort(); return route.continue({ url: head + '/together?' + rest.join('&') }); });
 const list = page.locator('.a-list').first();
-const t0 = Date.now(); let shot = 0; const seen = new Map(); let both = 0;
 await page.reload(); 
 for (let i = 0; i < 100; i++) {
   await page.waitForTimeout(200);
   if (!(await list.isVisible().catch(()=>false))) { const nav = page.getByRole('navigation').getByText('Activity', { exact: true }).first(); if (await nav.isVisible().catch(()=>false)) { await page.keyboard.press('Escape'); await nav.click().catch(()=>{}); } continue; }
-  if (i % 3 === 0) await list.locator('.a-tools').getByText('Funding', { exact: true }).click().catch(()=>{});
-  const s = (await list.innerText().catch(()=>'' )).replace(/\n+/g,' | ').replace('All | Trades | Money | Funding | ','');
-  if (/Nothing fits/.test(s) && /Still reading/.test(s)) both++;
-  if (!seen.has(s)) seen.set(s, Date.now()-t0);
-  if (!shot && /Funding, hour by hour.*Still reading one more/.test(s)) { shot = 1; await t.snap('10-funding-unread'); }
+  const b = list.getByRole('button', { name: /Still reading/ });
+  if (await b.isVisible().catch(()=>false)) { await b.click(); await page.waitForTimeout(300); print(JSON.stringify((await page.locator('body').innerText()).split('\n').filter(x=>/read|fits|Funding|Nothing/i.test(x)))); await t.snap('11-names'); break; }
 }
-for (const [s, ms] of seen) print(ms, s.slice(0,200));
-print('samples with both lines:', both, 'picture:', shot);
