@@ -1,13 +1,14 @@
-const charts = async () => page.evaluate(() => [...document.querySelectorAll('canvas')].map((c) => { let e = c; for (let i = 0; i < 12 && e; i++, e = e.parentElement) { const r = e.getBoundingClientRect(); if (r.height > 150 && /\b(1m|5m|15m|1h|4h|1D)\b/.test(e.innerText)) return Math.round(r.x) + ',' + Math.round(r.y) + ':' + e.innerText.trim().split('\n')[0]; } return null; }).filter(Boolean).filter((v, i, a) => a.indexOf(v) === i && !v.startsWith('0,')));
-const ask = async (text, shot) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(600); await page.keyboard.type(text, { delay: 25 }); await page.waitForTimeout(1800); const d = page.getByRole('dialog').last(); const said = (await d.innerText().catch(() => '')).replace(/\n+/g, ' | ').slice(0, 380); if (shot) print(await t.snap(shot)); return said; };
-const enter = async () => { await page.keyboard.press('Enter'); await page.waitForTimeout(3000); };
-const esc = async () => { for (let i = 0; i < 3 && await page.getByRole('dialog').count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); } };
-const undo = async () => { await page.keyboard.press('Alt+z'); await page.waitForTimeout(2500); };
-await esc();
-await page.getByText('Trading', { exact: true }).first().click(); await page.waitForTimeout(4000);
-print('trading desk charts', await charts());
-print(await ask('nvidia and gold', 'desk-trading')); await enter(); print('after', await charts()); await esc();
-await page.getByText('Home', { exact: true }).first().click(); await page.waitForTimeout(5000);
-for (const s of ['show me nvidia and gold', 'nvidia vs gold', 'show me nvidia and blorf', 'buy btc and eth', 'open btc, eth and sol']) { print(s, '=>', await ask(s, 'home-' + s.replace(/\W+/g, '-'))); await esc(); }
-print(await ask('show me nvidia and gold')); await enter(); print('enter opens', page.url().replace(/^https:\/\/[^/]+/, ''), await page.getByRole('dialog').count());
-print(await t.snap('home-enter'));
+const h = await home('phone'); const p = h.page; await p.waitForTimeout(5000);
+print(await h.snap('phone-home'));
+const trigger = p.getByText('Am I safe?').or(p.getByRole('button', { name: /search/i })).or(p.getByPlaceholder(/.+/)).first();
+const openBox = async () => { await trigger.tap(); await p.waitForTimeout(800); };
+for (const s of ['show me nvidia and gold', 'zeig mir nvidia und gold', 'btc, eth, sol and gold', 'nvidia and blorf', 'buy btc and eth', 'nvidia vs gold']) {
+  await p.goto(new URL('/home', p.url()).href); await p.waitForTimeout(3500);
+  await openBox(); await p.keyboard.type(s, { delay: 25 }); await p.waitForTimeout(2000);
+  print(s, await h.snap('phone-' + s.replace(/\W+/g, '-')));
+}
+await p.goto(new URL('/home', p.url()).href); await p.waitForTimeout(3500);
+await openBox(); await p.keyboard.type('show me nvidia and gold', { delay: 25 }); await p.waitForTimeout(2000);
+await p.keyboard.press('Enter'); await p.waitForTimeout(4000);
+print('enter opens', p.url().replace(/^https:\/\/[^/]+/, ''));
+print(await h.snap('phone-enter'));
