@@ -47,6 +47,8 @@ export type DeskEventState = {
   asking?: Draft | null;
   /** What one press sends right now, without a window (`one-click.tsx`). */
   sending?: Draft | null;
+  /** The accepted order went out at one press: the ticket stays set for the next one, and only its size and price go. */
+  acceptedAtOnce?: boolean;
   instruction: Intent | null;
 };
 export const DeskEvents = createContext<DeskEventState | null>(null);

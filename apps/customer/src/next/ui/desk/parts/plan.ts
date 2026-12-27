@@ -349,21 +349,24 @@ export function usePlan(m: Market) {
       stopTo(null);
       targetTo(null);
       triggers(null);
-      lastsFor('rests');
       expires('');
       reduces(false);
       enableTarget(false);
-      kinds(options.kind);
       ladders(false);
       fromTo(null);
       toTo(null);
       bandTo(null);
       counts(RUNGS.first);
-      unitTo(preference.enabled ? null : 'quote');
-      protectTo(null);
+      // The next one at one press needs its size only: still a limit order, in the same unit, with no exit.
+      if (!events.acceptedAtOnce) {
+        lastsFor('rests');
+        kinds(options.kind);
+        unitTo(preference.enabled ? null : 'quote');
+        protectTo(null);
+      }
       processed.current = d;
     }
-  }, [events.accepted, m.id, m.kind, options.kind, preference.enabled]);
+  }, [events.accepted, events.acceptedAtOnce, m.id, m.kind, options.kind, preference.enabled]);
   const timed = kind === 'limit' && !selected && when == null && lasts === 'time';
   function stepProblem(label: string, v: string | undefined | null) {
     if (!v || !valid(v)) return null;

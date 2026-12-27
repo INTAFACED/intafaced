@@ -127,29 +127,48 @@ function Desk() {
   const [m, to] = useState(market),
     [popped, popup] = useState<Popup | null>(null),
     [asked, ask] = useState<Draft | null>(null),
-    [took, take] = useState<Draft | null>(null);
+    [took, take] = useState<{ draft: Draft; atOnce: boolean } | null>(null);
   show = to;
   const { once, begin, loud, end } = useSending();
   const review = useCallback((draft: Draft, _hold?: unknown, still?: StillMeant) => (still ? begin(draft, still) : ask(draft)), [begin]);
   const sending = once && !once.loud ? once.draft : null;
-  const shell = { market: m.id, review, tell, popup, go: () => {}, prepare: () => {}, limit: null, instruction: null, accepted: took };
+  const shell = {
+    market: m.id,
+    review,
+    tell,
+    popup,
+    go: () => {},
+    prepare: () => {},
+    limit: null,
+    instruction: null,
+    accepted: took?.draft ?? null,
+  };
   return (
     <Engine.Provider value={plug}>
       <Shell.Provider value={shell as never}>
-        <DeskEvents.Provider value={{ limit: null, instruction: null, accepted: took, asking: asked, sending }}>
+        <DeskEvents.Provider
+          value={{
+            limit: null,
+            instruction: null,
+            accepted: took?.draft ?? null,
+            acceptedAtOnce: took?.atOnce === true,
+            asking: asked,
+            sending,
+          }}
+        >
           <TicketLink>
             <OneClickSwitch />
             <Ticket key={m.id} m={m} />
           </TicketLink>
           {popped === 'oneClick' && <OneClickAsk />}
-          {asked && <Review draft={asked} close={() => ask(null)} accepted={take} />}
+          {asked && <Review draft={asked} close={() => ask(null)} accepted={(draft) => take({ draft, atOnce: false })} />}
           {once && (
             <Review
               key={once.id}
               draft={once.draft}
               atOnce={once.loud ? undefined : { still: once.still, loud }}
               close={end}
-              accepted={take}
+              accepted={(draft) => take({ draft, atOnce: !once.loud })}
             />
           )}
         </DeskEvents.Provider>
@@ -255,6 +274,31 @@ describe('one-click trading on perpetuals', () => {
     expect(theKey().disabled).toBe(true);
     await click(theKey());
     expect(sent).toHaveLength(1);
+  });
+
+  // Catches: a ticket back at a market order with an exit after each press, so that every order takes three clicks before its one.
+  it('stays set for the next one, which needs its size only', async () => {
+    await turnOn();
+    await limit('2.5', '96.5');
+    await click(theKey());
+    expect(field('Size').value).toBe('');
+    expect(box('Auto-sell').checked).toBe(false);
+    await type('Size', '1.5');
+    expect(keySays()).toBe('Buy 1.5 X now Enter');
+    await click(theKey());
+    expect(sent.map((one) => one.size)).toEqual(['2.5', '1.5']);
+    expect(review()).toBeNull();
+  });
+
+  // Catches: an order that did open its review leaving the next one without an exit.
+  it('starts anew after an order that had its review', async () => {
+    await limit();
+    await click(theKey());
+    await pass(500);
+    await click([...review()!.querySelectorAll('button')].find((one) => one.textContent!.startsWith('Confirm'))!);
+    expect(sent).toHaveLength(1);
+    expect(field('Limit price')).toBeNull();
+    expect(box('Auto-sell').checked).toBe(true);
   });
 
   // Catches: a double press, a held Enter or an impatient second press sending the order twice. Each review has a key of its own, so nobody else can tell.

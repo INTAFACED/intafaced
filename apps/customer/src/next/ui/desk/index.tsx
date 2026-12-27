@@ -660,7 +660,8 @@ function WorkspaceApp({
   const [settings, setSettings] = useStored<DeskOptions>('desk', { volume: true, rail: true, levels: true });
   const [limit, limitTo] = useState<{ market: string; price: string; side?: 'long' | 'short' } | null>(null);
   const [instruction, instruct] = useState<Intent | null>(null);
-  const [accepted, setAccepted] = useState<Draft | null>(null);
+  const [accepted, setAccepted] = useState<Draft | null>(null),
+    [acceptedAtOnce, setAtOnce] = useState(false);
   useAcceptedMargins(accepted);
   // Leaving the desk (including into hidden <Activity> or via browser Back) never leaves a stale Review dialog, draft instruction, or accepted leverage to replay on return.
   useEffect(
@@ -740,7 +741,10 @@ function WorkspaceApp({
   const asking = modal && typeof modal === 'object' && 'draft' in modal ? modal.draft : null;
   const connected = !!leave;
   const sending = once && !loud ? once.draft : null;
-  const deskEvents = useMemo(() => ({ limit, accepted, instruction, asking, sending }), [limit, accepted, instruction, asking, sending]);
+  const deskEvents = useMemo(
+    () => ({ limit, accepted, acceptedAtOnce, instruction, asking, sending }),
+    [limit, accepted, acceptedAtOnce, instruction, asking, sending],
+  );
   const shell = useMemo(
     () => ({
       ...place,
@@ -882,8 +886,9 @@ function WorkspaceApp({
     return () => clearTimeout(t);
   }, []);
   const shutModal = useCallback(() => show(null), [show]);
-  const took = (draft: Draft) => {
+  const took = (draft: Draft, atOnce = false) => {
     setAccepted(draft);
+    setAtOnce(atOnce);
     limitTo(null);
     instruct(null);
   };
@@ -956,13 +961,21 @@ function WorkspaceApp({
               ) : 'receipt' in modal ? (
                 <PastReceiptModal kept={modal.receipt} close={shutModal} />
               ) : (
-                !loud && <ReviewModal key={modal.draft.do} hold={modal.hold} accepted={took} draft={modal.draft} close={shutModal} />
+                !loud && (
+                  <ReviewModal
+                    key={modal.draft.do}
+                    hold={modal.hold}
+                    accepted={(draft) => took(draft)}
+                    draft={modal.draft}
+                    close={shutModal}
+                  />
+                )
               ))}
             {once && p.mode !== 'watching' && (
               <ReviewModal
                 key={'once' + once.id}
                 atOnce={loud ? undefined : { still: once.still, loud: speak }}
-                accepted={took}
+                accepted={(draft) => took(draft, !loud)}
                 draft={once.draft}
                 close={end}
               />
