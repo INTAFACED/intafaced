@@ -1,9 +1,8 @@
-const base = new URL(page.url()).origin; const txt = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
-await page.goto(base + '/replay', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(5000);
-print('TEN', (await txt()).slice(60, 700)); await t.snap('g-ten-open');
-await page.getByText('Try a recorded session').first().click({ timeout: 2000 }).catch(() => print('no recorded link')); await page.waitForTimeout(4500);
-print('RECORDED', page.url().replace(base, ''), (await txt()).slice(60, 900)); await t.snap('g-ten-recorded');
-await page.goto(base + '/home', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(2500);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.keyboard.type('close eth', { delay: 5 }); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
-const h = page.getByRole('button', { name: /^Hold to|^Close/ }).last(); print('btn', await h.innerText().catch(() => 'none')); const bb = await h.boundingBox().catch(() => null);
-if (bb) { await page.mouse.move(bb.x + 20, bb.y + 10); await page.mouse.down(); await page.waitForTimeout(1600); await page.mouse.up(); } await page.waitForTimeout(3000); await t.snap('c-closed'); print((await txt()).match(/Open trades.{0,60}|You have nothing.{0,60}|closed.{0,80}/i)?.[0]);
+const ask = async (s, shot) => {
+  await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(250);
+  await page.keyboard.press('Control+a'); await page.keyboard.type(s, { delay: 4 }); await page.waitForTimeout(1700);
+  const d = await page.evaluate(() => { let e = document.activeElement; for (let n = 0; n < 9 && e?.parentElement; n++) { e = e.parentElement; if (e.innerText?.length > 60 && e.offsetHeight > 160) break; } return e?.innerText?.replace(/\n+/g, ' | ').split('| Live | Your account')[0].slice(0, 190); });
+  print('SAY', s); print('  ->', d); if (shot) await t.snap(shot);
+};
+await ask('buy 200 dollars of ethereum and get me out if it drops 3 percent', 'i-say1'); await ask('go long on eth with 200 dollars, stop 3 percent below'); await ask('bet 200 dollars that eth goes up');
+await ask('i want to short solana with 100 dollars and lose 20 at most', 'i-say2'); await ask('buy 100 dollars of bitcoin'); await ask('no wait, make it ethereum');
