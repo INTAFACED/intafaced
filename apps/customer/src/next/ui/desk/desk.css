@@ -2963,7 +2963,9 @@
     outline: none;
   }
   /* What the move does needs the room of three columns: over two of them its first words ran into the margin. */
-  & .openPositions tr[data-moving] td:nth-last-child(3),
+  & .openPositions tr[data-moving] td:nth-last-child(3) {
+    color: transparent;
+  }
   & .openPositions tr[data-moving] td:nth-last-child(2) > button,
   & .openPositions tr[data-moving] .rowActions {
     visibility: hidden;
