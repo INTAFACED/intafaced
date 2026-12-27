@@ -1,6 +1,13 @@
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
-import type { UserVenue, UserVenueAccount, UserVenueOrder, UserVenuePosition, VenueCandle } from '@intafaced/venue-contracts';
+import type {
+  UserVenue,
+  UserVenueAccount,
+  UserVenueMarket,
+  UserVenueOrder,
+  UserVenuePosition,
+  VenueCandle,
+} from '@intafaced/venue-contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { InMemoryUrgentNoticeStore } from './urgent-notice-store.js';
 import {
@@ -80,6 +87,8 @@ function makeHarness(state: {
   equity?: Record<string, string>;
   /** Where each list of markets has money of its own: what lies in the ones beside the exchange's. Null: it couldn't be read. */
   lists?: Record<string, string> | null;
+  /** The coin that lies in the separate lists. Null: the exchange doesn't say. */
+  coin?: string | null;
   accounts?: Array<{ userId: string; owner: string; subAccount: string | null }>;
   ordered?: Array<{ owner: string; subAccount: string | null; at: Date }>;
   failCandlesTimes?: number;
@@ -97,6 +106,14 @@ function makeHarness(state: {
     positions: vi.fn(async (a: UserVenueAccount) => {
       calls.positions++;
       return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.positions[a.owner.toLowerCase()] ?? [] };
+    }),
+    markets: async () => ({
+      venueId: VENUE_ID,
+      asOf: new Date(nowMs),
+      value: ['xyz:BTC-PERP'].map((symbol) => {
+        const rule = { name: 'xyz margin', collateralAsset: state.coin ?? 'USDC', marginMode: 'cross' } as const;
+        return partial<UserVenueMarket>({ symbol, marginAccount: state.coin === null ? { known: false } : { known: true, value: rule } });
+      }),
     }),
     openOrders: vi.fn(async (a: UserVenueAccount) => {
       calls.openOrders++;
@@ -290,6 +307,17 @@ describe('UrgentNoticeWatch', () => {
       'liquidation',
       1,
     ]);
+  });
+
+  // Catches: 120 PURR behind a trade told as $120, and what a move costs in PURR told in dollars. At $4 a PURR both are four times that.
+  it('says no sum for a trade in a list whose money isn’t dollars, or where nobody says what it is', async () => {
+    const shared = { equity: { [WALLET_A]: '10000' }, lists: { xyz: '120' } };
+    const own = { marginMode: 'isolated', margin: parseAmount('120'), ...liquidation('47500') } as const;
+    for (const coin of ['PURR', null]) {
+      expect(await sent({ symbol: 'xyz:BTC-PERP' }, { ...shared, coin })).toEqual(['no_stop', null, false, 'unread', 1]);
+      expect(await sent({ symbol: 'xyz:BTC-PERP', ...own }, { coin })).toEqual(['forced_close', null, false, 'unread', 0]);
+    }
+    expect(await sent({ symbol: 'xyz:BTC-PERP', ...own }, {})).toEqual(['forced_close', '120', true, 'liquidation', 0]);
   });
 
   it('stays completely quiet for a bare trade whose worst day this year would not force-close it', async () => {

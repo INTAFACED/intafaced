@@ -139,6 +139,20 @@ function moneyBehind(summary: UserVenueAccountSummary | null, symbol: string): A
   return summary.dexEquity.known ? (summary.dexEquity.value.find((one) => one.dex === list)?.equity ?? null) : null;
 }
 
+/**
+ * Whether this market counts in dollars. The exchange's own list does. Another list can have another coin behind it, and 120 PURR aren't $120: neither is
+ * what lies there, nor what a move costs.
+ */
+async function countsInDollars(venue: UserVenue, symbol: string): Promise<boolean> {
+  if (!symbol.includes(':')) return true;
+  try {
+    const rule = (await venue.markets(null)).value.find((one) => one.symbol === symbol)?.marginAccount;
+    return rule?.known === true && rule.value.collateralAsset === 'USDC';
+  } catch {
+    return false;
+  }
+}
+
 export class UrgentNoticeWatch {
   private listed: { venueId: string; at: number; accounts: readonly SignedAccount[]; ordered: ReadonlyMap<string, number> } | null = null;
   private lastReads: { venueId: string; byTag: Map<string, UrgentRead> } | null = null;
@@ -370,6 +384,10 @@ export class UrgentNoticeWatch {
       })();
       return moneyBehind(await summary, pos.symbol);
     };
+    const inDollars = async (found: UrgentFinding | null): Promise<UrgentFinding | null> =>
+      !found || found.cost === null || (await countsInDollars(venue, found.symbol))
+        ? found
+        : { ...found, cost: null, costIsMost: false, basis: 'unread' };
 
     const findings = new Map<string, { readonly forced: UrgentFinding | null; readonly unprotected: UrgentFinding | null }>();
     const safeForcedSymbols = new Set<string>();
@@ -382,7 +400,7 @@ export class UrgentNoticeWatch {
         safeForcedSymbols.add(pos.symbol);
       }
 
-      const forced = evaluateForcedClose(pos, null) === null ? null : evaluateForcedClose(pos, await sharedBehind(pos));
+      const forced = evaluateForcedClose(pos, null) === null ? null : await inDollars(evaluateForcedClose(pos, await sharedBehind(pos)));
 
       let unprotected: UrgentFinding | null = null;
       if (openOrders !== null) {
@@ -392,7 +410,7 @@ export class UrgentNoticeWatch {
         } else if (forced === null) {
           // Only compute & emit unprotected when forced_close is not already speaking for this position.
           const [shared, wd] = await Promise.all([sharedBehind(pos), this.worstDayOf(venue, pos.symbol, nowMs)]);
-          unprotected = evaluateUnprotected({ position: pos, cover, shared, worstDay: wd.move });
+          unprotected = await inDollars(evaluateUnprotected({ position: pos, cover, shared, worstDay: wd.move }));
           if (cover.kind === 'none' && wd.transientError && unprotected === null) {
             hadTransientWorstDayMiss = true;
           }

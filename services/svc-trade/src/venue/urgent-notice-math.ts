@@ -52,7 +52,7 @@ export interface UrgentFinding {
   /** `cost` is the most the trade can take, so it is said as "up to": closed in the order book, something is left. */
   readonly costIsMost: boolean;
   readonly basis: UrgentNoticeBasis;
-  /** Distance to liquidation in percent (e.g. "4.2"), set only when `danger === 'forced_close'`. */
+  /** Distance to liquidation in percent (e.g. "4.2", and "0" at that price or past it), set only when `danger === 'forced_close'`. */
   readonly distancePct: string | null;
   /** Human-readable covered share (e.g. "40%" or "under 1%"), set only when `danger === 'part_stop'`. */
   readonly coveredShare: string | null;
@@ -113,8 +113,9 @@ export function formatCappedUsd(raw: Amount, cap: Amount | null): string {
   return formatUsdNumber(finalCost, isWhole ? 0 : 2);
 }
 
-/** Format a positive distance ratio (e.g. `0.0423` -> `"4.2"`, `0.08` -> `"8"`), rounded down so distance is never overstated. */
+/** Format a distance ratio (e.g. `0.0423` -> `"4.2"`, `0.08` -> `"8"`), rounded down so distance is never overstated. `"0"`: it is there, or past it. */
 export function formatDistancePct(ratio: Amount): string {
+  if (ratio <= ZERO) return '0';
   const pct = mul(ratio, HUNDRED, 'floor');
   const tenths = roundNonNegative(pct, 1, 'floor');
   const clamped = tenths < ONE_TENTH_PCT ? ONE_TENTH_PCT : tenths;

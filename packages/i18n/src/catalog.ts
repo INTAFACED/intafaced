@@ -231,6 +231,8 @@ export const en = {
   'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. Getting there would cost you ${cost}.',
   'notify.trade.urgent.forced_close.body_liquidation_most': '{coin} is {distancePct}% from liquidation. That would cost you up to ${cost}.',
   'notify.trade.urgent.forced_close.body_unread': '{coin} is {distancePct}% from liquidation.',
+  'notify.trade.urgent.forced_close.body_at_most': '{coin} is at its liquidation price. That would cost you up to ${cost}.',
+  'notify.trade.urgent.forced_close.body_at': '{coin} is at its liquidation price.',
   'notify.trade.urgent.no_stop.title': '{coin} has no auto-sell',
   'notify.trade.urgent.no_stop.title_long': '{coin} has no auto-sell',
   'notify.trade.urgent.no_stop.title_short': '{coin} has no auto-close',

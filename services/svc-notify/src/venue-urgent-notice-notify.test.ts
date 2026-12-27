@@ -242,6 +242,19 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     }
   });
 
+  // Catches: "SOL is 0.1% from liquidation" for a trade that is at its liquidation price.
+  it('says that a trade is at its liquidation price, and what that can take where that is known', async () => {
+    const { push, targets, bus } = await setup();
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice-device-token' });
+    const at = { danger: 'forced_close', distancePct: '0' } as const;
+    await bus.publish('venueUrgentNotice', makeUrgent({ ...at, alertKey: 'a', basis: 'liquidation', cost: '300', costIsMost: true }));
+    await bus.publish('venueUrgentNotice', makeUrgent({ ...at, alertKey: 'b', basis: 'unread', cost: null }));
+    expect(push.sent.map((m) => m.body)).toEqual([
+      'BTC is at its liquidation price. That would cost you up to $300.',
+      'BTC is at its liquidation price.',
+    ]);
+  });
+
   it('removes dead push subscriptions on upstream 404 or 410 so future notices do not retry them', async () => {
     const { push, targets, bus } = await setup();
     const deadSub410 = JSON.stringify({

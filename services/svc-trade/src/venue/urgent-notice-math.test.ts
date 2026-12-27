@@ -253,7 +253,10 @@ describe('urgent-notice-math (exact screen parity)', () => {
     expect(evaluateForcedClose(nearPos, parseAmount('300'))).toMatchObject({ cost: '300', costIsMost: true });
     // Exactly at liquidation: no move is left to count, so the figure is the cap itself.
     const atPos = makePosition({ liquidationPrice: { known: true, value: parseAmount('50000') } });
-    expect(evaluateForcedClose(atPos, parseAmount('300'))).toMatchObject({ cost: '300', costIsMost: true });
+    // Catches: "0.1% from liquidation" for a trade that is there, or past it.
+    const pastPos = makePosition({ liquidationPrice: { known: true, value: parseAmount('50500') } });
+    for (const one of [atPos, pastPos])
+      expect(evaluateForcedClose(one, parseAmount('300'))).toMatchObject({ cost: '300', costIsMost: true, distancePct: '0' });
   });
 
   it('produces stable symbol names, dollar formats, and position fingerprints', () => {
