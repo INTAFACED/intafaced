@@ -1,5 +1,5 @@
-await page.getByText('Ethereum', {exact:true}).last().click(); await page.waitForTimeout(3000);
+await page.locator('button:visible', {hasText:/^EthereumETH/}).first().click().catch(async()=>{ await page.locator('a:visible, [role=button]:visible, .row:visible', {hasText:'Ethereum'}).first().click(); });
+await page.waitForTimeout(3000);
 print(page.url().replace(/^https?:\/\/[^/]+/,''));
 const x=(await page.locator('body').innerText()); print(x.slice(0,2500));
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.map(s=>s.replace(/\n/g,' ')).filter(Boolean).join(' | ').slice(0,900)));
 print(await t.snap('eth'));
