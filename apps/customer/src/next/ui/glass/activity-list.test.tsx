@@ -223,6 +223,25 @@ test('what is still being read is one line under the list, and nothing stands ab
   for (const one of eight) expect(rest.textContent).toContain(one);
 });
 
+// Catches: "Nothing fits" under the Funding filter right above "Still reading one more list." (#19589).
+test('a filter says that nothing fits only once every list was read', async () => {
+  const says = async (coming?: readonly string[]): Promise<string> => {
+    const now: Known<Activity> = {
+        is: 'known',
+        at: 0,
+        value: { lines: [], sums: null, gaps: [], more: false, ...(coming ? { coming } : {}) },
+      },
+      live = { read: () => now, watch: () => () => {}, older: () => Promise.resolve(false) };
+    plugs.length = 0;
+    await choose('funding', { funding: { live, tell: () => {} } });
+    return box.textContent;
+  };
+  const waits = await says(['Funding couldn’t be read']);
+  expect(waits).not.toContain('Nothing fits');
+  expect(waits).toContain('Still reading one more list.');
+  expect(await says()).toContain('Nothing fits');
+});
+
 // Catches: Activity cut a fill to four digits on futures and five on coins (#17772). Neither path uses the detail view's formatter.
 test('a late fill keeps its full six significant digits in each kind of market', async () => {
   const fill = (market: string, size: string) =>
