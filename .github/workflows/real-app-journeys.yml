@@ -240,15 +240,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - name: Put pnpm next to node
-        run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
-      - name: Install
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node-modules
       - name: The Rust builds' key
         id: bins-key
         run: *bins-key
@@ -405,14 +397,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
+      - uses: ./.github/actions/node-modules
       - uses: ./.github/actions/journey-runner
-      - name: Install
-        run: pnpm install --frozen-lockfile
       - name: Install the browser
         timeout-minutes: 5
         uses: ./.github/actions/browser
@@ -521,16 +507,9 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
+      - uses: ./.github/actions/node-modules
 
       - uses: ./.github/actions/journey-runner
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
 
       - name: What this shard needs
         id: shard
@@ -764,16 +743,10 @@ jobs:
           CACHE_HIT: ${{ steps.rust.outputs.cache-hit }}
           SAVE_IMAGES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust.outputs.cache-hit != 'true' }}
         run: bash tooling/ci/journey-shard.sh rust-images
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
+      - uses: ./.github/actions/node-modules
       - uses: ./.github/actions/journey-runner
         with:
           binaries: 'false'
-      - name: Install
-        run: pnpm install --frozen-lockfile
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
