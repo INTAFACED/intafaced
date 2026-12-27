@@ -61,6 +61,49 @@ it.each([
   act(() => root.unmount());
 });
 
+// Catches: the account somebody pasted before they signed in, closed on the page but still what every other room reads, so their own copy never comes
+// back; or a close that clears it before they were asked (#19770).
+it('closing what they pasted before they signed in is a no only once they are asked', async () => {
+  const seen = {
+    at: 'read',
+    found: partial<Found>({ address: '0x1', at: 1, trades: [] }),
+    refused: null,
+    made: null,
+    visiting: true,
+  } as const;
+  const now = cell<CopyNow>(known<CopyNow>({ ...seen, asks: null }));
+  const clear = vi.fn<CopyPart['clear']>(async () => (now.set(known(NONE)), NONE));
+  const rows = cell<never>({ is: 'loading' });
+  const plug = partial<Plug>({
+    mode: 'practice',
+    who: cell(known({ as: 'person', name: 'A', blocked: null } as never)),
+    copy: partial<CopyPart>({ now, clear }),
+    markets: rows,
+    positions: rows,
+    orders: rows,
+    holdings: rows,
+    fills: rows,
+    account: rows,
+  });
+  let first!: First;
+  const Home = () => ((first = useFirst()), null);
+  const root = createRoot(document.createElement('div'));
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <Home />
+      </HouseIs.Provider>,
+    ),
+  );
+  expect(first.active).toBe(true);
+  await act(async () => first.leave());
+  expect(first.active).toBe(false);
+  expect(clear).not.toHaveBeenCalled();
+  await act(async () => now.set(known<CopyNow>({ ...seen, asks: 'Which one?' })));
+  expect(clear).toHaveBeenCalledOnce();
+  act(() => root.unmount());
+});
+
 // Catches: "Leave" that opens the account menu again, because that is where they had pressed for the account.
 it.each([
   ['/uc/account', '/home'],

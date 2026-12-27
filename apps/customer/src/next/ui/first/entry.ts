@@ -153,6 +153,11 @@ export function useFirst() {
   useLayoutEffect(() => {
     if (closed && !visitor) set('no');
   }, [closed, visitor]);
+  // Closing the question about what they pasted before they signed in is a no to it: what they had here stands there again.
+  const declined = closed && !visitor && now?.at === 'read' && !!now.visiting && !!now.asks;
+  useEffect(() => {
+    if (declined) void copy?.clear();
+  }, [declined, copy]);
   const active = visible && !closed && page !== 'edit' && (now?.at === 'read' || now?.at === 'copied');
   const looksAt = active && now?.at === 'read' ? now.found : null;
   useEffect(() => {

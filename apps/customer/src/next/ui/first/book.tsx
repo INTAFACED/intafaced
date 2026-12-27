@@ -524,7 +524,7 @@ function Acceptance() {
       ) : null}
       {read?.looks ? (
         <small>Your own account stays as it is. Leave this one to trade again.</small>
-      ) : read?.visiting ? (
+      ) : read?.visiting && !read.asks ? (
         <Keep />
       ) : read?.refused ? (
         <p role="alert">{read.refused}</p>
