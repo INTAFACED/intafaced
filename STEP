@@ -1,1 +1,0 @@
-const open = 3, look = 4; print('own names work', open + look); await t.go('/trade/futures'); page.setDefaultTimeout(3000); await page.getByRole('button', { name: 'Home', exact: true }).click();
