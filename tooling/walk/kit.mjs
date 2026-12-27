@@ -5,7 +5,10 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 
-export const HOST = 'app.local-test.invalid';
+export const ZONE = 'local-test.invalid';
+export const HOST = `app.${ZONE}`;
+/** The name a page beside the app has here. */
+export const nameHere = (text) => text.replaceAll('.intafaced.com', `.${ZONE}`);
 export const PUBLIC = `https://${HOST}`;
 export const LONG = 60_000;
 export const SIZES = {
@@ -129,11 +132,12 @@ const pages = new Map();
 async function start() {
   const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
   browser = await chromium.launch({
+    // Our own addresses don't exist here, however a step puts one together.
     args: [
       '--disable-gpu',
       '--enable-begin-frame-control',
       '--run-all-compositor-stages-before-draw',
-      `--host-resolver-rules=MAP ${HOST}:443 ${here.door}`,
+      `--host-resolver-rules=MAP *.${ZONE}:443 ${here.door}, MAP *.intafaced.com 127.0.0.1:1`,
       `--ignore-certificate-errors-spki-list=${here.spki}`,
     ],
   });
@@ -356,8 +360,14 @@ export async function getFunded(t) {
 export async function allowTrading(t) {
   let given = false;
   const hears = async (r) => {
-    if (new URL(r.url()).pathname.endsWith('/venue/builder-fee-approval') && r.ok())
-      given = (units((await r.json().catch(noop))?.value) ?? 0n) > 0n;
+    // The app may ask it together with other things: then its answer stands among theirs, in the order they were asked.
+    const u = new URL(r.url());
+    const asked = u.pathname.endsWith('/together') ? u.searchParams.getAll('ask') : [u.pathname];
+    const at = asked.findIndex((one) => one.split('?')[0].endsWith('/venue/builder-fee-approval'));
+    if (at < 0 || !r.ok()) return;
+    const said = await r.json().catch(noop);
+    const fee = u.pathname.endsWith('/together') ? said?.answers?.[at]?.body : said;
+    if ((units(fee?.value) ?? 0n) > 0n) given = true;
   };
   t.page.on('response', hears);
   await t.page.goto(`${PUBLIC}/trade/futures`);
