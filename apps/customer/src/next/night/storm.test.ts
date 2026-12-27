@@ -6,7 +6,7 @@ import { hoursOf } from './rows';
 import { Exchange, KINDS, MOST, NOW, adviceIn, attack, edge, followed, storm, type Close, type Held, type Stop } from './storm.testkit';
 import { HOUR } from './sums';
 
-/** On a busy computer. Alone it takes a few seconds. */
+/** On a busy computer. Alone it takes about two seconds. */
 const LONG = 60_000;
 
 test.each(KINDS)('random accounts, %s: nobody is closed by force after a yes', { timeout: LONG }, (kind) => {
