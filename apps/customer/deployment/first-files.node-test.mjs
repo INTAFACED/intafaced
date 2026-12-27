@@ -53,9 +53,11 @@ test('it counts what every page starts with, what the page asks for beside it, a
     assert.equal(now.home.scripts, texts['start.js'].length + texts['home.js'].length + boot);
     assert.ok(now.desk.packed > 900 && now.desk.packed < now.desk.scripts);
     // The packer writes a long list as one text that it cuts, as soon as that is shorter.
-    const cut = (all) => `{${Object.entries(all).map(([page, names], i) => `${page}:${i % 2 ? `\`${names}\`.split(\`,\`)` : JSON.stringify(names)}`)}}`;
+    const cut = (all) =>
+      `{${Object.entries(all).map(([page, names], i) => `${page}:${i % 2 ? `\`${names}\`.split(\`,\`)` : JSON.stringify(names)}`)}}`;
     const again = firstFiles(built({ list, texts }, cut));
-    for (const page of Object.keys(list)) assert.ok(Math.abs(again[page].scripts - now[page].scripts) < 100, `${page} is counted as before`);
+    for (const page of Object.keys(list))
+      assert.ok(Math.abs(again[page].scripts - now[page].scripts) < 100, `${page} is counted as before`);
     delete list.door;
     assert.throws(() => firstFiles(built({ list, texts })), /of 3 pages/);
   } finally {
