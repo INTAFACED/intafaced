@@ -3,7 +3,7 @@ import { dayOf } from '../day.ts';
 import type { AccountPicture } from './account-picture.ts';
 import { accountQuestion } from './account-question.ts';
 import { questionsOn } from './suggestion.ts';
-import { soundsLikeQuestion } from './question-words.ts';
+import { soundsLikeQuestion } from './shared-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
 import { waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';

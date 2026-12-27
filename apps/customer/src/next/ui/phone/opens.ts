@@ -66,6 +66,25 @@ export function afterLift(f: () => void): void {
   else f();
 }
 
+/** Runs `f` right after the next picture. A page that is put away draws none, so it never waits longer than `most` ms. Calls it off when the returned is called. */
+export function afterPicture(f: () => void, most = 100): () => void {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const off = (): void => {
+      cancelAnimationFrame(frame);
+      clearTimeout(t);
+      clearTimeout(late);
+    },
+    run = (): void => {
+      off();
+      f();
+    },
+    frame = requestAnimationFrame(() => {
+      t = setTimeout(run);
+    }),
+    late = setTimeout(run, most);
+  return off;
+}
+
 /**
  * The keyboard while somebody types. An iPhone lays it over the page and leaves the page as tall as it was, and moves what is seen up by `pan`
  * when the field would lie under it; since iOS 26 it calls the window as short as what is left of it all the same, so the page itself is
