@@ -228,7 +228,8 @@ it('tells the newest trades once, and again when something was traded in between
 
   // Traded while the last reading was told: the list lacks it, so nothing is told of any.
   exchange.traded = { round: 2, fill: at(4_000) };
-  expect(await reader.account(ADDRESS)).toMatchObject({ steady: true, newest: undefined });
+  const late = await reader.account(ADDRESS);
+  expect([late.steady, late.newest]).toEqual([true, undefined]);
 });
 
 // Catches: somebody waiting ten seconds and more for trades that are here, because the minute has no room for what they cost (measured, 27 Dec 2026).

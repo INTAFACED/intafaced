@@ -150,13 +150,16 @@ export function leftOutAt(fills: readonly RealFill[], closed: readonly AccountCl
   return last?.atMs ?? null;
 }
 
-/** The newest trades of an account, while the whole list of them isn't here. Null: they don't say how its last trade went. */
+/**
+ * The newest trades of an account, while the whole list of them isn't here. Without one in `closed` its last trade began before them, and its fills
+ * say only when and at what price it ended. Null: there is none.
+ */
 export function newestOf(newest: RealLines<RealFill>, about: { readonly coins: RealCoins; readonly untilMs: number }): AccountBefore | null {
   const { closed, ...page } = beforeOf(newest, { ...about, lent: false });
   const futures = newest.lines.filter((one) => one.atMs <= about.untilMs && !isCoin(one, about.coins));
   const lost = leftOutAt(futures, closed);
   const sure = lost === null ? closed : closed.filter(({ filledAt }) => filledAt.getTime() > lost);
-  if (sure.length === 0) return null;
+  if (page.fills.length === 0) return null;
   const from = Math.max(page.tradesFrom?.getTime() ?? 0, lost === null ? 0 : lost + 1);
   return { ...page, state: 'coming', tradesFrom: new Date(from), closed: sure };
 }

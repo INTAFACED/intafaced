@@ -158,11 +158,11 @@ describe('what holding a closed trade cost', () => {
 describe('the newest trades of a long list, before the rest of it is here', () => {
   // Catches: an older trade told as somebody's last one because the last one began before these lines, a trade told with a part of what it made, and
   // a moment from which nothing is missing that lies too early.
-  it('say of the last trades exactly what the whole list says, or nothing', () => {
+  it('say of the last trades exactly what the whole list says, and never how one went that began before them', () => {
     let seed = 11;
     const pick = (most: number): number => (seed = (seed * 48_271) % 2_147_483_647) % most;
     const about = { coins: NO_COINS, untilMs: Number.MAX_SAFE_INTEGER };
-    const seen = { told: 0, silent: 0 };
+    const seen = { last: 0, none: 0 };
     for (let run = 0; run < 300; run++) {
       const held = new Map<string, bigint>();
       const fills: RealFill[] = [];
@@ -181,12 +181,8 @@ describe('the newest trades of a long list, before the rest of it is here', () =
       const whole = beforeOf({ lines: fills, fromMs: null }, { ...about, lent: false });
       for (const count of [2, 5, 12, 29]) {
         const lines = fills.slice(-count);
-        const newest = newestOf({ lines, fromMs: lines[0]!.atMs }, about);
-        if (!newest) {
-          seen.silent += 1;
-          continue;
-        }
-        seen.told += 1;
+        const newest = newestOf({ lines, fromMs: lines[0]!.atMs }, about)!;
+        seen[newest.closed.length ? 'last' : 'none'] += 1;
         expect(newest.state).toBe('coming');
         expect(newest.closed).toEqual(whole.closed.slice(0, newest.closed.length));
         expect(newest.fills).toEqual(whole.fills.slice(0, count));
@@ -195,7 +191,8 @@ describe('the newest trades of a long list, before the rest of it is here', () =
         expect(newest.closed).toEqual(since);
       }
     }
-    expect(Math.min(seen.told, seen.silent)).toBeGreaterThan(200);
+    expect(Math.min(seen.last, seen.none)).toBeGreaterThan(200);
+    expect(newestOf({ lines: [], fromMs: null }, about)).toBeNull();
   });
 });
 

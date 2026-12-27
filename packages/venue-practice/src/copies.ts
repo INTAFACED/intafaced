@@ -245,7 +245,7 @@ export class AccountCopies {
     const { newest } = real;
     const about = { coins, untilMs: real.atMs };
     let page = shown && newest ? newestOf(AddressReader.together(newest), about) : null;
-    const leaves = () => (page ? LEFT_TO_THE_OTHERS : 0);
+    const leaves = () => (page?.closed.length ? LEFT_TO_THE_OTHERS : 0);
     const turn = (count: number) => (this.roomFor('soon', { count, leaves: leaves() }) ? 'person' : 'past');
     const shared = shown ? null : this.sharedPast(address, real);
     if (!shared && job.visitor && !this.roomFor('past', { leaves: leaves() })) return page ?? told('too_often');
