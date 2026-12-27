@@ -1,12 +1,17 @@
-globalThis.cut = 0; const t0 = Date.now(); const log = [];
-await page.context().route('**/*', async (route) => { const r = route.request(), u = r.url(); if ((r.postData()||'').includes('"userFunding"')) { log.push(['cut info', Date.now()-t0]); return route.abort(); } if (!u.includes('funding-payments')) return route.fallback(); const [head, q] = u.split('/together?'); if (!u.includes('/together?')) { log.push(['cut alone', Date.now()-t0, /since=1970/.test(u)?'all':'week']); return route.abort(); } const rest = q.split('&').filter(x => !x.includes('funding-payments')); log.push(['stripped', Date.now()-t0, /since=1970/.test(u)?'all':'week', q.split('&').length, rest.length]); if (!rest.length) return route.abort(); return route.continue({ url: head + '/together?' + rest.join('&') }); });
-const onR = (r) => { if (/funding/i.test(r.url())) log.push(['resp', Date.now()-t0, r.status(), r.url().replace(/0x[0-9a-f]{20,}/gi,'x').slice(0,120)]); };
-page.on('response', onR);
-await page.reload(); await page.waitForTimeout(10000);
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.context().unroute('**/*'); page.removeAllListeners('response'); page.removeAllListeners('request');
+globalThis.cut = 0;
+await page.context().route('**/*', async (route) => { const r = route.request(), u = r.url(); if ((r.postData()||'').includes('"userFunding"')) return route.abort(); if (!u.includes('funding-payments')) return route.fallback(); if (!u.includes('/together?')) return route.abort(); const [head, q] = u.split('/together?'); const rest = q.split('&').filter(x => !x.includes('funding-payments')); if (!rest.length) return route.abort(); return route.continue({ url: head + '/together?' + rest.join('&') }); });
 const list = page.locator('.a-list').first();
-if (!(await list.isVisible().catch(()=>false))) { await page.getByRole('navigation').getByText('Activity', { exact: true }).first().click(); await page.waitForTimeout(3000); }
-const say = async (tag) => { print(tag, Date.now()-t0, JSON.stringify((await list.innerText()).replace(/\n+/g,' | ').slice(0,500))); };
-await say('all'); 
-for (let i=0;i<6;i++) { await page.waitForTimeout(10000); await say('wait'); }
-print(JSON.stringify(log));
+const t0 = Date.now(); let shot = 0; const seen = new Map(); let both = 0;
+await page.reload(); 
+for (let i = 0; i < 100; i++) {
+  await page.waitForTimeout(200);
+  if (!(await list.isVisible().catch(()=>false))) { const nav = page.getByRole('navigation').getByText('Activity', { exact: true }).first(); if (await nav.isVisible().catch(()=>false)) { await page.keyboard.press('Escape'); await nav.click().catch(()=>{}); } continue; }
+  if (i % 3 === 0) await list.locator('.a-tools').getByText('Funding', { exact: true }).click().catch(()=>{});
+  const s = (await list.innerText().catch(()=>'' )).replace(/\n+/g,' | ').replace('All | Trades | Money | Funding | ','');
+  if (/Nothing fits/.test(s) && /Still reading/.test(s)) both++;
+  if (!seen.has(s)) seen.set(s, Date.now()-t0);
+  if (!shot && /Funding, hour by hour.*Still reading one more/.test(s)) { shot = 1; await t.snap('10-funding-unread'); }
+}
+for (const [s, ms] of seen) print(ms, s.slice(0,200));
+print('samples with both lines:', both, 'picture:', shot);
