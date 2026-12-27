@@ -187,6 +187,41 @@ export function story(seed: number, twist: (q: Question) => Question = (q) => q)
     for (let n = between(1, 3); n > 0; n -= 1)
       outside.push({ at: between(start, end), amount: parseAmount(chance(0.5) ? '0.25' : `0.${between(1, 999)}`) });
 
+  // An hour in which somebody trades all the while, and every total comes from the same server that is behind. Drawn by itself, so that
+  // the other histories stay what they are.
+  const busy = randomFrom(seed + 1_000_000);
+  const within = (a: number, b: number) => a + Math.floor(busy() * (b - a + 1));
+  const steady = busy() < 0.1 && !trouble.hides && !trouble.lags && !trouble.traps && orders.every((o) => !o.hidden);
+  const behind = { from: start + within(5 * MINUTE, 2 * DAY), to: 0, by: 0 };
+  if (steady) {
+    trouble.servers = true;
+    const every = within(20_000, 90_000);
+    behind.by = within(500, LAG - 10_000);
+    let at = behind.from;
+    for (let n = within(15, 60); n > 0; n -= 1) {
+      at += within(every / 2, every);
+      const price = parseAmount(String(within(100, 60_000)));
+      const size = parseAmount(`0.${String(within(1_000, 99_999)).padStart(5, '0')}`);
+      const nominal = (price * size) / SCALE / 2_000n;
+      const fee = nominal - (nominal % 10n ** 12n);
+      const shares = roundedShares({ price, size, feeTenthsBp: 50, fee, share: 50_000, amount: (fee * 50_000n) / 100_000n });
+      const owed = shares[rule]!;
+      const cut = trouble.under && busy() < 0.05 ? [10n, 100n][within(0, 1)]! : 0n;
+      trades.push({
+        happened: at,
+        filled: at + (trouble.skew ? -within(0, 59_000) : within(-50, 50)),
+        owed,
+        paid: owed - (owed * cut) / 100n,
+        seenAt: Number.POSITIVE_INFINITY,
+        shares,
+        order: orders.length,
+        shownAt: at,
+      });
+      orders.push({ prepared: at - within(300, 2_000), last: at, hidden: false, notedAt: Number.POSITIVE_INFINITY });
+    }
+    behind.to = at;
+  }
+
   /** Between these two nothing is read. */
   let still: { from: number; to: number } | null = null;
   if (trouble.hides || trouble.lags) {
@@ -248,7 +283,13 @@ export function story(seed: number, twist: (q: Question) => Question = (q) => q)
     let at = clock.most(started + over - t, over + wallOff);
     while (real.has(at)) at += 1;
     real.set(at, { begun: t, over });
-    readings.push({ started, at, begunNo: t, endedNo: over, total: totalAt(between(t, over) - lagNow()) });
+    readings.push({
+      started,
+      at,
+      begunNo: t,
+      endedNo: over,
+      total: totalAt(between(t, over) - (t >= behind.from && t <= behind.to ? behind.by : lagNow())),
+    });
   };
   read(start);
   const moments = Array.from({ length: between(0, 40) }, () => between(start, end));
