@@ -57,6 +57,8 @@ export class FakeExchange {
   open = 0;
   /** The newest trades of the account, the oldest first, and those worked off in slices. Null: the live line doesn't tell them. */
   trades: { readonly fills: readonly Json[]; readonly slices: readonly Json[] } | null = null;
+  /** This is traded while that round is told. It comes by itself, and from then on it stands in the list. */
+  traded: { readonly round: number; readonly fill: Json } | null = null;
   /** How the account keeps its money, as the live line says it. Null: it doesn't. */
   money: string | null = 'unifiedAccount';
   answers: { [type: string]: Json } = {
@@ -112,6 +114,11 @@ export class FakeExchange {
             }
           : {};
         const news = data[type];
+        if (type === 'twapStates' && this.trades && this.traded?.round === round) {
+          const { fill } = this.traded;
+          this.trades = { ...this.trades, fills: [...this.trades.fills, fill] };
+          setImmediate(() => socket.onmessage?.({ data: JSON.stringify({ channel: 'userFills', data: { user, fills: [fill] } }) }));
+        }
         if (news)
           setImmediate(() =>
             socket.onmessage?.({ data: JSON.stringify({ channel: type, data: type === 'webData3' ? news : { user, ...news } }) }),

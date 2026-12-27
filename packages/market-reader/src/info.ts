@@ -166,6 +166,12 @@ export class InfoLine {
     await this.queue({ request: null, weight, askedMs, signal }, turn === 'person' ? 'first' : turn).answer;
   }
 
+  /** What the other reader asked turned out to cost this much more. The exchange counted it already, so whoever asks next waits for it. */
+  spent(weight: number, turn: ReadTurn): void {
+    if (turn !== 'replay') this.beside.spend(weight);
+    this.count(weight, turn === 'person' ? 'first' : turn);
+  }
+
   /** The exchange turned it away for asking too often. That holds for everybody here. */
   held(ms: number): void {
     this.heldUntilMs = Math.max(this.heldUntilMs, this.clock() + Math.min(ms, HOLD_MAX_MS));
@@ -316,6 +322,14 @@ export class InfoLine {
     }
   }
 
+  private count(weight: number, turn: ReadTurn): void {
+    if (turn === 'replay') this.replayBudget.spend(weight);
+    else if (turn === 'owed') this.owedBudget.spend(weight);
+    else this.liveBudget.spend(weight);
+    this.budget.spend(weight);
+    this.went[turn].weight += weight;
+  }
+
   private go(one: Waiting, now: number): void {
     this.waiting.delete(one);
     one.detach?.();
@@ -323,13 +337,9 @@ export class InfoLine {
       one.refuse(new MarketReaderError('aborted', 'the read was cancelled'));
       return;
     }
-    if (one.turn === 'replay') this.replayBudget.spend(one.weight);
-    else if (one.turn === 'owed') this.owedBudget.spend(one.weight);
-    else this.liveBudget.spend(one.weight);
-    this.budget.spend(one.weight);
+    this.count(one.weight, one.turn);
     const went = this.went[one.turn];
     went.asked += 1;
-    went.weight += one.weight;
     went.waitedMs = Math.max(went.waitedMs, now - one.askedMs);
     one.sentMs = now;
     const { request } = one;

@@ -382,6 +382,11 @@ export class MarketReader {
     return this.info.room(weight, turn, signal);
   }
 
+  /** What that reader asked turned out to cost this much more. */
+  spent(weight: number, turn: ReadTurn): void {
+    this.info.spent(weight, turn);
+  }
+
   held(ms: number): void {
     this.info.held(ms);
   }

@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AddressReaderError,
+  type FillsOptions,
   type RealAccount,
   type RealCoins,
   type RealFill,
@@ -1132,10 +1133,14 @@ describe('a visitor sees an account and gets none', () => {
       [trade(3, {}), ends(4)],
     ];
     const fromMs = newest[0]!.atMs - 1;
-    const busy = `0x${'b5'.repeat(20)}`;
+    const [busy, slow] = [`0x${'b5'.repeat(20)}`, `0x${'b6'.repeat(20)}`];
     let answer = (): void => undefined;
     const held = new Promise<void>((go) => (answer = go));
-    const fills = vi.fn(async (_address: string, _turn?: string, _how?: object): Promise<RealLines<RealFill>> => {
+    const turns: (string | undefined)[] = [];
+    const fills = vi.fn(async (address: string, turn?: string, how?: FillsOptions): Promise<RealLines<RealFill>> => {
+      turns.push(turn);
+      // Its first list tells the last trade, before the second one is asked for.
+      if (address === busy) turns.push(how?.next?.({ fromMs, lines: newest }));
       await held;
       return { fromMs: null, lines: [...older, ...newest] };
     });
@@ -1143,9 +1148,10 @@ describe('a visitor sees an account and gets none', () => {
       ...reads(there()),
       fills,
       account: async (address) => {
-        // The last trade of the busy one began before its newest lines.
-        const lines = address === busy ? newest.slice(1) : newest;
-        return there({ dollars: '9000', newest: { fromMs, lines, unsliced: address !== busy } });
+        // The last trade of these two began before their newest lines.
+        const waits = address === busy || address === slow;
+        const slices = { fromMs: null, lines: [] };
+        return there({ dollars: '9000', newest: { fills: { fromMs, lines: waits ? newest.slice(1) : newest }, slices } });
       },
     });
     const looks = async (one: string, address = OTHER) => {
@@ -1161,19 +1167,15 @@ describe('a visitor sees an account and gets none', () => {
       expect(told).toMatchObject({ state: 'coming', lent: false, tradesFrom: new Date(fromMs), closed: [{ result: a('12') }] });
       expect(told.fills.map(({ id }) => id)).toEqual(['4:sell', '3:buy']);
     }
-    expect(fills.mock.calls.map(([, ...how]) => how)).toEqual([
-      ['person', { unsliced: true }],
-      ['person', { unsliced: true }],
-    ]);
+    expect(turns).toEqual(['person', 'person']);
 
-    const waits = [await looks('busy 1', busy), await looks('busy 2', busy), await looks('busy 3', busy)];
-    expect((await waits[0]!()).closed).toEqual([]);
-    await waits[1]!();
-    expect(fills.mock.calls.slice(2).map(([, ...how]) => how)).toEqual([
-      ['person', { unsliced: false }],
-      ['past', { unsliced: false }],
-    ]);
-    expect((await waits[2]!()).state).toBe('too_often');
+    // Two more go at once, although two did in this minute: they don't see their last trade yet.
+    const waits = [await looks('busy', busy), await looks('slow', slow), await looks('one more', slow)];
+    expect(await waits[0]!()).toMatchObject({ state: 'coming', closed: [{ result: a('12') }] });
+    expect(turns.slice(2)).toEqual(['person', 'past']);
+    expect(await waits[1]!()).toMatchObject({ state: 'coming', closed: [] });
+    expect(turns.slice(4)).toEqual(['person']);
+    expect(await waits[2]!()).toMatchObject({ state: 'too_often', closed: [] });
 
     answer();
     for (const before of [people[0]!, waits[0]!]) {

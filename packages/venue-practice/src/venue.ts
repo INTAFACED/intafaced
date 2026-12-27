@@ -1936,8 +1936,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const { address, shown, real } = source;
     if (!shown || !this.pasts) return;
     const positions = real.lists.reduce((sum, list) => sum + list.positions.length, 0);
-    const unsliced = real.newest?.unsliced === true;
-    await this.pasts.begin({ address, at: new Date(real.atMs), positions, unsliced }, record, () => {
+    await this.pasts.begin({ address, at: new Date(real.atMs), positions, newest: real.newest }, record, () => {
       const tx = this.successor(no);
       const now = this.writeCopy(tx, source) && this.riskIn(tx.state);
       return now && madeOf(tx.state, now.equity);

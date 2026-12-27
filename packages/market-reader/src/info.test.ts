@@ -32,6 +32,23 @@ it('copies of public accounts take no more than their share, and a chart never w
   line.close();
 });
 
+// Catches: the exchange refusing everybody here for ten seconds, because what long lists had cost waited for room before it was counted.
+it('what an answer turned out to cost counts at once, and whoever asks next waits for it', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  let let_in = 0;
+  for (let i = 0; i < 20; i += 1) void line.room(20, 'person').then(() => (let_in += 1));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(let_in).toBe(20);
+  // The share of public accounts is 560, and with this one long answer 520 of it are gone.
+  line.spent(120, 'person');
+  for (let i = 0; i < 3; i += 1) void line.room(20, 'person').then(() => (let_in += 1));
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(let_in).toBe(22);
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(let_in).toBe(23);
+  line.close();
+});
+
 // Catches: the past of a copied account never arriving on the beta, where every restart leaves hundreds of our own charts to load first.
 it('the past of a copied account comes before what nobody waits for, and leaves the next person room', async () => {
   const line = new InfoLine(fetchImpl, Date.now);

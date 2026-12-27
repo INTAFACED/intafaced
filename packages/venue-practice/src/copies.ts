@@ -243,14 +243,19 @@ export class AccountCopies {
   private askBefore(job: Job, { address, coins, real, shown }: CopySource): AccountBefore {
     const told = (state: AccountBefore['state']): AccountBefore => ({ state, lent: !shown, tradesFrom: null, closed: [], fills: [] });
     const { newest } = real;
-    const page = shown && newest ? newestOf(newest, { coins, untilMs: real.atMs }) : null;
-    const leaves = page ? LEFT_TO_THE_OTHERS : 0;
+    const about = { coins, untilMs: real.atMs };
+    let page = shown && newest ? newestOf(AddressReader.together(newest), about) : null;
+    const leaves = () => (page ? LEFT_TO_THE_OTHERS : 0);
+    const turn = (count: number) => (this.roomFor('soon', { count, leaves: leaves() }) ? 'person' : 'past');
     const shared = shown ? null : this.sharedPast(address, real);
-    if (!shared && job.visitor && !this.roomFor('past', { leaves })) return page ?? told('too_often');
+    if (!shared && job.visitor && !this.roomFor('past', { leaves: leaves() })) return page ?? told('too_often');
     job.before = page ?? told('coming');
-    const unsliced = newest?.unsliced === true;
-    const read = () =>
-      this.reads.fills(address, this.roomFor('soon', { count: unsliced ? 1 : 2, leaves }) ? 'person' : 'past', { unsliced });
+    const next = (soFar: RealLines<RealFill>) => {
+      page = (shown ? newestOf(soFar, about) : null) ?? page;
+      if (page) job.before = page;
+      return turn(1);
+    };
+    const read = () => (newest ? this.reads.fills(address, turn(1), { newest, next }) : this.reads.fills(address, turn(2)));
     (shared ?? (shown ? read() : this.readLentPast(address, real, read))).then(
       async (lines) => {
         const before = beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs });

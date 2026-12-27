@@ -3,6 +3,7 @@ export { AddressReaderError } from './types.js';
 export type {
   AddressReaderErrorCode,
   Allowance,
+  FillsOptions,
   ReadOptions,
   RealAccount,
   RealCoin,
@@ -14,7 +15,6 @@ export type {
   RealList,
   RealMarginMove,
   RealMoney,
-  RealNewest,
   RealOrder,
   RealMove,
   RealPoint,
@@ -24,4 +24,5 @@ export type {
   RealRole,
   RealSlicedOrder,
   RealSubAccount,
+  RealTrades,
 } from './types.js';

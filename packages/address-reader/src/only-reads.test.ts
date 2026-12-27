@@ -96,7 +96,10 @@ it('takes only an address for an address, and never says in an error what was ty
 
 it('every read goes to one of two fixed addresses', async () => {
   const exchange = new FakeExchange([{ coins: [] }]);
-  const reader = new gives.AddressReader({ ...exchange, allowance: { room: async () => undefined, held: () => undefined } });
+  const reader = new gives.AddressReader({
+    ...exchange,
+    allowance: { room: async () => undefined, spent: () => undefined, held: () => undefined },
+  });
   await reader.account(ADDRESS);
   expect(exchange.urls).toEqual(['wss://api.hyperliquid.xyz/ws']);
   expect(new Set(exchange.asked.map(({ url }) => url))).toEqual(new Set(['https://api.hyperliquid.xyz/info']));

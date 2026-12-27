@@ -96,8 +96,8 @@ export interface RealAccount {
   readonly atMs: number;
   /** False: two readings never agreed, because the account was trading. This is the last of them. */
   readonly steady: boolean;
-  /** Its newest trades. Without it they didn't come with the account. */
-  readonly newest?: RealNewest;
+  /** The newest end of both lists of its trades. Without it they didn't come with the account. */
+  readonly newest?: RealTrades;
 }
 
 export interface RealCoins {
@@ -217,12 +217,18 @@ export interface RealLines<T> {
   readonly lines: readonly T[];
 }
 
-/**
- * The end of the list of an account's trades, up to the moment of the account. The open line tells it with the account, and the exchange counts no
- * question for it. `unsliced`: no order of this account was ever worked off in slices, so nobody has to ask for that list.
- */
-export interface RealNewest extends RealLines<RealFill> {
-  readonly unsliced: boolean;
+/** The two lists an account's trades stand in. What an order that is worked off in slices traded has a list of its own. */
+export interface RealTrades {
+  readonly fills: RealLines<RealFill>;
+  readonly slices: RealLines<RealFill>;
+}
+
+/** For whoever has the newest trades already and waits for the others. */
+export interface FillsOptions extends ReadOptions {
+  /** They came with the account. A list that is known to be whole isn't asked for again. */
+  readonly newest?: RealTrades | undefined;
+  /** The lists come one after the other. This hears what is known with the first of them, and says how the second one is asked for. */
+  readonly next?: (soFar: RealLines<RealFill>) => 'person' | 'past';
 }
 
 /** Per-call cancellation and timeout controls. */
@@ -235,6 +241,8 @@ export interface ReadOptions {
 export interface Allowance {
   /** Waits until this much more may be asked. `first`: every account needs it, so it is asked once for all of them and waits behind none. */
   room(weight: number, turn: 'first' | 'person' | 'past' | 'replay', signal?: AbortSignal): Promise<void>;
+  /** What was asked turned out to cost this much more. It is spent already: it counts at once, and whoever asks next waits for it. */
+  spent(weight: number, turn: 'first' | 'person' | 'past' | 'replay'): void;
   /** The exchange said that it was asked too often. */
   held(ms: number): void;
 }
