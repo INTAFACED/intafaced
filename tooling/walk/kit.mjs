@@ -161,11 +161,18 @@ async function start(options) {
   const calls = browser._connection;
   const send = calls.sendMessageToServer.bind(calls);
   calls.sendMessageToServer = async (object, method, ...more) => {
-    if (object._type === 'CDPSession') return send(object, method, ...more);
+    const resizes = method === 'setViewportSize' || /^Emulation\.\w*DeviceMetrics/.test(more[0]?.method ?? '');
+    if (object._type === 'CDPSession' && !resizes) return send(object, method, ...more);
     const page = object._type === 'Page' ? object : (object._page ?? object._frame?._page);
     const used = page ? [pages.get(page)].filter(Boolean) : [...pages.values()];
     for (const one of used) if (one.asleep) await one.goesOn();
     if (method === 'waitForTimeout') return send(object, method, ...more);
+    // A page that gets another size while it draws never draws again, so that happens between two pictures.
+    if (resizes) {
+      const sent = turn.catch(noop).then(() => send(object, method, ...more));
+      turn = sent;
+      return sent;
+    }
     // What waited for a picture happens before anybody asks about the page.
     await Promise.all(used.filter((one) => !one.moves()).map((one) => one.frame().catch(noop)));
     const presses = PRESS.test(method) ? 1 : 0;

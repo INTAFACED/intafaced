@@ -1,0 +1,8 @@
+const frames = (p) => Promise.race([p.evaluate(() => new Promise((done) => { let n = 0; const s = performance.now(); const go = () => { n++; performance.now() - s < 700 ? requestAnimationFrame(go) : done(n); }; requestAnimationFrame(go); setTimeout(() => done('stuck at ' + n), 4000); })), kit.wait(9000).then(() => 'no answer')]);
+const all = async (name, p, sizes, set) => { const got = []; for (const [w, h] of sizes) { const s = Date.now(); await set(w, h); got.push(`${w}:${await frames(p)}/${await p.evaluate(() => innerWidth)}`); if (/stuck|no answer/.test(got.at(-1))) break; } print(name, got.join(' ')); };
+const S = [[390, 844], [1440, 900], [360, 800], [1920, 1080], [1024, 768], [1440, 900], [320, 700], [2560, 1300], [1440, 900]];
+await all('laptop Home', t.page, S, (width, height) => t.page.setViewportSize({ width, height }));
+await t.go('/trade/futures'); await all('laptop desk', t.page, [...S, ...S], (width, height) => t.page.setViewportSize({ width, height })); await t.snap('desk');
+const c = await t.ctx.newCDPSession(t.page); await all('by CDP', t.page, S, (width, height) => c.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }));
+const ph = await home('phone'); await all('phone', ph.page, [[360, 740], [390, 844], [320, 600], [844, 390], [390, 844]], (width, height) => ph.page.setViewportSize({ width, height })); await ph.snap('phone');
+print('laptop beside', await frames(t.page));
