@@ -177,7 +177,10 @@ async function missing(page, what, kind, appTrouble) {
     : alerts.length
       ? `the app says "${alerts[0].slice(0, 120)}"`
       : appTrouble();
-  const there = `${kind === 'fields' ? 'the fields here' : 'what can be pressed here'}: ${listed(await namesOnScreen(page, kind))}`;
+  const there = [
+    ...(kind === 'controls' ? [] : [`the fields here: ${listed(await namesOnScreen(page, 'fields'))}`]),
+    ...(kind === 'fields' ? [] : [`what can be pressed here: ${listed(await namesOnScreen(page, 'controls'))}`]),
+  ].join('; ');
   return new StepStopped(trouble ? 'app' : 'recording', `${what}; ${trouble ? `${trouble}; ` : ''}${there}`);
 }
 
@@ -260,7 +263,7 @@ export async function runStep(page, step, { locale = 'en-US', timeoutMs = 12_000
       const loc = await findControl(page, step.once, { loose });
       return loc && (await loc.isEnabled().catch(() => false)) ? loc : null;
     }, timeoutMs);
-    if (!ready) throw await missing(page, `no "${step.once}" that can be pressed`, 'controls', appTrouble);
+    if (!ready) throw await missing(page, `no "${step.once}" on the screen, or it is switched off`, 'both', appTrouble);
   }
 
   switch (step.action) {
