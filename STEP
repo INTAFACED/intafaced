@@ -1,24 +1,21 @@
-const hold = async () => { const b = page.getByRole('button', { name: /^Hold to buy/ }).last(); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up(); await page.waitForTimeout(3500); };
-await hold();
-const buyMore = async (name, usd) => {
-  await t.go('/markets').catch(() => {});
-  await t.go('/'); await page.waitForTimeout(1500);
-  const ok = await page.evaluate((n) => { const c = [...document.querySelectorAll('.home button')].find((x) => x.textContent.includes(n) && /Buy$/.test(x.textContent)); c?.click(); return !!c; }, name);
-  if (!ok) return print('no buy row for', name);
-  await page.waitForTimeout(1800); await page.keyboard.type(usd); await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await hold();
-};
-await buyMore('Dogecoin', '1613'); await buyMore('Bitcoin', '143');
-globalThis.cut = () => page.evaluate(() => {
+globalThis.cutOn = (p) => p.evaluate(() => {
   const out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n; (n = walk.nextNode()); ) {
     if (!/\d[.,]\d{3,}/.test(n.data) || /^\$/.test(n.data)) continue;
     const r = document.createRange(); r.selectNodeContents(n); const b = r.getBoundingClientRect(); if (!b.width) continue;
-    let how = ''; for (let e = n.parentElement; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (s.overflowX === 'visible' || s.display === 'inline') continue; const c = e.getBoundingClientRect(); if (b.right > c.right + 0.6 || b.left < c.left - 0.6) { how = (s.textOverflow === 'ellipsis' ? 'ellipsis' : 'CUT') + ' by .' + String(e.className?.baseVal ?? e.className).slice(0, 40); break; } }
-    out.push(`${n.data.trim()} <${String(n.parentElement.className?.baseVal ?? n.parentElement.className ?? '').slice(0, 24)}|${n.parentElement.tagName}> ${Math.round(b.width)}px ${how}`);
+    let how = ''; for (let e = n.parentElement; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (s.overflowX === 'visible' || s.display === 'inline') continue; const c = e.getBoundingClientRect(); if (b.right > c.right + 0.6 || b.left < c.left - 0.6) { how = (s.textOverflow === 'ellipsis' ? 'ELLIPSIS' : 'CUT') + ' by .' + String(e.className?.baseVal ?? e.className).slice(0, 40); break; } }
+    out.push(`${n.data.trim().slice(0, 110)} <${n.parentElement.tagName}> ${how}`);
   }
-  return out;
+  return out.filter((x) => /…|\d\.\d{4,}|CUT|ELLIPSIS/.test(x));
 });
-await t.go('/'); await page.waitForTimeout(2500);
-print('HOME', (await cut()).join('\n')); print(await t.snap('home-2'));
-await t.go('/money'); await page.waitForTimeout(2500);
-print('MONEY', (await cut()).join('\n')); print(await t.snap('money-2'));
+await t.go('/'); await page.waitForTimeout(1500);
+const row = await page.evaluate(() => { const c = [...document.querySelectorAll('.home .have')].find((x) => /Hyperliquid/.test(x.textContent)); c?.click(); return c?.textContent; });
+print('row', row); await page.waitForTimeout(2000);
+print('COIN', (await cutOn(page)).join('\n')); print(await t.snap('coin-3'));
+print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetWidth && /^(Buy|Sell)/.test(b.textContent)).map((b) => b.textContent)));
+await page.getByRole('button', { name: /^Sell/ }).first().click().catch((e) => print('no sell', String(e).slice(0, 200)));
+await page.waitForTimeout(1500);
+print('FORM', (await cutOn(page)).join('\n')); print(await t.snap('sell-3'));
+const ph = await home('phone'), q = ph.page;
+await q.waitForTimeout(2500);
+print('PHONE HOME', (await cutOn(q)).join('\n')); print(await ph.snap('home-3'));
