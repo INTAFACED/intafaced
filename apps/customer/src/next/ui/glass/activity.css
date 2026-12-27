@@ -462,10 +462,13 @@
   & strong.down {
     color: var(--down);
   }
+  /* "12 of 14 won (partial)" breaks into two lines before it lies on the day beside it. */
   & small {
     font-size: 11px;
     line-height: 15px;
     color: var(--w3);
+    text-align: end;
+    white-space: normal;
   }
   &:not(:disabled):hover {
     background: var(--wash);
@@ -1356,6 +1359,19 @@
     padding-inline-end: 10px;
     & .asks {
       font-size: 11px;
+    }
+  }
+}
+/* Where the week's place is narrow, two lines of its words have room under its sum. */
+@media (max-width: 960px), (min-width: 1161px) and (max-width: 1400px) {
+  .activity .a-week {
+    padding-right: 4px;
+    & strong {
+      line-height: 17px;
+    }
+    & small {
+      font-size: 10.5px;
+      line-height: 12px;
     }
   }
 }
