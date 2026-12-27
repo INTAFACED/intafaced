@@ -4,7 +4,7 @@ import { DAILY_LOSS_GET } from '@intafaced/contracts/trade-daily-loss-procedures
 import { TRADE_LIMIT_GET } from '@intafaced/contracts/trade-limit-procedures';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import type { ApiResult } from '../../../shared/api';
-import { api, owner, read, userId, type Reading } from '../services';
+import { api, owner, read, trader, type Reading } from '../services';
 import { derive, has, LOADING, type Answer, type Get } from '../store';
 import type { Count, DayLoss, Pause } from './met';
 
@@ -22,14 +22,14 @@ const kept = <T>(name: string, load: Load<T>, everyMs: number) => {
   const keyOf = (user: string, address: string) => `next-${name}:${user}:${address}`;
   return {
     now: (get: Get): Answer<T> => {
-      const user = get(userId);
+      const user = get(trader);
       const { address, unknown } = get(owner);
       if (user === null) return { missing: 'unread', why: 'Sign in to see it.' };
       if (!address) return unknown ? LOADING : { missing: 'unread', why: 'Connect a wallet to see it.' };
       return told(get(read(keyOf(user, address), (signal) => load(address, signal), everyMs)));
     },
     again() {
-      const user = userId.read();
+      const user = trader.read();
       const { address } = owner.read();
       if (user !== null && address) reloadVenueReads(keyOf(user, address));
     },

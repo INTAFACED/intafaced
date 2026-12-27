@@ -33,14 +33,30 @@ import type { Standing } from './orders/engine';
 import type { Risked } from './risk/margin';
 import { byOrder } from './orders/record';
 import { feeOfFill } from './rest/fees';
-import { answered, api, asking, firstStep, listing, me, owner, probably, read, signIn, userId, venue, venueStatus } from './services';
+import {
+  answered,
+  api,
+  asking,
+  firstStep,
+  listing,
+  me,
+  owner,
+  probably,
+  read,
+  signIn,
+  trader,
+  userId,
+  venue,
+  venueStatus,
+} from './services';
+import { here } from './play';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
 import { dollarFee } from './trades-of';
 
 // ---------------------------------------------------------------- whose
 
 /** The person and the wallet they trade with. */
-export const holder = (get: Get) => `${get(userId) ?? ''}:${get(owner).address ?? ''}`;
+export const holder = (get: Get) => `${get(trader) ?? ''}:${get(owner).address ?? ''}`;
 /** Which of the accounts behind a wallet the last answers were about. Null: not known, or there is only ever one. */
 export const standing = perKey((address) => ({ read: () => accountStanding(address), watch: watchAccountTurns }));
 const turns = perKey((address) => ({ read: () => accountTurn(address), watch: watchAccountTurns }));
@@ -183,14 +199,14 @@ export const deposits = own(
 // ---------------------------------------------------------------- who
 
 export const who = live<Who>(
-  (get) => get(userId) ?? '',
+  (get) => get(trader) ?? '',
   (get) => {
     const { session, restoreFailed } = get(signIn);
     const at = Date.now();
     if (!session) {
       if (get(asking)) return LOADING;
       if (restoreFailed) return { missing: 'unread', why: 'We could not check whether you are signed in.' };
-      return { value: { as: 'visitor', name: null, blocked: 'Sign in to trade.' }, at };
+      return { value: { as: 'visitor', name: null, blocked: get(here) ? null : 'Sign in to trade.' }, at };
     }
     const own = get(me);
     const { up, closed } = get(venueStatus);

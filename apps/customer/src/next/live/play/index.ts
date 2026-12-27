@@ -9,7 +9,6 @@ import type { Answered, Exchange, RealMarket } from './exchange';
 import type { Store } from '../store';
 
 export type { Here } from './own';
-export { MARKET_SLIPPAGE_BPS } from './terms';
 
 const own = ownPlace();
 let on = false;

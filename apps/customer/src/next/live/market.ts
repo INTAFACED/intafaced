@@ -24,7 +24,8 @@ import type { ApiResult } from '../../shared/api';
 import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
-import { answered, api, firstStep, listing, polled, read, venue, type Reading } from './services';
+import { answered, api, firstStep, listing, personListing, polled, read, trader, userId, venue, type Reading } from './services';
+import { marketFeed } from './play/feed';
 import { keepCandles, keptCandles } from './candles-kept';
 import { keptList } from './lists-kept';
 import { PRICE_LIVES_MS } from './orders/facts';
@@ -89,7 +90,10 @@ function dayPrices(get: Get): Answer<VenueTickersRead> {
 
 /** The person's own listing, or an answer that says it isn't theirs to read yet. */
 const ownListing = (get: Get): Answer<readonly VenueMarket[]> =>
-  get(firstStep) === 'sign-in' ? { missing: 'unread', why: 'Sign in to see it.' } : answered(get(listing));
+  get(userId) === null ? { missing: 'unread', why: 'Sign in to see it.' } : answered(get(personListing));
+/** How this one may be traded here, also in the account of a browser. Its prices aren't asked for: they are made from the ones below. */
+const tradedListing = (get: Get): Answer<readonly VenueMarket[]> =>
+  get(trader) === null ? { missing: 'unread', why: 'Sign in to see it.' } : answered(get(listing));
 
 // ---------------------------------------------------------------- the markets
 
@@ -203,7 +207,7 @@ const comingFunding = (state: VenueMarketState | undefined): NonNullable<VenueMa
 
 const everywhere = () => '';
 export const markets: Live<readonly Market[]> = live(everywhere, (get) => {
-  const own = ownListing(get);
+  const own = tradedListing(get);
   const mine = new Map(has(own) ? own.value.map((one) => [one.symbol, one]) : []);
   return map(get(states), (now) =>
     now.value.markets.map((state) => {
@@ -638,3 +642,6 @@ export const candles = (market: MarketId, step: Step) => candlesOf(`${market} ${
 export const lately: Live<Readonly<Record<MarketId, readonly Candle[]>>> = live(everywhere, (get) =>
   map(get(everyHour), (lines) => Object.fromEntries(Object.entries(lines).map(([id, line]) => [id, linesOf(line).map(drawn)]))),
 );
+
+/** The same market for the account of this browser. */
+export const feed = marketFeed({ api: () => api.read(), states, quotes, book: wholeBook });

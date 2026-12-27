@@ -60,15 +60,19 @@ import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
+import { fedBy, followTabs, here, offerHere } from './play';
 import {
   beginAsVisitor,
   answered,
   api,
+  asking,
   firstStep,
   madeWallet,
   owner,
   read,
+  signIn,
   statusRead,
+  trader,
   userId,
   venue,
   venueStatus,
@@ -87,29 +91,42 @@ import { createInbox, createPerson } from './you';
 import { withAnswers } from './you/answers';
 import { alertWaysOf, readNotifyChannels, reconcilePushOwner } from './you/telling';
 
+/** Whoever acts here: the wallet of the person who signed in, or the account of this browser, which no wallet is ever asked about. */
+const actsAs = () => here.read()?.address ?? connected();
+const watchActs = (onChange: () => void) => {
+  const stops = [walletNow.watch(onChange), here.watch(onChange)];
+  return () => stops.forEach((stop) => stop());
+};
 const access = createAccess(
   {
-    userId: () => userId.read(),
+    userId: () => trader.read(),
     api: () => api.read(),
-    watch: userId.watch,
+    watch: trader.watch,
     status: () => {
-      const user = userId.read();
+      const user = trader.read();
       return user === null ? null : statusRead(user);
     },
   },
-  { address: connected, sign, watch: walletNow.watch },
+  {
+    address: actsAs,
+    sign(request, chainId) {
+      const own = here.read();
+      return own ? Promise.resolve({ status: 'signed', signature: own.seal }) : sign(request, chainId);
+    },
+    watch: watchActs,
+  },
 );
 /** The exchange said that this isn't allowed yet. False while nobody knows. */
 const lacks = (one: Allow): boolean => {
   const now = access.now.read();
-  return 'value' in now && now.value.wallet === connected() && now.value.missing.some(({ what }) => what === one);
+  return 'value' in now && now.value.wallet === actsAs() && now.value.missing.some(({ what }) => what === one);
 };
 const orders = createOrders({
   api: () => api.read(),
   venue: () => venueApi(api.read()),
   status: access.status,
   acting: access.acting,
-  watchActing: walletNow.watch,
+  watchActing: watchActs,
   moved(market) {
     account.orderSent(market);
     reloadAfterOrder(market);
@@ -866,6 +883,19 @@ function startPushOwnerGuard(): () => void {
 }
 
 /**
+ * Somebody without a sign-in trades in the account of their browser, wherever the exchange trades with test money at the real prices. Not while nobody
+ * knows yet who they are: somebody signed in never sees it for a moment.
+ */
+const mayBeHere = derive((get) => get(userId) === null && !get(asking) && !get(signIn).restoreFailed && get(market.prices) === 'real');
+function startHere(): () => void {
+  fedBy(market.feed);
+  const sync = () => offerHere(mayBeHere.read());
+  const stops = [mayBeHere.watch(sync), followTabs()];
+  sync();
+  return () => stops.forEach((stop) => stop());
+}
+
+/**
  * Opens the contract for whoever is signed in, and the door for who isn't yet. `visitor`: it opens before anybody has said who this is, for somebody
  * who was never signed in here. `stop` ends everything it started.
  */
@@ -878,6 +908,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
     startCandlesKept(),
     startListsKept(),
     startWallet(),
+    startHere(),
     access.start(),
     orders.start(),
     waiting.start(),

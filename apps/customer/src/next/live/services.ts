@@ -15,6 +15,7 @@ import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api'
 import { chosenOf } from './chosen';
 import { keeper } from './kept';
 import { EXCHANGE_AWAY } from './orders/words';
+import { here, hereFetch } from './play';
 import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from './store';
 
 // ---------------------------------------------------------------- who
@@ -28,7 +29,13 @@ let visitorSoFar = false;
 export const asking = derive((get) => get(signIn).restoring && !visitorSoFar);
 export const beginAsVisitor = (): void => void (visitorSoFar = true);
 const accessToken = derive((get) => get(signIn).session?.accessToken);
-export const api = derive((get) => sessionApi(session, get(accessToken)));
+/** Somebody without a sign-in has an account that lives in this browser: what they ask about it turns around here and never leaves. */
+export const api = derive((get) => {
+  const token = get(accessToken);
+  return sessionApi(session, token, token === undefined ? hereFetch : undefined);
+});
+/** Whose trading this is: the person who signed in, or the account of this browser. Everything that isn't trading asks who the person is. */
+export const trader = derive((get) => get(userId) ?? get(here)?.id ?? null);
 
 // ---------------------------------------------------------------- reads
 
@@ -52,6 +59,7 @@ export function flushHandovers(): void {
   for (const end of Array.from(handovers)) end();
 }
 userId.watch(flushHandovers);
+here.watch(flushHandovers);
 
 /**
  * A newer time over the same figures changes nothing anybody can see, and every read brings one every few seconds. So it wakes whoever
@@ -321,12 +329,16 @@ const MARKETS_MS = 5_000;
  */
 const privateListing = read('venue-markets', (signal) => venueApi(api.read()).markets(signal), MARKETS_MS, liveMarks());
 // Account views can stay mounted through sign-out. Drop their shared subscription, leaving public quotes alone.
-export const listing = derive((get) => (get(userId) === null ? { data: null, failure: null, at: 0 } : get(privateListing)));
+const NONE = { data: null, failure: null, at: 0 };
+export const personListing = derive((get) => (get(userId) === null ? NONE : get(privateListing)));
+const hereListing = read('next-here-markets', (signal) => venueApi(api.read()).markets(signal), MARKETS_MS, liveMarks());
+/** The markets as whoever trades here may trade them. The prices of somebody who isn't signed in don't come from it: it is made from those. */
+export const listing = derive((get) => (get(userId) === null && get(here) ? get(hereListing) : get(personListing)));
 
 /** What this person must do first before the services show them more than the public market: nothing when null. */
 export const firstStep = derive((get): 'sign-in' | 'verify' | null => {
   if (get(userId) === null) return 'sign-in';
-  const { data, failure } = get(listing);
+  const { data, failure } = get(personListing);
   return !data && failure && isVerifyFirst(failure) ? 'verify' : null;
 });
 export const venue: Store<VenueApi> = derive((get) => (get(firstStep) ? publicVenueApi(get(api)) : venueApi(get(api))));
@@ -344,7 +356,7 @@ export const statusRead = (user: string) =>
   );
 /** The venue as it is now, or null while nobody knows or when it takes nothing. `closed` says why. */
 export const venueStatus = derive((get): { up: VenueUp | null; closed: string | null } => {
-  const user = get(userId);
+  const user = get(trader);
   if (user === null) return { up: null, closed: null };
   const { data } = get(statusRead(user));
   if (!data) return { up: null, closed: null };
@@ -368,7 +380,7 @@ export const describedBy = (status: (get: Get) => Answer<VenueStatus>): Store<An
 };
 const described = perKey((user) => describedBy((get) => answered(get(statusRead(user)))));
 export const venueSays = derive((get): Answer<VenueUp | null> => {
-  const user = get(userId);
+  const user = get(trader);
   return user === null ? LOADING : get(described(user));
 });
 
@@ -477,7 +489,7 @@ export const probably = derive((get): string | null => {
  */
 export const owner = derive((get): { address: string | null; unknown: boolean } => {
   const user = get(userId);
-  if (user === null) return { address: null, unknown: get(asking) };
+  if (user === null) return { address: get(here)?.address ?? null, unknown: get(asking) };
   // Whatever network it is on: it is the one an order goes out from, and signing asks it to change its network.
   const { status, address, wallets } = get(walletNow);
   if (status === 'connected' && address) return { address: address.toLowerCase(), unknown: false };
