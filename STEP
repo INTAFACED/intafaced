@@ -1,8 +1,7 @@
-const frames = (p) => Promise.race([p.evaluate(() => new Promise((done) => { let n = 0; const s = performance.now(); const go = () => { n++; performance.now() - s < 700 ? requestAnimationFrame(go) : done(n); }; requestAnimationFrame(go); setTimeout(() => done('stuck at ' + n), 4000); })), kit.wait(9000).then(() => 'no answer')]);
-const all = async (name, p, sizes, set) => { const got = []; for (const [w, h] of sizes) { const s = Date.now(); await set(w, h); got.push(`${w}:${await frames(p)}/${await p.evaluate(() => innerWidth)}`); if (/stuck|no answer/.test(got.at(-1))) break; } print(name, got.join(' ')); };
-const S = [[390, 844], [1440, 900], [360, 800], [1920, 1080], [1024, 768], [1440, 900], [320, 700], [2560, 1300], [1440, 900]];
-await all('laptop Home', t.page, S, (width, height) => t.page.setViewportSize({ width, height }));
-await t.go('/trade/futures'); await all('laptop desk', t.page, [...S, ...S], (width, height) => t.page.setViewportSize({ width, height })); await t.snap('desk');
-const c = await t.ctx.newCDPSession(t.page); await all('by CDP', t.page, S, (width, height) => c.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }));
-const ph = await home('phone'); await all('phone', ph.page, [[360, 740], [390, 844], [320, 600], [844, 390], [390, 844]], (width, height) => ph.page.setViewportSize({ width, height })); await ph.snap('phone');
-print('laptop beside', await frames(t.page));
+const at = (n) => t.page.getByRole('button', { name: n, exact: true }).last();
+let ph = await home('phone'); const p = ph.page;
+await p.goto(kit.PUBLIC + '/coin/BTC'); await kit.wait(1500); await p.locator('.c-bar button').filter({ hasText: /^Long$/ }).last().click({ timeout: 8000 }); await kit.wait(1200); await ph.snap('sheet');
+let s = Date.now(); ph = await home('phone'); print('home from under the sheet', Date.now() - s, p.url()); await ph.snap('home');
+// the other chat's own step, on the laptop's page at the phone's size
+for (const [w, coin] of [[390, 'BTC'], [360, 'ETH'], [390, 'XRP']]) { s = Date.now(); await t.page.setViewportSize({ width: w, height: 844 }); await t.page.goto(kit.PUBLIC + '/coin/' + coin); await t.page.waitForTimeout(1500); await t.page.locator('.c-bar button').filter({ hasText: /^Long$/ }).last().click({ timeout: 8000 }); await t.page.waitForTimeout(1200); await at('Worth').click(); await t.page.locator('input[aria-label="Worth"]').fill('60'); await t.snap('sheet-' + coin); print(coin, w, 'ok', Date.now() - s); }
+await t.page.setViewportSize({ width: 1440, height: 900 }); s = Date.now(); await t.go('/trade/futures'); print('desk', Date.now() - s); await t.snap('desk');
