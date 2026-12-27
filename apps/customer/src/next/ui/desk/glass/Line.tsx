@@ -34,7 +34,7 @@ type Phase = 'closed' | 'line' | 'address' | 'going';
 export function GlassLine() {
   const here = useHere(),
     p = usePlug(),
-    { popup, market, go } = useShell(),
+    { popup, market, go: goTo } = useShell(),
     ready = [val(useFeed(p.account)), val(useFeed(p.markets)), val(useFeed(p.positions))].every(Boolean),
     trades = (val(useFeed(p.positions))?.length ?? 0) > 0;
   const [phase, set] = useState<Phase>('closed'),
@@ -87,7 +87,7 @@ export function GlassLine() {
   useEffect(() => onAsked(asked), []);
   const stands = useEffectEvent(() => {
     const to = backAt();
-    if (to && to !== market) go('desk', to);
+    if (to && to !== market) goTo('desk', to);
     else standsAt(market);
   });
   useEffect(() => {

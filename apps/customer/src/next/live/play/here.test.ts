@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../../../shared/api';
 import { venueApi } from '../../../features/trade/venue-api';
+import type { Draft } from '../../plug';
 import { pretendMarket } from './market.testkit';
 import { BTC, buys, left, page, reviewed, running, sent, T0, units, type Page } from './page.testkit';
 
