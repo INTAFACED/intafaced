@@ -65,6 +65,10 @@ test('CI: green only when every job the change needs ran and none is red', () =>
   for (const conclusion of ['skipped', 'failure', null])
     assert.equal(ci(['docs/a.md'], gates([{ name: 'Tooling tests', conclusion }])), 'fail', `the step ended ${conclusion}`);
   assert.equal(ci(['docs/a.md'], [...BASE, job('A job nobody listed', 'failure')]), 'fail');
+  const apps = 'Typecheck & build (apps)';
+  assert.equal(ci(['docs/a.md'], [...BASE, job(apps)]), 'pass');
+  for (const end of ['failure', 'skipped', null])
+    assert.equal(ci(['docs/a.md'], [...BASE, job(apps, end)]), 'fail', `the apps ended ${end}`);
   const service = ['services/svc-pay/src/a.ts'];
   assert.equal(ci(service, BASE), 'fail', 'its unit tests never ran');
   assert.equal(ci(service, [...BASE, job('Tests (1/2)'), job('Tests (2/2)')]), 'pass');
@@ -101,6 +105,23 @@ test('CI: green only when every job the change needs ran and none is red', () =>
   assert.equal(ci(null, [...others, ...fewer]), 'pass');
   assert.equal(ci(null, [...others, ...fewer.slice(1)]), 'fail', 'one of its own groups never ran');
   assert.equal(ci(null, others), 'fail', 'no group ran');
+});
+
+// Catches: a package or an app whose types neither of the two build jobs reads.
+test('CI builds in two jobs, and what one leaves out is in the other', () => {
+  const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+  const left = [...read('.github/workflows/ci.yml').matchAll(/others=\(([^)]*)\)/g)].map(([, list]) => list.match(/[a-z]+(?=\/\*)/g));
+  assert.equal(left.length, 2);
+  assert.deepEqual(
+    left[0].filter((folder) => left[1].includes(folder)),
+    [],
+  );
+  const folders = read('pnpm-workspace.yaml').match(/[a-z]+(?=\/\*)/g);
+  assert.deepEqual(left.flat().sort(), [...new Set(folders)].sort());
+  assert.match(
+    read('.github/workflows/ci.yml'),
+    /name: Typecheck & build \(apps\)\n(?:(?! {2}[a-z-]+:\n).*\n)*? {4}env: \{ PART: apps \}\n/,
+  );
 });
 
 // Catches: a review's FAIL waved through by a re-run, or a change to a check merging with no PASS.

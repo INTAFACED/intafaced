@@ -412,12 +412,15 @@ jobs:
           TZ=UTC node --import tsx crates/svc-ledger/scripts/record-posting.mjs --check
           TZ=UTC node --import tsx crates/svc-ledger/scripts/record-post-recipe.mjs --check
 
+  # On two machines, because a wide change keeps both cores of one busy for over a minute: everything the apps are made of here,
+  # the apps themselves in the job below. Each has its own turbo cache, with all it needs.
   build:
     name: Typecheck & build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20 # healthy run: 4-11 min
+    timeout-minutes: 20
     needs: [changes]
-    steps:
+    env: { PART: rest }
+    steps: &build_steps
       - name: The files
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -425,13 +428,13 @@ jobs:
         run: *files
       - uses: ./.github/actions/node-modules
         with:
-          save: true
+          save: ${{ env.PART == 'rest' }}
       - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-main-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-main-${{ runner.os }}-
+          key: turbo-main-${{ env.PART }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ env.PART }}-${{ runner.os }}-
       # A branch keeps its own under a name of its own. GitHub looks on the branch before it looks on main, so under main's name an
       # older one from the branch would hide what main built since.
       - name: Restore this branch's turbo cache
@@ -439,8 +442,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-pr-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-pr-${{ runner.os }}-
+          key: turbo-pr-${{ env.PART }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-pr-${{ env.PART }}-${{ runner.os }}-
       - name: Build & typecheck
         env:
           TURBO_RUN_SUMMARY: true
@@ -457,16 +460,19 @@ jobs:
             fi
           fi
           while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
+          # What the other job does. Whatever is in neither folder list runs in both, so nothing is left out.
+          if [ "$PART" = apps ]; then others=('--filter=!./packages/*' '--filter=!./services/*' '--filter=!./tooling/*')
+          else others=('--filter=!./apps/*'); fi
           {
           if [ "$FULL" = true ]; then
-            pnpm turbo run build typecheck
+            pnpm turbo run build typecheck "${others[@]}"
           elif [ "$AFFECTED" = true ]; then
             build_filters=()
             while IFS= read -r f; do build_filters+=("--filter=$f"); done < <(node tooling/ci/ci-affected.mjs --build-filters)
             tc_filters=()
             while IFS= read -r f; do tc_filters+=("--filter=$f"); done < <(node tooling/ci/ci-affected.mjs --filters)
             if [ "${build_filters[*]}" = "${tc_filters[*]}" ]; then
-              pnpm turbo run build typecheck "${tc_filters[@]}"
+              pnpm turbo run build typecheck "${tc_filters[@]}" "${others[@]}"
             else
               changed_dirs=""
               if [ -n "$MAIN_BASE" ]; then
@@ -486,11 +492,11 @@ jobs:
                 fi
                 [ "$seen" = false ] && extra+=("$bf")
               done
-              [ ${#extra[@]} -gt 0 ] && TYPES_CHECKED_APART= pnpm turbo run build "${extra[@]}"
-              pnpm turbo run build typecheck "${tc_filters[@]}"
+              [ "$PART" = rest ] && [ ${#extra[@]} -gt 0 ] && TYPES_CHECKED_APART= pnpm turbo run build "${extra[@]}"
+              pnpm turbo run build typecheck "${tc_filters[@]}" "${others[@]}"
             fi
           else echo "docs only: nothing to build or typecheck"; fi
-          if [ "$EVENT" = push ] && [ "$FULL" != true ]; then pnpm turbo run build typecheck '--filter=./packages/*' '--filter=./services/*' '--filter=./tooling/*' --filter=@intafaced/customer; fi
+          if [ "$EVENT" = push ] && [ "$FULL" != true ]; then pnpm turbo run build typecheck '--filter=./packages/*' '--filter=./services/*' '--filter=./tooling/*' --filter=@intafaced/customer "${others[@]}"; fi
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
       - name: Keep only this run's cache entries
         id: turbo-prune
@@ -510,14 +516,15 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          key: turbo-main-${{ env.PART }}-${{ runner.os }}-${{ github.sha }}
       - name: Save this branch's turbo cache
         if: steps.turbo-prune.outputs.tasks != '0' && github.ref != 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-pr-${{ runner.os }}-${{ github.sha }}
+          key: turbo-pr-${{ env.PART }}-${{ runner.os }}-${{ github.sha }}
       - name: Customer deployment tests
+        if: env.PART == 'apps'
         run: |
           if [ -f apps/customer/dist/index.html ]; then pnpm --filter @intafaced/customer test:deployment
           else echo "the Customer app was not built: nothing to test"; fi
@@ -527,6 +534,14 @@ jobs:
           [ -f "$RUNNER_TEMP/build.log" ] || exit 0
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/build.log" | { grep -E 'error TS[0-9]+' || true; } | sed -E 's/^@intafaced\///' |
             sort -u | head -n 10 | cut -c1-300 | sed 's/^/::error title=Type error::/'
+
+  build-apps:
+    name: Typecheck & build (apps)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: [changes]
+    env: { PART: apps }
+    steps: *build_steps
 
   test-full:
     name: Tests (${{ matrix.shard }})
@@ -621,15 +636,15 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-main-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-main-${{ runner.os }}-
+          key: turbo-main-rest-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-rest-${{ runner.os }}-
       - name: Restore this branch's turbo cache
         if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-pr-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-pr-${{ runner.os }}-
+          key: turbo-pr-rest-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-pr-rest-${{ runner.os }}-
       - name: Build this job's packages
         id: build-deps
         env:
