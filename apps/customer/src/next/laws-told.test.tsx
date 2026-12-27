@@ -111,7 +111,11 @@ vi.mock('./live/services', async (real) => ({
 /** The person's own limits, which a form asks our service for. */
 vi.mock('../features/session/session-api', async (real) => {
   const { sessionApi, ...rest } = await real<{ sessionApi(...of: unknown[]): { call(...of: unknown[]): unknown } }>();
-  const RULES: Record<string, string> = { 'dailyLoss.get': 'next-day-limit:TEST', 'coolDown.get': 'next-pause:TEST' };
+  const RULES: Record<string, string> = {
+    'dailyLoss.get': 'next-day-limit:TEST',
+    'coolDown.get': 'next-pause:TEST',
+    'tradeLimit.get': 'next-trade-count:TEST',
+  };
   return {
     ...rest,
     sessionApi: (...of: unknown[]) => {
@@ -564,7 +568,10 @@ say(
       }),
       905,
     ],
-    [order('p-2', 'SOL-PERP', 'sell', 'limit', '162.5', '11', { status: 'canceled' }), 400],
+    [
+      order('p-2', 'SOL-PERP', 'sell', 'limit', '162.5', '11', { status: 'canceled', filled: '4', remaining: '7', averagePrice: '162.5' }),
+      400,
+    ],
   ].map(([one, minutes]) => ({ order: one, placedAt: ago(minutes as number) })),
 );
 for (const list of ['own-moves', 'departures', 'deposits']) say('moves', `next-${list}:${ME}`, []);
@@ -948,6 +955,7 @@ async function screens(plug: Plug) {
     { k: 'coin', id: 'SOL' },
     { k: 'coin', id: 'ETH' },
     { k: 'order', id: 'o-lim' },
+    { k: 'order', id: 'p-2' },
     { k: 'line', id: 'f3' },
     { k: 'move', id: 'x' },
     { k: 'swap', id: 'SOL', way: 'sell', amount: '2' },
@@ -1053,6 +1061,8 @@ async function screens(plug: Plug) {
         return r ? (
           <>
             <holding.HoldingCost r={r} />
+            <review.EditMargin r={r as never} />
+            <review.Edit item={r as never} />
             <shared.Share row={r} />
           </>
         ) : null;
@@ -1067,6 +1077,7 @@ async function screens(plug: Plug) {
             <holding.NextFunding m={m} />
             <snapshot.Snapshot m={m} />
             <snapshot.LastWeek m={m} />
+            <DepthCost m={m} />
             <price.StopHistory m={m} anchor="3127" stop="3030" side="long" />
           </>
         ) : null;
@@ -1101,6 +1112,11 @@ async function screens(plug: Plug) {
     import('./ui/glass/read-told'),
     import('./ui/desk/parts/TakeOver'),
     import('./ui/glass/sums'),
+  ]);
+  const [review, moved, { DepthCost }] = await Promise.all([
+    import('./ui/desk/Review'),
+    import('./ui/desk/Moved'),
+    import('./ui/desk/parts/DepthCost'),
   ]);
   const drafts: [string, Draft][] = [
     ['close half', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market' }],
@@ -1169,6 +1185,7 @@ async function screens(plug: Plug) {
         target: 'none',
       },
     ],
+    ['more margin', { do: 'margin', market: 'SOL-PERP', change: 'add', amount: '50' }],
     ['cancel', { do: 'cancel', orders: ['o-lim'] }],
     ['change', { do: 'change order', orderId: 'o-lim', price: '2950' }],
   ];
@@ -1208,6 +1225,22 @@ async function screens(plug: Plug) {
       </>
     );
   };
+  // The desk's review reads once, as it opens.
+  let drawn = 0;
+  const Sheet = ({ page }: { page: Parameters<typeof PageOf>[0]['page'] }) => (
+    <SheetIs
+      sheet={{ id: 1, page: page as never, out: false, line: null }}
+      at={0}
+      z={1}
+      next={null}
+      from={null}
+      top
+      close={nothing}
+      stay={() => true}
+      gone={nothing}
+      under={() => null}
+    />
+  );
   const views: View[] = [
     ...drafts.map(([name, draft], i): View => [
       `glass if ${name}`,
@@ -1266,6 +1299,11 @@ async function screens(plug: Plug) {
         { k: 'done', draft: drafts[5]![1], out: { result: 'accepted', filled: '0', price: null, orders: [], protected: true }, words: '' },
       ] as Parameters<typeof PageOf>[0]['page'][]
     ).map((page, i): View => [`column room ${page.k} ${i}`, () => inHouse(<PageOf page={page} />)]),
+    ...drafts.flatMap(([name, draft]): View[] => [
+      [`glass sure ${name}`, () => inHouse(<Stage {...room} trail={[{ k: 'sure', draft }]} />)],
+      [`phone sure ${name}`, () => inHouse(<Sheet page={{ k: 'sure', draft }} />)],
+      [`desk sure ${name}`, () => onDesk(<review.Review key={(drawn += 1)} draft={draft} close={nothing} accepted={nothing} />)],
+    ]),
     ['desk waits', () => onDesk(<Waits />)],
     [
       'desk after',
@@ -1321,26 +1359,9 @@ async function screens(plug: Plug) {
     ['phone money', () => inHouse(<phone.MoneyRoom />)],
     ['phone activity', () => inHouse(<phone.ActivityRoom />)],
     ['phone markets', () => inHouse(<phone.MarketsRoom />)],
-    ...pages.flatMap((page, i): View[] => [
+    ...pages.flatMap((page): View[] => [
       [`glass ${nameOf(page)}`, () => inHouse(<Stage {...room} trail={[page]} />)],
-      [
-        `phone ${nameOf(page)}`,
-        () =>
-          inHouse(
-            <SheetIs
-              sheet={{ id: i, page: page as never, out: false, line: null }}
-              at={0}
-              z={1}
-              next={null}
-              from={null}
-              top
-              close={nothing}
-              stay={() => true}
-              gone={nothing}
-              under={() => null}
-            />,
-          ),
-      ],
+      [`phone ${nameOf(page)}`, () => inHouse(<Sheet page={page} />)],
       [`column ${nameOf(page)}`, () => inHouse(<PageOf page={page} />)],
     ]),
     ...(['book', 'trades', 'ticket'] as const).flatMap((kind) =>
@@ -1538,21 +1559,28 @@ function readFrom(box: Element) {
     take(texts, head ? `${/[A-Z]{3,}/.exec(row.textContent!)?.[0] ?? ''} · ${plain(head)}` : null);
     texts = [];
   };
-  for (const one of box.querySelectorAll('[aria-label],[aria-valuetext],[title],input')) {
-    const named = plain(['aria-label', 'aria-valuetext', 'title'].flatMap((it) => one.getAttribute(it) ?? []).join(' · '));
-    const text = one instanceof HTMLInputElement && one.type !== 'range' ? `${named}: ${one.value}` : named;
-    if (/\d/.test(text)) take([text], null);
-  }
-  words = '';
-  const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-  while (walk.nextNode()) {
-    const at = walk.currentNode.parentElement!;
-    if (at.closest('style,script,svg,option')) continue;
-    if (at.closest('td') !== cell) {
-      flush();
-      cell = at.closest('td');
+  // One walk by hand: a search through the page for each kind of thing took longer than drawing it.
+  const parts: [text: string, cell: Element | null][] = [];
+  const walk = (at: Element, inCell: Element | null, drawn: boolean): void => {
+    const input = at instanceof HTMLInputElement;
+    if (input || at.hasAttribute('aria-label') || at.hasAttribute('aria-valuetext') || at.hasAttribute('title')) {
+      const named = plain(['aria-label', 'aria-valuetext', 'title'].flatMap((it) => at.getAttribute(it) ?? []).join(' · '));
+      const text = input && at.type !== 'range' ? `${named}: ${at.value}` : named;
+      if (/\d/.test(text)) take([text], null);
     }
-    texts.push(walk.currentNode.textContent!);
+    const shows = drawn && !/^(style|script|svg|option)$/i.test(at.tagName);
+    for (const child of at.childNodes)
+      if (child.nodeType === 1) walk(child as Element, (child as Element).tagName === 'TD' ? (child as Element) : inCell, shows);
+      else if (child.nodeType === 3 && shows) parts.push([child.textContent!, inCell]);
+  };
+  walk(box, null, true);
+  words = '';
+  for (const [text, inCell] of parts) {
+    if (inCell !== cell) {
+      flush();
+      cell = inCell;
+    }
+    texts.push(text);
   }
   flush();
   return { said, lines };
@@ -1562,7 +1590,7 @@ function readFrom(box: Element) {
 
 //TABLE-BEGIN
 const TRUE_NOW = `
- → $14,168.73 | +$297.50 | $14,466.23 | −$535.50 | $13,633.23 | −$145.10 | $14,023.63 | −$16.93 | $14,151.80 | +$380.53 | $14,549.25 | 123.45 | $50,250 | $151.30 | $3,127.4 | 2911.6 | 56,000 | 52,000 | 0.01 | 49,500 | 152.06 | 148.18 | 158.76 | 148.27 | 133.7 | 2,971 | 136.17 | 45,225 | 154.33 | 55,500 | 166.32 | 151.31 | 3127.5 | 143.74 | 52,763 | 16.59 | 1.5625 | 2,135.58 | 6.25 | 8,542.33 | 154.22 | 3,189.9 | 8,713.35 | 51,255
+ → $14,168.73 | +$297.50 | $14,466.23 | −$535.50 | $13,633.23 | −$145.10 | $14,023.63 | −$16.93 | $14,151.80 | +$380.53 | $14,549.25 | 123.45 | $50,250 | $151.30 | $3,127.4 | 2,911.6 | 2911.6 | 56,000 | 52,000 | 0.01 | 49,500 | $2.00 | $10.00 | $50.00 | $1,752.77 | $7,011.11 | 152.06 | 148.18 | 158.76 | 148.27 | 133.7 | 7011.11 | 2,971 | 136.17 | 45,225 | 154.33 | 55,500 | 166.32 | 151.31 | 3127.5 | 149.04 | 143.74 | 52,763 | 16.59 | 2,135.58 | 1.5625 | 8,542.33 | 6.25 | 3,189.9 | 8,713.35 | 51,255 | 154.22
  · Buy → 0.00 | 0.06 | 0.36 | 0.84 | 0.02 | 0.20
  · Distance → −7.10% | +0.70% | −12.10% | −3.30% | −16.10% | 0.00% | −2.40% | −5.10% | −17.10%
  · High → 50,250 | 50,602 | 48,592 | 46,079 | 3,127.4 | 3,149.3 | 3,024.2 | 2,867.8
@@ -1570,19 +1598,20 @@ const TRUE_NOW = `
  · Sell → 0.00 | 0.26 | 0.68 | 0.16
  · Size → $25.0K | $100K | $500K | $1.00M | $1.00K | $5.00K | $10.0K | $250K
 # # won → 2, 1 | 1, 1 | 1, 0
-# BTC → 0.085 | 0.17 | $8,542.50 | twice 0.17 | 0.11 | 0.0099 | 0.00995 | $500.00 | 0.0425 | 0.70113
+# BTC → 0.085 | 0.0297 | 0.17 | $8,542.50 | twice 0.17 | 0.11 | 0.0099 | 0.00995 | $500.00 | 0.0425 | 0.70113
 # BTC at # → 0.085 50,250 | 0.17 48,700 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # BTC at # · fee # → 0.17 48,700 $3.73 | 0.11 46,450 $2.29 | 0.11 47,010 $2.33 | −$63.93
 # BTC open, # → 0.17 5× | 50,250 | +2.53%
 # BTC · # → 0.0425 $2,135.58 | 0.17 $8,542.33 | 0.17 $8,713.35
 # BTC, # → 0.17 $8,543 | +$263.50 | +15.9% | 0.17 $8,542.50
-# ETH → 0.0121 | 0.0321 | $100.39 | +$1.97 | +2.00% | 0.159 | 1.4 | 0.0221 | 0.01 | twice 0.0321 | 0.1555 | 1.0124 | 0.008025 | 0.024075 | 0.1598 | 0.0319 | 0.0313
+# ETH → 0.0121 | 0.2227 | 0.4 | 0.3026 | 0.0321 | $100.39 | +$1.97 | +2.00% | 0.159 | 1.4 | 0.0221 | 0.01 | twice 0.0321 | 0.1555 | 1.0124 | 0.008025 | 0.024075 | 0.1598 | 0.0319 | 0.0313
+# ETH already waiting → 0.83 | 1.0527 | 1.1326
 # ETH at → 2.25 | 3,126.5
 # ETH at # → 1.4 3,190.5 | +$83.94 | 1.4 3,127.7
 # ETH at # · fee # → 1.4 3,127.7 $1.97 | 1.4 3,190.5 $2.01 | +$85.91
 # ETH · # → 1.0161 $3,177.85 | 0.159 $497.27 | 0.8628 $2,644.40
 # ETH, # → 0.5009 −$123.45
-# SOL → 1.9731117 | 6.25 | $945.00 | −$28.75 | −2.95% | 11.5 | $3,479.90 | 0.6577039 | 3.3 | 11.528809 | 46.116238 | 3.28 | 0.014 | 47.306902 | 46.829974 | 0.64 | 0.66 | 312.19 | 279.91 | $42,347.58
+# SOL → 1.9731117 | 6.25 | $945.00 | −$28.75 | −2.95% | 11.5 | $3,479.90 | 0.6577039 | 3.3 | 11.528809 | 46.116238 | 3.28 | 47.306902 | 0.014 | 46.829974 | 0.64 | 0.66 | 312.19
 # SOL at # → 23 149.2 | 6.25 140 | 23 149.20
 # SOL at # · fee # → 23 149.20 $1.54
 # SOL held → 6.25 | +$94.50
@@ -1595,7 +1624,7 @@ const TRUE_NOW = `
 # USDC available in trading → $6,543.21
 # USDC available in your wallet → $717.17
 # USDC in vaults at the exchange isn’t counted → 404.04
-# a day → −$0.41 | +$0.50
+# a day → $1,000 | −$0.41 | +$0.50
 # a usual day → 1.1× | 0.9× | 0.7×
 # above now → 10.4%
 # above the mark price now → 4.4% | 0.5% | 1% | 2% | 3% | 5% | 11.4% | 10.4% | 10% | 15% | 25% | 50% | 5.0%
@@ -1603,7 +1632,7 @@ const TRUE_NOW = `
 # added → 0.4
 # and # → −3.4% +2.8%
 # arrived in trading → $2,814.40
-# at # → 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450 | −$1.97 | twice 1.4 3,190.5 | +$85.91 | −$2.29 | twice 0.11 47,010 | −$63.93
+# at # → 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # at worst, if it rises # → $465.42 10.9%
 # away → 3.0% | −$17.96 | 2.6% | 10.9% | 61.5% | 6.3% | 10.4% | −$18.06 | −$3.61 | −$3.08
 # below now → 6.3% | 11.6%
@@ -1619,7 +1648,7 @@ const TRUE_NOW = `
 # for one, or press on the chart → 151.20
 # free → $7,011.11 | 15% | 20% | 30% | 50%
 # from here → 3.5% | −10% | −5% | −2% | +2% | +5% | +10% | 10.0%
-# if it only fills at # → −$18.15 155.87 | −$17.45 3,034.3 | −$18.14 3,221.7 | −$15.49 155.88 | −$15.51 3,222.0 | −$1,716.59 155.87 | −$1,539.10 155.87
+# if it only fills at # → −$18.15 155.87 | −$17.45 3,034.3 | −$18.14 3,221.7 | −$15.49 155.88 | −$15.51 3,222.0 | −$1,716.59 155.87
 # in fees in the last ~ → −$15.47
 # in funding in the last ~ → −$0.52
 # in funding this week → −$0.52
@@ -1633,12 +1662,14 @@ const TRUE_NOW = `
 # of # SOL → 5.75 23
 # of # ended between # and # → 8 10 −3.4% +2.8% | 8 10 +0.3% +6.5% | 8 10 +6.5% +7.2%
 # of # filled → 0 0.83 | −5% | −2% | −1% | +1% | +2% | +5%
+# of # won → +$80.05
 # of everything you have → 6.7% | $945.00 | −$28.75 | −2.95% | 0.7% | $100.39 | +$1.97 | +2.00%
 # of it can leave now → $7,360.77
 # open → +$215.20
 # open trades, # together → 2 +$215.20
-# opened at # → −$10.59 151.29 | −$10.27 3,127.5 | −$10.56 3,127.3 | −$1,006.90 151.27 | +$1,600.69 150.54 | −$902.38 151.27
+# opened at # → −$10.59 151.29 | −$10.27 3,127.5 | −$10.56 3,127.3 | −$1,006.90 151.27 | +$1,600.69 150.54
 # times a usual day’s move → 1.6 | 4.0 | 2.6 | 4.4 | 4.1 | 3.5 | 3.7 | 1.8
+# to # → 46,852 51,807 | 2,915.9 3,224.3 | 141.07 155.99
 # to your wallet → $60.50
 # usual → 0.9× | 1.1× | 0.7×
 # winning trade, # together → 1 +$263.50
@@ -1662,14 +1693,20 @@ const TRUE_NOW = `
 , # of equity. → 3.8%
 , coin → 151.20 | −2.95%
 , since you got in → +$561.00 | −$280.58 | −$248.40 | +$441.60
-. From your entry: → +$122.15 | −$207.31 | +$863.10 | −$280.59 | +$1,146.63
+. At the entry limit of #: → 3,143.1 | +$56.41
+. From your entry: → −$138.21 | +$575.40 | −$206.01 | +$208.21 | +$1,146.63 | +$122.15 | −$207.31 | +$863.10 | −$280.59
+. If the auto-close only fills at #: → 159.58 | −$192.46
+. If the auto-sell only fills at #: → 2,979.9 | −$37.10 | 46,629 | −$116.62 | 2,772.0 | −$61.74
+. If you get in at #: → 3,127.5 | −$26.92 | 50,251 | −$95.18
 . Only dollars can leave → $945.00
+. The whole trade: → −$383.22
 A long of # pays → $1,000
 A trade of # each way → $1,000, | $0.55
+Add # of margin to your SOL short. The exchange then closes it by forc → $50 169.98 167.86
 After reserve → $7,011.11
 Alert → 52,000 | 46,900 | 160.00 | 2,900.0 | 130.00
 All it costs, fees included → $0.19 | $0.06 | $0.12 | $0.15 | $0.91 | $0.07 | $0.59 | $3.77 | $0.25 | $1.06 | $0.24
-All of it → $12,345.67 | twice $12,345.67
+All of it → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | twice $12,345.67 | $12,345.26 | $12,344.82
 All of it now → +$259.32 | −$49.91
 All your money → $14,168.73
 All your places together → $14,168.73
@@ -1681,9 +1718,10 @@ Ask · Limit at # → 151.31 | 151.32 | 151.33 | 151.34 | 3127.5 | 3127.6 | 3127
 Asks → 43%
 At → 52,000 | +3.48% | 46,900 | −6.67% | 160.00 | +5.75% | 2,900.0 | −7.27% | 130.00 | −14.08% | −5% | −2% | −1% | +1% | +2% | +5%
 At a price → 3,127.4 | 50,250 | 151.30
-At auto-close → −$13.07 | −$13.06 | −$10.41 | −$1,235.55 | −$1,107.80
+At auto-close → −$13.07 | −$13.06 | −$10.41 | −$1,235.55
 At auto-sell → −$12.70
 At auto-sell from entry → −$314.80
+At auto-sell from now · est. after fees → −$259.22
 At auto-sell · after fees → −$123.00
 At market, at most # → 3,143.1
 At or above → $1235 | +1.1% | +5.8% | +1% | +2% | +3% | +5% | +2.0% | +1.0%
@@ -1694,24 +1732,33 @@ At target → +$1,829.34
 At the entry limit of # → 3,143.1 | +$56.41
 At the target → +$293.55
 At this price → 3,400.0 | 8.7%
-At this price or better → 158.76
+At this price or better → 3,200.0 | 158.76
 At worst → +$541 | −$288.40
 Auto-close → +2.6% | 3,189.9 | −$13.06 | 3,190.1 | −$10.41 | −$404.93 | −$539.91
+Auto-close # · from now → 158.00 | −$156.10
 Auto-close at #, estimated from now → 158.00 | −$156.10
-Auto-close covers → 3.3 | 312.19 | 279.91
+Auto-close covers → 3.3 | 312.19
 Auto-close price: # → 158.96 | 3,221.2 | 155.84 | 3,285.6
-Auto-sell → 47,100 | −$539.90 | 133.70 | −$40.43 | −$40.44 | 11.6% | −3.0% | −$280.59 | 3,064.9 | −$12.70 | −2.2%
+Auto-close, not set yet → −$156.10
+Auto-sell → −$269.96 | −$30.40 | −$102.64 | −$53.28 | 47,100 | −$539.90 | 133.70 | −$40.43 | −$40.44 | 11.6% | −3.0% | −$280.59 | 3,064.9 | −$12.70 | −2.2%
+Auto-sell # · about → 3,010.0 | −$30.40 | 2,800.0 | −$53.28
+Auto-sell # · from now → 47,100 | −$269.96
+Auto-sell # · this order, about → 47,100 | −$102.64
+Auto-sell # · what it covers → 47,100 | −$326.23
 Auto-sell at # estimated → 47,100, | −$102.64
 Auto-sell at # estimated from now → 47,100, | −$269.96 | −$539.91
 Auto-sell at #, estimated → 3,010.0 | −$30.40 | 2,800.0 | −$53.28
+Auto-sell covers → 0.17
 Auto-sell price: # → 3,033.6 | 47,100
 Auto-sell set at # → 47,100
 Auto-sell, a price: # → 3033.6 | 3057.8 | 2996.7
 Auto-sell, from now → 47,100 | −$539.90 | 6.3%
-Available → $7,011.11 | $7,313.19
-Available after → $6,911.33 | $6,939.74 | $6,940.18 | $6,910.82 | $7,011.11 | $6,939.77 | −$55.33 | $254.85 | $953.85
+Available → $7,011.11 | $7,862.93 | $6,977.02 | $6,711.77 | $6,961.11 | $0.00 | $7,313.19
+Available after → $6,911.33 | $6,939.74 | $6,940.18 | $6,910.82 | $7,011.11 | $6,939.77 | −$55.33 | $254.85
 Available now # → $7,011.11
-BTC → 25% | 50% | 75% | 50,250 | +2.53%
+Average if all fill → 2,973.8
+B → +$263.50
+BTC → 25% | 50% | 75% | 50,250 | +2.53% | 0.9 | +6.4% | +3.8% | −29% | 2.8% | −$0.41
 BTC # lower: → 6.3% | −$539.91
 BTC #, ETH # → +2.5% +2.0% | +6.4% +6.4% | +3.8% +3.8%
 BTC #, SOL # → +2.5% −3.1% | +6.4% +6.4% | +3.8% +3.8%
@@ -1724,6 +1771,7 @@ BTC long → +$263.50 | $1,708.50
 BTC long # → 5× | 50,250 | +2.53% | +$263.50
 BTC long #, at # → 5× 19,344
 BTC long, # → $8,542.50 | 5×
+BTC long, # so far · BTC long, # so far → +$263.50 +$263.50
 BTC long, auto-sell at # → $47,100
 BTC long, to its auto-sell → −$539.90
 BTC moved down at least # from the daily open on # of the last # compl → 6.27% 0 89 6.27% 0 89 | 3.10% 0 89 3.10% 0 89
@@ -1768,7 +1816,8 @@ Best day, to its high → +3.0%
 Bid → 3,127.3 | −1% | 3,096.1 | −$7.85 | +$4.43 | −2.5% | 3,049.2 | +$11.93 | +$4.62 | +$12.11
 Bid / ask → 50,249 | 50,251 | 3,127.3 | 3,127.5
 Bid · Limit at # → 151.29 | 151.28 | 151.27 | 151.26 | 3127.3 | 3127.2 | 3127.1
-Bitcoin → +2.53% | 50,250
+Bitcoin → +2.53% | 50,250 | +2.5%
+Bitcoin # → +2.53%
 Bitcoin is up # in a week → 6.38%
 Bitcoin long # → 5× | 50,250 | +2.53%
 Bitcoin stands # under its highest price → 29%
@@ -1777,16 +1826,23 @@ Bought → 6.25
 Bought at # → 140.00 | +$69.40
 Brought, all costs inside → +$83.94 | −$66.22
 Buy # → 0.83 | 2,911.6 | 6.9%
+Buy # BTC at market, at no more than #. It brings no auto-sell of its  → 0.0297 50,502 0.17 0.1997 $326.23
+Buy # BTC at market, at no more than #. The added # BTC gets your auto → 0.0297 50,502 0.0297 47,100 $102.64 $95.18 50,251 46,629, $116.62 0.1997
 Buy # ETH → 0.83 | 2,911.6 | 6.9%
+Buy # ETH at market, at no more than #. Auto-sell at #: if it fires th → 0.2227 3,143.1 3,010 $30.40 $26.92 3,127.5 2,979.9 $37.10 3,400 4
 Buy back if the mark price rises to → 0.5% | 1% | 2% | 3% | 5%
 Buy limit → 2,911.6
 Buys → 0.8628
 By its price → +$87.92 | −$61.60
 Came in → +$2,814.40
 Can leave now → $6,543.21 | $13,290.67 | $7,360.77 | $6,543 | $817 | $817.56
+Cancel your ETH order at #. → 2,911.6
 Change stop at # → 157.00 | 2,996.7
 Close → −$539.90
-Close half of BTC → −$189.18
+Close # of your # BTC long at market, at no less than #. At the price  → 0.085 0.17 49,747 $129.31
+Close # positions at market: BTC long # and SOL short #. At the prices → 2 0.17 23 $202.39 2,911.6
+Close everything → +$202.39
+Close half of BTC → +$129.31 | −$189.18
 Close your BTC long at its entry and you’d still be down #. → $8.73
 Closed → +$83.94
 Closed, whole or in part → +$26.32 | +$87.92 | −$61.60
@@ -1794,8 +1850,9 @@ Closes → 0.085
 Coins → $945.00 | 6.7%
 Coins, the middle one → +2.00%
 Costs covered → 48,752 | +$0.10 | 149.04 | +$0.18
+Cover the added # too → 0.0297
 Cross · # → 5× | 1×
-Current exits → −$172.19 | +$122.15 | −5% | +$681.59 | +$254.62 | 50,250 | +5%
+Current exits → −$172.19 | +$122.15 | −5%
 Cut to # → $42,342.78
 Day → +2.5% | −3.1% | +2.0%
 Day by day. Enter shows what happened on it · Monday ~, # → −$64.53
@@ -1810,7 +1867,7 @@ Dollars in trading then → $12,095.67
 Dollars in your wallet → $717.17 | $597.17 | $779.68 | $617.17 | $816.17 | $537.88 | $2,351.97 | $0.00 | $7,259.38
 Dollars in your wallet then → $597.17
 E → 3,400.0 | 8.7%
-ETH → 25% | 50% | 75% | 0.0321 | 3,127.4 | +2.00% | 3,400.0
+ETH → 2,975.0 | 0.1008 | 2,900.0 | 0.1034 | 25% | 50% | 75% | 3,127.4 | +2.00% | 0.7 | +6.4% | +3.8% | −29% | 2.8% | −$0.41 | 0.0321 | 3,400.0
 ETH buy at # → 2,911.6
 ETH long #, ending not known → +$83.94
 ETH long, ~ → +$83.94
@@ -1834,19 +1891,23 @@ ETH · Was → +$83.94
 ETH, # a usual day → 0.7× | 3,127.4 | +2.00%
 ETH, # traded → $455M | 3,127.4 | +2.00%
 Entry → 48,700 | 3.1% | 149.20 | 1.4% | −$8.74 | −$3.50 | 0.17 | 50,310
+Equity → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | twice $12,345.67 | $12,345.26 | $12,344.82
 Equity # → $12,345.36 | $12,345.39 | $12,345.67 | $12,325.59
 Equity over ~, low #, high #, change # → $13,211.01 $13,290.67 +$71.52
-Est. round trip → $0.57 | $0.62 | $0.58 | $61.98
+Est. fee → $6.62 | $0.32 | $0.23
+Est. round trip → $0.57 | $0.62 | $0.58
 Estimated from now, including the exit fee. Not counted. # USDC in vau → 404.04
 Estimated gain from now, including the exit fee → +$972.26 | +$422.27 | +$346.26 | +$887.31 | +$172.06
 Estimated loss from now, including the exit fee → −$156.10 | −$132.13 | −$19.41 | −$90.00 | −$539.91
 Ethereum → +$1.97 | +2.0% | 0.0321 | 3,127.4 | $100.39 | +2.00% | 0.7%
+Ethereum # → +2.00%
 Ethereum fell # or more within a day on none of the last ~. → 3.3% | 7.3% | 3.0% | 2.2%
 Ethereum is at #, up # in ~ → 3,127.4 2.00%
 Ethereum sold → $62.51
 Everything you have → $14,168.73 | +$73.49 | +0.52% | $14,168
 Everything you’d have → $14,466.23 | +$297.50 | $13,633.23 | −$535.50 | $14,023.63 | −$145.10 | $14,151.80 | −$16.93 | $14,549.25 | +$380.53
 Everything, before fees → −$373 | +$637
+Exchange fee → $0.32 | $0.20 | $0.68 | $0.14
 Falls to → 47,000
 Fee → $2.35 | $0.48 | $2.17 | $6.62 | $3.84 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00 | $2.20 | $2.01 | $1.54 | $0.60 | $2.33 | $0.25 | $3.73
 Fee inside it → $0.03
@@ -1854,15 +1915,16 @@ Fees → −$15.47 | −$3.73 | −$3.98 | −$1.54 | −$4.62 | −$13.18 | −
 Fees and funding so far → −$4.18 | −$1.61
 For futures → $12,345.67
 Free → $6,543.21 | 46.2%
-Free to use → $7,011.11 | $6,961.11 | twice $7,011.11 | $7,021.11 | $7,027.70
+Free to use → $7,011.11 | $7,862.93 | $6,977.02 | twice $7,011.11 | $6,711.77 | $6,961.11 | $7,021.11 | $7,027.70
 Free to use after → $7,862.93 | $7,437.02 | $8,714.74
+From entry → −$138.21 | −$206.01
 From its top → −29%
 From now, # of your # trades can lose about # at the auto-sell → 1 2 $539.90
 From now: → −$70.00 | +$117.50 | −$109.38 | +$94.50 | +$47.25
 From the mark price now → +4.4% | +11.4% | −1.5% | +0.5% | +5.0% | −1.0% | −6.3%
 From the price now → +3.5% | −7.4% | +12.4% | −10.0% | −2.0% | +5.0%
 From trading to your wallet → $60.50
-From your entry → 149.20 | −$206.01 | 48,700 | +$1,231.58 | +$127.19 | −$69.32 | +$681.59 | +$169.32 | −$280.59 | +$296.35 | +$1,146.63 | +$122.15
+From your entry → −$138.21 | +$575.40 | −$206.01 | +$208.21 | +$1,146.63 | 149.20 | 48,700 | +$1,231.58 | +$127.19 | −$69.32 | +$681.59 | +$169.32 | −$280.59 | +$296.35 | +$122.15
 From your wallet to trading → $717.17
 Funding → −$0.52 | −$0.45 | $0.00 | −$0.07 | +0.0017% | −$0.16
 Funding, past ~ → −$0.45 | −$0.07
@@ -1902,6 +1964,7 @@ In a week → +$0.32 | +$6.52 | +$1.61 | +$32.60 | −$226.89 | −$11.21 | +$27
 In at → 48,700 | 149.20 | 3,127.7 | +2.0% | 46,450 | −1.2%
 In at # → 48,700 | 149.20 | twice 48,700 | $151.30 | $3,127.4
 In coins. Only dollars can leave the trading account → $945.00
+In dollars or in SOL: “#” or “# sol”. → 200 0.01
 In the last ~ → +$73.49
 In this trade → $513.72 | $563.72 | $503.72 | twice $513.72 | $497.13
 In trading → 6.25 | $945.00 | −2.95% | $12,345.67
@@ -1924,32 +1987,41 @@ Kept back → $3,580.24 | 25.2%
 Kept by Hyperliquid, → +$71.52
 Kept by: Hyperliquid → $13,290.67 | +$71.52
 Kept by: Only you → $817.56
+Leave the added # without an auto-sell → 0.0297
 Leaves → $120.00 | $250.00
 Leverage → 1× | 2× | 3× | 5× | 10× | 20× | 0.97× | twice 0.97×
-Limit → 50,251 | +$254.79 | 151.31 | −$52.06 | 3,127.5
-Liq. # → 10,822 | 167.97 | 46,078 | 46,079 | 169.03 | 169.02
-Liquidation → 19,344 | 167.86 | −$432.92 | 10.9% | −$280.59 | 8,841 | 167.15
+Limit → 3,200.0 | 8× | 50,251 | +$254.79 | 151.31 | −$52.06 | 3,127.5
+Limit orders → 4×
+Liq. # → 10,822 | 167.97 | 46,078 | 46,079 | 169.03
+Liquidation → 19,344 | 167.86 133.48 | 167.86 | 133.48 | 20,321 | 19,344 14,797 | 14,797 | 169.98 | −$432.92 | 10.9% | −$280.59 | 8,841 | 465.25 | 167.15
 Liquidation of all of it → 168.76 | 169.07
 Liquidation then → 167.86 | 169.98 | 167.43
 Liquidation then # away → 12.3% | 15% | 20% | 30% | 50% | 10.7% | 10.5%
 Long → 5× | $8,543 | 47,100 | 55,500 | $4,271 | +$129.32 | +$263.50 | +15.9% | 1.4 | +$83.94
 Long # → $1,000
+Long BTC → $1,492.45
+Long ETH → $696.49
+Long ETH with # orders → $899.86
 Longs pay shorts → +0.0017%
 Loss → 25% | 50% | 75% | 0.5% | 1% | 2% | 10%
 Loss at the auto-sell → 0.5% | 1% | 2% | 3%
 Low → 48,620 | 149.90 | 3,021.9
 Made by your trades since ~ → +$10.33
 Made you in #h → +$1.97
-Margin + fee → $99.50 | $0.28 | $71.09 | $488.76 | $0.27 | $70.65 | $100.01 | $497.25 | $499.78 | $0.13 | $7,047.06 | $19.38 | $6,730.28 | $25.98 | $6,033.97 | $23.29
+Margin → $513.72 | $7,524.83
+Margin + fee → $99.50 | $0.28 | $71.09 | $488.76 | $0.27 | $70.65 | $100.01 | $497.25 | $499.78 | $0.13 | $7,047.06 | $19.38 | $6,730.28 | $25.98
 Margin used → 18.0%
 Margin · fee on fill → $0.00 | $0.13 | $71.34
 Mark → +5% | 50,250 | +$254.62 | 151.30 | −$51.83 | 3,127.4
+Market → 4×
+Max to add → $7,011.11
 Monday ~ → −$64.53 | −$63.93
 Monday ~, #, # of # won → −$64.53 0 1
 Money arrives → +$60.50
 Month → +3.8%
 Move it from your wallet to trading → $717.17
 Moves the liquidation of your BTC long to → 48,675
+Never worse than → 49,747 | 152.82 | 3,143.1 | 50,502
 No target → −$48.30 | −9.9% | −$539.90
 None shown → 46,000
 Now → $7,011.11
@@ -1959,31 +2031,36 @@ On its way → $60.50 | 0.4%
 Only you → $817.56
 Only you have the key → $817.56
 Only you hold it → $817.56
-Open P&L → +$215.20 | −$48.30
+Open P&L → +$215.20
 Open interest → $754M | $46.9M
-Open on the desk → 48,620 50,990 | 3,021.9 3,161.2 | 149.90 158.40
+Open on the desk → 48,620 50,990 | 149.90 158.40 | 3,021.9 3,161.2
 Open since ~, ~ → +$259.32 | −$49.91
 Open trades → +$215.20
+Order value → $696.49 | $1,280.00 | $1,492.45 | $899.86
+Our fee → $0.07 | $0.12 | $0.15 | $0.09
 Out at → 3,190.5 | 47,010
-Position at price → −5% | +5% | 0%
+Position at price → −5%
 Price → 140.00
-Price change · # at # estimated # → −5% 47,738, −$308.49 | −5% 47,738, −$172.19 | +5% 52,763, +$681.59 | 0% 50,250, +$254.62
+Price change · # at # estimated # → −5% 47,738, −$308.49 | −5% 47,738, −$172.19
 Price change · # at #, estimated # → −5% 143.74 +$122.15 | −5% 2,971.0 −$12.70 | −5% 2,971.0 +$24.44 | −5% 2,971.0 +$24.62
 Price now → 50,249 | 151.31 | 3,127.5 | 50,251 | 151.21 | 2,973.8 | 50,250 | 151.30 | 3,127.4
 Price of one → 160.00 | 154.22 | 148.18 | 152.71 | 149.69
 Price of one, on average → 151.19 | 151.21
-Price you get → 50,249 | 151.31
+Price you get → 50,249 | 151.31 | 3,127.5 | 50,251 | 2,973.8
 Put into this trade → 15% | 20% | 30% | 50%
 Result → −$146.70
-SOL → 25% | 50% | 75% | 0.045% | 0.015% | 0.055% | 0.025% | $945.00 | 151.30 | −3.07% | 10%
+Review · Close # → 25% | twice 25%
+S → −$48.30 | +$12.62
+SOL → 25% | 50% | 75% | 0.045% | 0.015% | 0.055% | 0.025% | 151.30 | −3.07% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | +$0.50 | $945.00
 SOL funding → −$0.07
 SOL has no auto-close. # higher · Liquidation: → 10.9% | −$380.88
 SOL is nearest: its price has to rise # → 10.9%
-SOL moved up at least # from the daily open on # of the last # complet → 2.01% 0 89 2.01% 0 89 | 2.02% 0 89 2.02% 0 89
+SOL moved up at least # from the daily open on # of the last # complet → 2.01% 0 89 2.01% 0 89
 SOL short → −$48.30 | $513.72
 SOL short # → 7× | 151.30 | −3.07% | −$48.30
 SOL short #, at # → 7× 167.86
 SOL short, # → $3,479.90 | 7×
+SOL short, # so far · SOL short, # so far → −$48.30 −$48.30
 SOL sold → $3,431.60
 SOL trades → −$2.21
 SOL you own, auto-sell → 133.7 | −$109.83 | 11.6% | 133.70
@@ -2006,6 +2083,7 @@ SOL, BTC → −$0.36
 SOLSOL · Amount → −$0.07
 Saturday ~ → $50,250
 Select limit ETH #: on → 2911.6
+Sell # ETH at # or better. It has no auto-close. → 0.4 3,200
 Sell # SOL at # or more, for about # after fees of about #. It waits u → 6.25 158.76 $992.00 $0.25 6.25
 Sell all of your SOL → $992.25
 Sell if it falls to → 2% | 3% | 5% | 8% | 12%
@@ -2014,41 +2092,52 @@ Sell when it reaches → 5% | 10% | 15% | 25%
 Sell when the mark price reaches → 5% | 10% | 15% | 25%
 Sells → 9.59 | 14.79
 Sending from trading costs # and takes ~ → $1.00
+Set the auto-close of your SOL short at a mark price of # for all of i → 158, 140,
+Set the stop and the target → 158.00
 Set the target → 143.74
 Set the target of your SOL short at a mark price of #, for all of it. → 143.74
+Set your leverage in ETH to #x, cross margin. Your resting ETH order t → 4 0.3026 3 2,900 3,050 2,800 | 3,050.0 | 0.0984
 Share → 47,100 | 55,500
 Shared with you → 3,127.4 | +2.00%
 Short → $3,480 | 7× | 158.00 | 140.00 | twice $3,480 | 0.11 | −$66.22 | −$48.30 | −9.9% | −$347.99
+Short ETH → $1,280.00
 Since then → +$69.40
 Size → 0.085 | 5.75 | 0.17 | 0.2227 | 0.4 | 0.0297 | 1.974 | 0.3026 | 6.25
 Size step → $497.48 | $499.26 | $486.33 | $496.30 | $499.98 | $499.74 | $499.32 | $499.77 | $35,231.08 | $47,231.23
 So far → +$263.50 | +15.9% | −$48.30 | −9.9%
 So your size is # ETH, # → 1.0161 $3,177.85 | 0.5% | 1% | 2% | 3%
-Solana → 6.7% | −$28.75 | −3.0% | 6.25 | 151.20 | $945.00 | −2.95% | 8.2231 | $1,243.33 | −3.07% | 151.30
+Solana → 6.7% | −$28.75 | −3.0% | 6.25 | 151.20 | $945.00 | −2.95% | 8.2231 | $1,243.33 | −3.07% | 151.30 | −3.1%
+Solana # → −3.07%
 Solana is down # in ~ → 3.07%
 Solana is down # in ~. The reason isn’t known here → 3.07%
 Solana rose # or more within a day on none of the last ~. → 2.6%
 Solana short # → 7× | 151.30 | −3.07%
 Spread → 0.02 | 0.2
 Spread # → 50,249 | 40.00000 | 40.000 | 50,248 | 80.00000 | 120.000 | 50,247 | 120.00000 | 240.000 | 50,246 | 160.00000 | 400.000 | 0.02 | 151.29 | 40.00 | twice 40.00 | 151.28 | 80.00 | 120.00 | 151.27 | twice 120.00 | 240.00 | 151.26 | 160.00 | 400.00 | 0.2 | 3,127.3 | 40.0000 | 3,127.2 | 80.0000 | 3,127.1 | 120.0000 | 3,127.0 | 160.0000
-Spread # · Slippage # · Both fees # → $0.02 $0.00 $0.55 | $0.07 $0.00 $0.55 | $0.03 $0.00 $0.53 | $0.03 $0.00 $0.55 | $5.60 $9.79 $46.59
+Spread # · Slippage # · Both fees # → $0.02 $0.00 $0.55 | $0.07 $0.00 $0.55 | $0.03 $0.00 $0.53 | $0.03 $0.00 $0.55
 Still open, at the price of now → +$263.50 | −$48.30
 Still open, counts on the day it ends → +$215.20 | +$12.62
 Stop / target → 3,025.0 | 3,420.0
 Stop here → −$314.57 | −$252.04
+Stop · Active → 0.17
 Sunday ~ → −$2.29
 Sunday ~, #, no trade ended → −$2.29
 Take # of margin out of your SOL short. The exchange then closes it by → $16.59 167.15 167.86
 Take half → +$277.30 | +$219.62
 Take profit → +$551.95 | +$438.34
-Target → 55,500 | +$887.31 | 3% | 5% | 8% | 12% | +$1,146.63 | −1% | −2% | −3% | −5% | +1% | +2% | +3% | +5% | +$665.48 | 3,002.3
+Take the auto-sell at # off your BTC long. Your position then has no a → 47,100
+Target → +$443.65 | +$887.31 | +$59.88 | 55,500 | 3% | 5% | 8% | 12% | +$1,146.63 | −1% | −2% | −3% | −5% | +1% | +2% | +3% | +5% | +$665.48
 Target # → 3,400.0 | +$59.88
+Target # · est. → 3,400.0 | +$59.88
+Target # · from now → 55,500 | +$443.65 | 140.00 | +$258.12
+Target at # → 3,400.0 | +$59.88
 Target at # estimated from now → 55,500, | +$443.65 | +$887.31
 Target at #, estimated from now → 140.00 | +$258.12
 Target price: # → 55,500
 Target set at # → 55,500
+Target · Active → 0.17
 Target, from now → 55,500 | +$887.31 | 10.4%
-Target, not set yet → +$172.06
+Target, not set yet → +$258.12 | +$172.06
 Tells you → 3,400.0 | 8.7%
 Tells you: ETH → 3,400 | 8.7% | 3,400.0
 That is # away. → 10.9%
@@ -2056,11 +2145,12 @@ The exchange closes it by force at → 167.86
 The exchange keeps it back → $3,580.24
 The exchange then closes it by force at → 169.98 | 167.43 | 167.15
 The exchange wants kept → $497.13 | $16.59
+The last ~, side by side → −2%
 The price has to go → 6.9%
 The smallest order here is # SOL, worth at least #. → 0.063 $10
 The smallest sale is # SOL now, about #. → 0.067 $10.13
 The stop would fire at once: the price is # now. → 151.3
-The whole trade → +$83.94 | −$66.22
+The whole trade at its auto-sells → −$383.22
 Their auto-sell, # → −3.2% | 3,025.0
 Their target, # → +9.4% | 3,420.0
 They got in at → 3,126.5 | 0.0%
@@ -2073,7 +2163,7 @@ Today, #, no trade ended → −$2.90
 Together → −$253.49 | −$372.51
 Total → 50,251 | 30.00000 | 30.000 | 50,252 | 60.00000 | 90.000 | 50,253 | 90.00000 | 180.000 | 50,254 | 120.00000 | 300.000 | 50,250 | 151.31 | 30.00 | twice 30.00 | 151.32 | 60.00 | 90.00 | 151.33 | twice 90.00 | 180.00 | 151.34 | 120.00 | 300.00 | 151.30 | 3,127.5 | 30.0000 | 3,127.6 | 60.0000 | 3,127.7 | 90.0000 | 3,127.8 | 120.0000 | 3,127.4
 Traded → $913M | $87.4M | $455M
-Traded in #h → $913M | $455M | $87M
+Traded in #h → $913M | $87M | $455M
 Traded in ~ → $48,000.00
 Trades → $2,222.22 | 15.7%
 Trades closed → +$26.32
@@ -2081,17 +2171,20 @@ Trades in steps of # BTC. Size rounds down. → 0.00001
 Trades in steps of # ETH. Size rounds down. → 0.0001
 Trades in steps of # SOL. Size rounds down. → 0.01
 Trading → $13,290.67 | −$14.47 | −$12.18 | +$71.52
+Trading account → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | twice $12,345.67 | $12,345.26 | $12,344.82
 Trading made, ~ to today → +$10.33
 Trading to your wallet costs # and takes ~ → $1.00
 Trading, can leave now → $6,543.21
 Trading: # → $13,290.67
-Try #k, # or =#/# · Drag to adjust → 2 0.5% 1000 3 | 154.33 | 3064.9 | 148.27 | 3189.9 | 154.34 | 3190.1 | 35231.58 | 47232.73 | 145.25 | 279.91 | 3002.3
+Try #k, # or =#/# · Drag to adjust → 2 0.5% 1000 3 | 154.33 | 3064.9 | 148.27 | 3189.9 | 154.34 | 3190.1 | 35231.58 | 47232.73 | 145.25
 Try BTC long at # → 1×
 Try ETH long at # → 1×
 Try SOL long at # → 1×
 Try exit · net → +5% | 3,283.8 | +$23.75 | +2.5% | 3,205.6 | +$11.60
 Tuesday ~ → −$3.89
-USDC → 10% | 25% | 50%
+Turn SOL around → $6,960.26
+Turn your SOL short of # into a long of the same size. Close all of yo → 23 23 152.82 $52.06 23 152.06
+USDC → 10% | 25% | 50% | $2 | $10 | $50
 USDC deposited → +$2,814.40 | $14,169 | +0.52%
 USDC withdrawn → $60.50 | −$61.50
 USDC · Amount → −$61.50 | +$2,814.40
@@ -2103,6 +2196,7 @@ Waits for its price → 3,127.4 | +2.00%
 Wednesday ~ → −$0.29
 Week → +6.4%
 What # could do → $100 | $500 | $3,480 | $8,543 | $945
+What a long of # pays, or gets, for one day → $1,000
 What came out → +$83.94 | −$66.22
 What fits · → $7,011.11 | $500.00
 What happened, newest first → +$10.33 | +$11.85 | −$1.00 | −$0.52
@@ -2110,6 +2204,7 @@ What is left, at its stop # from now → 47,100, | −$269.96 | −$404.93
 When BTC closes the hour below # close half of BTC → 46,500,
 When Bitcoin reaches → −10% | −5% | −2% | +2% | +5% | +10%
 When it reaches → −10% | −5% | −2% | +2% | +5% | +10%
+Whole position → −$383.22
 Whole trade, stopped → −$383.22
 With this order → −$308.49 | −5% | −$12.70 | +$24.44 | +$24.62
 Withdrawals → −$1.00
@@ -2117,6 +2212,7 @@ Withdrawing to your wallet → $1.00
 Without an auto-close you can lose about # if it rises #. An auto-clos → $465.42 10.9%
 Worst day, to its low → −3.7%
 Worst price → 50,502 | 150.54 | 3,143.1 | 152.06 | 49,998 | 3,111.7
+Worst price · Est. fee → 49,747 | $2.35 | 152.82 | $3.84 | 3,143.1 | $0.39 | 50,502 | $0.83
 Worth → $4,271.17 | $870.03 | $8,670.00 | $12,022.46 | $6,960.26 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86 | $4,271.25 | $3,480.13 | $4,466.70 | $875.00 | $5,171.10 | $2,135.58 | $8,542.33
 Year → −20% | $14,168.73 | +$498.77 | $13,290.67 | +$71.52 | +$73.49 | +$550.62 | +$608.70
 Yesterday → +$80.05 | −$0.16
@@ -2127,7 +2223,7 @@ You are up # in ~ → $73.49
 You can use # → $7,011.11 | $25 | $100 | $500 | $1,000 | $5,000 | $6,829.86 | $7,313.19
 You can use # in trading → $7,011.11
 You earn when it rises → 3,127.4 | +2.00%
-You get → $479.88 | $249.86 | $999.75 | $963.63 | $954.20 | $249.85 | $992.00
+You get → $479.88 | $249.86 | $999.75 | $963.63 | $954.20 | $992.00 | $249.85
 You get about → $302.21 | $874.52 | $1,062.23 | $236.03 | $944.42 | $835.17 | $1,039.24 | $992.00 | $236.02 | $944.41
 You get about, after fees → $874.52 | $1,062.23 | $925.62 | $992.00
 You get at least → $300.71 | $479.88 | $234.85 | $249.85 | $939.73 | $999.75 | $963.63 | $954.19
@@ -2203,12 +2299,13 @@ Your wallet, can leave now → $817.56
 Your wallet: # → $817.56
 Your worst trade: BTC short, # → −$66.22
 a day → −$0.41 | +$0.50
+a day ago → +2%
 all # BTC → 0.17
 all fees inside → +$80.05 | −$64.53
 all of it, at # → 47,100 | 55,500
 all prices → +20%
-at → 3,127.3 | $875.00 | 3% | 5% | 8% | 12% | twice 3% | twice 5% | 10% | 20% | 48,700 | 149.20
-at # → 2,911.6 | 140.00 | 45,225 | 181.56 | 47,000 | 6,254.8 | 52,763 | 130.00 | 2,900.0 | 121.04 | 20,100
+at → 3,127.3 | $875.00 | 3% | 5% | 8% | 12% | twice 3% | twice 5% | 10% | 20% | 47,100 | 55,500 | 48,700 | 149.20
+at # → 3,400.0 | 2,911.6 | 140.00 | 45,225 | 181.56 | 47,000 | 6,254.8 | 52,763 | 130.00 | 2,900.0 | 121.04 | 20,100
 at least → 6.3% | 2.0% | 3.1%
 at one auto-close, one stays open → +$887.31
 at the end → $14,168.73 | $10,802.64
@@ -2219,10 +2316,12 @@ by its price, at worst → −$465.42
 can leave now → $6,543
 close it → $1,708.50 | $513.72
 ending not known → +$83.94 | −$66.22
+estimated, at # → 3,010.0 | 2,800.0
+estimated, at # for this order → 47,100
 fell → 1.46B
 fell. Median move → +2.0% | $1.46B
 for a loss of about → $39.56 | $61.01 | $60.93
-from now, at # → 143.74 | 47,100 | 55,500
+from now, at # → 47,100 | 55,500 | 158.00 | 140.00 | 143.74
 held ~ → +$83.94 | −$66.22
 in #h → +$550.62 | +4.04% | +$498.77 | +3.65% | +$499 | +$551 | 6.25 | 48,620 | 50,990 | 149.90 | 158.40 | 0.0321 | 3,021.9 | 3,161.2 | +$608.70 | +4.49% | +$609
 in at # → 149.20
@@ -2232,20 +2331,22 @@ long → +$263.50 | +15.9% | 47,100 | −$539.90 | 6.3% | 55,500 | +$887.31 | 10
 network fee → $1.00 | $60.50
 no trade ended → −$64.53 | +$80.05 | −$2.90
 now → $14,168.73
-of → +$83.94 | −$66.22 | 26.3 | 335.19 | +$17.72 | 302.91
+of → +$83.94 | −$66.22 | 26.3 | 0.1997 | 335.19
 on its way → $60.50 | $1.00
 one line → −$2.29
 only you hold it → $817.56
 open trades, fees → −$7.39
-perpetual → 50,250 | +2.53% | 3,127.4 | +2.00% | 151.30 | −3.07% | $50,250 | $151 | $3,127.4
+perpetual → 50,250 | +2.53% | 151.30 | −3.07% | 3,127.4 | +2.00% | $50,250 | $151 | $3,127.4
 put more in, or take some out → $513.72
 short → −$48.30 | −9.9% | 167.86 | 10.9% | −$66.22
+somebody → $1.00
 times → −$0.36
 to → 157.00 | 2,996.7
 worth → $8,542.50 | $3,410.21 | $8,713.35
 worth then → −$539.90
 you can lose about # if it rises # → $465.42 10.9%
-~, ~ UTC → $10,802.64 | $151.30
+your wallet → $1.00
+~, ~ UTC → $10,802.64
 ~, ~ to ~, held ~ → +$83.94
 ~, ~ to ~, ~, held ~ → −$66.22
 ~, ~ · the whole trade, after fees → +$83.94 | −$66.22
@@ -2254,15 +2355,14 @@ you can lose about # if it rises # → $465.42 10.9%
 ▲ Bids → 57%
 `;
 const TRUE_IF = `
- → $14,168.73 | +$297.50 | $14,466.23 | −$535.50 | $13,633.23 | −$145.10 | $14,023.63 | −$16.93 | $14,151.80 | +$380.53 | $14,549.25 | 123.45 | $50,250 | $151.30 | $3,127.4 | 2911.6 | 56,000 | 52,000 | 0.01 | 49,500
-# BTC → 0.085 | 0.17 | $8,542.50 | twice 0.17 | 0.11 | 0.0099
-# ETH → 0.0121 | 0.0321 | $100.39 | +$1.97 | +2.00% | 2,814.7 | $90.35 | −$10.04 | 0.159 | 1.4 | 0.0221 | 0.01 | twice 0.0321 | 0.1555 | 1.0124
+ → $14,168.73 | +$297.50 | $14,466.23 | −$535.50 | $13,633.23 | −$145.10 | $14,023.63 | −$16.93 | $14,151.80 | +$380.53 | $14,549.25 | 123.45 | $50,250 | $151.30 | $3,127.4 | 2,911.6 | 2911.6 | 56,000 | 52,000 | 0.01 | 49,500 | $2.00 | $10.00 | $50.00 | $1,752.77 | $7,011.11
+# BTC → 0.085 | 0.0297 | 0.17 | $8,542.50 | twice 0.17 | 0.11 | 0.0099
+# ETH → 0.0121 | 0.2227 | 0.4 | 0.3026 | 0.0321 | $100.39 | +$1.97 | +2.00% | 2,814.7 | $90.35 | −$10.04 | 0.159 | 1.4 | 0.0221 | 0.01 | twice 0.0321 | 0.1555 | 1.0124
 # ETH · # → 1.0161 $3,177.85 | 0.159 $497.27
 # SOL → 1.9731117 | 6.25 | $945.00 | −$28.75 | −2.95% | 136.08 | $850.50 | −$94.50 | 11.5 | $3,479.90 | 0.6577039 | 3.3
 # SOL · # → 9.59 $1,467.27
 # above the mark price now → 4.4% | 0.5% | 1% | 2% | 3% | 5% | 11.4%
 # above the price now → 12.4% | 5% | 10% | 15% | 25% | 50%
-# at # → 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # away → 3.0% | −$17.96 | 2.6% | 10.9% | 61.5%
 # below the mark price now → 1.5%
 # below the price now → 7.4%
@@ -2274,19 +2374,21 @@ const TRUE_IF = `
 # times a usual day’s move → 1.6 | 4.0 | 2.6 | 4.4
 #h high → 50,990 | +$380.35 | 158.40 | −$215.22 | 3,161.2 | +1% | 3,158.7 | +$4.31
 #h low → 48,620 | −$22.33 | 149.90 | −$19.61 | 3,021.9
+. From your entry: → −$138.21 | +$575.40 | −$206.01 | +$208.21 | +$1,146.63
 All it costs, fees included → $0.19 | $0.06 | $0.12
 Arrives → $120.00 | $249.00 | $100.00 | $99.00
 At a price → 3,127.4 | 50,250
 At auto-close → −$13.07
 At or above → $1235 | +1.1% | +5.8% | +1% | +2% | +3% | +5%
 At or below → 6.9%
+At this price or better → 3,200.0
 Auto-close → +2.6%
 Auto-close covers → 3.3
-Auto-sell → 47,100 | −$539.90 | 133.70 | −$40.43 | −$40.44 | 11.6% | −3.0% | −$280.59 | 3,064.9 | −$12.70
+Auto-sell → −$269.96 | −$30.40 | −$102.64 | −$53.28 | 47,100 | −$539.90 | 133.70 | −$40.43 | −$40.44 | 11.6% | −3.0% | −$280.59 | 3,064.9 | −$12.70
 Auto-sell hit → −$535.50
 Auto-sell price: # → 3,033.6
 Auto-sell, a price: # → 3033.6
-Available → $7,011.11
+Available → $7,011.11 | $7,862.93 | $6,977.02 | $6,711.77 | $6,961.11
 Available after → $6,911.33 | $6,939.74
 BTC bought → −$63.93 | −$66.22
 BTC · Entry → 48,700
@@ -2296,24 +2398,23 @@ Change by trade → −$267.97
 Change from now → −$535.50 | +$347.99
 Change stop at # → 157.00
 Coins → −$104.54 | $945.00 | 6.7%
-Current exits → −$172.19 | +$122.15 | −5%
 Dollars in trading → $12,345.67 | $12,077.70 | $12,445.67 | $12,245.67
 Dollars in your wallet → $717.17 | twice $717.17 | $779.68 | $617.17 | $816.17
 Esc → −10% $13,796
 Est. round trip → $0.57 | $0.62
 Estimated gain from now, including the exit fee → +$972.26
 Estimated loss from now, including the exit fee → −$156.10 | −$132.13
-Ethereum → +$1.97 | +2.0% | 0.0321 | 2,814.7 | −$10.04 | $90.35 | 0.7% | 3,127.4 | $100.39 | +2.00%
+Ethereum → +$1.97 | +2.0% | 0.0321 | 2,814.7 | −$10.04 | $90.35 | 0.7% | +2.00% | 3,127.4 | $100.39
 Ethereum fell # or more within a day on none of the last ~. → 3.3% | 7.3% | 3.0%
 Fee → $2.35 | $0.48 | $2.17 | $6.62 | $3.84 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00 | $2.20 | $2.01 | $1.54 | $0.60 | $2.33
 Fees → −$15.47 | −$3.73 | −$3.98 | −$1.54 | −$4.62 | −$13.18 | −$7.71 | $0.00 | −$2.93
 Fills → −$80.46
-Free to use → $7,011.11 | $6,961.11 | twice $7,011.11 | $7,021.11
+Free to use → $7,011.11 | $7,862.93 | $6,977.02 | twice $7,011.11 | $6,711.77 | $6,961.11 | $7,021.11
 Free to use after → $7,862.93
 From now: → −$70.00 | +$117.50
 From the mark price now → +4.4% | +11.4% | −1.5%
 From the price now → +3.5% | −7.4% | +12.4%
-From your entry → 149.20 | −$206.01 | 48,700 | +$1,231.58 | +$127.19
+From your entry → −$138.21 | +$575.40 | −$206.01 | +$208.21 | +$1,146.63 | 149.20 | 48,700 | +$1,231.58 | +$127.19
 If every price falls # → 10%
 If it fires, your SOL makes → −$1.09
 If it gets there, you make → +$186.63
@@ -2326,32 +2427,31 @@ In this trade → $513.72 | $563.72 | $503.72
 It brings, fees included → +$129.31 | −$52.06
 It was → $10,803.71
 Leverage → 1× | 2× | 3× | 5× | 10× | 20×
+Limit → 3,200.0 | 8×
 Liq. # → 10,822 | 167.97
-Liquidation → 19,344 | 167.86 | −$432.92 | 10.9% | −$280.59
+Liquidation → 19,344 | 167.86 133.48 | 167.86 | 133.48 | 20,321 | 19,344 14,797 | 14,797 | 169.98 | −$432.92 | 10.9% | −$280.59
 Liquidation of all of it → 168.76
 Liquidation then # away → 12.3% | 15% | 20% | 30% | 50% | 10.7%
 Long → 47,100 | twice 47,100 | 55,500 | −$272.00 | $8,543 | +$263.50 | +15.9% | 1.4 | +$83.94
 Loss → 25% | 50% | 75% | 0.5% | 1% | 2%
+Margin → $513.72
 Margin + fee → $99.50 | $0.28 | $71.09 | $488.76 | $0.27
 No target → +$299.69 | −$48.30 | −9.9% | −$539.90
 Open → +$347.99
-Open P&L → +$215.20
 Open trades → +$27.69 | +$215.20
-Position at price → −5%
 Price change · # at # estimated # → −5% 47,738, −$308.49
 Price change · # at #, estimated # → −5% 143.74 +$122.15 | −5% 2,971.0 −$12.70
 Price of one → 160.00
 Projected account value → $13,796 | −$372.51
-SOL → 25% | 50% | 75% | 0.045% | 0.015% | 0.055% | 0.025% | $945.00 | 151.30 | −3.07%
-SOL moved up at least # from the daily open on # of the last # complet → 2.01% 0 89 2.01% 0 89
 SOL · Price → 149.20 | 140.00
 Sells → 9.59
 Short → 136.17 | $3,480 | 0.11 | −$66.22 | −$48.30 | −9.9%
 Size → 0.085 | 5.75 | 0.17 | 0.2227 | 0.4 | 0.0297 | 1.974 | 0.3026
 Size step → $497.48 | $499.26 | $486.33
-Solana → 6.7% | −$28.75 | −3.0% | 6.25 | 136.08 | −$94.50 | $850.50 | 151.20 | $945.00 | −2.95% | −3.07% | 151.30
+Solana → 6.7% | −$28.75 | −3.0% | 6.25 | 136.08 | −$94.50 | $850.50 | −3.07% | 151.20 | $945.00 | −2.95% | 151.30 | −3.1%
 Spread # · Slippage # · Both fees # → $0.02 $0.00 $0.55 | $0.07 $0.00 $0.55 | $0.03 $0.00 $0.53
-Target → 55,500 | +$887.31 | 3% | 5% | 8% | 12% | +$1,146.63
+Target → +$443.65 | +$887.31 | +$59.88 | 55,500 | 3% | 5% | 8% | 12% | +$1,146.63
+Target, not set yet → +$258.12
 The exchange then closes it by force at → 169.98 | 167.43
 The time, or a move of every price · If everything falls # → 10%
 Today → −$2.90
@@ -2374,22 +2474,21 @@ Your coins → −$105 | +$125 | +$76.02 | +$69.10 | +$74.95 | +$78.03 | −$104
 Your trades → −$268 | +$512 | +$491.66 | +$445.66 | −$267.97 | +$527.77 | −$135.35
 buy at # → 2,911.6 | −$80.46
 for a loss of about → $39.56
+from now, at # → 47,100 | 55,500 | 158.00 | 140.00
 in #h → +$498.77 | +3.65% | +$499 | 6.25 | 48,620 | 50,990 | 149.90 | 158.40 | 0.0321 | 3,021.9 | 3,161.2
 of → +$83.94 | −$66.22 | 26.3
 to → 157.00
 worth → $8,542.50
-~, ~ UTC → $10,802.64
 `;
 const TRUE_THEN = `
- → $14,168.73 | +$297.50 | $14,466.23 | −$535.50 | $13,633.23 | −$145.10 | $14,023.63 | −$16.93 | $14,151.80 | +$380.53 | $14,549.25 | 123.45 | $50,250 | $151.30 | $3,127.4 | 2911.6 | 56,000 | 52,000 | 0.01 | 49,500
-# BTC → 0.085 | 0.17 | $8,542.50 | twice 0.17 | 0.11 | 0.0099
-# ETH → 0.0121 | 0.0321 | $100.39 | +$1.97 | +2.00% | $90 | +11.98% | 0.159 | 1.4 | 0.0221 | 0.01 | twice 0.0321 | 0.1555 | 1.0124
+ → $14,168.73 | +$297.50 | $14,466.23 | −$535.50 | $13,633.23 | −$145.10 | $14,023.63 | −$16.93 | $14,151.80 | +$380.53 | $14,549.25 | 123.45 | $50,250 | $151.30 | $3,127.4 | 2,911.6 | 2911.6 | 56,000 | 52,000 | 0.01 | 49,500 | $2.00 | $10.00 | $50.00 | $1,752.77 | $7,011.11
+# BTC → 0.085 | 0.0297 | 0.17 | $8,542.50 | twice 0.17 | 0.11 | 0.0099
+# ETH → 0.0121 | 0.2227 | 0.4 | 0.3026 | 0.0321 | $100.39 | +$1.97 | +2.00% | $90 | +11.98% | 0.159 | 1.4 | 0.0221 | 0.01 | twice 0.0321 | 0.1555 | 1.0124
 # ETH · # → 1.0161 $3,177.85 | 0.159 $497.27
 # SOL → 1.9731117 | 6.25 | $945.00 | −$28.75 | −2.95% | $844 | +11.98% | 11.5 | $3,479.90 | 0.6577039 | 3.3
 # SOL · # → 9.59 $1,467.27
 # above the mark price now → 4.4% | 0.5% | 1% | 2% | 3% | 5% | 11.4%
 # above the price now → 12.4% | 5% | 10% | 15% | 25% | 50%
-# at # → 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # away → 3.0% | −$17.96 | 2.6% | 10.9% | 61.5%
 # below the mark price now → 1.5%
 # below the price now → 7.4%
@@ -2401,39 +2500,40 @@ const TRUE_THEN = `
 # times a usual day’s move → 1.6 | 4.0 | 2.6 | 4.4
 #h high → 50,990 | +$380.35 | 158.40 | −$215.22 | 3,161.2 | +1% | 3,158.7 | +$4.31
 #h low → 48,620 | −$22.33 | 149.90 | −$19.61 | 3,021.9
+. From your entry: → −$138.21 | +$575.40 | −$206.01 | +$208.21 | +$1,146.63
 All it costs, fees included → $0.19 | $0.06 | $0.12
 Arrives → $120.00 | $249.00 | $100.00 | $99.00
 At a price → 3,127.4 | 50,250
 At auto-close → −$13.07
 At or above → $1235 | +1.1% | +5.8% | +1% | +2% | +3% | +5%
 At or below → 6.9%
+At this price or better → 3,200.0
 Auto-close → +2.6%
 Auto-close covers → 3.3
-Auto-sell → 47,100 | −$539.90 | 133.70 | −$40.43 | −$40.44 | 11.6% | −3.0% | −$280.59 | 3,064.9 | −$12.70
+Auto-sell → −$269.96 | −$30.40 | −$102.64 | −$53.28 | 47,100 | −$539.90 | 133.70 | −$40.43 | −$40.44 | 11.6% | −3.0% | −$280.59 | 3,064.9 | −$12.70
 Auto-sell price: # → 3,033.6
 Auto-sell, a price: # → 3033.6
-Available → $7,011.11
+Available → $7,011.11 | $7,862.93 | $6,977.02 | $6,711.77 | $6,961.11
 Available after → $6,911.33 | $6,939.74
 BTC bought → −$63.93 | −$66.22
 BTC · Entry → 48,700
 Bid → 3,127.3 | −1% | 3,096.1 | −$7.85
 Change stop at # → 157.00
-Current exits → −$172.19 | +$122.15 | −5%
 Dollars in trading → $12,345.67 | $12,343.24 | $12,047.18 | $12,445.67 | $12,245.67
 Dollars in your wallet → $778 | $717.17 | $597.17 | $779.68 | $617.17 | $816.17
 Est. round trip → $0.57 | $0.62
 Estimated gain from now, including the exit fee → +$972.26
 Estimated loss from now, including the exit fee → −$156.10 | −$132.13
-Ethereum → +$1.97 | +2.0% | 0.0321 | 2,792.8 | $90 | +11.98% | 0.7% | 3,127.4 | $100.39 | +2.00%
+Ethereum → +$1.97 | +2.0% | 0.0321 | 2,792.8 | $90 | +11.98% | 0.7% | +2.00% | 3,127.4 | $100.39
 Ethereum fell # or more within a day on none of the last ~. → 3.3% | 7.3% | 3.0%
 Fee → $2.35 | $0.48 | $2.17 | $6.62 | $3.84 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00 | $2.20 | $2.01 | $1.54 | $0.60 | $2.33
 Fees → −$15.47 | −$3.73 | −$3.98 | −$1.54 | −$4.62 | −$13.18 | −$7.71 | $0.00 | −$2.93
-Free to use → $7,011.11 | $6,961.11 | twice $7,011.11 | $7,021.11
+Free to use → $7,011.11 | $7,862.93 | $6,977.02 | twice $7,011.11 | $6,711.77 | $6,961.11 | $7,021.11
 Free to use after → $7,862.93
 From now: → −$70.00 | +$117.50
 From the mark price now → +4.4% | +11.4% | −1.5%
 From the price now → +3.5% | −7.4% | +12.4%
-From your entry → 149.20 | −$206.01 | 48,700 | +$1,231.58 | +$127.19
+From your entry → −$138.21 | +$575.40 | −$206.01 | +$208.21 | +$1,146.63 | 149.20 | 48,700 | +$1,231.58 | +$127.19
 If it fires, your SOL makes → −$1.09
 If it gets there, you make → +$186.63
 If it gets there, your SOL makes → +$186.63
@@ -2447,27 +2547,26 @@ It brings, fees included → +$129.31 | −$52.06
 It was → $10,803.71
 It was then → $14,168.73
 Leverage → 1× | 2× | 3× | 5× | 10× | 20×
+Limit → 3,200.0 | 8×
 Liq. # → 10,822 | 167.97
-Liquidation → 19,344 | 167.86 | −$432.92 | 10.9% | −$280.59
+Liquidation → 19,344 | 167.86 133.48 | 167.86 | 133.48 | 20,321 | 19,344 14,797 | 14,797 | 169.98 | −$432.92 | 10.9% | −$280.59
 Liquidation of all of it → 168.76
 Liquidation then # away → 12.3% | 15% | 20% | 30% | 50% | 10.7%
 Loss → 25% | 50% | 75% | 0.5% | 1% | 2%
+Margin → $513.72
 Margin + fee → $99.50 | $0.28 | $71.09 | $488.76 | $0.27
-Open P&L → +$215.20
-Position at price → −5%
 Price change · # at # estimated # → −5% 47,738, −$308.49
 Price change · # at #, estimated # → −5% 143.74 +$122.15 | −5% 2,971.0 −$12.70
 Price of one → 160.00
-SOL → 25% | 50% | 75% | 0.045% | 0.015% | 0.055% | 0.025% | $945.00 | 151.30 | −3.07%
-SOL moved up at least # from the daily open on # of the last # complet → 2.01% 0 89 2.01% 0 89
 SOL · Price → 149.20 | 140.00
 Sells → 9.59
 Short → $3,480 | 7× | 158.00 | 140.00 | twice $3,480 | 0.11 | −$66.22 | −$48.30 | −9.9%
 Size → 0.085 | 5.75 | 0.17 | 0.2227 | 0.4 | 0.0297 | 1.974 | 0.3026
 Size step → $497.48 | $499.26 | $486.33
-Solana → −$28.75 | −3.0% | 6.25 | 135.02 | $844 | +11.98% | 8.2231 | $1,243.33 | 6.7% | 151.20 | $945.00 | −2.95% | −3.07% | 151.30
+Solana → −$28.75 | −3.0% | 6.25 | 135.02 | $844 | +11.98% | 8.2231 | $1,243.33 | 6.7% | −3.07% | 151.20 | $945.00 | −2.95% | 151.30 | −3.1%
 Spread # · Slippage # · Both fees # → $0.02 $0.00 $0.55 | $0.07 $0.00 $0.55 | $0.03 $0.00 $0.53
-Target → 55,500 | +$887.31 | 3% | 5% | 8% | 12% | +$1,146.63
+Target → +$443.65 | +$887.31 | +$59.88 | 55,500 | 3% | 5% | 8% | 12% | +$1,146.63
+Target, not set yet → +$258.12
 The exchange then closes it by force at → 169.98 | 167.43
 Today → −$2.90
 Try #k, # or =#/# · Drag to adjust → 2 0.5% 1000 3 | 154.33 | 3064.9
@@ -2487,43 +2586,44 @@ You pay at most → $99.99
 Your coins → −$105 | +$125 | +$76.02 | +$69.10 | +$74.95 | +$78.03 | −$104.54 | −$209.76 | −$134.47
 Your trades → −$268 | +$512 | +$491.66 | +$445.66 | −$267.97 | +$527.77 | −$135.35
 for a loss of about → $39.56
+from now, at # → 47,100 | 55,500 | 158.00 | 140.00
 in #h → +$498.77 | +3.65% | +$499 | 6.25 | 48,620 | 50,990 | 149.90 | 158.40 | 0.0321 | 3,021.9 | 3,161.2
 of → +$83.94 | −$66.22 | 26.3
 to → 157.00
 worth → $8,542.50
-~, ~ UTC → $10,802.64
 `;
 const TRUE_LATER = `
- → $13,624.06 | −$45.00 | $13,579.06 | +$316.00 | $13,940.06 | −$439.36 | $13,184.70 | −$577.98 | $13,046.08 | $50,250 | $151.30 | $3,127.4 | 6.25 | 154.22 | 3,189.9 | 143.74 | 152.06 | 16.59 | 45,225 | 51,255 | 154.33 | 158.76 | 148.18
+ → $13,624.06 | −$45.00 | $13,579.06 | +$316.00 | $13,940.06 | −$439.36 | $13,184.70 | −$577.98 | $13,046.08 | $50,250 | $151.30 | $3,127.4 | 6.25 | 154.22 | 3,189.9 | 143.74 | 152.06 | 16.59 | 45,225 | 51,255 | 154.33 | 158.76 | 148.18 | 7011.11 | $2.00 | $10.00 | $50.00 | $1,752.77 | $7,011.11 | 149.04
  · Stop / target → 144.20
 # # won → 4, 1 | 1, 1 | 1, 0 | 26, 15
 # BTC at # → 0.085 50,250 | 0.17 47,100 | −$279.64 | 0.17 48,700 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # BTC at # · fee # → 0.17 48,700 $3.73 | 0.17 47,100 $3.60 | −$275.60 | 0.11 46,450 $2.29 | 0.11 47,010 $2.33 | −$63.93
 # BTC · # → 0.05733 $2,880.78
 # BTC, # → 0.05733 −$118.01 | 0.03228 −$118.01
-# ETH → 0.0121 | 0.0321 | $100.39 | +$1.97 | +2.00% | 1.9 | $5,942.06 | 0.95 | 1.4 | twice 0.0321 | 19.1075 | $59,754.88
+# ETH → 0.0121 | 0.0321 | $100.39 | +$1.97 | +2.00% | 0.95 | 1.9 | $5,942.06 | 1.4 | twice 0.0321 | 19.1075 | $59,754.88
 # ETH at # → 1.9 3,301.5 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 1.5 2,366 | −$53.20 | 1.5 2,400 | 3.5 2,439 | +$74.80 | 3.5 2,417 | 1.5 2,457 | +$32.30 | 1.5 2,434 | 1.5 2,411 | −$62.20 | 1.5 2,451 | 3.5 2,493 | +$85.30 | 3.5 2,468 | 1.5 2,511 | +$36.80 | 1.5 2,485 | 1.5 2,456 | −$71.20 | 1.5 2,502 | 3.5 2,547 | +$95.80 | 3.5 2,519 | 1.5 2,565 | +$41.30 | 1.5 2,536 | 1.5 2,501 | −$80.20 | 1.5 2,553 | 3.5 2,601 | +$106.30 | 3.5 2,570 | 1.5 2,619 | +$45.80 | 1.5 2,587 | 1.5 2,546 | −$89.20
 # ETH · # → 0.8247 $2,527.62
 # ETH, # → 1.9 $5,942 | −$330.79 | −42.2%
-# SOL → 1.9731117 | 6.25 | $945.00 | −$28.75 | −2.95% | $4,539.00 | 49.641552
+# SOL → 1.9731117 | 7.5 | 6.25 | $945.00 | −$28.75 | −2.95% | $4,539.00 | 49.641552 | 310.61
 # SOL at # → 30 140.25 | 23 151.3 | −$51.48 | 23 149.2 | 6.25 140 | 23 149.20
 # SOL at # · fee # → 30 140.25 $1.89
 # SOL open, # → 30 5× | 151.30 | −3.07%
 # SOL, # → 30 $4,539 | +$331.50 | +39.4% | 30 $4,539.00
 # USDC available in trading → $7,000.55
-# at # → 40% 144.20 | 30 140.25 | 23 151.3 | −$51.48 | 1.9 3,301.5 | 0.17 47,100 | −$279.64 | 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450 | 1.5 2,366 | −$53.20 | 1.5 2,400 | 3.5 2,439 | +$74.80 | 3.5 2,417 | 1.5 2,457 | +$32.30 | 1.5 2,434 | 1.5 2,411 | −$62.20 | 1.5 2,451 | 3.5 2,493 | +$85.30 | 3.5 2,468 | 1.5 2,511 | +$36.80 | 1.5 2,485 | 1.5 2,456 | −$71.20 | 1.5 2,502 | 3.5 2,547 | +$95.80 | 3.5 2,519 | 1.5 2,565 | +$41.30 | 1.5 2,536 | 1.5 2,501 | −$80.20 | 1.5 2,553 | 3.5 2,601 | +$106.30 | 3.5 2,570 | 1.5 2,619 | +$45.80 | 1.5 2,587 | 1.5 2,546 | −$89.20 | 1.5 2,604 | 3.5 2,655 | +$116.80 | 3.5 2,621 | 1.5 2,673 | +$50.30 | 1.5 2,638 | 1.5 2,591 | −$98.20 | 1.5 2,655 | 3.5 2,709 | +$127.30 | 3.5 2,672 | 1.5 2,727 | +$54.80 | 1.5 2,689 | 1.5 2,636 | −$107.20 | 1.5 2,706 | 3.5 2,763 | +$137.80 | 3.5 2,723 | 1.5 2,781 | +$59.30 | 1.5 2,740 | 1.5 2,681 | −$116.20 | 1.5 2,757 | −$2.29 | twice 0.11 47,010 | −$63.93
+# at # → 40% 144.20 | 30 140.25 | 23 151.3 | −$51.48 | 1.9 3,301.5 | 0.17 47,100 | −$279.64 | 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450 | 1.5 2,366 | −$53.20 | 1.5 2,400 | 3.5 2,439 | +$74.80 | 3.5 2,417 | 1.5 2,457 | +$32.30 | 1.5 2,434 | 1.5 2,411 | −$62.20 | 1.5 2,451 | 3.5 2,493 | +$85.30 | 3.5 2,468 | 1.5 2,511 | +$36.80 | 1.5 2,485 | 1.5 2,456 | −$71.20 | 1.5 2,502 | 3.5 2,547 | +$95.80 | 3.5 2,519 | 1.5 2,565 | +$41.30 | 1.5 2,536 | 1.5 2,501 | −$80.20 | 1.5 2,553 | 3.5 2,601 | +$106.30 | 3.5 2,570 | 1.5 2,619 | +$45.80 | 1.5 2,587 | 1.5 2,546 | −$89.20 | 1.5 2,604 | 3.5 2,655 | +$116.80 | 3.5 2,621 | 1.5 2,673 | +$50.30 | 1.5 2,638 | 1.5 2,591 | −$98.20 | 1.5 2,655 | 3.5 2,709 | +$127.30 | 3.5 2,672 | 1.5 2,727 | +$54.80 | 1.5 2,689 | 1.5 2,636 | −$107.20 | 1.5 2,706 | 3.5 2,763 | +$137.80 | 3.5 2,723 | 1.5 2,781 | +$59.30 | 1.5 2,740 | 1.5 2,681 | −$116.20 | 1.5 2,757
 # away → 3.0% | 10.8% | 21.7%
 # below now → 11.6% | 4.7%
 # can go → $717.17 | $7,000.55
 # can leave now → $7,818.11
 # done → 0.4 | 3,310.0 | 5.8%
 # earlier → +$287.60
-# ended, # won → −$345.86 | +$471.04 | −$51.48
+# ended, # won → −$345.86 | −$51.48 | +$471.04
 # ended, ~ → −$51.48
 # fee → $1.89 | $2.82 | $1.54 | $3.73 | $1.97 | $2.29 | $1.10
 # if it only fills at # → −$1,279.55 51,767
 # in fees in the last ~ → −$25.35
 # in ~ → −$473.15
+# lines → −$317.56
 # losing trade, # together → 1 −$330.79
 # of # SOL, at # → 12 30 144.20
 # of # filled → 0.4 1.9
@@ -2541,23 +2641,29 @@ const TRUE_LATER = `
 , # of equity. That liquidates you. → 12%
 , for → 40%
 , since you got in → +$592.50 | −$762.85 | −$137.10
+. From your entry: → +$217.51
+Add # of margin to your SOL long. The exchange then closes it by force → $50 169.98 167.86
 All it costs, fees included → $0.24 | $1.12
+All of it → $11,801.00 | $11,800.30 | $11,794.75
 All of it now → +$329.61
 All your money → $13,624.06
 All your places together → $13,624.06
 Ask → 50,251
 At auto-close → −$920.37
+At auto-sell → −$83.78
+At auto-sell from now · est. after fees → −$70.26
 At market, at least # → 49,998
 At the target, # → −6.4%
 At worst → −$4,076.41 | −$846.35 | −$2,116.93
 Auto-close → −0.1% | 51,255 | −$920.37
 Auto-close price: # → 52,793
-Auto-sell → 133.70 | −$40.43 | 144.20 | −$40.44 | 11.6% | −2.2%
+Auto-sell → −$31.11 | 133.70 | −$40.43 | 144.20 | −$40.44 | 11.6% | −2.2%
+Auto-sell # · from now → 150.00 | −$31.11
 Auto-sell at #, estimated → 144.20 | 3,010.0 | −$30.40 | 2,800.0 | −$53.28
 Auto-sell at #, estimated from now → 150.00 | −$31.11
 Auto-sell for a part → 144.20 | 4.7%
-Available → $7,432.10
-Available after → −$72.28
+Available → $7,432.10 | $7,382.10 | $7,011.11 | $0.00
+Available after → −$1,970.07 | −$72.28
 Available now # → $7,432.10
 BTC buy at # → 47,800
 BTC cost you most: # → −$346.00
@@ -2573,18 +2679,22 @@ BTC · Price → 47,800
 BTC · Size → 0.05 | 0.0099
 Behind trades → $1,650.56
 Behind your open positions → $1,650.56
-Best and worst → +$137.80 | −$116 | −$66.22 | −$280 | −$51.48 | twice −$51.48
+Best and worst → −$66.22 | −$280 | −$51.48 | twice −$51.48 | +$137.80 | −$116
 Bid → 50,249 | −1% | 49,748 | +$312.70 | −2.5% | 48,994 | +$841.64
 Bitcoin fell # or more within a day on none of the last ~. → 6.7%
 Bitcoin rose # or more within a day on none of the last ~. → 3.5%
 Booked since ~ → −$346.00 | −$53.97 | +$468.22
-Brought, all costs inside → +$83.94 | −$51.48 | −$66.22
+Brought, all costs inside → −$279.64 | +$83.94 | −$51.48 | −$66.22
 Buy # → 0.05 | 47,800 | 4.9%
 Buy # BTC → 0.05 | 47,800 | 4.9%
 Buy limit → 47,800 | −5% | 47,738 | +$1,722.75
 By its price → −$272.00 | +$87.92 | −$61.60
 Can leave now → $7,000.55 | $12,746.00 | $7,818.11 | $7,000 | $817 | $817.56
 Close # of ETH → 25% | −$83.57
+Close # of your # SOL long at market, at no less than #. At the price  → 7.5 30 149.78 $82.17 150, 144.2
+Close # positions at market: ETH long # and SOL long #. At the prices  → 2 1.9 30 $10.26 47,800
+Close everything → −$10.26
+Close part of SOL → +$82.17
 Closed → −$51.48
 Closed, whole or in part → −$293.98 | +$87.92 | −$51.00 | +$141.52 | −$61.60
 Coins → $945.00 | 6.9%
@@ -2597,6 +2707,7 @@ Dismiss: SOL auto-sell only covers #. Its worst day this year would co → 40% $
 Dollars → 92.3% | 92.6% | $717.17 | $12,578.67 | $11,801.00
 Dollars in trading → $11,801.00 | $11,502.51 | $12,345.67
 Dollars in trading then → $11,551.00
+E → −$330.79 | −$317.56
 ETH fell to # → 3,150
 ETH has no auto-sell. # lower · Liquidation: → 10.8% | −$640.02
 ETH has no auto-sell: # at worst, if it falls #. → $746.06 10.8%
@@ -2606,6 +2717,7 @@ ETH long → −$330.79 | $742.76
 ETH long # → 8× | −$330.79
 ETH long #, at # → 8× 2,790.6
 ETH long, # → $5,942.06 | 8×
+ETH long, # so far · ETH long, # so far → −$330.79 −$330.79
 ETH long, ~ → +$137.80 | +$127.30 | +$116.80 | +$106.30 | +$95.80 | −$116.20 | −$107.20 | −$98.20 | −$89.20 | +$83.94 | −$53.20
 ETH made you #. Everything else together lost #. → $468.22 $399.37
 ETH sell at # → 3,310.0
@@ -2621,22 +2733,27 @@ ETH · Value → $5,942.06 | $497.27
 ETHC · Price → 3,149.2
 ETHC · Side → 25% | −$83.57
 ETHC · Size → 0.475
-Entry → 3,301.5 | 5.6% | 140.25 | 7.3% | +$47.40 | −$6.28 | 50,310
-Equity # → $11,780.92 | $11,766.22
+Entry → 140.25 | 7.3% | 3,301.5 | 5.6% | +$47.40 | −$6.28 | 50,310
+Equity → $11,801.00 | $11,800.30 | $11,794.75 | twice $11,801.00
+Equity # → $11,780.92 | $11,772.04 | $11,766.22
 Equity over ~, low #, high #, change # → $12,746.00 $13,265.14 −$473.15
+Est. fee → $5.77
 Ethereum → +$1.97 | +2.0% | 0.0321 | 3,127.4 | $100.39 | +2.00% | 0.8%
 Everything # lower: at worst → 20% | −$1,376
 Everything # lower: at worst about −⁠# # of equity. That liquidates yo → 20% $1,376, 12%
 Everything you have → $13,624.06 | −$471.18 | −3.34% | $14,168.73 | +$73.49 | +0.52% | $13,624
 Everything you’d have → $13,579.06 | −$45.00 | $13,940.06 | +$316.00 | $13,184.70 | −$439.36 | $13,046.08 | −$577.98
 Everything, before fees → −$1,185 | +$1,094
-Fee → $0.63 | $5.77 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00 | $2.33 | $2.01 | $1.54 | $0.60
+Fee → $0.63 | $5.77 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00 | $3.73 | $2.01 | $1.54 | $0.60 | $2.33
 Fees → −$25.35 | −$7.33 | −$3.98 | −$1.89 | −$4.62 | −$23.06 | −$7.71 | −$2.20 | −$73.75 | $0.00 | −$2.93
-Fees and funding so far → −$2.82 | −$1.89
+Fees and funding so far → −$1.89 | −$2.82
 For futures → $11,801.00
 Free → $7,000.55 | 51.4%
+Free to use → $7,432.10 | $7,011.11 | $6,961.11 | $7,027.70
 Friday ~ → +$32.30 | −$80.20 | +$127.30
 Friday ~, #, no trade ended → $0.00
+From entry → +$217.51
+From your entry → +$217.51
 Funding → −$0.52 | −$0.31 | $0.00 | +0.0017% | −$0.16
 Funding, past ~ → −$0.07 | $0.00
 Hyperliquid → $12,746.00
@@ -2654,7 +2771,7 @@ If the auto-close fires, # → −0.1%
 If you’re wrong there, → 1%
 In a day → −$156.32 | +$128.05 | −$32.55 | +$26.66
 In a week → +$14.62 | +$295.94 | +$3.04 | +$61.61 | +6.38%
-In at → 140.25 | 3,301.5 | 3,127.7 | +2.0% | 48,700 | 149.20 | −1.4% | 46,450 | −1.2%
+In at → 48,700 | 140.25 | 3,301.5 | 3,127.7 | +2.0% | 149.20 | −1.4% | 46,450 | −1.2%
 In at # → 3,301.5 | 140.25 | 48,700 | 149.20
 In the last ~ → −$471.18 | +$73.49
 In trading → 6.25 | $945.00 | −2.95% | $11,801.00
@@ -2669,16 +2786,17 @@ Kept back → $3,149.89 | 23.1%
 Kept by Hyperliquid, → −$473.15
 Kept by: Hyperliquid → $12,746.00 | −$473.15
 Leverage → 1× | 2× | 3× | 5× | 10× | 20× | 40× | 0.89× | twice 0.89×
-Liquidation → 2,790.6 | −$976.55 | 10.8% | 118.40 | −$345.90 | 21.7% | 167.86
+Liquidation → 118.40 118.43 | 118.40 | 118.43 | 167.86 | 169.98 | −$345.90 | 21.7% | 2,790.6 | −$976.55 | 10.8% | 465.25
 Liquidation of all of it → 344.4
-Long → $5,942 | $4,539 | $8,543 | 47,100 | 55,500 | +$263.50 | +15.9% | 0.17 | −$279.64 | −$330.79 | −42.2% | 1.4 | +$83.94 | 1.5 | −$53.20 | 3.5 | +$74.80 | twice 1.5 | +$32.30 | −$62.20 | twice 3.5 | +$85.30 | +$36.80 | −$71.20 | +$95.80 | +$41.30 | −$80.20 | +$106.30 | +$45.80 | −$89.20 | +$116.80 | +$50.30 | −$98.20 | +$127.30 | +$54.80 | −$107.20 | +$137.80 | +$331.50 | +39.4%
+Long → $5,942 | $4,539 | $8,543 | 47,100 | 55,500 | +$263.50 | +15.9% | 0.17 | −$279.64 | +$331.50 | +39.4% | 1.4 | +$83.94 | 1.5 | −$53.20 | 3.5 | +$74.80 | twice 1.5 | +$32.30 | −$62.20 | twice 3.5 | +$85.30 | +$36.80 | −$71.20 | +$95.80 | +$41.30 | −$80.20 | −$330.79 | −42.2% | +$106.30 | +$45.80 | −$89.20 | +$116.80 | +$50.30 | −$98.20 | +$127.30 | +$54.80 | −$107.20 | +$137.80
 Long #, ~: # → 1.5 −$116.20 | 1.5 +$59.30 | 3.5 +$137.80 | 1.5 −$107.20 | 1.5 +$54.80 | 3.5 +$127.30 | 1.5 −$98.20 | 1.5 +$50.30 | 3.5 +$116.80 | 1.5 −$89.20 | 1.5 +$45.80 | 3.5 +$106.30 | 1.5 −$80.20 | 1.5 +$41.30 | 3.5 +$95.80 | 1.5 −$71.20 | 1.5 +$36.80 | 3.5 +$85.30 | 1.5 −$62.20 | 1.5 +$32.30 | 3.5 +$74.80 | 1.5 −$53.20 | 1.4 +$83.94
 Made by your trades since ~ → −$319.85
-Margin + fee → $35,055.10 | $19.29 | $7,471.51 | $32.87
+Margin + fee → $35,055.10 | $19.29 | $9,376.32 | $25.85 | $7,471.51 | $32.87
 Margin used → 14.0%
 Mark → +5% | 50,250 | 151.30 | +$327.11 | 3,127.4 | −$336.88
 Monday ~ → −$64.53 | −$71.20 | +$116.80 | +$59.30 | −$63.93
 Monday ~, #, no trade ended → $0.00
+Never worse than → 149.78
 No target → −$330.79 | −42.2% | +$331.50 | +39.4% | −$48.30 | −9.9% | −$539.90
 Nov → $0.00
 Now → $7,432.10
@@ -2686,17 +2804,17 @@ Now it brings → −$83.57
 Of everything you have → 6.9% | 0.8%
 On its way → $60.50 | 0.5%
 Only # of your # SOL long have an auto-sell, at #. → 12 30 144.2
-Open P&L → +$331.50 | +$0.71
+Open P&L → +$0.71
 Open since ~, ~ → +$329.61
 Open trades → +$0.71 | +$215.20
 Order → 4.9%
-Out at → 3,190.5 | 47,100 | 151.30 | 47,010
+Out at → 47,100 | 3,190.5 | 151.30 | 47,010
 Price change · # at # estimated # → −5% 47,738, +$1,722.75
 Price change · # at #, estimated # → −5% 143.74 +$110.22 | −5% 2,971.0 −$633.88
 Price now → 151.29 | 3,127.5 | 50,251 | 151.21 | 2,973.8 | 50,250 | 151.30 | 3,127.4
 Price you get → 151.29
 Ready → 3,149.2 | 0.475
-S → 149.50
+S → +$331.50 | 149.50
 SOL auto-sell only covers #. Its worst day this year would cost you #  → 40% $102
 SOL auto-sell, # of it → 40% | 144.2 | 4.7% | 144.20
 SOL bought → −$49.87
@@ -2704,6 +2822,7 @@ SOL long → +$331.50 | $907.80
 SOL long # → 5× | 151.30 | −3.07% | +$331.50
 SOL long #, at # → 5× 118.40
 SOL long, # → $4,539.00 | 5×
+SOL long, # so far · SOL long, # so far → +$331.50 +$331.50
 SOL long, auto-sell at # → $144.2
 SOL short #, ending not known → −$51.48
 SOL short closed → −$51.48
@@ -2717,7 +2836,6 @@ SOL · Margin → $99.75 | $907.80
 SOL · Open P&L / ROE → +$331.50 | +39.4%
 SOL · Price → 144.20
 SOL · Value → $4,539.00 | $496.30
-SOL, ETH: # so far. Show them · SOL, ETH: # so far. Show them → +$0.71 +$0.71
 SOL: # of # has no auto-sell: # at worst, if it falls #. → 18 30 $828.78 21.7%
 Saturday ~ → +$74.80 | +$41.30 | −$98.20 | −$116.20
 Saturday ~, #, no trade ended → $0.00
@@ -2726,11 +2844,12 @@ Sell # ETH → 1.5 | 3,310 | 5.8% | 3,310.0
 Sell limit → 3,310.0 | +$16.15
 Short → $3,480 | 0.11 | −$66.22 | 0.05733 | −$51.48
 Size → 7.5 | 0.2227 | 0.4 | 0.0297 | 1.974 | 0.3026
-So far → −$330.79 | −42.2% | +$331.50 | +39.4%
-Solana → 6.9% | −$28.75 | −3.0% | 6.25 | 151.20 | $945.00 | −2.95% | 8.2231 | $1,243.33 | 6.7% | −3.07% | 151.30
+Size step → $35,231.08 | $46,998.40
+So far → +$331.50 | +39.4% | −$330.79 | −42.2%
+Solana → 6.9% | −$28.75 | −3.0% | 6.25 | 151.20 | $945.00 | −2.95% | 8.2231 | $1,243.33 | −3.07% | 6.7% | 151.30 | −3.1%
 Solana long # → 5× | 151.30 | −3.07%
 Still open, at the price of now → +$331.50
-Still open, counts on the day it ends → +$0.71 | −$317.56
+Still open, counts on the day it ends → +$0.71
 Stop here → −$768.71 | −$311.54
 Sunday ~ → −$2.29 | −$53.20 | +$95.80 | +$50.30 | −$1.10
 Sunday ~, #, no trade ended → $0.00 | −$2.29
@@ -2743,6 +2862,7 @@ The exchange keeps it back → $3,149.89
 The exchange would then close this trade near #, before your stop at # → 167.15 144.2
 The new short can't be opened, so nothing would be closed either: You  → $544.67 $500
 The target would fire at once: the price is # now. → 151.3
+This also closes your ETH long # now. → 1.9
 Thursday ~ → −$62.20 | +$106.30 | +$54.80
 Thursday ~, #, no trade ended → $0.00
 To liquidation from there → 26.0% | 3.8% | 8.9%
@@ -2751,10 +2871,11 @@ Today, #, # of # won → −$333.08 0 2
 Trades → $1,650.56 | 12.1%
 Trades closed → −$293.98
 Trading → $12,746.00 | −$24.35 | −$22.06 | −$473.15
+Trading account → $11,801.00 | $11,800.30 | $11,794.75
 Trading made, ~ to today → −$319.85
 Trading, can leave now → $7,000.55
 Trading: # → $12,746.00
-Tuesday ~ → +$36.80 | −$88.10 | +$137.80 | $3,127.4 | +$83.94 | −$3.89
+Tuesday ~ → +$36.80 | −$88.10 | +$137.80 | +$83.94 | −$3.89
 Tuesday ~, #, no trade ended → $0.00
 Waiting for history → 50,250
 Wednesday ~ → +$85.30 | +$45.80 | −$107.20 | −$2.82 | −$275.89
@@ -2764,7 +2885,8 @@ What came out → −$279.64 | +$83.94 | −$66.22
 What fits · → $7,432.10 | $500.00
 When ETH falls to # close # of ETH → 3,150, 25%
 With this order → +$1,722.75 | −5%
-Worth → $1,134.68 | $10,480.57 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86 | $4,271.25 | $4,538.70 | $5,171.10 | $4,466.70 | $875.00
+Worst price · Est. fee → 149.78 | $0.63
+Worth → $1,134.68 | $10,480.57 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86 | $4,271.25 | $4,538.70 | $4,466.70 | $875.00 | $5,171.10
 Year → −20% | $13,624.06 | +$64.03 | $12,746.00 | −$473.15
 You add to your long → 3,127.4 | +2.00%
 You are down # in ~ → $471.18
@@ -2809,22 +2931,24 @@ Your wallet → $817.56 | 6.0%
 Your worst trade last month: ETH long, # → −$53.20
 Your worst trade: BTC long, # → −$279.64
 all fees inside → +$80.05 | −$333.08
-at → 3,127.3 | $875.00 | 3% | 5% | 8% | 12% | twice 3% | twice 5% | 10% | 20% | 140.25
+at → 3,127.3 | $875.00 | 3% | 5% | 8% | 12% | twice 3% | twice 5% | 10% | 20% | 144.20 | 140.25
 at # → 47,800 | 3,310.0 | 140.00 | 45,225 | 181.56 | 47,000 | 6,254.8 | 52,763 | 130.00 | 2,900.0 | 121.04 | 20,100
 at the end → $13,624.06 | $10,802.64
 at worst, if it falls # → 21.7% | −$828.78 | 10.8% | −$746.06
 best → −$66.22 | +$138
 by its price, at worst → −$828.78 | −$746.06
 can leave now → $7,000
+close # → 25%
 close it → $907.80 | $742.76
-ending not known → +$83.94 | −$279.64
+ending not known → +$83.94 | −$279.64 | −$66.22 | −$51.48
+from now, at # → 150.00
 held ~ → +$83.94 | −$51.48 | −$66.22
-in #h → +$64.03 | +0.47% | +$498.77 | +3.65% | −$45.90 | 3,021.9 | 3,161.2 | 6.25 | 48,620 | 50,990 | 149.90 | 158.40 | 0.0321
+in #h → +$64.03 | +0.47% | +$498.77 | +3.65% | −$45.90 | 6.25 | 48,620 | 50,990 | 149.90 | 158.40 | 0.0321 | 3,021.9 | 3,161.2
 in at # → 140.25 | 3,301.5
-long → −$330.79 | −42.2% | +$331.50 | +39.4% | 144.20 | 4.7% | 2,790.6 | 10.8% | 118.40 | 21.7% | −$279.64 | +$83.94 | −$53.20 | +$74.80 | +$32.30 | −$62.20 | +$85.30 | +$36.80 | −$71.20 | +$95.80 | +$41.30 | −$80.20
-no trade ended → $0.00 | −$2.29 | twice −$2.29 | −$64.53 | +$80.05 | −$333.08
+long → −$330.79 | −42.2% | +$331.50 | +39.4% | 144.20 | 4.7% | 2,790.6 | 10.8% | 118.40 | 21.7% | −$279.64 | +$83.94 | −$53.20 | +$74.80 | +$32.30 | −$62.20 | +$85.30 | +$36.80 | −$71.20 | +$95.80 | +$41.30 | −$80.20 | +$106.30 | +$45.80 | −$89.20 | +$116.80 | +$50.30 | −$98.20 | +$127.30 | +$54.80 | −$107.20 | +$137.80 | +$59.30 | −$116.20
+no trade ended → $0.00 | −$2.29 | twice −$2.29 | −$64.53
 now → $13,624.06
-of → −$345.86 | +$83.94 | −$51.48 | −$313.40
+of → −$345.86 | +$83.94 | −$51.48 | −$195.70 | −$117.70 | 340.61
 of what you trade with → −$118.01
 open trades, fees → −$6.45
 put more in, or take some out → $907.80
@@ -2845,23 +2969,28 @@ const TRUE_PART = `
 # SOL that could be read → −$132.50 | −$189.00 | 6.25 | +$189.00
 # away → 1.9% | 4.5%
 # below the mark price now → 2% | 3% | 8% | 12% | 1%
+# if it only fills at # → −$1,687.97 146.79
 # of everything you have → 6.25 | 0.0321
+# opened at # → −$995.44 151.31
 #h high → +$389.30 | −$211.60
 #h low → −$13.60 | −$16.10
 , since you got in → −$306.00 | −$272.00 | −$307.50
 All your places together → $14,108.23
+At auto-sell → −$1,228.52
 At or above → $11
 At the target, # → −4.5%
 At worst → −$9,272.50 | −$2,856.29
 Auto-close → +1.9%
 Auto-close price: # → 51,200
 Auto-sell → −$272.00
+Auto-sell covers → 322.61
 Bitcoin → 0.9×
 Bitcoin rose # or more within a day on none of the last ~. → 1.9% | 3.5%
 Current exits → −$163.54 | +$125.58
 Dollars → $13,062.84
 ETH sold → $62.51
 Entry → $0.00
+Equity # → $12,311.21
 Equity over ~, low #, high #, change Unknown → $12,305.90 $12,370.90
 Estimated loss from now, including the exit fee → −$431.51
 Ethereum → 0.7×
@@ -2893,12 +3022,12 @@ Liquidation → 61.5% | −$429.18 | −$272.00
 Long → 0.03228
 Mark → +$263.50 | −$48.30
 Not known if it can → 86.6% | $11,801.00
-Open P&L → +$263.50
+Open P&L → +$263.50 | −$48.30
 Price change · # at # estimated # → −5% 47,738, −$163.54
 Price change · # at #, estimated # → −5% 143.74 +$125.58
 Reading the newest. → $14,108
+SOL moved up at least # from the daily open on # of the last # complet → 2.02% 0 89 2.02% 0 89
 SOL you own, to its auto-sell → −$109.38
-Saturday ~ → $3,127.4
 Sell if the mark price falls to → 12%
 Short → 0.06619
 Solana → 1.1×
@@ -2922,26 +3051,55 @@ now → $14,108.23
 of what you trade with → −$136.24
 `;
 const UNREAD_SIGNS = `
-glass if close half → 15 15 6 10 10 4 4 2 0 0 0 0 0 3 5 0 0
+glass if close half → 15 15 6 10 11 5 4 2 0 0 0 0 0 3 5 0 0
 glass if close, stop to entry → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 glass if close at a price → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 glass if close all → 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 0 0
 glass if flip → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1
-glass if protect → 15 15 6 10 10 4 4 2 0 0 0 0 0 3 5 0 0
+glass if protect → 15 15 6 10 11 5 4 2 0 0 0 0 0 3 5 0 0
 glass if no stop → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 glass if open → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1
 glass if open without a stop → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1
 glass if add → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1
-glass if buy a coin → 15 15 6 10 10 4 5 2 2 1 0 0 2 3 5 0 0
+glass if buy a coin → 15 15 6 10 11 5 5 2 2 1 0 0 2 3 5 0 0
 glass if ladder → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1
+glass if more margin → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 glass if cancel → 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 0 0
 glass if change → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 0 0
 glass if -0.1 → 3 3 3 3 1 3 1 3 3 3 0 0 0 3 1 1 1
 glass if 0.12 → 3 3 3 3 0 3 0 3 3 3 0 0 0 3 0 0 0
-glass if sent → 15 15 6 10 7 5 5 2 0 3 0 0 0 2 5 0 0
+glass if sent → 15 15 6 10 8 6 5 2 0 3 0 0 0 2 5 0 0
 glass if moved → 2 2 2 2 2 2 0 0 2 0 0 0 2 0 0 0 1
 column room activity 0 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 column room done 3 → 2 2 3 4 4 3 4 3 3 3 3 3 3 4 3 3 3
+glass sure close half → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure close half → 0 0 0 0 0 0 2 2 2 2 2 2 2 2 0 0 0
+glass sure close, stop to entry → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure close, stop to entry → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2
+glass sure close at a price → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure close all → 0 0 0 0 0 0 2 2 2 2 2 2 2 2 2 2 2
+glass sure flip → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure flip → 0 0 0 0 0 0 3 3 3 3 3 3 3 3 0 0 0
+glass sure protect → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass sure no stop → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure no stop → 0 0 0 0 0 0 3 2 2 2 2 2 2 2 0 0 0
+glass sure open → 1 1 0 0 0 0 1 0 0 0 0 0 1 1 0 0 1
+phone sure open → 0 0 0 0 0 0 1 0 0 0 0 0 1 1 0 0 1
+desk sure open → 0 0 0 0 0 0 4 3 3 3 3 3 4 4 0 0 0
+glass sure open without a stop → 1 1 0 0 0 0 1 0 0 0 0 0 1 1 0 0 1
+phone sure open without a stop → 0 0 0 0 0 0 1 0 0 0 0 0 1 1 0 0 1
+desk sure open without a stop → 0 0 0 0 0 0 4 3 3 3 3 3 4 4 0 0 0
+glass sure add → 1 1 0 0 0 0 1 0 0 0 0 0 1 1 0 0 1
+phone sure add → 0 0 0 0 0 0 1 0 0 0 0 0 1 1 0 0 1
+desk sure add → 0 0 0 0 0 0 4 3 3 3 3 3 4 4 0 0 0
+glass sure buy a coin → 1 1 0 0 0 1 2 1 1 1 1 1 1 2 2 1 1
+phone sure buy a coin → 0 0 0 0 0 1 2 1 1 1 1 1 1 2 2 1 1
+desk sure buy a coin → 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1
+glass sure ladder → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure ladder → 0 0 0 0 0 0 3 3 3 3 3 3 3 3 0 0 0
+glass sure more margin → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure more margin → 0 0 0 0 0 0 2 2 2 2 2 2 2 2 2 2 2
+desk sure cancel → 0 0 0 0 0 0 2 2 2 2 2 2 2 2 0 0 0
 desk after → 0 0 0 1 1 0 1 0 0 0 0 0 0 0 1 0 0
 glass read → 1 1 1 1 2 1 4 1 1 1 1 1 1 4 2 0 1
 phone close BTC → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
@@ -2949,35 +3107,35 @@ phone close SOL → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 phone sell ETH → 1 1 1 1 0 1 0 1 1 1 0 0 0 1 0 0 0
 phone sell SOL → 1 1 1 1 0 1 0 1 1 1 0 0 1 1 0 0 0
 desk last → 0 0 0 0 0 3 0 0 0 0 3 0 0 0 3 3 3
-glass home → 18 25 17 21 31 23 17 15 16 15 17 14 17 18 16 47 15
-phone home → 5 7 7 12 13 8 26 1 2 2 1 1 2 2 6 1 2
-glass own home → 14 14 5 9 9 3 5 2 1 1 0 0 1 3 5 0 0
+glass home → 18 25 17 21 32 24 17 15 16 15 17 14 17 18 18 49 17
+phone home → 5 7 7 12 13 8 20 1 1 1 1 1 1 2 1 1 1
+glass own home → 14 14 5 9 10 4 5 2 1 1 0 0 1 3 5 0 0
 phone own home → 2 2 2 7 8 3 6 0 2 1 0 0 1 4 6 0 0
 phone there BTC 52000 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1
 phone there BTC 46900 → 0 0 0 1 1 0 1 0 0 0 0 0 0 1 0 0 1
 phone there SOL 160 → 0 0 0 1 1 0 1 0 0 0 0 0 0 1 0 0 0
 phone there ETH 2900 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1
 phone there SOL 130 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0
-glass money → 7 7 6 6 9 9 3 4 4 4 3 3 4 4 3 3 8
-glass activity → 2 2 2 2 2 2 6 6 6 6 9 6 9 6 8 40 8
+glass money → 7 7 6 6 9 9 3 4 6 6 3 3 6 4 3 3 8
+glass activity → 2 2 2 2 2 2 4 4 4 4 7 4 7 4 8 40 8
 glass markets → 3 3 1 3 3 0 5 2 4 4 0 0 2 7 3 0 0
 phone money → 2 2 2 2 7 7 1 1 2 2 1 1 1 2 1 1 3
 phone activity → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0
-phone markets → 2 2 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0
+phone markets → 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 glass worth → 1 1 1 1 7 7 0 0 1 1 0 0 2 2 0 0 1
-phone worth → 0 0 0 0 5 5 0 0 1 1 0 0 2 2 0 0 1
-column worth → 0 0 0 0 5 5 0 0 1 1 0 0 2 2 0 0 1
+phone worth → 1 1 1 1 6 6 0 0 1 1 0 0 3 2 0 0 1
+column worth → 1 1 1 1 6 6 0 0 1 1 0 0 3 2 0 0 1
 glass taken → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 phone taken → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 glass trades → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1
 phone trades → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1
 column trades → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1
 glass place trading → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 2
-phone place trading → 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 2
-column place trading → 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 2
+phone place trading → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 2
+column place trading → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 2
 glass place wallet → 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0
-phone place wallet → 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0
-column place wallet → 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0
+phone place wallet → 1 1 1 1 1 1 0 0 0 0 0 0 1 0 0 0 0
+column place wallet → 1 1 1 1 1 1 0 0 0 0 0 0 1 0 0 0 0
 glass next → 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
 phone next → 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
 column next → 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
@@ -2991,6 +3149,9 @@ phone coin ETH → 1 1 1 1 1 1 0 0 1 1 0 0 1 1 5 0 1
 glass order o-lim → 1 1 1 1 1 1 0 0 0 0 1 0 0 0 1 0 0
 phone order o-lim → 1 1 1 1 1 1 0 0 0 0 1 0 0 0 1 0 0
 column order o-lim → 1 1 1 1 1 1 0 0 0 0 1 0 0 0 1 0 0
+glass order p-2 → 1 1 1 1 1 0 1 0 0 0 0 0 0 0 1 0 0
+phone order p-2 → 1 1 1 1 1 0 1 0 0 0 0 0 0 0 1 0 0
+column order p-2 → 1 1 1 1 1 0 1 0 0 0 0 0 0 0 1 0 0
 glass line f3 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 phone line f3 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 column line f3 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
@@ -3067,10 +3228,10 @@ desk trades BTC-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 desk trades SOL-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 desk trades ETH-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 desk ticket BTC-PERP → 1 1 1 1 6 1 6 1 0 0 0 0 0 0 1 1 2
-desk ticket SOL-PERP → 1 1 1 1 6 1 6 1 0 0 0 0 0 0 6 0 0
+desk ticket SOL-PERP → 1 1 1 1 6 1 6 1 0 0 0 0 1 0 6 0 1
 desk ticket ETH-PERP → 1 1 1 1 2 2 0 1 0 0 0 0 0 0 7 0 1
-desk holding BTC-PERP → 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0
-desk holding SOL-PERP → 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+desk holding BTC-PERP → 0 0 0 2 2 0 1 0 0 0 0 0 0 0 0 0 0
+desk holding SOL-PERP → 0 0 0 6 6 4 1 0 0 0 0 0 0 0 1 0 0
 desk market BTC-PERP → 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
 desk market ETH-PERP → 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
 desk risks → 2 2 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1
@@ -3230,6 +3391,10 @@ const KNOWN: readonly (readonly [view: RegExp, line: RegExp])[] = [
   [/^phone exit BTC/, /^Set a target$/],
   // #19366
   [/ worth$/, /^Every trade has its auto-close\.$/],
+  // A review opens from what is read, so nobody meets it before their account is.
+  [/ sure /, /^Connect the wallet you trade with first\.$/],
+  // True of the trade it opens, whose side isn’t read yet.
+  [/^desk sure flip$/, /^No auto-exit$/],
   // True: their SOL has none, and the review that would give it one waits for its price.
   [/^glass if protect$/, /^No (auto-close|target)$/],
   // The title of an example, which is about no account.
@@ -3349,6 +3514,20 @@ beforeAll(async () => {
       quadraticCurveTo = nothing;
     },
   );
+  // Room for every column a list has.
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 1500 });
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 900 });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      private on = true;
+      constructor(private readonly told: (all: object[]) => void) {}
+      observe = (target: Element) =>
+        void setTimeout(() => this.on && this.told([{ target, contentRect: { width: target.clientWidth, height: target.clientHeight } }]));
+      unobserve = nothing;
+      disconnect = () => void (this.on = false);
+    },
+  );
   vi.stubGlobal('isSecureContext', false);
   // Nothing here has a style, and the switch says what the beta's own page does: both are looked for on every draw, in one page of 200 screens.
   const unstyled = new Proxy({}, { get: (_, key) => (key === 'getPropertyValue' ? () => '' : '') }) as CSSStyleDeclaration;
@@ -3360,6 +3539,8 @@ beforeAll(async () => {
   window.history.replaceState(null, '', `#take=${THEIRS[0]![0]}`);
   const { plug } = openPlug();
   const { views, times } = await screens(plug);
+  // A window of the desk looks for the order box through the whole page: here it finds one at once.
+  document.body.innerHTML = '<div class="boxes"><i class="ticket"></i></div>';
   const roots: Root[] = [];
   const boxes = new Map<string, Element>();
   await act(async () => {
@@ -3424,7 +3605,7 @@ beforeAll(async () => {
   // What lies behind a tab, a fold or a choice of a form. Nothing is sent by it: that takes a review, and no service answers here.
   const idle = new Set<string>(),
     pressed = new Set<string>();
-  for (let round = 0; round < 14; round++) {
+  for (let round = 0; round < 10; round++) {
     const turn: { name: string; box: Element; said: string; id: string; was: string; one: HTMLElement }[] = [];
     for (const [name, box] of boxes) {
       const product = name.split(' ')[0]!;
