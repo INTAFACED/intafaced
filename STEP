@@ -1,8 +1,7 @@
-const reqs=[]; page.on('request', r=>{ if(/preferences/i.test(r.url()+ (r.postData()||''))) reqs.push(r.method()+' '+new URL(r.url()).pathname+' '+(r.postData()||'').slice(0,150)) });
-await t.go('/markets').catch(e=>print('go: '+e.message.slice(0,200)));
-await page.waitForTimeout(5000);
-print(page.url().replace(/^https?:\/\/[^/]+/,''), page.viewportSize());
-print(await t.snap('markets-start'));
-print((await page.locator('[role=tab]').allTextContents()).join(' | '));
-print(reqs);
-print(await page.locator('.overview').first().innerText().catch(e=>e.message.slice(0,200)));
+const body=()=>page.locator('.overview .m-body').first().innerText().then(s=>s.replace(/\n/g,' ').slice(0,400));
+const top=()=>page.locator('.overview .w-head').first().innerText().then(s=>s.replace(/\n/g,' '));
+await page.getByRole('tab',{name:'Yours',exact:true}).click();
+await page.waitForTimeout(3000);
+print('TOP',await top()); print('BODY',await body()); print('rows', await page.locator('.overview .m-row').count());
+print(await t.snap('yours-default'));
+print(await page.locator('.overview .m-row').first().evaluate(e=>e.outerHTML.slice(0,900)));
