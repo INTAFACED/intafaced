@@ -313,6 +313,9 @@
       text-align: center;
       color: var(--w2);
     }
+  }  /* What goes by under it is covered: letters under letters can't be read. */
+  & .gi-dock.float::before {
+    background: linear-gradient(rgba(var(--g2), 0.96), rgba(var(--g1), 0.98));
   }
 }
 /* No dock stands here, so nothing fades out above it. */
@@ -352,6 +355,7 @@
       flex-direction: column;
       min-width: 0;
       min-height: 0;
+      container: main/inline-size;
     }
   }
 }
