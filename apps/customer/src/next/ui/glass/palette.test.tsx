@@ -203,6 +203,35 @@ test('offline the line says that the search didn’t load, keeps the words and a
   expect(lines()).toEqual(['ETH']);
 });
 
+const said = (): string => box.querySelector('.found')?.textContent ?? '';
+// Catches: a question asked before the file that answers questions is here being dropped, or read as an instruction. The cases above type names of coins.
+test('a question typed before its answers are here waits for them, and Enter does nothing with it meanwhile', async () => {
+  type('am i safe?');
+  key('Enter');
+  expect(said()).toBe('Opening…');
+  await comes();
+  expect(field().value).toBe('am i safe?');
+  expect(said()).toContain('From your own account');
+  expect(open).not.toHaveBeenCalled();
+});
+// Catches: a failed file leaving a question without a word, or the second try answering something else than what was asked.
+test('a question whose answers didn’t load says so, and is answered by the second try', async () => {
+  type('am i safe?');
+  file.lost();
+  await passes(1);
+  hold();
+  await passes(1_000);
+  file.lost();
+  await passes(1);
+  expect(box.querySelector('.found [role=alert]')?.textContent).toBe('The search didn’t load.');
+  hold();
+  act(() => box.querySelector<HTMLButtonElement>('.found button')!.click());
+  await comes();
+  expect(box.querySelector('[role=alert]')).toBeNull();
+  expect(field().value).toBe('am i safe?');
+  expect(said()).toContain('From your own account');
+});
+
 // Catches: the first ⌘K of the day waiting for a file, because nobody asked for it while the page rested.
 test('a page that rests asks for the answers by itself, and a mouse on the line at once', async () => {
   expect(file.asked).toBe(0);
