@@ -22,16 +22,44 @@ jobs:
     timeout-minutes: 5
     outputs:
       runs: ${{ steps.read.outputs.runs }}
+      past: ${{ steps.read.outputs.past }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: read
-        run: echo "runs=$(jq -c .runs RULER.json)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "runs=$(jq -c .runs RULER.json)" >> "$GITHUB_OUTPUT"
+          echo "past=$(jq -r '.past // ""' RULER.json)" >> "$GITHUB_OUTPUT"
+
+  past:
+    name: An account's past, before and after
+    needs: plan
+    if: needs.plan.outputs.past != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.past }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .ruler
+          sparse-checkout: tooling/services-ruler
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node .ruler/tooling/services-ruler/past.mjs "$RUNNER_TEMP/past"
 
   ruler:
     name: ${{ matrix.run.name }}
     needs: plan
+    if: needs.plan.outputs.runs != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
