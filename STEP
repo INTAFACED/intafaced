@@ -1,0 +1,1 @@
+print(page.url(), await page.locator('body').innerText().then(s=>s.slice(0,600)));
