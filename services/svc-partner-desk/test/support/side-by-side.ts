@@ -2,11 +2,12 @@ import { until } from '@intafaced/feature-test-kit';
 import { call } from './client.js';
 import { World } from './world.js';
 
-const STOPWATCH = new URL('./own-stopwatch.mjs', import.meta.url).href;
+/** With this the service starts with a stopwatch of its own, which `forward` moves. */
+export const OWN_STOPWATCH = { NODE_OPTIONS: `--import=${new URL('./own-stopwatch.mjs', import.meta.url).href}` };
 
 /** One test in a world of its own, so that others can run beside it. The service there has a stopwatch that `forward` moves. */
 export async function inAWorld(settings: Record<string, string>, test: (world: World) => Promise<void>): Promise<void> {
-  const world = await World.open({ NODE_OPTIONS: `--import=${STOPWATCH}`, ...settings });
+  const world = await World.open({ ...OWN_STOPWATCH, ...settings });
   try {
     await test(world);
   } catch (error) {
@@ -18,7 +19,7 @@ export async function inAWorld(settings: Record<string, string>, test: (world: W
 }
 
 /** The service's own stopwatch goes on by this much, as if so much time had passed for what it keeps. */
-export async function forward({ service }: World, ms: number): Promise<void> {
+export async function forward({ service }: Pick<World, 'service'>, ms: number): Promise<void> {
   await new Promise<void>((done, failed) => {
     const gone = (): void => failed(new Error(`the service is gone:\n${service.output}`));
     const answered = (answer: unknown): void => {
