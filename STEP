@@ -1,2 +1,22 @@
-await page.getByRole('button',{name:/Set auto-sell/}).click(); await page.waitForTimeout(4000);
-await t.snap('autosell-form'); print(page.url()); print(await page.evaluate(()=>JSON.stringify(history.state)?.slice(0,300)));
+// installs, on a page's context, reads that fail or come late
+const install = async (p) => {
+  const ctx = p.context();
+  if (ctx.rig) return ctx.rig;
+  const rig = (ctx.rig = { fail: null, slow: [], hits: new Set() });
+  await ctx.route((u) => u.pathname.startsWith('/api/'), async (route) => {
+    const u = new URL(route.request().url()), path = u.pathname + decodeURIComponent(u.search);
+    const on = rig.fail || rig.slow.length;
+    if (on && u.pathname.endsWith('/api/v1/together')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+    if (rig.fail?.test(path)) { rig.hits.add('fail ' + u.pathname); return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"unavailable"}' }); }
+    const s = rig.slow.find((x) => x.re.test(path));
+    if (s) { rig.hits.add(`slow ${s.ms} ${u.pathname}`); await new Promise((r) => setTimeout(r, s.ms)); }
+    return route.fallback().catch(() => {});
+  });
+  return rig;
+};
+const rig = await install(page);
+rig.fail = /\/api\/v1\/venue\/(balances|account-summary)/;
+await page.reload(); await page.waitForTimeout(20000);
+print([...rig.hits]);
+await t.snap('autosell-trading-unread');
+print((await page.locator('body').innerText()).match(/How much[^\n]*|You have no[^\n]*|couldn’t be read[^\n]*/g));
