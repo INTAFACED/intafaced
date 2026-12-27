@@ -1,6 +1,0 @@
-await page.getByRole('button',{name:'Allow trading'}).first().click(); await page.waitForTimeout(8000);
-let c = page.getByRole('button',{name:/Confirm/});
-if (!(await c.count())) { await page.getByRole('button',{name:'Close',exact:true}).last().click(); await page.waitForTimeout(3000); c = page.getByRole('button',{name:/Confirm/}); }
-await c.last().hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(9000);
-await t.snap('closed');
-print((await page.getByRole('tab',{name:/Positions/}).innerText()).replace(/\s+/g,' '), (await page.getByRole('tab',{name:/Open orders/}).innerText()).replace(/\s+/g,' '));
