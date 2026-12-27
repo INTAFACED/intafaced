@@ -606,6 +606,9 @@ export const listedSince = perObject((moved: readonly Moved[]) =>
   }),
 );
 
+/** What prices can do to the worth of an account between two reads. `open`: what its open trades come to. */
+export const byPrices = (open: Scaled): Scaled => add(SMALL, times(open, dec('0.005')!));
+
 /**
  * What nothing explains of the dollars in the trading account, counted from a moment when they were known: what the open trades made
  * since the exchange's last record. Null when it is more than a price can do in that time: then a move is missing from the lists.
@@ -617,6 +620,5 @@ export function driftOf(
   open: Scaled,
 ): Scaled | null {
   const left = sub(dollars, sumOf([start.worth, start.made, listedSince(moved)(String(start.at))]));
-  const most = add(SMALL, times(open, dec('0.005')!));
-  return (left < ZERO ? -left : left) <= most ? left : null;
+  return (left < ZERO ? -left : left) <= byPrices(open) ? left : null;
 }

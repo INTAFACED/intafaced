@@ -544,8 +544,9 @@ export function venueApi(api: ApiClient) {
     agents: (owner: string, signal?: AbortSignal) => ownRead('agents', '/agents', venueAgentsSchema, { owner }, signal),
     departures: (owner: string, signal?: AbortSignal) => ownRead('departures', '/departures', venueDeparturesSchema, { owner }, signal),
     ownMoves: (owner: string, signal?: AbortSignal) => ownRead('ownMoves', '/own-moves', venueOwnMovesSchema, { owner }, signal),
-    /** What they lend out and owe at the exchange. In no balance. */
-    loans: (owner: string, signal?: AbortSignal) => ownRead('loans', '/loans', asOf(venueLoansSchema), { owner }, signal),
+    /** What they lend out and owe at the exchange. In no balance. `since`: an answer from before then isn't enough; `asOf` says of when it is. */
+    loans: (owner: string, signal?: AbortSignal, since?: string) =>
+      ownRead('loans', '/loans', asOf(venueLoansSchema), { owner, ...(since === undefined ? {} : { since }) }, signal),
     openOrders: (owner: string, signal?: AbortSignal) =>
       ownRead('openOrders', '/orders/open', asOf(z.array(venueOrderSchema)), { owner }, signal),
     orderHistory: (owner: string, query: VenueHistoryQuery, signal?: AbortSignal) =>

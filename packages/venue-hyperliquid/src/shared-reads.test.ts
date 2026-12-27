@@ -407,6 +407,22 @@ describe('the withdrawals an account signed', () => {
     expect(s.starts).toEqual([0, 0]);
   });
 
+  // Catches: borrowed dollars counted as their own beside a list from before the loan, and a question more than that one takes.
+  it('are read again for the loans when the kept ones are from before what changed, and serve the other lists too', async () => {
+    const s = account({ [OWNER]: [deposit(START - 4_000)] });
+    const who = { venueId: s.venue.venue.id, owner: OWNER, subAccount: null };
+    const from = async (read: Promise<{ asOf: Date }>) => (await read).asOf.getTime();
+    expect(await from(s.venue.ownMoves(who))).toBe(START);
+    s.tick(5_000);
+    expect(await from(s.venue.loans(who))).toBe(START);
+    expect(await from(s.venue.loans(who, new Date(START)))).toBe(START);
+    expect(s.starts).toEqual([0]);
+    expect(await from(s.venue.loans(who, new Date(START + 4_000)))).toBe(START + 5_000);
+    expect(await from(s.venue.loans(who, new Date(START + 4_000)))).toBe(START + 5_000);
+    expect(await from(s.venue.ownMoves(who))).toBe(START + 5_000);
+    expect(s.starts).toEqual([0, 0]);
+  });
+
   // Catches: a list that can't be read to its end shown as if it were whole, or asked for again and again.
   it('are refused, not shown short, where one millisecond holds more than the venue lists', async () => {
     const s = account({ [OWNER]: Array.from({ length: VENUE_CUTS_AT + 1 }, () => deposit(START - 1_000)) });

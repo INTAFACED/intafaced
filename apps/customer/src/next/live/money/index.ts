@@ -1,6 +1,6 @@
 /** Everything a person has, for the screens: `account.everything`, `holdings`, and of `money` its places, what may leave and the gaps. */
 import { coinName } from '@intafaced/contracts/coin-name';
-import { add, dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
+import { add, dec, str, sub, sumOf, times, ZERO } from '../../../data/decimal';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import { coinFullName } from '../../../shared/coin-names';
 import type { Account, Dec, Holding, Known, Live, Quote, Time } from '../../plug';
@@ -12,12 +12,12 @@ import { keepers } from '../orders/aside';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, perObject, reached, type Answer, type Get, type Store } from '../store';
-import { createBehind, SOON_MS, WAIT_MS } from './behind';
+import { AT_ONCE_MS, createBehind, createSteps, SOON_MS, WAIT_MS } from './behind';
 import { behindOf, withLoans, written } from './cents';
 import { boughtOf, dayOf, soldInADay } from './coins';
 import { copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
-import { coinsReadAt, landedIn, listed } from './lists';
+import { coinsReadAt, landedIn, listed, loansNamed } from './lists';
 import type { Moved } from './moved';
 import { createOnce, type Lying, type Way } from './once';
 import { cameIn, isDollar } from './past';
@@ -48,8 +48,50 @@ export function otherSide(
   return { all: other?.total ?? '0', free: other?.free ?? '0' };
 }
 
+const stepped = createSteps();
+/** What they lend out and owe, never older than the last change of what lies in the account beside it: then it is asked for again, and is still coming. */
+function loansNow(get: Get): ReturnType<typeof account.loans> {
+  const [cash, now, held, prices] = [account.balances(get), account.summary(get), account.heldPositions(get), asAnswer(get(quotes))];
+  // where the exchange doesn't say what the account is worth, nothing is added up
+  if (!has(cash) || !has(now) || !has(held) || now.value.whole?.known === false || get(venueStatus).up?.venue.practice)
+    return account.loans(get);
+  const priced = has(prices) ? prices.value : {};
+  const lies = cash.value.map((one) => {
+    const asset = coinName(one.asset);
+    return { asset, amount: dec(one.total) ?? ZERO, each: isDollar(asset) ? dec('1') : dec(priced[`${asset}-USDC`]?.mark) };
+  });
+  const open = sumOf(
+    held.value.map((one) => times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO)).map((one) => (one < ZERO ? -one : one)),
+  );
+  const { since, first } = stepped(account.whose(get) ?? '', lies, open, loansNamed(get));
+  if (first) {
+    const known = account.loans(get);
+    if (!has(known) || known.at >= since - AT_ONCE_MS) return known;
+  }
+  const asked = account.loans(get, since);
+  return has(asked) && asked.at < since ? LOADING : asked;
+}
+/** The loans are being asked for, so what lies in trading isn't counted with them yet. */
+export const loansBehind: Store<boolean> = derive((get) => isComing(loansNow(get)));
+
+/** So long the exchange may take to say what of a change is borrowed, while what lay there before it stands as a whole. */
+const ASKS_MS = 5_000;
+let lastTrading: { readonly whose: string; readonly is: Answer<Trading>; waits: Time | null } | null = null;
+/** What lies in trading with what is lent and owed there: both of the same moment. */
 function trading(get: Get): Answer<Trading> {
-  const [open, vaults, loans, { up }] = [account.openOrders(get), account.vaults(get), account.loans(get), get(venueStatus)];
+  const [whose, loans] = [account.whose(get) ?? '', loansNow(get)];
+  if (isComing(loans)) {
+    // borrowed dollars lie among their own until the exchange says which are borrowed
+    if (lastTrading?.whose !== whose || !has(lastTrading.is)) return LOADING;
+    lastTrading.waits ??= Date.now();
+    return Date.now() - lastTrading.waits < ASKS_MS ? lastTrading.is : LOADING;
+  }
+  const is = tradingWith(get, loans);
+  lastTrading = { whose, is, waits: null };
+  return is;
+}
+function tradingWith(get: Get, loans: ReturnType<typeof account.loans>): Answer<Trading> {
+  const [open, vaults, { up }] = [account.openOrders(get), account.vaults(get), get(venueStatus)];
   const now = all([account.summary(get), account.balances(get), account.heldPositions(get)], (now, rows, held): Trading => {
     const dollars = account.worthNow(now);
     // the exchange counts the open result in the account's worth, and not always in the balance beside it
@@ -265,8 +307,6 @@ function seenOf(get: Get, coins: Seen['wallet'], bank: Seen['spending'], moving:
   const [own, prices] = [trading(get), asAnswer(get(quotes))];
   const copied = copyStands(get);
   const till = bank ? intoSpending(get) : null;
-  // borrowed dollars lie among their own until the exchange says which are borrowed
-  if (address !== null && isComing(account.loans(get))) return LOADING;
   const parts: readonly Answer<unknown>[] = [own, ...coins.map((one) => one.coins), ...(bank ? [bank] : []), moving, prices];
   // a total that grows while its parts come in looks like money that arrived
   if (address === null) return has(own) ? LOADING : own;
@@ -393,15 +433,16 @@ function movingNow(get: Get): Account['moving'] | null {
   };
 }
 
-/** In dollars. */
-const lentAndOwed = (rows: readonly Holding[]): NonNullable<Account['loans']> => {
-  const worth = rows.map((one) => dec(one.value) ?? ZERO);
+/** In dollars. Null: one of them has no price, so nobody knows the sum. */
+const lentAndOwed = (rows: readonly Holding[]): Account['loans'] => {
+  const worth = rows.flatMap((one) => dec(one.value) ?? []);
+  if (worth.length < rows.length) return null;
   return { lent: str(sumOf(worth.filter((one) => one > ZERO))), owed: str(-sumOf(worth.filter((one) => one < ZERO))) };
 };
 /** What lies in the trading account, by the same count as its place in `have`, but without waiting for the wallet and Spending. */
 function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins' | 'separateDollars' | 'loans' | 'behind'> {
   const [own, rows, now] = [trading(get), account.balances(get), account.summary(get)];
-  if (!has(own) || !has(rows) || !has(now)) return { inTrading: null };
+  if (!has(own) || !has(rows) || !has(now)) return { inTrading: null, ...(get(loansBehind) ? { loans: null } : {}) };
   const prices = asAnswer(get(quotes));
   const nothing = { wallet: [], spending: null, between: { value: [], at: own.at } };
   const alone = haveOf({ address: '', exchange: '', trading: own, ...nothing, ...pricesOf(prices) }, own.at);
@@ -410,16 +451,12 @@ function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins' | 'separate
   const behind = behindOf(alone, own.value.positions);
   const other = otherSide(now.value, rows.value);
   // while the prices are still on their way a coin would be missing from it
-  const whole = !isComing(account.loans(get)) && (has(prices) || !gaps.some((one) => one.id.startsWith('price-')));
+  const whole = has(prices) || !gaps.some((one) => one.id.startsWith('price-'));
   const separate = own.value.separate?.filter((one) => one.asset === 'USDC');
   return {
     inTrading: whole ? (value ?? null) : null,
     ...(other ? { forCoins: other } : {}),
-    ...(own.value.loans === null && !isComing(account.loans(get))
-      ? { loans: null }
-      : alone.loans
-        ? { loans: lentAndOwed(alone.loans) }
-        : {}),
+    ...(own.value.loans === null ? { loans: null } : alone.loans ? { loans: lentAndOwed(alone.loans) } : {}),
     ...(separate?.length ? { separateDollars: str(sumOf(separate.map((one) => dec(one.amount)!))) } : {}),
     ...(Object.keys(behind).length > 0 ? { behind } : {}),
   };

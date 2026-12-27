@@ -272,6 +272,11 @@ const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names 
 export const tradingReads = (get: Get): readonly Answer<unknown>[] =>
   [allFills, allFunding, account.arrivals, departed, apart].map((one) => one(get));
 
+/** How many loans the exchange's list names, taken or paid back, lent or got back. Null: it isn't read. */
+export function loansNamed(get: Get): number | null {
+  const all = apart(get);
+  return has(all) ? all.value.filter((one) => one.with === 'loan' || one.with === 'lending').length : null;
+}
 /** When the lists that tell how a coin came into the trading account, or left it, were read: the one that was read longest ago. */
 export function coinsReadAt(get: Get): Time {
   const reads: Answer<unknown>[] = [account.arrivals(get), departed(get), apart(get), account.readFills(get)];

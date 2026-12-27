@@ -175,7 +175,7 @@ export interface Account {
   together?: Short & { lists: readonly (Short & { list: string })[] };
   /**
    * In dollars what is lent out at the exchange and what is owed there: both are in `inTrading` and `everything`, and in no other figure here, so `equity`
-   * has borrowed dollars in it like their own. Null: that couldn't be read. Absent where there is none.
+   * has borrowed dollars in it like their own. Null: that isn't known, or not yet. Absent where there is none.
    */
   loans?: { readonly lent: Dec; readonly owed: Dec } | null;
   /**

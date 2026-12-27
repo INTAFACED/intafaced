@@ -12,7 +12,7 @@ import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { copyReadAt } from './copied';
-import { coinsBehind, have, holdings as atHand, owned as own } from './index';
+import { coinsBehind, have, holdings as atHand, loansBehind, owned as own } from './index';
 import { listed, type Listed } from './lists';
 import { pinnedIn, type Pins } from './months';
 import { pins } from './months-kept';
@@ -524,7 +524,7 @@ function groundFor(key: string, firstOnly = false) {
   return derive((get): Answer<Ground> => {
     // the coins are asked first: they remember since when each lies there
     const [coins, is, whose] = [get(coinsBehind), get(now), whichOne(get)];
-    const waits = has(is) && (coins || (!atExchange(of) && get(behind)));
+    const waits = has(is) && (coins || get(loansBehind) || (!atExchange(of) && get(behind)));
     if (waits && coins === 'over') return { missing: 'unread', why: OLDER, over: true };
     // what was known before something moved is still true of every moment before it
     if (waits) return last?.whose !== whose ? LOADING : coins === 'late' ? { ...last.is, late: true } : last.is;

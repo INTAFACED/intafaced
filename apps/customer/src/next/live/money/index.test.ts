@@ -64,7 +64,14 @@ vi.mock('../services', () => {
 });
 
 const ok = (value: unknown) => ({ data: { value }, failure: null, at: 1_000 });
+/** Asked for just now, so it knows of everything that lies there. */
+const now = (value: unknown) => ({ ...ok(value), at: Date.now() });
 const no = { data: null, failure: { message: 'No answer.' }, at: 0 };
+/** What lies in trading changed, so the exchange was asked again what of it is borrowed. This is the answer. */
+function loansAgain(loans: readonly { asset: string; lent: string; owed: string }[] = []) {
+  const [, reads] = [...w.readings].findLast(([key]) => /^next-loans:0x\w+:\d+$/.test(key))!;
+  reads.set(now(loans));
+}
 function account(owner: string, user: string, equity: string) {
   const all: Record<string, unknown> = {
     [`perps-account-summary:${owner}`]: ok({ asset: 'USDC', equity, free: equity, usedMargin: '0', withdrawable: equity }),
@@ -74,7 +81,7 @@ function account(owner: string, user: string, equity: string) {
     [`next-deposits:${owner}`]: ok([]),
     [`next-withdrawals:${owner}`]: ok([]),
     [`next-vaults:${owner}`]: ok([]),
-    [`next-loans:${owner}`]: ok([]),
+    [`next-loans:${owner}`]: now([]),
     [`next-money-spaces:${user}`]: ok(null),
     [`next-money-pools:${user}`]: ok(null),
     [`next-money-venue:${user}`]: ok({ enabled: false }),
@@ -88,8 +95,6 @@ function history(owner: string) {
   const line = (...of: [number, string][]) => ({ known: true, value: of.map(([days, value]) => ({ at: ago(days), value })) });
   const record = ok({ pnl: line([6.9, '0'], [2, '0'], [0, '20.5']), accountValue: line([6.9, '0'], [2, '1000'], [0, '1020.5']) });
   for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:${owner}:${range}`, record);
-  // the lists were read just now, so they know of everything that lies there
-  const now = (value: unknown) => ({ ...ok(value), at: Date.now() });
   for (const list of ['fills-all', 'funding-all', 'departures', 'own-moves']) w.answers.set(`next-${list}:${owner}`, now([]));
   const came = { arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '1000', arrivedAt: ago(5) };
   w.answers.set(`next-arrivals:${owner}`, now([came]));
@@ -382,7 +387,7 @@ describe('whose money it is', () => {
 
     // the side for coins can be empty, and then the exchange doesn't list it
     w.answers.set('b:0xben', ok([futures]));
-    w.answers.set('next-loans:0xben', ok([]));
+    w.answers.set('next-loans:0xben', now([]));
     w.answers.set(
       'perps-account-summary:0xben',
       ok({ asset: 'USDC-PERP', equity: '11.13', free: '9.13', usedMargin: '2', withdrawable: '9.13' }),
@@ -534,13 +539,15 @@ describe('whose money it is', () => {
     w.tickers = { 'HYPE-USDC': { mark: '40', last: '40', changePct: '0' } };
     w.answers.delete('next-loans:0xann');
     const money = await import('./index');
-    // until the exchange says which dollars are borrowed, no sum stands
+    // until the exchange says which dollars are borrowed, no sum stands, not even that of the dollars alone
     expect(money.have.read()).toMatchObject({ is: 'loading' });
-    expect(money.ownAccount.read()).toMatchObject({ value: { inTrading: null } });
-
     const { totalOf } = await import('../../base/total');
+    const early = money.ownAccount.read();
+    expect(early).toMatchObject({ value: { equity: dollars, inTrading: null } });
+    expect('value' in early && totalOf(early.value)).toBeNull();
+
     const reads = w.readings.get('next-loans:0xann')!;
-    reads.set(ok(loans));
+    reads.set(now(loans));
     expect(money.ownAccount.read()).toMatchObject({ value: { equity: dollars, inTrading: total, everything: total, loans: inDollars } });
     // that much is theirs, and only what is at hand can be sold or sent
     const amount = (rows: ReturnType<typeof money.holdings.read>, asset: string) =>
@@ -561,9 +568,9 @@ describe('whose money it is', () => {
 
     // no answer is no zero
     reads.set(no);
-    const now = money.ownAccount.read();
-    expect(now).toMatchObject({ value: { inTrading: null, loans: null } });
-    expect('value' in now && totalOf(now.value)).toBeNull();
+    const own = money.ownAccount.read();
+    expect(own).toMatchObject({ value: { inTrading: null, loans: null } });
+    expect('value' in own && totalOf(own.value)).toBeNull();
     expect(money.have.read()).toMatchObject({
       value: {
         everything: null,
@@ -572,6 +579,58 @@ describe('whose money it is', () => {
         ]),
       },
     });
+  });
+
+  // Catches: $1,500 for $1,000 of their own, for up to a minute after 500 were borrowed: the balance is read every two seconds and the loans every
+  // sixty, and the two were added up as if they were of one moment (#19648).
+  it.each([
+    ['on the first look', false],
+    ['while the page is open', true],
+  ])('never counts borrowed dollars as theirs beside a list of loans from before them, %s', async (_, open) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => void vi.useRealTimers());
+    const lies = (total: string) => ({
+      cash: ok([{ asset: 'USDC', free: total, locked: '0', total }]),
+      sum: ok({ asset: 'USDC', equity: total, free: total, usedMargin: '0', withdrawable: total }),
+    });
+    account('0xann', 'ann', open ? '1000' : '1500');
+    if (!open) w.answers.set('next-loans:0xann', { ...ok([]), at: Date.now() - 45_000 });
+    const money = await import('./index');
+    const { totalOf } = await import('../../base/total');
+    onTestFinished(money.ownAccount.watch(() => undefined));
+    const total = () => {
+      const own = money.ownAccount.read();
+      return 'value' in own ? [totalOf(own.value), own.value.inTrading, own.value.loans ?? null] : own.is;
+    };
+    if (open) {
+      expect(total()).toEqual(['1000', '1000', null]);
+      vi.setSystemTime(Date.now() + 45_000);
+      w.readings.get('b:0xann')!.set(lies('1500').cash);
+      w.readings.get('perps-account-summary:0xann')!.set(lies('1500').sum);
+      // what was there a moment ago stands while the exchange is asked, and after some seconds nothing does
+      expect(total()).toEqual(['1000', '1000', null]);
+      vi.setSystemTime(Date.now() + 5_000);
+      w.readings.get('b:0xann')!.set(lies('1500').cash);
+      expect(money.have.read().is).toBe('old');
+      expect(total()).toEqual(['1000', null, null]);
+    } else expect(total()).toEqual([null, null, null]);
+
+    // an answer from before the change is no answer to it
+    const again = [...w.readings].findLast(([key]) => key.startsWith('next-loans:0xann:'))![1];
+    again.set({ ...ok([]), at: Date.now() - 45_000 });
+    expect(total()).toEqual([open ? '1000' : null, null, null]);
+    loansAgain([{ asset: 'USDC', lent: '0', owed: '500' }]);
+    expect(total()).toEqual(['1000', '1000', { lent: '0', owed: '500' }]);
+  });
+  // Catches: a debt of 10 HYPE that costs nothing as long as nobody knows its price, and $1,000 told as theirs (#19648).
+  it('doesn’t know what they have while a debt has no price', async () => {
+    account('0xann', 'ann', '1000');
+    w.answers.set('next-loans:0xann', now([{ asset: 'HYPE', lent: '0', owed: '10' }]));
+    const [money, { totalOf }] = [await import('./index'), await import('../../base/total')];
+    const own = money.ownAccount.read();
+    expect(own).toMatchObject({ value: { equity: '1000', inTrading: null, loans: null } });
+    expect('value' in own && totalOf(own.value)).toBeNull();
+    expect(money.have.read()).toMatchObject({ value: { everything: null } });
   });
 
   // Catches: an exchange that doesn't answer shown as an account with nothing in it.
@@ -637,6 +696,8 @@ describe('whose money it is', () => {
     // both answer again
     inWallet.set(ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '200' }], unread: [] }));
     balances.set(ok([{ asset: 'USDC', free: '1010', locked: '0', total: '1010' }]));
+    money.drawnAccount.read();
+    loansAgain();
     expect(money.drawnAccount.read()).toMatchObject({ is: 'known', value: { everything: '1210' } });
 
     // and the next person has nothing of it
@@ -1352,7 +1413,7 @@ describe('whose money it is', () => {
     w.answers.set('next-arrivals:0xann', ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '10000', arrivedAt: at(5) }]));
     const reward = { moveId: 'r', with: 'reward', direction: 'in', asset: 'HYPE', amount: '2', movedAt: 2 };
     w.answers.set('next-own-moves:0xann', ok([reward, ...more].map((one) => ({ ...one, place: '', movedAt: at(one.movedAt) }))));
-    if (more.some((one) => one.with === 'loan')) w.answers.set('next-loans:0xann', ok([{ asset: 'USDC', lent: '1000.5', owed: '500.2' }]));
+    if (more.some((one) => one.with === 'loan')) w.answers.set('next-loans:0xann', now([{ asset: 'USDC', lent: '1000.5', owed: '500.2' }]));
     const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
     const given = more.some((one) => one.asset === 'PURR');
     w.answers.set('b:0xann', ok([lies('USDC', dollars), lies('HYPE', '2'), ...(given ? [lies('PURR', '100')] : [])]));
@@ -1417,7 +1478,11 @@ describe('whose money it is', () => {
       expect([yesterday(), day()[0]]).toEqual([1_000, '1000']);
       w.readings.get('b:0xann')!.set(read([dollars, reward]));
     }
-    // what they have now is known either way
+    // what they have now is known as soon as the exchange said that none of it is borrowed
+    if (open) {
+      expect(ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
+      loansAgain();
+    }
     expect(ownAccount.read()).toMatchObject({ value: { everything: '1080' } });
     expect(yesterday()).toBe(open ? 1_000 : 'loading');
     expect(day()).toEqual([open ? '1000' : 'loading', null]);

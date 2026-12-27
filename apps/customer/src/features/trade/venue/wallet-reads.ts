@@ -198,7 +198,7 @@ export function walletReader(
         } else if (read === 'ownMoves') {
           value = await reads.ownMoves(account);
         } else if (read === 'loans') {
-          value = await reads.loans(account);
+          value = await reads.loans(account, typeof arg === 'string' ? new Date(arg) : undefined);
         } else if (read === 'feeTier') {
           value = { ...(await reads.feeStatus(account)), test: isTestVenue(reads.venue) };
         } else value = await reads.positions(account);

@@ -466,11 +466,15 @@ export abstract class HyperliquidCore {
     return parseJson(await this.infoText(body, how));
   }
 
-  /** The answer, and when it was asked for: what happened after that can be missing from it, also where it was kept since. */
-  protected async infoAsked(body: Record<string, Json>): Promise<{ readonly answer: Json; readonly askedAt: Date }> {
-    const now = this.clock();
-    const answer = await this.info(body);
-    const kept = this.kept.get(JSON.stringify(body));
+  /**
+   * The answer, and when it was asked for: what happened after that can be missing from it, also where it was kept since. `since`: one that was asked
+   * for before then isn't enough.
+   */
+  protected async infoAsked(body: Record<string, Json>, since?: Date): Promise<{ readonly answer: Json; readonly askedAt: Date }> {
+    const [now, key] = [this.clock(), JSON.stringify(body)];
+    const old = since !== undefined && (this.kept.get(key)?.askedMs ?? -Infinity) < since.getTime();
+    const answer = await this.info(body, { fresh: old });
+    const kept = this.kept.get(key);
     return { answer, askedAt: kept ? new Date(kept.askedMs) : now };
   }
 

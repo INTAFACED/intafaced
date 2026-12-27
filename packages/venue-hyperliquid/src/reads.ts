@@ -1913,15 +1913,18 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * External: the list of moves names every loan (`borrowLend`), and that list is read anyway for what came and left. So an account that never had one
    * costs no question more. With portfolio margin the balances count both themselves: `total` has what is lent (`supplied`) and is below zero by
    * what is owed (`borrowed`), as six such accounts said that day.
+   *
+   * `since`: what lies in the account changed then, so an answer from before doesn't count beside it. `asOf` is when the older of the two was asked for.
    */
-  async loans(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLoan[]>> {
+  async loans(account: UserVenueAccount, since?: Date): Promise<AsOf<readonly UserVenueLoan[]>> {
     const user = this.user(account);
-    if (!(await this.hadLoans(user))) return this.asOf([]);
+    const { had, askedAt } = await this.hadLoans(user, since);
+    if (!had) return this.asAsked([], askedAt);
     const mode = await this.reportedMode(account);
-    if (mode === 'portfolio_margin') return this.asOf([]);
+    if (mode === 'portfolio_margin') return this.asAsked([], askedAt);
     if (mode === null) throw new Error('venue answer: the account mode is not said, so nobody knows whether its balances count its loans');
-    const [raw, { tokenNames }] = await Promise.all([this.info({ type: 'borrowLendUserState', user }), this.loadMarkets()]);
-    const value = arr(obj(raw, 'borrowLendUserState').tokenToState, 'loans').flatMap((row): UserVenueLoan[] => {
+    const [raw, { tokenNames }] = await Promise.all([this.infoAsked({ type: 'borrowLendUserState', user }, since), this.loadMarkets()]);
+    const value = arr(obj(raw.answer, 'borrowLendUserState').tokenToState, 'loans').flatMap((row): UserVenueLoan[] => {
       const [token, state] = arr(row, 'a loan');
       const now = obj(state, 'a loan');
       const [lent, owed] = [amt(obj(now.supply, 'lent').value, 'lent'), amt(obj(now.borrow, 'owed').value, 'owed')];
@@ -1930,16 +1933,20 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       if (asset === undefined) throw new Error('venue answer: a loan in a token that is not listed');
       return [{ asset, lent, owed }];
     });
-    return this.asOf(value.sort((a, b) => a.asset.localeCompare(b.asset)));
+    return this.asAsked(
+      value.sort((a, b) => a.asset.localeCompare(b.asset)),
+      raw.askedAt < askedAt ? raw.askedAt : askedAt,
+    );
   }
 
   /** Whether the list of moves names a loan. Also yes for one too long for a single answer, as long as nobody read it to its end: that takes more than the question it would save. */
-  private async hadLoans(user: string): Promise<boolean> {
+  private async hadLoans(user: string, since: Date | undefined): Promise<{ readonly had: boolean; readonly askedAt: Date }> {
     const isLoan = (entry: Json) => obj(obj(entry, 'ledger update').delta, 'ledger delta').type === 'borrowLend';
     const { before, startTime } = this.longLedgers.get(user) ?? { before: [], startTime: 0 };
-    if (before.some(isLoan)) return true;
-    const last = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime }), 'ledger updates');
-    return last.length >= LEDGER_UPDATES_SURELY_WHOLE || last.some(isLoan);
+    if (before.some(isLoan)) return { had: true, askedAt: this.clock() };
+    const { answer, askedAt } = await this.infoAsked({ type: 'userNonFundingLedgerUpdates', user, startTime }, since);
+    const last = arr(answer, 'ledger updates');
+    return { had: last.length >= LEDGER_UPDATES_SURELY_WHOLE || last.some(isLoan), askedAt };
   }
 
   private keepLongLedger(user: string, read: LongLedger): void {

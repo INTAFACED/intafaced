@@ -23,7 +23,7 @@ import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { createVenueAccountApi, type VenueListedWithdrawal } from '../../features/protocol/venue-wallet/venue-account-api';
 import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import type { ApiResult } from '../../shared/api';
-import type { Account, Event, Fill, Guard, Live, Order, Past, Known, Point, Position, Quote, Range, Who } from '../plug';
+import type { Account, Event, Fill, Guard, Live, Order, Past, Known, Point, Position, Quote, Range, Time, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
 import { quote } from './market';
 import { tradesInCents } from './money/cents';
@@ -219,15 +219,21 @@ export const who = live<Who>(
 
 // ---------------------------------------------------------------- the account
 
-const lentAndOwed = own<VenueLoan[]>(
-  (one) => `next-loans:${one}`,
-  (from, one, signal) => orNone(from.loans(one, signal)),
-  TERMS_MS,
+const lentAndOwed = perKey((since) =>
+  own<VenueLoan[]>(
+    (one) => (since === '0' ? `next-loans:${one}` : `next-loans:${one}:${since}`),
+    (from, one, signal) => orNone(from.loans(one, signal, since === '0' ? undefined : new Date(Number(since)).toISOString())),
+    TERMS_MS,
+    SLOW_MS,
+  ),
 );
-/** What they lend out and owe at the exchange, coin by coin: in no balance, and in none of the account's figures. Play money has no loans. */
-export const loans = (get: Get): Answer<readonly VenueLoan[]> => {
+/**
+ * What they lend out and owe at the exchange, coin by coin: in no balance, and in none of the account's figures. Asked for after `since`, for that is
+ * when what lies in the account changed. Play money has no loans.
+ */
+export const loans = (get: Get, since: Time = 0): Answer<readonly VenueLoan[]> => {
   const { up } = get(venueStatus);
-  return up?.venue.practice ? { value: [], at: Date.now() } : lentAndOwed(get);
+  return up?.venue.practice ? { value: [], at: Date.now() } : lentAndOwed(String(since))(get);
 };
 
 /** What lies in the exchange's vaults: beside the account, and in none of its figures. */
