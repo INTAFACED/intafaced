@@ -4,7 +4,8 @@
  * and reads from its own words where it has to lead. A new screen joins with one line in `SCREENS`, a new word in `MEANS`. TEST figures.
  */
 import * as React from 'react';
-import { act, type JSX, type ReactNode } from 'react';
+import type { JSX, ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cell } from './live/cell.ts';
@@ -20,6 +21,7 @@ import { PageOf } from './ui/columns/pages.tsx';
 import { Yours, Moves } from './ui/columns/coin.tsx';
 import { Stage } from './ui/glass/stage.tsx';
 import { GlassHome } from './ui/glass/home.tsx';
+import { openSize, pageSize } from './base/size.ts';
 import { MarketsRoom } from './ui/glass/markets.tsx';
 import { MoneyRoom } from './ui/glass/money.tsx';
 import { ActivityRoom } from './ui/glass/activity.tsx';
@@ -57,8 +59,21 @@ import './ui/desk/Commands.tsx';
 import './ui/desk/parts/History.tsx';
 import './ui/desk/parts/Shared.tsx';
 
-// React writes the time of every part it draws for the browser's own tools. Nobody reads that here either.
-vi.hoisted(() => Reflect.deleteProperty(console, 'timeStamp'));
+// The app as people get it: React without the checks it has for whoever writes the app, which would take half of the time here.
+const waits = vi.hoisted(() => {
+  process.env['NODE_ENV'] = 'production';
+  const later = setImmediate,
+    waits = { open: 0, turn: () => new Promise<void>((then) => void later(() => then())) };
+  // What React puts off is counted, so a law goes on exactly when all of it is done.
+  globalThis.setImmediate = ((does: (...x: unknown[]) => void, ...x: unknown[]) => {
+    waits.open++;
+    return later(() => {
+      waits.open--;
+      does(...x);
+    });
+  }) as typeof setImmediate;
+  return waits;
+});
 // React checks and describes every element it makes for whoever writes the app. Here a million are made, and what is drawn is the same without that.
 vi.mock('react/jsx-dev-runtime', async () => {
   const { Fragment } = await import('react');
@@ -87,10 +102,20 @@ vi.mock('react/jsx-dev-runtime', async () => {
   };
   return { Fragment, jsxDEV };
 });
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-// React keeps the call stack of every element it makes, which takes a third of the time here and is read by nobody. Without this line all is the same, only slower.
-const inside: unknown = Reflect.get(React, '__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE');
-if (inside instanceof Object) Object.defineProperty(inside, 'recentlyCreatedOwnerStacks', { get: () => 1e9, set: (): void => {} });
+/** Does it, and goes on once the page shows all that came of it. */
+function act<T>(does: () => Promise<T>): Promise<T>;
+function act(does: () => void): void;
+function act(does: () => unknown): unknown {
+  let got: unknown;
+  flushSync(() => void (got = does()));
+  if (!(got instanceof Promise)) return undefined;
+  return got.then(async (is: unknown) => {
+    // Whatever was promised comes first.
+    await new Promise<void>((then) => process.nextTick(then));
+    while (waits.open) await waits.turn();
+    return is;
+  });
+}
 const NOW = Date.UTC(2026, 11, 24, 12),
   HOUR = 3_600_000;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -1912,12 +1937,17 @@ async function escape(small?: HTMLElement | null): Promise<void> {
 const FOLDS = /^(More|At each level)\b/;
 /** What a press opens says so, and the same press or Escape closes it, with the focus where it was. */
 async function folds(): Promise<string[]> {
-  const out: string[] = [];
+  const out: string[] = [],
+    kinds = new Map<string, number>();
   for (let i = 0; i < here('button[aria-expanded]').length; i++) {
     const one = (): HTMLElement => here('button[aria-expanded]')[i] ?? document.createElement('b');
     const says = wordsOf(one()),
       open = (): boolean => one().getAttribute('aria-expanded') === 'true';
     if (open()) continue;
+    // Many of a kind, such as the rows of a list or the boxes of the desk, are one list in the code.
+    const kind = one().className || (says.endsWith(' box') ? 'box' : says);
+    kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
+    if (kinds.get(kind)! > 3) continue;
     await press(one());
     if (!open()) {
       if (!opened.length && !box.querySelector('[inert]')) out.push(`“${says}” doesn’t open`);
@@ -1979,6 +2009,21 @@ async function choices(): Promise<string[]> {
   return out;
 }
 
+/** The arrows walk over the days of a calendar: one on, one back, a week down and up. */
+async function calendar(): Promise<string[]> {
+  const all = here('[data-day]:not(:disabled)'),
+    one = all[Math.min(8, all.length - 1)];
+  if (all.length < 15 || !one) return [];
+  const on = (): number => Number((document.activeElement as HTMLElement).dataset['day']),
+    went: number[] = [];
+  act(() => one.focus());
+  const from = on();
+  for (const k of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
+    await key(document.activeElement!, k);
+    went.push(Math.round((on() - from) / 86_400_000));
+  }
+  return went.join() === '1,8,7,0' ? [] : [`the arrows lead from a day to ${went.join()}`];
+}
 /** What a press chose, a second one lets go where nothing had to be chosen; and what puts all back puts back all. */
 async function again(): Promise<string[]> {
   const out: string[] = [],
@@ -2019,7 +2064,7 @@ async function again(): Promise<string[]> {
 async function clears(): Promise<string[]> {
   const out: string[] = [];
   // Enter in what looks for something takes the first of what it found.
-  const first = here('input').find((x) => /or any other$/.test((x as HTMLInputElement).placeholder)) as HTMLInputElement | undefined;
+  const first = here('input').find((x) => (x as HTMLInputElement).placeholder.endsWith('or any other')) as HTMLInputElement | undefined;
   if (first) {
     await typeIn(first, 'sol');
     opened.length = 0;
@@ -2272,6 +2317,16 @@ async function fields(): Promise<string[]> {
         own?.isConnected ? own : here('button').find((x) => (code ? /^Confirm\b/ : /\bEnter$/).test(wordsOf(x)));
     // The leverage has a window of its own, and Enter only ends the typing there.
     if (field.closest('.marginChoices')) continue;
+    if (field.inputMode === 'decimal' && !field.readOnly) {
+      // Where the arrows change a number, up is more and down is less.
+      await typeIn(field, '50');
+      const at = [Number(field.value)];
+      for (const k of ['ArrowUp', 'ArrowDown', 'ArrowDown']) {
+        await key(field, k);
+        at.push(Number(field.value));
+      }
+      if (new Set(at).size > 1 && !(at[1]! > at[0]! && at[2]! < at[1]! && at[3]! < at[2]!)) out.push(`the arrows make ${at.join(', ')}`);
+    }
     await typeIn(field, code ? '123456' : field.max && Number(field.max) < 50 ? field.max : '50');
     await settle();
     const b = main();
@@ -2306,11 +2361,17 @@ const button = (words: string | RegExp, where: ParentNode = document): HTMLEleme
   return b;
 };
 const WAYS_OUT = ['cross', 'Escape', 'Back', 'veil'];
-const lies = (): Element | undefined =>
-  [...document.getElementsByTagName('*')]
-    .filter((x) => x.localName === 'dialog' || x.classList.contains('stage') || x.getAttribute('role') === 'dialog')
-    .filter((x) => !x.closest('[style*="display: none"],[popover]') && !(x.classList.contains('sh') && !x.classList.contains('on')))
-    .at(-1);
+const lies = (): Element | undefined => {
+  const all = document.getElementsByTagName('*');
+  for (let i = all.length; i--;) {
+    const x = all[i]!,
+      is = x.getAttribute('class') ?? '';
+    if (x.localName !== 'dialog' && !/(^| )stage( |$)/.test(is) && x.getAttribute('role') !== 'dialog') continue;
+    if (/(^| )sh( |$)/.test(is) && !/(^| )on( |$)/.test(is)) continue;
+    if (!x.closest('[style*="display: none"],[popover]')) return x;
+  }
+  return undefined;
+};
 const back = async (): Promise<void> => {
   history.back();
   await settle();
@@ -2358,7 +2419,7 @@ it.each(SCREENS)(
     const holds = controls(),
       had = held.get(_name.split(' ')[0]!) ?? new Set();
     held.set(_name.split(' ')[0]!, new Set([...had, ...holds]));
-    const all = [clears, keys, ends, toNow];
+    const all = [clears, keys, ends, toNow, calendar];
     if (holds.some((x) => !had.has(x))) {
       all.push(folds, choices, again, fields, pairs, arrows, sets);
       // On a page that only shows, nothing had to be chosen, so what is chosen first can go again.
@@ -2431,6 +2492,7 @@ it('the desk: a command typed in the search does what it says', async () => {
       () => (opened as Dest[]).some((d) => d['room'] === w.toLowerCase()),
     ]),
     ['Home', () => (opened as Dest[]).some((d) => d['room'] === 'home')],
+    ['Add Bollinger', () => /Bollinger|BB/.test(inSight())],
   ];
   for (const [words, done] of does) {
     opened.length = 0;
@@ -2507,10 +2569,31 @@ it('the desk: what a menu says of the boxes is what they become', async () => {
   expect(await pick('SOL')).toBe('SOL');
   expect(marks()).toBe(false);
   await menu('Order book box', 'Alone');
+  for (const group of ['Group 3', 'Group 2']) {
+    await press(button(new RegExp(group), document.querySelector('[data-open-popover]')!));
+    const on = here('[aria-label^="Changes market"] button[aria-pressed=true]').map(wordsOf);
+    expect([on.length, on[0]!.includes(group)]).toEqual([1, true]);
+  }
+  await press(button('Alone', document.querySelector('[data-open-popover]')!));
   // This one stays open for the next choice.
   await escape(document.querySelector<HTMLElement>('[data-open-popover]'));
   await pick('DOGE');
   expect(marks()).toBe(true);
+});
+// Catches: a “Smaller” that makes the desk bigger, or a size that doesn’t go back; the sums of the size have a test, its buttons none.
+it('the desk: its size goes down, up and back by the buttons that say so', async () => {
+  const end = openSize('desk', { sharp: 0.8, plain: 0.8 });
+  await show(desktop(plugOf()));
+  await press(button('Desk settings'));
+  await settle();
+  const first = pageSize.read()!,
+    sizes: number[] = [];
+  for (const says of ['Smaller', 'Bigger', 'Bigger', 'Back to the first size']) {
+    await press(here('.deskSize button').find((b) => wordsOf(b).includes(says))!);
+    sizes.push(Math.sign(Math.round((pageSize.read()! - first) * 100)));
+  }
+  await act(async () => end());
+  expect(sizes).toEqual([-1, 0, 1, 0]);
 });
 // Catches: a key of the desk’s own that moves, closes or fills another box than it says; they have no button.
 it('the desk: Alt with an arrow goes to the box beside, and with Enter that one fills the desk and gives it back', async () => {
@@ -2604,7 +2687,7 @@ it.each(WALKS)('%s: arrow down goes to the next row and arrow up to the one befo
       await settle();
       return on();
     };
-  const count = all().length;
+  const count = Math.min(all().length, 5);
   expect(count).toBeGreaterThan(1);
   if (on() < 0) {
     all()[0]!.focus();
@@ -2932,12 +3015,13 @@ it.each(SEARCHES)('%s: whatever the search offers does what it is called', async
   for (const words of ['', 'btc', 'nothing of this name']) {
     const led = new Map<string, string>();
     await ask(name, words);
-    const all = offers().map((b) => `${b.className} ${wordsOf(b)}`);
+    const rows = offers().map((b) => b.getAttribute('role') === 'option' || b.matches('.idea')),
+      all = offers().map((b) => `${b.className} ${wordsOf(b)}`);
     for (const [i, what] of all.entries()) {
       // What was offered for other words too leads where it led.
       const kind = plainly(what),
         like = done.get(kind) ?? 0;
-      if (done.has(what) || like > 1) continue;
+      if (done.has(what) || like > (rows[i] ? 1 : 0)) continue;
       done.set(what, 1).set(kind, like + 1);
       const field = await ask(name, words),
         b = offers()[i];
