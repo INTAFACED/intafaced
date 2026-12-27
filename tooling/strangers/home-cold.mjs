@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // How long Home needs from nothing, on this machine's real Google Chrome: an empty browser opens the built app, which gets the public market answers of one
 // morning after the time a server takes. Prints when the question, the first and the last of the big charts stand. TEST only: no account, no key, no order.
-import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import http from 'node:http';
+import { execFileSync, spawn } from 'node:child_process';
+import http2 from 'node:http2';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-const [site, out, runs = '5'] = process.argv.slice(2),
+const [sites, out, runs = '5'] = process.argv.slice(2),
   wait = (ms) => new Promise((r) => setTimeout(r, ms)),
   answers = JSON.parse(fs.readFileSync(new URL('./home-answers.json', import.meta.url), 'utf8')),
   /** What the server itself needed for an answer, measured on the beta. */ SERVER_MS = 120,
@@ -33,29 +33,40 @@ const TYPES = {
 };
 const packed = new Map();
 const missing = new Set();
-const server = http.createServer((q, r) => {
-  const url = new URL(q.url, 'http://x'),
-    zip = (type, body, more = {}) => {
-      const key = q.url;
-      if (!packed.has(key)) packed.set(key, /woff2|webp/.test(type) ? body : zlib.gzipSync(body));
-      r.writeHead(more.status ?? 200, {
-        'content-type': type,
-        ...(/woff2|webp/.test(type) ? {} : { 'content-encoding': 'gzip' }),
-        'cache-control': url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
-      }).end(packed.get(key));
-    };
-  if (url.pathname.startsWith('/api/')) {
-    const one = answers[url.pathname + (url.pathname.includes('candles') ? url.search : '')] ?? answers[url.pathname];
-    if (!one) missing.add(url.pathname);
-    return void setTimeout(
-      () => (one ? zip(one.t, one.b, { status: one.s }) : r.writeHead(503, { 'content-type': 'application/json' }).end('{}')),
-      SERVER_MS,
-    );
-  }
-  const file = path.join(site, path.normalize(url.pathname)),
-    there = !url.pathname.endsWith('/') && fs.existsSync(file) && fs.statSync(file).isFile() ? file : path.join(site, 'index.html');
-  zip(TYPES[path.extname(there).slice(1)] ?? 'application/octet-stream', fs.readFileSync(there));
-});
+// As in front of the beta: one encrypted line that carries many answers side by side.
+const pem = fs.mkdtempSync(path.join(os.tmpdir(), 'pem-'));
+execFileSync(
+  'openssl',
+  ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-keyout', 'key.pem', '-out', 'cert.pem'],
+  { cwd: pem, stdio: 'ignore', env: { ...process.env, MSYS_NO_PATHCONV: '1' } },
+);
+let site = '';
+const server = http2.createSecureServer(
+  { allowHTTP1: true, key: fs.readFileSync(path.join(pem, 'key.pem')), cert: fs.readFileSync(path.join(pem, 'cert.pem')) },
+  (q, r) => {
+    const url = new URL(q.url, 'http://x'),
+      zip = (type, body, more = {}) => {
+        const key = site + q.url;
+        if (!packed.has(key)) packed.set(key, /woff2|webp/.test(type) ? body : zlib.gzipSync(body));
+        r.writeHead(more.status ?? 200, {
+          'content-type': type,
+          ...(/woff2|webp/.test(type) ? {} : { 'content-encoding': 'gzip' }),
+          'cache-control': url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+        }).end(packed.get(key));
+      };
+    if (url.pathname.startsWith('/api/')) {
+      const one = answers[url.pathname + (url.pathname.includes('candles') ? url.search : '')] ?? answers[url.pathname];
+      if (!one) missing.add(url.pathname);
+      return void setTimeout(
+        () => (one ? zip(one.t, one.b, { status: one.s }) : r.writeHead(503, { 'content-type': 'application/json' }).end('{}')),
+        SERVER_MS,
+      );
+    }
+    const file = path.join(site, path.normalize(url.pathname)),
+      there = !url.pathname.endsWith('/') && fs.existsSync(file) && fs.statSync(file).isFile() ? file : path.join(site, 'index.html');
+    zip(TYPES[path.extname(there).slice(1)] ?? 'application/octet-stream', fs.readFileSync(there));
+  },
+);
 // The stream of prices opens and stays quiet: the prices of the first answer stand.
 server.on('upgrade', (q, s) => {
   const accept = crypto
@@ -65,10 +76,10 @@ server.on('upgrade', (q, s) => {
   s.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   s.on('error', () => {});
 });
-await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-const HERE = `http://127.0.0.1:${server.address().port}`;
+await new Promise((ok) => server.listen(0, 'localhost', ok));
+const HERE = `https://localhost:${server.address().port}`;
 
-const WATCH = `(() => { if (location.protocol !== 'http:') return; const T = (window.__t = {}); let had = 0, n = 0; const see = (k, t) => { T[k] ??= Math.round(t); };
+const WATCH = `(() => { if (location.protocol !== 'https:') return; const T = (window.__t = {}); let had = 0, n = 0; const see = (k, t) => { T[k] ??= Math.round(t); };
   new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.duration > 90) (T.long ??= []).push(Math.round(e.startTime) + '+' + Math.round(e.duration)); }).observe({ type: 'longtask', buffered: true });
   const go = (t) => { n++; const all = document.querySelectorAll('.tile canvas.small').length, drawn = document.querySelectorAll('.tile canvas.small[data-drawn]').length;
     if (document.querySelector('.ft-input input')) see('question', t); if (all) see('boxes', t); if (drawn) see('first', t); if (all && drawn === all) { see('last', t); T.big = all; }
@@ -82,6 +93,7 @@ async function once(name, { latency, mbps, cpu, w, h }, start) {
         '--no-first-run',
         '--no-default-browser-check',
         '--remote-debugging-port=0',
+        '--ignore-certificate-errors',
         `--user-data-dir=${dir}`,
         '--window-position=0,0',
         `--window-size=${w},${h + 87}`,
@@ -100,12 +112,19 @@ async function once(name, { latency, mbps, cpu, w, h }, start) {
     setTimeout(() => no(new Error(`Chrome did not start: ${s.slice(-300)}`)), 40_000).unref();
   });
   const ws = new WebSocket(url),
+    asked = new Map(),
     open = new Map();
   await new Promise((r) => (ws.onopen = r));
   let id = 0;
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data),
-      one = open.get(m.id);
+      one = open.get(m.id),
+      x = m.params,
+      it = x?.requestId && asked.get(x.requestId);
+    if (m.method === 'Network.requestWillBeSent') asked.set(x.requestId, { u: x.request.url.replace(HERE, ''), a: x.timestamp });
+    if (it && m.method === 'Network.responseReceived') it.f = x.timestamp;
+    if (it && m.method === 'Network.loadingFinished') it.e = x.timestamp;
+    if (it && m.method === 'Network.loadingFailed') it.no = x.errorText;
     if (one) (open.delete(m.id), m.error ? one.no(new Error(m.error.message)) : one.go(m.result));
   };
   const send = (method, params = {}, sessionId) =>
@@ -160,6 +179,20 @@ async function once(name, { latency, mbps, cpu, w, h }, start) {
     const shot = await send('Page.captureScreenshot', { format: 'png' }, S).catch(() => null);
     if (shot) fs.writeFileSync(path.join(out, `${name.replace(/\W+/g, '-')}.png`), Buffer.from(shot.data, 'base64'));
   }
+  // Where the time went: always for the first of each kind, and for one that was far slower than it should be.
+  if (start === 'home' && (/ 1$/.test(name) || (words.last ?? 1e9) > 5000)) {
+    const all = [...asked.values()],
+      zero = Math.min(...all.map((x) => x.a));
+    for (const x of all.filter((x) => !/coins\//.test(x.u)).slice(0, 70))
+      console.log(
+        'LINE',
+        name,
+        String(Math.round((x.a - zero) * 1000)).padStart(6),
+        `+${x.f ? Math.round((x.f - x.a) * 1000) : '-'}`.padStart(6),
+        `+${x.e ? Math.round((x.e - x.a) * 1000) : (x.no ?? 'open')}`.padStart(6),
+        x.u.slice(0, 110),
+      );
+  }
   await send('Browser.close').catch(() => {});
   await wait(400);
   p.kill();
@@ -176,26 +209,30 @@ const ways = [
   ['desk, then own trades', HOME, 'desk'],
 ];
 console.log('COLD', os.cpus()[0]?.model, os.cpus().length, 'cores');
+const versions = sites
+  .split(',')
+  .map((one) => one.split('='))
+  .map(([name, dir]) => ({ name, dir }));
 for (const [name, how, start] of ways) {
-  const all = [];
-  for (let i = 1; i <= +runs; i++) {
-    const t = await Promise.race([once(`${name} ${i}`, how, start), wait(60_000).then(() => ({ no: 'answer in a minute' }))]).catch(
-      (e) => ({ no: e.message }),
+  const all = new Map(versions.map((v) => [v.name, []]));
+  for (let i = 1; i <= +runs; i++)
+    for (const v of versions) {
+      site = v.dir;
+      const t = await Promise.race([
+        once(`${v.name}, ${name} ${i}`, how, start),
+        wait(60_000).then(() => ({ no: 'answer in a minute' })),
+      ]).catch((e) => ({ no: e.message }));
+      if (i === 1) console.log('COLD', name, '|', t.gpu);
+      console.log('COLD', `  ${v.name} ${i}:`, JSON.stringify({ ...t, gpu: undefined }));
+      all.get(v.name).push(t);
+    }
+  for (const [who, list] of all) {
+    const row = (k) => list.map((x) => x[k] ?? 99_999).sort((a, b) => a - b);
+    console.log(
+      'COLD',
+      `  = ${who}, ${name}: question ${row('question')[list.length >> 1]} ms, first big chart ${row('first')[list.length >> 1]} ms, all ${row('last')[list.length >> 1]} ms (${row('last').join(' ')})`,
     );
-    if (i === 1) console.log('COLD', name, '|', t.gpu);
-    console.log('COLD', `  ${i}:`, JSON.stringify({ ...t, gpu: undefined }));
-    all.push(t);
   }
-  const mid = (k) =>
-    all
-      .map((x) => x[k])
-      .filter((x) => x !== undefined)
-      .sort((a, b) => a - b)
-      .at(all.length >> 1);
-  console.log(
-    'COLD',
-    `  middle of ${all.length}: question ${mid('question')} ms, first big chart ${mid('first')} ms, all ${mid('last')} ms`,
-  );
 }
 if (missing.size) console.log('COLD no answer kept for', [...missing].join(' '));
 process.exit(0);
