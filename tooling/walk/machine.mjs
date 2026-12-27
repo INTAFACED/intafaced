@@ -217,7 +217,19 @@ async function stand() {
   const screens = async (print) => {
     for (const [size, t] of Object.entries(opened)) print(`the ${size} screen then: ${await t.snap(`error-${Date.now()}`).catch(kit.why)}`);
   };
+  /** The exchange lists its markets a moment after the servers answer. Who is in before that stands before "Market unavailable". */
+  const listed = async () => {
+    const began = Date.now();
+    const asks = () => fetch(`http://127.0.0.1:${STACK_PORTS.customer}/api/v1/venue/market-states`).then((r) => r.json());
+    const some = async () => (await asks().catch(() => null))?.value?.markets?.length;
+    while (!(await some())) {
+      if (Date.now() - began > 30_000) throw new Error('the exchange lists no market');
+      await kit.wait(250);
+    }
+    console.log(`markets listed after ${Date.now() - began} ms`);
+  };
   const getIn = async () => {
+    await listed();
     const t = await open();
     await kit.signUp(t, who);
     user = (await kit.getFunded(t)).address.toLowerCase();
