@@ -18,13 +18,14 @@ vi.stubGlobal('window', new EventTarget());
 const { walkOf } = await import('../../../customer/src/next/live/risk/walk');
 afterEach(() => void vi.useRealTimers());
 
+type Walk = ReturnType<typeof walkOf>;
 type Days = Readonly<Record<MarketId, WorstDayMove>>;
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: NOW }), watch: () => () => undefined });
 const RUN = ['run by another account'];
 
 /** What ⌘K fills in when somebody asks "Am I safe?" and presses its button. Null: it offers no stop. */
-function inSearch(x: Exchange, days: Days): { market: MarketId; stop: string } | null {
+function inSearch(x: Exchange, days: Days, walk: Walk): { market: MarketId; stop: string } | null {
   const reading = x.reading();
   const facts = factsOf({ ...reading, until: NOW + DAY, known: new Set(RUN) });
   const held = reading.account.places.flatMap(({ positions }) => positions);
@@ -69,7 +70,7 @@ function inSearch(x: Exchange, days: Days): { market: MarketId; stop: string } |
     quote: () => live(partial({})),
     book: () => live({ bids: [], asks: [] }),
     say: () => ({ draft: null, parts: [], problems: [], next: [] }),
-    walkAway: live(partial<Leaving>({ walk: walkOf(ownOf(x), days) })),
+    walkAway: live(partial<Leaving>({ walk })),
     lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null), worstDay: live(days) }),
   });
   const box = new Command(plug, { here: () => markets[0]!.id, open: () => undefined, prepareStop }, { now: () => NOW });
@@ -120,10 +121,12 @@ describe('one trade has one stop', () => {
         x.stops = i % 3 === 0 ? [] : x.stops.filter(({ whole }) => whole);
         x.closes = [];
         const days = Object.fromEntries(x.held.map(({ id }, n) => [symbolOf(id), { down: ['0.08', '0.17', '0.31'][(i + n) % 3]!, up: ['0.42', '0.09', '0.2'][(i + n) % 3]! }])); // prettier-ignore
-        const search = inSearch(x, days);
+        // One check of the account: the search shows it, and its line says below what the app couldn't read.
+        const walk = walkOf(ownOf(x), days);
+        const search = inSearch(x, days, walk);
         if (search === null || x.stops.some(({ id }) => symbolOf(id) === search.market)) continue;
         // The app doesn't read the money behind another list, and then its check says so. Everybody else can.
-        if (bookIsShort(x) || walkOf(ownOf(x), days).line.startsWith('I couldn’t read the money')) continue;
+        if (bookIsShort(x) || walk.line.startsWith('I couldn’t read the money')) continue;
         const page = onPage(x, days).get(search.market) ?? null;
         // Nothing can close it by force, or the market takes no stop for all of it: then the page names no price that could differ.
         if (page === null) continue;

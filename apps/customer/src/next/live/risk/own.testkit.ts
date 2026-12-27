@@ -10,6 +10,8 @@ export function ownOf(x: Exchange, more: Partial<Own> = {}): Own {
   const { terms } = account;
   const all = account.places.flatMap(({ positions }) => positions);
   const profit = all.reduce((sum, one) => sum + one.profit, 0n);
+  /** The check asks for the same book each time it tries a repair. */
+  const books = new Map<string, ReturnType<Own['book']>>();
   return {
     now: NOW,
     at: account.atMs,
@@ -89,9 +91,15 @@ export function ownOf(x: Exchange, more: Partial<Own> = {}): Own {
       return at === undefined ? null : str(at);
     },
     book: (market) => {
+      const was = books.get(market);
+      if (was !== undefined) return was;
       const { bids, asks, atMs } = book(market.replace(/-PERP$/, ''))!;
       const plain = (rows: typeof bids) => rows.map(({ price, size }) => ({ price: str(price), size: str(size) }));
-      return { bids: plain(bids), asks: plain(asks), at: atMs };
+      // Both sides of a made-up book are the same lines.
+      const lines = plain(bids);
+      const one = { bids: lines, asks: asks === bids ? lines : plain(asks), at: atMs };
+      books.set(market, one);
+      return one;
     },
     how: { mode: x.shares ? 'unified' : 'standard' },
     crossEquity: x.shares ? null : str(account.places.find(({ list }) => list === '')!.equity),

@@ -319,12 +319,21 @@ export class Exchange {
   /** One look at it, at any moment. */
   reading(now = NOW): Reading {
     const of = (id: string): Held | undefined => this.held.find((p) => p.id === id);
+    /** Asked for again and again in one look, and made exact once. */
+    const lives = new Map<string, Pick<Held, 'mark' | 'index' | 'funding'> & { live: NonNullable<ReturnType<Look['live']>> }>();
     const look: Look = {
       now,
       market: (id) => RULES.get(id) ?? null,
       live: (id) => {
         const p = of(id);
-        return p === undefined ? null : { mark: exact(p.mark), index: exact(p.index ?? p.mark), funding: exact(p.funding), change: null };
+        if (p === undefined) return null;
+        const was = lives.get(id);
+        // The account may have moved on since: then its numbers are other ones.
+        if (was !== undefined && was.mark === p.mark && was.index === p.index && was.funding === p.funding) return was.live;
+        const { mark, index, funding } = p;
+        const live = { mark: exact(mark), index: exact(index ?? mark), funding: exact(funding), change: null };
+        lives.set(id, { mark, index, funding, live });
+        return live;
       },
       mark: (id) => look.live(id)?.mark ?? null,
     };
