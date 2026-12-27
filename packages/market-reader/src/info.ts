@@ -90,6 +90,8 @@ export interface Asked {
   readonly answer: Promise<Json>;
   /** When it went out, the last time if it had to go twice. Null: it still waits. */
   sentMs(): number | null;
+  /** How long it still stands in the line at least; 0 once it is out. */
+  goesInMs(): number;
   /** Somebody asks for the same thing again: it moves to the front of their turn. With `later` it keeps its place. */
   want(turn: ReadTurn): void;
 }
@@ -213,7 +215,14 @@ export class InfoLine {
       this.send();
     };
     want(turn);
-    return { answer, want, sentMs: () => one.sentMs };
+    return { answer, want, sentMs: () => one.sentMs, goesInMs: () => this.goesInMs(one) };
+  }
+
+  /** Whoever stands first in its turn goes first, however little the ones behind would take. */
+  private goesInMs(one: Waiting): number {
+    if (!this.waiting.has(one)) return 0;
+    const first = this.next().find(({ turn }) => turn === one.turn) ?? one;
+    return Math.max(this.waitFor(one.turn, one.weight), this.waitFor(first.turn, first.weight));
   }
 
   /** How long until a chart would be read. */
