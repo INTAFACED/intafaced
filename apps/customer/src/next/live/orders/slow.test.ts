@@ -28,12 +28,13 @@ const half: Draft = { do: 'close', market: BTC, share: '0.5', kind: 'market' };
 function slow(more: object = {}) {
   const x = exchange();
   /** True: always. A market: only about that one. */
-  const quiet: Record<'positions' | 'prepare' | 'submit' | 'builderFeeApproval' | 'protectionAgent', boolean | string> = {
+  const quiet: Record<'positions' | 'prepare' | 'submit' | 'builderFeeApproval' | 'protectionAgent' | 'feeTier', boolean | string> = {
     positions: false,
     prepare: false,
     submit: false,
     builderFeeApproval: false,
     protectionAgent: false,
+    feeTier: false,
   };
   let speak: (() => void)[] = [];
   const venue = new Proxy(x.asked.venue as Record<string, (...asked: unknown[]) => Promise<unknown>>, {
@@ -60,7 +61,14 @@ function slow(more: object = {}) {
     tab,
     quiet,
     async speaks() {
-      Object.assign(quiet, { positions: false, prepare: false, submit: false, builderFeeApproval: false, protectionAgent: false });
+      Object.assign(quiet, {
+        positions: false,
+        prepare: false,
+        submit: false,
+        builderFeeApproval: false,
+        protectionAgent: false,
+        feeTier: false,
+      });
       for (const go of speak) go();
       speak = [];
       await vi.advanceTimersByTimeAsync(5_000);
@@ -309,4 +317,55 @@ it('shows what was read ahead about our fee, says that it is reading it, and con
   await speaks();
   expect(said).toMatchObject({ refused: 'next.fee_unread', words: expect.stringMatching(/^We can't see right now/) });
   expect(x.state.submits).toBe(0);
+});
+
+// Catches: Home saying on every load that the fees aren't known, while the first answer about them was only on its way (#19619).
+it('says that it is reading the fees until the first answer about them, and only then that they are not known', async () => {
+  const known = (value: string) => ({ known: true as const, value });
+  for (const own of [{ makerFeeBps: known('1.5'), takerFeeBps: known('4.5') }, null]) {
+    const x = slow();
+    const venue = x.x.asked.venue as Record<'markets' | 'feeTier', () => Promise<{ data: { value: object[] } }>>;
+    const { markets, feeTier } = venue;
+    // The exchange's public list names no fee: only the account's own answer does.
+    Object.assign(venue, {
+      markets: async () => {
+        const all = await markets();
+        const value = all.data.value.map((one) => ({ ...one, takerFeeBps: { known: false }, makerFeeBps: { known: false } }));
+        return { ...all, data: { ...all.data, value } };
+      },
+      feeTier: async () => {
+        const all = await feeTier();
+        return { ...all, data: { ...all.data, value: { account: own && { perpetual: own, spot: own } } } };
+      },
+    });
+    x.quiet.feeTier = true;
+    const size = { in: 'risk', amount: '100' } as const;
+    const byRisk = { ...buy, size } as Draft;
+    const ladder: Draft = {
+      do: 'ladder',
+      market: BTC,
+      side: 'long',
+      size,
+      from: '49500',
+      to: '49000',
+      count: 3,
+      stop: '48000',
+      target: 'none',
+    };
+    x.tab.preview(byRisk);
+    await vi.advanceTimersByTimeAsync(100);
+    const about = (draft: Draft) => x.tab.preview(draft).problems.filter((one) => one.field === 'size');
+    for (const draft of [byRisk, ladder]) {
+      expect(about(draft)).toMatchObject([{ words: 'Reading the fees.', weight: 'stops', reading: true }]);
+      expect(x.tab.preview(draft).size).toBeNull();
+    }
+    await x.speaks();
+    for (const draft of [byRisk, ladder]) {
+      if (own) expect(about(draft)).toEqual([]);
+      else {
+        expect(about(draft)).toMatchObject([{ words: expect.stringMatching(/^The fees aren't known right now/), weight: 'stops' }]);
+        expect(about(draft)[0]).not.toHaveProperty('reading');
+      }
+    }
+  }
 });

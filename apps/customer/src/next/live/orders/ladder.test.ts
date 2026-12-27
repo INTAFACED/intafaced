@@ -480,7 +480,7 @@ describe('the plan of a ladder', () => {
     );
     expect(words).not.toMatch(/average|margin|lose|loss|fees|leaps|USDC/);
     expect(planned(ladder({ size: { in: 'base', amount: '0.004' }, leverage: '3' })).words).toBe(
-      `Set your leverage in BTC to 3x, cross margin. Buy 0.004 BTC with 3 orders between 49,000 and 49,500. They have no auto-sell. ${end}`,
+      `Set your leverage in BTC to 3×, cross margin. Buy 0.004 BTC with 3 orders between 49,000 and 49,500. They have no auto-sell. ${end}`,
     );
     const sell = ladder({ side: 'short', from: '51000', to: '50500', target: '48000', lasts: 'maker only' });
     expect(planned(sell).words).toBe(
@@ -1085,7 +1085,7 @@ describe('sending a ladder', () => {
       faulty(x, null, 'orders');
       expect(await running(tab.send(other))).toMatchObject({
         result: 'refused',
-        words: `${NAMES[0]} wasn't placed. Not today. ${NAMES[1]} wasn't sent. ${NAMES[2]} wasn't sent. This did go through before it: Set your leverage in BTC to 10x, cross margin.`,
+        words: `${NAMES[0]} wasn't placed. Not today. ${NAMES[1]} wasn't sent. ${NAMES[2]} wasn't sent. This did go through before it: Set your leverage in BTC to 10×, cross margin.`,
       });
     });
 
@@ -1098,7 +1098,7 @@ describe('sending a ladder', () => {
       const answer = await running(tab.send(made));
       expect(lines(answer)).toEqual([
         `done: ${NAMES[0]} was placed.`,
-        `refused: ${NAMES[1]} wasn't placed. The exchange turned down the stop, so the order was taken back. Nothing was bought or sold.`,
+        `refused: ${NAMES[1]} wasn't placed. The exchange turned down the auto-sell, so the order was taken back. Nothing was bought or sold.`,
         `refused: ${NAMES[2]} wasn't sent.`,
       ]);
       expect(bids(x)).toEqual(ALL.slice(0, 1));
@@ -1261,7 +1261,7 @@ describe('sending a ladder', () => {
       x.state.onTheWay = () => (x.state.submits === 2 ? (x.faults.set(BTC, 'stops'), does.wallet()) : undefined);
       expect(lines(await running(tab.send(made)))).toEqual([
         `done: ${NAMES[0]} was placed.`,
-        `refused: ${NAMES[1]} was placed. The exchange turned down the stop at 48,000. Another wallet is connected now. It stays without a stop.`,
+        `refused: ${NAMES[1]} was placed. The exchange turned down the auto-sell at 48,000. Another wallet is connected now. It stays without an auto-sell.`,
         `refused: ${NAMES[2]} wasn't sent.`,
       ]);
       expect(by.ready.map(([owner]) => owner)).toEqual([OWNER, OWNER]);
