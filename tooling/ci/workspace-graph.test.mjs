@@ -85,6 +85,15 @@ test('file-exact cross-package reads skip svc-trade on customer UI edits, includ
   );
 });
 
+// Catches: a change in the app that breaks Raycast's answers, their types or their guard, while every check of it is green (#19665, #19087).
+test("an edit of the app reaches Raycast's answers when they are made of that file, near or far, and only then", () => {
+  const reached = (file) => affectedPackagesForTask([file], { root: ROOT, ws, task: 'typecheck', crossReads }).packages;
+  assert.equal(reached('apps/customer/src/next/base/dec.ts').includes('intafaced-answers'), true, 'a file they import');
+  assert.equal(reached('apps/customer/src/features/session/page-session.ts').includes('intafaced-answers'), true, 'one behind it');
+  assert.equal(reached('apps/customer/src/app/boot.ts').includes('intafaced-answers'), false, 'one that only the app loads');
+  assert.deepEqual(Object.keys(exactCrossReadEdgesForFiles(['apps/customer/src/next/base/dec.ts'], crossReads)), ['apps/raycast']);
+});
+
 // Catches: shardMatrix re-introducing the unconditional svc-protocol Foundry shard on unrelated customer PRs, or dropping it when svc-protocol or one of its dependencies changes.
 test('shardMatrix skips svc-protocol shard when unaffected and keeps it when svc-protocol or its dependency changes', () => {
   const protoShards = shardList(testPackages(ROOT), SHARD_COUNT)

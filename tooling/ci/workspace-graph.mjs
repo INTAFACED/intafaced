@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EDGES_FILE } from './cross-package-reads.mjs';
@@ -107,6 +107,32 @@ function listTestFiles(root, ws) {
   return out;
 }
 
+const CODE = /\.[cm]?[jt]sx?$/;
+const LOADS = /(?:\bfrom|\bimport)\s*\(?\s*['"](\.{1,2}\/[^'"?]+)/g;
+const ENDINGS = ['', '.ts', '.tsx', '.mjs', '.js', '/index.ts', '/index.tsx'];
+
+/**
+ * The files outside `dir` that its own code is made of, followed from import to import. Raycast's answers are built from the app's
+ * sources and no manifest can say so: a change in the app broke their types and their guard twice, unseen until a run that checked all.
+ */
+export function sourcesOutside(root, dir) {
+  const own = `${posixPath(dir)}/`;
+  const list = execFileSync('git', ['ls-files', '--', own], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
+  const todo = list.split('\n').filter((f) => CODE.test(f) && existsSync(join(root, f)));
+  const seen = new Set(todo);
+  while (todo.length) {
+    const file = todo.pop();
+    for (const [, spec] of readFileSync(join(root, file), 'utf8').matchAll(LOADS)) {
+      const named = posixPath(relative(root, resolve(root, dirname(file), spec)));
+      const found = ENDINGS.map((end) => named + end).find((f) => statSync(join(root, f), { throwIfNoEntry: false })?.isFile());
+      if (!found || seen.has(found)) continue;
+      seen.add(found);
+      if (CODE.test(found)) todo.push(found);
+    }
+  }
+  return [...seen].filter((f) => !f.startsWith(own)).sort();
+}
+
 export function scanFileExactCrossReads(root = ROOT, ws = loadWorkspace(root)) {
   const dirs = new Set(ws.byDir.keys());
   const exact = [];
@@ -150,7 +176,13 @@ export function scanFileExactCrossReads(root = ROOT, ws = loadWorkspace(root)) {
   }
   const manualFile = join(root, EDGES_FILE);
   if (existsSync(manualFile)) {
-    const manual = JSON.parse(readFileSync(manualFile, 'utf8')).edges ?? {};
+    const { edges: manual = {}, builtFromSources = [] } = JSON.parse(readFileSync(manualFile, 'utf8'));
+    for (const readerPkg of builtFromSources) {
+      for (const file of sourcesOutside(root, readerPkg)) {
+        const targetPkg = packageDirOf(file);
+        if (targetPkg) exact.push({ readerPkg, readerFile: null, targetPkg, targetPrefix: file });
+      }
+    }
     for (const [readerPkg, targets] of Object.entries(manual)) {
       if (!dirs.has(readerPkg)) continue;
       for (const targetPkg of targets) {

@@ -4,6 +4,7 @@ import type { ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-proced
 import { exactUnits } from '../../../features/protocol/wallet/transfer';
 import { APP_CHAIN_ID, createExplorerApi, nativeCurrency, networkLabel } from '../../../features/protocol/plain';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
+import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
@@ -34,12 +35,12 @@ const allFunding = account.own<VenueFundingPayment[]>(
   LONG_MS,
   AGAIN_MS,
 );
-const departed = account.own<Departed[]>(
+export const departed = account.own<Departed[]>(
   (one) => `next-departures:${one}`,
   (from, one, signal) => account.orNone(from.departures(one, signal)),
   15_000,
 );
-const apart = account.own<Apart[]>(
+export const apart = account.own<Apart[]>(
   (one) => `next-own-moves:${one}`,
   (from, one, signal) => account.orNone(from.ownMoves(one, signal)),
   15_000,
@@ -161,22 +162,33 @@ const passageOn = perKey((key) => {
     20_000,
   );
 });
-/** What moved in and out of the person's wallet, on each network it uses. */
-export function passages(get: Get): { name: string; chainId: number; now: Answer<Passage> }[] {
-  const [user, { address }, says] = [get(userId), get(owner), get(venueSays)];
-  if (user === null || address === null) return [];
-  // without it nothing says which coin is a dollar, nor which address is the exchange's own
-  if (!has(says)) return [{ name: networkLabel(APP_CHAIN_ID).name, chainId: APP_CHAIN_ID, now: says }];
+/** Each network the person's wallet uses, by what its list of moves is asked for. */
+function passageKeys(get: Get): { chainId: number; key: string }[] {
+  const [{ address }, says] = [get(owner), get(venueSays)];
+  if (address === null || !has(says)) return [];
   const up = says.value;
   return [...new Set([up?.chainId ?? APP_CHAIN_ID, APP_CHAIN_ID])].map((chainId) => {
     const sure = [
       ...(up?.deposit?.chainId === chainId ? [up.deposit.token] : []),
       ...(up?.withdrawalNetworks ?? []).filter((one) => one.chainId === chainId).map((one) => one.token),
     ];
-    const key = [chainId, address, takenName(up?.deposit), ...new Set(sure.map(low))].join(' ');
-    return { name: networkLabel(chainId).name, chainId, now: answered(get(passageOn(key))) };
+    return { chainId, key: [chainId, address, takenName(up?.deposit), ...new Set(sure.map(low))].join(' ') };
   });
 }
+/** What moved in and out of the person's wallet, on each network it uses. */
+export function passages(get: Get): { name: string; chainId: number; now: Answer<Passage> }[] {
+  const [user, { address }, says] = [get(userId), get(owner), get(venueSays)];
+  if (user === null || address === null) return [];
+  // without it nothing says which coin is a dollar, nor which address is the exchange's own
+  if (!has(says)) return [{ name: networkLabel(APP_CHAIN_ID).name, chainId: APP_CHAIN_ID, now: says }];
+  return passageKeys(get).map(({ chainId, key }) => ({
+    name: networkLabel(chainId).name,
+    chainId,
+    now: answered(get(passageOn(key))),
+  }));
+}
+/** Asks what moved in the wallet now, and not at its next turn. */
+export const askPassages = (): void => reloadVenueReads(...passageKeys((one) => one.read()).map(({ key }) => `next-passage:${key}`));
 
 /**
  * Which of these withdrawals the wallet's own list shows as arrived, by number. The exchange says so later, with some bridges by minutes, and until

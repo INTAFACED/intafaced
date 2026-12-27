@@ -18,6 +18,8 @@ export class Hand {
   slots = new Map<string, HTMLElement>();
   /** The keys mean this box from now on. `ring` shows it, for whoever works without a pointer. */
   go: (id: string | null, ring?: boolean) => void = () => {};
+  /** The tab an arrow has just opened. Its row takes the keyboard when it comes up. */
+  tabTo: Id | null = null;
   private store: Store;
   private stop: (() => void) | null = null;
   constructor(store: Store) {
