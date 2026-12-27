@@ -21,8 +21,8 @@ const packed = (bytes) => zlib.brotliCompressSync(bytes, { params: { [zlib.const
 const own = (html, what) =>
   [...html.matchAll(what)].map((found) => found[1]).filter((name) => name.startsWith('/') || name.startsWith('./'));
 
-/** `{ desk: { packed, scripts }, … }`: bytes over the line, and bytes of script that the browser has to read. */
-export function firstFiles(dist = DIST) {
+/** `{ desk: ['index.html', '/assets/…'], … }`: what each page asks for before it stands. */
+export function firstNames(dist = DIST) {
   const read = (name) => fs.readFileSync(path.join(dist, name));
   const html = read('index.html').toString();
   const every = new Set([...own(html, /<script[^>]*\ssrc="([^"]+)"/g), ...own(html, /<link[^>]*\shref="([^"]+\.(?:js|css))"/g)]);
@@ -35,6 +35,17 @@ export function firstFiles(dist = DIST) {
       .matchAll(/\b(desk|home|phone|door)["'`]?:\s*\[(["'`]\/[^\]]*)\]/g),
   ];
   if (list.length !== 4) throw new Error(`first-files: the boot file names the files of ${list.length} pages and not of four`);
+  return Object.fromEntries(
+    list.map(([, page, more]) => [
+      page,
+      ['index.html', ...new Set([...every, ...[...more.matchAll(/['"`]([^"'`]+)['"`]/g)].map((one) => one[1])])],
+    ]),
+  );
+}
+
+/** `{ desk: { packed, scripts }, … }`: bytes over the line, and bytes of script that the browser has to read. */
+export function firstFiles(dist = DIST) {
+  const read = (name) => fs.readFileSync(path.join(dist, name));
   const weights = new Map();
   const weigh = (name) => {
     if (!weights.has(name)) {
@@ -47,8 +58,8 @@ export function firstFiles(dist = DIST) {
     return weights.get(name);
   };
   return Object.fromEntries(
-    list.map(([, page, more]) => {
-      const all = ['index.html', ...new Set([...every, ...[...more.matchAll(/['"`]([^"'`]+)['"`]/g)].map((one) => one[1])])].map(weigh);
+    Object.entries(firstNames(dist)).map(([page, names]) => {
+      const all = names.map(weigh);
       return [page, { packed: all.reduce((sum, one) => sum + one.packed, 0), scripts: all.reduce((sum, one) => sum + one.scripts, 0) }];
     }),
   );
