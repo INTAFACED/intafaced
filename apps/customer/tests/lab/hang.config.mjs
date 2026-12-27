@@ -1,0 +1,3 @@
+import { defineConfig } from '@playwright/test';
+export default defineConfig({ testDir: '.', testMatch: 'hang.pw.mjs', workers: Number(process.env.W), fullyParallel: true, timeout: 90_000, repeatEach: 100000, globalTimeout: Number(process.env.MIN) * 60_000, reporter: [['line']], outputDir: '/tmp/hang-results',
+  use: { baseURL: 'http://127.0.0.1:3210', headless: true, channel: 'chromium', storageState: { cookies: [{ name: 'intafaced_device', value: 'a'.repeat(40), domain: '127.0.0.1', path: '/', expires: -1, httpOnly: true, secure: false, sameSite: 'Lax' }], origins: [] }, screenshot: 'on', trace: 'off' } });
