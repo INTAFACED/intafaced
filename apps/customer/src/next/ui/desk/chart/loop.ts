@@ -1,3 +1,5 @@
+import { opensAhead } from '../../../../data/page-away.ts';
+
 /** One loop for all charts of a window. It runs only while a chart has something to draw, and each chart is drawn once a frame. */
 export interface Drawn {
   /** True: draw me again in the next frame. */
@@ -5,18 +7,21 @@ export interface Drawn {
 }
 /** A chart that was moved to a window of its own keeps moving when the first window is hidden: each window has its own clock. */
 const clocks = new Map<Window, { waiting: Set<Drawn>; asked: boolean }>();
+/** A page that opens ahead of somebody has no frames until they see it. Its charts are drawn all the same, so that its first picture is the whole desk. */
 function ask(win: Window): void {
   const clock = clocks.get(win);
   if (!clock || clock.asked) return;
   clock.asked = true;
-  win.requestAnimationFrame((now) => {
+  const draw = (now: number) => {
     clock.asked = false;
     const these = clock.waiting;
     clock.waiting = new Set();
     for (const one of these) if (one.frame(now)) clock.waiting.add(one);
     if (clock.waiting.size) ask(win);
     else if (win !== window) clocks.delete(win);
-  });
+  };
+  if (opensAhead()) setTimeout(() => draw(performance.now()));
+  else win.requestAnimationFrame(draw);
 }
 export function wake(one: Drawn, win: Window): void {
   let clock = clocks.get(win);
