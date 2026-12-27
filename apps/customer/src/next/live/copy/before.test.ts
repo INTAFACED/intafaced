@@ -60,3 +60,50 @@ it('says why it isn’t known, and goes on asking unless that reading is gone', 
   await pass(300_000);
   expect(ask).toHaveBeenCalledTimes(4);
 });
+
+const at = '2026-12-27T04:00:00.000Z';
+const fill = { id: '1:sell', symbol: 'ETH-PERP', side: 'sell' as const, size: '1', price: '3000', fee: '1', made: '4', at };
+const over = (closedAt: string) => ({ symbol: 'ETH-PERP', side: 'long' as const, result: '3', closedAt });
+const older = (known: Known<Before>) => known.is === 'known' && known.value.older;
+
+// Catches: somebody's last trade held back for minutes until their whole history is read, or taken away again when the rest doesn't come.
+it('shows the newest page at once, says that older ones are coming, and keeps it whatever becomes of them', async () => {
+  const page = { from: '2026-12-27T03:00:00.000Z', closed: [over(at)], fills: [fill] };
+  const { live } = asks(
+    told({ state: 'coming' }),
+    told({ state: 'coming', ...page }),
+    told({ state: 'coming', ...page }),
+    LOST,
+    told({ state: 'too_often' }),
+    told({ closed: [over(at), over('2026-12-20T00:00:00.000Z')], fills: [fill] }),
+  );
+  let changes = 0;
+  live.watch(() => void (changes += 1));
+  await pass(100);
+  expect(is(live.read())).toBe('loading');
+  await pass(700);
+  const first = live.read();
+  expect(first).toMatchObject({ is: 'known', value: { older: true, from: Date.parse(page.from), closed: [{ result: '3' }] } });
+  const name = first.is === 'known' ? first.value.closed[0]!.id : '';
+  changes = 0;
+  for (const ms of [700, 700, 5_000]) await pass(ms);
+  // The same page again, no answer, and an answer that says "later": what is on the screen stays, as the same thing.
+  expect(live.read()).toBe(first);
+  expect(changes).toBe(0);
+  await pass(61_000);
+  expect(live.read()).toMatchObject({ is: 'known', value: { from: null, closed: [{ id: name }, {}] } });
+  expect(older(live.read())).toBeUndefined();
+});
+
+// Catches: "reading older ones" for ever after our service has forgotten the reading, or "no trade closed" where only nobody read it.
+it('doesn’t promise older ones that nobody reads any more', async () => {
+  for (const closed of [[over(at)], []]) {
+    const { live } = asks(told({ state: 'coming', from: at, closed, fills: [fill] }), GONE);
+    live.watch(() => undefined);
+    await pass(100);
+    expect(older(live.read())).toBe(true);
+    await pass(1_000);
+    expect(is(live.read())).toBe(closed.length ? 'known' : 'unknown');
+    expect(older(live.read())).toBeFalsy();
+  }
+});

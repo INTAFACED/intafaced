@@ -32,11 +32,18 @@ export const beforeOfOwn =
     return address === null ? null : api().call(ACCOUNT_COPY_BEFORE, { owner: address, reading });
   };
 
-const toldOf = ({ from, closed, fills, lent }: Told): Before => ({
+/** The same trade has the same name while older ones are still being read. A lent account's trades have only their day, and come all at once. */
+const nameOf = (closed: Told['closed'], i: number): string => {
+  const { symbol, closedAt } = closed[i]!,
+    same = closed.slice(i + 1).filter((x) => x.symbol === symbol && x.closedAt === closedAt).length;
+  return `${symbol} ${closedAt} ${same}`;
+};
+const toldOf = ({ state, from, closed, fills, lent }: Told): Before => ({
+  ...(state === 'coming' && { older: true as const }),
   from: from === null ? null : Date.parse(from),
   closed: closed.map(({ symbol, closedAt, ...one }, i) => ({
     ...one,
-    id: `${closed.length - i}`,
+    id: nameOf(closed, i),
     market: symbol,
     at: Date.parse(closedAt),
   })),
@@ -48,15 +55,36 @@ export function beforeOf(reading: string, ask: AskBefore): Live<Before> {
   let watchers = 0;
   let asking = false;
   let over = false;
+  /** The newest page as it was told last. The same words again change nothing on the screen. */
+  let page = '';
 
   /** What is known after this answer, and how long until the next question. Null: there is none. */
   function after(answer: ApiResult<Answer> | null, asked: number): { known: Known<Before>; next: number | null } {
-    if (!answer?.ok) return { known: { is: 'unknown', why: BEFORE_AGAIN }, next: LOST_MS };
+    // What was told of the newest trades stays right when the rest doesn't come.
+    const so = now.read();
+    if (!answer?.ok) return { known: so.is === 'known' ? so : { is: 'unknown', why: BEFORE_AGAIN }, next: LOST_MS };
     const { before } = answer.data;
-    if (before === null) return { known: { is: 'unknown', why: BEFORE_GONE }, next: null };
+    if (before === null) {
+      // Nobody reads the older ones any more, so nothing says that they are on their way, or that no trade closed.
+      if (so.is !== 'known' || so.value.closed.length === 0) return { known: { is: 'unknown', why: BEFORE_GONE }, next: null };
+      const { older: _over, ...value } = so.value;
+      return { known: { ...so, value }, next: null };
+    }
     if (before.state === 'here') return { known: { is: 'known', value: toldOf(before), at: Date.now() }, next: null };
-    if (before.state === 'coming') return { known: { is: 'loading' }, next: asked < SOON_ASKED ? SOON_MS : COMING_MS };
-    return { known: { is: 'unknown', why: before.state === 'missing' ? BEFORE_MISSING : BEFORE_MANY }, next: LATER_MS };
+    if (before.state === 'coming') {
+      // The newest page comes with the account. A long history takes our service minutes in a busy hour, and nobody waits for that.
+      const told = before.from !== null && before.closed.length + before.fills.length > 0 ? JSON.stringify(before) : page;
+      const more = told !== page;
+      page = told;
+      return {
+        known: more ? { is: 'known', value: toldOf(before), at: Date.now() } : so.is === 'known' ? so : { is: 'loading' },
+        next: asked < SOON_ASKED ? SOON_MS : COMING_MS,
+      };
+    }
+    return {
+      known: so.is === 'known' ? so : { is: 'unknown', why: before.state === 'missing' ? BEFORE_MISSING : BEFORE_MANY },
+      next: LATER_MS,
+    };
   }
   async function follow(): Promise<void> {
     if (asking || over) return;

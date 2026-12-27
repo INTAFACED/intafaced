@@ -238,6 +238,8 @@ export interface Before {
   }[];
   /** Null for an account that the app lent: the public list of trades names both sides, so one exact fill would tell whose it is. */
   readonly fills: readonly Fill[] | null;
+  /** What is older than `from` is still being read. Every list here is right for as far back as it goes. */
+  readonly older?: true;
 }
 
 /**
