@@ -667,12 +667,21 @@ export class Command {
         this.alternatives = [];
         this.spoken = false;
         return this.list(d.text, null);
-      case 'stay':
-        d.run();
+      case 'stay': {
+        const later = d.run();
         if (d.undo) this.undo = d.undo;
         this.put({ step: 'list', ask: null, menu: null, hint: d.said ?? (this.s.ask ? 'Saved.' : null) });
         this.refresh();
-        return this.show({});
+        this.show({});
+        void later?.then((no) => {
+          if (!no) return;
+          // It was taken back already, so there is nothing left to undo.
+          if (d.undo && this.undo === d.undo) this.undo = null;
+          if (this.s.open && this.s.step === 'list' && !this.s.working) this.no(no.words);
+          else this.host.told?.(no.words, false);
+        });
+        return;
+      }
       case 'late':
         return this.do(d.make());
       case 'work':
