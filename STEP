@@ -1,38 +1,41 @@
 const fs = await import('node:fs'), path = await import('node:path'), { createRequire } = await import('node:module');
-const kept = await t.keep(); await t.browser.close();
 const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
-const H = kit.here, args = ['--disable-gpu', `--host-resolver-rules=MAP ${kit.HOST}:443 ${H.door}`, `--ignore-certificate-errors-spki-list=${H.spki}`];
-const TICK = 100, tree = (root) => { const all = new Map(); for (const e of fs.readdirSync('/proc')) if (/^\d+$/.test(e)) try { const s = fs.readFileSync(`/proc/${e}/stat`, 'utf8'), r = s.slice(s.lastIndexOf(')') + 2).split(' '); all.set(+e, { p: +r[1], t: +r[11] + +r[12] }); } catch {} const b = new Set([root]); for (let g = 1; g;) { g = 0; for (const [p, x] of all) if (!b.has(p) && b.has(x.p)) { b.add(p); g = 1; } } let n = 0; for (const p of b) if (p !== root) n += all.get(p)?.t ?? 0; return n / TICK; };
-const began = async (label, f) => { const a = tree(process.pid), s = Date.now(); let r; try { r = await f(); } catch (e) { r = 'ERR ' + String(e.message).slice(0, 300); } print(label, 'cpu', (tree(process.pid) - a).toFixed(2), 's', ((Date.now() - s) / 1000).toFixed(2), r ?? ''); };
-for (const fps of [8, 0]) {
-  const b = await chromium.launch({ args: [...args, ...(fps ? ['--enable-begin-frame-control', '--run-all-compositor-stages-before-draw'] : [])] });
-  print('version', b.version());
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, storageState: { ...kept.state } });
-  let page, B, ticking = true, n = 0, cdp;
-  if (fps) {
-    B = await b.newBrowserCDPSession();
-    const ids = (await B.send('Target.getBrowserContexts')).browserContextIds; print('contexts', ids.length);
-    const comes = ctx.waitForEvent('page', { timeout: 15000 });
-    const made = await B.send('Target.createTarget', { url: 'about:blank', browserContextId: ids.at(-1), enableBeginFrameControl: true }).catch((e) => print('create', e.message));
-    page = await comes; cdp = await ctx.newCDPSession(page);
-    let turn = Promise.resolve(); var frame = (o = {}) => (turn = turn.catch(() => {}).then(() => cdp.send('HeadlessExperimental.beginFrame', o)));
-    (async () => { while (ticking) { await frame().catch((e) => print('frame', e.message.slice(0, 200))); n++; await kit.wait(1000 / fps); } })();
-  } else page = await ctx.newPage();
-  await began('goto home', async () => { await page.goto(kit.PUBLIC + '/'); await page.getByText('Coins you can own').first().waitFor({ timeout: 15000 }); });
-  await began('settle', () => page.waitForTimeout(1500));
-  await began('5 s home', () => page.waitForTimeout(5000));
-  if (fps) for (const o of [{ format: 'png' }, { format: 'png', optimizeForSpeed: true }, { format: 'jpeg', quality: 80 }, { format: 'webp', quality: 80 }, { format: 'webp', quality: 60 }]) await began('shot ' + JSON.stringify(o), async () => { let r; for (let i = 0; i < 5; i++) r = await frame({ screenshot: o }); const buf = Buffer.from(r.screenshotData ?? '', 'base64'); fs.writeFileSync(path.join(H.out, `bfc-${o.format}-${o.quality ?? o.optimizeForSpeed ?? ''}.${o.format}`), buf); return `${buf.length} bytes x5`; });
-  await began('playwright png', async () => { for (let i = 0; i < 5; i++) await page.screenshot({ timeout: 8000, path: path.join(H.out, `pw-${fps}.png`) }); });
-  const c2 = cdp ?? (await ctx.newCDPSession(page));
-  for (const o of [{ format: 'png', optimizeForSpeed: true }, { format: 'jpeg', quality: 80 }, { format: 'webp', quality: 80 }]) await began('capture ' + JSON.stringify(o), async () => { let r; for (let i = 0; i < 5; i++) r = await Promise.race([c2.send('Page.captureScreenshot', o), kit.wait(6000).then(() => { throw Error('hangs'); })]); return `${Buffer.from(r.data, 'base64').length}`; });
-  await began('goto desk', async () => { await page.goto(kit.PUBLIC + '/trade/futures'); await page.getByText('Order book').first().waitFor({ timeout: 15000 }); });
-  await began('settle', () => page.waitForTimeout(1500));
-  await began('5 s desk', () => page.waitForTimeout(5000));
-  await began('in-app to markets', async () => { await page.evaluate(() => { history.pushState(null, '', '/trade'); dispatchEvent(new PopStateEvent('popstate', { state: null })); }); await page.waitForTimeout(1500); return page.url(); });
-  await page.screenshot({ timeout: 8000, path: path.join(H.out, `inapp-${fps}.png`) }).catch((e) => print('shot', kit.why(e)));
-  await began('in-app to money', async () => { await page.evaluate(() => { history.pushState(null, '', '/money'); dispatchEvent(new PopStateEvent('popstate', { state: null })); }); await page.waitForTimeout(1500); return page.url(); });
-  await page.screenshot({ timeout: 8000, path: path.join(H.out, `inapp-money-${fps}.png`) }).catch((e) => print('shot', kit.why(e)));
-  await began('in-app to desk', async () => { await page.evaluate(() => { history.pushState(null, '', '/trade/futures/ETH-PERP'); dispatchEvent(new PopStateEvent('popstate', { state: null })); }); await page.waitForTimeout(1500); return page.url(); });
-  await page.screenshot({ timeout: 8000, path: path.join(H.out, `inapp-desk-${fps}.png`) }).catch((e) => print('shot', kit.why(e)));
-  if (fps) print('frames', n); kept.state = await ctx.storageState(); ticking = false; await b.close();
+const H = kit.here, TICK = 100, base = ['--disable-gpu', `--host-resolver-rules=MAP ${kit.HOST}:443 ${H.door}`, `--ignore-certificate-errors-spki-list=${H.spki}`];
+const type = (p) => { try { const a = fs.readFileSync(`/proc/${p}/cmdline`, 'utf8'); return /--type=(\w+)/.exec(a)?.[1] ?? 'browser'; } catch { return 'gone'; } };
+const kept = new Map();
+const tree = () => { const all = new Map(); for (const e of fs.readdirSync('/proc')) if (/^\d+$/.test(e)) try { const s = fs.readFileSync(`/proc/${e}/stat`, 'utf8'), r = s.slice(s.lastIndexOf(')') + 2).split(' '); all.set(+e, { p: +r[1], t: +r[11] + +r[12] }); } catch {} const b = new Set([process.pid]); for (let g = 1; g;) { g = 0; for (const [p, x] of all) if (!b.has(p) && b.has(x.p)) { b.add(p); g = 1; } } for (const p of b) if (all.has(p)) kept.set(p, { t: all.get(p).t / TICK, k: p === process.pid ? 'driver' : type(p) }); const o = { all: 0 }; for (const { t, k } of kept.values()) { o.all += t; o[k] = (o[k] ?? 0) + t; } return o; };
+const poll = setInterval(tree, 300);
+const res = {};
+const cost = async (variant, step, f) => { const a = tree(), s = Date.now(); let ok = true; try { await f(); } catch (e) { ok = false; print(variant, step, 'ERR', String(e.message).slice(0, 200)); } const b = tree(); ((res[variant] ??= {})[step] ??= []).push([+(b.all - a.all).toFixed(2), +((Date.now() - s) / 1000).toFixed(2), +((b.renderer ?? 0) - (a.renderer ?? 0)).toFixed(2), +((b.gpu ?? 0) - (a.gpu ?? 0)).toFixed(2)]); return ok; };
+const med = (v) => v.slice().sort((a, b) => a - b)[v.length >> 1];
+const table = () => { for (const [v, steps] of Object.entries(res)) print(v.padEnd(26), 'TOTAL', Object.values(steps).reduce((a, r) => a + med(r.map((x) => x[0])), 0).toFixed(2), Object.entries(steps).map(([s, r]) => `${s} ${med(r.map((x) => x[0]))}c ${med(r.map((x) => x[1]))}s (ren ${med(r.map((x) => x[2]))} gpu ${med(r.map((x) => x[3]))})`).join(' | ')); };
+/** A page whose frames come only when they are asked for. */
+const stage = async (b, ctxo, fps) => { const ctx = await b.newContext(ctxo); if (!fps) return { ctx, page: await ctx.newPage(), stop() {} }; const B = await b.newBrowserCDPSession(), ids = (await B.send('Target.getBrowserContexts')).browserContextIds, comes = ctx.waitForEvent('page', { timeout: 15000 }); await B.send('Target.createTarget', { url: 'about:blank', browserContextId: ids.at(-1), enableBeginFrameControl: true }); const page = await comes, cdp = await ctx.newCDPSession(page); let on = true, rate = fps, turn = Promise.resolve(); const frame = (o = {}) => (turn = turn.catch(() => {}).then(() => cdp.send('HeadlessExperimental.beginFrame', o))); (async () => { while (on) { if (rate) await frame().catch(() => {}); await kit.wait(1000 / (rate || 10)); } })(); return { ctx, page, cdp, frame, rate: (n) => (rate = n), stop() { on = false; } }; };
+const BFC = ['--enable-begin-frame-control', '--run-all-compositor-stages-before-draw'];
+let state = (await t.keep()).state; await t.browser.close();
+const LAP = { viewport: { width: 1440, height: 900 } };
+const V = {
+  'new headless 60': { channel: 'chromium', fps: 0, args: [] },
+  'shell 60': { fps: 0, args: [] },
+  'shell bfc8': { fps: 8, args: [] },
+  'bfc4': { fps: 4, args: [] },
+  'bfc8 no-opt no-maglev': { fps: 8, args: ['--js-flags=--no-opt --no-maglev'] },
+  'bfc8 no-opt': { fps: 8, args: ['--js-flags=--no-opt'] },
+  'bfc8 no-spark nothing': { fps: 8, args: ['--js-flags=--no-opt --no-maglev --no-sparkplug'] },
+  'bfc8 in-process-gpu': { fps: 8, args: ['--in-process-gpu'] },
+  'bfc8 no isolation': { fps: 8, args: ['--disable-site-isolation-trials', '--disable-features=IsolateOrigins,site-per-process,SpareRendererForSitePerProcess'] },
+  'bfc8 no webgl': { fps: 8, args: ['--disable-software-rasterizer', '--disable-3d-apis'] },
+};
+const began = Date.now();
+for (let n = 0; n < 3; n++) for (const [name, v] of Object.entries(V)) {
+  if (Date.now() - began > 480_000) break;
+  let b, s;
+  await cost(name, 'start', async () => { b = await chromium.launch({ channel: v.channel, args: [...base, ...(v.fps ? BFC : []), ...v.args] }); s = await stage(b, { ...LAP, storageState: state }, v.fps); });
+  const p = s.page;
+  await cost(name, 'home', async () => { await p.goto(kit.PUBLIC + '/'); await p.getByText('Coins you can own').first().waitFor({ timeout: 9000 }); await p.waitForTimeout(800); });
+  await cost(name, 'desk', async () => { await p.goto(kit.PUBLIC + '/trade/futures'); await p.getByText('Order book').first().waitFor({ timeout: 9000 }); await p.waitForTimeout(800); });
+  await cost(name, 'money', async () => { await p.goto(kit.PUBLIC + '/money'); await p.waitForTimeout(1500); });
+  await cost(name, '4 s', () => p.waitForTimeout(4000));
+  state = await s.ctx.storageState(); s.stop(); await b.close(); kept.forEach((x) => x);
 }
+clearInterval(poll); table();
