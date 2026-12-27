@@ -9,6 +9,7 @@ import { mul, ONE, parse } from '../say/seen';
 import type { Answer, Store } from '../store';
 import { createWaits, type WaitsDeps } from './index';
 import type { Held } from './plan';
+import { readWait } from './read';
 
 const T0 = Date.parse('2026-12-13T10:20:00.000Z');
 const HOUR = 3_600_000;
@@ -170,6 +171,7 @@ function world() {
         },
         all: markets,
       }),
+      read: readWait,
       positions: store((): Known<readonly Held[]> =>
         state.held ? { is: state.old ? 'old' : 'known', value: state.held, at: Date.now() } : { is: 'unknown', why: '' },
       ),
