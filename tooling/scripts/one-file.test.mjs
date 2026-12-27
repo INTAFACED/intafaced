@@ -1,6 +1,7 @@
 // A server in one file has to be the same server: the same answers, the same names, its own state anew at each start.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -93,15 +94,13 @@ test('a change in one server leaves the files the others share, and a version in
 test('a server started again in the shared process has its own state anew, and shares what it shared', async () => {
   const entries = await make('third');
   const stateDir = path.join(repo, 'state');
-  const host = spawn(process.execPath, [HOST_SCRIPT, stateDir], { env: { PATH: process.env.PATH, HOME: os.homedir() }, stdio: 'ignore' });
+  const host = spawn(process.execPath, [HOST_SCRIPT, stateDir], {
+    env: { PATH: process.env.PATH, HOME: os.homedir() },
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
   after(() => host.kill('SIGKILL'));
+  await once(host.stdout, 'data');
   const sock = hostSocketPath(stateDir);
-  const up = () =>
-    hostRequest(sock, 'GET', '/health').then(
-      ({ status }) => status === 200,
-      () => false,
-    );
-  for (const until = Date.now() + 30_000; !(await up()) && Date.now() < until;) await new Promise((r) => setTimeout(r, 25));
   const started = async (at) => {
     const name = ['one', 'two'][at];
     const { body } = await hostRequest(sock, 'POST', '/start', { name, kind: 'service', entry: entries[at], env: {} });
