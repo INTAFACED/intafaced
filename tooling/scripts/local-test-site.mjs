@@ -307,6 +307,7 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     }
     const url = new URL(req.url, site.origin);
     const p = url.pathname;
+    if (p === '/login') return; // PLANTED: the sign-in page is never answered
 
     if (p === CSP_REPORT_PATH && site === SITES.customer) {
       if (req.method !== 'POST') return send(res, 405, 'text/plain; charset=utf-8', 'method not allowed');
