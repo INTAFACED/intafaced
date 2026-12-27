@@ -1250,6 +1250,10 @@ body {
     width: 58px;
   }
 }
+/* Only a coin has a percentage behind its worth: where nothing but dollars stand, their amounts close the row. */
+.home .coins .list:not(:has(.made)) .far {
+  display: none;
+}
 /* on the laptop a coin's name and how much of it there is come before the width of its line */
 @media (min-width: 1701px) and (max-width: 1800px) {
   .home .have {
