@@ -1,6 +1,7 @@
 import { test as base, devices } from '@playwright/test';
 import { appendFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { opens } from '../real-app/opens.mjs';
 import { installTestWallet } from '../real-app/test-wallet.mjs';
 const test = base.extend({ context: async ({ context }, use) => { context.on('request', (r) => r.postData()); await use(context); } });
 test.use({ ...devices['iPhone 15'], viewport: { width: 393, height: 852 }, browserName: 'webkit', channel: '', launchOptions: {} });
@@ -26,22 +27,21 @@ async function visit(context, page, which, id) {
   return false;
 }
 // Three ways in turn on the same machine: as today, the page opened on a tiny file of the site before anything is put into it, and no wallet at all.
-const WAYS = ['now', 'warm', 'bare'];
+const WAYS = ['now', 'opens'];
 async function ready(page, way, which) {
-  if (way !== 'warm') return;
+  if (way !== 'opens') return;
   const t = Date.now();
-  const r = await race(page.goto('/brand/mark-micro.svg', { timeout: 60_000 }).then(() => 'ok'), 15000);
+  await opens(page, (what) => say(`LAB said ${which}: ${what}`));
   say(`N ${way} ${which}-ready ${Date.now() - t}`);
-  if (r !== 'ok') { say(`LAB hang ${way} ${which}-ready ${r} url=${page.url()}`); say('LAB  again: ' + await race(page.goto('/brand/mark-micro.svg').then(() => 'ok'), 10000)); }
 }
 test('first pages', async ({ page, context, browser }, info) => {
-  const way = WAYS[info.repeatEachIndex % 3];
+  const way = WAYS[info.repeatEachIndex % 2];
   await ready(page, way, 'first');
-  if (way !== 'bare') await installTestWallet(page, { chainId: 998 });
+  if (true) await installTestWallet(page, { chainId: 998 });
   if (!(await visit(context, page, way + ' first', info.repeatEachIndex))) return;
   const next = await context.newPage();
   await ready(next, way, 'second');
-  if (way !== 'bare') {
+  if (true) {
     await next.exposeFunction('previousPersonShown', () => {});
     await next.addInitScript(() => { new MutationObserver(() => {}).observe(document, { childList: true, subtree: true, characterData: true }); });
     await installTestWallet(next, { chainId: 998 });

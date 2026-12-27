@@ -15,8 +15,8 @@ jobs:
           pnpm turbo run build --filter=@intafaced/customer > /tmp/b 2>&1 || tail -20 /tmp/b
           (node -e "import('./tooling/scripts/local-test-site.mjs').then((m) => m.serveCustomer())" > /tmp/site.log 2>&1 &)
           for i in $(seq 1 40); do curl -sf -o /dev/null -D /tmp/h http://127.0.0.1:3210/login && break; sleep 0.5; done; sed 's/^/LAB  head /' /tmp/h | cut -c1-160
-          export MIN=25 ${{ matrix.how }}
+          export MIN=22 ${{ matrix.how }}
           cd apps/customer && timeout 1800 node_modules/.bin/playwright test -c tests/lab/hang.config.mjs > /tmp/pw 2>&1 || timeout 1800 ../../node_modules/.bin/playwright test -c tests/lab/hang.config.mjs > /tmp/pw 2>&1
           tail -c 1500 /tmp/pw; tail -3 /tmp/site.log
           grep ^LAB /tmp/hang.log
-          for way in now warm bare; do for w in first-ready first second-ready second; do awk -v y=$way -v w=$w '$1=="N"&&$2==y&&$3==w{print $4}' /tmp/hang.log | sort -n | awk -v w="$way $w" '{a[NR]=$1} END{if(NR) print "LAB sum " w " " NR " p50 " a[int(NR/2)] " p99 " a[int(NR*.99)] " max " a[NR]}'; done; done
+          for way in now opens; do for w in first-ready first second-ready second; do awk -v y=$way -v w=$w '$1=="N"&&$2==y&&$3==w{print $4}' /tmp/hang.log | sort -n | awk -v w="$way $w" '{a[NR]=$1} END{if(NR) print "LAB sum " w " " NR " p50 " a[int(NR/2)] " p99 " a[int(NR*.99)] " max " a[NR]}'; done; done
