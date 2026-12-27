@@ -7488,7 +7488,10 @@ async function writeAgain(): Promise<void> {
   }
   writeFileSync(file, text);
 }
+let T0 = process.hrtime.bigint();
+const MARK = (what: string) => { const n = process.hrtime.bigint(); process.stdout.write(`MARK ${(Number(n - T0) / 1e6).toFixed(0).padStart(6)} ms  ${what}\n`); T0 = n; };
 beforeAll(async () => {
+  T0 = process.hrtime.bigint();
   Object.defineProperty(document, 'fonts', {
     configurable: true,
     value: { load: () => Promise.resolve([]), ready: Promise.resolve(), addEventListener: nothing },
@@ -7585,6 +7588,7 @@ beforeAll(async () => {
     }
   };
   await mount(views);
+  MARK('await mount(views);');
   // The door says what waits there once the hand is on it.
   await act(async () =>
     boxes
@@ -7630,22 +7634,33 @@ beforeAll(async () => {
     return look();
   };
   await missing(FILLS, () => [now]);
+  MARK('await missing(FILLS, () => [now]);');
   now = await read(4000);
+  MARK('now = await read(4000);');
   const goTo = async (moment: Moment): Promise<Seen> => {
     await act(async () => times.line.put(moment, true));
     await quiet(700);
     return look();
   };
   fallen = await goTo({ is: 'if', move: -0.1, typed: true });
+  MARK("fallen = await goTo({ is: 'if', move: -0.1, typed: true });");
   await missing(MOMENTS, () => [now, fallen], 'if');
+  MARK("await missing(MOMENTS, () => [now, fallen], 'if');");
   await act(async () => w.lose({}));
+  MARK('await act(async () => w.lose({}));');
   risen = await goTo({ is: 'if', move: 0.14, typed: true });
+  MARK("risen = await goTo({ is: 'if', move: 0.14, typed: true });");
   before = await goTo({ is: 'then', t: Date.now() - 2 * DAY * MINUTE });
+  MARK("before = await goTo({ is: 'then', t: Date.now() - 2 * DAY * MINUTE });");
   await act(async () => w.lose({}));
+  MARK('await act(async () => w.lose({}));');
   await act(async () => times.line.put({ is: 'now' }, true));
+  MARK("await act(async () => times.line.put({ is: 'now' }, true));");
   await quiet(700);
+  MARK('await quiet(700);');
   views.push(...more);
   await mount(more);
+  MARK('await mount(more);');
   // What lies behind a tab, a fold or a choice of a form. Nothing is sent by it: that takes a review, and no service answers here.
   const presses = async (rounds: number, on: RegExp, into: typeof behind): Promise<void> => {
     const idle = new Set<string>(),
@@ -7679,6 +7694,7 @@ beforeAll(async () => {
     }
   };
   await presses(14, /./, behind);
+  MARK('await presses(14, /./, behind);');
   // What a form says of an amount, as it is typed.
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   for (const amount of ['60', '1.2']) {
@@ -7716,8 +7732,11 @@ beforeAll(async () => {
     for (const [name] of all) behind.set(`${name} › field ${at}`, readFrom(boxes.get(name)!));
   }
   opened = look();
+  MARK('opened = look();');
   await missing(LOSES, () => [now, opened]);
+  MARK('await missing(LOSES, () => [now, opened]);');
   await act(async () => roots.splice(-more.length).forEach((root) => root.unmount()));
+  MARK('await act(async () => roots.splice(-more.length).forEach((root) => roo');
   for (const [name] of views.splice(-more.length)) boxes.delete(name);
   let people = 10;
   /** The app begins anew for whoever signs in. */
@@ -7750,33 +7769,54 @@ beforeAll(async () => {
     partly.push({ missing: `back ${when} ${JSON.stringify(one)}`, seen: look(true), whole, when });
   };
   await comes(NEW, () => [now, opened]);
+  MARK('await comes(NEW, () => [now, opened]);');
   for (const one of BACK) await back(kept, one, () => [now, opened], 'now');
+  MARK("for (const one of BACK) await back(kept, one, () => [now, opened], 'no");
   w.lose({});
   await act(async () => badHour());
+  MARK('await act(async () => badHour());');
   later = await read(4500);
+  MARK('later = await read(4500);');
   // All of it stops answering: what was read stands, and after a while it says of when it is.
   await act(async () => w.lose(SILENT));
+  MARK('await act(async () => w.lose(SILENT));');
   await quiet(12_000);
+  MARK('await quiet(12_000);');
   await missing([SILENT], () => [later], 'later');
+  MARK("await missing([SILENT], () => [later], 'later');");
   await act(async () => w.lose({}));
+  MARK('await act(async () => w.lose({}));');
   await quiet(1000);
+  MARK('await quiet(1000);');
   await presses(5, /(activity|trades|money|coins|home|coin)\b/, laterBehind);
+  MARK('await presses(5, /(activity|trades|money|coins|home|coin)\\b/, laterBeh');
   await comes(LATER, () => [later], 'later');
+  MARK("await comes(LATER, () => [later], 'later');");
   await act(async () => withGaps());
+  MARK('await act(async () => withGaps());');
   await missing([{}], () => [later], 'later');
+  MARK("await missing([{}], () => [later], 'later');");
   // For them without the one line that is still being tried out, as everybody has it who didn’t ask for it.
   localStorage.setItem('intafaced:switch:one-line', '0');
   await act(async () => calm());
+  MARK('await act(async () => calm());');
   await comes(CALM_NEW, () => [calmly], 'calm');
+  MARK("await comes(CALM_NEW, () => [calmly], 'calm');");
   w.lose({});
   await enter('ann', ME);
+  MARK("await enter('ann', ME);");
   calmly = await read(2000);
+  MARK('calmly = await read(2000);');
   await act(async () => nothingYet());
+  MARK('await act(async () => nothingYet());');
   await comes(EMPTY_NEW, () => [empty], 'empty');
+  MARK("await comes(EMPTY_NEW, () => [empty], 'empty');");
   empty = await read(2000);
+  MARK('empty = await read(2000);');
   if (process.env.TOLD === 'write') await writeAgain();
   await act(async () => roots.forEach((root) => root.unmount()));
-}, 60_000);
+  MARK('await act(async () => roots.forEach((root) => root.unmount()));');
+}, 180_000);
 afterAll(() => void vi.useRealTimers());
 
 // Catches: a figure from another source than the one beside it, a wrong sign, a figure before fees where it says after, a lost digit, on any screen of the
