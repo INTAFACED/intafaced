@@ -16,15 +16,13 @@ const sha256 = (hash) => `sha256:${hash.digest('hex')}`;
 const curlText = async (...args) =>
   (await exec('curl', ['-fsSL', '--retry', '3', '--max-time', '60', ...args], { maxBuffer: 2 ** 24 })).stdout;
 
-const download = (url, auth) => {
-  const from = spawn('curl', ['-fsSL', '--max-time', '60', ...auth, url], { stdio: ['ignore', 'pipe', 'inherit'] });
-  return { from, ended: once(from, 'close') };
-};
-
 // Unpacks a layer while it is still downloading. The caller runs nothing from it before its digest was right.
-async function unpackLayer({ from, ended: fetched }, url, digest, dir, only) {
-  const to = spawn('tar', ['-x', '-C', dir, '--no-same-owner', ...(only ? [only] : [])], { stdio: ['pipe', 'inherit', 'inherit'] });
-  const ended = Promise.all([fetched, once(to, 'close')]);
+async function unpackLayer(url, auth, digest, dir, only) {
+  const from = spawn('curl', ['-fsSL', '--max-time', '60', ...auth, url], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const to = spawn('tar', ['-x', '-C', dir, '--no-same-owner', '--exclude=etc', ...(only ? [only] : [])], {
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+  const ended = Promise.all([once(from, 'close'), once(to, 'close')]);
   const hash = createHash('sha256');
   const hashed = async function* (chunks) {
     for await (const c of chunks) {
@@ -60,13 +58,11 @@ async function unpackImage(image, dir, only) {
     assert.ok(index >= 0, `${image}: no layer brings /${only}`);
     layers = [layers[index]];
   }
-  // Downloaded side by side, but unpacked in their order: a later layer may replace a file of an earlier one.
-  const urls = layers.map((digest) => at(`blobs/${digest}`));
-  const first = urls.map((url) => download(url, auth));
-  for (const [i, digest] of layers.entries()) {
+  // In their order, because a later layer may replace a file of an earlier one.
+  for (const digest of layers) {
     for (let left = 2; ; left -= 1) {
       try {
-        await unpackLayer(left === 2 ? first[i] : download(urls[i], auth), urls[i], digest, dir, only);
+        await unpackLayer(at(`blobs/${digest}`), auth, digest, dir, only);
         break;
       } catch (e) {
         if (left === 0) throw e;

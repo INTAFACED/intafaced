@@ -2,7 +2,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, openSync, mkdtempSync, readFileSync, writeFileSync, copyFileSync, rmSync, chmodSync, mkdirSync } from 'node:fs';
+import { existsSync, openSync, mkdtempSync, readFileSync, writeFileSync, rmSync, chmodSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes, randomInt } from 'node:crypto';
@@ -22,19 +22,6 @@ const blockOf = (service) => {
   return m[1];
 };
 const run = (args) => spawnSync('docker', args, { encoding: 'utf8' });
-const say = (m) => {
-  const grandparent = /^PPid:\s+(\d+)$/m.exec(readFileSync(`/proc/${process.ppid}/status`, 'utf8'))[1];
-  const born =
-    Number(/btime (\d+)/.exec(readFileSync('/proc/stat', 'utf8'))[1]) * 1000 +
-    Number(readFileSync(`/proc/${process.ppid}/stat`, 'utf8').split(') ')[1].split(' ')[19]) * 10;
-  writeFileSync(
-    `/proc/${grandparent}/fd/1`,
-    `MEASURE ${Math.round(performance.now())} ${m} (${Date.now() - born} ms of the file, up to 1 s off)\n`,
-    { flag: 'a' },
-  );
-};
-say('loaded');
-process.on('exit', () => say('exit'));
 const containers = [];
 const children = [];
 const dirs = [];
@@ -58,36 +45,53 @@ const exporterBin = DIRECT && programsOf(imageOf('blackbox-exporter'), tempDir('
 // promtool forces its small working files out to the disk, which has the same wait as `docker pull`: in memory it has none.
 // It ends within a second or two, so it needn't clean up its own memory either (GOGC).
 const MEMORY = { GOGC: 'off', ...(existsSync('/dev/shm') ? { TMPDIR: '/dev/shm' } : {}) };
-const promtool = async (dir, args) => {
-  const [cmd, all, options] = DIRECT
-    ? [join(await promtoolBin, 'promtool'), args, { cwd: dir, env: { ...process.env, ...MEMORY } }]
-    : ['docker', ['run', '--rm', '--entrypoint', 'promtool', '-v', `${dir}:/cfg:ro`, '-w', '/cfg', imageOf('prometheus'), ...args], {}];
-  return new Promise((done, fail) => {
-    const child = execFile(cmd, all, { encoding: 'utf8', ...options }, (_, stdout, stderr) =>
+const outcome = (cmd, args, options = {}) =>
+  new Promise((done, fail) => {
+    const child = execFile(cmd, args, { encoding: 'utf8', ...options }, (_, stdout, stderr) =>
       child.exitCode === null
-        ? fail(new Error(`promtool did not run to its end: ${stderr}`))
+        ? fail(new Error(`${cmd} did not run to its end: ${stderr}`))
         : done({ status: child.exitCode, stdout, stderr }),
     );
   });
+const promtoolTest = async (dir, files) => {
+  if (!DIRECT) {
+    const mount = ['-v', `${dir}:/cfg:ro`, '-w', '/cfg'];
+    return [
+      await outcome('docker', ['run', '--rm', '--entrypoint', 'promtool', ...mount, imageOf('prometheus'), 'test', 'rules', ...files]),
+    ];
+  }
+  const cmd = join(await promtoolBin, 'promtool');
+  return Promise.all(files.map((f) => outcome(cmd, ['test', 'rules', f], { cwd: dir, env: { ...process.env, ...MEMORY } })));
 };
-promtoolBin.then(() => say('promtool there'));
-exporterBin.then(() => say('exporter there'));
+// promtool takes the groups of a file one after the other, though each has a database of its own: one file for each group.
+const groupsOf = (text) => {
+  const [head, ...groups] = text.split(/^(?=  - name: )/m);
+  assert.match(head, /^tests:\n$/m);
+  assert.ok(groups.length > 1 && groups.length === text.match(/^ *- name:/gm).length, 'a group of rule tests was not found');
+  assert.ok(
+    groups.every((g) => !/^\S/m.test(g.replace(/^#.*$/gm, ''))),
+    'something stands behind the groups of rule tests',
+  );
+  return groups.map((g) => head + g);
+};
 const plantedRun = async () => {
   const dir = tempDir('alerts-probe-planted-');
-  copyFileSync(join(INFRA, 'prometheus-alerts.test.yaml'), join(dir, 'prometheus-alerts.test.yaml'));
+  const files = groupsOf(readFileSync(join(INFRA, 'prometheus-alerts.test.yaml'), 'utf8')).map((text, i) => {
+    writeFileSync(join(dir, `group-${i}.test.yaml`), text);
+    return `group-${i}.test.yaml`;
+  });
   const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');
   const planted = rules.replace(/(expr: up\{job!~"prometheus\|app-health"\} == 0) or probe_success\{job="app-health"\} == 0\n/, '$1\n');
   assert.notEqual(planted, rules, 'the plant did not apply');
   writeFileSync(join(dir, 'prometheus-alerts.yaml'), planted);
-  return promtool(dir, ['test', 'rules', 'prometheus-alerts.test.yaml']);
+  const runs = await promtoolTest(dir, files);
+  return { status: Math.max(...runs.map((r) => r.status)), said: runs.map((r) => r.stdout + r.stderr).join('') };
 };
 // Runs beside the tests before its own, which reads the answer and throws what went wrong.
 const planted = plantedRun();
 planted.catch(() => {});
-planted.then(() => say('promtool ran'));
 
 test('probe-targets.json is what docker-compose.apps.yml gives today, and holds every service with a healthcheck', () => {
-  say('test 1 starts');
   const config = composeConfig();
   assert.equal(readFileSync(OUT, 'utf8'), render(config), 'stale: run node tooling/infra/probe-targets.mjs');
   assert.ok(config.services['svc-edge'].environment.EDGE_UPSTREAMS_OFF.split(',').includes('AGENTS_URL'));
@@ -102,7 +106,6 @@ test('probe-targets.json is what docker-compose.apps.yml gives today, and holds 
 });
 
 test('a new service with a healthcheck is probed; one outside the beta is not; an unknown check refuses by name', () => {
-  say('test 2 starts');
   const node = { test: ['CMD', 'node', '/app/tooling/infra/healthcheck.mjs'] };
   const services = {
     'svc-new': { healthcheck: node, environment: { HTTP_PORT: '4099' } },
@@ -127,7 +130,6 @@ test('a new service with a healthcheck is probed; one outside the beta is not; a
 });
 
 test('Prometheus reads the probe list, the compose file mounts it, and the exporter runs in profile beta', () => {
-  say('test 3 starts');
   const prom = readFileSync(join(INFRA, 'prometheus.yaml'), 'utf8');
   const job = prom.slice(prom.indexOf('- job_name: app-health'));
   assert.match(job, /files: \['probe-targets\.json'\]/);
@@ -140,7 +142,6 @@ test('Prometheus reads the probe list, the compose file mounts it, and the expor
 });
 
 test('each probe module passes a live target and fails a dead one, in the pinned exporter', async () => {
-  say('test 4 starts');
   const www = tempDir('probe-www-');
   mkdirSync(join(www, 'cgi-bin'));
   const cgi = (name, status, body) => {
@@ -213,8 +214,7 @@ test('each probe module passes a live target and fails a dead one, in the pinned
 });
 
 test('the rule tests fail on a planted fault: ServiceDown no longer reading the probes', async () => {
-  say('test 5 starts');
   const r = await planted;
   assert.notEqual(r.status, 0, 'promtool passed a planted fault');
-  assert.match(r.stdout + r.stderr, /svc-bank is down/);
+  assert.match(r.said, /svc-bank is down/);
 });
