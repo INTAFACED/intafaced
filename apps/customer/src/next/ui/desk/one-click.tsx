@@ -3,18 +3,18 @@
  * on the ticket's own key sends what `base/at-once.ts` allows, and the key says so. It is the same review, read and sent by that press (`Review.tsx`).
  */
 import { useLayoutEffect, useRef, useState } from 'react';
-import { reviewedFirst, type ReviewedFor } from '../../base/at-once';
+import { AT_ONCE_MOST, reviewedFirst, type ReviewedFor } from '../../base/at-once';
 import { cmp } from '../../base/dec';
 import type { Draft, Market, Reviewed } from '../../plug';
 import { Card } from './card';
-import { called, useDeskEvents, useFeed, usePlug, useShell, useStored } from './core';
+import { called, cash, useDeskEvents, useFeed, usePlug, useShell, useStored } from './core';
 import { Switch } from './look';
 import { asMeant, type Plan } from './parts/plan';
 
-/** What was agreed to. Other words need another yes, so they need another name. */
-const AGREED = 'sends limit orders up to $10,000 on perpetuals without a review';
-const SENTENCE =
-  'On perpetuals, one press on the order key sends your limit order, up to $10,000, straight to the exchange without its review. The key then ends in “now”. Every other order still opens its review.';
+const MOST = cash(AT_ONCE_MOST).replace(/\.00$/, '');
+/** What was agreed to, with its amount. Other words need another yes, so they need another name. */
+const AGREED = `sends limit orders up to ${MOST} on perpetuals without a review`;
+const SENTENCE = `On perpetuals, one press on the order key sends your limit order, up to ${MOST}, straight to the exchange without its review. The key then ends in “now”. Every other order still opens its review.`;
 
 export interface OneClick {
   /** Not on somebody else's account, and not in a replay. */
@@ -47,7 +47,7 @@ export function OneClickSwitch() {
   return (
     <div className="facts ticketPreferences">
       <Switch label="One-click trading" on={on} change={press} />
-      <small>{on ? 'One press sends a limit order up to $10,000 on perpetuals.' : 'Off: every order opens its review.'}</small>
+      <small>{on ? `One press sends a limit order up to ${MOST} on perpetuals.` : 'Off: every order opens its review.'}</small>
     </div>
   );
 }
@@ -123,7 +123,7 @@ const WHY: Readonly<Record<ReviewedFor, string>> = {
   target: 'With an exit, the review opens',
   leverage: 'This sets your leverage first, so the review opens',
   price: 'No fresh price, so the review opens',
-  worth: 'Over $10,000, the review opens',
+  worth: `Over ${MOST}, the review opens`,
   says: '',
 };
 export interface OnePress {
