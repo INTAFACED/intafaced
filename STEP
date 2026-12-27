@@ -1,17 +1,10 @@
-const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
-fs.writeFileSync('apps/customer/speed/x-prof.mjs', `
-import fs from 'node:fs';
-import { livePrices, openBrowser, readRecording, replay } from './replay.mjs'; import { SCREENS, SIZES, press } from './screens.mjs'; import { chromium } from '@playwright/test';
-const recording=readRecording(); const b=await openBrowser(chromium); const out={};
-for (const [size,name] of [['laptop','first visit'],['laptop','desk'],['laptop','home'],['phone','home']]) for (let run=0;run<4;run++) {
- const screen=SCREENS[size].find(s=>s.name===name); const server=await replay({dist:'/tmp/x10-plain',recording,now:Date.now,wait:40}); server.asVisitor(screen.visitor===true);
- const c=await b.newContext({...SIZES[size],baseURL:server.origin,locale:'en-US',timezoneId:'UTC'}); const page=await c.newPage(); const prices=livePrices(page,recording,Date.now); await prices.ready;
- const cdp=await c.newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval',{interval:200});
- await cdp.send('Profiler.start'); await page.goto(screen.path);
- await page.waitForFunction((all)=>all.map(x=>new RegExp(x)).every(x=>x.test(document.body?.innerText??'')), screen.stands.map(x=>x.source), {polling:50});
- await page.waitForTimeout(300); const a=(await cdp.send('Profiler.stop')).profile; (out[size+' '+name+': opens']??=[]).push(a);
- if(name!=='first visit'){ await page.waitForTimeout(3000); await cdp.send('Profiler.start'); const from=Date.now(); let n=0; while(Date.now()-from<8000){ prices.next?.(); n++; await page.waitForTimeout(100);} const l=(await cdp.send('Profiler.stop')).profile; (out[size+' '+name+': 8 s of prices']??=[]).push(l); if(!run) console.log(size,name,'messages',n); }
- await c.close(); await server.close(); }
-await b.close(); fs.writeFileSync('/tmp/x10-profiles.raw', JSON.stringify(out)); console.log(Object.entries(out).map(([k,v])=>k+' '+v.length).join('; '));
-`);
-const r=spawnSync(process.execPath,['apps/customer/speed/x-prof.mjs'],{encoding:'utf8',timeout:400000,maxBuffer:1<<27}); print(r.stdout.slice(0,2000), r.stderr.slice(-1200)); fs.rmSync('apps/customer/speed/x-prof.mjs');
+const fs = await import('node:fs'); const d='/tmp/x10-plain/assets/';
+const V={}; 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c,i)=>V[c]=i);
+const maps={}; const table=(file)=>{ if(maps[file]!==undefined) return maps[file]; if(!fs.existsSync(d+file+'.map')) return maps[file]=null; const m=JSON.parse(fs.readFileSync(d+file+'.map','utf8')); let s=0,ol=0; const rows=[]; for(const row of m.mappings.split(';')){ let first=null; if(row) for(const seg of row.split(',')){ const n=[];let v=0,sh=0; for(const c of seg){const x=V[c]; v|=(x&31)<<sh; if(x&32) sh+=5; else {n.push(v&1?-(v>>1):v>>1); v=0; sh=0;}} if(n.length>3){s+=n[1];ol+=n[2]; first??=[s,ol+1];} } rows.push(first);} return maps[file]={rows,sources:m.sources.map(x=>x.replace(/^(\.\.\/)+/,'').replace(/^.*node_modules\/(?!.*node_modules\/)/,'~').replace(/^.*?(apps\/customer\/src|packages)\//,(_, a)=>a==='packages'?'packages/':''))}; };
+const where=(cf)=>{ const f=cf.url.split('/').pop(); const t=f&&table(f); if(!t) return cf.functionName.startsWith('(')?cf.functionName:(f||'native')+' '; for(let l=cf.lineNumber;l<cf.lineNumber+6;l++) if(t.rows[l]) return t.sources[t.rows[l][0]]+':'+t.rows[l][1]; return f; };
+const all=JSON.parse(fs.readFileSync('/tmp/x10-profiles.raw','utf8'));
+for (const [name,runs] of Object.entries(all)) { const mods={}, inc={}, self={}; let total=0;
+  for (const p of runs.slice(1)) { const by=new Map(p.nodes.map(n=>[n.id,n])); const t=new Map(); p.samples.forEach((id,i)=>t.set(id,(t.get(id)??0)+p.timeDeltas[i]/1000)); const parent=new Map(); for(const n of p.nodes) for(const c of n.children??[]) parent.set(c,n.id);
+    for (const [id,ms] of t) { const n=by.get(id); const w=where(n.callFrame); if(/^\((idle|program|root)/.test(n.callFrame.functionName)) continue; total+=ms; const mod=w.replace(/:\d+$/,''); mods[mod]=(mods[mod]??0)+ms; const key=n.callFrame.functionName+' '+w; self[key]=(self[key]??0)+ms; const seen=new Set(); for(let x=id;x!==undefined;x=parent.get(x)){ const c=by.get(x).callFrame; const k=(c.functionName||'·')+' '+where(c); if(!seen.has(k)){seen.add(k); inc[k]=(inc[k]??0)+ms;} } } }
+  const k=runs.length-1; const top=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n).map(([x,ms])=>(ms/k).toFixed(1).padStart(7)+' '+x.slice(0,120)).join('\n');
+  print('\n######## '+name+' busy '+(total/k).toFixed(0)+' ms'); print('-- self by module\n'+top(mods,20)); print('-- with everything below\n'+top(inc,58)); if(/prices/.test(name)) print('-- self by function\n'+top(self,18)); }
