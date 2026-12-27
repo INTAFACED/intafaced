@@ -96,15 +96,15 @@
       "kind": "crypto"
     },
     "ANT": {
-      "file": "share-anthropic.svg",
-      "source": "simple-icons/simple-icons:icons/anthropic.svg",
+      "file": "share-ant.svg",
+      "source": "simple-icons/simple-icons (the icon is named in /NOTICE)",
       "commit": "bdb4f106a53f2468024038146b41b590200caa87",
       "licence": "CC0-1.0",
       "kind": "equity"
     },
     "ANTH": {
-      "file": "share-anthropic.svg",
-      "source": "simple-icons/simple-icons:icons/anthropic.svg",
+      "file": "share-ant.svg",
+      "source": "simple-icons/simple-icons (the icon is named in /NOTICE)",
       "commit": "bdb4f106a53f2468024038146b41b590200caa87",
       "licence": "CC0-1.0",
       "kind": "equity"
@@ -1121,13 +1121,6 @@
       "licence": "CC0-1.0",
       "kind": "equity"
     },
-    "OAI": {
-      "file": "share-openai.svg",
-      "source": "lobehub/lobe-icons:packages/static-svg/icons/openai.svg",
-      "commit": "c71762f85b4eb965f369de91a1063cd5cebbd623",
-      "licence": "MIT",
-      "kind": "equity"
-    },
     "ONDO": {
       "file": "ondo.webp",
       "source": "trustwallet/assets:blockchains/ethereum/assets/0xfAbA6f8e4a5E8Ab82F62fe7C39859FA577269BE3/logo.png",
@@ -1145,13 +1138,6 @@
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/OP.svg",
       "licence": "MIT",
       "kind": "crypto"
-    },
-    "OPENAI": {
-      "file": "share-openai.svg",
-      "source": "lobehub/lobe-icons:packages/static-svg/icons/openai.svg",
-      "commit": "c71762f85b4eb965f369de91a1063cd5cebbd623",
-      "licence": "MIT",
-      "kind": "equity"
     },
     "ORCL": {
       "file": "share-orcl.svg",

@@ -6,6 +6,7 @@ Code and fonts of others committed here carry their own licence file beside them
 
   apps/customer/src/next/                        the fonts Inter, Geist and Instrument Sans, each folder with its licence
   apps/customer/public/licenses/                 the drawn coins and logos the app serves (packages/ui/THIRD-PARTY.md), and MIT licences for on-device speech (whisper.cpp v1.9.6 and OpenAI Whisper small)
+  packages/ui/assets/coins/share-ant.svg         Anthropic's mark, for the exchange's ANT and ANTH markets: simple-icons/simple-icons icons/anthropic.svg at bdb4f106a53f2468024038146b41b590200caa87 (CC0-1.0)
   apps/invitation/public/                        component-licenses.txt, font-OFL.txt
   crates/vendor/tiny_http/                       tiny_http (Apache-2.0 or MIT)
 
