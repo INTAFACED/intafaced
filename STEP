@@ -3,3 +3,4 @@ for (const [size, name] of [['phone', 'a'], ['laptop', 'b'], ['phone', 'c']]) {
   try { const q = await kit.another(size, name); print(size, name, 'in', Date.now() - s); await q.page.goto(kit.PUBLIC + '/home'); await q.snap('home'); }
   catch (e) { print(size, name, 'ERR', Date.now() - s, String(e.message).slice(0, 300)); }
 }
+const m = await open('phone'); await m.go('/home'); await m.snap('first-phone'); print('first person on the phone', (await m.page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 160));
