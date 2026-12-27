@@ -92,7 +92,7 @@ export function createMarkets(reads: MarketReads): MarketPart {
     return live(everywhere, (get) => {
       const prices = get(reads.prices);
       return all([everything(get), quoted(get)], (list, quotes) =>
-        ordered(list, () => movedOf(list, quotes, prices, group ? (group as Market['group']) : undefined)),
+        ordered(list, () => movedOf(list, quotes, prices, group ? (group as Market['group']) : undefined, reads.now())),
       );
     });
   });

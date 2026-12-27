@@ -12,6 +12,7 @@ import {
   Face,
   HouseIs,
   Moved,
+  MovedIn,
   Price,
   Sign,
   pct,
@@ -397,7 +398,7 @@ export function CoinIs({
             <Price live id={market} />
           </strong>
           <p>
-            <Moved live id={market} /> in 24h
+            <MovedIn live id={market} />
           </p>
         </div>
         <div className="c-len">

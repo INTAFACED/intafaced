@@ -5,7 +5,7 @@
  * What the plug already answers isn't asked here again: a price is `plug.quote(id)`, what a person has is `plug.holdings`,
  * what happened to the account is `plug.events`, and only `plug.review` and `plug.send` move money.
  */
-import type { Dec, Draft, Live, Market, MarketId, Problem, Refused, Time } from '../plug.ts';
+import type { Dec, Draft, Live, Market, MarketId, Problem, Refused, SinceClose, Time } from '../plug.ts';
 
 /** It is saved. A `Refused` says why it isn't, and then nothing changed. */
 export type Done = { done: true } | Refused;
@@ -77,7 +77,9 @@ export interface Away {
 
 /** What a table of everything needs of one asset, worked out in one place. A share "0.031" is +3.1 %. Null: we can't know it. */
 export interface Figures {
+  /** In 24 hours. What a screen shows as the day comes from `dayIn` (`base/day.ts`). */
   day: Dec | null;
+  sinceClose?: SinceClose;
   week: Dec | null;
   month: Dec | null;
   quarter: Dec | null; // 90 days

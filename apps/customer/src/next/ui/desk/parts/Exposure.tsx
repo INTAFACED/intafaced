@@ -3,7 +3,7 @@ import { add, cmp } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
 import { waitingAtStop } from '../protection';
 import { base, makes, Pair, units, useFeed, useMarket, useNow, usePlug, useShell } from '../core';
-import { newYork, nyTime, usListed } from '../sessions';
+import { newYork, nyTime, usListed } from '../../../base/sessions';
 
 /** Orders at the exchange only. Exit guards and unfilled reduce-only
  * orders cannot add exposure, and a partial fill is already in Positions. */

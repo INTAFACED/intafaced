@@ -15,7 +15,7 @@ import {
   Face,
   Field,
   Head,
-  Moved,
+  MovedIn,
   Part,
   Price,
   Row,
@@ -416,7 +416,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         figure={<Price live id={o.market} />}
         more={
           <>
-            <Moved live id={o.market} /> in 24h
+            <MovedIn live id={o.market} />
           </>
         }
       />

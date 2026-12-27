@@ -48,7 +48,7 @@ import { useMarks } from '../columns/coin.tsx';
 import {
   Away,
   Face,
-  Moved,
+  MovedIn,
   Price,
   Sign,
   cash,
@@ -168,7 +168,7 @@ export function Top({ face, name, sub, market }: { face: ReactNode; name: string
             <Price live id={market} />
           </b>
           <small>
-            <Moved live id={market} /> in 24h
+            <MovedIn live id={market} />
           </small>
         </span>
       ) : null}

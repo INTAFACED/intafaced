@@ -47,6 +47,7 @@ import {
   HouseIs,
   Left,
   Moved,
+  MovedIn,
   Price,
   Sign,
   biggest,
@@ -1404,7 +1405,7 @@ export const Tile = memo(function Tile({
   far = null,
 }: {
   id: string;
-  /** One more word under it. */ more?: string;
+  /** One more word under it. `day`: how far it moved in its day. */ more?: string;
   back?: Back;
   /** What it did in that time; null for the day, which moves with the price. */ far?: Dec | null;
 }): JSX.Element | null {
@@ -1434,7 +1435,7 @@ export const Tile = memo(function Tile({
         </b>
         {far === null ? <Moved id={a.main} /> : <span className={tone(far || null, 4)}>{far ? pct(far) : '–'}</span>}
       </span>
-      {more ? <small>{more}</small> : null}
+      {more ? <small>{more === 'day' ? <MovedIn id={a.main} places={1} /> : more}</small> : null}
     </Pane>
   );
 });

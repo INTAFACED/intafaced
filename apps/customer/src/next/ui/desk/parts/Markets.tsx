@@ -1,3 +1,5 @@
+import { dayOf, sinceWords } from '../../../base/day';
+import { DaySpan, NyMark } from '../../../base/day-words';
 import { madeInCents } from '../../../base/total.ts';
 import { EquityCurve } from './Equity';
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -55,9 +57,10 @@ export function Strip({ m }: { m: Market }) {
     positions = useDisplay(useFeed(p.positions)),
     pos = val(positions)?.find((r) => r.market === m.id);
   const urgent = useNearLiquidation(pos),
-    told = usePrices(feed);
+    told = usePrices(feed),
+    { move, closed } = dayOf(q);
   const info = [
-    ['24h change', <span className={tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span>],
+    ['24h change', <span className={tone(move, 'percent')}>{pct(move)}</span>],
     ['Mark', price(q?.mark, m)],
     ['Index', price(q?.index, m)],
     ['Funding', null],
@@ -101,7 +104,7 @@ export function Strip({ m }: { m: Market }) {
               <NextFunding key={label} m={m} />
             ) : (
               <div key={label} className={'stat stat' + i}>
-                <small>{label}</small>
+                <small>{i === 0 ? <DaySpan closed={closed} else={label} /> : label}</small>
                 <b>{value}</b>
               </div>
             );
@@ -309,6 +312,7 @@ const WatchRow = memo(function WatchRow({
   const p = usePlug(),
     s = useDisplay(useQuote(id)),
     q = val(s),
+    { move, closed } = dayOf(q),
     m = useMarket(id);
   if (!m)
     return (
@@ -325,7 +329,7 @@ const WatchRow = memo(function WatchRow({
         hide();
         select(id);
       }}
-      title={p.replayAt === undefined ? called(id) + ' · 24h' : called(id)}
+      title={p.replayAt === undefined ? called(id) + ' · ' + (closed === null ? '24h' : sinceWords(closed)) : called(id)}
       onPointerEnter={(e) => {
         if (e.pointerType === 'mouse') reveal(id, e.currentTarget);
       }}
@@ -341,7 +345,10 @@ const WatchRow = memo(function WatchRow({
         <>
           <span>{price(q.mark, m)}</span>
           {p.replayAt === undefined ? (
-            <span className={s.is === 'old' ? 'past' : tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span>
+            <span className={s.is === 'old' ? 'past' : tone(move, 'percent')}>
+              {pct(move)}
+              <NyMark closed={closed} />
+            </span>
           ) : (
             <span />
           )}

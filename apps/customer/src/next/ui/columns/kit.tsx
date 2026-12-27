@@ -1,4 +1,6 @@
 /** The few pieces every page is made of: a head, a section, a row, a field, a button. All stand on the same lines, 25 px apart. */
+import { dayOf, type DayMove } from '../../base/day.ts';
+import { DaySpan, NyMark } from '../../base/day-words.tsx';
 import { dateWords } from './locale.ts';
 import {
   createContext,
@@ -260,9 +262,32 @@ export const Price = memo(function Price({ id, live }: { id: MarketId; live?: bo
     m = useMarket(id);
   return <span>{p ? priced(m, p) : p === undefined ? '…' : '–'}</span>;
 });
+/** Both parts of one reading, so that a figure never stands under the label of another. */
+function useDay(id: MarketId, live: boolean | undefined): DayMove {
+  const k = quoteOf(id, live, (q) => {
+      const { move, closed } = dayOf(q);
+      return `${move ?? ''}|${closed ?? ''}`;
+    }),
+    [move, closed] = (k ?? '|').split('|');
+  return { move: move || null, closed: closed ? Number(closed) : null };
+}
 export const Moved = memo(function Moved({ id, live }: { id: MarketId; live?: boolean }): JSX.Element {
-  const p = quoteOf(id, live, (q) => q.change24h);
-  return <span className={tone(p, 4)}>{p ? pct(p) : '–'}</span>;
+  const { move, closed } = useDay(id, live);
+  return (
+    <span className={tone(move, 4)}>
+      {move ? pct(move) : '–'}
+      <NyMark closed={closed} />
+    </span>
+  );
+});
+/** The same where its label stands beside it: "+0.65% in 24h", and for a share "since NY close". */
+export const MovedIn = memo(function MovedIn({ id, live, places }: { id: MarketId; live?: boolean; places?: number }): JSX.Element {
+  const { move, closed } = useDay(id, live);
+  return (
+    <>
+      <span className={tone(move, 4)}>{move ? pct(move, places) : '–'}</span> <DaySpan closed={closed} else="in 24h" />
+    </>
+  );
 });
 /** How far the price has to go until there. */
 export const Away = memo(function Away({ id, to }: { id: MarketId; to: Dec }): JSX.Element {

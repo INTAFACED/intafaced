@@ -1,5 +1,6 @@
 import { dayDate } from '../../../base/shared.ts';
-import { useSinceBell } from '../change';
+import { dayOf } from '../../../base/day';
+import { nyTime } from '../../../base/sessions';
 import type { Market } from '../../../plug';
 import { snapped, Spark, useBars } from '../chart';
 import { compact, Pair, pct, price, stamp, State, tone, useMarket, useQuote, useShell, val } from '../core';
@@ -144,7 +145,7 @@ export function LastWeek({ m }: { m: Market }) {
 export function Snapshot({ m }: { m: Market }) {
   const s = useQuote(m.id),
     q = val(s);
-  const bell = useSinceBell(m, q);
+  const { move, closed } = dayOf(q);
   return (
     <div className="marketSnapshot">
       <Pair name={<b>{m.base} · Last read</b>}>
@@ -159,9 +160,9 @@ export function Snapshot({ m }: { m: Market }) {
           <Pair name="24h change">
             <span className={tone(q.change24h, 'percent')}>{pct(q.change24h)}</span>
           </Pair>
-          {bell && (
-            <Pair name={bell.label}>
-              <span className={tone(bell.value, 'percent')}>{pct(bell.value)}</span>
+          {closed !== null && (
+            <Pair name={`vs ${nyTime(closed)} NY`}>
+              <span className={tone(move, 'percent')}>{pct(move)}</span>
             </Pair>
           )}
           <Pair name="24h volume">

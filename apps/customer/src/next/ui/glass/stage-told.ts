@@ -7,6 +7,7 @@ import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../..
 import { coverAll, openPart, several } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
+import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold } from '../../base/total.ts';
@@ -15,7 +16,7 @@ import { madeBy } from '../../base/made.ts';
 import { isOld } from '../../base/old.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
-import type { Dec, Holding, Live, Plug, Position, Trade } from '../../plug.ts';
+import type { Dec, Holding, Live, Plug, Position, Time, Trade } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
 import { booked, costs as estimatedCost, sumDigits } from '../columns/cents.ts';
@@ -1499,21 +1500,19 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
 // ---------------------------------------------------------------- one coin, two, or the whole market
 const price = (plug: Plug, a: Asset): string =>
   priced(marketsBy(plug).get(a.main) ?? null, known(plug.quote(a.main).read())?.mark ?? known(plug.quotes.read())?.[a.main]?.mark);
-const changed = (plug: Plug, a: Asset): Dec | null =>
-  known(plug.quote(a.main).read())?.change24h ??
-  known(plug.quotes.read())?.[a.main]?.change24h ??
-  known(plug.daily?.board?.read())?.rows[a.id]?.day ??
-  null;
+function changed(plug: Plug, a: Asset): DayMove {
+  const row = known(plug.daily?.board?.read())?.rows[a.id],
+    all = [dayOf(known(plug.quote(a.main).read())), dayOf(known(plug.quotes.read())?.[a.main]), dayIn(row)];
+  return all.find((x) => x.move !== null) ?? { move: null, closed: null };
+}
+/** At the head of a line: "In 24 hours", "Since New York closed, Wed 16:00". */
+const headOf = (closed: Time | null): string => spanWords(closed).replace(/^./, (x) => x.toUpperCase());
 function facts(plug: Plug, a: Asset): { lines: Line[]; f: ReturnType<typeof rowOf> } {
-  const f = rowOf(plug, a);
+  const f = rowOf(plug, a),
+    { move, closed } = changed(plug, a);
   return {
     f,
-    lines: [
-      says('Price now', price(plug, a)),
-      share('In 24 hours', changed(plug, a)),
-      share('In a week', f?.week),
-      share('In a month', f?.month),
-    ],
+    lines: [says('Price now', price(plug, a)), share(headOf(closed), move), share('In a week', f?.week), share('In a month', f?.month)],
   };
 }
 const rowOf = (plug: Plug, a: Asset) => known(plug.daily?.board?.read())?.rows[a.id] ?? null;
@@ -1555,13 +1554,13 @@ function comes(plug: Plug, t: string, a: Asset | undefined): Asked | null {
 function whyOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (!a || !/^(why|how come|what happened|what('?s| is) (happening|going on|up|wrong))\b/.test(t)) return null;
   const x = facts(plug, a),
-    v = changed(plug, a),
+    { move: v, closed } = changed(plug, a),
     g = known(plug.daily?.board?.read())?.groups.find((y) => y.group === a.group),
     times = Number(x.f?.times ?? 0);
   return say(
     v === null
       ? `How ${nameOf(a)} moved in the last 24 hours isn’t known now`
-      : `${nameOf(a)} is ${Number(v) < 0 ? 'down' : 'up'} ${pct(v, 2, false).replace('−', '')} in 24 hours. The reason isn’t known here`,
+      : `${nameOf(a)} is ${Number(v) < 0 ? 'down' : 'up'} ${pct(v, 2, false).replace('−', '')} ${spanWords(closed)}. The reason isn’t known here`,
     [
       ...(times ? [says('Against a usual day', times >= 1.5 ? `${times.toFixed(1)} times as far` : 'like any day')] : []),
       ...(g ? [says(`Of all ${GROUPS[g.group]?.toLowerCase() ?? 'markets'}`, `${g.rose} rose, ${g.fell} fell`)] : []),
@@ -1585,16 +1584,23 @@ function versus(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
     fb = rowOf(plug, b),
     both = (w: string, x: Dec | null | undefined, y: Dec | null | undefined): Line =>
       says(w, `${a.symbol} ${pct(x, 1)}, ${b.symbol} ${pct(y, 1)}`),
-    da = changed(plug, a),
-    db = changed(plug, b),
+    ca = changed(plug, a),
+    cb = changed(plug, b),
+    // Two figures are only compared over the same time: a share and a coin over 24 hours.
+    same = ca.closed === cb.closed,
+    day24 = (x: Asset): Dec | null =>
+      known(plug.quote(x.main).read())?.change24h ?? known(plug.quotes.read())?.[x.main]?.change24h ?? rowOf(plug, x)?.day ?? null,
+    da = same ? ca.move : day24(a),
+    db = same ? cb.move : day24(b),
+    closed = same ? ca.closed : null,
     first = Number(da) >= Number(db) ? a : b;
   return {
     ...say(
       da === null || db === null
-        ? `Which did better in 24 hours isn’t known now: ${da === null ? (db === null ? 'both are' : `${nameOf(a)} is`) : `${nameOf(b)} is`} still missing`
-        : `${nameOf(first)} did better than ${nameOf(first === a ? b : a)} in 24 hours`,
+        ? `Which did better ${spanWords(closed)} isn’t known now: ${da === null ? (db === null ? 'both are' : `${nameOf(a)} is`) : `${nameOf(b)} is`} still missing`
+        : `${nameOf(first)} did better than ${nameOf(first === a ? b : a)} ${spanWords(closed)}`,
       [
-        both('In 24 hours', da, db),
+        both(headOf(closed), da, db),
         both('In a week', fa?.week, fb?.week),
         both('In a month', fa?.month, fb?.month),
         both('In 3 months', fa?.quarter, fb?.quarter),
@@ -1605,7 +1611,7 @@ function versus(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
     ),
   };
 }
-const SPAN = { day: 'in 24 hours', week: 'in a week', month: 'in a month', quarter: 'in 3 months' } as const;
+const SPAN = { week: 'in a week', month: 'in a month', quarter: 'in 3 months' } as const;
 /** "Is btc up", "gold price", "how did nvidia do this week". */
 function howIs(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
   const a = all[0];
@@ -1621,7 +1627,9 @@ function howIs(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
   const x = facts(plug, a),
     s = spanIn(t),
     back = s && s !== 'lost' ? s.back : 'day',
-    v = back === 'day' || !back ? changed(plug, a) : x.f?.[back];
+    today = changed(plug, a),
+    v = back === 'day' || !back ? today.move : x.f?.[back],
+    span = back === 'day' || !back ? spanWords(today.closed) : SPAN[back];
   if (high)
     return x.f?.top
       ? say(
@@ -1639,7 +1647,7 @@ function howIs(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
       : null;
   const other = s === 'lost' || (s && !s.back),
     dark = v === null || v === undefined,
-    way = `${Number(v) < 0 ? 'down' : 'up'} ${pct(v, 2, false).replace('−', '')} ${SPAN[back ?? 'day']}`,
+    way = `${Number(v) < 0 ? 'down' : 'up'} ${pct(v, 2, false).replace('−', '')} ${span}`,
     now = price(plug, a),
     asksPrice = !s && /\b(price|prices|cost|much|worth|trading)\b/.test(t);
   return say(
@@ -1648,7 +1656,7 @@ function howIs(plug: Plug, t: string, all: readonly Asset[]): Asked | null {
       : asksPrice && now === '–'
         ? `The price of ${nameOf(a)} isn’t known now`
         : dark
-          ? `${asksPrice ? `${nameOf(a)} is at ${now}. ` : ''}How ${asksPrice ? 'it' : nameOf(a)} moved ${SPAN[back ?? 'day']} isn’t known now`
+          ? `${asksPrice ? `${nameOf(a)} is at ${now}. ` : ''}How ${asksPrice ? 'it' : nameOf(a)} moved ${span} isn’t known now`
           : `${nameOf(a)} is ${asksPrice ? `at ${now}, ` : ''}${way}`,
     x.lines,
     coin(a),

@@ -6,7 +6,7 @@ import {
   type VenueTickersRead,
 } from '@intafaced/contracts/trade-venue-door';
 import { MOST_PAST_MARKETS, PAST_STEPS, TRADE_PAST_PRICES, type PastPrices } from '@intafaced/contracts/trade-past-prices-procedures';
-import { dec, str, times, ZERO } from '../../data/decimal';
+import { dec, ratio, str, sub, times, ZERO } from '../../data/decimal';
 import {
   venueMarketStatesSource,
   venueModeOf,
@@ -23,6 +23,7 @@ import { coinFullName } from '../../shared/coin-names';
 import type { ApiResult } from '../../shared/api';
 import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
+import { usListed } from '../base/sessions';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
 import { answered, api, firstStep, listing, polled, read, venue, type Reading } from './services';
 import { keepCandles, keptCandles } from './candles-kept';
@@ -104,6 +105,8 @@ const GROUPS = { stocks: 'stock', indices: 'index', commodities: 'commodity', cu
 /** The venue counts metals among the commodities. */
 const METALS = /^(?:[a-z]+:)?(?:GOLD|SILVER|COPPER|PLATINUM|PALLADIUM|ALUMINIUM|XAU|XAG)$/i;
 
+/** A market somebody else runs at the same exchange carries their name in front: `abc:GOLD` is gold. */
+const baseOf = (state: VenueMarketState): string => state.baseAsset.replace(/^[a-z0-9]+:/, '');
 function groupOf(state: VenueMarketState): Market['group'] {
   const covers = state.session.known ? state.session.value.schedule?.covers : undefined;
   if (covers) return covers === 'commodities' && METALS.test(state.baseAsset) ? 'metal' : GROUPS[covers];
@@ -153,8 +156,7 @@ function marketOf(state: VenueMarketState, own: VenueMarket | undefined, away: b
 }
 function makeMarket(state: VenueMarketState, own: Listed | undefined, away: boolean): Market {
   const mode = venueModeOf(away && state.status === 'cancel_only' ? { ...state, status: 'trading' } : state);
-  // a market somebody else runs at the same exchange carries their name in front: `abc:GOLD` is gold
-  const base = state.baseAsset.replace(/^[a-z0-9]+:/, '');
+  const base = baseOf(state);
   const open = mode === 'OPEN' || mode === 'LIMIT_ONLY';
   const perp = state.kind === 'perpetual';
   const leverage = own?.maxLeverageBps ? own.maxLeverageBps / 10_000 : state.maxLeverage ? Number(state.maxLeverage) : null;
@@ -216,6 +218,19 @@ export const markets: Live<readonly Market[]> = live(everywhere, (get) => {
 
 // ---------------------------------------------------------------- the prices
 
+/** Our service reads each share's price at the last close once, for everybody, and sends it with the prices: a list of shares asks for nothing more. */
+function sinceCloseOf(
+  state: VenueMarketState | undefined,
+  row: VenueTickersRead['value'][string] | undefined,
+  mark: Dec,
+): Pick<Quote, 'sinceClose'> {
+  const [then, now] = [dec(row?.sinceClose?.price), dec(mark)];
+  if (!state || !row?.sinceClose || then === null || now === null || then <= ZERO) return {};
+  if (groupOf(state) !== 'stock' || !usListed.has(baseOf(state))) return {};
+  const move = ratio(sub(now, then), then);
+  return move === null ? {} : { sinceClose: { at: Date.parse(row.sinceClose.at), move: str(move) } };
+}
+
 // liveMarks replaces just the listings that moved. Reuse the arithmetic while all three rows are the same.
 let previousQuotes:
   | {
@@ -271,6 +286,7 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
       bid: row?.bid ?? null,
       ask: row?.ask ?? null,
       change24h: dayMove(row, mark),
+      ...sinceCloseOf(state, row, mark),
       high24h: row?.high ?? null,
       low24h: row?.low ?? null,
       volume24h: row?.quoteVolume ?? null,

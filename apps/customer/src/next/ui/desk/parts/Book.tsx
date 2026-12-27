@@ -1,3 +1,5 @@
+import { dayOf } from '../../../base/day';
+import { NyMark } from '../../../base/day-words';
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Dec, Market, Level, Print } from '../../../plug';
 import { add, cmp, sub, mul, toPixel } from '../../../base/dec';
@@ -154,13 +156,17 @@ const DepthCurve = memo(function DepthCurve({ asks, bids, max }: { asks: Depth; 
 });
 function SessionRange({ m }: { m: Market }) {
   const q = val(useQuote(m.id)),
+    { move, closed } = dayOf(q),
     [s] = useBars(m.id, '1h'),
     list = val(s)?.slice(-24);
   return (
     <div className="bookExtra">
       <div className="spread">
         <small>{'Hourly · ' + (list?.length ?? 0) + ' bars'}</small>
-        <small className={tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</small>
+        <small className={tone(move, 'percent')}>
+          {pct(move)}
+          <NyMark closed={closed} />
+        </small>
         <State of={s} />
       </div>
       <div className="rangeLine">{!!list?.length && <Spark points={list} fill />}</div>

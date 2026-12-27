@@ -2,6 +2,7 @@
  * A question typed into the one line, answered from the person's own account: "why am i down", "what did i pay in fees this month", "how far to
  * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
  */
+import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { questionsOn } from '../../base/command/account-question.ts';
 import { soundsLikeQuestion } from '../../base/command/question-words.ts';
@@ -267,13 +268,13 @@ function whichMoved(plug: Plug, t: string): Asked | null {
                 : null;
   const pool = all
       .flatMap((a) => {
-        const v = rows[a.id]?.[span];
+        const { move: v, closed } = span === 'day' ? dayIn(rows[a.id]) : { move: rows[a.id]?.[span], closed: null };
         return v &&
           (mine ? mine.has(a.symbol) : rows[a.id]!.counts) &&
           (!only || a.group === only) &&
           !/ - /.test(a.name ?? '') &&
           !(only === 'stock' && /\b\d(\.\d)?x\b/i.test(a.name ?? ''))
-          ? [{ a, v: Number(v) }]
+          ? [{ a, v: Number(v), closed }]
           : [];
       })
       .sort((x, y) => (way ? (y.v - x.v) * way : Math.abs(y.v) - Math.abs(x.v))),
@@ -283,7 +284,8 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     first = list[0];
   if (!first) return null;
   const name = (a: { name: string | null; symbol: string }): string => a.name ?? a.symbol,
-    when = span === 'day' ? 'in 24 hours' : `in a ${span}`;
+    // Shares count from New York's close and all else 24 hours, so a list with both says neither above them.
+    when = span !== 'day' ? `in a ${span}` : list.every((x) => x.closed === first.closed) ? spanWords(first.closed) : 'today';
   return {
     ...NOTHING,
     title: none
@@ -292,7 +294,11 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     go: null,
     page: [`Open ${name(first.a)}`, { k: 'coin', id: first.a.id }],
     common: !mine,
-    lines: list.map((x) => ({ words: name(x.a), text: pct(String(x.v), 2), good: x.v > 0 })),
+    lines: list.map((x) => ({
+      words: name(x.a),
+      text: `${pct(String(x.v), 2)}${x.closed === null || when !== 'today' ? '' : ` ${NY_CLOSE}`}`,
+      good: x.v > 0,
+    })),
   };
 }
 /** "Use my trades" brings an account here, and asks nothing about the trades that are open. */

@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { dayOf } from '../day.ts';
 import type { AccountPicture } from './account-picture.ts';
 import { accountQuestion, questionsOn } from './account-question.ts';
 import { soundsLikeQuestion } from './question-words.ts';
@@ -1219,7 +1220,7 @@ function shorter(text: string): string | null {
 }
 /** Those that moved most today, among the hundred that are traded most: the rest moves because nobody is there. */
 function moved(s: Seen, names: Shelf, way: -1 | 0 | 1): Market[] {
-  const change = (id: MarketId): number => Number(val(s.plug.quote(id).read())?.change24h ?? NaN);
+  const change = (id: MarketId): number => Number(dayOf(val(s.plug.quote(id).read()), s.now()).move ?? NaN);
   return [...s.volume]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 100)
