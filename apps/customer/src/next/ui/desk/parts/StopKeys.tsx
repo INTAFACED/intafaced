@@ -55,7 +55,8 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
       e.ctrlKey ||
       el !== doc.activeElement ||
       el.closest('input,textarea,select,[contenteditable=true]') ||
-      doc.querySelector('dialog[open],:popover-open,[role=menu],[role=listbox]:not([hidden])')
+      // A room somebody left stays in the page unseen, with its lists: only what is on the screen is in the way.
+      [...doc.querySelectorAll('dialog[open],:popover-open,[role=menu],[role=listbox]')].some((over) => over.checkVisibility())
     )
       return;
     const key = e.key.toLowerCase();

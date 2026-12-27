@@ -48,6 +48,61 @@ it.each([
   ]);
 });
 
+// Catches: the desk's frame over another page, on a phone or over the film's last picture; a desk without letters, or with letters that wait behind the
+// app's scripts; and a frame that breaks and takes the page's files with it.
+const FRAME = 'var deskFrame = function (is) { return drawFrame(is); };';
+it.each([
+  ['/trade/futures', '', 1440, true],
+  ['/trade/futures', '', 1440, 'as somebody who has its files'],
+  ['/trade/futures', '', 1440, 'broken'],
+  ['/trade/futures/', '?symbol=ETH-PERP', 1440, true],
+  ['/trade/futures', '?from=film&place=order', 1440, false],
+  ['/trade/futures', '', 393, false],
+  ['/', '', 1440, false],
+  ['/login', '', 1440, false],
+])('draws the desk before its files are here: %s%s in a window of %i, %s', (pathname, search, width, drawn) => {
+  const draw = vi.fn(() => {
+    if (drawn === 'broken') throw new Error(drawn);
+    return drawn === true;
+  });
+  vi.stubGlobal('drawFrame', draw);
+  vi.stubGlobal('navigator', {});
+  vi.stubGlobal('location', { pathname, search });
+  vi.stubGlobal('screen', { width: 1440, height: 900 });
+  vi.stubGlobal('innerWidth', width);
+  const files = { ...FILES, desk: ['/rest.js', ...FILES.desk] };
+  new Function(bootScript(files, FRAME, ['/start.css', '/desk.css'], '/rest.js'))();
+  expect(draw.mock.calls).toEqual(
+    drawn
+      ? [[{ sheets: ['/start.css', '/desk.css'], letters: '/desk.woff2', rest: '/rest.js', version: undefined, asked: undefined }]]
+      : [],
+  );
+  const hints = [...document.head.querySelectorAll('link:not(#film-held)')].map((one) => one.getAttribute('href')!);
+  // The frame asks for its other half itself, and for the letters when it says so.
+  expect(hints).toHaveLength(drawn === true ? 2 : 3);
+  expect(hints).not.toContain('/rest.js');
+  expect(hints.includes('/desk.woff2')).toBe(drawn !== true && pathname.startsWith('/trade') && width > 1000);
+});
+
+// Catches: a desk drawn for whoever was here last, although the server has named somebody else or nobody, and one drawn for nobody because it didn't answer.
+it.each([
+  [200, 'ann', 'ann'],
+  [401, undefined, null],
+  [403, undefined, null],
+  [503, undefined, undefined],
+])('tells the frame whose page this is: an answer of %i with %s is %s', async (status, userId, told) => {
+  vi.stubGlobal('navigator', { locks: { request: (_: string, turn: () => unknown) => Promise.resolve(turn()) } });
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ result: { data: { userId } } }), { status })));
+  vi.stubGlobal('location', { pathname: '/trade/futures', search: '' });
+  vi.stubGlobal('innerWidth', 1440);
+  const tell = vi.fn();
+  vi.stubGlobal('drawFrame', ({ asked }: { asked: { tell?: typeof tell } }) => (asked.tell = tell));
+  new Function(bootScript(FILES, FRAME))();
+  if (told !== undefined) return vi.waitFor(() => expect(tell.mock.calls).toEqual([[told]]));
+  for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+  expect(tell).not.toHaveBeenCalled();
+});
+
 // Catches: a dark or white page between the film's last picture and ours, one that waits for ever when our files don't come, a figure or a press while it waits,
 // and a wait for anybody else. And the boxes of one desk that another one then replaces (#19090).
 const KEPT = 'intafaced.next.visitor.desk:boxes';
@@ -212,6 +267,18 @@ it('keeps what two pages start with in one file for both, whichever parts of the
   });
   expect(file('next/kit.ts')).toBe('page-home-phone');
   expect(file('next/ui/glass/tuner.tsx')).toBeNull();
+});
+
+// Catches: words of the desk's frame that wait for the whole app, because what they share with the desk lies in one file with it.
+it('gives a file of its own to what the frame shares with the desk', () => {
+  const file = filesOf({
+    'next/ui/desk/index.tsx': { now: ['next/ui/desk/boxes/desks.ts', 'next/ui/desk/Ticket.tsx'] },
+    'next/frame/run.ts': { now: ['next/frame/index.ts'] },
+    'next/frame/index.ts': { now: ['next/ui/desk/boxes/desks.ts'] },
+  });
+  expect(file('next/ui/desk/boxes/desks.ts')).toBe('page-desk-frame');
+  expect(file('next/ui/desk/Ticket.tsx')).toBe('page-desk');
+  expect(file('next/frame/index.ts')).toBeNull();
 });
 
 // Catches: a name that grew with every part that shares a file, until it was too long to be written to a disk.

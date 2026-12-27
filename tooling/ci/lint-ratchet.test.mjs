@@ -26,9 +26,11 @@ import {
   changedFiles,
   lintSide,
   lintSidePlan,
+  NO_VERDICT,
   oxlintHere,
   oxlintThreadArgs,
   readBlobs,
+  RED,
   resolveCommit,
   rulesFrom,
   validateRulesDir,
@@ -379,14 +381,14 @@ describe('the lint ratchet', { concurrency: 8 }, () => {
     }
   });
 
-  test('lintSidePlan preserves peak thread budget while parallelizing base and head sides', () => {
+  test('lintSidePlan preserves peak thread budget: both sides at once only in CI, elsewhere one after the other', () => {
     assert.deepEqual(lintSidePlan({ CI: 'true' }, true), { parallel: true, threadArgs: [] });
     assert.deepEqual(lintSidePlan({ CI: 'true' }, false), { parallel: false, threadArgs: [] });
-    assert.deepEqual(lintSidePlan({}, true), { parallel: true, threadArgs: ['--threads=1'] });
+    assert.deepEqual(lintSidePlan({}, true), { parallel: false, threadArgs: ['--threads=2'] });
     assert.deepEqual(lintSidePlan({}, false), { parallel: false, threadArgs: ['--threads=2'] });
-    assert.deepEqual(lintSidePlan({ INTAFACED_LOCAL_JOBS: '2' }, true), { parallel: true, threadArgs: ['--threads=1'] });
+    assert.deepEqual(lintSidePlan({ INTAFACED_LOCAL_JOBS: '2' }, true), { parallel: false, threadArgs: ['--threads=1'] });
     assert.deepEqual(lintSidePlan({ INTAFACED_LOCAL_JOBS: '1' }, true), { parallel: false, threadArgs: ['--threads=1'] });
-    assert.deepEqual(lintSidePlan({ OXLINT_THREADS: '4' }, true), { parallel: true, threadArgs: ['--threads=2'] });
+    assert.deepEqual(lintSidePlan({ OXLINT_THREADS: '4' }, true), { parallel: false, threadArgs: ['--threads=4'] });
     assert.deepEqual(lintSidePlan({ OXLINT_THREADS: '1' }, true), { parallel: false, threadArgs: ['--threads=1'] });
     assert.throws(() => lintSidePlan({ OXLINT_THREADS: '0' }, true), /OXLINT_THREADS must be a whole number/);
     assert.throws(() => lintSidePlan({ INTAFACED_LOCAL_JOBS: '0' }, true), /INTAFACED_LOCAL_JOBS must be a whole number/);
@@ -461,11 +463,64 @@ describe('the lint ratchet', { concurrency: 8 }, () => {
         env: ENV,
         encoding: 'utf8',
       });
-      assert.equal(out.status, 1, `${out.stdout}${out.stderr}`);
+      assert.equal(out.status, NO_VERDICT, `${out.stdout}${out.stderr}`);
       assert.match(`${out.stdout}${out.stderr}`, /cannot resolve rules ref refs\/heads\/does-not-exist/u);
       assert.doesNotMatch(`${out.stdout}${out.stderr}`, /nothing to judge with/u);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
+      await r.done();
+    }
+  });
+
+  // Catches: a test that comes back paying for nothing it had, and a new one that passes as if it had been there.
+  test('a deleted test that comes back is judged by what it was, a new one by nothing', skip, async () => {
+    const r = repo(ENFORCING, CONFIG, { 'src/old.test.ts': CAST });
+    try {
+      r.git('checkout', '-q', 'main');
+      r.git('rm', '-q', 'src/old.test.ts');
+      r.git('commit', '-q', '--no-verify', '-m', 'the test goes');
+      r.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      r.git('checkout', '-q', '-B', 'pr');
+      const back = await r.pr({ 'src/old.test.ts': `// back\n${CAST}` });
+      assert.equal(back.code, 0, back.out);
+      const more = await r.pr({ 'src/old.test.ts': `${CAST}${CAST.replace('n =', 'm =')}` });
+      assert.equal(more.code, RED, more.out);
+      const beside = await r.pr({ 'src/old.test.ts': CAST, 'src/never.test.ts': CAST });
+      assert.equal(beside.code, RED, beside.out);
+      assert.match(beside.out, /src\/never\.test\.ts/u);
+    } finally {
+      await r.done();
+    }
+  });
+
+  // Catches: a push held up by a linter that hangs or is missing, and a finding let through as if it were one.
+  test('--within: a finding is red, and a verdict that is not there in time, or cannot be had, is none', skip, async () => {
+    const r = repo(ENFORCING);
+    const within = async (seconds) => {
+      const started = Date.now();
+      const { code, out } = await start(process.execPath, [SCRIPT, '--within', String(seconds)], r.dir, ENV);
+      return { code, out, ms: Date.now() - started };
+    };
+    try {
+      const green = await r.pr({ 'src/b.ts': 'export const b = 1;\n' });
+      assert.equal(green.code, 0, green.out);
+      const still = await within(60);
+      assert.equal(still.code, 0, still.out);
+      assert.doesNotMatch(still.out, /✖/u);
+      await r.pr({ 'src/c.ts': CAST });
+      const red = await within(60);
+      assert.equal(red.code, RED, red.out);
+      assert.match(red.out, /garden\/no-double-cast.*src\/c\.ts/u);
+      rmSync(join(r.dir, 'node_modules'));
+      const missing = await within(60);
+      assert.equal(missing.code, NO_VERDICT, missing.out);
+      r.write({ 'node_modules/.bin/oxlint': '#!/bin/sh\nexec sleep 5\n' });
+      chmodSync(join(r.dir, 'node_modules', '.bin', 'oxlint'), 0o755);
+      const late = await within(1);
+      assert.equal(late.code, NO_VERDICT, late.out);
+      assert.match(late.out, /no verdict after 1 s/u);
+      assert.ok(late.ms < 4_500, `${late.ms} ms`);
+    } finally {
       await r.done();
     }
   });

@@ -1,0 +1,167 @@
+/**
+ * A picture of a part of the page, exactly as it stands. The browser draws it from a copy of the elements with the page's own sheets and letters inside, in the
+ * screen's own dots, so later it lies on the same place to the pixel. `change` may take things out of the copy first. The page itself is never touched.
+ *
+ * It takes a moment of the page's time, so it belongs in one that nobody uses. A browser that can't do it throws, and then there is no picture.
+ */
+const inBase64 = (blob: Blob): Promise<string> =>
+  new Promise((done, fail) => {
+    const reader = new FileReader();
+    reader.onload = () => done(String(reader.result));
+    reader.onerror = () => fail(new Error('not read'));
+    reader.readAsDataURL(blob);
+  });
+/** The files a picture needs lie in the browser's cache by then. */
+const files = new Map<string, Promise<string>>();
+function inside(at: string): Promise<string> {
+  let one = files.get(at);
+  if (!one) {
+    one = fetch(at, { cache: 'force-cache' }).then(async (got) => {
+      if (!got.ok) throw new Error('not there');
+      return inBase64(await got.blob());
+    });
+    files.set(at, one);
+    one.catch(() => files.delete(at));
+  }
+  return one;
+}
+
+/** Inside a picture there is no mouse, no wish and no window, so what the browser tells this page is written in. */
+const ASKED = /@media\b([^{;]+)\{/g,
+  /** It is drawn in the screen's dots, so a share of the window is that many times too large there. */
+  SHARE = /(\d*\.?\d+)(?=[dls]?v(?:w|h|min|max)\b)/g;
+const shared = (css: string, sharp: number): string => css.replace(SHARE, (n) => String(Number(n) / sharp));
+export const written = (css: string, is: (query: string) => boolean, sharp: number): string =>
+  shared(css, sharp)
+    .replace(ASKED, (_, query: string) => (is(query.trim()) ? '@media all{' : '@media not all{'))
+    .replace(/:root\b/g, ':is(:root, html)');
+
+const named = (family: string): string => family.trim().replace(/["']/g, '');
+const FACE = /@font-face\s*\{[^}]*\}/g;
+/**
+ * A sheet as it was written, for a picture: with those of its letters inside that the page really uses. The browser's own `cssText` won't do, because it leaves
+ * out a `font` that has a variable in it. The letters go in last, so nothing that looks for a unit ever finds one in them.
+ */
+export async function packed(
+  css: string,
+  used: ReadonlySet<string>,
+  change: (css: string) => string,
+  get: (at: string) => Promise<string>,
+): Promise<string> {
+  const faces: string[] = [],
+    rules = change(css.replace(FACE, (one) => (faces.push(one), ''))),
+    letters = faces.map(async (one) => {
+      const at = /url\((["']?)([^"')]+)\1\)/.exec(one)?.[2];
+      if (!at) return one;
+      return used.has(named(/font-family:([^;}]+)/.exec(one)?.[1] ?? '')) ? one.replace(at, await get(at)) : '';
+    });
+  return [...(await Promise.all(letters)), rules].join('\n');
+}
+const texts = new Map<string, Promise<string>>();
+function textOf(at: string): Promise<string> {
+  let one = texts.get(at);
+  if (!one) {
+    one = fetch(at, { cache: 'force-cache' }).then((got) => (got.ok ? got.text() : Promise.reject(new Error('not there'))));
+    texts.set(at, one);
+    one.catch(() => texts.delete(at));
+  }
+  return one;
+}
+async function look(): Promise<string> {
+  const used = new Set([...document.fonts].filter((one) => one.status === 'loaded').map((one) => named(one.family))),
+    is = (query: string): boolean => matchMedia(query).matches,
+    sheets = [...document.styleSheets].filter((one) => !one.disabled && (!one.media.length || is(one.media.mediaText))),
+    all = sheets.map(async ({ href, ownerNode }) =>
+      packed(
+        href ? await textOf(href) : (ownerNode?.textContent ?? ''),
+        used,
+        (css) => written(css, is, devicePixelRatio),
+        (at) => inside(new URL(at, href ?? document.baseURI).href),
+      ),
+    );
+  return `${(await Promise.all(all)).join('\n')}
+*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important }`;
+}
+
+/** What decides where a canvas stands. Its picture takes its place under another name, so rules made for `canvas` no longer reach it. */
+const PLACE =
+  'position inset width height max-width max-height margin z-index display opacity transform flex grid-area box-sizing border-radius'.split(
+    ' ',
+  );
+/** The part of the page once more, with what a plain copy leaves out. */
+function copied(room: HTMLElement): { copy: HTMLElement; come: Promise<unknown>[] } {
+  const copy = room.cloneNode(true) as HTMLElement,
+    to = copy.querySelectorAll('*'),
+    come: Promise<unknown>[] = [];
+  room.querySelectorAll('*').forEach((a, i) => {
+    const b = to[i]!;
+    if (a instanceof HTMLCanvasElement) {
+      if (!a.width || !a.height || !a.offsetWidth) return b.remove();
+      const drawn = document.createElement('img'),
+        is = getComputedStyle(a);
+      for (const { name, value } of a.attributes) if (name !== 'width' && name !== 'height') drawn.setAttribute(name, value);
+      for (const one of PLACE) drawn.style.setProperty(one, is.getPropertyValue(one));
+      b.replaceWith(drawn);
+      come.push(
+        new Promise<Blob>((go, fail) => a.toBlob((blob) => (blob ? go(blob) : fail(new Error('not drawn')))))
+          .then(inBase64)
+          .then((data) => (drawn.src = data)),
+      );
+    } else if (a instanceof HTMLImageElement) {
+      if (a.src && !a.src.startsWith('data:'))
+        come.push(
+          inside(a.src).then(
+            (data) => b.setAttribute('src', data),
+            () => b.removeAttribute('src'),
+          ),
+        );
+    } else if (a instanceof HTMLSelectElement) b.querySelectorAll('option').item(a.selectedIndex)?.setAttribute('selected', '');
+    else if (a instanceof HTMLElement) {
+      if (a.scrollTop || a.scrollLeft)
+        for (const one of b.children) (one as HTMLElement).style.translate = `${-a.scrollLeft}px ${-a.scrollTop}px`;
+      // Bars that lie over a list show only while it is scrolled.
+      if (a.clientHeight && a.scrollHeight > a.clientHeight && a.offsetWidth - a.clientWidth < 4)
+        (b as HTMLElement).style.setProperty('scrollbar-width', 'none', 'important');
+    }
+  });
+  return { copy, come };
+}
+
+/** `innerHeight` is a round number. The window needn't be one: 730.4 is 913 dots at 1.25. */
+const dots = (side: number): number => Math.ceil(side * devicePixelRatio - 0.01);
+/** Without loss as long as it is no larger than this, because it holds letters and lines. A large screen's is a little rougher then. */
+const MOST = 1_100_000;
+export async function photo(room: HTMLElement, change: (copy: HTMLElement) => void): Promise<Blob> {
+  const sharp = devicePixelRatio,
+    { width, height } = document.documentElement.getBoundingClientRect(),
+    [w, h] = [dots(width), dots(height)],
+    { copy, come } = copied(room);
+  change(copy);
+  // Whatever it stands in decides on its look too, but nothing of what stands beside it.
+  let page = copy;
+  for (let up = room.parentElement; up; up = up.parentElement) {
+    const one = up.cloneNode(false) as HTMLElement;
+    one.append(page);
+    page = one;
+  }
+  // Drawn large rather than enlarged: a page rounds its lines to the screen's dots.
+  page.style.cssText = shared(page.style.cssText, sharp);
+  page.style.setProperty('zoom', String((Number(document.documentElement.style.zoom) || 1) * sharp));
+  const style = document.createElement('style'),
+    [css] = await Promise.all([look(), ...come]);
+  style.textContent = css;
+  page.prepend(style);
+  const image = new Image(),
+    size = `width="${w}" height="${h}"`,
+    text = new XMLSerializer().serializeToString(page);
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${size}><foreignObject ${size}>${text}</foreignObject></svg>`)}`;
+  await image.decode();
+  const canvas = new OffscreenCanvas(w, h);
+  canvas.getContext('2d', { alpha: false })!.drawImage(image, 0, 0);
+  for (const quality of [1, 0.9, 0.75]) {
+    const blob = await canvas.convertToBlob({ type: 'image/webp', quality });
+    if (blob.type !== 'image/webp') throw new Error('not packed');
+    if (blob.size <= MOST) return blob;
+  }
+  throw new Error('too large');
+}

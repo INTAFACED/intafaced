@@ -843,6 +843,13 @@ function WorkspaceApp({
     if (entry?.searching()) popup('search');
     else entry?.cancel();
   }, [entry, popup]);
+  // How the desk looks now, for the first moment of their next visit.
+  const front = useRef(place.market);
+  front.current = place.market;
+  useEffect(() => {
+    if (under || p.replayAt !== undefined || p.mode === 'watching') return;
+    return p.lastPicture?.((user) => import('./last-picture').then((one) => one.take(user, front.current)));
+  }, [p, under]);
   const seat = useContext(DeskSeat);
   useEffect(() => {
     const what = seat?.take();

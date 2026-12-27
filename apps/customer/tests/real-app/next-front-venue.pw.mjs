@@ -29,7 +29,7 @@ import {
 } from './next-front.mjs';
 import { answersOf, asksOf } from './gathered.mjs';
 
-// A page opened in the first 15 seconds after money came says that nothing came in, and says it until it reads again 20 seconds later.
+// A page opened in the first 15 seconds after money came sums nothing up until it reads the wallet's list again, up to 20 seconds later.
 // So this wallet gets its TEST money first of all, and its sums are opened once that time is over.
 let paidIn, paidAt;
 const run = frontVenue('front', {

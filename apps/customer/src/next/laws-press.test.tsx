@@ -290,10 +290,10 @@ const lines = [
   line('l8', 'ETH', 'ETH long closed', 5, { trade: 'c4' }),
   line('l2', 'BTC', 'BTC long closed', 30, { trade: 'c2' }),
   line('l3', null, 'Dollars came in', 40, { move: 'm3' }),
-  line('l4', 'DOGE', 'DOGE long closed', 60, { trade: 'c3' }),
-  line('l7', null, 'More dollars came in', 43, { move: 'm2' }),
   line('l5', 'BTC', 'BTC funding', 41, { what: 'funding' }),
   line('l6', 'ETH', 'ETH funding', 42, { what: 'funding' }),
+  line('l7', null, 'More dollars came in', 43, { move: 'm2' }),
+  line('l4', 'DOGE', 'DOGE long closed', 60, { trade: 'c3' }),
   line('l9', null, 'Lunch for Grace', 70, { what: 'withdrawal' }),
   line('l10', null, 'Dinner for Grace', 71, { what: 'withdrawal' }),
 ];

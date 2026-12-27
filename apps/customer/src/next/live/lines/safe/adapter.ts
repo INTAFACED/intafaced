@@ -155,6 +155,8 @@ export interface SafeMoneyLiveDeps {
   readonly moves: Live<readonly Move[]>;
   /** Whether what left trading was read. A list that failed is only missing from `moves`, which then looks as if nothing had left. */
   readonly leftRead: Store<boolean>;
+  /** Whether what came, went and was made explains what lies in trading. Asks the exchange, so it is only read when there is a profit to offer. */
+  readonly explained: Store<boolean | 'loading'>;
   readonly trades: Live<readonly Trade[]>;
   readonly platformFeeBps: () => string | null;
   readonly moneyPreview: (draft: MoneyMove) => { readonly amount: Dec | null };
@@ -339,7 +341,12 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
     const facts = buildSafeFacts(get, deps);
     const silKnown = get(deps.store.silence);
     const silence = silKnown.is === 'known' || silKnown.is === 'old' ? silKnown.value : { ignored: {} };
-    return { is: 'known', value: safeLine(facts, silence), at };
+    const said = safeLine(facts, silence);
+    // money left that no list tells of, so nobody knows how much of the profit went with it
+    const sure = said?.moment !== 'win' || get(deps.explained);
+    const value = sure === true ? said : safeLine({ ...facts, lastWithdrawalToSafeAt: undefined }, silence);
+    // Home keeps the place of a sentence that is still being read
+    return sure === 'loading' && !value ? { is: 'loading' } : { is: 'known', value, at };
   }, pace);
 
   return {

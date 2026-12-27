@@ -1,7 +1,7 @@
 /** What everything was worth and what changed it, for the screens: `worth`, `change`, `changeUntil` and `changeSince`. */
 import type { Counted, MarketId, Change, Dec, Holding, Known, Live, Point, Range, Time } from '../../plug';
 import { add, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
-import type { VenueAccountHistory } from '../../../features/trade/venue-api';
+import type { VenueAccountHistory, VenuePosition } from '../../../features/trade/venue-api';
 import * as account from '../account';
 import { pastPrices, quotes } from '../market';
 import { everyDay, everySlice } from '../markets/pasts';
@@ -41,6 +41,7 @@ import {
 } from './past';
 import { spending, wallet } from './reads';
 import { isHere, whichOne } from './settled';
+import { unlisted } from './unlisted';
 
 /** `recorded`: everything but Spending, whose past nobody keeps. For what has to be exact on paper. */
 export type Of = Counted | 'recorded';
@@ -378,6 +379,45 @@ const behind = derive((get): boolean => {
   const silent = lists.value.gaps.map((one) => one.words);
   return isBehind([whichOne(get), ...silent].join('\n'), lies, inWallet(lists.value.moved));
 });
+/**
+ * Everything the lists tell has to explain the dollars that lie in the trading account now: what nothing explains of them, and null when a move is missing.
+ * `traded`: what was bought and sold since the exchange's record, for the result of that isn't in it yet.
+ */
+function driftNow(
+  there: readonly Moved[],
+  holdings: readonly Holding[],
+  held: readonly VenuePosition[],
+  all: VenueAccountHistory,
+  traded = ZERO,
+) {
+  const dollars = sumOf(
+    holdings.filter((one) => one.where === 'trading' && !one.onItsWay && isDollar(one.asset)).map((one) => dec(one.amount) ?? ZERO),
+  );
+  const open = add(sumOf(held.map((one) => positive(times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO)))), traded);
+  const pnl = pnlOf(all);
+  const [first, last] = [dec(pnl[0]?.value) ?? ZERO, dec(pnl.at(-1)?.value) ?? ZERO];
+  const began = all.accountValue.known ? all.accountValue.value[0] : undefined;
+  return (
+    // the record counts from nothing, also where its first point already holds the first trade
+    driftOf(dollars, { at: -Infinity, worth: ZERO, made: last }, there, open) ??
+    // an account that didn't start empty, such as one with play money: from what the exchange recorded first
+    (began ? driftOf(dollars, { at: Date.parse(began.at), worth: dec(began.value) ?? ZERO, made: sub(last, first) }, there, open) : null)
+  );
+}
+/**
+ * Whether the exchange's lists explain what lies in the trading account. If they don't, money left that no list tells of, and profit from before it reads
+ * as if it still lay there. Asks for the exchange's record, so only somebody with something to say about it reads this.
+ */
+export const explained = derive((get): boolean | 'loading' => {
+  const [lists, seen, held, all] = [get(listed), answer(get(have)), account.heldPositions(get), account.historyOf(get, 'all')];
+  if ([lists, seen, held, all].some((one) => !has<unknown>(one) && one.missing === 'loading')) return 'loading';
+  if (!has(lists) || !has(seen) || !has(held) || !has(all) || !all.value.pnl.known) return false;
+  if (lists.value.gaps.some((one) => one.of === 'trading')) return false;
+  const until = Date.parse(all.value.pnl.value.at(-1)?.at ?? '');
+  const traded = lists.value.fills.filter((one) => !(Date.parse(one.filledAt) <= until));
+  const worth = sumOf(traded.map((one) => times(dec(one.amount) ?? ZERO, dec(one.price) ?? ZERO)));
+  return driftNow(cameIn(lists.value.moved), seen.value.holdings, held.value, all.value, worth) !== null;
+});
 function groundNow(key: string, firstOnly: boolean) {
   const [range, asked] = key.split(' ') as [Range, Of];
   /** `one`: the account's own worth counts all its dollars. */
@@ -402,6 +442,7 @@ function groundNow(key: string, firstOnly: boolean) {
     const empty = of === 'everything' ? emptyOf(get, lists.value) : [];
     const gap = lists.value.gaps.find((one) => (!atExchange(of) || one.of === 'trading') && !empty.includes(one));
     if (gap) return { missing: 'unread', why: `${gap.words}.` };
+    if (get(unlisted)) return LOADING;
     if (!all.value.pnl.known) return { missing: 'unread', why: 'The exchange doesn’t say what trading made.' };
     const { everything, holdings, stands } = seen.value;
     // what may leave a place is another question than what lies there
@@ -417,20 +458,10 @@ function groundNow(key: string, firstOnly: boolean) {
     )
       return { missing: 'unread', why: 'What you have now isn’t known, so what changed it isn’t either.' };
 
-    // ---- everything the lists tell has to explain the dollars that lie there now
     const { moved } = lists.value;
     const there = cameIn(moved);
     const here = holdings.filter((one) => one.where === 'trading' && !one.onItsWay);
-    const dollars = sumOf(here.filter((one) => isDollar(one.asset)).map((one) => dec(one.amount) ?? ZERO));
-    const open = sumOf(held.value.map((one) => positive(times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO))));
-    const pnl = all.value.pnl.value;
-    const [first, last] = [dec(pnl[0]?.value) ?? ZERO, dec(pnl.at(-1)?.value) ?? ZERO];
-    const began = all.value.accountValue.known ? all.value.accountValue.value[0] : undefined;
-    const drift =
-      // the record counts from nothing, also where its first point already holds the first trade
-      driftOf(dollars, { at: -Infinity, worth: ZERO, made: last }, there, open) ??
-      // an account that didn't start empty, such as one with play money: from what the exchange recorded first
-      (began ? driftOf(dollars, { at: Date.parse(began.at), worth: dec(began.value) ?? ZERO, made: sub(last, first) }, there, open) : null);
+    const drift = driftNow(there, holdings, held.value, all.value);
 
     const time = Date.now();
     const silent = !atExchange(of) && spent(get, holdings);
@@ -474,7 +505,7 @@ function groundNow(key: string, firstOnly: boolean) {
         dense: inside.length > 1 && inside.every((one, i) => i === 0 || one.at - inside[i - 1]!.at <= 1.5 * STEPS[range][1]),
         trades,
         together: held.value.length === 0 || Math.abs(now.at - held.at) <= AT_ONCE,
-        end: last,
+        end: dec(all.value.pnl.value.at(-1)?.value) ?? ZERO,
         silent,
         partial: unread.length > 0 || empty.length > 0,
         of,

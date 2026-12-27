@@ -61,7 +61,8 @@ describe('closing today by hand, in practice', () => {
     });
     expect(await leader.statementAsLeader(desk.id, day(tomorrow))).toEqual(statement);
     // Nobody's wallet, trade or order in it, and nothing they traded.
-    const told = JSON.stringify([statement, view]).toLowerCase();
+    // The invitation's code is drawn by chance, and one in 2,300 has "btc" in it.
+    const told = JSON.stringify([statement, { ...view, inviteCode: '' }]).toLowerCase();
     for (const theirs of [
       member.address.slice(2, 12),
       member.address.slice(-10),

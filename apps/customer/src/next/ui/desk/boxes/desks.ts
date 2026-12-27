@@ -3,6 +3,7 @@
  * together. No React and no plug, so that a test can try all of it. What is saved is read as if a stranger wrote it.
  */
 import type { MarketId, Step } from '../../../plug.ts';
+import { KINDS } from './kinds.ts';
 import {
   fits,
   fold,
@@ -89,6 +90,7 @@ export const metaOf = (part: { kind: string; least: Meta['least']; likes: Meta['
   ...MORE[part.kind],
 });
 export type Kinds = ReadonlyMap<string, Meta>;
+export const kinds: Kinds = new Map(Object.entries(KINDS).map(([kind, of]) => [kind, metaOf({ kind, ...of })]));
 const small = (b: Box): boolean => b.kind === 'chart' && b.link === 0;
 /** Where six or more charts stand around the main one, each may be this narrow: it still shows its candles and its price. */
 const SMALL = 205;

@@ -1,0 +1,42 @@
+/*
+ * What the desk's frame needs before the desk's own sheets are here: the room, the bar, the boxes and the foot, as `ui/desk/desk.css` and
+ * `ui/desk/boxes/boxes.css` have them, in the colours of `ui/desk/look/tokens.css` (`frame.test.ts` holds them to it). Those take over as soon as they have
+ * come, and only then are there words.
+ */
+.summit {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(180deg, #191b1d 0%, #16181a 13%, #111214 25%, #0c0d0e 38%, #09090a 52%, #070708 66%, #060607 84%);
+}
+.workArea {
+  display: contents;
+}
+.topbar {
+  flex: none;
+  height: round(39px, var(--px, 1px));
+}
+.foot {
+  flex: none;
+  height: round(23px, var(--px, 1px));
+}
+main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 4px;
+}
+.box {
+  position: absolute;
+}
+.boxHost,
+.panel {
+  height: 100%;
+}
+.panel {
+  background: rgba(255, 255, 255, 0.022);
+  box-shadow: inset 0 1px #ffffff06;
+  border-radius: 5px;
+}

@@ -1,0 +1,223 @@
+/**
+ * Somebody who comes back sees their own last screen (`live/last-picture.ts`) as soon as the server has said that it is them, with the time it is from, until
+ * the real one is as full. It is one picture: nothing in it can be pressed, read or used, and a press on it takes it away and reaches nothing behind it.
+ *
+ * When the real desk stands, each box of the picture goes in the moment the box behind it is as full, and the foot, which says how old it is, goes last.
+ */
+import type { Drawn } from '../enter/load';
+import type { Frame, Unpacked, Who } from './frame';
+
+/** In shares of the window. */
+type Place = readonly [x: number, y: number, w: number, h: number];
+export interface Shown {
+  readonly at: number;
+  /** How the desk stood (`sign.ts`): only there every box lies over itself. */
+  readonly sign: string;
+  readonly market: string;
+  readonly boxes: readonly { readonly is: string; readonly at: Place; readonly words: number }[];
+  readonly foot: Place;
+  /** Where the picture lies in the browser's own store. */
+  readonly in: readonly [store: string, file: string];
+}
+/** After this long it says too little about today, and the app deletes it (`live/last-picture.ts`). */
+export const TOO_OLD_MS = 7 * 24 * 3_600_000;
+/** What isn't full by then has something of its own to say. */
+const MOST_MS = 2_000;
+const LOOKS_MS = 50;
+/** A finger that was lifted has pressed by then, also when it pressed twice. */
+const PRESSED_MS = 500;
+/** Something of its own is open over the desk. Its little menus always lie there, closed. This and the next stand in `ui/desk/last-picture.ts` too, because this file comes alone. */
+export const OPEN =
+  'dialog[open],[role=dialog]:not(dialog,[popover]),[role=alertdialog]:not(dialog,[popover]),[role=menu]:not([popover]),:popover-open';
+/** Something in this box is still being read: all of it, or one figure ("Reading…"). */
+export const waits = (box: Element): boolean =>
+  !!box.querySelector('.pending[role=status]') ||
+  [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
+const HEARS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'resize', 'storage'] as const;
+/** The real one, as soon as it is on the page. */
+const real = (): Element | null => document.querySelector('#root .summit');
+
+const hides = (): boolean => /"hideBalances":true/.test(localStorage.getItem('intafaced.customer.view.v1') ?? '');
+/** As much is written in it as there was, and a chart has its candles. */
+function full(box: Element, words: number): boolean {
+  if ((box.textContent?.length ?? 0) < words * 0.7 || waits(box)) return false;
+  const all = [...box.querySelectorAll<Drawn>('canvas')];
+  return !all.length || !box.querySelector('.chart') || all.some((one) => one.candles);
+}
+const near = (a: DOMRect, [x, y, w, h]: Place): boolean =>
+  [a.x - x * innerWidth, a.y - y * innerHeight, a.width - w * innerWidth, a.height - h * innerHeight].every((by) => Math.abs(by) < 1);
+/** The places that stay, as one shape. Between two of them it goes through a corner, without any width. */
+export const shape = (places: readonly Place[]): string =>
+  `polygon(${places
+    .flatMap(([x, y, w, h]) => [
+      [0, 0],
+      [x, y],
+      [x + w, y],
+      [x + w, y + h],
+      [x, y + h],
+      [x, y],
+      [0, 0],
+    ])
+    .map((spot) => spot.map((n) => `${n * 100}%`).join(' '))
+    .join()})`;
+
+export default function last(frame: Frame): void {
+  if (frame.over) return;
+  const { shade } = frame,
+    host = shade.host as HTMLElement,
+    find = (who: Who): (Unpacked & { who: Who; is: Shown }) | null => {
+      const note = who === undefined ? null : frame.own(who, 'last-picture');
+      if (note === null) return null;
+      try {
+        const is = JSON.parse(note) as Shown,
+          market = new URLSearchParams(location.search).get('symbol') ?? 'BTC-PERP';
+        if (is.sign !== frame.sign(who) || is.market !== market || Date.now() - is.at > TOO_OLD_MS || hides()) return null;
+        return { ...frame.unpack(note), who, is };
+      } catch {
+        return null;
+      }
+    };
+  // Unpacked ahead for whoever is likely. It is on the page only once the server has said that it is them.
+  let one = find(frame.who),
+    /** The picture, as long as it lies on the page. Out of sight it only catches what was meant for it. */
+    up: HTMLImageElement | null = null,
+    seen = false,
+    /**
+     * Until when a press that began before the real desk stood, or on the picture, isn't over. A browser looks for what a finger pressed only once it is
+     * lifted, however long that takes: were the picture gone by then, the finger would press whatever the real desk has there.
+     */
+    pressed = frame.finger === undefined ? 0 : Infinity,
+    /** The finger that began it. A mouse may move beside it, and a second finger is no press. */
+    finger = frame.finger,
+    timer: ReturnType<typeof setTimeout> | undefined;
+  /** Somebody signed out, changed the account, the desk or the window, or hid their amounts, here or in another tab. */
+  const stale = (): boolean => !one || frame.own(one.who, 'last-picture') !== one.note || one.is.sign !== frame.sign(one.who) || hides();
+
+  /** The only way out, whatever the reason: out of sight at once, and off the page when nothing that was meant for it can reach the desk any more. */
+  const away = (): void => {
+    if (!up) return;
+    clearTimeout(timer);
+    seen = frame.shown = false;
+    up.style.opacity = '0';
+    up.style.clipPath = 'none';
+    if (performance.now() < pressed) {
+      timer = setTimeout(away, LOOKS_MS);
+      return;
+    }
+    up.remove();
+    up = null;
+    host.setAttribute('inert', '');
+    performance.mark(`${host.id}-last-over`);
+    if (frame.over) end();
+  };
+  const touch = (): void => {
+    if (!seen) return;
+    frame.touched = true;
+    // Before the real desk is there, there is nothing better to see.
+    if (frame.over || real()) away();
+  };
+  const heard = (e: Event): void => {
+    const { type, pointerId, buttons } = e as PointerEvent,
+      down = type === 'pointerdown',
+      its = pointerId === finger;
+    // On an open place beside what is left of the picture lies the real desk, and that is pressed.
+    if (down && (!frame.over || e.target === host)) {
+      pressed = Infinity;
+      finger = pointerId;
+    } else if (type === 'pointerup' && its && pressed) pressed = performance.now() + PRESSED_MS;
+    // The browser took it over, or its own menu came in between and nobody heard the end.
+    else if (its && (type === 'pointercancel' || (type === 'pointermove' && pressed === Infinity && !buttons))) pressed = 0;
+    if (down || (type === 'wheel' && real())) touch();
+    // A browser says "resize" too when nothing changed, right after a page opened.
+    else if ((type === 'resize' || type === 'storage') && stale()) away();
+  };
+  for (const what of HEARS) addEventListener(what, heard, { capture: true, passive: true });
+  const end = (): void => {
+    for (const what of HEARS) removeEventListener(what, heard, { capture: true });
+    host.remove();
+  };
+  /** Those that went down while the picture stood there and aren't up yet. */
+  const down = new Set<string>();
+  let until = 0;
+  frame.key = (e) => {
+    const now = performance.now(),
+      goes = e.type === 'keydown';
+    // The end of one was heard by nobody: a Mac tells of none while ⌘ is down, and another window may have come in between.
+    if (now > until) down.clear();
+    if (goes ? !seen && !down.size : !down.has(e.code)) return;
+    until = now + MOST_MS;
+    if (goes) down.add(e.code);
+    else if (e.key === 'Meta') down.clear();
+    else down.delete(e.code);
+    // Until the real desk is there only its search listens (`base/desk-entry.ts`).
+    if (real()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    touch();
+  };
+
+  const show = (): void => {
+    const { who } = frame;
+    if (one?.who !== who) one = find(who);
+    const now = one;
+    if (!now) return;
+    now.here.then(
+      () => {
+        // Meanwhile the desk may have come, or it isn't theirs to see any more.
+        if (frame.over || up || frame.who !== who || stale()) return;
+        up = now.image;
+        up.draggable = false;
+        // From here on a press on an old figure goes to the picture.
+        up.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:auto';
+        host.removeAttribute('inert');
+        shade.append(up);
+        seen = frame.shown = true;
+        // It comes under a finger that is down already.
+        frame.touched ||= performance.now() < pressed;
+        performance.mark(`${host.id}-last`);
+      },
+      () => undefined,
+    );
+  };
+  frame.known = show;
+  frame.away = away;
+  if (frame.said) show();
+
+  frame.stays = (desk) => {
+    shade.querySelector('.summit')?.remove();
+    if (!up) {
+      end();
+      return false;
+    }
+    // Something else stands there, or they want the real one.
+    if (!desk || !seen || frame.touched) {
+      away();
+      return true;
+    }
+    const { is } = one!,
+      until = performance.now() + MOST_MS;
+    let left: { box: Element; at: Place; words: number }[] = [];
+    const look = (): void => {
+      if (!seen) return;
+      left = left.filter(({ box, words }) => !full(box, words));
+      if (!left.length || !desk.isConnected || performance.now() > until || desk.querySelector(OPEN)) return away();
+      up!.style.clipPath = shape([...left.map(({ at }) => at), is.foot]);
+      timer = setTimeout(look, LOOKS_MS);
+    };
+    // A page out of sight draws nothing, so it never comes that far.
+    timer = setTimeout(away, MOST_MS);
+    // Where the boxes stand is worked out for the next drawing. To ask now would have the browser do it twice, while the desk still comes.
+    requestAnimationFrame(() => {
+      if (!seen) return;
+      clearTimeout(timer);
+      left = is.boxes.flatMap(({ is, at, words }) => {
+        const box = desk.querySelector(`.box:not([hidden])[data-box="${CSS.escape(is)}"]`);
+        return box && near(box.getBoundingClientRect(), at) ? [{ box, at, words }] : [];
+      });
+      // The desk is drawn first, under the picture. Cutting that anew is work for the drawing after it.
+      timer = setTimeout(look);
+    });
+    return true;
+  };
+}

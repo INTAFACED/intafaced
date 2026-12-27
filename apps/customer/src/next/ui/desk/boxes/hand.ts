@@ -5,23 +5,12 @@
 import { settle, pull, move, add, freeId, groupOf, type Id, type Node, type Rect, type Side, type Spot, stand } from './layout.ts';
 import { knows } from './desks.ts';
 import type { Store } from './store.ts';
-import { boxOf, pointOf, sharpOf } from '../../../base/size.ts';
+import { place } from './place.ts';
+import { boxOf, pointOf } from '../../../base/size.ts';
 
 export type What = { ids: readonly Id[]; name: string } | { kind: string; name: string };
-/** Every edge on a whole pixel of the screen: a box is as sharp at 84 % as at 100. */
-const css = (el: HTMLElement, r: Rect): void => {
-  const sharp = sharpOf(el.ownerDocument.defaultView ?? window),
-    on = (v: number): number => Math.round(v * sharp) / sharp,
-    x = on(r.x),
-    y = on(r.y);
-  el.style.left = `${x}px`;
-  el.style.top = `${y}px`;
-  el.style.width = `${on(r.x + r.w) - x}px`;
-  el.style.height = `${on(r.y + r.h) - y}px`;
-};
 const inside = (r: Rect, x: number, y: number, more = 0): boolean =>
   x >= r.x - more && x <= r.x + r.w + more && y >= r.y - more && y <= r.y + r.h + more;
-export const place = css;
 
 export class Hand {
   root: HTMLElement | null = null;
@@ -130,7 +119,7 @@ export class Hand {
       chip!.dataset['no'] = aimed ? '' : 'no';
       lines.replaceChildren();
       if (!aimed) return;
-      css(ghost!, aimed.rect);
+      place(ghost!, aimed.rect);
       ghost!.dataset['onto'] = String(aimed.onto);
       ghost!.textContent = aimed.onto ? 'Tab' : `${aimed.rect.w} × ${aimed.rect.h}`;
       // The rest of the desk as it would stand, in hairlines: what is shown is what you get.
@@ -154,7 +143,7 @@ export class Hand {
         const b = was.get(g);
         if (g === mine || !b || (b.x === r.x && b.y === r.y && b.w === r.w && b.h === r.h)) continue;
         const line = doc.createElement('i');
-        css(line, r);
+        place(line, r);
         lines.append(line);
       }
     };
@@ -239,11 +228,11 @@ export class Hand {
       for (const [id, el] of this.slots) {
         const g = groupOf(t, id),
           b = g && s.groups.get(g.g);
-        if (b) css(el, b);
+        if (b) place(el, b);
       }
       for (const x of s.edges) {
         const h = root.querySelector<HTMLElement>(`[data-edge="${x.path}/${x.i}"]`);
-        if (h) css(h, x.rect);
+        if (h) place(h, x.rect);
       }
     };
     const paint = (): void => {
