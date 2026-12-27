@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
-import { FRAME } from '../next/base/first-picture';
 import { askEarly } from '../shared/early-question';
 import { watchFiles } from './late-files';
 import { NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
@@ -198,7 +197,7 @@ export const bootScript = (files: PageFiles, frame = '', sheets: readonly string
     hint.setAttribute('href', href);
     document.head.append(hint);
   });
-  if (!held) (${watchFiles})(!!document.getElementById('${FRAME}'));
+  if (!held) (${watchFiles})(!!window.__ifcFrame);
 })();
 `;
 
