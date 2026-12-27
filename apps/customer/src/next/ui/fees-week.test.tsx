@@ -32,6 +32,12 @@ vi.mock('../live/money/rooms.ts', () => ({}));
 vi.mock('../live/money/then.ts', () => ({}));
 vi.mock('../live/trades.ts', () => ({}));
 vi.mock('./phone/lens.tsx', () => ({ Lens: () => null }));
+/** What waits for the next picture. The phone answers a letter right after the picture in which it stands: phone/dock.test.tsx has the time between. */
+const afterPicture = vi.hoisted(() => [] as (() => void)[]);
+vi.mock('../base/free.ts', async (real) => ({
+  ...(await real<typeof import('../base/free.ts')>()),
+  afterNextPicture: (go: () => void) => void afterPicture.push(go),
+}));
 vi.mock('./desk/ChartPreview', () => ({ ChartPreview: () => null, usePreviewMarket: () => null }));
 const DESK = vi.hoisted(() => ({ desks: { all: [] }, desk: { boxes: {}, tree: null }, undo: null, redo: null }));
 vi.mock('./desk/boxes/Boxes', () => ({ parts: [], useBench: () => ({ store: {}, hand: {} }), useDesk: () => DESK }));
@@ -189,12 +195,14 @@ function on(screen: string): (text: string) => void {
     ),
   );
   const field = document.querySelector<HTMLInputElement>('[role=combobox], .inksearch input')!;
-  return (text) =>
+  return (text) => {
     act(() => {
       field.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    act(() => afterPicture.splice(0).forEach((go) => go()));
+  };
 }
 /** Everything the search says, its own field aside. */
 const says = (): string => (document.querySelector('.inkbody, .found')?.textContent ?? '').replaceAll('\u2060', '');

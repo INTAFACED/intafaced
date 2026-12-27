@@ -13,10 +13,11 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { borrowedNow } from '../../base/borrowed.ts';
 import type { Command, Row as Found } from '../../base/command/index.ts';
 import { isZero } from '../../base/dec.ts';
+import { afterNextPicture, freeMoments } from '../../base/free.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { FIRST as RECORDED } from '../../base/recorded.ts';
 import type { MarketId, Plug } from '../../plug.ts';
@@ -34,8 +35,8 @@ import { turn } from '../glass/tuner-state.ts';
 import { useWould } from '../glass/would.ts';
 import { toOwnTrades } from '../replay/own-trades.ts';
 import { createRoomCommand } from '../room-command.ts';
-import { Answer } from './dock-first.tsx';
-import type { Line } from './dock-line.ts';
+import { Answer, Ideas } from './dock-first.tsx';
+import type { Line, Search } from './dock-line.ts';
 import type { Room } from './dock-rooms.ts';
 import { asksMuch, fills, type Open } from './opens.ts';
 
@@ -83,6 +84,7 @@ export function Finds({
     const clear = (): void => {
       if (!command.read().open) command.open();
       command.type('');
+      late.drop();
     };
     const made = createRoomCommand({
       plug,
@@ -124,9 +126,12 @@ export function Finds({
       },
     });
     command = made.c;
-    return { ...made, clear };
+    const late = answersLate(command);
+    return { ...made, clear, late };
   }, [plug, open, field]);
   const typed = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
+    /** Letters stand in the field that nobody has read yet: what is drawn here still answers those before them. */
+    waits = useSyncExternalStore(cmd.late.watch, cmd.late.waits, cmd.late.waits),
     times = useContext(HouseIs).times!;
   // Words that are exactly the name of a page open that page, whatever else they could mean.
   const said = typed.text.trim().toLowerCase(),
@@ -177,6 +182,11 @@ export function Finds({
     leave();
   };
   const take = (r: Found | undefined): void => {
+    // Pressed on an answer to other words than those in the field: it does nothing, and the answer to these comes.
+    if (cmd.late.waits()) {
+      cmd.late.now();
+      return cmd.c.wait();
+    }
     if (asking) return cmd.c.submit();
     if (r?.id === 'question') return cmd.c.run(r);
     if (told && r === on) {
@@ -232,9 +242,18 @@ export function Finds({
   // From here on the letters are the search's own. Those typed before it came are answered in the same picture.
   useLayoutEffect(
     () =>
-      line.join({ c: cmd.c, clear: cmd.clear, asks: () => cmd.c.read().open && cmd.reads() !== null, press: (e) => pressRef.current(e) }),
+      cmd.late.join(line, {
+        clear: cmd.clear,
+        asks: () => cmd.c.read().open && cmd.reads() !== null,
+        press: (e) => {
+          // These keys act on what the words mean, so all that was typed is read and drawn first.
+          if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') flushSync(cmd.late.now);
+          pressRef.current(e);
+        },
+      }),
     [line, cmd],
   );
+  useEffect(() => rehearse([() => formsOf(plug, 'b'), () => cmd.c.rehearse('b')]), [plug, cmd]);
   // The dock was drawn before anybody knew what the words mean. What they change on its own parts is set there, so a letter still draws it only once.
   useLayoutEffect(() => {
     veil.current?.classList.toggle('clear', answers);
@@ -245,15 +264,32 @@ export function Finds({
   useLayoutEffect(() => {
     put(field.current, { 'aria-expanded': `${lists}`, 'aria-controls': lists ? LIST : null, 'aria-activedescendant': active });
   }, [field, lists, active]);
-  // Before anything is typed the dock's own ideas stand there.
-  if (!list || !up || (!typed.text && !asking)) return null;
+  if (!list || !up) return null;
+  // Before anything is typed the dock's own ideas stand there. They stay until the first letter is answered, so that the glass never stands empty.
+  if (!typed.text && !asking)
+    return waits
+      ? createPortal(
+          <Ideas
+            plug={plug}
+            say={(t) => {
+              line.say(t);
+              field.current?.focus();
+            }}
+            go={(p) => {
+              open(p, -1);
+              field.current?.blur();
+            }}
+          />,
+          list,
+        )
+      : null;
   return createPortal(
     <>
       {asking ? (
         <Answer
           title={plain(asking.title)}
           go={plain(asking.go ?? 'Set it')}
-          press={() => cmd.c.submit()}
+          press={() => take(on)}
           foot={typed.hint ?? (asking.grave ? 'Nothing changes before you press the button.' : 'Nothing changes before you confirm it.')}
         >
           {asking.note?.split('\n').map((x) => (
@@ -341,6 +377,101 @@ export function Finds({
     </>,
     list,
   );
+}
+/**
+ * A letter stands in the field in the very next picture, and what it means is read right after that one. Reading took longer than drawing the letter, so on a
+ * cheap phone the letter used to wait for it. Of letters that come faster than they are answered only the last is.
+ */
+function answersLate(c: Command) {
+  let text: string | null = null,
+    turn = 0,
+    joined = false;
+  const heard = new Set<() => void>(),
+    tell = (): void => {
+      for (const f of Array.from(heard)) f();
+    },
+    waits = (): boolean => text !== null,
+    drop = (): void => {
+      turn++;
+      if (text === null) return;
+      text = null;
+      tell();
+    },
+    now = (): void => {
+      const last = text;
+      if (last === null) return;
+      text = null;
+      c.type(last);
+      // The search says nothing when it had answered these very words before.
+      tell();
+    },
+    watch = (f: () => void): (() => void) => {
+      heard.add(f);
+      return () => void heard.delete(f);
+    };
+  const search: Search['c'] = {
+    read: () => (text === null ? c.read() : { open: c.read().open, text }),
+    watch: (f) => {
+      const offs = [watch(f), c.watch(f)];
+      return () => offs.forEach((off) => off());
+    },
+    open: () => c.open(),
+    type: (next) => {
+      // What was typed before the search came is answered in the picture in which it comes, and an empty line has nothing to read.
+      if (!joined || !next) {
+        c.type(next);
+        return drop();
+      }
+      text = next;
+      const mine = ++turn;
+      tell();
+      afterNextPicture(() => {
+        if (mine === turn) now();
+      });
+    },
+  };
+  return {
+    watch,
+    waits,
+    /** Reads what stands there at once. */ now,
+    drop,
+    join: (line: Line, rest: Omit<Search, 'c'>): (() => void) => {
+      const off = line.join({ ...rest, c: search });
+      joined = true;
+      return () => {
+        joined = false;
+        drop();
+        off();
+      };
+    },
+  };
+}
+/** So long the page rests before this. */
+const RESTED_MS = 1_500;
+/**
+ * The first letter costs what reads it several times what the next one does, because the browser prepares that code only then. So each part reads one letter
+ * before anybody types, in a free moment of its own, and nobody hears what it found: a letter alone is never an order. Twice, because the browser finishes
+ * its patterns at the second reading.
+ */
+function rehearse(parts: readonly (() => unknown)[]): () => void {
+  const over = new AbortController(),
+    free = freeMoments(over.signal),
+    t = setTimeout(async () => {
+      for (const part of [...parts, ...parts]) {
+        await free();
+        if (over.signal.aborted) return;
+        try {
+          part();
+        } catch {
+          // Whoever types these words hears of it where they are read.
+        }
+      }
+      over.abort();
+    }, RESTED_MS);
+  return () => {
+    clearTimeout(t);
+    over.abort();
+  };
 }
 function put(on: Element | null, all: Readonly<Record<string, string | null>>): void {
   for (const [name, is] of Object.entries(all))

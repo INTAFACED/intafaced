@@ -23,6 +23,12 @@ import { Opens } from './phone/opens.ts';
 import { MarketsList } from './phone/room-markets.tsx';
 
 vi.mock('./phone/lens.tsx', () => ({ Lens: () => null }));
+/** What waits for the next picture. The phone answers a letter right after the picture in which it stands: phone/dock.test.tsx has the time between. */
+const afterPicture = vi.hoisted(() => [] as (() => void)[]);
+vi.mock('../base/free.ts', async (real) => ({
+  ...(await real<typeof import('../base/free.ts')>()),
+  afterNextPicture: (go: () => void) => void afterPicture.push(go),
+}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // The phone's search comes after its dock. How the two wait for each other: phone/dock.test.tsx.
 beforeAll(findsHere);
@@ -282,12 +288,14 @@ function search(desktop = false, chart = false, restored: string | null = null, 
   if (restored) show(restored);
   show(null);
   const field = box.querySelector<HTMLInputElement>('[role=combobox]')!;
-  const type = (value: string) =>
+  const type = (value: string) => {
       act(() => {
         field.focus();
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
         field.dispatchEvent(new Event('input', { bubbles: true }));
-      }),
+      });
+      act(() => afterPicture.splice(0).forEach((go) => go()));
+    },
     key = (key: string, options?: KeyboardEventInit) =>
       act(() => {
         field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
