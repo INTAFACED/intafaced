@@ -1,1 +1,25 @@
-for (const u of ['https://' + 'desks.intafac' + 'ed.com/', 'https://' + 'beta.intafac' + 'ed.com/']) print(await page.goto(u).then((r) => `REACHED ${r.status()}`, (e) => e.message.split('\n')[0]));
+// The steps of the beta's look at #19338, in one go
+const app = page.locator('#app'), say = async (n = 700) => print((await app.innerText()).replace(/\s+/g, ' ').slice(0, n));
+const press = async (re, p = page.getByRole('button', { name: re })) => { if (await p.count()) { await p.last().click({ timeout: 10000 }); await page.waitForTimeout(3000); return true; } return false; };
+await page.goto('https://desks.local-test.invalid/');
+await page.locator('input[placeholder="Night Shift"]').fill('Check group 4711');
+await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Sign in', exact: true }).last().click(); await page.waitForTimeout(4000);
+await t.snap('group');
+await page.getByRole('button', { name: 'let six made-up people join and trade' }).click();
+await page.getByText('Six made-up people are in').first().waitFor({ timeout: 90000 }); await say();
+await page.getByRole('button', { name: 'Member', exact: true }).click({ timeout: 10000 }); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Join and approve the fee' }).click({ timeout: 10000 }); await page.waitForTimeout(3000);
+for (let i = 0; i < 6 && !(await page.getByRole('button', { name: /^Buy [\d.]+ BTC$/ }).count()); i++) (await press(/^(Sign|Sign in|Allow)$/)) || (await press(/^(Make the trading key|Sign the fee approval)$/)) || (await page.waitForTimeout(1000));
+await t.snap('trade');
+const buy = page.getByRole('button', { name: /^Buy [\d.]+ BTC$/ }); print(await buy.innerText()); await buy.click({ timeout: 10000 }); await page.waitForTimeout(5000);
+await press(/^Another trade$/);
+await page.locator('button:visible', { hasText: /^Sell$/ }).first().click({ timeout: 10000 }); await page.waitForTimeout(2000);
+const sell = page.locator('button:visible', { hasText: /^Sell [\d.]+ BTC$/ }); print(await sell.innerText()); await sell.click({ timeout: 10000 }); await page.waitForTimeout(5000);
+print((await app.innerText()).split('Your trades, and who was paid from each')[1]?.replace(/\s+/g, ' ').slice(0, 600));
+await page.getByText('See it on the leader’s side').first().click({ timeout: 10000 }); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Close today now' }).click({ timeout: 10000 });
+await page.getByText(/^Matched/).first().waitFor({ timeout: 60000 });
+const s = (await app.innerText()).replace(/\s+/g, ' ');
+print('CLOSED:', s.match(/The trades add up to.{0,200}/)?.[0]); print('EXCEPTION NAMED:', /One exception|we could not rule out|missing/i.test(s));
+await t.snap('closed', { fullPage: true });
