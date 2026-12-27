@@ -1,15 +1,1 @@
-const fs = await import('node:fs');
-const css = `body{margin:0;background:#2b2d2e;color:#eee;font:600 22px system-ui;padding:28px;display:inline-block}div.r{display:flex;gap:26px;margin-bottom:26px}figure{margin:0}figcaption{margin:0 0 10px;height:56px}img{display:block;border-radius:10px}`;
-const make = async (out, w, rows) => {
-  const html = '<style>' + css + '</style>' + rows.map((r) => '<div class=r>' + r.map(([t, f]) => `<figure><figcaption style="width:${w}px">${t}</figcaption><img width=${w} src="data:image/png;base64,${fs.readFileSync('/tmp/' + f + '.png').toString('base64')}"></figure>`).join('') + '</div>').join('');
-  const p = await page.context().newPage(); await p.setViewportSize({ width: 2400, height: 1400 }); await p.setContent(html); await p.locator('body').screenshot({ path: '/tmp/' + out }); await p.close();
-};
-await make('sentence-phone.png', 390, [[
-  ['Today, second visit: account still being read', 'lab-phone-late-second-held'], ['Today, a moment later: all pushed down 164 px', 'lab-phone-late-second-end'],
-  ['New, same moment: place kept free', 'new-phone-late-second-held'], ['New, a moment later: nothing moved', 'new-phone-late-second-end'],
-  ['New, nothing to say last time: no gap, no jump', 'new-phone-late---calm-second-end']]]);
-await make('sentence-computer.png', 1000, [[
-  ['Today, second visit: account still being read', 'lab-laptop-late-second-held'], ['Today, a moment later: the right side jumped 90 px up, then 157 down', 'lab-laptop-late-second-end']],
-  [['New, same moment', 'new-laptop-late-second-held'], ['New, a moment later: nothing moved', 'new-laptop-late-second-end']],
-  [['New, nothing to say: the calm card is as high as the sentence', 'new-laptop-late---calm-second-end']]]);
-print('done');
+const open = 3, look = 4; print('own names work', open + look); await t.go('/trade/futures'); page.setDefaultTimeout(3000); await page.getByRole('button', { name: 'Home', exact: true }).click();
