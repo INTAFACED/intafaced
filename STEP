@@ -21,10 +21,7 @@ const person = async (address) => {
   const fills = page && b.state === 'here' ? JSON.stringify(page) === JSON.stringify(b.fills.slice(0, page.length)) : null;
   return { read, shown, fills, funded,  ended: b?.closed.length ? 1 : 0, state: b?.state, first, whole: Date.now() - t0, state: b?.state, later, closed: b?.closed.length, same: first === null ? null : last === JSON.stringify(b.closed[0]?.closedAt) + b.closed[0]?.symbol + b.closed[0]?.result };
 };
-for (const [n, list] of sets.slice(2).entries()) {
-  const at = Date.now(), charts = [];
-  const all = await Promise.all(list.map(async (address, i) => { await kit.wait(i * 5000); charts.push(chart(COINS[nth++ % COINS.length])); return person(address); }));
-  const c = await Promise.all(charts);
-  print(JSON.stringify({ round: n, took: Date.now() - at, shown: all.map((x) => x.shown ?? 'none'), fills: all.map((x) => x.fills), funded: all.map((x) => x.funded ?? null), states: all.map((x) => `${x.state} ${x.closed}`), first: all.map((x) => x.first ?? x.failed ?? 'none'), later: all.map((x) => x.later), whole: all.map((x) => x.whole), read: all.map((x) => x.read), same: all.map((x) => x.same), charts: c.map(([ms, s]) => (s === 200 ? ms : s)) }));
-  if (n + 1 < 2) await kit.wait(60000);
+for (const address of [sets[1][0], sets[0][5], sets[1][5], sets[2][0]]) {
+  const one = await person(address), two = await person(address);
+  print(JSON.stringify({ first: [one.shown, one.first, one.whole, one.state], second: [two.shown, two.first, two.whole, two.state], funded: [one.funded, two.funded], same: [one.same, two.same] }));
 }
