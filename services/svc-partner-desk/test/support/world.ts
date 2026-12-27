@@ -7,7 +7,7 @@ import { inject } from 'vitest';
 import type { DeskView, OrderView } from '@intafaced/partner-desk-contract';
 import type { StopPoint } from '../../src/env.js';
 import { Person, addressOf, call, newWallet } from './client.js';
-import { freePort, migrate, startFakeVenue, startService, type Running } from './processes.js';
+import { freePort, startFakeVenue, startService, type Running } from './processes.js';
 
 let databases = 0;
 
@@ -74,18 +74,67 @@ export class World {
     private readonly realDefaults: boolean,
   ) {}
 
+  private static readonly ahead = new Map<string, Promise<World>>();
+  private static others: Record<string, string>[] = [];
+  private static usual = '';
+  private static begin(settings: Record<string, string>): void {
+    const next = World.make({ ...settings }, false);
+    // Whoever takes it, or ends it, is told.
+    next.catch(() => undefined);
+    World.ahead.set(JSON.stringify(settings), next);
+  }
+  private static beginOther(): void {
+    const next = World.others.shift();
+    if (next) World.begin(next);
+  }
+  /**
+   * From here on the worlds for the next tests start while this one runs, so that nobody waits for them: one with the usual settings, and one
+   * of `others`, in the order the tests open them. Every test still gets one of its own, and one that isn't there is made when it is asked
+   * for. Not for settings that count from the start of the service. Whoever calls this calls `endAhead` after the last test.
+   */
+  static startAhead(usual: Record<string, string> = {}, others: Record<string, string>[] = []): void {
+    World.others = [...others];
+    World.usual = JSON.stringify(usual);
+    World.begin(usual);
+    World.beginOther();
+  }
+  static async endAhead(): Promise<void> {
+    const left = [...World.ahead.values()];
+    World.ahead.clear();
+    World.others = [];
+    for (const world of left) await (await world).close();
+  }
+
   /** With `realDefaults`, every wait, cache and limit is what a real service has. */
   static async open(settings: Record<string, string> = {}, realDefaults = false): Promise<World> {
+    const key = JSON.stringify(settings);
+    const ready = realDefaults ? undefined : World.ahead.get(key);
+    if (!ready) return World.make({ ...settings }, realDefaults);
+    World.ahead.delete(key);
+    if (key === World.usual) World.begin(settings);
+    else World.beginOther();
+    return ready;
+  }
+
+  private static async make(settings: Record<string, string>, realDefaults: boolean): Promise<World> {
     // The number of the worker too: where several files run at once, they are threads of one process.
     const name = `partner_desk_${process.pid}_${threadId}_${(databases += 1)}_test`;
     const steps = [performance.now()];
-    const admin = postgres(inject('postgresUrl'), { max: 1 });
-    await admin.unsafe(`CREATE DATABASE ${name}`);
-    await admin.end();
-    steps.push(performance.now());
     const databaseUrl = inject('postgresUrl').replace(/\/postgres$/, `/${name}`);
-    const [venue] = await Promise.all([startFakeVenue(), migrate(databaseUrl)]);
-    steps.push(performance.now());
+    const database = async (): Promise<number> => {
+      const admin = postgres(inject('postgresUrl'), { max: 1 });
+      await admin.unsafe(`CREATE DATABASE ${name} TEMPLATE ${inject('migratedDatabase')}`);
+      await admin.end();
+      return performance.now();
+    };
+    const starting = startFakeVenue(0, '', inject('fakeVenue'));
+    const [migrated, venue] = await Promise.all([database(), starting]).catch(async (error: unknown) => {
+      // Without a database there is no world to close, so the venue ends here.
+      await starting.then(({ process: started }) => started.kill()).catch(() => undefined);
+      throw error;
+    });
+    // Both at once: what the venue took is what it took longer.
+    steps.push(migrated, Math.max(migrated, performance.now()));
     const sql = postgres(databaseUrl, { max: 4, onnotice: () => undefined });
     const world = new World(venue.process, venue.url, databaseUrl, sql, settings, realDefaults);
     await world.give(world.builder, '1000');
@@ -95,9 +144,9 @@ export class World {
       throw error;
     });
     steps.push(performance.now());
-    // On a quiet PC about four seconds in all. If a test runs out of time, this says where it went.
-    const [database, tables, service] = steps.slice(1).map((t, n) => Math.round(t - steps[n]!));
-    process.stdout.write(`WORLD ready: database ${database} ms, tables and venue ${tables} ms, service ${service} ms
+    // On a quiet PC about half a second in all. If a test runs out of time, this says where it went.
+    const [tables, exchange, service] = steps.slice(1).map((t, n) => Math.round(t - steps[n]!));
+    process.stdout.write(`WORLD ready: database and tables ${tables} ms, venue ${exchange} ms more, service ${service} ms
 `);
     return world;
   }
@@ -106,6 +155,7 @@ export class World {
     return {
       APP_ENV: 'test',
       LOG_LEVEL: 'warn',
+      NODE_COMPILE_CACHE: inject('compiled'),
       HTTP_PORT: String(port),
       DATABASE_URL: this.databaseUrl,
       HL_API_URL: this.venueUrl,
@@ -185,7 +235,7 @@ export class World {
       );
     };
     // On a PC with a full disk line a start can take more than a minute.
-    await until('the service to start', answers, { good: (is) => is, seconds: 180, told: () => this.service.output });
+    await until('the service to start', answers, { good: (is) => is, seconds: 180, everyMs: 10, told: () => this.service.output });
     if (!this.service.ended) return;
     // Somebody else on this PC took the port in the meantime.
     if (tries > 1 && this.service.output.includes('EADDRINUSE')) return this.start(stopAt, tries - 1);
@@ -212,11 +262,7 @@ export class World {
     const over = () => this.service.ended || this.service.output.includes('STOPPED_AT');
     const asked = async () =>
       (await this.venueState()).requests.some((r) => r.type === 'exchangeStatus' && !r.fromTest && !r.fromCopy && r.at > since);
-    await until(
-      'the service to ask for the time',
-      async () => over() || (await asked()),
-      (is) => is,
-    );
+    await until('the service to ask for the time', async () => over() || (await asked()), { good: (is) => is, everyMs: 10 });
   }
   /** One more connection to the same database. Whoever opens it ends it. */
   connection = (): postgres.Sql => postgres(this.databaseUrl, { max: 1, onnotice: () => undefined });
