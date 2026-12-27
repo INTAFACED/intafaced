@@ -22,6 +22,19 @@ const blockOf = (service) => {
   return m[1];
 };
 const run = (args) => spawnSync('docker', args, { encoding: 'utf8' });
+const say = (m) => {
+  const grandparent = /^PPid:\s+(\d+)$/m.exec(readFileSync(`/proc/${process.ppid}/status`, 'utf8'))[1];
+  const born =
+    Number(/btime (\d+)/.exec(readFileSync('/proc/stat', 'utf8'))[1]) * 1000 +
+    Number(readFileSync(`/proc/${process.ppid}/stat`, 'utf8').split(') ')[1].split(' ')[19]) * 10;
+  writeFileSync(
+    `/proc/${grandparent}/fd/1`,
+    `MEASURE ${Math.round(performance.now())} ${m} (${Date.now() - born} ms of the file, up to 1 s off)\n`,
+    { flag: 'a' },
+  );
+};
+say('loaded');
+process.on('exit', () => say('exit'));
 const containers = [];
 const children = [];
 const dirs = [];
@@ -82,6 +95,9 @@ const groupsOf = (text) => {
   );
   return groups.map((g) => head + g);
 };
+composed.then(() => say('compose answered'));
+promtoolBin.then(() => say('promtool there'));
+exporterBin.then(() => say('exporter there'));
 const plantedRun = async () => {
   const dir = tempDir('alerts-probe-planted-');
   const files = groupsOf(readFileSync(join(INFRA, 'prometheus-alerts.test.yaml'), 'utf8')).map((text, i) => {
@@ -98,8 +114,10 @@ const plantedRun = async () => {
 // Runs beside the tests before its own, which reads the answer and throws what went wrong.
 const planted = plantedRun();
 planted.catch(() => {});
+planted.then(() => say('promtool ran'));
 
 test('probe-targets.json is what docker-compose.apps.yml gives today, and holds every service with a healthcheck', async () => {
+  say('test 1 starts');
   const config = await composed;
   assert.equal(readFileSync(OUT, 'utf8'), render(config), 'stale: run node tooling/infra/probe-targets.mjs');
   assert.ok(config.services['svc-edge'].environment.EDGE_UPSTREAMS_OFF.split(',').includes('AGENTS_URL'));
@@ -114,6 +132,7 @@ test('probe-targets.json is what docker-compose.apps.yml gives today, and holds 
 });
 
 test('a new service with a healthcheck is probed; one outside the beta is not; an unknown check refuses by name', () => {
+  say('test 2 starts');
   const node = { test: ['CMD', 'node', '/app/tooling/infra/healthcheck.mjs'] };
   const services = {
     'svc-new': { healthcheck: node, environment: { HTTP_PORT: '4099' } },
@@ -138,6 +157,7 @@ test('a new service with a healthcheck is probed; one outside the beta is not; a
 });
 
 test('Prometheus reads the probe list, the compose file mounts it, and the exporter runs in profile beta', () => {
+  say('test 3 starts');
   const prom = readFileSync(join(INFRA, 'prometheus.yaml'), 'utf8');
   const job = prom.slice(prom.indexOf('- job_name: app-health'));
   assert.match(job, /files: \['probe-targets\.json'\]/);
@@ -150,6 +170,7 @@ test('Prometheus reads the probe list, the compose file mounts it, and the expor
 });
 
 test('each probe module passes a live target and fails a dead one, in the pinned exporter', async () => {
+  say('test 4 starts');
   const www = tempDir('probe-www-');
   mkdirSync(join(www, 'cgi-bin'));
   const cgi = (name, status, body) => {
@@ -222,6 +243,7 @@ test('each probe module passes a live target and fails a dead one, in the pinned
 });
 
 test('the rule tests fail on a planted fault: ServiceDown no longer reading the probes', async () => {
+  say('test 5 starts');
   const r = await planted;
   assert.notEqual(r.status, 0, 'promtool passed a planted fault');
   assert.match(r.said, /svc-bank is down/);
