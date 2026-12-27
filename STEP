@@ -1,0 +1,16 @@
+print(page.url());
+const names = await page.evaluate(async () => { try { const r = await fetch('/api/venue/markets'); return r.status; } catch (e) { return String(e); } });
+print(names);
+const u = new URL(page.url());
+await page.goto(u.origin + '/desk');
+await page.waitForTimeout(6000);
+print(page.url());
+await page.keyboard.press('Control+k');
+await page.waitForTimeout(800);
+for (const line of ['nvidia', 'gold', 'show me nvidia and gold', 'open btc, eth and sol', 'btc and blorf']) {
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type(line);
+  await page.waitForTimeout(500);
+  print(line, '=>', (await page.locator('.inkbody').innerText()).replace(/\s+/g, ' ').slice(0, 260));
+  await t.snap('desk-' + line.replace(/\W+/g, '-'));
+}
