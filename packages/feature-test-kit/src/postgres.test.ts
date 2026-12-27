@@ -201,3 +201,4 @@ it.each([
   expect(existsSync(dir)).toBe(false);
   expect((await postgresProcesses()).filter((p) => p.pid === server || p.parent === server || p.command.includes(name))).toEqual([]);
 });
+// Measuring the time before the change, run 1.
