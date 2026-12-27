@@ -1,5 +1,5 @@
 const h = await home('phone'); const p = h.page;
-await p.goto(new URL('/home', p.url()).href); await p.waitForTimeout(4000);
-await p.getByText('Am I safe?').last().tap(); await p.waitForTimeout(1500);
-print(await p.evaluate(() => [...document.querySelectorAll('input,textarea,[role=combobox],[role=dialog]')].map((e) => e.tagName + ' ' + (e.getAttribute('role') || '') + ' ' + (e.placeholder || e.getAttribute('aria-label') || '') + (document.activeElement === e ? ' *focused' : ''))));
-print(await h.snap('phone-box'));
+const box = async (s) => { await p.goto(new URL('/home', p.url()).href); await p.waitForTimeout(3500); await p.getByPlaceholder('Am I safe?').or(p.getByRole('combobox')).or(p.getByRole('button', { name: /Am I safe|Search/i })).last().tap(); await p.waitForTimeout(700); await p.keyboard.type(s, { delay: 25 }); await p.waitForTimeout(2000); };
+for (const s of ['show me nvidia and gold', 'zeig mir nvidia und gold', 'btc, eth, sol and gold', 'nvidia and blorf', 'buy btc and eth', 'nvidia vs gold']) { await box(s); print(s, await h.snap('phone-' + s.replace(/\W+/g, '-'))); }
+await box('show me nvidia and gold'); await p.keyboard.press('Enter'); await p.waitForTimeout(4000);
+print('enter opens', p.url().replace(/^https:\/\/[^/]+/, '')); print(await h.snap('phone-enter'));
