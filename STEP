@@ -1,9 +1,3 @@
 const tk = page.locator('.ticket:visible').first();
-await tk.locator('.unitNow').first().click(); await page.waitForTimeout(500);
-await page.locator('[data-unit="quote"]').first().click(); await page.waitForTimeout(500);
-await tk.locator('button').filter({ hasText: /^Market$/ }).first().click();
-await tk.locator('[data-label="Size"] input').first().fill('1000'); await page.waitForTimeout(500);
-print((await tk.innerText()).slice(0, 900));
-await tk.locator('button.cta').first().click(); await page.waitForTimeout(2500);
-print('after press', (await page.locator('dialog[open], .review:visible, [role=dialog]:visible').first().innerText().catch(() => 'no review')).slice(0, 900));
-await t.snap('review1');
+print(await tk.locator('.unitNow').first().innerText(), '|', (await tk.locator('.method').innerText()), '|', await tk.locator('[data-label="Size"] input').count());
+print(await tk.evaluate((x) => [...x.querySelectorAll('button')].map((b) => b.textContent.trim() + (b.disabled ? ' (off)' : '')).join(' / ')));
