@@ -24,6 +24,8 @@ globalThis.setTimeout = Object.assign((what, ms, ...more) => (ms === 0 ? setImme
 /** The real server, a real Postgres and a stand-in venue in a process of its own. */
 export class World {
   service!: Service;
+  /** Only where the test itself has set it. */
+  private followSeconds: number | null = null;
   /** Of every record made here, as the browser that made it keeps it. */
   readonly deleteKeys = new Map<string, string>();
   readonly sql: postgres.Sql;
@@ -83,6 +85,8 @@ export class World {
       TRADER_RECORD_PUBLIC_URL: 'https://record.example',
       ...env,
     };
+    const follow = settings.TRADER_RECORD_FOLLOW_SECONDS;
+    this.followSeconds = follow ? Number(follow) : null;
     this.service = await startService(
       port ?? (await freePort()),
       Object.fromEntries(Object.entries(settings).filter((e): e is [string, string] => e[1] !== null)),
@@ -121,8 +125,19 @@ export class World {
   async asked(): Promise<string[]> {
     const asked = (await (await fetch(`${this.venueUrl}/control/asked`)).json()) as string[];
     // Nothing yet, so whoever looks again and again waits for the next round.
-    if (asked.length === 0) this.service.endRest();
+    if (asked.length === 0) await this.nextRound();
     return asked;
+  }
+  /**
+   * Where a test follows somebody every second, that second is jumped over as well: every address was last read exactly so long ago as is set,
+   * and never longer. So the service still decides who is read, by its own setting. One that waits for more than that is still found out, and
+   * so is one that reads somebody who is no longer followed.
+   */
+  private async nextRound(): Promise<void> {
+    if (this.followSeconds !== null)
+      await this.sql`UPDATE accounts SET last_read_at = now() - make_interval(secs => ${this.followSeconds})
+        WHERE last_read_at > now() - make_interval(secs => ${this.followSeconds})`;
+    this.service.endRest();
   }
   /** However long this computer takes. */
   async until(isSo: () => Promise<boolean>, what: string): Promise<void> {
