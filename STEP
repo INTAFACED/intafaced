@@ -1,11 +1,20 @@
-await page.evaluate(() => sessionStorage.removeItem('cutFunding'));
-const list = page.locator('.a-list').first();
-await page.reload();
-for (let i = 0; i < 100; i++) { await page.waitForTimeout(300); if (await list.isVisible().catch(()=>false)) break; const nav = page.getByRole('navigation').getByText('Activity', { exact: true }).first(); if (await nav.isVisible().catch(()=>false)) { await page.keyboard.press('Escape'); await nav.click().catch(()=>{}); } }
-const text = async () => (await list.innerText().catch(()=>'' )).replace(/\n+/g,' | ').replace('All | Trades | Money | Funding | ','');
-await page.waitForTimeout(8000);
-await list.locator('.a-tools').getByText('Funding', { exact: true }).click(); await page.waitForTimeout(3000); print('Funding read:', await text()); await t.snap('16-Funding-read');
-await list.locator('.a-tools').getByText('All', { exact: true }).click();
 const p = await home('phone'); const pg = p.page;
-await pg.getByRole('navigation').getByText('Activity', { exact: true }).first().click(); await pg.waitForTimeout(6000);
-print('phone:', (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900)); await p.snap('17-activity');
+await pg.addInitScript(() => {
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const u = String(input?.url ?? input);
+    if (sessionStorage.getItem('cutFunding') !== '1' || !u.includes('funding-payments')) return real(input, init);
+    if (!u.includes('/together?')) throw new TypeError('Failed to fetch');
+    const asks = new URL(u, location.href).searchParams.getAll('ask');
+    const got = await real(input, init); const j = await got.json();
+    asks.forEach((a, i) => { if (a.includes('funding-payments')) j.answers[i] = { status: 503, body: { message: 'cut' } }; });
+    return new Response(JSON.stringify(j), { status: got.status, headers: got.headers });
+  };
+});
+await pg.evaluate(() => sessionStorage.setItem('cutFunding', '1'));
+await pg.reload(); await pg.waitForTimeout(8000);
+const nav = pg.getByRole('navigation').getByText('Activity', { exact: true }).first();
+if (!(await pg.getByText('Funding', { exact: true }).first().isVisible().catch(()=>false))) { await pg.keyboard.press('Escape'); await nav.click(); await pg.waitForTimeout(6000); }
+await pg.getByText('Funding', { exact: true }).last().click(); await pg.waitForTimeout(4000);
+print('phone Funding cut:', (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900)); await p.snap('18-funding-cut');
+await pg.evaluate(() => sessionStorage.removeItem('cutFunding'));
