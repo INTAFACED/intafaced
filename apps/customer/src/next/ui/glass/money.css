@@ -168,7 +168,7 @@
     }
   }
 }
-@container (max-width: 480px) {
+@container (max-width: 540px) {
   .money .m-keys:has(> :nth-child(4)) em {
     &.whole {
       display: none;

@@ -1312,7 +1312,7 @@ body {
 }
 /* In a narrow card a name stays whole: first what a coin made today steps back (the card of the last 24 hours says it), and of a trade the way to its ends. */
 .home .own {
-  container: own/inline-size;
+  container: own/size;
 }
 .home .mid {
   container: mid/size;
