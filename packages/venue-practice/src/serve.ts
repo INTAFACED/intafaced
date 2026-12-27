@@ -94,6 +94,7 @@ export async function startPracticeServer(
     noStart: options.noStart ?? [],
     addresses,
     warn,
+    followBooks: (coins) => reader.followBooks(coins),
     took: (what, line) => log({ msg: `practice.${what}`, ...line }),
   });
 
