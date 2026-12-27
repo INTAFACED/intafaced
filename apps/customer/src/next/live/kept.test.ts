@@ -123,3 +123,47 @@ describe('account-scoped last-risk storage', () => {
     stop();
   });
 });
+
+describe('one setting shown in two places', () => {
+  const who = { read: () => 'ann', watch: () => () => {} };
+
+  // Catches: a switch in a window that the open ticket never hears of, so that it goes on with what was set before (seen in a browser, 27 December).
+  it('is heard in the other place at once', () => {
+    const kept = keeper(who);
+    const [shown, changed] = [kept('one', 'off'), kept('one', 'off')];
+    const heard = vi.fn();
+    shown.watch(heard);
+    changed.set('on');
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(readValue(shown)).toBe('on');
+    expect(readValue(kept('other', 'off'))).toBe('off');
+  });
+
+  // Catches: the page going on with a setting that another tab has changed since, when it is asked again or shown anew.
+  it('follows another tab when it is read again or shown anew', async () => {
+    const kept = keeper(who);
+    const one = kept('one', 'off');
+    one.set('on');
+    localStorage.setItem('intafaced.next.ann.one', '"off"');
+    expect(readValue(one)).toBe('on');
+    one.again();
+    expect(readValue(one)).toBe('off');
+    localStorage.setItem('intafaced.next.ann.one', '"on"');
+    kept('one', 'off');
+    await Promise.resolve();
+    expect(readValue(one)).toBe('on');
+  });
+
+  // Catches: something switched off that comes back on, because the browser couldn't write the change down.
+  it('keeps what this page was told when the browser can’t write it down', () => {
+    const one = keeper(who)('one', 'off');
+    one.set('on');
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    one.set('off');
+    one.again();
+    full.mockRestore();
+    expect(readValue(one)).toBe('off');
+  });
+});

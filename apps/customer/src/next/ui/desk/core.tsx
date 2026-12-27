@@ -217,15 +217,13 @@ export function useStored<T>(key: string, fallback: T): [T, (value: T) => void, 
       return { read: () => empty, watch: () => () => {}, set: () => {} };
     }
     if (p.kept) return p.kept(keptKey, initial.current);
-    const stands = (or: T): T => {
-      try {
-        return JSON.parse(localStorage.getItem(k) ?? 'null') ?? initial.current;
-      } catch {
-        /* storage can be disabled */
-        return or;
-      }
-    };
-    let snapshot: Known<T> = { is: 'known', value: stands(initial.current), at: Date.now() };
+    let value = initial.current;
+    try {
+      value = JSON.parse(localStorage.getItem(k) ?? 'null') ?? value;
+    } catch {
+      /* storage can be disabled */
+    }
+    let snapshot: Known<T> = { is: 'known', value, at: Date.now() };
     const watchers = new Set<() => void>();
     return {
       read: () => snapshot,
@@ -240,12 +238,6 @@ export function useStored<T>(key: string, fallback: T): [T, (value: T) => void, 
         try {
           localStorage.setItem(k, JSON.stringify(next));
         } catch {}
-        watchers.forEach((run) => run());
-      },
-      again: () => {
-        const now = stands(val(snapshot) ?? initial.current);
-        if (JSON.stringify(now) === JSON.stringify(val(snapshot))) return;
-        snapshot = { is: 'known', value: now, at: Date.now() };
         watchers.forEach((run) => run());
       },
     };

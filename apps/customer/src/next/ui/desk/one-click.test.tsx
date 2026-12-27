@@ -8,6 +8,7 @@ import { act, useCallback, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Known, Live, Market, Outcome, Plug, Position, Preview, Quote, Refused, Reviewed, Setting, Underway } from '../../plug';
+import { keeper } from '../../live/kept';
 import { DeskEvents, Engine, Shell, type Popup } from './core';
 import { TicketLink } from './Link';
 import { OneClickAsk, OneClickSwitch, useSending, type StillMeant } from './one-click';
@@ -65,9 +66,8 @@ const position = partial<Position>({
 let quotes = feed(partial<Quote>({ mark: '100', last: '100', bid: '99.95', ask: '100.05' }));
 let positions = feed<readonly Position[]>([]);
 let holds = feed<readonly { market: string; since: number; words: string }[]>([]);
-let kept = new Map<string, ReturnType<typeof feed<unknown>>>();
-/** What another tab of this browser wrote, which this one hasn't heard. */
-let elsewhere: unknown;
+/** The app's own, so that a setting reaches the ticket the way it does there. */
+let kept: ReturnType<typeof keeper>;
 /** What the engine says of an order: a test's own words on top. */
 let says: Partial<Preview> = {};
 let reads: (draft: Draft) => Promise<Partial<Reviewed> | Refused> = async () => ({});
@@ -106,11 +106,7 @@ const plug = partial<Plug>({
   orders: feed([]) as never,
   fills: feed([]) as never,
   setting: () => feed<Setting>({ leverage: '1', marginMode: 'cross' }),
-  kept: ((name: string, first: unknown) => {
-    const one = kept.get(name) ?? feed(first);
-    kept.set(name, one);
-    return Object.assign(one, { again: () => elsewhere !== undefined && name.startsWith('desk:one-click') && one.set(elsewhere) });
-  }) as never,
+  kept: (name, first) => kept(name, first),
   preview: looked,
   async review(draft) {
     const said = await reads(draft);
@@ -171,8 +167,7 @@ beforeEach(async () => {
   quotes = feed(partial<Quote>({ mark: '100', last: '100', bid: '99.95', ask: '100.05' }));
   positions = feed<readonly Position[]>([]);
   holds = feed<readonly { market: string; since: number; words: string }[]>([]);
-  kept = new Map();
-  elsewhere = undefined;
+  kept = keeper({ read: () => 'TEST', watch: () => () => {} });
   says = {};
   reads = async () => ({});
   answers = async () => accepted;
@@ -265,7 +260,7 @@ describe('one-click trading on perpetuals', () => {
   // Catches: a double press, a held Enter or an impatient second press sending the order twice. Each review has a key of its own, so nobody else can tell.
   it('a second press sends nothing while the first is read, on its way, or just answered', async () => {
     let read = () => {},
-      answer = (_: Outcome) => {};
+      answer: (said: Outcome) => void = () => {};
     reads = () => new Promise((go) => (read = () => go({})));
     answers = () => new Promise((go) => (answer = go));
     await turnOn();
@@ -323,7 +318,8 @@ describe('one-click trading on perpetuals', () => {
   it('opens the review once it was switched off in another tab', async () => {
     await turnOn();
     await limit();
-    elsewhere = null;
+    const [name] = Object.keys(localStorage).filter((one) => one.includes('one-click'));
+    localStorage.setItem(name!, 'null');
     await click(theKey());
     expect(review()).not.toBeNull();
     expect(sent).toEqual([]);
@@ -374,7 +370,7 @@ describe('one-click trading on perpetuals', () => {
     await act(async () => read());
     expect(sent).toEqual([]);
     await pass(500);
-    await click([...review()!.querySelectorAll('button')].find((one) => /^Confirm/.test(one.textContent!))!);
+    await click([...review()!.querySelectorAll('button')].find((one) => one.textContent!.startsWith('Confirm'))!);
     expect(sent).toHaveLength(1);
   });
 
@@ -387,7 +383,7 @@ describe('one-click trading on perpetuals', () => {
     expect(review()!.textContent).toContain('Nothing was sent. This order needs your look first.');
     answers = async () => accepted;
     await pass(500);
-    await click([...review()!.querySelectorAll('button')].find((one) => /^Confirm/.test(one.textContent!))!);
+    await click([...review()!.querySelectorAll('button')].find((one) => one.textContent!.startsWith('Confirm'))!);
     expect(sent.map((one) => one.atOnce)).toEqual([true, false]);
   });
 

@@ -39,8 +39,11 @@ export function accountScope({ userId, owner, venue, standing, copyAccount }: Ac
 
 /** What a person set up, kept in this browser under their own name until a service keeps it. */
 export function keeper(who: Scope, { visitor = true }: { readonly visitor?: boolean } = {}) {
+  /** One of each on this page: whoever shows a setting hears at once when it is changed somewhere else here. */
+  const all = new Map<string, Cell<unknown>>();
+  /** What the browser wouldn't write down. This page knows better than its storage then. */
+  const unwritten = new Set<string>();
   return function kept<T>(name: string, first: T): Live<T> & { set(next: T): void; again(): void } {
-    const all = new Map<string, Cell<T>>();
     const empty: Known<T> = { is: 'known', value: first, at: 0 };
     const keyOf = (): string | null => {
       const id = who.read();
@@ -50,7 +53,7 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
     const mine = (): Cell<T> | null => {
       const key = keyOf();
       if (key === null) return null;
-      const known = all.get(key);
+      const known = all.get(key) as Cell<T> | undefined;
       if (known) return known;
       let start = first;
       try {
@@ -60,12 +63,12 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
         // unreadable: the first value stands
       }
       const now = cell<T>({ is: 'known', value: start, at: Date.now() });
-      all.set(key, now);
+      all.set(key, now as Cell<unknown>);
       return now;
     };
-    return {
+    const one = {
       read: () => mine()?.read() ?? empty,
-      watch(onChange) {
+      watch(onChange: () => void) {
         let stop = mine()?.watch(onChange);
         const other = who.watch(() => {
           stop?.();
@@ -77,31 +80,37 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
           other();
         };
       },
-      set(next) {
+      set(next: T) {
         const key = keyOf();
-        const one = mine();
-        if (key === null || one === null) return;
-        one.set({ is: 'known', value: next, at: Date.now() });
+        const held = mine();
+        if (key === null || held === null) return;
+        held.set({ is: 'known', value: next, at: Date.now() });
         try {
           localStorage.setItem(key, JSON.stringify(next));
+          unwritten.delete(key);
         } catch {
           // it holds for this page
+          unwritten.add(key);
         }
       },
       again() {
         const key = keyOf();
-        const one = mine();
-        if (key === null || one === null) return;
+        const held = mine();
+        if (key === null || held === null || unwritten.has(key)) return;
         try {
           const was = localStorage.getItem(key);
           const now = was === null ? first : (JSON.parse(was) as T);
-          const known = one.read();
+          const known = held.read();
           if (!('value' in known) || JSON.stringify(known.value) !== JSON.stringify(now))
-            one.set({ is: 'known', value: now, at: Date.now() });
+            held.set({ is: 'known', value: now, at: Date.now() });
         } catch {
           // unreadable: what this page holds stands
         }
       },
     };
+    // Held here already: whoever asks now finds what another tab has written since, as after a reload. Never while something is being drawn.
+    const key = keyOf();
+    if (key !== null && all.has(key)) queueMicrotask(one.again);
+    return one;
   };
 }
