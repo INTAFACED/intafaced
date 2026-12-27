@@ -4,6 +4,7 @@
  * `rooms.css` say where each thing comes from. Nothing in it is of a person.
  */
 import { roomOf } from '../base/size';
+import { MOVE } from '../ui/first/words';
 import type { Who } from './frame';
 import sheet from './rooms.css?inline';
 
@@ -29,7 +30,9 @@ export const FIND = 'M7 2.800a4.200 4.200 0 1 0 0 8.400 4.200 4.200 0 0 0 0-8.40
 const drawn = (d: string, size = 18): string => `<svg viewBox="0 0 ${size} ${size}"><path d="${d}"/></svg>`;
 
 /** The cards of Home that stand there from the first moment to the last: all of a visitor's, and of somebody's own the one with what they have. */
-function cards(who: Who): string {
+function cards(phone: boolean, who: Who): string {
+  // What somebody has stands there without a card.
+  if (phone) return who === null ? `<b><strong>${MOVE}</strong></b>` : '';
   // What a sheet asks of the window it asks of the browser's own pixels, and how high a card is counts in the page's.
   const w = innerWidth,
     { h } = roomOf();
@@ -53,5 +56,5 @@ function door(): string {
 /** Everything in it is written here: no word of an address or of a person ever comes into it. */
 export function rooms(phone: boolean, on: number, who: Who): string {
   const all = ROOMS.map(([name, d], i) => `<p${i === on ? ' class="on"' : ''}>${drawn(d)}<small>${name}</small></p>`).join('');
-  return `<style>${sheet}</style><div class="${phone ? 'phone' : 'home'}"><img src="/brand/mark-small.svg" alt=""><nav>${all}</nav><div class="line">${drawn(FIND, 16)}</div>${phone ? '' : `${door()}<main>${on ? '' : cards(who)}</main>`}</div>`;
+  return `<style>${sheet}</style><div class="${phone ? 'phone' : 'home'}"><img src="/brand/mark-small.svg" alt=""><nav>${all}</nav><div class="line">${drawn(FIND, 16)}</div>${phone ? '' : door()}<main>${on ? '' : cards(phone, who)}</main></div>`;
 }

@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FRAME } from '../base/first-picture';
+import { recordedOffered } from '../base/recorded';
 import { visitAt } from '../places';
+import { MOVE } from '../ui/first/words';
 import { DoorFace } from '../ui/glass/door-face';
 import first from './first';
 import { roomAt, ROOMS } from './rooms';
@@ -90,7 +92,22 @@ it("has a visitor's cards, and of somebody's own only the one that is always the
   open('home');
   expect(cards()).toBe(0);
   expect(open('phone').drew).toBe(true);
-  expect(shade()!.querySelector('main')).toBeNull();
+  expect(cards()).toBe(0);
+});
+
+// Catches: the phone's first card with other words than the app's, or drawn where something else stands first: in another room, before somebody's own
+// money, and before every visitor once the recorded hour is offered to them (`base/recorded.ts`).
+it('asks a visitor on the phone what the app will ask them, and nobody else', () => {
+  let page = open('phone');
+  const asks = () => shade()!.querySelector('strong')?.textContent;
+  expect(asks()).toBe(MOVE);
+  expect(read('ui/first/welcome.tsx')).toContain(`<h2>{beside === undefined ? 'Your trades, copied here' : MOVE}</h2>`);
+  expect(recordedOffered()).toBe(false);
+  page.says(ANN);
+  expect(asks()).toBeUndefined();
+  page = open('phone', '/money');
+  page.says(null);
+  expect(asks()).toBeUndefined();
 });
 
 // Catches: words that stand on nothing until the app has drawn its glass, and a frame that stays where none can be drawn.
@@ -126,6 +143,8 @@ it.each([
   ['ui/phone/phone.css', '.ph .dock', ['--h: 104px']],
   ['ui/phone/phone.css', '.ph .say', ['left: 6px', 'bottom: 56px', 'height: 42px']],
   ['ui/phone/phone.css', '.ph .rooms', ['left: 6px', 'bottom: 5px', 'height: 48px']],
+  // The height of the phone's first card is that of these words.
+  ['ui/first/first.css', '.ph .ft-first.ft-start.ft-visitor .ft-intro h2', ['font-size: clamp(19px, 5.35vw, 23px)']],
   ['ui/phone/phone.css', '.ph', ['--side: 10px', '--foot: max(10px, calc(var(--bottom) - 8px))']],
 ])('knows the numbers of %s, %s', (file, rule, numbers) => {
   const css = read(file),
