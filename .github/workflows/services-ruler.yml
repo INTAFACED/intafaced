@@ -1,0 +1,68 @@
+# The practice exchange on the real market while its connection changes. It lives on this branch alone and is no check of any pull request.
+name: Services ruler (temporary)
+on:
+  push:
+    branches: ['bench/services-ruler*']
+    paths: [RULER.json]
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      head: ${{ steps.read.outputs.head }}
+      minutes: ${{ steps.read.outputs.minutes }}
+      runs: ${{ steps.read.outputs.runs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .node-version
+      - id: read
+        run: |
+          echo "head=$(jq -r .head RULER.json)" >> "$GITHUB_OUTPUT"
+          echo "minutes=$(jq -r .minutes RULER.json)" >> "$GITHUB_OUTPUT"
+          echo "runs=$(jq -c .runs RULER.json)" >> "$GITHUB_OUTPUT"
+  real:
+    name: ${{ matrix.run }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.head }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .ruler
+          sparse-checkout: tooling/services-ruler
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node .ruler/tooling/services-ruler/changeover-real.mjs "${RUN%-*}" "$RUNNER_TEMP/out" "$MINUTES"
+        env:
+          RUN: ${{ matrix.run }}
+          MINUTES: ${{ needs.plan.outputs.minutes }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.run }}
+          path: |
+            ${{ runner.temp }}/out/*.json
+          if-no-files-found: ignore
+          retention-days: 14
