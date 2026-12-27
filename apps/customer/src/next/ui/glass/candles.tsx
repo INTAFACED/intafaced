@@ -3,7 +3,7 @@ import { dateWords } from '../columns/locale.ts';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, type JSX } from 'react';
 import { useAskAhead } from '../../base/ask-ahead.ts';
 import { fromPixel, toPixel } from '../../base/dec.ts';
-import { highestFirst, namesOf } from '../../base/distance.ts';
+import { highestFirst, namesOf, pricedOf } from '../../base/distance.ts';
 import type { Candle, Dec, Market, MarketId, Step } from '../../plug.ts';
 import { onBlank } from '../../base/blank.ts';
 import { uncovered } from '../../base/veil.ts';
@@ -242,8 +242,8 @@ export const Candles = memo(function Candles({
       g.fillStyle = span === '1D' && night ? tint('t2', 0.7) : DIM;
       if (!under) g.fillText(word, X, bottom + 15);
     }
-    // what is written at the right, each line with room for itself
-    const tags = highestFirst([
+    const tall = 21,
+      stand = highestFirst([
         ...lines.map((q) => ({
           id: q.id,
           v: toPixel(q.price),
@@ -258,7 +258,25 @@ export const Candles = memo(function Candles({
         const Y = raw(q.v);
         return { ...q, at: Y < 4 ? 10 : Y > bottom - 2 ? bottom - 10 : snap(Y), out: Y < 4 ? '↑ ' : Y > bottom - 2 ? '↓ ' : '' };
       }),
-      tall = 21,
+      written = pricedOf(
+        stand.map((q) => ({ ...q, firm: q.bright || q.drag || ['entry', 'stop', 'target', 'end', 'was'].includes(q.kind) })),
+        tall,
+        now,
+      ),
+      // Three orders or more in one place share a name, so that a stack of them doesn't cover the newest candles. A line in hand keeps its own.
+      called = namesOf(
+        stand.map((q) => ({ at: q.at, kind: q.bright ? 'new' : q.kind, word: q.out ? '' : q.word })),
+        19,
+        3,
+      );
+    // what is written at the right, each line with room for itself
+    const quiet = stand.flatMap((q, i) => (written.has(i) ? [] : [{ ...q, name: q.out ? undefined : called.get(i) }])),
+      tags = stand.flatMap((q, i) => {
+        if (!written.has(i)) return [];
+        // Outside the picture one price stands for all that wait there.
+        const more = q.out ? quiet.filter((o) => o.out === q.out && o.kind === q.kind).length : 0;
+        return [{ ...q, name: more ? `${more + 1} ${q.kind}s` : q.out ? q.word : called.get(i) }];
+      }),
       place = tags.map((q) => q.at),
       firm = (q: { bright: boolean }): boolean => q.bright;
     for (let n = 0; n < 14; n++)
@@ -356,12 +374,20 @@ export const Candles = memo(function Candles({
         g.fillStyle = tint('t2', 0.62);
         g.fillText(word, X, Y);
       }
-    // Three orders or more in one place share a name, so that a stack of them doesn't cover the newest candles. A line in hand keeps its own.
-    const names = namesOf(
-      tags.map((q) => ({ at: q.at, kind: q.bright ? 'new' : q.kind, word: q.out ? '' : q.word })),
-      19,
-      3,
-    );
+    // In a stack the lines without a price of their own are fainter, and end where the candles do.
+    g.lineWidth = px;
+    g.setLineDash([5, 4]);
+    g.globalAlpha = 0.24;
+    for (const q of quiet) {
+      if (q.out) continue;
+      g.strokeStyle = q.color;
+      g.beginPath();
+      g.moveTo(0, q.at + px / 2);
+      g.lineTo(plot + 2, q.at + px / 2);
+      g.stroke();
+    }
+    g.setLineDash([]);
+    g.globalAlpha = 1;
     tags.forEach((q, i) => {
       const Y = place[i]!,
         last = q.kind === 'last',
@@ -395,7 +421,7 @@ export const Candles = memo(function Candles({
       }
       g.textAlign = 'right';
       g.fillText(text, W - 10, Y + 0.5);
-      const name = q.out ? q.word : names.get(i);
+      const { name } = q;
       if (name) {
         g.fillStyle = q.color;
         g.font = `${fresh ? 600 : 540} 11px Glass, sans-serif`;
@@ -433,6 +459,21 @@ export const Candles = memo(function Candles({
         g.stroke();
       }
     });
+    // how many stand in the stack, on the line in its middle
+    g.font = '540 11px Glass, sans-serif';
+    for (const q of quiet) {
+      if (!q.name || q.name === q.word || tags.some((o, n) => !!o.name && Math.abs(place[n]! - q.at) < 18)) continue;
+      const ww = g.measureText(q.name).width;
+      g.globalAlpha = 0.82;
+      g.fillStyle = tint('g1');
+      g.beginPath();
+      g.roundRect(plot - ww - 18, q.at - 9, ww + 12, 18, round(4));
+      g.fill();
+      g.globalAlpha = 1;
+      g.fillStyle = q.color;
+      g.textAlign = 'right';
+      g.fillText(q.name, plot - 12, q.at + 0.5);
+    }
     // under the hand: the price at its height and how far that is from now, and the moment of its candle
     if (on) {
       const X = mid(at),
