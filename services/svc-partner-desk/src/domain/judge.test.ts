@@ -1,6 +1,6 @@
 import { parseAmount, type Amount } from '@intafaced/money-math';
-import { describe, expect, it } from 'vitest';
-import { LAG, examine, total, type Told } from '../../test/support/histories.js';
+import { afterAll, describe, expect, it } from 'vitest';
+import { LAG, PLANTED, examine, stopExamining, total, type Fault, type Told } from '../../test/support/histories.js';
 import {
   CONDITION,
   CONDITION_EXCEPT,
@@ -17,8 +17,10 @@ const STORIES = Number(process.env.JUDGE_STORIES ?? 2_000);
 const FIRST = Number(process.env.JUDGE_FIRST ?? 1);
 
 describe('the judge', () => {
-  it(`never calls a wrong sum "matched", and reports every shortfall that nobody covered, over ${STORIES} random histories`, () => {
-    const { count, why, wrong } = examine(FIRST, STORIES);
+  afterAll(stopExamining);
+
+  it(`never calls a wrong sum "matched", and reports every shortfall that nobody covered, over ${STORIES} random histories`, async () => {
+    const { count, why, wrong } = await examine(FIRST, STORIES);
     process.stdout.write(
       `JUDGE ${JSON.stringify({ first: FIRST, ...count, wrong: wrong.length })} ${JSON.stringify([...why].sort((a, b) => b[1] - a[1]).slice(0, 6), null, 1)}\n`,
     );
@@ -32,9 +34,19 @@ describe('the judge', () => {
   // ordinary run doesn't reach these days, and simpler ones don't show it.
   it.each([2286, 2394, 6395, 7298])(
     'drawn day %i: two payments are missing while every total is old, and no more than that is said',
-    (seed) => {
-      expect(examine(seed, 1).wrong).toEqual([]);
+    async (seed) => {
+      expect((await examine(seed, 1)).wrong).toEqual([]);
     },
+  );
+
+  // If these histories were too kind to notice a fault that was really there, 0 wrong ones above would say little.
+  it.each(Object.keys(PLANTED) as Fault[])(
+    'the same histories notice a judge for whom %s',
+    async (fault) => {
+      const { wrong } = await examine(1, 800, fault);
+      expect(wrong.length).toBeGreaterThan(0);
+    },
+    600_000,
   );
 });
 

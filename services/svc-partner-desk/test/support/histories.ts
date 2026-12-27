@@ -1,36 +1,12 @@
+import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Worker, parentPort, workerData } from 'node:worker_threads';
 import { parseAmount, SCALE, type Amount } from '@intafaced/money-math';
-import { build } from 'esbuild';
-import type { Question, Reading, Verdict } from '../../src/domain/judge.js';
-
-/**
- * The judge itself, and the clock, as one file of plain JavaScript that Node loads. Vitest puts a getter on everything a module imports,
- * and the judge asks for `sure` so often here that more than half of the time went into that. The packages stay outside.
- */
-async function plain(): Promise<typeof import('../../src/domain/judge.js') & typeof import('../../src/venue/clock.js')> {
-  const service = fileURLToPath(new URL('../../', import.meta.url));
-  // In here Node finds the packages of this service, and Vitest leaves the file as it is.
-  const dir = await mkdtemp(join(service, 'node_modules/.judge-'));
-  try {
-    const outfile = join(dir, 'judge.mjs');
-    await build({
-      stdin: { contents: "export * from './src/domain/judge.js'; export * from './src/venue/clock.js';", resolveDir: service },
-      outfile,
-      bundle: true,
-      platform: 'node',
-      format: 'esm',
-      target: `node${process.versions.node}`,
-      packages: 'external',
-      logLevel: 'error',
-    });
-    return await import(/* @vite-ignore */ pathToFileURL(outfile).href);
-  } finally {
-    await rm(dir, { recursive: true });
-  }
-}
-const { ROUNDINGS, VenueClock, judge, roundedShares } = await plain();
+import { VenueClock } from '../../src/venue/clock.js';
+import { ROUNDINGS, judge, roundedShares, type Question, type Reading, type Verdict } from '../../src/domain/judge.js';
 
 /** The same numbers for the same seed, on every machine. */
 export function randomFrom(seed: number): () => number {
@@ -456,8 +432,26 @@ function happenedIn(seed: number): Happened {
 
 export const total = (list: readonly Amount[]): Amount => list.reduce((s, x) => s + x, 0n);
 
+/** Faults that these histories have to notice: what a judge that had them would be asked. */
+export const PLANTED = {
+  'an old total is believed at once': (q) => ({ ...q, confirmMs: 0 }),
+  'a trade that is not listed yet counts as later than the reading': (q) => ({
+    ...q,
+    trades: q.trades.map((t) => ({ ...t, sentNo: Number.POSITIVE_INFINITY })),
+  }),
+  'the time of a reading is what a server that is behind says': (q) => ({
+    ...q,
+    readings: q.readings.map((r) => ({ ...r, at: r.started + 900, endedNo: null })),
+    trades: q.trades.map((t) => ({ ...t, sentNo: null })),
+  }),
+  'a day is final although trades from before its reading are not known yet': (q) => ({ ...q, knownUpTo: Number.POSITIVE_INFINITY }),
+  'orders that are never listed are nobody’s business': (q) => ({ ...q, neverListed: [] }),
+  'a period is closed at midnight': (q) => ({ ...q, closesAt: q.to, trades: q.trades.filter((t) => t.seenNo! < q.to) }),
+} satisfies Record<string, (q: Question) => Question>;
+export type Fault = keyof typeof PLANTED;
+
 /** Holds every answer about these histories against the venue's own books. */
-export function examine(first: number, stories: number, twist?: (q: Question) => Question) {
+function examineHere(first: number, stories: number, twist?: (q: Question) => Question) {
   const count = {
     stories: 0,
     /** "Matched" or "adds up so far". */
@@ -556,4 +550,81 @@ export function examine(first: number, stories: number, twist?: (q: Question) =>
     }
   }
   return { count, why, wrong };
+}
+
+type Examined = ReturnType<typeof examineHere>;
+interface Asked {
+  readonly seeds: number[];
+  readonly fault?: Fault | undefined;
+}
+
+/** What this file does when `start` runs it in a thread of its own. */
+const THREAD = 'examines histories';
+if (workerData === THREAD) {
+  parentPort!.on('message', ({ seeds, fault }: Asked) =>
+    parentPort!.postMessage(seeds.map((seed) => examineHere(seed, 1, fault && PLANTED[fault]))),
+  );
+  parentPort!.postMessage('ready');
+}
+
+/**
+ * One thread for each processor, each with this file and the judge itself as one file of plain JavaScript. Vitest puts a getter on
+ * everything a module imports, and the judge asks for `sure` so often here that more than half of the time went into that.
+ */
+async function start(): Promise<Worker[]> {
+  const { build } = await import('esbuild');
+  const service = fileURLToPath(new URL('../../', import.meta.url));
+  // In here Node finds the packages of this service.
+  const dir = await mkdtemp(join(service, 'node_modules/.histories-'));
+  try {
+    const outfile = join(dir, 'histories.mjs');
+    await build({
+      entryPoints: [join(service, 'test/support/histories.ts')],
+      outfile,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      target: `node${process.versions.node}`,
+      packages: 'external',
+      logLevel: 'error',
+    });
+    return await Promise.all(
+      Array.from({ length: Math.min(4, availableParallelism()) }, async () => {
+        const thread = new Worker(pathToFileURL(outfile), { workerData: THREAD, execArgv: [] });
+        await once(thread, 'message');
+        return thread;
+      }),
+    );
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+}
+let threads: Promise<Worker[]> | undefined;
+
+/** Each thread always gets the same seeds, so it makes up each history once. The answers are put together in the order of the seeds. */
+export async function examine(first: number, stories: number, fault?: Fault): Promise<Examined> {
+  const all = await (threads ??= start());
+  const parts = await Promise.all(
+    all.map(async (thread, n) => {
+      const seeds = Array.from({ length: stories }, (_, i) => first + i).filter((seed) => seed % all.length === n);
+      // An error in the thread comes out here.
+      const answer = once(thread, 'message');
+      thread.postMessage({ seeds, fault } satisfies Asked);
+      const [examined] = (await answer) as [Examined[]];
+      if (examined.length !== seeds.length) throw new Error(`${seeds.length} histories were asked about, and ${examined.length} answered`);
+      return examined.map((e, i) => ({ seed: seeds[i]!, ...e }));
+    }),
+  );
+  const sum = examineHere(first, 0);
+  for (const { count, why, wrong } of parts.flat().sort((a, b) => a.seed - b.seed)) {
+    for (const key of Object.keys(count) as (keyof typeof count)[]) sum.count[key] += count[key];
+    for (const [words, times] of why) sum.why.set(words, (sum.why.get(words) ?? 0) + times);
+    sum.wrong.push(...wrong);
+  }
+  return sum;
+}
+
+export async function stopExamining(): Promise<void> {
+  await Promise.all(((await threads) ?? []).map((thread) => thread.terminate()));
+  threads = undefined;
 }
