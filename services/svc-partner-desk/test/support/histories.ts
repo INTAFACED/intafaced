@@ -7,7 +7,7 @@ import type { Question, Reading, Verdict } from '../../src/domain/judge.js';
 
 /**
  * The judge itself, and the clock, as one file of plain JavaScript that Node loads. Vitest puts a getter on everything a module imports,
- * and the judge asks for `sure` so many million times here that a third of the time went into those. The packages stay outside.
+ * and the judge asks for `sure` so often here that more than half of the time went into that. The packages stay outside.
  */
 async function plain(): Promise<typeof import('../../src/domain/judge.js') & typeof import('../../src/venue/clock.js')> {
   const service = fileURLToPath(new URL('../../', import.meta.url));
