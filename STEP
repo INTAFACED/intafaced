@@ -1,0 +1,6 @@
+page.setDefaultTimeout(15000);
+const say=async(n)=>{await page.waitForTimeout(1200);print(n+': '+(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));};
+print('utc '+new Date().toISOString());
+await page.goto('https://desks.local-test.invalid/'); await say('first');
+await page.locator('input').first().fill('Walk Group');
+print(await page.getByRole('button').allInnerTexts());
