@@ -1,12 +1,9 @@
-t = await home('laptop'); page = t.page;
-await page.keyboard.type('5.55'); await page.waitForTimeout(1500);
-print('TYPED', (await cutOn(page)).join('\n'));
-print('HOME ROW', await page.evaluate(() => [...document.querySelectorAll('.home .have')].map((x) => { const n = x.querySelector('.name'), s = n?.querySelector('small'); return `${x.textContent} | name ${n?.clientWidth}/${n?.scrollWidth} small ${s?.offsetWidth}`; })));
-print(await t.snap('typed-4'));
-await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
-print('REVIEW', (await cutOn(page)).join('\n')); print(await t.snap('review-4'));
+// the coin's own page closes, then its selling form opens from "What you own" with the coin still on Home
 const ph = await home('phone'), q = ph.page;
-await ph.go('/markets'); await q.waitForTimeout(1500);
-await q.getByText('Bitcoin', { exact: true }).first().tap(); await q.waitForTimeout(2500);
+for (let i = 0; i < 3; i++) { const c = q.getByRole('button', { name: 'Close this page' }).last(); if (await c.isVisible().catch(() => false)) { await c.tap().catch(() => {}); await q.waitForTimeout(900); } }
+await ph.go('/'); await q.waitForTimeout(1500);
+await ph.go('/markets'); await q.waitForTimeout(2000);
+await q.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Bitcoin/.test(x.textContent.trim()) && x.offsetWidth && !x.closest('[inert]')); b?.click(); });
+await q.waitForTimeout(3000);
 await q.evaluate(() => [...document.querySelectorAll('.part')].find((x) => /Closed trades/.test(x.textContent))?.scrollIntoView({ block: 'center' })); await q.waitForTimeout(800);
-print('PHONE COIN', (await cutOn(q)).join('\n')); print(await ph.snap('closed-4'));
+print('PHONE COIN', (await cutOn(q)).join('\n')); print(await q.evaluate(() => [...document.querySelectorAll('.fact .name')].map((x) => x.textContent).slice(-6))); print(await ph.snap('closed-5'));
