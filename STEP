@@ -1,14 +1,4 @@
-const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-print(await t.close('ETH'));
-await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href); await wait(5000); await page.keyboard.press('Escape');
-const face = page.locator('button:visible', { hasText: /(Cross|Isolated|Leverage).*×/ }).last(); print('face: ' + await face.innerText());
-await face.click(); const panel = page.getByRole('dialog', { name: 'Margin mode and leverage', exact: true }); await wait(800);
-print('panel: ' + (await panel.innerText()).replace(/\s*\n\s*/g, ' | '));
-await panel.locator('button, [role=radio], label', { hasText: /^\s*Isolated/ }).first().click(); await wait(300);
-await panel.getByRole('textbox', { name: 'Leverage', exact: true }).fill('20'); await page.keyboard.press('Enter'); await wait(1200);
-print('face: ' + await page.locator('button:visible', { hasText: /(Cross|Isolated|Leverage).*×/ }).last().innerText());
-print(await t.long('ETH', 800, { stop: false }));
-print(await t.snap('iso-desk'));
-await t.go('/home'); await wait(7000);
-print((await page.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 1800));
-print(await t.snap('iso-home2'));
+const { spawnSync } = await import('node:child_process');
+const sh=(c,t=590000)=>{const s=Date.now();const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print((r.stdout+r.stderr).split('\n').filter((x)=>!/npm warn/.test(x)).join('\n').trim().slice(-9000)+' ('+Math.round((Date.now()-s)/1000)+' s)');};
+sh(`git log --oneline -1; pnpm turbo run build --filter=@intafaced/customer 2>&1 | grep -E "Tasks|rror"; rm -rf /tmp/d-main; cp -r apps/customer/dist /tmp/d-main; ls -S /tmp/d-main/assets | head -30 | while read f; do echo "$(stat -c %s /tmp/d-main/assets/$f) $f"; done`);
+sh(`for w in 'laptop desk' 'laptop home' 'phone home'; do node apps/customer/speed/time.mjs --dist /tmp/d-main --only "$w" --runs 5 --unlit --line 10,40 2>&1 | tail -12; done; node apps/customer/speed/time.mjs --dist /tmp/d-main --only 'phone home' --runs 5 --unlit --line 10,40 --slow 4 2>&1 | tail -4; node apps/customer/speed/time.mjs --dist /tmp/d-main --only 'laptop desk' --runs 1 --unlit --line 10,40 --files 2>&1 | tail -90`);
