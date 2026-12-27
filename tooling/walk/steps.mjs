@@ -60,6 +60,11 @@ export function everyday(t, user) {
     return confirmed(front, front.theTrade(page), send, `${side} ${worth ?? 'the suggested size'} of ${coin}`);
   }
 
+  /** On the phone, after what it still asks for once in this browser. */
+  const reviewed = async (sheet, one, what) =>
+    (await recorded('next-phone.mjs'))
+      .openReview(sheet, one, new Set())
+      .catch(async () => fail(`"Review" for ${what} can't be pressed: ${await squash(sheet)}`));
   /** Opens a coin's own page and presses one of the buttons at its foot. The sheet that opens lies on top. */
   async function atCoin(coin, name) {
     if (new URL(page.url()).pathname !== `/coin/${coin}` || (await page.getByRole('dialog').count()) > 1) {
@@ -115,7 +120,7 @@ export function everyday(t, user) {
     if (stop === false || stop === null) await press(button(sheet, 'None'));
     else if (stop) await box(/^Auto-(sell|close), a price$/).fill(String(stop));
     if (target) await box('Target, a price').fill(String(target));
-    await (await recorded('next-phone.mjs')).openReview(sheet, button(sheet, 'Review'), new Set());
+    await reviewed(sheet, button(sheet, 'Review'), `${side} ${worth} of ${coin}`);
     return held(/^Hold to (long|short)/i, `${side} ${worth} of ${coin}`, otherBook, send);
   }
   const order =
@@ -149,7 +154,7 @@ export function everyday(t, user) {
       await box.blur();
       await wait(300);
     }
-    if (phone) await (await recorded('next-phone.mjs')).openReview(pane, review, new Set());
+    if (phone) await reviewed(pane, review, what);
     else await press(review);
     // Next to an open trade the free dollars move with every price, so most of the amount has to have gone or come.
     const most = ((units(amount) ?? 10n ** 18n) * 9n) / 10n;
