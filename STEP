@@ -1,6 +1,7 @@
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
 const look = async (p, tt, name) => {
-  await p.locator('.row:visible, button:visible, a:visible', {hasText:/Ethereum|^ETH/}).filter({hasNotText:/long ETH/}).first().click(); await p.waitForTimeout(3000);
-  const x=(await p.locator('body').innerText()); const i=x.indexOf('You own'); print(name+' '+(i<0?'no You own: '+x.slice(0,600):x.slice(i, i+500)));
+  await p.locator('button:visible', {hasText:/^EthereumETH|^Ethereum/}).first().click().catch(async()=>{ await p.getByText('Ethereum').locator('visible=true').first().click(); }); await p.waitForTimeout(3000);
+  const x=(await p.locator('body').innerText()); const i=x.indexOf('You own'); print(name+' '+(i<0?'no You own: '+x.slice(0,900):x.slice(i, i+500)));
   print(await tt.snap(name));
 };
 await look(page, t, 'coin-laptop');
