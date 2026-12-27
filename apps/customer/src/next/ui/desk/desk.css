@@ -2966,6 +2966,7 @@
   & .openPositions tr[data-moving] td:nth-last-child(3) {
     color: transparent;
   }
+  & .openPositions tr[data-moving] td:nth-last-child(3) > button,
   & .openPositions tr[data-moving] td:nth-last-child(2) > button,
   & .openPositions tr[data-moving] .rowActions {
     visibility: hidden;
