@@ -15,7 +15,7 @@ import { answer } from './typed.ts';
 import { room, sendMoney } from './deeds.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './question-words.ts';
-import { lookedAtAnswer } from './looked-at.ts';
+import { besideTheirs, lookedAtAnswer } from './looked-at.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
 
@@ -476,7 +476,8 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
     // Keep exact legacy reads (for example “what is my balance?” includes the wallet).
     if (['balance', 'result', 'fees', 'funding', 'withdrawable', 'liquidation'].includes(primary.intent) && answer(s, names, text))
       return null;
-    return read(s, primary);
+    const own = read(s, primary);
+    return besideTheirs(s.plug) ? { ...own, title: `${primary.de ? 'Dein eigenes Konto' : 'Your own account'}: ${own.title}` } : own;
   }
   if (
     soundsLikeQuestion(text) &&

@@ -16,6 +16,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # Now and then GitHub's server stops in the middle of a checkout and says nothing for one to three minutes (33 of 454 runs on 26 and
+  # 27 December 2026). Git gives up after 15 silent seconds, and the checkout asks again.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 15
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
@@ -160,9 +164,11 @@ jobs:
           fetch-depth: 2
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name != 'pull_request'
-        with:
-          fetch-depth: 0
-          filter: blob:none
+      # Which files changed needs main's last commits and their folders, not 2,000 branches back to the first day. A base further
+      # back than this counts as none, and then everything runs.
+      - name: Main's last 300 commits
+        if: github.event_name != 'pull_request'
+        run: git fetch --no-tags --quiet --depth=300 --filter=blob:none origin "$GITHUB_SHA" +refs/heads/main:refs/remotes/origin/main
       - name: What main's newest green run already tested
         id: base
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -391,8 +397,10 @@ jobs:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
-      - name: Restore this pull request's turbo cache
-        if: github.event_name == 'pull_request'
+      # A branch keeps its own under a name of its own. GitHub looks on the branch before it looks on main, so under main's name an
+      # older one from the branch would hide what main built since.
+      - name: Restore this branch's turbo cache
+        if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
@@ -401,6 +409,7 @@ jobs:
       - name: Build & typecheck
         env:
           TURBO_RUN_SUMMARY: true
+          TYPES_CHECKED_APART: 1 # by each package's `typecheck`, in this same run
           MAIN_BASE: ${{ needs.changes.outputs.main_base }}
           FULL: ${{ needs.changes.outputs.full }}
           AFFECTED: ${{ needs.changes.outputs.affected }}
@@ -442,7 +451,7 @@ jobs:
                 fi
                 [ "$seen" = false ] && extra+=("$bf")
               done
-              [ ${#extra[@]} -gt 0 ] && pnpm turbo run build "${extra[@]}"
+              [ ${#extra[@]} -gt 0 ] && TYPES_CHECKED_APART= pnpm turbo run build "${extra[@]}"
               pnpm turbo run build typecheck "${tc_filters[@]}"
             fi
           else echo "docs only: nothing to build or typecheck"; fi
@@ -462,13 +471,13 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `tasks=${keep.size}\n`);
           '
       - name: Save main's turbo cache
-        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name != 'pull_request'
+        if: steps.turbo-prune.outputs.tasks != '0' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
-      - name: Save this pull request's turbo cache
-        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name == 'pull_request'
+      - name: Save this branch's turbo cache
+        if: steps.turbo-prune.outputs.tasks != '0' && github.ref != 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
@@ -569,22 +578,44 @@ jobs:
       - name: Deploy the smart-account suite and cross-check CREATE2
         if: steps.pick.outputs.protocol == 'true'
         run: pnpm --filter @intafaced/svc-protocol chain:deploy
-      - name: Compiled contracts match a fresh compile
+      - name: Keep the contracts' compiled output
         if: steps.pick.outputs.protocol == 'true'
-        run: pnpm --filter @intafaced/svc-protocol --filter @intafaced/svc-indexer contracts:build --check
-      - name: Foundry fuzz (S-A8)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/contracts-cache
+          key: contracts-${{ runner.os }}-${{ github.sha }}
+          # An older one is safe: both checks look their output up by the hash of its sources and settings.
+          restore-keys: contracts-${{ runner.os }}-
+      - name: Compiled contracts match their sources, and Foundry fuzz (S-A8)
         if: steps.pick.outputs.protocol == 'true'
-        run: pnpm --filter @intafaced/svc-protocol test:forge
+        run: |
+          pnpm --filter @intafaced/svc-protocol test:forge > "$RUNNER_TEMP/forge.log" 2>&1 &
+          forge=$!
+          failed=0
+          pnpm --filter @intafaced/svc-protocol --filter @intafaced/svc-indexer contracts:build --check || { failed=1; echo "::error::The compiled contracts do not match their sources"; }
+          wait "$forge" || { failed=1; echo "::error::Foundry's fuzz and invariant tests failed"; }
+          cat "$RUNNER_TEMP/forge.log"
+          exit "$failed"
         env:
           CI: 'true'
+          CONTRACTS_CACHE: ${{ runner.temp }}/contracts-cache
       - name: Restore main's turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
+      - name: Restore this branch's turbo cache
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-pr-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-pr-${{ runner.os }}-
       - name: Build this job's packages
         id: build-deps
+        env:
+          TYPES_CHECKED_APART: 1 # by "Typecheck & build"
         run: |
           filters=()
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"

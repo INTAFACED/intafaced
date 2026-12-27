@@ -8,7 +8,7 @@ import { freePort, startPostgres as startServer, until } from '@intafaced/featur
 
 export const SERVICE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** Another build of the service to run the same tests against, for example an older commit unpacked beside this one. */
+/** Another build of the service to run the same tests against, for example an older commit unpacked beside this one. It has to say that it listens: see `src/parent.ts`. */
 const BUILD = process.env.PARTNER_DESK_BUILD ?? '.';
 
 export { freePort };
@@ -32,6 +32,7 @@ export async function startPostgres(): Promise<OwnPostgres> {
 
 type Answer = {
   id: string;
+  listening?: boolean;
   view?: FullStatement;
   refused?: { status: number; code: string; message: string; details?: Record<string, unknown> };
 };
@@ -40,6 +41,10 @@ type Answer = {
 export class Running {
   output = '';
   readonly child: ChildProcess;
+  /** It said itself that it listens. Only a service of ours says so: see `src/parent.ts`. */
+  listening = false;
+  /** It has ended, and all it wrote has arrived here. */
+  private readonly closed: Promise<unknown>;
 
   constructor(
     private readonly name: string,
@@ -53,7 +58,9 @@ export class Running {
       stdio: ['ignore', 'pipe', 'pipe', ...(canBeAsked ? (['ipc'] as const) : [])],
       windowsHide: true,
     });
+    this.closed = new Promise((done) => this.child.once('close', done));
     this.child.on('message', (answer: Answer) => {
+      if (answer.listening) this.listening = true;
       this.asked.get(answer.id)?.(answer);
       this.asked.delete(answer.id);
     });
@@ -84,6 +91,21 @@ export class Running {
     return this.child.exitCode !== null || this.child.signalCode !== null;
   }
 
+  /** Waits until this very process listens (true) or has ended (false). Whoever else answers on its port doesn't count. */
+  async listens(seconds: number): Promise<boolean> {
+    // On a PC with a full disk line a start can take more than a minute.
+    await until(`${this.name} to listen`, () => this.listening || this.ended, {
+      good: (is) => is,
+      seconds,
+      everyMs: 5,
+      told: () => this.output,
+    });
+    if (!this.ended) return true;
+    // Why it ended can still be on its way to us when it has.
+    await this.closed;
+    return false;
+  }
+
   async says(pattern: RegExp, timeoutMs = 60_000): Promise<RegExpExecArray> {
     const look = (): RegExpExecArray | null => {
       const found = pattern.exec(this.output);
@@ -91,7 +113,7 @@ export class Running {
       return found;
     };
     const told = () => this.output.slice(-3000);
-    return until(`${this.name} to say ${pattern}`, look, { good: (found) => found !== null, seconds: timeoutMs / 1_000, told });
+    return until(`${this.name} to say ${pattern}`, look, { good: (found) => found !== null, seconds: timeoutMs / 1_000, everyMs: 5, told });
   }
 
   /** SIGKILL: nothing in the process gets to clean up. */
@@ -122,11 +144,12 @@ export async function migrate(databaseUrl: string, ...args: string[]): Promise<v
   ).finish();
 }
 
-/** `keep`: a file, and then it is the one that the beta's guests practise on. */
-export async function startFakeVenue(port = 0, keep = ''): Promise<{ process: Running; url: string }> {
+export const FAKE_VENUE = 'test/fake-venue/server.ts';
+/** `keep`: a file, and then it is the one that the beta's guests practise on. `bundle`: the same program made into one file, see `global-setup.ts`. */
+export async function startFakeVenue(port = 0, keep = '', bundle = ''): Promise<{ process: Running; url: string }> {
   const process = new Running(
     'fake venue',
-    ['--import', 'tsx', 'test/fake-venue/server.ts'],
+    bundle ? [bundle] : ['--import', 'tsx', FAKE_VENUE],
     plainEnv({ FAKE_VENUE_PORT: String(port), PRACTICE_KEEP: keep }),
   );
   const [, url] = await process.says(/FAKE_VENUE (\S+)/);
@@ -134,7 +157,7 @@ export async function startFakeVenue(port = 0, keep = ''): Promise<{ process: Ru
 }
 
 const services = new Map<string, Running>();
-/** The service that answers at this address. */
+/** The service that answers at this address: the one that said it listens there, not one that only tried to. */
 export function serviceAt(url: string): Running {
   const service = services.get(url);
   if (!service) throw new Error(`no service of ours answers at ${url}`);
@@ -149,6 +172,25 @@ export function startService(env: Record<string, string>): Running {
     plainEnv({ HTTP_HOST: '127.0.0.1', DATABASE_POOL_MAX: '10', ...env }),
     true,
   );
-  services.set(`http://127.0.0.1:${env.HTTP_PORT}`, service);
+  service.child.on('message', (said: Answer) => {
+    if (said.listening) services.set(`http://127.0.0.1:${env.HTTP_PORT}`, service);
+  });
   return service;
+}
+
+/**
+ * Starts the service on a free port and comes back when it listens there itself. Another one can take the port in between: then ours ends, and
+ * is started again on the next one. `begun` is told of every try at once, so that whoever closes a world also ends one that never got so far.
+ */
+export async function startOnFreePort(
+  env: (port: number) => Record<string, string>,
+  begun: (service: Running, url: string) => void,
+  tries = 5,
+): Promise<void> {
+  const port = await freePort();
+  const service = startService(env(port));
+  begun(service, `http://127.0.0.1:${port}`);
+  if (await service.listens(180)) return;
+  if (tries > 1 && service.output.includes('EADDRINUSE')) return startOnFreePort(env, begun, tries - 1);
+  throw new Error(`the service did not start:\n${service.output}`);
 }

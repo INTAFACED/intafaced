@@ -79,7 +79,7 @@ export class Page {
       window.addEventListener.bind(window),
       webcrypto,
       // The page looks again every second or three. Here it need not wait that long, and once it is closed it does nothing more.
-      (what: () => void, ms = 0) => setTimeout(() => page.isOpen && what(), Math.min(ms, 100)),
+      (what: () => void, ms = 0) => setTimeout(() => page.isOpen && what(), Math.min(ms, 150)),
     ];
     await run(...NAMES.map((name) => Reflect.get(window, name)), ...ours);
     return page;
@@ -116,7 +116,7 @@ export class Page {
   /** Waits until it is there, and gives it. */
   async until<T>(what: string, look: () => T | null | undefined | false): Promise<T> {
     const isThere = (found: T | null | undefined | false): found is T => Boolean(found);
-    return until(what, look, { good: isThere, seconds: 60, told: () => `On the page: ${this.text().slice(0, 2_000)}` });
+    return until(what, look, { good: isThere, seconds: 60, everyMs: 10, told: () => `On the page: ${this.text().slice(0, 2_000)}` });
   }
   /** Waits until these words stand there. */
   sees(words: string | RegExp, selector?: string): Promise<true | null> {

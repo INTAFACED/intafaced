@@ -4,7 +4,7 @@ import { Exchange, NOW, edge, random, type Held, type Stop } from '../../night/s
 import type { Answer } from '../../night/answer';
 import { offeredStop, worstDayStopPrice } from '../../base/worst-day';
 import type { Store } from '../store';
-import { ownOf } from './own.testkit';
+import { asksYes, ownOf } from './own.testkit';
 import type { Own } from './walk';
 
 // our reading of the account waits for the browser's own sign-in and wallet
@@ -257,7 +257,13 @@ describe('can I walk away', () => {
     };
     // Two amounts a cent apart, with a whole step between their stops.
     const steps = Array.from({ length: 400 }, (_, i) => Math.round((16 - i * 0.01) * 100) / 100);
-    const edge = steps.findIndex((cash, i) => i > 0 && closer(at(cash)).stop - closer(at(steps[i - 1]!)).stop > 0.5);
+    let before = Infinity;
+    const edge = steps.findIndex((cash) => {
+      const { stop } = closer(at(cash));
+      const leaps = stop - before > 0.5;
+      before = stop;
+      return leaps;
+    });
     expect(edge).toBeGreaterThan(0);
     const [more, less] = [at(steps[edge - 1]!), at(steps[edge]!)];
     const [wide, near] = [closer(more), closer(less)];
@@ -517,6 +523,14 @@ describe('can I walk away', () => {
   });
 });
 
+/** The answer alone. A market that takes no order now gets the same one, and no repair is worked out that nobody reads here. */
+const isOf = (own: Own) => walkOf({ ...own, closed: () => 'TEST' }).is;
+/**
+ * Whether it is a yes, for the search of accounts that get one. A book only ever adds a doubt, or a size its market takes, and that size
+ * counts for nobody who gets a yes: so what is missing without the books is missing with them, and nobody has to read them for that.
+ */
+const goes = (own: Own) => isOf({ ...own, book: () => null }) !== 'not yet' && isOf(own) === 'go';
+
 /** Shared positions on a list somebody else runs stand on money our reading doesn't show, unless the account shares all of it. */
 const readable = (x: Exchange) => x.shares || x.held.every(({ id, shared }) => !shared || !id.includes(':'));
 
@@ -526,14 +540,16 @@ describe.each(['person', 'one for all'] as const)('what leaves trading, %s', (ki
     const seen = { yes: 0, no: 0 };
     for (let done = 0, tried = 0; done < 40 && tried < 4_000; tried += 1) {
       const x = random(kind);
-      if (!readable(x) || x.held.length === 0 || walkOf(ownOf(x)).is !== 'go') continue;
+      if (!readable(x) || x.held.length === 0) continue;
+      const own = ownOf(x);
+      if (!goes(own)) continue;
       done += 1;
       const pot = x.pot(x.held[0]!.id);
       for (const share of [0.02, 0.2, 0.6, 1]) {
         const out = Math.max(0, (x.cash[pot] ?? 0) * share);
-        const [y, fine] = [x.copy(), goesWithout(ownOf(x), out.toFixed(6))];
+        const [y, fine] = [x.copy(), goesWithout(own, out.toFixed(6))];
         y.cash[pot] = (y.cash[pot] ?? 0) - Number(out.toFixed(6));
-        if (fine) expect(walkOf(ownOf(y)).is).not.toBe('not yet');
+        if (fine) expect(isOf(ownOf(y))).not.toBe('not yet');
         seen[fine ? 'yes' : 'no'] += 1;
       }
     }
@@ -549,9 +565,11 @@ describe.each(['person', 'one for all'] as const)('the same made-up accounts, %s
     let repaired = 0;
     for (let done = 0; done < 60;) {
       const any = random(kind);
+      // its money, all that `edge` changes, has no part in this
+      if (!readable(any)) continue;
       any.hours = 24;
-      const x = done % 2 === 0 ? (edge(any, (y) => y.ask().is === 'go') ?? any) : any;
-      if (!readable(x) || x.forced().length > 0) continue;
+      const x = done % 2 === 0 ? (edge(any, asksYes) ?? any) : any;
+      if (x.forced().length > 0) continue;
       done += 1;
       const night = x.ask();
       const walk = walkOf(ownOf(x));

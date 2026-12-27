@@ -1,22 +1,13 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { guardSchema } from '@intafaced/contracts/actions/guard';
 import { makeRef } from '@intafaced/contracts/actions/ref';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { venueClientOrderId, withdrawalAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { MarketHeld, type MarketClaim } from './market-claim.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { SameOrderSent } from './same-order.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 function adminUrl(): string {
   const raw = process.env.TEST_DATABASE_URL?.trim();
@@ -56,7 +47,7 @@ const prepared = (nonce: string, price: string): PreparedVenueAction => ({
 describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase(adminUrl());
   }, 120_000);
   afterAll(async () => {
     await db?.drop();
