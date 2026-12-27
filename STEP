@@ -1,27 +1,29 @@
-await page.context().unroute('**/*'); page.removeAllListeners('response'); page.removeAllListeners('requestfailed'); page.removeAllListeners('websocket');
-globalThis.cut = 0;
-await page.context().route('**/*', async (route) => {
-  const r = route.request(), u = r.url();
-  if ((r.postData()||'').includes('"userFunding"')) { cut++; return route.abort(); }
-  if (!u.includes('funding-payments')) return route.fallback();
-  if (!u.includes('/together?')) { cut++; return route.abort(); }
-  const asks = new URL(u).searchParams.getAll('ask');
-  const got = await route.fetch(); const j = await got.json();
-  asks.forEach((a, i) => { if (a.includes('funding-payments')) { j.answers[i] = { status: 503, body: { message: 'cut' } }; cut++; } });
-  return route.fulfill({ response: got, json: j });
+await page.context().unroute('**/*');
+await page.addInitScript(() => {
+  const real = window.fetch.bind(window);
+  window.__cut = 0;
+  window.fetch = async (input, init) => {
+    const u = String(input?.url ?? input);
+    if (sessionStorage.getItem('cutFunding') !== '1' || !u.includes('funding-payments')) return real(input, init);
+    window.__cut++;
+    if (!u.includes('/together?')) throw new TypeError('Failed to fetch');
+    const asks = new URL(u, location.href).searchParams.getAll('ask');
+    const got = await real(input, init); const j = await got.json();
+    asks.forEach((a, i) => { if (a.includes('funding-payments')) j.answers[i] = { status: 503, body: { message: 'cut' } }; });
+    return new Response(JSON.stringify(j), { status: got.status, headers: got.headers });
+  };
 });
+await page.evaluate(() => sessionStorage.setItem('cutFunding', '1'));
 const list = page.locator('.a-list').first();
-const openFresh = async () => {
-  await page.reload();
-  for (let i = 0; i < 100; i++) { await page.waitForTimeout(300); if (await list.isVisible().catch(()=>false)) break; const nav = page.getByRole('navigation').getByText('Activity', { exact: true }).first(); if (await nav.isVisible().catch(()=>false)) { await page.keyboard.press('Escape'); await nav.click().catch(()=>{}); } }
-};
+await page.reload();
+for (let i = 0; i < 100; i++) { await page.waitForTimeout(300); if (await list.isVisible().catch(()=>false)) break; const nav = page.getByRole('navigation').getByText('Activity', { exact: true }).first(); if (await nav.isVisible().catch(()=>false)) { await page.keyboard.press('Escape'); await nav.click().catch(()=>{}); } }
 const text = async () => (await list.innerText().catch(()=>'' )).replace(/\n+/g,' | ').replace('All | Trades | Money | Funding | ','');
 const press = async (k) => { await list.locator('.a-tools').getByText(k, { exact: true }).click(); await page.waitForTimeout(3000); };
-await openFresh(); await page.waitForTimeout(8000);
-print('all:', await text());
-for (const k of ['Funding','Trades','Money']) { await press(k); print(k+':', await text()); await t.snap('12-'+k+'-only-funding-cut'); }
-await press('All'); await list.getByRole('textbox', { name: 'Filter activity' }).fill('zzzz'); await page.waitForTimeout(3000); print('typed:', await text()); await t.snap('13-typed-only-funding-cut');
+await page.waitForTimeout(8000);
+print('all:', await text()); await t.snap('15-all');
+for (const k of ['Funding','Trades','Money']) { await press(k); print(k+':', await text()); await t.snap('15-'+k); }
+await press('All'); await list.getByRole('textbox', { name: 'Filter activity' }).fill('zzzz'); await page.waitForTimeout(3000); print('typed:', await text()); await t.snap('15-typed');
 await list.getByRole('textbox', { name: 'Filter activity' }).fill('');
-await press('Funding'); await page.waitForTimeout(45000); print('Funding 45s later:', await text()); 
-await list.getByRole('button', { name: /Still reading/ }).click().catch(()=>{}); await page.waitForTimeout(500); print('named:', await text()); await t.snap('14-named');
-print('cut', cut);
+await press('Funding'); await page.waitForTimeout(45000); print('Funding 45s later:', await text()); await t.snap('15-Funding-later');
+await list.getByRole('button', { name: /Still reading/ }).click().catch(()=>{}); await page.waitForTimeout(500); print('named:', await text()); 
+print('cut', await page.evaluate(() => window.__cut));
