@@ -1,0 +1,1 @@
+print(page.url()); await t.snap('n01-first'); print((await page.evaluate(() => document.body.innerText)).slice(0,900));
