@@ -38,11 +38,19 @@ jobs:
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: files
+        continue-on-error: true
         # About one new connection to GitHub in 300 is some fifty times slower than the others, and a checkout then took one to four minutes
         # (27 December 2026). So it gives up below 1 MB a second for five seconds, and asks again by itself: the next one is fast.
         env: &slow-ends
           GIT_HTTP_LOW_SPEED_LIMIT: 1000000
           GIT_HTTP_LOW_SPEED_TIME: 5
+        with:
+          fetch-depth: 2
+      # Three slow ones in a row on one machine (issue #19617): then slowly is better than not at all.
+      - name: The files, however slowly
+        if: steps.files.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
       - name: The history
@@ -164,13 +172,25 @@ jobs:
       models: ${{ steps.models.outputs.run == 'true' && steps.models.outputs.models || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: files
+        continue-on-error: true
         env: *slow-ends
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 2
+      - name: The files, however slowly
+        if: steps.files.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: files-of-main
+        continue-on-error: true
         env: *slow-ends
         if: github.event_name != 'pull_request'
+      - name: The files, however slowly
+        if: steps.files-of-main.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Which files changed needs main's last commits and their folders, not 2,000 branches back to the first day. A base further
       # back than this counts as none, and then everything runs.
       - name: Main's last 300 commits
@@ -250,7 +270,12 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: files
+        continue-on-error: true
         env: *slow-ends
+      - name: The files, however slowly
+        if: steps.files.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -335,7 +360,12 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: files
+        continue-on-error: true
         env: *slow-ends
+      - name: The files, however slowly
+        if: steps.files.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/node-modules
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version && cargo clippy --version
@@ -395,7 +425,14 @@ jobs:
     needs: [changes]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: files
+        continue-on-error: true
         env: *slow-ends
+        with:
+          fetch-depth: 2
+      - name: The files, however slowly
+        if: steps.files.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
       - name: Main's last 300 commits, as in "Affected tests"
@@ -542,7 +579,14 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: files
+        continue-on-error: true
         env: *slow-ends
+        with:
+          fetch-depth: 2
+      - name: The files, however slowly
+        if: steps.files.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
       - name: Main's last 300 commits, as in "Affected tests"
@@ -779,7 +823,12 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: files
+        continue-on-error: true
         env: *slow-ends
+      - name: The files, however slowly
+        if: steps.files.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Pin gitleaks version
         id: gitleaks-pin
         run: |
@@ -850,7 +899,14 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: files
+        continue-on-error: true
         env: *slow-ends
+        with:
+          fetch-depth: 2 # HEAD^1 is the base side of a PR's merge commit
+      - name: The files, however slowly
+        if: steps.files.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2 # HEAD^1 is the base side of a PR's merge commit
       - name: Check whether this change touches dependencies
@@ -895,7 +951,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: files
+        continue-on-error: true
         env: *slow-ends
+        with:
+          persist-credentials: false
+      - name: The files, however slowly
+        if: steps.files.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Every model this change reaches
