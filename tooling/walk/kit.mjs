@@ -225,6 +225,8 @@ async function start(options) {
   };
   return ctx;
 }
+/** The page a step was busy with. */
+export const usedLast = () => [...pages.entries()].sort(([, a], [, b]) => b.last - a.last)[0]?.[0] ?? null;
 /** From here on this page's pictures wait to be asked for. */
 async function watch(page) {
   const cdp = await page.context().newCDPSession(page);

@@ -112,7 +112,9 @@ export function everyday(t, user) {
     await atCoin(coin, side === 'long' ? 'Long' : 'Short');
     const sheet = page.getByRole('dialog', { name: /^(Long|Short) / }).last();
     const box = (name) => sheet.getByRole('textbox', { name });
-    await there(box('Worth'), `"Worth" in the ${side} sheet of ${coin}`);
+    // A new person's sheet begins with what they can lose.
+    await there(button(sheet, 'Worth'), `"Worth" in the ${side} sheet of ${coin}`);
+    await press(button(sheet, 'Worth'));
     await box('Worth').fill(String(worth));
     await press(button(sheet, limit === undefined ? 'Now' : 'At a price'));
     if (limit !== undefined) await box(/^At or (below|above), a price$/).fill(String(limit));
