@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** How often Home works out the whole account at every price, on the phone and on the computer. TEST figures. */
-import { act, type JSX } from 'react';
+import { act, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Change, Dec, Known, Live, Market, Order, Plug, Point, Position, Quote } from '../../plug.ts';
@@ -78,7 +78,7 @@ const trade = (stop: Dec | null) =>
   });
 const line = (now: number): readonly Point[] => Array.from({ length: 30 }, (_, i) => ({ t: NOW - (29 - i) * 3_000_000, v: now - 30 + i }));
 
-function home(Page: () => JSX.Element) {
+function home(Page: ComponentType) {
   const account = told<Account>(),
     positions = told<readonly Position[]>(),
     orders = told<readonly Order[]>(),
@@ -101,7 +101,7 @@ function home(Page: () => JSX.Element) {
     trades: told({ is: 'known', value: [], at: NOW }).live as Plug['trades'],
     worth: () => worth.live,
     change: () => told<Change>().live,
-    candles: () => told<never>().live,
+    candles: () => told<never>().live as unknown as ReturnType<Plug['candles']>,
     whatIf,
   });
   const times = new Times(plug),

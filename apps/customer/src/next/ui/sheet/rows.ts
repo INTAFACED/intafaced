@@ -194,9 +194,10 @@ const coming = (plug: Plug): boolean => [plug.orders, plug.owned, plug.quotes, p
 const COMING_MS = 400,
   AGAIN_MS = 40;
 /**
- * The line of "if every price moves". Some fifty moves of the whole account are the dearest sum on Home, so it is made after the page is drawn, once for
- * all that came in until then, and only when the account says something else than it did. `by`: when to look whether it does. `now`: somebody points at
- * it, so it is there at once. Null: it is still to come, or not `on`.
+ * The line of "if every price moves". Some fifty moves of the whole account are the dearest sum on Home. It is made for the first time once nothing that it
+ * rests on is still being read, and drawn with the page. After that it is made again only when the account says something else, after the frame, once for
+ * all that changed until then. `by`: when to look whether it does. `now`: somebody points at it, so it waits for nothing. Null: it is still to come, or
+ * not `on`.
  */
 export function useAhead<T>(
   { plug, only, on, now, quiet = false }: { plug: Plug; only: One | undefined; on: boolean; now: boolean; quiet?: boolean },
@@ -211,7 +212,7 @@ export function useAhead<T>(
   };
   // A line of another account, or of another coin, is none.
   if (kept.current && (!on || kept.current.plug !== plug || kept.current.only !== only)) kept.current = null;
-  if (on && now && !kept.current) work();
+  if (on && !kept.current && (now || (!quiet && !coming(plug)))) work();
   const finish = useEffectEvent((): void => {
     stop.current = null;
     if (!on || quiet || !stale()) return;
@@ -236,7 +237,7 @@ export function useAhead<T>(
       if (waits() && performance.now() < until) timer = setTimeout(look, AGAIN_MS);
       else finish();
     };
-    // The frame first: what the page says already is on the glass before this begins.
+    // The frame first: what the page says is on the glass before this begins.
     const frame = requestAnimationFrame(() => (timer = setTimeout(look, 0)));
     stop.current = () => {
       cancelAnimationFrame(frame);
