@@ -1,30 +1,3 @@
-await page.addInitScript(()=>{
-  if(window.__g2Set) return; window.__g2Set=1;
-  const real=window.fetch.bind(window);
-  window.__g2={nulled:0,dated:0,held:0};
-  window.fetch=async(input,init)=>{
-    const url=String(input?.url??input);
-    const on=sessionStorage.getItem('look2');
-    if(!on||(init?.method&&init.method!=='GET')||!url.includes('/api/')) return real(input,init);
-    const u=new URL(url,location.origin), asks=u.searchParams.getAll('ask'), plain=decodeURIComponent(url);
-    const isMove=(s)=>/venue\/(withdrawals|departures)/.test(s);
-    if(on.includes('older')&&isMove(plain)) u.searchParams.delete('inm');
-    if(/preferences\.get/.test(plain)) u.searchParams.delete('inm');
-    const res=await real(u.toString(),init); let text=await res.clone().text(); let changed=false;
-    if(/winHandledAt/.test(text)){ text=text.replace(/(winHandledAt\\?":)\d+/g,(m,a)=>{window.__g2.nulled++; changed=true; return a+'null'}); }
-    const date=(s)=>s.replace(/2026-12-27T1[1-9]:/g,()=>{window.__g2.dated++; changed=true; return '2026-12-27T01:'});
-    if(on.includes('older')&&isMove(plain)){ if(asks.length){ const j=JSON.parse(text); asks.forEach((q,i)=>{ if(isMove(q)&&j.answers[i]){ delete j.answers[i].etag; j.answers[i]=JSON.parse(date(JSON.stringify(j.answers[i]))); } }); if(changed) text=JSON.stringify(j); } else text=date(text); }
-    if(isMove(plain)){ window.__start??=Date.now(); const left=window.__start+22000-Date.now(); if(left>0){ window.__g2.held++; await new Promise(r=>setTimeout(r,left)); } }
-    return changed?new Response(text,{status:res.status,headers:res.headers}):res;
-  };
-});
-const run=async(name,flag)=>{
-  await page.evaluate((f)=>{ for(const k of Object.keys(localStorage)) if(/\.(seen|last-seen)$|safe-money$/.test(k)) localStorage.removeItem(k); sessionStorage.setItem('look2',f); delete window.__start; }, flag);
-  await page.reload();
-  const t0=Date.now(), seen=[]; let shot=false;
-  while(Date.now()-t0<40000){ await page.waitForTimeout(500); const x=await page.locator('body').innerText().catch(()=>''); const o=x.match(/Move \$[\d,.]+ of your \$[\d,.]+ profit[^\n]*/)?.[0]??'no offer'; const s=`${o} | ${Date.now()-t0<21000?'withdrawals still held':'withdrawals let through'}`; if(seen.at(-1)?.slice(4)!==s) seen.push(`${String(Math.round((Date.now()-t0)/1000)).padStart(2)}s ${s}`); if(!shot&&Date.now()-t0>33000){shot=true; await t.snap(name);} }
-  print(name+' '+JSON.stringify(await page.evaluate(()=>window.__g2))+'\n'+seen.join('\n'));
-};
-await run('after-the-win','real');
-await run('before-the-win','older');
 await page.evaluate(()=>sessionStorage.removeItem('look2'));
+const out=[]; const h=async r=>{ if(!/preferences\.get/.test(decodeURIComponent(r.url()))) return; const s=await r.text().catch(()=>''); const i=s.search(/winHandledAt|safe/i); if(i>=0) out.push(s.slice(Math.max(0,i-200),i+500).replace(/0x[0-9a-fA-F]{6,}/g,'0x')); };
+page.on('response',h); await page.reload(); await page.waitForTimeout(18000); page.off('response',h); print(out.slice(0,2).join('\n\n'));
