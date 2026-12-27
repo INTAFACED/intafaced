@@ -1622,15 +1622,17 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       from,
       ask: async (startTime, endTime) =>
         arr(await this.info({ ...query.request(user, startTime), ...(endTime === undefined ? {} : { endTime }) }, how), query.what),
-      timeOf: (entry) => int(query.unwrap(entry).time, 'fill time'),
+      read: (entry) => {
+        const f = query.unwrap(entry);
+        return { id: fillIdOf(f), time: int(f.time, 'fill time') };
+      },
       cap: FILLS_PAGE_CAP,
       tooMany: (timeMs) =>
         refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} ${query.what} at ${timeMs}: cannot page past them`),
     });
     for (const entry of rows) {
       const f = query.unwrap(entry);
-      const id = fillIdOf(f);
-      if (int(f.time, 'fill time') >= sinceMs && !seen.has(id)) seen.set(id, f);
+      if (int(f.time, 'fill time') >= sinceMs) seen.set(fillIdOf(f), f);
     }
     return seen;
   }
@@ -1717,7 +1719,12 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       from,
       ask: async (startTime, endTime) =>
         arr(await this.info({ type: 'userFunding', user, startTime, ...(endTime === undefined ? {} : { endTime }) }), 'funding'),
-      timeOf: (entry) => int(obj(entry, 'funding entry').time, 'funding time'),
+      read: (entry) => {
+        const e = obj(entry, 'funding entry');
+        const delta = obj(e.delta, 'funding delta');
+        const time = int(e.time, 'funding time');
+        return delta.type === 'funding' ? { id: `${time}:${str(delta.coin, 'funding coin')}`, time } : null;
+      },
       cap: FUNDING_PAGE_CAP,
       tooMany: (timeMs) =>
         refusal(this.venue.id, 'venue_rejected', `more than ${FUNDING_PAGE_CAP} funding payments at ${timeMs}: cannot page past them`),
@@ -1726,9 +1733,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const e = obj(entry, 'funding entry');
       const time = int(e.time, 'funding time');
       const delta = obj(e.delta, 'funding delta');
-      if (delta.type !== 'funding' || time < sinceMs) continue;
-      const id = `${time}:${str(delta.coin, 'funding coin')}`;
-      if (!seen.has(id)) seen.set(id, { time, delta });
+      if (time >= sinceMs) seen.set(`${time}:${str(delta.coin, 'funding coin')}`, { time, delta });
     }
     const list: UserVenueFundingPayment[] = [];
     for (const [paymentId, { time, delta }] of seen) {

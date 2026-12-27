@@ -1,7 +1,8 @@
 import { add, formatAmount, ZERO } from '@intafaced/ledger-client/money';
 import { encodeVenueWire, type UserVenueAccount } from '@intafaced/venue-contracts';
 import { describe, expect, it } from 'vitest';
-import { FILLS_PAGE_CAP, FUNDING_PAGE_CAP, HL_TESTNET_VENUE_ID, int, obj, type Json } from './core.js';
+import { FILLS_PAGE_CAP, FUNDING_PAGE_CAP, HL_TESTNET_VENUE_ID, int, obj, str, type Json } from './core.js';
+import { PagedPast } from './paged-past.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
 const MINUTE = 60_000;
@@ -77,6 +78,7 @@ function fundingAt(now: number): Row[] {
 }
 
 const timeOf = (row: Json) => int(obj(row, 'row').time, 'time');
+const byId = (a: Json, b: Json) => Number(obj(a, 'row').id) - Number(obj(b, 'row').id);
 
 /** The exchange as it answers: oldest first, at most a page, and only the newest `listed` of all. */
 function exchange(of: (user: string, now: number) => { fills?: readonly Row[]; funding?: readonly Row[] }, listed = FILLS_LISTED) {
@@ -140,6 +142,51 @@ const totals = (list: Shown) => [
   formatAmount(list.reduce((sum, { venueFee }) => add(sum, venueFee), ZERO)),
 ];
 
+// Catches: any past, however it was corrected since the last look, of which a row is left out or shown as it was.
+it('whatever happened since the last look: every row as it is now, or the refusal of one page after another', async () => {
+  let turn = 7;
+  const upTo = (most: number) => (turn = (turn * 48_271) % 2_147_483_647) % most;
+  const seen = { side: 0, refused: 0 };
+  for (let past = 0; past < 400; past += 1) {
+    let next = 0;
+    let rows: Row[] = [];
+    const add = (time: number) => rows.push({ id: String(next++), time, fee: '1' });
+    for (let i = upTo(70); i > 0; i -= 1) add(1 + upTo(60));
+    const kept = new PagedPast();
+    for (let look = 0; look < 6; look += 1) {
+      const now = rows.toSorted((a, b) => a.time - b.time);
+      const question = () => {
+        const asked: (number | undefined)[] = [];
+        return {
+          asked,
+          key: 'one',
+          from: 0,
+          cap: 8,
+          read: (row: Json) => ({ id: str(obj(row, 'row').id, 'id'), time: timeOf(row) }),
+          tooMany: (ms: number) => new Error(`too many at ${ms}`),
+          ask: async (from: number, to?: number) => {
+            asked.push(to);
+            return now.filter(({ time }) => time >= from && time <= (to ?? Infinity)).slice(0, 8);
+          },
+        };
+      };
+      const [q, slow] = [question(), question()];
+      const [got, whole] = await Promise.allSettled([kept.read(q), new PagedPast().read(slow)]);
+      const right = got.status === 'fulfilled' && same([...got.value].sort(byId), now.toSorted(byId));
+      if (!right) expect(got).toEqual(whole);
+      seen.side += q.asked.some((to) => to !== undefined) ? 1 : 0;
+      seen.refused += whole.status === 'rejected' ? 1 : 0;
+      for (let i = upTo(6); i > 0; i -= 1) add(upTo(3) ? 1 + upTo(60) : 60 + look);
+      if (upTo(4) === 0) for (let i = 9, time = 1 + upTo(60); i > 0; i -= 1) add(time);
+      rows = rows
+        .filter(() => upTo(12) > 0)
+        .map((row) => (upTo(12) ? row : { ...row, fee: `${upTo(9)}`, time: upTo(2) ? row.time : 1 + upTo(60) }));
+    }
+  }
+  expect(seen.side).toBeGreaterThan(500);
+  expect(seen.refused).toBeGreaterThan(100);
+});
+
 describe('a long past comes in the time of one page, and is what the exchange lists now', () => {
   it('trades: the same list and totals to the last digit as one page after another', async () => {
     const all = fillsUpTo(7_000, START - 2 * DAY, 7 * MINUTE);
@@ -181,6 +228,31 @@ describe('a long past comes in the time of one page, and is what the exchange li
     expect(whole).toHaveLength(all.length);
   });
 
+  // Catches: 2 of 3,802 trades left out without a word, because a remembered page began at a trade that is gone and the next moment holds more
+  // trades than a page.
+  it('trades: more at one moment than a page holds is refused as one page after another refuses it, whatever was remembered', async () => {
+    let all = fillsUpTo(3_000, START - 5 * DAY, MINUTE);
+    const x = exchange(() => ({ fills: all }));
+    const venue = x.venue({ shareReads: true });
+    const edge = all[1_800]!.time;
+    const crowded = (rows: number) => [
+      ...all.filter(({ time }) => time < edge),
+      ...Array.from({ length: rows }, (_, i) => fill(90_000 + i, edge + MINUTE)),
+      fill(99_999, edge + 2 * MINUTE),
+    ];
+    const whole = all;
+    for (const rows of [FILLS_PAGE_CAP, FILLS_PAGE_CAP + 1]) {
+      all = whole;
+      x.later(DAY);
+      await venue.fills(ada, BEGINNING);
+      x.later(DAY);
+      all = crowded(rows);
+      const [got, slow] = await Promise.allSettled([venue.fills(ada, BEGINNING), x.venue().fills(ada, BEGINNING)]);
+      expect(got.status).toBe('rejected');
+      expect(got).toEqual(slow);
+    }
+  });
+
   it('trades: more than the exchange lists, and nobody is given the past of somebody else', async () => {
     const mine = fillsUpTo(FILLS_LISTED + 50, START - 2 * DAY, MINUTE);
     const theirs = fillsUpTo(2_500, START - 3 * DAY, 5 * MINUTE);
@@ -195,7 +267,7 @@ describe('a long past comes in the time of one page, and is what the exchange li
     }
   });
 
-  it('funding: the same payments on each of 20 days, also when one is corrected and while the hours of older days are joined', async () => {
+  it('funding: the same payments on each of 12 days, also when one is corrected and while the hours of older days are joined', async () => {
     let now = START;
     let fixed = '';
     const right = (row: Row, i: number): Row =>
@@ -203,14 +275,16 @@ describe('a long past comes in the time of one page, and is what the exchange li
     const x = exchange(() => ({ funding: fundingAt(now).map(right) }));
     const venue = x.venue({ shareReads: true });
     const turns = { side: 0, one: 0 };
-    for (let day = 0; day < 20; day += 1) {
-      now = x.later(DAY + 7 * MINUTE);
-      if (day === 4) fixed = '0.99';
+    for (let look = 0; look < 24; look += 1) {
+      // The first look of a day finds hours joined that a page began with, and reads one page after another. The second one is side by side.
+      now = x.later(look % 2 ? MINUTE : DAY + 7 * MINUTE);
+      if (look === 9) fixed = '0.99';
+      x.asked('');
+      const got = (await venue.fundingPayments(ada, BEGINNING)).value;
+      if (look % 2) turns.side += x.asked('userFunding').turns;
       x.asked('');
       const whole = (await x.venue().fundingPayments(ada, BEGINNING)).value;
-      turns.one += x.asked('userFunding').turns;
-      const got = (await venue.fundingPayments(ada, BEGINNING)).value;
-      turns.side += x.asked('userFunding').turns;
+      if (look % 2) turns.one += x.asked('userFunding').turns;
       expect(same(got, whole)).toBe(true);
       expect(got.some(({ amount }) => formatAmount(amount) === '0.99')).toBe(fixed !== '');
     }
