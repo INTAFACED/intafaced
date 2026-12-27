@@ -1,7 +1,5 @@
 t = await home('laptop');
-const p = t.page, o = new URL(p.url()).origin, out = [], s = Date.now();
-const on = async (r) => { const u = new URL(r.url()); if (/candle|past|together|history/i.test(u.pathname + u.search)) out.push([((Date.now() - s) / 1000).toFixed(1), r.status(), (u.pathname + u.search).slice(0, 170), (r.request().postData() ?? '').slice(0, 200), r.status() === 200 ? (await r.text().catch(() => '')).length : (await r.text().catch(() => '')).slice(0, 200)]); };
-p.on('response', on);
-await p.goto(o + '/home', { waitUntil: 'commit' }); await p.waitForTimeout(12000); p.off('response', on);
-await t.snap('home-wait');
-print(out.map((x) => x.join(' | ')).join('\n'));
+const p = t.page, o = new URL(p.url()).origin; const got = [];
+const on = async (r) => { if (/dayLines/.test(r.url())) got.push(r.url().replace(o, '') + '\n' + r.status() + ' ' + (await r.text().catch(() => '')).slice(0, 1300)); };
+p.on('response', on); await p.goto(o + '/home', { waitUntil: 'commit' }); await p.waitForTimeout(5000); p.off('response', on);
+print(got.join('\n\n'));
