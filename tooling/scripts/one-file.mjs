@@ -110,7 +110,17 @@ export function keepClassNames(text, inputs, sourceOf) {
 
 const ASKS_WHERE = /\bimport\.meta\.(?:url|dirname|filename)\b|\b__(?:dir|file)name\b/;
 /** Files that ask where they are, and get the answer they had on their own. One that isn't named here is found, and costs a second try. */
-const ASKING = [];
+const ASKING = [
+  'packages/telemetry/dist/start.js',
+  'packages/venue-sim/dist/instruments.js',
+  'services/svc-identity/dist/index.js',
+  'services/svc-ops/dist/db/migrate.js',
+  'services/svc-ops/dist/outreach/restore-privacy.js',
+  'services/svc-protocol/dist/networks/registry.js',
+  'services/svc-trade/dist/venue/signer-recovery.js',
+  'node_modules/pino/lib/transport.js',
+  'node_modules/thread-stream/index.js',
+];
 
 /** Puts `built` (absolute paths) together under `key`. `inUse`: files that something still runs from. Says whether it is there. */
 export async function makeOneFiles({ repo, key, built, inUse = [], esbuild = resolveEsbuild(repo) }) {
@@ -118,7 +128,8 @@ export async function makeOneFiles({ repo, key, built, inUse = [], esbuild = res
   const at = path.join(home, key);
   if (madeOf(at)) return true;
   if (!esbuild) return false;
-  const asking = new Set(ASKING);
+  const asking = [...ASKING];
+  const answered = (file) => asking.some((one) => file === one || file.endsWith(`/${one}`));
   const plugin = {
     name: 'as-node-loads-it',
     setup(build) {
@@ -132,8 +143,7 @@ export async function makeOneFiles({ repo, key, built, inUse = [], esbuild = res
         const found = await build.resolve(id, { resolveDir, kind, pluginData: 'asked' });
         return found.errors.length ? found : { path: found.path, external: true };
       });
-      if (asking.size === 0) return;
-      const names = [...asking].map((file) => file.replace(/[^\w/-]/g, '\\$&'));
+      const names = asking.map((file) => file.replace(/[^\w/-]/g, '\\$&'));
       build.onLoad({ filter: new RegExp(`/(?:${names.join('|')})$`), namespace: 'file' }, ({ path: file }) => {
         const text = fs.readFileSync(file, 'utf8');
         const [dir, name] = [path.dirname(file), file].map((v) => JSON.stringify(v));
@@ -175,11 +185,11 @@ export async function makeOneFiles({ repo, key, built, inUse = [], esbuild = res
   const missed = ({ metafile, outputFiles }) =>
     outputFiles.flatMap(({ text }) => {
       if (!ASKS_WHERE.test(text.slice(BANNER.length))) return [];
-      return modulesIn(text, metafile.inputs).filter(({ file, from, to }) => !asking.has(file) && ASKS_WHERE.test(text.slice(from, to)));
+      return modulesIn(text, metafile.inputs).filter(({ file, from, to }) => !answered(file) && ASKS_WHERE.test(text.slice(from, to)));
     });
   let made = await build();
   for (let found = missed(made); found.length > 0; found = missed(made)) {
-    for (const { file } of found) asking.add(file);
+    asking.push(...new Set(found.map(({ file }) => file)));
     made = await build();
   }
   const { metafile } = made;
@@ -208,7 +218,7 @@ export async function makeOneFiles({ repo, key, built, inUse = [], esbuild = res
     }
   }
   const nameOf = ({ file }) => path.basename(file);
-  put(path.join(temp, MADE), JSON.stringify({ own: own.map(nameOf), shared: shared.map(nameOf), asking: [...asking] }));
+  put(path.join(temp, MADE), JSON.stringify({ own: own.map(nameOf), shared: shared.map(nameOf) }));
   fs.rmSync(at, { recursive: true, force: true });
   fs.renameSync(temp, at);
   forgetOthers(repo, new Set([key, ...inUse.map((file) => keyIn(repo, file)).filter(Boolean)]));
