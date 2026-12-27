@@ -1,5 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.getByLabel('You pay').filter({visible:true}).fill('100');
+await page.getByRole('textbox',{name:'You pay'}).filter({visible:true}).fill('100');
 await page.waitForTimeout(1500);
 await page.getByRole('button',{name:'Review'}).filter({visible:true}).click(); await t.settle();
 await t.snap('p-review');
