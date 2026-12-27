@@ -20,6 +20,8 @@ interface Building {
 interface Built {
   readonly outputFiles: readonly { readonly text: string }[];
 }
+/** Packages the front asks for only when somebody signs or reads a wallet. They are half of all files, so they are loaded when that happens. */
+const LATER = ['viem', 'viem/*', '@intafaced/venue-hyperliquid/*', '@noble/post-quantum/*'];
 type Load = () => Promise<unknown>;
 
 /** These modules stay outside of the one file, whatever name each importer has for them. */
@@ -56,6 +58,7 @@ export async function frontPages(standIns: Readonly<Record<string, Load>>): Prom
     target: `node${process.versions.node}`,
     conditions: ['import'],
     mainFields: ['module', 'main'],
+    external: LATER,
     supported: { 'dynamic-import': false },
     define: { 'import.meta.env': JSON.stringify(import.meta.env) },
     logLevel: 'error',
