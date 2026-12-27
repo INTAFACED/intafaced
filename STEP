@@ -1,4 +1,6 @@
-await page.getByText('Bitcoin', {exact:true}).first().click(); await t.settle();
-print(page.url()); print((await page.locator('body').innerText()).slice(0,900));
+t = await open('phone'); page = t.page;
+await page.getByText('Bitcoin', {exact:true}).filter({visible:true}).first().click(); await t.settle();
+print(page.url());
 await t.snap('p-btc');
-print(await page.getByRole('button').allInnerTexts());
+print((await page.locator('body').innerText()).slice(0,900));
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | '));
