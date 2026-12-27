@@ -1,20 +1,11 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { formatAmount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
 import { invalidateFeeScheduleCache } from '../fee-schedule-store.js';
+import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { readyMarket } from '../testing.js';
 import type { Market } from '../types.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
 
 export const SECRET = 'svc-trade-test-secret-0123456789';
 export const ALICE = '11111111-1111-4111-8111-111111111111';
@@ -34,18 +25,27 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
 
 export async function openTradeDatabase(): Promise<{ db: TestDatabase; stop: () => Promise<void> }> {
   const admin = await openAdmin();
-  const db = await createTestDatabase({ service: 'trade', url: admin.url, migrations });
+  const db = await createTradeDatabase(admin.url);
   return { db, stop: admin.stop };
 }
 
-/** Every table of the schema but `order_events`, which refuses a TRUNCATE. */
+/**
+ * Empties every table of the schema but `order_events`, which refuses a TRUNCATE. It names only a table
+ * that has pages or whose sequence has counted: the others are as new, and there are too many to empty before every test.
+ */
 export async function truncateTradeExceptOrderEvents(sql: Sql): Promise<void> {
   const tables = await sql<Array<{ tablename: string }>>`
-    SELECT tablename FROM pg_tables WHERE schemaname = 'trade' AND tablename <> 'order_events'
+    SELECT c.relname AS tablename FROM pg_class c
+    WHERE c.relnamespace = 'trade'::regnamespace AND c.relkind = 'r' AND c.relname <> 'order_events'
+      AND (pg_relation_size(c.oid) > 0 OR EXISTS (
+        SELECT 1 FROM pg_depend d JOIN pg_sequence s ON s.seqrelid = d.objid
+        WHERE d.classid = 'pg_class'::regclass AND d.refclassid = 'pg_class'::regclass AND d.refobjid = c.oid
+          AND pg_sequence_last_value(s.seqrelid) IS NOT NULL))
   `;
-  if (tables.length === 0) return;
-  const list = tables.map((table) => `"trade"."${table.tablename}"`).join(', ');
-  await sql.unsafe(`TRUNCATE ${list} RESTART IDENTITY CASCADE`);
+  if (tables.length > 0) {
+    const list = tables.map((table) => `"trade"."${table.tablename}"`).join(', ');
+    await sql.unsafe(`TRUNCATE ${list} RESTART IDENTITY CASCADE`);
+  }
   invalidateFeeScheduleCache(sql);
 }
 
@@ -66,4 +66,3 @@ export async function insertMarket(sql: Sql, market: Market): Promise<void> {
       ${market.makerBps}, ${market.takerBps}, ${market.status}, ${market.listedAt ?? (market.status === 'active' ? new Date() : null)}, ${market.assetClass}, ${market.schedule}, ${market.paper})
   `;
 }
-// Measuring before: removed again with the change.

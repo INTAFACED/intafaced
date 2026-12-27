@@ -107,6 +107,8 @@ export interface TestDatabaseOptions {
   migrations?: readonly string[];
   extensions?: readonly string[];
   searchPath?: string;
+  /** A database that already has the schema and its extensions: the new one starts as its copy. Nobody may be connected to it. */
+  template?: string;
 }
 
 export interface TestDatabase {
@@ -140,6 +142,11 @@ export async function createTestDatabase(options: TestDatabaseOptions): Promise<
     throw new Error(`Refusing to create test schema with unsafe name: ${schema}`);
   }
 
+  const { template } = options;
+  if (template !== undefined && !(SAFE_IDENT.test(template) && template.endsWith('_test'))) {
+    throw new Error(`Refusing to copy a database that is not a test database: ${template}`);
+  }
+
   const database = `${RUN_DB_PREFIX}${schema}_${process.pid}_${++counter}_${Math.random().toString(36).slice(2, 8)}_test`;
   if (!SAFE_IDENT.test(database) || database.length > 63) {
     throw new Error(`Refusing to create test database with unsafe name: ${database}`);
@@ -155,7 +162,7 @@ export async function createTestDatabase(options: TestDatabaseOptions): Promise<
     await sweepStaleTestDatabases(admin);
 
     try {
-      await admin.unsafe(`CREATE DATABASE "${database}"`);
+      await admin.unsafe(`CREATE DATABASE "${database}"${template === undefined ? '' : ` TEMPLATE "${template}" STRATEGY FILE_COPY`}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (!/permission denied to create database/i.test(msg)) throw err;
@@ -183,12 +190,12 @@ export async function createTestDatabase(options: TestDatabaseOptions): Promise<
 
     await assertTestDatabase(sql, `createTestDatabase(${schema}) → ${database}`);
 
-    for (const ext of options.extensions ?? ['pgcrypto', 'citext']) {
+    for (const ext of options.extensions ?? (template === undefined ? ['pgcrypto', 'citext'] : [])) {
       if (!SAFE_IDENT.test(ext)) throw new Error(`Unsafe extension name: ${ext}`);
       await sql.unsafe(`CREATE EXTENSION IF NOT EXISTS "${ext}"`);
     }
 
-    await sql.unsafe(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
+    if (template === undefined) await sql.unsafe(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
 
     for (const migration of options.migrations ?? []) {
       await sql.unsafe(migration);
