@@ -1103,6 +1103,7 @@ async function screens(plug: Plug) {
     { PhoneHome },
     there,
     { Pin },
+    { Story },
   ] = await Promise.all([
     import('./ui/columns/kit'),
     import('./ui/glass/stage'),
@@ -1124,6 +1125,7 @@ async function screens(plug: Plug) {
     import('./ui/phone/home'),
     import('./ui/phone/there'),
     import('./ui/phone/pin'),
+    import('./ui/glass/activity-story'),
   ]);
   const pages = [
     { k: 'worth' },
@@ -1279,6 +1281,15 @@ async function screens(plug: Plug) {
       },
     ],
     ['first', () => <take.FirstSteps orders={false} />],
+    [
+      'a ticket and its stops',
+      () => (
+        <>
+          <desk.ticket market="ETH-PERP" {...box} />
+          <take.FirstSteps orders={false} />
+        </>
+      ),
+    ],
     ['price ranges', () => <take.FirstSteps orders />],
     ['price ranges of a guest', () => <take.FirstSteps orders guest />],
     ...THEIRS.map(([code, trade]): [string, () => JSX.Element | null] => [
@@ -1443,20 +1454,28 @@ async function screens(plug: Plug) {
     ['cancel', { do: 'cancel', orders: ['o-lim'] }, filled],
   ];
   /** Lines of Activity that no trade made, however many there are of them. */
-  const Lines = ({ draw }: { draw(id: string): JSX.Element }) => {
-    const all = (core.useFeed(plug.money!.activity({ what: 'money' }) as never) as { value?: { lines: readonly { id: string }[] } }).value;
+  type OneLine = Parameters<typeof Story>[0]['of'][number];
+  const Lines = ({ draw, what = 'money' }: { draw(line: OneLine): JSX.Element; what?: 'money' | 'trades' }) => {
+    const all = (core.useFeed(plug.money!.activity({ what }) as never) as { value?: { lines: readonly OneLine[] } }).value;
     return (
       <>
-        {all?.lines.slice(0, 3).map(({ id }) => (
-          <div key={id}>{draw(id)}</div>
+        {all?.lines.slice(0, 3).map((one) => (
+          <div key={one.id}>{draw(one)}</div>
         ))}
       </>
     );
   };
+  /** The same with the trade it belongs to, of those that ended. */
+  const Told = ({ line }: { line: OneLine }) => {
+    const all = (core.useFeed(plug.trades as never) as { value?: readonly { id: string; closedAt: number | null }[] }).value;
+    return <Story of={[line]} trade={all?.find((it) => it.id === line.trade && it.closedAt) as never} />;
+  };
   const views: View[] = [
     ['phone pin', () => inHouse(<Pin room="home" up={nothing} />)],
-    ['glass lines', () => onDesk(inHouse(<Lines draw={(id) => <Stage {...room} trail={[{ k: 'line', id }]} />} />))],
-    ['column lines', () => onDesk(inHouse(<Lines draw={(id) => <PageOf page={{ k: 'line', id }} />} />))],
+    ['glass lines', () => onDesk(inHouse(<Lines draw={({ id }) => <Stage {...room} trail={[{ k: 'line', id }]} />} />))],
+    ['column lines', () => onDesk(inHouse(<Lines draw={({ id }) => <PageOf page={{ k: 'line', id }} />} />))],
+    ['glass stories', () => onDesk(inHouse(<Lines draw={(one) => <Told line={one} />} />))],
+    ['glass stories of trades', () => onDesk(inHouse(<Lines what="trades" draw={(one) => <Told line={one} />} />))],
     ...drafts.map(([name, draft], i): View => [
       `glass if ${name}`,
       () =>
@@ -1830,7 +1849,7 @@ const TRUE_NOW = `
  · Size → $25.0K | $100K | $500K | $1.00M | $1.00K | $5.00K | $10.0K | $250K
 # # won → 2, 1 | 1, 1 | 1, 0
 # BTC → 0.085 | 0.0297 | 0.17 | $8,542.50 | twice 0.17 | 0.11 | 0.0099 | 0.00995 | $500.00 | 0.0425 | 0.70113
-# BTC at # → 0.085 50,250 | 0.17 48,700 | 0.11 47,010 | −$66.22 | 0.11 46,450
+# BTC at # → 0.17 48,700 | 0.085 50,250 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # BTC at # · fee # → 0.17 48,700 $3.73 | 0.11 46,450 $2.29 | 0.11 47,010 $2.33 | −$63.93
 # BTC open, # → 0.17 5× | 50,250 | +2.53%
 # BTC · # → 0.0425 $2,135.58 | 0.17 $8,542.33 | 0.17 $8,713.35 | 0.00117 $59.97 | 0.00002 $1.03
@@ -1838,12 +1857,12 @@ const TRUE_NOW = `
 # ETH → 0.0121 | 0.2227 | 0.4 | 0.3026 | 0.0321 | $100.39 | +$1.97 | +2.00% | 0.159 | 1.4 | 0.0221 | 0.01 | twice 0.0321 | 0.1555 | 1.0124 | 0.008025 | 0.024075 | 0.1598 | 0.0319 | 0.0313
 # ETH already waiting → 0.83 | 1.0527 | 1.1326
 # ETH at → 2.25 | 3,126.5
-# ETH at # → 0.15 3,127.5 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7
+# ETH at # → 1.4 3,190.5 | 0.15 3,127.5 | +$83.94 | 1.4 3,127.7
 # ETH at # · fee # → 1.4 3,127.7 $1.97 | 1.4 3,190.5 $2.01 | +$85.91
 # ETH · # → 1.0161 $3,177.85 | 0.159 $497.27 | 0.8628 $2,644.40 | 0.8387 $2,570.53 | 0.0167 $51.18
 # ETH, # → 0.5009 −$123.45
 # SOL → 1.9731117 | 1.98 | 6.25 | $945.00 | −$28.75 | −2.95% | 11.5 | $3,479.90 | 0.6577039 | 3.3 | 11.528809 | 46.116238 | 3.28 | 47.306902 | 0.014 | 46.829974 | 0.64 | 0.66 | 312.19 | 279.91 | $42,347.58 | 0.39994
-# SOL at # → 1.98 151.22 | 23 149.2 | 6.25 140 | 23 149.20
+# SOL at # → 23 149.20 | 1.98 151.22 | 23 149.2 | 6.25 140
 # SOL at # · fee # → 23 149.20 $1.54
 # SOL held → 6.25 | +$94.50
 # SOL open, # → 23 7× | 151.30 | −3.07%
@@ -1863,7 +1882,7 @@ const TRUE_NOW = `
 # added → 0.4
 # and # → −3.4% +2.8%
 # arrived in trading → $2,814.40
-# at # → 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450
+# at # → 23 149.20 | −$1.54 | 0.17 48,700 | −$3.73 | 1.4 3,127.7 | −$1.97 | 1.4 3,190.5 | +$85.91 | 23 149.2 | +$83.94 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # at worst, if it rises # → $465.42 10.9%
 # away → 3.0% | −$17.96 | 2.6% | 10.9% | 61.5% | 6.3% | 10.4% | −$18.06 | −$3.61 | −$3.08 | 98.1% | 61.1% | 100.0% | 99.2%
 # below now → 6.3% | 11.6%
@@ -1900,6 +1919,7 @@ const TRUE_NOW = `
 # open → +$215.20
 # open trades, # together → 2 +$215.20
 # opened at # → −$10.59 151.29 | −$10.27 3,127.5 | −$10.56 3,127.3 | −$1,006.90 151.27 | +$1,600.69 150.54 | −$902.38 151.27
+# times → −$0.45
 # times a usual day’s move → 1.6 | 4.0 | 2.6 | 4.4 | 4.1 | 3.5 | 3.7 | 1.8
 # to # → 46,852 51,807 | 2,915.9 3,224.3 | 141.07 155.99
 # to your wallet → $60.50
@@ -1943,7 +1963,7 @@ All of it → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | twice $12,345.
 All of it now → +$259.32 | −$49.91
 All your money → $14,168.73
 All your places together → $14,168.73
-Amount → $100 | $500 | $1,000 | $5,000 | $20 | $50 | $200 | 25% | 50% | 75%
+Amount → $60.50 | $2,814.40 | $100 | $500 | $1,000 | $5,000 | $20 | $50 | $200 | 25% | 50% | 75%
 Amount: # → 0.01 | 1.2
 Arrives → $120.00 | $249.00 | $100.00 | $99.00 | $179.29 | $1,634.80 | $717.17 | $6,542.21 | $60.00 | $59.00 | $1.20 | $0.20
 Ask → 3,127.5
@@ -2151,7 +2171,7 @@ Everything you’d have → $14,466.23 | +$297.50 | $13,633.23 | −$535.50 | $1
 Everything, before fees → −$373 | +$637
 Exchange fee → $0.32 | $0.20 | $0.68 | $0.14
 Falls to → 47,000
-Fee → $1.00 | $2.35 | $0.48 | $2.17 | $6.62 | $3.84 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $2.20 | $2.01 | $1.54 | $0.60 | $2.33 | $0.25 | $3.73
+Fee → $1.00 | −$1.00 | $1.54 | $3.73 | $2.01 | $2.35 | $0.48 | $2.17 | $6.62 | $3.84 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $2.20 | $0.60 | $2.33 | $0.25
 Fee inside it → $0.03
 Fees → −$15.47 | −$3.73 | −$3.98 | −$1.54 | −$4.62 | −$13.18 | −$7.71 | $0.00 | −$2.93 | −$6.27
 Fees and funding so far → −$4.18 | −$1.61
@@ -2170,7 +2190,7 @@ From the price now → +3.5% | −7.4% | +12.4% | −10.0% | −2.0% | +5.0%
 From trading to your wallet → $60.50
 From your entry → −$138.21 | +$575.40 | −$206.01 | +$208.21 | +$1,146.63 | 149.20 | 48,700 | +$1,231.58 | +$127.19 | −$69.32 | +$681.59 | +$169.32 | −$280.59 | +$296.35 | +$122.15
 From your wallet to trading → $717.17
-Funding → −$0.52 | −$0.45 | $0.00 | −$0.07 | +0.0017% | −$0.16
+Funding → −$0.07 | −$0.52 | −$0.45 | $0.00 | +0.0017% | −$0.16
 Funding, past ~ → −$0.45 | −$0.07
 Furthest in ~ → 1.2
 Futures → 0.055% | 0.025%
@@ -2207,7 +2227,7 @@ If you get in at # → 3,127.5 | −$26.92 | 50,251 | −$95.18
 In a day → −$3.44 | +$2.82 | −$17.22 | +$14.11 | −$98.17 | +$119.85 | −$294.20 | +$240.98 | −$32.55 | +$26.66 | −$14.11 | +$17.22 | −$2.82 | +$3.44
 In a month → +3.81% | +3.80%
 In a week → +$0.32 | +$6.52 | +$1.61 | +$32.60 | −$226.89 | −$11.21 | +$27.51 | +$556.97 | +$3.04 | +$61.61 | +6.38% | −$32.60 | −$1.61 | −$6.52 | −$0.32
-In at → 48,700 | 149.20 | 3,127.7 | +2.0% | 46,450 | −1.2%
+In at → 149.20 | 48,700 | 3,127.7 | +2.0% | 46,450 | −1.2%
 In at # → 48,700 | 149.20 | twice 48,700 | $151.30 | $3,127.4
 In coins. Only dollars can leave the trading account → $945.00
 In dollars or in SOL: “#” or “# sol”. → 200 0.01
@@ -2274,7 +2294,7 @@ Never worse than → 49,747 | 152.82 | 3,143.1 | 50,502
 No target → −$48.30 | −9.9% | −$539.90
 None shown → 46,000
 Not all of it is done → +$258.51
-Now → $7,011.11
+Now → 151.30 | 50,250 | $7,011.11
 Now · trade since entry → 3,127.4 | +0.03% | 50,250 | +0.12%
 Of everything you have → 6.7% | 0.7%
 On its way → $60.50 | 0.4%
@@ -2367,6 +2387,7 @@ Spread # → 50,249 | 40.00000 | 40.000 | 50,248 | 80.00000 | 120.000 | 50,247 |
 Spread # · Slippage # · Both fees # → $0.02 $0.00 $0.55 | $0.07 $0.00 $0.55 | $0.03 $0.00 $0.53 | $0.03 $0.00 $0.55 | $5.60 $9.79 $46.59
 Still open, at the price of now → +$263.50 | −$48.30
 Still open, counts on the day it ends → +$215.20 | +$12.62
+Stop → 47,100
 Stop / target → 3,025.0 | 3,420.0
 Stop here → −$314.57 | −$252.04
 Stop · Active → 0.17
@@ -2399,9 +2420,11 @@ The exchange then closes it by force at → 169.98 | 167.43 | 167.15
 The exchange wants kept → $497.13 | $16.59
 The last ~, side by side → −2%
 The price has to go → 6.9%
+The price since then → −$48.30 | +$263.50
 The smallest order here is # SOL, worth at least #. → 0.063 $10 | 0.067 $10
 The smallest sale is # SOL now, about #. → 0.067 $10.13
 The stop would fire at once: the price is # now. → 151.3
+The whole trade → +$83.94
 The whole trade at its auto-sells → −$383.22
 Their auto-sell, # → −3.2% | 3,025.0
 Their target, # → +9.4% | 3,420.0
@@ -2453,6 +2476,7 @@ What came out → +$83.94 | −$66.22
 What fits · → $7,011.11 | $500.00
 What happened, newest first → +$10.33 | +$11.85 | −$1.00 | −$0.52
 What is left, at its stop # from now → 47,100, | −$269.96 | −$404.93
+What it changed in all you have → −$1.00 | +$2,814.40
 What you had at the first hour of December isn’t known, so it begins w → 1.2
 When BTC closes the hour below # close half of BTC → 46,500,
 When Bitcoin reaches → −10% | −5% | −2% | +2% | +5% | +10%
@@ -2466,7 +2490,7 @@ Without an auto-close you can lose about # if it rises #. An auto-clos → $465.
 Worst day, to its low → −3.7%
 Worst price → 50,502 | 150.54 | 3,143.1 | 152.06 | 49,998 | 3,111.7
 Worst price · Est. fee → 49,747 | $2.35 | 152.82 | $3.84 | 3,143.1 | $0.39 | 50,502 | $0.83
-Worth → $4,271.17 | $870.03 | $8,670.00 | $12,022.46 | $6,960.26 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86 | $4,271.25 | $3,480.13 | $4,466.70 | $875.00 | $5,171.10 | $2,135.58 | $8,542.33 | $181.57
+Worth → $4,466.70 | $4,271.17 | $870.03 | $8,670.00 | $12,022.46 | $6,960.26 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86 | $4,271.25 | $3,480.13 | $875.00 | $5,171.10 | $2,135.58 | $8,542.33 | $181.57
 Worth: # → 1.2
 Year → −20% | $14,168.73 | +$498.77 | $13,290.67 | +$71.52 | +$73.49 | +$550.62 | +$608.70
 Yesterday → +$80.05 | −$0.16
@@ -2665,7 +2689,7 @@ Estimated gain from now, including the exit fee → +$972.26
 Estimated loss from now, including the exit fee → −$156.10 | −$132.13
 Ethereum → +$1.97 | +2.0% | 0.0321 | 2,814.7 | −$10.04 | $90.35 | 0.7% | +2.00% | 3,127.4 | $100.39 | 3,565.2 | +$14.05 | $114.44
 Ethereum fell # or more within a day on none of the last ~. → 3.3% | 7.3% | 3.0%
-Fee → $1.00 | $2.35 | $0.48 | $2.17 | $6.62 | $3.84 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $2.20 | $2.01 | $1.54 | $0.60 | $2.33
+Fee → $1.00 | −$1.00 | $1.54 | $3.73 | $2.01 | $2.35 | $0.48 | $2.17 | $6.62 | $3.84 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $2.20 | $0.60 | $2.33
 Fees → −$15.47 | −$3.73 | −$3.98 | −$1.54 | −$4.62 | −$13.18 | −$7.71 | $0.00 | −$2.93
 Fills → −$80.46
 Free to use → $7,011.11 | $7,862.93 | $6,977.02 | twice $7,011.11 | $6,711.77 | $6,961.11 | $7,021.11
@@ -2730,7 +2754,7 @@ What happened, newest first → +$10.33
 What is left, at its stop # from now → 47,100, | −$269.96
 With this order → −$308.49 | −5% | −$12.70
 Worst price → 50,502 | 150.54 | 3,143.1
-Worth → $4,271.17 | $870.03 | $8,670.00 | $12,022.46 | $6,960.26 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86 | $4,271.25 | $3,480.13 | $4,466.70 | $875.00 | $5,171.10
+Worth → $4,466.70 | $4,271.17 | $870.03 | $8,670.00 | $12,022.46 | $6,960.26 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86 | $4,271.25 | $3,480.13 | $875.00 | $5,171.10
 Year → −20% | $14,168.73 | +$498.77 | $13,290.67 | +$71.52
 Yesterday → +$80.05
 You can use # → $7,011.11 | $25 | $100 | $500 | $1,000 | $5,000 | $6,829.86
@@ -2799,7 +2823,7 @@ Estimated gain from now, including the exit fee → +$972.26
 Estimated loss from now, including the exit fee → −$156.10 | −$132.13
 Ethereum → +$1.97 | +2.0% | 0.0321 | 2,792.8 | $90 | +11.98% | 0.7% | +2.00% | 3,127.4 | $100.39
 Ethereum fell # or more within a day on none of the last ~. → 3.3% | 7.3% | 3.0%
-Fee → $1.00 | $2.35 | $0.48 | $2.17 | $6.62 | $3.84 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $2.20 | $2.01 | $1.54 | $0.60 | $2.33
+Fee → $1.00 | −$1.00 | $1.54 | $3.73 | $2.01 | $2.35 | $0.48 | $2.17 | $6.62 | $3.84 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $2.20 | $0.60 | $2.33
 Fees → −$15.47 | −$3.73 | −$3.98 | −$1.54 | −$4.62 | −$13.18 | −$7.71 | $0.00 | −$2.93
 Free to use → $7,011.11 | $7,862.93 | $6,977.02 | twice $7,011.11 | $6,711.77 | $6,961.11 | $7,021.11
 Free to use after → $7,862.93
@@ -2853,7 +2877,7 @@ What happened, newest first → +$10.33
 What is left, at its stop # from now → 47,100, | −$269.96
 With this order → −$308.49 | −5% | −$12.70
 Worst price → 50,502 | 150.54 | 3,143.1
-Worth → $4,271.17 | $870.03 | $8,670.00 | $12,022.46 | $6,960.26 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86 | $4,271.25 | $3,480.13 | $4,466.70 | $875.00 | $5,171.10
+Worth → $4,466.70 | $4,271.17 | $870.03 | $8,670.00 | $12,022.46 | $6,960.26 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86 | $4,271.25 | $3,480.13 | $875.00 | $5,171.10
 Year → −20% | $14,168.73 | +$498.77 | $13,290.67 | +$71.52
 Yesterday → +$80.05
 You can use # → $7,011.11 | $25 | $100 | $500 | $1,000 | $5,000 | $6,829.86
@@ -2873,7 +2897,7 @@ to → 157.00
 worth → $8,542.50
 `;
 const TRUE_LATER = `
- → $13,624 | +0.60% | $13,624.06 | −$45.00 | $13,579.06 | +$316.00 | $13,940.06 | −$470.14 | $13,153.92 | −$605.47 | $13,018.59 | 1.2 | $50,250 | $151.30 | $3,127.4 | 6.25 | 154.22 | 3,189.9 | 143.74 | 152.06 | 16.59 | 45,225 | 51,255 | 154.33 | 158.76 | 148.18 | $2.00 | $10.00 | $50.00 | $1,752.77 | $7,011.11 | 50,250 | 3,127.4
+ → $13,637 | $13,636.96 | −$45.00 | $13,591.96 | +$316.00 | $13,952.96 | −$470.14 | $13,166.82 | −$605.47 | $13,031.49 | 1.2 | $50,250 | $151.30 | $3,127.4 | 6.25 | 154.22 | 3,189.9 | 143.74 | 152.06 | 16.59 | 45,225 | 51,255 | 154.33 | 158.76 | 148.18 | $2.00 | $10.00 | $50.00 | $1,752.77 | $7,011.11 | 144.2 | 50,250 | 3,127.4
  · Stop / target → 144.20
 # # won → 4, 1 | 1, 1 | 1, 0 | 26, 15
 # BTC at # → 0.085 50,250 | 0.17 47,100 | −$279.64 | 0.17 48,700 | 0.11 47,010
@@ -2881,16 +2905,17 @@ const TRUE_LATER = `
 # BTC · # → 0.05733 $2,880.78
 # BTC, # → 0.05733 −$118.01 | 0.03228 −$118.01
 # ETH → 0.0121 | 0.0321 | $100.39 | +$1.97 | +2.00% | 0.95 | 1.9 | $5,942.06 | 1.4 | twice 0.0321 | 19.1075 | $59,754.88
-# ETH at # → 0.15 3,127.5 | 1.9 3,301.5 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7
+# ETH at # → 1.9 3,301.5 | 0.15 3,127.5 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7
 # ETH, # → 1.9 $5,942 | −$330.79 | −42.2%
 # SOL → 1.9731117 | 7.5 | 1.98 | 6.25 | $945.00 | −$28.75 | −2.95% | $4,539.00
-# SOL at # → 1.98 151.22 | 30 140.25 | 23 151.3 | −$51.48 | 23 149.2 | 23 149.20
+# SOL at # → 30 140.25 | 23 151.30 | 1.98 151.22 | 23 151.3 | −$51.48 | 23 149.2 | 23 149.20
 # SOL at # · fee # → 30 140.25 $1.89
 # SOL open, # → 30 5× | 151.30 | −3.07%
 # SOL, # → 30 $4,539 | +$331.50 | +39.4% | 30 $4,539.00
 # USDC → 73.4 | 146.25
 # USDC available in trading → $7,000.55
-# at # → 40% 144.20 | 30 140.25 | 23 151.3 | −$51.48 | 1.9 3,301.5 | 0.17 47,100 | −$279.64 | 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450 | 1.5 2,366 | −$53.20 | 1.5 2,400 | 3.5 2,439 | +$74.80 | 3.5 2,417 | 1.5 2,457 | +$32.30 | 1.5 2,434 | 1.5 2,411 | −$62.20 | 1.5 2,451 | 3.5 2,493 | +$85.30 | 3.5 2,468 | 1.5 2,511 | +$36.80
+# arrived in your wallet → $60.50
+# at # → 30 140.25 | −$1.89 | 23 149.20 | −$1.54 | 23 151.30 | −$49.87 | 1.9 3,301.5 | −$2.82 | 40% 144.20 | 23 151.3 | −$51.48 | 0.17 47,100 | −$279.64 | 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450 | 1.5 2,366 | −$53.20 | 1.5 2,400 | 3.5 2,439 | +$74.80 | 3.5 2,417 | 1.5 2,457 | +$32.30 | 1.5 2,434 | 1.5 2,411 | −$62.20 | 1.5 2,451 | 3.5 2,493 | +$85.30 | 3.5 2,468 | 1.5 2,511 | +$36.80
 # away → 3.0% | 10.8% | 21.7%
 # below now → 11.6% | 4.7%
 # can go → $717.17 | $7,000.55
@@ -2903,13 +2928,11 @@ const TRUE_LATER = `
 # fee → $1.89 | $2.82 | $1.54 | $3.73 | $1.97 | $2.29 | $1.10
 # if it only fills at # → −$1,279.55 51,767
 # in fees in the last ~ → −$26.35
-# in ~ → $86.03
-# is on its way to somebody → $146.25
+# is on its way to somebody → $146.25 | 1.2
 # losing trade, # together → 1 −$330.79
 # of # SOL → 1.2 30
 # of # SOL, at # → 12 30 144.20
 # of # filled → 0.4 1.9
-# of equity → 0.5% | 1% | 2% | 144.2
 # of everything you have → 6.9% | $945.00 | −$28.75 | −2.95% | 0.8% | $100.39 | +$1.97 | +2.00%
 # of it can leave now → $7,818.11
 # open → +$0.71
@@ -2919,7 +2942,6 @@ const TRUE_LATER = `
 # to ~ → $146.25
 # went into your SOL long. → $50.00
 # winning trade, # together → 1 +$331.50
-#d → $26.35 | −$0.52
 #h high → 50,990 | +1% | 50,753 | −$568.21 | 158.40 | +$539.99 | 3,161.2 | −$272.70
 #h low → 48,620 | 149.90 | +$285.13 | 3,021.9 | −$537.22
 , # in fees → $2.00 | $1.00
@@ -2934,8 +2956,9 @@ Add # of margin to your SOL long. The exchange then closes it by force → $50 1
 After reserve → $7,432.10
 All of it → $11,801.00 | $11,800.30
 All of it now → +$329.61
-All your money → $13,624.06
-All your places together → $13,624.06
+All your money → $13,636.96
+All your places together → $13,636.96
+Amount → $73.40 | −$147.25 | $100 | $500 | $1,000 | $5,000 | 25% | 50% | 75%
 Ask → 50,251
 At auto-close → −$920.37
 At market, at least # → 49,998
@@ -2951,7 +2974,6 @@ Auto-sell for a part → 144.20 | 4.7%
 Available → $7,432.10 | $7,382.10 | $7,011.11 | $7,209.04
 BTC cost you most: # → −$346.00
 BTC long #, ending not known → −$279.64
-BTC long closed → −$279.64
 BTC long, ~ → −$279.64
 BTC sold → −$275.60
 BTC trades → −$346.00
@@ -2989,7 +3011,7 @@ Current exits → +$110.22 | −5% | −$633.88
 Day by day. Enter shows what happened on it · Today, # → −$334.08
 Dec → $0.00
 Dismiss: SOL auto-sell only covers #. Its worst day this year would co → 40% $102
-Dollars → 92.3% | $717.17 | $12,578.67 | $11,801.00
+Dollars → 92.3% | $717.17 | $12,591.57 | $11,801.00
 Dollars in trading → $11,801.00 | $11,502.51 | $11,802.20 | $11,799.80
 Dollars in trading then → $11,551.00
 E → −$330.79 | −$318.56
@@ -3024,28 +3046,27 @@ ETHC · Size → 0.475
 Entry → 140.25 | 7.3% | 3,301.5 | 5.6% | +$47.40 | −$6.28 | 50,310
 Equity → $11,801.00 | $11,800.30 | $11,794.75 | twice $11,801.00 | $11,577.94
 Equity # → $11,780.92 | $11,766.22
-Equity over ~, low #, high #, change Unknown → $13,211.01 $13,290.67
 Est. fee → $5.77
 Estimated P&L → −$559.82
-Ethereum → −$1.51 | −1.5% | 0.0321 | 3,127.4 | +$1.97 | $100.39 | +2.00% | 0.8% | +2.0%
+Ethereum → 0.0321 | 3,127.4 | +$1.97 | $100.39 | +2.00% | 0.8% | +2.0%
 Everything # lower: at worst → 20% | −$1,376
 Everything # lower: at worst about −⁠# # of equity. That liquidates yo → 20% $1,376, 12%
-Everything you have → $13,624.06 | $13,624
-Everything you’d have → $13,579.06 | −$45.00 | $13,940.06 | +$316.00 | $13,153.92 | −$470.14 | $13,018.59 | −$605.47
+Everything you have → $13,636.96 | $13,636
+Everything you’d have → $13,591.96 | −$45.00 | $13,952.96 | +$316.00 | $13,166.82 | −$470.14 | $13,031.49 | −$605.47
 Everything, before fees → −$1,208 | +$1,094
-Fee → $0.63 | $5.77 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00 | $2.01 | $1.54 | $0.60 | $2.33
+Fee → −$1.00 | $1.89 | $1.57 | $2.82 | $0.63 | $5.77 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00 | $2.01 | $1.54 | $0.60 | $2.33
 Fee inside it → $1.00 | $0.03
-Fees → −$15.47 | −$26.35 | −$7.33 | −$3.98 | −$1.89 | −$4.62 | −$24.06 | −$7.71 | −$2.20 | −$74.75 | $0.00 | −$2.93
+Fees → −$26.35 | −$7.33 | −$3.98 | −$1.89 | −$4.62 | −$24.06 | −$7.71 | −$2.20 | −$74.75 | $0.00 | −$2.93
 Fees and funding so far → −$1.89 | −$2.82
 For futures → $11,801.00
-Free → $7,000.55 | 51.4%
+Free → $7,000.55 | 51.3%
 Free to use → $7,432.10 | $7,011.11 | $7,027.70 | $7,012.31
 Friday ~ → +$32.30
 Friday ~, #, no trade ended → $0.00
 From entry → +$217.51
 From trading → $60.50
 From your entry → +$217.51
-Funding → −$0.52 | −$0.31 | $0.00 | +0.0017% | −$0.16
+Funding → −$0.07 | −$0.52 | −$0.31 | $0.00 | +0.0017% | −$0.16
 Funding, past ~ → −$0.07 | $0.00
 Hyperliquid → $12,746.00
 If Bitcoin falls #, nothing changes for you → 10% | 6.5% | 60%
@@ -3063,9 +3084,8 @@ If your buy of # SOL at # fills → 2.35 141.70 | −$27.50 | −$48.74
 If you’re wrong there, → 1%
 In a day → −$156.32 | +$128.05 | −$32.55 | +$26.66
 In a week → +$14.62 | +$295.94 | +$3.04 | +$61.61 | +6.38%
-In at → 140.25 | 3,301.5 | 3,127.7 | +2.0% | 48,700 | 149.20 | −1.4% | 46,450 | −1.2%
+In at → 140.25 | 149.20 | 3,301.5 | 3,127.7 | +2.0% | 48,700 | −1.4% | 46,450 | −1.2%
 In at # → 3,301.5 | 140.25 | twice 140.25
-In the last ~ → +$84.52
 In this trade now → $907.80
 In trading → 6.25 | $945.00 | −2.95% | $11,801.00
 Isolated · # → 5×
@@ -3094,16 +3114,16 @@ No target → −$330.79 | −42.2% | +$331.50 | +39.4%
 Not credited: # → $3.20
 Not moved: # to your wallet → $87.80
 Nov → $0.00
-Now → $7,432.10
+Now → 151.30 | 3,127.4 | $7,432.10
 Now it brings → −$83.57
 Of everything you have → 6.9% | 0.8%
-On its way → $60.50 | 0.5% | +$73.40
+On its way → $73.40 | 0.6% | +$73.40
 Only # of your # SOL long have an auto-sell, at #. → 12 30 144.2
 Open P&L → +$331.50 | −$222.35 | +$0.71
 Open since ~, ~ → +$329.61
 Open trades → +$0.71
 Order → 4.9%
-Out at → 3,190.5 | 47,100 | 151.30 | 47,010
+Out at → 151.30 | 3,190.5 | 47,100 | 47,010
 Price change · # at # estimated # → −5% 47,738, +$1,722.75
 Price change · # at #, estimated # → −5% 143.74 +$110.22 | −5% 2,971.0 −$633.88
 Price now → 151.29 | 3,127.5 | 50,251 | 151.21 | 2,973.8 | 50,250 | 151.30 | 3,127.4
@@ -3120,7 +3140,6 @@ SOL long, # → $4,539.00 | 5×
 SOL long, # so far · SOL long, # so far → +$331.50 +$331.50
 SOL long, auto-sell at # → $144.2
 SOL short #, ending not known → −$51.48
-SOL short closed → −$51.48
 SOL short, ~ → −$51.48
 SOL trades → −$53.97
 SOL · Amount → −$1.89 | −$49.87 | −$0.07 | −$1.54
@@ -3140,13 +3159,14 @@ Sell # → 1.9
 Sell # ETH → 1.5 | 3,310 | 5.8% | 3,310.0
 Sell limit → 3,310.0 | +$16.15
 Short → 0.05733 | 0.11 | −$66.22 | −$51.48
-Show older → $13,624 | +0.60%
+Show older → $13,637
 Size → 7.5 | 0.2227 | 0.4 | 0.0297 | 1.974 | 0.3026
 So far → +$331.50 | +39.4% | −$330.79 | −42.2%
-Solana → 6.9% | −$14.24 | −1.5% | 6.25 | 151.20 | −$28.75 | $945.00 | −2.95% | 8.2231 | $1,243.33 | −3.07% | 151.30 | −3.1%
+Solana → 6.9% | 6.25 | 151.20 | −$28.75 | $945.00 | −2.95% | 8.2231 | $1,243.33 | −3.07% | 151.30 | −3.1%
 Solana long # → 5× | 151.30 | −3.07%
 Still open, at the price of now → +$331.50
 Still open, counts on the day it ends → +$0.71 | −$318.56
+Stop → 144.20
 Stop here → −$768.71 | −$311.54
 Sunday ~ → −$2.29 | −$53.20
 Sunday ~, #, no trade ended → $0.00 | −$2.29
@@ -3158,8 +3178,11 @@ The auto-sell on SOL covers # of #. # lower · Liquidation: about −⁠# b → 
 The exchange keeps it back → $3,149.89
 The exchange would then close this trade near #, before your stop at # → 167.15 144.2 | 167.8 144.2 | $16.59
 The new short can't be opened, so nothing would be closed either: You  → $544.67 $500
+The price since then → +$331.50 | −$330.79
 The target would fire at once: the price is # now. → 151.3
+The whole trade → −$51.48
 This also closes your ETH long # now. → 1.9
+This close alone → −$49.87 | +$85.91 | −$63.93
 Thursday ~ → −$62.20
 Thursday ~, #, no trade ended → $0.00
 To liquidation from there → 26.0% | 3.8% | 8.9%
@@ -3186,21 +3209,21 @@ What # could do → $4,539 | $945
 What came out → −$279.64 | +$83.94 | −$66.22
 What fits · → $7,432.10 | $500.00
 What is left, at its stop # → 144.20
+What it changed in all you have → −$147.25
 When ETH falls to # close # of ETH → 3,150, 25%
 With this order → +$1,722.75 | −5%
 Withdrawals → −$2.00
 Worst price · Est. fee → 149.78 | $0.63
-Worth → $1,134.68 | $10,480.57 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86 | $4,271.25 | $181.55 | $4,466.70 | $875.00 | $5,171.10
-Year → −20% | $13,624.06 | $12,746.00
+Worth → $3,479.90 | $1,134.68 | $10,480.57 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86 | $4,271.25 | $181.55 | $4,466.70 | $875.00 | $5,171.10
+Year → −20% | $13,636.96 | $12,746.00
 You add to your long → 3,127.4 | +2.00%
-You are up # in ~ → $84.52
 You can use # → $7,432.10 | $7,653.45 | $7,910.10 | $100 | $500 | $1,000 | $5,000
 You can use # in trading → $7,432.10
 You earn when it falls → 50,250 | +2.53%
-You have # → $13,624.06
-You have # in dollars → $12,578.67
+You have # → $13,636.96
+You have # in dollars → $12,591.57
 You lost # today. Your own limit is #. New trades open again tomorrow  → $544.67 $500 | twice $544.67 $500
-You would have → $13,504.06
+You would have → $13,516.96
 Your # SOL, after your stop at # sells # → 6.25 133.70 6.25 | −$109.38
 Your # SOL, from now → 6.25 | +$55.00 | −$136.87
 Your BTC trades lost # in all → $346.00
@@ -3213,7 +3236,7 @@ Your auto-sell until now → 144.20 | 133.70
 Your best trade: ETH long, # → +$137.80
 Your buy at # fills on the way. → 2,951.3
 Your buy of # SOL at # fills on the way. → 2.35 141.70
-Your coins → −$118 | +$125 | +$76.02 | +$78.03 | −$117.75 | −$542.76 | −$200.98
+Your coins → −$118 | +$125 | −$117.75 | −$542.76 | −$200.98
 Your futures trades made # before costs. Fees and funding took # of it → $141.52 $72.67 51%
 Your last trade: SOL short, # → −$51.48
 Your long # → 5× | +$907.80 | −$468.60 | −$629.88
@@ -3225,12 +3248,11 @@ Your long #, ~ → 5× | 8×
 Your long gets smaller → 151.30 | −3.07%
 Your long, still open → −$330.79 | +$331.50
 Your stop at # sells # SOL on the way. → 133.70 6.25
-Your trades → −$1,090 | +$969 | +$491.66 | +$546.66 | −$1,090.13 | −$3,671.24 | −$1,786.86
+Your trades → −$1,090 | +$969 | −$1,090.13 | −$3,671.24 | −$1,786.86
 Your trades are worth # times what lies in trading → 0.9
 Your trades lost # last month, costs inside → $53.20
 Your trades lost # this month, costs inside → $320.85
 Your trades lost # this week, costs inside → $318.56
-Your trading account, in ~ → +$86.03
 Your wallet → $817.56 | 6.0%
 Your worst trade last month: ETH long, # → −$53.20
 Your worst trade: BTC long, # → −$279.64
@@ -3248,11 +3270,12 @@ from now, at # → 150.00
 held ~ → +$83.94 | −$51.48 | −$66.22
 in at # → 140.25 | 3,301.5
 long → −$330.79 | −42.2% | +$331.50 | +39.4% | 144.20 | 4.7% | 2,790.6 | 10.8% | 118.40 | 21.7% | −$279.64 | +$83.94 | −$53.20 | +$74.80 | +$32.30 | −$62.20 | +$85.30 | +$36.80 | −$71.20 | +$95.80 | +$41.30 | −$80.20 | +$106.30 | +$45.80 | −$89.20 | +$116.80 | +$50.30 | −$98.20 | +$127.30 | +$54.80 | −$107.20 | +$137.80 | +$59.30 | −$116.20 | 1.9
+network fee → $1.00 | twice $1.00 | $146.25
 no trade ended → $0.00 | −$2.29 | twice −$2.29 | −$64.53 | +$80.05 | −$334.08
-now → $13,624.06
+now → $13,636.96
 of → −$345.86 | +$83.94 | −$51.48 | −$195.70 | −$117.70
 of what you trade with → −$118.01
-on its way → −$147.25 | $1.00 | $146.25
+on its way → −$147.25
 open trades, fees → −$7.45
 put more in, or take some out → $907.80
 short → −$51.48 | −$66.22
@@ -3261,13 +3284,12 @@ worst → −$280 | −$116
 worth → $6,060.81 | $4,629.90 | $4,590.00
 ~ should receive → $146.25
 ~, ~ to ~, ~, held ~ → −$279.64 | −$66.22
-· #d → $26.35 | −$0.52
 `;
 const TRUE_CALM = `
  → $5,512 | $5,512.15 | +$35.00 | $5,547.15 | −$110.00 | $5,402.15 | 1.2 | $50,250 | $151.30 | $3,127.4 | 49,050 | 6.25 | 154.22 | 3,189.9 | 52,763 | 45,225 | 51,255 | 154.33 | 50,250 | 3,127.4
 # BTC → 0.02 | 0.01 | $1,005.00 | twice 0.02 | 0.70113
 # BTC already waiting → 0.02 | 0.0697
-# BTC at # → 0.085 50,250 | 0.01 49,050 | 0.01 50,550
+# BTC at # → 0.01 49,050 | 0.01 50,550 | 0.085 50,250
 # BTC at # or better → 0.03 49,050
 # BTC at # · fee # → 0.01 50,550 $0.23 | 0.01 49,050 $0.22
 # BTC open, # → 0.02 1× | 50,250 | +2.53%
@@ -3276,14 +3298,14 @@ const TRUE_CALM = `
 # ETH at # → 0.15 3,127.5 | 0.5 3,088 | +$17.62 | 0.5 3,050
 # ETH · # → 0.2134 $667.41 | 0.0167 $51.18
 # ETH, # → 0.2134 −$52.61
-# SOL at # → 1.98 151.22 | 12 152.4 | −$42.42
+# SOL at # → 12 152.40 | 1.98 151.22 | 12 152.4 | −$42.42
 # SOL at # · fee # → 12 149.00 $0.80 | 12 152.40 $0.82 | −$41.62
 # SOL · # → 5.46 $826.04 | 2.36 $357.09
 # SOL, # → 5.46 −$52.61 | 2.36 −$52.61
 # USDC → 41.5
 # USDC available in trading → $4,256.40
 # USDC available in your wallet → $250.75
-# at # → 0.01 49,050 | 0.01 50,550 | 12 152.4 | −$42.42 | 0.5 3,088 | +$17.62 | 0.5 3,050
+# at # → 0.01 50,550 | −$0.23 | 0.01 49,050 | −$0.22 | 12 149.00 | −$0.80 | 12 152.40 | −$41.62 | 12 152.4 | −$42.42 | 0.5 3,088 | +$17.62 | 0.5 3,050
 # can go → $250.75 | $4,256.40
 # can leave now → $4,256.40
 # done → 0.01 | 49,050 | 2.4%
@@ -3298,7 +3320,6 @@ const TRUE_CALM = `
 # of # → 0.01 0.03
 # of # filled → 0.01 0.03 | −5% | −2% | −1% | +1% | +2% | +5%
 # of # won → $0.00 | −$1.00 | −$0.23 | −$0.22 | +$17.62 | −$42.42
-# of equity → 0.5% | 1% | 2% | 147.06
 # of it can leave now → $4,256.40
 # open → +$9.00
 # open trade, # together → 1 +$9.00
@@ -3314,15 +3335,15 @@ After reserve → $4,256.40
 All of it now → +$8.55
 All your money → $5,512.15
 All your places together → $5,512.15
+Amount → −$42.50 | $100 | $500 | $1,000 | $5,000 | 25% | 50% | 75%
 Ask → 151.31 | 3,127.5
 At auto-close → −$110.53
 At auto-sell from now · est. after fees → −$20.65
 At auto-sell · after fees → −$52.00
 At or below → 2.4% | −1.0% | −1% | −2% | −3% | −5% | −2.0%
 At this price or better → 51,000
-Auto-close → +2.6% | 3,189.9 | −$110.53
+Auto-close → +2.6% | 155.54 | 3,189.9 | −$110.53
 Auto-close set at # → 152.20
-Auto-sell → −2.2% | 147.06
 Available → $4,256.40 | $4,758.61 | $4,081.87 | $4,096.40 | $2,763.12 | $4,031.43 | $4,186.40
 Available after → $21.31
 Available now # → $4,256.40
@@ -3388,7 +3409,7 @@ Ethereum → +2.00% | 0.7× | 3,127.4 | +2.0%
 Everything you have → $5,512.15 | $5,512
 Everything you’d have → $5,547.15 | +$35.00 | $5,402.15 | −$110.00
 Everything, before fees → −$177 | +$121
-Fee → $0.28 | $0.26 | $0.56 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00
+Fee → −$1.00 | $0.22 | $0.23 | $0.82 | $0.28 | $0.26 | $0.56 | $0.39 | $0.32 | $0.83 | $0.14 | $1.00
 Fee inside it → $1.00 | $0.03
 Fees → −$4.45 | −$0.45 | −$1.62 | −$1.45 | −$3.07 | −$0.23 | −$1.38 | $0.00 | −$1.00
 Fees and funding so far → −$0.45
@@ -3439,7 +3460,7 @@ Monday ~ → −$1.00
 Monday ~, #, no trade ended → $0.00 | −$1.00
 No target → $503 | +$4.21 | +$9.00 | +0.9%
 Nov → −$0.69 | +$18.31 | +$17.62
-Now → $4,256.40
+Now → 50,250 | $4,256.40
 Only you → $250.75 | 5%
 Only you have the key → $250.75
 Only you hold it → $250.75
@@ -3479,6 +3500,9 @@ Sunday ~, #, no trade ended → $0.00
 Take half → +$21.64
 Take profit → +$42.97
 The price has to go → 2.4%
+The price since then → +$9.00
+The whole trade → −$42.42
+This close alone → −$41.62
 Thursday ~ → −$42.42 | −$0.69
 Thursday ~, #, # of # won → −$42.42 0 1
 Thursday ~, #, no trade ended → −$0.69 | $0.00
@@ -3504,11 +3528,12 @@ What # could do → $1,005
 What came out → −$42.42
 What fits · → $4,256.40 | $500.00
 What happened, newest first → $0.00
+What it changed in all you have → −$42.50
 With this order → +$206.99 | −5%
 Withdrawable → $4,256.40
 Withdrawn → −$42.50
 Worst price · Est. fee → 49,747 | $0.28 | 3,143.1 | $0.39 | 50,502 | $0.83
-Worth → $502.49 | $1,020.00 | $1,004.98 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86 | $4,271.25
+Worth → $1,828.80 | $502.49 | $1,020.00 | $1,004.98 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86 | $4,271.25
 Year → −20% | $5,512.15 | $5,261.40
 Yesterday → −$0.23
 Yesterday, #, no trade ended → −$0.23
@@ -3580,7 +3605,6 @@ const TRUE_EMPTY = `
 # if it only fills at # → −$1,279.55 51,767
 # in funding in the last ~ → $0.00
 # in funding this week → $0.00
-# of equity → 0.5% | 1% | 2% | 147.06
 # of it can leave now → $0.00
 # open → $0.00
 # opened at # → −$744.48 50,249
@@ -3595,9 +3619,8 @@ Ask → 50,251 | 151.31 | 3,127.5
 At auto-close → −$920.37
 At market, at least # → 49,998
 At the target, # → −6.4%
-Auto-close → −0.1% | +2.6% | 51,255 | −$920.37 | 3,189.9
+Auto-close → −0.1% | +2.6% | 51,255 | −$920.37 | 155.54 | 3,189.9
 Auto-close price: # → 1.2 | 52,793
-Auto-sell → −2.2% | 147.06
 Auto-sell # away → 1% | 2% | 5% | 10%
 Available after → −$35,251.87
 Available now # → $0.00
@@ -3694,11 +3717,11 @@ only you hold it → $0.00 | 0%
 · #d → $0.00
 `;
 const TRUE_PART = `
- → +3.5% | −6.7% | +5.8% | −7.3% | −14.1% | −$569.50 | −$200.10 | +$489.90 | $14,108 | $14,108.23 | $14,405.73 | $13,538.73 | $13,963.13 | −$7.30 | $14,100.93 | +$357.40 | $14,465.63 | $13,572.73 | $14,091.30 | $12,643.17 | $11,776.17 | $12,200.57 | $12,338.37 | $12,726.20 | $13,599.23 | $14,161.43 | $14,526.13 | $11,810.17 | $12,328.74 | $13,351 | $13,351.17 | $13,648.67 | $12,815.67 | $13,206.07 | −$9.63 | $13,341.54 | $13,731.70 | $13,697 | $13,697.46 | $14,013.46 | −$439.36 | $13,258.10 | −$775.87 | $12,921.59 | $13,652.46 | $13,227.32 | $13,091.99 | −$67.00 | $5,445.15
+ → +3.5% | −6.7% | +5.8% | −7.3% | −14.1% | −$569.50 | −$200.10 | +$489.90 | $14,108 | $14,108.23 | $14,405.73 | $13,538.73 | $13,963.13 | −$7.30 | $14,100.93 | +$357.40 | $14,465.63 | $13,572.73 | $14,091.30 | $12,643.17 | $11,776.17 | $12,200.57 | $12,338.37 | $12,726.20 | $13,599.23 | $14,161.43 | $14,526.13 | $11,810.17 | $12,328.74 | $13,351 | $13,351.17 | $13,648.67 | $12,815.67 | $13,206.07 | −$9.63 | $13,341.54 | $13,731.70 | −$439.36 | $13,197.60 | −$775.87 | $12,861.09 | −$67.00 | $5,445.15
  · High → 151.30 | 152.36 | 146.31 | 138.74
  · Low → 151.30 | 147.67 | 145.10 | 143.58 | 140.56 | 132.99 | 125.43 | 126.94
-# BTC · # → 0.03228 $1,622.10 | 0.06655 $3,344.07
-# BTC, # → 0.06655 −$136.97 | 0.03746 −$136.97
+# BTC · # → 0.03228 $1,622.10 | 0.06625 $3,329.00
+# BTC, # → 0.06625 −$136.36 | 0.0373 −$136.36
 # SOL that could be read → −$132.50 | −$189.00 | 6.25 | +$189.00
 # USDC → $6,543.21
 # above the mark price now → 10% | 15% | 25% | 50%
@@ -3707,16 +3730,15 @@ const TRUE_PART = `
 # can leave now → $6,543.21
 # ended, # won → −$345.86 | −$51.48 | +$471.04 | −$42.42 | +$17.62
 # is on its way to your wallet → 1.2
-# of equity → 147.06
-# of everything you have → 6.25 | 0.0321 | 0.7%
+# of everything you have → 6.25 | 0.0321
 # of it can leave now → $6,543.21
 #h high → +$389.30 | −$211.60
 #h low → −$13.60 | −$16.10
 , since you got in → −$306.00 | −$272.00 | −$762.85 | −$307.50 | −$58.00
 All of it → $5,261.40 | $0.00
-All your money → $13,697.46
-All your places together → $14,108.23 | $13,351.17 | $13,697.46
+All your places together → $14,108.23 | $13,351.17
 At auto-sell from entry → −$293.58
+At auto-sell from now · est. after fees → −$215.38
 At or above → $11
 At the target, # → −4.5% | −6.4%
 At worst → +$529 | −$11,376.28 | −$3,286.25
@@ -3734,19 +3756,17 @@ Change from now → −$854.25
 Changed what you have by → +$85.91 | −$63.93
 Checking exits → −$590.75 | +$263.50 | +15.9% | −$48.30 | −9.9% | +$299.69 | −$539.90 | −$330.79 | −42.2% | +$331.50 | +39.4% | +$9.00 | +0.9%
 Current exits → −$163.54 | +$125.58
-Dollars → $13,062.84 | $777.67 | $12,406.17 | 92.4% | $12,652.07
+Dollars → $13,062.84 | $777.67 | $12,406.17
 Dollars in trading → $11,839.41
 ETH sold → $62.51
 Entry → $0.00
 Equity over ~, low #, high #, change Unknown → $12,305.90 $12,370.90
 Esc → −10% $13,558
 Estimated P&L → −$136.00
-Ethereum → 0.7× | 0.7%
-Everything you have → $13,697.46 | $13,697
-Everything you’d have → −$569.50 | −$200.10 | +$489.90 | $14,405.73 | $13,538.73 | $13,963.13 | $14,100.93 | −$7.30 | $14,465.63 | +$357.40 | $13,572.73 | $14,091.30 | $12,643.17 | $11,776.17 | $12,200.57 | $12,338.37 | $12,726.20 | $13,599.23 | $14,161.43 | $14,526.13 | $11,810.17 | $12,328.74 | $13,648.67 | $12,815.67 | $13,206.07 | $13,341.54 | −$9.63 | $13,731.70 | $14,013.46 | $13,258.10 | −$439.36 | $12,921.59 | −$775.87 | $13,652.46 | $13,227.32 | $13,091.99 | $5,445.15 | −$67.00
+Ethereum → 0.7×
+Everything you’d have → −$569.50 | −$200.10 | +$489.90 | $14,405.73 | $13,538.73 | $13,963.13 | $14,100.93 | −$7.30 | $14,465.63 | +$357.40 | $13,572.73 | $14,091.30 | $12,643.17 | $11,776.17 | $12,200.57 | $12,338.37 | $12,726.20 | $13,599.23 | $14,161.43 | $14,526.13 | $11,810.17 | $12,328.74 | $13,648.67 | $12,815.67 | $13,206.07 | $13,341.54 | −$9.63 | $13,731.70 | $13,197.60 | −$439.36 | $12,861.09 | −$775.87 | $5,445.15 | −$67.00
 Everything, before fees → −$611 | +$770 | −$362 | +$625 | −$1,166 | +$1,383 | −$1,280 | −$101
 Fee inside it → $2.01 | $2.33
-Free → 51.1%
 Free to use → $4,256.40 | $0.00
 Free to use after → $7,011.11 | $4,256.40
 If BTC falls #, your long costs about #. That the exchange closes a tr → 5% $427 | 5% $50 | 5% $77
@@ -3770,14 +3790,11 @@ If the auto-close fires, # → +1.9% | −0.1%
 In a day → −$25.39 | +$31.00
 In a week → −$58.68 | −$2.90
 Isolated · # → 1×
-Kept back → 23.0%
 Leverage → 40×
 Liquidation → 61.5% | −$429.18 | −$272.00
 Long → 45,225 | 0.03228
 Mark → +$263.50 | −$48.30
-Not known if it can → 86.2% | $11,801.00
-Of everything you have → 0.7%
-On its way → $73.40 | 0.4%
+Not known if it can → 86.5% | $11,801.00
 Open → −$854.25
 Open P&L → +$263.50
 Open trades → −$291.06
@@ -3790,11 +3807,11 @@ SOL you own, to its auto-sell → −$109.38
 SOL, # traded → $13,351 | $14,169 | $5,512 | $0
 Sell if the mark price falls to → 12%
 Sending from trading costs # and takes ~ → 1.2
-Short → 0.06655
-Show older → $13,697
+Short → 0.06625
 Solana → 1.1×
 Solana fell # or more within a day on none of the last ~. → 14.1%
 Solana rose # or more within a day on none of the last ~. → 5.8%
+Stop → −$269.96
 Target → −4.5% | +$1,156.00 | −6.4%
 Target price: # → 48,000
 Tells you: ETH → $14,169
@@ -3807,13 +3824,11 @@ What # could do → $900
 What could be read → $14,108.23 | $14,108 | $13,351.17 | $13,351 | $945.00 | 6.25 | $100.39 | 0.0321 | −$28.75 | −2.95% | +$1.97 | +2.00%
 What could be read: # → $14,108.23 | $13,351.17
 What could be read: # in dollars → $12,406.17 | $13,062.84 | $13,123.34
-What you had at ~: # → $13,697.46 | $14,168.73
+What it changed in all you have → −$3.73 | −$0.22 | −$0.23
 With this order → −$293.58
-Year → $14,108.23 | $13,351.17 | $13,697.46
+Year → $14,108.23 | $13,351.17
 You earn when it falls → 50,250 | +2.53% | 151.30 | −3.07%
-You have # → $13,697.46
-You have # in dollars → $12,652.07
-You would have → $13,988.23 | $13,577.46
+You would have → $13,988.23
 Your # SOL → −$132.50 | −$189.00
 Your # SOL, from now → −$132.50
 Your coins → +$126 | −$1,045.39 | −$261.35 | −$209.77 | −$94 | +$113 | −$94.50 | −$109.37 | −$117.74
@@ -3821,311 +3836,313 @@ Your long # → −$854.25 | −$552.50 | −$5,125.50 | 8× | +$5,942.06 | −$
 Your long #, after your buy at # → −$7,712.84
 Your trades → −$506 | +$644 | −$506.26 | −$1,774.07 | −$1,265.65 | −$1,048 | +$1,258 | −$1,048.11 | −$1,627.01 | −$1,162 | −$1,162.48 | −$10,780.24 | −$3,031.99 | −$101 | −$100.50 | −$1,005.00 | −$251.25
 best → +$138 | −$66.22
-now → $14,108.23 | $13,697.46
-of what you trade with → −$136.97
+now → $14,108.23
+of what you trade with → −$136.36
 worst → −$280 | −$116
 `;
 const UNREAD_SIGNS = `
-glass if close half → 15 15 6 10 11 5 2 0 5 1 4 2 0 0 0 0 0 3 6 5 5 6 10 8 5 0 0 0 8 5 5 7 7 6 6
-glass if close, stop to entry → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1
-glass if close at a price → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1
-glass if close all → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 1 0 0
-glass if flip → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1
-glass if protect → 15 15 6 10 11 5 2 0 5 1 4 2 0 0 0 0 0 3 6 5 5 6 10 8 5 0 0 0 8 5 5 7 7 6 6
-glass if no stop → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1
-glass if open → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1
-glass if open without a stop → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1
-glass if add → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1
-glass if buy a coin → 15 15 6 10 11 5 2 0 7 2 5 2 2 1 0 0 2 3 6 5 4 6 9 7 5 1 0 0 7 4 5 6 6 5 6
-glass if ladder → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1
-glass if more margin → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1
-glass if cancel → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 1 1 0 1 1 0 0
-glass if change → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 0 0 0 1 1 0 1 1 0 0
-glass if -0.1 → 3 3 3 3 1 3 1 0 1 0 1 3 3 3 0 0 0 3 3 3 0 3 1 1 1 3 0 1 1 3 3 0 3 0 3
-glass if 0.12 → 3 3 3 3 0 3 0 0 0 0 0 3 3 3 0 0 0 3 3 3 0 3 0 0 0 3 0 0 0 3 3 0 3 0 3
-glass if sent → 15 15 6 10 8 6 2 0 6 1 5 2 0 3 0 0 0 2 6 5 6 6 10 8 5 0 0 0 8 5 6 7 7 6 6
-glass if moved → 2 2 2 2 2 2 0 0 0 0 0 0 2 0 0 0 2 0 2 2 0 2 0 0 0 2 0 1 0 2 2 0 0 0 0
-column room activity 0 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 0 0 0 0 1 1 0 1 1 1 0
-column room done 3 → 2 2 3 4 4 3 4 3 4 3 4 3 3 3 3 3 3 4 3 3 3 3 4 4 3 3 3 3 4 3 3 3 3 3 3
-glass sure close half → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk sure close half → 0 0 0 0 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-glass sure close, stop to entry → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 0 0 0
-phone sure close, stop to entry → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 0 0 0 0 0 0 0 0 0 0 0
-desk sure close, stop to entry → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 2 0 0 0 0 0 0 0
-glass sure close at a price → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 0 0 0 0 1 1 0 0 0 0 0
-phone sure close at a price → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 0 0 0 0 2 2 0 0 0 0 0
-desk sure close all → 0 0 0 0 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 0 0 0 0 0 2 2 2 2 0 0 0 0 0 0 0
-glass sure flip → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk sure flip → 0 0 0 0 0 0 3 3 3 3 3 3 3 3 3 3 3 3 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-glass sure protect → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk sure protect → 0 0 0 0 0 0 3 2 3 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-glass sure no stop → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk sure no stop → 0 0 0 0 0 0 3 2 3 2 3 2 2 2 2 2 2 2 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-glass sure open → 1 1 0 0 0 0 1 0 1 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-phone sure open → 0 0 0 0 0 0 1 0 1 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk sure open → 0 0 0 0 0 0 4 3 4 3 4 3 3 3 3 3 4 4 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-glass sure open without a stop → 1 1 0 0 0 0 1 0 1 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-phone sure open without a stop → 0 0 0 0 0 0 1 0 1 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk sure open without a stop → 0 0 0 0 0 0 4 3 4 3 4 3 3 3 3 3 4 4 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-glass sure add → 1 1 0 0 0 0 1 0 1 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-phone sure add → 0 0 0 0 0 0 1 0 1 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk sure add → 0 0 0 0 0 0 4 3 4 3 4 3 3 3 3 3 4 4 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-glass sure buy a coin → 1 1 0 0 0 0 2 1 2 1 2 1 1 1 1 1 1 2 0 1 1 1 2 2 2 1 1 1 2 1 1 1 1 1 1
-phone sure buy a coin → 0 0 0 0 0 0 2 1 2 1 2 1 1 1 1 1 1 2 0 1 1 1 2 2 2 1 1 1 2 1 1 1 1 1 1
-desk sure buy a coin → 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 1 1 1 1 0 0 0 0 0 0 0
-glass sure ladder → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk sure ladder → 0 0 0 0 0 0 3 3 3 3 3 3 3 3 3 3 3 3 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-glass sure more margin → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk sure more margin → 0 0 0 0 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 0 0 0 0 0 2 2 2 2 0 0 0 0 0 0 0
-desk sure cancel → 0 0 0 0 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-glass sure change → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 1 0 0 1 0 0 0
-phone sure change → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 2 1 1 0 2 0 0 2 0 0 0
-glass done close half → 3 3 3 4 4 3 4 3 4 3 4 3 3 3 3 3 3 4 3 3 3 3 4 4 3 3 3 3 4 3 3 3 3 3 3
-phone done close half → 2 2 3 4 4 3 4 3 4 3 4 3 3 3 3 3 3 4 3 3 3 3 4 4 3 3 3 3 4 3 3 3 3 3 3
-glass done protect → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-glass done open → 3 3 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 3 2 2 2 2 2 2 2 2 2 2
-phone done open → 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 3 2 2 2 2 2 2 2 2 2 2
-glass done buy a coin → 3 3 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
-phone done buy a coin → 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
-glass done margin → 1 1 0 1 1 0 1 0 1 0 1 0 0 0 0 0 0 1 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 0 0
-phone done margin → 0 0 0 1 1 0 1 0 1 0 1 0 0 0 0 0 0 1 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 0 0
-desk day left → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0
-desk after → 0 0 0 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 0 0 0 1 0 0 0 0 0 0
-glass read → 1 1 1 1 2 1 4 1 4 1 4 1 1 1 1 1 1 4 1 1 1 1 4 1 2 0 0 1 2 1 2 1 1 1 1
-phone close BTC → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 1 1 1 0 1 0 0
-phone close SOL → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 1 0 0 1 0 0
-phone sell ETH → 1 1 1 1 0 1 0 0 0 0 0 1 1 1 0 0 0 1 1 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0
-phone sell SOL → 1 1 1 1 0 1 0 0 0 0 1 1 2 1 0 0 1 2 2 1 0 1 1 1 1 2 0 0 1 1 1 1 1 1 1
-desk last → 0 0 0 0 0 3 0 3 0 3 0 0 0 0 3 0 0 0 0 0 3 0 0 0 5 5 5 5 0 0 0 0 0 0 0
-glass home → 18 18 17 21 32 24 21 14 21 14 15 15 16 15 17 14 17 18 7 6 6 7 14 13 21 18 47 47 11 5 5 6 7 6 6
-phone home → 5 5 7 12 13 8 8 1 8 1 2 1 1 1 1 1 1 2 2 4 3 5 6 7 7 2 1 1 3 5 3 0 4 0 3
-glass own home → 14 14 5 9 10 4 2 0 7 2 5 2 1 1 0 0 1 3 5 4 4 5 9 7 5 0 0 0 7 4 4 6 6 5 5
-phone own home → 2 2 2 7 8 3 2 0 7 1 6 0 2 1 0 0 1 4 2 4 3 5 6 7 6 1 0 0 3 5 3 0 4 0 3
-phone there BTC 52000 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0
-phone there BTC 46900 → 0 0 0 1 1 0 1 0 1 0 1 0 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 1 1 0 1 0 0 0 0
-phone there SOL 160 → 0 0 0 1 1 0 1 0 1 0 1 0 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 0 0
-phone there ETH 2900 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 1 1 0 0 0 0 0 0
-phone there SOL 130 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 1 0 0 0 0 0 0
-glass money → 7 7 6 6 9 9 5 3 5 3 3 4 6 7 3 3 6 4 6 9 8 9 2 3 3 3 3 7 2 8 13 3 8 10 9
-glass activity → 2 2 2 2 2 2 4 7 4 7 4 4 4 4 7 4 7 4 2 4 2 4 2 2 8 8 40 8 2 2 4 2 2 2 0
-glass markets → 3 3 1 3 3 0 5 0 5 0 5 2 4 4 0 0 2 7 1 0 2 1 5 5 3 2 0 0 0 1 1 0 1 1 1
-phone money → 2 2 2 2 7 7 2 1 2 1 1 1 2 2 1 1 1 2 1 5 4 5 1 1 1 1 1 3 0 5 5 1 5 5 4
-phone activity → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 0 0 0 0 1 1 0 1 1 1 0
-phone markets → 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-glass worth → 1 1 1 1 7 7 1 0 1 0 0 0 1 1 0 0 2 2 1 4 4 5 1 1 0 0 0 1 1 5 6 1 5 4 4
-phone worth → 1 1 1 1 6 6 1 0 1 0 0 0 1 1 0 0 3 2 1 2 2 3 0 1 0 0 0 1 0 4 4 1 4 3 2
-column worth → 1 1 1 1 6 6 2 0 2 1 0 0 1 1 0 0 3 2 1 2 2 3 0 1 0 0 0 1 0 4 4 1 4 3 2
-glass taken → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-phone taken → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-glass trades → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 1 0 0 0 0 0 1 1 1 1 0 1 0 0
-phone trades → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 1 0 0 0 0 0 1 1 1 1 0 1 0 0
-column trades → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 1 0 0 0 0 0 1 1 1 1 0 1 0 0
-glass place trading → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 3 1 3 1 1 0 0 0 2 1 3 3 1 3 1 3
-phone place trading → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 3 0 3 0 1 0 0 0 2 0 3 3 1 4 1 3
-column place trading → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 3 0 3 0 1 0 0 0 2 0 3 3 1 4 1 3
-glass place wallet → 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 2 0 0 0 0 0 0 0 0 0 2 0 0 2 0
-phone place wallet → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1 0 1 0 3 0 0 1 0 0 0 0 0 1 3 1 1 4 0
-column place wallet → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1 0 1 0 3 0 0 1 0 0 0 0 0 1 3 1 1 4 0
-glass next → 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 1 0 0 1 1 0 1
-phone next → 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 1 0 0 1 1 0 1
-column next → 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 1 0 0 1 1 0 1
-glass away → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1
-glass coin BTC → 1 1 1 3 3 0 3 0 3 0 3 0 0 0 0 0 0 3 1 0 0 1 3 3 0 1 0 0 4 1 1 0 1 1 1
-phone coin BTC → 1 1 1 5 5 0 5 0 5 0 5 0 0 0 0 0 0 4 1 0 0 2 5 5 0 0 0 0 6 1 1 1 2 1 1
-glass coin SOL → 1 1 1 3 7 4 5 0 5 0 5 2 4 4 0 0 2 7 1 0 2 1 5 5 3 2 0 0 0 1 1 0 1 1 1
-phone coin SOL → 1 1 1 5 7 2 6 0 6 0 6 1 2 2 0 0 1 7 1 0 1 2 6 6 5 1 0 0 1 2 1 1 2 1 1
-glass coin ETH → 1 1 1 1 2 2 2 0 2 0 0 0 2 2 0 0 2 2 1 2 1 2 0 0 3 0 0 1 0 1 1 0 1 1 1
-phone coin ETH → 1 1 1 1 1 1 1 0 1 0 0 0 1 1 0 0 1 1 1 1 0 2 0 0 5 0 0 1 1 2 1 1 2 1 1
-glass order o-lim → 1 1 1 1 1 1 0 1 0 1 0 0 0 0 1 0 0 0 1 0 1 0 1 1 1 0 0 0 1 0 0 1 0 0 0
-phone order o-lim → 1 1 1 1 1 1 0 1 0 1 0 0 0 0 1 0 0 0 1 0 1 0 1 1 1 0 0 0 1 0 0 1 0 0 0
-column order o-lim → 1 1 1 1 1 1 0 1 0 1 0 0 0 0 1 0 0 0 1 0 1 0 1 1 1 0 0 0 1 0 0 1 0 0 0
-glass order p-2 → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 0 0 0 1 0 0 1 0 0 0
-phone order p-2 → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 0 0 0 1 0 0 1 0 0 0
-column order p-2 → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 0 0 0 1 0 0 1 0 0 0
-glass order c-part → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 0 0 0 1 0 0 1 0 0 0
-phone order c-part → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 0 0 0 1 0 0 1 0 0 0
-column order c-part → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 0 0 0 1 0 0 1 0 0 0
-glass order c-cut → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 0 0 0 1 0 0 1 0 0 0
-phone order c-cut → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 0 0 0 1 0 0 1 0 0 0
-column order c-cut → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 0 0 0 1 0 0 1 0 0 0
-glass line f3 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 0 0 0 0 1 1 1 1 1 1 1
-phone line f3 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 0 0 0 0 1 1 1 1 1 1 1
-column line f3 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 0 0 0 0 1 1 1 1 1 1 1
-glass move x → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 1 0 0 1 0 0 0 0 0 0 0 0
-phone move x → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 1 0 0 1 0 0 0 0 0 0 0 0
-column move x → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 1 0 0 1 0 0 0 0 0 0 0 0
-glass swap SOL sell 2 → 2 2 2 2 1 2 0 0 0 0 0 1 2 1 0 0 1 1 2 1 0 1 1 1 0 2 0 0 1 1 1 1 1 1 1
-phone swap SOL sell 2 → 1 1 2 2 1 2 0 0 0 0 1 1 2 1 0 0 1 2 2 1 0 1 1 1 1 2 0 0 1 1 1 1 1 1 1
-glass swap SOL buy 100 → 1 1 1 1 1 1 1 0 1 0 0 1 2 1 0 0 1 1 2 1 0 1 1 1 0 2 0 0 1 1 1 1 1 1 1
-phone swap SOL buy 100 → 0 0 1 1 1 1 1 0 1 0 0 0 1 0 0 0 1 0 1 1 0 1 1 1 0 1 0 1 1 1 1 1 1 1 1
-glass trade ETH ETH-PERP long 500 → 1 1 1 1 2 2 1 0 1 0 0 0 0 0 0 0 0 0 1 1 0 1 2 1 0 0 0 1 1 0 0 1 0 0 0
-phone trade ETH ETH-PERP long 500 → 0 0 1 1 1 1 1 0 1 0 1 0 0 0 0 0 1 1 1 1 0 1 1 1 0 0 0 1 1 1 1 1 1 1 1
-glass exit SOL SOL-PERP stop 158 → 2 2 1 2 2 1 1 0 1 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 1 0 0 1 0 0
-phone exit SOL SOL-PERP stop 158 → 1 1 1 2 2 1 1 0 1 0 1 0 0 0 0 0 0 1 1 1 1 1 2 2 1 0 0 0 0 1 0 0 1 0 0
-glass exit BTC BTC-PERP target 56000 → 2 2 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 2 1 2 0 1 0 0
-phone exit BTC BTC-PERP target 56000 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 1 1 1 0 1 0 0
-glass margin SOL SOL-PERP add 50 → 2 2 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 1 0 0 1 0 0
-phone margin SOL SOL-PERP add 50 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 1 0 0 1 0 0
-glass alert BTC BTC-PERP 52000 → 2 2 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
-phone alert BTC BTC-PERP 52000 → 1 1 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
-glass share BTC-PERP → 2 2 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 1 1 1 0 0 0 0 1 1 0 0 1 0 0
-phone share BTC-PERP → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 1 1 1 0 0 0 0 1 1 0 0 1 0 0
-glass deal BTC-PERP  → 2 2 2 2 2 2 1 0 1 0 1 0 0 0 0 0 0 1 2 0 2 0 2 2 0 0 0 4 2 0 0 2 2 2 0
-phone deal BTC-PERP  → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 0 1 0 1 1 0 0 0 4 1 0 0 1 1 1 0
-glass deal ETH-PERP ETH-PERP:f4 → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 0 0 0 0 2 2 0 2 2 2 0
-phone deal ETH-PERP ETH-PERP:f4 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 0 0 0 0 1 1 0 1 1 1 0
-glass trade BTC BTC-PERP short 900 5 51200 48000 → 2 2 1 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 2 0 1 1 0 0 0
-phone trade BTC BTC-PERP short 900 5 51200 48000 → 1 1 1 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0 0 1 0 0 0
-glass trade SOL SOL-PERP short 40 153 157 → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 0 1 1 1 0 0 0 0 1 0 0 1 0 0 0
-phone trade SOL SOL-PERP short 40 153 157 → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 1 1 1 1 0 1 1 1 0 0 0 0 1 0 0 1 0 0 0
-glass swap ETH sell 0.01 → 2 2 2 2 1 2 0 0 0 0 0 1 1 1 0 0 0 1 1 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0
-phone swap ETH sell 0.01 → 1 1 2 2 1 2 0 0 0 0 0 1 1 1 0 0 0 1 1 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0
-glass swap SOL sell 3 160 → 2 2 2 2 1 2 1 0 1 0 0 1 2 1 0 0 1 1 2 1 0 1 1 1 0 2 0 0 1 1 1 1 1 1 1
-phone swap SOL sell 3 160 → 1 1 2 2 1 2 1 0 1 0 1 1 2 1 0 0 1 2 2 1 0 1 1 1 1 2 0 0 1 1 1 1 1 1 1
-glass exit BTC BTC-PERP stop 49500 → 2 2 1 2 2 1 1 0 1 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 2 1 2 0 1 0 0
-phone exit BTC BTC-PERP stop 49500 → 1 1 1 2 2 1 1 0 1 0 1 0 0 0 0 0 0 0 1 1 1 1 2 2 0 0 0 0 2 1 2 0 1 0 0
-glass exit SOL SOL-USDC stop 140 → 2 2 1 1 2 2 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 0 0 0 0 0 0 0 0 0 0 0
-phone exit SOL SOL-USDC stop 140 → 1 1 1 1 2 2 0 0 0 0 2 0 1 0 0 0 1 0 1 0 1 0 2 2 0 1 0 0 0 0 0 0 0 0 0
-glass exit SOL SOL-USDC target 170 → 2 2 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 0 0 0 0 0 0 0 0 0 0 0
-phone exit SOL SOL-USDC target 170 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 0 0 0 0 0 0 0 0 0 0 0
-glass margin SOL SOL-PERP take 10 → 2 2 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 1 0 0 1 0 0
-phone margin SOL SOL-PERP take 10 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 1 0 0 1 0 0
-glass line f1 → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 0 1 0 0 1 0 0 0 0 1 1 1 1 1 1 1
-phone line f1 → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 0 1 0 0 1 0 0 0 0 1 1 1 1 1 1 1
-column line f1 → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 0 1 0 0 1 0 0 0 0 1 1 1 1 1 1 1
-glass line f7 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 0 0 0 0 1 1 1 1 1 1 1
-phone line f7 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 0 0 0 0 1 1 1 1 1 1 1
-column line f7 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 0 0 0 0 1 1 1 1 1 1 1
-glass line f5 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 0 0 0 0 1 1 1 1 1 1 1
-phone line f5 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 0 0 0 0 1 1 1 1 1 1 1
-column line f5 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 0 0 0 0 1 1 1 1 1 1 1
-glass send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 → 1 1 2 2 1 2 0 1 0 1 0 0 4 2 0 0 3 0 1 4 2 3 0 0 0 1 0 1 0 1 6 0 1 2 4
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 → 1 1 2 2 0 2 0 0 0 0 0 0 0 2 0 0 0 0 1 0 2 0 0 0 0 0 0 0 1 1 2 1 1 2 1
-glass send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 1 1 2 2 1 2 1 1 1 1 0 0 4 2 0 0 3 0 1 4 2 3 0 0 0 1 0 1 0 1 6 0 1 2 4
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 1 1 2 2 0 2 2 0 2 0 0 0 0 2 0 0 0 0 1 0 2 0 0 0 0 0 0 0 1 1 2 1 1 2 1
-glass shift wallet trading 100 → 1 1 1 1 0 1 2 1 2 1 0 0 4 2 0 0 3 0 1 4 2 3 0 0 0 1 0 1 0 1 6 0 1 2 4
-phone shift wallet trading 100 → 2 2 2 2 0 2 2 0 2 0 0 0 0 2 0 0 0 0 2 0 2 0 0 0 0 0 0 0 1 1 2 1 1 2 1
-glass deal SOL-PERP  → 2 2 2 2 2 2 1 0 1 0 1 0 0 0 0 0 0 1 2 0 2 0 2 2 1 0 0 0 2 0 0 2 2 2 0
-phone deal SOL-PERP  → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 0 1 0 1 1 1 0 0 0 1 0 0 1 1 1 0
-glass deal BTC-PERP BTC-PERP:f6 → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 0 0 0 0 2 2 0 2 2 2 0
-phone deal BTC-PERP BTC-PERP:f6 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 0 0 0 0 1 1 0 1 1 1 0
-phone account → 6 6 6 6 6 6 5 5 5 5 5 5 5 5 5 5 5 5 6 5 5 5 5 5 5 5 5 5 5 5 5 5 6 5 5
-glass add → 1 1 1 1 1 1 0 0 0 0 0 0 4 2 0 0 3 0 1 4 2 3 0 0 0 1 0 1 0 1 6 0 1 2 4
-phone add → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 0 0 1 0 0 0 0 0 1 0 1 1 1 0
-glass people → 0 0 0 0 0 0 0 1 0 1 0 0 4 2 0 0 3 0 1 4 2 3 0 0 0 1 0 1 0 1 6 0 1 2 4
-phone people → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 1
-column people → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 1
-glass shift trading wallet 100 → 1 1 1 1 1 1 0 0 0 0 0 0 4 2 0 0 3 0 1 4 2 3 0 0 0 1 0 1 0 1 6 0 1 2 4
-phone shift trading wallet 100 → 2 2 2 2 2 2 0 0 0 0 0 0 2 0 0 0 2 0 2 2 0 2 0 0 0 2 0 1 0 2 2 0 2 0 2
-desk book BTC-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk book SOL-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk book ETH-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk trades BTC-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk trades SOL-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk trades ETH-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk ticket BTC-PERP → 1 1 1 1 6 1 6 0 6 0 6 1 0 0 0 0 0 0 0 0 0 0 6 6 1 1 1 2 5 0 0 2 0 1 0
-desk ticket SOL-PERP → 1 1 1 1 6 1 6 0 6 0 7 1 0 1 1 1 1 0 0 0 1 0 6 6 6 0 0 1 2 0 0 2 0 1 0
-desk ticket ETH-PERP → 1 1 1 1 2 2 1 1 1 1 0 1 0 0 0 0 0 0 0 0 0 0 2 2 9 1 1 2 2 0 0 2 0 1 0
-desk holding BTC-PERP → 0 0 0 2 2 0 1 0 1 0 1 0 0 0 0 0 0 0 0 0 0 0 1 2 0 0 0 0 1 0 0 0 0 0 0
-desk holding SOL-PERP → 0 0 0 6 6 4 1 0 1 0 1 0 0 0 0 0 0 0 0 0 0 0 5 6 1 0 0 0 0 0 0 0 0 0 0
-desk market BTC-PERP → 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
-desk market ETH-PERP → 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 1 1 1 1 1 1 1
-desk risks → 2 2 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 2 1 1 2 2 2 1 1 1 1 2 2 2 2 2 1 1
-desk leaving → 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
-desk first → 0 0 0 0 0 0 3 3 3 3 3 0 3 3 3 3 3 3 0 0 0 0 0 0 2 2 2 12 0 0 0 0 0 0 0
-desk shared ETH-PERP → 1 1 1 0 2 2 0 0 0 0 0 0 0 0 0 0 0 1 1 0 2 1 2 2 0 0 0 0 2 1 0 0 1 0 0
-desk shared BTC-PERP → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 0 0 1 0 0 0 0 0 0 0 1 0 0 1 0 0
-desk answer what did i pay in fees → 1 1 1 1 2 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 2 0 2 1 0 0 0 0 2 2 0 2 2 2 0
-desk answer am i safe → 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 2 2 0 0 0 0 2 2 1 2 2 0 0
-desk answer what happened while i was away → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1
-desk answer how much funding did i pay this week → 1 1 1 1 2 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 2 0 2 1 0 0 0 0 2 2 0 2 2 2 0
-desk watchlist → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk account → 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 1 0 1 1 1 1 1 1 1 1 1
-desk positions → 1 1 2 6 5 0 5 0 5 0 5 0 0 0 0 0 0 1 2 1 0 2 5 5 5 0 0 5 4 2 2 2 2 2 1
-desk orders → 1 1 1 1 1 3 0 3 0 3 0 0 0 0 3 0 0 0 1 0 3 0 1 1 5 5 5 5 1 0 0 1 0 0 0
-desk history → 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 3 3 3 3 1 1 1 1 0 3 3 2 3 3 3 2
-desk funding → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 2 3 2 3 1 0 0 0 0 3 3 2 3 3 3 2
-asked how much do i have → 0 0 0 0 3 5 1 0 1 0 0 2 2 2 0 0 0 2 0 0 3 0 0 0 0 2 0 0 0 0 0 0 0 2 0
-asked how much sol do i have → 0 0 2 2 2 2 2 0 2 0 0 2 2 2 0 0 2 2 2 2 2 2 0 0 0 2 0 0 0 2 2 0 2 2 2
-asked how much eth do i own → 0 0 2 2 2 2 2 0 2 0 0 2 2 2 0 0 2 2 2 2 2 2 0 0 0 2 0 0 0 2 2 0 2 2 2
-asked how much money is in trading → 0 0 0 0 0 2 0 0 0 0 0 2 2 2 0 0 0 2 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0 0
-asked what is in my wallet → 0 0 0 0 2 2 1 0 1 0 0 2 2 2 0 0 2 2 0 0 1 0 0 0 0 2 0 0 0 0 0 0 0 1 0
-asked how much can i spend → 0 0 0 0 1 2 0 0 0 0 0 2 2 2 0 0 0 2 0 0 1 0 0 0 0 2 0 1 0 0 0 0 0 1 0
-asked how much can i withdraw → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0
-asked what did i pay in fees this month → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 2 2 2 2 1 0 0 0 0 2 2 2 2 2 2 2
-asked what did i pay in fees → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 2 0 2 1 0 0 0 0 2 2 0 2 2 2 0
-asked why am i down → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 2 2 2 2 1 0 0 0 0 2 2 2 2 2 2 2
-asked why am i up today → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 2 2 2 2 1 0 0 0 0 2 2 2 2 2 2 2
-asked my last trade → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 0 0 0 0 2 2 0 2 2 2 0
-asked my best trade → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 0 0 0 0 2 2 0 2 2 2 0
-asked my worst trade → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 0 0 0 0 2 2 0 2 2 2 0
-asked my win rate → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 0 0 0 0 2 2 0 2 2 2 0
-asked which coin cost me most → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 0 0 0 0 2 2 0 2 2 2 0
-asked my leverage → 2 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 1 0 2 0 0 0 0 0 1 0 2 1 0 2 0 0
-asked open trades → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 0 0 0 0 0 2 0 0 2 0 0
-asked open orders → 2 2 2 2 2 0 2 0 2 0 2 0 0 0 0 0 0 0 2 0 0 0 2 2 2 0 0 0 2 0 0 2 0 0 0
-asked my alerts → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0
-asked my pnl → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 0 0 0 0 0 2 0 0 2 0 0
-asked which trade is losing → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 0 0 0 0 0 2 0 0 2 0 0
-asked when is the next funding → 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 2 1 1 2 1 1 1 1 1 1 1 2 1 0 2 0 0
-asked am i safe → 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 2 2 0 0 0 0 2 2 1 2 2 0 0
-asked can i walk away → 2 2 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 2 1 1 2 2 2 1 1 1 1 2 2 1 2 2 1 1
-asked what can i lose → 2 2 2 5 4 2 4 1 4 1 4 2 2 2 1 1 1 5 2 1 1 2 4 4 4 2 1 1 2 2 1 0 2 2 2
-asked how much is at risk → 2 2 2 5 4 2 4 1 4 1 4 2 2 2 1 1 1 5 2 1 1 2 4 4 4 2 1 1 2 2 1 0 2 2 2
-asked when do i get liquidated → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 0 0 0 1 1 2 1 0 2 0 0
-asked where is my btc liquidated → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 0 0 0 0 1 2 1 0 2 0 0
-asked my entry in sol → 0 0 2 2 2 2 1 1 1 1 0 2 2 2 1 0 2 2 2 2 2 2 1 1 0 2 1 0 1 2 2 1 2 2 2
-asked who did i send money to → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0
-asked how much did i withdraw → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0
-asked what if btc falls 10% → 0 0 2 2 3 2 3 0 3 0 1 2 2 2 0 0 2 2 2 1 2 2 1 1 0 2 0 0 1 2 1 0 2 1 1
-asked what if sol rises 20% → 0 0 2 2 4 2 4 0 4 0 1 2 2 2 0 0 3 2 2 1 3 2 1 1 0 2 0 0 0 2 1 0 2 1 1
-asked what if everything falls 10% → 2 2 2 2 3 2 3 0 3 0 1 2 2 2 0 0 2 2 2 1 2 2 1 1 1 2 0 1 1 2 1 0 2 2 1
-asked what if everything goes to zero → 2 2 2 2 3 2 3 0 3 0 1 2 2 2 0 0 2 2 2 1 2 2 1 1 1 2 0 1 1 2 1 0 2 2 1
-asked what if btc hits 47000 → 0 0 2 2 3 2 3 0 3 0 1 2 2 2 0 0 2 2 2 1 2 2 1 1 0 2 0 0 1 2 1 0 2 1 1
-asked what if eth doubles → 0 0 2 2 3 2 3 0 3 0 0 2 2 2 0 0 3 2 2 1 1 2 0 0 0 2 0 0 0 2 1 0 2 1 1
-asked will sol rise → 0 0 0 0 1 1 1 0 1 0 0 0 1 1 0 0 1 1 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-asked why is sol down → 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
-asked what are the fees → 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 1 0 0 1 0 0 0 0 0 0 0 0 0 0 1 0 0 0 1
-asked which trades have no stop → 0 0 0 3 3 0 3 0 3 0 3 0 0 0 0 0 0 0 0 0 0 0 3 3 3 0 0 0 2 0 0 0 0 0 0
-asked how is my btc doing → 0 0 2 2 2 2 0 0 0 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
-asked my orders in eth → 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-asked how much btc do i own → 0 0 2 2 2 2 2 0 2 0 0 2 2 2 0 0 2 2 2 2 2 2 0 0 0 2 0 0 0 2 2 0 2 2 2
-asked how much doge do i have → 0 0 0 0 3 5 1 0 1 0 0 2 2 2 0 0 0 2 0 0 3 0 0 0 0 2 0 0 0 0 0 0 0 2 0
-asked where is my eth liquidated → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 2 0 0 0 0 0 1 0 2 0 0 2 0 0
-asked how much funding does my btc cost a day → 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 2 1 1 2 1 1 1 1 1 1 1 2 1 0 2 0 0
-asked fees on btc → 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 1 0 0 1 0 0 0 0 0 0 0 0 0 0 1 0 0 0 1
-asked what did i make on eth this week → 0 0 2 2 2 2 0 0 0 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 0 2 0 0 2 2 0 2 2 2 0
-asked what did i make on sol → 0 0 2 2 2 2 1 0 1 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
-asked what did i make on btc this month → 0 0 2 2 2 2 0 0 0 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 0 2 0 0 2 2 0 2 2 2 0
-asked my best trade this month → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 0 0 0 0 2 2 0 2 2 2 0
-asked my worst trade last month → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 0 0 0 0 2 2 0 2 2 2 0
-asked what did my btc cost me so far → 0 0 2 2 2 2 0 0 0 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
-asked how much can my btc lose → 0 0 2 2 2 2 0 0 0 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
-asked how much can my sol lose → 0 0 2 2 2 2 1 0 1 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
-asked how much can my eth lose → 0 0 2 2 2 2 1 0 1 0 0 2 2 2 0 0 0 2 2 1 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
-asked which trades lose money → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 0 0 0 0 0 2 0 0 2 0 0
-asked which trades win → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 0 0 0 0 0 2 0 0 2 0 0
-asked when did i buy sol → 0 0 2 2 2 2 1 1 1 1 0 2 2 2 1 0 2 2 2 2 2 2 1 1 0 2 1 0 1 2 2 1 2 2 2
-asked what if btc rises 5% → 0 0 2 2 2 2 2 0 2 0 0 2 2 2 0 0 2 2 2 1 2 2 0 0 0 2 0 0 0 2 1 0 2 1 1
-asked what if sol hits 130 → 0 0 2 2 4 2 3 0 3 0 1 2 2 2 0 0 3 2 2 1 3 2 1 1 1 2 0 0 0 2 1 0 2 1 1
-asked what if eth hits 2900 → 0 0 2 2 3 2 3 0 3 0 0 2 2 2 0 0 3 2 2 1 1 2 0 0 1 2 0 1 0 2 1 0 2 1 1
-asked what if eth goes to zero → 0 0 2 2 3 2 3 0 3 0 0 2 2 2 0 0 3 2 2 1 1 2 0 0 1 2 0 1 0 2 1 0 2 1 1
-asked what if sol falls 20% → 0 0 2 2 4 2 3 0 3 0 1 2 2 2 0 0 3 2 2 1 3 2 1 1 1 2 0 0 0 2 1 0 2 1 1
-asked my biggest trade → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 0 0 0 0 2 2 0 2 2 2 0
-asked how many trades did i win → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 0 0 0 0 2 2 0 2 2 2 0
-asked how much is in my wallet → 0 0 0 0 2 2 1 0 1 0 0 2 2 2 0 0 2 2 0 0 1 0 0 0 0 2 0 0 0 0 0 0 0 1 0
-asked how much margin do i use → 0 0 0 0 1 2 0 0 0 0 0 2 2 2 0 0 0 2 0 0 1 0 0 0 0 2 0 1 0 0 0 0 0 1 0
-asked my total → 0 0 0 0 3 5 1 0 1 0 0 2 2 2 0 0 0 2 0 0 3 0 0 0 0 2 0 0 0 0 0 0 0 2 0
-asked how much did i have a week ago → 0 0 0 0 3 5 1 0 1 0 0 2 2 2 0 0 0 2 0 0 3 0 0 0 0 2 0 0 0 0 0 0 0 2 0
-asked how much did i have yesterday → 0 0 0 0 3 5 1 0 1 0 0 2 2 2 0 0 0 2 0 0 3 0 0 0 0 2 0 0 0 0 0 0 0 2 0
-asked how much usdc do i have → 0 0 0 0 2 2 2 0 2 0 0 2 2 2 0 0 2 2 0 0 2 0 0 0 0 2 0 0 0 0 0 0 0 2 0
-asked how much usdc is in my wallet → 0 0 0 0 2 2 1 0 1 0 0 2 2 2 0 0 2 2 0 0 1 0 0 0 0 2 0 0 0 0 0 0 0 1 0
-asked how much funding do i pay a day → 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 2 1 1 2 1 1 1 1 1 1 1 2 1 0 2 0 0
-asked what did i make on eth → 0 0 2 2 2 2 1 0 1 0 0 2 2 2 0 0 0 2 2 1 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
-asked how much eth did i buy → 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 1 2 1 1 1 2 2 1 2 2 2
-asked what if everything falls 25% → 2 2 2 2 3 2 3 0 3 0 1 2 2 2 0 0 2 2 2 1 2 2 1 1 1 2 0 1 1 2 1 0 2 2 1
-asked what if btc falls 60% → 0 0 2 2 3 2 3 0 3 0 1 2 2 2 0 0 2 2 2 1 2 2 1 1 0 2 0 0 1 2 1 0 2 1 1
-asked my trades → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 0 0 0 0 0 2 0 0 2 0 0
+glass stories of trades → 0 0 0 0 0 0 3 1 3 1 3 1 1 1 1 1 1 3 0 1 0 1 0 0 0 0 3 1 1 1 0 1 1 0 0 0 0
+glass if close half → 15 15 6 10 11 5 2 0 5 1 4 2 0 0 0 0 0 3 6 5 5 6 10 8 8 6 9 2 2 4 8 5 5 7 7 6 6
+glass if close, stop to entry → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+glass if close at a price → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+glass if close all → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 1 0 0
+glass if flip → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1
+glass if protect → 15 15 6 10 11 5 2 0 5 1 4 2 0 0 0 0 0 3 6 5 5 6 10 8 8 6 9 2 2 4 8 5 5 7 7 6 6
+glass if no stop → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+glass if open → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1
+glass if open without a stop → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1
+glass if add → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1
+glass if buy a coin → 15 15 6 10 11 5 2 0 7 2 5 2 2 1 0 0 2 3 6 5 4 6 9 7 8 6 9 3 2 4 7 4 5 6 6 5 6
+glass if ladder → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1
+glass if more margin → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+glass if cancel → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 0 0 0 1 1 0 1 1 0 0
+glass if change → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 0 0 0 1 1 0 1 1 0 0
+glass if -0.1 → 3 3 3 3 1 3 1 0 1 0 1 3 3 3 0 0 0 3 3 3 0 3 1 1 3 3 1 3 0 1 1 3 3 0 3 0 3
+glass if 0.12 → 3 3 3 3 0 3 0 0 0 0 0 3 3 3 0 0 0 3 3 3 0 3 0 0 3 3 0 3 0 0 0 3 3 0 3 0 3
+glass if sent → 15 15 6 10 8 6 2 0 6 1 5 2 0 3 0 0 0 2 6 5 6 6 10 8 9 7 7 2 2 2 8 5 6 7 7 6 6
+glass if moved → 2 2 2 2 2 2 0 0 0 0 0 0 2 0 0 0 2 0 2 2 0 2 0 0 2 2 0 2 0 1 0 2 2 0 0 0 0
+column room activity 0 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 1 1 0 0 0 0 1 1 0 1 1 1 0
+column room done 3 → 2 2 3 4 4 3 4 3 4 3 4 3 3 3 3 3 3 4 3 3 3 3 4 4 3 3 3 3 3 3 4 3 3 3 3 3 3
+glass sure close half → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure close half → 0 0 0 0 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass sure close, stop to entry → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
+phone sure close, stop to entry → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0
+desk sure close, stop to entry → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 2 0 0 0 0 0 0 0
+glass sure close at a price → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 0 1 1 0 0 0 0 0
+phone sure close at a price → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 2 2 0 0 0 0 2 2 0 0 0 0 0
+desk sure close all → 0 0 0 0 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 0 0 0 0 0 0 0 2 2 2 2 0 0 0 0 0 0 0
+glass sure flip → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure flip → 0 0 0 0 0 0 3 3 3 3 3 3 3 3 3 3 3 3 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass sure protect → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure protect → 0 0 0 0 0 0 3 2 3 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass sure no stop → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure no stop → 0 0 0 0 0 0 3 2 3 2 3 2 2 2 2 2 2 2 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass sure open → 1 1 0 0 0 0 1 0 1 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+phone sure open → 0 0 0 0 0 0 1 0 1 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure open → 0 0 0 0 0 0 4 3 4 3 4 3 3 3 3 3 4 4 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass sure open without a stop → 1 1 0 0 0 0 1 0 1 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+phone sure open without a stop → 0 0 0 0 0 0 1 0 1 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure open without a stop → 0 0 0 0 0 0 4 3 4 3 4 3 3 3 3 3 4 4 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass sure add → 1 1 0 0 0 0 1 0 1 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+phone sure add → 0 0 0 0 0 0 1 0 1 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure add → 0 0 0 0 0 0 4 3 4 3 4 3 3 3 3 3 4 4 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass sure buy a coin → 1 1 0 0 0 0 2 1 2 1 2 1 1 1 1 1 1 2 0 1 1 1 2 2 1 1 2 1 1 1 2 1 1 1 1 1 1
+phone sure buy a coin → 0 0 0 0 0 0 2 1 2 1 2 1 1 1 1 1 1 2 0 1 1 1 2 2 1 1 2 1 1 1 2 1 1 1 1 1 1
+desk sure buy a coin → 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 1 1 1 1 0 0 0 0 0 0 0
+glass sure ladder → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure ladder → 0 0 0 0 0 0 3 3 3 3 3 3 3 3 3 3 3 3 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass sure more margin → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure more margin → 0 0 0 0 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 0 0 0 0 0 0 0 2 2 2 2 0 0 0 0 0 0 0
+desk sure cancel → 0 0 0 0 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass sure change → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 1 0 0 1 0 0 0
+phone sure change → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 2 2 2 2 1 1 0 2 0 0 2 0 0 0
+glass done close half → 3 3 3 4 4 3 4 3 4 3 4 3 3 3 3 3 3 4 3 3 3 3 4 4 3 3 3 3 3 3 4 3 3 3 3 3 3
+phone done close half → 2 2 3 4 4 3 4 3 4 3 4 3 3 3 3 3 3 4 3 3 3 3 4 4 3 3 3 3 3 3 4 3 3 3 3 3 3
+glass done protect → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass done open → 3 3 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 3 2 2 2 2 2 2 2 2 2 2
+phone done open → 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 3 2 2 2 2 2 2 2 2 2 2
+glass done buy a coin → 3 3 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
+phone done buy a coin → 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
+glass done margin → 1 1 0 1 1 0 1 0 1 0 1 0 0 0 0 0 0 1 0 0 0 0 1 1 0 0 1 0 0 0 0 0 0 0 0 0 0
+phone done margin → 0 0 0 1 1 0 1 0 1 0 1 0 0 0 0 0 0 1 0 0 0 0 1 1 0 0 1 0 0 0 0 0 0 0 0 0 0
+desk day left → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0
+desk after → 0 0 0 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 0 0 0 0 1 1 0 1 1 0 0 0 1 0 0 0 0 0 0
+glass read → 1 1 1 1 2 1 4 1 4 1 4 1 1 1 1 1 1 4 1 1 1 1 4 1 1 1 2 0 0 1 2 1 2 1 1 1 1
+phone close BTC → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 1 1 1 0 1 0 0
+phone close SOL → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 1 0 0 1 0 0
+phone sell ETH → 1 1 1 1 0 1 0 0 0 0 0 1 1 1 0 0 0 1 1 0 0 0 0 0 1 0 0 1 0 0 0 0 0 0 0 0 0
+phone sell SOL → 1 1 1 1 0 1 0 0 0 0 1 1 2 1 0 0 1 2 2 1 0 1 1 1 2 1 1 2 1 1 1 1 1 1 1 0 1
+desk last → 0 0 0 0 0 3 0 3 0 3 0 0 0 0 3 0 0 0 0 0 3 0 0 0 0 0 5 5 5 5 0 0 0 0 0 0 0
+glass home → 18 18 17 21 32 24 21 14 21 14 15 15 16 15 17 14 17 18 7 6 6 7 14 13 8 5 24 19 48 50 11 5 5 6 7 6 6
+phone home → 5 5 7 12 13 8 8 1 8 1 2 1 1 1 1 1 1 2 2 4 3 5 6 7 6 3 8 3 2 2 3 5 3 0 4 0 3
+glass own home → 14 14 5 9 10 4 2 0 7 2 5 2 1 1 0 0 1 3 5 4 4 5 9 7 7 5 9 2 2 4 7 4 4 6 6 5 5
+phone own home → 2 2 2 7 8 3 2 0 7 1 6 0 2 1 0 0 1 4 2 4 3 5 6 7 6 3 7 2 1 1 3 5 3 0 4 0 3
+phone there BTC 52000 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0
+phone there BTC 46900 → 0 0 0 1 1 0 1 0 1 0 1 0 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 0 1 1 0 1 0 0 0 0
+phone there SOL 160 → 0 0 0 1 1 0 1 0 1 0 1 0 0 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 0 0 1 0 0 0 0 0 0
+phone there ETH 2900 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 1 1 0 0 0 0 0 0
+phone there SOL 130 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 1 0 0 0 0 0 0
+glass money → 7 7 6 6 9 9 5 3 5 3 3 4 6 7 3 3 6 4 6 9 8 9 2 3 7 13 2 2 2 6 2 8 13 3 8 10 9
+glass activity → 2 2 2 2 2 2 4 7 4 7 4 4 4 4 7 4 7 4 2 4 2 4 2 2 2 2 8 8 40 8 2 2 4 2 2 2 0
+glass markets → 3 3 1 3 3 0 5 0 5 0 5 2 4 4 0 0 2 7 1 0 2 1 5 5 1 1 3 2 0 0 0 1 1 0 1 1 1
+phone money → 2 2 2 2 7 7 2 1 2 1 1 1 2 2 1 1 1 2 1 5 4 5 1 1 2 8 1 1 1 3 0 5 5 1 5 5 4
+phone activity → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 1 1 0 0 0 0 1 1 0 1 1 1 0
+phone markets → 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass worth → 1 1 1 1 7 7 1 0 1 0 0 0 1 1 0 0 2 2 1 4 4 5 1 1 1 8 1 1 1 2 1 5 6 1 5 4 4
+phone worth → 1 1 1 1 6 6 1 0 1 0 0 0 1 1 0 0 3 2 1 2 2 3 0 1 1 8 0 0 0 1 0 4 4 1 4 3 2
+column worth → 1 1 1 1 6 6 2 0 2 1 0 0 1 1 0 0 3 2 1 2 2 3 0 1 1 8 0 0 0 1 0 4 4 1 4 3 2
+glass taken → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+phone taken → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+glass trades → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 1 0 0 1 1 0 0 0 1 1 1 1 0 1 0 0
+phone trades → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 1 0 0 1 1 0 0 0 1 1 1 1 0 1 0 0
+column trades → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 1 0 0 1 1 0 0 0 1 1 1 1 0 1 0 0
+glass place trading → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 3 1 3 1 1 1 3 1 1 1 3 1 3 3 1 3 1 3
+phone place trading → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 3 0 3 0 1 1 4 0 0 0 2 0 3 3 1 4 1 3
+column place trading → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 3 0 3 0 1 1 4 0 0 0 2 0 3 3 1 4 1 3
+glass place wallet → 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 2 0 0 0 1 2 0 0 0 0 0 0 2 0 0 2 0
+phone place wallet → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1 0 1 0 3 0 0 1 1 4 0 0 0 0 0 1 3 1 1 4 0
+column place wallet → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1 0 1 0 3 0 0 1 1 4 0 0 0 0 0 1 3 1 1 4 0
+glass next → 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 1 0 0 0 0 1 0 0 1 1 0 1
+phone next → 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 1 0 0 0 0 1 0 0 1 1 0 1
+column next → 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 1 0 0 0 0 1 0 0 1 1 0 1
+glass away → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+glass coin BTC → 1 1 1 3 3 0 3 0 3 0 3 0 0 0 0 0 0 3 1 0 0 1 3 3 1 1 0 1 0 0 4 1 1 0 1 1 1
+phone coin BTC → 1 1 1 5 5 0 5 0 5 0 5 0 0 0 0 0 0 4 1 0 0 2 5 5 1 2 0 0 0 0 6 1 1 1 2 1 1
+glass coin SOL → 1 1 1 3 7 4 5 0 5 0 5 2 4 4 0 0 2 7 1 0 2 1 5 5 1 1 3 2 0 0 0 1 1 0 1 1 1
+phone coin SOL → 1 1 1 5 7 2 6 0 6 0 6 1 2 2 0 0 1 7 1 0 1 2 6 6 1 2 5 1 0 0 1 2 1 1 2 1 1
+glass coin ETH → 1 1 1 1 2 2 2 0 2 0 0 0 2 2 0 0 2 2 1 2 1 2 0 0 1 1 3 0 0 1 0 1 1 0 1 1 1
+phone coin ETH → 1 1 1 1 1 1 1 0 1 0 0 0 1 1 0 0 1 1 1 1 0 2 0 0 1 2 5 0 0 1 1 2 1 1 2 1 1
+glass order o-lim → 1 1 1 1 1 1 0 1 0 1 0 0 0 0 1 0 0 0 1 0 1 0 1 1 1 1 1 0 0 0 1 0 0 1 0 0 0
+phone order o-lim → 1 1 1 1 1 1 0 1 0 1 0 0 0 0 1 0 0 0 1 0 1 0 1 1 1 1 1 0 0 0 1 0 0 1 0 0 0
+column order o-lim → 1 1 1 1 1 1 0 1 0 1 0 0 0 0 1 0 0 0 1 0 1 0 1 1 1 1 1 0 0 0 1 0 0 1 0 0 0
+glass order p-2 → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 1 1 0 0 0 1 0 0 1 0 0 0
+phone order p-2 → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 1 1 0 0 0 1 0 0 1 0 0 0
+column order p-2 → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 1 1 0 0 0 1 0 0 1 0 0 0
+glass order c-part → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 1 1 0 0 0 1 0 0 1 0 0 0
+phone order c-part → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 1 1 0 0 0 1 0 0 1 0 0 0
+column order c-part → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 1 1 0 0 0 1 0 0 1 0 0 0
+glass order c-cut → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 1 1 0 0 0 1 0 0 1 0 0 0
+phone order c-cut → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 1 1 0 0 0 1 0 0 1 0 0 0
+column order c-cut → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 0 1 1 1 1 1 0 0 0 1 0 0 1 0 0 0
+glass line f3 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+phone line f3 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+column line f3 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+glass move x → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 1 1 1 0 0 1 0 0 0 0 0 0 0 0
+phone move x → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 1 1 1 0 0 1 0 0 0 0 0 0 0 0
+column move x → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 1 1 1 0 0 1 0 0 0 0 0 0 0 0
+glass swap SOL sell 2 → 2 2 2 2 1 2 0 0 0 0 0 1 2 1 0 0 1 1 2 1 0 1 1 1 2 1 0 2 1 1 1 1 1 1 1 0 1
+phone swap SOL sell 2 → 1 1 2 2 1 2 0 0 0 0 1 1 2 1 0 0 1 2 2 1 0 1 1 1 2 1 1 2 1 1 1 1 1 1 1 0 1
+glass swap SOL buy 100 → 1 1 1 1 1 1 1 0 1 0 0 1 2 1 0 0 1 1 2 1 0 1 1 1 2 1 0 2 1 1 1 1 1 1 1 0 1
+phone swap SOL buy 100 → 0 0 1 1 1 1 1 0 1 0 0 0 1 0 0 0 1 0 1 1 0 1 1 1 1 1 0 1 0 1 1 1 1 1 1 0 1
+glass trade ETH ETH-PERP long 500 → 1 1 1 1 2 2 1 0 1 0 0 0 0 0 0 0 0 0 1 1 0 1 2 1 1 1 0 0 0 1 1 0 0 1 0 0 0
+phone trade ETH ETH-PERP long 500 → 0 0 1 1 1 1 1 0 1 0 1 0 0 0 0 0 1 1 1 1 0 1 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1
+glass exit SOL SOL-PERP stop 158 → 2 2 1 2 2 1 1 0 1 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 1 0 0 1 0 0
+phone exit SOL SOL-PERP stop 158 → 1 1 1 2 2 1 1 0 1 0 1 0 0 0 0 0 0 1 1 1 1 1 2 2 1 1 1 0 0 0 0 1 0 0 1 0 0
+glass exit BTC BTC-PERP target 56000 → 2 2 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 2 1 2 0 1 0 0
+phone exit BTC BTC-PERP target 56000 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 1 1 1 0 1 0 0
+glass margin SOL SOL-PERP add 50 → 2 2 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 1 0 0 1 0 0
+phone margin SOL SOL-PERP add 50 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 1 0 0 1 0 0
+glass alert BTC BTC-PERP 52000 → 2 2 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+phone alert BTC BTC-PERP 52000 → 1 1 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+glass share BTC-PERP → 2 2 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 1 1 1 1 1 0 0 0 0 1 1 0 0 1 0 0
+phone share BTC-PERP → 1 1 1 1 1 0 1 0 1 0 1 0 0 0 0 0 0 0 1 0 0 1 1 1 1 1 0 0 0 0 1 1 0 0 1 0 0
+glass deal BTC-PERP  → 2 2 2 2 2 2 1 0 1 0 1 0 0 0 0 0 0 1 2 0 2 0 2 2 2 2 0 0 0 4 2 0 0 2 2 2 0
+phone deal BTC-PERP  → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 0 1 0 1 1 1 1 0 0 0 4 1 0 0 1 1 1 0
+glass deal ETH-PERP ETH-PERP:f4 → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 2 2 0 0 0 0 2 2 0 2 2 2 0
+phone deal ETH-PERP ETH-PERP:f4 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 1 1 0 0 0 0 1 1 0 1 1 1 0
+glass trade BTC BTC-PERP short 900 5 51200 48000 → 2 2 1 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 2 0 1 1 0 0 0
+phone trade BTC BTC-PERP short 900 5 51200 48000 → 1 1 1 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 1 0 0 1 0 0 0
+glass trade SOL SOL-PERP short 40 153 157 → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 0 1 1 1 1 1 0 0 0 0 1 0 0 1 0 0 0
+phone trade SOL SOL-PERP short 40 153 157 → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 1 1 1 1 0 1 1 1 1 1 0 0 0 0 1 0 0 1 0 0 0
+glass swap ETH sell 0.01 → 2 2 2 2 1 2 0 0 0 0 0 1 1 1 0 0 0 1 1 0 0 0 0 0 1 0 0 1 0 0 0 0 0 0 0 0 0
+phone swap ETH sell 0.01 → 1 1 2 2 1 2 0 0 0 0 0 1 1 1 0 0 0 1 1 0 0 0 0 0 1 0 0 1 0 0 0 0 0 0 0 0 0
+glass swap SOL sell 3 160 → 2 2 2 2 1 2 1 0 1 0 0 1 2 1 0 0 1 1 2 1 0 1 1 1 2 1 0 2 1 1 1 1 1 1 1 0 1
+phone swap SOL sell 3 160 → 1 1 2 2 1 2 1 0 1 0 1 1 2 1 0 0 1 2 2 1 0 1 1 1 2 1 1 2 1 1 1 1 1 1 1 0 1
+glass exit BTC BTC-PERP stop 49500 → 2 2 1 2 2 1 1 0 1 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 2 1 2 0 1 0 0
+phone exit BTC BTC-PERP stop 49500 → 1 1 1 2 2 1 1 0 1 0 1 0 0 0 0 0 0 0 1 1 1 1 2 2 1 1 0 0 0 0 2 1 2 0 1 0 0
+glass exit SOL SOL-USDC stop 140 → 2 2 1 1 2 2 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 1 0 0 0 1 1 0 0 0 0 0 0 0
+phone exit SOL SOL-USDC stop 140 → 1 1 1 1 2 2 0 0 0 0 2 0 1 0 0 0 1 0 1 0 1 0 2 2 1 0 0 1 0 0 0 0 0 0 0 0 0
+glass exit SOL SOL-USDC target 170 → 2 2 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 1 0 0 0 1 1 0 0 0 0 0 0 0
+phone exit SOL SOL-USDC target 170 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 1 0 0 0 1 1 0 0 0 0 0 0 0
+glass margin SOL SOL-PERP take 10 → 2 2 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 1 0 0 1 0 0
+phone margin SOL SOL-PERP take 10 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 1 0 0 1 0 0
+glass line f1 → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 0 1 0 0 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+phone line f1 → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 0 1 0 0 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+column line f1 → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 0 1 0 0 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+glass line f7 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+phone line f7 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+column line f7 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+glass line f5 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+phone line f5 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+column line f5 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 0 1 1 1 0 0 0 0 1 1 1 1 1 1 1
+glass send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 → 1 1 2 2 1 2 0 1 0 1 0 0 4 2 0 0 3 0 1 4 2 3 0 0 1 3 0 1 0 1 0 1 6 0 1 2 4
+phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 → 1 1 2 2 0 2 0 0 0 0 0 0 0 2 0 0 0 0 1 0 2 0 0 0 2 2 0 0 0 0 1 1 2 1 1 2 1
+glass send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 1 1 2 2 1 2 1 1 1 1 0 0 4 2 0 0 3 0 1 4 2 3 0 0 1 3 0 1 0 1 0 1 6 0 1 2 4
+phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 1 1 2 2 0 2 2 0 2 0 0 0 0 2 0 0 0 0 1 0 2 0 0 0 2 2 0 0 0 0 1 1 2 1 1 2 1
+glass shift wallet trading 100 → 1 1 1 1 0 1 2 1 2 1 0 0 4 2 0 0 3 0 1 4 2 3 0 0 1 3 0 1 0 1 0 1 6 0 1 2 4
+phone shift wallet trading 100 → 2 2 2 2 0 2 2 0 2 0 0 0 0 2 0 0 0 0 2 0 2 0 0 0 2 2 0 0 0 0 1 1 2 1 1 2 1
+glass deal SOL-PERP  → 2 2 2 2 2 2 1 0 1 0 1 0 0 0 0 0 0 1 2 0 2 0 2 2 2 2 1 0 0 0 2 0 0 2 2 2 0
+phone deal SOL-PERP  → 1 1 1 1 1 1 1 0 1 0 1 0 0 0 0 0 0 1 1 0 1 0 1 1 1 1 1 0 0 0 1 0 0 1 1 1 0
+glass deal BTC-PERP BTC-PERP:f6 → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 2 2 0 0 0 0 2 2 0 2 2 2 0
+phone deal BTC-PERP BTC-PERP:f6 → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 1 1 1 1 0 0 0 0 1 1 0 1 1 1 0
+phone account → 6 6 6 6 6 6 5 5 5 5 5 5 5 5 5 5 5 5 6 5 5 5 5 5 6 6 5 5 5 5 5 5 5 5 6 5 5
+glass add → 1 1 1 1 1 1 0 0 0 0 0 0 4 2 0 0 3 0 1 4 2 3 0 0 1 3 0 1 0 1 0 1 6 0 1 2 4
+phone add → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 0 0 1 2 2 0 0 0 0 0 1 0 1 1 1 0
+glass people → 0 0 0 0 0 0 0 1 0 1 0 0 4 2 0 0 3 0 1 4 2 3 0 0 1 3 0 1 0 1 0 1 6 0 1 2 4
+phone people → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 1 0 0 0 1
+column people → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 1 0 0 0 0 0 0 1 0 0 0 1
+glass shift trading wallet 100 → 1 1 1 1 1 1 0 0 0 0 0 0 4 2 0 0 3 0 1 4 2 3 0 0 1 3 0 1 0 1 0 1 6 0 1 2 4
+phone shift trading wallet 100 → 2 2 2 2 2 2 0 0 0 0 0 0 2 0 0 0 2 0 2 2 0 2 0 0 2 2 0 2 0 1 0 2 2 0 2 0 2
+desk book BTC-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk book SOL-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk book ETH-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk trades BTC-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk trades SOL-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk trades ETH-PERP → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk ticket BTC-PERP → 1 1 1 1 6 1 6 0 6 0 6 1 0 0 0 0 0 0 0 0 0 0 6 6 1 1 1 1 1 2 5 0 0 2 0 0 0
+desk ticket SOL-PERP → 1 1 1 1 6 1 6 0 6 0 7 1 0 1 1 1 1 0 0 0 1 0 6 6 1 1 6 0 0 1 2 0 0 2 0 1 0
+desk ticket ETH-PERP → 1 1 1 1 2 2 1 1 1 1 0 1 0 0 0 0 0 0 0 0 0 0 2 2 1 1 9 1 1 2 2 0 0 2 0 1 0
+desk holding BTC-PERP → 0 0 0 2 2 0 1 0 1 0 1 0 0 0 0 0 0 0 0 0 0 0 1 2 0 0 0 0 0 0 1 0 0 0 0 0 0
+desk holding SOL-PERP → 0 0 0 6 6 4 1 0 1 0 1 0 0 0 0 0 0 0 0 0 0 0 5 6 0 0 1 0 0 0 0 0 0 0 0 0 0
+desk market BTC-PERP → 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+desk market ETH-PERP → 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 1 1 1 1 1 1 1
+desk risks → 2 2 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 2 1 1 2 2 2 2 2 1 1 1 1 2 2 2 2 2 1 1
+desk leaving → 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+desk first → 0 0 0 0 0 0 3 3 3 3 3 0 3 3 3 3 3 3 0 0 0 0 0 0 0 0 2 2 2 12 0 0 0 0 0 0 0
+desk a ticket and its stops → 1 1 1 1 2 2 4 4 4 4 3 1 3 3 3 3 3 3 0 0 0 0 2 2 1 1 11 3 3 14 2 0 0 2 0 1 0
+desk shared ETH-PERP → 1 1 1 0 2 2 0 0 0 0 0 0 0 0 0 0 0 1 1 0 2 1 2 2 1 1 0 0 0 0 2 1 0 0 1 0 0
+desk shared BTC-PERP → 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 0 0 1 0 0 1 1 0 0 0 0 0 1 0 0 1 0 0
+desk answer what did i pay in fees → 1 1 1 1 2 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 2 0 2 1 1 2 0 0 0 0 2 2 0 2 2 2 0
+desk answer am i safe → 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 2 2 2 2 0 0 0 0 2 2 1 2 2 0 0
+desk answer what happened while i was away → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+desk answer how much funding did i pay this week → 1 1 1 1 2 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 2 0 2 1 1 2 0 0 0 0 2 2 0 2 2 2 0
+desk watchlist → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk account → 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 2 2 1 0 0 1 1 1 1 1 1 1 1
+desk positions → 1 1 2 6 5 0 5 0 5 0 5 0 0 0 0 0 0 1 2 1 0 2 5 5 0 2 5 0 0 5 4 2 2 2 2 2 1
+desk orders → 1 1 1 1 1 3 0 3 0 3 0 0 0 0 3 0 0 0 1 0 3 0 1 1 3 4 5 5 5 5 1 0 0 1 0 0 0
+desk history → 1 1 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 3 3 3 3 1 1 3 3 1 1 2 3 3 2 3 3 3 2
+desk funding → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 2 3 2 3 1 1 3 2 0 0 2 3 3 2 3 3 3 2
+asked how much do i have → 0 0 0 0 3 5 1 0 1 0 0 2 2 2 0 0 0 2 0 0 3 0 0 0 0 0 0 2 0 0 0 0 0 0 0 2 0
+asked how much sol do i have → 0 0 2 2 2 2 2 0 2 0 0 2 2 2 0 0 2 2 2 2 2 2 0 0 2 2 0 2 0 0 0 2 2 0 2 2 2
+asked how much eth do i own → 0 0 2 2 2 2 2 0 2 0 0 2 2 2 0 0 2 2 2 2 2 2 0 0 2 2 0 2 0 0 0 2 2 0 2 2 2
+asked how much money is in trading → 0 0 0 0 0 2 0 0 0 0 0 2 2 2 0 0 0 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0 0
+asked what is in my wallet → 0 0 0 0 2 2 1 0 1 0 0 2 2 2 0 0 2 2 0 0 1 0 0 0 0 0 0 2 0 0 0 0 0 0 0 1 0
+asked how much can i spend → 0 0 0 0 1 2 0 0 0 0 0 2 2 2 0 0 0 2 0 0 1 0 0 0 0 0 0 2 0 1 0 0 0 0 0 1 0
+asked how much can i withdraw → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0
+asked what did i pay in fees this month → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 2 2 2 2 1 1 1 2 1 1 2 2 2 2 2 2 2 2
+asked what did i pay in fees → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 2 0 2 1 1 1 0 0 0 0 2 2 0 2 2 2 0
+asked why am i down → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 2 2 2 2 1 1 1 2 1 1 2 2 2 2 2 2 2 2
+asked why am i up today → 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 1 2 2 2 2 1 1 1 2 1 1 2 2 2 2 2 2 2 2
+asked my last trade → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 2 2 0 0 0 0 2 2 0 2 2 2 0
+asked my best trade → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 2 2 0 0 0 0 2 2 0 2 2 2 0
+asked my worst trade → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 2 2 0 0 0 0 2 2 0 2 2 2 0
+asked my win rate → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 2 2 0 0 0 0 2 2 0 2 2 2 0
+asked which coin cost me most → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 2 2 0 0 0 0 2 2 0 2 2 2 0
+asked my leverage → 2 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 1 0 2 0 0 2 2 0 0 0 1 0 2 1 0 2 0 0
+asked open trades → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 2 2 0 0 0 0 0 2 0 0 2 0 0
+asked open orders → 2 2 2 2 2 0 2 0 2 0 2 0 0 0 0 0 0 0 2 0 0 0 2 2 2 2 2 0 0 0 2 0 0 2 0 0 0
+asked my alerts → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 0 0 0 2 2 0 0 0 0 0 0 0 0 2 0 0
+asked my pnl → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 2 2 0 0 0 0 0 2 0 0 2 0 0
+asked which trade is losing → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 2 2 0 0 0 0 0 2 0 0 2 0 0
+asked when is the next funding → 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 2 1 1 2 1 1 2 2 1 1 1 1 1 2 1 0 2 0 0
+asked am i safe → 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 2 2 2 2 0 0 0 0 2 2 1 2 2 0 0
+asked can i walk away → 2 2 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 2 1 1 2 2 2 2 2 1 1 1 1 2 2 1 2 2 1 1
+asked what can i lose → 2 2 2 5 4 2 4 1 4 1 4 2 2 2 1 1 1 5 2 1 1 2 4 4 2 2 4 2 1 1 2 2 1 0 2 2 2
+asked how much is at risk → 2 2 2 5 4 2 4 1 4 1 4 2 2 2 1 1 1 5 2 1 1 2 4 4 2 2 4 2 1 1 2 2 1 0 2 2 2
+asked when do i get liquidated → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 2 2 0 0 0 1 1 2 1 0 2 0 0
+asked where is my btc liquidated → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 2 2 0 0 0 0 1 2 1 0 2 0 0
+asked my entry in sol → 0 0 2 2 2 2 1 1 1 1 0 2 2 2 1 0 2 2 2 2 2 2 1 1 2 2 0 2 1 0 1 2 2 1 2 2 2
+asked who did i send money to → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 0 0 2 2 2 0 0 2 0 0 0 0 0 0 0 0
+asked how much did i withdraw → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0
+asked what if btc falls 10% → 0 0 2 2 3 2 3 0 3 0 1 2 2 2 0 0 2 2 2 1 2 2 1 1 2 2 0 2 0 0 1 2 1 0 2 1 1
+asked what if sol rises 20% → 0 0 2 2 4 2 4 0 4 0 1 2 2 2 0 0 3 2 2 1 3 2 1 1 2 2 0 2 0 0 0 2 1 0 2 1 1
+asked what if everything falls 10% → 2 2 2 2 3 2 3 0 3 0 1 2 2 2 0 0 2 2 2 1 2 2 1 1 2 2 1 2 0 1 1 2 1 0 2 2 1
+asked what if everything goes to zero → 2 2 2 2 3 2 3 0 3 0 1 2 2 2 0 0 2 2 2 1 2 2 1 1 2 2 1 2 0 1 1 2 1 0 2 2 1
+asked what if btc hits 47000 → 0 0 2 2 3 2 3 0 3 0 1 2 2 2 0 0 2 2 2 1 2 2 1 1 2 2 0 2 0 0 1 2 1 0 2 1 1
+asked what if eth doubles → 0 0 2 2 3 2 3 0 3 0 0 2 2 2 0 0 3 2 2 1 1 2 0 0 2 2 0 2 0 0 0 2 1 0 2 1 1
+asked will sol rise → 0 0 0 0 1 1 1 0 1 0 0 0 1 1 0 0 1 1 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+asked why is sol down → 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
+asked what are the fees → 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 1 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0
+asked which trades have no stop → 0 0 0 3 3 0 3 0 3 0 3 0 0 0 0 0 0 0 0 0 0 0 3 3 0 0 3 0 0 0 2 0 0 0 0 0 0
+asked how is my btc doing → 0 0 2 2 2 2 0 0 0 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
+asked my orders in eth → 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+asked how much btc do i own → 0 0 2 2 2 2 2 0 2 0 0 2 2 2 0 0 2 2 2 2 2 2 0 0 2 2 0 2 0 0 0 2 2 0 2 2 2
+asked how much doge do i have → 0 0 0 0 3 5 1 0 1 0 0 2 2 2 0 0 0 2 0 0 3 0 0 0 0 0 0 2 0 0 0 0 0 0 0 2 0
+asked where is my eth liquidated → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 2 0 0 2 2 0 0 0 1 0 2 0 0 2 0 0
+asked how much funding does my btc cost a day → 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 2 1 1 2 1 1 2 2 1 1 1 1 1 2 1 0 2 0 0
+asked fees on btc → 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 1 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0
+asked what did i make on eth this week → 0 0 2 2 2 2 0 0 0 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 2 2 0 2 0 0 2 2 0 2 2 2 0
+asked what did i make on sol → 0 0 2 2 2 2 1 0 1 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
+asked what did i make on btc this month → 0 0 2 2 2 2 0 0 0 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 2 2 0 2 0 0 2 2 0 2 2 2 0
+asked my best trade this month → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 2 2 0 0 0 0 2 2 0 2 2 2 0
+asked my worst trade last month → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 2 2 0 0 0 0 2 2 0 2 2 2 0
+asked what did my btc cost me so far → 0 0 2 2 2 2 0 0 0 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
+asked how much can my btc lose → 0 0 2 2 2 2 0 0 0 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
+asked how much can my sol lose → 0 0 2 2 2 2 1 0 1 0 0 2 2 2 0 0 0 2 2 0 2 2 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
+asked how much can my eth lose → 0 0 2 2 2 2 1 0 1 0 0 2 2 2 0 0 0 2 2 1 2 2 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
+asked which trades lose money → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 2 2 0 0 0 0 0 2 0 0 2 0 0
+asked which trades win → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 2 2 0 0 0 0 0 2 0 0 2 0 0
+asked when did i buy sol → 0 0 2 2 2 2 1 1 1 1 0 2 2 2 1 0 2 2 2 2 2 2 1 1 2 2 0 2 1 0 1 2 2 1 2 2 2
+asked what if btc rises 5% → 0 0 2 2 2 2 2 0 2 0 0 2 2 2 0 0 2 2 2 1 2 2 0 0 2 2 0 2 0 0 0 2 1 0 2 1 1
+asked what if sol hits 130 → 0 0 2 2 4 2 3 0 3 0 1 2 2 2 0 0 3 2 2 1 3 2 1 1 2 2 1 2 0 0 0 2 1 0 2 1 1
+asked what if eth hits 2900 → 0 0 2 2 3 2 3 0 3 0 0 2 2 2 0 0 3 2 2 1 1 2 0 0 2 2 1 2 0 1 0 2 1 0 2 1 1
+asked what if eth goes to zero → 0 0 2 2 3 2 3 0 3 0 0 2 2 2 0 0 3 2 2 1 1 2 0 0 2 2 1 2 0 1 0 2 1 0 2 1 1
+asked what if sol falls 20% → 0 0 2 2 4 2 3 0 3 0 1 2 2 2 0 0 3 2 2 1 3 2 1 1 2 2 1 2 0 0 0 2 1 0 2 1 1
+asked my biggest trade → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 2 2 0 0 0 0 2 2 0 2 2 2 0
+asked how many trades did i win → 2 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 0 2 0 2 2 2 2 0 0 0 0 2 2 0 2 2 2 0
+asked how much is in my wallet → 0 0 0 0 2 2 1 0 1 0 0 2 2 2 0 0 2 2 0 0 1 0 0 0 0 0 0 2 0 0 0 0 0 0 0 1 0
+asked how much margin do i use → 0 0 0 0 1 2 0 0 0 0 0 2 2 2 0 0 0 2 0 0 1 0 0 0 0 0 0 2 0 1 0 0 0 0 0 1 0
+asked my total → 0 0 0 0 3 5 1 0 1 0 0 2 2 2 0 0 0 2 0 0 3 0 0 0 0 0 0 2 0 0 0 0 0 0 0 2 0
+asked how much did i have a week ago → 0 0 0 0 3 5 1 0 1 0 0 2 2 2 0 0 0 2 0 0 3 0 0 0 0 0 0 2 0 0 0 0 0 0 0 2 0
+asked how much did i have yesterday → 0 0 0 0 3 5 1 0 1 0 0 2 2 2 0 0 0 2 0 0 3 0 0 0 0 0 0 2 0 0 0 0 0 0 0 2 0
+asked how much usdc do i have → 0 0 0 0 2 2 2 0 2 0 0 2 2 2 0 0 2 2 0 0 2 0 0 0 0 0 0 2 0 0 0 0 0 0 0 2 0
+asked how much usdc is in my wallet → 0 0 0 0 2 2 1 0 1 0 0 2 2 2 0 0 2 2 0 0 1 0 0 0 0 0 0 2 0 0 0 0 0 0 0 1 0
+asked how much funding do i pay a day → 2 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 2 2 1 1 2 1 1 2 2 1 1 1 1 1 2 1 0 2 0 0
+asked what did i make on eth → 0 0 2 2 2 2 1 0 1 0 0 2 2 2 0 0 0 2 2 1 2 2 2 2 2 2 0 2 0 0 2 2 0 2 2 2 2
+asked how much eth did i buy → 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 1 2 1 1 1 2 2 1 2 2 2
+asked what if everything falls 25% → 2 2 2 2 3 2 3 0 3 0 1 2 2 2 0 0 2 2 2 1 2 2 1 1 2 2 1 2 0 1 1 2 1 0 2 2 1
+asked what if btc falls 60% → 0 0 2 2 3 2 3 0 3 0 1 2 2 2 0 0 2 2 2 1 2 2 1 1 2 2 0 2 0 0 1 2 1 0 2 1 1
+asked my trades → 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 2 0 0 2 2 0 0 0 0 0 2 0 0 2 0 0
 `;
 //TABLE-END
 const listed = (text: string): Map<string, Set<string>> =>
@@ -4188,7 +4205,7 @@ const KNOWN: readonly (readonly [view: RegExp, line: RegExp, unless?: RegExp])[]
   [/ share BTC-PERP$/, /^none$/],
   [/^phone exit BTC/, /^Set a target$/],
   // #19366
-  [/ worth$/, /^Every trade has its auto-(close|sell)\.$/],
+  [/ worth$/, /^(Every trade has its auto-(close|sell)|No trade is open)\.$/],
   // #19506
   [/ exit SOL SOL-USDC /, /^You have no SOL in trading any more\.$/],
   [/^column room activity /, /^Nothing has happened yet\./],
@@ -4196,7 +4213,7 @@ const KNOWN: readonly (readonly [view: RegExp, line: RegExp, unless?: RegExp])[]
   [/^desk waits$/, /^No$/],
   // True of the bookings, which are read; and of the coins in their wallet, the only ones it can see.
   [/^asked /, /^(Nothing was booked|No trade of yours closed) /, /trades|funding/],
-  [/^desk (first|positions)$/, /^No open positions$/, /positions/],
+  [/^desk (first|positions|a ticket and its stops)$/, /^No open positions$/, /positions/],
   [/^asked /, /^Your coins have no auto-sell, worth$/],
   // The review of an order whose side isn’t read yet names no side.
   [/ sure protect$/, /^(Stop, not set yet|(\. )?If the auto-exit only fills at #:?)$/],
@@ -4289,6 +4306,11 @@ const NEW: readonly Missing[] = [
   { positions: 'failed', worth: 'failed', rules: 'failed' },
   { orders: 'failed', 'coin stops': 'failed', funding: 'failed' },
   { orders: 'loading', 'coin stops': 'loading', trades: 'loading', worth: 'loading' },
+];
+/** Somebody comes back, and the newest isn't there yet, or can't be read. */
+const BACK: readonly Missing[] = [
+  { '*': 'loading', ...FIRST },
+  { '*': 'failed', ...FIRST },
 ];
 /** The same while the page shows a price 10% lower, or another day. */
 const MOMENTS: readonly Missing[] = [
@@ -4522,9 +4544,17 @@ beforeAll(async () => {
       partly.push({ missing: `new ${when} ${JSON.stringify(one)}`, seen: look(), whole, when });
     }
   };
+  const kept = Object.entries(localStorage);
   await comes(NEW, () => [now, opened]);
+  // Their own page remembers what they saw: it stands at once, and is told as what it was.
+  for (const one of BACK) {
+    w.lose(one);
+    for (const [name, value] of kept) localStorage.setItem(name, String(value));
+    await enter('ann', ME);
+    partly.push({ missing: `back ${JSON.stringify(one)}`, seen: look(), whole: () => [now, opened], when: 'now' });
+    if (one !== BACK.at(-1)) await enter('bo', `0x${'b0'.repeat(20)}`);
+  }
   w.lose({});
-  await enter('ann', ME);
   await act(async () => badHour());
   later = await read();
   await missing(LATER, () => [later], 'later');
