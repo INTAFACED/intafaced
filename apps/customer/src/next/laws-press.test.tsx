@@ -2846,20 +2846,33 @@ it('the desk: what the bar of the chart is told is what the chart becomes', asyn
   if (box.querySelectorAll(`.legend ${own}`).length !== many - 1) wrong.push('“Remove” keeps it');
   expect(wrong).toEqual([]);
 });
-// Catches: arrows on the tabs of a box that lead the wrong way or nowhere; they are for the keyboard alone.
+// Catches: arrows on the tabs of a box that lead the wrong way or nowhere, or that open a tab and leave the keyboard behind in the box they hid.
 it('the desk: the arrows go from tab to tab', async () => {
   boxesFull = true;
   await show(desktop(plugOf()));
-  const list = [...box.querySelectorAll<HTMLElement>('[role=tablist]')].find((x) => x.querySelectorAll('[data-tab]').length > 2)!,
-    all = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>('[role=tab]')],
-    on = (): number => all().findIndex((x) => x.getAttribute('aria-selected') === 'true'),
-    went = [on()];
-  for (const k of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft']) {
-    await key(all()[on()]!, k);
+  const list = [...box.querySelectorAll<HTMLElement>('[data-box]:not([hidden]) [role=tablist]')].find(
+      (x) => x.querySelectorAll('[data-tab]').length > 2,
+    )!,
+    tabs = [...list.querySelectorAll<HTMLElement>('[data-tab]')].map((x) => x.dataset['tab']!),
+    // The keyboard stands on a tab only when that tab is the open one, in the box that can be seen.
+    at = (): number => {
+      const tab = document.activeElement?.closest<HTMLElement>('[data-box]:not([hidden]) [role=tab][aria-selected=true]'),
+        id = tab?.dataset['tab'];
+      return id && tab.closest<HTMLElement>('[data-box]')!.dataset['box'] === id ? tabs.indexOf(id) : -1;
+    };
+  await act(async () => list.querySelector<HTMLElement>('[aria-selected=true]')!.focus());
+  const first = at(),
+    went: number[] = [],
+    // Once round to the right, over the last tab to the first, and once round to the left.
+    ways = [...tabs.map(() => 1), ...tabs.map(() => -1)];
+  expect(first).toBeGreaterThanOrEqual(0);
+  for (const d of ways) {
+    await key(document.activeElement!, d > 0 ? 'ArrowRight' : 'ArrowLeft');
     await settle();
-    went.push(on());
+    went.push(at());
   }
-  expect(went).toEqual([went[0], went[0]! + 1, went[0]! + 2, went[0]! + 1, went[0]]);
+  let to = first;
+  expect(went).toEqual(ways.map((d) => (to = (to + d + tabs.length) % tabs.length)));
 });
 // Catches: a “Smaller” that makes the desk bigger, or a size that doesn’t go back; the sums of the size have a test, its buttons none.
 it('the desk: its size goes down, up and back by the buttons that say so', async () => {
