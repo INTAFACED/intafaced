@@ -100,7 +100,7 @@ describe('what the order of a fill was', () => {
       let [asked, listsAsked] = [0, 0];
       const slowly = async <T>(what: string, value: T): Promise<T> => {
         steps.push(what);
-        await new Promise((resolve) => setTimeout(resolve, 1));
+        await Promise.resolve();
         steps.push(`${what} here`);
         return value;
       };
