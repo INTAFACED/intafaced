@@ -67,6 +67,11 @@
       "dependsOn": ["^build"],
       "outputs": []
     },
+    "intafaced-answers#typecheck": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "cache": false
+    },
     "lint": {
       "outputs": []
     },

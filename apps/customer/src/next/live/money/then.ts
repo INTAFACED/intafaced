@@ -41,6 +41,7 @@ import {
 } from './past';
 import { spending, wallet } from './reads';
 import { isHere, whichOne } from './settled';
+import { unlisted } from './unlisted';
 
 /** `recorded`: everything but Spending, whose past nobody keeps. For what has to be exact on paper. */
 export type Of = Counted | 'recorded';
@@ -441,6 +442,7 @@ function groundNow(key: string, firstOnly: boolean) {
     const empty = of === 'everything' ? emptyOf(get, lists.value) : [];
     const gap = lists.value.gaps.find((one) => (!atExchange(of) || one.of === 'trading') && !empty.includes(one));
     if (gap) return { missing: 'unread', why: `${gap.words}.` };
+    if (get(unlisted)) return LOADING;
     if (!all.value.pnl.known) return { missing: 'unread', why: 'The exchange doesn’t say what trading made.' };
     const { everything, holdings, stands } = seen.value;
     // what may leave a place is another question than what lies there

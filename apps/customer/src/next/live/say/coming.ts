@@ -5,7 +5,7 @@
  */
 import { sleep } from '@intafaced/contracts/sleep';
 import { WAIT_LONGEST_MS } from '@intafaced/contracts/alert-wait';
-import { soundsLikeQuestion } from '../../base/command/question-words';
+import { soundsLikeQuestion } from '../../base/command/shared-words';
 import { stoodAt } from '../../base/first-picture';
 import { withoutForeign } from '../../base/foreign-money';
 import { freeMoments } from '../../base/free';

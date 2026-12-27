@@ -5,7 +5,7 @@
 import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { questionsOn } from '../../base/command/suggestion.ts';
-import { soundsLikeQuestion } from '../../base/command/question-words.ts';
+import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
