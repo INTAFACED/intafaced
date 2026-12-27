@@ -6,6 +6,7 @@ import { livePrices } from '../apps/customer/speed/replay.mjs';
 import { recording, serve } from './server.mjs';
 const [dists, out] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
+if (process.env.PART === 'rooms-keeps') await import('./cachetest.mjs');
 if (process.env.PART === 'rooms-safari') await import('./safari.mjs');
 const ROOMS = { 'home-win': { viewport: { width: 1536, height: 730 }, deviceScaleFactor: 1.25 }, 'home-mac': { viewport: { width: 1710, height: 980 }, deviceScaleFactor: 2 }, phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } };
 const room = process.env.PART.replace('rooms-', ''), how = ROOMS[room], TIMES = +(process.env.TIMES ?? 3), CACHED = +(process.env.CACHED ?? 20);
