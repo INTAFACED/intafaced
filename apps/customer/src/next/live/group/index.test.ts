@@ -1,0 +1,150 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from 'vitest';
+import type { GroupInvite } from '@intafaced/contracts/trade-venue-groups';
+import type { ApiResult } from '../../../shared/api';
+import type { Store } from '../store';
+import { createGroup, type GroupDeps } from './index';
+
+const ME = '0x1111111111111111111111111111111111111111';
+const INVITE: GroupInvite = {
+  code: 'F3VgSKeCTZf1anc5',
+  name: 'Night desk',
+  ledBy: '@nightdesk',
+  version: 1,
+  cost: { exchangeBps: '4.5', leaderBps: '0.3', appBps: '0.2', mostBps: '0.5' },
+};
+const box = <T>(first: T): Store<T> & { put(next: T): void } => {
+  let now = first;
+  const all = new Set<() => void>();
+  return {
+    read: () => now,
+    watch: (f) => {
+      all.add(f);
+      return () => void all.delete(f);
+    },
+    put(next) {
+      now = next;
+      for (const f of all) f();
+    },
+  };
+};
+const ok = <T>(data: T): ApiResult<T> => ({ ok: true, data });
+const silent: ApiResult<never> = { ok: false, reason: 'uncertain', message: 'No answer.' };
+
+function setUp(over: { invite?: GroupInvite; agreed?: boolean; fee?: string } = {}) {
+  let said: GroupInvite | null = over.invite ?? INVITE,
+    group: GroupInvite | null = null,
+    agreed = over.agreed ?? false;
+  const user = box<string | null>('u1'),
+    wallet = box<string | null>(ME),
+    door = {
+      invite: vi.fn(async () => ok({ invite: said })),
+      mine: vi.fn(async () => ok({ group })),
+      join: vi.fn(async (_owner: string, invite: GroupInvite): Promise<ApiResult<{ group: GroupInvite | null }>> =>
+        ok({ group: (group = invite) }),
+      ),
+    },
+    agree = vi.fn(async () => {
+      agreed = true;
+      return null;
+    });
+  const deps: GroupDeps = {
+    door,
+    userId: user,
+    wallet,
+    open: async () => null,
+    fee: () => ({ bps: over.fee ?? '0.5', agreed }),
+    look: async () => undefined,
+    agree,
+  };
+  const plug = createGroup(deps);
+  return { plug, door, agree, user, wallet, say: (next: GroupInvite | null) => (said = next), isIn: (next: GroupInvite) => (group = next) };
+}
+async function read(plug: ReturnType<typeof createGroup>) {
+  plug.invite(INVITE.code);
+  await vi.waitFor(() => expect(plug.invite(INVITE.code).read().is).toBe('known'));
+  const now = plug.invite(INVITE.code).read();
+  if (now.is !== 'known' || !now.value) throw new Error('no invitation');
+  return now.value;
+}
+
+describe('a leader’s link inside the app', () => {
+  // Catches: a part that is rounded, so that the three no longer make up what the trade costs.
+  it('keeps every digit of the three parts', async () => {
+    const { plug } = setUp({
+      invite: { ...INVITE, cost: { exchangeBps: '4.5', leaderBps: '0.299997', appBps: '0.200003', mostBps: '0.5' } },
+    });
+    expect((await read(plug)).cost).toEqual({ exchange: '0.00045', leader: '0.0000299997', ours: '0.0000200003', most: '0.00005' });
+  });
+
+  // Catches: a second press that signs or joins once more.
+  it('signs once and joins once, however often it is pressed', async () => {
+    const { plug, door, agree } = setUp(),
+      group = await read(plug);
+    expect(await Promise.all([plug.join(group), plug.join(group)])).toEqual([null, null]);
+    expect(await plug.join(group)).toBeNull();
+    expect(agree).toHaveBeenCalledTimes(1);
+    expect(door.join.mock.calls.every(([owner, words]) => owner === ME && words === door.join.mock.calls[0]![1])).toBe(true);
+    expect(door.join).toHaveBeenCalledTimes(2);
+    expect(plug.mine.read()).toMatchObject({ value: { code: INVITE.code } });
+  });
+
+  // Catches: somebody who joins on terms that changed after they read them, or whose wallet signs another number than the page says.
+  it.each([
+    ['another version', { ...INVITE, version: 2 }, '0.5'],
+    ['another price', { ...INVITE, cost: { ...INVITE.cost, leaderBps: '0.4', appBps: '0.1' } }, '0.5'],
+    ['another number to sign', INVITE, '2.5'],
+  ])('signs nothing on %s', async (_what, then, fee) => {
+    const { plug, door, agree, say } = setUp({ fee }),
+      group = await read(plug);
+    say(then);
+    expect(await plug.join(group)).toMatchObject({ refused: 'next.group_changed' });
+    expect(agree).not.toHaveBeenCalled();
+    expect(door.join).not.toHaveBeenCalled();
+  });
+
+  // Catches: a join that arrived while its answer was lost, told as a failure.
+  it('asks whether it arrived when no answer came', async () => {
+    const { plug, door, isIn } = setUp({ agreed: true }),
+      group = await read(plug);
+    door.join.mockImplementationOnce(async (_o, invite) => {
+      isIn(invite);
+      return silent;
+    });
+    expect(await plug.join(group)).toBeNull();
+    expect(door.join).toHaveBeenCalledTimes(1);
+  });
+  it('says so when it didn’t arrive', async () => {
+    const { plug, door } = setUp({ agreed: true }),
+      group = await read(plug);
+    door.join.mockResolvedValueOnce(silent);
+    expect(await plug.join(group)).not.toBeNull();
+    expect(plug.mine.read()).toMatchObject({ value: null });
+  });
+
+  // Catches: one person’s wallet joining after another has signed in meanwhile, and their group shown to the next one.
+  it('stops when somebody else is signed in by then, and shows nobody another one’s group', async () => {
+    const { plug, door, agree, user } = setUp(),
+      group = await read(plug);
+    agree.mockImplementationOnce(async () => {
+      user.put('u2');
+      return null;
+    });
+    expect(await plug.join(group)).toMatchObject({ refused: 'next.another_person' });
+    expect(door.join).not.toHaveBeenCalled();
+    user.put(null);
+    expect(plug.mine.read()).toMatchObject({ value: null });
+  });
+
+  // Catches: a link that leads nowhere shown as one that can’t be read, and the other way round.
+  it('tells a link that leads nowhere from one that can’t be read', async () => {
+    const dead = setUp();
+    dead.say(null);
+    dead.plug.invite('nothing-here');
+    await vi.waitFor(() => expect(dead.plug.invite('nothing-here').read()).toMatchObject({ is: 'known', value: null }));
+    const away = setUp();
+    away.door.invite.mockResolvedValue(silent as never);
+    away.plug.invite('nothing-here');
+    await vi.waitFor(() => expect(away.plug.invite('nothing-here').read().is).toBe('unknown'));
+  });
+});

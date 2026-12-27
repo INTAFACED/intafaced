@@ -1,0 +1,224 @@
+/**
+ * A leader's link, opened in the app: who asks, what a trade costs, and what they will see. Read in seconds, joined with one press. Every amount is
+ * worked out from what an order here really carries, to its last digit. The Mac and the phone each lay these pieces out in glass of their own.
+ */
+import { useState, type JSX, type ReactNode } from 'react';
+import { add, mul, places } from '../../base/dec.ts';
+import { money } from '../../base/format.ts';
+import { useLive } from '../../base/use-live.ts';
+import { still } from '../../base/known.ts';
+import type { Dec, Known, Live, Plug, Who } from '../../plug.ts';
+import type { Group, GroupCost } from '../../plug/group.ts';
+import { known } from '../columns/trail.ts';
+import './group.css';
+
+const NOTHING: Live<never> = still<never>({ is: 'unknown', why: 'Invitations can’t be read right now.' });
+const NOBODY: Live<Group | null> = still<Group | null>({ is: 'known', value: null, at: 0 });
+
+/** Every digit an amount has, and never fewer than two after the point. */
+export const exactly = (a: Dec): string => `$${money(a, { places: Math.max(2, places(a)) })}`;
+export const percentOf = (share: Dec): string => {
+  const a = mul(share, '100', 'half-up');
+  return `${money(a, { places: places(a) })}%`;
+};
+export interface Costs {
+  readonly exchange: Dec;
+  readonly leader: Dec;
+  readonly ours: Dec;
+  readonly all: Dec;
+}
+/** What a trade of this many dollars costs, part by part. */
+export function costsOf(cost: GroupCost, dollars: Dec): Costs {
+  const [exchange, leader, ours] = [cost.exchange, cost.leader, cost.ours].map((share) => mul(share, dollars, 'half-up')) as [
+    Dec,
+    Dec,
+    Dec,
+  ];
+  return { exchange, leader, ours, all: add(exchange, leader, ours) };
+}
+/** How the leader is called in a sentence. */
+export const leaderOf = (g: Group): string => g.ledBy ?? 'the leader';
+
+export interface AtInvite {
+  readonly code: string;
+  readonly said: Known<Group | null>;
+  readonly group: Group | null;
+  readonly who: Who | null;
+  /** They trade in this very group. */
+  readonly isIn: boolean;
+  /** They trade in another one. */
+  readonly other: Group | null;
+  readonly busy: boolean;
+  readonly no: string | null;
+  press(): void;
+  again(): void;
+}
+/** Everything the page knows and does. `enter`: to where an account is made; `start`: to the first trade. */
+export function useInvite(plug: Plug, code: string, enter: () => void, start: () => void): AtInvite {
+  const part = plug.group,
+    said = useLive<Group | null>(part?.invite(code) ?? NOTHING),
+    mine = known(useLive(part?.mine ?? NOBODY)),
+    who = known(useLive(plug.who)),
+    [busy, wait] = useState(false),
+    [no, refuse] = useState<string | null>(null),
+    group = 'value' in said ? said.value : null,
+    isIn = !!mine && mine.code === code;
+  return {
+    code,
+    said,
+    group,
+    who,
+    isIn,
+    other: mine && !isIn ? mine : null,
+    busy,
+    no,
+    again: () => part?.again(code),
+    press() {
+      if (!part || !group || busy) return;
+      if (isIn) return start();
+      if (who?.as === 'visitor') return enter();
+      wait(true);
+      refuse(null);
+      void part
+        .join(group)
+        .then(
+          (refused) => (refused ? refuse(refused.words) : start()),
+          () => refuse('Something stopped on the way. Look whether you are in before you press again.'),
+        )
+        .finally(() => wait(false));
+    },
+  };
+}
+
+const Rows = ({ children }: { children: ReactNode }): JSX.Element => <dl className="gi-rows">{children}</dl>;
+const Line = ({ name, of, note, mark }: { name: ReactNode; of: string; note?: string; mark?: string }): JSX.Element => (
+  <div className="gi-line">
+    <dt>
+      {mark ? <i className={`gi-dot ${mark}`} aria-hidden /> : null}
+      {name}
+      {note ? <small>{note}</small> : null}
+    </dt>
+    <dd>{of}</dd>
+  </div>
+);
+
+export function Asks({ group }: { group: Group }): JSX.Element {
+  return (
+    <header className="gi-asks">
+      <p>{group.ledBy ? `${group.ledBy} invites you to` : 'You are invited to'}</p>
+      <h1>{group.name}</h1>
+      <p className="gi-lead">
+        You trade for yourself, with your own money. Whenever you do, {leaderOf(group)} gets a part of the fee you pay anyway.
+      </p>
+    </header>
+  );
+}
+
+const SIZES: readonly Dec[] = ['100', '1000', '10000'];
+export function Costs({ group }: { group: Group }): JSX.Element {
+  const [size, pick] = useState<Dec>('1000'),
+    c = costsOf(group.cost, size),
+    wide = (part: Dec): { flexGrow: number } => ({ flexGrow: Number(part) / Number(c.all) || 0 });
+  return (
+    <>
+      <div className="gi-head">
+        <h2>What a trade costs</h2>
+        <div className="gi-sizes" role="radiogroup" aria-label="Size of the trade">
+          {SIZES.map((s) => (
+            <button key={s} type="button" role="radio" aria-checked={s === size} onClick={() => pick(s)}>
+              ${money(s, { places: 0 })}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="gi-sum">
+        <b>{exactly(c.all)}</b>
+        <span>each time you buy or sell for ${money(size, { places: 0 })}</span>
+      </p>
+      <div className="gi-bar" aria-hidden>
+        <i className="ex" style={wide(c.exchange)} />
+        <i className="le" style={wide(c.leader)} />
+        <i className="us" style={wide(c.ours)} />
+      </div>
+      <Rows>
+        <Line mark="ex" name="The exchange" of={exactly(c.exchange)} />
+        <Line mark="le" name={leaderOf(group)} of={exactly(c.leader)} />
+        <Line mark="us" name="INTAFACED" of={exactly(c.ours)} />
+      </Rows>
+      <p className="gi-foot">Without the group you pay the same {exactly(c.all)}. An order that waits for its price costs less.</p>
+    </>
+  );
+}
+
+export function Sees({ group }: { group: Group }): JSX.Element {
+  const { leader } = costsOf(group.cost, '1000');
+  return (
+    <>
+      <div className="gi-head">
+        <h2>What {leaderOf(group)} sees of you</h2>
+      </div>
+      <div className="gi-seen">
+        <span className="gi-face" aria-hidden>
+          7
+        </span>
+        <b>Member 7</b>
+        <span>has traded</span>
+        <em>about ${money(mul(leader, '100', 'half-up'), { places: 0 })} for them</em>
+      </div>
+      <ul className="gi-never">
+        {['Your name', 'Your address', 'Your balance', 'Your coins', 'Any single trade'].map((w) => (
+          <li key={w}>{w}</li>
+        ))}
+      </ul>
+      <p className="gi-foot">
+        Trades on the exchange are public, without names. In a small group {leaderOf(group)} could still work out which ones are yours.
+      </p>
+    </>
+  );
+}
+
+/** The one press, and what it does. */
+export function Join({ at }: { at: AtInvite }): JSX.Element | null {
+  const { group, who, isIn, other, busy, no } = at;
+  if (!group) return null;
+  const visitor = who?.as === 'visitor',
+    say = isIn ? 'Make your first trade' : busy ? 'Joining…' : visitor ? `Sign up and join` : `Join ${group.name}`,
+    under = isIn
+      ? `You are in ${group.name}. Leave whenever you like.`
+      : other
+        ? `You trade in ${other.name} now. Leave that group first, in your account.`
+        : `One signature: a trade never pays more than ${percentOf(group.cost.most)} beside the exchange. Leave whenever you like.`;
+  return (
+    <div className="gi-join">
+      <button type="button" className="press" disabled={busy || !who || !!other} onClick={at.press}>
+        {say}
+      </button>
+      <p className={no ? 'gi-no' : undefined} role={no ? 'alert' : undefined}>
+        {no ?? under}
+      </p>
+    </div>
+  );
+}
+
+/** While there is no invitation to draw: it loads, it can't be read, or the link leads nowhere. */
+export function NoInvite({ at, home }: { at: AtInvite; home: () => void }): JSX.Element {
+  const { said } = at;
+  if (said.is === 'loading')
+    return (
+      <p className="gi-wait" role="status">
+        Opening the invitation…
+      </p>
+    );
+  const dead = 'value' in said;
+  return (
+    <header className="gi-asks" role="status">
+      <h1>{dead ? 'This link leads to no group' : 'The invitation can’t be read right now'}</h1>
+      <p className="gi-lead">{dead ? 'Ask whoever sent it for the whole link, and open that one.' : said.why}</p>
+      <div className="gi-join">
+        <button type="button" className="press" onClick={dead ? home : at.again}>
+          {dead ? 'Look around' : 'Try again'}
+        </button>
+      </div>
+    </header>
+  );
+}

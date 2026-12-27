@@ -21,6 +21,8 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
+import { createGroup } from './group';
+import { groupDoor } from './group/door';
 import { createReplay } from './replay';
 import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
@@ -802,6 +804,22 @@ const plug: Plug = {
   }),
   person,
   replay: createReplay(() => api.read(), owner),
+  group: createGroup({
+    door: groupDoor(() => api.read()),
+    userId,
+    wallet: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+    open: connect,
+    fee() {
+      const mine = connected(),
+        on = access.status();
+      if (!mine || !on) return null;
+      if (!on.builder) return { bps: '0', agreed: true };
+      const agreed = access.feeAgreed(mine);
+      return agreed === null ? null : { bps: on.builder.feeBps, agreed };
+    },
+    look: () => access.look(),
+    agree: () => allow('fee'),
+  }),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft) {

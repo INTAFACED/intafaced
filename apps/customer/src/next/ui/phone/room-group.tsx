@@ -1,0 +1,55 @@
+/** A leader's invitation on the phone: one page, read from the top down, with the one press under the thumb. */
+import type { JSX } from 'react';
+import type { Plug } from '../../plug.ts';
+import { Asks, Costs, Join, NoInvite, Sees, useInvite } from '../group/index.tsx';
+import { Mark } from '../columns/mark.tsx';
+import { Pane } from './pool.tsx';
+
+export function GroupRoom({
+  plug,
+  code,
+  enter,
+  start,
+  home,
+}: {
+  plug: Plug;
+  code: string;
+  enter(part?: string): void;
+  start(): void;
+  home(): void;
+}): JSX.Element {
+  const at = useInvite(plug, code, () => enter('new'), start);
+  return (
+    <div className="gi-phone">
+      <div className="gi-top">
+        <button type="button" className="gi-brand" onClick={home} aria-label="INTAFACED, to Home">
+          <Mark />
+          <span>INTAFACED</span>
+        </button>
+        {at.who?.as === 'visitor' ? (
+          <button type="button" className="gi-quiet" onClick={() => enter()}>
+            Sign in
+          </button>
+        ) : null}
+      </div>
+      {at.group ? (
+        <>
+          <Asks group={at.group} />
+          <Pane className="gi-pane" label="What a trade costs">
+            <Costs group={at.group} />
+          </Pane>
+          <Pane className="gi-pane" label="What they see">
+            <Sees group={at.group} />
+          </Pane>
+          <div className="gi-dock float">
+            <Join at={at} />
+          </div>
+        </>
+      ) : (
+        <Pane className="gi-pane">
+          <NoInvite at={at} home={home} />
+        </Pane>
+      )}
+    </div>
+  );
+}

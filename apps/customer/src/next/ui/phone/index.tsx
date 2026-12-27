@@ -18,6 +18,7 @@ import type { ProductProps, Visit } from '../../base/house.ts';
 import { askMoney } from '../../base/ask-ahead.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
 import { recordedAt, recordedOnPhone } from '../../base/recorded.ts';
+import { invitedTo } from '../../base/invited.ts';
 import { isOwn } from '../../places.ts';
 import type { MarketId, Plug } from '../../plug.ts';
 import { askChart } from '../columns/chart.tsx';
@@ -53,6 +54,9 @@ const ActivityRoom = later<object>(() => import('./room-activity.tsx').then((m) 
 const ReplayRoom = later<{ plug: Plug; back: () => void; toTrades?: () => void; phone: boolean; leave?: ProductProps['leave'] }>(() =>
   import('../replay/asked.tsx').then((m) => m.AskedReplayRoom),
 );
+const GroupRoom = later<{ plug: Plug; code: string; enter(part?: string): void; start(): void; home(): void }>(() =>
+  import('./room-group.tsx').then((m) => m.GroupRoom),
+);
 const Sheets = later<SheetProps>(() => import('./sheet.tsx').then((m) => m.SheetIs));
 /** For whoever arrives on a sheet: it is drawn together with the page. */
 export const sheetsHere = Sheets.prefetch;
@@ -61,13 +65,13 @@ const Tuner = later<{ shut(): void }>(
   (p) => p.shut,
 );
 /** `ten`: the recorded trade somebody took over. */
-type PhoneRoom = Room | 'replay' | 'ten';
-const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, replay: ReplayRoom, ten: TenRoom };
+type PhoneRoom = Room | 'replay' | 'ten' | 'group';
+const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, replay: ReplayRoom, ten: TenRoom, group: GroupRoom };
 /** The rooms of the dock, in the order they are built. */
 const BESIDE = ['markets', 'money', 'activity'] as const;
 type Beside = (typeof BESIDE)[number];
-/** These two have no dock: whoever is in one is in the middle of something. */
-const bare = (r: PhoneRoom): r is 'replay' | 'ten' => r === 'replay' || r === 'ten';
+/** These have no dock: whoever is in one is in the middle of something. */
+const bare = (r: PhoneRoom): r is 'replay' | 'ten' | 'group' => r === 'replay' || r === 'ten' || r === 'group';
 /** What opens a sheet: a press in a room. Signing in leads to the door. */
 const OPENS = '.ph .room :is(button, [role=button]):not([type=submit], .to-door)';
 const nearRoom = (r: PhoneRoom): void => (r === 'home' ? undefined : LATER[r].near());
@@ -97,6 +101,8 @@ function begin(
   plug: Plug,
 ): { room: PhoneRoom; page: Page | null; first: PhoneRoom; have: number; part?: TenPart | undefined } {
   const kept = stepAt(history.state);
+  // Under the door the address says nothing about whose link it was.
+  invitedTo(at);
   // A press that was on its way leads to its trade, which says what became of it.
   if (kept) {
     const [pressed, over] = [pressedIn(history.state), kept.over ?? null],
@@ -106,7 +112,9 @@ function begin(
   // The address of a recorded trade is the desk's own, so a link opens the same one on both.
   if (at?.room === 'desk' && recordedOnPhone() && recordedAt()) return { room: 'ten', page: null, first: 'ten', have: 0 };
   const room: PhoneRoom =
-    at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' || at?.room === 'replay' ? at.room : 'home';
+    at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' || at?.room === 'replay' || at?.room === 'group'
+      ? at.room
+      : 'home';
   // The desk needs a big screen: a link to a market of it, as notices carry, opens that coin's page here, or its stop sheet when `stop=1`.
   const page =
     at?.room === 'desk' && at.market
@@ -196,7 +204,9 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                 ? { room: 'account' }
                 : room === 'ten'
                   ? { room: 'desk', ...(hour.current ? { part: hour.current } : {}) }
-                  : { room },
+                  : room === 'group'
+                    ? { room, ...(invitedTo() ? { part: invitedTo()! } : {}) }
+                    : { room },
         );
       if (on) history.pushState(step, '', url);
       else history.replaceState(step, '', url);
@@ -462,6 +472,14 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                         <MarketsRoom />
                       ) : r === 'money' ? (
                         <MoneyRoom />
+                      ) : r === 'group' ? (
+                        <GroupRoom
+                          plug={plug}
+                          code={invitedTo(at) ?? ''}
+                          enter={(part) => leave?.({ room: 'door', ...(part ? { part } : {}) })}
+                          start={() => open({ k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' })}
+                          home={home}
+                        />
                       ) : r === 'replay' ? (
                         <ReplayRoom plug={plug} back={() => visit('home')} toTrades={() => visit('activity')} phone leave={leave} />
                       ) : r === 'ten' ? (

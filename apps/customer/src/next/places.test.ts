@@ -205,7 +205,9 @@ describe('an address from before', () => {
   // Catches: a room in the search line or in the code that nothing draws, so that a press on it does nothing or opens an empty page.
   it('leaves no room of the house without a place', () => {
     for (const room of PLACES)
-      expect(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'replay']).toContain(whereIs({ room }).room);
+      expect(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'replay', 'group']).toContain(
+        whereIs({ room }).room,
+      );
     expect(visitAt({ pathname: '/replay', search: '' })).toEqual({ room: 'replay' });
     expect(hrefOf({ room: 'replay' })).toBe('/replay');
     expect(whereIs({ room: 'account', part: 'telling' })).toEqual({ room: 'account', part: 'telling' });

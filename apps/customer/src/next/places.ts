@@ -1,11 +1,11 @@
 /** The address of every room, and the room of every address, also of those that only the app before this one had. */
 import { DESK_PATHS } from '../app/desk-paths';
-import { NEXT_COIN, NEXT_DEAL } from '../app/next-paths';
+import { NEXT_COIN, NEXT_DEAL, NEXT_JOIN } from '../app/next-paths';
 import type { Room, Visit } from './base/house';
 import type { NowhereId } from './base/nowhere';
 
 const DESK = '/trade/futures';
-const PATHS: Readonly<Record<Exclude<Room, 'coin' | 'deal'>, string>> = {
+const PATHS: Readonly<Record<Exclude<Room, 'coin' | 'deal' | 'group'>, string>> = {
   desk: DESK,
   home: '/home',
   markets: '/trade',
@@ -112,6 +112,7 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
       return { room: 'home' };
     }
   }
+  if (path.startsWith(NEXT_JOIN)) return { room: 'group', part: path.slice(NEXT_JOIN.length) };
   if (NEXT_DEAL.test(path)) {
     try {
       const [market, part] = path.split('/').slice(2).map(decodeURIComponent);
@@ -147,6 +148,7 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
 
 export function hrefOf(to: Visit): string {
   if (to.room === 'coin') return to.part ? NEXT_COIN + encodeURIComponent(to.part) : PATHS.home;
+  if (to.room === 'group') return to.part ? NEXT_JOIN + to.part : PATHS.home;
   if (to.room === 'deal')
     return to.market
       ? `/deal/${[to.market, to.part]
@@ -184,6 +186,7 @@ export const ROOM_AUTH: Readonly<Record<Room, 'public' | 'private'>> = {
   door: 'public',
   deal: 'private',
   replay: 'public',
+  group: 'public',
 };
 const DRAWN: ReadonlySet<Room> = new Set<Room>([
   'desk',
@@ -196,6 +199,7 @@ const DRAWN: ReadonlySet<Room> = new Set<Room>([
   'door',
   'deal',
   'replay',
+  'group',
 ]);
 /** Where a room really is: one that nothing here draws opens what its address opens. */
 export const whereIs = (to: Visit): Visit => (DRAWN.has(to.room) ? to : visitAt(new URL(hrefOf(to), 'https://here.invalid')));
