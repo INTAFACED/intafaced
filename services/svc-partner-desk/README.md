@@ -87,12 +87,12 @@ real, prices move, and what happened is kept over restarts, so a leader sees the
 | `pnpm db:migrate` | Migrations, only forward                                                   |
 
 **Before you change what decides about an order or a day** (`src/domain/settle.ts`, `look.ts`, `chain.ts`, `judge.ts`, `statement.ts`), run
-`pnpm test:long`. It takes about half an hour and is not part of any check. `RANDOM_RUNS=400 RANDOM_SEED=1 pnpm test:long test/e2e/random.test.ts`
+`pnpm test:long`. No check does it, because it takes too long for every change. `RANDOM_RUNS=400 RANDOM_SEED=1 pnpm test:long test/e2e/random.test.ts`
 runs random desks alone: at an exchange that loses answers, shows trades late or never and pays too little, while the service is killed.
 On 27 December 2026, 800 of them were right.
 
-Every situation stays there because a mistake planted in the code was caught by it and by nothing in `pnpm test`. All tests of the version
-this one was made from, more than 100 further ones, ran green against this service on the same day. They stand in git at the tag
+What only runs there stays because it caught a fault, or a mistake planted in the code, that nothing in `pnpm test` had caught. The version
+this one was made from had more than 100 further tests. They ran green against this service on the same day and stand in git at the tag
 `desks-all-tests-2026-12-27`, with a `test:long` of their own.
 
 ## What a leader is told

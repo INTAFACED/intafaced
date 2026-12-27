@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { threadId } from 'node:worker_threads';
 import postgres from 'postgres';
 import { until } from '@intafaced/feature-test-kit';
 import { inject } from 'vitest';
@@ -75,7 +76,8 @@ export class World {
 
   /** With `realDefaults`, every wait, cache and limit is what a real service has. */
   static async open(settings: Record<string, string> = {}, realDefaults = false): Promise<World> {
-    const name = `partner_desk_${process.pid}_${(databases += 1)}_test`;
+    // The number of the worker too: where several files run at once, they are threads of one process.
+    const name = `partner_desk_${process.pid}_${threadId}_${(databases += 1)}_test`;
     const steps = [performance.now()];
     const admin = postgres(inject('postgresUrl'), { max: 1 });
     await admin.unsafe(`CREATE DATABASE ${name}`);

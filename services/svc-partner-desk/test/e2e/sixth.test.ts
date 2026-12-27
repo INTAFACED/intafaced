@@ -186,3 +186,19 @@ describe('2b. a reduce-only order whose size nobody can explain, and a trade of 
     200_000,
   );
 });
+
+describe('3 and 5. what we know of an approval', () => {
+  // Catches: a trade came without our fee, and the next orders go out without it as well (project-state#5738); no ordinary test has a
+  // trade that arrives without the fee that was agreed.
+  it('a trade that arrives without the fee has the approval read again before the next order', async () => {
+    world = await World.open();
+    const { leader, desk, member } = await world.desk();
+    await member.trade('paid');
+    await world.set({ withoutFee: true, approve: { user: member.address, builder: world.builder, max: 0 } });
+    const free = await member.trade('free');
+    expect(free).toMatchObject({ state: 'filled', appFee: '0', feeAsAgreed: false });
+    await expect(member.trade('next')).rejects.toMatchObject({ code: 'approval.too_low' });
+    const { ordersWithoutAgreedFee } = await leader.statement(desk.id);
+    expect(ordersWithoutAgreedFee).toMatchObject([{ orderId: free.id, account: member.address, agreedFee: '0.5', chargedFee: '0' }]);
+  });
+});
