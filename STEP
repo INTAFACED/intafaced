@@ -1,5 +1,5 @@
-page.setDefaultTimeout(2500);
-await page.goBack(); await page.waitForTimeout(1500); await t.snap('12-back-from-desk'); print('back ->', page.url());
-const q = page.locator('input[aria-label="Search or say what to do"]'); await q.click();
-for (const s of ['how do I close a trade','close my trade','move my stop to 1560','add a target at 1700','why am i down']) { await q.fill(s); await page.waitForTimeout(900); print('##',s,'=>',(await page.evaluate(()=>{const i=document.querySelector('input[aria-label="Search or say what to do"]'); let e=i; for(let k=0;k<7&&e.parentElement;k++){e=e.parentElement; if(e.innerText.length>30&&e.tagName!=='BODY') break;} return e.innerText.replace(/\n+/g,' / ').slice(0,260)}))); }
-await t.snap('13-ask-with-trade');
+page.setDefaultTimeout(2500); await page.keyboard.press('Escape');
+await page.locator('button:visible',{hasText:/^\s*Home\s*$/}).first().click(); await page.waitForTimeout(900);
+await page.getByText('Open trades').first().waitFor(); await page.locator('text=/Long 20/').first().click(); await page.waitForTimeout(1300);
+await page.locator('button:visible',{hasText:/^\s*Close\s*$/}).last().click(); await page.waitForTimeout(1300); await t.snap('14-close');
+print((await page.evaluate(()=>[...document.querySelectorAll('[role=dialog]')].filter(d=>d.offsetParent).map(d=>d.innerText).join(' || '))).replace(/\n+/g,' / ').slice(0,1200));
