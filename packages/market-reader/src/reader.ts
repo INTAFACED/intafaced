@@ -18,17 +18,16 @@ import {
   dexOf,
   intervalMsOf,
   openStream,
-  PING,
   platformFetch,
   platformSocket,
-  streamMessage,
   type ReaderFetch,
   type ReaderSocket,
   type Subscription,
 } from './door.js';
 import { Candles, type CandleAsk, type CandlesSoFar, type CandleWindow } from './candles.js';
 import { FUNDINGS_PER_READ, InfoLine, type LineReport } from './info.js';
-import { listOf, pricesOf, quickMarkOf, type MarketList } from './listing.js';
+import { isFirst, keyOf, Line, type Message } from './line.js';
+import { listOf, pricesOf, type MarketList } from './listing.js';
 import { MinuteBudget } from './pace.js';
 import { SeriesCache } from './series.js';
 import { NewTrades, tradeOf } from './trades.js';
@@ -48,7 +47,6 @@ import {
 const TICK_MS = 1_000;
 /** A look at what rests far from the price: everybody who looks at one market shares one read. */
 const WIDE_BOOK_MS = 5_000;
-const PING_MS = 4_000;
 const OPEN_MS = 20_000;
 const SILENT_MS = 10_000;
 const STILL_MS = 15_000;
@@ -68,7 +66,8 @@ const QUIET_BOOK_MS = 60_000;
 const QUIET_BOOKS_PER_TICK = 5;
 const RENEW_MAX_MS = 60_000;
 const WARN_AGAIN_MS = 600_000;
-/** External: one address may hold 1,000 subscriptions and send 2,000 messages a minute. */
+/** External: one address may hold 1,000 subscriptions, over all its connections, and send 2,000 messages a minute. */
+const MOST_AT_ONE_ADDRESS = 1_000;
 const MOST_SUBSCRIPTIONS = 900;
 /**
  * External: the quick prices say each new mark of every market about once a second, and never later than a market's own prices do (6,812 steps of 150
@@ -80,15 +79,20 @@ const OWN_PRICES_MS = 5_000;
 const QUICK_STILL_MS = 10_000;
 /** A price that has not changed is told again this often, so a quiet market is never taken for one whose prices stopped. */
 const SAME_PRICES_AGAIN_MS = 15_000;
-const SENDS_PER_MINUTE = 1_200;
 /**
- * External: the exchange takes in one message of a connection after another, about 65 a second (measured 27 Dec 2026). When all of a start went out at
- * once, a book somebody asked for a moment later came behind all of them, up to 7.6 seconds late. With no more than this unanswered it comes after half
- * a second, and the last of the start is there as soon as before.
+ * External: the exchange ends every connection after about three hours, and what is told in between is lost. So a second one takes over before that.
+ * It also goes by what came over it, in case the exchange counts that.
  */
-const MOST_UNANSWERED = 25;
-/** One that is not answered by then no longer counts among them, whatever became of the others. */
-const ANSWERS_MS = 1_000;
+const CHANGE_AFTER_MS = 7_500_000;
+const CHANGE_AFTER_MESSAGES = 2_500_000;
+/** The second one says the same as the first within a second of its opening. After this long it is given up. */
+const SAME_MS = 30_000;
+const CHANGE_AGAIN_MS = 30_000;
+const CHANGE_AGAIN_MAX_MS = 300_000;
+/** What comes over after the change, a few each second: several copies at one address may change at the same time. */
+const MOVED_PER_TICK = 4;
+const MOST_ON_BOTH = 8;
+const MOVING_MS = 600_000;
 const MOST_FUNDING_PAGES = 20;
 const FUNDING_SETTLE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -105,6 +109,8 @@ export interface MarketReaderOptions {
   readonly kept?: KeptCandles | null;
   /** Offline synthetic test markets only: bypasses the exchange's per-minute read-weight throttle. */
   readonly unpaced?: boolean;
+  /** After how long, or how many messages, another connection takes over. Less only to measure it. */
+  readonly changeAfter?: { readonly ms?: number; readonly messages?: number };
 }
 
 export interface MarketReaderStatus {
@@ -116,6 +122,9 @@ export interface MarketReaderStatus {
   readonly books: number;
   readonly messages: number;
   readonly restarts: number;
+  /** How old the connection is that carries the markets, and how often a new one took over from an old one. */
+  readonly lineMs: number | null;
+  readonly changes: number;
 }
 
 interface Coin {
@@ -151,38 +160,8 @@ interface Listing {
   readonly lists: ReadonlyMap<string, MarketList>;
 }
 
-interface Message {
-  readonly method: 'subscribe' | 'unsubscribe';
-  readonly wanted: Subscription;
-  /** The later one has the higher number. */
-  readonly no: number;
-}
-
-interface Link {
-  readonly socket: ReaderSocket;
-  readonly startedMs: number;
-  open: boolean;
-  heardMs: number;
-  movedMs: number;
-  pingedMs: number;
-  /** Messages the exchange has not answered yet, the oldest first: it answers them in turn. */
-  sent: { readonly message: Message; readonly atMs: number }[];
-  /**
-   * The books it was told to stop, each with the number of the last such message, until it has confirmed the request after that. What comes before is
-   * still the old one.
-   */
-  readonly ending: Map<string, number>;
-  fastPricesBroken: boolean;
-  /** What the quick prices last said of each coin, and when they last came. */
-  readonly marks: Map<string, string>;
-  marksMs: number;
-  readonly pricesMs: Map<string, number>;
-}
-
 const NEVER = Number.POSITIVE_INFINITY;
 const dexOfCoin = (coin: string): string => (coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '');
-const keyOf = (wanted: Subscription): string =>
-  wanted.type === 'fastAssetCtxs' ? 'fastAssetCtxs' : `${wanted.type}:${wanted.type === 'assetCtxs' ? wanted.dex : wanted.coin}`;
 const PRICE_FIGURES = [
   'mark',
   'oracle',
@@ -219,10 +198,6 @@ export class MarketReader {
   private readonly fundingRows: SeriesCache<RealFunding>;
   private readonly wideBooks = new Map<string, { readonly atMs: number; readonly read: Promise<RealBook> }>();
   private readonly coins = new Map<string, Coin>();
-  private readonly asked = new Map<string, Subscription>();
-  /** What waits to be sent: the lists of prices and the books go before the rest. */
-  private lastNo = 0;
-  private readonly queues: Readonly<Record<'first' | 'rest', Message[]>> = { first: [], rest: [] };
   private readonly warnedMs = new Map<string, number>();
   private mostTraded: readonly string[] = [];
   /** The coins whose order book is read. Null: of every coin. */
@@ -231,7 +206,17 @@ export class MarketReader {
   private listingStale = false;
   private listingTriedMs = Number.NEGATIVE_INFINITY;
   private listingInFlight: Promise<Listing> | null = null;
-  private link: Link | null = null;
+  /** It carries the markets. */
+  private current: Line | null = null;
+  /** It takes over as soon as it says the same as `current`. */
+  private next: Line | null = null;
+  /** It carried them before. What stands in its `asked` still comes over it and goes to `current` little by little. */
+  private leaving: Line | null = null;
+  private changeAtMs = NEVER;
+  private changeTries = 0;
+  private changedMs = 0;
+  private changes = 0;
+  private readonly changeAfter: { readonly ms: number; readonly messages: number };
   private starting = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private ticker: ReturnType<typeof setInterval> | null = null;
@@ -249,6 +234,7 @@ export class MarketReader {
     this.clock = options.clock ?? Date.now;
     this.connect = options.connect ?? platformSocket;
     this.log = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
+    this.changeAfter = { ms: CHANGE_AFTER_MS, messages: CHANGE_AFTER_MESSAGES, ...options.changeAfter };
     this.info = new InfoLine(options.fetch ?? platformFetch, this.clock, options.unpaced ?? false);
     this.sends = new MinuteBudget(this.clock);
     this.charts = new Candles(
@@ -308,7 +294,7 @@ export class MarketReader {
       this.ticker = setInterval(() => this.safely('tick', () => this.tick()), TICK_MS);
       this.ticker.unref?.();
     }
-    if (this.link !== null) this.place();
+    if (this.current !== null) this.place();
     else if (this.retryTimer === null) void this.start();
   }
 
@@ -319,7 +305,7 @@ export class MarketReader {
   followBooks(coins: readonly string[]): void {
     if (this.closed) return;
     this.booked = new Set(coins.map(coinOf));
-    if (this.link !== null) this.place();
+    if (this.current !== null) this.place();
   }
 
   private hasBook(coin: Coin): boolean {
@@ -429,10 +415,12 @@ export class MarketReader {
       away: [...this.coins.values()]
         .filter((coin) => (coin.book === null && this.hasBook(coin)) || coin.prices === null)
         .map((coin) => coin.name),
-      subscriptions: this.asked.size,
-      books: [...this.asked.values()].filter(({ type }) => type === 'l2').length,
+      subscriptions: this.lines().reduce((sum, { asked }) => sum + asked.size, 0),
+      books: [...(this.current?.asked.values() ?? [])].filter(({ type }) => type === 'l2').length,
       messages: this.messages,
       restarts: this.restarts,
+      lineMs: this.current === null ? null : this.clock() - this.current.startedMs,
+      changes: this.changes,
     };
   }
 
@@ -533,7 +521,7 @@ export class MarketReader {
   }
 
   private async start(): Promise<void> {
-    if (this.starting || this.link !== null || this.closed) return;
+    if (this.starting || this.current !== null || this.closed) return;
     this.starting = true;
     try {
       const { listing } = this;
@@ -544,50 +532,53 @@ export class MarketReader {
       return;
     }
     this.starting = false;
-    if (this.closed || this.coins.size === 0 || this.link !== null) return;
-    let socket: ReaderSocket;
+    if (this.closed || this.coins.size === 0 || this.current !== null) return;
     try {
-      socket = openStream(this.connect);
+      this.current = this.openLine();
     } catch (error) {
       this.fail(`the stream can't open: ${messageOf(error)}`);
       return;
     }
-    const now = this.clock();
-    const link: Link = {
-      socket,
-      startedMs: now,
-      open: false,
-      heardMs: now,
-      movedMs: now,
-      pingedMs: now,
-      sent: [],
-      ending: new Map(),
-      fastPricesBroken: false,
-      marks: new Map(),
-      marksMs: now,
-      pricesMs: new Map(),
-    };
-    this.link = link;
+    this.changeTries = 0;
+    this.changeAtMs = this.changeTimeOf(this.current);
+  }
+
+  private openLine(): Line {
+    const socket = openStream(this.connect);
+    const line = new Line({ socket, nowMs: this.clock(), sends: this.sends, onSent: (message, now) => this.onSent(line, message, now) });
     const ours = (what: string, run: () => void) => () => {
-      if (this.link === link) this.safely(what, run);
+      if (this.lines().includes(line)) this.safely(what, run, line);
     };
     socket.onopen = ours('open', () => {
-      link.open = true;
-      link.heardMs = link.movedMs = link.marksMs = this.clock();
+      line.opened(this.clock());
       this.place();
     });
-    socket.onmessage = (event) => ours('message', () => this.onMessage(link, event.data))();
-    socket.onclose = ours('close', () => this.fail('the stream closed'));
-    socket.onerror = ours('error', () => this.fail('the stream had an error'));
+    socket.onmessage = (event) => ours('message', () => this.onMessage(line, event.data))();
+    socket.onclose = ours('close', () => this.lineFails(line, 'the stream closed'));
+    socket.onerror = ours('error', () => this.lineFails(line, 'the stream had an error'));
+    return line;
+  }
+
+  private lines(): readonly Line[] {
+    return [this.current, this.next, this.leaving].filter((line) => line !== null);
+  }
+
+  /** Only the one that carries the markets takes the prices away when it ends. */
+  private lineFails(line: Line, why: string): void {
+    if (line === this.current) this.fail(why);
+    else if (line === this.next) this.putOff(why);
+    else if (line === this.leaving) this.letGo();
   }
 
   /** Runs what a socket or a timer started: whatever goes wrong there takes the prices away and never the process. */
-  private safely(what: string, run: () => void): void {
+  private safely(what: string, run: () => void, line: Line | null = null): void {
     try {
       run();
     } catch (error) {
       this.warnOnce(what, `market reader: ${what} failed: ${messageOf(error)}`);
-      this.fail(`the reader failed: ${messageOf(error)}`);
+      const why = `the reader failed: ${messageOf(error)}`;
+      if (line === null) this.fail(why);
+      else this.lineFails(line, why);
     }
   }
 
@@ -609,22 +600,18 @@ export class MarketReader {
     }
   }
 
-  private dropLink(): void {
-    const link = this.link;
-    this.link = null;
-    this.queues.first.length = this.queues.rest.length = 0;
-    for (const wanted of this.asked.values()) if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
-    this.asked.clear();
-    if (link === null) return;
-    link.socket.onopen = link.socket.onmessage = link.socket.onclose = null;
-    link.socket.onerror = () => {};
-    try {
-      link.socket.close();
-    } catch {}
+  private dropLines(): void {
+    const lines = this.lines();
+    this.current = this.next = this.leaving = null;
+    this.changeAtMs = NEVER;
+    for (const line of lines) {
+      for (const wanted of line.asked.values()) if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
+      line.close();
+    }
   }
 
   private stop(): void {
-    this.dropLink();
+    this.dropLines();
     if (this.ticker !== null) clearInterval(this.ticker);
     if (this.retryTimer !== null) clearTimeout(this.retryTimer);
     this.ticker = null;
@@ -635,7 +622,7 @@ export class MarketReader {
   /** Everything is away, and the stream starts again after a growing wait. */
   private fail(why: string): void {
     if (this.closed) return;
-    this.dropLink();
+    this.dropLines();
     this.lose([...this.coins.values()], why);
     if (this.coins.size === 0 || this.retryTimer !== null) return;
     this.restarts += 1;
@@ -686,24 +673,26 @@ export class MarketReader {
 
   private renew(coin: Coin): void {
     const wanted = { type: 'l2', coin: coin.name } as const;
-    if (!this.asked.has(keyOf(wanted))) return;
+    if (this.current?.asked.has(keyOf(wanted)) !== true) return;
     coin.renewAtMs = NEVER;
     coin.askedMs = this.clock();
-    this.enqueue('unsubscribe', wanted);
-    this.enqueue('subscribe', wanted);
+    this.current.askAgain(wanted);
     this.flush();
   }
 
-  private openBook(coin: Coin): void {
-    if (this.asked.has(`l2:${coin.name}`)) return;
-    coin.opens = coin.prices !== null;
-    coin.askedMs = this.clock();
-    this.ask({ type: 'l2', coin: coin.name });
+  private openBook(line: Line, coin: Coin): void {
+    if (line.asked.has(`l2:${coin.name}`)) return;
+    if (line === this.current) {
+      coin.opens = coin.prices !== null;
+      coin.askedMs = this.clock();
+    }
+    line.ask({ type: 'l2', coin: coin.name });
   }
 
-  private closeBook(coin: Coin): void {
-    if (!this.asked.has(`l2:${coin.name}`)) return;
-    this.unask({ type: 'l2', coin: coin.name });
+  private closeBook(line: Line, coin: Coin): void {
+    if (!line.unask({ type: 'l2', coin: coin.name })) return;
+    line.ahead.books.delete(coin.name);
+    if (line !== this.current) return;
     coin.book = null;
     coin.renewAtMs = NEVER;
     coin.renewals = 0;
@@ -712,37 +701,26 @@ export class MarketReader {
 
   private forget(coin: Coin): void {
     this.coins.delete(coin.name);
-    this.unask({ type: 'l2', coin: coin.name });
-    this.unask({ type: 'activeAssetCtx', coin: coin.name });
-    this.unask({ type: 'trades', coin: coin.name });
+    this.unaskAll(coin);
   }
 
-  /** All messages about the same thing stand in the same queue, so they go out in the order they came. */
-  private queueOf({ type }: Subscription): Message[] {
-    return type === 'activeAssetCtx' || type === 'trades' ? this.queues.rest : this.queues.first;
+  private unaskAll({ name: coin }: Coin): void {
+    for (const type of ['l2', 'activeAssetCtx', 'trades'] as const) this.unask({ type, coin });
   }
 
-  private ask(wanted: Subscription): void {
-    if (this.asked.has(keyOf(wanted))) return;
-    this.asked.set(keyOf(wanted), wanted);
-    this.enqueue('subscribe', wanted);
+  /** What is not first comes over one line only, except for the moment in which it changes to the other. */
+  private ask(line: Line, wanted: Subscription): void {
+    if (this.leaving?.asked.has(keyOf(wanted)) !== true) line.ask(wanted);
   }
 
   private unask(wanted: Subscription): void {
-    if (!this.asked.delete(keyOf(wanted))) return;
-    if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
-    this.enqueue('unsubscribe', wanted);
-  }
-
-  private enqueue(method: Message['method'], wanted: Subscription): void {
-    const no = (this.lastNo += 1);
-    if (method === 'unsubscribe' && wanted.type === 'l2') this.link?.ending.set(wanted.coin, no);
-    this.queueOf(wanted).push({ method, wanted, no });
+    const held = this.lines().filter((line) => line.unask(wanted));
+    if (held.length > 0 && wanted.type === 'trades') this.charts.hears(wanted.coin, null);
   }
 
   /** Gives each coin its place in the list, and subscribes to what the coins need. */
   private place(): void {
-    const { listing, link } = this;
+    const { listing, current: line } = this;
     if (listing === null) return;
     const places = new Map<string, { readonly at: number; readonly dayVolume: Amount }>();
     for (const { places: list } of listing.lists.values())
@@ -757,95 +735,206 @@ export class MarketReader {
     }
     for (const coin of missing) {
       coin.place = null;
-      this.unask({ type: 'l2', coin: coin.name });
-      this.unask({ type: 'activeAssetCtx', coin: coin.name });
-      this.unask({ type: 'trades', coin: coin.name });
+      this.unaskAll(coin);
     }
     if (missing.length > 0) {
       const why = 'the exchange does not list it, or the reader follows too many markets';
       this.warnOnce('missing', `market reader: ${missing.map((coin) => coin.name).join(', ')}: ${why}`);
       this.lose(missing, why);
     }
-    if (link?.open !== true) return;
-    if (![...this.asked.values()].some(({ type }) => type === 'l2')) link.movedMs = this.clock();
-    for (const dex of ['', ...this.dexs]) {
-      if (followed.some((coin) => coin.dex === dex)) {
-        if (!link.pricesMs.has(dex)) link.pricesMs.set(dex, this.clock());
-        this.ask({ type: 'assetCtxs', dex });
-      } else {
-        link.pricesMs.delete(dex);
-        this.unask({ type: 'assetCtxs', dex });
-      }
-    }
-    if (followed.length > 0 && !link.fastPricesBroken) this.ask({ type: 'fastAssetCtxs' });
-    else this.unask({ type: 'fastAssetCtxs' });
-    for (const coin of followed)
-      if (this.hasBook(coin)) this.openBook(coin);
-      else this.closeBook(coin);
+    if (line?.open !== true) return;
+    if (![...line.asked.values()].some(({ type }) => type === 'l2')) line.movedMs = this.clock();
+    this.placeFirst(line, followed);
+    if (this.next?.open === true) this.placeFirst(this.next, followed);
     const volumeOf = (coin: Coin) => places.get(coin.name)?.dayVolume ?? ZERO;
     const byVolume = [...followed].sort((a, b) => (volumeOf(a) === volumeOf(b) ? 0 : volumeOf(a) > volumeOf(b) ? -1 : 1));
     this.mostTraded = byVolume.map((coin) => coin.name);
-    const spare = MOST_SUBSCRIPTIONS - fixed - followed.length - followed.filter((coin) => this.hasBook(coin)).length;
-    const most = Math.max(0, Math.min(spare, MOST_OWN_PRICES));
-    const own = new Set((link.fastPricesBroken ? byVolume : byVolume.filter((coin) => this.hasBook(coin))).slice(0, most));
+    const first = fixed + followed.filter((coin) => this.hasBook(coin)).length;
+    // There is always room left for the lines to change.
+    const most = Math.min(MOST_OWN_PRICES, MOST_AT_ONE_ADDRESS - 2 * first - followed.length - MOST_ON_BOTH);
+    const own = new Set((line.quickPricesBroken ? byVolume : byVolume.filter((coin) => this.hasBook(coin))).slice(0, Math.max(0, most)));
     for (const coin of followed) {
       const wanted = { type: 'activeAssetCtx', coin: coin.name } as const;
-      if (own.has(coin)) this.ask(wanted);
+      if (own.has(coin)) this.ask(line, wanted);
       else this.unask(wanted);
     }
-    for (const coin of followed) this.ask({ type: 'trades', coin: coin.name });
+    for (const coin of followed) this.ask(line, { type: 'trades', coin: coin.name });
     this.flush();
+  }
+
+  private placeFirst(line: Line, followed: readonly Coin[]): void {
+    for (const dex of ['', ...this.dexs]) {
+      if (followed.some((coin) => coin.dex === dex)) {
+        if (!line.pricesMs.has(dex)) line.pricesMs.set(dex, this.clock());
+        line.ask({ type: 'assetCtxs', dex });
+      } else {
+        line.pricesMs.delete(dex);
+        line.unask({ type: 'assetCtxs', dex });
+      }
+    }
+    if (followed.length > 0 && !line.quickPricesBroken) line.ask({ type: 'fastAssetCtxs' });
+    else line.unask({ type: 'fastAssetCtxs' });
+    for (const coin of followed)
+      if (this.hasBook(coin)) this.openBook(line, coin);
+      else this.closeBook(line, coin);
   }
 
   private flush(): void {
-    const { link } = this;
-    if (link?.open !== true) return;
     const now = this.clock();
-    let unanswered = link.sent.filter(({ atMs }) => now - atMs < ANSWERS_MS).length;
-    while (unanswered < MOST_UNANSWERED && this.sends.waitMs(1, SENDS_PER_MINUTE) === 0) {
-      const next = this.queues.first.shift() ?? this.queues.rest.shift();
-      if (next === undefined) return;
-      const { method, wanted } = next;
-      if (!this.send(streamMessage(method, wanted))) return;
-      link.sent.push({ message: next, atMs: now });
-      unanswered += 1;
-      if (method !== 'subscribe' || wanted.type === 'assetCtxs' || wanted.type === 'activeAssetCtx' || wanted.type === 'fastAssetCtxs')
-        continue;
-      const coin = this.coins.get(wanted.coin);
-      if (wanted.type === 'trades') {
-        coin?.trades.startsAt(now);
-        this.charts.hears(wanted.coin, now);
-      } else if (coin) {
-        coin.awaitsWhole = true;
-        coin.renewAtMs = now + Math.min(RENEW_MAX_MS, WHOLE_BOOK_MS * 2 ** coin.renewals);
-      }
+    for (const line of this.lines()) this.trying(line, () => line.flush(now));
+  }
+
+  private trying(line: Line, run: () => void): void {
+    if (!this.lines().includes(line)) return;
+    try {
+      run();
+    } catch (error) {
+      this.lineFails(line, `the stream takes no message: ${messageOf(error)}`);
     }
   }
 
-  /**
-   * The exchange has taken in one of our messages. It answers them in turn, so an answer that isn't for the oldest one about the same thing came
-   * twice. What it refuses it doesn't name: that one just ends by itself.
-   */
-  private answered(link: Link, payload: Json): void {
-    const said = messageIn(payload);
-    const at = link.sent.findIndex(({ message }) => keyOf(message.wanted) === said?.key);
-    const message = link.sent[at]?.message;
-    if (message === undefined || message.method !== said?.method) return;
-    link.sent.splice(at, 1);
-    const { method, wanted, no } = message;
-    if (method === 'subscribe' && wanted.type === 'l2' && no > (link.ending.get(wanted.coin) ?? no)) link.ending.delete(wanted.coin);
+  private onSent(line: Line, { method, wanted }: Message, now: number): void {
+    if (method !== 'subscribe' || line !== this.current || wanted.type === 'assetCtxs' || wanted.type === 'fastAssetCtxs') return;
+    const coin = this.coins.get(wanted.coin);
+    if (wanted.type === 'l2') {
+      if (!coin) return;
+      coin.awaitsWhole = true;
+      coin.renewAtMs = now + Math.min(RENEW_MAX_MS, WHOLE_BOOK_MS * 2 ** coin.renewals);
+    } else if (wanted.type === 'trades' && this.leaving?.asked.has(keyOf(wanted)) !== true) {
+      coin?.trades.startsAt(now);
+      this.charts.hears(wanted.coin, now);
+    }
+  }
+
+  private answered(line: Line, payload: Json): void {
+    const message = line.answered(payload);
+    // Each subscription begins with the last trades from before it, so from here on none is missed.
+    if (line === this.current && message?.method === 'subscribe' && !isFirst(message.wanted)) this.leaving?.unask(message.wanted);
     this.flush();
   }
 
-  private send(message: string): boolean {
-    try {
-      this.sends.spend(1);
-      this.link?.socket.send(message);
-      return true;
-    } catch (error) {
-      this.fail(`the stream takes no message: ${messageOf(error)}`);
-      return false;
+  // One line takes over from another
+
+  private changeTimeOf({ startedMs }: Line): number {
+    return startedMs + this.changeAfter.ms * (1 + Math.random() / 8);
+  }
+
+  private changeOver(line: Line, now: number): void {
+    const { next, leaving } = this;
+    if (leaving !== null) return this.moveSome(line, leaving, now);
+    if (next !== null) {
+      if (next.open ? now - next.openedMs >= SAME_MS : now - next.startedMs >= OPEN_MS)
+        this.putOff(next.open ? `it did not say the same within ${SAME_MS / 1000} s` : 'it did not open');
+      return;
     }
+    if (line.messages >= this.changeAfter.messages && this.changeTries === 0) this.changeAtMs = Math.min(this.changeAtMs, now);
+    if (now < this.changeAtMs) return;
+    const first = [...line.asked.values()].filter(isFirst).length;
+    if (line.asked.size + first + MOST_ON_BOTH > MOST_AT_ONE_ADDRESS) return this.putOff('there is no room for both');
+    try {
+      this.next = this.openLine();
+    } catch (error) {
+      this.putOff(`it can't open: ${messageOf(error)}`);
+    }
+  }
+
+  /** The one that carries the markets stays, and another one is tried a little later. */
+  private putOff(why: string): void {
+    this.next?.close();
+    this.next = null;
+    this.changeAtMs = this.clock() + Math.min(CHANGE_AGAIN_MAX_MS, CHANGE_AGAIN_MS * 2 ** this.changeTries);
+    this.changeTries += 1;
+    this.warnOnce('change', `market reader: a second stream did not take over: ${why}; the first one stays`);
+  }
+
+  /**
+   * True when nothing is lost and nothing comes twice if the markets change to it now: it has every list and every book, each from where the first line
+   * has got to and none of them behind, and the same marks, which carry no time. External: two lines say the same nearly always, and otherwise again
+   * within half a second (28 Dec 2026).
+   */
+  private saysTheSame(line: Line, next: Line): boolean {
+    for (const dex of line.pricesMs.keys()) if (!next.ahead.lists.has(dex)) return false;
+    if (next.quickPricesBroken && !line.quickPricesBroken) return false;
+    for (const { name, place, book: held } of this.coins.values()) {
+      if (place === null) continue;
+      if (line.asked.has(`l2:${name}`)) {
+        const books = next.ahead.books.get(name);
+        const [first, last] = [books?.[0], books?.at(-1)];
+        if (books === undefined || first === undefined || last === undefined) return false;
+        if (held === null) continue;
+        if (books.some((book) => problemOf(book) !== null)) return false;
+        if (first.timeMs > held.timeMs && !sameLevels(first, held)) return false;
+        if (last.timeMs < held.timeMs && !sameLevels(last, held)) return false;
+      }
+      if (!line.quickPricesBroken && line.marks.get(name) !== next.marks.get(name)) return false;
+    }
+    return true;
+  }
+
+  private change(line: Line, next: Line, now: number): void {
+    [this.current, this.next, this.leaving] = [next, null, line];
+    this.changes += 1;
+    this.changedMs = now;
+    this.changeTries = 0;
+    this.changeAtMs = this.changeTimeOf(next);
+    next.movedMs = now;
+    const { books, lists } = next.ahead;
+    for (const wanted of [...line.asked.values()]) if (isFirst(wanted)) line.unask(wanted);
+    for (const coin of this.coins.values()) {
+      const ahead = books.get(coin.name);
+      if (ahead === undefined || !this.hasBook(coin)) continue;
+      coin.awaitsWhole = false;
+      for (const book of ahead) this.takeBook(next, coin, book, now);
+      if (this.current !== next) return;
+    }
+    for (const [dex, { ctxs, atMs }] of lists) if (atMs > (line.pricesMs.get(dex) ?? 0)) this.takeList(next, dex, ctxs, now);
+    books.clear();
+    lists.clear();
+    this.place();
+  }
+
+  /** The trades and the own prices come over a few at a time. The old line carries each of them until the new one does. */
+  private moveSome(line: Line, leaving: Line, now: number): void {
+    if (leaving.asked.size === 0 || now - this.changedMs >= MOVING_MS) return this.letGo();
+    const waiting = [...leaving.asked.values()].filter((wanted) => !line.asked.has(keyOf(wanted)));
+    const onBoth = leaving.asked.size - waiting.length;
+    for (const wanted of waiting.slice(0, Math.min(MOVED_PER_TICK, MOST_ON_BOTH - onBoth))) line.ask(wanted);
+    this.flush();
+  }
+
+  /** The old line ends. What only it still carried is asked for anew, and a chart reads again what was traded meanwhile. */
+  private letGo(): void {
+    const { current: line, leaving } = this;
+    if (leaving === null) return;
+    this.leaving = null;
+    leaving.close();
+    for (const wanted of leaving.asked.values()) {
+      if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
+      line?.unask(wanted);
+    }
+    this.place();
+  }
+
+  /** What a line brings before it carries the markets is only held. */
+  private holdAhead(next: Line, channel: Json | undefined, payload: Json, now: number): void {
+    const { books, lists } = next.ahead;
+    if (channel === 'l2') {
+      const message = l2Message(payload);
+      const name = 'whole' in message ? message.whole.coin : message.coin;
+      const before = books.get(name) ?? [];
+      const last = before.at(-1);
+      const book = 'whole' in message ? message.whole : last && l2Changed(last, message.change);
+      if (book === undefined) return;
+      const heldMs = this.coins.get(name)?.book?.timeMs ?? NEVER;
+      const all = [...before, book];
+      const reached = all.findLastIndex(({ timeMs }) => timeMs <= heldMs);
+      books.set(name, all.slice(Math.max(0, reached)));
+    } else if (channel === 'assetCtxs') {
+      const { dex, ctxs } = this.listIn(payload);
+      if (!this.fits(dex, ctxs)) return;
+      next.pricesMs.set(dex, now);
+      lists.set(dex, { ctxs, atMs: now });
+    } else if (channel === 'fastAssetCtxs') this.marksOf(next, payload, now);
   }
 
   private tick(): void {
@@ -853,22 +942,24 @@ export class MarketReader {
     const late = !this.tickWasLate && now - this.tickedMs >= LATE_TICK_MS;
     this.tickedMs = now;
     this.tickWasLate = late;
-    const { link } = this;
-    if (link === null) return;
+    const { current: line } = this;
+    if (line === null) return;
     // A process that stood still has messages waiting: it reads them first and judges on the next tick.
     if (late) return;
-    if (!link.open) {
-      if (now - link.startedMs >= OPEN_MS) this.fail('the stream did not open');
+    if (!line.open) {
+      if (now - line.startedMs >= OPEN_MS) this.fail('the stream did not open');
       return;
     }
-    if (now - link.heardMs >= SILENT_MS) return this.fail(`nothing was heard for ${SILENT_MS / 1000} s`);
-    if (now - link.movedMs >= STILL_MS && [...this.asked.values()].some(({ type }) => type === 'l2'))
+    if (now - line.heardMs >= SILENT_MS) return this.fail(`nothing was heard for ${SILENT_MS / 1000} s`);
+    if (now - line.movedMs >= STILL_MS && [...line.asked.values()].some(({ type }) => type === 'l2'))
       return this.fail(`no book changed for ${STILL_MS / 1000} s`);
-    for (const [dex, atMs] of link.pricesMs)
+    for (const [dex, atMs] of line.pricesMs)
       if (now - atMs >= PRICES_STALE_MS)
         return this.fail(`the ${dex === '' ? 'main' : dex} prices stood still for ${PRICES_STALE_MS / 1000} s`);
-    if (now - link.startedMs >= HEALTHY_MS) this.attempts = 0;
+    if (now - line.startedMs >= HEALTHY_MS) this.attempts = 0;
     if (this.listingStale || (this.listing !== null && now - this.listing.atMs >= LISTING_MS)) this.refreshListing();
+    this.changeOver(line, now);
+    if (this.current !== line) return;
     let quiet = 0;
     for (const coin of this.coins.values()) {
       if (now < coin.renewAtMs) continue;
@@ -877,46 +968,49 @@ export class MarketReader {
         coin.renewals += 1;
         this.renew(coin);
       } else if ((quiet += 1) <= QUIET_BOOKS_PER_TICK) this.renew(coin);
-      if (this.link !== link) return;
+      if (this.current !== line) return;
     }
-    if (now - link.pingedMs >= PING_MS) {
-      link.pingedMs = now;
-      if (!this.send(PING)) return;
+    for (const one of this.lines()) {
+      if (one !== line && one.open && now - one.heardMs >= SILENT_MS) this.lineFails(one, `nothing was heard for ${SILENT_MS / 1000} s`);
+      else this.trying(one, () => one.tick(now));
+      if (this.current !== line) return;
+      if (one.asked.has('fastAssetCtxs') && now - one.marksMs >= QUICK_STILL_MS) this.withoutQuickPrices(one, 'they stood still');
     }
-    link.sent = link.sent.filter(({ atMs }) => now - atMs < WHOLE_BOOK_MS);
-    this.flush();
-    if (this.asked.has('fastAssetCtxs') && now - link.marksMs >= QUICK_STILL_MS) this.withoutQuickPrices(link, 'they stood still');
     this.charts.tick(this.mostTraded);
   }
 
-  private onMessage(link: Link, data: unknown): void {
+  private onMessage(line: Line, data: unknown): void {
     const now = this.clock();
-    link.heardMs = this.lastHeardMs = now;
+    line.heardMs = this.lastHeardMs = now;
+    line.messages += 1;
     this.messages += 1;
     let channel: Json | undefined;
-    let payload: Json | undefined;
+    let payload: Json;
     try {
       const parsed: Json = JSON.parse(String(data));
       const message = obj(parsed, 'message');
       channel = message.channel;
-      payload = message.data;
+      payload = message.data ?? null;
     } catch (error) {
       this.warnOnce('unreadable', `market reader: a message can't be read: ${messageOf(error)}`);
-      this.fail("a message can't be read");
+      this.lineFails(line, "a message can't be read");
       return;
     }
-    if (channel === 'l2') this.onL2(link, payload ?? null, now);
-    else if (channel === 'trades') this.onTrades(payload ?? null);
-    else if (channel === 'assetCtxs') this.onPrices(link, payload ?? null, now);
-    else if (channel === 'activeAssetCtx') this.onOwnPrices(payload ?? null, now);
-    else if (channel === 'fastAssetCtxs') this.onFastPrices(link, payload ?? null, now);
-    else if (channel === 'subscriptionResponse') this.answered(link, payload ?? null);
+    if (channel === 'subscriptionResponse') this.answered(line, payload);
     else if (channel === 'error') {
       this.warnOnce('error', `market reader: the exchange refused a message: ${JSON.stringify(payload).slice(0, 200)}`);
-    }
+    } else if (line === this.next) this.holdAhead(line, channel, payload, now);
+    else if (channel === 'trades') this.onTrades(line, payload);
+    else if (channel === 'activeAssetCtx') this.onOwnPrices(line, payload, now);
+    else if (line !== this.current) return;
+    else if (channel === 'l2') this.onL2(line, payload, now);
+    else if (channel === 'assetCtxs') this.onPrices(line, payload, now);
+    else if (channel === 'fastAssetCtxs') this.onFastPrices(line, payload, now);
+    if (this.current !== null && this.next?.open === true && this.saysTheSame(this.current, this.next))
+      this.change(this.current, this.next, now);
   }
 
-  private onL2(link: Link, payload: Json, now: number): void {
+  private onL2(line: Line, payload: Json, now: number): void {
     let message: L2Message;
     try {
       message = l2Message(payload);
@@ -925,15 +1019,15 @@ export class MarketReader {
       if (coin) this.loseOne(coin, messageOf(error));
       else {
         this.warnOnce('l2', `market reader: a book message can't be read: ${messageOf(error)}`);
-        this.fail("a book message can't be read");
+        this.lineFails(line, "a book message can't be read");
       }
       return;
     }
     const coin = this.coins.get('whole' in message ? message.whole.coin : message.coin);
-    if (!coin || !this.asked.has(`l2:${coin.name}`)) return;
+    if (!coin || !line.asked.has(`l2:${coin.name}`)) return;
     const before = coin.book;
     // It was left and asked for again: until the exchange says that the old one has ended, only a book made after that is the new one.
-    const old = link.ending.has(coin.name) && !('whole' in message && message.whole.timeMs >= coin.askedMs);
+    const old = line.ending.has(coin.name) && !('whole' in message && message.whole.timeMs >= coin.askedMs);
     if (old && before === null) return;
     let book: L2Book;
     if ('whole' in message) book = message.whole;
@@ -946,6 +1040,12 @@ export class MarketReader {
         return;
       }
     }
+    if ('whole' in message && !old) coin.awaitsWhole = false;
+    this.takeBook(line, coin, book, now);
+  }
+
+  private takeBook(line: Line, coin: Coin, book: L2Book, now: number): void {
+    const before = coin.book;
     if (before !== null && book.timeMs < before.timeMs) return;
     const problem = problemOf(book);
     if (problem !== null) {
@@ -953,13 +1053,12 @@ export class MarketReader {
       return;
     }
     const moved = before === null || before.timeMs < coin.newestMs || !sameLevels(before, book);
-    if (moved) link.movedMs = now;
+    if (moved) line.movedMs = now;
     if (before === null) coin.wholeAtMs = now;
     coin.book = book;
     coin.opens = false;
     // After a cut the line can lead to a server that is a moment behind. Its book waits for the change that makes it the newest.
     const behind = book.timeMs < coin.newestMs;
-    if ('whole' in message && !old) coin.awaitsWhole = false;
     if (!coin.awaitsWhole) coin.renewAtMs = now + (behind ? RETRY_MS : QUIET_BOOK_MS);
     if (behind) return;
     coin.newestMs = Math.min(book.timeMs, now + CLOCKS_APART_MS);
@@ -969,14 +1068,14 @@ export class MarketReader {
     this.tell('onBook', () => this.events.onBook({ coin: coin.name, timeMs: book.timeMs, bids: side(0), asks: side(1) }));
   }
 
-  private onTrades(payload: Json): void {
+  private onTrades(line: Line, payload: Json): void {
     const byCoin = new Map<Coin, Json[]>();
     const rows = Array.isArray(payload) ? payload : [payload];
     for (const row of rows) {
       const name = row !== null && typeof row === 'object' && !Array.isArray(row) && typeof row.coin === 'string' ? row.coin : null;
       if (name === null) {
         this.warnOnce('trades', "market reader: a trade that names no market can't be read");
-        this.fail("a trade can't be read");
+        this.lineFails(line, "a trade can't be read");
         return;
       }
       const coin = this.coins.get(name);
@@ -999,72 +1098,82 @@ export class MarketReader {
     }
   }
 
-  private onPrices(link: Link, payload: Json, now: number): void {
-    let dex: string;
-    let ctxs: Json[];
+  private listIn(payload: Json): { readonly dex: string; readonly ctxs: readonly Json[] } {
+    const data = obj(payload, 'prices');
+    return { dex: str(data.dex, 'market list'), ctxs: arr(data.ctxs, 'asset contexts') };
+  }
+
+  /** A list of another length names other markets than the one that was read last. */
+  private fits(dex: string, ctxs: readonly Json[]): boolean {
+    if (ctxs.length === this.listing?.lists.get(dex)?.places.length) return true;
+    this.listingStale = true;
+    this.refreshListing();
+    return false;
+  }
+
+  private onPrices(line: Line, payload: Json, now: number): void {
+    let list;
     try {
-      const data = obj(payload, 'prices');
-      dex = str(data.dex, 'market list');
-      ctxs = arr(data.ctxs, 'asset contexts');
+      list = this.listIn(payload);
     } catch (error) {
       this.warnOnce('prices', `market reader: the prices can't be read: ${messageOf(error)}`);
       this.fail("the prices can't be read");
       return;
     }
-    if (!link.pricesMs.has(dex)) return;
-    if (ctxs.length !== this.listing?.lists.get(dex)?.places.length) {
-      this.listingStale = true;
-      this.refreshListing();
-      return;
-    }
-    link.pricesMs.set(dex, now);
+    const { dex, ctxs } = list;
+    if (!line.pricesMs.has(dex) || !this.fits(dex, ctxs)) return;
+    line.pricesMs.set(dex, now);
+    this.takeList(line, dex, ctxs, now);
+  }
+
+  private takeList(line: Line, dex: string, ctxs: readonly Json[], now: number): void {
     for (const coin of this.coins.values()) {
       if (coin.dex !== dex || coin.place === null || now - coin.ownPricesMs < OWN_PRICES_MS) continue;
       this.takePrices(coin, ctxs[coin.place], now);
-      if (this.link !== link) return;
+      if (this.current !== line) return;
     }
   }
 
-  private onOwnPrices(payload: Json, now: number): void {
+  private onOwnPrices(line: Line, payload: Json, now: number): void {
     const name = payload !== null && typeof payload === 'object' && !Array.isArray(payload) ? payload.coin : null;
     if (typeof name !== 'string') {
       this.warnOnce('prices', "market reader: prices that name no market can't be read");
-      this.fail("the prices can't be read");
+      this.lineFails(line, "the prices can't be read");
       return;
     }
+    const wanted = { type: 'activeAssetCtx', coin: name } as const;
     const coin = this.coins.get(name);
-    if (!coin || !this.asked.has(`activeAssetCtx:${name}`)) return;
+    if (!coin || !line.asked.has(keyOf(wanted))) return;
     coin.ownPricesMs = now;
     this.takePrices(coin, obj(payload, 'prices').ctx, now);
   }
 
-  private onFastPrices(link: Link, payload: Json, now: number): void {
-    if (!this.asked.has('fastAssetCtxs')) return;
-    let pushed: { readonly [coin: string]: Json };
+  /** The coins with a new mark. */
+  private marksOf(line: Line, payload: Json, now: number): readonly string[] {
     try {
-      pushed = fastAssetCtxsMessage(payload);
+      return line.takeMarks(fastAssetCtxsMessage(payload), now);
     } catch (error) {
-      this.withoutQuickPrices(link, `they can't be read: ${messageOf(error)}`);
-      return;
-    }
-    link.marksMs = now;
-    for (const [name, raw] of Object.entries(pushed)) {
-      const mark = quickMarkOf(raw);
-      if (mark === null) continue;
-      link.marks.set(name, mark);
-      const coin = this.coins.get(name);
-      if (!coin || coin.place === null || coin.prices === null) continue;
-      this.emitPrices(coin, { ...coin.prices, mark }, now);
-      if (this.link !== link) return;
+      this.withoutQuickPrices(line, `they can't be read: ${messageOf(error)}`);
+      return [];
     }
   }
 
   /** The other prices go on without them, each with its own mark. */
-  private withoutQuickPrices(link: Link, why: string): void {
+  private withoutQuickPrices(line: Line, why: string): void {
     this.warnOnce('fastPrices', `market reader: no quick prices: ${why}`);
-    link.fastPricesBroken = true;
-    link.marks.clear();
+    line.quickPricesBroken = true;
+    line.marks.clear();
     this.place();
+  }
+
+  private onFastPrices(line: Line, payload: Json, now: number): void {
+    if (!line.asked.has('fastAssetCtxs')) return;
+    for (const name of this.marksOf(line, payload, now)) {
+      const [coin, mark] = [this.coins.get(name), line.marks.get(name)];
+      if (!coin || coin.place === null || coin.prices === null || mark === undefined) continue;
+      this.emitPrices(coin, { ...coin.prices, mark }, now);
+      if (this.current !== line) return;
+    }
   }
 
   private takePrices(coin: Coin, raw: Json | undefined, now: number): void {
@@ -1076,7 +1185,7 @@ export class MarketReader {
       if (!known) this.loseOne(coin, messageOf(error));
       return;
     }
-    this.emitPrices(coin, { ...prices, mark: this.link?.marks.get(coin.name) ?? prices.mark }, now);
+    this.emitPrices(coin, { ...prices, mark: this.current?.marks.get(coin.name) ?? prices.mark }, now);
   }
 
   private emitPrices(coin: Coin, prices: RealPrices, now: number): void {
@@ -1097,15 +1206,6 @@ function coinNamedIn(payload: Json): string | null {
     if (part !== null && typeof part === 'object' && !Array.isArray(part) && typeof part[name] === 'string') return part[name];
   }
   return null;
-}
-
-/** Which of our messages the exchange answers. */
-function messageIn(payload: Json): { readonly method: Json | undefined; readonly key: string } | null {
-  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return null;
-  const { method, subscription: of } = payload;
-  if (of === null || typeof of !== 'object' || Array.isArray(of) || typeof of.type !== 'string') return null;
-  const about = [of.c, of.coin, of.dex].find((name) => typeof name === 'string');
-  return { method, key: about === undefined ? of.type : `${of.type}:${String(about)}` };
 }
 
 function checkWindow(startMs: number, endMs: number): void {
