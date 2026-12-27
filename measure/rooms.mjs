@@ -38,7 +38,7 @@ function look() {
     if (text.length > (at.words2 ?? 0) * 1.02) (at.words2 = text.length), (at.full = now);
   }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['width', 'class'] });
 }
-const KEYS = ['first-paint', 'frame seen', 'named seen', 'over', 'room seen', 'glass seen', 'money seen', 'full', 'lcp'];
+const KEYS = ['session', 'first-paint', 'frame seen', 'named seen', 'last seen', 'last over seen', 'over', 'room seen', 'glass seen', 'money seen', 'full', 'lcp'];
 async function visit(context, line, film) {
   const page = await context.newPage(), errors = [], frames = [];
   page.on('pageerror', (e) => errors.push(String(e.stack ?? e).slice(0, 300)));
@@ -60,22 +60,53 @@ async function visit(context, line, film) {
   await wait(line ? 3500 : film ? 3000 : 1200);
   return { page, frames, errors };
 }
-for (const who of ['visitor', 'person']) {
+/** They look at another tab, and Home takes its picture. */
+const leaves = (page) => page.evaluate(async () => {
+  const name = () => Object.keys(localStorage).find((k) => k.endsWith('.home-picture')), was = name() && localStorage[name()], long = [];
+  new PerformanceObserver((l) => l.getEntries().forEach((e) => long.push(Math.round(e.duration)))).observe({ type: 'longtask' });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+  const t = performance.now(), here = () => name() && localStorage[name()] !== was;
+  document.dispatchEvent(new Event('visibilitychange'));
+  while (!here() && performance.now() - t < 9000) await new Promise((r) => setTimeout(r, 20));
+  const ms = Math.round(performance.now() - t);
+  await new Promise((r) => setTimeout(r, 300));
+  const note = here() ? JSON.parse(localStorage[name()]) : null, got = note && (await caches.match(note.in[1], { cacheName: note.in[0] })), blob = await got?.blob();
+  const url = blob && (await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); }));
+  return { ms, long, type: blob?.type, kB: Math.round((blob?.size ?? 0) / 1000), url, note: note && { ...note, account: undefined } };
+});
+const WHO = (process.env.WHO ?? 'visitor,person').split(',');
+for (const who of WHO) {
   const both = {};
   for (const which of ['old', 'new']) both[which] = await serve(path.join(dists, which), { visitor: who === 'visitor' });
   for (const line of who === 'visitor' ? [50, 10, 4, 0] : [10, 0]) {
-    const got = { old: [], new: [] }, warm = {};
+    const got = { old: [], new: [] }, warm = {}; let kept = 0, came = 0;
     const fresh = (which) => browser.newContext({ ...how, baseURL: both[which].origin, locale: 'en-US', timezoneId: 'UTC' });
     for (let n = 1; n <= (line ? TIMES : CACHED); n++) for (const which of n % 2 ? ['old', 'new'] : ['new', 'old']) {
       let context = warm[which];
       if (!context) {
         context = await fresh(which);
         // Whoever comes back, or has everything in the cache, was here before.
-        if (who === 'person' || !line) await (await visit(context, 0)).page.close();
+        if (who === 'person' || !line) {
+          const { page } = await visit(context, 0);
+          if (who === 'person') {
+            await wait(2500);
+            const left = path.join(out, `${room}-${which}-left.png`);
+            if (n === 1 && !line) await page.screenshot({ path: left });
+            const { url, ...took } = which === 'new' ? await leaves(page) : {};
+            if (which === 'new') {
+              came++;
+              if (took.kB) kept++;
+              if (n === 1) console.log(`PICTURE ${process.platform} ${room} ${line}`, JSON.stringify(took));
+              if (n === 1 && url) fs.writeFileSync(path.join(out, `${room}-kept.webp`), Buffer.from(url.split(',')[1], 'base64'));
+            }
+          }
+          await page.close();
+        }
         if (!line) warm[which] = context;
       }
       const film = n === 1, { page, frames, errors } = await visit(context, line, film);
-      const m = await page.evaluate(() => ({ at: window.__m.at, shift: window.__m.shift ?? 0, frame: window.__m.frame, real: window.__real(), zero: performance.timeOrigin }));
+      const m = await page.evaluate(() => ({ at: window.__m.at, shift: window.__m.shift ?? 0, frame: window.__m.frame, real: window.__real(), zero: performance.timeOrigin, session: performance.getEntriesByType('resource').find((e) => e.name.includes('auth.refresh'))?.responseEnd }));
+      m.at.session = m.session;
       got[which].push(m.at);
       if (errors.length) console.log('ERROR', which, who, line, errors.slice(0, 2));
       if (film) {
@@ -89,10 +120,16 @@ for (const who of ['visitor', 'person']) {
           console.log(`PLACES ${process.platform} ${room} ${who} ${line}: ${same} the same, ${other.length} not, layout-shift ${m.shift}`, other.join(' ;; '));
         }
       }
+      if (!line && who === 'person' && which === 'new') {
+        await wait(2500);
+        came++;
+        if ((await leaves(page)).kB) kept++;
+      }
       await page.close();
       if (line) await context.close();
     }
     for (const c of Object.values(warm)) await c.close();
+    if (who === 'person') console.log(`KEPT ${process.platform} ${room} ${line || 'cache'}: ${kept} of ${came} pages left a picture, ${got.new.filter((x) => x['last seen']).length} of ${got.new.length} came back to one`);
     for (const which of ['old', 'new']) console.log(`ROOM ${process.platform} ${room} ${who} ${line || 'cache'} ${which}: ` + KEYS.map((k) => `${k} ${mid(got[which].map((x) => x[k])) ?? '-'}`).join(', '));
     if (!line) for (const k of ['room seen', 'glass seen']) {
       const [a, b] = ['old', 'new'].map((which) => got[which].map((x) => x[k])), d = a.map((v, i) => b[i] - v);
