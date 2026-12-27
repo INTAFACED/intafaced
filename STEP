@@ -1,11 +1,9 @@
-await page.getByText('if sol closes the hour below 56, buy $100 of sol perp no stop',{exact:true}).click(); await page.waitForTimeout(3000);
-await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
-if (await page.getByText('Waits for the market').isVisible().catch(()=>false)) await page.keyboard.press('Escape');
+page.context().rig.fail = null; page.context().rig.slow = [];
+await page.reload(); await page.waitForTimeout(12000);
 await page.getByRole('tab',{name:/Open orders/}).click(); await page.waitForTimeout(3000);
-print('read', await page.locator('tr.waitRow').allInnerTexts().then(x=>x.map(s=>s.replace(/\s+/g,' '))));
-page.context().rig.fail = /\/api\/v1\/venue\/positions|accountLook/;
-await page.reload(); await page.waitForTimeout(16000);
-await page.getByRole('tab',{name:/Open orders/}).click(); await page.waitForTimeout(8000);
-print('trade unread', await page.locator('tr.waitRow').allInnerTexts().then(x=>x.map(s=>s.replace(/\s+/g,' '))));
-await t.snap('both-plans-unread');
-page.context().rig.fail = null;
+for (let i = 0; i < 2; i++) { const row = page.locator('tr.waitRow').first(); if (!(await row.count())) break; await row.getByRole('button').last().click(); await page.waitForTimeout(3000); }
+print('plans left', await page.locator('tr.waitRow').count());
+await page.getByRole('tab',{name:/Positions/}).click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Close',exact:true}).first().click(); await page.waitForTimeout(3000);
+await t.snap('close-review');
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/Confirm|Hold|Close/i.test(x)));
