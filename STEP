@@ -1,4 +1,4 @@
 t = await open('phone'); page = t.page; page.setDefaultTimeout(2500);
-print(await page.evaluate(()=>[...document.querySelectorAll('[role=dialog] button')].filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||'')+'|'+e.innerText.slice(0,30)).join(' ; ')));
-await page.touchscreen.tap(195,60); await page.waitForTimeout(1200); await t.snap('p06-home-with-trade'); print(page.url());
-await page.mouse.wheel(0,650); await page.waitForTimeout(500); await t.snap('p07-home-scrolled');
+await page.locator('[aria-label="Close this page"]:visible').first().tap(); await page.waitForTimeout(1200); await t.snap('p06-home-with-trade');
+await page.evaluate(()=>{const s=[...document.querySelectorAll('*')].find(e=>e.scrollHeight>e.clientHeight+200&&getComputedStyle(e).overflowY.match(/auto|scroll/)); (s||document.scrollingElement).scrollTop=600;}); await page.waitForTimeout(500); await t.snap('p07-home-scrolled');
+await page.locator('button:visible',{hasText:/^\s*Markets\s*$/}).first().tap(); await page.waitForTimeout(1300); await t.snap('p08-markets');
