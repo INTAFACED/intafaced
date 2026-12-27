@@ -74,7 +74,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: { os: [ubuntu-24.04, windows-latest, macos-latest], part: [back, real], stress: [''] }
+      matrix: { os: [ubuntu-24.04, windows-latest, macos-latest], part: [rooms-home-win, rooms-home-mac, rooms-phone], stress: [''] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -88,7 +88,7 @@ jobs:
         run: |
           for w in old new; do mkdir -p dist/$w; tar -xzf fronts/$w.tgz -C dist/$w; done
           mkdir -p measure/node_modules && npm install --no-save --prefix measure playwright-core@1.57.0 >/dev/null
-          node measure/desk.mjs dist out
+          case "$PART" in rooms-*) node measure/rooms.mjs dist out ;; *) node measure/desk.mjs dist out ;; esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: "out-${{ matrix.os }}-${{ matrix.part }}${{ matrix.stress }}", path: out, retention-days: 2 }
