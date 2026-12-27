@@ -1,5 +1,4 @@
-import { copyFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -10,6 +9,7 @@ import { COINS, person } from './practice.testkit.js';
 import { PRACTICE_VENUE_ID } from './serve.js';
 import { PracticeStore } from './store.js';
 import { PracticeVenue } from './venue.js';
+import { ownDir } from './workspace.testkit.js';
 
 const tool = (name: string) => import(new URL(`../../../tooling/beta/${name}`, import.meta.url).href);
 const HOUR = 3_600_000;
@@ -38,7 +38,7 @@ describe('an account that is filled with a past', () => {
     const [{ live, Past }, { bring }, money] = await Promise.all(
       ['active-account-life.mjs', 'active-account.mjs', 'active-account-money.mjs'].map(tool),
     );
-    const folder = mkdtempSync(join(tmpdir(), 'active-account-'));
+    const folder = ownDir('active-account-');
     const file = join(folder, 'accounts.sqlite');
     const lived = join(folder, 'lived.sqlite');
     const modules = { PracticeVenue, PracticeStore, PRACTICE_VENUE_ID, parseAmount, formatAmount };

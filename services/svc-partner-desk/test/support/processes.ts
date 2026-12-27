@@ -91,7 +91,7 @@ export class Running {
       return found;
     };
     const told = () => this.output.slice(-3000);
-    return until(`${this.name} to say ${pattern}`, look, { good: (found) => found !== null, seconds: timeoutMs / 1_000, told });
+    return until(`${this.name} to say ${pattern}`, look, { good: (found) => found !== null, seconds: timeoutMs / 1_000, everyMs: 5, told });
   }
 
   /** SIGKILL: nothing in the process gets to clean up. */
@@ -122,11 +122,12 @@ export async function migrate(databaseUrl: string, ...args: string[]): Promise<v
   ).finish();
 }
 
-/** `keep`: a file, and then it is the one that the beta's guests practise on. */
-export async function startFakeVenue(port = 0, keep = ''): Promise<{ process: Running; url: string }> {
+export const FAKE_VENUE = 'test/fake-venue/server.ts';
+/** `keep`: a file, and then it is the one that the beta's guests practise on. `bundle`: the same program made into one file, see `global-setup.ts`. */
+export async function startFakeVenue(port = 0, keep = '', bundle = ''): Promise<{ process: Running; url: string }> {
   const process = new Running(
     'fake venue',
-    ['--import', 'tsx', 'test/fake-venue/server.ts'],
+    bundle ? [bundle] : ['--import', 'tsx', FAKE_VENUE],
     plainEnv({ FAKE_VENUE_PORT: String(port), PRACTICE_KEEP: keep }),
   );
   const [, url] = await process.says(/FAKE_VENUE (\S+)/);

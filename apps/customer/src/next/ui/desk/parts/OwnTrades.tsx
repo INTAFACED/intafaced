@@ -255,12 +255,13 @@ export function ClosedTrades() {
     markets = val(useFeed(p.markets)),
     stands = useLastTrade(market),
     all = val(before)?.closed ?? [],
+    from = val(before)?.from,
     known = (id: string) => markets?.find((m) => m.id === id);
   return (
     <div className="study closedTrades">
       <div className="studyHead">
         <b>Closed trades</b>
-        <small>After fees, before funding</small>
+        <small>After fees, before funding{from ? ` · Since ${day(from)}` : ''}</small>
         <i className="grow" />
         {val(before)?.older && <small role="status">Older ones are still being read</small>}
       </div>
@@ -303,7 +304,7 @@ export function ClosedTrades() {
             </tbody>
           </table>
         ) : (
-          <p className="muted">No trade closed{val(before)?.from ? ` since ${day(val(before)!.from!)}` : ''}</p>
+          <p className="muted">No trade closed{from ? ` since ${day(from)}` : ''}</p>
         )}
       </Buffered>
     </div>

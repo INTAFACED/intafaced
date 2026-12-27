@@ -1,17 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlVenueAlgoStore, type VenueAlgoOrder } from './venue-algo-store.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 function adminUrl(): string {
   const raw = process.env.TEST_DATABASE_URL?.trim();
@@ -57,7 +48,7 @@ describe('SqlVenueAlgoStore on Postgres (trade.user_venue_algo_orders)', () => {
   let db: TestDatabase | undefined;
   let store: SqlVenueAlgoStore;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase(adminUrl());
     store = new SqlVenueAlgoStore(db.sql);
   });
   afterAll(async () => {

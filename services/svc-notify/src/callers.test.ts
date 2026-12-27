@@ -1,10 +1,11 @@
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
-import { afterAll, expect, it } from 'vitest';
-import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
+import { afterAll, expect, it, afterEach, describe, vi, beforeEach } from 'vitest';
+import { encodePrincipal, signPrincipalHeader, createEdgeContext } from '@intafaced/contracts/edge';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { procedureCallers } from '@intafaced/contracts/trpc';
+import type { Principal } from '@intafaced/auth';
 import { createGuestIngressContext } from './guests/context.js';
 import { NoticeBoard, MemoryNoticeStore } from './notices/board.js';
 import { NotifyService } from './notify-service.js';
@@ -12,6 +13,14 @@ import { MemoryCommandLog } from './preferences/account.js';
 import { registerPublicReadApi } from './public-api.js';
 import { createNotifyRouter, type NotifyRouter } from './router.js';
 import { MemoryNotifyStore } from './store.js';
+import type { NotificationChannel, OutboundMessage } from './channels/channel.js';
+import { InAppChannel, UnconfiguredChannel } from './channels/gateway.js';
+import { ChannelRegistry } from './channels/registry.js';
+import { MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
+import { NotificationDispatcher } from './dispatch.js';
+import { MemoryMuteStore } from './preferences/mute.js';
+import { CategoryPrefs, type CategoryPrefStore, type StoredChannel, type SwitchableCategory } from './preferences/categories.js';
+import { planOutOfApp } from './preferences/gate.js';
 
 const edgeSecret = 'notify-test-edge-'.repeat(3);
 const opsSecret = 'notify-test-ops-'.repeat(3);
@@ -143,4 +152,254 @@ it('serves public probes and notices while refusing invalid parameters and retir
       expect(response.json()).toEqual({ code: 'notify.' + code });
     }
   }
+});
+
+describe('svc-notify mount — authorisation', () => {
+  const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+  beforeEach(() => {
+    vi.stubEnv('INTAFACED_UNSIGNED_SANCTIONS_ROWS', 'off');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(TEST_NOW_MS);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  const SECRET = 'a-notify-mount-test-edge-secret-long';
+  const USER = '11111111-1111-4111-8111-111111111111';
+
+  const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-notify' });
+
+  function principal(overrides: Partial<Principal> = {}): Principal {
+    return {
+      sub: USER,
+      userId: USER,
+      sid: '22222222-2222-4222-8222-222222222222',
+      scopes: ['notify:read', 'notify:write'],
+      tier: 'none',
+      mfa: false,
+      expiresAt: new Date(TEST_NOW_MS + 60_000),
+      ...overrides,
+    } as Principal;
+  }
+
+  function signed(p: Principal = principal()) {
+    const raw = encodePrincipal(p);
+    return edgeContext({
+      headers: {
+        'x-intafaced-principal': raw,
+        'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, 'DE'),
+        'x-intafaced-region': 'DE',
+      },
+      id: 'req-signed',
+    });
+  }
+
+  function stubNotify(overrides: Partial<NotifyService> = {}): NotifyService {
+    return {
+      fanoutEnabled: true,
+      create: vi.fn(),
+      list: vi.fn(async () => ({ items: [], nextCursor: null })),
+      unreadCount: vi.fn(async () => 0),
+      markRead: vi.fn(async () => 0),
+      markAllRead: vi.fn(async () => 0),
+      ...overrides,
+    } as NotifyService;
+  }
+
+  it('strict screening refuses a signed inbox read and target mutation before service effects', async () => {
+    vi.stubEnv('INTAFACED_SCREENING_FAIL_CLOSED', 'true');
+    vi.stubEnv('INTAFACED_REGION_FAIL_CLOSED', 'true');
+    vi.stubEnv('INTAFACED_SANCTIONS_REGIONS', '');
+    vi.stubEnv('INTAFACED_SANCTIONS_LIST_SOURCE', '');
+    const notify = stubNotify({ registerTarget: vi.fn() });
+    const caller = createNotifyRouter(notify).createCaller(signed());
+    const refusal = {
+      code: 'FORBIDDEN',
+      cause: {
+        code: 'denied.screening_unconfigured',
+        decision: { screening: { listConfigured: false, moneyGrade: 'unconfigured', readsAsScreenedClean: false } },
+      },
+    };
+    await expect(caller.notify.list({ limit: 10 })).rejects.toMatchObject(refusal);
+    await expect(caller.notify.registerTarget({ channel: 'email', address: 'a@b.c' })).rejects.toMatchObject(refusal);
+    expect(notify.list).not.toHaveBeenCalled();
+    expect(notify.registerTarget).not.toHaveBeenCalled();
+  });
+});
+
+describe('category choices', () => {
+  const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(TEST_NOW_MS);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const SECRET = 'notify-prefs-acceptance-edge-secret-value';
+  const USER = '11111111-1111-4111-8111-111111111111';
+  const OTHER = '22222222-2222-4222-8222-222222222222';
+
+  const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-notify' });
+
+  function principal(userId: string, scopes: string[]): Principal {
+    return {
+      sub: userId,
+      userId,
+      sid: '33333333-3333-4333-8333-333333333333',
+      scopes,
+      tier: 'none',
+      mfa: false,
+      expiresAt: new Date(TEST_NOW_MS + 60_000),
+    } as Principal;
+  }
+
+  function signed(userId: string) {
+    const raw = encodePrincipal(principal(userId, ['notify:read', 'notify:write']));
+    return edgeContext({
+      headers: {
+        'x-intafaced-principal': raw,
+        'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, 'DE'),
+        'x-intafaced-region': 'DE',
+      },
+      id: `req-${userId}`,
+    });
+  }
+
+  class SpyChannel implements NotificationChannel {
+    readonly unavailableReason = null;
+    readonly sent: OutboundMessage[] = [];
+    constructor(readonly channel: 'email' | 'push' | 'sms') {}
+    async deliver(message: OutboundMessage) {
+      this.sent.push(message);
+      return { reference: `ref-${this.sent.length}` };
+    }
+  }
+
+  function registry(email: SpyChannel): ChannelRegistry {
+    return new ChannelRegistry([
+      new InAppChannel(),
+      email,
+      new UnconfiguredChannel('push', ['NOTIFY_PUSH_GATEWAY_URL', 'NOTIFY_PUSH_GATEWAY_TOKEN']),
+      new UnconfiguredChannel('sms', ['NOTIFY_SMS_GATEWAY_URL', 'NOTIFY_SMS_GATEWAY_TOKEN']),
+    ]);
+  }
+
+  class CategoryRows implements CategoryPrefStore {
+    private readonly rows = new Map<string, { category: SwitchableCategory; channel: StoredChannel; enabled: boolean }>();
+    async get(userId: string, category: SwitchableCategory, channel: StoredChannel) {
+      return this.rows.get(`${userId}:${category}:${channel}`)?.enabled !== false;
+    }
+    async list(userId: string) {
+      return [...this.rows].filter(([key]) => key.startsWith(`${userId}:`)).map(([, row]) => row);
+    }
+    async set(userId: string, category: SwitchableCategory, channel: StoredChannel, enabled: boolean) {
+      const changed = (await this.get(userId, category, channel)) !== enabled;
+      this.rows.set(`${userId}:${category}:${channel}`, { category, channel, enabled });
+      return { changed };
+    }
+  }
+
+  function harness() {
+    const spy = new SpyChannel('email');
+    const channels = registry(spy);
+    const store = new MemoryNotifyStore();
+    const targets = new MemoryTargetStore();
+    const deliveries = new MemoryDeliveryStore();
+    const categories = new CategoryPrefs(new CategoryRows(), new MemoryCommandLog(), () => channels.status());
+    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
+      maxAttempts: 3,
+      outOfAppEnabled: true,
+      mutePrefsOf: (userId) => new MemoryMuteStore().get(userId),
+      planOutOfApp: planOutOfApp(categories),
+    });
+    const notify = new NotifyService(
+      store,
+      { fanoutEnabled: true, verifyTtlMinutes: 15, verifyCodePepper: 'notify-prefs-pepper' },
+      { targets, deliveries, channels, dispatcher, categories },
+    );
+    const router = createNotifyRouter(notify);
+    return {
+      notify,
+      spy,
+      targets,
+      caller: router.createCaller(signed(USER)),
+      other: router.createCaller(signed(OTHER)),
+    };
+  }
+
+  async function confirmEmail(h: ReturnType<typeof harness>) {
+    await h.targets.upsert({
+      userId: USER,
+      channel: 'email',
+      address: 'owner@example.com',
+      locale: 'en',
+      verifyTokenHash: 'ab'.repeat(32),
+      verifyExpiresAt: new Date('2026-12-01T00:00:00.000Z'),
+    });
+    await h.targets.markVerified(USER, 'email', 'ab'.repeat(32), new Date('2026-01-01T00:00:00.000Z'));
+  }
+
+  it('mutes a normal notice on that channel, still delivers a critical one, and hides another account', async () => {
+    const h = harness();
+    await confirmEmail(h);
+
+    const cell = (rows: readonly { category: string; channel: string }[], channel: string) =>
+      rows.find((row) => row.category === 'orders' && row.channel === channel);
+    const before = await h.caller.notify.categoryPrefs();
+    expect(before).toHaveLength(24);
+    expect(cell(before, 'email')).toMatchObject({ enabled: true, configured: true });
+    expect(cell(before, 'push')).toMatchObject({ enabled: true, configured: false });
+    expect(cell(before, 'in_app')).toMatchObject({ enabled: true, configured: true });
+
+    const muted = await h.caller.notify.setCategoryPref({
+      category: 'orders',
+      channel: 'email',
+      enabled: false,
+      clientRequestId: 'category-mute-1',
+    });
+    expect(cell(muted.rows, 'email')).toMatchObject({ enabled: false });
+
+    const replay = await h.caller.notify.setCategoryPref({
+      category: 'orders',
+      channel: 'email',
+      enabled: true,
+      clientRequestId: 'category-mute-1',
+    });
+    expect(cell(replay.rows, 'email')).toMatchObject({ enabled: false });
+    expect(await h.caller.notify.categoryPrefs()).toEqual(replay.rows);
+
+    expect(cell(await h.other.notify.categoryPrefs(), 'email')).toMatchObject({ enabled: true });
+
+    const normal = await h.notify.create({
+      userId: USER,
+      kind: 'trade.fill',
+      titleKey: 'notify.trade.fill.title',
+      bodyKey: 'notify.trade.fill.body',
+      severity: 'info',
+      sourceSubject: 'intafaced.trade.fill.settled',
+      sourceIdempotencyKey: 'fill-category-mute',
+    });
+    expect(normal.dispatch?.outcomes.find((row) => row.channel === 'email')).toMatchObject({
+      status: 'refused',
+      code: 'channel.muted',
+    });
+    expect(h.spy.sent).toHaveLength(0);
+
+    const critical = await h.notify.create({
+      userId: USER,
+      kind: 'trade.position.liquidated',
+      titleKey: 'notify.trade.position.liquidated.title',
+      bodyKey: 'notify.trade.position.liquidated.body',
+      severity: 'critical',
+      sourceSubject: 'intafaced.trade.position.liquidated',
+      sourceIdempotencyKey: 'liq-category-critical',
+    });
+    expect(critical.dispatch?.outcomes.find((row) => row.channel === 'email')).toMatchObject({ status: 'accepted' });
+    expect(h.spy.sent).toHaveLength(1);
+  });
 });

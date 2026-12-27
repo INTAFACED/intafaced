@@ -68,7 +68,10 @@ const filled: Outcome = { result: 'accepted', filled: '0.01', price: '50000', or
 let root: Root;
 const last = () => [...document.querySelectorAll<HTMLButtonElement>('dialog button')].at(-1)!;
 beforeEach(async () => {
-  vi.useFakeTimers({ now: 1_000_000, toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+  vi.useFakeTimers({
+    now: 1_000_000,
+    toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
+  });
   for (const one of [send, popup, close]) one.mockReset();
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
@@ -81,6 +84,8 @@ beforeEach(async () => {
       </Engine.Provider>,
     ),
   );
+  // A press that lands as the window opens was meant for what stood there before.
+  await act(async () => vi.advanceTimersByTime(1_000));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -120,8 +125,8 @@ test('two clicks before the answer are one order', async () => {
   expect(close).not.toHaveBeenCalled();
 });
 
-// Catches: an order that only waits, told as if it had been bought.
-test('a limit order that waits says so', async () => {
+// Catches: a refused order, told as if it had been bought.
+test('an order that was refused isn’t told as one', async () => {
   send.mockResolvedValue({ result: 'refused', code: 'x', words: 'No price now.' });
   await act(async () => last().click());
   expect(document.querySelector('.glassReceipt')).toBeNull();
