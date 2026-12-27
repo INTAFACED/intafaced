@@ -24,8 +24,7 @@ const takeOut = async (much) => {
   await page.waitForTimeout(1000);
   await page.locator('input[placeholder="0"]:visible').first().fill(String(much)); await page.waitForTimeout(900); await hold();
 };
-await desk(); await tk.locator('.unitNow').first().click(); await page.waitForTimeout(700);
-await tk.locator('button').filter({ hasText: /^USDC$/ }).first().click(); await page.waitForTimeout(500);
-for (const s of [1000, 900, 1200]) await order(s);
-await kept(); await takeOut(5000); await kept();
-await desk('ETH'); await read('5000 out'); await t.snap('lasting');
+for (const n of [1, 2, 3, 4]) { await desk('ETH'); await order(100); }
+await desk('ETH'); await read('after four smaller orders'); await kept();
+for (const n of [1, 2]) { await desk('ETH'); await order(550); }
+await desk('ETH'); await read('after two larger ones'); await kept();
