@@ -10,6 +10,7 @@ import {
   judgeCi,
   judgeJourneys,
   judgePull,
+  listed,
   judgeReview,
   judgeStaleMain,
   mainReference,
@@ -421,6 +422,24 @@ test('judgePull starts files, CI, and review fetches concurrently and fails clos
   assert.equal(burst.state, 'pass');
   assert.equal(seenAttempts.length, 7);
   assert.ok(maxInFlight <= 4, `expected <= 4 concurrent attempt fetches, got ${maxInFlight}`);
+});
+
+// Catches: a green change that waited for ever, because GitHub's list of its runs was empty when the seal was asked again (#19605).
+test('an empty list of runs is read again when the seal is asked again, and only then', async () => {
+  const ask = async (lists, again) => {
+    const waits = [];
+    let reads = 0;
+    const runs = await listed(async () => (reads++, lists.shift() ?? []), { again, sleep: async (ms) => waits.push(ms) });
+    return { ids: runs.map((r) => r.id), reads, waits: waits.length };
+  };
+  assert.deepEqual(await ask([[], [], [{ id: 1 }]], true), { ids: [1], reads: 3, waits: 2 });
+  assert.deepEqual(await ask([[{ id: 1 }]], true), { ids: [1], reads: 1, waits: 0 });
+  assert.deepEqual(await ask([[], [{ id: 1 }]], false), { ids: [], reads: 1, waits: 0 }, 'a change that just opened may have none yet');
+  assert.deepEqual(await ask([], true), { ids: [], reads: 5, waits: 4 }, 'one that stays empty is not made up');
+  await assert.rejects(
+    listed(async () => Promise.reject(new Error('HTTP 502')), { again: true, sleep: async () => {} }),
+    /HTTP 502/,
+  );
 });
 
 // Catches: merge-seal.yml sparse-checkout omitting a file that merge-seal.mjs, model-check.mjs, test-shards.mjs, workflow-writes.mjs or outsideReaders() read from disk.

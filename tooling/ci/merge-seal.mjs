@@ -33,6 +33,7 @@ export const SEAL = 'CI merge seal';
 export const APP_ID = 6023382;
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const pass = (why) => ({ state: 'pass', why });
 const waiting = (why) => ({ state: 'wait', why });
 const fail = (why) => ({ state: 'fail', why });
@@ -300,14 +301,27 @@ async function mapLimit(items, limit, fn) {
   return out;
 }
 
+const LIST_WAITS_MS = [5_000, 10_000, 20_000, 30_000];
+// GitHub's list of runs can be empty for a moment. The seal's own run is only ever run again because a run it reads has finished, so an
+// empty list can't be right then, and nothing would ask a third time: the change waited for ever (#19605). One that stays empty still waits.
+export async function listed(read, { again = Number(process.env.GITHUB_RUN_ATTEMPT) > 1, waits = LIST_WAITS_MS, sleep = pause } = {}) {
+  let runs = await read();
+  for (const ms of again ? waits : []) {
+    if (runs.length) break;
+    await sleep(ms);
+    runs = await read();
+  }
+  return runs;
+}
+
 export async function judgePull({ repo, pull, io, token, switchCheck = () => switchProblem({ repo, token }) }) {
   const sha = pull.head.sha;
   const filesP = io.files(pull.number);
-  const ciDataP = io.runs('ci.yml', sha, 'pull_request').then(async (runs) => {
+  const ciDataP = listed(() => io.runs('ci.yml', sha, 'pull_request')).then(async (runs) => {
     const run = newest(runs);
     return { run, jobs: run?.status === 'completed' ? await io.jobs(run) : [] };
   });
-  const reviewAttemptsP = io.runs('ci-review.yml', sha, 'pull_request_target').then((runs) => {
+  const reviewAttemptsP = listed(() => io.runs('ci-review.yml', sha, 'pull_request_target')).then((runs) => {
     const pairs = runs.flatMap((run) => Array.from({ length: run.run_attempt ?? 1 }, (_, i) => [run, i + 1]));
     return mapLimit(pairs, REVIEW_JOBS_CONCURRENCY, ([run, attempt]) => io.jobs(run, attempt));
   });
