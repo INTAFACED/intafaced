@@ -1,39 +1,11 @@
 {
   "runners": [
     {
-      "name": "borrow windows",
-      "os": "windows-latest",
-      "engine": "chrome",
-      "plant": "an account to lend",
-      "args": "--lively 1 --from 7101 --count 8 --at-once 3 --kind \"borrows first\""
-    },
-    {
-      "name": "borrow linux",
+      "name": "bar 3",
       "os": "ubuntu-24.04",
       "engine": "chrome",
-      "plant": "an account to lend",
-      "args": "--lively 1 --from 7111 --count 8 --at-once 3 --kind \"borrows first\""
-    },
-    {
-      "name": "borrow linux 2",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "plant": "an account to lend",
-      "args": "--lively 1 --from 7121 --count 8 --at-once 3 --kind \"borrows first\""
-    },
-    {
-      "name": "borrow phone",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "plant": "an account to lend",
-      "args": "--lively 1 --from 7131 --count 8 --at-once 3 --kind \"borrows first\" --shape \"phone\""
-    },
-    {
-      "name": "borrow small phone",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "plant": "an account to lend",
-      "args": "--lively 1 --from 7141 --count 8 --at-once 3 --kind \"borrows first\" --shape \"small phone\""
+      "plants": ["the bar on Money"],
+      "args": "--from 9001 --count 3 --at-once 3 --shape \"laptop 1366\" --kind \"only looks\" --deed \"money to the wallet\""
     }
   ]
 }

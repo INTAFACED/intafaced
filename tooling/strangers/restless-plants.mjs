@@ -272,6 +272,105 @@ export const PLANTS = {
       writeFileSync(`${dir}/rooms.txt`, said.join('\n\n'));
     },
   },
+  /** A computer whose clock runs 45 seconds ahead, as many do. What takes ten seconds is then due before it began. */
+  'a clock that runs ahead': {
+    page: script(() => {
+      const AHEAD = 45_000;
+      const Real = Date;
+      const now = () => Real.now() + AHEAD;
+      globalThis.Date = new Proxy(Real, {
+        construct: (of, args) => (args.length ? Reflect.construct(of, args) : new of(now())),
+        apply: () => new Real(now()).toString(),
+        get: (of, key) => (key === 'now' ? now : Reflect.get(of, key)),
+      });
+    }),
+    tour: (given) => PLANTS['the bar on Money'].tour(given),
+  },
+  /** Session 7114 stood still for good after two presses on "Your wallet", three seconds after money had left. Every window, once and twice. */
+  'the bar on Money': {
+    async tour({ page, step, wait, see, trade, makeAccount, dir, press, ask, handles }) {
+      const { writeFileSync } = await import('node:fs');
+      const eyes = await page.context().newCDPSession(page);
+      await eyes.send('Debugger.enable');
+      const said = [];
+      const alive = async (what) => {
+        const answers = await Promise.race([page.evaluate(() => true).catch(() => false), wait(7000).then(() => false)]);
+        if (answers) return true;
+        const stacks = [];
+        for (let i = 0; i < 6; i++) {
+          const paused = new Promise((ok) => eyes.once('Debugger.paused', (p) => ok(p.callFrames ?? [])));
+          await Promise.race([eyes.send('Debugger.pause').catch(() => {}), wait(1500)]);
+          const frames = await Promise.race([paused, wait(4000).then(() => [])]);
+          stacks.push(
+            frames
+              .slice(0, 25)
+              .map((x) => `${x.functionName || '?'} ${x.url.split('/').pop()}:${x.location.lineNumber + 1}:${x.location.columnNumber}`)
+              .join('\n   '),
+          );
+          await Promise.race([eyes.send('Debugger.resume').catch(() => {}), wait(500)]);
+          await wait(200);
+        }
+        writeFileSync(`${dir}/frozen.txt`, `${what}\n\n${stacks.join('\n\n')}\n\n${said.join('\n')}`);
+        return false;
+      };
+      await makeAccount();
+      const went = trade().catch(() => {});
+      await Promise.race([went, wait(100_000)]);
+      if (!(await alive('right after the money left'))) return;
+      for (let round = 0; round < 3; round++) {
+        for (const [width, height] of [
+          [1366, 641],
+          [1366, 768],
+          [1536, 730],
+          [1280, 593],
+          [1180, 720],
+          [1710, 981],
+          [960, 913],
+          [1440, 789],
+        ])
+          for (const times of [2, 1]) {
+            await page.setViewportSize({ width, height });
+            await wait(500);
+            const key = page.locator('.m-keys button', { hasText: 'Your wallet' }).first();
+            const box = await key.boundingBox({ timeout: 3000 }).catch(() => null);
+            if (!box) {
+              said.push(`${round} ${width}x${height}: no "Your wallet"`);
+              continue;
+            }
+            step('press', { name: `Your wallet, ${times}, at ${width}x${height}` });
+            // On a page that stands still a press never comes back.
+            await Promise.race([
+              page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { clickCount: times }).catch(() => {}),
+              wait(4000),
+            ]);
+            await wait(700);
+            if (!(await alive(`${round} ${width}x${height} pressed ${times} time(s)`))) return;
+            const rows = await page.evaluate(() => {
+              const b = document.querySelector('.m-hand .columns .body');
+              return b ? `${b.clientHeight} of ${b.scrollHeight}, ${b.querySelectorAll('.row').length} rows` : 'no list';
+            });
+            said.push(`${round} ${width}x${height} ${times}: ${rows}`);
+            await page
+              .locator('.m-back')
+              .first()
+              .click({ timeout: 2000 })
+              .catch(() => {});
+            await wait(300);
+          }
+        writeFileSync(`${dir}/bar.txt`, said.join('\n'));
+        await page.setViewportSize({ width: 1366, height: 641 });
+        if (round === 0)
+          await page
+            .getByRole('button', { name: 'Hide my amounts' })
+            .first()
+            .click({ timeout: 3000 })
+            .catch(() => {});
+        await trade();
+      }
+      writeFileSync(`${dir}/bar.txt`, said.join('\n'));
+      await see();
+    },
+  },
   probe: {
     ends: true,
     async tour({ page, ready, trade, makeAccount, wait, dir }) {
