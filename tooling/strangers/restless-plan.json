@@ -1,6 +1,48 @@
 {
   "runners": [
     {
+      "name": "borrow windows",
+      "os": "windows-latest",
+      "engine": "chrome",
+      "plant": "an account to lend",
+      "args": "--lively 1 --from 7001 --count 8 --at-once 3 --kind \"borrows first\""
+    },
+    {
+      "name": "borrow linux",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "plant": "an account to lend",
+      "args": "--lively 1 --from 7011 --count 8 --at-once 3 --kind \"borrows first\""
+    },
+    {
+      "name": "borrow linux 2",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "plant": "an account to lend",
+      "args": "--lively 1 --from 7021 --count 8 --at-once 3 --kind \"borrows first\""
+    },
+    {
+      "name": "borrow phone",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "plant": "an account to lend",
+      "args": "--lively 1 --from 7031 --count 8 --at-once 3 --kind \"borrows first\" --shape \"phone\""
+    },
+    {
+      "name": "borrow small phone",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "plant": "an account to lend",
+      "args": "--lively 1 --from 7041 --count 8 --at-once 3 --kind \"borrows first\" --shape \"small phone\""
+    },
+    {
+      "name": "any size",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "plant": "an account to lend",
+      "args": "--lively 1 --sizes any --from 8061 --count 8 --at-once 3 --shape \"laptop 1366\" --kind \"borrows first\""
+    },
+    {
       "name": "every window",
       "os": "ubuntu-24.04",
       "engine": "chrome",
