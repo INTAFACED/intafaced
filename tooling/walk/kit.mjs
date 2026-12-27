@@ -1,11 +1,15 @@
 // What a walk's steps may use on GitHub's machine, under the names our beta's testers have.
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 
-export const HOST = 'app.local-test.invalid';
+export const ZONE = 'local-test.invalid';
+export const HOST = `app.${ZONE}`;
+/** The name a page beside the app has here. */
+export const nameHere = (text) => text.replaceAll('.intafaced.com', `.${ZONE}`);
 export const PUBLIC = `https://${HOST}`;
 export const LONG = 60_000;
 export const SIZES = {
@@ -104,11 +108,18 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
   const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
   browser ??= await chromium.launch({
     channel: 'chromium',
-    args: ['--disable-gpu', `--host-resolver-rules=MAP ${HOST}:443 ${here.door}`, `--ignore-certificate-errors-spki-list=${here.spki}`],
+    // Our own addresses don't exist here, however a step puts one together.
+    args: [
+      '--disable-gpu',
+      `--host-resolver-rules=MAP *.${ZONE}:443 ${here.door}, MAP *.intafaced.com 127.0.0.1:1`,
+      `--ignore-certificate-errors-spki-list=${here.spki}`,
+    ],
   });
   const ctx = await browser.newContext({ ...SIZES[size], ...(state && { storageState: state }) });
   const page = await ctx.newPage();
-  page.setDefaultTimeout(LONG);
+  // Nothing else runs on this machine: what isn't there after 20 seconds isn't coming, and the step says so at once.
+  page.setDefaultTimeout(20_000);
+  page.setDefaultNavigationTimeout(LONG);
   let wallet = null;
   page.on('response', async (r) => {
     if (!/embeddedWallet\.(?:status|create)(?:\?|$)/.test(r.url()) || !r.ok()) return;
@@ -224,6 +235,19 @@ export async function allowTrading(t) {
     if (await vis(ask)) await ask.click({ timeout: 2000 }).catch(noop);
   }
   t.page.off('response', hears);
+}
+/**
+ * Sets this machine's clock, for everything that runs on it: `await kit.clock('2026-12-27T23:58:30Z')`, then wait for the day to end. Forward
+ * only, and best for the pages beside the app: the app's own prices come from outside, and look old after a jump.
+ */
+export async function clock(to) {
+  const at = new Date(to);
+  if (!(at > new Date())) fail(`the clock goes forward only, and here it is ${new Date().toISOString()}`);
+  for (const args of [
+    ['timedatectl', 'set-ntp', 'false'],
+    ['date', '-u', '-s', at.toISOString()],
+  ])
+    execFileSync('sudo', ['-n', ...args]);
 }
 /** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
 export async function another(size = 'laptop', name = 'second') {
