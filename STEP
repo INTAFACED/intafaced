@@ -20,9 +20,6 @@ const openIt = async (coin, side, amount, stop) => {
   const h = await hold(/^Hold to/); await w(3000);
   print('opened', coin, side, JSON.stringify(names), 'review', r, 'hold', h, '|', /(long|short) is open|It didn.t go out|Protected now [^.]*?(?= This)|(Auto-sell|Auto-close)[^$]{0,40}none/i.exec(await text(900))?.[0], '|', (await text(420)));
 };
-const fields = () => p.evaluate(() => [...document.querySelectorAll('input')].filter((i) => i.offsetParent && !i.closest('[inert]') && i.type !== 'checkbox').map((i) => (i.getAttribute('aria-label') || i.labels?.[0]?.innerText || '?').replace(/\s+/g, ' ').slice(0, 24) + '=' + i.value).slice(-5).join(' · ') + ' || ' + [...document.querySelectorAll('button')].filter((b) => !b.closest('[inert]') && b.offsetParent && /^(review|allow)/i.test(b.innerText)).map((b) => (b.disabled ? 'OFF ' : 'ON ') + b.innerText.replace(/\s+/g, ' ').slice(0, 30)).join() + ' || ' + (/For a (long|short)[^\n]*/.exec(document.body.innerText)?.[0] ?? ''));
-await p.goto(base + '/coin/SOL'); await w(2500); await hit(/^Long$/); await hit(/^At a price$/); await w(500);
-for (const at of ['55', '59.5']) { await p.getByRole('textbox', { name: /^At or below/ }).last().fill(at); await p.getByRole('textbox', { name: /^Worth/ }).last().fill('60'); await w(1200); print('glass', at, await fields()); }
-await t.snap('w-glass');
-// a second trade without an auto-sell, closed from the desk
-await openIt('XRP', 'Short', 500, false); await p.goto(base + '/trade/futures?symbol=XRP-PERP'); await w(3500); await listen(); await t.snap('desk-nostop'); print((await text(6000)).match(/XRP.{0,20}Short.{0,170}/)?.[0]);
+await listen(); const c = p.getByRole('button', { name: /^Close$/ }); print('close buttons', await c.count()); await c.first().click(); await w(1300); print((await buttons()).slice(-160)); await t.snap('desk-close-1');
+const go = (await seen(/^(Confirm|Hold to)/i)); print('goes by', go && (await go.innerText())); if (go) { const b = await go.boundingBox(); if (/^hold/i.test(await go.innerText())) { await p.mouse.move(b.x + 20, b.y + 8); await p.mouse.down(); await w(2200); await p.mouse.up(); } else await go.click(); }
+await w(6000); await t.snap('desk-close-2'); print('HEARD', await heard()); print((await text(6000)).match(/.{0,60}Closed.{0,120}/)?.[0]);
