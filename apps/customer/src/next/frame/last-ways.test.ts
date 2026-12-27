@@ -319,6 +319,15 @@ it.each(WHEN)('goes when the window changes, which has other places: %s', async 
   send('resize');
   await goesOn(when);
 });
+// Catches: a picture that a browser's own "resize" of the same size, or another tab's own notes, take away long before the desk is there.
+it.each(WHEN.slice(1))('stays when nothing of it changed: %s', async (when) => {
+  await open(when);
+  send('resize');
+  localStorage.setItem('intafaced.next.visitor.something', '1');
+  window.dispatchEvent(new StorageEvent('storage'));
+  await passes(200);
+  expect(seen()).toBe(true);
+});
 
 it('goes when its time is over and when the desk is as full, also under a finger', async () => {
   await open('half gone');

@@ -128,7 +128,8 @@ export default function last(frame: Frame): void {
     // The browser took it over, or its own menu came in between and nobody heard the end.
     else if (its && (type === 'pointercancel' || (type === 'pointermove' && pressed === Infinity && !buttons))) pressed = 0;
     if (down || (type === 'wheel' && real())) touch();
-    else if (type === 'resize' || (type === 'storage' && stale())) away();
+    // A browser says "resize" too when nothing changed, right after a page opened.
+    else if ((type === 'resize' || type === 'storage') && stale()) away();
   };
   for (const what of HEARS) addEventListener(what, heard, { capture: true, passive: true });
   const end = (): void => {
