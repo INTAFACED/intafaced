@@ -59,6 +59,9 @@ const AGREE_MS = 3_000;
 const PRICES_KEPT_MS = 60_000;
 const LISTS_KEPT_MS = 3_600_000;
 const HELD_MS = 10_000;
+/** Whoever looks at an account, signs up and copies it asks for the same trades three times within minutes. So do two who look at the same one. */
+const TRADES_KEPT_MS = 5 * 60_000;
+const TRADES_KEPT = 12;
 /** Replay lookups run on their own low-priority queue and cancel cooperatively rather than cutting off at 5s. */
 const REPLAY_ANSWER_MS = 15_000;
 /** Markets with an order and no position, whose leverage is asked for. Beyond them an order opens with the exchange's own first one. */
@@ -147,7 +150,14 @@ function orderSameMsFills(lines: readonly RealFill[]): RealFill[] {
 }
 
 /** A list that is cut somewhere: it ends among the fills of its first moment. An empty one is whole. */
-const cut = (lines: readonly RealFill[]): RealLines<RealFill> => ({ lines, fromMs: lines[0] ? lines[0].atMs + 1 : null });
+const cut = <T extends { readonly atMs: number }>(lines: readonly T[]): RealLines<T> => ({ lines, fromMs: lines[0] ? lines[0].atMs + 1 : null });
+
+/** What was read a moment ago, with the newest lines behind it. Null: the two don't meet, so something could be missing in between. */
+function joined(old: RealLines<RealFill>, { fromMs, lines }: RealLines<RealFill>): RealLines<RealFill> | null {
+  if (fromMs === null) return { fromMs, lines };
+  if (fromMs > (old.lines.at(-1)?.atMs ?? 0)) return null;
+  return { fromMs: old.fromMs, lines: [...old.lines.filter(({ atMs }) => atMs < fromMs), ...lines.filter(({ atMs }) => atMs >= fromMs)] };
+}
 
 type Trades = (typeof TRADES)[number];
 /** The newest trades of an account, as the open line tells them while the account itself is read. */
@@ -155,18 +165,25 @@ class Newest {
   private readonly lists = new Map<Trades, RealLines<RealFill>>();
   /** Not asked for yet, or something was traded since. */
   private readonly older = new Set<Trades>(TRADES);
+  /** What holding positions cost. Its hours are counted where it is used, so nothing goes wrong when one more is paid meanwhile. */
+  paid: RealLines<RealFunding> | null = null;
 
   constructor(private readonly address: string) {}
 
-  hear(of: Trades, data: Json): void {
+  hear(of: Trades | 'paid', data: Json): void {
     try {
+      if (of === 'paid') {
+        const lines = read.newestPaid(data);
+        if (lines) this.paid = cut(lines);
+        return;
+      }
       const lines = read.newestOf(data, this.address);
       if (!lines) return void this.older.add(of);
       this.lists.set(of, cut(lines));
       this.older.delete(of);
     } catch {
       // What can't be read is not told. The whole list is asked for as before.
-      this.lists.delete(of);
+      if (of !== 'paid') this.lists.delete(of);
     }
   }
 
@@ -254,6 +271,8 @@ export class AddressReader {
   private readonly kept = new Map<'coins' | 'lists', { readonly untilMs: number; readonly answer: Promise<Json> }>();
 
   private readonly reading = new Map<string, Promise<RealAccount>>();
+  /** Both lists of an account's trades, by its address. */
+  private readonly trades = new Map<string, { readonly untilMs: number; readonly lists: Map<Trades, Promise<RealLines<RealFill>>> }>();
 
   constructor(private readonly options: AddressReaderOptions) {
     this.line = new Line(options.connect ?? platformSocket);
@@ -400,19 +419,49 @@ export class AddressReader {
     turn: Turn = 'past',
     { newest, next, ...opts }: FillsOptions = {},
   ): Promise<RealLines<RealFill>> {
-    const ask = async (of: Trades, when: Turn): Promise<RealLines<RealFill>> => {
+    const ask = (of: Trades, when: Turn): Promise<RealLines<RealFill>> => {
       const answer = this.ask({ of, address }, when, when === 'replay' ? opts : { ...opts, alone: true });
-      const lines = await this.parsed(answer, (rows) => read.fillsOf(rows, address));
-      return lines.length < LINES_MOST[of] ? { fromMs: null, lines } : cut(lines);
+      const told = this.parsed(answer, (rows) => read.fillsOf(rows, address)).then((lines) =>
+        lines.length < LINES_MOST[of] ? { fromMs: null, lines } : cut(lines),
+      );
+      this.keepTrades(address, of, told);
+      return told;
     };
-    const unsliced = newest?.slices.fromMs === null ? newest.slices : null;
-    if (!newest || unsliced || !next) {
-      const [fills, slices] = await Promise.all([ask('fills', turn), unsliced ?? ask('slices', turn)]);
+    const kept = this.keptTrades(address);
+    const known = async (of: Trades): Promise<RealLines<RealFill> | null> => {
+      if (!newest || newest[of].fromMs === null) return newest?.[of] ?? null;
+      const old = await kept?.get(of)?.catch(() => null);
+      return old ? joined(old, newest[of]) : null;
+    };
+    const [oldFills, oldSlices] = await Promise.all([known('fills'), known('slices')]);
+    if (!newest || !next || oldFills || oldSlices) {
+      const [fills, slices] = await Promise.all([oldFills ?? ask('fills', turn), oldSlices ?? ask('slices', turn)]);
       return AddressReader.together({ fills, slices });
     }
     const fills = await ask('fills', turn);
     const when = next(AddressReader.together({ fills, slices: newest.slices }));
     return AddressReader.together({ fills, slices: await ask('slices', when) });
+  }
+
+  /** Its trades were read a moment ago, or are being read. With its newest ones they cost no question. */
+  hasTrades(address: string): boolean {
+    return !!this.keptTrades(address)?.size;
+  }
+
+  private keptTrades(address: string): ReadonlyMap<Trades, Promise<RealLines<RealFill>>> | null {
+    const now = this.clock();
+    for (const [old, { untilMs }] of this.trades) if (untilMs <= now) this.trades.delete(old);
+    return this.trades.get(address)?.lists ?? null;
+  }
+
+  private keepTrades(address: string, of: Trades, told: Promise<RealLines<RealFill>>): void {
+    const lists = this.trades.get(address)?.lists ?? new Map<Trades, Promise<RealLines<RealFill>>>();
+    lists.set(of, told);
+    this.trades.delete(address);
+    this.trades.set(address, { untilMs: this.clock() + TRADES_KEPT_MS, lists });
+    for (const [oldest] of this.trades) if (this.trades.size > TRADES_KEPT) this.trades.delete(oldest);
+    // One that didn't come serves nobody.
+    told.catch(() => lists.get(of) === told && lists.delete(of));
   }
 
   /**
@@ -614,6 +663,7 @@ export class AddressReader {
         },
         gone: () => lost(new AddressReaderError('down', 'the connection to the exchange ended')),
       });
+      listen({ of: 'paid', address });
       const first = await next();
       let tokens = await known;
       if (this.isNew(first, tokens)) {
@@ -631,7 +681,7 @@ export class AddressReader {
         if (steady || this.clock() > until) {
           // An account that keeps trading is ahead of what was told about its trades.
           const trades = steady ? newest.all() : null;
-          return { ...now, leverage, steady, ...(trades && { newest: trades }) };
+          return { ...now, leverage, steady, ...(trades && { newest: trades }), ...(newest.paid && { paid: newest.paid }) };
         }
         before = now;
       }
@@ -661,7 +711,7 @@ export class AddressReader {
     round: Required<Round>,
     money: RealMoney,
     tokens: ReadonlyMap<string, number>,
-  ): Omit<RealAccount, 'steady' | 'leverage' | 'newest'> {
+  ): Omit<RealAccount, 'steady' | 'leverage' | 'newest' | 'paid'> {
     try {
       const { atMs, lists } = read.placesOf(round.places);
       return {

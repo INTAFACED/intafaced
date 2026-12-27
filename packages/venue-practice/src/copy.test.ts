@@ -145,6 +145,7 @@ function reads(answer: RealAccount | Error, total: Amount = ZERO) {
     letGo: () => held.go(),
     traders: async (): Promise<readonly string[]> => [],
     fills: async () => ({ fromMs: null, lines: [] }),
+    hasTrades: (_address: string) => false,
     funding: async (): Promise<readonly RealFunding[] | null> => [],
     record: async () => ({ now: { worth: total, futures: ZERO }, points: [], futures: [] }),
     moves: async () => ({ fromMs: null, lines: [] }),
@@ -1144,14 +1145,16 @@ describe('a visitor sees an account and gets none', () => {
       await held;
       return { fromMs: null, lines: [...older, ...newest] };
     });
+    const funding = vi.fn(async (): Promise<readonly RealFunding[] | null> => null);
     const w = start({
       ...reads(there()),
       fills,
+      funding,
       account: async (address) => {
         // The last trade of these two began before their newest lines.
         const waits = address === busy || address === slow;
         const slices = { fromMs: null, lines: [] };
-        return there({ dollars: '9000', newest: { fills: { fromMs, lines: waits ? newest.slice(1) : newest }, slices } });
+        return there({ dollars: '9000', newest: { fills: { fromMs, lines: waits ? newest.slice(1) : newest }, slices }, paid: slices });
       },
     });
     const looks = async (one: string, address = OTHER) => {
@@ -1164,7 +1167,9 @@ describe('a visitor sees an account and gets none', () => {
     for (let i = 0; i < 10; i++) people.push(await looks(`person ${i}`));
     for (const before of people) {
       const told = await before();
-      expect(told).toMatchObject({ state: 'coming', lent: false, tradesFrom: new Date(fromMs), closed: [{ result: a('12') }] });
+      expect(told).toMatchObject({ state: 'coming', lent: false, tradesFrom: new Date(fromMs) });
+      // It was over within the hour, so holding it cost nothing, and that is known already.
+      expect(told.closed).toMatchObject([{ result: a('12'), trade: { fundingTotal: ZERO } }]);
       expect(told.fills.map(({ id }) => id)).toEqual(['4:sell', '3:buy']);
     }
     expect(turns).toEqual(['person', 'person']);
@@ -1187,11 +1192,37 @@ describe('a visitor sees an account and gets none', () => {
       expect(whole.closed.map(({ filledAt }) => filledAt.getTime())).toEqual([newest[1]!.atMs, older[1]!.atMs]);
       expect(whole.tradesFrom).toBeNull();
     }
+    expect(funding).not.toHaveBeenCalled();
     // The others get the whole list as soon as a minute has room for it.
     expect((await people[9]!()).state).toBe('coming');
     w.now += 61_000;
     await people[9]!();
     await soon(async () => expect((await people[9]!()).state).toBe('here'));
+  });
+
+  // Catches: somebody who signs up after they saw their own account and finds the places of the minute taken, by their own first look among others.
+  it('whoever looks at an account that was read a moment ago takes nobody’s place', async () => {
+    const fills = vi.fn(async (_address: string, _turn?: string): Promise<RealLines<RealFill>> => ({ fromMs: null, lines: [] }));
+    const empty = { fromMs: 1, lines: [] };
+    const seen = new Set<string>();
+    const w = start({
+      ...reads(there({ dollars: '9000', newest: { fills: empty, slices: empty } })),
+      fills: (address, turn) => (seen.add(address), fills(address, turn)),
+      hasTrades: (address) => seen.has(address),
+    });
+    const looks = async (one: string, address = OTHER) => {
+      await w.venue.visitorReading(one, { address });
+      await soon(async () => expect((await asked(w, one))?.state).toBe('done'));
+      return (await w.venue.visitorBefore(one, (await asked(w, one))!.id)).value!.state;
+    };
+    for (let i = 0; i < 6; i++) expect(await looks(`same ${i}`)).toBe('coming');
+    expect(askedFills(fills)).toEqual(['person', 'past', 'past', 'past', 'past', 'past']);
+    // Three more accounts still find their place, the first of them at once. The next one waits for the minute.
+    const others = [1, 2, 3, 4].map((n) => `0x${`c${n}`.repeat(20)}`);
+    const states: string[] = [];
+    for (const [i, address] of others.entries()) states.push(await looks(`other ${i}`, address));
+    expect(states).toEqual(['coming', 'coming', 'coming', 'too_often']);
+    expect(askedFills(fills).slice(6)).toEqual(['person', 'person', 'person']);
   });
 
   // Catches: the third who looks at the same lent account in a minute standing before "Loading…" for half a minute, and the fifth told to come back

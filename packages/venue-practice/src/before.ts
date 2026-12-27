@@ -134,6 +134,16 @@ export function heldFor(
   return known >= least && known <= most ? sum(paid.map(({ amount }) => amount)) : null;
 }
 
+/** The newest finished trade with what holding it cost, or as it was: these lines don't say it. */
+export function withFunding(before: AccountBefore, paid: RealLines<RealFunding> | undefined): AccountBefore {
+  const [last, ...others] = before.closed.filter(isWhole);
+  if (!last || !paid || (paid.fromMs ?? 0) > heldFrom(last)) return before;
+  const its = paid.lines.filter(({ atMs }) => atMs >= heldFrom(last) && atMs <= last.filledAt.getTime());
+  const fundingTotal = heldFor(last, others, its);
+  return fundingTotal === null ? before : { ...before, closed: [{ ...last, trade: { ...last.trade, fundingTotal } }, ...others] };
+}
+
+export const isWhole = (one: AccountClosedTrade): one is WholeTrade => one.trade !== undefined;
 const dayOf = (at: Date): Date => new Date(Math.floor(at.getTime() / DAY_MS) * DAY_MS);
 
 /**

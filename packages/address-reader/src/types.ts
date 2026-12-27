@@ -98,6 +98,8 @@ export interface RealAccount {
   readonly steady: boolean;
   /** The newest end of both lists of its trades. Without it they didn't come with the account. */
   readonly newest?: RealTrades;
+  /** The newest hours in which its positions paid or got funding. Without it they didn't come with the account. */
+  readonly paid?: RealLines<RealFunding>;
 }
 
 export interface RealCoins {

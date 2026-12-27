@@ -23,9 +23,9 @@ it('reads until two readings agree: the first one mixed two prices, and its doll
   expect(account.money).toBe('together');
   expect(account.atMs).toBe(5_002);
   expect(formatAmount(account.lists[0]!.positions[0]!.profit)).toBe('1100');
-  expect(exchange.said.filter(({ method }) => method === 'subscribe')).toHaveLength(17);
+  expect(exchange.said.filter(({ method }) => method === 'subscribe')).toHaveLength(18);
   // all that was subscribed is given back, and the connection ends with the last reading
-  expect(exchange.said.filter(({ method }) => method === 'unsubscribe')).toHaveLength(17);
+  expect(exchange.said.filter(({ method }) => method === 'unsubscribe')).toHaveLength(18);
   expect(exchange.open).toBe(0);
   // Nothing about the account itself was asked for, so it cost the prices nothing.
   expect(exchange.asked.map(({ body }) => body.type)).toEqual(['allPerpMetas']);
@@ -194,7 +194,8 @@ it('the newest trades come with the account, cost no question, and say from when
   const next = vi.fn((_soFar: object) => 'past' as const);
   const whole = async (slices: Fill[]) => {
     allowance.room.mockClear();
-    const { fromMs, lines } = await reader.fills(ADDRESS, 'person', { newest: await newest(three, slices), next });
+    const anew = new AddressReader({ ...exchange, allowance });
+    const { fromMs, lines } = await anew.fills(ADDRESS, 'person', { newest: await newest(three, slices), next });
     return { fromMs, lines: lines.map(({ atMs }) => atMs), asked: allowance.room.mock.calls };
   };
   expect(await whole([])).toEqual({ fromMs: null, lines: [1_000, 2_000, 3_000], asked: [[20, 'person']] });
@@ -228,8 +229,58 @@ it('tells the newest trades once, and again when something was traded in between
 
   // Traded while the last reading was told: the list lacks it, so nothing is told of any.
   exchange.traded = { round: 2, fill: at(4_000) };
+  exchange.paid = [{ time: 1_500, coin: 'BTC', usdc: '-0.12', szi: '0.1', fundingRate: '0.0000125', nSamples: null }];
   const late = await reader.account(ADDRESS);
   expect([late.steady, late.newest]).toEqual([true, undefined]);
+  // What was paid comes too, and its first moment may be cut.
+  const amounts = late.paid!.lines.map(({ coin, amount, atMs }) => [coin, formatAmount(amount), atMs]);
+  expect([late.paid!.fromMs, amounts]).toEqual([1_501, [['BTC', '-0.12', 1_500]]]);
+});
+
+// Catches: a list with a hole, or without its end, for whoever looks second at an account that went on trading. Then a sum is wrong and nobody sees it.
+it('what was read of its trades a moment ago serves again, exactly when nothing can be missing in between', async () => {
+  let seed = 5;
+  const pick = (most: number): number => (seed = (seed * 48_271) % 2_147_483_647) % most;
+  const seen = { again: 0, one: 0, anew: 0 };
+  for (let run = 0; run < 300; run += 1) {
+    const { exchange, allowance, reader } = reading({ coins: [usdc('5.0')] });
+    const all: Record<'fills' | 'slices', NonNullable<FakeExchange['trades']>['fills'][number][]> = { fills: [], slices: [] };
+    const when: number[] = [];
+    let now = 1_000;
+    // Now and then two of them in the same moment.
+    const trade = (of: 'fills' | 'slices', count: number) => {
+      for (let i = 0; i < count; i += 1) {
+        const [time, tid] = [(now += pick(3)), when.push(now) - 1];
+        const row = { coin: 'BTC', side: 'B', px: '100.0', sz: '1.0', startPosition: '0.0', dir: 'Open Long', closedPnl: '0.0', crossed: true };
+        const fill = { ...row, fee: '0.01', feeToken: 'USDC', tid, oid: tid, time };
+        all[of].push(of === 'fills' ? fill : { twapId: 1, fill });
+      }
+      now += 1;
+      exchange.trades = { fills: all.fills.slice(-30), slices: all.slices.slice(-30) };
+      exchange.answers.userFills = all.fills.slice(-2_000).toReversed();
+      exchange.answers.userTwapSliceFills = all.slices.slice(-2_000).toReversed();
+    };
+    const reads = async (one: AddressReader) => {
+      const { newest } = await one.account(ADDRESS);
+      const { fromMs, lines } = await one.fills(ADDRESS, 'person', { newest });
+      return { fromMs, lines: lines.map(({ id: name }) => name) };
+    };
+    // One in thirty is longer than what the exchange tells.
+    trade('fills', run % 30 ? pick(80) : 2_000 + pick(80));
+    trade('slices', pick(2) * pick(80));
+    await reads(reader);
+    trade('fills', pick(50));
+    trade('slices', pick(2) * pick(50));
+    allowance.room.mockClear();
+    const second = await reads(reader);
+    const asked = allowance.room.mock.calls.length;
+    seen[asked === 0 ? 'again' : asked === 1 ? 'one' : 'anew'] += 1;
+    const { lines } = await reads(new AddressReader({ ...exchange, allowance: free() }));
+    expect(second.lines.slice(-lines.length || undefined)).toEqual(lines);
+    const since = when.flatMap((time, tid) => (time >= (second.fromMs ?? 0) ? [String(tid)] : []));
+    expect(second.lines.toSorted((a, b) => Number(a) - Number(b))).toEqual(since);
+  }
+  expect(Math.min(seen.again, seen.one, seen.anew)).toBeGreaterThan(20);
 });
 
 // Catches: somebody waiting ten seconds and more for trades that are here, because the minute has no room for what they cost (measured, 27 Dec 2026).

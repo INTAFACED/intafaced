@@ -57,6 +57,8 @@ export class FakeExchange {
   open = 0;
   /** The newest trades of the account, the oldest first, and those worked off in slices. Null: the live line doesn't tell them. */
   trades: { readonly fills: readonly Json[]; readonly slices: readonly Json[] } | null = null;
+  /** The newest hours in which its positions paid or got funding, the oldest first. Null: the live line doesn't tell them. */
+  paid: readonly Json[] | null = null;
   /** This is traded while that round is told. It comes by itself, and from then on it stands in the list. */
   traded: { readonly round: number; readonly fill: Json } | null = null;
   /** How the account keeps its money, as the live line says it. Null: it doesn't. */
@@ -110,6 +112,7 @@ export class FakeExchange {
                 userFills: { isSnapshot: true, fills: [...this.trades.fills] },
                 userTwapSliceFills: { isSnapshot: true, twapSliceFills: [...this.trades.slices] },
               }),
+              ...(this.paid && { userFundings: { isSnapshot: true, fundings: [...this.paid] } }),
               activeAssetData: { coin: message.subscription.coin ?? '', leverage: { type: 'isolated', value: 3 } },
             }
           : {};
