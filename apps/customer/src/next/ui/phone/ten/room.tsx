@@ -2,17 +2,19 @@
  * The recorded trade in somebody's hand. The chart takes the height that is there, and what they can do lies under the thumb: four choices, none of
  * them advised, and one press decides. A stop is pulled to its place on the chart itself. Then the ten minutes run, and what came of it stands here.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { doneRecorded, outcomeHere, recordedSession, runRecorded, standOn, type Outcome } from '../../../base/recorded.ts';
+import { offeredOf } from '../../../base/first-look.ts';
 import { holds, whenOf } from '../../../base/recorded-words.ts';
 import { still } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Live } from '../../../plug.ts';
+import type { Book } from '../../../plug/copy.ts';
 import type { ReplayDecision, ReplayScenarioPublic } from '../../../plug/replay.ts';
 import { useKnown } from '../../columns/kit.tsx';
 import { Estimated } from '../../replay/estimated.tsx';
 import { OutcomeView } from '../../replay/outcome.tsx';
-import { toOwnTrades } from '../../replay/own-trades.ts';
+import { toOwnTrades, toRealAccount } from '../../replay/own-trades.ts';
 import { Pane } from '../pool.tsx';
 import { Ask, type Which } from './ask.tsx';
 import { carry, land as arrive } from './carry.ts';
@@ -20,6 +22,7 @@ import type { TenProps } from './way.ts';
 import '../../replay/replay.css';
 import './ten.css';
 
+const NO_BOOKS: Live<readonly Book[]> = still({ is: 'known', value: [], at: 0 });
 const NONE: Live<ReplayScenarioPublic> = still({ is: 'unknown', why: 'No recorded trade is here right now.' });
 
 export function TenRoom({ plug, id, part, turn, back }: TenProps): JSX.Element {
@@ -27,6 +30,8 @@ export function TenRoom({ plug, id, part, turn, back }: TenProps): JSX.Element {
     session = useLive(source ?? NONE),
     hour = 'value' in session ? session.value : null,
     who = useKnown(plug.who),
+    lent = useKnown(plug.copy?.books ?? NO_BOOKS),
+    book = who?.as === 'visitor' && lent ? offeredOf(lent)?.id : undefined,
     [out, land] = useState<{ readonly it: Outcome; readonly settled: boolean } | null>(null),
     [running, run] = useState<Which | null>(null),
     [fault, tell] = useState(''),
@@ -84,7 +89,9 @@ export function TenRoom({ plug, id, part, turn, back }: TenProps): JSX.Element {
     carry();
     turn('');
   }, [turn]);
-  const own = useCallback(() => toOwnTrades(plug, back, true), [plug, back]);
+  const own = useCallback(() => toOwnTrades(plug, back, true), [plug, back]),
+    { copy } = plug,
+    real = useMemo(() => (copy && book ? () => toRealAccount(copy, book, back) : undefined), [copy, book, back]);
   const there = shown !== null;
   useLayoutEffect(() => {
     if (top.current) arrive(top.current);
@@ -127,6 +134,7 @@ export function TenRoom({ plug, id, part, turn, back }: TenProps): JSX.Element {
           running={false}
           settled={shown.settled}
           onOwn={who?.as === 'visitor' ? own : undefined}
+          onReal={real}
           onTryAgain={again}
         />
       ) : (

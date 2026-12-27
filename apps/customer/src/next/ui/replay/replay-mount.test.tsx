@@ -491,6 +491,46 @@ test('an outcome decided on the desk speaks to who decided it, and leads on to t
   expect(document.body.textContent).not.toContain('Now with my own trades');
 });
 
+// Catches: "Running do nothing twice gave the exact same result" and $0.00 for whoever does nothing on an account that they look at (27 Dec 2026).
+test('doing nothing on an account that is looked at is held against closing everything, and says what it would have cost', async () => {
+  mockReducedMotion(true);
+  const run = vi.fn<ReplayPart['run']>(async () => ({ ok: true, value: makeResult('692.15', '3550', '4242.15', '647.5', '100') })),
+    // Its chart needs more than one minute before the question.
+    held: ReplayScenarioPublic = {
+      ...SCENARIO,
+      leadCandles: SCENARIO.leadCandles.map((x) => ({
+        ...x,
+        candles: [2, 1].flatMap((back) => x.candles.slice(0, 1).map((c) => ({ ...c, openMs: SCENARIO.startMs - back * 60_000 }))),
+      })),
+    },
+    summary: ReplayScenarioSummary = { ...held, markets: ['BTC-PERP', 'ETH-PERP'] },
+    replay: ReplayPart = {
+      scenarios: async () => ({ ok: true, value: [summary] }),
+      scenario: async () => ({ ok: true, value: held }),
+      fromAddress: async () => ({ ok: false, words: 'unused' }),
+      run,
+    };
+  await act(async () =>
+    root.render(
+      <ReplayRoom
+        plug={{ ...createReplayPlug({ scenario: held, onDecision: async () => ({ ok: true }) }), replay }}
+        back={() => {}}
+        phone
+      />,
+    ),
+  );
+  const press = async (label: string) => {
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith(label));
+    if (!button) throw new Error(`Missing ${label} in ${document.body.textContent}`);
+    await act(async () => button.click());
+  };
+  await press(SCENARIO.title);
+  await press('Do nothing');
+  expect(run).toHaveBeenCalledWith({ scenarioId: SCENARIO.id, decisionB: { kind: 'close_all' }, decisionA: null });
+  expect(document.querySelector('h1')?.textContent).toBe('Doing nothing would have cost $692.15');
+  expect(document.body.textContent).not.toContain('twice');
+});
+
 test('hidden amounts veil hides every dollar figure and chart axis label in OutcomeView', async () => {
   mockReducedMotion(true);
   const winning = makeResult('692.15', '3550', '4242.15', '647.5', '100');

@@ -31,6 +31,7 @@ import {
   usd,
   clock,
   dateWindow,
+  pastOf,
   verdictOf,
 } from './format';
 import { Happened } from './happened';
@@ -152,6 +153,7 @@ function VerdictSentence({
   identical,
   ownAccount,
   decided,
+  theirs = false,
   side,
 }: {
   readonly gerund: string;
@@ -159,11 +161,14 @@ function VerdictSentence({
   readonly difference: string;
   readonly identical: boolean;
   readonly ownAccount: boolean;
+  /** The past of an account that they only look at: it cost its trader, not them. */
+  readonly theirs?: boolean;
   /** What they decided on the desk themselves. It speaks to them, and to what they did. */
   readonly decided?: ReplayDecision | undefined;
   readonly side: Side | undefined;
 }) {
-  if (decided !== undefined && !identical) return <Decided decision={decided} difference={difference} side={side} gerund={gerund} />;
+  if (decided !== undefined && !identical)
+    return <Decided decision={decided} difference={difference} side={side} gerund={gerund} theirs={theirs} />;
   if (identical) {
     return <>Running {changedName.toLowerCase()} twice gave the exact same result.</>;
   }
@@ -250,8 +255,11 @@ function Decided(props: {
   readonly difference: string;
   readonly side: Side | undefined;
   readonly gerund: string;
+  readonly theirs: boolean;
 }) {
-  const { who, did, sum, good } = verdictOf(props.decision, props.difference, props.side, props.gerund);
+  const { who, did, sum, good } = props.theirs
+    ? pastOf(props.decision, props.difference, true, props.side)
+    : verdictOf(props.decision, props.difference, props.side, props.gerund);
   if (sum === null)
     return (
       <>
@@ -323,6 +331,7 @@ export function OutcomeView({
   settled = false,
   onOwn,
   onReal,
+  onToday,
   onTryAgain,
 }: {
   /** Somebody decided this on the desk, in the recorded hour. */
@@ -333,6 +342,8 @@ export function OutcomeView({
   readonly onOwn?: (() => void) | undefined;
   /** Leads whoever has no address at hand to an account that the app lends. */
   readonly onReal?: (() => void) | undefined;
+  /** Leads back to the account that was lent, as it stands today. */
+  readonly onToday?: (() => void) | undefined;
   readonly phone: boolean;
   readonly ownAccount: boolean;
   readonly scenario: ReplayScenarioPublic;
@@ -342,7 +353,8 @@ export function OutcomeView({
   readonly onTryAgain: () => void;
 }) {
   // Whoever did nothing sees what closing would have been beside it.
-  const lastDecision = recorded ? against(decided, scenario.primaryMarket, scenario.positions.length) : decided,
+  const told = recorded || (!decided && !result.identical),
+    lastDecision = told ? against(decided, scenario.primaryMarket, scenario.positions.length) : decided,
     instant = (): boolean => settled || prefersReducedMotion();
   const totalSteps = Math.max(1, Math.min(result.baseline.frames.length, result.changed.frames.length));
   const [elapsedMs, setElapsedMs] = useState<number>(() => (instant() ? DURATION_MS : 0));
@@ -485,7 +497,7 @@ export function OutcomeView({
   /** With one market a list by market has one line, and that line leaves out what a liquidation took. So the minutes themselves stand there. */
   const single = scenario.positions.length < 2 && namedMarkets.length < 2;
   const ends = single && posForSymbol?.liquidationPrice ? posForSymbol.liquidationPrice : null;
-  const nothing = recorded && !decided;
+  const nothing = told && !decided;
   const rows = single ? oneLine(receipt.rows, `From the price at ${clock(result.startMs)} to where each one ended`) : receipt.rows;
   const priceDetail =
     topMarket && namedMarkets.length > 1
@@ -669,7 +681,8 @@ export function OutcomeView({
         difference={receipt.difference}
         identical={result.identical}
         ownAccount={ownAccount}
-        decided={recorded ? decided : undefined}
+        decided={told ? decided : undefined}
+        theirs={!recorded && !ownAccount}
         side={side}
       />
     );
@@ -682,8 +695,27 @@ export function OutcomeView({
             b: toward(step.equityB, next.equityB),
           }
         : null,
-      racing = splitUsd(signedUsd(head ? displayedChange(head.b, head.a) : step.heroDiff));
-    const lost = result.baseline.events.find((e) => e.what === 'liquidation');
+      // Whoever does nothing watches what that costs, not what closing would have made.
+      ahead = head ? displayedChange(head.b, head.a) : step.heroDiff,
+      racing = splitUsd(signedUsd(nothing ? sub('0', ahead) : ahead));
+    const lost = result.baseline.events.find((e) => e.what === 'liquidation'),
+      // What comes next stands bright under the thumb: a real account for whoever has no address at hand, and from that one its trades of today.
+      onward = onReal ? { go: onReal, says: 'Look at a real account' } : onToday ? { go: onToday, says: 'This account today' } : null,
+      on =
+        onOwn || onward ? (
+          <>
+            {onOwn ? (
+              <button type="button" className={onward ? 'press quiet rp-ph-own' : 'press rp-ph-own'} onClick={onOwn}>
+                {onward ? 'My own trades' : 'Now with my own trades'}
+              </button>
+            ) : null}
+            {onward ? (
+              <button type="button" className="press rp-ph-own" onClick={onward.go}>
+                {onward.says}
+              </button>
+            ) : null}
+          </>
+        ) : null;
     if (posForSymbol && leadForSymbol.length > 1)
       return (
         <TenOutcome
@@ -699,7 +731,7 @@ export function OutcomeView({
                 <p>
                   {recorded ? 'You started with' : 'Started at'} {usd(result.startEquity)}. {miss}
                 </p>
-                {recorded && !miss && lost ? <p>Doing nothing ends in liquidation at {clock(lost.atMs, true)}.</p> : null}
+                {told && !miss && lost ? <p>Doing nothing ends in liquidation at {clock(lost.atMs, true)}.</p> : null}
                 {!receipt.verified ? (
                   <p className="down" role="alert">
                     Receipt mismatch. Run again before using these figures.
@@ -716,13 +748,11 @@ export function OutcomeView({
                 <div className="rp-eyebrow">
                   {clock(step.atMs)} · {minuteNum} of 10 min
                 </div>
-                <div className={`rp-ph-big ${heroTone}`}>
+                <div className={`rp-ph-big ${nothing ? deltaTone(sub('0', ahead)) : heroTone}`}>
                   {racing.head}
                   <span className="rp-cents">{racing.cents}</span>
                 </div>
-                <p>
-                  {changedName} vs {baselineName.toLowerCase()}
-                </p>
+                <p>{nothing ? 'Do nothing vs closing' : `${changedName} vs ${baselineName.toLowerCase()}`}</p>
               </>
             )
           }
@@ -777,14 +807,10 @@ export function OutcomeView({
                 <button type="button" className="press quiet" onClick={handleRestart}>
                   Replay
                 </button>
-                <button type="button" className={onOwn ? 'press quiet' : 'press'} disabled={running} onClick={onTryAgain}>
+                <button type="button" className={on ? 'press quiet' : 'press'} disabled={running} onClick={onTryAgain}>
                   Try another decision
                 </button>
-                {onOwn ? (
-                  <button type="button" className="press rp-ph-own" onClick={onOwn}>
-                    Now with my own trades
-                  </button>
-                ) : null}
+                {on}
               </Fragment>
             ) : (
               <Fragment key="runs">
@@ -914,7 +940,7 @@ export function OutcomeView({
     // Phone Receipt (finished)
     return (
       <>
-        <div className={`rp-ph-stack rp-ph-with-bar${onOwn ? ' rp-ph-on' : ''}`}>
+        <div className={`rp-ph-stack rp-ph-with-bar${on ? ' rp-ph-on' : ''}`}>
           <Surface phone className="rp-ph-pane">
             <h1 className="rp-ph-sent">{verdict}</h1>
             <div className="rp-ph-sub dim">Started at {usd(result.startEquity)}</div>
@@ -972,14 +998,10 @@ export function OutcomeView({
           <button type="button" className="press quiet" onClick={handleRestart}>
             Replay
           </button>
-          <button type="button" className={onOwn ? 'press quiet' : 'press'} disabled={running} onClick={onTryAgain}>
+          <button type="button" className={on ? 'press quiet' : 'press'} disabled={running} onClick={onTryAgain}>
             Try another decision
           </button>
-          {onOwn ? (
-            <button type="button" className="press rp-ph-own" onClick={onOwn}>
-              Now with my own trades
-            </button>
-          ) : null}
+          {on}
         </div>
       </>
     );
@@ -1203,7 +1225,8 @@ export function OutcomeView({
                 difference={receipt.difference}
                 identical={result.identical}
                 ownAccount={ownAccount}
-                decided={recorded ? decided : undefined}
+                decided={told ? decided : undefined}
+                theirs={!recorded && !ownAccount}
                 side={side}
               />
             </h1>

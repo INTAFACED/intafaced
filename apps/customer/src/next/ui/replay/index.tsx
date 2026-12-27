@@ -9,6 +9,7 @@ import { foldDesk, RESULT } from '../../base/fold-desk';
 import { offeredOf } from '../../base/first-look';
 import { still } from '../../base/known';
 import {
+  against,
   doneRecorded,
   handedOver,
   outcomeHere,
@@ -469,7 +470,7 @@ export function ReplayRoom({
   }, [replay, targetKey, fromDesk]);
 
   const runDecision = useCallback(
-    async (decisionB: ReplayDecision, decisionA: ReplayDecision = null) => {
+    async (decisionB: ReplayDecision, decisionA: ReplayDecision = null, said: ReplayDecision = decisionB) => {
       if (!replay || !scenario) return { ok: false as const, words: 'No replay scenario is loaded.' };
       if (loading || lookingUp) return { ok: false as const, words: 'Wait for the replay to finish loading.' };
       if (sending.current) return { ok: false as const, words: 'A replay run is already in progress.' };
@@ -504,12 +505,17 @@ export function ReplayRoom({
       }
       if (scenario.source === 'recorded') doneRecorded();
       foldDesk(() => {
-        setLastDecision(decisionB);
+        setLastDecision(said);
         setResult(res.value);
       }, RESULT);
       return { ok: true as const };
     },
     [replay, scenario, loading, lookingUp],
+  );
+  /** What somebody decides here. Doing nothing is held against closing: against itself it says only that nothing changed. */
+  const decide = useCallback(
+    (said: ReplayDecision) => runDecision(scenario ? against(said, scenario.primaryMarket, scenario.positions.length) : said, null, said),
+    [runDecision, scenario],
   );
 
   // They came from the desk again, with another decision, while this room was only out of sight.
@@ -567,9 +573,9 @@ export function ReplayRoom({
     if (!scenario) return null;
     return createReplayPlug({
       scenario,
-      onDecision: (decision) => runDecision(decision, null),
+      onDecision: decide,
     });
-  }, [scenario, runDecision]);
+  }, [scenario, decide]);
 
   const deskAt = useMemo(() => (scenario ? { room: 'desk' as const, market: selectedSymbol } : undefined), [scenario, selectedSymbol]);
   const handleDeskHere = useCallback((v: { readonly market?: string }) => {
@@ -988,6 +994,7 @@ export function ReplayRoom({
           settled={returned != null || handed?.seen === true}
           onOwn={ownAccount || ownAddress || scenario.source === 'address' ? undefined : toOwn}
           onReal={scenario.source === 'recorded' ? toReal : undefined}
+          onToday={phone && visitor && accountTarget?.kind === 'borrowed' ? back : undefined}
           onTryAgain={
             handed
               ? () => (handed.again?.(), history.back())
@@ -1003,7 +1010,7 @@ export function ReplayRoom({
           market={selectedSymbol}
           own={ownAccount}
           running={running}
-          onRun={(d) => void runDecision(d, null)}
+          onRun={(d) => void decide(d)}
           others={positionsHeld}
         />
       ) : (
@@ -1067,7 +1074,7 @@ export function ReplayRoom({
               selectedSymbol={selectedSymbol}
               running={running}
               onSelectSymbol={setSelectedSymbol}
-              onRun={(d) => void runDecision(d, null)}
+              onRun={(d) => void decide(d)}
             />
           </PhonePane>
         </div>

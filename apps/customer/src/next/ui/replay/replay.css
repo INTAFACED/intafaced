@@ -1198,6 +1198,9 @@
 .rp-ph-bar .rp-ph-own.press {
   flex: 1 0 100%;
 }
+.rp-ph-bar .rp-ph-own.press:is(:has(+ .rp-ph-own), .rp-ph-own + *) {
+  flex: 1 1 calc(50% - 4px);
+}
 
 /* Phone T0 chart & ticket: the chart takes the height that is left, and the choices stand just above the lower edge. */
 .ph .rp-ph-pane {
