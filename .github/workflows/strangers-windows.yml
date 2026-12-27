@@ -227,7 +227,7 @@ jobs:
           # All of a machine's newcomers trade at the same time, as people do, on the one stack it starts.
           node tooling/strangers/windows-practice-stack.mjs \
             --run node tooling/strangers/windows-replay.mjs tooling/strangers/tapes "$RUNNER_TEMP/win-out" \
-            "${{ matrix.shard }}/${{ strategy.job-total }}" 12
+            "${{ matrix.shard }}/${{ strategy.job-total }}" 6
           cat "$RUNNER_TEMP/win-out/windows-scoreboard.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Real Windows Chrome results and screenshots
         if: always()

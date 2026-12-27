@@ -116,6 +116,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Escape",
+      "once": "ETH short is open",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -163,6 +164,7 @@
       "action": "click_text",
       "text": "Close",
       "index": 0,
+      "once": "ETH is closed",
       "screenChanged": true,
       "alertsAfter": []
     },

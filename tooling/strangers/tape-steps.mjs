@@ -124,7 +124,8 @@ export async function namesOnScreen(page, kind) {
       const css = wanted === 'fields' ? 'input, textarea, [contenteditable="true"]' : 'button, a[href], [role="tab"], [role="button"]';
       const tops = [...document.querySelectorAll('.palette.open, .door, [role="dialog"]')].filter((el) => el.getClientRects().length > 0);
       const names = [];
-      const here = [...(tops.at(-1)?.querySelectorAll(css) ?? [])];
+      const top = tops.find((el) => el.matches('.palette')) ?? tops.at(-1);
+      const here = [...(top?.querySelectorAll(css) ?? [])];
       for (const el of here.length > 0 ? here : document.querySelectorAll(css)) {
         if (!el.getClientRects().length || el.closest('[inert], [aria-hidden="true"]')) continue;
         if (wanted === 'fields' && /^(button|checkbox|file|hidden|image|radio|range|reset|submit)$/.test(el.type ?? '')) continue;
@@ -200,12 +201,15 @@ async function press(loc, name, { doubleClick = false, timeoutMs }) {
     if (doubleClick) await loc.dblclick({ timeout: timeoutMs });
     else await loc.click({ timeout: timeoutMs });
   } catch (err) {
-    const text = String(err?.message ?? err);
-    const why = /intercepts pointer events/.test(text)
+    const said = String(err?.message ?? err)
+      .split('\n')
+      .map((line) => line.replace(/^[\s-]+/, ''))
+      .filter(Boolean);
+    const why = said.some((line) => /intercepts pointer events/.test(line))
       ? 'something lies over it'
-      : /not enabled/.test(text)
+      : said.some((line) => /not enabled/.test(line))
         ? 'it is switched off'
-        : text.split('\n')[0];
+        : [said[0], said.at(-1)].join(' ');
     throw new StepStopped('app', `"${name}" is there but can't be pressed: ${why}`);
   }
 }
@@ -235,11 +239,12 @@ async function typeInto(page, step, text, { timeoutMs, appTrouble, delay }) {
     await page.keyboard.press('Backspace');
   }
   await page.keyboard.type(text, { delay });
-  // A code that is complete sends itself and takes its field along: a field that has gone isn't an empty one.
-  const left = await el
-    .evaluate((node) => (node.isConnected ? String(node.isContentEditable ? node.textContent : node.value).trim() : null))
-    .catch(() => null);
-  if (left === '' && text.trim() !== '') {
+  // A code that is complete sends itself: its field empties while the app looks at it, and then goes away.
+  const keeps = () =>
+    el
+      .evaluate((node) => !node.isConnected || String(node.isContentEditable ? node.textContent : node.value).trim() !== '')
+      .catch(() => true);
+  if (text.trim() !== '' && !(await waitFor(keeps, Math.min(timeoutMs, 8_000)))) {
     throw new StepStopped('app', `typed into "${step.intoText ?? 'the field with the focus'}", but it is empty afterwards`);
   }
 }
@@ -280,14 +285,13 @@ export async function runStep(page, step, { locale = 'en-US', timeoutMs = 12_000
     case 'hold_xy':
     case 'hold_text': {
       let at = { x: step.x, y: step.y };
+      // After a short press the same button says this for a moment, and still takes a full hold.
+      const button = async (loose) =>
+        (await findControl(page, step.text, { loose, within: step.within })) ??
+        (await findControl(page, 'Keep holding until it is full', { loose: false }));
       if (step.action === 'hold_text') {
-        // After a short press the same button says this for a moment, and still takes a full hold.
-        const loc = await waitFor(
-          async (loose) =>
-            (await findControl(page, step.text, { loose, within: step.within })) ??
-            (await findControl(page, 'Keep holding until it is full', { loose: false })),
-          timeoutMs,
-        );
+        const loc = await waitFor(button, timeoutMs);
+        await loc?.scrollIntoViewIfNeeded().catch(() => {});
         const box = loc && (await loc.boundingBox().catch(() => null));
         if (!box) throw await absent(step.text);
         at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -295,7 +299,10 @@ export async function runStep(page, step, { locale = 'en-US', timeoutMs = 12_000
       await page.mouse.move(at.x, at.y);
       await page.mouse.down();
       await waitMs(step.durationMs ?? 1400);
+      // A person holds until it is full, however long a busy machine takes to draw it.
+      const taken = step.action === 'hold_xy' || (await waitFor(async () => !(await button(false)), 6_000));
       await page.mouse.up();
+      if (!taken) throw new StepStopped('app', `"${step.text}" was held until it had to be full, and nothing happened`);
       return step.action === 'hold_xy' ? byPlace(step.x, step.y) : [];
     }
     case 'type': {

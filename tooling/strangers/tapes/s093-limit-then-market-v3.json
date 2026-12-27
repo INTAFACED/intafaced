@@ -195,6 +195,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Escape",
+      "once": "BTC is closed",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -203,6 +204,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Escape",
+      "once": "How it moves",
       "screenChanged": true,
       "alertsAfter": []
     },

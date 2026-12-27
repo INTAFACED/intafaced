@@ -111,7 +111,7 @@ async function preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath,
         await waitMs(500);
       }
     }
-    return wallet;
+    return { wallet, code };
   } finally {
     await ctx.close().catch(() => {});
   }
@@ -134,8 +134,12 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
   const others = () => [...everyone].filter(([id]) => id !== tape.strangerId).flatMap(([, theirs]) => theirs);
   const domSecrets = [who.password];
   let wallet = null;
+  /** The code that opened the account. The one to sign in with comes later, and this old one never counts for it. */
+  let openedWith = null;
   if (tape.entryMode === 'signin') {
-    wallet = await preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath, tape.profile, who);
+    const opened = await preCreateLocalAccount(browser, customerUrl, venueUrl, outboxPath, tape.profile, who);
+    wallet = opened.wallet;
+    openedWith = opened.code;
     if (wallet?.address) {
       hidden.push(wallet.address, wallet.address.toLowerCase());
       mine.push(wallet.address.toLowerCase());
@@ -178,7 +182,7 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
   const pictures = [];
   const layoutHistory = [];
   let lastMailCode = null;
-  let lastTypedMailCode = null;
+  let lastTypedMailCode = openedWith;
   const outOfDate = (step, words) => `recording out of date at step ${step.step}: ${words}`;
   const mail = async (timeoutMs = 25_000) => {
     const code = await waitForOutboxCode(outboxPath, who.email, lastTypedMailCode, timeoutMs);

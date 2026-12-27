@@ -229,6 +229,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Escape",
+      "once": "SOL is closed",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -237,6 +238,7 @@
       "stage": "signIn",
       "action": "press",
       "keyName": "Escape",
+      "once": "How it moves",
       "screenChanged": true,
       "alertsAfter": []
     },
