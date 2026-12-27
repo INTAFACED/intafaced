@@ -10,7 +10,7 @@ GitHub starts a cloud session on each issue of ours that is opened with the labe
 - **What its machine has:** Docker once `dockerd` is started, Chromium in `/opt/pw-browsers`, and root.
 - **It stays with us:** anything that needs the beta, a real key or a private file, a look nobody has picked, a change to this page (a session can't rewrite its own orders), and everything with `money-path`, `security`, `regression` or `blocked`. The repository is public, and so is the job: nothing private and no security hole stands in it.
 
-After two starts that brought nothing, a chat on our machines takes it (project-state `machine/run/watch.py`).
+What still stands there after 45 minutes gets one second start (project-state `machine/run/watch.py`); then it stays open, and no chat takes it by itself.
 
 ## Your orders, when you are that session
 
