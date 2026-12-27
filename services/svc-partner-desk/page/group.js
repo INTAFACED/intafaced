@@ -830,7 +830,7 @@ export function makeGroup() {
     )),
   );
   // A link into the app carries no mark of a post, so there is nothing to count by post.
-  el.querySelector('.posts').hidden = inApp();
+  if (inApp()) el.querySelector('.posts').remove();
   for (const f of [climbBox, barBox])
     f.addEventListener('pointerleave', () => {
       if (state.lit) {
