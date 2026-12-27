@@ -9,8 +9,10 @@ const b = await chromium.launch({ channel: process.env.CI ? 'chrome' : undefined
 const probe = fs.readFileSync(new URL('./page.js', import.meta.url), 'utf8').replace('__THEN__', String(recording.at)).replace('__LIGHT__', 'true');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const c = await b.newContext({ viewport: { width: 1536, height: 730 }, deviceScaleFactor: 1.25, hasTouch: true, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
-async function open(before) {
+async function open(before, slow = 1) {
   const p = await c.newPage();
+  // Where the desk is there before its picture, a slower machine gives the picture its moment.
+  if (slow > 1) await (await c.newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: slow });
   await livePrices(p, recording, () => recording.at).ready;
   await p.addInitScript(probe);
   if (before) await p.addInitScript(before);
@@ -47,7 +49,7 @@ const state = (page) => page.evaluate(() => {
   return { seen: !!image && getComputedStyle(image).opacity !== '0', there: !!image, over: window.__ifcFrame?.over, clip: image ? image.style.clipPath.slice(0, 7) : '', desk: !!document.querySelector('#root .summit') };
 });
 // `when`: alone (the desk's own files are held back), coming (the desk is on the page, one box still loads), half (cut).
-async function visit(when, happens, { full = false, press = true, on = 'close' } = {}) {
+async function visit(when, happens, { full = false, slow = 1, on = 'close' } = {}) {
   await again(!full);
   const page = await open(`(() => {
     window.__when = ${JSON.stringify(when)};
@@ -63,12 +65,12 @@ async function visit(when, happens, { full = false, press = true, on = 'close' }
       const box = document.querySelector('#root .summit .box[data-box^=book] > .boxHost');
       if (window.__hold && box && !box.querySelector(':scope > .pending.held')) { const p = document.createElement('div'); p.className = 'pending held'; box.append(p); setTimeout(() => p.remove(), 480); window.__hold = false; }
     }).observe(document, { childList: true, subtree: true });
-  })();`);
+  })();`, slow);
   const errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
   const cdp = await c.newCDPSession(page);
   const at = await page.waitForFunction(([when, on]) => {
     const f = window.__ifcFrame, image = document.getElementById('desk-frame')?.shadowRoot?.querySelector('img[style*="pointer-events"]');
-    if (!f || !image) return null;
+    if (!f || !image) return f?.over ? { late: true } : null;
     const desk = document.querySelector('#root .summit');
     if (when === 'alone') return desk ? { late: true } : { x: 700, y: 690 };
     const b = [...document.querySelectorAll(on === 'order' ? '#root .orderAction button.cta, #root .ticket button.cta' : '#root .box[data-box^=positions] button')].find((x) => (on === 'order' || /close/i.test(x.getAttribute('aria-label') ?? x.textContent)) && x.getClientRects().length);
@@ -113,11 +115,11 @@ let bad = 0, tries = 0;
 const say = (words) => console.log(words.slice(0, 900));
 for (const when of ['alone', 'coming', 'half']) for (const [name, happens] of Object.entries(WAYS)) for (const on of /finger \d|mouse 60/.test(name) && when !== 'alone' ? ['close', 'order'] : ['close']) {
   if (only && !`${when} ${name}`.startsWith(only)) continue;
-  let r; for (let n = 0; n < 8; n++) { r = await visit(when, happens, { on }); r.early = typeof r.got !== 'string' && !r.got.there && r.gone?.[0] < (r.presses?.[0]?.[2] ?? r.keys ?? 0); if (r.early) say(`early ${when} ${name}: marks ${r.marks} came ${r.came} presses ${JSON.stringify(r.presses)}`); if (typeof r.got !== 'string' && !r.early) break; if (typeof r.got === 'string') say(`${r.got} ${when} ${name}: marks ${r.marks} came ${r.came}`); }
+  let r; for (let n = 0; n < 8; n++) { r = await visit(when, happens, { on, slow: [1, 1, 2, 2, 3, 3, 4, 4][n] }); r.slow = n > 1; r.early = typeof r.got !== 'string' && !r.got.there && r.gone?.[0] < (r.presses?.[0]?.[2] ?? r.keys ?? 0); if (r.early) say(`early ${when} ${name}: marks ${r.marks} came ${r.came} presses ${JSON.stringify(r.presses)}`); if (typeof r.got !== 'string' && !r.early) break; if (typeof r.got === 'string') say(`${r.got} ${when} ${name}: marks ${r.marks} came ${r.came}`); }
   const through = (r.log ?? []).filter((x) => /BUTTON/.test(x)).length || r.open?.length, still = r.end?.there, keyed = /Shift|Enter/.test(name) && r.log?.some((x) => /keydown/.test(x)) && when !== 'alone', seen = name.startsWith('nothing') ? false : when !== 'alone' || /another tab/.test(name) ? r.got.seen : false;
   const fault = typeof r.got === 'string' || through || keyed || seen || (still && !/2\.6/.test(name)) || r.errors.length;
   if (fault) bad++;
-  say(`${fault ? 'FAULT' : 'good '} ${when.padEnd(6)} ${name.padEnd(38)} ${r.at ? `over "${r.at}"` : ''} during ${JSON.stringify(r.got)}; desk heard ${JSON.stringify(r.log)}; open ${JSON.stringify(r.open)}; end ${JSON.stringify(r.end)}${through ? ' presses ' + JSON.stringify(r.presses) + ' gone ' + r.gone + ' marks ' + r.marks + ' came ' + r.came : ''} ${r.errors.join(' ')}`);
+  say(`${fault ? 'FAULT' : 'good '} ${when.padEnd(6)} ${name.padEnd(38)} ${r.slow ? 'slower ' : ''}${r.at ? `over "${r.at}"` : ''} during ${JSON.stringify(r.got)}; desk heard ${JSON.stringify(r.log)}; open ${JSON.stringify(r.open)}; end ${JSON.stringify(r.end)}${through ? ' presses ' + JSON.stringify(r.presses) + ' gone ' + r.gone + ' marks ' + r.marks + ' came ' + r.came : ''} ${r.errors.join(' ')}`);
 }
 console.log(bad ? `${bad} faults` : 'no fault');
 await b.close(); server.close(); process.exit(process.env.CI && bad ? 1 : 0);
