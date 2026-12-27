@@ -730,11 +730,12 @@
 }
 /* A low window, such as a small laptop's: the lists of the market show as many rows as there is room for, and none stands there as a heading alone. */
 @media (min-width: 1021px) and (max-height: 700px) {
-  .glass .home.ft-reading .own .movers {
+  .glass .home.ft-reading .own .movers,
+  .glass .home.ft-reading .aside:has(> * > .ft-balance) > .movers {
     min-height: 0;
   }
 }
-@media (min-width: 1021px) and (max-height: 645px) {
+@media (min-width: 1021px) and (max-height: 615px) {
   .glass .home.ft-reading .aside:has(> * > .ft-balance) > .movers {
     display: none;
   }
