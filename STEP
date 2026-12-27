@@ -1,18 +1,23 @@
 t = await home('phone');
 const p = t.page;
 const sel = () => p.evaluate(() => { const s = getSelection(); return `${s.type} ${s.rangeCount} "${s.toString().slice(0, 60)}" ${document.activeElement?.tagName}.${document.activeElement?.className}`; });
-await p.goto(new URL('/coin/XRP', p.url()).href, { waitUntil: 'domcontentloaded' });
-await p.waitForTimeout(3000);
-await p.getByRole('button', { name: 'Long', exact: true }).last().tap();
-await p.waitForTimeout(900);
-await p.getByLabel('Worth').last().fill('80');
-await p.waitForTimeout(700);
-await p.mouse.move(302, 459); await p.mouse.down(); await p.mouse.move(285, 403, { steps: 4 }); await p.mouse.move(268, 347, { steps: 4 }); await p.mouse.up();
-await p.waitForTimeout(400);
-print('after the drag', await sel());
-await t.snap('phone-drag');
-for (let i = 0; i < 2; i++) { await p.getByRole('button', { name: 'Close this page' }).last().tap(); await p.waitForTimeout(500); }
-print('home', new URL(p.url()).pathname, await sel());
-await t.snap('phone-sel2');
-await p.touchscreen.tap(69, 839); await p.waitForTimeout(1500);
-print('tap ->', new URL(p.url()).pathname, await sel());
+for (const drag of [[302, 459, 268, 347], [169, 825, 7, 864], [262, 577, 290, 612]]) {
+  await p.goto(new URL('/coin/XRP', p.url()).href, { waitUntil: 'domcontentloaded' });
+  await p.waitForTimeout(3000);
+  await p.getByRole('button', { name: 'Long', exact: true }).last().tap();
+  await p.waitForTimeout(900);
+  await p.getByLabel('Worth', { exact: true }).last().fill('80');
+  await p.waitForTimeout(500);
+  const [a, b, c, d] = drag;
+  await p.mouse.move(a, b); await p.mouse.down(); await p.mouse.move((a + c) / 2, (b + d) / 2, { steps: 4 }); await p.mouse.move(c, d, { steps: 4 }); await p.mouse.up();
+  await p.waitForTimeout(400);
+  print('after the drag', drag.join(), new URL(p.url()).pathname, await sel());
+  await p.mouse.click(339, 568, { clickCount: 2 });
+  await p.waitForTimeout(400);
+  print('after twice', await sel());
+  for (let i = 0; i < 2; i++) { await p.getByRole('button', { name: 'Close this page' }).last().tap({ timeout: 3000 }).catch(() => print('no close')); await p.waitForTimeout(500); }
+  print('home', new URL(p.url()).pathname, await sel());
+  await t.snap(`phone-sel-${a}`);
+  await p.touchscreen.tap(69, 839); await p.waitForTimeout(1500);
+  print('tap ->', new URL(p.url()).pathname, await sel());
+}
