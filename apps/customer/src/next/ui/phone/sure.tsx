@@ -322,6 +322,7 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
     step = look.retired ? look.step : wallet,
     asks = useAsked(money, draft, r);
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
+  useKnown(plug.holdings);
   const safeDip = safeOn ? plug.safeMoney!.checkMove(draft) : null;
   const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
   const v = r?.preview,

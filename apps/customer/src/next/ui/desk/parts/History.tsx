@@ -329,13 +329,17 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
     before = val(known),
     // Of one answer always the same list, or the page would begin at its top with every price.
     closed = useMemo(() => still<Before['closed']>('value' in known ? { ...known, value: known.value.closed } : known), [known]);
-  const since = before?.from == null ? '' : ` since ${lent ? utcDay(before.from) : day(before.from)}`;
+  // While older ones are read, the day would say too much: earlier on the same day more may have closed.
+  const since = before?.from == null || before.older ? '' : ` since ${lent ? utcDay(before.from) : day(before.from)}`,
+    more = before?.older ? 'reading older ones' : since.trim();
   return (
     <>
       <div className="historyNav">
         <Tabs items={['Closed trades', ...(lent ? [] : ['Fills'])]} value={tab} onChange={choose} kind="under" />
         {before && tab === 'Closed trades' ? (
-          <small className="muted">After fees, before funding{since ? ` ·${since}` : null}</small>
+          <small className="muted">After fees, before funding{more ? ` · ${more}` : null}</small>
+        ) : before?.older ? (
+          <small className="muted">Reading older ones</small>
         ) : null}
       </div>
       {tab === 'Fills' ? (
@@ -343,7 +347,7 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
       ) : (
         <Table
           source={closed}
-          empty={`No trade closed${since}`}
+          empty={before?.older ? 'Closed trades are still being read. The newest fills are here already.' : `No trade closed${since}`}
           cols={['Market', 'Side', 'Result', lent ? 'Day (UTC)' : 'Closed']}
           row={(r) => (
             <tr key={r.id}>

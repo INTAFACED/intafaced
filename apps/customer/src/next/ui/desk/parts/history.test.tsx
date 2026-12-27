@@ -396,8 +396,8 @@ test('History of a lent account has closed trades with their day, and of a paste
     { id: '1', market: 'ETH-PERP', side: 'short', result: '-0.004', at: at - 86_400_000 },
   ];
   const fill = partial<Fill>({ id: 'f', market: 'HYPE-USDC', side: 'sell', size: '2', price: '60', fee: '0.05', profit: null, at });
-  const shown = async (address: string | null) => {
-    const before: Before = { from: Date.parse('2026-12-03T00:00:00.000Z'), closed, fills: address ? [fill] : null };
+  const shown = async (address: string | null, more: Partial<Before> = {}) => {
+    const before: Before = { from: Date.parse('2026-12-03T00:00:00.000Z'), closed, fills: address ? [fill] : null, ...more };
     const plug = partial<Plug>({
       mode: 'watching',
       who: IN,
@@ -436,6 +436,16 @@ test('History of a lent account has closed trades with their day, and of a paste
     '$0.05',
     'Unknown',
   ]);
+
+  // The newest page stands while older ones are read, and says so in both lists. It never says that no trade closed.
+  const note = () => document.querySelector('.historyNav small')?.textContent;
+  await shown(`0x${'c0'.repeat(20)}`, { older: true, closed: [] });
+  expect(note()).toBe('Reading older ones');
+  await act(async () => document.querySelector<HTMLButtonElement>('.historyNav button')!.click());
+  expect(note()).toBe('After fees, before funding · reading older ones');
+  expect(document.querySelector('.historyEmpty')?.textContent).toBe(
+    'Closed trades are still being read. The newest fills are here already.',
+  );
 });
 
 // Catches: on a wide screen, and beside a recorded trade, Open orders and an empty History stood next to each other with the same price ranges in both.

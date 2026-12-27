@@ -267,7 +267,7 @@ describe('the stop on the exchange is the truth', () => {
     const answer = await sent(tab, made);
     expect(answer).toMatchObject({ result: 'accepted', filled: '0.2', protected: false });
     const told = answer.result === 'accepted' ? (answer.parts ?? []).map((one) => one.words) : [];
-    expect(told.at(-1)).toBe('The 0.2 BTC this order added has no stop: No stop today.');
+    expect(told.at(-1)).toBe('The 0.2 BTC this order added has no auto-sell: No stop today.');
     expect([x.held(BTC), stops(x)]).toEqual(['0.6', ['0.4 at 48000']]);
   });
 

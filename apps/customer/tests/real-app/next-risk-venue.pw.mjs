@@ -62,7 +62,7 @@ test('J-derivatives-34 #1 and #3 the reviewed loss buys the right number of lots
   await sizeIn(form, 'loss');
   await form.getByLabel('How much can you lose?', { exact: true }).fill(risk);
   const calls = doorCalls(page);
-  await expect(form).toContainText(/the stop has to be below 3,000/, wait);
+  await expect(form).toContainText(/the auto-sell has to be below 3,000/, wait);
   await expect(theTrade(page).button).toBeDisabled();
   expect(calls.of('submit')).toHaveLength(0);
   // The disclosure arrow is CSS content and can be part of the accessible name.

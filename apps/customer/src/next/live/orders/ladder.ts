@@ -48,6 +48,7 @@ import {
   blank,
   coverWords,
   exitsOn,
+  feesUnknown,
   forcedAt,
   judgeOpen,
   leverageFor,
@@ -217,8 +218,7 @@ function byRisk(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Fou
     const { bare, paid } = makesAt(stop, rungsOf(prices, sized(steps)), f, side, true);
     return { bare: -bare, paid: paid === null ? null : -paid };
   };
-  if (loses(1n).paid === null)
-    return stopping('size', 'trade.risk_size.fee_unpublished', "The fees aren't known right now, so a size by risk can't be worked out.");
+  if (loses(1n).paid === null) return feesUnknown(f);
   // The one closest to the stop loses the least: with all of it there, no more steps than these could fit.
   const closest = prices.map((price) => sub(dec(price)!, dec(stop)!)).map((away) => (away < ZERO ? -away : away));
   const nearest = closest.reduce((least, one) => (one < least ? one : least));

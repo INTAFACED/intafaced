@@ -212,6 +212,21 @@ function endpointFromAddress(address: string | null | undefined): string | null 
 
 let enablingForUser: string | null = null;
 
+/** A push service can answer "gone" for the first seconds of a good new address, so the same address is asked again for this long. */
+const YOUNG_ADDRESS_MS = 24_000;
+const ASK_AGAIN_MS = 3_000;
+
+/** Stops when this browser gave the address up meanwhile (signed out, switched off, somebody else signed in). */
+async function registerDevice(api: ApiClient, sub: { readonly address: string; readonly endpoint: string }) {
+  const until = Date.now() + YOUNG_ADDRESS_MS;
+  for (;;) {
+    const reg = await registerTarget(api, { channel: 'push', address: sub.address });
+    if (!reg.ok || reg.data.code !== 'channel.address_not_ready' || Date.now() >= until) return reg;
+    await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
+    if (readLocalPushEndpoint() !== sub.endpoint) return reg;
+  }
+}
+
 export type EnablePushResult =
   { readonly kind: 'answer'; readonly answer: Answer } | { readonly kind: 'needs_code'; readonly words: string };
 
@@ -255,7 +270,7 @@ export async function enablePushDevice(
     // Start listening before registerTarget so a fast verification push cannot race ahead of the listener,
     // and arm the timeout only once the server confirms the verification push was sent.
     waiting = waitForVerifyCode(host, verifyWaitMs, { autoStart: false });
-    const reg = await registerTarget(api, { channel: 'push', address: sub.address });
+    const reg = await registerDevice(api, sub);
     if (!reg.ok) {
       waiting.cancel();
       return { kind: 'answer', answer: failed(reg) };

@@ -194,6 +194,52 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(push.sent[3]?.body.toLowerCase()).not.toContain('auto-sell');
   });
 
+  it('says "up to" for a figure that is the most the trade can take, in every sentence that names one', async () => {
+    const { push, targets, bus } = await setup();
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice-device-token' });
+
+    type Case = readonly [Partial<PayloadOf<'venueUrgentNotice'>>, string];
+    const cases: readonly Case[] = [
+      [
+        { danger: 'forced_close', basis: 'liquidation', distancePct: '4.2' },
+        'SOL is 4.2% from liquidation. That would cost you $9,878.88.',
+      ],
+      [{ danger: 'no_stop' }, 'SOL’s worst day this year would close your trade, costing $9,878.88.'],
+      [{ danger: 'no_stop', basis: 'ten_pct' }, 'A 10% fall would close your SOL trade, costing $9,878.88.'],
+      [{ danger: 'no_stop', basis: 'ten_pct', side: 'short' }, 'A 10% rise would close your SOL trade, costing $9,878.88.'],
+      [
+        { danger: 'part_stop', coveredShare: '40%' },
+        'SOL auto-sell only covers 40%. Its worst day this year would cost you $9,878.88 on the rest.',
+      ],
+      [
+        { danger: 'part_stop', coveredShare: '40%', side: 'short' },
+        'SOL auto-close only covers 40%. Its worst day this year would cost you $9,878.88 on the rest.',
+      ],
+      [
+        { danger: 'part_stop', coveredShare: '40%', basis: 'ten_pct' },
+        'SOL auto-sell only covers 40%. A 10% fall would cost you $9,878.88 on the rest.',
+      ],
+      [
+        { danger: 'part_stop', coveredShare: '40%', basis: 'ten_pct', side: 'short' },
+        'SOL auto-close only covers 40%. A 10% rise would cost you $9,878.88 on the rest.',
+      ],
+      [{ danger: 'late_stop' }, 'SOL auto-sell comes after liquidation. Its worst day this year would cost you $9,878.88.'],
+      [{ danger: 'late_stop', side: 'short' }, 'SOL auto-close comes after liquidation. Its worst day this year would cost you $9,878.88.'],
+      [{ danger: 'late_stop', basis: 'ten_pct' }, 'SOL auto-sell comes after liquidation. A 10% fall would cost you $9,878.88.'],
+      [
+        { danger: 'late_stop', basis: 'ten_pct', side: 'short' },
+        'SOL auto-close comes after liquidation. A 10% rise would cost you $9,878.88.',
+      ],
+    ];
+
+    for (const [i, [over, certain]] of cases.entries()) {
+      const notice = { symbol: 'SOL-PERP', coin: 'SOL', cost: '9,878.88', ...over };
+      await bus.publish('venueUrgentNotice', makeUrgent({ ...notice, alertKey: `urgent:exact:${i}`, costIsMost: false }));
+      await bus.publish('venueUrgentNotice', makeUrgent({ ...notice, alertKey: `urgent:most:${i}`, costIsMost: true }));
+      expect(push.sent.slice(-2).map((m) => m.body)).toEqual([certain, certain.replace('$', 'up to $')]);
+    }
+  });
+
   it('removes dead push subscriptions on upstream 404 or 410 so future notices do not retry them', async () => {
     const { push, targets, bus } = await setup();
     const deadSub410 = JSON.stringify({
