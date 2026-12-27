@@ -31,10 +31,12 @@ const by = new WeakMap<Element, Chart>(),
   all = new Set<Chart>(),
   due = new Set<Chart>();
 let frame = 0;
-/** The one under the hand first, and never more in one frame than leaves the page free to answer: the rest follow in the next, a sixtieth of a second later. */
+/** The one under the hand comes first, then the big ones, which say "Waiting for history" until then, then the lines in the lists. */
+const turnOf = (c: Chart): number => (c.held ? 0 : c.shows?.kind === 'tile' ? 1 : 2);
+/** Never more in one frame than leaves the page free to answer: the rest follow in the next, a sixtieth of a second later. */
 function draw(): void {
   frame = 0;
-  const now = [...due].sort((a, b) => Number(b.held) - Number(a.held)),
+  const now = [...due].sort((a, b) => turnOf(a) - turnOf(b)),
     t = performance.now();
   for (const c of now) {
     due.delete(c);
