@@ -6,7 +6,7 @@ import { isWithout } from '../../base/fired.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
+import { Around, CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /**
@@ -106,6 +106,7 @@ export function Line({
   d,
   to,
   press,
+  chosen,
   className = '',
 }: {
   face?: ReactNode;
@@ -116,6 +117,7 @@ export function Line({
   d?: ReactNode;
   to?: Any | null;
   press?: () => void;
+  /** Of rows that choose instead of leading somewhere: whether this is the one. */ chosen?: boolean;
   className?: string;
 }): JSX.Element {
   const open = useOpens(),
@@ -137,14 +139,14 @@ export function Line({
     </>
   );
   return to || press ? (
-    <button type="button" className={cls} onClick={() => (to ? open(to, -1) : press?.())}>
+    <button type="button" className={cls} aria-pressed={chosen} onClick={() => (to ? open(to, -1) : press?.())}>
       {inside}
     </button>
   ) : (
     <div className={cls}>{inside}</div>
   );
 }
-export const Title = ({ children, more, to }: { children: ReactNode; more?: ReactNode; to?: Any }): JSX.Element => {
+export const Title = ({ children, more, to }: { children: ReactNode; more?: ReactNode; to?: Any | undefined }): JSX.Element => {
   const open = useOpens(),
     inside = (
       <>
@@ -415,7 +417,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <PriceNotice />
         </header>
       ) : (
-        <Top plug={reading?.original ?? plug} visitor={stranger} />
+        <Around>
+          <Top plug={reading?.original ?? plug} visitor={stranger} />
+        </Around>
       )}
       {visits && !scenario ? (
         <>
@@ -528,7 +532,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {holdings?.length ? (
         <Pane className="coins" label={holdingsTitle}>
           <Title
-            to={{ k: 'worth' }}
+            to={reading?.snapshot ? undefined : { k: 'worth' }}
             more={
               again ? (
                 <span className="dim">Reading the newest…</span>
@@ -957,7 +961,7 @@ const Have = memo(function Have({
     had = !usd && all.length ? all.map((x) => x.amount).reduce((a, b) => add(a, b)) : null;
   const line = (
     <Line
-      to={usd ? { k: 'place', where: where! } : { k: 'coin', id: asset }}
+      to={!usd ? { k: 'coin', id: asset } : reading?.snapshot ? null : { k: 'place', where: where! }}
       className={`${usd ? 'thin' : 'have'}${would ? ' would' : ''}`}
       face={<Face of={asset} />}
       name={name}
@@ -1237,7 +1241,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   if (!scenario && !reading && then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
   const line = (
     <Line
-      {...(reading ? { press: () => reading.choose(id) } : { to: coinOf(plug, id) })}
+      {...(reading ? { press: () => reading.choose(id), chosen: reading.focus?.market === id } : { to: coinOf(plug, id) })}
       className={
         'trade' +
         (p && (p.guardsRead === 'unknown' || p.guardsRead === 'old') ? ' unread' : '') +

@@ -3,31 +3,31 @@
 /** Letters of other alphabets, digits and signs that look like a Latin one. What isn't listed stands for itself. */
 const LOOKS_LIKE: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries({
-    a: 'аαɑ4@',
-    b: 'вβ8',
-    c: 'сϲƈ',
-    d: 'ԁɗđ',
-    e: 'еεɛ3€',
-    f: 'ғƒϝ',
-    h: 'һнħ',
-    k: 'кκ',
+    a: 'аαɑ4@ᴀλʌ∆',
+    b: 'вβ8ʙ',
+    c: 'сϲƈᴄ',
+    d: 'ԁɗđᴅ',
+    e: 'еεɛ3€ᴇξєǝə∑',
+    f: 'ғƒϝꜰ',
+    h: 'һнħʜ',
+    k: 'кκᴋ',
     // Which of these it is, no eye can tell: a small L, a large I, a one or a stroke.
-    l: 'iı1|!іιӏłɩ',
-    n: 'пηŋ',
-    o: 'оοσ0øө',
-    p: 'рρ',
-    q: 'gԛɋɡ',
-    r: 'гɾ',
-    s: 'ѕ5$',
-    t: 'тτ7ŧ',
-    u: 'vυνцʋ',
+    l: 'iı1|!іιӏłɩɪʟ',
+    n: 'пηŋɴ',
+    o: 'оοσ0øөᴏ',
+    p: 'рρᴘ',
+    q: 'gԛɋɡɢ',
+    r: 'гɾʀ',
+    s: 'ѕ5$ꜱ',
+    t: 'тτ7ŧᴛ',
+    u: 'vυνцʋᴜᴠ',
     x: 'хχ',
-    y: 'уүγу',
+    y: 'уүγуʏ',
   }).flatMap(([is, others]) => [...others].map((other) => [other, is])),
 );
 /** What the eye reads: without case, accents, spaces and signs, and every look-alike as the letter it looks like. */
 const seen = (name: string): string =>
-  [...name.normalize('NFKD').toLowerCase()]
+  [...name.normalize('NFKD').replaceAll('Δ', 'a').replaceAll('Σ', 'e').toLowerCase()]
     .map((sign) => LOOKS_LIKE[sign] ?? sign)
     .join('')
     .replace(/[^\p{L}\p{N}]/gu, '')
@@ -49,7 +49,17 @@ function standsIn(text: string, word: string): boolean {
   }
   return false;
 }
-export const pretendsToBeUs = (name: string): boolean => OURS.some((word) => standsIn(seen(name), word));
+/** Without our name too: two of these together are how the exchange itself would sign. One alone is anybody's word. */
+const SPEAKS_FOR_IT = [
+  ['official', 'exchange'],
+  ['official', 'support'],
+  ['exchange', 'support'],
+  ['customer', 'support'],
+].map((pair) => pair.map(seen));
+export const pretendsToBeUs = (name: string): boolean => {
+  const read = seen(name);
+  return OURS.some((word) => standsIn(read, word)) || SPEAKS_FOR_IT.some((pair) => pair.every((word) => read.includes(word)));
+};
 
 /**
  * An address comes out of a key like a throw of dice. Nobody finds the key of one that has the same digit fourteen times in a row, or one

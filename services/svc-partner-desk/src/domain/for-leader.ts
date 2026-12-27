@@ -19,9 +19,11 @@ import { certainBy, closeByHand, closeOfDay, closedByHand, nextByHand, statement
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 /**
- * With fewer members who traded today, even a rounded figure says what one of them just did. They are counted by the wallet they joined with:
- * a second account of the same person is nobody else. Made-up people don't count: whoever let them in knows what they traded, and could take it
- * away from the sum.
+ * In practice alone: with fewer members who traded today, even a rounded figure says what one of them just did. They are counted by the wallet
+ * they joined with. Made-up people don't count: whoever let them in knows what they traded, and could take it away from the sum.
+ *
+ * It protects nobody who trades with real money: a leader can join their own group with five wallets, and what is left of the sum is the one
+ * real member's, hour by hour. No service can tell whose a wallet is. So everywhere else the running day has no number at all.
  */
 const ENOUGH_MEMBERS = 5;
 const NOBODY: ReadonlySet<string> = new Set();
@@ -44,6 +46,7 @@ const since = (desk: Desk, from: number): number => (from <= Number(desk.created
 const todays = new WeakMap<Context, Map<string, { until: number; about: string | null }>>();
 /** Up to the last full hour, and the same for the whole hour after it: nobody can watch it move with a trade. */
 async function todayOf(ctx: Context, desk: Desk, now: number): Promise<DeskView['earned']['today']> {
+  if (ctx.env.PARTNER_DESK_PRACTICE !== 'on') return NOTHING_YET;
   const known = todays.get(ctx) ?? new Map<string, { until: number; about: string | null }>();
   todays.set(ctx, known);
   const until = now - (now % HOUR_MS);
@@ -197,16 +200,20 @@ export async function membersFor(ctx: Context, desk: Desk): Promise<Pick<DeskVie
   };
 }
 
+const BUT_FOR_ROUNDING = 'The exchange credited what the trades add up to. It rounds each payment down, and that is all of the difference.';
 const usdc = (amount: string): string => `${formatAmount(abs(parseAmount(amount)))} USDC`;
 const aboutOf = (amount: string): string => about(parseAmount(amount));
 
 /** What the outcome means. The service's own sentences name times and orders, so none of them is passed on. */
 function wordsFor(full: FullStatement, result: StatementView['result'], difference: string | null): string {
   if (result === 'matched') {
+    // "Exactly" beside a difference would be untrue, however small it is. A match with one is only ever the venue's own rounding: see `ROUNDINGS`.
+    const apart = difference === null ? full.recipients.map((r) => r.check.difference) : [difference];
+    const outcome = apart.every((d) => d === null || parseAmount(d) === 0n) ? MATCHED : BUT_FOR_ROUNDING;
     const named = (full.unsureOrders ?? []).length + (full.unsureOrdersOfOtherDesks ?? []).length + (full.ordersNotRuledOut ?? []).length;
     return named === 0
-      ? `${MATCHED} ${CONDITION}`
-      : `${MATCHED} ${CONDITION} One exception: we could not rule out that something was traded that Hyperliquid does not show in full. If it turns up, this gets a new version.`;
+      ? `${outcome} ${CONDITION}`
+      : `${outcome} ${CONDITION} One exception: we could not rule out that something was traded that Hyperliquid does not show in full. If it turns up, this gets a new version.`;
   }
   if (result === 'fee_missing') return 'Something reached Hyperliquid without the agreed app fee, so less came in than was agreed.';
   if (result === 'mismatch') {

@@ -8,7 +8,7 @@ import { isNobodys } from './pretends.js';
 
 /** What a member reads before they join, and in the terms they say yes to. It has to hold everything that `for-leader.ts` tells a leader. */
 export const WHAT_LEADERS_SEE =
-  'Your leader sees a number instead of you, how far you are and about what you bring in: not who you are, and not which trades. Trades on Hyperliquid are public, so in a small group your leader could still work out which are yours.';
+  'Your leader sees a number instead of you, how far you are and about what you bring in: not who you are, and not which trades. Trades on Hyperliquid are public, so in a small group, or one that is mostly your leader’s own accounts, they could still work out which are yours.';
 
 /** External: Hyperliquid, "Place an order": a builder fee has up to 5 sub-builders, with shares in units of 0.001% of the fee. */
 export const MAX_RECIPIENTS = 5;

@@ -13,6 +13,11 @@ const ALL = [
   ['c nobody says until when it waits', `${S}/src/domain/statement.ts`, "return order ? toMs +", 'return order && !order ? toMs +', [tsc], S, 'npx vitest run test/e2e/close-today.test.ts -t "by when"'],
   ['d a day counts beside any total', `${S}/page/day-book.js`, 'if (known?.beside === beside) {', 'if (known) {', [], S, 'npx vitest run page/day-book.test.ts'],
   ['d the total and the days are not held against each other', `${S}/page/day-book.js`, '|| tries === TRIES)', '|| tries >= 1)', [], S, 'npx vitest run page/day-book.test.ts'],
+  ['e with real money the running day has a number', `${S}/src/domain/for-leader.ts`, "if (ctx.env.PARTNER_DESK_PRACTICE !== 'on') return NOTHING_YET;\n  const known", 'const known', [tsc], S, 'npx vitest run test/e2e/leader.test.ts -t "has no number"'],
+  ['f "exactly" beside a difference', `${S}/src/domain/for-leader.ts`, '? MATCHED : BUT_FOR_ROUNDING', '? MATCHED : MATCHED', [], S, 'npx vitest run src/domain/for-leader.test.ts'],
+  ['f a name in small capitals', `${S}/src/domain/pretends.ts`, 'ᴀλʌ', 'λʌ', [], S, 'npx vitest run src/domain/pretends.test.ts'],
+  ['f a name that speaks for the exchange', `${S}/src/domain/pretends.ts`, 'pair.every(', 'pair.length === 0 && pair.every(', [], S, 'npx vitest run src/domain/pretends.test.ts'],
+  ['f a press that bought nothing keeps quiet', `${S}/page/last-order.js`, 'foundOther = unclear() !== null;\n        if (foundOther) return askNow();', 'if (unclear() !== null) return askNow();', [], S, 'npx vitest run page/last-order.test.ts'],
 ];
 let bad = 0;
 const green = new Map();

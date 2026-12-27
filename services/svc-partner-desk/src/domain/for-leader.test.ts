@@ -123,6 +123,21 @@ describe("the leader's list shows what the pay needs", () => {
     expect(statementCsv(view)).toContain(`${LEADER},0.30864195,0,0.20864195,-0.1,mismatch`);
   });
 
+  // Catches: "credited exactly" beside a difference of 0.00000002.
+  it('says "exactly" only without any difference, and names the rounding where there is one', () => {
+    const matched = (difference: string): FullStatement => ({
+      ...full,
+      result: 'matched',
+      recipients: full.recipients.map((r) => ({ ...r, check: { ...r.check, result: 'matched', difference } })),
+    });
+    for (const words of [closedFor(matched('0')).words, closedFor(matched('0')).recipients[0]!.words])
+      expect(words).toContain('The exchange credited exactly what the trades add up to.');
+    for (const words of [closedFor(matched('-0.00000002')).words, closedFor(matched('-0.00000002')).recipients[0]!.words]) {
+      expect(words).not.toContain('exactly');
+      expect(words).toContain('It rounds each payment down, and that is all of the difference.');
+    }
+  });
+
   it('a new version says that something came late, and neither what nor when', () => {
     expect(view.words).toMatch(/^Version 2: something turned up at Hyperliquid after this had closed, and it is in these sums now\. /);
     expect(closedFor({ ...full, version: 1 }).words).not.toContain('Version');

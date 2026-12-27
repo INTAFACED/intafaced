@@ -32,6 +32,8 @@ const STATE_WORDS = {
   rejected: 'refused by the exchange',
   not_placed: 'not placed',
 };
+const OTHERS =
+  'This press bought nothing. An order from another window of yours was still open, and this is what became of it. You can order again after it.';
 export function makeMember() {
   const el = h('main.member');
   let group = null,
@@ -40,6 +42,8 @@ export function makeMember() {
     order = null,
     /** The order whose answer came straight to the press. Any other one is told as what became of an earlier press. */
     straight = null,
+    /** An order of another window that a press here found still open. This press bought nothing itself, and that is said beside it. */
+    others = null,
     off = null,
     waits = 0,
     shows = 0,
@@ -444,6 +448,7 @@ export function makeMember() {
             ? 'The line broke before your order was through, so nothing was traded. Send this same order now, or leave it: about a minute after you made it, it’s void by itself.'
             : 'The line broke, or the exchange is slow. What became of it is looked up again every few seconds and then stands here. There is no other Buy until then, so nothing is bought twice.',
         ),
+        pending.id && pending.id === others ? h('p.says', null, OTHERS) : null,
         Who(pending.order),
         known && !isHere ? KV('It is', STATE_WORDS[known.state]) : null,
         known?.knownFrom ? KV('It can be said from', clock(known.knownFrom, true)) : null,
@@ -545,8 +550,10 @@ export function makeMember() {
           try {
             // One that may have left is in `last`, and then it is asked about, whatever stands here: see last-order.js.
             order = await last().place(shown);
-            straight = order?.id ?? null;
+            straight = last().boughtNothing() ? null : (order?.id ?? null);
+            others = last().boughtNothing() ? (order?.id ?? null) : null;
           } catch (e) {
+            if (last().boughtNothing()) others = last().unclear()?.id ?? null;
             isSending = false;
             show();
             if (/does not exist/i.test(e.message)) forgetTradingKey();
@@ -614,6 +621,7 @@ export function makeMember() {
               : 'This one was not filled',
         null,
         Way,
+        o.id === others ? h('p.says', null, OTHERS) : null,
         h(
           'p.says',
           null,
@@ -658,7 +666,9 @@ export function makeMember() {
           : h(
               'p.says',
               null,
-              'The answer to your press got lost on its way. This is what became of it: it went through once, and nothing else was ordered.',
+              o.id === others
+                ? OTHERS
+                : 'The answer to your press got lost on its way. This is what became of it: it went through once, and nothing else was ordered.',
             ),
         KV('Price', priceAt(o)),
         KV(`${exchange(true)}’s fee`, exact(o.venueFee)),

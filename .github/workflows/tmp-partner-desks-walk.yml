@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ['plant.mjs a', 'plant.mjs b', 'plant.mjs c', 'plant.mjs d', 'ended.mjs laptop', 'ended.mjs phone', 'midnight.mjs laptop', 'sizes.mjs', 'round2.mjs laptop', 'round2.mjs phone']
+        run: ['plant.mjs a', 'plant.mjs c', 'plant.mjs e', 'plant.mjs f', 'ended.mjs laptop', 'midnight.mjs laptop', 'midnight.mjs phone', 'sizes.mjs', 'round2.mjs laptop', 'round2.mjs phone', 'tabs.mjs laptop', 'tabs.mjs phone', 'tests test/e2e/leader.test.ts test/e2e/refusals.test.ts']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

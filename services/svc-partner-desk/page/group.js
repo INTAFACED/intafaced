@@ -78,8 +78,9 @@ export function makeGroup() {
       about = desk.earned.today.about,
       there = credited();
     if (!days.length) {
-      const opened = Date.parse(desk.openedAt);
-      return firstDay({ from: desk.closeToday?.next === today() ? Math.max(opened, Date.parse(today())) : opened, now: now() })(w, y);
+      // The day whose count comes next, and so the same one that the words above name.
+      const begun = Date.parse(today()) - (isEnding() ? DAY : 0);
+      return firstDay({ from: Math.max(Date.parse(desk.openedAt), begun), now: now() })(w, y);
     }
     return [
       T(0, 9, 'All of it, day by day'),
@@ -113,13 +114,14 @@ export function makeGroup() {
     drawBars();
   };
   const closes = () => soon(Date.parse(after(today())) + HOUR, now());
+  /** Whether the day that ended at the last midnight UTC is still to be counted: for about an hour after it, and only if this group was there. */
+  const isEnding = () =>
+    now() < Date.parse(today()) + HOUR && Date.parse(desk.openedAt) < Date.parse(today()) && desk.closeToday?.next !== today();
   /** A day is a UTC day for everybody, because the exchange counts by it. Whoever lives by another clock reads when that is. */
   const runs = () => {
     const at = clock(Date.parse(today()));
     return at === '00:00' ? '' : ` A day runs from ${at} to ${at} on your clock.`;
   };
-  /** Up to when a day was counted that was closed by hand. Null: the whole day is counted. */
-  const upTo = (view) => (Date.parse(view.to) % DAY ? view.to : null);
   /**
    * Just after midnight UTC the day before can still be open. The service says which day a press closes, and the press says the same: not
    * "yesterday", because for most readers that day ended this morning.
@@ -321,7 +323,9 @@ export function makeGroup() {
     put(
       r.sub,
       !n
-        ? `Counted when the day closes, about ${closes()}`
+        ? isEnding()
+          ? `The day that ended at ${clock(Date.parse(today()))} is counted about ${clock(Date.parse(today()) + HOUR)}`
+          : `Counted when the day closes, about ${closes()}`
         : `${n} day${n > 1 ? 's' : ''} closed${days.length ? `, ${how}` : ''}${fromMadeUp(d.earned)}`,
     );
     r.monthBox.hidden = d.earned.month === d.earned.total;
@@ -510,11 +514,15 @@ export function makeGroup() {
         ? h(
             'div.few',
             null,
-            h('b', null, 'From five on, today gets a number too'),
+            h('b', null, isPractice() ? 'From five on, today gets a number too' : 'Today gets no number before it closes'),
             h(
               'p',
               null,
-              `With fewer than five people trading on a day, it would show what one of them did. So today is counted when it closes, about ${closes()}, to the last decimal.`,
+              `${
+                isPractice()
+                  ? 'With fewer than five people trading on a day, it would show what one of them did. On the real exchange it never gets one.'
+                  : 'It would show what somebody just did.'
+              } So today is counted when it closes, about ${closes()}, to the last decimal.`,
             ),
           )
         : null,
@@ -613,7 +621,7 @@ export function makeGroup() {
         h(
           'p.said',
           null,
-          `${t.about ? 'It moves once an hour. ' : `Once five of your members traded, today gets a rounded number too, at each full hour. ${desk.madeUp?.in ? 'Made-up people don’t count for that. ' : ''}`}The exact amount stands here when the day closes, about ${closes()}, next to what ${exchange()} credited.${runs()}`,
+          `${t.about ? 'It moves once an hour. ' : !isPractice() ? '' : `Once five of your members traded, today gets a rounded number too, at each full hour. ${desk.madeUp?.in ? 'Made-up people don’t count for that. ' : ''}`}The exact amount stands here when the day closes, about ${closes()}, next to what ${exchange()} credited.${runs()}`,
         ),
         acts,
         claim,
