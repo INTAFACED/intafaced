@@ -1,2 +1,16 @@
-const { spawnSync } = await import('node:child_process');
-for (const b of ['main','wide']) print(b+'\n'+spawnSync('bash',['-c',`node apps/customer/speed/time.mjs --dist /tmp/d-${b} --only "phone home" --runs 1 --unlit --line 10,40 --slow 4 --files 2>&1 | cut -c1-200`],{encoding:'utf8'}).stdout);
+const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
+let s = fs.readFileSync('apps/customer/speed/time.mjs','utf8');
+s = s.replace("if (pressing) return { presses:", "fs.writeFileSync('/tmp/trace.json', JSON.stringify({ stands, events, asked: [...asked.values()] }));\n    if (pressing) return { presses:");
+fs.writeFileSync('apps/customer/speed/trace.mjs', s);
+spawnSync('bash',['-c',`node apps/customer/speed/trace.mjs --dist /tmp/d-wide --only "phone home" --runs 1 --unlit --line 10,40 --slow 4`],{encoding:'utf8'});
+fs.rmSync('apps/customer/speed/trace.mjs');
+const { stands, events, asked } = JSON.parse(fs.readFileSync('/tmp/trace.json'));
+const mark = events.find((e)=>e.name==='ruler-stands'); const from = mark.ts - stands*1000;
+const mine = events.filter((e)=>e.pid===mark.pid&&e.tid===mark.tid&&e.ph==='X'&&e.dur>0&&e.ts>from).sort((a,b)=>a.ts-b.ts||b.dur-a.dur);
+const out=[]; let end=0; let prev=0; const rel=(t)=>Math.round((t-from)/1000);
+const T0=1550;
+for (const e of mine) { if (e.ts < end) continue; const kids = mine.filter((k)=>k.ts>=e.ts&&k.ts+k.dur<=e.ts+e.dur&&k!==e); const g=rel(e.ts)-prev; end=e.ts+e.dur; const was=prev; prev=rel(end); if (rel(e.ts)<T0||rel(e.ts)>stands+20) continue; if (e.dur<3000&&g<8) continue;
+ const by={}; for(const k of kids) if(!/RunTask|ThreadController|SequenceManager/.test(k.name)) by[k.name]=(by[k.name]??0)+k.dur/1000; const top=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,v])=>k+' '+v.toFixed(0)).join(' · ');
+ out.push((g>=8?`   idle ${g} ms\n`:'')+rel(e.ts)+' +'+Math.round(e.dur/1000)+' '+e.name+' '+(e.args?.src_func??'')+'  '+top); }
+print('stands '+Math.round(stands)+'\n'+out.join('\n').slice(0,14000));
+print(asked.filter((a)=>/rpc/.test(a.url)).map((a)=>rel(a.from*1e6)+'>'+rel(a.to*1e6)).join(' '));
