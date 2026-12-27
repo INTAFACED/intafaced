@@ -1,4 +1,5 @@
 // tooling-tests: first.
+import './timing-probe.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -23,7 +24,6 @@ let backupsAt = VOLUME;
 const ALERT_TESTS = 'prometheus-alerts.test.yaml';
 const PLANTED = mkdtempSync(join(tmpdir(), 'alerts-planted-'));
 chmodSync(PLANTED, 0o755);
-const containers = [];
 const shells = new Map();
 let source;
 let fresh;
@@ -142,25 +142,27 @@ async function inMemory(pgFiles, promFiles) {
       return prom.layers[step];
     }),
   );
-  // At once, beside the unpacking of Postgres: these runs take the longest of all.
+  await postgres();
+  // Unzipped only now: that takes all the machine has, and the servers wait for the first one.
+  const tool = await fetched;
   const unpack = 'tar -xf /files/layers/promtool -C /tmp\nPATH=/tmp/bin:$PATH';
   const container = () => runPromtool(['-v', `${files}:/files:ro`, base], unpack);
-  promtoolRuns = beside(fetched.then((tool) => withPipe((pipe) => unzipLayer(tool, layers, pipe), 'promtool', container)));
-  await postgres();
-  await startBoth();
+  const started = beside(startBoth());
+  promtoolRuns = beside(withPipe((pipe) => unzipLayer(tool, layers, pipe), 'promtool', container));
+  await started;
 }
 
 const removeAll = async () => {
-  for (const shell of shells.values()) shell.kill();
   await Promise.allSettled(working);
-  if (containers.length) await runAsync(['rm', '-f', ...(memory ? ['-t', '0'] : []), ...containers]);
+  // A server's container ends with its shell, and the shell with its input.
+  await Promise.all([...shells.values()].map((shell) => (shell.stdin.end(), shell.closed)));
+  shells.clear();
   if (!memory) return runAsync(['volume', 'rm', '-f', VOLUME]);
   // Its files belong to the containers' users, whom only podman may act for unless this is root.
   if (process.getuid() === 0) rmSync(memory, { recursive: true, force: true });
   else await runAsync(['unshare', 'rm', '-rf', memory]);
   memory = undefined;
   backupsAt = VOLUME;
-  containers.length = 0;
 };
 
 // Two empty servers from one `initdb`: a second one, and the server the image starts and stops for each, cost a second of
@@ -176,14 +178,18 @@ const SAME_SERVER = `
   cp -a /backups/.empty-server/. "$PGDATA"
   rm -r /backups/.empty-server`;
 
+/** Starts a server in a container that is itself the open shell for `inside`, because every `exec` costs 60 to 150 ms. */
 async function startPostgres(name, prepared) {
-  containers.push(`${name}-${tag}`);
-  const id = await docker([
+  const id = `${name}-${tag}`;
+  const [program, ...first] = engine;
+  const server = 'docker-entrypoint.sh postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off';
+  const shell = spawn(program, [
+    ...first,
     'run',
-    '-d',
+    '-i',
     '--rm',
     '--name',
-    `${name}-${tag}`,
+    id,
     ...(memory ? ALONE : ['--network', 'none']),
     '-v',
     `${backupsAt}:/backups`,
@@ -193,10 +199,15 @@ async function startPostgres(name, prepared) {
     'sh',
     ...postgresImage,
     '-ec',
-    `${prepared}\n  exec docker-entrypoint.sh postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off`,
+    `(${prepared}) </dev/null >&2\n  ${server} >/tmp/server.log 2>&1 &\n  exec sh`,
   ]);
-  await ready(id.trim());
-  return id.trim();
+  shell.said = '';
+  shell.stderr.on('data', (d) => (shell.said += d));
+  shell.stdin.on('error', () => {});
+  shell.closed = new Promise((resolve) => shell.once('error', resolve).once('close', resolve));
+  shells.set(id, shell);
+  await ready(id);
+  return id;
 }
 
 async function ready(id) {
@@ -210,20 +221,15 @@ async function ready(id) {
 
 const quote = (s) => `'${String(s).replaceAll("'", "'\\''")}'`;
 const ENV = { PGHOST: '127.0.0.1', PGUSER: 'intafaced', PGPASSWORD: 'intafaced', BACKUP_DIR: '/backups' };
-/**
- * Runs a command in a container, as a process of its own with `env` and `input`, one after the other. One shell for each
- * container stays open for them, because every `exec` costs 60 to 150 ms.
- */
+/** Runs a command in a server's container, as a process of its own with `env` and `input`, one after the other. */
 async function inside(id, command, env = ENV, input = '') {
-  if (!shells.has(id)) {
-    const [program, ...first] = engine;
-    shells.set(id, spawn(program, [...first, 'exec', '-i', id, 'sh'], { stdio: ['pipe', 'pipe', 'inherit'] }));
-  }
   const shell = shells.get(id);
   const end = randomBytes(8).toString('hex');
   const vars = Object.entries(env).map(([k, v]) => quote(`${k}=${v}`));
   const answer = new Promise((resolve, reject) => {
+    const ended = () => reject(new Error(shell.said || `the shell in ${id} ended: ${out}`));
     let out = '';
+    if (shell.exitCode !== null || shell.signalCode) return ended();
     const read = (d) => {
       out += d;
       if (!out.endsWith(`${end}\n`)) return;
@@ -233,7 +239,7 @@ async function inside(id, command, env = ENV, input = '') {
     };
     const gone = () => {
       stop();
-      reject(new Error(`the shell in ${id} ended: ${out}`));
+      ended();
     };
     const stop = () => {
       shell.stdout.off('data', read);
