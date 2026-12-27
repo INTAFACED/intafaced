@@ -1,4 +1,5 @@
 /** Markets: what is moving, and is it unusual? One picture answers that, the list under it holds every figure, and the one you picked stands beside them. */
+import { dayIn } from '../../base/day.ts';
 import { neg, toPixel } from '../../base/dec.ts';
 import { leadsAtOnce } from '../../base/press.ts';
 import {
@@ -85,7 +86,7 @@ const num = (v: string | null | undefined): number | null => (v === null || v ==
 const COLUMNS: readonly Column[] = [
   { k: 'line', w: 60, word: 'Its day', tells: 'The last 24 hours', of: null },
   { k: 'price', w: 74, word: 'Price', tells: 'The price of now', of: null },
-  { k: 'day', w: 58, word: '24h', tells: 'How far it moved in 24 hours', of: (f) => num(f.day) },
+  { k: 'day', w: 58, word: '24h', tells: 'How far it moved in 24 hours. NY: since New York closed', of: (f) => num(dayIn(f).move) },
   { k: 'times', w: 58, word: '× usual', tells: 'How many times as far as on a usual day', of: (f) => num(f.times) },
   { k: 'week', w: 56, word: 'Week', tells: 'How far it moved in 7 days', of: (f) => num(f.week) },
   { k: 'month', w: 56, word: 'Month', tells: 'How far it moved in 30 days', of: (f) => num(f.month) },
@@ -644,11 +645,11 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, hoverBus, follows, m
   const cell = (k: Key): ReactNode => {
     switch (k) {
       case 'line':
-        return <Small path={path} m={m} tone={tone(f?.day, 4) as 'up'} />;
+        return <Small path={path} m={m} tone={tone(dayIn(f).move, 4) as 'up'} />;
       case 'price':
         return <Price id={a.main} />;
       case 'day':
-        return <Moved id={a.main} />;
+        return <Moved id={a.main} hangs />;
       case 'times':
         return f?.times ? (
           <span className={Number(f.times) >= 2 ? 'much' : Number(f.times) >= 1 ? '' : 'low'}>{Number(f.times).toFixed(1)}</span>

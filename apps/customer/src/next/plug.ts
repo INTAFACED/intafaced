@@ -62,6 +62,11 @@ export interface Market {
   unread?: readonly ('minValue' | 'maxLeverage')[];
 }
 
+/** `move` "0.0065" is +0.65 % since the close at `at`. */
+export interface SinceClose {
+  at: Time;
+  move: Dec;
+}
 export interface Quote {
   mark: Dec;
   last: Dec | null;
@@ -70,6 +75,8 @@ export interface Quote {
   ask: Dec | null;
   /** "0.0170" is +1.70 %. */
   change24h: Dec | null;
+  /** A share listed in the US: what it did since New York closed at `at`. Left out for all else, and while the price then isn't known. Read it with `dayOf` (`base/day.ts`). */
+  sinceClose?: SinceClose;
   high24h: Dec | null;
   low24h: Dec | null;
   volume24h: Dec | null; // in quote
