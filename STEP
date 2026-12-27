@@ -1,21 +1,18 @@
-
-const call = (path, input) => t.page.evaluate(async ([path, input]) => { const r = await fetch(`/api/trade/trpc/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) }); const x = await r.json(); return x.result?.data ?? x; }, [path, input]);
-// others take the quick places of this minute
-for (const address of ['0x1da5bcd75d2bdc41d8372e976f2f665479e73151', '0x3a528023d435c9d89f6a0e9c182b6d6d6dc0ac8c', '0x75dacaf3c87ffa170aaf0482af68086e091ccdaa', '0xf68c95d18af57eb927c93315bb3cad294984628c', '0xb011f0a9c9bdecd921b90e906113e171ddacccce']) { const visitor = crypto.randomUUID(); let a = await call('accountLook.read', { visitor, address }); while (['waiting', 'reading'].includes(a.reading?.state)) { await kit.wait(200); a = await call('accountLook.read', { visitor }); } if (a.reading?.id) await call('accountLook.before', { visitor, reading: a.reading.id }); }
 const out = [];
-for (const [name, address] of [["no-closed", "0xa6eff0bdf849832e2611d41e1f0cfae4bcac51e8"], ["closed", "0x0903f51b010c75d921438593d96aaf2f54c36f81"]]) {
+for (const [name, address] of [["coming", "0xa6eff0bdf849832e2611d41e1f0cfae4bcac51e8"], ["missing", "0xa6eff0bdf849832e2611d41e1f0cfae4bcac51e8"]]) {
   const v = await kit.openTester({ size: 'laptop' });
+  await v.page.route('**/accountLook.before*', async (route) => { const r = await route.fetch(); const x = await r.json(); const b = x.result?.data?.before; if (b?.fills.length) { b.state = name; b.closed = []; b.fills = b.fills.slice(0, 2); b.from = b.fills.at(-1).at; } await route.fulfill({ response: r, json: x }); });
   const told = []; v.page.on('response', async (r) => { if (r.url().includes('accountLook.before')) { const b = (await r.json().catch(() => null))?.result?.data?.before; told.push(b ? `${b.state} closed ${b.closed.length} fills ${b.fills.length} from ${b.from} BTC ${b.fills.filter((x) => x.symbol === 'BTC-PERP').length}` : 'null'); } });
   await v.page.goto(`${kit.PUBLIC}/`); await kit.wait(4000);
   await v.page.locator('input[aria-label="Public address"]').first().fill(address).catch(async () => v.page.getByPlaceholder(/Public address|0x/).first().fill(address));
   await v.page.getByRole('button', { name: 'Read account' }).first().click(); await kit.wait(3500);
   await v.page.getByRole('button', { name: /^Desk$/ }).first().click({ timeout: 5000 }).catch(async () => v.page.getByRole('button', { name: 'Open the desk' }).first().click({ timeout: 5000 }));
   await kit.wait(2500);
-  const both = () => v.page.evaluate(() => [[...document.querySelectorAll('.levels')].filter((x) => /Recent fills/.test(x.textContent)).map((x) => x.innerText.replace(/\s+/g, ' ').slice(0, 60)).join('|'), document.querySelector('.historyNav small')?.textContent ?? 'no note']);
+  const both = () => v.page.evaluate(() => [[...document.querySelectorAll('.levels')].filter((x) => /Recent fills/.test(x.textContent)).map((x) => x.innerText.replace(/\s+/g, ' ').slice(0, 90)).join('|'), document.querySelector('.historyEmpty')?.textContent ?? '', document.querySelector('.historyNav small')?.textContent ?? 'no note']);
   await v.page.getByRole('button', { name: /^History/ }).first().click({ timeout: 8000 }).catch(async () => v.page.getByText('History', { exact: true }).first().click({ timeout: 4000 }).catch(() => print('no history')));
   for (let i = 0; i < 4; i++) { print(name, JSON.stringify(await both())); await kit.wait(1500); }
   print(name, await v.page.evaluate(() => [...document.querySelectorAll('.levels')].filter((x) => /Recent fills/.test(x.textContent)).map((x) => x.innerText.replace(/\s+/g, ' ').slice(0, 200) + (x.hidden ? ' (hidden)' : '')).join(' | ') || 'no box'));
   print(told.slice(0, 3).join(' ; '), '…', told.at(-1));
   const box = v.page.locator('.levels', { hasText: 'Recent fills' }).first(); await box.scrollIntoViewIfNeeded().catch(() => {}); await kit.wait(300);
-  await v.snap('ticket-' + name);
+  await v.snap('page-' + name);
 }
