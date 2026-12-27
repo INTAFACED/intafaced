@@ -9,6 +9,5 @@ const one = async (label, off) => {
   print(label + ' requests ' + seen.length + ' questions ' + parts.length + ' refused ' + JSON.stringify(bad));
   for (const [k, v] of Object.entries(by)) if (v.length > 1) print('  ' + v.join(',') + ' ' + k);
 };
-await one('AHEAD'); 
-await page.route('**/trade/futures', async (route) => { const r = await route.fetch(); let b = await r.text(); const n = b.length; b = b.replace(/asked\.begins\s*=\s*/, 'asked.beginsNot='); print('page changed ' + (b.length - n)); await route.fulfill({ response: r, body: b, headers: Object.fromEntries(Object.entries(r.headers()).filter(([k]) => !/content-security-policy|content-length|content-encoding/.test(k))) }); });
-await one('WITHOUT'); await page.unroute('**/trade/futures');
+const off = await page.addInitScript(() => { if (sessionStorage.getItem('noahead')) Object.defineProperty(Object.prototype, 'begins', { set() {}, get() { return undefined; }, configurable: true }); });
+await one('AHEAD'); await page.evaluate(() => sessionStorage.setItem('noahead', '1')); await one('WITHOUT'); await page.evaluate(() => sessionStorage.removeItem('noahead')); await one('AHEAD'); await page.evaluate(() => sessionStorage.setItem('noahead', '1')); await one('WITHOUT'); await page.evaluate(() => sessionStorage.removeItem('noahead'));
