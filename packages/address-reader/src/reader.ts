@@ -37,6 +37,7 @@ import {
   type RealMarginMove,
   type RealMoney,
   type RealMove,
+  type RealNewest,
   type RealRecord,
   type RealRole,
   type RealSubAccount,
@@ -62,6 +63,8 @@ const REPLAY_ANSWER_MS = 15_000;
 /** Markets with an order and no position, whose leverage is asked for. Beyond them an order opens with the exchange's own first one. */
 const LEVERAGES = 50;
 const PARTS = ['about', 'places', 'coins', 'orders', 'sliced'] as const;
+/** The two lists of an account's trades. The exchange has the same two for a question and for the open line. */
+const TRADES = ['fills', 'slices'] as const;
 
 /** 6,000 lines. */
 const SINCE_ASKED_MOST = 12;
@@ -142,7 +145,44 @@ function orderSameMsFills(lines: readonly RealFill[]): RealFill[] {
   return sorted;
 }
 
+/** The oldest line first. `fromMs`: from here on nothing is missing in it. */
+type Told = { readonly fromMs: number; readonly lines: readonly RealFill[] };
+/** An account's trades stand in two lists, and its past begins where both tell everything. */
+function bothOf(told: readonly Told[]): RealLines<RealFill> {
+  const fromMs = Math.max(...told.map((list) => list.fromMs));
+  const lines = told.flatMap((list) => list.lines).filter(({ atMs }) => atMs >= fromMs);
+  return { fromMs: fromMs || null, lines: orderSameMsFills(lines) };
+}
+/** A list that is cut somewhere: it ends among the fills of its first moment. */
+const cut = (lines: readonly RealFill[]): Told => ({ lines, fromMs: lines[0] ? lines[0].atMs + 1 : 0 });
+
+type Trades = (typeof TRADES)[number];
+/** The newest trades of an account, as the open line tells them while the account itself is read. */
+class Newest {
+  private readonly lists = new Map<Trades, readonly RealFill[]>();
+
+  constructor(private readonly address: string) {}
+
+  hear(of: Trades, data: Json): void {
+    try {
+      const lines = read.newestOf(data, this.address);
+      if (lines) this.lists.set(of, lines);
+    } catch {
+      // What can't be read is not told. The whole list is asked for as before.
+      this.lists.delete(of);
+    }
+  }
+
+  /** Null: one of the two lists didn't come. */
+  all(): RealNewest | null {
+    const [fills, slices] = [this.lists.get('fills'), this.lists.get('slices')];
+    if (!fills || !slices) return null;
+    return { ...bothOf([cut(fills), cut(slices)]), unsliced: slices.length === 0 };
+  }
+}
+
 type Part = (typeof PARTS)[number];
+const isPart = (of: Stream['of']): of is Part => PARTS.some((part) => part === of);
 type Round = Partial<Record<Part, Json>>;
 const isWhole = (round: Round): round is Required<Round> => PARTS.every((part) => round[part] !== undefined);
 
@@ -342,20 +382,21 @@ export class AddressReader {
 
   /**
    * The fills the exchange still tells of. An order that is worked off in slices is told in a list of its own, and the past begins where both lists
-   * tell everything.
+   * tell everything. `unsliced`: that list is known to be empty.
    */
-  async fills(address: string, turn: Turn = 'past', opts?: ReadOptions): Promise<RealLines<RealFill>> {
+  async fills(
+    address: string,
+    turn: Turn = 'past',
+    { unsliced = false, ...opts }: ReadOptions & { readonly unsliced?: boolean } = {},
+  ): Promise<RealLines<RealFill>> {
     const told = await Promise.all(
-      (['fills', 'slices'] as const).map(async (of) => {
+      TRADES.filter((of) => of === 'fills' || !unsliced).map(async (of) => {
         const answer = this.ask({ of, address }, turn, turn === 'replay' ? opts : { ...opts, alone: true });
         const lines = await this.parsed(answer, (rows) => read.fillsOf(rows, address));
-        // A full answer ends somewhere among the fills of its first moment.
-        return { lines, fromMs: lines.length < LINES_MOST[of] ? 0 : (lines[0]?.atMs ?? 0) + 1 };
+        return lines.length < LINES_MOST[of] ? { lines, fromMs: 0 } : cut(lines);
       }),
     );
-    const fromMs = Math.max(...told.map((list) => list.fromMs));
-    const lines = told.flatMap((list) => list.lines).filter(({ atMs }) => atMs >= fromMs);
-    return { fromMs: fromMs || null, lines: orderSameMsFills(lines) };
+    return bothOf(told);
   }
 
   /**
@@ -520,6 +561,7 @@ export class AddressReader {
     known.catch(() => undefined);
     const leverage = new Map<string, RealLeverage>();
     const streams = new Set<Stream>();
+    const newest = new Newest(address);
     let round: Round = {};
     let whole: ((round: Required<Round>) => void) | null = null;
     let lost: (error: AddressReaderError) => void = () => undefined;
@@ -537,7 +579,8 @@ export class AddressReader {
       round = {};
       const answer = new Promise<Required<Round>>((take) => (whole = take));
       for (const old of streams) if (old.of !== 'leverage') drop(old);
-      for (const of of PARTS) listen({ of, address });
+      // The newest trades come anew with each reading, but none waits for them.
+      for (const of of [...TRADES, ...PARTS]) listen({ of, address });
       return Promise.race([answer, gone]);
     };
     const silent = setTimeout(() => lost(new AddressReaderError('down', 'the exchange said nothing about the account')), SILENT_MS);
@@ -547,10 +590,10 @@ export class AddressReader {
           if (of === 'leverage') {
             const set = read.leverageSet(data);
             if (set) leverage.set(...set);
-            return;
-          }
-          round[of] = data;
-          if (isWhole(round)) whole?.(round);
+          } else if (isPart(of)) {
+            round[of] = data;
+            if (isWhole(round)) whole?.(round);
+          } else newest.hear(of, data);
         },
         gone: () => lost(new AddressReaderError('down', 'the connection to the exchange ended')),
       });
@@ -568,7 +611,10 @@ export class AddressReader {
       for (;;) {
         const now = this.putTogether(await next(), money, tokens);
         const steady = read.agree(before, now);
-        if (steady || this.clock() > until) return { ...now, leverage, steady };
+        if (steady || this.clock() > until) {
+          const trades = newest.all();
+          return { ...now, leverage, steady, ...(trades && { newest: trades }) };
+        }
         before = now;
       }
     } finally {
@@ -597,7 +643,7 @@ export class AddressReader {
     round: Required<Round>,
     money: RealMoney,
     tokens: ReadonlyMap<string, number>,
-  ): Omit<RealAccount, 'steady' | 'leverage'> {
+  ): Omit<RealAccount, 'steady' | 'leverage' | 'newest'> {
     try {
       const { atMs, lists } = read.placesOf(round.places);
       return {

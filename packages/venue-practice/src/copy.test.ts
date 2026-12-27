@@ -1107,6 +1107,77 @@ describe('a visitor sees an account and gets none', () => {
     expect(await before('d')).toBeNull();
   });
 
+  // Catches: the third person in a minute waiting 31 to 57 s for their own last trade, and the fifth told to come back later (measured, 27 Dec 2026).
+  // And those who see theirs taking the quick places of somebody who doesn't.
+  it('ten people in a minute see their last trade at once, and who has to wait for the whole list goes before them', async () => {
+    const trade = (n: number, more: Partial<RealFill>): RealFill => ({
+      ...{ id: String(n), orderId: String(n), coin: 'BTC', side: 'buy', price: a('100000'), size: a('0.5'), before: ZERO, made: null },
+      ...{ taker: true, fee: a('0.25'), feeCoin: 'USDC', liquidates: false, atMs: Date.parse('2026-12-20T09:00:00Z') + n * 60_000 },
+      ...more,
+    });
+    const ends = (n: number) => trade(n, { side: 'sell', before: a('0.5'), made: a('12.5') });
+    const [older, newest] = [
+      [trade(1, {}), ends(2)],
+      [trade(3, {}), ends(4)],
+    ];
+    const fromMs = newest[0]!.atMs - 1;
+    const busy = `0x${'b5'.repeat(20)}`;
+    let answer = (): void => undefined;
+    const held = new Promise<void>((go) => (answer = go));
+    const fills = vi.fn(async (_address: string, _turn?: string, _how?: object): Promise<RealLines<RealFill>> => {
+      await held;
+      return { fromMs: null, lines: [...older, ...newest] };
+    });
+    const w = start({
+      ...reads(there()),
+      fills,
+      account: async (address) => {
+        // The last trade of the busy one began before its newest lines.
+        const lines = address === busy ? newest.slice(1) : newest;
+        return there({ dollars: '9000', newest: { fromMs, lines, unsliced: address !== busy } });
+      },
+    });
+    const looks = async (one: string, address = OTHER) => {
+      await w.venue.visitorReading(one, { address });
+      await done(w, one);
+      const { id } = (await asked(w, one))!;
+      return async () => (await w.venue.visitorBefore(one, id)).value!;
+    };
+    const people = [];
+    for (let i = 0; i < 10; i++) people.push(await looks(`person ${i}`));
+    for (const before of people) {
+      const told = await before();
+      expect(told).toMatchObject({ state: 'coming', lent: false, tradesFrom: new Date(fromMs), closed: [{ result: a('12') }] });
+      expect(told.fills.map(({ id }) => id)).toEqual(['4:sell', '3:buy']);
+    }
+    expect(fills.mock.calls.map(([, ...how]) => how)).toEqual([
+      ['person', { unsliced: true }],
+      ['person', { unsliced: true }],
+    ]);
+
+    const waits = [await looks('busy 1', busy), await looks('busy 2', busy), await looks('busy 3', busy)];
+    expect((await waits[0]!()).closed).toEqual([]);
+    await waits[1]!();
+    expect(fills.mock.calls.slice(2).map(([, ...how]) => how)).toEqual([
+      ['person', { unsliced: false }],
+      ['past', { unsliced: false }],
+    ]);
+    expect((await waits[2]!()).state).toBe('too_often');
+
+    answer();
+    for (const before of [people[0]!, waits[0]!]) {
+      await soon(async () => expect((await before()).state).toBe('here'));
+      const whole = await before();
+      expect(whole.closed.map(({ filledAt }) => filledAt.getTime())).toEqual([newest[1]!.atMs, older[1]!.atMs]);
+      expect(whole.tradesFrom).toBeNull();
+    }
+    // The others get the whole list as soon as a minute has room for it.
+    expect((await people[9]!()).state).toBe('coming');
+    w.now += 61_000;
+    await people[9]!();
+    await soon(async () => expect((await people[9]!()).state).toBe('here'));
+  });
+
   // Catches: the third who looks at the same lent account in a minute standing before "Loading…" for half a minute, and the fifth told to come back
   // later (the beta, 27 Dec 2026). And one list for all that lacks the trade that has ended since.
   it('what a lent account did before is read once for everybody, and anew once a trade of it has ended', async () => {

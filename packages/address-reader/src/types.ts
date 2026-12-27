@@ -96,6 +96,8 @@ export interface RealAccount {
   readonly atMs: number;
   /** False: two readings never agreed, because the account was trading. This is the last of them. */
   readonly steady: boolean;
+  /** Its newest trades. Without it they didn't come with the account. */
+  readonly newest?: RealNewest;
 }
 
 export interface RealCoins {
@@ -213,6 +215,14 @@ export interface RealRecord {
 export interface RealLines<T> {
   readonly fromMs: number | null;
   readonly lines: readonly T[];
+}
+
+/**
+ * The end of the list of an account's trades, up to the moment of the account. The open line tells it with the account, and the exchange counts no
+ * question for it. `unsliced`: no order of this account was ever worked off in slices, so nobody has to ask for that list.
+ */
+export interface RealNewest extends RealLines<RealFill> {
+  readonly unsliced: boolean;
 }
 
 /** Per-call cancellation and timeout controls. */

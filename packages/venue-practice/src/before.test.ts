@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RealCoins, RealFill } from '@intafaced/address-reader';
 import { parseAmount as a, ZERO } from '@intafaced/ledger-client/money';
-import { beforeOf, closedOf, heldFor, wholeOf, type WholeTrade } from './before.js';
+import { beforeOf, closedOf, heldFor, newestOf, wholeOf, type WholeTrade } from './before.js';
 
 const AT = Date.parse('2026-12-20T09:41:07.123Z');
 const HOUR = 3_600_000;
@@ -152,6 +152,50 @@ describe('what holding a closed trade cost', () => {
     const held = trade(H + 1_000, H + HOUR + MINUTE);
     expect(heldFor(held, [], [paid(1, '-0.2')])).toBe(a('-0.2'));
     expect(heldFor(trade(H - MINUTE, H + HOUR + MINUTE), [], [paid(1, '-0.2')])).toBeNull();
+  });
+});
+
+describe('the newest trades of a long list, before the rest of it is here', () => {
+  // Catches: an older trade told as somebody's last one because the last one began before these lines, a trade told with a part of what it made, and
+  // a moment from which nothing is missing that lies too early.
+  it('say of the last trades exactly what the whole list says, or nothing', () => {
+    let seed = 11;
+    const pick = (most: number): number => (seed = (seed * 48_271) % 2_147_483_647) % most;
+    const about = { coins: NO_COINS, untilMs: Number.MAX_SAFE_INTEGER };
+    const seen = { told: 0, silent: 0 };
+    for (let run = 0; run < 300; run++) {
+      const held = new Map<string, bigint>();
+      const fills: RealFill[] = [];
+      for (let i = 0; i < 60; i++) {
+        const coin = ['BTC', 'ETH', 'SOL'][pick(3)]!,
+          before = held.get(coin) ?? ZERO,
+          ends = before !== ZERO && pick(3) === 0,
+          size = ends ? (before < ZERO ? -before : before) : a(`${pick(4)}.${1 + pick(9)}`),
+          side = ends ? (before > ZERO ? 'sell' : 'buy') : pick(2) ? 'buy' : 'sell',
+          less = before !== ZERO && before > ZERO === (side === 'sell');
+        const made = less ? a(`${pick(2) ? '-' : ''}${pick(90)}.${1 + pick(999_998)}`) : null;
+        const more = { coin, before, made, fee: a(`0.${1 + pick(999_998)}`), feeCoin: pick(40) ? 'USDC' : 'HYPE' };
+        fills.push({ ...fill(side, '1', '0', more), size, atMs: AT + i * HOUR });
+        held.set(coin, before + (side === 'buy' ? size : -size));
+      }
+      const whole = beforeOf({ lines: fills, fromMs: null }, { ...about, lent: false });
+      for (const count of [2, 5, 12, 29]) {
+        const lines = fills.slice(-count);
+        const newest = newestOf({ lines, fromMs: lines[0]!.atMs }, about);
+        if (!newest) {
+          seen.silent += 1;
+          continue;
+        }
+        seen.told += 1;
+        expect(newest.state).toBe('coming');
+        expect(newest.closed).toEqual(whole.closed.slice(0, newest.closed.length));
+        expect(newest.fills).toEqual(whole.fills.slice(0, count));
+        // From that moment on every trade that ended is among them.
+        const since = whole.closed.filter(({ filledAt }) => filledAt >= newest.tradesFrom!);
+        expect(newest.closed).toEqual(since);
+      }
+    }
+    expect(Math.min(seen.told, seen.silent)).toBeGreaterThan(200);
   });
 });
 

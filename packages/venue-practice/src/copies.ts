@@ -21,7 +21,7 @@ import type {
   AccountWorthThen,
   UserVenueAccountCopy,
 } from '@intafaced/venue-contracts';
-import { beforeOf, heldFor, heldFrom, type WholeTrade } from './before.js';
+import { beforeOf, heldFor, heldFrom, newestOf, type WholeTrade } from './before.js';
 import { besideOf, historyOf, type CopySource } from './copy.js';
 
 export type AddressReads = Pick<AddressReader, 'account' | 'coins' | 'volume' | 'record' | 'role' | 'others' | 'fills' | 'funding'>;
@@ -82,9 +82,15 @@ const DOLLAR_WORTH = parseAmount('1');
 const VISITORS = { atOnce: 2, line: 40, kept: 300, inMinute: 30, recordsInMinute: 10, pastsInMinute: 4 } as const;
 /**
  * Whoever opens the past of an account waits for it. A very large one costs almost half of what the exchange allows such readings in a minute, so
- * only the first two go at once. The next ones stand behind everything else.
+ * only the first two go at once. The next ones stand behind everything else. One without orders in slices is one list instead of two and costs half.
  */
 const PASTS_AT_ONCE = 2;
+const LISTS_AT_ONCE = 2 * PASTS_AT_ONCE;
+/**
+ * The newest trades come with the account itself, and for most people their last finished trade is among them. Who sees theirs leaves this much of
+ * each limit to those who don't: the third in a minute waited 31 to 57 s for it, and the fifth was told to come back later (27 Dec 2026).
+ */
+const LEFT_TO_THE_OTHERS = 2;
 /**
  * Everybody who is lent an account is lent one of the same few. So what it did before is read once for all of them, and anew after this long or once
  * a trade of it has ended: the third in a minute stood before "Loading…" for half a minute (the beta, 27 Dec 2026).
@@ -172,13 +178,13 @@ export class AccountCopies {
     return [...all.filter(({ visitor }) => !visitor), ...all.filter(({ visitor }) => visitor)];
   }
 
-  /** Whether the last minute has room for one more visitor. Asking counts. */
-  private roomFor(what: 'read' | 'record' | 'past' | 'soon'): boolean {
+  /** Whether the last minute has room for one more visitor. Asking counts. `leaves`: so much stays free for others. */
+  private roomFor(what: 'read' | 'record' | 'past' | 'soon', { count = 1, leaves = 0 } = {}): boolean {
     const now = this.deps.now();
     const lately = (this.lately[what] = this.lately[what].filter((at) => now - at < MINUTE_MS));
-    const most = { read: VISITORS.inMinute, record: VISITORS.recordsInMinute, past: VISITORS.pastsInMinute, soon: PASTS_AT_ONCE }[what];
-    if (lately.length >= most) return false;
-    lately.push(now);
+    const most = { read: VISITORS.inMinute, record: VISITORS.recordsInMinute, past: VISITORS.pastsInMinute, soon: LISTS_AT_ONCE }[what];
+    if (lately.length + count > most - leaves) return false;
+    for (let n = 0; n < count; n += 1) lately.push(now);
     return true;
   }
 
@@ -236,10 +242,15 @@ export class AccountCopies {
   /** It costs many times what the account itself does. So it is read only for whoever wants to see it, and once. */
   private askBefore(job: Job, { address, coins, real, shown }: CopySource): AccountBefore {
     const told = (state: AccountBefore['state']): AccountBefore => ({ state, lent: !shown, tradesFrom: null, closed: [], fills: [] });
+    const { newest } = real;
+    const page = shown && newest ? newestOf(newest, { coins, untilMs: real.atMs }) : null;
+    const leaves = page ? LEFT_TO_THE_OTHERS : 0;
     const shared = shown ? null : this.sharedPast(address, real);
-    if (!shared && job.visitor && !this.roomFor('past')) return told('too_often');
-    job.before = told('coming');
-    const read = () => this.reads.fills(address, this.roomFor('soon') ? 'person' : 'past');
+    if (!shared && job.visitor && !this.roomFor('past', { leaves })) return page ?? told('too_often');
+    job.before = page ?? told('coming');
+    const unsliced = newest?.unsliced === true;
+    const read = () =>
+      this.reads.fills(address, this.roomFor('soon', { count: unsliced ? 1 : 2, leaves }) ? 'person' : 'past', { unsliced });
     (shared ?? (shown ? read() : this.readLentPast(address, real, read))).then(
       async (lines) => {
         const before = beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs });
@@ -248,7 +259,8 @@ export class AccountCopies {
         if (shown) job.before = await this.withFunding(address, before);
       },
       (error: unknown) => {
-        job.before = told('missing');
+        // What was told of the newest trades stays right, and the rest is asked for again.
+        job.before = page ?? told('missing');
         setTimeout(() => (job.before = null), MINUTE_MS).unref();
         this.deps.warn(`what a public account did before was not read: ${error instanceof Error ? error.message : String(error)}`);
       },

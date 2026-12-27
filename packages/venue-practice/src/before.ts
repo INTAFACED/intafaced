@@ -136,6 +136,31 @@ export function heldFor(
 
 const dayOf = (at: Date): Date => new Date(Math.floor(at.getTime() / DAY_MS) * DAY_MS);
 
+/**
+ * When the last trade ended here that isn't in `closed`, because it began before these lines. In a whole list that is one of its oldest. At the end of a
+ * long list it can be the newest of all, and then the one before it would pass for somebody's last trade. Null: there is none.
+ */
+export function leftOutAt(fills: readonly RealFill[], closed: readonly AccountClosedTrade[]): number | null {
+  const told = new Set(closed.map(({ symbol, filledAt }) => `${symbol}:${filledAt.getTime()}`));
+  const last = fills.findLast(({ coin, side, size, before, atMs }) => {
+    const after = before + (side === 'buy' ? size : -size);
+    const ended = before !== ZERO && (after === ZERO || after > ZERO !== before > ZERO);
+    return ended && !told.has(`${symbolOf(coin)}:${atMs}`);
+  });
+  return last?.atMs ?? null;
+}
+
+/** The newest trades of an account, while the whole list of them isn't here. Null: they don't say how its last trade went. */
+export function newestOf(newest: RealLines<RealFill>, about: { readonly coins: RealCoins; readonly untilMs: number }): AccountBefore | null {
+  const { closed, ...page } = beforeOf(newest, { ...about, lent: false });
+  const futures = newest.lines.filter((one) => one.atMs <= about.untilMs && !isCoin(one, about.coins));
+  const lost = leftOutAt(futures, closed);
+  const sure = lost === null ? closed : closed.filter(({ filledAt }) => filledAt.getTime() > lost);
+  if (sure.length === 0) return null;
+  const from = Math.max(page.tradesFrom?.getTime() ?? 0, lost === null ? 0 : lost + 1);
+  return { ...page, state: 'coming', tradesFrom: new Date(from), closed: sure };
+}
+
 /** `lent`: whose account it is nobody may find out, so no fill, no hour and no beginning of the list leaves this function. */
 export function beforeOf(
   { lines, fromMs }: RealLines<RealFill>,

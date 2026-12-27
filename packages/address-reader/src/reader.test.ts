@@ -23,9 +23,9 @@ it('reads until two readings agree: the first one mixed two prices, and its doll
   expect(account.money).toBe('together');
   expect(account.atMs).toBe(5_002);
   expect(formatAmount(account.lists[0]!.positions[0]!.profit)).toBe('1100');
-  expect(exchange.said.filter(({ method }) => method === 'subscribe')).toHaveLength(15);
+  expect(exchange.said.filter(({ method }) => method === 'subscribe')).toHaveLength(21);
   // all that was subscribed is given back, and the connection ends with the last reading
-  expect(exchange.said.filter(({ method }) => method === 'unsubscribe')).toHaveLength(15);
+  expect(exchange.said.filter(({ method }) => method === 'unsubscribe')).toHaveLength(21);
   expect(exchange.open).toBe(0);
   // Nothing about the account itself was asked for, so it cost the prices nothing.
   expect(exchange.asked.map(({ body }) => body.type)).toEqual(['allPerpMetas']);
@@ -158,6 +158,38 @@ it('tells every fill from the moment on at which both lists are whole, and count
     [20, 'past'],
     [100, 'past'],
     [1, 'past'],
+  ]);
+});
+
+// Catches: the third person in a minute waiting 31 to 57 s to see their own last trade (measured, 27 Dec 2026). A stretch told as whole that lacks a
+// trade of the other list. And an account that nobody can see because one of its trades can't be read.
+it('the newest trades come with the account, cost no question, and say from when on nothing is missing', async () => {
+  const fill = (time: number, more: object = {}) => ({
+    ...{ coin: 'BTC', side: 'B', px: '100.0', sz: '1.0', startPosition: '0.0', dir: 'Open Long', closedPnl: '0.0', crossed: true },
+    ...{ fee: '0.01', feeToken: 'USDC', tid: time, oid: time, time },
+    ...more,
+  });
+  const { exchange, allowance, reader } = reading({ open: [position()], coins: [usdc('6100.0')] });
+  const newest = async (fills: ReturnType<typeof fill>[], slices: ReturnType<typeof fill>[]) => {
+    exchange.trades = { fills, slices: slices.map((one) => ({ twapId: 1, fill: one })) };
+    const { newest, lists } = await reader.account(ADDRESS);
+    expect(lists[0]!.positions).toHaveLength(1);
+    return newest && { ...newest, lines: newest.lines.map(({ atMs }) => atMs) };
+  };
+  const three = [fill(1_000), fill(2_000), fill(3_000)];
+  // Each list is cut somewhere among the trades of its first moment.
+  expect(await newest(three, [])).toEqual({ fromMs: 1_001, lines: [2_000, 3_000], unsliced: true });
+  expect(await newest(three, [fill(2_000), fill(2_500)])).toEqual({ fromMs: 2_001, lines: [2_500, 3_000], unsliced: false });
+  expect(await newest([...three, fill(4_000, { px: 'much' })], [])).toBeUndefined();
+  expect(exchange.asked.map(({ body }) => body.type)).toEqual(['allPerpMetas']);
+
+  // Whoever knows that there are no slices doesn't pay for asking.
+  allowance.room.mockClear();
+  exchange.answers.userFills = [fill(3_000), fill(2_000)];
+  expect((await reader.fills(ADDRESS, 'person', { unsliced: true })).lines).toHaveLength(2);
+  expect(allowance.room.mock.calls).toEqual([
+    [20, 'person'],
+    [1, 'person'],
   ]);
 });
 

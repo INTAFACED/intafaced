@@ -57,6 +57,8 @@ export interface Before {
   readonly at: Date;
   /** Its open trades then. Each of them pays or gets funding every hour, so they say how long a time one answer holds. */
   readonly positions: number;
+  /** It is known that no order of it was ever worked off in slices. */
+  readonly unsliced?: boolean;
 }
 
 export interface Unread extends Before {
@@ -279,7 +281,7 @@ export class AccountPasts {
   }
 
   private async first(
-    { address, at, positions }: Before,
+    { address, at, positions, unsliced = false }: Before,
     from: { readonly record: Promise<RealRecord>; readonly made: () => Amount | null; readonly turn: 'person' | 'past' },
   ): Promise<First> {
     const { now, took } = this.deps;
@@ -289,7 +291,7 @@ export class AccountPasts {
     const recorded = from.record.then((record) => ({ record, made: from.made(), soon: now() - at.getTime() < SAME_MS }));
     const [told, fills, coins, moves, paid] = await Promise.all([
       recorded,
-      this.reads.fills(address, turn),
+      this.reads.fills(address, turn, { unsliced }),
       this.reads.coins(),
       this.reads.moves(address, at.getTime() - MOVES_DAYS * DAY_MS, turn),
       this.lastDays({ address, at, positions }, turn),

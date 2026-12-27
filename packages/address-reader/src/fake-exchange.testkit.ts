@@ -55,6 +55,8 @@ export class FakeExchange {
   readonly asked: { url: string; body: { type: string; user?: string; dex?: string; startTime?: number; endTime?: number } }[] = [];
   readonly urls: string[] = [];
   open = 0;
+  /** The newest trades of the account, the oldest first, and those worked off in slices. Null: the live line doesn't tell them. */
+  trades: { readonly fills: readonly Json[]; readonly slices: readonly Json[] } | null = null;
   /** How the account keeps its money, as the live line says it. Null: it doesn't. */
   money: string | null = 'unifiedAccount';
   answers: { [type: string]: Json } = {
@@ -102,6 +104,10 @@ export class FakeExchange {
               spotState: { spotState: { balances: [...(moment.coins ?? [])] } },
               openOrders: { orders: [...(moment.orders ?? [])] },
               twapStates: { states: [...(moment.sliced ?? [])] },
+              ...(this.trades && {
+                userFills: { isSnapshot: true, fills: [...this.trades.fills] },
+                userTwapSliceFills: { isSnapshot: true, twapSliceFills: [...this.trades.slices] },
+              }),
               activeAssetData: { coin: message.subscription.coin ?? '', leverage: { type: 'isolated', value: 3 } },
             }
           : {};

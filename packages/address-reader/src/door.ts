@@ -37,7 +37,7 @@ export type Question =
   | { readonly of: keyof typeof ABOUT_ALL };
 
 export type Stream =
-  | { readonly of: 'about' | 'places' | 'coins' | 'orders' | 'sliced'; readonly address: string }
+  | { readonly of: 'about' | 'places' | 'coins' | 'orders' | 'sliced' | 'fills' | 'slices'; readonly address: string }
   | { readonly of: 'leverage'; readonly address: string; readonly coin: string };
 
 /** What an account is asked about. The trades of a market are everybody's. */
@@ -54,9 +54,11 @@ const CHANNEL: Readonly<Record<Stream['of'], string>> = {
   orders: 'openOrders',
   sliced: 'twapStates',
   leverage: 'activeAssetData',
+  fills: 'userFills',
+  slices: 'userTwapSliceFills',
 };
 
-const STREAMS: readonly Stream['of'][] = ['about', 'places', 'coins', 'orders', 'sliced', 'leverage'];
+const STREAMS: readonly Stream['of'][] = ['about', 'places', 'coins', 'orders', 'sliced', 'leverage', 'fills', 'slices'];
 
 const refused = (what: string) => new AddressReaderError('refused', what);
 
@@ -134,7 +136,13 @@ export function streamMessage(method: 'subscribe' | 'unsubscribe', stream: Strea
   if (method !== 'subscribe' && method !== 'unsubscribe') throw refused('the reader does not send this');
   if (!Object.hasOwn(CHANNEL, stream.of)) throw refused('the reader does not listen to this');
   const more =
-    stream.of === 'leverage' ? { coin: coinOf(stream.coin) } : stream.of === 'orders' || stream.of === 'sliced' ? { dex: 'ALL_DEXS' } : {};
+    stream.of === 'leverage'
+      ? { coin: coinOf(stream.coin) }
+      : stream.of === 'orders' || stream.of === 'sliced'
+        ? { dex: 'ALL_DEXS' }
+        : stream.of === 'fills'
+          ? { aggregateByTime: true }
+          : {};
   return JSON.stringify({ method, subscription: { type: CHANNEL[stream.of], user: addressOf(stream.address), ...more } });
 }
 

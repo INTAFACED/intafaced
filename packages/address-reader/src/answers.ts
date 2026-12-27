@@ -277,6 +277,12 @@ export const fillsOf = (data: Json, address: string, order: 'newest-first' | 'ol
   return order === 'newest-first' ? rows.reverse() : rows;
 };
 
+/** The end of a list of fills, as the open line tells it first. Null: these are fills that came since, in other pieces than the list has them. */
+export function newestOf(data: Json, address: string): readonly RealFill[] | null {
+  const said = obj(data, 'the newest fills');
+  return said.isSnapshot === true ? fillsOf(said.fills ?? said.twapSliceFills ?? null, address, 'oldest-first') : null;
+}
+
 export const fundingOf = (data: Json): RealFunding[] =>
   arr(data, 'the funding').map((raw) => {
     const { time, delta } = obj(raw, 'a funding');
