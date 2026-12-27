@@ -138,6 +138,7 @@ describe('/api/v1/venue/*', () => {
 
     let etag = '';
     let rules: z.infer<typeof venueMarketRulesSchema>[] = [];
+    let rulesVersion = '';
     let held: { version: string; value: readonly VenueMarketFigures[] } | undefined;
     const look = async () => {
       const query = new URLSearchParams([
@@ -151,10 +152,12 @@ describe('/api/v1/venue/*', () => {
       if (first.status === 200) {
         const columns = asOf(venueMarketRuleColumnsSchema).parse(first.body).value;
         rules = z.array(venueMarketRulesSchema).parse(marketRuleRows(columns));
+        rulesVersion = first.body.version;
       }
       etag = first.etag;
       expect(second.status).toBe(200);
       const read = venueMarketFiguresReadSchema.parse(second.body);
+      expect(read.rules).toBe(rulesVersion);
       held = { version: read.version, value: withMovedFigures(held, read)! };
       const whole = (await app.inject({ url: '/api/v1/venue/markets' })).json();
       const joined = rules.map((one, i) => joinVenueMarket(one, held!.value[i]!));
@@ -185,6 +188,14 @@ describe('/api/v1/venue/*', () => {
     expect(await look()).toEqual({ rules: 200, moved: 'all' });
     held = { version: 'another-service.7', value: [] };
     expect(await look()).toEqual({ rules: 304, moved: 'all' });
+
+    // Asked one after the other, with a halt in between: the figures name the rules of their own read, not the ones answered before.
+    const alone = async (half: string) => (await app.inject({ url: `/api/v1/venue/market-${half}` })).json();
+    const before = await alone('rules');
+    change = of('BTC-PERP', { lotSize: '0.5' });
+    const after = await alone('figures');
+    expect(after.rules).not.toBe(before.version);
+    expect(after.rules).toBe((await alone('rules')).version);
   });
 
   // Catches: asking for a fresh setting at confirmation, then dropping that request on the way to the venue.

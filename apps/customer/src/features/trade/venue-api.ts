@@ -27,6 +27,7 @@ import {
   venueMarketRuleColumnsSchema,
   marketRuleRows,
   venueMarketFiguresReadSchema,
+  venueMarketRulesVersion,
   joinVenueMarket,
   withMovedFigures,
   type VenueMarket,
@@ -456,7 +457,7 @@ const venueMarketRulesReadSchema = asOf(
     if (typeof said === 'object' && said !== null) checkedRules.set(said, read.data);
     return read.data;
   }),
-);
+).extend({ version: venueMarketRulesVersion });
 /** The figures this page holds of each venue, so that only what moved after them is asked for. */
 const heldFigures = new WeakMap<ApiClient, Map<string, { readonly version: string; readonly value: readonly VenueMarketFigures[] }>>();
 const joinedBefore = new WeakMap<VenueMarketFigures, { readonly rules: VenueMarketRules; readonly market: VenueMarket }>();
@@ -594,13 +595,12 @@ export function venueApi(api: ApiClient) {
     }
     if (!rules.ok || !figures.ok) return whole();
     const moving = withMovedFigures(held, figures.data);
-    const joined = moving && joinMarkets(rules.data.value, moving);
-    if (!moving || !joined) {
-      // Never two halves that don't belong together: the next question starts anew, and this one is answered by the whole list.
-      all.delete(venueId ?? '');
-      return whole();
-    }
-    all.set(venueId ?? '', { version: figures.data.version, value: moving });
+    if (moving) all.set(venueId ?? '', { version: figures.data.version, value: moving });
+    else all.delete(venueId ?? '');
+    // Never two halves that don't belong together: when the rules changed between the two reads, or either doesn't follow on what this page
+    // holds, this question is answered by the whole list.
+    const joined = moving && rules.data.version === figures.data.rules ? joinMarkets(rules.data.value, moving) : null;
+    if (!joined) return whole();
     const { venueId: of, account, asOf: at } = figures.data;
     return { ok: true, data: { venueId: of, ...(account === undefined ? {} : { account }), value: joined, asOf: at } };
   };

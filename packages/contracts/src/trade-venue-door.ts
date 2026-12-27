@@ -294,13 +294,20 @@ export const venueMarketFiguresSchema = venueMarketSchema
 export type VenueMarketFigures = z.infer<typeof venueMarketFiguresSchema>;
 
 const figuresVersion = z.string().regex(/^[\w-]{1,40}\.\d{1,15}$/);
+/** Names the rules themselves: two of the same version are the same rules, whoever read them and when. */
+export const venueMarketRulesVersion = z.string().regex(/^[\w-]{1,64}$/);
 /**
  * `since: null` is every market. With the version the reader named, `value` holds only the markets that moved after it, each with
- * only the figures that did.
+ * only the figures that did. `rules` names the rules that stood in the very same read of the venue: with any others these figures make a list
+ * that never was, such as a market that still trades at a price from after its halt.
  */
 export const venueMarketFiguresReadSchema = z.union([
-  asOf(z.array(venueMarketFiguresSchema)).extend({ version: figuresVersion, since: z.null() }),
-  asOf(z.array(venueMarketFiguresSchema.partial().required({ symbol: true }))).extend({ version: figuresVersion, since: figuresVersion }),
+  asOf(z.array(venueMarketFiguresSchema)).extend({ version: figuresVersion, since: z.null(), rules: venueMarketRulesVersion }),
+  asOf(z.array(venueMarketFiguresSchema.partial().required({ symbol: true }))).extend({
+    version: figuresVersion,
+    since: figuresVersion,
+    rules: venueMarketRulesVersion,
+  }),
 ]);
 export type VenueMarketFiguresRead = z.infer<typeof venueMarketFiguresReadSchema>;
 

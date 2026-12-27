@@ -43,7 +43,7 @@ describe('venue client', () => {
     const list = { venueId: 'sim', asOf: '2026-12-27T00:00:00.000Z', value: markets };
     const halves = marketHalves(list);
     const [first] = markets;
-    const mark = { known: true, value: '7.000000000000000001' };
+    const mark = { known: true, value: '7.000000000000000001' } as const;
     const moved = { ...halves['/venue/market-figures'], value: [{ symbol: first!.symbol, mark }], version: 'TEST.1', since: 'TEST.0' };
     let bodies: Record<string, object> = halves;
     const asked: string[] = [];
@@ -86,6 +86,19 @@ describe('venue client', () => {
       expect(at.at(-1)).toBe('/markets');
       expect(answer).toEqual(whole);
     }
+
+    // A trading halt between the two reads: the rules still say "show", the price is from after the halt.
+    const listed = (routing: 'show' | 'stop', now = first!.mark) => ({
+      ...list,
+      value: [{ ...first!, mark: now, listing: { routing } }, ...markets.slice(1)],
+    });
+    const halted = listed('stop', mark);
+    bodies = {
+      '/venue/markets': halted,
+      '/venue/market-rules': marketHalves(listed('show'))['/venue/market-rules'],
+      '/venue/market-figures': marketHalves(halted)['/venue/market-figures'],
+    };
+    expect((await read()).answer).toEqual({ ok: true, data: halted });
   });
 
   it('declares EIP712Domain so the wallet signs the digest the venue checks, and the sheet accepts it', () => {

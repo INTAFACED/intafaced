@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { VenueMarginSamples } from './venue-margin-samples.js';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
@@ -288,6 +288,7 @@ class MarketHalvesDesk {
   private reading: Promise<MarketsRead> | null = null;
   private rules: readonly MarketHalves['rules'][] = [];
   private columns: VenueMarketRuleColumns = lastingWire(marketRuleColumns([]));
+  private rulesVersion = '';
   /** Each market's figures, and the turn in which each of them last changed. */
   private moving: readonly { readonly figures: Figures; readonly changedIn: ReadonlyMap<string, number> }[] = [];
   private series = '';
@@ -310,9 +311,11 @@ class MarketHalvesDesk {
   private take(halves: readonly MarketHalves[]): void {
     const rules = halves.map((one) => one.rules);
     // The same rules keep the text they were written in.
-    if (!readsTheSame(rules, this.rules)) {
+    if (this.rulesVersion === '' || !readsTheSame(rules, this.rules)) {
       this.rules = rules;
-      this.columns = lastingWire(marketRuleColumns(rules.map(encodeVenueWire)));
+      const columns = marketRuleColumns(rules.map(encodeVenueWire));
+      this.rulesVersion = createHash('sha256').update(JSON.stringify(columns)).digest('base64url');
+      this.columns = lastingWire(columns);
     }
     const turn = this.turn + 1;
     let changed = false;
@@ -338,11 +341,11 @@ class MarketHalvesDesk {
 
   async rulesNow() {
     const read = await this.read();
-    return { ...read, value: this.columns };
+    return { ...read, value: this.columns, version: this.rulesVersion };
   }
 
   async figuresNow(since: string | undefined) {
-    const read = await this.read();
+    const read = { ...(await this.read()), rules: this.rulesVersion };
     const version = `${this.series}.${this.turn}`;
     const from = this.turnOf(since);
     if (from === null) return { ...read, value: this.moving.map((one) => one.figures), version, since: null };
