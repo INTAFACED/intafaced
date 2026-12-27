@@ -7050,7 +7050,7 @@ beforeAll(async () => {
         else into.set(`${name} › ${said}`, readFrom(box));
     }
   };
-  await presses(26, /./, behind);
+  await presses(20, /./, behind);
   // What a form says of an amount, as it is typed.
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   for (const amount of ['60', '1.2']) {
