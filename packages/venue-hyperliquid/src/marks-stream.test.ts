@@ -126,3 +126,4 @@ describe('every mark from one venue subscription', () => {
     await vi.waitFor(() => expect(one.at(-1)).toEqual({ whole: true, marks: [{ symbol: 'BTC-PERP', mark: '90' }] }));
   });
 });
+// Measured before the change (#19432).

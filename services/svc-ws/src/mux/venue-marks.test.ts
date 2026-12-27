@@ -83,3 +83,4 @@ describe('every mark, over one stream', () => {
     await vi.waitFor(() => expect(desk.frames.at(-1)).toMatchObject({ type: 'snapshot', marks: { 'BTC-PERP': '99' } }));
   });
 });
+// Measured before the change (#19432).
