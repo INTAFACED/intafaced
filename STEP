@@ -1,4 +1,9 @@
-t = await home('phone'); page = t.page;
-await t.go('/money'); await page.waitForTimeout(3000);
-await t.snap('money-cross');
-print((await page.locator('button:visible').allInnerTexts()).filter(Boolean).join(' | ').replace(/\s+/g,' ').slice(0,900));
+await page.locator('button:visible',{hasText:/^Withdraw$/}).first().click(); await page.waitForTimeout(2000);
+await t.snap('wd-sheet');
+const hundred = page.locator('button:visible',{hasText:/^\$100$/}).first();
+await hundred.click(); await page.waitForTimeout(2000);
+print('preview: ' + /close them sooner/.test(await page.locator('body').innerText()));
+await t.snap('wd-cross-preview');
+await page.locator('button:visible',{hasText:/^Review/}).first().click(); await page.waitForTimeout(4000);
+await t.snap('wd-cross-review');
+print('review: ' + /close them sooner/.test(await page.locator('body').innerText()));
