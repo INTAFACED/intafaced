@@ -264,8 +264,8 @@ export class AccountCopies {
         if (shown) job.before = await this.withFunding(address, before);
       },
       (error: unknown) => {
-        // What was told of the newest trades stays right, and the rest is asked for again.
-        job.before = page ?? told('missing');
+        // What was told of the newest trades stays right. That the rest didn't come is told with them, and it is asked for again.
+        job.before = page ? { ...page, state: 'missing' } : told('missing');
         setTimeout(() => (job.before = null), MINUTE_MS).unref();
         this.deps.warn(`what a public account did before was not read: ${error instanceof Error ? error.message : String(error)}`);
       },
