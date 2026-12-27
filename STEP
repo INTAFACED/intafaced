@@ -1,0 +1,18 @@
+const fs = await import('node:fs'); const { spawnSync } = await import('node:child_process');
+spawnSync('bash',['-c','rm -rf /tmp/covspeed apps/customer/speed-cov; cp -r /tmp/speed-now apps/customer/speed-cov; sed -i "s/at: f.ranges\\[0\\].startOffset,/at: f.ranges[0].startOffset, to: f.ranges[0].endOffset,/" apps/customer/speed-cov/ruler.mjs; grep -c "to: f.ranges" apps/customer/speed-cov/ruler.mjs']);
+const { count } = await import(process.cwd()+'/apps/customer/speed-cov/ruler.mjs'); const { readRecording } = await import(process.cwd()+'/apps/customer/speed-cov/replay.mjs');
+const dist='/tmp/x10-plain'; const recording=readRecording();
+const out={};
+const regions={}; const regionsOf=(file)=>{ if(regions[file]!==undefined) return regions[file]; const p=dist+'/assets/'+file; if(!fs.existsSync(p)) return regions[file]=null; const s=fs.readFileSync(p,'utf8'); const r=[]; const re=/^\/\/#region (.*)$|^\/\/#endregion$/gm; let m, open=null; while((m=re.exec(s))){ if(m[1]) open={name:m[1].replace(/^(\.\.\/)+/,'').replace(/^.*node_modules\/(?!.*node_modules\/)/,'~').replace(/^.*?(apps\/customer\/)?src\/next\//,'next/'),from:m.index}; else if(open){ open.to=m.index; r.push(open); open=null; } } return regions[file]={r,len:s.length}; };
+for (const only of ['phone home','laptop first visit']) {
+  const { rows } = await count({ dist, recording, only, beside: 2 });
+  for (const row of rows.filter(r=>r.what==='stands')) {
+    const files={}; for (const f of row.figures.ran) (files[f.file]??=[]).push(f);
+    const res={};
+    for (const [file,fs_] of Object.entries(files)) { const R=regionsOf(file); if(!R) continue; const used=new Uint8Array(R.len); for (const f of fs_.sort((a,b)=>a.at-b.at||b.to-a.to)) used.fill(f.ran>0?1:0,f.at,f.to);
+      for (const g of R.r) { let u=0; for(let i=g.from;i<g.to;i++) u+=used[i]; res[file+' '+g.name]=[g.to-g.from,u]; } }
+    out[row.size+' '+row.screen]=res;
+  }
+}
+fs.writeFileSync('/tmp/x10-cov.json',JSON.stringify(out));
+for (const [k,v] of Object.entries(out)) { const by={}; for (const [n,[t,u]] of Object.entries(v)) { const f=n.split(' ')[0]; (by[f]??=[0,0]); by[f][0]+=t; by[f][1]+=u; } print(k+': '+Object.entries(by).sort((a,b)=>b[1][0]-a[1][0]).slice(0,8).map(([f,[t,u]])=>f+' '+Math.round(t/1000)+'k '+Math.round(100*u/t)+'%').join(', ')); }
