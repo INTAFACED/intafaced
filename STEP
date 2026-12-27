@@ -1,2 +1,14 @@
-await page.keyboard.press('Escape');
 await page.waitForTimeout(3000);
+const ticket = page.locator('.ticket').first();
+const key = async () => (await ticket.locator('.orderAction').innerText()).replace(/\s+/g, ' ');
+const dialog = async () => (await page.locator('dialog[open]').last().innerText().catch(() => 'no window')).replace(/\s+/g, ' ').slice(0, 500);
+print('BEFORE ' + (await key()));
+const b = ticket.locator('.orderAction button.cta');
+await b.dblclick();
+for (let i = 0; i < 10; i++) {
+  await page.waitForTimeout(i < 4 ? 150 : 600);
+  print(i + ' key: ' + (await key()) + ' | notice: ' + (await page.locator('.notice').innerText().catch(() => 'none')).replace(/\s+/g, ' ') + ' | window: ' + (await page.locator('dialog[open]').count()));
+}
+await t.snap('once-placed');
+print('WINDOW ' + (await page.locator('dialog[open]').count() ? await dialog() : 'none'));
+print('ORDERS ' + (await page.locator('.panel', { hasText: 'Open orders' }).last().innerText()).replace(/\s+/g, ' ').slice(0, 500));
