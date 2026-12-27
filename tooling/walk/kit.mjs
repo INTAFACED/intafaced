@@ -120,6 +120,9 @@ const FPS = 8;
 let browser = null;
 let root = null;
 let opening = Promise.resolve();
+/** The pictures of all pages go one after the other: two at once and the browser's graphics process ends itself. */
+let turn = Promise.resolve();
+let asleep = false;
 const pages = new Set();
 async function start() {
   const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
@@ -147,14 +150,12 @@ async function windowOf(options) {
   ]);
   const cdp = await ctx.newCDPSession(page);
   let fps = FPS;
-  let turn = Promise.resolve();
-  /** One picture. They go one after the other, because the browser refuses a second one before the first is done. */
+  /** One picture. */
   const frame = (more = {}) => (turn = turn.catch(noop).then(() => cdp.send('HeadlessExperimental.beginFrame', { interval: 1000 / fps, ...more })));
-  const one = { page, asleep: false, still: () => turn.catch(noop) };
-  pages.add(one);
+  pages.add(page);
   (async () => {
-    for (; !page.isClosed(); await wait(1000 / fps)) if (!one.asleep) await frame().catch(noop);
-    pages.delete(one);
+    for (; !page.isClosed(); await wait(1000 / fps)) if (!asleep) await frame().catch(noop);
+    pages.delete(page);
   })();
   return { ctx, page, cdp, frame, draws: (n = FPS) => (fps = n) };
 }
@@ -168,8 +169,8 @@ function signal(name) {
 /** Between two steps nobody looks: the browser stands still and costs nothing. */
 export async function rest() {
   if (!root || stopped.length) return;
-  for (const one of pages) one.asleep = true;
-  await Promise.all([...pages].map((one) => one.still()));
+  asleep = true;
+  await turn.catch(noop);
   stopped = (await root.send('SystemInfo.getProcessInfo')).processInfo.map((p) => p.id).filter((id) => id > 1);
   signal('SIGSTOP');
 }
@@ -178,8 +179,8 @@ export async function wake() {
   if (!stopped.length) return;
   signal('SIGCONT');
   stopped = [];
-  for (const one of pages) one.asleep = false;
-  await Promise.all([...pages].map((one) => settlePage(one.page, 3000)));
+  asleep = false;
+  await Promise.all([...pages].map((page) => settlePage(page, 3000)));
 }
 /** One person's browser at one size. `state` and `credentials` come from another one's keep(). */
 export async function openTester({ size = 'laptop', state = null, credentials = [], shotName = (x) => `${size}-${x}.webp` } = {}) {
@@ -254,7 +255,7 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
 const ROOMS = { '/home': 'Home', '/trade': 'Markets', '/money': 'Money', '/money/activity': 'Activity', '/trade/futures': 'Desk' };
 /** Walks to a room as a person does, by its button, for a fifth of what a page that loads anew costs. Where no button leads there it loads. */
 async function go(page, to) {
-  const door = page.getByRole('button', { name: ROOMS[to], exact: true }).first();
+  const door = page.locator('nav, header, .rail').getByText(ROOMS[to] ?? '', { exact: true }).or(page.getByRole('button', { name: ROOMS[to], exact: true })).first();
   const stands = (u) => u.pathname === to;
   if (ROOMS[to] && !stands(new URL(page.url())) && (await vis(door))) {
     await door.click();
