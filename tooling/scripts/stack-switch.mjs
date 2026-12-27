@@ -169,6 +169,12 @@ export function buildMarks(repo, { now = Date.now } = {}) {
       flush();
       return value;
     },
+    /** The built files of these packages, and of those under them. */
+    built: (dirs) => {
+      const value = once(`built ${dirs}`, () => mark(hashOf('pnpm-lock.yaml'), ...dirs.flatMap(built)));
+      flush();
+      return value;
+    },
     /**
      * The process that several services share: its own script and the packages they load once between them. A service's own files
      * aren't in it, the host loads those again; nor is a package none of them loads, or a version of the TEST venue alone took
