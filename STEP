@@ -1,0 +1,12 @@
+print('t:', Object.keys(t).join(' '));
+print('kit:', Object.keys(kit).join(' '));
+print('url', page.url());
+print((await page.locator('body').innerText()).slice(0,1500));
+await t.shot?.('01-home');
+await page.keyboard.press('Control+k');
+await page.waitForTimeout(700);
+await page.keyboard.type('short 50 dollars of ether with a stop at 5%', {delay:25});
+await page.waitForTimeout(1500);
+print('--- after typing');
+print((await page.locator('body').innerText()).slice(0,1800));
+await t.shot?.('02-search');
