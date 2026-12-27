@@ -4,7 +4,9 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NOT_YET, still } from './base/known.ts';
-import type { Plug } from './plug.ts';
+import type { Plug, Preview } from './plug.ts';
+import type { MarketsPart, Swap } from './plug/markets.ts';
+import type { Money, MoneyPreview } from './plug/money.ts';
 import type { Page } from './ui/columns/trail.ts';
 import { useOpen } from './ui/columns/kit.tsx';
 import { useOpens } from './ui/phone/opens.ts';
@@ -42,24 +44,30 @@ vi.mock('./ui/phone/home.tsx', () => ({
   },
 }));
 
+const partial = <T,>(some: Partial<T>): T => some as T;
 /** Nothing has been read yet, so every page stands there and waits. */
-const plug = {
+const plug = partial<Plug>({
   mode: 'test',
   who: still({ is: 'known', value: { as: 'person', name: null, blocked: null }, at: 0 } as const),
-  daily: { assets: NOT_YET, alerts: NOT_YET, asset: () => NOT_YET, swap: () => ({ problems: [] }) },
+  daily: partial<MarketsPart>({
+    assets: NOT_YET,
+    alerts: partial<MarketsPart['alerts']>(NOT_YET),
+    asset: () => NOT_YET,
+    swap: () => partial<Swap>({ problems: [] }),
+  }),
   ...Object.fromEntries(
     ['account', 'holdings', 'markets', 'positions', 'orders', 'quotes', 'holds', 'trades', 'fills', 'events', 'dangers', 'watchlist'].map(
       (k) => [k, NOT_YET],
     ),
   ),
   ...Object.fromEntries(['quote', 'candles', 'book', 'worth', 'change'].map((k) => [k, () => NOT_YET])),
-  preview: () => ({ problems: [] }),
-  money: {
+  preview: () => partial<Preview>({ problems: [] }),
+  money: partial<Money>({
     ...Object.fromEntries(['places', 'gaps', 'ways', 'moves', 'statements'].map((k) => [k, NOT_YET])),
     ...Object.fromEntries(['activity', 'move'].map((k) => [k, () => NOT_YET])),
-    preview: () => ({ problems: [] }),
-  },
-} as unknown as Plug;
+    preview: () => partial<MoneyPreview>({ problems: [] }),
+  }),
+});
 /** The browser's own way back, which answers a moment later. */
 function wayBack(): void {
   const steps: unknown[] = [null];
