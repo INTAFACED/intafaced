@@ -13,13 +13,14 @@ import {
   type UserVenueAccount,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
-import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { parseAgentAccountValues } from '../../venue/agent-account.js';
 import { HttpUserVenue } from '../../venue/http-user-venue.js';
 import { InMemoryPreparedActionStore } from '../../venue/prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError } from '../../venue/user-venue-door.js';
 import { listedTestStore } from '../../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../../venue/venue-listing.js';
+import { applyUnsigned, askDirectly, seedTestVenueUnsigned, SignedHere } from '../../venue/venue-without-wait.testkit.js';
 import { LiveRunError, LiveRuns, parseLiveRunValues, type LiveRunView } from './live-runs.js';
 import { MemoryFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView } from './halts.js';
@@ -48,11 +49,8 @@ const person = {
 
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade live runs')));
 const owner = key.address.toLowerCase();
-async function sign(prepared: PreparedVenueAction) {
-  const t = prepared.typedData as TestVenueTypedData;
-  const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
-  return { digest: prepared.digest, signature, signedBy: owner };
-}
+const signedHere = new SignedHere();
+const sign = (prepared: PreparedVenueAction) => signedHere.sign(key, prepared);
 
 const AGENT = parseAgentAccountValues({
   TRADE_AGENT_ACCOUNT_CEILING: '5000',
@@ -125,7 +123,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
       chainId: 84532,
       mergesSameId: false,
     }));
-    await seedTestVenue(sim);
+    await seedTestVenueUnsigned(sim);
   });
   afterAll(
     async () =>
@@ -147,17 +145,12 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
   const halted = new Map<string, HaltView>();
   let haltsDown = false;
 
-  async function own(account: UserVenueAccount, intent: VenueIntent) {
-    const prepared = await sim.prepare(account, { role: 'owner', address: owner }, intent);
-    const outcome = await sim.submit(prepared, await sign(prepared));
-    expect(outcome.definite && outcome.accepted, JSON.stringify(outcome)).toBe(true);
-    return outcome;
-  }
+  const own = (account: UserVenueAccount, intent: VenueIntent) => applyUnsigned(sim, account, intent);
 
   function build(env: Record<string, string> = ON) {
     door = new UserVenueDoor({
       connect: async () => {
-        const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+        const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000, fetch: askDirectly(server) });
         return new Proxy(venue, {
           get(target, prop, receiver) {
             if (prop === 'submit' || prop === 'openOrders') {
@@ -185,6 +178,7 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
       builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP', 'ETH-PERP'])),
       now,
+      recoverSigner: signedHere.recover,
     });
     store = new InMemoryLiveRunStore();
     freeze = new MemoryFreezeRead();
@@ -219,9 +213,9 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     haltsDown = false;
     clock = TEST_NOW_MS;
     sim.deposit(main(), 'USDC', a('2000'), `deposit:test:live-run:${k}`);
-    const made = await own(main(), { kind: 'create_sub_account', name: `live-${k}`, subAccountKey: `own:live:${k}` });
-    sub = { ...main(), subAccount: (made as { venueRef: string }).venueRef };
-    await own(main(), {
+    const made = own(main(), { kind: 'create_sub_account', name: `live-${k}`, subAccountKey: `own:live:${k}` });
+    sub = { ...main(), subAccount: made.venueRef };
+    own(main(), {
       kind: 'sub_account_transfer',
       subAccount: sub.subAccount!,
       direction: 'into_sub_account',
@@ -229,9 +223,9 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
       amount: a('1000'),
       moveKey: `own:live:${k}:fund`,
     });
-    await own(sub, { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b1', maxFeeBps: a('1') });
-    await own(sub, { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 10_000, marginMode: 'isolated' });
-    await own(sub, { kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 10_000, marginMode: 'isolated' });
+    own(sub, { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b1', maxFeeBps: a('1') });
+    own(sub, { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 10_000, marginMode: 'isolated' });
+    own(sub, { kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 10_000, marginMode: 'isolated' });
     build();
   });
 
@@ -790,4 +784,3 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     });
   });
 });
-// measuring #19520, run 2
