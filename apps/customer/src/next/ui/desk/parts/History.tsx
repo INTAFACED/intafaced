@@ -35,7 +35,7 @@ import { usePlayed, Picture, Why } from '../after';
 import { snapped } from '../chart/snap';
 import { pressRow } from '../look/walk';
 import { useBusiest } from './busiest';
-import { useGuest } from './TakeOver';
+import { useGuest, useHere } from './TakeOver';
 
 const NO_RESULTS: Live<Results> = still({ is: 'unknown', why: '' });
 
@@ -59,12 +59,14 @@ function ResultsSummary({ label, format }: { label: string; format: (r: Results)
   const p = usePlug();
   const watching = p.mode === 'watching',
     // An example in a recorded hour has no week behind it either.
-    guest = useGuest() || p.replayUntil !== undefined;
+    guest = useGuest() || p.replayUntil !== undefined,
+    here = useHere();
   const weekSource = useMemo<Live<Results>>(() => (watching ? NOT_YET : (p.money?.results('1W') ?? NO_RESULTS)), [p.money, watching]);
   const monthSource = useMemo<Live<Results>>(() => (watching ? NOT_YET : (p.money?.results('1M') ?? NO_RESULTS)), [p.money, watching]);
   const week = useFeed(weekSource);
   const month = useFeed(monthSource);
-  if (watching || guest) return null;
+  // Nobody counts the weeks of an account that lives in this browser. Each fill in the list says its own fee.
+  if (watching || guest || (here && week.is === 'unknown')) return null;
   const old = week.is === 'old' || month.is === 'old';
   const why = (week.is === 'unknown' && week.why) || (month.is === 'unknown' && month.why) || undefined;
   const title = old ? (why ? `Last read · ${why}` : 'Last read') : why;
@@ -103,6 +105,7 @@ function Table<T>({ source, cols, empty, row }: TableOf<T>) {
   const live = useFeed(source),
     items = val(live),
     guest = useGuest(),
+    here = useHere(),
     [limit, extend] = useState(HISTORY_PAGE);
   useEffect(() => {
     extend(HISTORY_PAGE);
@@ -137,6 +140,7 @@ function Table<T>({ source, cols, empty, row }: TableOf<T>) {
           // One quiet line: the price ranges to pick a limit from stand in Open orders, on a wide screen right beside it.
           <div className="historyEmpty">
             <small>{empty}</small>
+            {here && <Today />}
           </div>
         ) : null}
       </Buffered>
