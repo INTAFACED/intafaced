@@ -1,3 +1,17 @@
-const names = async () => (await t.page.locator('button:visible, input:visible').evaluateAll((l) => l.map((e) => (e.getAttribute('aria-label') || e.innerText || e.placeholder || '').replace(/\s+/g, ' ').trim()).filter(Boolean))).slice(-26).join(' · ');
-await t.page.locator('button:visible').filter({ hasText: /^\s*Long\s*$/ }).last().click({ timeout: 5000 }); await t.page.waitForTimeout(1800);
-print('ticket', await names()); await t.snap('phone-ticket');
+t = await home('phone'); await t.page.waitForTimeout(800);
+await t.page.evaluate(() => {
+  if (window.__l) return; const log = (window.__line = []); let was = null;
+  const look = () => { const now = [...document.querySelectorAll('.one-line-copy')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' || '); if (now !== was) { log.push([Math.round(performance.now()), now]); was = now; } };
+  new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true }); window.__l = 1; look();
+});
+const go = async (cmd, name) => {
+  for (let i = 0; i < 2 && (await t.page.getByRole('button', { name: 'Close this page' }).count()); i++) { await t.page.getByRole('button', { name: 'Close this page' }).last().click({ timeout: 1500 }).catch(() => {}); await t.page.waitForTimeout(400); }
+  await t.page.getByRole('button', { name: /Search or say/ }).last().click({ timeout: 5000 }); await t.page.waitForTimeout(700);
+  await t.page.keyboard.type(cmd, { delay: 15 }); await t.page.waitForTimeout(1100); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(1800);
+  const hold = t.page.locator('button:visible').filter({ hasText: /Hold to/ }).last(), what = await hold.innerText({ timeout: 3000 }).catch(() => null);
+  if (!what) { await t.snap(name + '-nohold'); print(cmd, 'no hold button'); return false; }
+  const b = await hold.boundingBox(); await t.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await t.page.mouse.down(); await t.page.waitForTimeout(1500);
+  await t.page.evaluate(() => window.__line.push([Math.round(performance.now()), '=== held'])); await t.page.mouse.up(); await t.page.waitForTimeout(4200); await t.snap(name);
+  print(cmd, '->', what, JSON.stringify(await t.page.evaluate(() => window.__line.splice(0)))); return true;
+};
+if (await go('long eth $50000 20x no stop', 'p-open')) await go('close eth', 'p-close');
