@@ -163,6 +163,8 @@ function orderOf(order: Fields, behind: string | null): RealOrder {
   };
 }
 
+export const ordersOf = (data: Json): RealOrder[] => eachOnce(arr(obj(data, 'open orders').orders, 'the open orders'), orderOf);
+
 /** Entries with the exits that hang on them, each once: the exchange writes an exit inside its entry, or beside it. */
 function eachOnce<T>(rows: readonly Json[], one: (order: Fields, behind: string | null) => T): T[] {
   const found = new Map<string, T>();
@@ -176,7 +178,13 @@ function eachOnce<T>(rows: readonly Json[], one: (order: Fields, behind: string 
   return [...found.values()];
 }
 
-export const ordersOf = (data: Json): RealOrder[] => eachOnce(arr(obj(data, 'open orders').orders, 'the open orders'), orderOf);
+/** External: the stream sends pairs of a number and an order. */
+export const slicedOf = (data: Json): RealSlicedOrder[] =>
+  arr(obj(data, 'sliced orders').states, 'the sliced orders').map((raw) => {
+    const order = obj(Array.isArray(raw) ? raw[1] : raw, 'a sliced order');
+    const left = amountOf(order.sz, 'a sliced order’s size') - amountOf(order.executedSz, 'what a sliced order has done');
+    return { coin: str(order.coin, 'a sliced order’s market'), side: sideOf(order.side), left };
+  });
 
 /** External: what the exchange writes in the place of a trigger once it was reached. Such a line has lost the trigger, and its time is the one it was reached at. */
 const hasFired = (order: Fields): boolean => order.triggerCondition === 'Triggered';
@@ -235,14 +243,6 @@ export function pastOrdersOf(data: Json): { readonly fromMs: number | null; read
   });
   return { fromMs: lines.length === 0 ? null : Math.min(...lines.map(({ atMs }) => atMs)) + 1, lines: orders };
 }
-
-/** External: the stream sends pairs of a number and an order. */
-export const slicedOf = (data: Json): RealSlicedOrder[] =>
-  arr(obj(data, 'sliced orders').states, 'the sliced orders').map((raw) => {
-    const order = obj(Array.isArray(raw) ? raw[1] : raw, 'a sliced order');
-    const left = amountOf(order.sz, 'a sliced order’s size') - amountOf(order.executedSz, 'what a sliced order has done');
-    return { coin: str(order.coin, 'a sliced order’s market'), side: sideOf(order.side), left };
-  });
 
 /** External: the exchange's words for how an account keeps its money. */
 const MONEY: ReadonlyMap<string, RealMoney> = new Map([
