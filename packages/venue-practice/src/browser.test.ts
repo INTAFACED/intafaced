@@ -140,14 +140,42 @@ it('takes a signed order once, before and after a reload', async () => {
 // Catches: an account that somebody changed by hand, or that broke, opened as if it were whole.
 it('opens no account whose entries and money differ, and writes nothing over it', async () => {
   let text: string | null = null;
-  const keeps = { read: () => text, write: (next: string) => void (text = next) };
-  const [w, ann] = [world({ browser: true }), person('browser broken')];
+  const browser = { read: () => text, write: (next: string) => void (text = next) };
+  const [w, ann] = [world({ browser }), person('browser broken')];
   w.live('BTC', { bid: '100000', ask: '100001' });
-  const state = new BrowserStore(keeps).open(ann.account.owner.toLowerCase(), new Date(w.now));
-  expect(state.no).toBe(1);
-  const broken: string = text!.replaceAll('"booked":{"$n":"0"}', '"booked":{"$n":"1"}');
+  await send(w, ann, market('buy', { amount: '0.01', price: '101000' }));
+  const booked = /"booked":\{"\$n":"(\d+)"\}/;
+  const broken: string = text!.replace(booked, (_, was: string) => `"booked":{"$n":"${BigInt(was) + 1n}"}`);
   expect(broken).not.toBe(text);
   text = broken;
-  expect(() => new BrowserStore(keeps)).toThrow(/does not add up/);
+  expect(() => new BrowserStore(browser)).toThrow(/does not add up/);
   expect(text).toBe(broken);
+});
+
+// Catches: a page that Chrome opened out of sight can't show its account, because looking at it already wants to write; or an order that this browser
+// couldn't keep and that stands on the desk all the same, gone with the next reload.
+it('shows an account without writing, and an order that can’t be kept didn’t happen', async () => {
+  let [text, full]: [string | null, boolean] = [null, true];
+  const browser = {
+    read: () => text,
+    write(next: string) {
+      if (full) throw new Error('nothing can be written here');
+      text = next;
+    },
+  };
+  const [w, ann] = [world({ browser }), person('browser looks')];
+  w.live('BTC', { bid: '100000', ask: '100001' });
+  expect((await w.venue.accountSummary(ann.account)).value.equity).toBe(a('10000'));
+  const { prepared, signature } = await signed(w, ann, market('buy', { amount: '0.01', price: '101000' }));
+  const before = await told(w, ann);
+  await expect(w.venue.submit(prepared, signature)).rejects.toThrow('nothing can be written here');
+  expect([await told(w, ann), text]).toEqual([before, null]);
+  full = false;
+  expect(await w.venue.submit(prepared, signature)).toMatchObject({ accepted: true });
+  const after = await told(w, ann);
+  w.restart();
+  w.now -= 1;
+  w.live('BTC', { bid: '100000', ask: '100001' });
+  expect(await told(w, ann)).toBe(after);
+  expect((await w.venue.positions(ann.account)).value).toHaveLength(1);
 });

@@ -175,6 +175,9 @@ importers:
       '@intafaced/venue-hyperliquid':
         specifier: workspace:*
         version: link:../../packages/venue-hyperliquid
+      '@intafaced/venue-practice':
+        specifier: workspace:*
+        version: link:../../packages/venue-practice
       '@noble/hashes':
         specifier: 2.5.1
         version: 2.5.1

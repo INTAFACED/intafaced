@@ -331,6 +331,12 @@ export class PracticeEngine {
     return [...this.traded.values()].map((m) => m.coin);
   }
 
+  /** Every market in which an account here has a trade, an order or a coin: its live prices are needed, whatever anybody looks at. */
+  held(): string[] {
+    const coins = [...this.accounts.values()].flatMap((s) => [...s.coins.keys()].map(symbolOf));
+    return [...new Set([...[...this.bySymbol].flatMap(([symbol, all]) => (all.size > 0 ? [symbol] : [])), ...coins])];
+  }
+
   protected refuse(code: VenueRefusalCode, detail: string): never {
     throw new VenueRefusalError({ venueId: this.options.id, code, detail });
   }

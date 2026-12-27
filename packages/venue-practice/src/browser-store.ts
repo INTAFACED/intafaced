@@ -66,6 +66,8 @@ interface Kept {
   readonly builders: ReadonlyMap<string, Amount>;
 }
 
+/** Somebody did something on it. Until then it is the same account in every tab, whoever opened it. */
+const isUsed = (book: Book): boolean => book.actions.size + book.orders.size + book.arrivals.size + book.withdrawals.size > 0;
 const NO_COPY = 'no account is copied here';
 const bodyOf = ({ orders: _kept, ...rest }: AccountState): string => freeze(rest);
 /** A key that stands there already is refused, so nothing is ever booked twice. */
@@ -99,19 +101,25 @@ export class BrowserStore implements AccountStore {
   readonly orderLists = new KeptLists<UserVenueOrderRecord>();
   private books: ReadonlyMap<number, Book>;
   private builders: ReadonlyMap<string, Amount>;
+  private isKept: boolean;
 
   /** Throws when what was kept can't be read or doesn't add up: whoever opens it decides what to say then, and nothing is written over. */
   constructor(private readonly keeps: Keeps | null = null) {
     const text = keeps?.read() ?? null;
     const kept = text === null ? null : thaw<Kept>(text);
+    this.isKept = kept !== null;
     this.epoch = kept?.epoch ?? globalThis.crypto.randomUUID().slice(0, 8);
     this.books = new Map(kept?.books.map((one) => [one.no, one]));
     this.builders = kept?.builders ?? new Map();
     this.load();
   }
 
+  /** A page that is only looked at opens an account too, and it may not be the one that writes. So the first thing somebody does is what is kept. */
   private keep(books: ReadonlyMap<number, Book>, builders = this.builders): void {
-    this.keeps?.write(freeze({ epoch: this.epoch, books: [...books.values()], builders } satisfies Kept));
+    if (this.isKept || [...books.values()].some(isUsed)) {
+      this.keeps?.write(freeze({ epoch: this.epoch, books: [...books.values()], builders } satisfies Kept));
+      this.isKept = true;
+    }
     this.books = books;
     this.builders = builders;
   }

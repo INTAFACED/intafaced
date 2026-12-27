@@ -6,3 +6,4 @@ export type { ListedCoin } from './market.js';
 export type { RealBook, RealHistory, RealPrices, RealTrade } from './engine.js';
 export { BrowserStore, type AccountStore, type Keeps } from './browser-store.js';
 export { PracticeVenue, type PracticeVenueOptions } from './venue.js';
+export { BrowserDesk, type BrowserDeskOptions, type DeskAnswer, type DeskQuestion, type DeskTerms } from './browser-desk.js';

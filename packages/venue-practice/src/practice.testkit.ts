@@ -5,7 +5,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { keccak256, toHex } from 'viem';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, UserVenueAccount, VenueIntent, VenueSigner, VenueSubmitOutcome } from '@intafaced/venue-contracts';
-import { BrowserStore } from './browser-store.js';
+import { BrowserStore, type Keeps } from './browser-store.js';
 import type { ListedCoin } from './market.js';
 import type { RealBook, RealHistory, RealTrade } from './engine.js';
 import { practiceTypedData } from './signing.js';
@@ -106,7 +106,7 @@ export function world(
     readonly addresses?: PublicReads;
     readonly history?: Partial<RealHistory>;
     /** Kept as one browser keeps it, and not in our service's file. */
-    readonly browser?: true;
+    readonly browser?: true | Keeps;
   } = {},
 ): World {
   let path = over.path;
@@ -116,7 +116,8 @@ export function world(
     path = join(ownDir, 'accounts.sqlite');
   }
   let text: string | null = null;
-  const make = () => (over.browser ? new BrowserStore({ read: () => text, write: (next) => void (text = next) }) : new PracticeStore(path));
+  const page: Keeps = { read: () => text, write: (next) => void (text = next) };
+  const make = () => (over.browser ? new BrowserStore(over.browser === true ? page : over.browser) : new PracticeStore(path));
   const shut = () => (store instanceof PracticeStore ? store.close() : undefined);
   let store = make();
   let trades = 0;

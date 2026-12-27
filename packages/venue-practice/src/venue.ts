@@ -111,7 +111,7 @@ import {
   type VenueTradesListener,
 } from '@intafaced/venue-contracts';
 import { MarketReaderError, type ReadTurn } from '@intafaced/market-reader/types';
-import { keccak256, toHex } from 'viem';
+import { keccak256, toHex, type Hex } from 'viem';
 import { homeTermsAt } from '@intafaced/venue-hyperliquid/home-hours';
 import {
   atLeastZero,
@@ -182,6 +182,11 @@ export interface PracticeVenueOptions extends PracticeOptions {
   readonly asking?: { readonly lane: () => string; readonly caller: () => AbortSignal | null };
   /** Hears how long each step of a copy took. */
   readonly took?: Took;
+  /**
+   * Whose signature this is. Absent: the address whose key made it, and nothing else counts. Only an account that lives in one browser, where there is no
+   * key at all, says it itself.
+   */
+  readonly signedBy?: (digest: Hex, signature: string) => Promise<string | null>;
 }
 
 const DAY_MS = 86_400_000;
@@ -282,6 +287,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly pasts: AccountPasts | null;
   private readonly player: ReplayManager | null;
   private readonly asking: PracticeVenueOptions['asking'];
+  private readonly signedBy: NonNullable<PracticeVenueOptions['signedBy']>;
   private readonly markListeners = new Set<VenueMarksListener>();
   private readonly pendingMarks = new Map<string, Amount>();
   private pendingMarksWhole = false;
@@ -379,6 +385,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         })
       : null;
     this.asking = options.asking;
+    this.signedBy = options.signedBy ?? signerOf;
     const played: ReplayManagerDeps = {
       now: () => this.clock().getTime(),
       listedCoins: () => {
@@ -1299,7 +1306,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const digest = digestOf(typedData);
     if (digest.toLowerCase() !== prepared.digest.toLowerCase())
       this.refuse('signature_mismatch', 'what was signed is not what was prepared');
-    if ((await signerOf(digest, signature.signature)) !== prepared.signer.address.toLowerCase())
+    if ((await this.signedBy(digest, signature.signature)) !== prepared.signer.address.toLowerCase())
       this.refuse('signature_mismatch', 'the signature was not made by the wallet or the session it names');
     const { intent } = prepared;
     const far = await this.farFor(
