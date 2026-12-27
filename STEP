@@ -1,7 +1,5 @@
-await t.go('/');
-await page.getByRole('button',{name:'Home'}).first().click().catch(()=>{});
-await page.waitForTimeout(1500);
-await page.getByText('See it',{exact:false}).first().click();
-await page.waitForTimeout(4000);
-await t.snap('review');
+await page.getByRole('button',{name:/^Review/}).first().click();
+await page.waitForTimeout(3000);
+await t.snap('review-full');
 print(await page.locator('select').evaluateAll(s=>s.map(x=>[x.getAttribute('aria-label'),x.value,[...x.options].map(o=>o.value)])));
+print((await page.locator('button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,1500));
