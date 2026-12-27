@@ -104,6 +104,7 @@ async function replayOf(told: { readonly past: readonly unknown[]; readonly open
         lists: [{ list: '', token: 0, worth: a('4400'), positions: [] }],
         coins: [{ token: 0, name: 'USDC', total: a('4400') }],
         orders: [],
+        ordersCut: false,
         sliced: [],
         leverage: new Map(),
         atMs: NOW,
