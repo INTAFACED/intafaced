@@ -15,15 +15,11 @@ export async function soon(look: () => void, mostMs = 1_000): Promise<void> {
   }
 }
 
-/** What comes back while the test's clock runs on. Work that takes real time, such as a key being made, gets as much of it as a test has. */
+/** What comes back while the test's clock runs on: for the 30 seconds a test has (`TEST_BUDGET`), and then no further, so that the test ends at its limit. */
 export async function inTime<T>(answer: Promise<T>): Promise<T> {
   let over = false;
   const end = (): void => void (over = true);
   answer.then(end, end);
-  const from = vi.getRealSystemTime();
-  while (!over) {
-    if (vi.getRealSystemTime() - from > 25_000) throw new Error('no answer, however far the clock ran');
-    await vi.advanceTimersByTimeAsync(STEP_MS);
-  }
+  for (let gone = 0; !over && gone < 30_000; gone += STEP_MS) await vi.advanceTimersByTimeAsync(STEP_MS);
   return answer;
 }

@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { pngPixels } from './png-pixels.mjs';
 import { fromTop, pageText, takePicture } from './step-picture.mjs';
 import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from './test-browser.mjs';
 
@@ -9,8 +8,11 @@ import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from '.
 // Playwright's own, or the machine's Chrome; with neither it says so and skips.
 let browser = null;
 let why = '';
+/** A page that only reads pictures, for every test. */
+let reader = null;
 beforeAll(async () => {
   ({ browser, why } = await launchTestBrowser());
+  reader = await browser?.newPage();
 }, BROWSER_HOOK_TIMEOUT);
 afterAll(() => browser?.close());
 
@@ -34,8 +36,24 @@ async function pageOf(extra = '') {
   return { page, close: () => void free.push(page) };
 }
 
-/** The colours at these places of one step picture (takePicture). */
-const pixels = async (page, ...places) => pngPixels(await takePicture(page), places);
+/** The colours at these places of one step picture (takePicture), read by drawing the picture on a canvas in the reader. */
+async function pixels(page, ...places) {
+  const png = (await takePicture(page)).toString('base64');
+  return reader.evaluate(
+    async ([src, at]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${src}`;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const g = canvas.getContext('2d');
+      g.drawImage(img, 0, 0);
+      return at.map(([x, y]) => Array.from(g.getImageData(x, y, 1, 1).data.subarray(0, 3)));
+    },
+    [png, places],
+  );
+}
 
 // Side by side: each test has a window of its own in the one browser, and most of its time is the page's own frames.
 describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
