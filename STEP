@@ -1,4 +1,10 @@
-t = await home('phone'); const p=t.page; await p.waitForTimeout(2500);
-print(p.url(), JSON.stringify(await p.evaluate(()=>performance.getEntriesByType('resource').filter(e=>/talk-net|whole/.test(e.name)).map(e=>e.name.split('/').pop()+' '+Math.round(e.startTime)))));
-print(JSON.stringify(await p.evaluate(()=>[...document.querySelectorAll('button,input,[role=button]')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.innerText||b.placeholder||'').slice(0,30)).filter(Boolean).slice(0,40))));
-await t.snap('phone-home');
+const p=t.page;
+const lines=['put 200 bucks on eth going up and get me out if it drops 3 percent','two hundred on sol and two hundred on eth','weck mich wenn bitcoin unter vierzigtausend fällt','long btc with 500 at 10x'];
+await p.getByRole('button',{name:'Search or say what to do'}).filter({visible:true}).last().tap(); await p.waitForTimeout(900);
+for (const [i,l] of lines.entries()) {
+  const box=p.locator('input:visible').filter({hasNot:p.locator('x')}).last(); await box.fill(''); 
+  const f=await p.evaluate(()=>document.activeElement?.tagName+' '+(document.activeElement?.getAttribute('aria-label')||document.activeElement?.placeholder||''));
+  const t0=Date.now(); await p.keyboard.type(l,{delay:0}); const took=Date.now()-t0; await p.waitForTimeout(1500);
+  const said=(await p.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s*\n\s*/g,' | ').slice(0,420);
+  print(`${f} :: ${l} [${took} ms, ${l.length} letters]\n   => ${said}`); await t.snap('phone'+i);
+}
