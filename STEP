@@ -1,0 +1,5 @@
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href).catch(()=>{});
+await page.waitForTimeout(5000);
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('desk');
