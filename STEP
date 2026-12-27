@@ -1,12 +1,4 @@
-const ov=page.locator('.overview');
-const body=()=>ov.locator('.m-body').first().innerText().then(s=>s.replace(/\n/g,' ').slice(0,200));
-const top=()=>ov.locator('.w-head').first().innerText().then(s=>s.replace(/\n/g,' '));
-const got=page.waitForResponse(r=>/watchlist/i.test(decodeURIComponent(r.url())),{timeout:60000});
-await page.reload(); const real=await (await got).text();
-const fake=real.replace(/ETH-PERP/g,'GONE-PERP'); print('real has ETH', /ETH-PERP/.test(real));
-const gone=route=>/watchlist/i.test(decodeURIComponent(route.request().url()))?route.fulfill({status:200,contentType:'application/json',body:fake}):route.continue();
-await page.route('**/*preferences.get*',gone);
-await page.reload(); await ov.getByRole('tab',{name:'Yours'}).waitFor(); await page.waitForTimeout(3000);
-await ov.getByRole('tab',{name:'Yours'}).click(); await page.waitForTimeout(3000);
-print('only unknown market | TOP:',await top(),'| BODY:',await body()); print(await t.snap('yours-gone'));
-await page.unroute('**/*preferences.get*',gone);
+t = await home('phone'); page=t.page;
+await t.go('/trade').catch(e=>print('go '+e.message.slice(0,150))); await page.waitForTimeout(4000);
+print(page.url().replace(/^https?:\/\/[^/]+/,'')); print(await t.snap('markets'));
+print((await page.locator('button[aria-pressed]').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).join('|'));
