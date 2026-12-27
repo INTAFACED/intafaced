@@ -67,11 +67,12 @@ export function everyday(t, user) {
       .catch(async () => fail(`"Review" for ${what} can't be pressed: ${await squash(sheet)}`));
   /** Opens a coin's own page and presses one of the buttons at its foot. The sheet that opens lies on top. */
   async function atCoin(coin, name) {
-    if (new URL(page.url()).pathname !== `/coin/${coin}` || (await page.getByRole('dialog').count()) > 1) {
+    const one = button(page, name);
+    // A receipt or another sheet may still lie on top of it.
+    if (new URL(page.url()).pathname !== `/coin/${coin}` || (await page.getByRole('dialog').count()) > 1 || !(await vis(one))) {
       await page.goto(`${PUBLIC}/coin/${coin}`);
       await settlePage(page);
     }
-    const one = button(page, name);
     const more = button(page, 'More');
     await there(one.or(more).first(), `"${name}" on the page of ${coin}`);
     // With a trade open its own buttons stand there, and the others behind "More".
