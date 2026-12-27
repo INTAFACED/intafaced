@@ -1,17 +1,19 @@
 {
  "runs": [
   {
-   "name": "base-1",
-   "ref": "99dbf636f62717fb7d54e2a5320330cc9dac6834"
+   "name": "base2-1",
+   "ref": "b3bc3b4a222937013eedb92b58e00a9b5aaac7d6"
   },
   {
-   "name": "base-2",
-   "ref": "99dbf636f62717fb7d54e2a5320330cc9dac6834"
+   "name": "try-1",
+   "ref": "b3bc3b4a222937013eedb92b58e00a9b5aaac7d6",
+   "mode": "try"
   },
   {
-   "name": "base-3",
-   "ref": "99dbf636f62717fb7d54e2a5320330cc9dac6834"
+   "name": "try-2",
+   "ref": "b3bc3b4a222937013eedb92b58e00a9b5aaac7d6",
+   "mode": "try"
   }
  ],
- "at": 1798344069
+ "at": 1798345133
 }

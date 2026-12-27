@@ -98,12 +98,28 @@ function memoryMb(pid) {
 }
 
 // --- the stack -------------------------------------------------------------------------------------------------------------------
-async function stack(args, env = {}) {
+/** Which of the set's ports have somebody listening. */
+const listening = () => {
+  const open = new Set();
+  for (const l of fs.readFileSync('/proc/net/tcp', 'utf8').split('\n').slice(1)) {
+    const f = l.trim().split(/\s+/);
+    if (f[3] === '0A') open.add(parseInt(f[1].split(':')[1], 16));
+  }
+  return open;
+};
+async function stack(args, env = {}, timeline = null) {
   const from = Date.now();
+  const watch =
+    timeline &&
+    setInterval(() => {
+      const open = listening();
+      for (const [name, port] of Object.entries(PORTS)) if (open.has(port) && !timeline[name]) timeline[name] = Date.now() - from;
+    }, 10);
   const child = spawn(process.execPath, [STACK, ...args], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let said = '';
-  for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (said += d));
+  for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (said += timeline ? `[${Date.now() - from}] ${d}` : d));
   const code = await new Promise((end) => child.on('close', end));
+  if (watch) clearInterval(watch);
   if (code !== 0) throw new Error(`stack ${args.join(' ')} ended with ${code}\n${said.slice(-3000)}`);
   return { ms: Date.now() - from, said };
 }
@@ -341,8 +357,17 @@ const save = () => fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringif
 result.machine.calibrationMs = calibration();
 say('machine', JSON.stringify(result.machine));
 
-say('\n== every service in a process of its own');
 const alone = { LOCAL_STACK_HOST: 'off' };
+if (process.env.RULER_MODE !== 'try') {
+  say('\n== the very first start, as every new copy goes through it');
+  const timeline = {};
+  const whole = await stack(['start', '--no-admin'], {}, timeline);
+  result.firstStart = { ms: whole.ms, timeline };
+  say(JSON.stringify(result.firstStart));
+  say(whole.said);
+  await stack(['stop']);
+}
+say('\n== every service in a process of its own');
 const first = await stack(['start', '--no-admin'], alone);
 say(first.said.slice(-2600));
 const gates = spawnSync(process.execPath, ['tooling/scripts/local-test-gates.mjs', 'apply'], { encoding: 'utf8', env: { ...process.env, ...alone } });
@@ -403,6 +428,13 @@ say('processor ms a minute, one desk open', JSON.stringify(result.deskOpen));
 say('memory MB', JSON.stringify(result.memory));
 say('what one open desk asks in 45 s', JSON.stringify(result.deskAsks));
 
+if (process.env.RULER_MODE === 'try') {
+  const { trials } = await import('./trials.mjs');
+  await trials({ OUT, REPO, PORTS, STATE, app, say, wait, at, round, result, save, procs, t, kit, fresh, cpuMs, memoryMb, howItRuns, startAlone, stopAlone, familyOf });
+  save();
+  await t.browser.close();
+  process.exit(0);
+}
 await fresh();
 result.questions = await measureQuestions(questions, procs);
 save();
@@ -433,6 +465,9 @@ for (const [i, [name, pid]] of parts.entries()) {
   if (node) {
     const prof = ['--cpu-prof', '--cpu-prof-interval=500', `--cpu-prof-dir=${path.join(OUT, 'profiles')}`];
     now = await startAlone(name, how, [...prof, `--cpu-prof-name=${name}-start.cpuprofile`]);
+    await stopAlone(now.pid);
+    now = await startAlone(name, how, ['--heap-prof', '--heap-prof-interval=32768', `--heap-prof-dir=${path.join(OUT, 'profiles')}`, `--heap-prof-name=${name}-live.heapprofile`]);
+    await wait(4000);
     await stopAlone(now.pid);
     now = await startAlone(name, how, [`--inspect=127.0.0.1:${9300 + i}`]);
     inspectors.set(name, 9300 + i);
@@ -547,7 +582,9 @@ say('\n== the whole set, as it is served');
 await stack(['stop'], alone).catch((e) => say(kit.why(e)));
 result.whole = { starts: [] };
 for (let i = 0; i < 3; i++) {
-  const { ms } = await stack(['start', '--no-admin']);
+  const timeline = {};
+  const { ms, said } = await stack(['start', '--no-admin'], {}, timeline);
+  if (i === 1) say(JSON.stringify(timeline), '\n', said);
   procs = running();
   result.whole.starts.push({ ms, cpuMs: sum(Object.fromEntries([...procs].map(([n, pid]) => [n, cpuMs(pid)]))) });
   if (i < 2) await stack(['stop']);
@@ -564,4 +601,11 @@ result.whole.questionsP95 = at(seconds, 0.95);
 save();
 say(JSON.stringify(result.whole, null, 1));
 await t.browser.close();
+await stack(['stop']);
+await stack(['start', '--no-admin'], { NODE_OPTIONS: `--cpu-prof --cpu-prof-interval=500 --cpu-prof-dir=${path.join(OUT, 'again')}` });
+await stack(['stop']);
+for (const file of fs.readdirSync(path.join(OUT, 'again'))) {
+  say(`\n-- a start of the whole set, ${file}`);
+  say(topOf(path.join(OUT, 'again', file), REPO, 30));
+}
 process.exit(0);

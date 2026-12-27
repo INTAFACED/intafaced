@@ -44,6 +44,7 @@ jobs:
       INTAFACED_SANCTIONS_REGIONS: 'ZZ:not-a-real-list'
       INTAFACED_SANCTIONS_LIST_SOURCE: 'test-fixture of the services ruler, not-a-real-list'
       RULER_REF: ${{ matrix.run.ref }}
+      RULER_MODE: ${{ matrix.run.mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
