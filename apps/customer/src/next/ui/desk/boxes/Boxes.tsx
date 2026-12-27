@@ -18,7 +18,7 @@ import {
   type PointerEvent as Press,
   type KeyboardEvent as Key,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { base, Shell, useFeed, useMarket, usePlug, useShell, val, Tool, Icon } from '../core';
 import type { ChartChoice } from '../chart';
 import { FrameContext, type Part } from '../parts';
@@ -41,6 +41,7 @@ import './narrow.css';
 import { DeskSeat, DeskSize } from '../../../base/desk-entry';
 import { keys } from '../../../base/keys';
 import { nextFrame } from '../../../base/windows';
+import { opensAhead } from '../../../../data/page-away';
 import { useAskAtHand } from '../../../base/ask-ahead';
 
 function MarketBar({ market }: { market: string }) {
@@ -251,6 +252,93 @@ function Tab({ id, g }: { id: Id; g: Group }) {
     </button>
   );
 }
+/** One row of tabs, as `fitRows` measures it. */
+interface Row {
+  row: HTMLElement;
+  more: HTMLElement;
+  tabs: readonly HTMLElement[];
+  tell: (out: readonly Id[]) => void;
+  /** Every width in its head as its last measuring left them. */
+  left?: string;
+}
+/** Read when nothing waits to be laid out, this costs nothing. */
+const widthsIn = ({ row, more, tabs }: Row) =>
+  [row.parentElement!, ...row.parentElement!.children, more, ...tabs].map((el) => el.getBoundingClientRect().width).join();
+/**
+ * Which tabs fit, for all of these rows at once: what is written for every row is written before the first one is read, so the page is laid out for
+ * all of them together and not for each.
+ */
+function fitRows(rows: readonly Row[]) {
+  for (const { more, tabs } of rows) {
+    for (const t of tabs) t.hidden = false;
+    more.hidden = true;
+  }
+  const outs = new Map<Row, readonly Id[]>(rows.map((r) => [r, []]));
+  let tight = rows.filter(({ row }) => row.scrollWidth > row.clientWidth + 1);
+  // The number in the menu's button can make it wider, and then a tab less fits: those rows go once more.
+  for (let turn = 0; turn < 3; turn++) {
+    for (const { more, tabs } of tight) {
+      for (const t of tabs) t.hidden = false;
+      more.hidden = false;
+    }
+    const sums = tight.map((r) => {
+      const { row, more, tabs } = r,
+        gap = parseFloat(getComputedStyle(row).columnGap) || 0,
+        wide = new Map(tabs.map((t) => [t, t.offsetWidth + gap])),
+        front = tabs.find((t) => t.classList.contains('active')),
+        button = more.offsetWidth,
+        out: Id[] = [];
+      let room = row.clientWidth - button - (front ? wide.get(front)! : 0),
+        full = false;
+      for (const t of tabs) {
+        if (t === front) continue;
+        full ||= wide.get(t)! > room;
+        if (full) out.push(t.dataset.tab!);
+        else room -= wide.get(t)!;
+      }
+      return { r, button, out };
+    });
+    for (const { r, out } of sums) {
+      for (const t of r.tabs) t.hidden = out.includes(t.dataset.tab!);
+      outs.set(r, out);
+    }
+    // The number stands in the same picture as the tabs it counts.
+    flushSync(() => outs.forEach((out, r) => r.tell(out)));
+    tight = sums.filter(({ r, button }) => r.more.offsetWidth !== button).map(({ r }) => r);
+    if (!tight.length) break;
+  }
+  for (const r of rows) r.left = widthsIn(r);
+}
+/** One eye for all rows of a window. It looks after the browser laid the page out and before it paints, also the first time. */
+class Eye {
+  private readonly rows = new Map<Element, Row>();
+  private readonly eye: ResizeObserver;
+  constructor(win: Window & typeof globalThis) {
+    this.eye = new win.ResizeObserver((seen) => {
+      const rows = new Set(seen.flatMap(({ target }) => this.rows.get(target) ?? []));
+      // Hiding a tab changes sizes too. Whoever stands as the last measuring left it isn't measured again.
+      const moved = [...rows].filter((r) => r.left === undefined || r.left !== widthsIn(r));
+      if (moved.length) fitRows(moved);
+    });
+  }
+  watch(r: Row) {
+    const all = [r.row, r.row.parentElement!, ...r.tabs];
+    for (const el of all) {
+      this.rows.set(el, r);
+      this.eye.observe(el);
+    }
+    // Before somebody sees the page no observer reports.
+    const ahead = opensAhead() ? nextFrame(() => fitRows([r])) : undefined;
+    return () => {
+      ahead?.();
+      for (const el of all) {
+        this.rows.delete(el);
+        this.eye.unobserve(el);
+      }
+    };
+  }
+}
+const eyes = new WeakMap<Window, Eye>();
 /** The tabs that can be read whole. The others stand in a menu that says how many they are. */
 function TabRow({ g }: { g: Group }) {
   const { store } = useBench(),
@@ -258,33 +346,15 @@ function TabRow({ g }: { g: Group }) {
     [rest, setRest] = useState<readonly Id[]>([]);
   useLayoutEffect(() => {
     const row = ref.current!,
-      more = row.querySelector<HTMLElement>('[data-rest]')!,
-      tabs = [...row.querySelectorAll<HTMLElement>('[data-tab]')];
-    const measure = () => {
-      for (const t of tabs) t.hidden = false;
-      more.hidden = true;
-      const out: Id[] = [];
-      if (row.scrollWidth > row.clientWidth + 1) {
-        more.hidden = false;
-        const gap = parseFloat(getComputedStyle(row).columnGap) || 0,
-          wide = new Map(tabs.map((t) => [t, t.offsetWidth + gap])),
-          front = tabs.find((t) => t.classList.contains('active'));
-        let room = row.clientWidth - more.offsetWidth - (front ? wide.get(front)! : 0),
-          full = false;
-        for (const t of tabs) {
-          if (t === front) continue;
-          full ||= wide.get(t)! > room;
-          if (full) out.push(t.dataset.tab!);
-          else room -= wide.get(t)!;
-        }
-        for (const t of tabs) t.hidden = out.includes(t.dataset.tab!);
-      }
-      setRest((was) => (was.join() === out.join() ? was : out));
-    };
-    measure();
-    const eye = new (row.ownerDocument.defaultView ?? window).ResizeObserver(measure);
-    for (const el of [row, row.parentElement!, ...tabs]) eye.observe(el);
-    return () => eye.disconnect();
+      win = row.ownerDocument.defaultView ?? window;
+    let eye = eyes.get(win);
+    if (!eye) eyes.set(win, (eye = new Eye(win)));
+    return eye.watch({
+      row,
+      more: row.querySelector<HTMLElement>('[data-rest]')!,
+      tabs: [...row.querySelectorAll<HTMLElement>('[data-tab]')],
+      tell: (out) => setRest((was) => (was.join() === out.join() ? was : out)),
+    });
   }, [g]);
   return (
     <div className="boxTabs" ref={ref}>
@@ -304,7 +374,8 @@ function TabRow({ g }: { g: Group }) {
           <Tab key={id} id={id} g={g} />
         ))}
       </div>
-      <Pop kind="tabRest" label={`${rest.length} more`} data-rest="" face={`+${rest.length}`}>
+      {/* Hidden from the start and for React always: `fitRows` alone shows it. */}
+      <Pop kind="tabRest" hidden label={`${rest.length} more`} data-rest="" face={`+${rest.length}`}>
         {(close) =>
           rest.map((id, i) => (
             <TabLine
