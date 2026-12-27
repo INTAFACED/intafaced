@@ -793,7 +793,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               type="button"
               onClick={(e) => {
                 t.enableTarget(!t.targetEnabled);
-                t.targetTo(t.targetEnabled ? '' : t.ref && valid(t.ref) ? shifted(m, t.ref, side === 'long' ? '1.04' : '0.96') : '');
+                t.targetTo(
+                  t.targetEnabled ? '' : t.starts && valid(t.starts) ? shifted(m, t.starts, side === 'long' ? '1.04' : '0.96') : '',
+                );
                 if (t.targetEnabled) return;
                 // Its distances stand there at once, without a press on the field. Another ticket may be open: only this one's field is meant.
                 const ticket = e.currentTarget.closest('.ticket');
@@ -843,7 +845,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           )}
         </div>
         {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
-        <ExitFields m={m} from={t.when ?? t.ref} exits={exits} />
+        <ExitFields m={m} from={t.when ?? t.starts} exits={exits} />
         {v?.value != null && (
           <div className="estimate sizing">
             <Pair name={units(v.size) + ' ' + m.base}>

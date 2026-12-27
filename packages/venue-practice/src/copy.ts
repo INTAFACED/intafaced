@@ -176,6 +176,7 @@ export function writeCopy(
     address: shown ? address : null,
     at: new Date(real.atMs),
     steady: real.steady,
+    ...(real.ordersCut && { ordersCut: true as const }),
     there,
     here,
     ...besideOf({ record, shown }, there),

@@ -47,6 +47,9 @@ export function planOf(argv, cwd, checker = 'tsc', env = process.env) {
   if (argv.some((a) => !a.startsWith('-') && /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(a))) return { args: argv };
   const project = projectOf(argv, cwd);
   if (!argv.includes('--noEmit')) {
+    // The same sources are type-checked by the package's own `typecheck` task, which test-typecheck.test.mjs holds for every package
+    // built here. What is written out is the same, byte for byte, and an error in writing it still fails the build.
+    if (env.CI && env.TYPES_CHECKED_APART === '1') argv = [...argv, '--noCheck'];
     return { args: argv, ...(project ? { project } : {}), ...(checker === 'tsrs' ? { checker } : {}), emit: true };
   }
   if (!project) return { args: argv };
@@ -180,10 +183,13 @@ export const compilerArgsOf = (args, { checker = 'tsc', env = process.env } = {}
   ...threadsOf(args, env),
 ];
 
+/** On CI the compiler tidies its memory a third as often as it would by itself, and as often as ever once it holds 3 GB. */
+export const compilerEnvOf = (env = process.env) => (env.CI ? { GOGC: '300', GOMEMLIMIT: '3GiB', ...env } : env);
+
 function tsc(args, cwd, { capture = false, checker = 'tsc', env = process.env } = {}) {
   const child = spawn(process.execPath, compilerArgsOf(args, { checker, env }), {
     cwd,
-    env,
+    env: compilerEnvOf(env),
     stdio: capture ? ['inherit', 'pipe', 'pipe'] : 'inherit',
   });
   const out = [];

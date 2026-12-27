@@ -90,6 +90,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     /** Where the exchange says it takes dollars in, beside what kind it is. */
     takesIn: false,
     margin: '0',
+    /** The open trades. Null: the exchange doesn't list them now. */
+    trades: [] as { marginMode: 'cross' | 'isolated'; size: string }[] | null,
     submits: 0,
     prompts: 0,
     proofs: 0,
@@ -504,6 +506,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
         ...(state.takesIn ? { deposit: route() } : {}),
       }),
       summary: async () => (state.summary ? as(summaryNow()) : lost),
+      positions: async () => (state.trades ? as(state.trades) : lost),
       account: () => ({
         status: async () => (state.node ? ok({ enabled: true, available: true, test: true, chainId: 84_532, deposit: route() }) : lost),
         withdrawalTerms: async () => as(termsNow()),
@@ -534,7 +537,11 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
         verified: () => state.verified,
         out: () => {
           const waits = gone('trading', kept.list(), listNow() as never, Date.now());
-          return outFacts(summaryNow() as never, termsNow() as never, { waits, exchange: 'The Exchange', hides }) ?? { why: 'unread' };
+          return (
+            outFacts(summaryNow() as never, termsNow() as never, { waits, exchange: 'The Exchange', hides, trades: state.trades }) ?? {
+              why: 'unread',
+            }
+          );
         },
         in: () => ({
           coin: 'USDC',

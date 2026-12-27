@@ -92,10 +92,13 @@ test('classify: a tooling file runs only the product tests that read it', () => 
     'read by a test',
   );
   assert(same(pick(classify(rule, { readers: {} })), none), 'read by none');
+  const count = ['tooling/lint/count-rule.mjs'];
+  const readers = affectedFilters(count, readEdges(count));
   assert(
-    affectedFilters(rule, readEdges(rule)).includes('./packages/config'),
-    'the real tree: a lint rule change runs the test in packages/config that reads it',
+    ['./packages/i18n', './packages/ui'].every((p) => readers.includes(p)),
+    'the real tree: a change to it runs the two tests that read it',
   );
+  assert(!affectedFilters(rule, readEdges(rule)).includes('./packages/config'), 'the real tree: `./index.js` there is its own index');
   assert(same(affectedFilters(['packages/contracts/src/x.ts'], {}), ['...[origin/main]']), 'a contracts diff picks its dependents');
 });
 

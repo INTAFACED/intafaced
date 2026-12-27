@@ -20,6 +20,7 @@ import {
   Face,
   HouseIs,
   Moved,
+  MovedIn,
   Price,
   Sign,
   cash,
@@ -1074,7 +1075,7 @@ function CoinLook({
         <Price live id={market} />
       </strong>
       <p>
-        <Moved live id={market} /> in 24h
+        <MovedIn live id={market} />
       </p>
       <SmallOf id={a.main} path={path} kind="tile" />
       <dl>

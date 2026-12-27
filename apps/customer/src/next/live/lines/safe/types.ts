@@ -117,7 +117,7 @@ export interface SafeAccountFacts {
   /** Timestamp when the person last dismissed or acted on a win sweep, or `null`. */
   readonly winHandledAt: Time | null;
   /** Timestamp of most recent withdrawal to wallet/spending (so a win already withdrawn isn't offered again), or `null`. */
-  readonly lastWithdrawalToSafeAt: Time | null;
+  readonly lastWithdrawalToSafeAt: Time | null | undefined;
   /** Optional in-progress money transfer draft (for `moment: 'loss'`). */
   readonly moveDraft?: SafeDraftMoveFact | null;
 }

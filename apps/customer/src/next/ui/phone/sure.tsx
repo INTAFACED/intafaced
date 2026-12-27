@@ -35,6 +35,7 @@ import { takesAway } from '../columns/waiting.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import {
   GOING,
+  NOT_READY,
   arrives,
   draftTitle,
   notYet,
@@ -265,7 +266,7 @@ function Order({ draft: asked, at, said }: OrderAsk): JSX.Element {
         {no && step ? (
           <StepBar step={step} />
         ) : (
-          <Hold thumb off={!r || !awake || state !== 'read'} red={red} go={go}>
+          <Hold thumb off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} red={red} go={go}>
             {state === 'read' ? `Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}` : GOING[state]}
           </Hold>
         )}
@@ -321,6 +322,7 @@ function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element
     step = look.retired ? look.step : wallet,
     asks = useAsked(money, draft, r);
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
+  useKnown(plug.holdings);
   const safeDip = safeOn ? plug.safeMoney!.checkMove(draft) : null;
   const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
   const v = r?.preview,
@@ -605,7 +607,7 @@ function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
         {no && step ? (
           <StepBar step={step} />
         ) : (
-          <Hold thumb off={!r || !awake || state !== 'read'} go={go}>
+          <Hold thumb off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} go={go}>
             {state === 'sending'
               ? 'Selling…'
               : state === 'sent'

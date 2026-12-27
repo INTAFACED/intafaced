@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runForgeWithRetry } from './forge-retry.mjs';
@@ -29,6 +30,13 @@ const forge = runForgeWithRetry(() => run('forge', ['test', '--fuzz-runs', '64']
 if (!forge.error) process.exit(forge.status ?? 1);
 if (forge.error.code !== 'ENOENT' && required) process.exit(1);
 
+// CI names a folder to keep forge's build in. Forge compares each source's hash and compiles what changed; every test still runs.
+// The container runs as this user, so that the kept files stay ours to read, write and keep.
+const kept = process.env.CONTRACTS_CACHE ? join(process.env.CONTRACTS_CACHE, 'forge') : null;
+if (kept) mkdirSync(kept, { recursive: true });
+const keep = kept ? ['-v', `${kept}:/kept`, '--user', `${process.getuid()}:${process.getgid()}`, '-e', 'HOME=/tmp'] : [];
+const [out, cache] = kept ? ['/kept/out', '/kept/cache'] : ['/tmp/intafaced-forge-out', '/tmp/intafaced-forge-cache'];
+
 const docker = runForgeWithRetry(
   () =>
     run('docker', [
@@ -36,10 +44,11 @@ const docker = runForgeWithRetry(
       '--rm',
       '-v',
       `${root}:/work`,
+      ...keep,
       '-w',
       '/work',
       image,
-      'forge test --fuzz-runs 64 --out /tmp/intafaced-forge-out --cache-path /tmp/intafaced-forge-cache',
+      `forge test --fuzz-runs 64 --out ${out} --cache-path ${cache}`,
     ]),
   retry,
 );

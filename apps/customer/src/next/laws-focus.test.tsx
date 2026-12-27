@@ -21,6 +21,7 @@ const PAGES = vi.hoisted((): Page[] => [
   { k: 'markets', buy: true },
   { k: 'swap', id: 'BTC', way: 'buy' },
   { k: 'shift', from: 'wallet', to: 'trading' },
+  { k: 'add' },
 ]);
 // What stands on a page is no matter here, only the page itself.
 vi.mock('./ui/glass/home.tsx', () => ({
@@ -131,6 +132,7 @@ afterEach(async () => {
   Reflect.deleteProperty(document, 'fonts');
 });
 
+// Catches: "Add money" open over the room with the focus on nothing, because the amount that had it went with the form before (#19558).
 // Catches: Tab begins at the top of the page again, and a screen reader loses its place, after a page over the room closed (#19445).
 it.each([
   ['Mac', () => <Glass plug={plug} at={{ room: 'home' }} />],
@@ -165,4 +167,14 @@ it('Mac: a page that takes the place of another one keeps the focus, and closing
   await act(async () => void WAYS_OUT['cross']!());
   await settle();
   expect(document.activeElement).toBe(b);
+});
+// Catches: the same where the sheet stood open already and the line at the top leads from one form to "Add money" (#19558).
+it('Mac: “Add money” in the place of another form in the sheet keeps the focus', async () => {
+  await act(async () => root.render(<Glass plug={plug} at={{ room: 'home' }} />));
+  await press(box.querySelector<HTMLElement>('[data-opens="shift"]')!);
+  const add = box.querySelector<HTMLElement>('[data-opens="add"]')!;
+  await act(async () => add.click());
+  await settle();
+  expect(lies()!.querySelector('.m-amount input')).toBeNull();
+  expect(lies()!.contains(document.activeElement)).toBe(true);
 });

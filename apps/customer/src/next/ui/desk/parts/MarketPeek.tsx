@@ -1,3 +1,5 @@
+import { dayOf } from '../../../base/day';
+import { NyMark } from '../../../base/day-words';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { MarketId } from '../../../plug';
@@ -122,13 +124,15 @@ export function MarketPeek({ id, x, y, root }: { id: MarketId; x: number; y: num
   const m = useMarket(id),
     s = useQuote(id),
     q = val(s),
+    { move, closed } = dayOf(q),
     [daily] = useBars(id, '1h');
   const bars = val(daily)?.slice(-25);
   if (!m) return null;
   return createPortal(
     <div role="tooltip" className="marketPeek" style={{ top: y, left: x }}>
       <Pair name={<b>{called(id)}</b>}>
-        <b>{price(q?.mark, m)}</b> <span className={tone(q?.change24h, 'percent')}>{pct(q?.change24h)}</span>
+        <b>{price(q?.mark, m)}</b> <span className={tone(move, 'percent')}>{pct(move)}</span>
+        <NyMark closed={closed} />
       </Pair>
       <div className="peekCurve">{bars?.length ? <Spark points={bars} fill marker /> : <State of={daily} />}</div>
       {q?.low24h && q.high24h && (
