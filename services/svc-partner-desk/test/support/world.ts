@@ -357,14 +357,15 @@ export class World {
   private readonly skipped: { at: number; ms: number }[] = [];
   /**
    * The minute that every copy of the service counts its points in goes on by this much, as if so much time had passed: in the database, where
-   * the copies count, and here, where the venue's count is held against it. A question that has no answer yet goes on counting from now, since
-   * it may still be on its way to the venue.
+   * the copies count, and here, where the venue's count is held against it. Points taken within the last two seconds go on counting from now,
+   * since their question may still be on its way to the venue.
    */
   async minuteGoesOn(ms: number): Promise<void> {
     await this.sql.begin(async (sql) => {
       // Nobody takes any while this runs: see `take_points`.
       await sql`SELECT pg_advisory_xact_lock(hashtext('partner_desk.request_blocks'))`;
-      await sql`UPDATE partner_desk.request_blocks SET taken_at = taken_at - ${ms} * interval '1 millisecond' WHERE answered`;
+      await sql`UPDATE partner_desk.request_blocks SET taken_at = taken_at - ${ms} * interval '1 millisecond'
+        WHERE answered OR taken_at < clock_timestamp() - interval '2 seconds'`;
       this.skipped.push({ at: Date.now(), ms });
     });
   }

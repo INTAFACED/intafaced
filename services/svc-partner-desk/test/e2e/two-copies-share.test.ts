@@ -22,6 +22,13 @@ it('both ask as much as they can for more than a minute: together they stay unde
   const other = await world.copy(async () => undefined);
   const [went, refused]: [Set<string>, Set<string>] = [new Set(), new Set()];
   let over = false;
+  const tally: Record<string, Record<string, number>> = {};
+  const t0 = Date.now();
+  const said = (what: string): void => {
+    const at = String(Math.floor((Date.now() - t0) / 4000) * 4);
+    const row = (tally[at] ??= {});
+    row[what] = (row[what] ?? 0) + 1;
+  };
   const goOn = async (everyMs: number, ask: () => Promise<unknown>): Promise<void> => {
     for (; !over; await sleep(everyMs)) await ask();
   };
@@ -35,8 +42,14 @@ it('both ask as much as they can for more than a minute: together they stay unde
         let i = 0;
         const trade = () =>
           p.trade(`${name}-${n}-${(i += 1)}`, { size: '0.001' }).then(
-            () => went.add(name),
-            () => refused.add(name),
+            () => {
+              went.add(name);
+              said('yes');
+            },
+            (e: unknown) => {
+              refused.add(name);
+              said(`no ${String((e as Error)?.message ?? e).replace(/\d+/g, '#').slice(0, 90)}`);
+            },
           );
         await goOn(400, trade);
       }),
@@ -57,8 +70,7 @@ it('both ask as much as they can for more than a minute: together they stay unde
   const began = Date.now();
   const loads = Promise.all([load(member.base, 'here'), load(other, 'other')]);
   await spentSince(began);
-  const open = await world.sql`SELECT answered, count(*)::int AS n, sum(points)::int AS points, min(extract(epoch FROM clock_timestamp() - taken_at))::int AS youngest FROM partner_desk.request_blocks GROUP BY 1`;
-  process.stdout.write(`SHARE rows ${JSON.stringify(open)} after ${Date.now() - began} ms\n`);
+  process.stdout.write(`TALLY skip at ${Date.now() - t0}\n`);
   await world.minuteGoesOn(SKIPPED_MS);
   await Promise.all([member.base, other].map((url) => forward({ service: serviceAt(url) }, SKIPPED_MS)));
   // The minute is over a few seconds later. Then both get something again, and spend that too.
@@ -69,6 +81,7 @@ it('both ask as much as they can for more than a minute: together they stay unde
   await Promise.all([member.base, other].map((url) => serviceAt(url).kill()));
   await loads;
   const most = (await world.pointsInAMinute()).at(-1)!;
+  for (const [at, row] of Object.entries(tally)) process.stdout.write(`TALLY ${at} ${JSON.stringify(row)}\n`);
   process.stdout.write(`SHARE two copies ${JSON.stringify({ ...most, second: second.points })}\n`);
   expect(most).toMatchObject({ share: 400 });
   expect(most.most).toBeLessThanOrEqual(400);

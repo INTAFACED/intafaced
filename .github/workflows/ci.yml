@@ -7,7 +7,7 @@ jobs:
       fail-fast: false
       matrix:
         which: [new]
-        fault: [none, none2, short45, short20, alone]
+        fault: [none, none2]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,6 +40,6 @@ jobs:
         run: |
           set +e
           [ ${{ matrix.which }} = new ] || cp ../../lab-old-share.txt test/e2e/two-copies-share.test.ts
-          case ${{ matrix.which }}-${{ matrix.fault }} in new-none*) n=20 ;; *) n=3 ;; esac
-          for i in $(seq 1 $n); do node_modules/.bin/vitest run test/e2e/two-copies-share.test.ts > /tmp/o 2>&1; echo "LAB ${{ matrix.which }} ${{ matrix.fault }} rc $? $(sed -E 's/\x1b\[[0-9;]*m//g' /tmp/o | grep -E 'SHARE|test.ts \(|^(AssertionError|Error)' | sort -u | cut -c1-150 | tr '\n' ' ')"; done
+          case ${{ matrix.which }}-${{ matrix.fault }} in new-none*) n=5 ;; *) n=3 ;; esac
+          for i in $(seq 1 $n); do node_modules/.bin/vitest run test/e2e/two-copies-share.test.ts > /tmp/o 2>&1; echo "LAB ${{ matrix.which }} ${{ matrix.fault }} rc $? $(sed -E 's/\x1b\[[0-9;]*m//g' /tmp/o | grep -E 'SHARE|TALLY|test.ts \(|^(AssertionError|Error)' | sort -u | cut -c1-420 | sed 's/^/LAB  /')"; done
           tail -60 /tmp/o; exit 0
