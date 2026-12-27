@@ -2,25 +2,21 @@ name: CI
 on: { workflow_dispatch: {} }
 permissions: { contents: read }
 jobs:
-  a:
-    strategy: { fail-fast: false, max-parallel: 24, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256] } }
+  shapes:
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] } }
     runs-on: ubuntu-24.04
     steps:
       - run: |
-          one() { rm -rf r; git init -q r; a=$(date +%s%N)
-            GIT_TRACE_CURL=$PWD/tc GIT_TRACE_CURL_NO_DATA=1 GIT_HTTP_LOW_SPEED_LIMIT=1000000 GIT_HTTP_LOW_SPEED_TIME=5 git -C r -c protocol.version=2 fetch -q --no-tags --prune --no-recurse-submodules --depth=2 https://github.com/INTAFACED/intafaced "+$GITHUB_SHA:refs/remotes/origin/x" 2> err; rc=$?
-            ms=$(( ($(date +%s%N) - a) / 1000000 )); ip=$(grep -oE 'Connected to github.com .[0-9.]+' tc | tail -1 | cut -d'(' -f2); echo "rc $rc $ms ms $ip $(du -sk r/.git | cut -f1) kB $(tail -1 err | cut -c1-120)"; rm -f tc; [ $rc = 0 ] && [ $ms -lt 5000 ]; }
           set +e
-          x=$(one); ok=$?; echo "FIRST $x"
-          if [ $ok != 0 ]; then echo "LAB first $x"; for k in 1 2 3 4 5 6; do echo "LAB  then $(one)"; done; fi
-  b:
-    strategy: { fail-fast: false, max-parallel: 24, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256] } }
-    runs-on: ubuntu-24.04
-    steps:
-      - run: |
-          one() { rm -rf r; git init -q r; a=$(date +%s%N)
-            GIT_TRACE_CURL=$PWD/tc GIT_TRACE_CURL_NO_DATA=1 GIT_HTTP_LOW_SPEED_LIMIT=1000000 GIT_HTTP_LOW_SPEED_TIME=5 git -C r -c protocol.version=2 fetch -q --no-tags --prune --no-recurse-submodules --depth=2 https://github.com/INTAFACED/intafaced "+$GITHUB_SHA:refs/remotes/origin/x" 2> err; rc=$?
-            ms=$(( ($(date +%s%N) - a) / 1000000 )); ip=$(grep -oE 'Connected to github.com .[0-9.]+' tc | tail -1 | cut -d'(' -f2); echo "rc $rc $ms ms $ip $(du -sk r/.git | cut -f1) kB $(tail -1 err | cut -c1-120)"; rm -f tc; [ $rc = 0 ] && [ $ms -lt 5000 ]; }
-          set +e
-          x=$(one); ok=$?; echo "FIRST $x"
-          if [ $ok != 0 ]; then echo "LAB first $x"; for k in 1 2 3 4 5 6; do echo "LAB  then $(one)"; done; fi
+          url=https://github.com/INTAFACED/intafaced
+          one() { name=$1 secs=$2; shift 2; rm -rf r; git init -q r; git -C r remote add origin $url; a=$(date +%s%N)
+            GIT_HTTP_LOW_SPEED_LIMIT=1000000 GIT_HTTP_LOW_SPEED_TIME=$secs git -C r -c protocol.version=2 fetch -q --no-tags --no-recurse-submodules "$@" 2> err; rc=$?
+            b=$(date +%s%N); k=$(du -sk r/.git | cut -f1); c=0
+            if [ $rc = 0 ] && [[ "$*" == *blob:none* ]]; then GIT_HTTP_LOW_SPEED_LIMIT=1000000 GIT_HTTP_LOW_SPEED_TIME=$secs git -C r checkout -q --detach origin/main 2>> err; c=$?; fi
+            echo "LAB $name limit $secs rc $rc $(( (b-a)/1000000 )) ms $k kB, files rc $c $(( ($(date +%s%N)-b)/1000000 )) ms $(tail -1 err | cut -c1-90)"; }
+          for secs in 3 5 8; do for turn in 1 2 3; do
+            one whole-no-files $secs --filter=blob:none origin "+refs/heads/main:refs/remotes/origin/main"
+            one all-branches-no-files $secs --filter=blob:none origin "+refs/heads/main:refs/remotes/origin/main" "+$GITHUB_SHA:refs/remotes/pull/x/merge"
+            one last-300 $secs --depth=300 --filter=blob:none origin "+refs/heads/main:refs/remotes/origin/main"
+            one two $secs --depth=2 origin "+refs/heads/main:refs/remotes/origin/main"
+          done; done
