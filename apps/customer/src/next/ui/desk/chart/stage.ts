@@ -24,14 +24,13 @@ import { aged } from '../protection.ts';
 import { isWaking, onAwake } from '../waking.ts';
 import {
   type Kind,
-  type Moment,
   type Range,
   Ruler,
+  Stamps,
   aired,
   between,
   fullTime,
   moment,
-  piece,
   pulled,
   pushed,
   reaching,
@@ -39,7 +38,6 @@ import {
   rounds,
   spacing,
   stack,
-  timeLabel,
 } from './scale.ts';
 import { DAY, type Interval, closes, heikin, isHole, lasts, placeOf, timeAt } from './steps.ts';
 import { type Columns, type Line, type Used, columns, studyOf } from './studies.ts';
@@ -176,12 +174,7 @@ export class Stage implements Drawn {
   private seen = -1;
   private worked = new Map<string, Worked>();
   private workLate = 0;
-  private stamps: { key: string; list: { i: number; text: string }[]; upto: number; was: Moment | null } = {
-    key: '',
-    list: [],
-    upto: 0,
-    was: null,
-  };
+  private readonly stamps = new Stamps();
   private vmax = 1;
 
   private quote: Quote | undefined;
@@ -1396,32 +1389,18 @@ export class Stage implements Drawn {
       iv = this.setup.iv,
       step = lasts(iv),
       byDate = step >= DAY;
-    const space = spacing(this.bar / step, this.w > 1400 ? 82 : 76, step),
-      key = `${space}|${this.feed.whole}|${iv}`;
-    const s = this.stamps;
-    if (s.key !== key) this.stamps = { key, list: [], upto: 0, was: null };
-    const t = this.stamps,
-      need = Math.ceil(this.right) + 2;
-    for (; t.upto < need; t.upto++) {
-      const m = moment(t.upto < list.length ? (list[t.upto] as Candle).t : timeAt(list, t.upto, iv), byDate);
-      if (t.was && piece(m, space) !== piece(t.was, space)) t.list.push({ i: t.upto, text: timeLabel(m, t.was, space) });
-      t.was = m;
-    }
+    const space = spacing(this.bar / step, this.w > 1400 ? 82 : 76, step);
+    const stamps = this.stamps.between(`${space}|${this.feed.whole}|${iv}`, from, Math.ceil(this.right) + 2, space, (i) =>
+      moment(i < list.length ? (list[i] as Candle).t : timeAt(list, i, iv), byDate),
+    );
     c.font = ink.axis;
     c.textAlign = 'center';
     c.fillStyle = ink.dim;
     const y = this.h - 12;
     let end = PAD - 14;
-    let lo = 0,
-      hi = t.list.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if ((t.list[mid] as { i: number }).i < from) lo = mid + 1;
-      else hi = mid;
-    }
-    for (let k = lo; k < t.list.length; k++) {
-      const one = t.list[k] as { i: number; text: string },
-        x = this.xOf(one.i),
+    for (const one of stamps) {
+      if (one.i < from) continue;
+      const x = this.xOf(one.i),
         half = this.width(one.text, ink.axis) / 2;
       if (x + half > this.X + (this.w > 560 ? 0 : 6)) break;
       if (x - half < Math.max(PAD - 4, end + 14)) continue;

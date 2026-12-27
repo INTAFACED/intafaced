@@ -216,6 +216,48 @@ export function timeLabel(m: Moment, before: Moment | null, space: string): stri
   if (space[0] === 'd' || space[0] === 'w') return date;
   return before && before.days !== m.days ? date : `${two(Math.floor(m.minute / 60))}:${two(m.minute % 60)}`;
 }
+export interface Stamp {
+  /** The place it stands at. */
+  i: number;
+  text: string;
+}
+/**
+ * The labels under the chart. Each depends only on its own candle and the one before, so only the places in sight are worked out; pulling the
+ * chart adds those that come into sight.
+ */
+export class Stamps {
+  private key = '';
+  private list: Stamp[] = [];
+  private from = 0;
+  private upto = 0;
+  /** Those of the places `from` to `upto`, and of any seen before under the same `key`, in their order. */
+  between(key: string, from: number, upto: number, space: string, at: (place: number) => Moment): readonly Stamp[] {
+    if (key !== this.key || from > this.upto || upto < this.from) {
+      this.key = key;
+      this.list = [];
+      this.from = this.upto = from;
+    }
+    if (from < this.from) {
+      this.list = [...stampsOf(from, this.from, space, at), ...this.list];
+      this.from = from;
+    }
+    if (upto > this.upto) {
+      this.list.push(...stampsOf(this.upto, upto, space, at));
+      this.upto = upto;
+    }
+    return this.list;
+  }
+}
+function stampsOf(from: number, upto: number, space: string, at: (place: number) => Moment): Stamp[] {
+  const out: Stamp[] = [];
+  let was = from > 0 ? at(from - 1) : null;
+  for (let i = from; i < upto; i++) {
+    const m = at(i);
+    if (was && piece(m, space) !== piece(was, space)) out.push({ i, text: timeLabel(m, was, space) });
+    was = m;
+  }
+  return out;
+}
 /** Under the pointer: "Tue 23 Dec 04:00". */
 export function fullTime(t: Time, byDate: boolean, now: Time): string {
   const m = moment(t, byDate),
