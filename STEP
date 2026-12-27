@@ -1,8 +1,27 @@
-await page.context().unroute('**/*'); page.removeAllListeners('response'); page.removeAllListeners('request'); page.removeAllListeners('requestfailed');
-const log = []; const t0 = Date.now(); const m = (s) => s.replace(/0x[0-9a-fA-F]{10,}/g,'x').replace(/since=[^&%]+/g,(x)=>x.slice(0,10));
-page.on('response', async (r) => { const u = r.url(); if (!/together|venue\/(fills|funding)|\/info$/.test(u)) return; let body=''; if (u.includes('together')) { const j = await r.text().catch(()=>''); body = j.slice(0,0) + ' keys:' + (()=>{try{const o=JSON.parse(j); return m(JSON.stringify(Object.keys(o))+' '+JSON.stringify(o).slice(0,160));}catch{return 'unparsed '+j.slice(0,80)}})(); } log.push([Date.now()-t0, r.status(), m(u).split('?')[0].split('/').slice(-2).join('/'), (m(u).match(/venue\/[a-z-]+/g)||[]).join(',').replaceAll('venue/',''), r.request().postData()?.match(/"type":"\w+"/)?.[0] ?? '', body.slice(0,120)]); });
-page.on('requestfailed', (r) => { if (/together|venue\/|\/info$/.test(r.url())) log.push([Date.now()-t0, 'FAILED', m(r.url()).slice(-120)]); });
-page.on('websocket', (ws) => ws.on('framesent', (f) => { const s = String(f.payload); if (/unding|fills/i.test(s)) log.push([Date.now()-t0, 'ws sent', m(s).slice(0,150)]); }));
-await page.reload(); await page.waitForTimeout(22000);
-for (const x of log) if (x.join(' ').match(/fills|funding|FAILED|ws/i)) print(x.join(' ').slice(0,300));
-const list = page.locator('.a-list').first(); print(await list.isVisible(), (await list.innerText().catch(()=>'' )).replace(/\n+/g,' | ').slice(0,300));
+await page.context().unroute('**/*'); page.removeAllListeners('response'); page.removeAllListeners('requestfailed'); page.removeAllListeners('websocket');
+globalThis.cut = 0;
+await page.context().route('**/*', async (route) => {
+  const r = route.request(), u = r.url();
+  if ((r.postData()||'').includes('"userFunding"')) { cut++; return route.abort(); }
+  if (!u.includes('funding-payments')) return route.fallback();
+  if (!u.includes('/together?')) { cut++; return route.abort(); }
+  const asks = new URL(u).searchParams.getAll('ask');
+  const got = await route.fetch(); const j = await got.json();
+  asks.forEach((a, i) => { if (a.includes('funding-payments')) { j.answers[i] = { status: 503, body: { message: 'cut' } }; cut++; } });
+  return route.fulfill({ response: got, json: j });
+});
+const list = page.locator('.a-list').first();
+const openFresh = async () => {
+  await page.reload();
+  for (let i = 0; i < 100; i++) { await page.waitForTimeout(300); if (await list.isVisible().catch(()=>false)) break; const nav = page.getByRole('navigation').getByText('Activity', { exact: true }).first(); if (await nav.isVisible().catch(()=>false)) { await page.keyboard.press('Escape'); await nav.click().catch(()=>{}); } }
+};
+const text = async () => (await list.innerText().catch(()=>'' )).replace(/\n+/g,' | ').replace('All | Trades | Money | Funding | ','');
+const press = async (k) => { await list.locator('.a-tools').getByText(k, { exact: true }).click(); await page.waitForTimeout(3000); };
+await openFresh(); await page.waitForTimeout(8000);
+print('all:', await text());
+for (const k of ['Funding','Trades','Money']) { await press(k); print(k+':', await text()); await t.snap('12-'+k+'-only-funding-cut'); }
+await press('All'); await list.getByRole('textbox', { name: 'Filter activity' }).fill('zzzz'); await page.waitForTimeout(3000); print('typed:', await text()); await t.snap('13-typed-only-funding-cut');
+await list.getByRole('textbox', { name: 'Filter activity' }).fill('');
+await press('Funding'); await page.waitForTimeout(45000); print('Funding 45s later:', await text()); 
+await list.getByRole('button', { name: /Still reading/ }).click().catch(()=>{}); await page.waitForTimeout(500); print('named:', await text()); await t.snap('14-named');
+print('cut', cut);
