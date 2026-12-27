@@ -11,7 +11,15 @@ const FLAT = `
 .glass { background: rgb(var(--g0)); }
 .glass .pane, .ph .page.bare .pane { background: rgb(var(--g1)); box-shadow: inset 0 1px rgba(var(--t1), .19), inset 0 0 0 1px rgba(var(--t1), .06); }
 .ph .page.bare { background: rgb(var(--g0)); }`;
-/** This one is the one of `frame/last.ts`, which the page asks for alone. The test holds them alike. */
+/** These two are the ones of `frame/last.ts`, which the page asks for alone. The test holds them alike. */
+export function reads(box: Element): boolean {
+  const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  while (words.nextNode()) {
+    const one = words.currentNode.parentElement!;
+    if (/(^|\D)…\s*$/.test(words.currentNode.nodeValue!) && one.offsetWidth && one.getBoundingClientRect().top < innerHeight) return true;
+  }
+  return false;
+}
 export const inksOf = (box: Element): number =>
   [...box.querySelectorAll<HTMLElement>('canvas[width]:not(.pool)')].filter((one) => one.offsetWidth).length;
 const FLOATS = 'dialog,[popover],[role=tooltip],script,style';
@@ -19,12 +27,6 @@ const FLOATS = 'dialog,[popover],[role=tooltip],script,style';
 const PRIVATE = /0x[\da-f]{3}|@/i;
 const roomNow = (): HTMLElement | null => document.querySelector('#root .glass, #root .ph');
 
-/** Somebody would read there that something is still on its way. */
-function reads(home: Element): boolean {
-  const words = document.createTreeWalker(home, NodeFilter.SHOW_TEXT);
-  while (words.nextNode()) if (/…\s*$/.test(words.currentNode.nodeValue ?? '') && words.currentNode.parentElement!.offsetWidth) return true;
-  return false;
-}
 /** Everything on it is there and of now, it is their own, and nobody is in the middle of something. */
 export function stands(room: HTMLElement): boolean {
   const home = room.querySelector<HTMLElement>('.home');
@@ -56,13 +58,10 @@ export function asOld(copy: HTMLElement, at: number): void {
   said?.classList.remove('live');
   if (said?.lastChild) said.lastChild.nodeValue = asOf(at);
 }
-/** Where it says so, with as much room beside it as the time needs. */
+/** Where it says so, with as much room beside it as the time needs. On the phone that is all of its head, or the live glass would lie beside it. */
 function says(room: HTMLElement): Shown['foot'] {
   const box = (one: string): DOMRect => room.querySelector(one)!.getBoundingClientRect();
-  if (room.matches('.ph')) {
-    const { left } = box('.feed');
-    return share(left, 0, box('.top > :last-child').left - left, box('.top').bottom);
-  }
+  if (room.matches('.ph')) return share(0, 0, innerWidth, box('.top').bottom);
   const { right } = box('.bar .palette');
   return share(right, 0, box('.who > .live').right - right, box('.bar').bottom);
 }

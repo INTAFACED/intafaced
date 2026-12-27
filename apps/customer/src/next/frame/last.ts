@@ -13,7 +13,7 @@ interface Part {
   readonly is: string;
   readonly at: Place;
   readonly words: number;
-  /** How many small charts were drawn on it. */
+  /** A part of Home: how many small charts were drawn on it. */
   readonly inks?: number;
   /** The live one goes on beyond its place: a page that is scrolled. */
   readonly long?: true;
@@ -47,12 +47,25 @@ export const waits = (box: Element): boolean =>
   [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
 const HEARS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'resize', 'storage'] as const;
 const hides = (): boolean => /"hideBalances":true/.test(localStorage.getItem('intafaced.customer.view.v1') ?? '');
-/** A canvas that nobody has drawn on yet has no width of its own. It stands in `ui/columns/last-home.ts` too. */
+/**
+ * A line of it that somebody sees, or one figure, says that it is still being read ("Reading your trades…"). An amount that was cut ends like that too, and
+ * stays so ("0.0123456…"). This and the next stand in `ui/columns/last-home.ts` too.
+ */
+export function reads(box: Element): boolean {
+  const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  while (words.nextNode()) {
+    const one = words.currentNode.parentElement!;
+    if (/(^|\D)…\s*$/.test(words.currentNode.nodeValue!) && one.offsetWidth && one.getBoundingClientRect().top < innerHeight) return true;
+  }
+  return false;
+}
+/** A canvas that nobody has drawn on yet has no width of its own. */
 export const inksOf = (box: Element): number =>
   [...box.querySelectorAll<HTMLElement>('canvas[width]:not(.pool)')].filter((one) => one.offsetWidth).length;
 /** As much is written in it as there was, as many small charts are drawn, and a large one has its candles. */
-function full(box: Element, { words, inks = 0 }: Part): boolean {
-  if ((box.textContent?.length ?? 0) < words * 0.7 || waits(box) || (inks && inksOf(box) < inks * 0.7)) return false;
+function full(box: Element, { words, inks }: Part): boolean {
+  if ((box.textContent?.length ?? 0) < words * 0.7 || waits(box)) return false;
+  if (inks !== undefined && (inksOf(box) < inks * 0.7 || reads(box))) return false;
   const all = [...box.querySelectorAll<Drawn>('canvas')];
   return !all.length || !box.querySelector('.chart') || all.some((one) => one.candles);
 }

@@ -52,7 +52,7 @@ const stand = async (inside: string) => {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('requestAnimationFrame', (draw: () => void) => draw());
-  for (const side of ['clientWidth', 'clientHeight'])
+  for (const side of ['clientWidth', 'clientHeight', 'offsetWidth'])
     Object.defineProperty(HTMLElement.prototype, side, { configurable: true, get: () => 900 });
   HTMLImageElement.prototype.decode = () => Promise.resolve();
   // The browser's own store: what lies there is its name here.
@@ -230,6 +230,34 @@ it("covers the phone's page until that is as full, however long it is", async ()
   stands(90);
   document.querySelector('.home')!.textContent = '7'.repeat(90);
   await vi.advanceTimersByTimeAsync(2_100);
+  expect(picture()).toBeNull();
+});
+
+// Catches: a curve or a figure that goes and comes back, because the picture left while the real Home was still reading it. And one that stays to its end over a
+// Home where everything is there.
+it.each<[string, string, boolean]>([
+  ['a line that says so', '<p>Reading your trades…</p>', true],
+  ['dots in place of a figure', '<b>…</b>', true],
+  ['an amount that was cut', '<b>0.01234567…</b>', false],
+  ['a line that nobody sees yet', '<p data-at="0,1.2,1,0.1">Reading…</p>', false],
+])('waits while the real one has %s: %s', async (_, inside, stays) => {
+  sizeAhead('home');
+  const at: Shown['foot'] = [0, 0.1, 0.5, 0.3];
+  localStorage.setItem(
+    nameOf(ANN).replace('last-', 'home-'),
+    JSON.stringify({
+      at: Date.now(),
+      sign: `home ${size()}`,
+      boxes: [{ is: '.home > .hero', at, words: 40, inks: 0 }],
+      foot: [0.8, 0, 0.1, 0.06],
+      in: ['store', '/last-picture/home'],
+    }),
+  );
+  await open('home')(ANN);
+  home(`<section class="hero" data-at="${at.join()}">${'7'.repeat(40)}${inside}</section>`);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(!!picture()).toBe(stays);
+  await vi.advanceTimersByTimeAsync(2_000);
   expect(picture()).toBeNull();
 });
 
