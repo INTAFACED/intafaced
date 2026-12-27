@@ -1,2 +1,3 @@
-page.setDefaultTimeout(4000); for (let i=0;i<3;i++){await page.keyboard.press('Escape'); await page.waitForTimeout(400);}
-for (const n of ['Markets','Money','Activity']) { await page.getByRole('button',{name:n,exact:true}).first().click(); await page.waitForTimeout(1700); await t.snap('10-'+n.toLowerCase()); print(n, page.url()); }
+page.setDefaultTimeout(4000);
+print('nav hidden from a screen reader?', await page.evaluate(()=>{const b=[...document.querySelectorAll('button')].find(e=>e.innerText.trim()==='Markets'); return b? !!b.closest('[inert],[aria-hidden=true]')+' '+(b.closest('[inert],[aria-hidden=true]')?.className||''):'none'}));
+for (const n of ['Markets','Money','Activity']) { await page.locator('button',{hasText:new RegExp('^'+n+'$')}).first().click({force:true}); await page.waitForTimeout(1500); await t.snap('10-'+n.toLowerCase()); print(n, page.url()); }
