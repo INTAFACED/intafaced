@@ -107,7 +107,7 @@ export interface TestDatabaseOptions {
   migrations?: readonly string[];
   extensions?: readonly string[];
   searchPath?: string;
-  /** A database that already has the schema and its extensions: the new one starts as its copy. Nobody may be connected to it. */
+  /** A database that already has the schema and its extensions: the new one starts as its copy. Nobody may be connected to it. External: FILE_COPY takes half the time of PostgreSQL's default here. */
   template?: string;
 }
 

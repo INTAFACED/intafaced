@@ -13,7 +13,8 @@ const migrations = readdirSync(drizzle)
 /** Named after what is in the migrations, so that a changed one never meets an older template. The sweep of old test databases removes it. */
 const TEMPLATE = `itf_run_trade_template_${createHash('sha256').update(migrations.join('\0')).digest('hex').slice(0, 16)}_test`;
 
-const isMissing = (err: unknown): boolean => (err as { code?: unknown } | null)?.code === '3D000';
+/** External: PostgreSQL's code for a database that isn't there. */
+const isMissing = (err: unknown): boolean => err instanceof Error && 'code' in err && err.code === '3D000';
 
 /** Migrates one database and gives it the template's name only when it is whole, so that nobody copies half of one. */
 async function makeTemplate(url: string): Promise<void> {
