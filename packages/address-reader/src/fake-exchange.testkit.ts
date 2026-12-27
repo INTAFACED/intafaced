@@ -96,7 +96,7 @@ export class FakeExchange {
         const { type, user } = message.subscription;
         if (message.method !== 'subscribe') return;
         if (type === 'webData3') round += 1;
-        const moment = this.moments[Math.min(round, this.moments.length - 1)];
+        const moment = this.moments[Math.min(Math.max(round, 0), this.moments.length - 1)];
         const data: { [type: string]: Fields } = moment
           ? {
               webData3: { userState: { user, ...(this.money === null ? {} : { abstraction: this.money }) } },

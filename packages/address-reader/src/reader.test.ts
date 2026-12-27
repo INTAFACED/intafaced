@@ -225,6 +225,10 @@ it('tells the newest trades once, and again when something was traded in between
   expect(newest!.slices).toEqual({ fromMs: null, lines: [] });
   const asked = (type: string) => exchange.said.filter((one) => one.method === 'subscribe' && one.subscription.type === type).length;
   expect([asked('webData3'), asked('userFills'), asked('userTwapSliceFills')]).toEqual([3, 2, 1]);
+
+  // Traded while the last reading was told: the list lacks it, so nothing is told of any.
+  exchange.traded = { round: 2, fill: at(4_000) };
+  expect(await reader.account(ADDRESS)).toMatchObject({ steady: true, newest: undefined });
 });
 
 // Catches: somebody waiting ten seconds and more for trades that are here, because the minute has no room for what they cost (measured, 27 Dec 2026).
@@ -262,7 +266,7 @@ it('hands the trades over as soon as they are here and still counts what they co
   const waits = [reader.fills(ADDRESS, 'replay'), reader.funding(ADDRESS, { fromMs: 0, untilMs: 9_000 }, 'person')];
   const done = vi.fn();
   for (const one of waits) void one.then(done);
-  await vi.waitFor(() => expect(allowance.room.mock.calls.filter(([weight]) => weight > 20)).toHaveLength(3));
+  await vi.waitFor(() => expect(allowance.room.mock.calls.filter(([weight]) => weight > 20)).toHaveLength(2));
   await new Promise((go) => setImmediate(go));
   expect(done).not.toHaveBeenCalled();
   makeRoom();
