@@ -254,6 +254,12 @@ export function showAhead(): void {
     n = 0,
     looks = 0,
     busy = false;
+  try {
+    // The film hears that a desk is on its way, and waits for it before it builds its own.
+    localStorage.setItem(SHOWS, JSON.stringify({ id, n }));
+  } catch {
+    return; // nothing can be said to the film here
+  }
   const take = async (): Promise<void> => {
     if (busy || !opensAhead()) return;
     busy = true;
