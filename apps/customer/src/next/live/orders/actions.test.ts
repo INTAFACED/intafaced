@@ -828,6 +828,26 @@ describe('closing a part', () => {
     expect(await say({ price: '40000' })).toBe('next.limit_past_worst');
     expect(await say({ price: '54000', stopTo: 'entry' })).toBe('next.stop_after_close');
   });
+
+  // Catches: a review that says an auto-sell stays when the trade has none, so a person believes it is covered while the order waits.
+  it.each([
+    ['long', '48000', '53000', 'auto-sell'],
+    ['short', '52000', '47000', 'auto-close'],
+  ] as const)('names what guards a %s while the close waits only when something does', async (side, stop, price, noun) => {
+    for (const [has, target, share] of [
+      [stop, 'none', '1'],
+      ['none', 'none', '1'],
+      ['none', price, '0.5'],
+    ] as const) {
+      const tab = exchange().tab();
+      await press(tab, open(BTC, side, '0.4', has, target === 'none' ? {} : { target }));
+      const made = await reviewed(tab, { do: 'close', market: BTC, share, kind: 'limit', price });
+      expect(made.words).toContain(
+        has === 'none' ? 'until the price gets there. At that price' : `until the price gets there, and your ${noun} stays as it is.`,
+      );
+      if (has === 'none') expect(made.words).not.toContain(noun);
+    }
+  });
 });
 
 // Catches: a review that promises an order which our own service then turns down.

@@ -471,7 +471,10 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   const then = order.moves.filter((one) => !replaced(one, order.moves));
   const words = [
     close,
-    ...(rests ? [`Nothing closes until the price gets there, and your ${stopNoun(position.side)} stays as it is.`] : []),
+    // While it rests, `exits` is what stands on the whole trade now: the same figure the review writes below this sentence.
+    ...(rests
+      ? [`Nothing closes until the price gets there${preview.exits?.stop ? `, and your ${stopNoun(position.side)} stays as it is` : ''}.`]
+      : []),
     `At ${rests ? 'that price' : 'the price now'} ${order.earns?.whole ? 'the whole trade' : rests ? 'it' : 'that'} ${made.startsWith('-') ? 'loses' : 'makes'} about ${cents(made).replace('-', '')} ${market.quoteAsset}, ${fees}.`,
     ...then.map((one) => `Once it has closed: ${sayExit(one, position).replace(/^./, (first) => first.toLowerCase())}`),
     ...sayGone(order.moves, position.side),

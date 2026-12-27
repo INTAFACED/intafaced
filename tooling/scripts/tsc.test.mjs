@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { compilerArgsOf, planOf, run, shouldEnsureBuilt, threadsOf } from './tsc.mjs';
+import { compilerArgsOf, compilerEnvOf, planOf, run, shouldEnsureBuilt, threadsOf } from './tsc.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = fileURLToPath(new URL('./tsc.mjs', import.meta.url));
@@ -77,6 +77,39 @@ const emitRuns = Promise.all([
   emitWith('emit-local-turbo', { TURBO_HASH: 'turbo-local' }),
   emitWith('emit-ci-turbo', { CI: 'true', TURBO_HASH: 'turbo-ci' }),
 ]);
+
+/** A type error, built while its package's typecheck runs apart (on CI), the same without, and what only the writing-out can find wrong. */
+const APART = { CI: 'true', TURBO_HASH: 'turbo-ci', TYPES_CHECKED_APART: '1' };
+const WRONG = "export const a: number = 'bad';\n";
+const UNNAMED = 'class Hidden {\n  private x = 1;\n}\nexport const a = class extends Hidden {\n  private y = 1;\n};\n';
+const apartRuns = Promise.all(
+  [
+    ['apart', EMITS, WRONG, ['-p', 'tsconfig.json'], APART],
+    ['apart-check', EMITS, WRONG, ['-p', 'tsconfig.json', '--noEmit'], APART],
+    ['not-apart', EMITS, WRONG, ['-p', 'tsconfig.json'], { ...APART, TYPES_CHECKED_APART: '' }],
+    ['off-ci', EMITS, WRONG, ['-p', 'tsconfig.json'], { TURBO_HASH: 'local', TYPES_CHECKED_APART: '1' }],
+    ['unwritable', { ...EMITS, declaration: true }, UNNAMED, ['-p', 'tsconfig.json'], APART],
+  ].map(([name, options, text, args, env]) =>
+    wrapper(args, { cwd: onePackage(name, options, text), env: { ...envWithout('CI', 'TURBO_HASH', 'TYPES_CHECKED_APART'), ...env } }),
+  ),
+);
+
+test('a build leaves the type check to the typecheck task only on CI and only when told so; what it cannot write out still fails it', async () => {
+  const [apart, check, notApart, offCi, unwritable] = await apartRuns;
+  assert.equal(apart.status, 0, apart.stdout);
+  assert.equal(readFileSync(join(PACKAGES, 'apart', 'dist', 'a.js'), 'utf8').includes("a = 'bad'"), true);
+  for (const [name, bad] of Object.entries({ check, notApart, offCi })) {
+    assert.notEqual(bad.status, 0, name);
+    assert.match(bad.stdout, /src\/a\.ts\(1,14\): error TS2322/, name);
+  }
+  assert.notEqual(unwritable.status, 0);
+  assert.match(unwritable.stdout, /error TS4\d+/);
+});
+
+test('the compiler tidies its memory less often on CI, and never against what the caller asks', () => {
+  assert.deepEqual(compilerEnvOf({}), {});
+  assert.deepEqual(compilerEnvOf({ CI: 'true', GOGC: '50' }), { CI: 'true', GOGC: '50', GOMEMLIMIT: '3GiB' });
+});
 
 test('a type error fails the check every time, in the file that has it and in the ones that use it', async () => {
   const { before, rounds } = await broken;
