@@ -1,21 +1,13 @@
-const { spawnSync } = await import('node:child_process');
-const fs = await import('node:fs');
-const os = await import('node:os');
-print('cpus', os.cpus().length, os.cpus()[0].model, 'mem', Math.round(os.totalmem()/2**30));
-// a build of its own, with source maps and what each file is made of
-fs.writeFileSync('apps/customer/x10.config.ts', `
-import base from './vite.config';
-import { writeFileSync } from 'node:fs';
-export default async (env: any) => {
-  const c: any = await (typeof base === 'function' ? (base as any)(env) : base);
-  c.build.sourcemap = true; c.build.outDir = '/tmp/x10-dist'; c.build.emptyOutDir = true;
-  c.plugins.push({ name: 'x10', enforce: 'post', generateBundle(_: any, bundle: any) {
-    const out: any = {};
-    for (const f of Object.values(bundle) as any[]) if (f.type === 'chunk') out[f.fileName] = { size: f.code.length, imports: f.imports, dynamicImports: f.dynamicImports, modules: Object.fromEntries(Object.entries(f.modules).map(([id, m]: any) => [id.replace(process.cwd().replace(/apps.customer$/, ''), ''), m.renderedLength ?? m.code?.length])) };
-    writeFileSync('/tmp/x10-modules.json', JSON.stringify(out));
-  } });
-  return c;
-};`);
-const r = spawnSync('node_modules/.bin/vite', ['build', '--config', 'x10.config.ts'], { cwd: 'apps/customer', encoding: 'utf8', maxBuffer: 1 << 27, env: { ...process.env } });
-print(r.status, (r.stdout || '').slice(-1500), (r.stderr || '').slice(-1500));
-print(fs.existsSync('/tmp/x10-modules.json') ? fs.statSync('/tmp/x10-modules.json').size : 'none');
+// exact minified bytes of every module, from the source maps
+const fs = await import('node:fs'); const path = await import('node:path');
+const dir='/tmp/x10-dist/assets';
+const V={}; 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c,i)=>V[c]=i);
+const out={};
+for (const f of fs.readdirSync(dir).filter(f=>f.endsWith('.js.map'))) {
+  const m=JSON.parse(fs.readFileSync(path.join(dir,f),'utf8')); const code=fs.readFileSync(path.join(dir,f.slice(0,-4)),'utf8').split('\n');
+  const by={}; let src=0;
+  m.mappings.split(';').forEach((line,l)=>{ let col=0,prev=null; const segs=[]; if(line) for(const s of line.split(',')){ const n=[];let v=0,sh=0; for(const c of s){const d=V[c]; v|=(d&31)<<sh; if(d&32) sh+=5; else {n.push(v&1?-(v>>1):v>>1); v=0; sh=0;}} col+=n[0]; if(n.length>1){src+=n[1]; segs.push([col,src]);} else segs.push([col,-1]); }
+    const len=(code[l]??'').length; for(let i=0;i<segs.length;i++){ const end=i+1<segs.length?segs[i+1][0]:len; const k=segs[i][1]<0?'(none)':m.sources[segs[i][1]]; by[k]=(by[k]||0)+end-segs[i][0]; } if(segs.length&&segs[0][0]>0) by['(none)']=(by['(none)']||0)+segs[0][0]; });
+  const clean={}; for(const [k,n] of Object.entries(by)) clean[k.replace(/^(\.\.\/)+/,'').replace(/^.*?(apps\/customer|packages|node_modules)\//,'$1/')]=n; out[f.slice(0,-4)]=clean;
+}
+fs.writeFileSync('/tmp/x10-bytes.json', JSON.stringify(out)); print(Object.keys(out).length);
