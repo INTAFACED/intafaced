@@ -26,7 +26,7 @@ export async function trials(k) {
 
   // --- the nursery ---------------------------------------------------------------------------------------------------------------
   result.nursery = {};
-  for (const [name, desk] of [
+  for (const [name, desk] of process.env.RULER_MODE === 'try' ? [] : [
     ['test-venue', false],
     ['trade', true],
   ]) {
@@ -80,6 +80,20 @@ export async function trials(k) {
       });
     },
   };
+  // A package with a compiled part for this machine stays where it is, and is loaded from there.
+  const native = {
+    name: 'native-stays',
+    setup(build) {
+      build.onResolve({ filter: /^[^./]/ }, async ({ path: id, resolveDir, kind, pluginData }) => {
+        if (pluginData === 'asked' || id.startsWith('node:')) return null;
+        const at = await build.resolve(id, { resolveDir, kind, pluginData: 'asked' });
+        if (at.errors.length || !at.path.includes('/node_modules/')) return null;
+        const root = /^.*\/node_modules\/(?:@[^/]+\/)?[^/]+/.exec(at.path)?.[0];
+        const says = root ? fs.readFileSync(path.join(root, 'package.json'), 'utf8') : '';
+        return /"napi"|"gypfile"|node-gyp|"binary"\s*:/.test(says) ? { path: at.path, external: true } : null;
+      });
+    },
+  };
   const from = Date.now();
   const made = await esbuild.build({
     entryPoints: Object.fromEntries(nodes.map(([name]) => [name, `services/svc-${name}/dist/index.js`])),
@@ -96,7 +110,7 @@ export async function trials(k) {
     logLevel: 'silent',
     external: ['pg-native', 'bufferutil', 'utf-8-validate'],
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
-    plugins: [own],
+    plugins: [own, native],
   });
   const files = fs.readdirSync(out);
   say(`\n== one bundle for all: ${files.length} files, ${round(files.reduce((s, f) => s + fs.statSync(path.join(out, f)).size, 0) / 1e6)} MB, made in ${Date.now() - from} ms`);
