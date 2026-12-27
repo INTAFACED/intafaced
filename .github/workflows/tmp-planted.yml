@@ -1,0 +1,76 @@
+# Temporary (project-state#5738): plants one mistake at a time and asks which tests notice it. Deleted with its branch.
+name: Planted mistakes (temporary)
+on:
+  push:
+    branches: ['walk/lasting*']
+permissions:
+  contents: read
+concurrency:
+  group: planted-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  planted:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 14
+      matrix:
+        id:
+          - 'clean-partner|short|early meanwhile proof fewer between old-answers'
+          - 'clean-partner|long|sixth seventh'
+          - 'clean-payout|long|attack contract desk'
+          - 'p05|short|between'
+          - 'p06|long|seventh'
+          - 'p07|long|sixth'
+          - 'p08|long|sixth'
+          - 'p12|short|old-answers'
+          - 'q08|long|attack'
+          - 's01|short|early'
+          - 's02|short|early'
+          - 's03|short|meanwhile'
+          - 's04|short|meanwhile'
+          - 's07|short|proof'
+          - 's10|short|fewer'
+          - 's12|long|sixth'
+          - 'c04|long|contract'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - if: ${{ !startsWith(matrix.id, 'p') && !startsWith(matrix.id, 's') && !startsWith(matrix.id, 'clean-partner') }}
+        uses: ./.github/actions/anvil
+        with:
+          path: ${{ runner.temp }}/anvil
+      - if: ${{ !startsWith(matrix.id, 'p') && !startsWith(matrix.id, 's') && !startsWith(matrix.id, 'clean-partner') }}
+        run: |
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/solc" https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v0.8.28+commit.7893614a
+          echo "9a0fb7e0db2c0641dbae1c5cc645dc686820c83af516226abb1c0a2f76636f25  $RUNNER_TEMP/solc" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/solc"
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm --filter "@intafaced/svc-payout-desk^..." --filter "@intafaced/svc-partner-desk^..." run build
+      - name: Test
+        env:
+          ID: ${{ matrix.id }}
+          ANVIL: ${{ runner.temp }}/anvil
+          SOLC: ${{ runner.temp }}/solc
+        run: |
+          mkdir -p /tmp/out
+          IFS='|' read -r id config runs <<< "$ID"
+          case "$id" in clean*) echo "NOTHING PLANTED $id" > /tmp/out/result.txt;; *) node services/planted.mjs plant "$id" | tee /tmp/out/result.txt;; esac
+          case "$id" in p*|s*|clean-partner) cd services/svc-partner-desk;; *) cd services/svc-payout-desk;; esac
+          files=(); for r in $runs; do files+=("test/e2e/$r.test.ts"); done
+          extra=(); [ "$config" = long ] && extra=(-c vitest.long.config.ts)
+          NO_COLOR=1 npx vitest run "${extra[@]}" --reporter=verbose "${files[@]}" > /tmp/out/test.txt 2>&1 && says=GREEN || says=RED
+          echo "$id $runs ($config): $says $(grep -hE '^ +Tests |^ +Duration' /tmp/out/test.txt | cut -c1-60 | tr -s ' ' | tr '\n' ' ')" | tee -a /tmp/out/result.txt
+          grep -hE '^ +(FAIL) |^Error:|does not build' /tmp/out/test.txt | cut -c1-220 | sort -u | head -12 | tee -a /tmp/out/result.txt
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: out-${{ strategy.job-index }}
+          path: /tmp/out
+          if-no-files-found: ignore
