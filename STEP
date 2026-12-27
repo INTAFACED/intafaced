@@ -7,8 +7,7 @@ const hold = async () => { const b = P.getByRole('button',{name:/^Hold to/i}).la
 const shut = async () => { for (let i=0;i<3 && await P.locator('[role=dialog]:visible').count();i++){ await P.keyboard.press('Escape'); await P.waitForTimeout(350);} };
 const homeSays = async () => { const b=(await P.locator('body').innerText()); for (const k0 of ['Everything you have','Open trades','In the last 24 hours','What you own','Comes next']) { const i=b.indexOf(k0); print(' ',k0,'=>', i<0?'(absent)':b.slice(i,i+130).replace(/\n+/g,' | ')); } };
 const cash = async () => print('exchange:', kit.bookLine(await kit.venueBook(user)), '| money', (Number(await kit.venueMoney(user))/1e18).toFixed(6));
-await P.getByRole('button',{name:'Search or say what to do'}).tap(); await P.waitForTimeout(700);
-await T.snap('31-search-open');
+await P.getByLabel('Search or say what to do').first().tap(); await P.waitForTimeout(700);
 await P.keyboard.type('short 50 dollars of ether with a stop at 5%',{delay:15}); await P.waitForTimeout(1000);
 print('TYPED INTO', await P.evaluate(()=>document.activeElement?.tagName+':'+document.activeElement?.value));
 await T.snap('32-search-typed');
