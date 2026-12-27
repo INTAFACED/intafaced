@@ -1,0 +1,8 @@
+const urls = new Map();
+const h = await home('phone'); const p = h.page;
+p.on('request', r => { if (['fetch','xhr'].includes(r.resourceType())) { const u = new URL(r.url()); let extra=''; const d = r.postData(); if (d) { const m = d.match(/"(method|type)"\s*:\s*"([^"]+)"/); if (m) extra = m[2]; } const k = r.method()+' '+u.host+u.pathname.replace(/0x[0-9a-fA-F]+/g,'X').slice(0,80)+' '+extra; urls.set(k, (urls.get(k)||0)+1); } });
+p.on('websocket', ws => urls.set('WS '+new URL(ws.url()).host+new URL(ws.url()).pathname, 1));
+await p.reload(); await p.waitForTimeout(15000);
+print([...urls].map(([k,v])=>k+' x'+v).join('\n'));
+await h.snap('home-top');
+print((await p.locator('body').innerText()).slice(0,700));
