@@ -492,14 +492,20 @@ jobs:
           else echo "docs only: nothing to build or typecheck"; fi
           if [ "$EVENT" = push ] && [ "$FULL" != true ]; then pnpm turbo run build typecheck '--filter=./packages/*' '--filter=./services/*' '--filter=./tooling/*' --filter=@intafaced/customer; fi
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
-      - name: LAB how many checkers
+      - name: LAB each task alone
+        env:
+          TURBO_RUN_SUMMARY: true
+          TYPES_CHECKED_APART: 1
         run: |
-          set +e
-          tsc=$PWD/node_modules/typescript/lib/tsc.js
-          for round in 1 2; do for p in apps/customer apps/admin services/svc-trade services/svc-payout-desk packages/contracts; do for n in 1 2 4; do
-            cd $GITHUB_WORKSPACE/$p
-            /usr/bin/time -f "LAB $p checkers $n: %e s, %U user %S sys, %M KB" node $tsc -p tsconfig.json --noEmit --checkers $n > /tmp/out 2> /tmp/err; echo "LAB exit $? $(tail -1 /tmp/err)"
-          done; done; done
+          rm -rf .turbo/runs
+          while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
+          /usr/bin/time -f "LAB all: %e s, %U user %S sys" pnpm turbo run build typecheck --force --concurrency=1 > /tmp/out 2>&1; tail -1 /tmp/out
+          node -e '
+            const fs = require("fs");
+            for (const f of fs.readdirSync(".turbo/runs")) {
+              const r = JSON.parse(fs.readFileSync(".turbo/runs/" + f, "utf8"));
+              for (const t of r.tasks) if (t.execution) console.log("LAB", ((t.execution.endTime - t.execution.startTime) / 1000).toFixed(1), t.taskId);
+            }'
       - name: Keep only this run's cache entries
         id: turbo-prune
         run: |
