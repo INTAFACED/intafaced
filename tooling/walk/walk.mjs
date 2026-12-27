@@ -97,8 +97,18 @@ async function ready() {
 }
 const remote = (branch) => `refs/remotes/origin/${branch}`;
 const has = (ref) => git(['rev-parse', '-q', '--verify', ref]).catch(() => null);
-const fetchRef = (branch) =>
-  git(['fetch', '-q', '--depth=1', '--filter=blob:none', '--no-tags', 'origin', `+refs/heads/${branch}:${remote(branch)}`]);
+/** The newest commit of each branch. Two starts at once share the file that says how deep this copy goes, so one waits for the other. */
+async function fetchRefs(branches) {
+  const refs = [...new Set(branches)].map((branch) => `+refs/heads/${branch}:${remote(branch)}`);
+  for (let go = 1; ; go++) {
+    try {
+      return await git(['fetch', '-q', '--depth=1', '--filter=blob:none', '--no-tags', 'origin', ...refs]);
+    } catch (e) {
+      if (go === 8 || !/shallow|lock/.test(e.message)) throw e;
+      await wait(300 * go);
+    }
+  }
+}
 
 /** What a step may say in public. Our beta's address becomes the walk's own. */
 export function toSend(code) {
@@ -185,7 +195,7 @@ async function answer(run, name, out) {
 async function start({ out, branch, commit: wanted, first = null, say = console.log }) {
   await ready();
   const tool = process.env.WALK_TOOL || 'main';
-  await Promise.all([...new Set(['walks/root', tool, ...(branch ? [branch] : [])])].map(fetchRef));
+  await fetchRefs(['walks/root', tool, branch ?? 'main']);
   const app = wanted ?? (await git(['rev-parse', remote(branch ?? 'main')]));
   if (!/^[0-9a-f]{40}$/.test(app)) throw new Error('--at needs a whole commit id');
   const n = await claim();
