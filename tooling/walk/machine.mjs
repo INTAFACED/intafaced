@@ -210,6 +210,7 @@ async function stand() {
     if (opened[size]) return opened[size];
     return (opened[size] = size === 'laptop' ? await kit.openTester({ size }) : await kit.sameAt(size, await open(), who));
   };
+  kit.here.open = open;
   const home = async (size = 'laptop') => kit.home(await open(size), who);
   let user = null;
   const screens = async (print) => {
