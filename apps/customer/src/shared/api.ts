@@ -5,6 +5,7 @@ import {
   type ProcedureRecord,
   type TrpcTransport,
 } from '@intafaced/contracts/procedure';
+import { takeEarlyPrices } from './early-prices';
 import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
 import { canWaitForPolls, gatherer, readParsedBody } from './together';
 import { trpcBatcher } from './trpc-batch';
@@ -176,7 +177,8 @@ export function createApiClient(
     try {
       const kept =
         method === 'GET'
-          ? (takePrimed(primedKey(url, token, credentials)) ??
+          ? (takeEarlyPrices(url) ??
+            takePrimed(primedKey(url, token, credentials)) ??
             (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, requestOptions.signal) : undefined) ??
             (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
               ? batcher(url, token, credentials, controller.signal, canWaitForPolls(requestOptions.signal))

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
+import { askPricesEarly } from '../shared/early-prices';
 import { askEarly } from '../shared/early-question';
 import { NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
 
@@ -75,7 +76,8 @@ export const STILL = `function (desk, narrow, W, H) {
 }`;
 
 /**
- * What runs in the head, before any file of the app is there: it asks who is signed in, and asks for the files of the page that this address opens.
+ * What runs in the head, before any file of the app is there: it asks who is signed in and what everything costs, and for the files of the page that this
+ * address opens.
  * Each file names the next one only once it runs, a step to the server every time, so all of them are asked for here, in one.
  */
 export const bootScript = (files: PageFiles) => `(function () {
@@ -85,6 +87,8 @@ export const bootScript = (files: PageFiles) => `(function () {
   var narrow = Math.min(screen.width, screen.height) < ${NARROW} || innerWidth < ${NARROW};
   var path = location.pathname.replace(/(.)\\/+$/, '$1');
   var page = ${JSON.stringify(PAGES)}[path] || 'home';
+  if (page !== 'door') try {${askPricesEarly}
+  } catch (e) {}
   if ((path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
     // Read now: the app takes the film's words out of the address as soon as it starts.
     var seat = (${SEAT})(location.search), held = document.createElement('link');
