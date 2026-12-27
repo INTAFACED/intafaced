@@ -5,6 +5,10 @@ import { chromium } from 'playwright-core';
 import { livePrices } from '../apps/customer/speed/replay.mjs';
 import { recording, serve } from './server.mjs';
 const [dists, out] = process.argv.slice(2);
+// slow-first and slow-back: the same with the processor at a quarter of its speed, on one size and one line.
+const CPU = process.env.PART?.startsWith('slow-') ? 4 : 1;
+if (CPU > 1) Object.assign(process.env, { PART: process.env.PART.slice(5), SIZES: 'win', LINES_MBIT: '10', TIMES: '7', CACHED: '12' });
+const AT = CPU > 1 ? ' a quarter of the speed' : '';
 fs.mkdirSync(out, { recursive: true });
 const SIZES = { win: { viewport: { width: 1536, height: 730 }, deviceScaleFactor: 1.25 }, mac: { viewport: { width: 1710, height: 980 }, deviceScaleFactor: 2 } };
 const only = (process.env.SIZES ?? 'win,mac').split(','), LINES = (process.env.LINES_MBIT ?? '50,10,4').split(',').map(Number), TIMES = +(process.env.TIMES ?? 5);
@@ -57,6 +61,7 @@ async function open(which, size, line, { film, hold, trace, server = servers[whi
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1, maxWidth: SIZES[size].viewport.width, maxHeight: SIZES[size].viewport.height });
   }
   if (trace) await browser.startTracing(page, { path: trace, categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'loading', 'blink.user_timing', 'cc', 'viz', 'toplevel', 'blink'] });
+  if (CPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU });
   await page.goto('/trade/futures', { waitUntil: 'commit' });
   return { page, context, frames, errors, release };
 }
@@ -126,12 +131,12 @@ if (does('back')) {
       got[which].push(at);
       await context.close();
     }
-    console.log(`KEPT ${process.platform} ${size} ${line}: ${kept} of ${got.new.length} came back to a picture${kept < got.new.length ? ', SO THESE NUMBERS SAY LITTLE' : ''}`);
+    console.log(`KEPT ${process.platform}${AT} ${size} ${line}: ${kept} of ${got.new.length} came back to a picture${kept < got.new.length ? ', SO THESE NUMBERS SAY LITTLE' : ''}`);
     if (!line) {
       const turns = got.old.map((one, i) => got.new[i]['desk seen'] - one['desk seen']).filter(Number.isFinite), all = (which) => got[which].map((x) => Math.round(x['desk seen'] ?? NaN)).sort((a, b) => a - b).join(' ');
-      console.log(`CACHED ${process.platform} ${size}: the desk ${mid(got.old.map((x) => x['desk seen']))} -> ${mid(got.new.map((x) => x['desk seen']))}, turn by turn ${mid(turns)} ms (${turns.filter((t) => t > 0).length} of ${turns.length} later); old ${all('old')}; new ${all('new')}`);
+      console.log(`CACHED ${process.platform}${AT} ${size}: the desk ${mid(got.old.map((x) => x['desk seen']))} -> ${mid(got.new.map((x) => x['desk seen']))}, turn by turn ${mid(turns)} ms (${turns.filter((t) => t > 0).length} of ${turns.length} later); old ${all('old')}; new ${all('new')}`);
     }
-    for (const which of ['old', 'new']) console.log(`BACK ${process.platform} ${size} ${line ? 'new version, ' + line + ' Mbit/s' : 'all in the cache'} ${which}: ` + NAMES.map((name) => `${name} ${mid(got[which].map((x) => x[name])) ?? '-'}`).join(', '));
+    for (const which of ['old', 'new']) console.log(`BACK ${process.platform}${AT} ${size} ${line ? 'new version, ' + line + ' Mbit/s' : 'all in the cache'} ${which}: ` + NAMES.map((name) => `${name} ${mid(got[which].map((x) => x[name])) ?? '-'}`).join(', '));
   }
   for (const [which, s] of Object.entries(people)) console.log(which, 'not recorded:', [...s.missing].slice(0, 12)), s.close();
 }
@@ -151,7 +156,7 @@ for (const size of only) for (const line of LINES) {
     all.push({ which, size, line, n, ...m, errors });
     await context.close();
   }
-  for (const which of ['old', 'new']) if (got[which].length) console.log(`RESULT ${process.platform} ${size} ${line ? 'new version, ' + line + ' Mbit/s' : 'all in the cache'} ${which}: ` + NAMES.map((name) => `${name} ${mid(got[which].map((x) => x[name])) ?? '-'}`).join(', ') + `   [first paint ${got[which].map((x) => Math.round(x['first-paint'])).join(' ')}; whole ${got[which].map((x) => Math.round(x['whole seen'])).join(' ')}]`);
+  for (const which of ['old', 'new']) if (got[which].length) console.log(`RESULT ${process.platform}${AT} ${size} ${line ? 'new version, ' + line + ' Mbit/s' : 'all in the cache'} ${which}: ` + NAMES.map((name) => `${name} ${mid(got[which].map((x) => x[name])) ?? '-'}`).join(', ') + `   [first paint ${got[which].map((x) => Math.round(x['first-paint'])).join(' ')}; whole ${got[which].map((x) => Math.round(x['whole seen'])).join(' ')}]`);
 }
 fs.writeFileSync(path.join(out, 'all.json'), JSON.stringify(all, null, 1));
 }
@@ -318,7 +323,7 @@ if (does('first')) for (const size of only) for (const which of ['old', 'new']) 
   await context.close();
 }
 if (does('first')) for (const which of ['old', 'new']) if (servers[which]) {
-  const { page, context } = await open(which, 'win', 50, { trace: path.join(out, `trace-${which}.json`) });
+  const { page, context } = await open(which, 'win', CPU > 1 ? 10 : 50, { trace: path.join(out, `trace-${which}.json`) });
   await page.waitForFunction(() => window.__m?.at['whole seen'], null, { timeout: 15000 }).catch(() => {});
   await browser.stopTracing();
   await context.close();
