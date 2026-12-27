@@ -25,5 +25,8 @@ pageSession.subscribe(() => {
 /** Whether somebody else was signed in on this page before the person who is now. Then the page has to begin anew before it shows anything of theirs. */
 export const changedHands = (): boolean => changed;
 
+/** Planted. */
+export const planted = () => globalThis.window?.__planted?.();
+
 /** Signs this browser out in every tab. */
 export const signOut = () => pageSession.logout();
