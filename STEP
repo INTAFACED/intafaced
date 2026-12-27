@@ -27,14 +27,21 @@ const record = async (p) => {
     }, 50);
   });
 };
-await record(page);
-const rig = await install(page);
-const runs = { plain: [], year: [{ re: /pastPrices|dayLines|marketDays|candles\?[^ ]*interval=1d/i, ms: 9000 }], worth: [{ re: /\/venue\/(account-summary|balances)/, ms: 9000 }], markets: [{ re: /\/venue\/(markets|market-states)/, ms: 9000 }] };
-for (const [name, slow] of Object.entries(runs)) {
-  rig.slow = slow; rig.hits.clear();
-  await page.evaluate(() => { try { localStorage.clear(); } catch {} });
-  await page.goto('https://app.local-test.invalid/trade/perps?symbol=SOL-PERP'); await page.waitForTimeout(28000);
-  print(name, await page.evaluate(() => window.said), [...rig.hits].filter(x=>x.startsWith('slow')).slice(0,6));
-}
-rig.slow = [];
-await t.snap('desk-after-slow');
+const run = async (p, url, name, slow, fail = null) => {
+  const rig = p.context().rig; rig.slow = slow; rig.fail = fail; rig.hits.clear();
+  await p.evaluate(() => { try { localStorage.clear(); } catch {} });
+  await p.goto('https://app.local-test.invalid' + url); await p.waitForTimeout(22000);
+  print(name, await p.evaluate(() => window.said), [...rig.hits].length + ' reads held or failed');
+};
+const year = /pastPrices|dayLines|marketDays|candles\?[^ ]*interval=1d/i, worth = /\/venue\/(account-summary|balances)/;
+await run(page, '/home', 'computer home, year late', [{ re: year, ms: 9000 }]);
+await run(page, '/home', 'computer home, worth late', [{ re: worth, ms: 9000 }]);
+await t.snap('home-sentence');
+const ph = await home('phone'); const p = ph.page; await record(p); const r = await install(p);
+await run(p, '/home', 'phone, year late', [{ re: year, ms: 9000 }]);
+await ph.snap('home-sentence');
+await run(p, '/home', 'phone, worth late', [{ re: worth, ms: 9000 }]);
+await run(page, '/trade/perps?symbol=SOL-PERP', 'desk, year unreadable', [], year);
+await t.snap('desk-year-unread');
+await run(p, '/home', 'phone, year unreadable', [], year);
+r.fail = null; r.slow = []; page.context().rig.fail = null;
