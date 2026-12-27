@@ -40,6 +40,7 @@ it('nothing the reader loads can sign: every import is followed to its end', () 
   expect(builtinModules).toContain('zlib');
   expect(files.filter((file) => !file.startsWith('market-reader/'))).toEqual([
     'ledger-client/src/money.ts',
+    'venue-hyperliquid/src/inflate.ts',
     'venue-hyperliquid/src/l2-book.ts',
     'venue-hyperliquid/src/margin-tables.ts',
     'venue-hyperliquid/src/public-wire.ts',
