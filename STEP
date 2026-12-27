@@ -6,11 +6,9 @@ const hold = async () => { const b = page.getByRole('button',{name:/^Hold to/i})
 const shut = async () => { for (let i=0;i<3 && await page.locator('[role=dialog]:visible').count();i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(350);} };
 const homeSays = async () => { const b=(await page.locator('body').innerText()); for (const k0 of ['Everything you have','Open trades','In the last 24 hours','What you own','Comes next']) { const i=b.indexOf(k0); print(' ',k0,'=>', i<0?'(absent)':b.slice(i,i+130).replace(/\n+/g,' | ')); } };
 const cash = async () => print('exchange:', kit.bookLine(await kit.venueBook(user)), '| money', (Number(await kit.venueMoney(user))/1e18).toFixed(6));
-await D().locator('input:visible').first().fill('50'); await page.waitForTimeout(700);
-print('FORM', await tail(600)); print('BTNS', await btns());
-await t.snap('17-buy-50');
-const go = D().getByRole('button',{name:/^(review|buy|hold)/i}).last(); print('GO', await go.innerText());
-if (!/^hold/i.test(await go.innerText())) { await go.click(); await page.waitForTimeout(1200); }
-print('REVIEW', await tail(900)); await t.snap('18-buy-review');
-await hold(); await t.snap('19-bought'); print('AFTER', await tail(700)); await cash();
-await shut(); await t.snap('20-home-with-sol'); await homeSays();
+await page.getByText('0.82941').first().click(); await page.waitForTimeout(1200);
+print('SOL ROOM', await tail(500)); print('BTNS', await btns()); await t.snap('21-sol-room');
+const s = D().getByRole('button',{name:/^sell/i}); print('sell buttons', JSON.stringify(await s.allInnerTexts()));
+await s.last().click(); await page.waitForTimeout(1000); await t.snap('22-sell-form');
+print('SELL FORM', await tail(700)); print('BTNS', await btns());
+const inp = D().locator('input:visible'); print('INPUT', await inp.count(), await inp.count() ? JSON.stringify(await inp.first().inputValue()) : '');
