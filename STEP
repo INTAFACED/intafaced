@@ -1,13 +1,4 @@
-const marks = async () => (await page.$$eval('[data-pick]', els => els.map(e => e.getAttribute('data-pick') + '=' + e.getAttribute('aria-label').split(',')[0]))).join(' ');
-const sym = () => new URL(page.url()).searchParams.get('symbol');
-const rows = async () => (await page.locator('button.pickRow:visible').allInnerTexts()).map(x => x.split(/\s+/)[0]);
-const state = async (what) => print(what, 'url', sym(), '|', await marks(), '| list open:', await page.locator('button.pickRow:visible').count());
-const viaMenu = async (box) => { await page.locator(`[data-menu="${box}"]`).click(); await page.locator('button:visible', { hasText: /^\s*Change market\s*$/ }).click(); await page.waitForTimeout(800); };
-const viaMark = async (box) => { await page.locator(`[data-pick="${box}"]`).click(); await page.waitForTimeout(800); };
-const pickRow = async (coin) => { print('list', await rows()); await page.locator('button.pickRow:visible').filter({ hasText: new RegExp('^\\s*' + coin) }).first().click(); await page.waitForTimeout(2000); };
-await page.keyboard.press('Escape'); await state('start');
-await viaMenu('book1'); await t.snap('menu-list'); await pickRow('SOL'); await state('book menu SOL'); await t.snap('after-book-menu-sol');
-await viaMark('book1'); await pickRow('HYPE'); await state('book mark HYPE'); await t.snap('after-book-mark-hype');
-await viaMenu('chart2'); await pickRow('ZEC'); await state('chart2 menu ZEC');
-await viaMark('chart3'); await pickRow('HYPE'); await state('chart3 mark HYPE'); await t.snap('after-own-box');
-await viaMark('book1'); await page.getByRole('textbox', { name: 'Find market' }).fill('eth'); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); await state('typed eth + Enter');
+const p = await home('phone'); const pg = p.page;
+await pg.getByText('Desk',{exact:true}).last().click({timeout:5000}).catch(async e=>{print('no Desk entry on phone:', e.message.split('\n')[0])}); await pg.waitForTimeout(3000);
+print('path', new URL(pg.url()).pathname, 'box menus', await pg.locator('[data-menu]:visible').count(), 'box marks', await pg.locator('[data-pick]:visible').count());
+await p.snap('phone');
