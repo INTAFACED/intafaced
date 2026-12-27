@@ -146,8 +146,8 @@ test('dollars stand to the last digit that moved, and never more of a coin than 
   expect(listed('deposit', '1023.005', true)).toBe('+$1,023.005');
   expect(['24', '0.125', '1024.005', '24.000001'].map((x) => sumIn('USDC', x))).toEqual(['$24.00', '$0.125', '$1,024.005', '$24.000001']);
   expect(['0.123456789', '836.965659', '0.000000019'].map((x) => sumIn('BTC', x))).toEqual([
-    '0.12345678 BTC',
-    '836.96565 BTC',
+    '0.12345678… BTC',
+    '836.96565… BTC',
     '0.000000019 BTC',
   ]);
 });
