@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// Being measured for #19371: this file as main has it.
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiClient } from '../../shared/api';
 import { accountChanged, accountHeard } from '../../shared/account-stands';

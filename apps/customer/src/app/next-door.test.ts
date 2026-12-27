@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// Being measured for #19371: this file as main has it.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const USER = '11111111-1111-4111-8111-111111111111';

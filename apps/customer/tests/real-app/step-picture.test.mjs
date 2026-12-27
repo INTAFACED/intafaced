@@ -1,3 +1,4 @@
+// Being measured for #19371: this file as main has it.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fromTop, pageText, takePicture } from './step-picture.mjs';
 import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from './test-browser.mjs';
