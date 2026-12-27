@@ -3663,6 +3663,14 @@ Your long #, ends at its stop → 5× | −$535.50
 Your long #, worth # → 5× $8,543 | +$263.50
 Your long gets smaller → 50,250 | +2.53%
 Your long, still open → +$263.50
+Your money in it @ desk sure → $299.98
+Your money in it @ glass if → $299.98
+Your money in it @ glass sure → $299.98
+Your money in it @ phone sure → $299.98
+Your money in it, at # @ desk sure → 4× | $174.99 | 8× | $160.00
+Your money in it, at # @ glass if → 4× | $174.99 | 8× | $160.00
+Your money in it, at # @ glass sure → 4× | $174.99 | 8× | $160.00
+Your money in it, at # @ phone sure → 4× | $174.99 | 8× | $160.00
 Your open trades → +$520.34
 Your order filled → $469.13
 Your other coins have no auto-sell, worth → $100.39
@@ -4101,6 +4109,8 @@ You pay at most → $99.99
 You sell: # → 0.01
 Your coins @ column worth → +$74.95
 Your coins @ glass worth → +$69.10
+Your money in it, at # @ glass sure → 4× | $174.99
+Your money in it, at # @ phone sure → 4× | $174.99
 Your trades @ column worth → +$491.66
 Your trades @ glass worth → +$445.66
 buy at # → 2,911.6 | −$80.46
@@ -4345,6 +4355,8 @@ You pay at most → $99.99
 You sell: # → 0.01
 Your coins @ column worth → +$74.95
 Your coins @ glass worth → +$69.10
+Your money in it, at # @ glass sure → 4× | $174.99
+Your money in it, at # @ phone sure → 4× | $174.99
 Your trades @ column worth → +$491.66
 Your trades @ glass worth → +$445.66
 for a loss of about → $39.56
@@ -5251,6 +5263,7 @@ Your long #, ~ @ asked my → 5×
 Your long #, ~ @ asked when → 5×
 Your long gets smaller → 151.30 | −3.07%
 Your long, still open → −$330.79 | +$331.50
+Your money in it, at # @ glass if → 4× | $87.50
 Your other coins have no auto-sell, worth → $357.73
 Your price → 3,200.0
 Your stop at # sells # SOL on the way. → 133.70 6.25
@@ -5969,6 +5982,8 @@ Your long # → 1× | +$50.25
 Your long #, after your buy at # → 1× 49,050 | −$177.00 | −$106.00 | −$1,182.00
 Your long #, worth # → 1× $1,005 | +$9.00
 Your long, still open → +$9.00
+Your money in it @ desk sure → $1,499.91
+Your money in it, at # @ glass if → 4× | $87.50
 Your trades @ asked what → −$177.00 | −$1,986.00 | −$478.50
 Your trades @ glass if → −$177 | +$121
 Your trades are worth # times what lies in trading → 0.2
