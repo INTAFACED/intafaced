@@ -934,6 +934,17 @@ body {
     color: var(--w3);
   }
 }
+/* The one sentence in two lines with its button, and the same room before it is there: what stands under it doesn't move when it comes, says another thing or loses its button. */
+.home .one-line-pane {
+  flex: none;
+  min-height: 146px;
+}
+/* In a narrow column a sum that can't be read takes a third line. */
+@media (min-width: 1021px) and (max-width: 1279px) {
+  .home .one-line-pane {
+    min-height: 166px;
+  }
+}
 .home .needs {
   flex: none;
   & .list {
@@ -1009,6 +1020,16 @@ body {
 .home .coming.short {
   flex: none;
 }
+/* All its lines with what moves most under them. Where the cards above take more than usual it gives way, down to what it can show whole. */
+@media (min-width: 1021px) {
+  .home .coming.many {
+    flex: 0 1 calc(52px + 30px * var(--rows));
+    min-height: 0;
+    & ~ .movers {
+      min-height: 142px;
+    }
+  }
+}
 .home .while {
   flex: none;
 }
@@ -1038,6 +1059,10 @@ body {
 .home :is(.coins, .coming, .offer, .movers) .list {
   display: flex;
   flex-direction: column;
+}
+/* A line of words is as high as the row that takes its place. */
+.home :is(.coins, .while) .list > .words {
+  min-height: 30px;
 }
 .home :is(.have, .soon) {
   flex: 1 0 30px;
