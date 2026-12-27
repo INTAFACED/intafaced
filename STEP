@@ -1,0 +1,36 @@
+let line = null, cut = false;
+await page.routeWebSocket(/\/ws\/stream/, (ws) => {
+  const server = ws.connectToServer();
+  line = ws;
+  ws.onMessage((m) => server.send(m));
+  server.onMessage((m) => {
+    let b; try { b = JSON.parse(String(m)); } catch { b = null; }
+    if (b && b.ch === 'trades') { line.market = b.market; if (cut) return; }
+    ws.send(m);
+  });
+});
+await page.route(/\/venue\/(public-)?trades\?/, async (r) => { if (!cut) await r.continue(); });
+await page.goto(new URL('/trade/futures/BTC-PERP', page.url()).href);
+await page.waitForSelector('.foot', { timeout: 40000 });
+await page.waitForFunction(() => /Live prices/.test(document.querySelector('.sayAll')?.innerText ?? '') && document.querySelector('.printsList button'), null, { timeout: 40000 }).catch(() => print('never live'));
+for (let i = 0; i < 20 && !line?.market; i++) await page.waitForTimeout(500);
+print('market ' + line?.market);
+const measure = () => page.evaluate(() => {
+  const out = {};
+  for (const sel of ['.foot > *', '.strip > *', '.strip .stat', '.mid', '.mid b', '.box', '.tape.labels > span:not(:last-child)', '.printsList', '.printsList > :first-child', '.ladder .depth'])
+    document.querySelectorAll(sel).forEach((e, i) => { const r = e.getBoundingClientRect(); out[sel + i] = [r.x, r.y, sel.includes('mid b') ? 0 : r.width, r.height].map((n) => Math.round(n * 10) / 10).join(); });
+  const t = (s) => [...document.querySelectorAll(s)].map((e) => e.innerText).join('|');
+  return { rects: out, foot: document.querySelector('.foot').className, say: t('.sayAll'), strip: document.querySelector('.strip > strong')?.className, mid: t('.mid small'), label: t('.tape.labels'), list: document.querySelector('.printsList')?.className };
+});
+const say = (n, m) => print(n + ' ' + JSON.stringify({ ...m, rects: undefined }));
+const a = await measure(); say('before', a);
+cut = true;
+line.send(JSON.stringify({ ch: 'trades', market: line.market, data: { type: 'status', code: 'trades.unavailable', marketId: line.market } }));
+await page.waitForTimeout(4000);
+const b = await measure(); say('cut', b);
+print('moved: ' + JSON.stringify(Object.keys({ ...a.rects, ...b.rects }).filter((k) => a.rects[k] !== b.rects[k]).map((k) => [k, a.rects[k], b.rects[k]])));
+await page.screenshot({ path: 'cut.png' }).catch(() => {});
+cut = false;
+line.send(JSON.stringify({ ch: 'trades', market: line.market, data: { type: 'status', code: 'trades.live', marketId: line.market } }));
+await page.waitForTimeout(2000);
+say('back', await measure());
