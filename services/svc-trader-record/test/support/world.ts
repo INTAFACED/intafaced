@@ -190,3 +190,4 @@ export class World {
     return (await this.call('/v1/verify', { fileBase64: file.toString('base64') })).body;
   }
 }
+// Measuring, run 2 of 3.
