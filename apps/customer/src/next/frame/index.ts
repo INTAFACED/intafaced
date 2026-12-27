@@ -4,7 +4,7 @@
  * next visit.
  */
 import { type Desk, type Desks, deskAt, desksOn, kinds, knows, read } from '../ui/desk/boxes/desks';
-import { groups, type Rect, stand } from '../ui/desk/boxes/layout';
+import { groups, stand } from '../ui/desk/boxes/layout';
 import type { Frame, Who } from './frame';
 import { h } from './h';
 import { bar, foot, inBox, type Known, TIMES } from './words';
