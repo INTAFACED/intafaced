@@ -343,6 +343,51 @@ describe('user-venue wire', () => {
     expect(() => readVenueAnswer(text.replace('"63521.5"', '63521.5'))).toThrow(VenueWireError);
   });
 
+  // Catches: an answer whose reader changes it for whoever else holds it, or a figure kept from another answer (#19380).
+  it('reads and writes the same figures again and again, and changes nothing it was given', () => {
+    const said = {
+      venueId: 'v',
+      value: { price: '1.50', mark: { known: true, value: '2' }, rule: { price: 'any' }, filledAt: '2026-12-27' },
+    };
+    const before = JSON.stringify(said);
+    const read = { price: parseAmount('1.5'), mark: { known: true, value: parseAmount('2') }, rule: { price: 'any' } };
+    const answer = { venueId: 'v', value: { ...read, filledAt: new Date('2026-12-27') } };
+    for (let i = 0; i < 3; i += 1) {
+      const first = decodeVenueWire<typeof answer>(said);
+      expect([first, readVenueAnswer(before), readVenueAnswer(before, said)]).toEqual([answer, answer, answer]);
+      // A time is a value of its own for each reader.
+      first.value.filledAt.setTime(0);
+      first.value.mark.known = false;
+      expect(() => decodeVenueWire({ price: '1.5x' })).toThrow('price: Malformed amount "1.5x"');
+    }
+    expect(JSON.stringify(said)).toBe(before);
+    expect(JSON.stringify(encodeVenueWire(answer))).toBe(before.replace('1.50', '1.5').replace('2026-12-27', '2026-12-27T00:00:00.000Z'));
+    expect(answer.value.price).toBe(parseAmount('1.5'));
+  });
+
+  // Catches: a field without a value written all the same, or something passed on as it is that was turned into text on the way.
+  it('leaves out what is undefined and passes on what is not its own to read', () => {
+    const packed = encodeVenueWire({
+      a: undefined,
+      b: 1n,
+      typedData: { chainId: 5n },
+      rule: 7n,
+      c: [undefined, 2n],
+      d: undefined,
+      e: null,
+    });
+    expect(packed).toStrictEqual({
+      b: '0.000000000000000001',
+      typedData: { chainId: 5n },
+      rule: 7n,
+      c: [undefined, '0.000000000000000002'],
+      e: null,
+    });
+    // Text can name a field `__proto__`. It becomes no field of an answer.
+    const odd = decodeVenueWire<object>(JSON.parse('{"price":"1","__proto__":{"size":"2"},"free":null}'));
+    expect(Object.keys(odd)).toEqual(['price', 'free']);
+  });
+
   // Catches: USER_VENUE_READS.orderHistory dropping `{ fresh: true }` over HTTP so svc-trade receives cached history when requesting a fresh read.
   it('forwards the optional fresh flag on orderHistory through userVenueReads (project-state#5683)', async () => {
     const calls: { path: string; body: Record<string, unknown> }[] = [];
