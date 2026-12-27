@@ -52,8 +52,8 @@ const EMPTY = (schema: string) => `
       EXECUTE (SELECT string_agg(format('ALTER TABLE %s ENABLE TRIGGER USER', t), ';') FROM unnest(held) t);
     END IF;
     FOR one IN
-      SELECT s.oid FROM pg_class s JOIN pg_depend d ON d.classid = 'pg_class'::regclass AND d.objid = s.oid AND d.deptype IN ('a', 'i')
-      WHERE s.relnamespace = '"${schema}"'::regnamespace AND s.relkind = 'S' AND pg_sequence_last_value(s.oid) IS NOT NULL
+      SELECT q.seqrelid FROM pg_sequence q JOIN pg_depend d ON d.classid = 'pg_class'::regclass AND d.objid = q.seqrelid AND d.deptype IN ('a', 'i')
+      JOIN pg_class t ON t.oid = d.refobjid AND t.relnamespace = '"${schema}"'::regnamespace
     LOOP
       EXECUTE format('ALTER SEQUENCE %s RESTART', one);
     END LOOP;
