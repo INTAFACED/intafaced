@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
-import { asOld, stands } from './last-picture';
+import * as shown from '../../frame/last';
+import { asOld, OPEN, stands, waits } from './last-picture';
 
 const AT = Date.UTC(2026, 11, 27, 6, 2);
 const desk = (inside = '', foot = 'foot') => {
@@ -46,4 +47,9 @@ it.each([
   ['a chart without candles', desk('<div class="box" data-box="chart1"><canvas></canvas></div>'), false],
 ])('is taken of %s: %s', (_, one, may) => {
   expect(stands(one)).toBe(may);
+});
+
+// Catches: a picture that goes by another rule than the one it was taken by, so it covers a question or leaves before the figures are there.
+it('goes by the rules it was taken by', () => {
+  expect([OPEN, String(waits)]).toEqual([shown.OPEN, String(shown.waits)]);
 });

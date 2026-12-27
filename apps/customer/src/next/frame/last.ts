@@ -6,7 +6,6 @@
  */
 import type { Drawn } from '../enter/load';
 import type { Frame, Who } from './frame';
-import { OPEN, waits } from './filled';
 
 /** In shares of the window. */
 type Place = readonly [x: number, y: number, w: number, h: number];
@@ -24,6 +23,13 @@ const TOO_OLD_MS = 7 * 24 * 3_600_000;
 /** What isn't full by then has something of its own to say. */
 const MOST_MS = 2_000;
 const LOOKS_MS = 50;
+/** Something of its own is open over the desk. Its little menus always lie there, closed. This and the next stand in `ui/desk/last-picture.ts` too, because this file comes alone. */
+export const OPEN =
+  'dialog[open],[role=dialog]:not(dialog,[popover]),[role=alertdialog]:not(dialog,[popover]),[role=menu]:not([popover]),:popover-open';
+/** Something in this box is still being read: all of it, or one figure ("Reading…"). */
+export const waits = (box: Element): boolean =>
+  !!box.querySelector('.pending[role=status]') ||
+  [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
 const ENDS = ['pointerdown', 'keydown', 'wheel', 'resize', 'touchstart'] as const;
 
 const hides = (): boolean => /"hideBalances":true/.test(localStorage.getItem('intafaced.customer.view.v1') ?? '');

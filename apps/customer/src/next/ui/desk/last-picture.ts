@@ -4,11 +4,16 @@
  */
 import { photo } from '../../base/photo';
 import { clockTime, dayDate } from '../../base/shared';
-import { OPEN, waits } from '../../frame/filled';
 import { sign } from '../../frame/sign';
 import type { Shown } from '../../frame/last';
 import type { Drawn } from '../../enter/load';
 
+/** These two are the ones of `frame/last.ts`. The page asks for that file alone, so nothing is shared with it, and the test holds them alike. */
+export const OPEN =
+  'dialog[open],[role=dialog]:not(dialog,[popover]),[role=alertdialog]:not(dialog,[popover]),[role=menu]:not([popover]),:popover-open';
+export const waits = (box: Element): boolean =>
+  !!box.querySelector('.pending[role=status]') ||
+  [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
 const BUSY = `${OPEN},.later.over,.workArea[inert],.waitReady,.stopResult,.boxBroken`,
   FLOATS = 'dialog,[popover],[role=tooltip],.notice,.foot .warn,script,style';
 
