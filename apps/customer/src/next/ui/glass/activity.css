@@ -1359,6 +1359,21 @@
     }
   }
 }
+/* "no trade ended" breaks into two lines before it lies on the day beside it. */
+@media (max-width: 960px) {
+  .activity .a-week {
+    padding-right: 4px;
+    & strong {
+      line-height: 17px;
+    }
+    & small {
+      font-size: 10.5px;
+      line-height: 12px;
+      text-align: end;
+      white-space: normal;
+    }
+  }
+}
 @media (max-width: 940px) {
   .activity .a-worst .title {
     padding-inline: 10px 8px;
