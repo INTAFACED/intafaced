@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isRecord } from './guards.js';
 import { unsignedAmountSchema as decimalSchema, signedAmountSchema as signedDecimalSchema } from './wire-amount.js';
 import { marketAnalyticsSchema } from './trade-market-analytics.js';
 import { accountRead, venueWithdrawalNetworkSchema } from './protocol-venue-account.js';
@@ -304,10 +305,10 @@ export const venueMarketFiguresReadSchema = z.union([
 export type VenueMarketFiguresRead = z.infer<typeof venueMarketFiguresReadSchema>;
 
 /** `rows` as they read on the wire. */
-export function marketRuleColumns(rows: readonly object[]): VenueMarketRuleColumns {
+export function marketRuleColumns(rows: readonly unknown[]): VenueMarketRuleColumns {
   const columns = new Map<string, { values: unknown[]; of: (number | null)[]; at: Map<string, number> }>();
   rows.forEach((row, i) => {
-    for (const [field, value] of Object.entries(row)) {
+    for (const [field, value] of Object.entries(isRecord(row) ? row : {})) {
       const column = columns.get(field) ?? { values: [], of: rows.map(() => null), at: new Map<string, number>() };
       columns.set(field, column);
       const text = JSON.stringify(value);
@@ -367,22 +368,28 @@ export function splitVenueMarket<M extends WholeMarket>(market: M) {
   };
 }
 
-const MARKET_FIELDS = Object.keys(venueMarketSchema.shape);
+const MARKET_FIELDS = venueMarketSchema.keyof().options;
+const isWholeMarket = (market: Partial<VenueMarket>): market is VenueMarket => market.symbol !== undefined && market.feed !== undefined;
 
 /** The two halves as the one market they came from, its fields in the order `venueMarketSchema` reads them. Null where they aren't of one market. */
 export function joinVenueMarket(rules: VenueMarketRules, figures: VenueMarketFigures): VenueMarket | null {
   if (rules.symbol !== figures.symbol || rules.feed.known !== figures.feed.known) return null;
-  const { state, lastOracleUpdateAt } = figures.feed.known ? figures.feed.value : {};
-  const feed = rules.feed.known ? { known: true, value: { state, lastOracleUpdateAt, staleRule: rules.feed.value.staleRule } } : rules.feed;
-  const rule: Record<string, unknown> = rules;
-  const moving: Record<string, unknown> = figures;
-  const market: Record<string, unknown> = {};
-  for (const field of MARKET_FIELDS) {
-    if (field === 'feed') market[field] = feed;
-    else if (field in moving) market[field] = moving[field];
-    else if (field in rule) market[field] = rule[field];
-  }
-  return market as VenueMarket;
+  const feed: VenueMarket['feed'] =
+    rules.feed.known && figures.feed.known
+      ? {
+          known: true,
+          value: {
+            state: figures.feed.value.state,
+            lastOracleUpdateAt: figures.feed.value.lastOracleUpdateAt,
+            staleRule: rules.feed.value.staleRule,
+          },
+        }
+      : { known: false };
+  const whole: VenueMarket = { ...rules, ...figures, feed };
+  const market: Partial<VenueMarket> = {};
+  const put = <F extends keyof VenueMarket>(field: F) => (market[field] = whole[field]);
+  for (const field of MARKET_FIELDS) if (field in whole) put(field);
+  return isWholeMarket(market) ? market : null;
 }
 
 /** What the reader holds, brought up to the newer read. Null where that doesn't follow on it: then all of them are asked for. */

@@ -482,7 +482,7 @@ function joinMarkets(rules: readonly VenueMarketRules[], figures: readonly Venue
  * halves together, so that no price and nothing of the account waits until all the rules are read. This sets no timer.
  */
 async function afterFirstReads(): Promise<void> {
-  for (let turn = 0; turn < 3; turn += 1) await null;
+  for (let turn = 0; turn < 3; turn += 1) await Promise.resolve();
 }
 
 const offerOf = (path: string, query: Record<string, string | undefined>): string =>

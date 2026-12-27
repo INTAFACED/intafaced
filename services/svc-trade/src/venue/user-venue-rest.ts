@@ -33,6 +33,7 @@ import { withOrigins } from './fill-origins.js';
 import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBeforeSending } from './user-venue-door.js';
 import type { PartsCover } from './entry-exits.js';
 import type { UserVenueRouter } from './venue-router.js';
+import { isRecord } from '@intafaced/contracts/guards';
 import { marketRuleColumns, splitVenueMarket, type VenueMarketRuleColumns } from '@intafaced/contracts/trade-venue-door';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 import { SessionKeys } from './session-key.js';
@@ -266,11 +267,10 @@ async function streamPublicBook(
 /** Whether two values that came off the wire (text, amounts, times, lists and plain objects) say the same. It allocates nothing: a list of markets has some forty thousand of them. */
 function readsTheSame(a: unknown, b: unknown): boolean {
   if (a === b) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
   if (a instanceof Date) return b instanceof Date && a.getTime() === b.getTime();
   if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((one, i) => readsTheSame(one, b[i]));
-  if (Array.isArray(b) || b instanceof Date) return false;
-  for (const key in a) if (!readsTheSame(a[key as keyof typeof a], b[key as keyof typeof b])) return false;
+  if (!isRecord(a) || !isRecord(b) || b instanceof Date) return false;
+  for (const key in a) if (!readsTheSame(a[key], b[key])) return false;
   for (const key in b) if (!(key in a)) return false;
   return true;
 }
@@ -278,6 +278,7 @@ function readsTheSame(a: unknown, b: unknown): boolean {
 type MarketsRead = Awaited<ReturnType<UserVenueDoor['markets']>>;
 type MarketHalves = ReturnType<typeof splitVenueMarket<MarketsRead['value'][number]>>;
 type Figures = MarketHalves['figures'];
+const sameFields = (a: Figures, b: Figures): boolean => a.symbol === b.symbol && Object.keys(a).join() === Object.keys(b).join();
 
 /**
  * The list of markets for a page, in its two halves. Each answer comes from a read of the venue that was under way or started when it was
@@ -287,9 +288,8 @@ class MarketHalvesDesk {
   private reading: Promise<MarketsRead> | null = null;
   private rules: readonly MarketHalves['rules'][] = [];
   private columns: VenueMarketRuleColumns = lastingWire(marketRuleColumns([]));
-  private figures: readonly Figures[] = [];
-  /** For each market, the turn in which each of its figures last changed. */
-  private movedIn: Map<string, number>[] = [];
+  /** Each market's figures, and the turn in which each of them last changed. */
+  private moving: readonly { readonly figures: Figures; readonly changedIn: ReadonlyMap<string, number> }[] = [];
   private series = '';
   private turn = 0;
 
@@ -312,28 +312,28 @@ class MarketHalvesDesk {
     // The same rules keep the text they were written in.
     if (!readsTheSame(rules, this.rules)) {
       this.rules = rules;
-      this.columns = lastingWire(marketRuleColumns(rules.map((one) => encodeVenueWire(one) as object)));
-    }
-    const before = this.figures;
-    this.figures = halves.map((one) => one.figures);
-    const follows =
-      this.series !== '' &&
-      before.length === this.figures.length &&
-      this.figures.every((one, i) => Object.keys(one).join() === Object.keys(before[i]!).join() && one.symbol === before[i]!.symbol);
-    if (!follows) {
-      this.series = randomUUID();
-      this.turn = 0;
-      this.movedIn = this.figures.map(() => new Map());
-      return;
+      this.columns = lastingWire(marketRuleColumns(rules.map(encodeVenueWire)));
     }
     const turn = this.turn + 1;
-    this.figures.forEach((one, i) => {
-      for (const [field, value] of Object.entries(one)) {
-        if (readsTheSame(value, before[i]![field as keyof Figures])) continue;
-        this.movedIn[i]!.set(field, turn);
-        this.turn = turn;
-      }
+    let changed = false;
+    const next = halves.flatMap(({ figures }, i) => {
+      const before = this.moving[i];
+      if (!before || !sameFields(figures, before.figures)) return [];
+      const old: Record<string, unknown> = before.figures;
+      const now = Object.entries(figures).filter(([field, value]) => !readsTheSame(value, old[field]));
+      if (now.length === 0) return [before];
+      changed = true;
+      return [{ figures, changedIn: new Map([...before.changedIn, ...now.map(([field]) => [field, turn] as const)]) }];
     });
+    if (this.series !== '' && next.length === halves.length && halves.length === this.moving.length) {
+      this.moving = next;
+      if (changed) this.turn = turn;
+      return;
+    }
+    // Another market, or a figure that came or went: whoever held the list before gets all of it.
+    this.series = randomUUID();
+    this.turn = 0;
+    this.moving = halves.map(({ figures }) => ({ figures, changedIn: new Map() }));
   }
 
   async rulesNow() {
@@ -345,10 +345,10 @@ class MarketHalvesDesk {
     const read = await this.read();
     const version = `${this.series}.${this.turn}`;
     const from = this.turnOf(since);
-    if (from === null) return { ...read, value: this.figures, version, since: null };
-    const value = this.figures.flatMap((one, i) => {
-      const moved = Object.entries(one).filter(([field]) => (this.movedIn[i]!.get(field) ?? 0) > from);
-      return moved.length === 0 ? [] : [{ symbol: one.symbol, ...Object.fromEntries(moved) }];
+    if (from === null) return { ...read, value: this.moving.map((one) => one.figures), version, since: null };
+    const value = this.moving.flatMap(({ figures, changedIn }) => {
+      const moved = Object.entries(figures).filter(([field]) => (changedIn.get(field) ?? 0) > from);
+      return moved.length === 0 ? [] : [{ symbol: figures.symbol, ...Object.fromEntries(moved) }];
     });
     return { ...read, value, version, since };
   }
