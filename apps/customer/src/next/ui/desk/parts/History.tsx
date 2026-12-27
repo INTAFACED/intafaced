@@ -290,10 +290,9 @@ function Rate({ id }: { id: MarketId }) {
 }
 /** `why`: these are of an account that somebody only looks at, and why it has none. */
 function Fills({ why }: { why?: string }) {
-  const looks = why !== undefined;
   // What a coin brought when it was sold there isn't told, and it is no entry.
   const made = ({ side, market, profit }: Fill) =>
-    profit == null && !(looks && side === 'sell' && !market.endsWith('-PERP')) ? 'Entry' : cash(profit, true);
+    profit == null && (side === 'buy' || market.endsWith('-PERP')) ? 'Entry' : cash(profit, true);
   return (
     <Table<Fill>
       source={usePlug().fills}
