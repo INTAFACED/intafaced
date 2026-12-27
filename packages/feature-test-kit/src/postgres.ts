@@ -133,8 +133,20 @@ async function askToStop(dir: string, pid: number): Promise<void> {
     const control = join(binaries(), 'native', 'bin', process.platform === 'win32' ? 'pg_ctl.exe' : 'pg_ctl');
     // `pg_ctl` refuses root too, and only listens to the user whose folder it is.
     const folder = isRoot() ? await stat(dir).catch(() => undefined) : undefined;
-    const args = ['stop', '-D', join(dir, 'data'), '-m', 'fast', '-w', '-t', '30'];
-    await run(control, args, { windowsHide: true, uid: folder?.uid, gid: folder?.gid }).catch(() => undefined);
+    const args = ['stop', '-D', join(dir, 'data'), '-m', 'fast', '-W'];
+    // It only asks. The waiting is done here: `pg_ctl` would look ten times a second, and a stop takes less.
+    const asked = await run(control, args, { windowsHide: true, uid: folder?.uid, gid: folder?.gid }).then(
+      () => true,
+      () => false,
+    );
+    const off = { good: (on: boolean) => !on, everyMs: 5 };
+    if (asked) {
+      // Its file goes last. Then only the process itself has to end, or, in some containers, process 1 has to ask after it, which can take long.
+      await until('the server to stop', async () => alive(pid) && (await serverOf(dir)) === pid, { ...off, seconds: 30 }).catch(
+        () => undefined,
+      );
+      await until('its process to end', () => alive(pid), { ...off, seconds: 0.5 }).catch(() => undefined);
+    }
   }
   end([pid]);
 }
@@ -199,9 +211,11 @@ export async function startPostgres(
     password: 'postgres',
     port,
     persistent: true,
-    initdbFlags: ['--encoding=UTF8', '--locale=C'],
+    // Nobody needs this database after the computer itself has gone down, so nothing waits for the disk: neither here nor in `fsync` below.
+    initdbFlags: ['--encoding=UTF8', '--locale=C', '--no-sync'],
     // Nobody copies this database, so it need not write everything twice.
     postgresFlags: [
+      'fsync=off',
       'wal_level=minimal',
       'max_wal_senders=0',
       'max_wal_size=64MB',

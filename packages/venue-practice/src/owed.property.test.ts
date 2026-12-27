@@ -2,7 +2,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import { thaw } from './codec.js';
-import { a, BTC, exit, market, order, person, send, world, type Person, type World } from './practice.testkit.js';
+import type { Person, World } from './practice.testkit.js';
+import { practiceForRandomRuns } from './random-run.testkit.js';
+
+const { a, BTC, exit, market, order, person, send, world } = await practiceForRandomRuns();
 
 /** The same run for the same seed, so a failure can be played again. */
 function dice(seed: number) {

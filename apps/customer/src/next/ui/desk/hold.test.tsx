@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Holding Close or Half on a position's row, at an exchange that takes its time. TEST figures. */
+import './no-owner-stacks.testkit.ts';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
