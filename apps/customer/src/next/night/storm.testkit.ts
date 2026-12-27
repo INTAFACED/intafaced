@@ -738,3 +738,4 @@ export function storm(kind: Kind, accounts: number, from: number): Score {
   }
   return score;
 }
+// Measures the code before #19429; never merged.

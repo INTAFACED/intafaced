@@ -137,3 +137,4 @@ describe('one trade has one stop', () => {
       expect(Math.min(seen.alone, seen.several, seen.raycast)).toBeGreaterThan(5);
     });
 });
+// Measures the code before #19429; never merged.

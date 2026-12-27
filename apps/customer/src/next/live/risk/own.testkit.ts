@@ -108,3 +108,4 @@ export function ownOf(x: Exchange, more: Partial<Own> = {}): Own {
     ...more,
   };
 }
+// Measures the code before #19429; never merged.
