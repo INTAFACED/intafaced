@@ -1,5 +1,5 @@
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: 'Activity' }).first().click(); await page.waitForTimeout(8000);
-await t.snap('activity');
+print(await page.locator('nav a, nav button, a:visible').evaluateAll(a=>a.map(e=>e.textContent.trim()+' '+(e.getAttribute('href')||'')).filter(x=>x.length<60).slice(0,30)));
+await page.locator('nav').getByText('Activity').first().click(); await page.waitForTimeout(8000);
+await t.snap('activity2');
 print(page.url().replace(/https:\/\/[^/]+/,''));
 print((await page.locator('body').innerText()).slice(0,2500));
