@@ -1,16 +1,1 @@
-const { spawnSync } = await import('node:child_process');
-const sh=(c,t=300000)=>{const s=Date.now();const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print((r.stdout+r.stderr).split('\n').filter((x)=>!/npm warn/.test(x)).join('\n').trim().slice(-900)+' ('+Math.round((Date.now()-s)/1000)+' s)');};
-sh(`git fetch -q --depth 1 origin claude/fix-19719; git reset -q --hard; git checkout -q --detach FETCH_HEAD; git log --oneline -1; pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1; pnpm turbo run build --filter=@intafaced/customer 2>&1 | grep -E "Tasks|rror"; S=tooling/scripts/local-test-stack.mjs; node $S customer-dist --clear | tail -1; grep -c . apps/customer/dist/index.html`);
-const words = async (p = page) => (await p.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ');
-const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const errors = []; const hears = (p) => { p.on('pageerror', (e) => errors.push('ERR ' + String(e).slice(0, 200))); p.on('console', (m) => m.type() === 'error' && errors.push('console ' + m.text().slice(0, 160))); };
-hears(page);
-await page.unrouteAll().catch(() => {});
-const ph = await home('phone'); hears(ph.page); const p = ph.page; const cdp = await p.context().newCDPSession(p);
-await p.goto('https://app.local-test.invalid/home').catch(() => {}); await wait(350); print(await ph.snap('gl-a-early')); await wait(3000); print(await ph.snap('gl-b-stands'));
-const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-await touch('touchStart', 195, 600); for (let y = 600; y >= 330; y -= 30) { await touch('touchMove', 195, y); await wait(25); } print(await ph.snap('gl-c-in-scroll')); await touch('touchEnd'); await wait(900); print(await ph.snap('gl-d-after-scroll'));
-await p.evaluate(() => { for (const e of document.querySelectorAll('.page')) e.scrollTo?.(0, 0); }); await wait(600);
-await p.locator('button:visible', { hasText: /^\s*Add\s*$/ }).last().tap(); await wait(180); print(await ph.snap('gl-e-sheet-comes')); await wait(900); print(await ph.snap('gl-f-sheet')); await p.keyboard.press('Escape'); await wait(1200); print(await ph.snap('gl-g-back'));
-const work = async (label) => { await cdp.send('Performance.enable'); const m = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value])); const a = await m(); await wait(6000); const b = await m(); print(label + ' script ' + Math.round((b.ScriptDuration - a.ScriptDuration) * 1000) + ' ms, layouts ' + (b.LayoutCount - a.LayoutCount) + ', styles ' + (b.RecalcStyleCount - a.RecalcStyleCount) + ', task ' + Math.round((b.TaskDuration - a.TaskDuration) * 1000) + ' ms in 6 s'); };
-await touch('touchStart', 195, 500); await touch('touchEnd'); await work('while it flows'); print('ERRORS ' + JSON.stringify(errors).slice(0, 500));
+const { spawnSync } = await import('node:child_process'); print(spawnSync('bash',['-c','git log --oneline -1; grep -lE "getAnimations\\??\\.?\\(\\{subtree" -r apps/customer/dist/assets | head -3; ls -la --time-sync apps/customer/dist/index.html 2>/dev/null || ls -la apps/customer/dist/index.html; date'],{encoding:'utf8'}).stdout);
