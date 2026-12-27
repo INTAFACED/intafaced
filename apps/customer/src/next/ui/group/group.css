@@ -29,6 +29,9 @@
       color: var(--w2);
       text-wrap: pretty;
     }
+    & .gi-join {
+      margin-top: 16px;
+    }
   }
   & .gi-pane {
     padding: 14px 16px 15px;
