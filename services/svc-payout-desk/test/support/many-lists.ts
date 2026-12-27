@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { availableParallelism, cpus, loadavg } from 'node:os';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -185,9 +185,7 @@ if (workerData === THREAD) {
 
 /** One thread for each processor, each with this file, the reader and their packages as one file of plain JavaScript: it is there at once. */
 async function start(): Promise<Worker[]> {
-  const t0 = performance.now();
   const { build } = await import('esbuild');
-  const t1 = performance.now();
   const service = fileURLToPath(new URL('../../', import.meta.url));
   // In here Node finds the packages of this service.
   const dir = await mkdtemp(join(service, 'node_modules/.lists-'));
@@ -204,19 +202,14 @@ async function start(): Promise<Worker[]> {
       // Some of what it uses is CommonJS, and asks for Node's own modules with `require`.
       banner: { js: `import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);` },
     });
-    const t2 = performance.now();
-    const made = await Promise.all(
-      Array.from({ length: Number(process.env.THREADS ?? 4) }, async () => {
+    return await Promise.all(
+      Array.from({ length: Math.min(4, availableParallelism()) }, async () => {
         const thread = new Worker(pathToFileURL(outfile), { workerData: THREAD, execArgv: [] });
         // Then it has read its file. An error in there comes out here.
         await once(thread, 'message');
         return thread;
       }),
     );
-    process.stderr.write(
-      `PROBE node ${process.version} ${cpus()[0]!.model} x${availableParallelism()} load ${loadavg()[0]} import ${Math.round(t1 - t0)} build ${Math.round(t2 - t1)} threads ${Math.round(performance.now() - t2)}\n`,
-    );
-    return made;
   } finally {
     await rm(dir, { recursive: true });
   }
@@ -225,7 +218,6 @@ async function start(): Promise<Worker[]> {
 /** The first `lists` lists of the row of dice `seed`, piece by piece in their order. */
 async function all<T extends Paid | Boxed>(job: Job, seed: number, lists: number): Promise<T[]> {
   const threads = await start();
-  const [t, u] = [performance.now(), process.cpuUsage()];
   try {
     const broken = new Promise<never>((_, failed) => {
       for (const thread of threads) thread.once('error', failed);
@@ -261,10 +253,6 @@ async function all<T extends Paid | Boxed>(job: Job, seed: number, lists: number
           await (joining = joining.then(() => join(thread)));
         }
       }),
-    );
-    const c = process.cpuUsage(u);
-    process.stderr.write(
-      `PROBE ${job} wall ${Math.round(performance.now() - t)} cpu ${Math.round((c.user + c.system) / 1000)} load ${loadavg()[0]}\n`,
     );
     return seen;
   } finally {
