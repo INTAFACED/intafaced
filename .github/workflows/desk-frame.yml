@@ -76,7 +76,7 @@ jobs:
         with: { pattern: front-*, merge-multiple: true, path: fronts }
       - name: Measure
         shell: bash
-        env: { TIMES: "${{ matrix.stress && 60 || 3 }}", STRESS: "${{ matrix.stress }}" }
+        env: { TIMES: "${{ matrix.stress && 60 || 3 }}", STRESS: "${{ matrix.stress }}", BACK: "yes" }
         run: |
           for w in old new; do mkdir -p dist/$w; tar -xzf fronts/$w.tgz -C dist/$w; done
           mkdir -p measure/node_modules && npm install --no-save --prefix measure playwright-core@1.57.0 >/dev/null

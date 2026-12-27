@@ -38,5 +38,8 @@
     if (desk && !desk.querySelector('.box:not([hidden]) > .boxHost > .pending')) { mark('whole'); if (!m.real) m.real = window.__collect(desk); }
     if (desk?.querySelector('.chart canvas')) mark('canvas');
     if (desk?.querySelector('.ohlc')) mark('candles');
-  }).observe(document, { childList: true, subtree: true });
+    if (/\d[\d,]*\.\d\d/.test(desk?.querySelector('.box[data-box^=account]')?.textContent ?? '')) mark('money');
+    if (/\d/.test(desk?.querySelector('.box[data-box^=positions] tbody, .box[data-box^=positions] .rows')?.textContent ?? '')) mark('rows');
+    if (/\d/.test(desk?.querySelector('.box[data-box^=watchlist]')?.textContent.replace('24h', '') ?? '')) mark('watch');
+  }).observe(document, { childList: true, subtree: true, characterData: true });
 })(__THEN__);
