@@ -15,16 +15,16 @@ const install = async (p) => {
   return rig;
 };
 const read = async (p) => (await p.locator('body').innerText()).match(/Nothing has happened yet[^\n]*|Nothing yet|Nothing fits[^\n]*|Still reading[^\n]*|\b\d+ lines?\b|one line/g);
-const open = async (who, p, t, fail) => {
+const look = async (who, p, tester, fail) => {
   const rig = await install(p); rig.fail = null;
   await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(6000);
   rig.fail = fail; rig.hits.clear();
   await p.goto('https://app.local-test.invalid/money/activity'); await p.waitForTimeout(16000);
   print(who, fail ? 'a list unreadable' : 'all read', await read(p), [...rig.hits]);
-  await t.snap(fail ? 'empty-unread' : 'empty-read');
+  await tester.snap(fail ? 'empty-unread' : 'empty-read');
 };
-await open('computer', page, t, null);
-await open('computer', page, t, /\/api\/v1\/venue\/withdrawals/);
+await look('computer', page, t, null);
+await look('computer', page, t, /\/api\/v1\/venue\/withdrawals/);
 const ph = await home('phone');
-await open('phone', ph.page, ph, null);
-await open('phone', ph.page, ph, /\/api\/v1\/venue\/withdrawals/);
+await look('phone', ph.page, ph, null);
+await look('phone', ph.page, ph, /\/api\/v1\/venue\/withdrawals/);
