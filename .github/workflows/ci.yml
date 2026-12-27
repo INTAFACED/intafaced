@@ -24,7 +24,7 @@ env:
 jobs:
   lab:
     name: LAB ${{ matrix.n }}
-    strategy: { fail-fast: false, matrix: { n: [before, after] } }
+    strategy: { fail-fast: false, matrix: { n: [after] } }
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -80,5 +80,11 @@ jobs:
           globalThis.Date = class Date extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + n++); } static now() { return R.now() + n++; } };
           T
           sed -i "s#setupFiles: \[#setupFiles: ['/tmp/tick.mjs', #" vitest.config.ts; grep setupFiles vitest.config.ts
-          npx vitest run src/next/live/money/index.test.ts > /tmp/o 2>&1 || true; echo "TICKING, this file"; grep -E "FAIL |Tests  |Test Files" /tmp/o | sort -u
+          npx vitest run src/next/base/kept.test.ts src/next/live/kept.test.ts > /tmp/o 2>&1 || true; echo "ONE"; grep -A25 "FAIL " /tmp/o | head -60
+          cat > /tmp/tick.mjs <<'T'
+          const R = Date; const real = R.now; let n = 0;
+          const next = () => real.call(R) + n++;
+          globalThis.Date = new Proxy(R, { construct: (t, a, nt) => a.length ? Reflect.construct(t, a, nt === globalThis.Date ? t : nt) : new R(next()), get: (t, k) => k === 'now' ? next : t[k] });
+          T
+          npx vitest run src/next/base/kept.test.ts src/next/live/kept.test.ts > /tmp/o 2>&1 || true; echo "ONE, other clock"; grep -A25 "FAIL " /tmp/o | head -60
           npx vitest run src/next > /tmp/o 2>&1 || true; echo "TICKING, the app"; grep -E "FAIL |Tests  |Test Files" /tmp/o | sort -u
