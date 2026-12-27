@@ -5,10 +5,15 @@ import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EDGE_PRINCIPAL_REFUSE_CODE, LOCAL_TEST_FIXTURE_REFUSE_CODE } from '@intafaced/config';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { bundleEntrypoint } from './test-entrypoint.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ENTRYPOINT = join(HERE, 'index.ts');
+let entrypoint: Awaited<ReturnType<typeof bundleEntrypoint>>;
+beforeAll(async () => {
+  entrypoint = await bundleEntrypoint();
+});
+afterAll(() => entrypoint?.remove());
 
 const ZZ_LIST = 'ZZ:local-test-stand-in';
 const REAL_LIST = 'KP:UN resolution ref,XK:counsel-reviewed ref';
@@ -50,7 +55,7 @@ async function boot(extra: Record<string, string | undefined>): Promise<Outcome>
   }
 
   let output = '';
-  const child: ChildProcess = spawn(process.execPath, ['--import', 'tsx', ENTRYPOINT], {
+  const child: ChildProcess = spawn(process.execPath, [entrypoint.file], {
     cwd: join(HERE, '..'),
     env: childEnv,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -78,7 +83,7 @@ async function boot(extra: Record<string, string | undefined>): Promise<Outcome>
       }
     } catch {}
     if (!alive()) break;
-    await new Promise((r) => setTimeout(r, 200));
+    await Promise.race([closed, new Promise((r) => setTimeout(r, 200))]);
   }
   let forceKill: ReturnType<typeof setTimeout> | undefined;
   if (alive()) {
@@ -128,4 +133,3 @@ describe('svc-edge boot refuses local-test stand-ins outside explicit dev/test',
     90_000,
   );
 });
-// measuring main's speed, run 3
