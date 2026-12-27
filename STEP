@@ -1,4 +1,4 @@
-t = await home('phone');
+t = await home('laptop');
 const p = t.page ?? page; p.setDefaultTimeout(5000);
 const base = new URL(p.url()).origin, w = (ms) => p.waitForTimeout(ms);
 const seen = async (re, sel = 'button, summary, a, [role=button], [role=radio], [role=tab], label') => { const l = p.locator(sel).filter({ hasText: re }); for (let i = (await l.count()) - 1; i >= 0; i--) { const o = l.nth(i); if ((await o.isVisible().catch(() => false)) && !(await o.evaluate((e) => !!e.closest('[inert]') || e.disabled).catch(() => true))) return o; } return null; };
@@ -20,23 +20,5 @@ const openIt = async (coin, side, amount, stop) => {
   const h = await hold(/^Hold to/); await w(3000);
   print('opened', coin, side, JSON.stringify(names), 'review', r, 'hold', h, '|', /(long|short) is open|It didn.t go out|Protected now [^.]*?(?= This)|(Auto-sell|Auto-close)[^$]{0,40}none/i.exec(await text(900))?.[0], '|', (await text(420)));
 };
-const rowOf = async (coin) => { const l = p.locator('button, a, [role=button]').filter({ hasText: new RegExp('^\\s*' + coin) }).filter({ hasText: /Long|Short/ }); for (let i = 0; i < (await l.count()); i++) if (await l.nth(i).isVisible().catch(() => false)) return l.nth(i); return null; };
-const closeIt = async (coin, name) => {
-  await p.goto(base + '/home'); await w(2500); const x = await text(6000); const at = x.search(new RegExp('Open trades|Your trades (?!and)')); print(name, 'home:', x.slice(at, at + 170), '|', /[^.]*would close your trade[^.]*\.[^.]*\./.exec(x)?.[0]);
-  await listen(); const r = await rowOf(coin); if (!r) return print('no row', coin, (await buttons()).slice(0, 600));
-  await r.click({ timeout: 3000 }).catch((e) => print('row not pressed', String(e).slice(0, 200))); await w(1200); await t.snap(name + '-1-trade');
-  const c = await hit(/^Close( all| it| SOL| XRP| trade)?$/i) || (await hit(/^Close\b/i)); await w(1200); print('close pressed', c, '|', (await buttons()).slice(-200)); if (await hit(/^Review/)) await w(1000);
-  const h = await hold(/^Hold to (close|sell|buy)/i); await w(700); await t.snap(name + '-2-closed'); await w(6500);
-  print('held', h, '|', (await text(6000)).match(/[^.]{0,60}is closed.{0,160}/)?.[0], '| HEARD', await heard());
-};
-const watch = () => p.evaluate(() => { const S = (window.__w = { frames: 0, closed: 0, both: 0, unread: 0, words: {} }); const look = () => { const x = document.body.innerText.replace(/\s+/g, ' '); S.frames++; const c = /\b[A-Z]{2,5} is closed\b/.test(x); if (c) S.closed++; const n = x.match(/[A-Z]{2,5} has no auto-(sell|close)[^.]{0,30}/); if (c && n) { S.both++; S.words[n[0]] = (S.words[n[0]] ?? 0) + 1; } const u = x.match(/[^.]{0,40}can.t be read[^.]{0,20}/); if (u) { S.unread++; S.words[u[0]] = (S.words[u[0]] ?? 0) + 1; } window.__wf = requestAnimationFrame(look); }; look(); });
-const watched = () => p.evaluate(() => { cancelAnimationFrame(window.__wf); return JSON.stringify(window.__w); });
-const day = async () => { const x = await text(20000); const a = x.search(/In the last 24 hours/); return x.slice(a, a + 260); };
-const homeNow = async () => { const h = p.getByRole('button', { name: /^Home$/ }).or(p.getByRole('link', { name: /^Home$/ })).last(); await p.keyboard.press('Escape'); await w(400); await p.keyboard.press('Escape'); await w(400); await h.click().catch(() => {}); await w(1500); return new URL(p.url()).pathname; };
-const round = async (coin, side, name) => {
-  await openIt(coin, side, 600, false); print(name, 'at', await homeNow(), '| list after opening:', await day()); await t.snap(name + '-1-opened');
-  const r = await rowOf(coin); if (!r) return print('no row'); await r.click(); await w(1200); await hit(/^Close$/); await w(1200); await watch();
-  const h = await hold(/^Hold to (close|sell|buy)/i); await w(1500); await t.snap(name + '-2-closed'); await w(5000); print(name, 'held', h, '| watched', await watched());
-  print(name, 'at', await homeNow(), '| list after closing:', await day()); await t.snap(name + '-3-home');
-};
-await round('XRP', 'Short', 'v-phone');
+await openIt('SOL', 'Long', 900, true);
+await p.goto(base + '/home'); await w(2500); print('withdraw', await hit(/^Withdraw$/)); await w(1500); print(new URL(p.url()).pathname, '|', (await buttons()).slice(-420)); print((await text(900))); await t.snap('out-1');
