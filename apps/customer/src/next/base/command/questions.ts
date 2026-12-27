@@ -12,6 +12,7 @@ import { coverOf, shareCovered } from '../cover.ts';
 import { abs, cmp, isDec, mul, plain, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
 import { askNoStopButton, askNoStopReason, stopNoun } from '../stop-words.ts';
+import { shrinkButton, tightenButton } from './shared-words.ts';
 
 export { questionOf, type Question, type Intent } from './question-words.ts';
 
@@ -93,33 +94,6 @@ const sideOf = (market: MarketId | null, f: QuestionFacts): Position['side'] | u
   const targetCoin = coin(market);
   return (f.positions.find((p) => sameMarket(p.market, market)) ?? f.positions.find((p) => coin(p.market) === targetCoin))?.side;
 };
-
-/** Whole dollars from $100 up, rounded up so a loss never sounds smaller than it is. */
-function lossLabel(x: Dec, de: boolean): string {
-  const magnitude = abs(x);
-  const places = cmp(magnitude, '100') >= 0 ? 0 : 2;
-  const rounded = round(magnitude, places, 'ceil');
-  const [full = '0', cents = ''] = rounded.split('.');
-  const groupedNum = full.replace(/\B(?=(\d{3})+(?!\d))/g, de ? '.' : ',');
-  const formatted = places === 0 ? groupedNum : `${groupedNum}${de ? ',' : '.'}${cents.padEnd(2, '0')}`;
-  return de ? `${formatted} USD` : `$${formatted}`;
-}
-
-export function tightenButton(name: string, loss: Dec, covered: number, steps = 1, de = false): string {
-  const shown = lossLabel(loss, de);
-  if (steps > 1) {
-    if (de) return `${name}-Stopp näher setzen (1 von ${steps}; ${shown} gesamt nach allen ${steps})`;
-    return `Move ${name} stop (1 of ${steps}; ${shown} total after ${steps === 2 ? 'both' : `all ${steps}`})`;
-  }
-  if (de) return `${name}-Stopp näher setzen (neuer Verlust ${shown}${covered > 1 ? ' gesamt' : ''})`;
-  return `Move ${name} stop (new loss ${shown}${covered > 1 ? ' total' : ''})`;
-}
-
-export function shrinkButton(name: string, share: Dec, de = false): string {
-  if (cmp(share, '1') >= 0) return de ? `${name} schließen` : `Close ${name}`;
-  const pct = round(mul(share, '100', 'ceil'), 0, 'ceil');
-  return de ? `${name} um ${pct} % kürzen` : `Cut ${name} by ${pct}%`;
-}
 
 /** Shared unprotected-position sentence (same function as Home, desk, and Raycast) when `facts.line` was not passed in. */
 const unprotectedReason = (market: MarketId | null, f: QuestionFacts): string | null => {

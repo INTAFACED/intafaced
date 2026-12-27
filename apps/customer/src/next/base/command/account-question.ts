@@ -15,7 +15,7 @@ import { plain } from './match.ts';
 import { answer } from './typed.ts';
 import { room, sendMoney } from './deeds.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
-import { soundsLikeQuestion } from './question-words.ts';
+import { soundsLikeQuestion } from './shared-words.ts';
 import { besideTheirs, lookedAtAnswer } from './looked-at.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';

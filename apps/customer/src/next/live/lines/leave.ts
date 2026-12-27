@@ -6,7 +6,7 @@
  * Pure function `(facts: Facts) => Line | null`: exact decimals, zero floats, honest "can't be read" instead of a guess.
  */
 import { worthBehind } from '../../base/aside.ts';
-import { shrinkButton, tightenButton } from '../../base/command/questions.ts';
+import { shrinkButton, tightenButton } from '../../base/command/shared-words.ts';
 import { coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
 import { waitingSize } from '../../base/distance.ts';
