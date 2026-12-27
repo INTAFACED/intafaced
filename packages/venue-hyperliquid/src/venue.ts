@@ -62,6 +62,7 @@ import { NOT_OFFERED, isBuiltIntent } from './not-offered.js';
 import { accountFeeRates } from './fee-rates.js';
 import { L2_LEVELS } from './l2-book.js';
 import { HyperliquidMarketStream } from './market-stream.js';
+import { packing } from './packing.js';
 import { unpack } from './unpack.js';
 import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
 import { HyperliquidReads, marginAccountOf } from './reads.js';
@@ -570,7 +571,7 @@ function entryIdOf(venueId: string, orders: readonly PlaceUserOrderIntent[]): st
 
 export class HyperliquidTestnetUserVenue extends HyperliquidReads implements UserVenue {
   constructor(options: HyperliquidTestnetOptions) {
-    super(options, (stream) => new HyperliquidMarketStream({ ...stream, unpack }));
+    super(options, { openStream: (stream) => new HyperliquidMarketStream({ ...stream, unpack }), packing });
   }
 
   async preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>> {
