@@ -389,6 +389,12 @@ function fieldsOf(row: string, read: object): RowFields | null {
   return null;
 }
 
+interface MovedRow {
+  readonly moved: string[];
+  readonly fields: RowFields;
+  readonly end: number;
+}
+
 /**
  * What moved in one row: the text of its fields that did, and where all of them stand now. Null when the row holds other fields
  * than before. Every other sign of the row was compared, so what isn't named here is the same.
@@ -397,7 +403,7 @@ function movedFields(
   before: { readonly list: string; readonly start: number; readonly fields: RowFields },
   text: string,
   start: number,
-): { readonly moved: string[]; readonly fields: RowFields; readonly end: number } | null {
+): MovedRow | null {
   const { list, fields } = before;
   if (text[start] !== '{') return null;
   const count = fields.length / 3;
@@ -660,8 +666,9 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       const next = placeOf(starts, row + 1);
       if (text.slice(at, at + next - start) === list.slice(start, next)) at += next - start;
       else {
-        const known = fields[row] === undefined ? (fields[row] = fieldsOf(list.slice(start, next - 1), was)) : fields[row];
-        const part = known ? movedFields({ list, start, fields: known }, text, at) : null;
+        const known: RowFields | null =
+          fields[row] === undefined ? (fields[row] = fieldsOf(list.slice(start, next - 1), was)) : fields[row];
+        const part: MovedRow | null = known ? movedFields({ list, start, fields: known }, text, at) : null;
         const rowEnd = part?.end ?? endOfValue(text, at);
         if (rowEnd < 0 || text[rowEnd] !== list[next - 1]) return null;
         texts.push(part ? `{${part.moved.join()}}` : text.slice(at, rowEnd));
