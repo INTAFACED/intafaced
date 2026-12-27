@@ -1,20 +1,7 @@
 {
  "runs": [],
- "pairs": [
-  {
-   "name": "start-order",
-   "mode": "starts",
-   "before": "d0785c0e33d73059028abcccf6e0f944cfb85f1a",
-   "after": "351da269e47d199e1794b7e238350fb496fc7691"
-  },
-  {
-   "name": "start-both",
-   "mode": "starts",
-   "before": "d0785c0e33d73059028abcccf6e0f944cfb85f1a",
-   "after": "2d540add7df6dcce4b8f01c94b836a1067f1f272"
-  }
- ],
- "past": "",
- "script": "past.mjs",
- "at": 1798352258
+ "pairs": [],
+ "past": "56b713b43434462957efab82c3cd52140d59211e",
+ "script": "exchange-two.mjs",
+ "at": 1798353214
 }
