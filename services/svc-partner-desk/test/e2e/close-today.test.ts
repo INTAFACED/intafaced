@@ -135,7 +135,7 @@ describe('closing today by hand, in practice', () => {
     await at(tomorrow + DAY - 60_000);
     await buy(member, 'before-midnight', '0.02');
     const { leader: other, desk: empty } = await world.desk();
-    expect((await leader.desk(desk.id)).closeToday).toEqual({ state: 'ready', upTo: null, next: dayOf(tomorrow) });
+    expect((await leader.desk(desk.id)).closeToday).toEqual({ state: 'ready', upTo: null, waitsUntil: null, next: dayOf(tomorrow) });
     await at(tomorrow + DAY + 20_000);
     expect((await leader.desk(desk.id)).closeToday, 'and the leader is told that it is this day').toMatchObject({ next: dayOf(tomorrow) });
     expect((await other.desk(empty.id)).closeToday, 'a day without a trade holds nothing up').toMatchObject({
@@ -170,6 +170,79 @@ describe('closing today by hand, in practice', () => {
     expect((await leader.desk(desk.id)).closeToday?.state).toBe('closing');
     await world.set({ blind: [] });
     expect(await pressed(leader, desk.id)).toMatchObject({ earned: '0.25', result: 'matched' });
+  });
+});
+
+/** The waits that a real service has: an order that nobody knows of takes them more than ten minutes, and a test must not pass because they are short. */
+const REAL_WAITS = {
+  ORDER_TTL_MS: '60000',
+  ORDER_GONE_MARGIN_MS: '15000',
+  ORDER_SURE_GONE_MS: '600000',
+  VENUE_LAG_MS: '300000',
+  DEEP_READ_MS: '300000',
+  LOOK_AGAIN_MS: '60000',
+};
+describe('a close by hand only waits for what can still be a trade of that time', () => {
+  const soon = (leader: Person, deskId: string) =>
+    until('the close', () => leader.closeToday(deskId), { good: (s) => s.state === 'closed', seconds: 40 });
+
+  // Catches: a member who opens an order and never sends it, and a leader who then reads for six minutes that a trade is on its way, in every group.
+  it('an order that was prepared and never sent holds up no group; sent after the press, it counts once, at night', async () => {
+    world = await World.open({ ...PRACTICE, ...REAL_WAITS });
+    const { leader, desk, member } = await world.desk();
+    const second = await leader.createDesk('Second desk', [{ address: leader.address, share: 50_000 }]);
+    const other = await world.member(second);
+    await at(tomorrow + 9 * HOUR + 60_000);
+    const [first, elsewhere] = [await buy(member, 'first', '0.02'), await buy(other, 'elsewhere', '0.04')];
+    const prepared = await member.prepare('later', { size: '0.06' });
+    for (const [group, earned] of [
+      [desk, '0.25'],
+      [second, '0.5'],
+    ] as const) {
+      const closed = await soon(leader, group.id);
+      expect(closed).toMatchObject({ earned, result: 'matched', waitsUntil: null });
+      expect((await leader.desk(group.id)).closeToday).toMatchObject({ state: 'closed', waitsUntil: null });
+    }
+    const { id } = await member.submit(prepared.order.id, await member.sign(prepared));
+    const later = await until(
+      'the late trade',
+      () => member.order(id),
+      (o) => o.paid.length > 0,
+    );
+    expect(leadersPart([later])).toBe('0.75');
+    expect(await leader.statementAsLeader(desk.id, day(tomorrow)), 'it belongs to the time after the press').toMatchObject({
+      earned: '0.25',
+      version: 1,
+    });
+    await at(tomorrow + DAY + HOUR + 900_000);
+    const whole = (deskId: string) =>
+      until('the whole day', () => leader.statementAsLeader(deskId, day(tomorrow)), {
+        good: (s) => s.state === 'closed' && s.to === `${dayOf(tomorrow + DAY)}T00:00:00.000Z`,
+        seconds: 120,
+      });
+    expect(await whole(desk.id)).toMatchObject({ earned: leadersPart([first, later]), result: 'matched' });
+    expect(await whole(second.id)).toMatchObject({ earned: leadersPart([elsewhere]), result: 'matched' });
+  });
+
+  // Catches: "a trade is on its way" without a word of how long, and a time that is made from the order and gives its minute away.
+  it('for an order without an answer it says by when that is certain, and the time comes from the press', async () => {
+    world = await World.open({ ...PRACTICE, ...REAL_WAITS });
+    const { leader, desk, member } = await world.desk();
+    await at(tomorrow + 9 * HOUR + 60_000);
+    await world.set({
+      answer: 'dropped',
+      answerFor: 1,
+      blind: ['orderStatus', 'frontendOpenOrders', 'historicalOrders', 'userFillsByTime', 'userFills'],
+    });
+    expect((await member.trade('lost', { size: '0.02' })).state).toBe('sent');
+    const waiting = await leader.closeToday(desk.id);
+    const { closeToday } = await leader.desk(desk.id);
+    expect(waiting).toMatchObject({ state: 'open', earned: null, waitsUntil: closeToday?.waitsUntil });
+    expect(waiting.words).toMatch(/^An order has no answer from the exchange yet\./);
+    expect(closeToday?.state).toBe('closing');
+    expect(Date.parse(closeToday!.waitsUntil!) - Date.parse(closeToday!.upTo!)).toBe(900_000);
+    await world.set({ blind: [] });
+    expect(await soon(leader, desk.id)).toMatchObject({ earned: '0.25', result: 'matched' });
   });
 });
 

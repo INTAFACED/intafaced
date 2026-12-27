@@ -126,6 +126,8 @@ export const deskSchema = z.strictObject({
       trades: z.boolean(),
       /** The leader's part of what this member paid since joining, in USDC, from closed days only. */
       broughtAbout: aboutString,
+      /** In practice alone: one of the six people who aren't real. */
+      madeUp: z.boolean().default(false),
     }),
   ),
   /** Of the members who are here. */
@@ -140,6 +142,8 @@ export const deskSchema = z.strictObject({
     month: decimalString,
     /** To the last decimal, over all closed days. */
     total: decimalString,
+    /** What of `total` came from made-up people. */
+    madeUp: decimalString.default('0'),
     /** How many days with trades are closed, and the last one of them. */
     closedDays: z.number().int(),
     lastClosedDay: z.string().nullable(),
@@ -156,12 +160,25 @@ export const deskSchema = z.strictObject({
       state: z.enum(['ready', 'closing', 'closed']),
       /** Up to when today was counted. Null while it is `ready`. */
       upTo: instantString.nullable(),
+      /** While it is `closing` and an order has no answer from the exchange yet: by then it is certain what became of it. Null: no order is waited for. */
+      waitsUntil: instantString.nullable().default(null),
       /** The UTC day that a press closes: the one before, if it has trades and still waits for its hour. Else today. */
       next: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     })
     .nullable()
     .default(null),
+  /**
+   * In practice alone: the people who aren't real, as they stand now. `in`: how many of them have joined. `free`: the places that are left, each
+   * for one of them. Null everywhere else.
+   */
+  madeUp: z
+    .strictObject({ in: z.number().int(), free: z.array(z.number().int()) })
+    .nullable()
+    .default(null),
 });
+
+/** So many made-up people a group can have, once. */
+export const MADE_UP_PEOPLE = 6;
 
 export const versionedTermsSchema = z.object({ version: z.number().int(), terms: termsSchema });
 
@@ -311,6 +328,8 @@ export const statementSchema = z.strictObject({
   ),
   /** Null while it is open. */
   result: statementResultSchema.nullable(),
+  /** While a close by hand waits for an order without an answer: by then it is certain what became of it. */
+  waitsUntil: instantString.nullable().default(null),
   /** What the result means, or why there is none yet. Show it wherever the result is shown. */
   words: z.string(),
   /** The leader's part of the app fee, for all payout addresses together, to the last decimal. Null while it is open. */
@@ -321,6 +340,8 @@ export const statementSchema = z.strictObject({
       address: addressString,
       /** Exact: each trade's app fee times this address's share. */
       earned: decimalString,
+      /** What of `earned` came from made-up people. */
+      madeUp: decimalString.default('0'),
       /** What Hyperliquid credited for it: `earned` and `difference` together. Null: its total could not be read. */
       credited: decimalString.nullable(),
       /** Above zero: more than the trades add up to. Below: less. */

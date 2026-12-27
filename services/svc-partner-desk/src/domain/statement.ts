@@ -151,7 +151,7 @@ async function verdictOn(
   // Neither is one that was never signed: nothing was sent from here. And one whose trades the venue never lists only concerns the time
   // in which they were.
   const [order] = await tx<{ since: string | null }[]>`
-    SELECT min(o.prepared_ms) AS since FROM partner_desk.order_intents o
+    SELECT min(${outFrom(tx, byHand)}) AS since FROM partner_desk.order_intents o
     JOIN partner_desk.desk_split_recipients p ON p.desk_id = o.desk_id AND p.version = o.split_version AND p.address = ${address}
     WHERE NOT ${notRuledOut(ctx, now)} AND ((NOT o.settled AND NOT o.size_unsure AND o.state <> 'prepared' AND (o.signed_body IS NOT NULL OR o.venue_order_id IS NOT NULL)
            AND (o.state IN ('signed', 'sent', 'unconfirmed') OR o.filled_size > (SELECT coalesce(sum(f.size), 0) FROM partner_desk.fills f WHERE f.order_id = o.id))
@@ -276,12 +276,25 @@ const inWordsOf = (o: IncompleteOrder) => ({
 });
 
 /**
+ * The earliest that an order `o` can have traded. Where a day is closed by hand there is one exchange with one clock, and it only gets what this
+ * service sends it. So there it is the moment it was sent: whatever leaves after the press belongs to the time after the press.
+ */
+const outFrom = (tx: Tx, byHand: boolean) => (byHand ? tx`coalesce(o.submitted_ms, o.prepared_ms)` : tx`o.prepared_ms`);
+/**
+ * Prepared, and nothing of an order `o` ever left. On the practice exchange it can't become a trade by any other way, and its signature is stored
+ * before it goes out: see `submitOnce`. At a real exchange its owner could send it themselves, so there it counts like every other one.
+ */
+const neverLeft = (tx: Tx) => tx`(o.signed_body IS NULL AND o.venue_order_id IS NULL AND NOT o.placed_elsewhere)`;
+
+/**
  * Up to when every trade is certainly here, of this desk, or of all desks that pay this address. An account without an order that could
  * still trade has none that is missing. For the others, two looks at the lists have to agree, further apart than an answer can be old:
  * see `noteLook`. `carried` goes by the time that a trade carries, which can be a little early, and `happened` by when it was.
  *
  * Two lists can agree and both not show a trade of an order that was signed and that nobody knows of. So `carried` stays before such an
  * order, until it is cleared up or `notRuledOut`. Comparing the money has a rule of its own for it: see `underWay`.
+ *
+ * `byHand`: an order that never left is no trade there, and one that left later is none of the time before.
  */
 async function completeUpTo(
   ctx: Context,
@@ -291,13 +304,14 @@ async function completeUpTo(
     'deskId' in of
       ? tx`o.desk_id = ${of.deskId}`
       : tx`EXISTS (SELECT 1 FROM partner_desk.desk_split_recipients p WHERE p.desk_id = o.desk_id AND p.version = o.split_version AND p.address = ${of.address})`;
+  const out = outFrom(tx, byHand);
   const [open] = await tx<{ carried: string | null; happened: string | null }[]>`
     SELECT min(carried) AS carried, min(happened) AS happened FROM (
-      SELECT least(greatest(a.agreed_to_ms, min(o.prepared_ms) - 1),
-                   min(o.prepared_ms) FILTER (WHERE o.signed_body IS NOT NULL AND o.venue_order_id IS NULL AND o.state IN ('signed', 'sent', 'unconfirmed', 'not_placed')) - 1) AS carried,
-             greatest(a.agreed_to_ms + ${CLOCK_MARGIN_MS}, min(o.prepared_ms) - 1) AS happened
+      SELECT least(greatest(a.agreed_to_ms, min(${out}) - 1),
+                   min(${out}) FILTER (WHERE o.signed_body IS NOT NULL AND o.venue_order_id IS NULL AND o.state IN ('signed', 'sent', 'unconfirmed', 'not_placed')) - 1) AS carried,
+             greatest(a.agreed_to_ms + ${CLOCK_MARGIN_MS}, min(${out}) - 1) AS happened
       FROM partner_desk.order_intents o JOIN partner_desk.accounts a USING (account)
-      WHERE ${whose} AND NOT ${notRuledOut(ctx, now)} AND ((NOT o.settled AND NOT o.size_unsure AND NOT (${neverListed(tx, now)} AND o.state <> 'open'))
+      WHERE ${whose} AND NOT ${notRuledOut(ctx, now)} ${byHand ? tx`AND NOT ${neverLeft(tx)}` : tx``} AND ((NOT o.settled AND NOT o.size_unsure AND NOT (${neverListed(tx, now)} AND o.state <> 'open'))
         OR (o.state = 'not_placed' AND o.signed_body IS NOT NULL AND coalesce(o.absent_ms, 0) < o.expires_after + ${ctx.env.ORDER_SURE_GONE_MS}))
       GROUP BY a.account) x`;
   return {
@@ -498,7 +512,7 @@ async function computeFrom(
             (SELECT coalesce(sum(size), 0) FROM partner_desk.fills f WHERE f.order_id = i.id) AS listed,
             NOT i.settled AND NOT ${notRuledOut(ctx, now)} AND NOT (i.unlisted_since_ms IS NOT NULL AND i.unlisted_since_ms < ${fromMs} AND ${neverListed(tx, now)}) AND (i.state IN ('signed', 'sent') OR (i.state = 'unconfirmed' AND i.signed_body IS NOT NULL)
             OR i.filled_size > (SELECT coalesce(sum(size), 0) FROM partner_desk.fills f WHERE f.order_id = i.id)) AS incomplete
-          FROM partner_desk.order_intents i JOIN partner_desk.order_intents o ON o.id = i.id WHERE i.desk_id = ${deskId} AND i.prepared_ms < ${toMs}) o`;
+          FROM partner_desk.order_intents i JOIN partner_desk.order_intents o ON o.id = i.id WHERE i.desk_id = ${deskId} AND ${outFrom(tx, byHand)} < ${toMs}) o`;
   const { to_come: toCome, holes, unsure, given_up: givenUp, given_up_since: since } = sure(open);
   // External: the venue rounds an app fee down to 6 decimals. Anything further off is not the fee that was agreed.
   const without = await tx<{ id: string; account: string; volume: string; agreed: string; charged: string }[]>`
@@ -1087,7 +1101,7 @@ export async function closeByHand(
   ctx: Context,
   deskId: string,
   tell: (tx: Tx, now: number) => Promise<unknown>,
-): Promise<{ dayMs: number; closed: FullStatement | null }> {
+): Promise<{ dayMs: number; toMs: number; closed: FullStatement | null }> {
   if (!isPractice(ctx))
     throw new Refusal(
       'statement.closes_by_itself',
@@ -1112,5 +1126,26 @@ export async function closeByHand(
   // What was asked just before the press is from before it.
   refreshed.delete(deskId);
   const full = await close(ctx, { deskId, period: `${instant(fromMs)}/${instant(toMs)}`, fromMs, toMs, byHand: true });
-  return { dayMs: fromMs, closed: full.state === 'closed' ? full : null };
+  return { dayMs: fromMs, toMs, closed: full.state === 'closed' ? full : null };
+}
+
+/** A full search for an order that nobody knows of takes at most this long, as a rule. */
+const SEARCH_TAKES_MS = 240_000;
+/**
+ * Whether a close by hand up to `toMs` still waits for an order that went out before it and that the exchange has not answered about, and by when
+ * it is certain what became of it. That comes from the moment of the press and from our own waits, never from the order: its minute is nobody's
+ * business. An order of another group counts when it pays one of the same addresses, because the exchange only names one sum for each address.
+ */
+export async function certainBy(ctx: Context, deskId: string, toMs: number): Promise<number | null> {
+  const { now } = await ctx.venue.clock();
+  const [order] = await ctx.sql`
+    SELECT 1 FROM partner_desk.order_intents o
+    WHERE NOT ${neverLeft(ctx.sql)} AND ${outFrom(ctx.sql, true)} < ${toMs} AND NOT ${notRuledOut(ctx, now)}
+      AND EXISTS (SELECT 1 FROM partner_desk.desk_split_recipients p JOIN partner_desk.desk_split_recipients d USING (address)
+                  WHERE p.desk_id = o.desk_id AND p.version = o.split_version AND d.desk_id = ${deskId})
+      AND (o.state IN ('signed', 'sent', 'unconfirmed')
+        OR (NOT o.settled AND NOT o.size_unsure AND o.filled_size > (SELECT coalesce(sum(f.size), 0) FROM partner_desk.fills f WHERE f.order_id = o.id))
+        OR (o.state = 'not_placed' AND o.signed_body IS NOT NULL AND coalesce(o.absent_ms, 0) < o.expires_after + ${ctx.env.ORDER_SURE_GONE_MS}))
+    LIMIT 1`;
+  return order ? toMs + ctx.env.ORDER_TTL_MS + ctx.env.ORDER_SURE_GONE_MS + SEARCH_TAKES_MS : null;
 }

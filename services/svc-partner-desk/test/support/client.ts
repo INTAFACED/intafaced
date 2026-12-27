@@ -153,10 +153,15 @@ export class Person {
   async join(
     deskId: string,
     inviteCode: string,
-    { splitVersion, trade }: { splitVersion?: number; trade?: string } = {},
+    { splitVersion, trade, madeUp }: { splitVersion?: number; trade?: string; madeUp?: number } = {},
   ): Promise<MembershipView> {
     const seen = splitVersion ?? (await this.get<InviteView>(`/v1/invites/${inviteCode}`)).splitVersion;
-    return this.post(`/v1/desks/${deskId}/members`, { inviteCode, splitVersion: seen, ...(trade ? { trade } : {}) });
+    return this.post(`/v1/desks/${deskId}/members`, {
+      inviteCode,
+      splitVersion: seen,
+      ...(trade ? { trade } : {}),
+      ...(madeUp ? { madeUp } : {}),
+    });
   }
   async approve(deskId: string, approval: ApprovalRequest, wallet = this.wallet): Promise<ApprovalResult> {
     const { typedData } = approval;

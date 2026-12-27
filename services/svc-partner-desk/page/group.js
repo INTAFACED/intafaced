@@ -1,5 +1,6 @@
 /** The leader's group: what they earned, how each day was paid, how far their members are, and the message that brings them over. */
-import { CREW, bringIn } from './crew.js';
+import { bringIn } from './crew.js';
+import { dayBook } from './day-book.js';
 import { bars, climb, fileOf, firstDay, wrong } from './days.js';
 import { Lens, Mark, T, cash, clock, day, dollars, draws, exact, figure, h, many, put, rough, short, soon, utc } from './kit.js';
 import { go, lines, reach, toTheName } from './page.js';
@@ -50,8 +51,7 @@ export function makeGroup() {
     barBox = h('div', { role: 'group', 'aria-label': 'Each day, held against what the exchange credited' }),
     posts = h('div.list'),
     members = h('div.list'),
-    read = new Map(),
-    firsts = new Map();
+    readAll = dayBook({ api, now });
   let aside,
     desk,
     days = [],
@@ -148,19 +148,27 @@ export function makeGroup() {
     const here = visit,
       begun = await api('POST', `/v1/desks/${id}/close-today`, {}),
       at = `/v1/desks/${id}/statement?from=${begun.from.slice(0, 10)}&to=${after(begun.from.slice(0, 10))}`;
-    // A trade that is still on its way is waited for. The service goes on by itself, this only looks.
-    let v = begun;
+    // An order without an answer is waited for. The service goes on by itself, and this only looks.
+    let v = begun,
+      until = begun.waitsUntil;
     while (v.state !== 'closed') {
-      put(r.nowNote, WAITS);
+      put(r.nowNote, waits(until));
       await new Promise((ok) => setTimeout(ok, 1_500));
       if (here !== visit) return;
       v = await api('GET', at);
+      if (v.state !== 'closed' && isToday()) until = (await api('GET', `/v1/desks/${id}`)).closeToday?.waitsUntil ?? null;
     }
     if (here !== visit) return;
     state.day = null;
     await update();
   }
-  const WAITS = 'A trade is still on its way. It’s waited for, so that it’s in.';
+  /** What a close waits for, and for how long. `until`: by then it's certain what became of an order that has no answer yet. Null: there is none. */
+  const waits = (until) =>
+    until === null
+      ? 'It’s being counted. That goes on by itself.'
+      : now() < Date.parse(until)
+        ? `The exchange hasn’t answered about an order yet, so it’s waited for and nothing gets lost. By ${clock(until)} it’s certain what became of it.`
+        : 'The exchange still hasn’t answered about an order. That takes longer than usual. It goes on by itself, and the pay stands here then.';
   let visit = 0,
     busy = false;
   const nowErr = h('div'),
@@ -180,29 +188,46 @@ export function makeGroup() {
     );
   /** Whether somebody bought on the member's side in this browser since a day was last counted. */
   const hasBought = () => (store.get(`bought.${desk.id}`) ?? 0) > Math.max(0, ...days.map((d) => Date.parse(d.view.to)));
-  /** One person alone sees a full group: others who aren't real join and trade. Once for each group. */
+  const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'],
+    count = (n) => COUNT[n] ?? String(n);
+  /**
+   * One person alone sees a full group: others who aren't real join and trade. Six for each group, once and for all: the service knows who is in,
+   * also after this page was closed halfway, and lets nobody in a second time.
+   */
   async function fill() {
-    const { id, inviteCode } = desk;
+    const {
+      id,
+      inviteCode,
+      madeUp: { in: before, free },
+    } = desk;
     busy = nowPress.disabled = tryIt.disabled = true;
     put(nowErr);
     try {
-      await bringIn(inviteCode, (n) => desk?.id === id && put(r.nowNote, `They join and trade: ${n} of ${CREW} are through…`));
-      store.set(`crew.${id}`, true);
+      await bringIn(inviteCode, free, (n) => {
+        if (n) store.set(`bought.${id}`, now());
+        if (desk?.id === id) put(r.nowNote, `They join and trade: ${before + n} of ${before + free.length} are through…`);
+      });
       store.set(`bought.${id}`, now());
     } catch (e) {
       tell(nowErr, e);
     } finally {
       busy = nowPress.disabled = tryIt.disabled = false;
       if (desk) byHand();
+      void update();
     }
   }
-  const Fill = () =>
-    store.get(`crew.${desk.id}`) === null
-      ? [
-          ' Or see a full group: ',
-          h('button.text', { type: 'button', onclick: () => void fill() }, 'let six made-up people join and trade'),
-        ]
-      : null;
+  const Fill = () => {
+    const { in: here, free } = desk.madeUp ?? { in: 0, free: [] };
+    if (!free.length) return null;
+    return [
+      here ? ` ${count(here)} made-up ${here > 1 ? 'people are' : 'person is'} in: ` : ' Or see a full group: ',
+      h(
+        'button.text',
+        { type: 'button', onclick: () => void fill() },
+        here ? `let the other ${count(free.length).toLowerCase()} join too` : 'let six made-up people join and trade',
+      ),
+    ];
+  };
   const tryIt = Press('Join it as a member', () => go('member', { code: desk.inviteCode }), '.main-do.slim');
   /** What a leader can do about today, and what they did. Only where the money isn't real: the service offers it, and refuses it everywhere else. */
   function byHand() {
@@ -224,48 +249,31 @@ export function makeGroup() {
             '.',
           ]
         : is.state === 'closing'
-          ? WAITS
+          ? waits(is.waitsUntil)
           : isNext
             ? ['Try it all here: join and buy something, then come back, close the day and read your pay.', Fill()]
             : !isToday()
               ? `Whatever was traded before ${clock(Date.parse(today()))} is in it. A new day has begun, and it can be closed after this one.`
-              : store.get(`crew.${desk.id}`)
-                ? 'Six made-up people are in, and five of them traded. Close the day to read what they brought you.'
+              : desk.madeUp?.in && !desk.madeUp.free.length
+                ? `${count(desk.madeUp.in)} made-up people are in. Close the day to read what they brought you.`
                 : ['The money isn’t real here, so you don’t have to wait until the day is over.', Fill()],
     );
   }
 
-  /** How a day closed. One that closed clean is asked once; one that did not is asked again now and then, because it can close again. */
-  async function readDay(id, k) {
-    const at = `/v1/desks/${id}/statement?from=${k}&to=${after(k)}`,
-      slot = `${id} ${k}`,
-      known = read.get(slot);
-    // A day that was closed by hand is asked again too: the whole of it takes its place at night.
-    if (known && ((known.view.result === 'matched' && !upTo(known.view)) || now() - known.at < (upTo(known.view) ? 9_000 : 60_000)))
-      return known.view;
-    const view = await api('GET', at);
-    if (view.state !== 'closed') return null;
-    // When it was closed again, its first count is asked too, because that is what the bar explains.
-    if (view.versions.length > 1) firsts.set(slot, await api('GET', `${at}&version=1`));
-    read.set(slot, { view, at: now() });
-    return view;
-  }
+  /** The days this page looks at: the last 31. */
+  const span = (d) => {
+    const opened = Math.floor(Date.parse(d.openedAt) / DAY),
+      // Where a day can be closed by hand, today and yesterday can be closed before their hour.
+      last = d.closeToday === null ? Math.floor((now() - HOUR - 60_000) / DAY) - 1 : Math.floor(now() / DAY);
+    return { first: Math.max(opened, last - 30), last };
+  };
   async function update() {
     if (state.room !== 'group' || !state.desk || !person.wallet) return;
     const id = state.desk,
       mine = ++room;
-    let d;
-    const views = new Map();
+    let found;
     try {
-      d = await api('GET', `/v1/desks/${id}`);
-      if (mine !== room) return;
-      const first = Math.floor(Date.parse(d.openedAt) / DAY),
-        // Where a day can be closed by hand, today and yesterday can be closed before their hour.
-        end = d.closeToday === null ? Math.floor((now() - HOUR - 60_000) / DAY) : Math.floor(now() / DAY) + 1,
-        want = [];
-      for (let k = Math.max(first, end - 31); k < end; k++) want.push(utc(k * DAY).slice(0, 10));
-      // A few at a time: the first look at a quiet day closes it.
-      for (let i = 0; i < want.length; i += 4) await Promise.all(want.slice(i, i + 4).map(async (k) => views.set(k, await readDay(id, k))));
+      found = await readAll(id, span, () => mine === room);
     } catch (e) {
       if (!person.wallet || mine !== room) return;
       reach(false);
@@ -276,16 +284,19 @@ export function makeGroup() {
       }
       return;
     }
-    if (mine !== room || id !== state.desk || !person.wallet) return;
+    if (found === null || mine !== room || id !== state.desk || !person.wallet) return;
     reach(true);
+    const d = found.desk;
     desk = d;
-    days = [...views]
-      .filter(([, v]) => v !== null)
-      .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([k, view]) => {
-        const first = firsts.get(`${id} ${k}`);
-        return { date: k, exact: view.earned, v: cents(view.earned), result: view.result, wrong: wrong(view, first), view, first };
-      });
+    days = found.days.map(({ date, view, first }) => ({
+      date,
+      exact: view.earned,
+      v: cents(view.earned),
+      result: view.result,
+      wrong: wrong(view, first),
+      view,
+      first,
+    }));
     const last_ = lastDay(),
       n = Math.max(days.length, d.earned.closedDays),
       t = d.earned.today,
@@ -309,7 +320,9 @@ export function makeGroup() {
     byHand();
     put(
       r.sub,
-      !n ? `Counted when the day closes, about ${closes()}` : `${n} day${n > 1 ? 's' : ''} closed${days.length ? `, ${how}` : ''}`,
+      !n
+        ? `Counted when the day closes, about ${closes()}`
+        : `${n} day${n > 1 ? 's' : ''} closed${days.length ? `, ${how}` : ''}${fromMadeUp(d.earned)}`,
     );
     r.monthBox.hidden = d.earned.month === d.earned.total;
     put(r.month, cash(d.earned.month));
@@ -341,24 +354,39 @@ export function makeGroup() {
     if (me && mine === room) names(me);
   }
 
+  /** What of a sum came from people who aren't real. It stands beside every sum that they are in. */
+  const fromMadeUp = ({ total, madeUp }) =>
+    D.of(madeUp) === 0n ? '' : madeUp === total ? '. All of it is from made-up people' : `. ${cash(madeUp)} of it is from made-up people`;
   /** From the link to a first trade: how many are how far, and what the next step asks of them. Counts for the whole group, nobody by themselves. */
   function way() {
     const g = desk.group,
+      made = desk.members.filter((m) => m.here && m.madeUp),
+      // Nobody can remind a made-up person, so the steps that are left are only those of real ones.
+      real = {
+        toSign: g.members - g.feeSigned - made.filter((m) => !m.feeSigned).length,
+        ready: g.feeSigned - g.trading - made.filter((m) => m.feeSigned && !m.trades).length,
+      },
       more = (n, one, many_) => (n === 1 ? one : many_.replace('#', n)),
       rows = [
         [
           g.members,
           'joined',
-          isPractice() ? 'They start with $5,000.' : g.members ? 'The slow step is money at Hyperliquid.' : 'The slow step. Give it days.',
+          made.length
+            ? made.length === g.members
+              ? 'All of them are made up.'
+              : `${made.length} of them ${made.length > 1 ? 'are' : 'is'} made up.`
+            : isPractice()
+              ? 'They start with $5,000.'
+              : g.members
+                ? 'The slow step is money at Hyperliquid.'
+                : 'The slow step. Give it days.',
           ['Copy the steps', () => copy(STEPS(desk), 'The three steps are copied. Paste them into your group.')],
         ],
         [
           g.feeSigned,
           'signed the fee',
-          g.members > g.feeSigned
-            ? more(g.members - g.feeSigned, '1 has it left.', '# have it left.')
-            : 'One signature, it moves no money.',
-          g.members > g.feeSigned && [
+          real.toSign ? more(real.toSign, '1 has it left.', '# have it left.') : 'One signature, it moves no money.',
+          real.toSign > 0 && [
             'Copy a reminder',
             () =>
               copy(
@@ -371,12 +399,8 @@ export function makeGroup() {
           g.trading,
           'trade',
           // Who trades is told once a day is closed. Before that nobody is "ready": they may have traded long ago.
-          desk.earned.closedDays && g.feeSigned > g.trading
-            ? more(
-                g.feeSigned - g.trading,
-                g.trading ? '1 more is ready.' : '1 is ready.',
-                g.trading ? '# more are ready.' : '# are ready.',
-              )
+          desk.earned.closedDays && real.ready
+            ? more(real.ready, g.trading ? '1 more is ready.' : '1 is ready.', g.trading ? '# more are ready.' : '# are ready.')
             : 'Counted when the day closes.',
         ],
       ],
@@ -437,6 +461,8 @@ export function makeGroup() {
     const list = [...desk.members].sort(
         (a, b) =>
           Number(b.here) - Number(a.here) ||
+          // Whoever is real stands first.
+          Number(a.madeUp) - Number(b.madeUp) ||
           Number(b.broughtAbout ?? 0) - Number(a.broughtAbout ?? 0) ||
           b.feeSigned - a.feeSigned ||
           a.member - b.member,
@@ -444,15 +470,17 @@ export function makeGroup() {
       keep = members.scrollTop,
       most = Math.max(1, ...list.map((m) => Number(m.broughtAbout ?? 0))),
       few = desk.group.members < 5,
-      gone = list.filter((m) => !m.here).length;
+      gone = list.filter((m) => !m.here).length,
+      made = list.filter((m) => m.here && m.madeUp).length;
+    members.classList.toggle('some-made', made > 0);
     put(
       members,
       list.map((m) => {
         const at = !m.here ? 0 : m.trades ? 3 : m.feeSigned ? 2 : 1;
         return h(
-          `div.item${m.here ? '' : '.gone'}`,
+          `div.item${m.here ? '' : '.gone'}${m.madeUp ? '.made' : ''}`,
           { 'data-member': String(m.member) },
-          h('span.name', null, `Member ${m.member}`),
+          h('span.name', null, `Member ${m.member}`, m.madeUp ? h('small', null, 'made up') : null),
           h(
             'span.state',
             null,
@@ -498,7 +526,7 @@ export function makeGroup() {
     put(
       r.many,
       desk.group.members
-        ? `${desk.group.members} here${gone ? `, ${gone} left` : ''}`
+        ? `${desk.group.members} here${made ? `, ${made} made up` : ''}${gone ? `, ${gone} left` : ''}`
         : 'next count at ' + clock(Math.ceil(now() / HOUR) * HOUR),
     );
   }
@@ -586,7 +614,7 @@ export function makeGroup() {
         h(
           'p.said',
           null,
-          `${t.about ? 'It moves once an hour. ' : 'Once five of your members traded, today gets a rounded number too, at each full hour. '}The exact amount stands here when the day closes, about ${closes()}, next to what ${exchange()} credited.${runs()}`,
+          `${t.about ? 'It moves once an hour. ' : `Once five of your members traded, today gets a rounded number too, at each full hour. ${desk.madeUp?.in ? 'Made-up people don’t count for that. ' : ''}`}The exact amount stands here when the day closes, about ${closes()}, next to what ${exchange()} credited.${runs()}`,
         ),
         acts,
         claim,
@@ -607,6 +635,7 @@ export function makeGroup() {
           h('span', null, `${exchange(true)} credited`),
           h('b', null, c.credited === null ? 'not read' : exact(c.credited, 7)),
         ),
+        D.of(c.madeUp) === 0n ? null : h('div.kv', null, h('span', null, 'Of it from made-up people'), h('b', null, exact(c.madeUp, 7))),
         h(
           'div.kv.sum',
           null,

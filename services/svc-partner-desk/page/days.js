@@ -266,12 +266,23 @@ export function bars({ days, now: open, on, pick, hover = () => {}, slots = Math
 export function fileOf(days) {
   const q = (x) => (/[",\n]/.test(x) ? `"${x.replaceAll('"', '""')}"` : x);
   return [
-    ['day', 'paid_to', 'trades_add_up_to_usdc', 'hyperliquid_credited_usdc', 'difference_usdc', 'result', 'closed_at_utc', 'in_words'],
+    [
+      'day',
+      'paid_to',
+      'trades_add_up_to_usdc',
+      'of_it_from_made_up_people_usdc',
+      'hyperliquid_credited_usdc',
+      'difference_usdc',
+      'result',
+      'closed_at_utc',
+      'in_words',
+    ],
     ...days.flatMap((v) =>
       v.recipients.map((r) => [
         v.period,
         r.address,
         r.earned,
+        r.madeUp,
         r.credited ?? '',
         r.difference ?? '',
         r.result,
