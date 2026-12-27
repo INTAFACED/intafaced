@@ -86,3 +86,4 @@ export * from './identity-kyc-selfie.js';
 export * from './guards.js';
 export * from './sleep.js';
 // lab x10/lab25 1
+// lab x10/lab25 2
