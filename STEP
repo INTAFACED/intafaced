@@ -1,9 +1,0 @@
-t = await open('phone'); page = t.page;
-const vis = (l)=>l.filter({visible:true});
-await vis(page.getByRole('button',{name:/^Close all/})).first().click(); await page.waitForTimeout(3000);
-print((await vis(page.getByRole('button')).allInnerTexts()).slice(-6).join(' | '));
-const h = vis(page.getByRole('button',{name:/^Hold to /}));
-if (await h.count()) { const r = await h.first().boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(10000); }
-await page.evaluate(()=>localStorage.removeItem('intafaced:switch:one-line'));
-await t.snap('p-closed');
-print((await page.locator('body').innerText()).slice(-600));
