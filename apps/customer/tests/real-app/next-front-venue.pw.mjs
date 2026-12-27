@@ -31,9 +31,13 @@ import { answersOf, asksOf } from './gathered.mjs';
 
 // The page tells what came in once the exchange has recorded it, half a minute later. So this wallet gets its TEST money first of all.
 let paidIn;
+const at = (what) => console.log(`LAB ${new Date().toISOString().slice(11, 23)} +${((Date.now() - (globalThis.t1 ?? Date.now())) / 1000).toFixed(1)} ${what}`);
 const run = frontVenue('front', {
   ready: async () => {
+    globalThis.t0 = Date.now();
     paidIn = await wallet('ETH-PERP');
+    globalThis.t1 = Date.now();
+    at('paid');
   },
 });
 
@@ -79,6 +83,7 @@ async function honestMoney(page, owner) {
     const wrong = Object.entries(wanted).flatMap(([name, value]) =>
       shown[name] && sameDecimal(shown[name], value) ? [] : [`${name} ${shown[name]}, on record ${value}`],
     );
+    at(`money wrong: ${wrong.join(' | ') || 'nothing'}`);
     if (wrong.length > 0) return wrong;
     const parts = ['deposits', 'withdrawals', 'trading', 'coins', 'funding', 'fees'].map((name) => toUnits(shown[`trading-${name}`]));
     const left = toUnits(shown['trading-to']) - toUnits(shown['trading-from']) - parts.reduce((all, one) => all + one, 0n);
@@ -160,31 +165,39 @@ test('the stop of a position moves, half of it closes under that stop, and closi
   test.setTimeout(240_000);
   const trade = { market: 'ETH-PERP', size: '0.2', stop: '2850' };
   const { privateKey, owner } = paidIn;
+  at('await openToTrade(');
   await openToTrade(page, run.read().listed, privateKey);
   await open(page, owner, trade);
   await honestPosition(page, owner, trade);
 
+  at('const move = await');
   const move = await anotherStop(page, trade.market, '2900');
   await reviewed(page, move, ['2900']);
   await send(move);
   await stands(owner, { positions: ['long 0.2 ETH-PERP'], stops: ['stop_loss 2900'], orders: [] }, 'one stop, at its new price');
   await honestPosition(page, owner, { ...trade, stop: '2900' });
 
+  at('const half = closeHalf');
   const half = closeHalf(page, trade.market);
   await reviewed(page, half, ['0.1']);
   await send(half);
   await stands(owner, { positions: ['long 0.1 ETH-PERP'], stops: ['stop_loss 2900'], orders: [] }, 'half is left, and its stop');
   await honestPosition(page, owner, { ...trade, size: '0.1', stop: '2900' });
 
+  at('const all = closeAll');
   const all = closeAll(page, trade.market);
   await reviewed(page, all, ['0.1']);
   await send(all);
   await stands(owner, { positions: [], stops: [], orders: [] }, 'nothing is open and nothing rests');
   await expect.poll(() => positionsShown(page), { timeout: 30_000 }).toBe('none');
+  at('await honestAccount(page, ');
   await honestAccount(page, owner);
   // Catches: a cent lost, or the fee counted twice, in the rooms people read. The exact breakdown below has its own rendering.
+  at('await afterClosing(');
   await afterClosing(page, owner, START);
+  at('await honestMoney(');
   await honestMoney(page, owner);
+  at('end');
 });
 
 // Catches: a lost acknowledgement leading to another short, or a changed exit protecting the wrong side. The happy path only buys.
