@@ -24,11 +24,8 @@ const takeOut = async (much) => {
   await page.waitForTimeout(1000);
   await page.locator('input[placeholder="0"]:visible').first().fill(String(much)); await page.waitForTimeout(900); await hold();
 };
-await page.addInitScript(() => {
-  const seen = []; globalThis.__seen = seen; let last = null; globalThis.__shift = [];
-  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) globalThis.__shift.push([Math.round(e.startTime), +e.value.toFixed(4), e.sources?.map((s) => s.node?.className || s.node?.nodeName).slice(0, 3)]); }).observe({ type: 'layout-shift', buffered: true }); } catch {}
-  setInterval(() => { const i = document.querySelector('.ticket [data-label="Size"] input'); const now = i ? i.value + ' | ' + (document.querySelector('.ticket .offer')?.textContent.slice(0, 14) ?? '') : 'no field'; if (now !== last) { last = now; seen.push([Math.round(performance.now()), now]); } }, 25);
-});
 await desk(); await tk.locator('.unitNow').first().click(); await page.waitForTimeout(700);
 await tk.locator('button').filter({ hasText: /^USDC$/ }).first().click(); await page.waitForTimeout(500);
-for (const n of [1, 2]) { await desk('ETH'); print('nobody took anything', JSON.stringify(await page.evaluate(() => globalThis.__seen))); }
+for (const s of [1000, 900, 1200]) await order(s);
+await kept(); await takeOut(5000); await kept();
+
