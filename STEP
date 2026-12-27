@@ -1,0 +1,3 @@
+const s = Date.now(); await t.go('/trade/futures'); print('desk', Date.now() - s, 'ms, loads', N()); print(await t.snap('desk')); print(await page.evaluate(() => document.body.innerText.includes('Live prices')));
+const e = await page.evaluate(() => new Promise((ok) => { let c = 0; const s = performance.now(); (function f() { c++; performance.now() - s < 1000 ? requestAnimationFrame(f) : ok(c); })(); })); print('pictures in a second', e);
+t.draws(30); print('while judged', await page.evaluate(() => new Promise((ok) => { let c = 0; const s = performance.now(); (function f() { c++; performance.now() - s < 1000 ? requestAnimationFrame(f) : ok(c); })(); }))); t.draws(0);
