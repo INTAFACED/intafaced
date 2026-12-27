@@ -1,6 +1,3 @@
-const row = page.locator('*').filter({hasText:/^SolanaSOL/}).filter({has: page.getByRole('button',{name:'Buy'})}).last();
-await row.getByRole('button',{name:'Buy'}).click();
-await page.waitForTimeout(3000);
+await page.mouse.click(988,682);
+await page.waitForTimeout(4000);
 await t.snap('buy-sol');
-print(page.url());
-print(await page.locator('body').ariaSnapshot().then(s=>s.split('\n').filter(l=>/textbox|button|dialog|heading|spinbutton/.test(l)).slice(0,80).join('\n')));
