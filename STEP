@@ -1,2 +1,23 @@
-let done=false; const h=async r=>{ if(done||!decodeURIComponent(r.url()).includes('journal.closedTrades')) return; try{ const j=await r.json(); const u=new URL(r.url()); const asks=u.searchParams.getAll('ask'); asks.forEach((a,i)=>{ if(a.includes('closedTrades')&&j.answers[i]?.body){ done=true; print(JSON.stringify(j.answers[i].body).replace(/0x[0-9a-fA-F]{40}/g,'0x').slice(0,900)); } }); }catch{} };
-page.on('response',h); await page.reload(); await page.waitForTimeout(15000); page.off('response',h); if(!done) print('not seen');
+await page.addInitScript(()=>{
+  if(window.__tableSet) return; window.__tableSet=1;
+  const real=window.fetch.bind(window);
+  window.fetch=async(input,init)=>{
+    let url=String(input?.url??input);
+    if(!sessionStorage.getItem('look-table')||!decodeURIComponent(url).includes('journal.closedTrades')||!url.includes('together')) return real(input,init);
+    const u=new URL(url,location.origin); u.searchParams.delete('inm'); const asks=u.searchParams.getAll('ask');
+    const res=await real(u.toString(),init); const j=await res.clone().json().catch(()=>null); if(!j?.answers) return res;
+    asks.forEach((a,i)=>{ const d=a.includes('closedTrades')&&j.answers[i]?.body?.result?.data; if(!d?.trades?.length) return; delete j.answers[i].etag;
+      const one=d.trades[0];
+      const before=JSON.parse(JSON.stringify(one)); before.tradeId=one.tradeId+'-earlier'; before.fills.forEach(f=>f.fillId+='-earlier'); before.closedAt='2026-12-27T11:11:00.000Z';
+      one.closedAt='2026-12-27T11:14:00.000Z'; d.trades=[one,before]; window.__rewrote=(window.__rewrote||0)+1; });
+    return new Response(JSON.stringify(j),{status:res.status,headers:res.headers});
+  };
+});
+const run=async(hold)=>{
+  await page.evaluate((h)=>{ for(const k of Object.keys(localStorage)) if(/\.(seen|last-seen)$/.test(k)) localStorage.removeItem(k); sessionStorage.setItem('look-table','1'); if(h) sessionStorage.setItem('look-hold',h); else sessionStorage.removeItem('look-hold'); delete window.__start; }, hold);
+  await page.reload();
+  const t0=Date.now(), seen=[]; let shot=false;
+  while(Date.now()-t0<45000){ await page.waitForTimeout(500); const x=await page.locator('body').innerText().catch(()=>''); const o=x.match(/Move \$[\d,.]+ of your \$[\d,.]+ profit[^\n]*/)?.[0]??'no offer'; const st=await page.evaluate(()=>[window.__moves?.answered.length||0,window.__moves?.asked.length||0,window.__rewrote||0]); const s=`${o} | list reads answered ${st[0]}/${st[1]} | trades answer changed ${st[2]}x`; if(seen.at(-1)?.slice(4).split('| trades')[0]!==s.split('| trades')[0]) seen.push(`${String(Math.round((Date.now()-t0)/1000)).padStart(2)}s ${s}`); if(!shot&&Date.now()-t0>20000){shot=true; await t.snap(hold?'table-held':'table-read');} }
+  print((hold?'LIST HELD 25s':'LIST READ AT ONCE')+'\n'+seen.join('\n'));
+};
+await run('25000'); await run(null);
