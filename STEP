@@ -1,6 +1,9 @@
+await page.mouse.click(5, 500);
+await page.keyboard.press('Escape');
 const box = page.getByPlaceholder('Public address');
+await box.scrollIntoViewIfNeeded();
 await box.fill('0x010461c14e146ac35fe42271bdc1134ee31c703a');
-await page.getByRole('button', { name: 'Read account' }).click();
+await box.press('Enter');
 await page.waitForTimeout(12000);
 await t.snap('read-laptop');
 return (await page.locator('body').innerText()).slice(0,4000);
