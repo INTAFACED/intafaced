@@ -1,3 +1,2 @@
-await page.getByText('Desk',{exact:true}).last().click(); await page.waitForTimeout(8000); await t.snap('desk');
-print(page.url().replace(/https:\/\/[^/]+/,''));
-print((await page.locator('body').innerText()).slice(0,2000));
+await t.snap('desk'); 
+const b=await page.locator('button:visible').allInnerTexts(); print(b.map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500));
