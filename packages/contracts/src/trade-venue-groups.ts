@@ -28,13 +28,13 @@ export const groupInviteSchema = z.strictObject({
 });
 export type GroupInvite = z.infer<typeof groupInviteSchema>;
 
-/** `GET /api/v1/venue/group-invites/:code`, for anybody. Null: the link leads to no group. */
+/** `GET /api/v1/groups/invites/:code`, for anybody. Null: the link leads to no group. */
 export const groupInviteAnswerSchema = z.object({ invite: groupInviteSchema.nullable() });
 
-/** `GET /api/v1/venue/group`: the group this wallet trades in. Null: none. */
+/** `GET /api/v1/groups/mine`: the group this wallet trades in. Null: none. */
 export const groupMembershipSchema = z.object({ group: groupInviteSchema.nullable() });
 
-/** `POST /api/v1/venue/group`. The same words again change nothing, and get the same answer. */
+/** `POST /api/v1/groups/mine`. The same words again change nothing, and get the same answer. */
 export const groupJoinSchema = z.strictObject({
   owner: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
   code: groupCodeSchema,
@@ -42,7 +42,7 @@ export const groupJoinSchema = z.strictObject({
   cost: groupCostSchema,
 });
 
-/** `POST /api/v1/venue/group/leave`: from this answer on no order carries a part for that leader. The same words again change nothing. */
+/** `POST /api/v1/groups/leave`: from this answer on no order carries a part for that leader. The same words again change nothing. */
 export const groupLeaveSchema = z.strictObject({
   owner: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
   /** The group they mean, so that a late press never ends another one. */

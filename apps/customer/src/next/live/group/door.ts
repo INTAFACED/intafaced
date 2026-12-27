@@ -12,9 +12,9 @@ export interface GroupDoor {
 }
 
 export const groupDoor = (api: () => ApiClient): GroupDoor => ({
-  invite: (code) => api().rest(`/venue/group-invites/${encodeURIComponent(code)}`, groupInviteAnswerSchema),
-  mine: (owner) => api().rest('/venue/group', groupMembershipSchema, { query: { owner } }),
+  invite: (code) => api().rest(`/groups/invites/${encodeURIComponent(code)}`, groupInviteAnswerSchema),
+  mine: (owner) => api().rest('/groups/mine', groupMembershipSchema, { query: { owner } }),
   join: (owner, { code, version, cost }) =>
-    api().rest('/venue/group', groupMembershipSchema, { method: 'POST', body: { owner, code, version, cost } }),
-  leave: (owner, code) => api().rest('/venue/group/leave', groupMembershipSchema, { method: 'POST', body: { owner, code } }),
+    api().rest('/groups/mine', groupMembershipSchema, { method: 'POST', body: { owner, code, version, cost } }),
+  leave: (owner, code) => api().rest('/groups/leave', groupMembershipSchema, { method: 'POST', body: { owner, code } }),
 });
