@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import postgres from 'postgres';
-import { createTestDatabase } from '@intafaced/db';
+import { opsDatabase } from '../test/support/ops-database.js';
 import { migrateOutreach } from './db/migrate.js';
 import { createPgRestoreStore, stampFingerprint } from './restore-store.js';
 import type { WatermarkStamp } from './operator-desks.js';
@@ -17,9 +17,8 @@ const stamp = (watermark: string): WatermarkStamp => ({
 
 describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('durable restore stamps on real PostgreSQL', () => {
   const open = async () => {
-    const database = await createTestDatabase({ service: 'ops' });
+    const database = await opsDatabase();
     const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
-    await migrateOutreach(sql);
     return {
       sql,
       database,
