@@ -93,13 +93,20 @@ export const Item = ({
   children,
   title,
 }: {
-  to?: Page;
+  to?: Page | undefined;
   press?: () => void;
   className?: string;
   children: ReactNode;
   title?: string;
 }): JSX.Element => {
   const open = useOpen();
+  // What leads nowhere is no button.
+  if (!to && !press)
+    return (
+      <div className={`item ${className}`} title={title}>
+        {children}
+      </div>
+    );
   return (
     <button type="button" className={`item ${className}`} title={title} {...(to ? leadsAtOnce(() => open('', to)) : { onClick: press })}>
       {children}
@@ -207,7 +214,7 @@ function GlassBody({
   const volumeBelow = vast && tall && !quiet && !few && !reading && !!holdings?.length && room >= ownHeight + 11 + listFrame + 3 * 30;
   return (
     <div
-      className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`}
+      className={`home${reading ? ' ft-reading' : ''}${reading?.snapshot ? ' ft-look' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`}
       ref={box}
       data-ahead="home"
       data-projecting={!!scenario || undefined}
@@ -387,7 +394,7 @@ function GlassBody({
                       (coins.length === 1 ? 'one coin and dollars' : coins.length ? `${coins.length} coins and dollars` : ''))}
                 </span>
               }
-              press={() => open('', { k: 'worth' })}
+              press={reading?.snapshot ? undefined : () => open('', { k: 'worth' })}
             >
               {holdingsTitle}
             </Title>
@@ -1094,9 +1101,10 @@ function Cash({ where }: { where: 'wallet' | 'trading' | 'spending' }): JSX.Elem
       return (x && inCents(x)) ?? '';
     }),
     has = 'value' in k ? k.value : '',
-    then = useWould((t) => t.cash.get(where));
+    then = useWould((t) => t.cash.get(where)),
+    /** Where the dollars of an account lie that is only read is no page of anybody here. */ read = !!useReading()?.snapshot;
   return (
-    <Item to={{ k: 'place', where }} className={`have${then ? ' would' : ''}`}>
+    <Item to={read ? undefined : { k: 'place', where }} className={`have${then ? ' would' : ''}`}>
       <Face of="USDC" />
       <span className="name">
         {PLACE[where]}
