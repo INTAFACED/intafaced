@@ -1,18 +1,3 @@
-// A group's day ends while a leader and a member look at it (after DESKS 2's midnight walk)
-const app = page.locator('#app'), all = async () => (await app.innerText()).replace(/\s+/g, ' ');
-const press = async (re) => { const b = page.getByRole('button', { name: re }); if (await b.count()) { await b.last().click({ timeout: 10000 }); await page.waitForTimeout(2500); return true; } return false; };
-await page.goto('https://desks.local-test.invalid/');
-await page.locator('input[placeholder="Night Shift"]').fill('Before midnight');
-await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForTimeout(2500);
-await page.getByRole('button', { name: 'Sign in', exact: true }).last().click(); await page.waitForTimeout(3000);
-const day = new Date(); await kit.clock(new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 23, 58, 40)));
-await page.reload(); await page.waitForTimeout(3000); print('before', new Date().toISOString(), (await all()).slice(0, 260));
-await page.getByRole('button', { name: 'Member', exact: true }).click(); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: 'Join and approve the fee' }).click(); await page.waitForTimeout(2500);
-for (let i = 0; i < 6 && !(await page.getByRole('button', { name: /^Buy [\d.]+ BTC$/ }).count()); i++) (await press(/^(Sign|Sign in|Allow)$/)) || (await press(/^(Make the trading key|Sign the fee approval)$/)) || (await page.waitForTimeout(1000));
-await page.getByRole('button', { name: /^Buy [\d.]+ BTC$/ }).click({ timeout: 10000 }); await page.waitForTimeout(3000); print('bought', new Date().toISOString());
-await kit.wait(Math.max(0, 86_400_000 - (Date.now() % 86_400_000)) + 14_000);
-await page.getByText('See it on the leader’s side').first().click({ timeout: 10000 }); await page.waitForTimeout(3000);
-print('after', new Date().toISOString(), (await all()).slice(0, 420)); await t.snap('new-day');
-const close = page.locator('.close-now button').filter({ visible: true }).first(); print('PRESS SAYS', await close.innerText()); await close.click();
-await page.getByText(/^Matched/).first().waitFor({ timeout: 60000 }); print('CLOSED', (await all()).match(/The trades add up to.{0,160}/)?.[0]); await t.snap('closed');
+await page.goto('https://desks.local-test.invalid/'); print((await page.locator('#app').innerText()).slice(0, 80).replace(/\s+/g, ' '));
+await kit.clock(new Date(Date.now() + 3 * 3600_000).toISOString()); print('now', new Date().toISOString());
+try { await kit.clock('2026-12-20T00:00:00Z'); print('BACK WORKED, WRONG'); } catch (e) { print('back refused:', e.message.slice(0, 80)); }
