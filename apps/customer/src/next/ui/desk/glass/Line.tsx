@@ -8,7 +8,6 @@ import { away, onAway, onceSeen } from '../../../base/windows';
 import type { OwnWallet } from '../../../plug';
 import { Icon, useFeed, usePlug, useShell, val } from '../core';
 import { pageSize } from '../../../base/size';
-import { useLook } from '../look-up';
 import { onAsked } from './ask';
 import { Return } from './Return';
 import { useHere } from '../parts/TakeOver';
@@ -29,13 +28,13 @@ export function GlassLine() {
   const here = useHere(),
     p = usePlug(),
     { popup } = useShell(),
-    { look, message, busy } = useLook(),
     ready = [val(useFeed(p.account)), val(useFeed(p.markets)), val(useFeed(p.positions))].every(Boolean),
     trades = (val(useFeed(p.positions))?.length ?? 0) > 0;
   const [phase, set] = useState<Phase>('closed'),
     [typed, type] = useState(''),
     [asks, ask] = useState<string | null>(null),
     [said, say] = useState<string | null>(null),
+    [reads, read] = useState<string | null>(null),
     [seat, sit] = useState<CSSProperties>({}),
     form = useRef<HTMLFormElement>(null),
     field = useRef<HTMLInputElement>(null);
@@ -146,7 +145,16 @@ export function GlassLine() {
   if (!here || phase === 'closed') return <form ref={form} className="glassLine" hidden />;
 
   const text = typed.trim(),
-    waits = busy || !!asks;
+    waits = !!reads || !!asks;
+  /** Reads a public account and shows it on this desk. The play money stays as it is, and nothing can be sent while they look. */
+  async function look(address: string) {
+    if (!p.copy) return;
+    read(address);
+    const next = await p.copy.read({ address }).catch(() => null);
+    read(null);
+    if (next?.at === 'read') return void close();
+    say(next?.at === 'failed' ? next.words : 'That account can’t be read right now.');
+  }
   async function fromWallet(wallet: OwnWallet) {
     ask(wallet.name);
     const address = await wallet.address().catch(() => null);
@@ -169,10 +177,9 @@ export function GlassLine() {
   }
   const second = asks
     ? `Say yes in ${asks}. It only gives your address.`
-    : busy
-      ? `Reading ${short(text || '0x')} on Hyperliquid`
-      : (said ??
-        (message || (phase === 'address' ? 'Only the public address. Nothing to sign.' : 'Public Hyperliquid account · Nothing to sign')));
+    : reads
+      ? `Reading ${short(reads)} on Hyperliquid`
+      : (said ?? (phase === 'address' ? 'Only the public address. Nothing to sign.' : 'Public Hyperliquid account · Nothing to sign'));
   return (
     <form
       ref={form}
@@ -208,7 +215,7 @@ export function GlassLine() {
         />
       </div>
       <div className="glassDoes">
-        <small role="status" className={said || message ? 'warn' : undefined}>
+        <small role="status" className={said ? 'warn' : undefined}>
           {second}
         </small>
         <button type="submit" disabled={waits}>
