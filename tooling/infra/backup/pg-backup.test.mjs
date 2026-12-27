@@ -1,4 +1,5 @@
 // tooling-tests: first.
+import './timing-probe.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn, spawnSync } from 'node:child_process';
@@ -77,6 +78,8 @@ async function inMemory() {
   const unpack = (script) =>
     docker(['run', '--rm', ...ALONE, '-v', `${files}:/files`, '--entrypoint', 'sh', base, '-ec', script.join('\n')]);
 
+  const promFiles = imageFiles(PROM_IMAGE);
+  promFiles.catch(() => {});
   const pg = await imageFiles(PG_IMAGE);
   const alpine = store(pg, pg.layers[0]).then(() => docker(['import', '-q', join(memory, fileOf(pg.layers[0])), base]));
   const postgres = async () => {
@@ -88,7 +91,7 @@ async function inMemory() {
     postgresImage = [...Env.flatMap((e) => ['-e', e]), '--entrypoint', Entrypoint[0], '--rootfs', `${join(files, 'postgres')}:O`];
   };
   const promtool = async () => {
-    const prom = await imageFiles(PROM_IMAGE);
+    const prom = await promFiles;
     const step = (await prom.steps).findIndex((s) => s.includes(' /bin/promtool '));
     assert.notEqual(step, -1, 'no layer holds promtool');
     const layer = prom.layers[step];
@@ -109,7 +112,7 @@ const removeAll = async () => {
   if (!memory) return;
   // Its files belong to the containers' users, whom only podman may act for unless this is root.
   if (process.getuid() === 0) rmSync(memory, { recursive: true, force: true });
-  else spawnSync('podman', ['unshare', 'rm', '-rf', memory]);
+  else await runAsync(['unshare', 'rm', '-rf', memory]);
   memory = undefined;
   containers.length = 0;
 };
