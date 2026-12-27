@@ -479,6 +479,9 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       paused: 'paused',
       stopped: 'stopped',
       ended: 'over',
+      saving: 'being saved',
+      leaving: 'being taken away',
+      unsure: 'nobody knows yet whether it was saved',
     };
     one('alert', 'Set a price alert', 'alarm notify tell me when price', { to: 'line', text: 'alert ' });
     for (const a of val(d.alerts.read())?.list ?? []) {

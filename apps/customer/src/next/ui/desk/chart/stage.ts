@@ -2535,7 +2535,7 @@ export class Stage implements Drawn {
     }
     this.settle(m, d.to, pos);
   }
-  /** A mark was let go at a price: the one review, or the alert moves. */
+  /** A mark was let go at a price: the one review, or the alert moves, which its list shows in the same moment as being saved. */
   private settle(m: Mark, to: Dec, pos: Position | undefined): void {
     const held = this.manual;
     this.manual = null;
@@ -2588,7 +2588,10 @@ export class Stage implements Drawn {
       void this.plug.waits?.drop(m.id).then((a) => {
         if ('refused' in a) this.ears.say(a.words);
       });
-    else if (m.id) void this.plug.daily?.alerts.remove(m.id);
+    else if (m.id)
+      void this.plug.daily?.alerts.remove(m.id).then((a) => {
+        if ('refused' in a) this.ears.say(a.words);
+      });
   }
   /** A press on a mark opens what it belongs to. */
   press(m: Mark): void {

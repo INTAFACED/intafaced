@@ -417,7 +417,18 @@ const own = <T>(name: string, load: (signal: AbortSignal) => Promise<ApiResult<T
     },
   };
 };
-const watched = own<AlertList>('watched', (signal) => listAlerts(api.read(), signal), WATCHED_MS, 'What waits can’t be read right now.');
+const newestWatched = cell<AlertList | null>({ is: 'known', value: null, at: 0 });
+const watched = own<AlertList>(
+  'watched',
+  async (signal) => {
+    const user = userId.read();
+    const now = await listAlerts(api.read(), signal);
+    if (now.ok && !signal.aborted && userId.read() === user) newestWatched.set({ is: 'known', value: now.data, at: Date.now() });
+    return now;
+  },
+  WATCHED_MS,
+  'What waits can’t be read right now.',
+);
 const rang = own(
   'rang',
   (signal) => listAlertTriggers(api.read(), { limit: 100 }, signal),
@@ -435,6 +446,7 @@ const alerts = createAlerts({
   api: () => api.read(),
   userId,
   kept: watched.now,
+  newest: newestWatched,
   rang: derive((get) => map(get(rang.now), ({ items }) => items)),
   quota: quota.now,
   ways: derive((get) => map(get(notifyChannels.now), alertWaysOf)),

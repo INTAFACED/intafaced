@@ -3,6 +3,7 @@
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
+import { alertSubtext, hasPlace, isOpen } from '../../base/alerts.ts';
 import { LossLine } from '../columns/LossLine.tsx';
 import { LOSS_LEVERAGE, LOSS_QUESTION, LOSS_SHARES, lossStop, NO_RANGE } from '../../base/loss.ts';
 import { useLossUnit } from '../../base/use-loss-unit.ts';
@@ -1623,7 +1624,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   if (!offer.current && mark && m) offer.current = away(mark, m, 0.05, false);
   const [text, set] = useState<string | null>(null),
     [note, write] = useState(''),
-    [stands, stand] = useState<{ id: string; price: Dec; way: 'up' | 'down' } | null>(null),
+    [stands, stand] = useState<{ /** Null: it is still being saved. */ id: string | null; price: Dec; way: 'up' | 'down' } | null>(null),
     [no, refuse] = useState<string | null>(null),
     busy = useRef(false);
   const value = text ?? first ?? offer.current,
@@ -1642,16 +1643,19 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
       () => [...all, ...(price ? [{ price, word: 'Tell me', kind: 'new' as const }] : [])],
       [all, price],
     ),
-    mine = (k?.list ?? []).filter((x) => a?.markets.includes(x.market) && x.state === 'watching'),
+    mine = (k?.list ?? []).filter((x) => a?.markets.includes(x.market) && hasPlace(x)),
     only = k?.watched === 'while open' ? 'It rings while this page is open.' : null;
   const go = (): void => {
     if (!ready || busy.current) return;
     busy.current = true;
+    // It has its place at once, and says itself that nobody watches it yet.
+    if (look?.way) stand({ id: null, price: price!, way: look.way });
     bells!
       .make({ market, price: price!, note: note.trim() || null })
       .then(
         (r) => {
           if ('refused' in r) {
+            stand(null);
             refuse(r.words);
             return;
           }
@@ -1672,11 +1676,19 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
           });
           stand(r);
         },
-        () => refuse('No answer. Try again.'),
+        () => {
+          stand(null);
+          refuse('No answer. Try again.');
+        },
       )
       .finally(() => {
         busy.current = false;
       });
+  };
+  const takeAway = (which: string): void => {
+    void bells!.remove(which).then((r) => {
+      if ('refused' in r) refuse(r.words);
+    });
   };
   const top = (title: string): JSX.Element => (
     <Top face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />} name={title} sub={name} market={market} />
@@ -1685,16 +1697,19 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
     return (
       <>
         <div className="sh-body">
-          {top('Your alert is set')}
-          <p className="lead">
-            We tell you when {name} {stands.way === 'up' ? 'rises' : 'falls'} to {priced(m, stands.price)}.
+          {top(stands.id === null ? 'Saving your alert' : 'Your alert is set')}
+          <p className="lead" role="status">
+            {stands.id === null
+              ? `At ${priced(m, stands.price)}. It is being saved and doesn’t watch yet.`
+              : `We tell you when ${name} ${stands.way === 'up' ? 'rises' : 'falls'} to ${priced(m, stands.price)}.`}
           </p>
           {only ? <p className="f-say">{only}</p> : null}
           <button
             type="button"
             className="f-link"
+            disabled={stands.id === null}
             onClick={() => {
-              void bells!.remove(stands.id);
+              if (stands.id !== null) takeAway(stands.id);
               stand(null);
             }}
           >
@@ -1703,7 +1718,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
           </button>
           <div className="sh-end" />
         </div>
-        <GoBar off={false} press={() => open(null, at - 1)}>
+        <GoBar off={stands.id === null} press={() => open(null, at - 1)}>
           Done
         </GoBar>
       </>
@@ -1778,10 +1793,15 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
                           ? 'Dear to hold'
                           : 'Near liquidation'
                       : priced(m, x.price)}
-                    {x.note ? <small>{x.note}</small> : null}
+                    {alertSubtext(x) ? <small role={isOpen(x) ? 'status' : undefined}>{alertSubtext(x)}</small> : null}
                   </span>
                   <b>{x.on ? '' : <Away id={x.market} to={x.price} />}</b>
-                  <button type="button" aria-label="Take this alert away" onClick={() => void bells!.remove(x.id)}>
+                  <button
+                    type="button"
+                    aria-label="Take this alert away"
+                    disabled={x.state === 'leaving' || x.fresh}
+                    onClick={() => takeAway(x.id)}
+                  >
                     <Sign of="shut" />
                   </button>
                 </div>
