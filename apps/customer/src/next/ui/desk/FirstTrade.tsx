@@ -245,7 +245,7 @@ function Movers({ of }: { of: Live<Moved> }) {
     />
   );
 }
-function LimitStudy({ m, age }: { m: Market; age?: ReactNode }) {
+function LimitStudy({ m, age, under }: { m: Market; age?: ReactNode; under?: boolean }) {
   const [s] = useBars(m.id, '1h'),
     bars = val(s),
     { at } = useShell();
@@ -280,7 +280,7 @@ function LimitStudy({ m, age }: { m: Market; age?: ReactNode }) {
     <div className="study">
       <div className="studyHead">
         {/* Whose orders they are is not known here, so nothing says that there are none. */}
-        <b>{guest ? 'Price ranges' : 'No open orders'}</b>
+        <b>{guest || under ? 'Price ranges' : 'No open orders'}</b>
         <small>
           {m.base} · {watching ? 'Price ranges' : 'Pick a limit'}
         </small>
@@ -524,13 +524,27 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
   );
 }
 
-/** `age` says how old the empty list is, when it couldn't be read again: the study stays, and its head says it once. */
-export function FirstSteps({ orders, held, age, guest }: { orders: boolean; held?: string; age?: ReactNode; guest?: boolean }) {
+/**
+ * `age` says how old the empty list is, when it couldn't be read again: the study stays, and its head says it once. `under`: orders stand above it.
+ */
+export function FirstSteps({
+  orders,
+  held,
+  age,
+  guest,
+  under,
+}: {
+  orders: boolean;
+  held?: string;
+  age?: ReactNode;
+  guest?: boolean;
+  under?: boolean;
+}) {
   const m = useMarket(useShell().market),
     p = usePlug(),
     [stops, show] = useState(false);
   if (!m) return null;
-  if (orders) return <LimitStudy m={m} age={age} />;
+  if (orders) return <LimitStudy m={m} age={age} under={!!under} />;
   const moved = guest && p.daily?.moved();
   if (moved) return <Movers of={moved} />;
   if (held) return <BuyingPower m={m} held={held} swap={null} />;

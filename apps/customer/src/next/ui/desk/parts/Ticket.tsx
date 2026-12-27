@@ -574,7 +574,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     /** Its order is in the review above the desk. */ reads = t.here && asking?.do === 'open' && asking.market === m.id,
     holdsOne = brief && pos && emptySize && !t.warning ? pos : null;
   const placing = usePlacing(),
-    taken = useEnterTaken();
+    taken = useEnterTaken(),
+    // One order, one set of figures: while it is in its review, the column says what the review says.
+    told = (reads && placing?.comesTo) || v;
   // Whoever presses twice to place an order never opens what takes its place.
   const placed = useRef(0),
     wasAccepted = useRef(accepted);
@@ -867,8 +869,14 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         </div>
         {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
         <ExitFields m={m} from={t.when ?? t.ref} exits={exits} />
-        {brief && v?.value != null && (
-          <PlayOrder m={m} t={t} v={v} ifStop={stands('stop') ? (stopOf(v).near ?? ifStop ?? null) : null} ifTarget={ifTarget ?? null} />
+        {brief && told?.value != null && (
+          <PlayOrder
+            m={m}
+            t={t}
+            v={told}
+            ifStop={stands('stop') ? (stopOf(told).near ?? (told === v ? ifStop : atStop(told)) ?? null) : null}
+            ifTarget={(told === v ? ifTarget : atTarget(told)) ?? null}
+          />
         )}
         {holdsOne && <PlayPosition m={m} t={t} pos={holdsOne} />}
         {!brief && v?.value != null && (

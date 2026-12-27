@@ -494,7 +494,7 @@ function Confirm({
   const reviewNoStop = reviewSide ? noStopStatus(reviewSide) : `No ${MIXED_STOP}`;
   const inBrief = glass ? briefOf(d, v, m, last ?? null, FIGURES) : null;
   const off = busy || turning || !awake || !!held || stale || !remaining || (!!wider && !acknowledged);
-  useLendsButton(glass && d.do === 'open', !off, busy, () => send(keepWidth));
+  useLendsButton(glass && d.do === 'open', !off, busy, v, () => send(keepWidth));
   const button = (
     <button
       ref={go}

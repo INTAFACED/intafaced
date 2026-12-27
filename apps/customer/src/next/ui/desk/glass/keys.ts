@@ -3,11 +3,13 @@
  * both send the one order, once.
  */
 import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
+import type { Preview } from '../../../plug';
 
 type Holder = 'line' | 'review';
 interface Placing {
   /** It can be sent now. */ readonly ready: boolean;
   readonly sends: boolean;
+  /** What the review says it comes to: the column says the same, however far the price has gone since. */ readonly comesTo: Preview;
   readonly press: () => void;
 }
 const holders = new Set<Holder>(),
@@ -36,17 +38,17 @@ export function useHoldsEnter(who: Holder, on: boolean): void {
 export const useEnterTaken = (): boolean => useSyncExternalStore(watch, () => holders.size > 0);
 
 /** The review lends its button to the order column. */
-export function useLendsButton(on: boolean, ready: boolean, sends: boolean, press: () => void): void {
+export function useLendsButton(on: boolean, ready: boolean, sends: boolean, comesTo: Preview, press: () => void): void {
   const now = useEffectEvent(press);
   useEffect(() => {
     if (!on) return;
-    placing = { ready, sends, press: () => now() };
+    placing = { ready, sends, comesTo, press: () => now() };
     tell();
     return () => {
       placing = null;
       tell();
     };
-  }, [on, ready, sends]);
+  }, [on, ready, sends, comesTo]);
 }
 export const usePlacing = (): Placing | null => useSyncExternalStore(watch, () => placing);
 

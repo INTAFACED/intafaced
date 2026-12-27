@@ -47,7 +47,7 @@ import {
   val,
 } from '../core';
 
-const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode; guest?: boolean }>(() =>
+const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode; guest?: boolean; under?: boolean }>(() =>
   import('../FirstTrade').then((m) => m.FirstSteps),
 );
 const PositionRow = memo(function PositionRow({
@@ -559,7 +559,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
         )}
         {(playsHere || ownView) && !isPositions && !!os?.length && os.length + waits.length < 4 && (
           <div className="scroll remainder">
-            <FirstSteps orders />
+            <FirstSteps orders under />
           </div>
         )}
         {remainder && !recorded && (

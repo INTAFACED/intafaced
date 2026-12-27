@@ -265,9 +265,12 @@ export function usePlan(m: Market) {
     (protected0 ??
       (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all)));
   const oldStop = theirStop?.status === 'After liquidation' ? null : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null));
+  // While its review stands above the desk, the stop that was worked out for it doesn't go on with the price.
+  const inReview = plays && events.asking?.do === 'open' && events.asking.market === m.id ? events.asking.stop : undefined;
   const stopValue = byLoss
     ? (stop ?? oldStop ?? lossStop(m, q.is === 'known' ? quote : undefined, reference, side, lev) ?? '')
     : (stop ??
+      (inReview && valid(inReview) ? inReview : null) ??
       // The stop there is may lie between the orders of a ladder, where it would fire before all of them filled.
       (oldStop && ladder && ends && cmp(oldStop, ends.far) !== (buy ? -1 : 1) ? null : oldStop) ??
       (reference && valid(reference) ? stopPrice(m, reference, side) : ''));
