@@ -4,14 +4,15 @@ import fs from 'node:fs';
 import { chromium } from 'playwright-core';
 import { livePrices } from '../apps/customer/speed/replay.mjs';
 import { recording, serve } from './server.mjs';
-const [build, only] = process.argv.slice(2);
+import { is as here, NOTE, only, ready, room } from './where.mjs';
+const build = process.argv[2];
 if (only === 'why') await import('./why.mjs');
 if (only === 'walk') await import('./walk.mjs');
 if (only === 'unseen') await import('./unseen.mjs');
 const b = await chromium.launch({ channel: process.env.CI ? 'chrome' : undefined, args: ['--disable-background-networking'] }), server = await serve(build, { visitor: false });
 const probe = fs.readFileSync(new URL('./page.js', import.meta.url), 'utf8').replace('__THEN__', String(recording.at)).replace('__LIGHT__', 'true');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const c = await b.newContext({ viewport: { width: 1536, height: 730 }, deviceScaleFactor: 1.25, hasTouch: true, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
+const c = await b.newContext({ ...here.how, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
 async function open(before, slow = 1) {
   const p = await c.newPage();
   // Where the desk is there before its picture, a slower machine gives the picture its moment.
@@ -19,21 +20,21 @@ async function open(before, slow = 1) {
   await livePrices(p, recording, () => recording.at).ready;
   await p.addInitScript(probe);
   if (before) await p.addInitScript(before);
-  await p.goto('/trade/futures', { waitUntil: 'commit' });
+  await p.goto(here.url, { waitUntil: 'commit' });
   return p;
 }
 let p = await open();
-await p.waitForFunction(() => window.__m?.at.candles && window.__m.at.money, null, { timeout: 90000, polling: 200 });
+await ready(p);
 await wait(5000);
-const kept = await p.evaluate(async () => {
-  const name = () => Object.keys(localStorage).find((k) => k.endsWith('.last-picture')), t = performance.now();
+const kept = await p.evaluate(async (NOTE) => {
+  const name = () => Object.keys(localStorage).find((k) => k.endsWith(NOTE)), t = performance.now();
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
   document.dispatchEvent(new Event('visibilitychange'));
   while (!name() && performance.now() - t < 60000) await new Promise((r) => setTimeout(r, 50));
   const note = JSON.parse(localStorage[name()]), blob = await (await caches.match(note.in[1], { cacheName: note.in[0] })).blob();
   const data = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
   return { all: { ...localStorage }, name: name(), note, data };
-});
+}, NOTE);
 console.log('kept', kept.name.slice(-20), Object.keys(kept.all).filter((k) => /last-/.test(k)).map((k) => k.replace(/[\da-f-]{36}/, '…')).join(', '));
 await p.goto('about:blank'); await p.close();
 // The note and its file as they were, before each visit. In a second tab, because the file has to be there first.
@@ -47,10 +48,10 @@ const again = (words) => other.evaluate(async ([{ all, name, note, data }, words
   await caches.delete(note.in[0]);
   await (await caches.open(note.in[0])).put(note.in[1], new Response(await (await fetch(data)).blob()));
 }, [kept, words]);
-const state = (page) => page.evaluate(() => {
+const state = (page) => page.evaluate((real) => {
   const host = document.getElementById('desk-frame'), image = host?.shadowRoot?.querySelector('img[style*="pointer-events"]');
-  return { seen: !!image && getComputedStyle(image).opacity !== '0', there: !!image, over: window.__ifcFrame?.over, clip: image ? image.style.clipPath.slice(0, 7) : '', desk: !!document.querySelector('#root .summit') };
-});
+  return { seen: !!image && getComputedStyle(image).opacity !== '0', there: !!image, over: window.__ifcFrame?.over, clip: image ? image.style.clipPath.slice(0, 7) : '', desk: !!document.querySelector(real) };
+}, here.real);
 // `when`: alone (the desk's own files are held back), coming (the desk is on the page, one box still loads), half (cut).
 async function visit(when, happens, { full = false, slow = 1, on = 'close' } = {}) {
   await again(!full);
@@ -71,16 +72,16 @@ async function visit(when, happens, { full = false, slow = 1, on = 'close' } = {
   })();`, slow);
   const errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
   const cdp = await c.newCDPSession(page);
-  const at = await page.waitForFunction(([when, on]) => {
+  const at = await page.waitForFunction(([when, on, here]) => {
     const f = window.__ifcFrame, image = document.getElementById('desk-frame')?.shadowRoot?.querySelector('img[style*="pointer-events"]');
     if (!f || !image) return f?.over ? { late: true } : null;
-    const desk = document.querySelector('#root .summit');
-    if (when === 'alone') return desk ? { late: true } : { x: 700, y: 690 };
-    const b = [...document.querySelectorAll(on === 'order' ? '#root .orderAction button.cta, #root .ticket button.cta' : '#root .box[data-box^=positions] button')].find((x) => (on === 'order' || /close/i.test(x.getAttribute('aria-label') ?? x.textContent)) && x.getClientRects().length);
+    const desk = document.querySelector(here.real);
+    if (when === 'alone') return desk ? { late: true } : here.free;
+    const b = [...document.querySelectorAll(here[on])].find((x) => (on === 'order' ? here.note === 'last' || /^(Buy|Send)$/.test(x.textContent) : /close all|close/i.test(x.getAttribute('aria-label') ?? x.textContent)) && x.getClientRects().length);
     if (!b || (when === 'half' ? !image.style.clipPath.startsWith('poly') : f.over)) return f.over && when === 'coming' ? { late: true } : null;
     const r = b.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2, button: b.getAttribute('aria-label') ?? b.textContent };
-  }, [when, on], { timeout: 12000, polling: 'raf' }).then((h) => h.jsonValue(), () => null);
+  }, [when, on, here], { timeout: 12000, polling: 'raf' }).then((h) => h.jsonValue(), () => null);
   const got = !at ? 'NO CHANCE' : at.late ? 'TOO LATE' : await happens({ page, cdp, at, other });
   const end = await state(page).catch(() => null), log = await page.evaluate(() => ({ log: window.__log, presses: window.__press, keys: window.__key, came: window.__came, marks: performance.getEntriesByType('mark').filter((e) => /desk-frame/.test(e.name)).map((e) => e.name.slice(11) + ' ' + Math.round(e.startTime)), gone: performance.getEntriesByName('desk-frame-last-over').map((e) => Math.round(e.startTime)), open: [...document.querySelectorAll('dialog[open],[role=dialog]:not([popover]),:popover-open')].filter((d) => d.checkVisibility()).map((d) => d.textContent.slice(0, 40)) })).catch(() => null);
   await page.close();
@@ -105,7 +106,7 @@ const elsewhere = (change, down) => async ({ page, cdp, at, other }) => {
   if (down) { await wait(200); await touch(cdp, 'touchEnd'); }
   await wait(900); return during;
 };
-const signsOut = (name) => { localStorage.removeItem(name); localStorage.removeItem(name.replace('picture', 'account')); }, hides = () => localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('intafaced.customer.view.v1') ?? '{}'), hideBalances: true })), changes = (name) => localStorage.setItem(name, localStorage.getItem(name).replace(/"account":"[^"]*"/, '"account":"another"'));
+const signsOut = (name) => { localStorage.removeItem(name); localStorage.removeItem(name.replace(/(last|home)-picture$/, 'last-account')); }, hides = () => localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('intafaced.customer.view.v1') ?? '{}'), hideBalances: true })), changes = (name) => localStorage.setItem(name, localStorage.getItem(name).replace(/"account":"[^"]*"/, '"account":"another"'));
 const WAYS = {
   'finger 60 ms': finger(60), 'finger 400 ms': finger(400), 'finger 2.6 s': finger(2600), 'mouse 60 ms': press(60), 'mouse 2.6 s': press(2600), 'two clicks': twice,
   'Shift F': shiftF(0), 'Shift F held 2.5 s': shiftF(2500), Enter: enter, wheel,
