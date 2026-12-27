@@ -108,7 +108,7 @@ export class LongLists<Row> {
       throw error;
     });
     let [first, last] = [Number.POSITIVE_INFINITY, from];
-    for (const one of page.length === list.cap ? page.slice(0, -2).concat(page.slice(-1)) : page) {
+    for (const one of page) {
       [first, last] = [Math.min(first, one.time), Math.max(last, one.time)];
       lines.set(one.id, one);
     }
