@@ -206,18 +206,19 @@ export const costOf = (n: Need): string =>
   n.cost
     ? `${cash(n.cost)}${n.when ? ` ${n.when}` : ''}`
     : (n.says ?? (n.market ? 'What that can cost isn’t known right now' : 'It stays where it is until then'));
-/** An amount of a coin, in at most `most` figures: nobody reads the eighth digit in a list. */
+/** Up to this many figures an amount always stands whole, however little room its list asked for: a trade of 0.00998 BTC never reads 0.0099. */
+const WHOLE = 8;
+/** An amount of a coin. A longer one keeps about `most` figures and ends in "…", so that what is left of it is never read as the amount. */
 export function many(of: Dec, most = 6): string {
   const a = seen(of);
   if (a === null) return '–';
-  // a tiny amount keeps its first two digits: it is never shown as none
   const [w = '0', d = ''] = abs(a).split('.'),
-    keep = Math.max(
-      0,
-      Math.min(d.length, w === '0' && /[1-9]/.test(d) ? Math.max(most, d.search(/[1-9]/) + 2) : most - (w === '0' ? 0 : w.length)),
-    );
-  const cut = round(a, Math.min(18, keep), 'floor').split('.');
-  return `${cut[0]!.replace('-', '−').replace(/\B(?=(\d{3})+$)/g, ',')}${cut[1] ? `.${cut[1]}` : ''}`;
+    whole = `${sign(a) < 0 ? '−' : ''}${w.replace(/\B(?=(\d{3})+$)/g, ',')}`,
+    before = w === '0' ? 0 : w.length;
+  if (!d || before + d.length <= Math.max(most, WHOLE)) return d ? `${whole}.${d}` : whole;
+  // a tiny amount keeps its first two digits: it is never shown as none. One decimal always stays, or "…" would read as more thousands.
+  const keep = Math.max(1, most - before, before ? 0 : d.search(/[1-9]/) + 2);
+  return keep < d.length ? `${whole}.${d.slice(0, keep)}…` : `${whole}.${d}`;
 }
 /** A waiting order on a chart, in a list or in the answer to a question. */
 export const waitingOrder = (o: Order): string => `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(waitingSize(o))}`;
