@@ -1,2 +1,2 @@
-const seen = new Map(); page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api')) { const k = r.method() + ' ' + u.pathname; seen.set(k, (seen.get(k) ?? 0) + 1); } });
-await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(6000); print([...seen].map((x) => x.join(' x')).join('\n')); await t.snap('now');
+await page.unroute('**/api/v1/together*'); const seen = []; const h = async (r) => { if (/v1\/together/.test(r.url())) { const u = decodeURIComponent(new URL(r.url()).search); if (/orders\/open/.test(u)) { const j = await r.json().catch(() => null); seen.push(r.status() + ' ' + u.slice(0, 200) + ' => ' + JSON.stringify(j).slice(0, 700)); } } }; page.on('response', h);
+await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(6000); page.off('response', h); print(seen.slice(0, 2).join('\n\n') || 'none');
