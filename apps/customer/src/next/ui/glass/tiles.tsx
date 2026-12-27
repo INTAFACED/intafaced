@@ -15,7 +15,7 @@ import { idOf, known } from '../columns/trail.ts';
 import { Item } from './home.tsx';
 import { Fits, Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
-import { Small, type Hand } from './small.tsx';
+import { Small, useSinceTone, type Hand } from './small.tsx';
 
 type Reason = { is: 'alert' | 'order'; market: MarketId; at: Dec } | { is: 'follows' | 'far' | 'ten' } | { is: 'world'; words: string };
 interface Tile {
@@ -245,6 +245,7 @@ function One({
   const plug = usePlug(),
     a = known(plug.daily?.asset(id).read()),
     m = useMarket(a?.main),
+    ink = useSinceTone(a?.main ?? ''),
     [then, hand] = useState<Hand | null>(null);
   if (!a) return null;
   return (
@@ -257,7 +258,7 @@ function One({
           </b>
           {then ? <span className={then.tone}>{then.change}</span> : <Moved id={a.main} />}
         </span>
-        <Small path={path} m={m} kind="tile" waits={'market' in why ? Number(why.at) : undefined} hand={hand} />
+        <Small path={path} m={m} kind="tile" tone={ink} waits={'market' in why ? Number(why.at) : undefined} hand={hand} />
         <span className="chart-wait">{unavailable ? 'Chart unavailable' : 'Waiting for history'}</span>
         <span className="t-foot">
           {then ? (

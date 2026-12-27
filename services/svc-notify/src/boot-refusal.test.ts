@@ -1,11 +1,36 @@
 import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PKG = join(HERE, '..');
-const ENTRYPOINT = join(HERE, 'index.ts');
+
+// The real index.ts as one file of plain JavaScript, so that two starts translate it once. The esbuild is the one `tsx` uses. Packages stay
+// outside and load as in production, so the file stands where this service's node_modules are found.
+let entrypoint: string;
+let bundleDir: string | undefined;
+beforeAll(async () => {
+  const tsx = createRequire(import.meta.url).resolve('tsx/package.json');
+  const esbuild: { build(options: Record<string, unknown>): Promise<unknown> } = createRequire(tsx)('esbuild');
+  bundleDir = mkdtempSync(join(PKG, 'node_modules', '.entrypoint-'));
+  entrypoint = join(bundleDir, 'index.mjs');
+  await esbuild.build({
+    entryPoints: [join(HERE, 'index.ts')],
+    outfile: entrypoint,
+    bundle: true,
+    packages: 'external',
+    platform: 'node',
+    format: 'esm',
+    target: `node${process.versions.node}`,
+    logLevel: 'error',
+  });
+});
+afterAll(() => {
+  if (bundleDir) rmSync(bundleDir, { recursive: true, force: true });
+});
 
 const cred = (scheme: string, user: string, password: string, rest: string) => [scheme, '://', user, ':', password, '@', rest].join('');
 const UNREACHABLE_DB = cred('postgres', 'svc_notify', 'Zr7LpT4nBw9Kq2Xs', '127.0.0.1:1/intafaced_notify_test');
@@ -21,7 +46,7 @@ const SMS_CREDS = {
 
 function boot(over: Record<string, string>): Promise<{ code: number | null; signal: NodeJS.Signals | null; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--import', 'tsx', ENTRYPOINT], {
+    const child = spawn(process.execPath, [entrypoint], {
       cwd: PKG,
       env: {
         PATH: process.env.PATH ?? '',
@@ -76,7 +101,7 @@ function assertExitedByItself(code: number | null, signal: NodeJS.Signals | null
   expect(code).not.toBe(0);
 }
 
-describe('svc-notify does not start when a channel it depends on has no credentials', () => {
+describe.concurrent('svc-notify does not start when a channel it depends on has no credentials', () => {
   it(
     'refuses to boot, names both missing variables, and never reaches the database',
     async () => {

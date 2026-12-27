@@ -2,17 +2,22 @@
  * The market of today as one picture, for somebody the app knows nothing about yet: each market is one bar, from the one that rose most to the one
  * that fell most. It stands where a person's own line stands once they are in. The Mac and the phone draw the same one.
  */
+import { dayIn } from '../../base/day.ts';
+import { NyMark } from '../../base/day-words.tsx';
 import { Fragment, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { pct, tone, useKnown, useOpen, usePlug } from './kit.tsx';
 import { useWhy } from './state.tsx';
 import { reach, scaleOf } from './today-scale.ts';
 import './today.css';
 
+import type { Time } from '../../plug.ts';
+
 interface Bar {
   id: string;
   name: string;
   day: string;
   by: number;
+  /** The close it counts from; null for 24 hours. */ closed: Time | null;
 }
 /** A line of a name, and the room the largest that isn't cut has for its own. */
 const NAME_PX = 16;
@@ -41,7 +46,8 @@ export function Today(): JSX.Element {
       (assets ?? [])
         .flatMap((a) => {
           const row = board?.rows[a.id];
-          return row?.counts && Number(row.day) ? [{ id: a.id, name: a.name ?? a.symbol, day: row.day!, by: Number(row.day) }] : [];
+          const { move, closed } = dayIn(row);
+          return row?.counts && Number(move) ? [{ id: a.id, name: a.name ?? a.symbol, day: move!, by: Number(move), closed }] : [];
         })
         .sort((a, b) => b.by - a.by),
     [assets, board],
@@ -74,6 +80,7 @@ export function Today(): JSX.Element {
           {hot ? (
             <>
               {hot.name} <span className={tone(hot.day)}>{pct(hot.day)}</span>
+              <NyMark closed={hot.closed} />
             </>
           ) : (
             'in the last 24 hours'
@@ -114,11 +121,13 @@ export function Today(): JSX.Element {
           {first.by > 0 ? (
             <span className={`td-end${cutUp ? ' after' : ''}`} style={{ '--i': cutUp } as CSSProperties}>
               {first.name} <b className={tone(first.day)}>{pct(first.day)}</b>
+              <NyMark closed={first.closed} />
             </span>
           ) : null}
           {last.by < 0 ? (
-            <span className={`td-end last${isFew ? ' beside' : ''}`} style={{ '--i': isFew ? fell : cutDown } as CSSProperties}>
+            <span className={`td-end last${isFew ? ' td-few' : ''}`} style={{ '--i': isFew ? fell : cutDown } as CSSProperties}>
               {last.name} <b className={tone(last.day)}>{pct(last.day)}</b>
+              <NyMark closed={last.closed} />
             </span>
           ) : null}
         </div>
@@ -134,6 +143,7 @@ const Cut = ({ end, of, far }: { end: 'up' | 'down'; of: readonly Bar[]; far: nu
       {of.map((b) => (
         <span key={b.id}>
           {b.name} <b className={tone(b.day)}>{pct(b.day)}</b>
+          <NyMark closed={b.closed} />
         </span>
       ))}
     </p>

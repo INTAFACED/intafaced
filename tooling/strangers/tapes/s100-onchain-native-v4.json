@@ -23,10 +23,6 @@
       "text": "Sign in",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1868,
-        "y": 32
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -47,10 +43,6 @@
       "text": "Send me a code",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 960,
-        "y": 426
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -79,10 +71,6 @@
       "text": "Desk",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 43,
-        "y": 924
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -90,13 +78,9 @@
       "step": 7,
       "stage": "tradeWithStop",
       "action": "click_text",
-      "text": "SOL",
+      "text": "Try SOL long at 1×",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 24,
-        "y": 869
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -117,10 +101,6 @@
       "text": "Allow trading, agree to the fee of 0.005%",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1797,
-        "y": 534
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -129,6 +109,7 @@
       "stage": "tradeWithStop",
       "action": "press",
       "keyName": "Enter",
+      "once": "Review · long",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -137,6 +118,7 @@
       "stage": "tradeWithStop",
       "action": "press",
       "keyName": "Enter",
+      "once": "Confirm buy SOL",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -145,6 +127,7 @@
       "stage": "tradeWithStop",
       "action": "press",
       "keyName": "Enter",
+      "once": "Done",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -155,10 +138,6 @@
       "text": "Close",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1013,
-        "y": 801
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -169,10 +148,6 @@
       "text": "Confirm close position",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1814,
-        "y": 281
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -183,10 +158,6 @@
       "text": "Done",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1860,
-        "y": 191
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -197,10 +168,6 @@
       "text": "Trading account",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1791,
-        "y": 16
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -211,10 +178,6 @@
       "text": "Money and activity",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1797,
-        "y": 258
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -225,10 +188,6 @@
       "text": "Withdraw",
       "index": 0,
       "doubleClick": false,
-      "fallbackXY": {
-        "x": 1583,
-        "y": 96
-      },
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -247,6 +206,7 @@
       "stage": "withdraw",
       "action": "press",
       "keyName": "Enter",
+      "once": "Review",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -256,10 +216,6 @@
       "action": "hold_text",
       "text": "Hold to withdraw $12.00",
       "durationMs": 1800,
-      "fallbackXY": {
-        "x": 1704,
-        "y": 430
-      },
       "screenChanged": true,
       "alertsAfter": []
     },

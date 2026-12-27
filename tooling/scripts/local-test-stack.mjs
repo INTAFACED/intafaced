@@ -3368,7 +3368,17 @@ function onlyFlag(flags) {
   const at = flags.indexOf('--only');
   if (at === -1) return null;
   const names = (flags[at + 1] ?? '').split(',').filter(Boolean);
-  const known = [...serviceNames(), 'rail-statements', 'test-wallet-provider', 'customer', 'invitation', 'apex', 'admin', 'team-tls'];
+  const known = [
+    ...serviceNames(),
+    'rail-statements',
+    'test-venue',
+    'test-wallet-provider',
+    'customer',
+    'invitation',
+    'apex',
+    'admin',
+    'team-tls',
+  ];
   const bad = names.filter((n) => !known.includes(n));
   if (names.length === 0 || bad.length)
     fail(`--only needs a comma list of: ${known.join(', ')}${bad.length ? ` (unknown: ${bad.join(', ')})` : ''}`, 2);

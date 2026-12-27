@@ -14,6 +14,7 @@ import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
 import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
 import type { Bill, Book, Dec, Draft, Live, MarketId, Preview, Problem, Quote } from '../../plug.ts';
@@ -64,7 +65,7 @@ import { Ends, OrderSlip, Review, ReviewSale } from './stage-sure.tsx';
 import { useRecord } from '../columns/made.ts';
 import { Fresh, Now } from '../columns/fresh.tsx';
 import { useKept, useOn } from '../columns/kept.ts';
-import { Why } from '../columns/state.tsx';
+import { Why, useNoneInTrading } from '../columns/state.tsx';
 
 const NO_QUOTE: Live<Quote> = { read: () => ({ is: 'loading' }), watch: () => () => {} },
   NO_BOOK: Live<Book> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
@@ -194,7 +195,8 @@ export function TradeForm({
     hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
     safeOrBillsUnread =
       (Boolean(plug.bills) && billsFeed.is !== 'known') || (safeOn && Boolean(plug.safeMoney) && safeSettingFeed.is !== 'known'),
-    mark = known(useLive(plug.quote(market)))?.mark,
+    quote = known(useLive(plug.quote(market))),
+    mark = quote?.mark,
     all = useMarks(a);
   useKnown(plug.previewChanges);
   useKnown(hasBills || hasSafeTarget ? plug.money?.places : undefined);
@@ -223,7 +225,7 @@ export function TradeForm({
   const [when, wait] = useState<When>(waits ? 'at' : 'now'),
     [rest, lay] = useState<string>(waits ?? ''),
     /** What it waits for. */ limit = when === 'at' ? good(rest) : null,
-    from = limit ?? mark,
+    /** What its stop and its target are counted from. */ from = limit ? startsAt(side, limit, quote) : mark,
     {
       same,
       against,
@@ -257,7 +259,7 @@ export function TradeForm({
         : typedTarget === null
           ? 'target'
           : null,
-    stopAt = less || stop === 'none' ? 'none' : typedStop === undefined ? (same?.stop?.trigger ?? offer) : typedStop,
+    stopAt = less || stop === 'none' ? 'none' : typedStop === undefined ? (stopFor(same?.stop?.trigger, side, limit) ?? offer) : typedStop,
     targetAt = less ? null : typedTarget === undefined ? (same?.target?.trigger ?? null) : typedTarget;
   // While it only makes that one smaller it can do nothing else: a price that dips a moment later never turns it into a trade of its own, without a stop.
   const how = limit ? { kind: 'limit' as const, price: limit } : { kind: 'market' as const },
@@ -1077,6 +1079,7 @@ function One({
     ahead = p ? endAhead(p, what, v) : null,
     past = p && !p.coin ? sinceAt(v, what) : null,
     spot = m?.kind === 'spot',
+    none = useNoneInTrading(a?.symbol ?? id),
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
     dangers = useKnown(plug.dangers),
     held = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
@@ -1108,7 +1111,7 @@ function One({
           <b>{spot || !known(plug.positions.read()) ? (a?.name ?? id) : 'This trade is closed'}</b>
         </Head>
         {spot ? (
-          <Why what="What you own" of={[plug.owned ?? plug.holdings]} none={`You have no ${a?.symbol ?? id} in trading any more.`} />
+          <Why what="What you own" of={[plug.owned ?? plug.holdings]} none={none} />
         ) : (
           <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
         )}

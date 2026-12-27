@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** What stands beside the list of what somebody owns while a place couldn't be read (#18748). TEST figures. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';

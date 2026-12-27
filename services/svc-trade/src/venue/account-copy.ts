@@ -22,6 +22,7 @@ import {
   type AccountCopyMade,
   type AccountFound,
   type AccountReading,
+  type AccountTradeBefore,
   type AsOf,
   type BorrowedBook,
   type UserVenueAccount,
@@ -62,11 +63,15 @@ const refusalOf: RefusalOf = (err) => {
 
 const some = (amount: Amount | null): string | null => (amount === null ? null : formatAmount(amount));
 
-type Source = Pick<AccountCopyMade, 'address' | 'at' | 'steady' | 'there' | 'here' | 'elsewhere' | 'left' | 'leftInAll' | 'turned'>;
-const sourceOf = ({ address, at, steady, there, here, elsewhere, left, leftInAll, turned }: Source) => ({
+type Source = Pick<
+  AccountCopyMade,
+  'address' | 'at' | 'steady' | 'ordersCut' | 'there' | 'here' | 'elsewhere' | 'left' | 'leftInAll' | 'turned'
+>;
+const sourceOf = ({ address, at, steady, ordersCut, there, here, elsewhere, left, leftInAll, turned }: Source) => ({
   address,
   at: at.toISOString(),
   steady,
+  ...(ordersCut && { ordersCut }),
   there: formatAmount(there),
   here: formatAmount(here),
   elsewhere: some(elsewhere),
@@ -105,12 +110,28 @@ const readingOf = (reading: AccountReading) => ({
   others: [...reading.others],
   found: reading.found && foundOf(reading.found),
 });
+const tradeOf = ({ openAt, size, entryPrice, closePrice, pricePnl, feesTotal, fills, fundingTotal }: AccountTradeBefore) => ({
+  openedAt: openAt.toISOString(),
+  size: formatAmount(size),
+  entry: formatAmount(entryPrice),
+  exit: formatAmount(closePrice),
+  made: formatAmount(pricePnl),
+  fees: formatAmount(feesTotal),
+  fills,
+  funding: some(fundingTotal ?? null),
+});
 const beforeOf = ({ value }: AsOf<AccountBefore | null>) => ({
   before: value && {
     state: value.state,
     lent: value.lent,
     from: value.tradesFrom?.toISOString() ?? null,
-    closed: value.closed.map(({ result, filledAt, ...c }) => ({ ...c, result: formatAmount(result), closedAt: filledAt.toISOString() })),
+    closed: value.closed.map(({ symbol, side, result, filledAt, trade }) => ({
+      symbol,
+      side,
+      result: formatAmount(result),
+      closedAt: filledAt.toISOString(),
+      ...(trade && !value.lent && { trade: tradeOf(trade) }),
+    })),
     fills: value.fills.map(({ size, price, fee, realisedPnl, filledAt, ...f }) => ({
       ...f,
       size: formatAmount(size),

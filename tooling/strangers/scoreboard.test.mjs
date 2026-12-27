@@ -11,7 +11,7 @@ import { HALF_CENT_UNITS, formatMoneyUnits, parseMoneyUnits, verifyExactAmounts 
 import { STRANGERS_ROSTER } from './personas.mjs';
 import { assertTapeCleanForPublicGit, detectLeaks, scrubValue } from './scrub.mjs';
 import { gradeStrangerRun, recordRunToLedger, renderScoreboardMarkdown, summarizeScoreboard } from './scoreboard.mjs';
-import { computeRelativePrice } from './windows-replay.mjs';
+import { computeRelativePrice } from './mark-price.mjs';
 import { dayLinesPace } from '../scripts/local-test-listings.mjs';
 import { testRealMarket } from '../scripts/local-test-real-market.mjs';
 

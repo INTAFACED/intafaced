@@ -147,6 +147,9 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
     mark = quote.is === 'known' ? quote.value.mark : null;
   const count = day ? reached(day, '1d', side === 'long' ? 'down' : 'up', dist / 100, Date.now()) : null;
   const issue = input?.problems.find((p) => p.weight === 'stops') ?? read?.problems.find((p) => p.weight === 'stops');
+  // What is only on its way takes no line that leaves again a moment later and moves what is below. A long wait is said.
+  const waiting = !!issue?.reading,
+    long = useLong(waiting);
   return (
     <div className="ft-risk">
       <div className="ft-row">
@@ -188,7 +191,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
         </div>
       </div>
       <div className="ft-result">
-        <div className="ft-figures">
+        <div className="ft-figures" aria-busy={waiting || undefined}>
           <span>
             Size<b>{read?.size ? many(read.size, 9) + ' ' + coin : '–'}</b>
           </span>
@@ -211,7 +214,9 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
             'Reading past moves…'
           )}
         </p>
-        <small role="status">{!good ? (own === null ? 'Reading your balance…' : 'Enter your risk in dollars.') : issue?.words}</small>
+        <small role="status">
+          {!good ? (own === null ? 'Reading your balance…' : 'Enter your risk in dollars.') : waiting && !long ? null : issue?.words}
+        </small>
         <button type="button" className="ft-query" disabled={!good} onClick={() => showLine(plug, query)}>
           <span>{good ? typed : own === null ? 'Reading your balance…' : 'Enter an amount'}</span>
           <b>See it ↗</b>

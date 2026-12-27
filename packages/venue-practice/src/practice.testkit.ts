@@ -1,5 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { privateKeyToAccount } from 'viem/accounts';
 import { keccak256, toHex } from 'viem';
@@ -10,6 +8,7 @@ import type { RealBook, RealHistory, RealTrade } from './engine.js';
 import { practiceTypedData } from './signing.js';
 import { PracticeStore } from './store.js';
 import { PracticeVenue, type PublicReads } from './venue.js';
+import { ownDir } from './workspace.testkit.js';
 
 export const a = (value: string): Amount => parseAmount(value);
 export const f = (value: Amount): string => formatAmount(value);
@@ -79,22 +78,6 @@ export interface World {
   trade(coin: string, print: Omit<RealTrade, 'id' | 'timeMs'> & { readonly id?: string }): void;
 }
 
-const tempDirs = new Set<string>();
-let exitHooked = false;
-function cleanupOnExit(dir: string): void {
-  tempDirs.add(dir);
-  if (exitHooked) return;
-  exitHooked = true;
-  process.once('exit', () => {
-    for (const d of tempDirs) {
-      try {
-        rmSync(d, { recursive: true, force: true });
-      } catch {}
-    }
-    tempDirs.clear();
-  });
-}
-
 export function world(
   over: {
     readonly path?: string;
@@ -104,12 +87,7 @@ export function world(
     readonly history?: Partial<RealHistory>;
   } = {},
 ): World {
-  let path = over.path;
-  if (!path) {
-    const ownDir = mkdtempSync(join(tmpdir(), 'practice-'));
-    cleanupOnExit(ownDir);
-    path = join(ownDir, 'accounts.sqlite');
-  }
+  const path = over.path || join(ownDir('practice-'), 'accounts.sqlite');
   let store = new PracticeStore(path);
   let trades = 0;
   const time = { now: Date.parse(over.now ?? '2026-12-22T10:10:00Z') };

@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Account, Candle, Holding, Known, Live, Market, Order, Plug, Point, Position, Quote } from '../../plug.ts';
 import { Times } from './times.tsx';
@@ -51,10 +50,9 @@ describe('Times open/close lifecycle across <Activity> hide/show', () => {
     vi.stubGlobal('cancelAnimationFrame', (id: number) => {
       rafs.delete(id);
     });
-    Object.defineProperty(document, 'fonts', {
-      configurable: true,
-      value: { load: () => Promise.resolve([]) },
-    });
+    // All that it asks of the page while it draws nothing, so no browser is made for it.
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { fonts: { load: () => Promise.resolve([]) } }));
+    vi.stubGlobal('window', globalThis);
 
     const quotes = makeLive<Readonly<Record<string, Quote>>>({ 'BTC-PERP': partial<Quote>({ mark: '60000' }) });
     const account = makeLive<Account>(partial<Account>({ equity: '1000', free: '1000', marginUsed: '0', openProfit: '0' }));

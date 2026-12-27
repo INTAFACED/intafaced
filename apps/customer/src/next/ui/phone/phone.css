@@ -10,7 +10,7 @@
   font-family: Glass;
   src: url('../glass/glass.woff2') format('woff2');
   font-weight: 200 900;
-  font-stretch: 75% 125%;
+  font-stretch: 100% 104%;
   font-display: swap;
 }
 @property --on {
@@ -2538,6 +2538,14 @@ body {
     font-size: 11px;
     color: var(--w3);
     margin-left: 7px;
+  }
+  /* What a line is about is read whole: it goes on in a second line, and only its figures never break. */
+  & .row {
+    padding-block: 4px;
+  }
+  & .row .name {
+    white-space: normal;
+    text-wrap: pretty;
   }
   & .row:has(.name > .under) {
     padding-block: 6px;

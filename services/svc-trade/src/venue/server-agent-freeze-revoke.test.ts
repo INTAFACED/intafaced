@@ -204,6 +204,10 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       closeSlippageBps: 1000,
       spreadLimitBps: 5000,
       now: () => clock,
+      // The door waits here for the venue to end an agent: the test's own clock moves on by that time.
+      wait: async (ms: number) => {
+        clock = new Date(clock.getTime() + ms);
+      },
     } as never);
     freeze = new MemoryFreezeRead();
     keys = new InMemoryServerAgentKeyStore();

@@ -1,18 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { NO_LIMITS, SqlAgentAccountStore, type AgentAccountRecord } from './agent-account-store.js';
 import { SqlAgentConnectionStore } from './agent-connection-store.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const drizzle = join(here, '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 function adminUrl(): string {
   const raw = process.env.TEST_DATABASE_URL?.trim();
@@ -46,7 +37,7 @@ const account = (accountId: string, agent: string): AgentAccountRecord => ({
 describe('SqlAgentConnectionStore on Postgres (trade.user_venue_agent_connections)', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
-    db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });
+    db = await createTradeDatabase(adminUrl());
     const accounts = new SqlAgentAccountStore(db.sql);
     for (const [id, agent] of [
       [ACCOUNT_A, '0x00000000000000000000000000000000000000a1'],

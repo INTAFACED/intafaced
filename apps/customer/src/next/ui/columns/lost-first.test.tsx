@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** News of an order whose fate somebody doesn't know, beside Home's one sentence. TEST figures. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';

@@ -3,6 +3,7 @@
  * lines that aren't an order: "alert btc 90000", "move 100 to trading", "convert 50 usdc to hype".
  * An answer never invents: no price, no position or no figure is said in words.
  */
+import { dayOf, spanWords } from '../day.ts';
 import type { Dec, Known, Live, Market, MarketId, Plug, Order, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { atThat, ifClosed } from '../at-price.ts';
@@ -19,6 +20,7 @@ import { movePicture, type AccountPicture } from './account-picture.ts';
 import { sendMoney } from './deeds.ts';
 import { doneLine, limitLine, moveLine } from './limits.ts';
 import { DOING } from './lines.ts';
+import { besideTheirs } from './looked-at.ts';
 import type { Shelf } from './markets.ts';
 import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
 import { priceWord } from './numbers.ts';
@@ -559,7 +561,8 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
       more,
     });
   if (!q) return none(m);
-  const px = (v: Dec): string => at(m, v),
+  const { move, closed } = dayOf(q, s.now()),
+    px = (v: Dec): string => at(m, v),
     mine = (v: Dec | null | undefined, draw: (v: Dec) => string, words: string, x?: Tone): Said => {
       if (!p) return { title: missing ?? 'Not known right now', note: '', of, more };
       const answer = say(v, draw, `${words} of your ${m.base} ${p.side}`, x);
@@ -580,10 +583,10 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
     case 'open interest':
       return say(q.openInterest, (v) => usd(v), `${m.base}, all open positions`);
     case 'change':
-      return say(q.change24h, share, `${m.base} in 24 hours`, q.change24h ? tone(q.change24h) : undefined);
+      return say(move, share, `${m.base} ${spanWords(closed)}`, move ? tone(move) : undefined);
     case 'price':
     case 'mark':
-      return say(q.mark, px, `${m.base}${q.change24h ? `, ${share(q.change24h)} in 24 hours` : ''}`);
+      return say(q.mark, px, `${m.base}${move ? `, ${share(move)} ${spanWords(closed)}` : ''}`);
     case 'index':
       return say(q.index, px, `${m.base}, the average outside`);
     case 'max leverage':
@@ -668,12 +671,13 @@ function mine(s: Seen, t: string): Said | null {
   const hit = MINE.find(([re]) => re.test(t));
   if (!hit) return null;
   const k = hit[1](s.plug),
-    v = val(k);
+    v = val(k),
+    says = besideTheirs(s.plug) ? `Your own account · ${hit[2]}` : hit[2];
   return v === null || v === undefined
-    ? { title: k?.is === 'loading' ? 'Loading' : 'Not known right now', note: hit[2], from: k?.from }
+    ? { title: k?.is === 'loading' ? 'Loading' : 'Not known right now', note: says, from: k?.from }
     : {
         title: usd(v, hit[3]),
-        note: hit[2] + (k?.is === 'old' ? ` · ${age(k.at, s.now())} old` : ''),
+        note: says + (k?.is === 'old' ? ` · ${age(k.at, s.now())} old` : ''),
         tone: hit[3] ? tone(v) : undefined,
         from: k?.from,
         copy: v,

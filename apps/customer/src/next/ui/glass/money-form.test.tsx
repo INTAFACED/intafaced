@@ -7,6 +7,7 @@ import { add, cmp, isDec } from '../../base/dec.ts';
 import type { Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement, Way } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { SEEN } from '../columns/meant.ts';
 import { MoveIs } from '../columns/money.tsx';
 import { Form, MoveCard, Review, part, planOf, sliderAmount, type Till } from './money-form.tsx';
 import { Opens } from '../phone/opens.ts';
@@ -318,6 +319,9 @@ test('a send from an empty wallet offers the move that is missing, and only wher
       account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
     });
   };
+  // The test's own clock, so that nobody sits through the moment in which new words are seen.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const seen = () => act(async () => void (await vi.advanceTimersByTimeAsync(SEEN)));
   const show = async (amount: string, how: Parameters<typeof plugOf>[0]) => {
     const root = createRoot(box);
     opened.mockClear();
@@ -330,10 +334,8 @@ test('a send from an empty wallet offers the move that is missing, and only wher
     );
     act(() => arrive());
     // new words on the button are seen before a press on them counts
-    await vi.waitFor(async () => {
-      await act(async () => {});
-      expect(box.querySelector('.m-go')?.hasAttribute('data-fresh')).toBe(false);
-    });
+    await seen();
+    expect(box.querySelector('.m-go')?.hasAttribute('data-fresh')).toBe(false);
     const go = box.querySelector<HTMLButtonElement>('.m-go')!,
       said = { typed: box.querySelector<HTMLInputElement>('.m-amount input')?.value, words: box.textContent, go: go.textContent };
     act(() => go.click());
@@ -353,10 +355,8 @@ test('a send from an empty wallet offers the move that is missing, and only wher
         </HouseIs.Provider>,
       ),
     );
-    await vi.waitFor(async () => {
-      await act(async () => {});
-      expect(box.querySelector('.lead')?.textContent).toBe(empty);
-    });
+    await seen();
+    expect(box.querySelector('.lead')?.textContent).toBe(empty);
     act(() => arrive());
     const offer = box.querySelector<HTMLButtonElement>('.s-again'),
       said = { words: box.textContent, go: offer?.textContent };
@@ -393,6 +393,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
     expect(there.words).toContain(words);
     expect(there.go).toBeUndefined();
   }
+  vi.useRealTimers();
 });
 
 // Catches: "Save it as a file" lying over the lines of a month on a small Mac (seen at 1440 × 900, 25 Dec 2026).

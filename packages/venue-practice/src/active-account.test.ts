@@ -1,15 +1,15 @@
-import { copyFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { privateKeyToAccount } from 'viem/accounts';
-import { keccak256, toHex } from 'viem';
-import { describe, expect, it } from 'vitest';
+import { keccak256, toHex, type Hex } from 'viem';
+import { describe, expect, it, vi } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { COINS, person } from './practice.testkit.js';
 import { PRACTICE_VENUE_ID } from './serve.js';
+import type * as Signing from './signing.js';
 import { PracticeStore } from './store.js';
-import { PracticeVenue } from './venue.js';
+import { ownDir } from './workspace.testkit.js';
 
 const tool = (name: string) => import(new URL(`../../../tooling/beta/${name}`, import.meta.url).href);
 const HOUR = 3_600_000;
@@ -31,6 +31,54 @@ function past(start: number, salt: number) {
   };
 }
 
+/**
+ * The exchange, and a wallet that trades on it some hundred times, without the same sums again, as in `random-run.testkit.ts`. The exchange
+ * hashes an action when it prepares it and when it arrives, and the wallet when it signs: the same text has the same digest. Who signed is
+ * worked out from the wallet's first signature, and from every one that this wallet did not make over this very digest. For the others the
+ * answer is known: that wallet.
+ */
+async function exchangeAndWallet(key: Hex) {
+  const digests = new Map<string, Hex>();
+  const made = new Set<string>();
+  const workedOut = new Set<string>();
+  let digestOf: typeof Signing.digestOf | undefined;
+  // The files of this package share a worker, so the exchange may be loaded already. This test loads one of its own, and no other file gets it.
+  vi.resetModules();
+  vi.doMock('./signing.js', async (importOriginal) => {
+    const real = await importOriginal<typeof Signing>();
+    digestOf = (typedData) => {
+      const text = JSON.stringify(typedData);
+      const digest = digests.get(text) ?? real.digestOf(typedData);
+      digests.set(text, digest);
+      return digest;
+    };
+    const signerOf: typeof real.signerOf = async (digest, signature) => {
+      const own = wallet.address.toLowerCase();
+      if (workedOut.has(own) && made.has(`${digest} ${signature}`)) return own;
+      const signer = await real.signerOf(digest, signature);
+      if (signer !== null) workedOut.add(signer);
+      return signer;
+    };
+    return { ...real, digestOf, signerOf };
+  });
+  const account = privateKeyToAccount(key);
+  const wallet = {
+    address: account.address,
+    signTypedData: async (typedData: Signing.PracticeTypedData) => {
+      const digest = digestOf!(typedData);
+      const signature = await account.sign({ hash: digest });
+      made.add(`${digest} ${signature}`);
+      return signature;
+    },
+  };
+  try {
+    return { wallet, PracticeVenue: (await import('./venue.js')).PracticeVenue };
+  } finally {
+    vi.doUnmock('./signing.js');
+    vi.resetModules();
+  }
+}
+
 // Catches: an account that is filled with a past whose fills, fees and funding don't come to the money it shows, or that lands on, or
 // changes, somebody else's account.
 describe('an account that is filled with a past', () => {
@@ -38,9 +86,10 @@ describe('an account that is filled with a past', () => {
     const [{ live, Past }, { bring }, money] = await Promise.all(
       ['active-account-life.mjs', 'active-account.mjs', 'active-account-money.mjs'].map(tool),
     );
-    const folder = mkdtempSync(join(tmpdir(), 'active-account-'));
+    const folder = ownDir('active-account-');
     const file = join(folder, 'accounts.sqlite');
     const lived = join(folder, 'lived.sqlite');
+    const { wallet, PracticeVenue } = await exchangeAndWallet(keccak256(toHex('an account with a past')));
     const modules = { PracticeVenue, PracticeStore, PRACTICE_VENUE_ID, parseAmount, formatAmount };
     const starts = [100_000, 60, 400];
     const pasts = new Map(COINS.map((c, i) => [c.coin, new Past(past(starts[i]!, i + 1), c)]));
@@ -69,7 +118,7 @@ describe('an account that is filled with a past', () => {
     const out = await live({
       modules,
       store,
-      wallet: privateKeyToAccount(keccak256(toHex('an account with a past'))),
+      wallet,
       coins: COINS,
       pasts,
       from: FROM,
