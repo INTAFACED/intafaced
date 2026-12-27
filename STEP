@@ -1,5 +1,4 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await page.keyboard.press('Control+K'); await page.waitForTimeout(800);
-await page.keyboard.type('long ETH $500 5x isolated stop 3%',{delay:20});
-await page.waitForTimeout(3000);
-await t.snap('say-iso');
+await page.keyboard.press('Control+A'); await page.keyboard.type('eth isolated',{delay:20});
+await page.waitForTimeout(2000);
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('iso-set');
