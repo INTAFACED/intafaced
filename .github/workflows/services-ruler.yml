@@ -25,13 +25,20 @@ jobs:
       fail-fast: false
       max-parallel: 8
       matrix:
-        one: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        late: [2500, 0]
+        way: [today, repaired]
+        one: [1, 2, 3, 4]
+        include:
+          - way: today
+            app: 202c9d397d8f77dce4b97b0411079af4d63435de
+          - way: repaired
+            app: 9c34a20e2913ad3e8e0aba4396c20cdd513ccec2
     steps:
       # The commit that starts a walk names the version in its message (tooling/walk/walk.mjs).
       - name: The version it walks
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: d50f3f150a275a86bbeabd7fbb492ccf30a8b646
+          ref: ${{ matrix.app }}
           persist-credentials: false
       - name: The walk's own files
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,6 +85,11 @@ jobs:
         uses: ./.github/actions/browser
       - name: The beta's settings, under a name that leads nowhere
         run: node .walk/tooling/walk/machine.mjs settings | tee -a "$GITHUB_ENV"
+      - name: The exchange reads its markets later, as when the real one answers late
+        if: matrix.late > 0
+        run: |
+          sed -i 's|const markets = (await reader.markets())|await new Promise((go) => setTimeout(go, ${{ matrix.late }})); const markets = (await reader.markets())|' packages/venue-practice/src/serve.ts
+          git diff --stat; test -n "$(git diff --name-only)"
       - name: Build
         env:
           CARGO_INCREMENTAL: '0'
@@ -95,13 +107,16 @@ jobs:
         uses: ./.walk/tooling/walk
       - name: What the practice exchange heard
         if: always()
-        run: node .walk/tooling/services-ruler/heard-at-start.mjs "$RUNNER_TEMP/stack-state/logs"
+        run: |
+          node .walk/tooling/services-ruler/heard-at-start.mjs "$RUNNER_TEMP/stack-state/logs"
+          echo "SEED late ${{ matrix.late }} ${{ matrix.way }}: $(grep -c test_seed_failed "$RUNNER_TEMP/stack-state/logs/trade.log" || true) tries too early"
+          grep test_seed_failed "$RUNNER_TEMP/stack-state/logs/trade.log" | head -9 || true
       # The walk sends its answers with this same action while it runs.
       - name: Keep the app's logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: logs-${{ matrix.one }}
+          name: logs-${{ matrix.late }}-${{ matrix.way }}-${{ matrix.one }}
           path: ${{ runner.temp }}/stack-state/logs
           if-no-files-found: ignore
           retention-days: 1
