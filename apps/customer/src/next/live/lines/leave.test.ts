@@ -475,6 +475,16 @@ describe('leave ("Before you go")', () => {
     expect(isValidLine(unreadCost!, MORNING)).toBe(true);
   });
 
+  // Catches: "SOL auto-sell can't be read right now." for a second after a close, while the newer orders were only on their way.
+  it('stays quiet while the orders after one that just left are on their way, also beside a trade it already judged', () => {
+    const coming = makePosition({ guardsRead: 'unknown', guardsCome: true });
+    expect(leave(baseFacts({ positions: { is: 'known', at: MORNING, value: [coming] } }))).toBeNull();
+    const bare = makePosition({ market: 'ETH-PERP', guardsRead: 'unknown' });
+    expect(leave(baseFacts({ positions: { is: 'known', at: MORNING, value: [coming, bare] } }))?.words).toBe(
+      'ETH auto-sell can’t be read right now.',
+    );
+  });
+
   it('reuses the walk-away judge when waiting orders could open while away', () => {
     const line = leave(
       baseFacts({
