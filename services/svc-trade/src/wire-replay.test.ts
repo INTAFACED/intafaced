@@ -710,6 +710,7 @@ async function askAll(app: Awaited<ReturnType<typeof serve>>['app'], asks: reado
 }
 
 async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
+  const { stackTraceLimit } = Error;
   Error.stackTraceLimit = 0; // Thousands of refusals, each with a stack that no recorded answer holds.
   const routes: Array<{ method: string; url: string; body: unknown }> = [];
   const { app, router } = await serve(routes);
@@ -745,6 +746,7 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
       answers[name] = await askAll(app, asks);
     }
   } finally {
+    Error.stackTraceLimit = stackTraceLimit;
     await app.close();
   }
   return { callers: procedureCallers(router as never), inputs: samples, answers };

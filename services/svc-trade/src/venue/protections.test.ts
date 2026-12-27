@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { EventEmitter } from 'node:events';
 import type http from 'node:http';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
@@ -18,7 +19,7 @@ import {
   type UserVenueFill,
 } from '@intafaced/venue-contracts';
 import { breakevenAnswerSchema, triggerMoveAnswerSchema } from '@intafaced/contracts/trade-venue-door';
-import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { startTestVenueServer, testVenueHandler, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { PracticeStore, PracticeVenue, type ListedCoin } from '@intafaced/venue-practice';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
@@ -83,6 +84,34 @@ const SIGNED_HERE = new Map<string, string>();
 const recoverSigner: RecoverSigner = async (hash, signature) =>
   SIGNED_HERE.get(`${hash} ${signature}`) ?? (await recoverInThread(hash, signature));
 
+/** The venue's own HTTP handler asked without a socket: the same paths, headers, texts and refusals, and no connection for each of 1,700 calls. */
+function askDirectly(handler: http.RequestListener): typeof fetch {
+  return (input, init) =>
+    new Promise((resolve, reject) => {
+      const signal = init?.signal;
+      if (signal?.aborted) return reject(signal.reason);
+      signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+      const { pathname, search } = new URL(String(input instanceof Request ? input.url : input));
+      const req = Object.assign(new EventEmitter(), {
+        method: init?.method ?? 'GET',
+        url: pathname + search,
+        headers: init?.headers ?? {},
+      });
+      let head: ResponseInit = {};
+      const res = {
+        writableEnded: false,
+        writeHead: (status: number, headers: Record<string, string>) => (head = { status, headers }),
+        end(text?: string) {
+          res.writableEnded = true;
+          resolve(new Response(text ?? null, head));
+        },
+      };
+      handler(req as never, res as never);
+      if (typeof init?.body === 'string') req.emit('data', Buffer.from(init.body));
+      req.emit('end');
+    });
+}
+
 async function refused(p: Promise<unknown>): Promise<ProtectionError> {
   try {
     await p;
@@ -114,6 +143,8 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         server.close(() => resolve());
       }),
   );
+
+  const connectVenue = () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000, fetch: askDirectly(testVenueHandler(sim)) });
 
   let door: UserVenueDoor;
   let store: InMemoryEngineProtectionStore;
@@ -181,7 +212,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     sim.setMark(ETH, a('3000'));
     sim.setIndex(ETH, a('3000'));
     await seedTestVenueUnsigned(sim);
-    door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+    door = doorOn(() => connectVenue());
     identity = 'basic';
     freeze = new MemoryFreezeRead();
     store = new InMemoryEngineProtectionStore();
@@ -436,7 +467,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     await send(await p.prepareAgent(person, owner)).catch(() => undefined);
     let holds = 0;
     door = doorOn(async () => {
-      const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 });
+      const inner = await connectVenue();
       return new Proxy(inner, {
         get(target, prop) {
           const v = Reflect.get(target, prop, target) as unknown;
@@ -701,7 +732,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     });
     expect(store.rows.size).toBe(0);
     const blankDoor = new UserVenueDoor({
-      connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }),
+      connect: () => connectVenue(),
       appEnv: 'test',
       store: new InMemoryPreparedActionStore(),
       stepUp: { check: async () => ({ ok: true }) } as never,
@@ -886,7 +917,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
 
   it('#13878: where the venue moves none in place, a dragged take profit is placed anew beside it, then the old one cancelled; a refused placement leaves the old one', async () => {
     sim.declareMovesTriggersInPlace(false);
-    door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+    door = doorOn(() => connectVenue());
     build();
     await flat();
     await long('1');
@@ -955,7 +986,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   // Catches: a stop or target moved by placing it anew missing from the list of exits, so the app says the position has no stop while the venue holds it; only the venue's orders beside our list show it.
   it('an exit moved by placing it anew is listed at its new price, after a refused try too, and the list names the order that cancels it', async () => {
     sim.declareMovesTriggersInPlace(false);
-    door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+    door = doorOn(() => connectVenue());
     build();
     await flat();
     await long('1');
@@ -1037,7 +1068,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   // Catches: a move whose second step was refused leaving two stops that no later move can clear, or a move back to a price whose order is gone cancelling the one that still rests; only the venue's orders after each signed step show either.
   it('a move left halfway is finished by the next move of either order, with one order at the end and never none on the way', async () => {
     sim.declareMovesTriggersInPlace(false);
-    door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+    door = doorOn(() => connectVenue());
     build();
     const account = await door.account(owner);
     try {
@@ -1105,7 +1136,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   // Catches: a stop moved with the size it was placed for after a part has closed: a venue refuses it as more than is open, and the stop can't be moved any more.
   it('a stop moved after a part has closed is placed for what is open now, also when more closes halfway, and the stop never covers less', async () => {
     sim.declareMovesTriggersInPlace(false);
-    door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+    door = doorOn(() => connectVenue());
     build();
     const account = await door.account(owner);
     const stops = async () =>
@@ -1185,7 +1216,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     ['a short that grew since', 'short', '1', '1', ['3100', '3050', '3075']],
   ] as const)('a stop for a part of %s moves with its own size, and only the new one rests', async (_name, side, open, more, prices) => {
     sim.declareMovesTriggersInPlace(false);
-    door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+    door = doorOn(() => connectVenue());
     build();
     const account = await door.account(owner);
     const grow = side === 'long' ? long : short;
@@ -1299,7 +1330,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const sends: string[] = [];
     const held = new UserVenueDoor({
       connect: async () => {
-        const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 });
+        const inner = await connectVenue();
         return new Proxy(inner, {
           get(target, prop, receiver) {
             const v = Reflect.get(target, prop, receiver) as unknown;
@@ -1385,7 +1416,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       prepared.intent.kind === 'place_order' && prepared.intent.clientOrderKey.startsWith('protection:fire:');
 
     async function lossy(): Promise<UserVenue> {
-      const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 });
+      const inner = await connectVenue();
       return new Proxy(inner, {
         get(target, prop) {
           const v = Reflect.get(target, prop, target) as unknown;
@@ -1548,7 +1579,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   });
 
   async function likeHyperliquid(): Promise<UserVenue> {
-    const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 });
+    const venue = await connectVenue();
     return new Proxy(venue, {
       get(target, key) {
         if (key === 'markets')
@@ -1755,7 +1786,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     it('#13400: on a venue that links exits to their entry, the same exits are taken and rest with it', async () => {
       sim.setMark(ETH, a('3100'));
       const entry = await restWithExits({ stop_loss: '2950', take_profit: '3050' });
-      door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+      door = doorOn(() => connectVenue());
       build();
       for (const [kind, triggerPrice] of [
         ['stop_loss', '2950'],
