@@ -1,41 +1,35 @@
-const few = globalThis.few;
-const people = { many: t, few };
+const people = { many: t, few: globalThis.few };
 const NET = (latency, down) => ({ offline: false, latency, downloadThroughput: down, uploadThroughput: down });
 const WAYS = { 'laptop': [1, NET(0, -1)], 'phone, 10 Mbit, 100 ms': [4, NET(100, 1_250_000)], 'phone, 1.6 Mbit, 150 ms': [4, NET(150, 200_000)] };
-const median = (all) => { const s = all.filter((x) => x !== null).sort((a, b) => a - b); return s.length ? Math.round(s[Math.floor(s.length / 2)]) : null; };
-for (const [way, [cpu, net]] of Object.entries(WAYS)) {
-  for (const path of ['/money', '/money/activity']) {
-    const key = path === '/money' ? 'money' : 'activity';
-    const got = { many: [], few: [] };
-    for (let run = 0; run < 4; run++) for (const name of run % 2 ? ['few', 'many'] : ['many', 'few']) {
-      const p = people[name];
-      await p.cdp.send('Network.enable');
-      await p.cdp.send('Network.emulateNetworkConditions', net);
-      await p.cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
-      await p.page.goto(kit.PUBLIC + path, { waitUntil: 'commit' });
-      await p.page.waitForFunction((k) => window.__said?.[k]?.at(-1)?.[0] === 'now', key, { timeout: 30_000, polling: 100 }).catch(() => {});
-      await kit.wait(1200);
-      got[name].push(await p.page.evaluate(async (k) => {
-        const stood = window.__said?.[k]?.find(([is]) => is === 'now')?.[1] ?? null;
-        const history = performance.getEntriesByType('resource').filter((e) => /1970-01-01/.test(decodeURIComponent(e.name)));
-        const from = Math.min(...history.map((e) => e.requestStart || e.startTime));
-        const first = Math.max(...history.map((e) => e.responseStart));
-        const end = Math.max(...history.map((e) => e.responseEnd));
-        const at = performance.now();
-        await fetch('/customer-deployment.json?x=' + Math.random()).then((r) => r.text());
-        return { stood, asked: from, answered: first, here: end, bytes: history.reduce((n, e) => n + e.encodedBodySize, 0), raw: history.reduce((n, e) => n + e.decodedBodySize, 0), trip: performance.now() - at };
-      }, key));
-      await p.cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-    }
-    for (const name of ['many', 'few']) {
-      const of = (k) => median(got[name].map((g) => (Number.isFinite(g[k]) ? g[k] : null)));
-      print(`${way} | ${path} | ${name} | stands ${of('stood')} (${got[name].map((g) => g.stood).join(' ')}) | history asked at ${of('asked')}, first byte ${of('answered')}, all here ${of('here')} | ${of('bytes')} B, raw ${of('raw')} | one empty trip ${of('trip')} ms`);
-    }
-  }
+const median = (all) => { const s = all.filter((x) => x !== null && Number.isFinite(x)).sort((a, b) => a - b); return s.length ? Math.round(s[Math.floor(s.length / 2)]) : null; };
+for (const p of Object.values(people)) if (!p.forgets) {
+  p.forgets = true;
+  await p.page.addInitScript(() => {
+    if (sessionStorage.getItem('__first')) for (const k of Object.keys(localStorage)) if (/last-seen$/.test(k)) localStorage.removeItem(k);
+    window.__long = [];
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true });
+  });
 }
-// what reading it costs in this browser, by itself
-const cost = await t.page.evaluate(async () => {
-  const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => /1970-01-01/.test(decodeURIComponent(n)));
-  return url ? url.length : null;
-});
-print('length of the question', cost);
+for (const first of [true, false]) for (const [way, [cpu, net]] of Object.entries(WAYS)) for (const path of ['/money', '/money/activity']) {
+  if (!first && way.includes('1.6')) continue;
+  const key = path === '/money' ? 'money' : 'activity';
+  const got = { many: [], few: [] };
+  for (let run = 0; run < 4; run++) for (const name of run % 2 ? ['few', 'many'] : ['many', 'few']) {
+    const p = people[name];
+    await p.page.evaluate((f) => (f ? sessionStorage.setItem('__first', '1') : sessionStorage.removeItem('__first')), first);
+    await p.cdp.send('Network.emulateNetworkConditions', net);
+    await p.cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
+    await p.page.goto(kit.PUBLIC + path, { waitUntil: 'commit' });
+    await p.page.waitForFunction((k) => window.__said?.[k]?.at(-1)?.[0] === 'now', key, { timeout: 30_000, polling: 100 }).catch(() => {});
+    await kit.wait(way.includes('1.6') ? 2000 : 1200);
+    got[name].push(await p.page.evaluate((k) => {
+      const stood = window.__said?.[k]?.find(([is]) => is === 'now')?.[1] ?? null;
+      const history = performance.getEntriesByType('resource').filter((e) => /1970-01-01/.test(decodeURIComponent(e.name)));
+      const here = Math.max(...history.map((e) => e.responseEnd));
+      const after = window.__long.filter(([at, d]) => at + d > here && at < here + 1200);
+      return { stood, here, blocked: window.__long.reduce((n, [, d]) => n + Math.max(0, d - 50), 0), longest: Math.max(0, ...window.__long.map(([, d]) => d)), after: after.reduce((n, [, d]) => n + d, 0) };
+    }, key));
+    await p.cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  }
+  for (const name of ['many', 'few']) { const of = (k) => median(got[name].map((g) => g[k])); print(`${first ? 'first open' : 'comes back'} | ${way} | ${path} | ${name} | stands ${of('stood')} (${got[name].map((g) => g.stood).join(' ')}) | history here ${of('here')} | blocked ${of('blocked')}, longest ${of('longest')}, busy after it came ${of('after')} ms`); }
+}
