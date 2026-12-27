@@ -18,6 +18,20 @@ function homeEnv(home, extra = {}) {
 }
 const script = resolve(here, 'local-test-stack.mjs');
 
+/** Parts of this file run side by side, so the first that fails ends the others: what they made and started goes here. */
+const TEMP = mkdtempSync(join(tmpdir(), 'local-test-stack-test-'));
+const started = new Set();
+process.once('exit', () => {
+  for (const child of started) child.kill();
+  rmSync(TEMP, { recursive: true, force: true });
+});
+function start(command, args, options) {
+  const child = spawn(command, args, options);
+  started.add(child);
+  child.once('exit', () => started.delete(child));
+  return child;
+}
+
 /** The TEST profile files are read and parsed once: every list of service settings below asks for all of them many times over. */
 const profileDir = resolve(here, '..', 'profiles', 'test-owner-values');
 const [readFromDisk, parse] = [fs.readFileSync, JSON.parse];
@@ -34,8 +48,7 @@ JSON.parse = (text, reviver) => (reviver === undefined && profiles.has(text) ? p
 syncBuiltinESMExports();
 
 /** The script is started 17 times below. Each start takes over what this one import compiled. */
-const compiled = mkdtempSync(join(tmpdir(), 'local-test-stack-compiled-'));
-process.once('exit', () => rmSync(compiled, { recursive: true, force: true }));
+const compiled = join(TEMP, 'compiled');
 enableCompileCache(compiled);
 await import('./local-test-stack.mjs');
 flushCompileCache();
@@ -44,7 +57,7 @@ startEnv.NODE_COMPILE_CACHE = compiled;
 /** Runs the script to its end beside this file, so that calls that don't need each other go side by side. */
 function runScript(args, env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [script, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = start(process.execPath, [script, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     const out = { stdout: '', stderr: '' };
     for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', (text) => (out[name] += text));
     child.once('error', reject);
@@ -56,7 +69,7 @@ const recordWith = (home, amount = '5') =>
   runScript(['seed-own-record', 'venue', 'test-venue', 'USDT', amount, '--ref', 'test-1'], homeEnv(home));
 
 async function refusesRecords() {
-  const home = mkdtempSync(join(tmpdir(), 'local-test-stack-test-'));
+  const home = mkdtempSync(join(TEMP, 'test-'));
   try {
     /** A home of its own, whose stack folder holds a marker of this kind. */
     const homeWith = (kind) => {
@@ -89,8 +102,8 @@ async function refusesRecords() {
 
 async function refusesRestarts() {
   const { readProcessIdentity } = await import('./local-test-state.mjs');
-  const s2sHome = mkdtempSync(join(tmpdir(), 'local-test-stack-s2s-'));
-  const child = spawn('sleep', ['60'], { stdio: 'ignore' });
+  const s2sHome = mkdtempSync(join(TEMP, 's2s-'));
+  const child = start('sleep', ['60'], { stdio: 'ignore' });
   try {
     let id = null;
     for (let i = 0; i < 50 && !id; i++) {
@@ -125,7 +138,7 @@ async function refusesRestarts() {
 }
 
 async function planIsClean() {
-  const planHome = mkdtempSync(join(tmpdir(), 'local-test-stack-plan-'));
+  const planHome = mkdtempSync(join(TEMP, 'plan-'));
   try {
     const r = await runScript(['plan', '--json'], homeEnv(planHome));
     assert.equal(r.status, 0, r.stderr);
@@ -140,8 +153,8 @@ const customerDist = (home, dir) => runScript(['customer-dist', dir], homeEnv(ho
 const savedDist = (home) => join(home, '.intafaced', 'local-test-stack', 'customer-dist.json');
 
 async function refusesOtherFolders() {
-  const distHome = mkdtempSync(join(tmpdir(), 'local-test-stack-refused-'));
-  const outside = mkdtempSync(join(tmpdir(), 'local-test-stack-outside-'));
+  const distHome = mkdtempSync(join(TEMP, 'refused-'));
+  const outside = mkdtempSync(join(TEMP, 'outside-'));
   try {
     writeFileSync(join(outside, 'index.html'), '<html></html>');
     symlinkSync(outside, join(distHome, 'sneaky'));
@@ -177,8 +190,8 @@ async function refusesOtherFolders() {
 }
 
 async function servesOnlyTheBuild() {
-  const distHome = mkdtempSync(join(tmpdir(), 'local-test-stack-dist-'));
-  const outside = mkdtempSync(join(tmpdir(), 'local-test-stack-outside-'));
+  const distHome = mkdtempSync(join(TEMP, 'dist-'));
+  const outside = mkdtempSync(join(TEMP, 'outside-'));
   try {
     const good = join(distHome, 'review', 'dist');
     mkdirSync(good, { recursive: true });
@@ -202,7 +215,7 @@ async function servesOnlyTheBuild() {
         probe.close(() => ok(pt));
       });
     });
-    const server = spawn(process.execPath, [script, '__serve-customer', String(port)], {
+    const server = start(process.execPath, [script, '__serve-customer', String(port)], {
       env: homeEnv(distHome),
       stdio: 'ignore',
     });
