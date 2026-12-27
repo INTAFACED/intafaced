@@ -13,7 +13,6 @@ import * as kit from './kit.mjs';
 const IDLE_MIN = 15;
 const STEP_MIN = 9;
 const IN_S = 40;
-const AGAIN_S = 90;
 const app = (file) => import(pathToFileURL(path.resolve(file)).href);
 const sh = (cmd, args, opts = {}) => {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, ...opts });
@@ -192,13 +191,12 @@ async function stand() {
     mkdirSync(dir, { recursive: true });
     kit.here.out = dir;
     const began = Date.now();
-    const ran = performance.now();
     let said = '';
     const print = (...all) => (said += `${all.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`);
     const ok = await work(print);
     strays(began, dir);
-    writeFileSync(path.join(dir, 'answer.json'), JSON.stringify({ ok, seconds: (performance.now() - ran) / 1000, said }));
-    console.log(`${name}: ${ok ? 'done' : 'failed'} in ${Math.round((performance.now() - ran) / 1000)} s`);
+    writeFileSync(path.join(dir, 'answer.json'), JSON.stringify({ ok, seconds: (Date.now() - began) / 1000, said }));
+    console.log(`${name}: ${ok ? 'done' : 'failed'} in ${Math.round((Date.now() - began) / 1000)} s`);
     await send(name, dir);
     rmSync(dir, { recursive: true, force: true });
     return ok;
@@ -210,20 +208,28 @@ async function stand() {
     if (opened[size]) return opened[size];
     const from = size === 'laptop' ? null : await (await open()).keep();
     if (from) from.state.cookies = from.state.cookies.filter((c) => c.name !== 'ifc_rt');
-    return (opened[size] = await kit.openTester({ size, ...from }));
-  };
-  const home = async (size = 'laptop') => {
-    const t = await open(size);
-    await t.page.goto(`${kit.PUBLIC}/`);
-    await t.settle();
-    if (await kit.vis(kit.btn(t.page, 'Sign in').first())) await kit.signIn(t, who);
+    const t = (opened[size] = await kit.openTester({ size, ...from }));
+    if (from) await kit.comeIn(t, who);
     return t;
   };
+  const home = async (size = 'laptop') => kit.home(await open(size), who);
   let user = null;
   const screens = async (print) => {
     for (const [size, t] of Object.entries(opened)) print(`the ${size} screen then: ${await t.snap(`error-${Date.now()}`).catch(kit.why)}`);
   };
+  /** The exchange lists its markets a moment after the servers answer. Who is in before that stands before "Market unavailable". */
+  const listed = async () => {
+    const began = Date.now();
+    const asks = () => fetch(`http://127.0.0.1:${STACK_PORTS.customer}/api/v1/venue/market-states`).then((r) => r.json());
+    const some = async () => (await asks().catch(() => null))?.value?.markets?.length;
+    while (!(await some())) {
+      if (Date.now() - began > 30_000) throw new Error('the exchange lists no market');
+      await kit.wait(250);
+    }
+    console.log(`markets listed after ${Date.now() - began} ms`);
+  };
   const getIn = async () => {
+    await listed();
     const t = await open();
     await kit.signUp(t, who);
     user = (await kit.getFunded(t)).address.toLowerCase();
@@ -233,13 +239,11 @@ async function stand() {
     }
     return Number((await kit.venueMoney(user)) / 10n ** 14n) / 1e4;
   };
-  // Takes 11 to 14 seconds. Once in 40 it hung, and once the real exchange refused some of our questions, so that the practice exchange had no
-  // markets for its first 80 seconds. Somebody new then tries once more, with more time, and the agent reads what stopped the first.
+  // Takes 11 to 14 seconds, and once in 40 it hung. Somebody new then tries once more, and the agent reads what stopped the first.
   const ready = await answer('ready', async (print) => {
     for (const last of [false, true]) {
       let timer;
-      const most = last ? AGAIN_S : IN_S;
-      const late = new Promise((_, no) => (timer = setTimeout(() => no(Error(`not in after ${most} s`)), most * 1000)));
+      const late = new Promise((_, no) => (timer = setTimeout(() => no(Error(`not in after ${IN_S} s`)), IN_S * 1000)));
       try {
         print(await Promise.race([getIn(), late]));
         return true;
@@ -258,12 +262,14 @@ async function stand() {
     }
   });
   if (!ready) return (process.exitCode = 1);
+  if (!start.first) await kit.rest().catch(() => {});
 
   const Step = stand.constructor;
   const step = (code) => async (print) => {
     let timer;
     const late = new Promise((_, no) => (timer = setTimeout(() => no(Error(`step exceeded ${STEP_MIN} min`)), STEP_MIN * 60_000)));
     try {
+      await kit.wake();
       const t = await open();
       const run = new Step('t', 'page', 'user', 'open', 'home', 'kit', 'print', code);
       const said = await Promise.race([run(t, t.page, user, open, home, kit, print), late]);
@@ -275,19 +281,20 @@ async function stand() {
       return false;
     } finally {
       clearTimeout(timer);
+      // Until the next step comes, half a minute on average, nobody looks.
+      await kit.rest().catch((e) => console.log(`the browser goes on between two steps: ${kit.why(e)}`));
     }
   };
   const git = (...args) => sh('git', ['-C', walk, ...args]);
   const url = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}.git`;
   let at = env.GITHUB_SHA;
-  // By a clock that no step can move.
-  let last = performance.now();
+  let last = Date.now();
   const take = async (sha) => {
     await answer(sha.slice(0, 12), step(git('show', `${sha}:STEP`)));
-    last = performance.now();
+    last = Date.now();
   };
   if (start.first) await take(at);
-  while (performance.now() - last < IDLE_MIN * 60_000) {
+  while (Date.now() - last < IDLE_MIN * 60_000) {
     let tip = at;
     try {
       tip = git('ls-remote', url, env.GITHUB_REF).split('\t')[0] || at;
@@ -301,7 +308,7 @@ async function stand() {
     } catch (e) {
       console.log(`looking for the next step: ${kit.why(e)}`);
     }
-    await kit.wait(performance.now() - last < 120_000 ? 250 : 1500);
+    await kit.wait(Date.now() - last < 120_000 ? 250 : 1500);
   }
   console.log(`closed after ${IDLE_MIN} min without a step`);
 }
