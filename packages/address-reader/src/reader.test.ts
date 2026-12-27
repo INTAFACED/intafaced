@@ -260,9 +260,10 @@ it('what was read of its trades a moment ago serves again, exactly when nothing 
       exchange.answers.userFills = all.fills.slice(-2_000).toReversed();
       exchange.answers.userTwapSliceFills = all.slices.slice(-2_000).toReversed();
     };
-    const reads = async (one: AddressReader) => {
+    const next = vi.fn((_soFar: object) => 'person' as const);
+    const reads = async (one: AddressReader, turn: 'person' | 'past' = 'person') => {
       const { newest } = await one.account(ADDRESS);
-      const { fromMs, lines } = await one.fills(ADDRESS, 'person', { newest });
+      const { fromMs, lines } = await one.fills(ADDRESS, turn, { newest, next });
       return { fromMs, lines: lines.map(({ id: name }) => name) };
     };
     // One in thirty is longer than what the exchange tells.
@@ -272,8 +273,13 @@ it('what was read of its trades a moment ago serves again, exactly when nothing 
     trade('fills', pick(50));
     trade('slices', pick(2) * pick(50));
     allowance.room.mockClear();
-    const second = await reads(reader);
+    next.mockClear();
+    const again = reader.hasTrades(ADDRESS);
+    const second = await reads(reader, again ? 'past' : 'person');
     const asked = allowance.room.mock.calls.length;
+    // What is asked after all is somebody's own question: each takes its place among those who wait, and nothing else takes one.
+    expect(allowance.room.mock.calls.map(([, turn]) => turn)).toEqual(Array.from({ length: asked }, () => 'person'));
+    expect(next).toHaveBeenCalledTimes(again ? asked : Math.max(0, asked - 1));
     seen[asked === 0 ? 'again' : asked === 1 ? 'one' : 'anew'] += 1;
     const { lines } = await reads(new AddressReader({ ...exchange, allowance: free() }));
     expect(second.lines.slice(-lines.length || undefined)).toEqual(lines);
