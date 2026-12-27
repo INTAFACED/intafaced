@@ -68,7 +68,9 @@ it('runs under a user without rights, also when the tests run as root, and ends 
   }
 });
 
-it('reports a slow statement, a long wait for a lock and a deadlock, and only when it is asked to', async () => {
+// From here on the tests run side by side: each has databases and folders of its own. The two above stay alone, because the second one listens
+// to every `process.kill` of this process.
+it.concurrent('reports a slow statement, a long wait for a lock and a deadlock, and only when it is asked to', async () => {
   const said: string[] = [];
   const spy = vi.spyOn(process.stderr, 'write').mockImplementation((text) => said.push(String(text)) > 0);
   const LIMITS = ['deadlock_timeout', 'log_lock_waits', 'log_min_duration_statement'];
@@ -85,7 +87,7 @@ it('reports a slow statement, a long wait for a lock and a deadlock, and only wh
       { name: string; value: string }[]
     >`SELECT name, current_setting(name) AS value FROM pg_settings WHERE name IN ${settings(LIMITS)} ORDER BY name`;
     await settings`ALTER DATABASE try_me SET deadlock_timeout = '50ms'`;
-    await settings`ALTER DATABASE try_me SET log_min_duration_statement = '250ms'`;
+    await settings`ALTER DATABASE try_me SET log_min_duration_statement = '100ms'`;
     await settings.end({ timeout: 5 });
     const sql = postgres(url, { max: 2 });
     try {
@@ -116,7 +118,7 @@ it('reports a slow statement, a long wait for a lock and a deadlock, and only wh
           good: (n) => n > 0,
           everyMs: 5,
         });
-        await tx`SELECT pg_sleep(0.5)`;
+        await tx`SELECT pg_sleep(0.3)`;
         void waits;
       });
     } finally {
@@ -136,7 +138,7 @@ it('reports a slow statement, a long wait for a lock and a deadlock, and only wh
   }
 });
 
-it('what a killed run has left is gone when the next one has started', async () => {
+it.concurrent('what a killed run has left is gone when the next one has started', async () => {
   const feature = 'feature-test-kit-killed';
   const code = `import { startPostgres } from ${JSON.stringify(new URL('./postgres.ts', import.meta.url).href)};
     await startPostgres('${feature}'); console.log('READY'); setInterval(() => undefined, 1000);`;
@@ -196,7 +198,7 @@ const foldersOf = async (feature: string): Promise<string[]> =>
 const comes = <T>(look: () => T | Promise<T>): Promise<NonNullable<T>> =>
   until('what this waits for', look, { good: (found): found is NonNullable<T> => Boolean(found), everyMs: 5 });
 
-it.each([
+it.concurrent.each([
   ['once the database runs', 'ready', 'a'],
   ['while the folder of the database is being made', 'initdb', 'b'],
   ['while the server is starting', 'start', 'c'],
