@@ -1,0 +1,26 @@
+name: Lab
+on:
+  push:
+    branches: ['x10/lab35']
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tooling/ci/services.sh start intafaced redis
+      - uses: ./.github/actions/node-modules
+      - uses: ./.github/actions/test-infra
+        with:
+          evm: 'false'
+      - run: pnpm turbo run build '--filter=@intafaced/svc-identity^...' > /dev/null
+      - name: Try
+        run: bash lab.sh

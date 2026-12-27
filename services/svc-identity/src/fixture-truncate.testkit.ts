@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs';
 import {
   createTestDatabase as createRunDatabase,
   createTestDb as createSchemaTestDb,
@@ -26,17 +27,28 @@ async function retryFixtureTruncate(run: () => Promise<void>): Promise<void> {
   }
 }
 
-function withFixtureTruncateRetry<T extends { truncateAll(): Promise<void> }>(db: T): T {
+async function timed<T>(name: string, run: () => Promise<T>): Promise<T> {
+  const t = performance.now();
+  try {
+    return await run();
+  } finally {
+    appendFileSync(process.env.LAB_OUT!, `${name}\t${performance.now() - t}\n`);
+  }
+}
+
+function withFixtureTruncateRetry<T extends { truncateAll(): Promise<void>; drop(): Promise<void> }>(db: T): T {
   const truncateAll = db.truncateAll.bind(db);
+  const drop = db.drop.bind(db);
   return Object.assign(db, {
-    truncateAll: () => retryFixtureTruncate(truncateAll),
+    truncateAll: () => timed('truncateAll', () => retryFixtureTruncate(truncateAll)),
+    drop: () => timed('drop', drop),
   });
 }
 
 export async function createTestDb(options: TestDbOptions): Promise<TestDb> {
-  return withFixtureTruncateRetry(await createSchemaTestDb(options));
+  return withFixtureTruncateRetry(await timed('createTestDb', () => createSchemaTestDb(options)));
 }
 
 export async function createTestDatabase(options: TestDatabaseOptions): Promise<TestDatabase> {
-  return withFixtureTruncateRetry(await createRunDatabase(options));
+  return withFixtureTruncateRetry(await timed('createTestDatabase', () => createRunDatabase(options)));
 }
