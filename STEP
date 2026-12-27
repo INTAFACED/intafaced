@@ -1,12 +1,11 @@
 t = await home('laptop');
-const p = t.page, o = new URL(p.url()).origin, out = [], bad = [];
-p.on('response', (r) => { if (r.status() >= 400) bad.push(r.status() + ' ' + new URL(r.url()).pathname.slice(0, 70)); });
+const p = t.page, o = new URL(p.url()).origin, out = [];
 const body = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' · ');
-const at = async (n, ms = 1500) => { await p.waitForTimeout(ms); await t.snap('k-' + n); };
-// from the borrowed account over to the desk and back out
-await p.getByText('Open desk', { exact: false }).first().click(); await at('desk-borrowed', 4000); let b = await body(); out.push('borrowed desk: ' + p.url().replace(o, ''), b.slice(b.indexOf('Trading ·')).slice(0, 260), b.slice(b.search(/Positions · \d/)).slice(0, 420));
+const list = async () => (await p.locator('button,a').evaluateAll((l) => l.filter((e) => /leave/i.test(e.innerText)).map((e) => e.tagName + ' ' + e.innerText + ' ' + JSON.stringify(e.getBoundingClientRect().toJSON())))).slice(0, 4);
 await p.goto(o + '/home', { waitUntil: 'commit' }); await p.waitForTimeout(2500);
-const leave = p.getByRole('button', { name: /^Leave/ }).or(p.getByText('Leave', { exact: true })).first(); if (await leave.isVisible().catch(() => false)) { await leave.click(); await at('left', 2500); }
-b = await body(); out.push('after leaving: ' + b.slice(0, 260));
-for (const w of ['nvidia', 'am i safe?', 'how much did i lose', 'send $5 to somebody', 'what is funding']) { await p.keyboard.press('Control+k'); await p.waitForTimeout(250); await p.keyboard.press('Control+a'); await p.keyboard.type(w); await p.waitForTimeout(1100); await t.snap('k-s-' + w.replace(/\W+/g, '-')); await p.keyboard.press('Escape'); await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(250); }
-print(JSON.stringify({ out, bad: [...new Set(bad)] }, null, 1));
+out.push((await body()).slice(0, 170), await list());
+const s = Date.now(); await p.getByText('Leave', { exact: true }).first().click({ timeout: 5000 }).catch((e) => out.push(e.message.slice(0, 200)));
+for (const ms of [200, 800, 2000]) { await p.waitForTimeout(ms); out.push((Date.now() - s) + ' ' + (await body()).slice(0, 200)); }
+await t.snap('k-left');
+await p.reload(); await p.waitForTimeout(2500); out.push('reload ' + (await body()).slice(0, 200));
+print(JSON.stringify(out, null, 1));
