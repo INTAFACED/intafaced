@@ -1,7 +1,0 @@
-const app = page.locator('#app');
-await page.getByRole('button', { name: 'let six made-up people join and trade' }).click();
-await page.getByText('Six made-up people are in').first().waitFor({ timeout: 40000 });
-await page.getByRole('button', { name: 'Close today now' }).click({ timeout: 10000 });
-await page.getByText(/^Matched/).first().waitFor({ timeout: 30000 });
-const s = (await app.innerText()).replace(/\s+/g, ' ');
-print('CLOSED:', s.match(/The trades add up to.{0,200}/)?.[0]); print('MARKED MADE UP:', (s.match(/made up/gi) || []).length); await t.snap('closed');
