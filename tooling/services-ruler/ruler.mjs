@@ -373,6 +373,12 @@ say(first.said.slice(-2600));
 const gates = spawnSync(process.execPath, ['tooling/scripts/local-test-gates.mjs', 'apply'], { encoding: 'utf8', env: { ...process.env, ...alone } });
 if (gates.status !== 0) throw new Error(`gates: ${gates.stderr.slice(-800)}`);
 sql('create extension if not exists pg_stat_statements');
+if (process.env.RULER_MODE === 'plans') {
+  const { plans } = await import('./plans.mjs');
+  plans({ sql, say, result, save, round });
+  await stack(['stop'], alone);
+  process.exit(0);
+}
 
 Object.assign(kit.here, {
   sha: process.env.RULER_REF,
@@ -393,6 +399,31 @@ try {
 } catch (e) {
   await t.snap('error').catch(() => {});
   throw e;
+}
+if (process.env.RULER_MODE === 'heavy') {
+  // The exchange's own market-making vault, whose account anybody can read: thousands of trades, as somebody who trades every day has them.
+  const VAULT = process.env.RULER_ACCOUNT || '0x010461c14e146ac35fe42271bdc1134ee31c703a';
+  const owner = [...heard.values()].map((q) => /0x[0-9a-fA-F]{40}/.exec(decodeURIComponent(q.route))?.[0]).find(Boolean);
+  const copy = async (method, name, input) => {
+    const route = `http://127.0.0.1:${PORTS.edge}/api/trade/trpc/accountCopy.${name}`;
+    const headers = { authorization: bearer, 'content-type': 'application/json' };
+    const text = JSON.stringify(input);
+    const r = await fetch(method === 'GET' ? `${route}?input=${encodeURIComponent(text)}` : route, { method, headers, ...(method === 'GET' ? {} : { body: text }) });
+    const said = await r.json();
+    if (!r.ok) throw new Error(`accountCopy.${name}: ${r.status} ${JSON.stringify(said).slice(0, 300)}`);
+    return said.result.data;
+  };
+  const from = Date.now();
+  await copy('POST', 'read', { owner, address: VAULT });
+  let view;
+  for (const end = Date.now() + 300_000; Date.now() < end; await wait(2000)) {
+    view = await copy('GET', 'get', { owner });
+    if (view.reading?.state === 'failed') throw new Error(`the account was not read: ${view.reading.failure}`);
+    if (view.copy?.past?.state === 'here' && !view.copy.past.older) break;
+  }
+  result.person = { seconds: round((Date.now() - from) / 1000, 0), positions: view.copy?.positions, orders: view.copy?.orders, past: view.copy?.past, refused: view.refused };
+  say('the person', JSON.stringify(result.person));
+  heard.clear();
 }
 for (room of ROOMS) {
   await t.page.goto(`${kit.PUBLIC}${room}`).catch((e) => say(`${room}: ${kit.why(e)}`));
@@ -457,6 +488,10 @@ const line = (q) =>
   `${String(q.p50).padStart(8)} ${String(q.p95).padStart(8)} ${String(q.cpuMs).padStart(8)} ${String(q.queries).padStart(7)} ${String(q.talk).padStart(6)} ${String(q.bytes).padStart(8)} ${String(q.times).padStart(5)} ${q.status.padEnd(8)} ${q.name}  ${JSON.stringify(q.cpuBy)}`;
 say('\n     p50      p95      cpu queries   talk    bytes times status   question');
 for (const q of [...result.questions].sort((a, b) => b.p50 - a.p50)) say(line(q));
+if (process.env.RULER_MODE === 'heavy') {
+  await t.browser.close();
+  process.exit(0);
+}
 
 say('\n== each part started again by itself');
 result.starts = {};

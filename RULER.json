@@ -1,15 +1,15 @@
 {
  "runs": [
   {
-   "name": "start-1",
-   "ref": "d2cedb37c2561c1e8febf1524dbbd9359cee2cf9",
-   "mode": "try"
+   "name": "plans-1",
+   "ref": "b4190d5145e4ed90c53edd5986b3bf65bd2ea5fb",
+   "mode": "plans"
   },
   {
-   "name": "start-2",
-   "ref": "d2cedb37c2561c1e8febf1524dbbd9359cee2cf9",
-   "mode": "try"
+   "name": "heavy-1",
+   "ref": "b4190d5145e4ed90c53edd5986b3bf65bd2ea5fb",
+   "mode": "heavy"
   }
  ],
- "at": 1798346782
+ "at": 1798347276
 }
