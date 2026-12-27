@@ -19,7 +19,7 @@ import { HouseIs, type House } from './columns/kit.tsx';
 import { Line } from './sheet/moment.ts';
 import { Commands, useDeskReader } from './desk/Commands.tsx';
 import { Engine, Shell } from './desk/core.tsx';
-import { Palette, useCommand } from './glass/palette.tsx';
+import { Found, Palette, useCommand } from './glass/palette.tsx';
 import { Dock, findsHere } from './phone/dock.tsx';
 
 // `answersFrom` answers from what it is handed. The app's own readers beside it bring the exchange, the wallet and the services along, and nothing here asks
@@ -37,6 +37,8 @@ const DESK = vi.hoisted(() => ({ desks: { all: [] }, desk: { boxes: {}, tree: nu
 vi.mock('./desk/boxes/Boxes', () => ({ parts: [], useBench: () => ({ store: {}, hand: {} }), useDesk: () => DESK }));
 vi.mock('./desk/boxes/desks', () => ({ charts: () => [], COUNTS: [] }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// What the line finds comes a moment after the page. Here it is there already; before that is `glass/palette.test.tsx`.
+beforeAll(() => Found.prefetch());
 // The phone's search comes after its dock. How the two wait for each other: phone/dock.test.tsx.
 beforeAll(findsHere);
 

@@ -46,7 +46,7 @@ import { isOwn } from './own.ts';
 import { openedHere, ownFirst } from './opened-here.ts';
 import { Opens, type Any, type Open } from '../phone/opens.ts';
 import { Stop } from './risk.tsx';
-import { formsOf } from '../glass/stage-ask.ts';
+import { useLineReader } from '../glass/line-reader.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
 import { asOf, Scenario, PriceTotal, question, useQuestion, useScenario, exitWord } from './scenario.tsx';
@@ -1045,6 +1045,7 @@ function Follow({ phone }: { phone: boolean }) {
   const positions = useKnown(original.positions);
   const saved = useMemo(() => original.kept?.('first-look-tools', { copy: 0, stop: false, half: false, opened: false }), [original]);
   const previous = useKnown(saved);
+  const reader = useLineReader();
   if (!focus || !symbol || !made || (!ready && !editing)) return null;
   const done = previous?.copy === made.copied ? previous : { copy: made.copied, stop: false, half: false, opened: false };
   const used = (what: 'stop' | 'half' | 'opened') => saved?.set({ ...done, [what]: true });
@@ -1069,7 +1070,9 @@ function Follow({ phone }: { phone: boolean }) {
   }
   const query = 'close half of ' + symbol.toLowerCase();
   // The same first match as the search line. Don't suggest it for two markets with the same name.
-  const match = done.half || beside ? null : formsOf(original, query)[0];
+  // Its files come a moment after the page, and until then no other offer stands here that would have to go again.
+  if (!done.half && !beside && !reader) return null;
+  const match = done.half || beside ? null : reader?.(original, query)[0];
   const draft = !match?.which && match?.page.k === 'sure' ? match.page.draft : null;
   if (draft?.do === 'close' && draft.share === '0.5' && draft.market === focus.market) {
     const preview = original.preview(draft);
