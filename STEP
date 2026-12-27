@@ -1,7 +1,5 @@
-const t1 = Date.now();
-await t.go('/trade/futures'); print('desk', Date.now() - t1); await t.snap('desk');
-await t.page.mouse.wheel(0, 600); await t.snap('desk-scrolled');
-await t.go('/money'); print('money', await t.page.evaluate(() => document.body.innerText).then((x) => x.slice(0, 200)));
-await t.snap('money');
-const p = await kit.another('phone').catch((e) => (print('another', String(e.message).slice(0, 200)), null));
-if (p) { const q = p.t ?? p; await q.go('/home'); await q.snap('home'); print('phone', await q.page.title()); }
+for (const [size, name] of [['phone', 'a'], ['laptop', 'b'], ['phone', 'c']]) {
+  const s = Date.now();
+  try { const q = await kit.another(size, name); print(size, name, 'in', Date.now() - s); await q.page.goto(kit.PUBLIC + '/home'); await q.snap('home'); }
+  catch (e) { print(size, name, 'ERR', Date.now() - s, String(e.message).slice(0, 300)); }
+}
