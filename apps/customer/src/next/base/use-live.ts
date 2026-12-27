@@ -3,15 +3,18 @@ import type { Known, Live } from '../plug.ts';
 import { away, onAway, unseen } from './windows.ts';
 
 const asleep = new Set<() => void>();
+/**
+ * Draws whatever changed since this tab was last seen, also while nobody sees it. For somebody who has signed out in another tab: the first picture of a tab
+ * that is seen again can still be the last one that was drawn, so nothing of theirs waits for that.
+ */
+export function drawUnseen(): void {
+  const all = [...asleep];
+  asleep.clear();
+  for (const f of all) f();
+}
 if (typeof document !== 'undefined')
   onAway(() => {
-    if (away()) return;
-    const all = [...asleep];
-    asleep.clear();
-    if (all.length === 0) return;
-    startTransition(() => {
-      for (const f of all) f();
-    });
+    if (!away() && asleep.size) startTransition(drawUnseen);
   });
 const watches = new WeakMap<Live<unknown>['watch'], Live<unknown>['watch']>();
 /** Listens for a screen: in a tab nobody sees, or behind the other screen, nothing is drawn, and coming back it hears at once of whatever changed. Never for money. */
