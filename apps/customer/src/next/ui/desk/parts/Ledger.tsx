@@ -2,6 +2,7 @@ import { madeInCents } from '../../../base/total.ts';
 import { coverAll, coverOf } from '../../../base/cover.ts';
 import { stopNoun } from '../../../base/stop-words.ts';
 import { cmp } from '../../../base/dec';
+import { listed } from '../../../base/keys';
 import { usePart } from '../../../base/use-live';
 import { useStopKeys, useStopMove } from './StopKeys';
 import { RowExit } from './RowExit';
@@ -154,7 +155,7 @@ const PositionRow = memo(function PositionRow({
                 ? 'Not checked'
                 : !stop.full && stop.status === 'After liquidation'
                   ? 'Liquidation comes before this stop'
-                  : 'Edit exits · S to move stop'
+                  : `Edit exits · ${listed(stopKeys.key)} to move stop`
             }
             aria-label={'Edit ' + base(r.market) + ' exits'}
             onClick={() => popup({ edit: r })}
@@ -329,10 +330,10 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
     return set;
   }, [isPositions, os]);
   const against = useAgainst(isPositions ? ps : undefined);
-  const stopKeys = useStopKeys(isPositions ? ps : undefined, online && visible.is === 'known');
   const missing = ps?.find((r) => urgency(r) === -1)?.market;
   const scroll = useRef<HTMLDivElement>(null),
     panel = useRef<HTMLElement>(null);
+  const stopKeys = useStopKeys(isPositions ? ps : undefined, online && visible.is === 'known', panel);
   useEffect(() => (isPositions && panel.current ? watchRows(panel.current) : undefined), [isPositions]);
   // A stop that is being moved must not scroll the table under the hand.
   const toTop = useEffectEvent(() => {
@@ -386,7 +387,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
           )}
           {type === 'Positions' && stopKeys.ready && !move && (
             <small className="stopHint">
-              <kbd>S</kbd> Move stop
+              <kbd>{listed(stopKeys.key)}</kbd> Move stop
             </small>
           )}
           {type === 'Positions' &&

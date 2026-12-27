@@ -872,15 +872,15 @@ function WorkspaceApp({
               <Pulse />
               <ActivityNotice />
               <Top />
-              <TicketLink>
-                <WithHands>
-                  <MovingStop>
+              <MovingStop>
+                <TicketLink>
+                  <WithHands>
                     <Desk />
                     <Rooms />
-                  </MovingStop>
-                </WithHands>
-              </TicketLink>
-              <Footer />
+                  </WithHands>
+                </TicketLink>
+                <Footer />
+              </MovingStop>
             </div>
             {notice.words && (
               <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
