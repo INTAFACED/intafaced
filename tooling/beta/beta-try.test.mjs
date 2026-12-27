@@ -524,6 +524,9 @@ test('publishTry keeps stable preview names, blocks out-of-order stale overwrite
   const liveDir = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-try-pub-')));
   const triesDir = path.join(liveDir, 'tries');
   fs.mkdirSync(triesDir, { recursive: true });
+  // Counted from now: a preview older than TRY_DAYS is gone, so a fixed date would end this test one day.
+  const start = Date.now() - 4 * 3_600_000;
+  const at = (minutes) => new Date(start + minutes * 60_000);
 
   const stage = (slot, html) => {
     const info = slotPaths(triesDir, slot);
@@ -540,7 +543,7 @@ test('publishTry keeps stable preview names, blocks out-of-order stale overwrite
     oldDir: s0.old,
     startedAt: 1000,
     most: 2,
-    now: new Date('2026-12-25T01:00:00Z'),
+    now: at(0),
   });
   assert.equal(first.skippedStale, false);
   assert.match(first.name, /^feat-alpha-[0-9a-f]{8}$/);
@@ -555,7 +558,7 @@ test('publishTry keeps stable preview names, blocks out-of-order stale overwrite
     oldDir: s1.old,
     startedAt: 2000,
     most: 2,
-    now: new Date('2026-12-25T02:00:00Z'),
+    now: at(60),
   });
   assert.deepEqual(newer, { name: first.name, skippedStale: false });
   assert.equal(fs.readFileSync(path.join(triesDir, first.name, 'site', 'index.html'), 'utf8'), 'v2-newer');
@@ -570,7 +573,7 @@ test('publishTry keeps stable preview names, blocks out-of-order stale overwrite
     oldDir: s0Stale.old,
     startedAt: 1500,
     most: 2,
-    now: new Date('2026-12-25T02:05:00Z'),
+    now: at(65),
   });
   assert.deepEqual(stale, { name: first.name, skippedStale: true });
   assert.equal(fs.readFileSync(path.join(triesDir, first.name, 'site', 'index.html'), 'utf8'), 'v2-newer');
@@ -588,7 +591,7 @@ test('publishTry keeps stable preview names, blocks out-of-order stale overwrite
         oldDir: s0Broken.old,
         startedAt: 3000,
         most: 2,
-        now: new Date('2026-12-25T02:10:00Z'),
+        now: at(70),
         renameSync: (from, to) => {
           renames += 1;
           if (renames === 2) throw new Error('simulated rename failure');
@@ -614,7 +617,7 @@ test('publishTry keeps stable preview names, blocks out-of-order stale overwrite
     oldDir: s0b.old,
     startedAt: 4000,
     most: 2,
-    now: new Date('2026-12-25T03:00:00Z'),
+    now: at(120),
   });
   const s1c = stage(1, 'gamma');
   const third = publishTry(liveDir, {
@@ -624,7 +627,7 @@ test('publishTry keeps stable preview names, blocks out-of-order stale overwrite
     oldDir: s1c.old,
     startedAt: 5000,
     most: 2,
-    now: new Date('2026-12-25T04:00:00Z'),
+    now: at(180),
   });
   assert.equal(fs.existsSync(path.join(triesDir, first.name)), false, 'oldest preview pruned');
   assert.equal(fs.existsSync(path.join(triesDir, second.name)), true);
