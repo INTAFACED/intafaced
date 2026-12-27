@@ -1,6 +1,4 @@
 t = await open('phone'); page = t.page;
-const x = page.getByRole('button',{name:/close/i}).filter({visible:true});
-for (let i=0;i<3 && await x.count();i++){ await x.last().click().catch(()=>{}); await page.waitForTimeout(700); }
-await page.evaluate(()=>{history.pushState({},'', '/markets'); dispatchEvent(new PopStateEvent('popstate'))}); await t.settle();
-await t.snap('p-markets');
-print(page.url()); print((await page.locator('main, body').first().innerText()).slice(-2500));
+await page.getByText('Markets',{exact:true}).filter({visible:true}).last().click(); await t.settle();
+print(page.url()); await t.snap('p-markets2');
+print((await page.locator('body').innerText()).slice(-3000));
