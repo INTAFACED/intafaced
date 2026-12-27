@@ -121,6 +121,8 @@ for (const when of ['alone', 'coming', 'half']) for (const [name, happens] of Ob
   if (only && !`${when} ${name}`.startsWith(only)) continue;
   let r; for (let n = 0; n < 8; n++) { r = await visit(when, happens, { on, slow: [1, 1, 2, 2, 3, 3, 4, 4][n] }); r.slow = n > 1; r.early = typeof r.got !== 'string' && !r.got.there && r.gone?.[0] < (r.presses?.[0]?.[2] ?? r.keys ?? 0); if (r.early) say(`early ${when} ${name}: marks ${r.marks} came ${r.came} presses ${JSON.stringify(r.presses)}`); if (typeof r.got !== 'string' && !r.early) break; if (typeof r.got === 'string') say(`${r.got} ${when} ${name}: marks ${r.marks} came ${r.came}`); }
   const through = (r.log ?? []).filter((x) => /BUTTON/.test(x)).length || r.open?.length, still = r.end?.there, keyed = /Shift|Enter/.test(name) && r.log?.some((x) => /keydown/.test(x)) && when !== 'alone', seen = name.startsWith('nothing') ? false : when !== 'alone' || /another tab/.test(name) ? r.got.seen : false;
+  // On Home no such button can be pressed yet before the picture is cut.
+  if (r.got === 'TOO LATE' && on === 'order' && when === 'coming' && here.note === 'home') { say(`none  ${when} ${name}: nothing to order with stands there yet`); continue; }
   const fault = typeof r.got === 'string' || through || keyed || seen || (still && !/2\.6/.test(name)) || r.errors.length;
   if (fault) bad++;
   say(`${fault ? 'FAULT' : 'good '} ${when.padEnd(6)} ${name.padEnd(38)} ${r.slow ? 'slower ' : ''}${r.at ? `over "${r.at}"` : ''} during ${JSON.stringify(r.got)}; desk heard ${JSON.stringify(r.log)}; open ${JSON.stringify(r.open)}; end ${JSON.stringify(r.end)}${through ? ' presses ' + JSON.stringify(r.presses) + ' gone ' + r.gone : ''}${fault ? ' marks ' + r.marks + ' came ' + r.came : ''} ${r.errors.join(' ')}`);

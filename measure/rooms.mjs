@@ -6,6 +6,7 @@ import { livePrices } from '../apps/customer/speed/replay.mjs';
 import { recording, serve } from './server.mjs';
 const [dists, out] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
+if (process.env.PART === 'rooms-safari') await import('./safari.mjs');
 const ROOMS = { 'home-win': { viewport: { width: 1536, height: 730 }, deviceScaleFactor: 1.25 }, 'home-mac': { viewport: { width: 1710, height: 980 }, deviceScaleFactor: 2 }, phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } };
 const room = process.env.PART.replace('rooms-', ''), how = ROOMS[room], TIMES = +(process.env.TIMES ?? 3), CACHED = +(process.env.CACHED ?? 20);
 const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-background-networking'] });
@@ -146,6 +147,19 @@ for (const who of WHO) {
     }
   }
   for (const s of Object.values(both)) { if (s.missing.size) console.log('not recorded:', [...s.missing].slice(0, 6)); s.close(); }
+}
+// Whoever comes from the film has its own last picture, and never a frame.
+for (const place of ['home', 'charts']) {
+  const server = await serve(path.join(dists, 'new'), { visitor: true }), context = await browser.newContext({ ...how, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' }), page = await context.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(String(e.stack ?? e).slice(0, 300)));
+  await livePrices(page, recording, () => recording.at).ready;
+  await page.addInitScript(() => { const all = (window.__all = {}); new MutationObserver(() => { for (const id of ['desk-frame', 'film-held', 'film-still']) if (document.getElementById(id)) all[id] ??= Math.round(performance.now()); if (document.querySelector('#root .glass, #root .ph, #root .summit')) all.real ??= Math.round(performance.now()); }).observe(document, { childList: true, subtree: true }); });
+  await page.goto(`/?from=film&place=${place}`, { waitUntil: 'commit' });
+  await wait(6000);
+  const is = await page.evaluate(() => ({ ...window.__all, still: ['desk-frame', 'film-held', 'film-still'].filter((id) => document.getElementById(id)), at: location.pathname + location.search, words: document.querySelector('#root').textContent.length }));
+  console.log(`${is['desk-frame'] || errors.length || is.still.length || !is.real ? 'FAULT' : 'GOOD'} FILM ${process.platform} ${room} place=${place} ${JSON.stringify(is)} ${errors}`);
+  await page.screenshot({ path: path.join(out, `${room}-from-film-${place}.png`) });
+  await context.close(); server.close();
 }
 await browser.close();
 process.exit(0);
