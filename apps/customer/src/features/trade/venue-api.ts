@@ -24,6 +24,8 @@ import {
   type VenuePositionMode,
   venueMarketSchema,
   venueMarketRulesSchema,
+  venueMarketRuleColumnsSchema,
+  marketRuleRows,
   venueMarketFiguresReadSchema,
   joinVenueMarket,
   withMovedFigures,
@@ -442,15 +444,16 @@ const rulesRowsSchema = z.array(venueMarketRulesSchema);
 /** Rules that came back as unchanged are the very ones from before, and those were checked then. */
 const checkedRules = new WeakMap<object, readonly VenueMarketRules[]>();
 const venueMarketRulesReadSchema = asOf(
-  z.unknown().transform((rows, ctx): readonly VenueMarketRules[] => {
-    const before = typeof rows === 'object' && rows !== null ? checkedRules.get(rows) : undefined;
+  z.unknown().transform((said, ctx): readonly VenueMarketRules[] => {
+    const before = typeof said === 'object' && said !== null ? checkedRules.get(said) : undefined;
     if (before) return before;
-    const read = readFast(rulesRowsSchema, rows);
+    const columns = readFast(venueMarketRuleColumnsSchema, said);
+    const read = readFast(rulesRowsSchema, columns.success ? marketRuleRows(columns.data) : null);
     if (!read.success) {
       ctx.addIssue({ code: 'custom', message: 'not the rules of a market' });
       return z.NEVER;
     }
-    if (typeof rows === 'object' && rows !== null) checkedRules.set(rows, read.data);
+    if (typeof said === 'object' && said !== null) checkedRules.set(said, read.data);
     return read.data;
   }),
 );

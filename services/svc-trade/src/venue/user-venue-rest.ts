@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { VenueMarginSamples } from './venue-margin-samples.js';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
@@ -34,7 +33,7 @@ import { withOrigins } from './fill-origins.js';
 import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBeforeSending } from './user-venue-door.js';
 import type { PartsCover } from './entry-exits.js';
 import type { UserVenueRouter } from './venue-router.js';
-import { splitVenueMarket } from '@intafaced/contracts/trade-venue-door';
+import { marketRuleColumns, splitVenueMarket, type VenueMarketRuleColumns } from '@intafaced/contracts/trade-venue-door';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 import { SessionKeys } from './session-key.js';
 import { takesBack } from './wallet-connection.js';
@@ -264,6 +263,18 @@ async function streamPublicBook(
   keepalive.unref();
 }
 
+/** Whether two values that came off the wire (text, amounts, times, lists and plain objects) say the same. It allocates nothing: a list of markets has some forty thousand of them. */
+function readsTheSame(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (a instanceof Date) return b instanceof Date && a.getTime() === b.getTime();
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((one, i) => readsTheSame(one, b[i]));
+  if (Array.isArray(b) || b instanceof Date) return false;
+  for (const key in a) if (!readsTheSame(a[key as keyof typeof a], b[key as keyof typeof b])) return false;
+  for (const key in b) if (!(key in a)) return false;
+  return true;
+}
+
 type MarketsRead = Awaited<ReturnType<UserVenueDoor['markets']>>;
 type MarketHalves = ReturnType<typeof splitVenueMarket<MarketsRead['value'][number]>>;
 type Figures = MarketHalves['figures'];
@@ -275,6 +286,7 @@ type Figures = MarketHalves['figures'];
 class MarketHalvesDesk {
   private reading: Promise<MarketsRead> | null = null;
   private rules: readonly MarketHalves['rules'][] = [];
+  private columns: VenueMarketRuleColumns = lastingWire(marketRuleColumns([]));
   private figures: readonly Figures[] = [];
   /** For each market, the turn in which each of its figures last changed. */
   private movedIn: Map<string, number>[] = [];
@@ -298,7 +310,10 @@ class MarketHalvesDesk {
   private take(halves: readonly MarketHalves[]): void {
     const rules = halves.map((one) => one.rules);
     // The same rules keep the text they were written in.
-    if (!isDeepStrictEqual(rules, this.rules)) this.rules = lastingWire(rules);
+    if (!readsTheSame(rules, this.rules)) {
+      this.rules = rules;
+      this.columns = lastingWire(marketRuleColumns(rules.map((one) => encodeVenueWire(one) as object)));
+    }
     const before = this.figures;
     this.figures = halves.map((one) => one.figures);
     const follows =
@@ -313,9 +328,8 @@ class MarketHalvesDesk {
     }
     const turn = this.turn + 1;
     this.figures.forEach((one, i) => {
-      const old = new Map<string, unknown>(Object.entries(before[i]!));
       for (const [field, value] of Object.entries(one)) {
-        if (isDeepStrictEqual(value, old.get(field))) continue;
+        if (readsTheSame(value, before[i]![field as keyof Figures])) continue;
         this.movedIn[i]!.set(field, turn);
         this.turn = turn;
       }
@@ -324,7 +338,7 @@ class MarketHalvesDesk {
 
   async rulesNow() {
     const read = await this.read();
-    return { ...read, value: this.rules };
+    return { ...read, value: this.columns };
   }
 
   async figuresNow(since: string | undefined) {

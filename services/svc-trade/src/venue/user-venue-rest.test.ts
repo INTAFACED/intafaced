@@ -21,7 +21,9 @@ import { UserVenueRouter } from './venue-router.js';
 import {
   asOf,
   joinVenueMarket,
+  marketRuleRows,
   venueMarketFiguresReadSchema,
+  venueMarketRuleColumnsSchema,
   venueMarketRulesSchema,
   venueMarketSchema,
   withMovedFigures,
@@ -141,12 +143,15 @@ describe('/api/v1/venue/*', () => {
       const query = new URLSearchParams([
         ['ask', '/api/v1/venue/market-rules'],
         ['ask', `/api/v1/venue/market-figures${held ? `?since=${held.version}` : ''}`],
-        ...(etag ? [['inm', `0:${etag}`]] : []),
+        ...(etag ? [['inm', `0:${etag}`] satisfies [string, string]] : []),
       ]);
       const before = venueReads;
       const [first, second] = (await app.inject({ url: `/api/v1/together?${query}` })).json().answers;
       expect(venueReads - before).toBe(1);
-      if (first.status === 200) rules = asOf(z.array(venueMarketRulesSchema)).parse(first.body).value;
+      if (first.status === 200) {
+        const columns = asOf(venueMarketRuleColumnsSchema).parse(first.body).value;
+        rules = z.array(venueMarketRulesSchema).parse(marketRuleRows(columns));
+      }
       etag = first.etag;
       expect(second.status).toBe(200);
       const read = venueMarketFiguresReadSchema.parse(second.body);

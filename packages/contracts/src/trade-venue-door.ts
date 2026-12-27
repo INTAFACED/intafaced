@@ -275,6 +275,18 @@ export const venueMarketRulesSchema = venueMarketSchema
   .omit(MOVING_FIELDS)
   .extend({ feed: maybeKnown(feedShape.pick({ staleRule: true })) });
 export type VenueMarketRules = z.infer<typeof venueMarketRulesSchema>;
+/**
+ * The rules of all markets as they travel. Hundreds of markets share a handful of rules, so each field names every rule it has once, and
+ * `of` says which of them each market has (null: it doesn't have that field). Without `of` they all have the first.
+ */
+export const venueMarketRuleColumnsSchema = z.object({
+  count: z.number().int().nonnegative(),
+  fields: z.record(
+    z.string(),
+    z.object({ values: z.array(z.unknown()), of: z.array(z.number().int().nonnegative().nullable()).optional() }),
+  ),
+});
+export type VenueMarketRuleColumns = z.infer<typeof venueMarketRuleColumnsSchema>;
 export const venueMarketFiguresSchema = venueMarketSchema
   .pick({ symbol: true, ...MOVING_FIELDS })
   .extend({ feed: maybeKnown(feedShape.omit({ staleRule: true })) });
@@ -291,7 +303,42 @@ export const venueMarketFiguresReadSchema = z.union([
 ]);
 export type VenueMarketFiguresRead = z.infer<typeof venueMarketFiguresReadSchema>;
 
-type FeedRead = { readonly known: true; readonly value: { readonly staleRule: unknown } } | { readonly known: false };
+/** `rows` as they read on the wire. */
+export function marketRuleColumns(rows: readonly object[]): VenueMarketRuleColumns {
+  const columns = new Map<string, { values: unknown[]; of: (number | null)[]; at: Map<string, number> }>();
+  rows.forEach((row, i) => {
+    for (const [field, value] of Object.entries(row)) {
+      const column = columns.get(field) ?? { values: [], of: rows.map(() => null), at: new Map<string, number>() };
+      columns.set(field, column);
+      const text = JSON.stringify(value);
+      const at = column.at.get(text) ?? column.values.push(value) - 1;
+      column.at.set(text, at);
+      column.of[i] = at;
+    }
+  });
+  const fields = [...columns].map(([field, { values, of }]) => [field, of.every((at) => at === 0) ? { values } : { values, of }] as const);
+  return { count: rows.length, fields: Object.fromEntries(fields) };
+}
+
+/** Each market's rules again, still to be read by `venueMarketRulesSchema`. Null where a column doesn't fit the number of markets. */
+export function marketRuleRows({ count, fields }: VenueMarketRuleColumns): Record<string, unknown>[] | null {
+  const columns = Object.entries(fields);
+  if (
+    columns.some(([, { values, of }]) => (of ? of.length !== count || of.some((at) => at !== null && at >= values.length) : !values.length))
+  )
+    return null;
+  if (count > 0 && fields.symbol === undefined) return null;
+  return Array.from({ length: count }, (_, i) => {
+    const row: Record<string, unknown> = {};
+    for (const [field, { values, of }] of columns) {
+      const at = of ? of[i] : 0;
+      if (at !== null && at !== undefined) row[field] = values[at];
+    }
+    return row;
+  });
+}
+
+type FeedRead = { readonly known: boolean; readonly value?: { readonly staleRule: unknown } };
 type WholeMarket = { readonly mark: unknown; readonly funding: unknown; readonly index?: unknown; readonly openInterest?: unknown } & {
   readonly symbol: string;
   readonly feed: FeedRead;
@@ -302,7 +349,7 @@ export function splitVenueMarket<M extends WholeMarket>(market: M) {
   const { mark, index, funding, openInterest, feed, ...rest } = market;
   let still: unknown = feed;
   let moving: unknown = feed;
-  if (feed.known) {
+  if (feed.known && feed.value) {
     const { staleRule, ...now } = feed.value;
     still = { known: true, value: { staleRule } };
     moving = { known: true, value: now };
@@ -327,9 +374,14 @@ export function joinVenueMarket(rules: VenueMarketRules, figures: VenueMarketFig
   if (rules.symbol !== figures.symbol || rules.feed.known !== figures.feed.known) return null;
   const { state, lastOracleUpdateAt } = figures.feed.known ? figures.feed.value : {};
   const feed = rules.feed.known ? { known: true, value: { state, lastOracleUpdateAt, staleRule: rules.feed.value.staleRule } } : rules.feed;
-  const halves: Record<string, unknown> = { ...rules, ...figures, feed };
+  const rule: Record<string, unknown> = rules;
+  const moving: Record<string, unknown> = figures;
   const market: Record<string, unknown> = {};
-  for (const field of MARKET_FIELDS) if (field in halves) market[field] = halves[field];
+  for (const field of MARKET_FIELDS) {
+    if (field === 'feed') market[field] = feed;
+    else if (field in moving) market[field] = moving[field];
+    else if (field in rule) market[field] = rule[field];
+  }
   return market as VenueMarket;
 }
 

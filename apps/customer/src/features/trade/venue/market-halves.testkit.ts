@@ -1,10 +1,10 @@
-import { splitVenueMarket } from '@intafaced/contracts/trade-venue-door';
+import { marketRuleColumns, splitVenueMarket } from '@intafaced/contracts/trade-venue-door';
 
 /** A list of markets as our service answers it to a page: its rules at one address, what moves at the other. */
 export function marketHalves<M extends Parameters<typeof splitVenueMarket>[0]>(list: { readonly value: readonly M[] }) {
   const halves = list.value.map((market) => splitVenueMarket(market));
   return {
-    '/venue/market-rules': { ...list, value: halves.map((one) => one.rules) },
+    '/venue/market-rules': { ...list, value: marketRuleColumns(halves.map((one) => one.rules)) },
     '/venue/market-figures': { ...list, value: halves.map((one) => one.figures), version: 'TEST.0', since: null },
   };
 }
