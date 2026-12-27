@@ -1,19 +1,12 @@
-const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
-const go=(x)=>{const s=Date.now(); const r=spawnSync(process.execPath,['apps/customer/speed/ruler.mjs','--dist','/tmp/x10-plain',...x],{encoding:'utf8',timeout:280000,maxBuffer:1<<27}); print('##',x.join(' '),Math.round((Date.now()-s)/1000)+' s', r.stderr.slice(-300)); fs.writeFileSync('/tmp/most-'+x[1].replaceAll(' ','-')+'.txt', r.stdout);};
-go(['--only','laptop desk','--most','45']); go(['--only','laptop home','--most','45']);
-fs.writeFileSync('apps/customer/speed/x-layout.mjs', `
-import { livePrices, openBrowser, readRecording, replay } from './replay.mjs'; import { SCREENS, SIZES } from './screens.mjs'; import { chromium } from '@playwright/test';
-const recording=readRecording(); const b=await openBrowser(chromium);
-for (const [size,name] of [['laptop','home'],['phone','home']]) {
- const screen=SCREENS[size].find(s=>s.name===name); const server=await replay({dist:'/tmp/x10-plain',recording,now:Date.now,wait:40});
- const c=await b.newContext({...SIZES[size],baseURL:server.origin,locale:'en-US',timezoneId:'UTC'}); const page=await c.newPage(); await livePrices(page,recording,Date.now).ready;
- const cdp=await c.newCDPSession(page); const ev=[]; cdp.on('Tracing.dataCollected',({value})=>ev.push(...value)); const done=new Promise(r=>cdp.on('Tracing.tracingComplete',r));
- await cdp.send('Tracing.start',{transferMode:'ReportEvents',traceConfig:{includedCategories:['devtools.timeline','disabled-by-default-devtools.timeline.stack','disabled-by-default-devtools.timeline'],excludedCategories:['*']}});
- await page.goto(screen.path); await page.waitForTimeout(4000); await cdp.send('Tracing.end'); await done;
- const by={}; let n=0; const kinds={};
- for (const e of ev) if ((e.name==='Layout'||e.name==='UpdateLayoutTree')&&(e.ph==='X'||e.ph==='B')) { const st=(e.args.beginData?.stackTrace)??(e.args.data?.stackTrace)??[]; if(e.name==='Layout') n++; const k=e.name+' '+(st.length?st.slice(0,4).map(f=>f.functionName+'@'+f.url.split('/').pop().slice(0,12)+':'+f.lineNumber+':'+f.columnNumber).join(' < '):'by the frame'); by[k]=(by[k]??0)+1; }
- console.log('=====',size,name,'layouts',n); for (const [k,v] of Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,14)) console.log(v,k);
- await c.close(); await server.close(); }
-await b.close();
-`);
-const r=spawnSync(process.execPath,['apps/customer/speed/x-layout.mjs'],{encoding:'utf8',timeout:120000,maxBuffer:1<<27}); print(r.stdout.slice(0,7000), r.stderr.slice(-800)); fs.rmSync('apps/customer/speed/x-layout.mjs');
+const fs = await import('node:fs'); const d='/tmp/x10-plain/assets/'; const f=(n)=>fs.readdirSync(d).find(x=>x.startsWith(n+'-')&&x.endsWith('.js'));
+const V={}; 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c,i)=>V[c]=i);
+const maps={};
+const src=(name,off)=>{ const file=f(name), code=fs.readFileSync(d+file,'utf8'); maps[name]??=JSON.parse(fs.readFileSync(d+file+'.map','utf8')); const m=maps[name];
+  const line=code.slice(0,off).split('\n').length-1; let s=0,ol=0,oc=0; const rows=m.mappings.split(';'); let hit=null; for(let l=0;l<=line+2&&l<rows.length;l++){ if(rows[l]) for(const seg of rows[l].split(',')){ const n=[];let v=0,sh=0; for(const c of seg){const x=V[c]; v|=(x&31)<<sh; if(x&32) sh+=5; else {n.push(v&1?-(v>>1):v>>1); v=0; sh=0;}} if(n.length>3){s+=n[1];ol+=n[2]; if(l>=line&&!hit) hit=[m.sources[s],ol+1];} } }
+  return hit&&hit[0].replace(/^(\.\.\/)+/,'').replace(/^.*?(apps|packages|node_modules)\//,'$1/')+':'+hit[1]+'  '+code.slice(off,off+260).replace(/\s+/g,' '); };
+for (const screen of ['laptop-desk','laptop-home']) {
+  const t=fs.readFileSync('/tmp/most-'+screen+'.txt','utf8').split('\n');
+  for (const part of screen==='laptop-desk'?['10 seconds of live prices','stands','Close Review']:['stands','10 seconds of live prices','the first letter','Markets','a coin']) {
+    const at=t.findLastIndex(l=>l.trim()===screen.replace('-',' ')+': '+part); if(at<0) { print('no',part); continue; }
+    print('\n#### '+screen+' '+part); print(t[at+2].slice(0,500));
+    for (const x of t[at+1].replace(/^\s*ran: /,'').split(', ').slice(0,screen==='laptop-desk'&&part[0]==='1'?34:16)) { const g=/^(.*)@([\w-]+):(\d+) (\d+)$/.exec(x); if(!g){print(x);continue;} let w='?'; try{w=src(g[2],+g[3]);}catch(e){w=String(e).slice(0,80)} print(g[4].padStart(7),g[1],w.slice(0,230)); } } }
