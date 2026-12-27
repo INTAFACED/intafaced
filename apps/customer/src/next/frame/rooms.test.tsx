@@ -129,7 +129,11 @@ it('has the letters of the app in the same weights and widths', () => {
 const pool = (is = '') => `<canvas class="pool"${is}></canvas><div class="glass"><main></main></div>`,
   phone = (inside = '', is = ' width="390"') =>
     `<div class="ph"><div class="page"><canvas class="pool"${is}></canvas>${inside}</div></div>`,
-  behind = () => document.getElementById(FRAME)!.style.zIndex === '-1';
+  // The page has a ground of its own, and with a `z-index` below zero the frame would lie under that.
+  behind = () => {
+    const { style, nextElementSibling } = document.getElementById(FRAME)!;
+    return style.zIndex === '0' && nextElementSibling === document.body && getComputedStyle(document.body).background.startsWith('none');
+  };
 // Catches: whoever opens Home every day waiting for letters that only a first visit's frame needs. The app itself asks for them.
 it('asks for no letters where this version of that page has stood before', async () => {
   const comes = (page: 'home' | 'phone') => {
