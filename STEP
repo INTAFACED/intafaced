@@ -1,18 +1,3 @@
 const h = await home('phone'); const p = h.page;
-const read = () => p.evaluate(() => ({ pin: document.querySelector('.pin')?.textContent, opacity: getComputedStyle(document.querySelector('.pin')).opacity, money: (document.body.innerText.match(/(Your money|What could be read)[\s\S]{0,90}/)||[''])[0] }));
-// every place at once: the wallet, the exchange and Spending
-await p.unrouteAll({ behavior: 'ignoreErrors' });
-await p.route('**/*', async r => { const q = r.request(), u = q.url(), d = q.postData()||''; if ((u.includes('__test-wallet-provider/client/rpc') && /eth_call|eth_getBalance/.test(d)) || /\/api\/bank\/trpc\/|\/api\/v1\/together/.test(u)) return r.abort(); return r.continue(); });
-await p.reload(); await p.waitForTimeout(30000);
-print('several blocked', await read());
-await p.mouse.move(180, 500); await p.mouse.wheel(0, 900); await p.waitForTimeout(2000);
-print('several blocked, scrolled', await read());
-await h.snap('several-blocked-scrolled');
-await p.locator('.pin').click(); await p.waitForTimeout(2000);
-print('after touching the pin', await read());
-await h.snap('several-blocked-top');
-await p.unrouteAll({ behavior: 'ignoreErrors' });
-await p.reload(); await p.waitForTimeout(12000);
-await p.mouse.move(180, 500); await p.mouse.wheel(0, 900); await p.waitForTimeout(2000);
-print('all read again, scrolled', await read());
-await h.snap('read-again-scrolled');
+await h.snap('several-state');
+print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
