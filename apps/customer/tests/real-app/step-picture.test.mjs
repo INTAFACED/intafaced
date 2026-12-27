@@ -1,4 +1,3 @@
-// Being measured for #19371: this file as main has it.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fromTop, pageText, takePicture } from './step-picture.mjs';
 import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from './test-browser.mjs';
@@ -9,8 +8,11 @@ import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from '.
 // Playwright's own, or the machine's Chrome; with neither it says so and skips.
 let browser = null;
 let why = '';
+/** A page that only reads pictures, for every test. */
+let reader = null;
 beforeAll(async () => {
   ({ browser, why } = await launchTestBrowser());
+  reader = await browser?.newPage();
 }, BROWSER_HOOK_TIMEOUT);
 afterAll(() => browser?.close());
 
@@ -30,31 +32,27 @@ async function pageOf(extra = '') {
   return { page, close: () => context.close() };
 }
 
-/** The colour at (x, y) of the step picture (takePicture), read by drawing the picture on a canvas in a page of its own. */
-async function pixel(page, x, y) {
+/** The colours at these places of one step picture (takePicture), read by drawing the picture on a canvas in the reader. */
+async function pixels(page, ...places) {
   const png = (await takePicture(page)).toString('base64');
-  const reader = await page.context().newPage();
-  try {
-    return await reader.evaluate(
-      async ([src, px, py]) => {
-        const img = new Image();
-        img.src = `data:image/png;base64,${src}`;
-        await img.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const g = canvas.getContext('2d');
-        g.drawImage(img, 0, 0);
-        return Array.from(g.getImageData(px, py, 1, 1).data.subarray(0, 3));
-      },
-      [png, x, y],
-    );
-  } finally {
-    await reader.close();
-  }
+  return reader.evaluate(
+    async ([src, at]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${src}`;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const g = canvas.getContext('2d');
+      g.drawImage(img, 0, 0);
+      return at.map(([x, y]) => Array.from(g.getImageData(x, y, 1, 1).data.subarray(0, 3)));
+    },
+    [png, places],
+  );
 }
 
-describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
+// Side by side: each test has a window of its own in the one browser, and most of its time is the page's own frames.
+describe.concurrent('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
   // A Linux GPU dropped and smeared labels even with the correct DOM. Check both drawing paths in the PNG.
   it('repeats readable text in the page and in the chart canvas', async (t) => {
     if (!browser) return t.skip(`no Chromium to drive: ${why}`);
@@ -118,10 +116,9 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     const { page, close } = await pageOf();
     await page.evaluate(() => window.scrollTo(0, 1500));
     // The fault, as the picture stood before: the bar drawn at the scroll height, over the content.
-    expect(await pixel(page, 200, 1510)).toEqual(BAR);
+    expect(await pixels(page, [200, 1510])).toEqual([BAR]);
     expect(await fromTop(page)).toBe('scrolled');
-    expect(await pixel(page, 200, 10)).toEqual(BAR);
-    expect(await pixel(page, 200, 1510)).toEqual([255, 255, 255]);
+    expect(await pixels(page, [200, 10], [200, 1510])).toEqual([BAR, [255, 255, 255]]);
     await close();
   });
 
@@ -129,10 +126,10 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     if (!browser) return t.skip(`no Chromium to drive: ${why}`);
     const { page, close } = await pageOf();
     await page.focus('#skip');
-    expect(await pixel(page, 5, 5)).toEqual([0, 0, 255]);
+    expect(await pixels(page, [5, 5])).toEqual([[0, 0, 255]]);
     expect(await fromTop(page)).toBe('at top');
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
-    expect(await pixel(page, 5, 5)).toEqual(BAR);
+    expect(await pixels(page, [5, 5])).toEqual([BAR]);
     await close();
   });
 
@@ -155,7 +152,7 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     await page.focus('#in');
     expect(await fromTop(page)).toBe('scrolled, dialog kept open');
     expect(await page.evaluate(() => [window.scrollY, document.activeElement.id])).toEqual([0, 'in']);
-    expect(await pixel(page, 300, 10)).toEqual(BAR);
+    expect(await pixels(page, [300, 10])).toEqual([BAR]);
     await close();
   });
 
@@ -201,8 +198,7 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     await page.selectOption('#pick', 'b');
     expect(await fromTop(page)).toBe('scrolled');
     expect(await page.evaluate(() => [window.scrollY, document.activeElement === document.body])).toEqual([0, true]);
-    expect(await pixel(page, 200, 10)).toEqual(BAR);
-    expect(await pixel(page, 200, 1510)).toEqual([255, 255, 255]);
+    expect(await pixels(page, [200, 10], [200, 1510])).toEqual([BAR, [255, 255, 255]]);
     await close();
   });
 
@@ -212,8 +208,7 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     await page.evaluate(() => window.scrollTo(0, 1500));
     await page.focus('#field');
     expect(await fromTop(page)).toBe('scrolled');
-    expect(await pixel(page, 200, 10)).toEqual(BAR);
-    expect(await pixel(page, 200, 1510)).toEqual([255, 255, 255]);
+    expect(await pixels(page, [200, 10], [200, 1510])).toEqual([BAR, [255, 255, 255]]);
     await close();
   });
 
@@ -232,8 +227,7 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     });
     expect(await fromTop(page)).toBe('scrolled again: the page scrolled itself back');
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
-    expect(await pixel(page, 200, 10)).toEqual(BAR);
-    expect(await pixel(page, 200, 1510)).toEqual([255, 255, 255]);
+    expect(await pixels(page, [200, 10], [200, 1510])).toEqual([BAR, [255, 255, 255]]);
     await close();
   });
 
@@ -245,7 +239,7 @@ describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
       '<style>@keyframes pop{from{opacity:0}}</style><div role="group" aria-label="Trade" style="position:absolute;top:100px;left:0;width:200px;height:100px;background:rgb(0,0,0);animation:pop 600ms linear"></div>',
     );
     expect(await fromTop(page)).toBe('at top');
-    expect(await pixel(page, 100, 150)).toEqual([0, 0, 0]);
+    expect(await pixels(page, [100, 150])).toEqual([[0, 0, 0]]);
     await close();
   });
 
