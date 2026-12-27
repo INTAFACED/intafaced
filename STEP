@@ -1,4 +1,4 @@
-const say = () => page.evaluate(() => { const a = document.activeElement; return a.tagName + '.' + a.className + '|' + (a.getAttribute('aria-label') || a.textContent || '').slice(0, 40); });
+let P; const say = () => page.evaluate(() => { const a = document.activeElement; return a.tagName + '.' + a.className + '|' + (a.getAttribute('aria-label') || a.textContent || '').slice(0, 40); });
 const run = async (kind) => {
   const names = await page.evaluate(() => [...document.querySelectorAll('main button, .room button, .scene button')].filter((b) => b.offsetParent).map((b) => (b.getAttribute('aria-label') || b.textContent || '').trim().slice(0, 30)));
   print(kind, JSON.stringify(names.slice(0, 40)));
@@ -21,8 +21,8 @@ const run = async (kind) => {
       print(kind, word, how, 'inside:', inside, 'open after:', open, 'back on opener:', same, same ? '' : await say());
     }
 };
-await run('Mac');
+
 t = await home('phone');
-await page.waitForTimeout(1500);
+page = t.page ?? page; await page.waitForTimeout(1500); print(page.viewportSize().width, await page.locator('.ph').count());
 await run('phone');
 await t.snap('phone');
