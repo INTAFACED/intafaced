@@ -1,5 +1,7 @@
 const T = await open('phone'); const p = T.page;
-await p.getByRole('button', {name:'Review', exact:true}).filter({visible:true}).last().click(); await p.waitForTimeout(5000);
-await T.snap('review-empty-wallet');
-const txt = await p.locator('body').innerText(); print(txt.slice(txt.lastIndexOf('Money moved')>0 ? -1000 : -1000));
-print((await p.locator('button:visible').allInnerTexts()).slice(-8));
+const b = p.getByRole('button', {name:/^Hold to withdraw/}).filter({visible:true}).last();
+await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
+await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up();
+await p.waitForTimeout(20000);
+await T.snap('after-withdraw');
+print((await p.locator('body').innerText()).slice(-900));
