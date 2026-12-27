@@ -9,9 +9,8 @@
 import { FRAME } from '../base/first-picture';
 import { sharpOf, sizeAhead } from '../base/size';
 import { BEGINS, HERE } from '../enter/seat-keys';
-import { type Desk, type Desks, deskAt, desksOn, knows, read } from '../ui/desk/boxes/desks';
+import { type Desk, type Desks, deskAt, desksOn, kinds, knows, read } from '../ui/desk/boxes/desks';
 import { place } from '../ui/desk/boxes/hand';
-import { kinds } from '../ui/desk/boxes/kinds';
 import { groups, stand } from '../ui/desk/boxes/layout';
 import { FAVOURITES } from '../ui/desk/chart/steps';
 import sheet from './frame.css?inline';

@@ -2,8 +2,6 @@
  * Every kind of box as the layout knows it: its name, whether it shows one market, the smallest it still works at and the size it likes. Without React,
  * because the desk's frame stands by the same sums before the app is here (`next/frame/`).
  */
-import { type Kinds, metaOf } from './desks';
-
 const kind = (name: string, market: boolean, w: number, h: number, width: number, height: number) => ({
   name,
   market,
@@ -25,4 +23,3 @@ export const KINDS = {
   strip: kind('Market bar', true, 300, 46, 900, 46),
 };
 export type Kind = keyof typeof KINDS;
-export const kinds: Kinds = new Map(Object.entries(KINDS).map(([kind, of]) => [kind, metaOf({ kind, ...of })]));

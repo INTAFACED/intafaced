@@ -2,8 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FRAME } from '../base/first-picture';
 import { BEGINS } from '../enter/seat-keys';
-import { type Desks, save, type Width } from '../ui/desk/boxes/desks';
-import { kinds } from '../ui/desk/boxes/kinds';
+import { type Desks, kinds, save, type Width } from '../ui/desk/boxes/desks';
 import { groups, pull, stand } from '../ui/desk/boxes/layout';
 import { Store } from '../ui/desk/boxes/store';
 import frame from './index';
