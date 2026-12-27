@@ -40,6 +40,7 @@ beforeEach(async () => {
   drawing = Promise.resolve();
   [made, gone, drawn] = [[], [], []];
   localStorage.clear();
+  localStorage.setItem(ASKS, '');
   Object.defineProperty(document, 'prerendering', { configurable: true, get: () => ahead });
   Object.defineProperty(document, 'fonts', { configurable: true, value: [] });
   vi.spyOn(document, 'referrer', 'get').mockReturnValue(`${location.origin}/film/`);
@@ -71,13 +72,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Catches: anything at all that changes for somebody who doesn't come from the film, or whose browser opens nothing out of sight.
+// Catches: anything at all that changes for somebody who doesn't come from the film, whose browser opens nothing out of sight, or whose film asked for no picture.
 test('for everybody else nothing happens', async () => {
-  const listens = vi.spyOn(window, 'addEventListener');
+  const listens = vi.spyOn(window, 'addEventListener'),
+    referrer = vi.spyOn(document, 'referrer', 'get');
   ahead = false;
   showAhead();
   ahead = true;
-  vi.spyOn(document, 'referrer', 'get').mockReturnValue(`${location.origin}/`);
+  referrer.mockReturnValue(`${location.origin}/`);
+  showAhead();
+  referrer.mockReturnValue(`${location.origin}/film/`);
+  localStorage.removeItem(ASKS);
   showAhead();
   await vi.advanceTimersByTimeAsync(5_000);
   expect([listens.mock.calls.length, made.length, localStorage.length]).toEqual([0, 0, 0]);
