@@ -97,6 +97,7 @@ function Shortcut({ keys }: { keys: string }) {
 }
 function Effect({ draft }: { draft: Draft }) {
   const p = usePlug(),
+    here = useHere(),
     s = useFeed(p.account),
     who = useFeed(p.who),
     positions = useFeed(p.positions),
@@ -108,7 +109,9 @@ function Effect({ draft }: { draft: Draft }) {
   if (s.is !== 'known' || q.is !== 'known') return <small className="warn">Waiting for prices and balances.</small>;
   const v = p.preview(asMeant(draft)),
     problem = v.problems.find((x) => x.weight === 'stops') ?? v.problems[0],
-    stop = stopOf(v),
+    all = stopOf(v),
+    // With play money one loss stands everywhere: the one the order box beside it says.
+    stop = here ? { ...all, makes: all.near ?? all.makes, near: null, reach: null } : all,
     ahead = aheadAt(v, 'stop') !== null,
     since = sinceAt(v, 'stop'),
     openPos = val(positions)?.find((pos) => pos.market === draftMarket),

@@ -4,7 +4,7 @@
  */
 import type { Dec, Fill, MarketId, Side, Time } from '../plug.ts';
 import type { Before } from '../plug/copy.ts';
-import { add, cmp, neg, round } from './dec.ts';
+import { add, cmp, neg, round, sub } from './dec.ts';
 import { centsTo } from './total.ts';
 
 export interface LastTrade {
@@ -62,8 +62,29 @@ export function lastTradeOf(
     funding: funding === null ? null : inFunding!,
     reading: before.older === true && one === before.closed[0],
     count,
-    fills: (before.fills ?? []).filter((f) => f.market === one.market && f.at >= openedAt && f.at <= one.at).reverse(),
+    fills: ownParts((before.fills ?? []).filter((f) => f.market === one.market && f.at >= openedAt && f.at <= one.at).reverse(), {
+      side: one.side,
+      size,
+      count,
+    }),
   };
+}
+/** One order can close a trade and open the next. Then its fill belongs to both, and here stands only the part that was in this one. */
+function ownParts(fills: readonly Fill[], { side, size, count }: Pick<LastTrade, 'side' | 'size' | 'count'>): readonly Fill[] {
+  if (fills.length !== count) return fills;
+  const own = [...fills],
+    into = side === 'long' ? 'buy' : 'sell',
+    cut = (at: number, as: 'buy' | 'sell') => {
+      const one = own[at],
+        over = sub(
+          own.reduce((sum, f) => (f.side === as ? add(sum, f.size) : sum), '0'),
+          size,
+        );
+      if (one?.side === as && cmp(over, '0') > 0 && cmp(over, one.size) < 0) own[at] = { ...one, size: sub(one.size, over) };
+    };
+  cut(0, into);
+  cut(own.length - 1, into === 'buy' ? 'sell' : 'buy');
+  return own;
 }
 
 /** A trade that is over, and whose beginning isn't among the fills there are: so nobody can say yet what it came to. */

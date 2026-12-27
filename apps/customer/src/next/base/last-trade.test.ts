@@ -78,6 +78,23 @@ describe('the last finished trade of a looked-at account', () => {
     expect(lastTradeOf(null, every)).toBeNull();
   });
 
+  // Catches: "Sold 4.76" above a list that says "Sell 5.02", where one order closed the trade before and opened this one.
+  it('counts of an order that turned the trade only the part in this trade', () => {
+    const turned = { ...trade({ size: '4.76', fills: 3 }), at: T + 60_000 };
+    const fills = [
+      fill({ id: 'c', side: 'buy', size: '13.28', at: T + 60_000 }),
+      fill({ id: 'b', side: 'buy', size: '0.76', at: T + 30_000 }),
+      fill({ id: 'a', side: 'sell', size: '5.02' }),
+    ];
+    const as = (list: Fill[]) => {
+      const all = past([turned], list);
+      return lastTradeOf({ ...all, closed: all.closed.map((x) => ({ ...x, side: 'short' as const })) }, every)!.fills.map((f) => f.size);
+    };
+    expect(as(fills)).toEqual(['4.76', '0.76', '4']);
+    // Where one of them is missing nobody knows which part it was.
+    expect(as(fills.slice(1))).toEqual(['5.02', '0.76']);
+  });
+
   // Catches: an older finished trade shown as the last one, or a net made of a part of the last one, where its first fills aren't there yet.
   it('has no result while its beginning is missing, and says that this trade is the last one', () => {
     const none = { future: (id: string) => id.endsWith('-PERP'), open: () => false };

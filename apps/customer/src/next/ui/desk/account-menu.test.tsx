@@ -31,10 +31,15 @@ beforeEach(() => {
   root = createRoot(document.getElementById('root')!);
 });
 afterEach(() => act(async () => root.unmount()));
-async function openMenu(mode: Plug['mode'], away?: typeof leave, as: 'person' | 'visitor' = 'person') {
+/** `plays`: somebody who isn't signed in, on the play money of this browser. */
+async function openMenu(mode: Plug['mode'], away?: typeof leave, as: 'person' | 'visitor' | 'plays' = 'person') {
   const plug = partial<Plug>({
     mode,
-    who: live(as === 'visitor' ? { as, name: null, blocked: null } : { as, name: 'TEST', blocked: null }),
+    who: live(
+      as === 'person'
+        ? { as, name: 'TEST', blocked: null }
+        : { as: 'visitor', name: null, blocked: as === 'plays' ? null : 'Sign in to trade.' },
+    ),
     account: NOT_YET,
     positions: live([]),
     orders: live([]),
@@ -75,10 +80,12 @@ test.each([
 
 // Catches: the panel telling a visitor to sign in while its big button leads to money they don't have.
 test.each([
-  ['Sign in', { room: 'door' }],
-  ['Create an account', { room: 'door', part: 'new' }],
-] as const)('a visitor gets the door there: %s', async (words, to) => {
-  await openMenu('test', leave, 'visitor');
+  ['visitor', 'Sign in', { room: 'door' }],
+  ['visitor', 'Create an account', { room: 'door', part: 'new' }],
+  ['plays', 'Sign in', { room: 'door' }],
+  ['plays', 'Create an account', { room: 'door', part: 'new' }],
+] as const)('a %s gets the door there: %s', async (as, words, to) => {
+  await openMenu('test', leave, as);
   expect([line('Money and activity'), line('Withdraw'), line('Send')]).toEqual([undefined, undefined, undefined]);
   await act(async () => line(words)!.click());
   expect(leave.mock.calls).toEqual([[to]]);

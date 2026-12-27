@@ -66,7 +66,8 @@ import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
-import { GuestDoor, useVisits } from './parts/TakeOver';
+import { GuestDoor, useHere, useVisits } from './parts/TakeOver';
+import { PLAY_MONEY } from '../../base/play-words';
 import { Flow } from './parts/Book';
 import { LookOnly } from './parts/Borrowed';
 import { BackToPlay, ToLastTrade, useOwnView } from './parts/OwnTrades';
@@ -237,11 +238,12 @@ function AccountBox() {
     { go, popup, connected, out } = useShell(),
     name = val(useFeed(p.who))?.name,
     visits = useVisits(),
+    here = useHere(),
     ownView = useOwnView();
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
   return (
-    <Card title={p.borrowed ? accountWord(p.borrowed.address) : 'Trading account'}>
+    <Card title={p.borrowed ? accountWord(p.borrowed.address) : here ? PLAY_MONEY : 'Trading account'}>
       {visits ? (
         <GuestDoor says="No account open. Prices, charts and books here are live." />
       ) : (
@@ -265,7 +267,8 @@ function AccountBox() {
       )}
       {p.mode === 'watching' && p.glance && <AccountGlance feed={p.glance} />}
       {ownView && <BackToPlay />}
-      {p.mode !== 'watching' && connected && !visits && (
+      {here && <GuestDoor says="This money and its trades stay in this browser." />}
+      {p.mode !== 'watching' && connected && !visits && !here && (
         <>
           <button className="primary" onClick={() => go('money')}>
             Money and activity
