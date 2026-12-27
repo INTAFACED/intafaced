@@ -1,3 +1,7 @@
-await page.waitForTimeout(1500);
-print(await page.evaluate(()=>({url:location.pathname, w:innerWidth, h:innerHeight, opens:[...document.querySelectorAll('[data-opens]')].map(e=>e.getAttribute('data-opens')+':'+e.tagName+':'+(e.innerText||e.getAttribute('aria-label')||'').slice(0,30).replace(/\n/g,' ')), dialogs:[...document.querySelectorAll('[role=dialog]')].map(e=>e.className)})));
-await t.snap('home');
+const at = () => page.evaluate(()=>{const a=document.activeElement, d=a?.closest('[role=dialog]'); const open=[...document.querySelectorAll('[role=dialog]')].filter(e=>!e.className.includes('floating')&&e.offsetParent!==null||e===d); return {on:a?.tagName+'.'+String(a?.className).slice(0,30), text:(a?.innerText||a?.getAttribute('aria-label')||a?.placeholder||'').slice(0,30).replace(/\n/g,' '), dialog:d?(d.getAttribute('aria-label')||d.querySelector('h1,h2,h3')?.textContent||d.className).slice(0,40):null, inSheet:!!d};});
+// the report's way: Ctrl K, add money, Enter
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type('add money'); await page.waitForTimeout(500); await page.keyboard.press('Enter');
+for (const ms of [200,800,1500,2500]) { await page.waitForTimeout(ms); print('after +'+ms, await at()); }
+await t.snap('add-open');
+for (let i=0;i<4;i++){ await page.keyboard.press('Tab'); print('tab', await at()); }
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000); print('after Escape', await at());
