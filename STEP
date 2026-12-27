@@ -1,1 +1,8 @@
-print('hi')
+const see = async (p) => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+for (const [name, path] of [['desks', '/'], ['record', '/'], ['payouts', '/desk']]) {
+  const at = Date.now();
+  const r = await page.goto(`https://${name}.intafaced.com${path}`).catch((e) => ({ status: () => e.message }));
+  await page.waitForTimeout(1500);
+  print(name, r.status(), Date.now() - at, 'ms', page.url(), (await see(page)).slice(0, 700));
+  await t.snap(name);
+}
