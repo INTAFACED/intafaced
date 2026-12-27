@@ -1,11 +1,17 @@
-await page.getByText('Change', { exact: true }).click(); await page.getByLabel('Public Hyperliquid address').fill('0xea0e878d5da1f786c035355cd7a8d381a6276766');
+await t.snap('big-laptop-rows');
+const rows = async () => page.locator('.track:visible').evaluateAll(a=>a.map(e=>[...e.querySelectorAll('small')].map(s=>s.textContent+(s.scrollWidth>s.clientWidth+1?' [CUT '+s.clientWidth+'/'+s.scrollWidth+']':'')+' ('+s.clientWidth+'px)').join(' | ')));
+print((await rows()).slice(0,4));
+await page.getByRole('button', { name: 'Change' }).or(page.getByText('Change', { exact: true })).first().click();
+await page.getByLabel('Public Hyperliquid address').fill('0x8699fad96e5bbe96dc71bc5d877499b1bb90089d');
 await page.getByRole('button', { name: 'Read account' }).click();
 await page.locator('.track').first().waitFor({ timeout: 90000 });
-await page.waitForTimeout(3000);
-await t.snap('big-laptop');
-const rows = async () => page.locator('.track:visible').evaluateAll(a=>a.map(e=>[...e.querySelectorAll('small')].map(s=>s.textContent+(s.scrollWidth>s.clientWidth+1?' [CUT '+s.clientWidth+'/'+s.scrollWidth+']':'')).join(' | ')));
-print(await rows());
-await page.waitForTimeout(20000);
-print(await rows());
-await t.snap('big-laptop-20s');
-print((await page.locator('body').innerText()).slice(0,1500));
+await page.waitForTimeout(5000);
+print('calm', await rows());
+await t.snap('calm-laptop');
+// prices late: cut the network of the page
+await page.context().setOffline(true);
+await page.waitForTimeout(75000);
+print('calm, offline 75s', await rows());
+print((await page.locator('body').innerText()).slice(0,500));
+await t.snap('calm-laptop-late');
+await page.context().setOffline(false);
