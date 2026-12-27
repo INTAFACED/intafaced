@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Dec, Known, Plug, UsualKept } from '../plug.ts';
+import type { Dec, Draft, Known, Plug, UsualKept } from '../plug.ts';
 import { abs, cmp, mul, sub } from './dec.ts';
 import { NOT_YET } from './known.ts';
 import { oneLineOn } from './one-line.ts';
@@ -19,12 +19,13 @@ const said = <T>(one: Known<T>): T | undefined => (one.is === 'known' || one.is 
 /**
  * Keeps somebody's usual size from the moment money leaves trading, and forgets it once the money is back. Their orders are read only when there is
  * something to keep, or to forget. `kept` undefined: it isn't known, or not whole. `waits`: a size is kept, or may be, and the answer is on its way.
+ * `holds`: a size is kept for sure.
  */
 export function useUsualKept(
   p: Plug,
   dollar: string,
   wanted = true,
-): { readonly kept: UsualKept | null | undefined; readonly waits: boolean } {
+): { readonly kept: UsualKept | null | undefined; readonly waits: boolean; readonly holds: boolean } {
   const switched = useMemo(() => oneLineOn(), []);
   const asks = switched && wanted && !!p.usualSize && p.mode !== 'watching' && p.replayAt === undefined;
   // The orders on a copied account are somebody else's habit.
@@ -47,7 +48,7 @@ export function useUsualKept(
   }, [p, next, was]);
   const waits =
     asks && (p.copy && !theirs ? loads(copied) : was === undefined || (!!was?.usual && (loads(crossed) || (left && loads(records)))));
-  return { kept: next, waits };
+  return { kept: next, waits, holds: !!was?.usual };
 }
 
 /** For the room in which money leaves: there the size is kept at once, while the exchange still lists every order it is worked out from. */
@@ -55,18 +56,31 @@ export function KeepUsual({ plug }: { plug: Plug }): null {
   useUsualKept(plug, 'USDC');
   return null;
 }
+/** For the page before the form, so that the line stands there when the form opens. It reads nothing for somebody who took nothing out. */
+export function WarmUsual({ plug }: { plug: Plug }): null {
+  useUsualKept(plug, 'USDC', !!said(useLive(plug.usualSize ?? NOT_YET))?.usual);
+  return null;
+}
+/** After an order went out beside the smaller size: a larger one is a part of an answer. `worth`: what it came to, where it wasn't sized in dollars. */
+export function sentBeside(p: Plug, next: Dec, d: Draft, worth: Dec | null): void {
+  if (d.do !== 'open') return;
+  const sent = d.size.in === 'quote' ? d.size.amount : worth;
+  const kept = p.usualSize && said(p.usualSize.read());
+  if (kept?.usual && sent && cmp(sent, next) > 0) p.usualSize?.set(largerSent(kept, Date.now()));
+}
 
 /**
  * `wanted`: somebody is about to open something. `waits`: for a moment nobody knows yet with which size to begin. Once it began without a smaller one,
- * none takes its place while they look at it: an amount doesn't change by itself. `larger`: they were shown the smaller size and sent a larger one.
+ * none takes its place while they look at it: an amount doesn't change by itself. `place`: its line has its room, also while it is still empty, so that
+ * nothing below it moves when the answer comes.
  */
 export function useSmallerNext(
   p: Plug,
   dollar: string,
   equity: Dec | undefined,
   wanted: boolean,
-): { readonly smaller: Smaller | null; readonly waits: boolean; larger(): void } {
-  const { kept, waits: asks } = useUsualKept(p, dollar, wanted);
+): { readonly smaller: Smaller | null; readonly waits: boolean; readonly place: boolean } {
+  const { kept, waits: asks, holds } = useUsualKept(p, dollar, wanted);
   const moves = said(useLive(kept?.usual ? (p.money?.crossed ?? NOT_YET) : NOT_YET));
   const found = equity && kept && moves ? smallerNext(kept, moves, equity, dollar) : null;
   const [held, hold] = useState<Smaller | null>(null);
@@ -84,8 +98,8 @@ export function useSmallerNext(
   }, [begun, waits]);
   // Whoever goes to another room and comes back begins anew.
   useEffect(() => () => goOn(false), []);
-  const larger = () => {
-    if (kept?.usual) p.usualSize?.set(largerSent(kept, Date.now()));
-  };
-  return { smaller, waits, larger };
+  const [placed, reserve] = useState(false);
+  const due = !!smaller || (waits && holds);
+  if (due && !placed) reserve(true);
+  return { smaller, waits, place: due || (placed && holds) };
 }

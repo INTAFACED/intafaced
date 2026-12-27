@@ -1,6 +1,7 @@
 import { lossStop, NO_RANGE } from '../../../base/loss.ts';
 import { useLossUnit, type TicketUnit } from '../../../base/use-loss-unit.ts';
-import { useSmallerNext } from '../../../base/use-smaller-next.ts';
+import { leastOf } from '../../../base/smaller-next.ts';
+import { sentBeside, useSmallerNext } from '../../../base/use-smaller-next.ts';
 import { readSize } from '../look/number';
 import { useTicketOptions } from './Preferences';
 import { useMargins } from '../margins';
@@ -42,7 +43,6 @@ export function bandOf(m: Market, side: Side, q: Pick<Quote, 'mark' | 'bid' | 'a
     at = past ? best : q.mark;
   return { from: near(at), to: shifted(m, at, buys ? '0.97' : '1.03') };
 }
-const leastOf = (m: Market) => max('12', times(m.minValue, '1.2'));
 export function suggested(free: Dec, m: Market) {
   const least = leastOf(m);
   // Nothing left to trade with: the smallest order still shows what it would do.
@@ -210,17 +210,14 @@ export function usePlan(m: Market) {
   // Only a proposal to begin with, a small part of the account: it also stands while nobody can say yet what its leverage leaves free.
   const proposed = free ?? anyFree,
     usual = useSmallerNext(p, m.quote, a?.equity, m.kind === 'perp' && !laddered && !reduce),
-    /** Money left trading, so the size to begin with is their usual one made smaller. Only where the exchange takes it and what is free carries it. */
-    smaller =
-      size === null &&
-      unit === 'quote' &&
-      proposed &&
-      usual.smaller &&
-      cmp(usual.smaller.next, leastOf(m)) >= 0 &&
-      cmp(usual.smaller.next, mul(mul(proposed, lev, 'floor'), '0.96', 'floor')) <= 0
-        ? usual.smaller
-        : null,
-    sizeText = size ?? (proposed && unit === 'quote' && !usual.waits ? (smaller?.next ?? suggested(proposed, m)) : '');
+    /** Money left trading: their usual size made smaller, where the exchange takes such a small one. */
+    smaller = usual.smaller && cmp(usual.smaller.next, leastOf(m)) >= 0 ? usual.smaller : null,
+    /** The size to begin with, only where what is free carries it. */
+    first =
+      proposed && smaller && cmp(smaller.next, mul(mul(proposed, lev, 'floor'), '0.96', 'floor')) <= 0
+        ? smaller.next
+        : proposed && suggested(proposed, m),
+    sizeText = size ?? (first && unit === 'quote' && !usual.waits ? first : '');
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
   function typeSize(raw: string) {
@@ -357,17 +354,9 @@ export function usePlan(m: Market) {
       sizeTo('');
     }
   }, [reduce, pos]);
-  /** The smaller size that stood here since the last order went out, also under a typed one. */
-  const offered = useRef<Dec | null>(null);
-  useEffect(() => {
-    if (smaller) offered.current = smaller.next;
-  }, [smaller]);
   const sentWith = useEffectEvent((d: Draft) => {
-    // Only a size in dollars or in the coin can be compared with it.
-    const size = d.do === 'open' ? d.size : null;
-    const worth = size?.in === 'quote' ? size.amount : size?.in === 'base' && mark ? mul(size.amount, mark, 'floor') : null;
-    if (offered.current && worth && cmp(worth, offered.current) > 0) usual.larger();
-    offered.current = null;
+    // A share of what is free, or a loss, can't be compared with it.
+    if (smaller && d.do === 'open') sentBeside(p, smaller.next, d, d.size.in === 'base' && mark ? mul(d.size.amount, mark, 'floor') : null);
   });
   const processed = useRef(events.accepted);
   useEffect(() => {
@@ -556,7 +545,9 @@ export function usePlan(m: Market) {
     /** Something stands in it that they typed or picked, and not only what is suggested. */
     typed: !!(size || limit || stop || target || from0 || to0),
     sizeText,
-    smaller,
+    /** Under a size in dollars: the smaller one, and whether its line has its place. */
+    smaller:
+      unit === 'quote' && usual.place ? { of: smaller, on: !!smaller && valid(sizeValue) && cmp(sizeValue, smaller.next) === 0 } : null,
     sizeStep,
     sizeValue,
     sizeTo,

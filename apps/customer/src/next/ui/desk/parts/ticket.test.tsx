@@ -1386,7 +1386,9 @@ test('while money is away from trading the size begins with the usual one made s
       for (const run of heard) run();
     },
   };
-  const shown = () => document.querySelector('.orderForm .offer')?.textContent;
+  const shown = () => document.querySelector('.orderForm .smallerLine')?.textContent;
+  const smaller = () => document.querySelector<HTMLButtonElement>('.orderForm .smallerLine button')!;
+  const chosen = () => smaller().getAttribute('aria-pressed');
   const anew = async (some: Partial<Plug> = {}) => {
     await act(async () => root.unmount());
     root = createRoot(document.getElementById('root')!);
@@ -1400,12 +1402,16 @@ test('while money is away from trading the size begins with the usual one made s
     left = { records: live(ordered), money, usualSize };
     await showTicket();
     expect(box().value).toBe('749');
-    expect(shown()).toBe('$411.60 less in trading, so this is smaller than your usual $1,000.');
+    expect(shown()).toBe('You took out $411.60.Your usual $1,000 is now$749');
+    expect(chosen()).toBe('true');
     expect(suggested()).toMatchObject({ size: { in: 'quote', amount: '749' } });
     act(() => box().focus());
     await typeIntoFocus('1000');
     expect(box().value).toBe('1000');
-    expect(shown()).toBeUndefined();
+    expect(chosen()).toBe('false');
+    await act(async () => smaller().click());
+    expect(suggested()).toMatchObject({ size: { in: 'quote', amount: '749' } });
+    expect(chosen()).toBe('true');
     // While the lists are read, nothing stands there that would change by itself a moment later. If it takes long, it begins as for everybody.
     const newer = ordered.map((one) => ({ ...one, from: at }));
     let moves: Known<readonly Move[]> = { is: 'loading' };
@@ -1416,15 +1422,19 @@ test('while money is away from trading the size begins with the usual one made s
       moves = { is: 'loading' };
       await anew({ records: live(newer), money: { ...money, crossed: slow } });
       expect(box().value).toBe('');
+      expect(shown()).toBe('');
       if (late) await act(async () => vi.advanceTimersByTime(2_000));
       expect(box().value).toBe(late ? '100' : '');
       moves = money.crossed!.read();
       await act(async () => told.forEach((run) => run()));
       expect(box().value).toBe(late ? '100' : '749');
+      // its two rows stand there from the start
+      expect(shown()).toBe(late ? '' : 'You took out $411.60.Your usual $1,000 is now$749');
     }
     vi.useRealTimers();
     // A week on the exchange lists none of the orders from before the money left.
     left = { ...left, records: live(newer) };
+    let sent = 0;
     for (const typed of ['749', '1000', '1000', '1000']) {
       const render = await anew({ money });
       expect(box().value).toBe('749');
@@ -1432,16 +1442,20 @@ test('while money is away from trading the size begins with the usual one made s
       await typeIntoFocus(typed);
       await send();
       await render({ accepted: review.mock.lastCall![0] as Draft });
+      // The field stays empty after an order. The line offers it again, until the third larger one.
       expect(box().value).toBe('');
+      if (++sent < 4) expect(chosen()).toBe('false');
+      else expect(shown()).toBeUndefined();
     }
     await anew();
     expect(box().value).toBe('100');
     expect(shown()).toBeUndefined();
-    // Their usual $60,000 needs more than is free at this leverage: then it begins as it does for everybody.
+    // Their usual $60,000 needs more than is free at this leverage: then it begins as it does for everybody, with the line under it.
     usualSize.set(null);
     await anew({ records: live(ordered.map((one) => ({ ...one, size: '60000' }))) });
     expect(box().value).toBe('100');
-    expect(shown()).toBeUndefined();
+    expect(shown()).toMatch(/Your usual \$60,000 is now\$44,999$/);
+    expect(chosen()).toBe('false');
     expect(usual.value?.usual).toBe('60000');
   } finally {
     vi.useRealTimers();

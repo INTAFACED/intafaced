@@ -2910,6 +2910,27 @@
     color: var(--soft);
     text-align: start;
   }
+  /* The usual size made smaller. Two rows from the start: an answer that comes late moves nothing. */
+  & .smallerLine {
+    height: calc(1.35 * var(--sm) + 25px);
+    font-size: var(--sm);
+    line-height: 1.35;
+    color: var(--soft);
+    white-space: nowrap;
+  }
+  & .smallerLine > span {
+    display: block;
+  }
+  & .smallerLine .chips {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  & .smallerLine .chips button {
+    flex: none;
+    padding: 0 10px;
+  }
   & .offer:enabled:hover {
     color: var(--fg);
   }

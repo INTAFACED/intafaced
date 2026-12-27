@@ -9,6 +9,7 @@ import { atExit } from '../../base/exits.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { WarmUsual } from '../../base/use-smaller-next.ts';
 import type { Draft, Exit, Live, Owned, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark, Span } from '../columns/chart.tsx';
@@ -156,6 +157,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   ];
   return (
     <>
+      <WarmUsual plug={plug} />
       <div className="sh-body">
         <div className="c-head">
           <span className="c-face">

@@ -1,6 +1,7 @@
 import { madeInCents } from '../../../base/total.ts';
 import { whileItRests } from '../../../base/press';
 import { LossLine } from '../../columns/LossLine.tsx';
+import { SmallerLine } from '../../columns/SmallerLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
@@ -227,8 +228,6 @@ const RISKS = [
   ['0.5%', '0.005'],
   ['1%', '0.01'],
 ] as const;
-/** Whole dollars without their cents, any other amount with them. */
-const dollarsOf = (amount: Dec) => cash(amount).replace(/\.00$/, '');
 type TicketProps = { m: Market; orderLine?: ReactNode };
 export function Ticket({ m, orderLine }: TicketProps) {
   return usePlug().mode === 'watching' ? <WatchTicket m={m} /> : <OrderTicket m={m} orderLine={orderLine} />;
@@ -728,11 +727,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             />
           )}
         </Field>
-        {t.smaller && (
-          <small className="offer">
-            {dollarsOf(t.smaller.less)} less in trading, so this is smaller than your usual {dollarsOf(t.smaller.usual)}.
-          </small>
-        )}
+        {t.smaller && <SmallerLine {...t.smaller} chips="chips" chosen="active" press={t.typeSize} />}
         {byLoss && (
           <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
             Details

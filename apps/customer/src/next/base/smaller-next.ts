@@ -1,27 +1,32 @@
 /**
  * After money has left trading: the size of somebody's next order, made smaller by the share that left. Only a suggestion.
  *
- * The reason. A trade in the same dollars on less money is a bigger bet. Replayed on 4,634 public accounts, moving money out ruined more people
- * than it saved where they went back to their old dollars after three orders or after a week, and saved more than it ruined where they stayed smaller.
+ * The reason. A trade in the same dollars on less money is a bigger bet. Replayed on 4,636 public accounts, moving money out after a win saved 322
+ * from losing it all and ruined 42 where they stayed smaller until the money was back; in their old dollars it saved 32 and ruined 88.
  *
  * The rule. The usual size is the middle one of the last ten orders that opened or added something before the money left, of two middle ones the lower.
  * It is kept, because the exchange's list of orders is read only a week back. The suggestion is that size, multiplied by what is in trading now, and
  * divided by that and what is still away. It lasts until the money is back, or until somebody has sent a larger size than the suggested one three
  * times: that is an answer. Where nothing was kept and the week doesn't show it, nothing is said.
  */
-import type { Dec, OrderRecord, Time, UsualKept } from '../plug.ts';
+import type { Dec, Market, OrderRecord, Time, UsualKept } from '../plug.ts';
 import type { Move } from '../plug/money.ts';
-import { add, cmp, div, isDec, mul, round, sub } from './dec.ts';
+import { add, cmp, div, isDec, max, mul, round, sub } from './dec.ts';
 
 const HABIT = { least: 3, most: 10 } as const;
 const ANSWERS = 3;
 /** Back is all but a fiftieth of it: each way costs a fee. */
 const FEES = '50';
 
+/** The smallest size that is offered: a little above the market's own, so that it still stands after a step of the price. */
+export const leastOf = (m: Pick<Market, 'minValue'>): Dec => max('12', mul(m.minValue, '1.2', 'half-up'));
+
 export interface Smaller {
   /** What an order of theirs usually came to, and how much less there is in trading, in dollars. */
   readonly usual: Dec;
   readonly less: Dec;
+  /** Nothing came in since, so `less` is what they took out and not what is left of it. */
+  readonly whole: boolean;
   /** In whole dollars, never more than the share that stayed. */
   readonly next: Dec;
 }
@@ -106,10 +111,12 @@ function ended(since: Time, flows: readonly Flow[], opened: readonly { readonly 
 export function smallerNext(kept: UsualKept | null, moves: readonly Move[], equity: Dec, dollar: string): Smaller | null {
   const mine = sound(kept);
   if (!mine?.usual || mine.asset !== dollar || cmp(equity, '0') <= 0) return null;
-  const less = add('0', ...flowsOf(moves, dollar).flatMap((one) => (one.at > mine.since ? [one.out] : [])));
+  const since = flowsOf(moves, dollar).flatMap((one) => (one.at > mine.since ? [one.out] : []));
+  const less = add('0', ...since);
   const before = add(equity, less);
   if (cmp(less, '0') <= 0 || cmp(mul(less, '100', 'floor'), before) < 0) return null;
-  return { usual: mine.usual, less, next: round(div(mul(mine.usual, equity, 'floor'), before, 'floor'), 0, 'floor') };
+  const whole = since.every((out) => cmp(out, '0') > 0);
+  return { usual: mine.usual, less, whole, next: round(div(mul(mine.usual, equity, 'floor'), before, 'floor'), 0, 'floor') };
 }
 
 /** After an order went out for more than what was suggested. */

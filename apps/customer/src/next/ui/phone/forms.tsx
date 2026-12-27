@@ -4,6 +4,9 @@
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
 import { LossLine } from '../columns/LossLine.tsx';
+import { SmallerLine } from '../columns/SmallerLine.tsx';
+import { leastOf } from '../../base/smaller-next.ts';
+import { useSmallerNext } from '../../base/use-smaller-next.ts';
 import { LOSS_LEVERAGE, LOSS_QUESTION, LOSS_SHARES, lossStop, NO_RANGE } from '../../base/loss.ts';
 import { useLossUnit } from '../../base/use-loss-unit.ts';
 import { openPart } from '../../base/cover.ts';
@@ -551,6 +554,9 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       page.risk,
     ),
     less = !!against,
+    usual = useSmallerNext(plug, m?.quote ?? '', account?.equity, m?.kind === 'perp' && !less),
+    /** Money left trading: their usual size made smaller, to press. Under a loss it would be another kind of amount. */
+    smaller = usual.smaller && m && cmp(usual.smaller.next, leastOf(m)) >= 0 ? usual.smaller : null,
     byLoss = by === 'loss' && !against,
     lever = pulled || (byLoss && !same ? LOSS_LEVERAGE : String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER))),
     byRisk = (by === 'risk' || byLoss) && !against,
@@ -748,6 +754,19 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           means={byRisk ? (risk ? cash(risk) : null) : v?.value ? cash(v.value) : null}
           wrong={trouble?.field === 'size' && trouble.weight === 'stops' ? plain(trouble.words) : null}
         />
+        {by === 'worth' && usual.place && (
+          <SmallerLine
+            of={smaller}
+            on={!!smaller && !!amount && cmp(amount, smaller.next) === 0}
+            chips="f-chips"
+            press={(next) => {
+              tick(4);
+              if (preference.enabled) count(by);
+              pick(null);
+              set(next);
+            }}
+          />
+        )}
         {byLoss && (
           <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
             Details
@@ -915,7 +934,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       <GoBar
         off={!ready}
         step={asks}
-        press={() => draft && ready && open({ k: 'sure', draft }, at)}
+        press={() => draft && ready && open({ k: 'sure', draft, ...(by === 'worth' && smaller ? { beside: smaller.next } : {}) }, at)}
         begins={() => beginReview(plug, draft)}
         beside={
           impactNotice ? (

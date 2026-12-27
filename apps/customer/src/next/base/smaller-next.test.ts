@@ -25,7 +25,7 @@ const told = (orders: OrderRecord[], moves: Move[], equity: string, was: UsualKe
 describe('the next order after money left trading', () => {
   // Catches: a suggestion above the share that stayed, or one worked out on money that never left. It is an amount somebody sends with one press.
   it('is the usual size less the share that left, in whole dollars, and never rounded up', () => {
-    expect(told(habit, [out(10, '500')], '500')).toEqual({ usual: '1000', less: '500', next: '500' });
+    expect(told(habit, [out(10, '500')], '500')).toEqual({ usual: '1000', less: '500', whole: true, next: '500' });
     expect(told(habit, [out(10, '500')], '499.99')?.next).toBe('499');
     expect(told(habit, [out(10, '33.33')], '1066.67')?.next).toBe('969');
     // the lower of two middle ones, of the last ten
@@ -43,8 +43,8 @@ describe('the next order after money left trading', () => {
     const kept = keptAfter(null, habit, [out(10, '500')], 'USDC');
     const smaller = Array.from({ length: 12 }, (_, i) => order(30 - i, '500'));
     for (const orders of [[...smaller, ...habit], smaller, []]) {
-      expect(told(orders, [out(10, '500')], '500', kept)).toEqual({ usual: '1000', less: '500', next: '500' });
-      expect(told(orders, [out(10, '500'), out(31, '250')], '250', kept)).toEqual({ usual: '1000', less: '750', next: '250' });
+      expect(told(orders, [out(10, '500')], '500', kept)).toEqual({ usual: '1000', less: '500', whole: true, next: '500' });
+      expect(told(orders, [out(10, '500'), out(31, '250')], '250', kept)).toEqual({ usual: '1000', less: '750', whole: true, next: '250' });
       expect(told(orders, [out(10, '500'), back(31, '250')], '750', kept)?.next).toBe('750');
     }
     expect(keptAfter(kept, smaller, [out(10, '500')], 'USDC')).toBe(kept);
@@ -60,10 +60,10 @@ describe('the next order after money left trading', () => {
     expect(told(habit, [left, home], '999', kept)).toBeNull();
     // out again at once: the size from before all of it still counts, and only what is away now
     const again = [left, home, out(23, '300')];
-    expect(told([order(22, '700'), ...habit], again, '700', kept)).toEqual({ usual: '1000', less: '301', next: '699' });
+    expect(told([order(22, '700'), ...habit], again, '700', kept)).toEqual({ usual: '1000', less: '301', whole: false, next: '699' });
     const since = [order(22, '700'), order(21.5, '700'), order(21, '700'), ...habit];
     expect(keptAfter(kept, since, [left, home], 'USDC')).toBeNull();
-    expect(told(since, again, '700', kept)).toEqual({ usual: '700', less: '300', next: '490' });
+    expect(told(since, again, '700', kept)).toEqual({ usual: '700', less: '300', whole: true, next: '490' });
     expect(told(habit, [left, back(20, '500', { state: 'moving' })], '500', kept)?.next).toBe('500');
     expect(told(habit, [left, back(20, '500', { elsewhere: true })], '500', kept)?.next).toBe('500');
     // new money that came in just before is no part of the habit
@@ -81,7 +81,7 @@ describe('the next order after money left trading', () => {
     kept = largerSent(kept, 13);
     expect(told(habit, moves, '500', kept)).toBeNull();
     expect(keptAfter(kept, habit, moves, 'USDC')).toBe(kept);
-    expect(told(habit, [...moves, out(14, '250')], '250', kept)).toEqual({ usual: '1000', less: '250', next: '500' });
+    expect(told(habit, [...moves, out(14, '250')], '250', kept)).toEqual({ usual: '1000', less: '250', whole: true, next: '500' });
   });
 
   it('says nothing with too few orders to call one usual, with next to nothing gone, or with nothing left', () => {
