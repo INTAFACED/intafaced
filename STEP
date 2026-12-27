@@ -1,4 +1,3 @@
-await page.getByRole('button',{name:/Review/}).first().click(); await page.waitForTimeout(2500);
-await page.getByRole('button',{name:/Confirm|Close/}).last().click(); await page.waitForTimeout(12000); await t.snap('closed-half');
-await page.keyboard.press('Escape');
-const x=await page.locator('body').innerText(); print(x.split('\n').filter(l=>/BTC|\$/.test(l)).slice(0,16).join(' / '));
+await page.keyboard.press('Control+K'); await page.waitForTimeout(800);
+await page.keyboard.type('close half BTC'); await page.waitForTimeout(2500); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('close-review');
+print((await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,40).join(' | '));
