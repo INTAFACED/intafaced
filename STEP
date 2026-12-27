@@ -1,2 +1,5 @@
-await page.getByText(/Cross · 1×/).first().click(); await page.waitForTimeout(3000);
-await t.snap('leverage');
+await page.getByRole('button',{name:'10×',exact:true}).click(); await page.waitForTimeout(1000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+await page.mouse.dblclick(1360,133); await page.keyboard.press('Control+a'); await page.keyboard.type('60000'); await page.waitForTimeout(1500);
+await page.mouse.click(1203,183); await page.waitForTimeout(2000);
+await t.snap('order-ticket');
