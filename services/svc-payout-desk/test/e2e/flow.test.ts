@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { describe, expect, inject, it as inVitest } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, inject, it as inVitest } from 'vitest';
 import type { Receipt } from '@intafaced/payout-desk-contract';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import type { Address } from 'viem';
@@ -14,106 +14,66 @@ import { codeOf, usdc, World } from '../support/world.js';
 /**
  * The real server over HTTP and a real Postgres, on a local chain with Circle’s and Safe’s own code.
  *
- * Most of the time a test waits: for blocks and for a delivery. So they run side by side, and each has a database, a network, a firm's
- * server and servers of its own.
+ * Most of the time a test waits: for blocks and for a delivery. So the groups run side by side, and each has a database, a network, a firm's
+ * server and a server of its own. Inside a group one test comes after the other, and one that leaves another server behind is the last.
  */
-const it = inVitest.extend<{ w: World }>({
-  // oxlint-disable-next-line no-empty-pattern -- vitest reads from this pattern what is needed
-  w: async ({}, use) => {
+const worlds: World[] = [];
+const ends: Array<() => Promise<void>> = [];
+function inAWorldOfItsOwn(given: (w: World) => void): void {
+  let w: World;
+  beforeAll(async () => {
     const { url, drop } = await copyOf(inject('ready')!);
-    const w = await World.create(url, {}, true);
-    try {
-      await use(w);
-    } finally {
-      await w.stop();
-      await drop();
-    }
-  },
-}).concurrent;
-
-// The longest go first, so that the short ones fill the time beside them.
-describe.concurrent('one person cannot be paid', () => {
-  it('that money goes back, the others are paid, and a retry pays only that person', async ({ w }) => {
+    w = await World.create(url, {}, true);
+    worlds.push(w);
+    ends.push(() => w.stop().finally(drop));
+    given(w);
     await w.start();
-    const firm = await w.newFirm();
-    const people = w.people(4);
-    const unlucky = people[1]!;
-    const asked = await w.asked(firm, people);
-    // Blocked after the check and before it is sent: the only way this can happen.
-    await w.chain.block(unlucky.address);
-    await w.approveAll(firm, asked);
-    const paid = await w.untilState(firm, asked.id, 'paid');
-    expect(paid.result).toMatchObject({ paidPeople: 3, returnedPeople: 1, returned: unlucky.amount });
-    // Until it is final that person can still be paid after all.
-    expect(paid.lines.map((l) => l.state)).toEqual(['paid', 'refused', 'paid', 'paid']);
-    const statement = await w.statement(firm, asked.id);
-    expect(statement.check.matches).toBe(true);
-    const spent = people.filter((p) => p !== unlucky).reduce((all, p) => all + usdc(p.amount), 0n);
-    expect(await w.balance(firm.wallet)).toBe(usdc(100_000) - spent);
-    // It is only shown, so the service remembers it for two seconds.
-    const left = formatAmount(parseAmount('100000') - parseAmount(statement.paid));
-    await w.until(`${left} in the firm's wallet`, async () => (await w.ok('GET', '/v1/firm', { key: firm.key })).holds === left, {
-      mine: false,
-    });
-    const page = async () => (await w.ok<Receipt>('GET', `/v1/receipts/${codeOf(paid.lines[1]!.receiptUrl!)}`)).state;
-    expect(await page()).toBe('refused');
-
-    // The network could still change it, and then that person would be paid at both addresses.
-    const early = await w.call('POST', `/v1/payouts/${asked.id}/retry`, { key: firm.key });
-    expect(early.body.error?.code).toBe('payout_desk.not_possible_now');
-    expect(early.body.error?.message).toContain('15 minutes');
-    await w.untilFinal(firm, asked.id);
-    expect(await page()).toBe('returned');
-    const { deliveries } = await w.ok<{ deliveries: Array<{ madeBy: string }> }>('GET', '/v1/webhook-deliveries', { key: firm.key });
-    expect(new Set(deliveries.map((d) => d.madeBy.toLowerCase()))).toEqual(new Set([firm.wallet.toLowerCase()]));
-    const again = await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(() => w.ok('POST', `/v1/payouts/${asked.id}/retry`, { key: firm.key })));
-    expect(new Set(again.map((a) => a.id)).size).toBe(1);
-    expect(again[0]!.problems).toMatchObject([{ code: 'address_blocked' }]);
-    // The person gives another address. The reference is free again, because nothing was paid under it.
-    const other = { ...unlucky, address: w.people(1)[0]!.address };
-    const fixed = await w.ok('POST', `/v1/payouts/${again[0]!.id}/list`, { key: firm.key, body: { version: 1, list: { lines: [other] } } });
-    const second = await w.request(firm, fixed as never);
-    await w.approveAll(firm, second);
-    await w.untilState(firm, second.id, 'paid');
-    const { payouts } = await w.ok('GET', '/v1/payouts', { key: firm.key });
-    expect(payouts.map((p: { id: string; retryOf: string | null }) => [p.id, p.retryOf])).toEqual([
-      [second.id, asked.id],
-      [asked.id, null],
-    ]);
-    const received = await w.received();
-    expect(received.get(other.address)).toEqual([usdc(unlucky.amount)]);
-    expect(received.get(unlucky.address)).toBeUndefined();
-    for (const p of people) if (p !== unlucky) expect(received.get(p.address)).toEqual([usdc(p.amount)]);
   });
-});
-
-describe.concurrent('two approvers at the same moment', () => {
-  it('both count, there is one job and one payment, twenty times', async ({ w }) => {
+  // The tests of a group share one server. One that failed in the middle must not leave its own to the others.
+  afterEach(async ({ task }) => {
+    if (task.result?.state !== 'fail') return;
+    await w.tidy();
     await w.start();
-    const firm = await w.newFirm('two');
-    const [a, b] = firm.signers;
-    // The lists are made and signed side by side. The four approvals of a payout come at once, one payout after the other.
-    const all = await Promise.all(
-      Array.from({ length: 20 }, async () => {
+  });
+}
+afterAll(() => Promise.all(ends.map((end) => end())));
+const it = inVitest.sequential;
+
+// The longest group goes first, so that the others fill the time beside it.
+describe.concurrent('two approvers at the same moment', () => {
+  let w: World;
+  inAWorldOfItsOwn((own) => (w = own));
+
+  it('both count, there is one job and one payment, twenty times', async () => {
+    // The relayer sends one payout of a firm at a time, so four firms with five each are paid sooner than one with twenty.
+    const five = async () => {
+      const firm = await w.newFirm('two');
+      const [a, b] = firm.signers;
+      const mine = [];
+      for (let i = 0; i < 5; i++) {
         const asked = await w.asked(firm, w.people(1));
-        return { asked, bodies: await Promise.all([a!, b!, a!, b!].map((s) => w.approvalBody(asked, s))) };
-      }),
-    );
-    for (const { asked, bodies } of all) {
-      const path = `/v1/approvals/${codeOf(asked.approveUrl!)}`;
-      const replies = await Promise.all(bodies.map((body) => w.call('POST', path, { body })));
-      expect(replies.map((r) => r.status)).toEqual([200, 200, 200, 200]);
-    }
-    for (const { asked } of all) await w.untilState(firm, asked.id, 'paid');
-    expect((await w.takenFrom(firm)).length).toBe(20);
+        const both = await Promise.all([a!, b!].map((s) => w.approvalBody(asked, s)));
+        const path = `/v1/approvals/${codeOf(asked.approveUrl!)}`;
+        const replies = await Promise.all([...both, ...both].map((body) => w.call('POST', path, { body })));
+        expect(replies.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+        mine.push({ firm, asked });
+      }
+      return mine;
+    };
+    const all = (await Promise.all([five(), five(), five(), five()])).flat();
+    expect(all).toHaveLength(20);
+    for (const { firm, asked } of all) await w.untilState(firm, asked.id, 'paid');
+    for (const firm of new Set(all.map((one) => one.firm))) expect(await w.takenFrom(firm)).toHaveLength(5);
     const received = await w.received();
     for (const { asked } of all) expect(received.get(asked.lines[0]!.address.toLowerCase())).toEqual([usdc(asked.lines[0]!.amount)]);
   });
 });
 
 describe.concurrent('the whole way', () => {
-  it('a file, its mistakes, two approvals, everybody paid, statement, receipts, webhook', async ({ w }) => {
-    await w.start();
+  let w: World;
+  inAWorldOfItsOwn((own) => (w = own));
+
+  it('a file, its mistakes, two approvals, everybody paid, statement, receipts, webhook', async () => {
     const firm = await w.newFirm('two');
     const people = w.people(5);
     const file = (rows: string[]) => ({ csv: ['name,address,amount,reference', ...rows].join('\n') });
@@ -175,9 +135,10 @@ describe.concurrent('the whole way', () => {
     expect(told).toMatchObject({ signed: true, data: { payout: { id: asked.id, state: 'paid', final: false } } });
   });
 
-  it('without our relayer: the firm sends the approved payout itself, and it counts the same', async ({ w }) => {
-    await w.start({ relayer: false });
+  it('without our relayer: the firm sends the approved payout itself, and it counts the same', async () => {
     const firm = await w.newFirm();
+    await w.kill();
+    await w.start({ relayer: false });
     const people = w.people(2);
     const asked = await w.asked(firm, people);
     const none = await w.call('GET', `/v1/payouts/${asked.id}/transaction`, { key: firm.key });
@@ -190,9 +151,68 @@ describe.concurrent('the whole way', () => {
   });
 });
 
+describe.concurrent('one person cannot be paid', () => {
+  let w: World;
+  inAWorldOfItsOwn((own) => (w = own));
+
+  it('that money goes back, the others are paid, and a retry pays only that person', async () => {
+    const firm = await w.newFirm();
+    const people = w.people(4);
+    const unlucky = people[1]!;
+    const asked = await w.asked(firm, people);
+    // Blocked after the check and before it is sent: the only way this can happen.
+    await w.chain.block(unlucky.address);
+    await w.approveAll(firm, asked);
+    const paid = await w.untilState(firm, asked.id, 'paid');
+    expect(paid.result).toMatchObject({ paidPeople: 3, returnedPeople: 1, returned: unlucky.amount });
+    // Until it is final that person can still be paid after all.
+    expect(paid.lines.map((l) => l.state)).toEqual(['paid', 'refused', 'paid', 'paid']);
+    const statement = await w.statement(firm, asked.id);
+    expect(statement.check.matches).toBe(true);
+    const spent = people.filter((p) => p !== unlucky).reduce((all, p) => all + usdc(p.amount), 0n);
+    expect(await w.balance(firm.wallet)).toBe(usdc(100_000) - spent);
+    // It is only shown, so the service remembers it for two seconds.
+    const left = formatAmount(parseAmount('100000') - parseAmount(statement.paid));
+    await w.until(`${left} in the firm's wallet`, async () => (await w.ok('GET', '/v1/firm', { key: firm.key })).holds === left, {
+      mine: false,
+    });
+    const page = async () => (await w.ok<Receipt>('GET', `/v1/receipts/${codeOf(paid.lines[1]!.receiptUrl!)}`)).state;
+    expect(await page()).toBe('refused');
+
+    // The network could still change it, and then that person would be paid at both addresses.
+    const early = await w.call('POST', `/v1/payouts/${asked.id}/retry`, { key: firm.key });
+    expect(early.body.error?.code).toBe('payout_desk.not_possible_now');
+    expect(early.body.error?.message).toContain('15 minutes');
+    await w.untilFinal(firm, asked.id);
+    expect(await page()).toBe('returned');
+    const { deliveries } = await w.ok<{ deliveries: Array<{ madeBy: string }> }>('GET', '/v1/webhook-deliveries', { key: firm.key });
+    expect(new Set(deliveries.map((d) => d.madeBy.toLowerCase()))).toEqual(new Set([firm.wallet.toLowerCase()]));
+    const again = await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(() => w.ok('POST', `/v1/payouts/${asked.id}/retry`, { key: firm.key })));
+    expect(new Set(again.map((a) => a.id)).size).toBe(1);
+    expect(again[0]!.problems).toMatchObject([{ code: 'address_blocked' }]);
+    // The person gives another address. The reference is free again, because nothing was paid under it.
+    const other = { ...unlucky, address: w.people(1)[0]!.address };
+    const fixed = await w.ok('POST', `/v1/payouts/${again[0]!.id}/list`, { key: firm.key, body: { version: 1, list: { lines: [other] } } });
+    const second = await w.request(firm, fixed as never);
+    await w.approveAll(firm, second);
+    await w.untilState(firm, second.id, 'paid');
+    const { payouts } = await w.ok('GET', '/v1/payouts', { key: firm.key });
+    expect(payouts.map((p: { id: string; retryOf: string | null }) => [p.id, p.retryOf])).toEqual([
+      [second.id, asked.id],
+      [asked.id, null],
+    ]);
+    const received = await w.received();
+    expect(received.get(other.address)).toEqual([usdc(unlucky.amount)]);
+    expect(received.get(unlucky.address)).toBeUndefined();
+    for (const p of people) if (p !== unlucky) expect(received.get(p.address)).toEqual([usdc(p.amount)]);
+  });
+});
+
 describe.concurrent('the list changes after approval', () => {
-  it('one of two had approved: that approval no longer counts, and an old signature is refused', async ({ w }) => {
-    await w.start();
+  let w: World;
+  inAWorldOfItsOwn((own) => (w = own));
+
+  it('one of two had approved: that approval no longer counts, and an old signature is refused', async () => {
     const firm = await w.newFirm('two');
     const [first, second] = [w.people(3), w.people(2)];
     const asked = await w.asked(firm, first);
@@ -216,28 +236,7 @@ describe.concurrent('the list changes after approval', () => {
     expect(receipt.state).toBe('replaced');
   });
 
-  it('somebody kept the old approved call and sends it after the change: the old list is paid, the new one never', async ({ w }) => {
-    await w.start({ relayer: false });
-    const firm = await w.newFirm();
-    const [first, second] = [w.people(3), w.people(3)];
-    const asked = await w.asked(firm, first);
-    await w.approveAll(firm, asked);
-    const kept = await w.ok('GET', `/v1/payouts/${asked.id}/transaction`, { key: firm.key });
-    const changed = await w.ok('POST', `/v1/payouts/${asked.id}/list`, { key: firm.key, body: { version: 1, list: { lines: second } } });
-    const again = await w.request(firm, changed as never);
-    await w.approveAll(firm, again);
-    const newer = await w.ok('GET', `/v1/payouts/${asked.id}/transaction`, { key: firm.key });
-    await w.chain.client.sendTransaction({ account: localAccount(4), to: kept.to, data: kept.data });
-    await expect(w.chain.client.sendTransaction({ account: localAccount(4), to: newer.to, data: newer.data })).rejects.toThrow();
-    const paid = await w.untilState(firm, asked.id, 'paid');
-    // The page shows what was really paid, not what the firm last typed.
-    expect(paid).toMatchObject({ version: 1, result: { version: 1 } });
-    expect((await w.statement(firm, asked.id)).check.matches).toBe(true);
-    expect((await w.takenFrom(firm)).length).toBe(1);
-  });
-
-  it('it is already on its way: no change and no withdrawal', async ({ w }) => {
-    await w.start();
+  it('it is already on its way: no change and no withdrawal', async () => {
     const firm = await w.newFirm();
     const asked = await w.asked(firm, w.people(2));
     const { client } = w.chain;
@@ -257,11 +256,32 @@ describe.concurrent('the list changes after approval', () => {
     }
     await w.untilState(firm, asked.id, 'paid');
   });
+
+  it('somebody kept the old approved call and sends it after the change: the old list is paid, the new one never', async () => {
+    const firm = await w.newFirm();
+    await w.kill();
+    await w.start({ relayer: false });
+    const [first, second] = [w.people(3), w.people(3)];
+    const asked = await w.asked(firm, first);
+    await w.approveAll(firm, asked);
+    const kept = await w.ok('GET', `/v1/payouts/${asked.id}/transaction`, { key: firm.key });
+    const changed = await w.ok('POST', `/v1/payouts/${asked.id}/list`, { key: firm.key, body: { version: 1, list: { lines: second } } });
+    const again = await w.request(firm, changed as never);
+    await w.approveAll(firm, again);
+    const newer = await w.ok('GET', `/v1/payouts/${asked.id}/transaction`, { key: firm.key });
+    await w.chain.client.sendTransaction({ account: localAccount(4), to: kept.to, data: kept.data });
+    await expect(w.chain.client.sendTransaction({ account: localAccount(4), to: newer.to, data: newer.data })).rejects.toThrow();
+    const paid = await w.untilState(firm, asked.id, 'paid');
+    // The page shows what was really paid, not what the firm last typed.
+    expect(paid).toMatchObject({ version: 1, result: { version: 1 } });
+    expect((await w.statement(firm, asked.id)).check.matches).toBe(true);
+    expect((await w.takenFrom(firm)).length).toBe(1);
+  });
 });
 
-it('practice does not start on a node that is no practice network, whatever its address is', async ({ w }) => {
-  // Gives money to whoever signs in, so it asks who it speaks to.
-  const start = w.start({ env: { PAYOUT_DESK_PRACTICE: 'on' } });
+it('practice does not start on a node that is no practice network, whatever its address is', async () => {
+  // Gives money to whoever signs in, so it asks who it speaks to. In any of the worlds, now that all groups are done.
+  const start = worlds[0]!.start({ env: { PAYOUT_DESK_PRACTICE: 'on' } });
   if (process.env.PAYOUT_DESK_TEST_CHAIN === 'pretend') await expect(start).rejects.toThrow('practice.not_a_practice_network');
   else await expect(start).resolves.toBeDefined();
 });
