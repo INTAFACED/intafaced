@@ -1,0 +1,5 @@
+print(await t.long('BTC', 1234));
+print(await t.close('BTC'));
+print(await t.long('ETH', 777));
+await t.both('/');
+await t.both('/money');
