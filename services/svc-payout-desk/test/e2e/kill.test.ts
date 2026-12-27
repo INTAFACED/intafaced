@@ -34,7 +34,7 @@ async function inAWorldOfItsOwn(name: string, test: (w: World) => Promise<void>)
 /** Fewer where the network is only a pretend one: there the short run looks whether anything is broken at all. */
 const SHORT = process.env.PAYOUT_DESK_TEST_CHAIN === 'pretend';
 const PEOPLE = SHORT ? 10 : 100;
-const PAYOUTS_OF_EACH = SHORT ? 4 : 20;
+const PAYOUTS_OF_EACH = SHORT ? 6 : 22;
 const unanswered = () => undefined;
 const RAISE: StartOptions = { env: { PAYOUT_DESK_RELAY_BUMP_SECONDS: '1' } };
 
@@ -82,7 +82,7 @@ describe.concurrent(`${PAYOUTS_OF_EACH * 5} payouts at once, with the server kil
         );
         await w.kill();
 
-        // Each server gets all approvals again, works until its stop point, and is killed there.
+        // Each server gets the approvals again, works until its stop point, and is killed there.
         const points: StopPoint[] = [
           'approval.stored',
           'relay.stored',
@@ -98,20 +98,25 @@ describe.concurrent(`${PAYOUTS_OF_EACH * 5} payouts at once, with the server kil
         ];
         const reached: StopPoint[] = [];
         const missed: string[] = [];
-        for (const stopAt of points) {
+        // From `scan.seen` on, a stop point needs a payout that nobody has sent yet, and how many the servers before it send is up to the
+        // computer. So one more payout is approved for each of these servers.
+        const needsNew = points.indexOf('scan.seen');
+        const heldBack = asked.slice(needsNew - points.length).map((a) => codeOf(a.payout.approveUrl!));
+        for (const [n, stopAt] of points.entries()) {
           const doomed = await w.start({ stopAt });
-          // The last two points need a payout that nobody has sent yet, and how many the servers before them send is up to the computer. So
-          // one payout is approved only then.
-          const now =
-            reached.length + missed.length < points.length - 2 ? approvals.filter((a) => a.path !== approvals.at(-1)!.path) : approvals;
+          const later = heldBack.slice(Math.max(0, n - needsNew + 1));
+          const now = approvals.filter((a) => !later.some((code) => a.path.endsWith(code)));
           const sent = now.map((a) => w.call('POST', a.path, { body: a.body }).catch(unanswered));
           // Not reached in time, or the local chain did not take a block: that is not the same, so the reason is kept.
-          await w.stopped(doomed, stopAt).then(
+          // To be only seen, no more blocks may come, as below.
+          await w.stopped(doomed, stopAt, stopAt !== 'scan.seen').then(
             () => reached.push(stopAt),
             (err) => missed.push(`${reached.length + missed.length + 1}. ${stopAt}: ${String(err).slice(0, 500)}`),
           );
           await w.kill(doomed);
           await Promise.all(sent);
+          // One that is missed has waited for four minutes, and it is said below. The others would wait as long.
+          if (missed.length > 0) break;
         }
 
         await w.start();
