@@ -587,6 +587,13 @@ jobs:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
+      - name: Restore this branch's turbo cache
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-pr-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-pr-${{ runner.os }}-
       - name: Build this job's packages
         id: build-deps
         run: |
