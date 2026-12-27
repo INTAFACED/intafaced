@@ -1,0 +1,4 @@
+print(page.url(), await page.title());
+await t.snap('01-first-screen');
+const txt = await page.evaluate(() => document.body.innerText);
+print(txt.slice(0, 3500));
