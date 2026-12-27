@@ -1,4 +1,9 @@
-await page.locator('button:visible, a:visible').filter({ hasText: /^Withdraw$/ }).first().click(); await page.waitForTimeout(1800);
-print((await page.locator('main, body').first().innerText()).replace(/\n+/g, ' | ').slice(-1500));
-print(await page.evaluate(() => [...document.querySelectorAll('input, button')].filter((e) => e.offsetParent).map((e) => e.tagName[0] + ':' + (e.getAttribute('aria-label') || e.placeholder || e.textContent).trim().slice(0, 40)).join(' / ')));
-await t.snap('withdraw');
+await page.locator('button:visible').filter({ hasText: /^\$5,000$/ }).first().click(); await page.waitForTimeout(1200);
+const go = page.locator('button:visible').filter({ hasText: /^(Move|Withdraw|Review|Take|Send).*Enter$/ }).first();
+print('button', await go.innerText().catch(() => 'none'));
+await go.click({ timeout: 5000 }); await page.waitForTimeout(3000);
+await t.snap('moved1');
+print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetParent).map((e) => e.textContent.trim().slice(0, 50)).slice(-16).join(' / ')));
+await page.waitForTimeout(12000);
+print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/What moved lately.{0,300}/)?.[0]);
+await t.snap('moved2');
