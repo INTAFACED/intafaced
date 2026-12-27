@@ -1,8 +1,14 @@
-const tk = page.locator('.ticket:visible').first();
-await tk.locator('.method button').filter({ hasText: /market/i }).first().click();
-await tk.locator('[data-label="Size"] input').first().fill('1000'); await page.waitForTimeout(800);
-await tk.locator('button.cta').first().click(); await page.waitForTimeout(3000);
-const dialogs = page.locator('dialog[open], [role=dialog]:visible, .review:visible');
-print('after press', await dialogs.count(), (await dialogs.first().innerText().catch(() => 'no review')).slice(0, 900));
-print(await page.evaluate(() => [...document.querySelectorAll('.review button, dialog[open] button')].map((b) => b.className + ':' + b.textContent.trim()).join(' / ')));
-await t.snap('review1');
+const order = async (size) => {
+  const tk = page.locator('.ticket:visible').first();
+  await tk.locator('.method button').filter({ hasText: /market/i }).first().click().catch(() => {});
+  const box = tk.locator('[data-label="Size"] input').first();
+  await box.fill(String(size)); await page.waitForTimeout(900);
+  await tk.locator('button.cta').first().click(); await page.waitForTimeout(1500);
+  await page.locator('button.tool.primary').filter({ hasText: /Confirm/ }).first().click();
+  await page.waitForTimeout(6000);
+  print(size, '->', (await page.locator('.ticket:visible').first().innerText()).replace(/\n+/g, ' | ').slice(0, 500));
+  print('review open', await page.locator('.review:visible, dialog[open]').count());
+};
+if (await page.locator('.review:visible, dialog[open]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(800); }
+for (const s of [1000, 900, 1200]) await order(s);
+await t.snap('after3');
