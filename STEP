@@ -1,2 +1,2 @@
-await page.getByText('Set auto-sell',{exact:true}).click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/Set auto-sell/}).click(); await page.waitForTimeout(4000);
 await t.snap('autosell-form'); print(page.url()); print(await page.evaluate(()=>JSON.stringify(history.state)?.slice(0,300)));
