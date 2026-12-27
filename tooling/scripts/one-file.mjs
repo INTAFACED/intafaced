@@ -20,6 +20,7 @@ const MADE = 'made.json';
 const COMPILED = /^@node-rs\/argon2$/;
 /** Node's own conditions, so that a package gives the same build as when Node loads it. */
 const CONDITIONS = ['node-addons', 'module-sync'];
+const BANNER = "import { createRequire as intafacedRequire } from 'node:module'; const require = intafacedRequire(import.meta.url);";
 
 /** `marks`: what tells one version of the built files from another (stack-switch.mjs). Their place counts too: it is written into the files. */
 export const oneFileKey = (repo, marks) =>
@@ -69,26 +70,47 @@ export function ownAddresses(entry) {
 const importsOf = (text) =>
   [...text.matchAll(/^import\s*(?:[^'";]*?\sfrom\s*)?(["'][^"'\n]+["'])/gm)].map((m) => `import ${m[1]};\n`).join('');
 
+/** The modules inside a file that was put together, each with its text. esbuild writes a module's path over it. */
+function modulesIn(text, inputs) {
+  const starts = [...text.matchAll(/^\/\/ (\S[^\n]*)$/gm)].filter(([, file]) => inputs[file]);
+  return starts.map((start, i) => ({ file: start[1], from: start.index, to: starts[i + 1]?.index ?? text.length }));
+}
+
 /**
  * In one file two classes of one name can't both keep it, and one that speaks of itself is renamed as well. What a class is called ends
- * up in logs and in some libraries' answers, so it gets its own name back.
+ * up in logs and in some libraries' answers, so it gets its own name back. `sourceOf`: the text a module was made from.
  */
-export function keepClassNames(text, declared) {
-  const first = (name) => {
-    for (let end = name.length; end > 0; end--) {
-      if (declared.has(name.slice(0, end))) return name.slice(0, end);
-      if (!/\d/.test(name[end - 1])) return null;
-    }
+export function keepClassNames(text, inputs, sourceOf) {
+  const modules = modulesIn(text, inputs);
+  let at = 0;
+  const wasCalled = (names, where) => {
+    while (modules[at] && modules[at].to <= where) at += 1;
+    if (!modules[at]) return null;
+    const source = sourceOf(modules[at].file);
+    const isThere = (name) => new RegExp(`\\bclass ${name}\\b|\\b${name} = class\\b`).test(source);
+    for (const name of names.filter(Boolean))
+      for (let end = name.length; end > 0; end--) {
+        if (isThere(name.slice(0, end))) return name.slice(0, end);
+        if (!/\d/.test(name[end - 1])) break;
+      }
     return null;
   };
-  return text.replace(/(?:\b(\w+) = class(?: (\w+))?|\bclass (\w+))( extends [^\n{]+?)? \{$/gm, (all, held, inner, alone, of = '') => {
-    const now = inner ?? held ?? alone;
-    const was = (inner && first(inner)) ?? first(held ?? alone) ?? now;
-    if (was === now || of.split('(').length !== of.split(')').length) return all;
-    const [from, to] = [now, was].map((name) => JSON.stringify(name));
-    return `${all} static { if (this.name === ${from}) Object.defineProperty(this, "name", { value: ${to}, configurable: true }); }`;
-  });
+  return text.replace(
+    /(?:\b(\w+) = class(?: (\w+))?|\bclass (\w+))( extends [^\n{]+?)? \{$/gm,
+    (all, held, inner, alone, of = '', where) => {
+      const now = inner ?? held ?? alone;
+      if (!/^_|\d$/.test(now) || of.split('(').length !== of.split(')').length) return all;
+      const was = wasCalled([inner, held ?? alone], where);
+      if (was === null || was === now) return all;
+      const [from, to] = [now, was].map((name) => JSON.stringify(name));
+      return `${all} static { if (this.name === ${from}) Object.defineProperty(this, "name", { value: ${to}, configurable: true }); }`;
+    },
+  );
 }
+
+const ASKS_WHERE = /\bimport\.meta\.(?:url|dirname|filename)\b|\b__(?:dir|file)name\b/;
+/** Files that ask where they are, and get the answer they had on their own. One that isn't named here is found, and costs a second try. */
+const ASKING = [];
 
 /** Puts `built` (absolute paths) together under `key`. `inUse`: files that something still runs from. Says whether it is there. */
 export async function makeOneFiles({ repo, key, built, inUse = [], esbuild = resolveEsbuild(repo) }) {
@@ -96,7 +118,7 @@ export async function makeOneFiles({ repo, key, built, inUse = [], esbuild = res
   const at = path.join(home, key);
   if (madeOf(at)) return true;
   if (!esbuild) return false;
-  const declared = new Set();
+  const asking = new Set(ASKING);
   const plugin = {
     name: 'as-node-loads-it',
     setup(build) {
@@ -110,45 +132,64 @@ export async function makeOneFiles({ repo, key, built, inUse = [], esbuild = res
         const found = await build.resolve(id, { resolveDir, kind, pluginData: 'asked' });
         return found.errors.length ? found : { path: found.path, external: true };
       });
-      // A file that asks where it is gets the answer it had on its own.
-      build.onLoad({ filter: /\.[cm]?js$/, namespace: 'file' }, ({ path: file }) => {
+      if (asking.size === 0) return;
+      const names = [...asking].map((file) => file.replace(/[^\w/-]/g, '\\$&'));
+      build.onLoad({ filter: new RegExp(`/(?:${names.join('|')})$`), namespace: 'file' }, ({ path: file }) => {
         const text = fs.readFileSync(file, 'utf8');
-        for (const [, held, name] of text.matchAll(/(?:\b(\w+) = )?\bclass\b(?: (\w+))?/g)) (declared.add(held), declared.add(name));
         const [dir, name] = [path.dirname(file), file].map((v) => JSON.stringify(v));
         const contents = text
           .replaceAll('import.meta.url', JSON.stringify(pathToFileURL(file).href))
           .replaceAll('import.meta.dirname', dir)
           .replaceAll('import.meta.filename', name);
         const common = /\b__(?:dir|file)name\b/.test(text) && !/^(?:import|export)\b/m.test(text);
-        return common ? { contents: `var __dirname = ${dir}, __filename = ${name}; ${contents}` } : contents === text ? null : { contents };
+        return { contents: common ? `var __dirname = ${dir}, __filename = ${name}; ${contents}` : contents };
       });
     },
   };
   const names = built.map((file) => path.relative(repo, file).replace(/\.js$/, ''));
-  const { metafile, outputFiles } = await esbuild.build({
-    absWorkingDir: repo,
-    entryPoints: Object.fromEntries([
-      ...names.map((name, i) => [`${key}/${name}`, built[i]]),
-      ...names.map((name, i) => [`${key}/ahead/${name}`, `ahead:${built[i]}`]),
-    ]),
-    outdir: home,
-    outExtension: { '.js': '.mjs' },
-    chunkNames: `${SHARED}/[hash]`,
-    bundle: true,
-    splitting: true,
-    format: 'esm',
-    platform: 'node',
-    target: `node${process.versions.node}`,
-    conditions: CONDITIONS,
-    // `ws` asks for these two and does without.
-    external: ['bufferutil', 'utf-8-validate', 'pg-native'],
-    banner: { js: "import { createRequire as intafacedRequire } from 'node:module'; const require = intafacedRequire(import.meta.url);" },
-    metafile: true,
-    write: false,
-    logLevel: 'silent',
-    plugins: [plugin],
-  });
+  const build = () =>
+    esbuild.build({
+      absWorkingDir: repo,
+      entryPoints: Object.fromEntries([
+        ...names.map((name, i) => [`${key}/${name}`, built[i]]),
+        ...names.map((name, i) => [`${key}/ahead/${name}`, `ahead:${built[i]}`]),
+      ]),
+      outdir: home,
+      outExtension: { '.js': '.mjs' },
+      chunkNames: `${SHARED}/[hash]`,
+      bundle: true,
+      splitting: true,
+      format: 'esm',
+      platform: 'node',
+      target: `node${process.versions.node}`,
+      conditions: CONDITIONS,
+      // `ws` asks for these two and does without.
+      external: ['bufferutil', 'utf-8-validate', 'pg-native'],
+      banner: { js: BANNER },
+      metafile: true,
+      write: false,
+      logLevel: 'silent',
+      plugins: [plugin],
+    });
+  /** What asks where it is and didn't get its answer. */
+  const missed = ({ metafile, outputFiles }) =>
+    outputFiles.flatMap(({ text }) => {
+      if (!ASKS_WHERE.test(text.slice(BANNER.length))) return [];
+      return modulesIn(text, metafile.inputs).filter(({ file, from, to }) => !asking.has(file) && ASKS_WHERE.test(text.slice(from, to)));
+    });
+  let made = await build();
+  for (let found = missed(made); found.length > 0; found = missed(made)) {
+    for (const { file } of found) asking.add(file);
+    made = await build();
+  }
+  const { metafile } = made;
+  const outputFiles = made.outputFiles.map(({ path: file, text }) => ({ name: path.relative(home, file), file, text }));
 
+  const sources = new Map();
+  const sourceOf = (file) => {
+    if (!sources.has(file)) sources.set(file, fs.readFileSync(path.join(repo, file), 'utf8'));
+    return sources.get(file);
+  };
   const outputs = Object.entries(metafile.outputs).map(([file, out]) => ({ ...out, file: path.relative(home, path.join(repo, file)) }));
   const shared = outputs.filter(({ file }) => file.startsWith(`${SHARED}${path.sep}`));
   const own = shared.filter(({ inputs }) => Object.keys(inputs).some((file) => file.startsWith('services/')));
@@ -157,18 +198,17 @@ export async function makeOneFiles({ repo, key, built, inUse = [], esbuild = res
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
   };
-  for (const { path: file, text } of outputFiles) {
-    const name = path.relative(home, file);
-    if (name.startsWith(path.join(key, 'ahead'))) continue;
-    const contents = keepClassNames(text, declared);
+  for (const { name, file, text } of outputFiles) {
+    if (name.startsWith(path.join(key, 'ahead')) || (name.startsWith(SHARED) && fs.existsSync(file))) continue;
+    const contents = keepClassNames(text, metafile.inputs, sourceOf);
     if (name.startsWith(key)) put(path.join(temp, path.relative(key, name)), contents);
-    else if (!fs.existsSync(file)) {
+    else {
       put(`${file}.${process.pid}`, contents);
       fs.renameSync(`${file}.${process.pid}`, file);
     }
   }
   const nameOf = ({ file }) => path.basename(file);
-  put(path.join(temp, MADE), JSON.stringify({ own: own.map(nameOf), shared: shared.map(nameOf) }));
+  put(path.join(temp, MADE), JSON.stringify({ own: own.map(nameOf), shared: shared.map(nameOf), asking: [...asking] }));
   fs.rmSync(at, { recursive: true, force: true });
   fs.renameSync(temp, at);
   forgetOthers(repo, new Set([key, ...inUse.map((file) => keyIn(repo, file)).filter(Boolean)]));

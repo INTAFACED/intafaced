@@ -96,7 +96,12 @@ test('a server started again in the shared process has its own state anew, and s
   const host = spawn(process.execPath, [HOST_SCRIPT, stateDir], { env: { PATH: process.env.PATH, HOME: os.homedir() }, stdio: 'ignore' });
   after(() => host.kill('SIGKILL'));
   const sock = hostSocketPath(stateDir);
-  for (const until = Date.now() + 30_000; !fs.existsSync(sock) && Date.now() < until;) await new Promise((r) => setTimeout(r, 25));
+  const up = () =>
+    hostRequest(sock, 'GET', '/health').then(
+      ({ status }) => status === 200,
+      () => false,
+    );
+  for (const until = Date.now() + 30_000; !(await up()) && Date.now() < until;) await new Promise((r) => setTimeout(r, 25));
   const started = async (at) => {
     const name = ['one', 'two'][at];
     const { body } = await hostRequest(sock, 'POST', '/start', { name, kind: 'service', entry: entries[at], env: {} });
