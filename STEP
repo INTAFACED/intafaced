@@ -1,9 +1,2 @@
-t = await browser('phone'); page = t.page;
+t = await open('phone'); page = t.page;
 await t.snap('wd-before');
-await page.locator('button:visible',{hasText:/^Withdraw$/}).first().click(); await page.waitForTimeout(2000);
-await page.locator('button:visible',{hasText:/^\$100$/}).first().click().catch(async()=>{print((await page.locator('button:visible').allInnerTexts()).join('|').replace(/\s+/g,' '));}); await page.waitForTimeout(2000);
-await t.snap('wd-cross-preview');
-print('preview: ' + /close them sooner/.test(await page.locator('body').innerText()));
-await page.locator('button:visible',{hasText:/^Review/}).first().click(); await page.waitForTimeout(4000);
-await t.snap('wd-cross-review');
-print('review: ' + /close them sooner/.test(await page.locator('body').innerText()));
