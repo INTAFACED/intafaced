@@ -1,1 +1,1 @@
-{ "shards": 2, "target": 8, "minutes": 7, "pilot": true }
+{ "shards": 56, "target": 36, "minutes": 24, "pilot": false }

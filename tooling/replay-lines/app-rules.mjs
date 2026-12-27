@@ -515,7 +515,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false } = {}) {
         }
         if (p.size === ZERO) ends(p, f.atMs);
       }
-      if (whole) Object.assign(p, { size: ZERO, same: !ownSums, out: false, ratio: ONE });
+      if (whole) Object.assign(p, { size: ZERO, same: !ownSums, out: false });
       realDay.settle(realEq());
       theirDay.settle(theirWorth());
     } else if (f.liquidates) real.forced = true;
@@ -576,7 +576,9 @@ export function walkTwoWorlds(account, spec, { ownSums = false } = {}) {
   const onFunding = (row) => {
     real.cash = add(real.cash, row.amount);
     const p = them.at.get(row.coin);
-    const ratio = !p || (p.same && !p.out) ? ONE : p.ratio;
+    const r = real.at.get(row.coin);
+    // The exchange names older funding once a day, so a line may come when the trade is over: then the last share they held counts.
+    const ratio = !p ? ONE : r && r.size !== ZERO ? div(p.size, r.size, 'half-up') : p.ratio;
     them.cash = add(them.cash, ratio === ONE ? row.amount : mul(row.amount, ratio, 'floor'));
     look(row.atMs);
   };

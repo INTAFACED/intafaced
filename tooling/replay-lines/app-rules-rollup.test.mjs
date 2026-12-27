@@ -39,7 +39,7 @@ test('stays, goes out, not proven, too few', () => {
 
 test('a sentence has a verdict only where all its fixed values say the same; machines add up; silence that differs is caught', () => {
   const one = createRollup();
-  const walk = { spoken: 1, base: parseDec('1000'), change: parseDec('50'), ruined: false, ruinedReal: true, forced: false, forcedReal: true };
+  const walk = { spoken: 1, base: parseDec('1000'), change: parseDec('50'), endReal: parseDec('100'), end: parseDec('150'), ruined: false, ruinedReal: true, forced: false, forcedReal: true };
   for (const a of [...APP_RULE_ARMS, ...FIRST_ORDER_ARMS]) foldWalk(one, a.id, walk, { orders: 40, size: 'small' });
   foldWalk(one, 'win_same', { ...walk, spoken: 0, change: ZERO, ruined: true, forced: true }, { orders: 40, size: 'small' });
   assert.equal(ownCheck(one), 0);

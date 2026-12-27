@@ -181,6 +181,24 @@ test('the day: offered at $300 of $10,000, reached at $500, no new trade until m
   assert.equal(walkTwoWorlds(person({ money: 5000, fills: fills.slice(0, 2), candles: hours([[-48, 100, 100, 100, 100]], 60) }), arm('day_next_order')).spoken, 0);
 });
 
+test('what holding costs falls only on what they hold: nothing on a trade the limit kept them from', () => {
+  const fills = [
+    fill(1, 'buy', 30, 100, 0),
+    fill(2, 'sell', 30, 90, 30, -300),
+    fill(3, 'buy', 20, 90, 0),
+    fill(4, 'sell', 20, 80, 20, -200),
+    fill(5, 'buy', 100, 80, 0),
+    fill(7, 'sell', 100, 80, 100, 0),
+  ];
+  const candles = hours([[-48, 100, 100, 100, 100], [1, 100, 100, 90, 90], [3, 90, 90, 80, 80]], 60);
+  const a = person({ money: 10000, fills, candles });
+  a.events.push({ kind: 'funding', atMs: T0 + 6 * HOUR, order: 1, seq: 0, data: { coin: 'BTC', amount: d('-50') } });
+  a.events.sort((x, y) => x.atMs - y.atMs);
+  const w = walkTwoWorlds(a, arm('day_at_once'));
+  assert.equal(usd(w.endReal), 9450);
+  assert.equal(usd(w.end), 9500);
+});
+
 test('a withdrawal later on comes out of what already lies outside, and nothing is counted twice', () => {
   const fills = [fill(1, 'buy', 1, 100, 0), fill(2, 'sell', 1, 100, 1, 0), fill(30, 'buy', 1, 100, 0), fill(31, 'sell', 1, 100, 1, 0)];
   const moves = [{ what: 'withdrawal', amount: '-900', worth: '-900', atMs: T0 + 20 * HOUR }];

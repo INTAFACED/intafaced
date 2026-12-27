@@ -24,6 +24,7 @@ const [candlesFile, moreCandles, outFile] = process.argv.slice(2);
 const shard = Number(process.env.SHARD_INDEX);
 const shards = Number(process.env.SHARD_TOTAL);
 const target = Number(process.env.TARGET_PER_SHARD);
+const PATIENCE_MS = 150_000;
 const startedMs = Date.now();
 const deadlineMs = startedMs + Number(process.env.MAX_MINUTES) * 60_000;
 
@@ -86,18 +87,21 @@ async function candlesAround(coin, from, to, nowMs) {
 
 async function one(addr) {
   count(rollup.seen, 'tried');
-  const fillsRes = await within(reader.fills(addr, 'person'), 65_000);
+  const fillsRes = await within(reader.fills(addr, 'person'), PATIENCE_MS);
   const nowMs = Date.now();
   const whole = fillsRes.fromMs === null;
   const first = classifyAccount({ fills: fillsRes.lines, fillsFromMs: fillsRes.fromMs, nowMs });
   if (first.kind !== 'human') return count(rollup.seen, first.kind);
+  // Once there are enough people for the first three, only somebody with a first order is still of use.
+  const enough = rollup.people >= target;
+  if (enough && !whole) return count(rollup.seen, 'enough, and no first order');
   const yearAgo = nowMs - YEAR_MS;
   const lines = fillsRes.lines;
   const since = Math.max(yearAgo, lines[0].atMs - 7 * DAY_MS);
   const [record, moves, funding] = await Promise.all([
-    within(reader.record(addr, 'person'), 50_000),
-    within(reader.moves(addr, whole ? 0 : since, 'person'), 55_000),
-    within(reader.funding(addr, { fromMs: since, untilMs: nowMs }, 'person'), 55_000),
+    within(reader.record(addr, 'person'), PATIENCE_MS),
+    within(reader.moves(addr, whole ? 0 : since, 'person'), PATIENCE_MS),
+    within(reader.funding(addr, { fromMs: since, untilMs: nowMs }, 'person'), PATIENCE_MS),
   ]);
   const cls = classifyAccount({ fills: lines, moves: moves.lines, recordPoints: record.points, fillsFromMs: fillsRes.fromMs, nowMs, openPositionCount: 0 });
   if (cls.kind !== 'human') return count(rollup.seen, cls.kind);
@@ -113,8 +117,9 @@ async function one(addr) {
   };
 
   // Sentences 1 to 3: the last year of them.
-  const year = reconstructAccount({ ...raw, fills: raw.fills.filter((f) => f.atMs >= yearAgo) }, { candlesByCoin, marketMap });
-  if (year.fills.length > 0 && startingMoney(year) > ZERO) {
+  const year = enough ? null : reconstructAccount({ ...raw, fills: raw.fills.filter((f) => f.atMs >= yearAgo) }, { candlesByCoin, marketMap });
+  if (year === null) count(rollup.seen, 'only for the first order');
+  else if (year.fills.length > 0 && startingMoney(year) > ZERO) {
     if (!rebuiltWell(year).good) count(rollup.leftOut, 'own sums miss by over 1 %');
     else {
       rollup.people += 1;
@@ -134,7 +139,7 @@ async function one(addr) {
   const market = trade && marketMap.get(trade.coin);
   if (!market) return count(rollup.leftOut, 'first order with a hole or on a market of others');
   if (trade.from < since) {
-    const older = await within(reader.funding(addr, { fromMs: trade.from, untilMs: Math.min(nowMs, trade.to) }, 'person'), 55_000);
+    const older = await within(reader.funding(addr, { fromMs: trade.from, untilMs: Math.min(nowMs, trade.to) }, 'person'), PATIENCE_MS);
     if (older === null) return count(rollup.leftOut, 'first order’s funding not told');
     ever.funding = reconstructAccount({ ...raw, funding: older.map(rowOf.funding) }, { candlesByCoin, marketMap }).funding;
   }
@@ -150,9 +155,11 @@ async function one(addr) {
 }
 
 try {
-  await Promise.all(
+  // Somebody half read when the time is up isn't counted: one person is folded in without a pause in between.
+  const over = new Promise((done) => setTimeout(done, deadlineMs + 180_000 - Date.now()));
+  await Promise.race([over, Promise.all(
     Array.from({ length: 3 }, async () => {
-      while (rollup.people < target && Date.now() < deadlineMs && queue.length > 0) {
+      while ((rollup.people < target || rollup.firstOrders < target) && Date.now() < deadlineMs && queue.length > 0) {
         try {
           await one(queue.shift());
         } catch (error) {
@@ -165,7 +172,7 @@ try {
         }
       }
     }),
-  );
+  )]);
 } finally {
   reader.close();
 }

@@ -15,6 +15,8 @@ const ARMS = [...APP_RULE_ARMS, ...FIRST_ORDER_ARMS];
 /** Shares of the money there when it first spoke, in percent. 5 is an edge, so "less than 5 %" is counted and not read off a curve. */
 const PCT = [1, 1.5, 2, 3, 4, 5, 6, 7.5, 10, 15, 20, 30, 50, 75, 100, 200];
 const PER20 = [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20];
+/** What somebody has in the end, in percent of what they had when it first spoke. */
+const LEFT = [0, 1, 5, 10, 20, 30, 40, 50, 60, 75, 100, 150, 200, 400];
 const binOf = (edges, v) => {
   let i = 0;
   while (i < edges.length && v > edges[i]) i += 1;
@@ -62,6 +64,9 @@ const emptyArm = () => ({
   helpedPct: Array(PCT.length + 1).fill(0),
   hurtPct: Array(PCT.length + 1).fill(0),
   per20: Array(PER20.length + 1).fill(0),
+  /** Only of those who lost it all without the sentence: what they have in the end without it and with it. */
+  leftWithout: Array(LEFT.length + 1).fill(0),
+  leftWith: Array(LEFT.length + 1).fill(0),
   bySize: {},
 });
 export const createRollup = () => ({
@@ -112,7 +117,12 @@ export function foldWalk(rollup, id, walk, { orders, size }) {
     by[says] += 1;
     arm[says === 'helped' ? 'helpedPct' : 'hurtPct'][binOf(PCT, pct)] += 1;
   }
-  if (walk.ruinedReal) arm.ruinedWithoutAmongSpoken += 1;
+  if (walk.ruinedReal) {
+    arm.ruinedWithoutAmongSpoken += 1;
+    const share = (end) => (toStatNumber(end) / Math.max(1e-9, toStatNumber(walk.base))) * 100;
+    arm.leftWithout[binOf(LEFT, share(walk.endReal))] += 1;
+    arm.leftWith[binOf(LEFT, share(walk.end))] += 1;
+  }
   if (walk.ruined) arm.ruinedWithAmongSpoken += 1;
   if (walk.ruinedReal && !walk.ruined) {
     arm.saved += 1;
@@ -203,7 +213,7 @@ export function render(rollup) {
     for (const { id: arm } of ARMS.filter((a) => a.sentence === id)) {
       const a = rollup.arms[arm];
       lines.push(
-        `- \`${arm}\`: by size ${JSON.stringify(a.bySize)}; unsure ${a.unsurePeople}, held back ${a.blockedPeople}, stopped ${a.stopped}, capped ${a.capped}, larger than theirs ${a.larger}, not asked ${JSON.stringify(a.silent)}`,
+        `- \`${arm}\`: whoever lost it all without it ends with ${f(middleOf(LEFT, a.leftWithout))} % without and ${f(middleOf(LEFT, a.leftWith))} % with it (middle); by size ${JSON.stringify(a.bySize)}; unsure ${a.unsurePeople}, held back ${a.blockedPeople}, stopped ${a.stopped}, capped ${a.capped}, larger than theirs ${a.larger}, not asked ${JSON.stringify(a.silent)}`,
       );
     }
     lines.push('');
