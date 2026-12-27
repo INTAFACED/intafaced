@@ -1,6 +1,7 @@
 /** The browser's own Back and Forward walk through the rooms and the sheets, and never out of the app while something stands open. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Visit } from '../../base/house.ts';
+import { invitedTo } from '../../base/invited.ts';
 import { pageAt, type Page } from '../columns/trail.ts';
 import { dealOfPage, pressedIn } from '../columns/landed.ts';
 import type { Room } from './palette.tsx';
@@ -13,16 +14,20 @@ export interface Stand {
 const REVIEW: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell']);
 /** A review, an answer or a slip is never opened again by a reload or a link: what was looked at then is no longer so. A trade that came as a link opens itself. */
 const ONCE: ReadonlySet<string> = new Set([...REVIEW, 'done', 'sold', 'told', 'lost', 'taken']);
-const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity', 'account', 'replay']);
+const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity', 'account', 'replay', 'group']);
 /** Where a stand is, for the address: the trade or the coin that lies open, or else the room. */
 export function visitOf(s: Stand): Visit {
   const p = s.trail.findLast((x) => x.k === 'coin' || dealOfPage(x)),
     deal = p && dealOfPage(p);
   if (deal) return { room: 'deal', market: deal.market, ...(deal.id ? { part: deal.id } : {}) };
-  return p?.k === 'coin' ? { room: 'coin', part: p.id } : { room: s.room };
+  if (p?.k === 'coin') return { room: 'coin', part: p.id };
+  const code = s.room === 'group' ? invitedTo() : null;
+  return { room: s.room, ...(code ? { part: code } : {}) };
 }
 /** Where the page opens: where this step of the browser's history stood, or else what the address asks for. */
 export function standAt(at: Visit | undefined): Stand {
+  // Under the door the address says nothing about whose link it was.
+  invitedTo(at);
   const kept = history.state as { glass?: unknown; s?: Stand } | null;
   if (typeof kept?.glass === 'number' && kept.s) {
     const cut = kept.s.trail.findIndex((p) => ONCE.has(p.k));

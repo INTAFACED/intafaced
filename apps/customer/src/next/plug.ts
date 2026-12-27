@@ -9,6 +9,7 @@
  * or removes one alone: this file is the same in the app and in the design ground.
  */
 import type { CopyPart } from './plug/copy.ts';
+import type { GroupPart } from './plug/group.ts';
 import type { ReplayPart } from './plug/replay.ts';
 import type { Deal } from './plug/deal.ts';
 import type { MarketsPart } from './plug/markets.ts';
@@ -1319,6 +1320,8 @@ export interface Plug {
   shared?: import('./plug/shared.ts').Shared;
   /** Isolated ten-minute twin-future replay: `plug/replay.ts`. Absent where the exchange does not offer it. */
   replay?: ReplayPart;
+  /** Trading groups: `plug/group.ts`. Absent where nobody can join one. */
+  group?: GroupPart;
   /** Historical clock for an isolated desk. Quote delivery can be recent while the price is historical. */
   replayAt?: Time;
   /** Until when the minutes after `replayAt` are hidden from whoever looks. With it a chart shows all of that time and keeps the room of what is still to come. */

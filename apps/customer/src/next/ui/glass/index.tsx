@@ -8,6 +8,7 @@ import { onceItRests } from '../../base/press.ts';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { invitedTo } from '../../base/invited.ts';
 import { isOwn } from '../../places.ts';
 import type { Plug } from '../../plug.ts';
 import { Mark } from '../columns/mark.tsx';
@@ -65,6 +66,9 @@ const ReplayRoom = later<{
   leave?: ProductProps['leave'];
   onDeskOpen?: (open: boolean) => void;
 }>(() => import('../replay/asked.tsx').then((m) => m.AskedReplayRoom));
+const GroupRoom = later<{ plug: Plug; code: string; enter(part?: string): void; start(): void; home(): void }>(() =>
+  import('./group.tsx').then((m) => m.GroupRoom),
+);
 const Stage = later<RoomProps>(
   () => import('./stage.tsx').then((m) => m.Stage),
   (p) => p.shut,
@@ -73,7 +77,14 @@ const Tuner = later<{ shut(): void }>(
   () => import('./tuner.tsx').then((m) => m.Tuner),
   (p) => p.shut,
 );
-const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, account: AccountRoom, replay: ReplayRoom };
+const LATER = {
+  markets: MarketsRoom,
+  money: MoneyRoom,
+  activity: ActivityRoom,
+  account: AccountRoom,
+  replay: ReplayRoom,
+  group: GroupRoom,
+};
 /** The rooms of the rail and the account, in the order they are built. */
 const BESIDE = ['markets', 'money', 'activity', 'account'] as const;
 type Beside = (typeof BESIDE)[number];
@@ -82,6 +93,8 @@ const QUIET_WAY: RoomProps = { trail: [], back: () => {}, shut: () => {}, ahead:
 const OPENS = '.glass main button:not([type=submit]), .glass .found button';
 const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
 
+/** Where somebody who came by a leader's link makes their first trade. */
+const FIRST_MARKET = 'BTC-PERP';
 const REVIEW_PAGES: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell']);
 const FORMS = new Set([
   'swap',
@@ -98,13 +111,15 @@ const FORMS = new Set([
   'people',
   'move',
 ]);
-const ICON: Record<Exclude<Room, 'account' | 'replay'>, string> = {
+/** Rooms that no place of the rail leads to. */
+type Apart = 'account' | 'replay' | 'group';
+const ICON: Record<Exclude<Room, Apart>, string> = {
   home: 'M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4',
   markets: 'M3 13l3.600-4.500 3 2.500L15 4M11.200 4H15v3.800',
   money: 'M3 5.500h12v8.500H3zM3 5.500 12 3v2.500M11.800 9.800h.2',
   activity: 'M2.500 9.500h3L7.500 4l3 10 2-4.500h3',
 };
-const NAMES: readonly (readonly [Exclude<Room, 'account' | 'replay'>, string])[] = [
+const NAMES: readonly (readonly [Exclude<Room, Apart>, string])[] = [
   ['home', 'Home'],
   ['markets', 'Markets'],
   ['money', 'Money'],
@@ -129,7 +144,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
   }, [room]);
   // The rooms beside this one are built before anybody goes there. A hidden room asks for nothing and hears of nothing.
   useEffect(() => {
-    if (room === 'replay' || room === 'account' || under) return;
+    if (room === 'replay' || room === 'account' || room === 'group' || under) return;
     const rooms = visited.scope === scope ? visited.rooms : [room];
     const beside = (): Beside[] => {
       const read = plug.who.read(),
@@ -315,7 +330,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                 tall
                 heavy
                 label="Rooms"
-                on={room === 'replay' ? 'home' : room}
+                on={room === 'replay' || room === 'group' ? 'home' : room}
                 set={visit}
                 near={near}
                 of={NAMES.map(
@@ -354,6 +369,16 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                       <MoneyRoom {...props} />
                     ) : r === 'account' ? (
                       <AccountRoom {...props} />
+                    ) : r === 'group' ? (
+                      shown ? (
+                        <GroupRoom
+                          plug={plug}
+                          code={invitedTo(at) ?? ''}
+                          enter={(part) => visit('door', part)}
+                          start={() => leave?.({ room: 'desk', market: FIRST_MARKET })}
+                          home={() => visit('home')}
+                        />
+                      ) : null
                     ) : r === 'replay' ? (
                       shown ? (
                         <main>

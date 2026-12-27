@@ -85,7 +85,7 @@ import './palette.css';
 import { composing, ENTER, keys } from '../../base/keys.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 
-export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay';
+export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay' | 'group';
 interface Props {
   plug: Plug;
   go(p: Page): void;
