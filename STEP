@@ -1,12 +1,11 @@
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
-const lines=['long btc 500 stop two percent below','ich will für 300 dollar bitcoin kaufen','sell all my eth no wait just half','tell me when sol hits 100','buy 100 of eth if it drops to 1500','what is btc at right now','kauf mir für hundert dollar solana mit 5x und stop bei 55'];
+const lines=['what is btc at right now','close everything','put a stop on my btc at 45k','two hundred on sol and two hundred on eth','how much money do i have','is there a pizza place near me','short eth 300 stop 1700 target 1400'];
 for (const [i,l] of lines.entries()) {
   await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
   await page.keyboard.press('Control+a'); await page.keyboard.press('Backspace');
-  const t0=Date.now(); await page.keyboard.type(l,{delay:0}); const took=Date.now()-t0;
+  await page.keyboard.type(l,{delay:0});
   await page.waitForTimeout(1200);
-  const said = await page.evaluate(()=>{ const l=document.querySelector('#found-list')?.parentElement; return (l?.innerText||'none').replace(/\s*\n\s*/g,' | ').slice(0,420); });
-  print(`${l}  [typed in ${took} ms, ${l.length} letters]\n   => ${said}`);
-  if (i===0||i===4||i===6) await t.snap('line'+i);
+  const said = await page.evaluate(()=>{ const f=document.activeElement; let p=f; for(let i=0;i<12&&p&&p.innerText!==undefined&&p.innerText.length<40;i++)p=p.parentElement; return (p?.innerText||'none').replace(/\s*\n\s*/g,' | ').slice(0,420); });
+  print(`${l}\n   => ${said}`);
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 }
+t = await home('phone');
