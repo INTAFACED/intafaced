@@ -19,7 +19,7 @@ import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, rangeOf, spanOf, stamp, dayWord, timeWord, type Moment, type Span } from '../sheet/moment.ts';
-import { ifAll, readNow, uncountedWords } from '../sheet/rows.ts';
+import { ifEach, readNow, uncountedWords, useAhead } from '../sheet/rows.ts';
 import {
   besideOf,
   FOOT,
@@ -253,43 +253,43 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       return lean(a) + (lean(Math.min(40, a + 1)) - lean(a)) * (i - a);
     };
   // One step for each percent, and one on both sides of every stop and target: there the line bends, and nowhere else.
-  const right = useKept(
-    [w > 0, plug, total === null, counted, only, base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
-    () => {
-      if (!w || total === null || counted !== 'all') return null;
-      const n = readNow(plug),
-        stops = [...n.positions.values()]
-          .filter((p) => !only || only.markets.includes(p.market))
-          .flatMap((p) =>
-            (
-              [
-                [p.stop, false],
-                [p.target, true],
-              ] as const
-            ).flatMap(([e, good]) => {
-              const v = e ? toPixel(e.trigger) / toPixel(p.mark) - 1 : 9;
-              return Math.abs(v) <= REACH ? [{ move: v, good }] : [];
+  const sure = w > 0 && total !== null && counted === 'all',
+    right = useAhead(
+      { plug, only, on: sure, now: m.is === 'if' },
+      [base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
+      (n) => {
+        const stops = [...n.positions.values()]
+            .filter((p) => !only || only.markets.includes(p.market))
+            .flatMap((p) =>
+              (
+                [
+                  [p.stop, false],
+                  [p.target, true],
+                ] as const
+              ).flatMap(([e, good]) => {
+                const v = e ? toPixel(e.trigger) / toPixel(p.mark) - 1 : 9;
+                return Math.abs(v) <= REACH ? [{ move: v, good }] : [];
+              }),
+            ),
+          // A coin that is owned bends it where its stop or its order waits.
+          waits = n.lying
+            .filter((c) => !only || c.asset === only.symbol)
+            .flatMap((c) => {
+              const now = c.price ? toPixel(c.price) : 0;
+              return now
+                ? (c.waits ?? []).map((x) => ({ move: toPixel(x.price) / now - 1, good: x.what === 'sell', buys: x.what === 'buy' }))
+                : [];
             }),
-          ),
-        // A coin that is owned bends it where its stop or its order waits.
-        waits = n.lying
-          .filter((c) => !only || c.asset === only.symbol)
-          .flatMap((c) => {
-            const now = c.price ? toPixel(c.price) : 0;
-            return now
-              ? (c.waits ?? []).map((x) => ({ move: toPixel(x.price) / now - 1, good: x.what === 'sell', buys: x.what === 'buy' }))
-              : [];
-          }),
-        met = [...stops, ...waits.filter((x) => !x.buys && Math.abs(x.move) <= REACH)],
-        at = [
-          ...Array.from({ length: 41 }, (_, i) => -REACH + (i / 40) * 2 * REACH),
-          ...[...stops, ...waits].flatMap((q) => [q.move - 0.0002, q.move + 0.0002]),
-        ]
-          .filter((v) => Math.abs(v) <= REACH + 1e-9)
-          .sort((a, b) => a - b);
-      return { stops: met, flat: at.map((v): Bend => ({ move: v, change: ifAll(plug, n, v, only).change })) };
-    },
-  );
+          met = [...stops, ...waits.filter((x) => !x.buys && Math.abs(x.move) <= REACH)],
+          at = [
+            ...Array.from({ length: 41 }, (_, i) => -REACH + (i / 40) * 2 * REACH),
+            ...[...stops, ...waits].flatMap((q) => [q.move - 0.0002, q.move + 0.0002]),
+          ]
+            .filter((v) => Math.abs(v) <= REACH + 1e-9)
+            .sort((a, b) => a - b);
+        return { stops: met, flat: ifEach(plug, n, at, only).map(({ move, change }): Bend => ({ move, change })) };
+      },
+    );
   const l = useLook(),
     [inked, setInked] = useState(false);
   useEffect(() => {
@@ -305,7 +305,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
   });
   const blank = useBlank(ink);
   const [, settle] = useReducer((n: number) => n + 1, 0);
-  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, right, counted, turn, l, marks, gut, note, blank], () => {
+  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, right, sure, counted, turn, l, marks, gut, note, blank], () => {
     const cv = ink.current;
     if (!cv || !w || h < 60 || total === null) return;
     const k = devicePixelRatio || 1,
@@ -330,7 +330,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     step.current = Math.max(0.01, ((s.hi - s.lo) / Math.max(1, bottom - TOP - 8)) * 0.5);
     drawLeft(p, { pts: past, from: now - ms, now, gut, nowX: then, marks }, s, total);
     if (right) drawRight(p, { flat, bent: leaning ? bent : null, stops: right.stops, x0, x1, edge: w }, s);
-    else {
+    else if (!sure) {
       g.font = '500 11px Glass, sans-serif';
       g.textAlign = 'left';
       g.fillStyle = tint('t3', 0.58);
@@ -338,7 +338,8 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     }
     shape.current++;
     // The dot was placed on the scale before this one: in a window of another size it would stand off its line until something moves.
-    if (!was || Math.abs(was.y(total) - s.y(total)) > 0.25 || Math.abs(was.yr(0) - s.yr(0)) > 0.25) settle();
+    if (!was || Math.abs(was.y(total) - s.y(total)) > 0.25 || Math.abs(was.yr(0) - s.yr(0)) > 0.25 || (m.is === 'if' && was.far !== s.far))
+      settle();
   });
   const x = xOf(m),
     stand = useAt((t) => String(t.whole() ?? '')),
