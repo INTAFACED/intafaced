@@ -16,8 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Now and then GitHub's server stops in the middle of a checkout and says nothing for one to three minutes (33 of 454 runs on 26 and
-  # 27 December 2026). Git gives up after 15 silent seconds, and the checkout asks again.
+  # A fetch that says nothing for 15 seconds ends.
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
   GIT_HTTP_LOW_SPEED_TIME: 15
   TURBO_TELEMETRY_DISABLED: 1
@@ -39,9 +38,15 @@ jobs:
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # About one new connection to GitHub in 300 is some fifty times slower than the others, and a checkout then took one to four minutes
+        # (27 December 2026). So it gives up below 1 MB a second for five seconds, and asks again by itself: the next one is fast.
+        env: &slow-ends
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 5
         with:
-          fetch-depth: 0
-          filter: blob:none
+          fetch-depth: 2
+      - name: The history
+        run: bash tooling/ci/history.sh
       - name: Judge on main as it is now
         if: github.event_name == 'pull_request'
         run: |
@@ -159,16 +164,18 @@ jobs:
       models: ${{ steps.models.outputs.run == 'true' && steps.models.outputs.models || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 2
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
         if: github.event_name != 'pull_request'
       # Which files changed needs main's last commits and their folders, not 2,000 branches back to the first day. A base further
       # back than this counts as none, and then everything runs.
       - name: Main's last 300 commits
         if: github.event_name != 'pull_request'
-        run: git fetch --no-tags --quiet --depth=300 --filter=blob:none origin "$GITHUB_SHA" +refs/heads/main:refs/remotes/origin/main
+        run: bash tooling/ci/history.sh 300
       - name: What main's newest green run already tested
         id: base
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -243,6 +250,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -327,6 +335,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
       - uses: ./.github/actions/node-modules
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version && cargo clippy --version
@@ -386,9 +395,12 @@ jobs:
     needs: [changes]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '0' }}
-          filter: ${{ github.event_name == 'pull_request' && '' || 'blob:none' }}
+          fetch-depth: 2
+      - name: Main's last 300 commits, as in "Affected tests"
+        if: github.event_name != 'pull_request'
+        run: bash tooling/ci/history.sh 300
       - uses: ./.github/actions/node-modules
         with:
           save: true
@@ -530,9 +542,12 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
         with:
-          fetch-depth: ${{ matrix.shard == 'changed' && github.event_name != 'pull_request' && '0' || '2' }}
-          filter: ${{ matrix.shard == 'changed' && github.event_name != 'pull_request' && 'blob:none' || '' }}
+          fetch-depth: 2
+      - name: Main's last 300 commits, as in "Affected tests"
+        if: matrix.shard == 'changed' && github.event_name != 'pull_request'
+        run: bash tooling/ci/history.sh 300
       - if: ${{ contains(fromJSON(needs.changes.outputs.evm || '["changed"]'), matrix.shard) }}
         run: bash tooling/ci/prepull-images.sh
       - name: Main's tip
@@ -764,6 +779,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
       - name: Pin gitleaks version
         id: gitleaks-pin
         run: |
@@ -834,6 +850,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
         with:
           fetch-depth: 2 # HEAD^1 is the base side of a PR's merge commit
       - name: Check whether this change touches dependencies
@@ -878,6 +895,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env: *slow-ends
         with:
           persist-credentials: false
       - name: Every model this change reaches
