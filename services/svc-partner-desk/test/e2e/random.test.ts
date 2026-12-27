@@ -558,7 +558,7 @@ it(`${RUNS} random runs, seeds ${FIRST} to ${FIRST + (RUNS - 1) * STEP}`, { time
             used = 0;
           }
           used += 1;
-          await run(lane, seed).catch((error: unknown) => {
+          await run(lane, seed).catch(async (error: unknown) => {
             wrong.push(`seed ${seed}: the run itself failed: ${(error as Error).stack ?? String(error)}`.slice(0, 1_500));
             if (LOG) {
               const orders = await lane.world
