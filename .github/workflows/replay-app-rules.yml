@@ -1,6 +1,6 @@
-# The four sentences that spoke without proof, by the rules the app has on main (project-state#5691). Never merged: it runs on its own branch.
+# The smaller next order after money has left trading, on the people of the first two runs (project-state#5691). Never merged: it runs on its own branch.
 # No person, address or single amount leaves a machine's memory.
-name: App rules on real accounts
+name: The smaller next order on real accounts
 
 on:
   push:
@@ -75,7 +75,7 @@ jobs:
           compression-level: 1
 
   people:
-    name: Machine ${{ matrix.shard }}
+    name: Machine ${{ matrix.shard }}${{ matrix.from_the_end && ' from the end' || '' }}
     needs: [prepare]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -83,6 +83,8 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJson(needs.prepare.outputs.matrix) }}
+        # Both ends of the list: the people of the first two runs.
+        from_the_end: [false, true]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -104,14 +106,14 @@ jobs:
           SHARD_TOTAL: ${{ needs.prepare.outputs.pilot == 'true' && '997' || needs.prepare.outputs.shards }}
           TARGET_PER_SHARD: ${{ needs.prepare.outputs.target }}
           MAX_MINUTES: ${{ needs.prepare.outputs.minutes }}
-          FROM_THE_END: 'true'
+          FROM_THE_END: ${{ matrix.from_the_end }}
         run: |
           node --max-old-space-size=6144 tooling/replay-lines/fetch-shard-app-rules.mjs \
-            "$RUNNER_TEMP/prep/candles-beta2.json.gz" "$RUNNER_TEMP/prep/candles-4h.json.gz" "$RUNNER_TEMP/out/machine-${{ matrix.shard }}.json"
+            "$RUNNER_TEMP/prep/candles-beta2.json.gz" "$RUNNER_TEMP/prep/candles-4h.json.gz" "$RUNNER_TEMP/out/machine-${{ matrix.shard }}-${{ matrix.from_the_end }}.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ needs.prepare.outputs.pilot != 'true' }}
         with:
-          name: machine-${{ matrix.shard }}
+          name: machine-${{ matrix.shard }}-${{ matrix.from_the_end }}
           path: ${{ runner.temp }}/out
           retention-days: 7
 
@@ -132,10 +134,10 @@ jobs:
         with:
           pattern: machine-*
           path: ${{ runner.temp }}/all
-      - run: node tooling/replay-lines/aggregate-app-rules.mjs "$RUNNER_TEMP/all" "$RUNNER_TEMP/report"
+      - run: node tooling/replay-lines/aggregate-follow.mjs "$RUNNER_TEMP/all" "$RUNNER_TEMP/report"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: app-rules-report
+          name: follow-report
           path: ${{ runner.temp }}/report
           retention-days: 14

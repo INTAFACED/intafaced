@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { APP_RULE_ARMS, FIRST_ORDER_ARMS } from './app-rules.mjs';
 import { byChance, createRollup, foldWalk, mergeRollups, ownCheck, render, verdictFor, verdicts } from './app-rules-rollup.mjs';
+import { neededShare, stays } from './follow-rollup.mjs';
 import { parseDec, ZERO } from './money.mjs';
 
 const arm = (more) => {
@@ -57,4 +58,16 @@ test('a sentence has a verdict only where all its fixed values say the same; mac
   sum.arms.win_smaller = arm({ helped: 60, hurt: 120 });
   assert.equal(verdicts(sum).win.verdict, 'can’t be judged from public answers');
   assert.match(render(sum), /After a win/);
+});
+
+test('how many have to follow: the first whole percent at which nobody more is ruined than saved', () => {
+  const same = { helped: 800, hurt: 400, saved: 20, newlyRuined: 120 };
+  // 100 too many without, 50 to spare with: two thirds of them.
+  const taken = { helped: 1300, hurt: 390, saved: 100, newlyRuined: 50 };
+  assert.equal(neededShare(same, taken), 67);
+  assert.equal(neededShare(same, { ...taken, newlyRuined: 101 }), null);
+  assert.equal(neededShare({ ...same, newlyRuined: 20 }, taken), 0);
+  // Nobody is ruined by it, but only from 60 to 40 on is it more than a coin.
+  assert.equal(stays({ helped: 60, hurt: 40, saved: 0, newlyRuined: 0 }), false);
+  assert.equal(stays({ helped: 62, hurt: 38, saved: 0, newlyRuined: 0 }), true);
 });

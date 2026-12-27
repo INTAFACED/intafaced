@@ -59,6 +59,17 @@ export const APP_RULE_ARMS = Object.freeze([
   { id: 'win_same', sentence: 'win', after: 'same' },
   { id: 'win_smaller', sentence: 'win', after: 'smaller' },
 ]);
+/**
+ * After money has left, the app fills in the usual size made smaller by the share that left, for three orders (`base/smaller-next.ts`).
+ * `exact`: they take what is filled in. `less`: only where it is below what they would have typed. After that they go on in their old dollars.
+ */
+export const FOLLOW_ARMS = Object.freeze([
+  ...['0.25', '0.5', '0.75'].flatMap((share) =>
+    ['exact', 'less'].map((follow) => ({ id: `safe_${Number(share) * 100}_follow_${follow}`, sentence: 'safe', share: parseDec(share), after: 'same', follow })),
+  ),
+  { id: 'win_follow_exact', sentence: 'win', after: 'same', follow: 'exact' },
+  { id: 'win_follow_less', sentence: 'win', after: 'same', follow: 'less' },
+]);
 export const FIRST_ORDER_ARMS = Object.freeze(
   ['0.005', '0.01', '0.02', 'own'].flatMap((typed) =>
     ['against', 'for'].map((doubt) => ({ id: `loss_${typed}_${doubt}`, sentence: 'loss', typed, doubt })),
@@ -126,6 +137,31 @@ export function winOffer(trades, since, most) {
   if (latest === null || latest <= ZERO || net < WIN_FROM) return null;
   const move = min(floorCents(net / 3n), floorCents(most));
   return move >= WIN_LEAST && move >= LEAST && move >= FEE * 5n ? move : null;
+}
+
+const FOR_ORDERS = 3;
+const HABIT = { least: 3, most: 10 };
+const HABIT_MS = 7 * DAY_MS;
+const LEAST_FILLED = parseDec('12');
+/**
+ * `base/smaller-next.ts`. `opens`: the orders that opened or added something, the newest first. `moves`: what left trading, below zero
+ * what came in. Null: nothing is suggested.
+ */
+export function smallerNext(opens, moves, equity) {
+  let left = ZERO;
+  let first = Infinity;
+  for (const m of moves) {
+    if (opens.filter((o) => o.at > m.at).length >= FOR_ORDERS) continue;
+    left = add(left, m.out);
+    if (m.out > ZERO) first = Math.min(first, m.at);
+  }
+  const whole = add(equity, left);
+  if (left <= ZERO || equity <= ZERO || left * 100n < whole) return null;
+  const habit = opens.filter((o) => o.at < first).slice(0, HABIT.most).map((o) => o.usd).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  if (habit.length < HABIT.least) return null;
+  const usual = habit[(habit.length - 1) >> 1];
+  const next = floorTo(div(mul(usual, equity, 'floor'), whole, 'floor'), ONE);
+  return next < LEAST_FILLED ? null : { usual, left, next };
 }
 
 // ---------------------------------------------------------------- the price between two events
@@ -284,6 +320,10 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
   let clock = startMs;
   const trades = [];
   const scaleOf = new Map();
+  /** What they placed and what left trading in their world, the newest first, as far back as the app reads. */
+  let opened = [];
+  let flows = [];
+  let suggested = 0;
   const orderWorth = new Map();
   for (const e of events) {
     if (e.kind !== 'fill') continue;
@@ -362,6 +402,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
   const out = (at, amount) => {
     says();
     them.cash = sub(them.cash, amount);
+    flows.unshift({ at, out: amount });
     pot = add(pot, sub(amount, FEE));
     movedOut = add(movedOut, amount);
     lastOut = at;
@@ -406,11 +447,19 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
     if (share === undefined) {
       share = ONE;
       if (spec?.after === 'smaller') share = realNow > ZERO ? min(ONE, max(ZERO, div(eq, realNow, 'floor'))) : ONE;
+      if (spec?.follow && opens === f.size) {
+        const told = smallerNext(opened, flows, eq);
+        const own = orderWorth.get(keyOf(f)) ?? ZERO;
+        if (told && own > ZERO && (spec.follow === 'exact' || told.next < own)) {
+          share = div(told.next, own, 'floor');
+          suggested += 1;
+        }
+      }
       if (eq < ONE && eq < realNow) share = ZERO;
       if (share < ONE && mul(orderWorth.get(keyOf(f)) ?? ZERO, share, 'half-up') < MIN_ORDER) share = ZERO;
       scaleOf.set(keyOf(f), share);
     }
-    if (share === ZERO || eq >= realNow) return share;
+    if (share === ZERO || (share <= ONE && eq >= realNow)) return share;
     // What it needs at the market's highest leverage, with the same allowance the real order showed to be enough.
     const needs = (world) => {
       let sum = ZERO;
@@ -522,7 +571,11 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
 
     if (opens > ZERO) {
       const feeIn = closed > ZERO ? sub(f.usd, mul(f.usd, div(closed, f.size, 'half-up'), 'half-up')) : f.usd;
+      const seen = scaleOf.has(keyOf(f));
+      opened = opened.filter((o) => o.at > f.atMs - HABIT_MS);
+      flows = flows.filter((m) => m.at > f.atMs - HABIT_MS);
       const share = shareOf(f, opens);
+      if (!seen && share > ZERO && closed === ZERO) opened.unshift({ at: f.atMs, usd: mul(orderWorth.get(keyOf(f)) ?? ZERO, scaleOf.get(keyOf(f)) ?? ONE, 'half-up') });
       const long = f.side === 'buy';
       const fresh = r.size === ZERO;
       if (share > ZERO && !p.out) {
@@ -554,14 +607,17 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
     realDay.flow(realEq(), m.worth);
     theirDay.flow(theirWorth(), m.worth);
     real.cash = add(real.cash, m.worth);
-    if (m.worth >= ZERO || !parted || pot === ZERO) them.cash = add(them.cash, m.worth);
-    else {
+    if (m.worth >= ZERO || !parted || pot === ZERO) {
+      them.cash = add(them.cash, m.worth);
+      flows.unshift({ at: m.atMs, out: -m.worth });
+    } else {
       // They take out as much as they really did: from trading what is free there, the rest from what already lies outside.
       const eq = theirEq();
       const free = max(ZERO, sub(eq, portfolioMarginState(openOf(them, marks), eq, marketMap).totalMM));
       const wants = -m.worth;
       const taken = min(wants, free);
       them.cash = sub(them.cash, taken);
+      flows.unshift({ at: m.atMs, out: taken });
       const rest = sub(wants, taken);
       const fromPot = min(rest, pot);
       pot = sub(pot, fromPot);
@@ -631,6 +687,7 @@ export function walkTwoWorlds(account, spec, { ownSums = false, onOwnWithdrawal 
     blocked,
     movedOut,
     pot,
+    suggested,
   };
 }
 

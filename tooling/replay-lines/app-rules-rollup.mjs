@@ -2,7 +2,7 @@
  * Counts and verdicts for `app-rules.mjs`. Only sums leave a machine: no person, no address, no single amount.
  * The verdicts' rules stand in `project-state#5691`, written down before the first run. Nothing here chooses between arms.
  */
-import { APP_RULE_ARMS, FIRST_ORDER_ARMS, verdictOf } from './app-rules.mjs';
+import { APP_RULE_ARMS, FIRST_ORDER_ARMS, FOLLOW_ARMS, verdictOf } from './app-rules.mjs';
 import { abs, toStatNumber, ZERO } from './money.mjs';
 
 export const SENTENCES = Object.freeze({
@@ -54,6 +54,9 @@ const emptyArm = () => ({
   forcedSaved: 0,
   forcedNew: 0,
   silentButDifferent: 0,
+  /** Orders for which the app filled in a smaller size and they took it, and people who met one. */
+  suggested: 0,
+  suggestedPeople: 0,
   unsurePeople: 0,
   blockedPeople: 0,
   stopped: 0,
@@ -82,8 +85,8 @@ export const createRollup = () => ({
   /** People who took out a quarter or more themselves, by how most of their times went on. */
   tookOut: { same: 0, smaller: 0, even: 0, times: { same: 0, smaller: 0 } },
   /** The first three sentences again, only on accounts whose rebuilt end fits the exchange's own count. */
-  near: Object.fromEntries(APP_RULE_ARMS.map((a) => [a.id, emptyArm()])),
-  arms: Object.fromEntries(ARMS.map((a) => [a.id, emptyArm()])),
+  near: Object.fromEntries([...APP_RULE_ARMS, ...FOLLOW_ARMS].map((a) => [a.id, emptyArm()])),
+  arms: Object.fromEntries([...ARMS, ...FOLLOW_ARMS].map((a) => [a.id, emptyArm()])),
 });
 export const count = (into, key, by = 1) => {
   into[key] = (into[key] ?? 0) + by;
@@ -104,6 +107,8 @@ export function foldWalk(rollup, id, walk, { orders, size }, arm = rollup.arms[i
   }
   arm.spoke += 1;
   arm.times += walk.spoken;
+  arm.suggested += walk.suggested ?? 0;
+  if (walk.suggested > 0) arm.suggestedPeople += 1;
   if (walk.unsure > 0) arm.unsurePeople += 1;
   if (walk.blocked > 0) arm.blockedPeople += 1;
   if (walk.stopped) arm.stopped += 1;
@@ -187,7 +192,7 @@ export function verdicts(rollup) {
     }),
   );
 }
-export const ownCheck = (rollup) => ARMS.reduce((sum, a) => sum + rollup.arms[a.id].silentButDifferent, 0);
+export const ownCheck = (rollup) => Object.values(rollup.arms).reduce((sum, a) => sum + a.silentButDifferent, 0);
 
 export function render(rollup) {
   const told = verdicts(rollup);
