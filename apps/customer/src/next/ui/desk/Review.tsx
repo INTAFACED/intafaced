@@ -70,7 +70,7 @@ import { useMeant } from '../columns/meant.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
 import { GuestDoor, useHere, useVisits } from './parts/TakeOver';
 import { briefOf, isBrief } from './glass/brief';
-import { GlassReceipt } from './glass/Receipt';
+import { GlassReceipt, isWaiting } from './glass/Receipt';
 import { Return } from './glass/Return';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
@@ -1820,10 +1820,11 @@ export function Review({
 const isDone = ({ draft: d, preview }: Reviewed, out: Extract<Outcome, { result: 'accepted' }>) =>
   d.do === 'protect'
     ? !!out.protected
-    : cmp(out.filled, '0') > 0 &&
-      !!preview.size &&
-      cmp(out.filled, preview.size) >= 0 &&
-      (d.do !== 'open' || d.stop === 'none' || !!out.protected);
+    : isWaiting(d, out) ||
+      (cmp(out.filled, '0') > 0 &&
+        !!preview.size &&
+        cmp(out.filled, preview.size) >= 0 &&
+        (d.do !== 'open' || d.stop === 'none' || !!out.protected));
 /** The receipt of before the reload, as it stood. */
 export function PastReceipt({ kept, close }: { kept: Kept; close: () => void }) {
   return (

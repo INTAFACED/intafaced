@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cmp } from '../../../base/dec';
 import { stopCap } from '../../../base/stop-words';
-import type { Outcome, Reviewed } from '../../../plug';
+import type { Draft, Outcome, Reviewed } from '../../../plug';
 import { base, Icon, makes, price, units } from '../core';
 import { Return } from './Return';
 
@@ -10,6 +10,9 @@ import { Return } from './Return';
 const STAYS_MS = 2600;
 /** The second click of a double click on "Place order" lands here and does nothing. */
 const BLIND_MS = 600;
+/** A limit order that stands in the book whole: nothing of it filled yet, and the exchange named it. */
+export const isWaiting = (d: Draft, out: Extract<Outcome, { result: 'accepted' }>): boolean =>
+  (d.do === 'open' || d.do === 'close') && d.kind === 'limit' && cmp(out.filled, '0') === 0 && out.orders.length > 0;
 export function GlassReceipt({
   out,
   sealed,
@@ -31,8 +34,13 @@ export function GlassReceipt({
   }, [held]);
   const market = 'market' in d && d.market ? d.market : '',
     at = out.price ? ' at ' + price(out.price) : '';
-  const [title, says] =
-    d.do === 'open'
+  const [title, says] = isWaiting(d, out)
+    ? [
+        `Order placed: ${d.do === 'open' && d.side === 'short' ? 'sell' : d.do === 'open' ? 'buy' : 'close'} ${v.size ? units(v.size) + ' ' : ''}${base(market)}${'price' in d && d.price ? ' at ' + price(d.price) : ''}`,
+        'It waits in Open orders' +
+          (d.do !== 'open' ? '' : d.stop === 'none' ? ' · No stop' : ` · ${stopCap(d.side)} ${price(d.stop)} is set when it fills`),
+      ]
+    : d.do === 'open'
       ? [
           `${d.side === 'long' ? 'Bought' : 'Sold'} ${units(out.filled)} ${base(market)}${at}`,
           d.stop === 'none' ? 'It has no stop.' : `${stopCap(d.side)} ${price(d.stop)} is set`,
