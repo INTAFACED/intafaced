@@ -1,0 +1,25 @@
+// one opening of the desk, filmed: every new picture with its time
+const fs = await import('node:fs');
+const SIZES = { win: { viewport: { width: 1536, height: 730 }, deviceScaleFactor: 1.25 }, mac: { viewport: { width: 1710, height: 980 }, deviceScaleFactor: 2 } };
+const which = globalThis.WHICH ?? ['win', 'mac'];
+for (const size of which) {
+  const ctx = await t.browser.newContext(SIZES[size]);
+  const p = await ctx.newPage();
+  const cdp = await ctx.newCDPSession(p);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: (20e6) / 8, uploadThroughput: 10e6 / 8 });
+  const frames = [];
+  cdp.on('Page.screencastFrame', (f) => { frames.push({ at: f.metadata.timestamp, data: f.data }); cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {}); });
+  let began = 0;
+  cdp.on('Network.requestWillBeSent', (r) => { if (r.type === 'Document' && !began && /trade/.test(r.request.url)) began = r.wallTime; });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1 });
+  await p.goto(kit.PUBLIC + '/trade/futures', { waitUntil: 'commit' });
+  await kit.wait(7000);
+  await cdp.send('Page.stopScreencast');
+  print(size, 'frames', frames.map((f) => Math.round((f.at - began) * 1000)).join(' '));
+  const keep = frames.filter((_, i) => i < 14 || i === frames.length - 1);
+  for (const [i, f] of keep.entries()) fs.writeFileSync('/tmp/' + size + '-' + String(i).padStart(2, '0') + '-' + Math.round((f.at - began) * 1000) + '.jpg', Buffer.from(f.data, 'base64'));
+  print(await p.evaluate(() => JSON.stringify({ paint: performance.getEntriesByType('paint').map((e) => [e.name, Math.round(e.startTime)]), zoom: document.documentElement.style.zoom, w: innerWidth, h: innerHeight, dpr: devicePixelRatio,
+    top: document.querySelector('.topbar')?.getBoundingClientRect().toJSON(), boxes: [...document.querySelectorAll('.summit .box:not([hidden])')].map((b) => [b.dataset.box, b.style.cssText]), main: [document.querySelector('.desk.boxes').clientWidth, document.querySelector('.desk.boxes').clientHeight], keys: Object.keys(localStorage) })));
+  await ctx.close();
+}
