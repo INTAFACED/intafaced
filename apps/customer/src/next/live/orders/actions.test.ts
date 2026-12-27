@@ -193,6 +193,18 @@ describe('close everything', () => {
 });
 
 // Catches: a close that was reviewed on the person's own account sent to the copy that another tab put in its place since, or the other way round.
+// Catches: a close that takes the auto-sell with it and never says so. No other line on the review says it.
+it.each([
+  ['long', '48000', 'Its auto-sell goes with it.'],
+  ['short', '52000', 'Its auto-close goes with it.'],
+] as const)('says in its own sentence what goes when a whole %s closes', async (side, stop, says) => {
+  const tab = exchange().tab();
+  await press(tab, open(BTC, side, '0.4', stop));
+  const made = await reviewed(tab, { do: 'close', market: BTC, share: '1', kind: 'market' });
+  expect(made.preview).toMatchObject({ effect: 'closes', removes: ['stop'] });
+  expect(made.words).toContain(says);
+});
+
 describe('another account comes to stand behind the wallet', () => {
   it('sends nothing that was reviewed on the one before, also when that one is back', async () => {
     const x = exchange();
