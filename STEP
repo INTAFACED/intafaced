@@ -1,0 +1,13 @@
+t = await home('laptop'); page = t.page;
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ZEC-PERP'); await t.settle();
+await page.getByRole('button', { name: 'market', exact: true }).click(); await t.settle();
+const stop = page.getByRole('checkbox', { name: 'Stop' }).first(); if (await stop.isChecked()) await stop.click();
+await page.getByLabel(/^Size/).first().fill('36000'); await t.settle();
+await page.getByRole('button', { name: /^Review/ }).click(); await t.settle();
+print(await kit.squash(page.getByRole('dialog').first()));
+await page.getByRole('dialog').first().getByRole('button', { name: /^Confirm/ }).click(); await t.settle(); await kit.wait(3000);
+if (await kit.vis(page.getByRole('dialog').first())) await page.keyboard.press('Escape');
+const p = (await kit.venueBook(user)).positions[0]; print(p.size, p.entryPrice, p.markPrice, p.unrealisedPnl);
+await page.getByText(/^Positions/).first().click(); await t.settle();
+await t.snap('pos');
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>{const r=b.getBoundingClientRect(); return r.width&&r.y>640&&r.x<1180}).map(b=>`"${(b.textContent||'').trim().slice(0,20)}" ${b.getAttribute('aria-label')||''}`).join(' | ')));
