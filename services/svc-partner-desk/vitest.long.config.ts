@@ -1,0 +1,13 @@
+import { defineConfig, mergeConfig } from 'vitest/config';
+import short from './vitest.config.js';
+
+/** Every situation, and every point where the service can stop. When to run it stands in README.md, "Commands". */
+export default mergeConfig(
+  short,
+  defineConfig({
+    test: {
+      include: ['src/domain/judge.test.ts', 'test/**/*.test.ts'],
+      env: { PARTNER_DESK_SHORT: '', JUDGE_STORIES: process.env.JUDGE_STORIES ?? '2000' },
+    },
+  }),
+);
