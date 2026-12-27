@@ -14,7 +14,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { AccountFeed, type AccountMove } from './account-feed.js';
 import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
-import { ClosedPast, walkPast, type PastQuestion } from './closed-past.js';
+import { ClosedPast, walkPast, type Packing, type PastQuestion } from './closed-past.js';
 import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
@@ -296,6 +296,11 @@ class NobodyWaitsError extends VenueRefusalError {}
 
 /** The server's stream unpacks with Node's zlib; the browser's follows only the trader's own account, which comes unpacked, and never loads it. */
 export type OpenMarketStream = (options: MarketStreamOptions) => HyperliquidMarketStream;
+/** What only a server has. The app's own copy of the reader is built without it. */
+export interface ServerParts {
+  readonly openStream: OpenMarketStream;
+  readonly packing: Packing;
+}
 
 export abstract class HyperliquidCore {
   readonly venue: UserVenueDescriptor;
@@ -314,7 +319,7 @@ export abstract class HyperliquidCore {
   private lastMissRefreshMs = Number.NEGATIVE_INFINITY;
   private readonly shareReads: boolean;
   private readonly weightBudget: WeightBudget | null;
-  /** Null where every read goes out by itself. */
+  /** Null where every read goes out by itself, and in a browser. */
   private readonly closedPast: ClosedPast | null;
   private readonly laneOf: () => VenueLane;
   private readonly callerOf: () => AbortSignal | null;
@@ -360,7 +365,7 @@ export abstract class HyperliquidCore {
   private readonly bookSequences = new Map<string, { lastTimeMs: number; sequence: number; digest: string; dropped: boolean }>();
   readonly chainId: number;
 
-  protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
+  protected constructor(options: HyperliquidTestnetOptions, { openStream, packing }: Partial<ServerParts> = {}) {
     this.baseUrl = assertTestnetUrl(options.baseUrl ?? HL_TESTNET_API_URL);
     this.venue = {
       id: HL_TESTNET_VENUE_ID,
@@ -411,7 +416,7 @@ export abstract class HyperliquidCore {
     if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error(`wallet chain ${String(chainId)} is not a chain id`);
     this.chainId = chainId;
     this.shareReads = options.shareReads === true;
-    this.closedPast = this.shareReads ? new ClosedPast(() => this.clock().getTime()) : null;
+    this.closedPast = this.shareReads && packing ? new ClosedPast(() => this.clock().getTime(), packing) : null;
     this.weightBudget = options.budget ? new WeightBudget(options.budget, this.clock) : null;
     this.laneOf = options.lane ?? (() => 'background');
     this.callerOf = options.caller ?? (() => null);

@@ -1,4 +1,3 @@
-import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import type { Json } from './wire-json.js';
 
 /** One kind of past of one account, since one moment. A venue lists it oldest first and a page at a time. */
@@ -24,12 +23,17 @@ interface Part {
   readonly afterMs: number;
   readonly toMs: number;
   readonly goodUntilMs: number;
-  readonly packed: Buffer;
+  readonly packed: Uint8Array;
 }
 /** What no part holds. It is read from its first moment on, and what belongs to the part before it is there to compare. */
 interface Gap {
   readonly afterMs: number;
   readonly toMs: number | null;
+}
+
+export interface Packing {
+  pack(text: string): Uint8Array;
+  unpack(packed: Uint8Array): string;
 }
 
 interface Read {
@@ -40,9 +44,6 @@ interface Read {
 
 /** 2,000 trades take about 100 KB. */
 const MOST_BYTES = 48 * 1024 * 1024;
-
-const pack = (rows: readonly Json[]): Buffer => deflateRawSync(JSON.stringify(rows), { level: 1 });
-const unpack = ({ packed }: Part): readonly Json[] => JSON.parse(inflateRawSync(packed).toString('utf8'));
 
 /** The past as the venue lists it, one page after another. `read` gets everything so far, also when a page can't be had. */
 export async function walkPast(q: PastQuestion, { afterMs, toMs }: Gap, read?: (sofar: Read) => void): Promise<Json[]> {
@@ -81,6 +82,7 @@ export class ClosedPast {
 
   constructor(
     private readonly clock: () => number,
+    private readonly packing: Packing,
     private readonly mostBytes = MOST_BYTES,
   ) {}
 
@@ -92,7 +94,7 @@ export class ClosedPast {
     this.set(q.key, parts);
     if (parts.length === 0) return walkPast(q, whole, (sofar) => this.keep(q, whole, sofar));
 
-    const held = parts.map((part) => ({ ...part, rows: unpack(part) }));
+    const held = parts.map((part) => ({ ...part, rows: this.unpacked(part) }));
     const gaps: Gap[] = [];
     let afterMs = whole.afterMs;
     for (const part of parts) {
@@ -124,6 +126,10 @@ export class ClosedPast {
     return [...told, ...read].sort((a, b) => a.afterMs - b.afterMs).flatMap(({ rows }) => rows);
   }
 
+  private unpacked({ packed }: Part): readonly Json[] {
+    return JSON.parse(this.packing.unpack(packed));
+  }
+
   /** What took more than one page to read, as far as it is over. Of a read that broke off, the last moment may lack rows. */
   private keep(q: PastQuestion, { afterMs }: Gap, { rows, ended }: Read): void {
     const before = this.pasts.get(q.key) ?? [];
@@ -145,7 +151,7 @@ export class ClosedPast {
     const parts = spans.flatMap(({ goodUntilMs, rows: over, ...span }): Part[] =>
       goodUntilMs === null || before.some((other) => span.toMs > other.afterMs && span.afterMs < other.toMs)
         ? []
-        : [{ ...span, goodUntilMs, packed: pack(over) }],
+        : [{ ...span, goodUntilMs, packed: this.packing.pack(JSON.stringify(over)) }],
     );
     this.set(
       q.key,

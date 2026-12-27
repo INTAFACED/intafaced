@@ -101,7 +101,7 @@ import {
   HOUR_MS,
   NO_ACCOUNT,
   type HyperliquidTestnetOptions,
-  type OpenMarketStream,
+  type ServerParts,
   type Json,
   type Traded,
   numberOfOrder,
@@ -319,8 +319,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   private readonly longLedgers = new Map<string, LongLedger>();
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
 
-  protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
-    super(options, openStream);
+  protected constructor(options: HyperliquidTestnetOptions, parts?: Partial<ServerParts>) {
+    super(options, parts);
   }
 
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
