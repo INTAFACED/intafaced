@@ -332,9 +332,13 @@ export class Stage implements Drawn {
         if (!this.pointer) this.lay('over');
       }),
     );
+    // It also speaks once at the start. The chart may stand by then: only if its size is another one is it drawn again (`measure`).
+    let heard = false;
     const size = new ResizeObserver(() => {
       this.needMeasure = true;
-      this.redraw();
+      if (heard) this.redraw();
+      else wake(this, this.win);
+      heard = true;
     });
     size.observe(host);
     this.ends.push(() => size.disconnect(), this.listen());
