@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { still } from '../../base/known';
 import type { Plug } from '../../plug';
-import type { ReplayPart, ReplayScenarioPublic } from '../../plug/replay';
+import type { ReplayScenarioPublic } from '../../plug/replay';
 import { Guard } from '../columns/guard';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -58,18 +58,20 @@ async function room(phone: boolean, refused = 0) {
     return { default: () => <p>The desk stands</p> };
   });
   const { ReplayRoom } = await import('./index');
-  const replay: ReplayPart = {
-    ownOwner: still({ is: 'known', value: { address: `0x${'1'.repeat(40)}`, unknown: false }, at: 0 }),
-    scenarios: async () => ({ ok: true, value: [] }),
-    scenario: async () => ({ ok: false, words: 'unused' }),
-    fromAddress: async () => ({ ok: false, words: 'unused' }),
-    ownAccount: () => new Promise((r) => (found = () => r({ ok: true, value: { ok: true, scenario: SCENARIO } }))),
-    run: async () => ({ ok: false, words: 'unused' }),
+  const plug: Partial<Plug> = {
+    replay: {
+      ownOwner: still({ is: 'known', value: { address: `0x${'1'.repeat(40)}`, unknown: false }, at: 0 }),
+      scenarios: async () => ({ ok: true, value: [] }),
+      scenario: async () => ({ ok: false, words: 'unused' }),
+      fromAddress: async () => ({ ok: false, words: 'unused' }),
+      ownAccount: () => new Promise((r) => (found = () => r({ ok: true, value: { ok: true, scenario: SCENARIO } }))),
+      run: async () => ({ ok: false, words: 'unused' }),
+    },
   };
   await act(async () =>
     root.render(
       <Guard>
-        <ReplayRoom plug={{ replay } as unknown as Plug} back={() => {}} phone={phone} trade={TRADE} />
+        <ReplayRoom plug={plug as Plug} back={() => {}} phone={phone} trade={TRADE} />
       </Guard>,
     ),
   );
