@@ -428,8 +428,8 @@ export function Source({ phone = false }: { phone?: boolean }) {
             'Your copy'
           ) : (
             <>
-              {label}
-              {snapshot && !info?.address ? ', public on Hyperliquid' : ''}
+              {/* Whose it is was the first question of three who came for the first time. */}
+              {snapshot && !info?.address ? 'A public Hyperliquid account, address\u00a0withheld' : label}
               {time ? (snapshot ? ' · Read ' : ' · ') + hour(time) : ''}
               {snapshot ? (moves ? ' · Prices\u00a0live' : '') : ' · Your copy'}
               {snapshot && (read?.asks || read?.visiting) ? ' · Look\u00a0only' : ''}

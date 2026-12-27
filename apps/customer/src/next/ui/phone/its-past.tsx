@@ -87,7 +87,7 @@ export function ItsPast(): JSX.Element | null {
             name={baseOf(plug, of.symbol)}
             sub={`${figure(of.size)} ${of.side} then`}
             b={!left ? 'None now' : `${figure(left.size)}${same ? '' : ` ${left.side}`} now`}
-            d={change === null ? 'Turned around' : isZero(change) ? 'Unchanged' : pct(change)}
+            d={!left ? null : change === null ? 'Turned around' : isZero(change) ? 'Unchanged' : pct(change)}
           />
         ))}
         {closed.length > FEW && !all ? (

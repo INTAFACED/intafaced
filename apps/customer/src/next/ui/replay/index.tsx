@@ -654,8 +654,8 @@ export function ReplayRoom({
         <div className="rp-modal-sec">
           <div className="rp-modal-sec-row">
             <div>
-              <b>Verify identical runs</b>
-              <small>Run the same decision twice to verify zero drift.</small>
+              <b>Same decision, same result?</b>
+              <small>Runs your decision twice and compares the two to the cent.</small>
             </div>
             <button
               type="button"
@@ -663,7 +663,7 @@ export function ReplayRoom({
               disabled={running}
               onClick={() => void runDecision(result ? lastDecision : null, result ? lastDecision : null)}
             >
-              {running ? 'Running…' : 'Prove identical'}
+              {running ? 'Running…' : 'Run it twice'}
             </button>
           </div>
         </div>

@@ -293,6 +293,26 @@
   }
 }
 
+/* A phone on its side has no height to give away: there the line stands beside the buttons. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ph .c-acts:has(.tn-line:not([hidden])) {
+    display: flex;
+    gap: 8px;
+    &::before {
+      height: calc(var(--foot) + 70px);
+    }
+    & .tn-line,
+    & .c-bar {
+      flex: 1 1 0;
+      min-width: 0;
+      margin: 0;
+    }
+  }
+  .ph .sh-body:has(~ .c-acts .tn-line:not([hidden])) .sh-end.tall {
+    padding-bottom: 0;
+  }
+}
+
 /* ---- in it ---- */
 .ph .tn-room {
   min-height: calc(100dvh - var(--top));

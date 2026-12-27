@@ -37,6 +37,9 @@ import {
 import { Happened } from './happened';
 import { displayedChange, fillTotals, marketRows, receiptView, stepBreakdown, visibleStepMarkets } from './receipt';
 
+/** The name of a decision in the middle of a sentence. The coin in it keeps its capitals. */
+const midway = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
+
 const DURATION_MS = 10_000;
 const DESKTOP_VISIBLE_MARKETS = 7;
 
@@ -170,7 +173,7 @@ function VerdictSentence({
   if (decided !== undefined && !identical)
     return <Decided decision={decided} difference={difference} side={side} gerund={gerund} theirs={theirs} />;
   if (identical) {
-    return <>Running {changedName.toLowerCase()} twice gave the exact same result.</>;
+    return <>Running {midway(changedName)} twice gave the exact same result.</>;
   }
   const who = ownAccount ? 'you' : 'this account';
   const c = cmp(round(difference, 2, 'half-up'), '0');
@@ -752,7 +755,7 @@ export function OutcomeView({
                   {racing.head}
                   <span className="rp-cents">{racing.cents}</span>
                 </div>
-                <p>{nothing ? 'Do nothing vs closing' : `${changedName} vs ${baselineName.toLowerCase()}`}</p>
+                <p>{nothing ? 'Do nothing vs closing' : `${changedName} vs ${midway(baselineName)}`}</p>
               </>
             )
           }
@@ -845,7 +848,7 @@ export function OutcomeView({
               <span className="rp-cents">{heroSplit.cents}</span>
             </div>
             <div className="rp-ph-lead">
-              {changedName} vs {baselineName.toLowerCase()}
+              {changedName} vs {midway(baselineName)}
             </div>
             <div className="rp-ph-chart-race">
               <DualRaceChart
@@ -1053,8 +1056,8 @@ export function OutcomeView({
           <div className="rp-race-head">
             <div className="rp-race-lead">
               <div className="rp-eyebrow">
-                {nothing ? 'You did nothing. Closing would have changed' : `${changedName} vs ${baselineName.toLowerCase()}`} ·{' '}
-                {clock(step.atMs)} · {minuteNum} of 10 min
+                {nothing ? 'You did nothing. Closing would have changed' : `${changedName} vs ${midway(baselineName)}`} · {clock(step.atMs)}{' '}
+                · {minuteNum} of 10 min
               </div>
               <div className={`rp-race-figure ${heroTone}`}>
                 {heroSplit.head}
