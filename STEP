@@ -1,0 +1,36 @@
+const url = 'https://app.local-test.invalid';
+const tk = page.locator('.ticket:visible').first();
+const read = async (what) => print(what, '| size', await tk.locator('[data-label="Size"] input').first().inputValue().catch(() => '?'), '| line', JSON.stringify(await tk.locator('.smallerLine').allInnerTexts()));
+const kept = async () => print('kept', await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.includes('usual-size')).map(([k, v]) => k.split(':').length + ' parts: ' + v).join(' / ') || 'nothing'));
+const desk = async (m = 'BTC') => { await page.goto(url + '/trade/futures?symbol=' + m + '-PERP'); await page.waitForTimeout(6000); };
+const order = async (size) => {
+  await tk.locator('.method button').filter({ hasText: /market/i }).first().click({ timeout: 3000 }).catch(() => {});
+  if (size) await tk.locator('[data-label="Size"] input').first().fill(String(size));
+  await page.waitForTimeout(900);
+  await tk.locator('button.cta').first().click(); await page.waitForTimeout(1200);
+  await page.locator('button.primary').filter({ hasText: /Confirm/ }).first().click();
+  const d = page.locator('button').filter({ hasText: /^Done/ }).first(); await d.waitFor({ timeout: 15000 }); await d.click(); await page.waitForTimeout(700);
+};
+const hold = async () => {
+  await page.locator('button:visible').filter({ hasText: /^Review.*Enter$/ }).first().click(); await page.waitForTimeout(2000);
+  const h = page.locator('button:visible').filter({ hasText: /^Hold/ }).first(); print((await h.innerText()).split('\n')[0]);
+  const b = await h.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up(); await page.waitForTimeout(5000);
+};
+const money = async () => { await page.goto(url + '/money'); await page.waitForTimeout(3500); };
+const takeOut = async (much) => {
+  await money();
+  const w = page.locator('button:visible').filter({ hasText: /^Withdraw$/ }).first();
+  if (await w.count()) await w.click(); else await page.locator('button[aria-label="The other way round"]:visible').first().click();
+  await page.waitForTimeout(1000);
+  await page.locator('input[placeholder="0"]:visible').first().fill(String(much)); await page.waitForTimeout(900); await hold();
+};
+await desk(); await tk.locator('.unitNow').first().click(); await page.waitForTimeout(700);
+await tk.locator('button').filter({ hasText: /^USDC$/ }).first().click(); await page.waitForTimeout(500);
+for (const s of [1000, 900, 1200]) await order(s);
+await kept(); await takeOut(5000); await kept();
+
+const pressed = () => tk.locator('.smallerLine button').getAttribute('aria-pressed', { timeout: 2000 }).catch(() => 'none');
+await desk('ETH'); await read('desk, 5000 out'); print('pressed', await pressed()); print(await t.snap('n1'));
+await order(100); await read('desk, right after an order'); print('pressed', await pressed()); print(await t.snap('n2'));
+await tk.locator('.smallerLine button').click(); await page.waitForTimeout(600); await read('desk, pressed'); print('pressed', await pressed()); print(await t.snap('n3'));
+await order(); await read('desk, after the pressed one went out'); await kept();
