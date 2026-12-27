@@ -37,6 +37,7 @@ import type { OrderLink } from './spot/order-links.js';
 import { privateRead, privateWith, privateWrite, publicRead } from './route-inventory.js';
 import { attachRecurringRestRoutes } from './recurring/recurring-rest.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
+import { attachGroupRoutes, type Groups } from './partner-desk/groups.js';
 import { attachUserVenueRoutes, type UserVenueRestDeps } from './venue/user-venue-rest.js';
 import type { ActiveUsers } from './venue/active-users.js';
 import { attachAgentAccountRoutes } from './venue/agent-account-rest.js';
@@ -73,6 +74,7 @@ export interface PrivateRestDeps {
   ledgerPages?: LedgerPages;
   recurring?: RecurringBuys | null;
   userVenue?: UserVenueRouter | null;
+  groups?: Groups | null;
   userVenueSlippageCapBps?: number | null;
   userVenueSpreadLimitBps?: number | null;
   agentAccounts?: AgentAccounts | null;
@@ -688,6 +690,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     builderFeesOf: deps.venueBuilderFees ?? null,
     coverParts: (req, principal) => deps.venueProtections?.coverParts(principal, contextFrom(req).region) ?? null,
   });
+  attachGroupRoutes(app, deps.groups ?? null, { requirePrincipal, requireTradeJurisdiction: requireVenueJurisdiction });
   attachAgentAccountRoutes(
     app,
     deps.agentAccounts ?? null,

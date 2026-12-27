@@ -296,6 +296,7 @@ export function wireUserVenue(deps: {
   return {
     userVenueDoors,
     partnerDesk,
+    groups: partnerDesk && userVenue ? partnerDesk.groups(userVenue) : null,
     venueLeft: (userId: string) => readVenueLeft({ doors: userVenueDoors, wallets: walletConnection ?? signedWallets }, userId),
     ownWallets: new OwnWallets({
       doors: userVenueDoors,

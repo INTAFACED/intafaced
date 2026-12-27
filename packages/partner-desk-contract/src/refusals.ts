@@ -55,6 +55,7 @@ export const REFUSALS = {
   'order.attempt_old': 'CONFLICT',
   'order.signer_not_yours': 'FORBIDDEN',
   'order.terms_unknown': 'CONFLICT',
+  'order.other_exchange': 'CONFLICT',
   'statement.period_invalid': 'BAD_REQUEST',
   'statement.version_unknown': 'NOT_FOUND',
   'statement.closes_by_itself': 'PRECONDITION_FAILED',

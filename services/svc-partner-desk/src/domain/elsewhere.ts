@@ -34,6 +34,9 @@ const keyOf = (cloid: string): string => `placed elsewhere ${cloid}`;
 
 /** Writes down orders that went out from INTAFACED's own desk, so that they are followed like ours. Telling the same one again changes nothing. */
 export async function placedElsewhere(ctx: Context, told: OrdersPlacedElsewhere): Promise<{ recorded: number; known: number }> {
+  const reads = ctx.env.PARTNER_DESK_PRACTICE === 'on' ? 'intafaced-practice' : 'hyperliquid-testnet';
+  if (told.network !== reads)
+    throw new Refusal('order.other_exchange', `These orders went to ${told.network}, and this service reads ${reads}.`);
   const account = told.account.toLowerCase();
   const preparedMs = Date.parse(told.preparedAt);
   const result = await ctx.sql.begin(async (tx) => {

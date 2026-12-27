@@ -343,30 +343,15 @@ export async function join(
   // the exchange takes only from an account, comes after the deposit: see `acceptSplit`.
   const isThere = await ctx.venue.hasAccount(account);
   const now = await ctx.venue.time();
-  return ctx.sql
-    .begin(async (tx) => {
-      const [desk] = await tx<{ leader: string }[]>`SELECT leader FROM partner_desk.desks WHERE id = ${deskId} FOR SHARE`;
-      const split = await splitOf(tx, deskId);
-      if (sure(desk).leader === account || split.recipients.some((r) => r.address === account) || split.builder === account)
-        throw new Refusal(
-          'member.earns_from_desk',
-          'This wallet is paid by the group, so it can’t trade in it. Use another wallet to trade.',
-        );
-      if (split.version !== input.splitVersion)
-        throw new Refusal('invite.terms_changed', 'The terms changed after you opened the invitation. Read the new ones, then join.');
-      const [active] = await tx<{ id: string; desk_id: string }[]>`
-        SELECT id, desk_id FROM partner_desk.members WHERE account = ${account} AND left_at IS NULL FOR UPDATE`;
-      if (active && active.desk_id !== deskId)
-        throw new Refusal('member.already_in_a_desk', 'This wallet is already in another group. Leave that one first.');
-      let memberId = active?.id;
-      if (memberId === undefined) {
-        const [row] = await tx<{ id: string }[]>`
-          INSERT INTO partner_desk.members (desk_id, account, agreed_max_tenths_bp, accepted_version, came_by)
-          VALUES (${deskId}, ${account}, ${split.feeTenthsBp}, ${split.version}, ${input.trade ?? null}) RETURNING id`;
-        memberId = sure(row).id;
-      } else {
-        await tx`UPDATE partner_desk.members SET agreed_max_tenths_bp = ${split.feeTenthsBp}, accepted_version = ${split.version} WHERE id = ${memberId}`;
-      }
+  return onceIn(
+    ctx.sql.begin(async (tx) => {
+      const { memberId, split } = await enter(tx, {
+        account,
+        deskId,
+        version: input.splitVersion,
+        most: (fee) => fee,
+        cameBy: input.trade ?? null,
+      });
       const approval = isThere
         ? await newApproval(tx, now, {
             memberId,
@@ -379,12 +364,48 @@ export async function join(
           })
         : null;
       return { deskId, account, splitVersion: split.version, terms: termsOf(split), approval: approval && approvalView(approval) };
-    })
-    .catch((error: unknown) => {
-      if (isUniqueViolation(error, 'members_one_active_desk'))
-        throw new Refusal('member.already_in_a_desk', 'You joined a group a moment ago. Reload the page.');
-      throw error;
-    });
+    }),
+  );
+}
+
+/** Two joins of one wallet at the same moment: the database lets one in. */
+export const onceIn = <T>(joining: Promise<T>): Promise<T> =>
+  joining.catch((error: unknown) => {
+    if (isUniqueViolation(error, 'members_one_active_desk'))
+      throw new Refusal('member.already_in_a_desk', 'You joined a group a moment ago. Reload the page.');
+    throw error;
+  });
+
+/** Makes somebody a member on the terms they read, or keeps them one. Both ways in go through here: this page, and INTAFACED's app. */
+export async function enter(
+  tx: Tx,
+  {
+    account,
+    deskId,
+    version,
+    most,
+    cameBy,
+  }: { account: string; deskId: string; version: number; most: (feeTenthsBp: number) => number; cameBy: string | null },
+): Promise<{ memberId: string; split: Awaited<ReturnType<typeof splitOf>> }> {
+  const [desk] = await tx<{ leader: string }[]>`SELECT leader FROM partner_desk.desks WHERE id = ${deskId} FOR SHARE`;
+  const split = await splitOf(tx, deskId);
+  if (sure(desk).leader === account || split.recipients.some((r) => r.address === account) || split.builder === account)
+    throw new Refusal('member.earns_from_desk', 'This wallet is paid by the group, so it can’t trade in it. Use another wallet to trade.');
+  if (split.version !== version)
+    throw new Refusal('invite.terms_changed', 'The terms changed after you opened the invitation. Read the new ones, then join.');
+  const [active] = await tx<{ id: string; desk_id: string }[]>`
+    SELECT id, desk_id FROM partner_desk.members WHERE account = ${account} AND left_at IS NULL FOR UPDATE`;
+  if (active && active.desk_id !== deskId)
+    throw new Refusal('member.already_in_a_desk', 'This wallet is already in another group. Leave that one first.');
+  const agreed = most(split.feeTenthsBp);
+  if (active) {
+    await tx`UPDATE partner_desk.members SET agreed_max_tenths_bp = ${agreed}, accepted_version = ${split.version} WHERE id = ${active.id}`;
+    return { memberId: active.id, split };
+  }
+  const [row] = await tx<{ id: string }[]>`
+    INSERT INTO partner_desk.members (desk_id, account, agreed_max_tenths_bp, accepted_version, came_by)
+    VALUES (${deskId}, ${account}, ${agreed}, ${split.version}, ${cameBy}) RETURNING id`;
+  return { memberId: sure(row).id, split };
 }
 
 async function builderOf(ctx: Context, deskId: string): Promise<string> {

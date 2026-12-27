@@ -2,16 +2,30 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
-import { PARTNER_DESK_PLACED_ELSEWHERE, PARTNER_DESK_TERMS_OF_ACCOUNT } from '@intafaced/partner-desk-contract';
+import {
+  PARTNER_DESK_GROUP_BY_CODE,
+  PARTNER_DESK_GROUP_OF_ACCOUNT,
+  PARTNER_DESK_JOIN_FROM_APP,
+  PARTNER_DESK_LEAVE_FROM_APP,
+  PARTNER_DESK_PLACED_ELSEWHERE,
+  PARTNER_DESK_TERMS_OF_ACCOUNT,
+} from '@intafaced/partner-desk-contract';
 import type { z } from 'zod';
 import type { Context } from './context.js';
 import { deskTermsOf, placedElsewhere } from './domain/elsewhere.js';
+import { groupByCode, groupOfAccount, joinFromApp, leaveFromApp } from './domain/in-app.js';
 import type { PartnerDeskEnv } from './env.js';
 import { Refusal } from './errors.js';
 
-type ServiceRecord = typeof PARTNER_DESK_TERMS_OF_ACCOUNT | typeof PARTNER_DESK_PLACED_ELSEWHERE;
+type ServiceRecord =
+  | typeof PARTNER_DESK_TERMS_OF_ACCOUNT
+  | typeof PARTNER_DESK_PLACED_ELSEWHERE
+  | typeof PARTNER_DESK_GROUP_BY_CODE
+  | typeof PARTNER_DESK_GROUP_OF_ACCOUNT
+  | typeof PARTNER_DESK_JOIN_FROM_APP
+  | typeof PARTNER_DESK_LEAVE_FROM_APP;
 
-/** The two calls that INTAFACED's own services make. Without a secret or a keyring in the settings nobody can make them. */
+/** The calls that INTAFACED's own services make. Without a secret or a keyring in the settings nobody can make them. */
 export function serviceCalls(
   app: FastifyInstance,
   ctx: Context,
@@ -28,6 +42,24 @@ export function serviceCalls(
   app.post(PARTNER_DESK_PLACED_ELSEWHERE.path, async (req) => {
     mayCall(PARTNER_DESK_PLACED_ELSEWHERE, req);
     return placedElsewhere(ctx, parsed(PARTNER_DESK_PLACED_ELSEWHERE.input, req.body));
+  });
+  app.post(PARTNER_DESK_GROUP_BY_CODE.path, async (req) => {
+    mayCall(PARTNER_DESK_GROUP_BY_CODE, req);
+    return { group: await groupByCode(ctx, parsed(PARTNER_DESK_GROUP_BY_CODE.input, req.body).code) };
+  });
+  app.post(PARTNER_DESK_GROUP_OF_ACCOUNT.path, async (req) => {
+    mayCall(PARTNER_DESK_GROUP_OF_ACCOUNT, req);
+    return { group: await groupOfAccount(ctx, parsed(PARTNER_DESK_GROUP_OF_ACCOUNT.input, req.body).account.toLowerCase()) };
+  });
+  app.post(PARTNER_DESK_JOIN_FROM_APP.path, async (req) => {
+    mayCall(PARTNER_DESK_JOIN_FROM_APP, req);
+    const input = parsed(PARTNER_DESK_JOIN_FROM_APP.input, req.body);
+    return { group: await joinFromApp(ctx, { ...input, account: input.account.toLowerCase() }) };
+  });
+  app.post(PARTNER_DESK_LEAVE_FROM_APP.path, async (req) => {
+    mayCall(PARTNER_DESK_LEAVE_FROM_APP, req);
+    const { account, code } = parsed(PARTNER_DESK_LEAVE_FROM_APP.input, req.body);
+    return { group: await leaveFromApp(ctx, { account: account.toLowerCase(), code }) };
   });
 }
 

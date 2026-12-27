@@ -3,6 +3,7 @@ import type { Sql } from 'postgres';
 import type { JobHost } from '../futures/job-host.js';
 import type { UserVenueDoor } from '../venue/user-venue-door.js';
 import { SqlLeaderPartOrders, finishLeaderParts } from './desk-orders.js';
+import { Groups } from './groups.js';
 import { DeskUnavailable, LeaderParts, SqlLastKnownTerms, createPartnerDeskClient } from './desk-terms.js';
 
 const EVERY_MS = 5_000;
@@ -31,6 +32,7 @@ export function wirePartnerDesk(deps: {
   });
   return {
     leaderParts,
+    groups: (door: UserVenueDoor) => new Groups({ desk, leaderParts, door }),
     schedule(host: JobHost, doors: readonly UserVenueDoor[]): void {
       host.every('venue.leader_parts', EVERY_MS, async () => {
         const venues = await Promise.all(doors.map((door) => door.venue()));

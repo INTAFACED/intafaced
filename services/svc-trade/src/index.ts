@@ -870,6 +870,7 @@ registerPrivateRest(app, {
   subAccountBalances: (subAccountId) => ledger.balances('subaccount', subAccountId),
   recurring: recurringBuys,
   userVenue: userVenueRouter,
+  groups: userVenueWiring.groups,
   agentAccounts,
   agentOrders,
   agentActivity,

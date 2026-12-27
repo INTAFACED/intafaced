@@ -358,6 +358,10 @@ interface TradesWatch {
 const TRADES_WATCH_HELD = 30;
 
 export type UserVenueDoorCode =
+  | 'trade.group_off'
+  | 'trade.group_changed'
+  | 'trade.group_unread'
+  | 'trade.group_refused'
   | 'trade.instant_cap_unset'
   | 'trade.instant_cap_invalid'
   | 'trade.instant_over_cap'
