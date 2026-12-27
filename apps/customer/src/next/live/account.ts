@@ -319,12 +319,15 @@ function guardsOf(position: VenuePosition, orders: readonly VenueOrder[]): Guard
  * By market, the time of the orders that were on the page when this page last sent one there: the exchange's own time, because this computer's clock may be
  * wrong. Until newer ones are read they say nothing about what stands there now, and a trade without a stop among them may have one.
  */
-const sentAfter = new Map<string, number>();
+const sentAfter = new Map<string, { readonly at: number; readonly by: number }>();
 export function orderSent(market: string): void {
   const seen = openOrders((one) => one.read());
-  if (has(seen)) sentAfter.set(market, seen.at);
+  if (has(seen)) sentAfter.set(market, { at: seen.at, by: performance.now() });
 }
-const mayMiss = (market: string, orders: { readonly at: number }): boolean => orders.at <= (sentAfter.get(market) ?? -1);
+const mayMiss = (market: string, orders: { readonly at: number }): boolean => orders.at <= (sentAfter.get(market)?.at ?? -1);
+/** They are asked for as soon as the order is answered. Longer than this, and they count as orders that can't be read. */
+const COME_MS = 5_000;
+const comesSoon = (market: string): boolean => performance.now() - (sentAfter.get(market)?.by ?? -Infinity) < COME_MS;
 
 const BPS = dec('10000')!;
 
@@ -379,6 +382,7 @@ export function positionOf(
     ...(fired ? { fired } : {}),
     guards: orders ? guardsOf(one, orders) : [],
     guardsRead: !has(open) || (!stop && mayMiss(one.symbol, open)) ? 'unknown' : open.late ? 'old' : 'known',
+    ...(has(open) && !open.late && !stop && mayMiss(one.symbol, open) && comesSoon(one.symbol) ? { guardsCome: true } : {}),
     paid,
     ...(sum?.parted ? { taken: sum.realised } : {}),
     openedAt: sum?.from ?? null,

@@ -4,7 +4,7 @@
  * it is gone: so is this.
  */
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire, enableCompileCache, flushCompileCache } from 'node:module';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
@@ -45,6 +45,9 @@ const settings = new Promise((resolve) => {
   });
   process.stdin.once('end', () => process.exit(0));
 });
+// What Node has made of the code is kept for the next server, which loads while a test works and should take little from it. Node would write it
+// down when a process ends, and these are killed.
+enableCompileCache();
 // In the folder it was started in, which can be another checkout of this service.
 const server = pathToFileURL(`${process.cwd()}/dist/index.js`);
 for (const [, from] of readFileSync(server, 'utf8').matchAll(/^import .* from '(.+)';$/gm))
@@ -53,5 +56,6 @@ for (const [, from] of readFileSync(server, 'utf8').matchAll(/^import .* from '(
 // address leads nowhere.
 createRequire(server)('fastify')({ logger: { level: 'silent' } });
 await (await fetch('data:application/json,{}')).json();
+flushCompileCache();
 Object.assign(process.env, await settings);
 await import(server.href);

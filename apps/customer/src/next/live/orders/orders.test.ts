@@ -1423,7 +1423,7 @@ it('never calls an order accepted that was refused, and tells what went through 
   const tab = w.tab();
   w.state.noOrders = true;
   const answer = await tab.send(await reviewed(tab, buy({ leverage: '10' })));
-  expect(answer).toMatchObject({ result: 'refused', words: expect.stringMatching(/^Not today.*did go through.*leverage in ETH to 10x/) });
+  expect(answer).toMatchObject({ result: 'refused', words: expect.stringMatching(/^Not today.*did go through.*leverage in ETH to 10×/) });
   expect(w.state.submits).toBe(2);
   expect(w.state.position).toBeNull();
 });
@@ -1436,7 +1436,7 @@ describe('the margin an order names', () => {
     const w = world();
     const tab = w.tab();
     const made = await reviewed(tab, buy({ marginMode: 'isolated', ...(leverage ? { leverage } : {}) }));
-    expect(made.words).toMatch(/^Buy .* Your leverage in ETH becomes 5x, isolated margin\.$/);
+    expect(made.words).toMatch(/^Buy .* Your leverage in ETH becomes 5×, isolated margin\.$/);
     expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
     expect(sent(w).map(({ kind }) => kind)).toEqual(['update_leverage', 'place_orders']);
     expect(sent(w)[0]).toMatchObject({ symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' });
@@ -1448,7 +1448,7 @@ describe('the margin an order names', () => {
     const same = await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }));
     expect(same.words).not.toContain('leverage');
     const both = await reviewed(tab, buy({ leverage: '3', marginMode: 'isolated' }));
-    expect(both.words).toMatch(/^Buy .* Your leverage in ETH becomes 3x, isolated margin\.$/);
+    expect(both.words).toMatch(/^Buy .* Your leverage in ETH becomes 3×, isolated margin\.$/);
   });
 
   // Catches: a review that says "5× cross" and an order that goes out isolated, because another tab changed the market in between.
@@ -1493,7 +1493,7 @@ describe('the margin an order names', () => {
     expect(await sent).toMatchObject({
       result: 'refused',
       code: 'next.leverage_unsure',
-      words: expect.stringContaining("We can't see yet that ETH is set to 3x, isolated margin. Your order has not been sent."),
+      words: expect.stringContaining("We can't see yet that ETH is set to 3×, isolated margin. Your order has not been sent."),
     });
     expect(w.venue.prepare.mock.calls.map(([asked]) => asked.intent.kind)).toEqual(['update_leverage']);
     expect(w.state.position).toBeNull();

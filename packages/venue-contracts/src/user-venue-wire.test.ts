@@ -82,6 +82,7 @@ describe('user-venue wire', () => {
       address: '0xa',
       at,
       steady: true,
+      ordersCut: true,
       there: n('1200.5'),
       here: n('1190'),
       left: [

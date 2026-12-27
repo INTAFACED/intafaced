@@ -57,6 +57,9 @@ function missing(open: readonly Position[], de: boolean): string | null {
   return null;
 }
 
+/** A person sees another account while their own answers. "You lost $0.19" would be taken for that one, so the answer has to say whose it is. */
+export const besideTheirs = (p: Plug): boolean => p.mode !== 'watching' && current(p.who)?.as === 'person' && borrowedNow(p) !== null;
+
 /** Null: nobody looks at another account, or the question isn't about what stands open there. */
 export function lookedAtAnswer(p: Plug, q: Question, now: number): Row | null {
   const desk = borrowedNow(p);
