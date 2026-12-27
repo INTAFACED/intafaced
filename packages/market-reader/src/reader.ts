@@ -76,8 +76,11 @@ const SAME_PRICES_AGAIN_MS = 15_000;
 const SENDS_PER_MINUTE = 1_200;
 /** Of the 2,000 everybody here has together. Beyond them the exchange refuses, and whatever was refused is never heard. */
 const MOST_SENDS = 1_950;
-/** An account is begun only while so much of the minute is unused: first the prices, then whoever waits for their account, then the search for others. */
-const ACCOUNT_BELOW = { person: 1_850, past: 1_300 } as const;
+/**
+ * So many of them are for reading accounts, and an account is begun only while they last. A whole start of our own stream takes some 800, so no price ever
+ * waits for somebody's account. The search for accounts nobody waits for (`past`) leaves the last ten to people.
+ */
+const ACCOUNT_SENDS = { person: 1_100, past: 750 } as const;
 /** So many messages one account takes, a little more or less. */
 const SENDS_OF_AN_ACCOUNT = 40;
 const MOST_FUNDING_PAGES = 20;
@@ -181,7 +184,7 @@ export class MarketReader {
   private readonly log: (message: string) => void;
   private readonly info: InfoLine;
   private readonly sends: MinuteBudget;
-  /** Those of the reader of accounts too. */
+  private readonly accountSends: MinuteBudget;
   private readonly allSends: MinuteBudget;
   private readonly unpaced: boolean;
   private readonly charts: Candles;
@@ -216,6 +219,7 @@ export class MarketReader {
     this.log = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
     this.info = new InfoLine(options.fetch ?? platformFetch, this.clock, options.unpaced ?? false);
     this.sends = new MinuteBudget(this.clock);
+    this.accountSends = new MinuteBudget(this.clock);
     this.allSends = new MinuteBudget(this.clock);
     this.unpaced = options.unpaced ?? false;
     this.charts = new Candles(
@@ -403,13 +407,14 @@ export class MarketReader {
   }
 
   /** Until the open line has room for one more account. */
-  async quiet(turn: keyof typeof ACCOUNT_BELOW, signal?: AbortSignal): Promise<void> {
-    const full = () => (this.unpaced || this.closed ? 0 : this.allSends.waitMs(SENDS_OF_AN_ACCOUNT, ACCOUNT_BELOW[turn]));
+  async quiet(turn: keyof typeof ACCOUNT_SENDS, signal?: AbortSignal): Promise<void> {
+    const full = () => (this.unpaced || this.closed ? 0 : this.accountSends.waitMs(SENDS_OF_AN_ACCOUNT, ACCOUNT_SENDS[turn]));
     for (let waitMs = full(); waitMs > 0; waitMs = full()) await waitWithSignal(waitMs, signal);
   }
 
   /** That reader sent so many messages over a line of its own. The exchange counts them together with ours. */
   said(messages: number): void {
+    this.accountSends.spend(messages);
     this.allSends.spend(messages);
   }
 

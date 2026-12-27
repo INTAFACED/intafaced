@@ -137,25 +137,27 @@ describe('the price is away', () => {
 
 // Catches: every open desk spending reads of its own on the book far from the price, and one market's book shown as another's.
 // Catches: prices, people and the search for accounts together sending more than the exchange takes from one internet address in a minute. It refuses the
-// rest: somebody's account doesn't come, or a market's trades are never heard.
-it('counts the messages of everybody here: the search stops first, then accounts, and the prices last', async () => {
+// rest: somebody's account doesn't come, or a market's trades are never heard. And a price that waits because many people look at accounts.
+it('counts the messages of everybody here: the search stops first, then accounts, and the prices always have their share', async () => {
   const { reader, last } = await following(['BTC']);
   const began: string[] = [];
   const begin = (who: string, turn: 'person' | 'past') => void reader.quiet(turn).then(() => began.push(who));
-  reader.said(1_300);
+  reader.said(720);
   begin('the search', 'past');
   begin('somebody', 'person');
   await vi.advanceTimersByTimeAsync(0);
   expect(began).toEqual(['somebody']);
 
-  reader.said(560);
+  // The last account that still began takes more than most. No other one begins, and the prices go on.
+  reader.said(400);
   begin('the next one', 'person');
   reader.watch(['BTC', 'ETH']);
   await vi.advanceTimersByTimeAsync(1_000);
   expect(began).toEqual(['somebody']);
   expect(last().subscribed()).toContain('subscribe l2:ETH');
 
-  reader.said(100);
+  // Beyond what the exchange takes nothing is sent at all: what it refuses is never heard.
+  reader.said(850);
   const before = last().subscribed().length;
   reader.watch(['BTC']);
   await vi.advanceTimersByTimeAsync(5_000);
