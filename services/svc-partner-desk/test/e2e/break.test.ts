@@ -14,6 +14,8 @@ import type { FullStatement } from '../../src/domain/full-statement.js';
 let world: World;
 afterEach(() => world?.close());
 
+/** "Not placed" and a difference each take two looks, this far apart or twice that. What the exchange shows does not change in between, so they can follow soon. */
+const TWO_LOOKS_SOON = { VENUE_LAG_MS: '1000' };
 const BLIND = ['orderStatus', 'frontendOpenOrders', 'historicalOrders', 'userFillsByTime', 'userFills'];
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -99,7 +101,7 @@ describe('1. "not placed" needs proof', () => {
   });
 
   it('given up by mistake: when its fill turns up, the order is taken back, the member is told, and the money is right', async () => {
-    const { leader, desk, member, order } = await filledWithoutASign();
+    const { leader, desk, member, order } = await filledWithoutASign(TWO_LOOKS_SOON);
     const gone = await until(
       'giving up',
       () => member.order(order.id),
@@ -295,7 +297,7 @@ describe('5. closing a day', () => {
   });
 
   it('a closed statement that was wrong gets a new version, and the old one stays readable', async () => {
-    world = await World.open();
+    world = await World.open(TWO_LOOKS_SOON);
     const { leader, desk, member } = await world.desk();
     await member.trade('seen');
     const other = await world.member(desk);

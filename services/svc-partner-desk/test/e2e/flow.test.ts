@@ -7,6 +7,11 @@ import type { FullStatement } from '../../src/domain/full-statement.js';
 import { World } from '../support/world.js';
 
 let world: World;
+/**
+ * A difference counts when it is still there after twice the time that an answer of the exchange can be old. Its one server is always up to
+ * date here, so that time can be short: what is learnt is the difference, and not the wait before it.
+ */
+const NO_OLD_ANSWERS = { VENUE_LAG_MS: '1000' };
 afterEach(() => world?.close());
 
 /** The statement, once the venue's total has been read after the last trade. */
@@ -183,7 +188,7 @@ describe('the statement tells the truth when the venue and we do not agree', () 
   );
 
   it('a venue that pays too little: the amount, the time and the trade', async () => {
-    world = await World.open();
+    world = await World.open(NO_OLD_ANSWERS);
     const { leader, desk, member } = await world.desk();
     await world.set({ underpayPercent: 10 });
     await member.trade('short');
@@ -207,7 +212,7 @@ describe('the statement tells the truth when the venue and we do not agree', () 
   });
 
   it('other income: more than the trades, by how much and when, also on an address that earned elsewhere before', async () => {
-    world = await World.open();
+    world = await World.open(NO_OLD_ANSWERS);
     const { leader, desk, member } = await world.desk();
     await member.trade('one');
     await checked(leader, desk.id);
