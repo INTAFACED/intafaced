@@ -204,6 +204,7 @@ function dynamicCodes(): boolean {
       clear(count);
       continue;
     }
+    // Only reached with a length above 0, see the end of the loop.
     if (done < stop) {
       if (done === END_OF_BLOCK) ends = true;
       entries[used++] = ((done++ - offset) << 4) | length;
@@ -230,6 +231,7 @@ function dynamicCodes(): boolean {
       bit += what === 17 ? 3 : 7;
     }
     if (stop > all) return false;
+    // Length 0 means no code: those symbols are passed over here and never become an entry, so `build` sees lengths of 1 to 15 only.
     if (length === 0) done = stop;
   }
   distanceCodes.used = used;
