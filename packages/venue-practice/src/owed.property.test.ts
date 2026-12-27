@@ -1,9 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import { thaw } from './codec.js';
-import { a, BTC, exit, market, order, person, send, type Person, type World } from './practice.testkit.js';
-import { randomRun } from './random-run.testkit.js';
+import { a, BTC, exit, market, order, person, type Person, type World } from './practice.testkit.js';
+import { randomRun, sendKnown as send } from './random-run.testkit.js';
+
+vi.mock(import('./signing.js'), async (real) => (await import('./known-signatures.testkit.js')).withKnownSignatures(await real()));
 
 /** The same run for the same seed, so that a failure can be played again. */
 function dice(seed: number) {

@@ -2,7 +2,9 @@ import { accessSync, constants, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
-import { world, type World } from './practice.testkit.js';
+import type { VenueIntent, VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import { remember } from './known-signatures.testkit.js';
+import { signed, world, type Person, type World } from './practice.testkit.js';
 
 /** Where Linux keeps files in memory. Anywhere else the ordinary directory for temporary files does the same, only slower. */
 function inMemory(): string {
@@ -23,4 +25,11 @@ export function randomRun(): World {
   const dir = mkdtempSync(join(inMemory(), 'practice-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   return world({ path: join(dir, 'accounts.sqlite') });
+}
+
+/** Signs what the exchange prepared and sends it, as `send` of the practice testkit does, and keeps who signed it. */
+export async function sendKnown(w: World, who: Person, intent: VenueIntent): Promise<VenueSubmitOutcome> {
+  const { prepared, signature } = await signed(w, who, intent);
+  remember(prepared.digest, signature.signature, who.account.owner);
+  return w.venue.submit(prepared, signature);
 }
