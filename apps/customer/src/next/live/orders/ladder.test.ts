@@ -1098,7 +1098,7 @@ describe('sending a ladder', () => {
       const answer = await running(tab.send(made));
       expect(lines(answer)).toEqual([
         `done: ${NAMES[0]} was placed.`,
-        `refused: ${NAMES[1]} wasn't placed. The exchange turned down the stop, so the order was taken back. Nothing was bought or sold.`,
+        `refused: ${NAMES[1]} wasn't placed. The exchange turned down the auto-sell, so the order was taken back. Nothing was bought or sold.`,
         `refused: ${NAMES[2]} wasn't sent.`,
       ]);
       expect(bids(x)).toEqual(ALL.slice(0, 1));
@@ -1261,7 +1261,7 @@ describe('sending a ladder', () => {
       x.state.onTheWay = () => (x.state.submits === 2 ? (x.faults.set(BTC, 'stops'), does.wallet()) : undefined);
       expect(lines(await running(tab.send(made)))).toEqual([
         `done: ${NAMES[0]} was placed.`,
-        `refused: ${NAMES[1]} was placed. The exchange turned down the stop at 48,000. Another wallet is connected now. It stays without a stop.`,
+        `refused: ${NAMES[1]} was placed. The exchange turned down the auto-sell at 48,000. Another wallet is connected now. It stays without an auto-sell.`,
         `refused: ${NAMES[2]} wasn't sent.`,
       ]);
       expect(by.ready.map(([owner]) => owner)).toEqual([OWNER, OWNER]);

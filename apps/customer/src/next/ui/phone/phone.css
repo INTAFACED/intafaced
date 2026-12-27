@@ -2539,6 +2539,14 @@ body {
     color: var(--w3);
     margin-left: 7px;
   }
+  /* What a line is about is read whole: it goes on in a second line, and only its figures never break. */
+  & .row {
+    padding-block: 4px;
+  }
+  & .row .name {
+    white-space: normal;
+    text-wrap: pretty;
+  }
   & .row:has(.name > .under) {
     padding-block: 6px;
   }

@@ -772,7 +772,7 @@ describe('the review and its receipt', () => {
     await confirm();
     expect(x.resting(BTC).map((one) => !!one.trigger)).toEqual([false]);
     expect(receipt()).toMatchObject({ title: '1 of 3 orders placed', role: 'alert' });
-    expect(receipt().each[0]).toMatch(/^! Order 1 of 3 .* was placed\. The exchange turned down the stop at 47,530\./);
+    expect(receipt().each[0]).toMatch(/^! Order 1 of 3 .* was placed\. The exchange turned down the auto-sell at 47,530\./);
     expect(stopSaid()).toBe('Not with every order · Check open orders');
     expect(text('.receipt')).not.toContain('With each order');
   });

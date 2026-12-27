@@ -36,6 +36,7 @@ import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { accountStanding, accountTurn as stands, clearsWithAccount, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient } from '../../../shared/api';
 import { inCompany, untilBeat } from '../../../shared/together';
+import { stopNoun } from '../../base/stop-words';
 import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
 import type { Rules } from '../../plug/rest';
 import type { Allow, Offered } from '../access';
@@ -2064,7 +2065,8 @@ export function createOrders(deps: OrdersDeps) {
       const some = `Only ${shown(entry.filled)} of ${shown(intent.amount)} ${coinOf(market)} went: the price moved too far for the rest.`;
       return less && answer.outcome.order ? { ...entry, parts: [part(some, 'done')] } : entry;
     }
-    const named = (kind: ExitLeg[0]) => (kind === 'stop_loss' ? 'stop' : 'target');
+    const guard = stopNoun(intent.side === 'buy' ? 'long' : 'short');
+    const named = (kind: ExitLeg[0]) => (kind === 'stop_loss' ? guard : 'target');
     const exits = await readExitsNow({ sent: withExits, answer: result, sentAt }, (id) => venue().orderByClientId(owner, id));
     if (exits.is === 'nothing') return turnedDown(NOT_FILLED);
     if (exits.is === 'unread') return { is: 'unanswered' };
@@ -2086,7 +2088,7 @@ export function createOrders(deps: OrdersDeps) {
       return {
         ...answered,
         protected: false,
-        parts: [part(words, 'done'), ...lines, part(`${away.words} It stays without a stop.`, 'refused')],
+        parts: [part(words, 'done'), ...lines, part(`${away.words} It stays without an ${guard}.`, 'refused')],
       };
     if (waits) {
       // It rests without the stop that was asked for, and could fill at any moment: it is taken back.
@@ -2107,7 +2109,7 @@ export function createOrders(deps: OrdersDeps) {
           is: 'refused',
           refusal: {
             refused: 'next.stop_turned_down',
-            words: 'The exchange turned down the stop, so the order was taken back. Nothing was bought or sold.',
+            words: `The exchange turned down the ${guard}, so the order was taken back. Nothing was bought or sold.`,
           },
         };
       lines.push(gone.is === 'taken' ? part('The rest of the order was taken back.', 'done') : part(gone.refusal.words, 'refused'));
@@ -2124,9 +2126,9 @@ export function createOrders(deps: OrdersDeps) {
     if (set.is === 'unanswered') return set;
     const second =
       set.is === 'taken'
-        ? part(`The stop at ${shown(stop.trigger)} was set on its own.`, 'done')
+        ? part(`The ${guard} at ${shown(stop.trigger)} was set on its own.`, 'done')
         : part(
-            `${others ? `The ${shown(size)} ${coinOf(market)} this order added` : 'Your position'} has no stop: ${set.refusal.words}`,
+            `${others ? `The ${shown(size)} ${coinOf(market)} this order added` : 'Your position'} has no ${guard}: ${set.refusal.words}`,
             'refused',
           );
     return { ...answered, protected: set.is === 'taken', parts: [part(words, 'done'), ...lines, second] };
