@@ -1,12 +1,11 @@
 page.setDefaultTimeout(12000);
 const txt=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
 const btns=async()=>print('buttons',(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent&&!x.disabled).map(x=>x.innerText.trim().slice(0,40)||x.ariaLabel))));
-print(await page.locator('input').evaluateAll(i=>i.map(x=>[x.placeholder,x.ariaLabel,x.value,!!x.offsetParent])));
-const name=page.locator('input[type=text],input:not([type])').filter({visible:true});
-const nm=page.getByPlaceholder(/group|name/i).first();
-if(await nm.count()) await nm.fill('Walk Group');
-print((await page.getByText(/made here/i).allInnerTexts()));
-await page.getByText(/made here/i).first().click(); await page.waitForTimeout(1500);
-print((await page.locator('.sheet-over').allInnerTexts()));await btns();
-if(await page.getByRole('button',{name:'Sign in',exact:true}).last().isVisible()) await page.getByRole('button',{name:'Sign in',exact:true}).last().click();
-await page.waitForTimeout(5000); print(page.url().replace(/invite=.*/,'invite=…')); print((await txt()).slice(0,2500)); await btns(); await t.snap('leader-new');
+await page.getByLabel('What your broker pays you for each member, in dollars').fill('300');
+await page.getByLabel('Name of your group').fill('Walk Group');
+await btns();
+await page.getByRole('button',{name:'Make the link',exact:true}).click(); await page.waitForTimeout(2500);
+print('sheet',(await page.locator('.sheet-over').allInnerTexts()));await btns();
+const s=page.locator('.sheet-over').getByRole('button',{name:'Sign in',exact:true});
+if(await s.count()) {await s.click(); await page.waitForTimeout(5000);}
+print(page.url().replace(/invite=.*/,'invite=…')); print((await txt()).slice(0,2500)); await btns(); await t.snap('leader-new');
