@@ -13,13 +13,7 @@ jobs:
         n: [1, 2]
         how:
           - 'all|build typecheck'
-          - 'apps|build typecheck --filter=./apps/*'
-          - 'rest|build typecheck --filter=!./apps/*'
-          - 'builds|build'
-          - 'types|typecheck'
-          - 'admin|build --filter=@intafaced/admin'
-          - 'all4|build typecheck --concurrency=4'
-          - 'all6|build typecheck --concurrency=6'
+          - 'one|build typecheck --concurrency=1'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,8 +27,10 @@ jobs:
         run: |
           while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
           echo "// another first line, so that everything behind it is built again" >> packages/contracts/src/index.ts
+          sed -i "s#const child = spawn(process.execPath, compilerArgsOf(args, { checker, env }), {#const child = spawn('/usr/bin/time', ['-a', '-o', '/tmp/cpu', '-f', '%e %U %S %M ' + cwd.split('/').slice(-2).join('/') + ' ' + args.join(' '), process.execPath, ...compilerArgsOf(args, { checker, env })], {#" tooling/scripts/tsc.mjs; grep -c usr/bin/time tooling/scripts/tsc.mjs
           a=$(date +%s); c0=$(awk '/^cpu /{print $2+$3+$4}' /proc/stat)
           pnpm turbo run ${HOW#*|} > /tmp/o 2>&1; rc=$?
           c1=$(awk '/^cpu /{print $2+$3+$4}' /proc/stat)
           echo "LAB ${HOW%%|*} rc $rc wall $(( $(date +%s) - a )) s cpu $(( (c1-c0)/100 )) s"; [ $rc = 0 ] || tail -20 /tmp/o
+          sort -k2 -n -r /tmp/cpu | awk -v h="${HOW%%|*}" '{u+=$2+$3; k=($0 ~ /tsconfig.test/)?"test":($0 ~ /noEmit/)?"noEmit":"emit"; c[k]+=$2+$3; n[k]++; if (NR<=45) print "LAB  cpu " h " " $0} END{for (k in c) print "LAB  sum " h " " k " " n[k] " passes " c[k] " s"}'
           node -e 'const f=require("fs").readdirSync(".turbo/runs")[0];const r=JSON.parse(require("fs").readFileSync(".turbo/runs/"+f));const t0=Math.min(...r.tasks.map(t=>t.execution?.startTime??Infinity));for(const t of r.tasks.filter(t=>t.cache.status!=="HIT").map(t=>[(t.execution.startTime-t0)/1e3,(t.execution.endTime-t.execution.startTime)/1e3,t.taskId]).sort((a,b)=>b[1]-a[1]).slice(0,22))console.log("LAB  task",process.env.HOW.split("|")[0],t[0].toFixed(1),t[1].toFixed(1),t[2])'
