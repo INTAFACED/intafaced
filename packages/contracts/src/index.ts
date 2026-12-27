@@ -85,3 +85,4 @@ export * from './identity-kyc-trading-checks.js';
 export * from './identity-kyc-selfie.js';
 export * from './guards.js';
 export * from './sleep.js';
+export const lanesProbe = 1;
