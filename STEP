@@ -1,0 +1,9 @@
+const v = await kit.openTester({ size: 'laptop', shotName: (x) => `visitor-laptop-${x}.webp` });
+globalThis.V = v;
+const t0 = Date.now();
+await v.page.goto(kit.PUBLIC + '/trade/futures');
+await kit.settlePage(v.page);
+print('desk settled ms', Date.now() - t0, v.page.url());
+await v.snap('desk');
+print('pressable', await kit.pressable(v.page));
+print('body', (await v.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
