@@ -1304,7 +1304,7 @@ function dice(seed: number) {
   return { next, one: <T>(of: readonly T[]): T => of[Math.floor(next() * of.length)]! };
 }
 
-/** Random evenings: trades, orders that wait, prices that move, answers that get lost, two tabs and another device. Measured for #19408. */
+/** Random evenings: trades, orders that wait, prices that move, answers that get lost, two tabs and another device. */
 async function storm(seed: number, action: (x: Exchange, d: ReturnType<typeof dice>) => Draft | null) {
   const x = exchange();
   const d = dice(seed);
