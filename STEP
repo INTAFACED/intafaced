@@ -1,4 +1,12 @@
-await page.evaluate(()=>{ for(const k of Object.keys(localStorage)) if(/\.(seen|last-seen)$|safe-money$/.test(k)) localStorage.removeItem(k); sessionStorage.setItem('look2','older'); window.__start=1; });
-await page.reload();
-for(const s of [10,20,30]){ await page.waitForTimeout(10000); const x=await page.locator('body').innerText(); print(s+'s', x.match(/Move \$[\d,.]+ of your[^\n]*/)?.[0]??'no offer', '|', x.match(/Safe money\n[^\n]*\n[^\n]*\n?[^\n]*\n?[^\n]*/)?.[0]?.replace(/\n/g,' / '), JSON.stringify(await page.evaluate(()=>window.__g2))); }
-print(await page.evaluate(()=>Object.keys(localStorage).map(k=>k.split('.').slice(-1)[0]+':'+(k.includes('money')?localStorage.getItem(k).slice(0,200):'')).join(' ')));
+const clear=()=>page.evaluate(()=>{ let n=0; for(const k of Object.keys(localStorage)){ const v=localStorage.getItem(k); if(/\.(seen|last-seen)$|safe-money$/.test(k)) localStorage.removeItem(k); else if(/"kind":"withdraw"/.test(v)){ sessionStorage.setItem('kept:'+k,v); localStorage.removeItem(k); n++; } } return n; });
+const run=async(name,flag,hold)=>{
+  await page.evaluate((f)=>sessionStorage.setItem('look2',f), flag);
+  const removed=await clear();
+  await page.evaluate((h)=>{ h?sessionStorage.setItem('look-h','1'):sessionStorage.removeItem('look-h'); }, hold);
+  await page.reload();
+  const t0=Date.now(), seen=[]; let shot=false;
+  while(Date.now()-t0<38000){ await page.waitForTimeout(500); const x=await page.locator('body').innerText().catch(()=>''); const o=x.match(/Move \$[\d,.]+ of your \$[\d,.]+ profit[^\n]*/)?.[0]??'no offer'; const s=`${o} | ${Date.now()-t0<21000?'withdrawals still held':'withdrawals let through'}`; if(seen.at(-1)?.slice(4)!==s) seen.push(`${String(Math.round((Date.now()-t0)/1000)).padStart(2)}s ${s}`); if(!shot&&Date.now()-t0>33000){shot=true; await t.snap(name);} }
+  print(name+` (${removed} kept records set aside) `+JSON.stringify(await page.evaluate(()=>window.__g2))+'\n'+seen.join('\n'));
+};
+await run('w-before','older');
+await run('w-after','real');
