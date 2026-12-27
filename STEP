@@ -1,13 +1,5 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-const q = page.getByLabel('Search or say what to do');
-const say = async (text) => { await q.click(); await q.fill(text); await page.waitForTimeout(2500); await q.press('Enter'); await page.waitForTimeout(3000); };
-const hold = async (name) => { const b = page.getByRole('button', { name }); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(3000); };
-await say('sol 5x isolated');
-print((await page.locator('body').innerText()).match(/Set your leverage[^\n]*/)?.[0]);
-await hold(/Hold to change the leverage/);
-await t.snap('lev-done');
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-await say('long $2000 SOL no stop');
-await t.snap('order-sol');
-print((await page.locator('body').innerText()).slice(0,900));
-print(await page.locator('button:visible').allInnerTexts().then(a=>a.filter(x=>/hold/i.test(x))));
+const b = page.getByRole('button', { name: /Hold to long SOL/ }); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(8000);
+await t.snap('sol-sent');
+await page.keyboard.press('Escape'); await page.waitForTimeout(6000);
+await t.snap('sol-home');
+print((await page.locator('body').innerText()).slice(0,2500));
