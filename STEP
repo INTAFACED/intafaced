@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:/^Review/}).first().click();
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+await page.keyboard.press('Control+K'); await page.waitForTimeout(800);
+await page.keyboard.type('long ETH $500 5x isolated stop 3%',{delay:20});
 await page.waitForTimeout(3000);
-await t.snap('review-full');
-print(await page.locator('select').evaluateAll(s=>s.map(x=>[x.getAttribute('aria-label'),x.value,[...x.options].map(o=>o.value)])));
-print((await page.locator('button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,1500));
+await t.snap('say-iso');
