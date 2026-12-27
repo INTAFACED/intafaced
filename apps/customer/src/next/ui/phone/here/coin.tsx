@@ -334,7 +334,7 @@ function Page({
         ) : asked ? null : receipt ? (
           <Receipt of={receipt} shut={() => tell(null)} />
         ) : line ? (
-          <AskLine read={read} shut={() => say(false)} find={find} />
+          <AskLine read={read} drop={back} shut={() => say(false)} find={find} />
         ) : (
           <>
             {more ? (

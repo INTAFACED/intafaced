@@ -68,6 +68,12 @@ type Accepted = Extract<Outcome, { result: 'accepted' }>;
 /** A limit order that stands in the book whole: nothing of it filled yet, and the exchange named it. */
 export const isWaiting = (d: Draft, out: Accepted): boolean =>
   (d.do === 'open' || d.do === 'close') && d.kind === 'limit' && cmp(out.filled, '0') === 0 && out.orders.length > 0;
+/** All of it went through, and there is nothing to look at but what it became. */
+export const isDone = (d: Draft, { size }: Pick<Preview, 'size'>, out: Accepted): boolean =>
+  d.do === 'protect'
+    ? !!out.protected
+    : isWaiting(d, out) ||
+      (cmp(out.filled, '0') > 0 && !!size && cmp(out.filled, size) >= 0 && (d.do !== 'open' || d.stop === 'none' || !!out.protected));
 /** What an order of the account in this browser became, in the same two lines. */
 export function receiptOf(
   d: Draft,

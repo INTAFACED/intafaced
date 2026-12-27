@@ -69,7 +69,7 @@ import { notYet } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
 import { GuestDoor, useHere, useVisits } from './parts/TakeOver';
-import { briefOf, isBrief, isWaiting } from '../../base/brief';
+import { briefOf, isBrief, isDone } from '../../base/brief';
 import { GlassReceipt } from './glass/Receipt';
 import { Return } from './glass/Return';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
@@ -1788,7 +1788,7 @@ export function Review({
         <NotYet draft={draft} why={sealed} close={close} again={refresh} />
       ) : late ? (
         <Late told={late} draft={draft} close={close} />
-      ) : out?.result === 'accepted' && glass && final && isDone(sealed, out) ? (
+      ) : out?.result === 'accepted' && glass && final && isDone(sealed.draft, sealed.preview, out) ? (
         <GlassReceipt out={out} sealed={sealed} close={close} />
       ) : out ? (
         <Receipt
@@ -1818,15 +1818,6 @@ export function Review({
     </Window>
   );
 }
-/** All of it went through, and there is nothing to look at but what it became. */
-const isDone = ({ draft: d, preview }: Reviewed, out: Extract<Outcome, { result: 'accepted' }>) =>
-  d.do === 'protect'
-    ? !!out.protected
-    : isWaiting(d, out) ||
-      (cmp(out.filled, '0') > 0 &&
-        !!preview.size &&
-        cmp(out.filled, preview.size) >= 0 &&
-        (d.do !== 'open' || d.stop === 'none' || !!out.protected));
 /** The receipt of before the reload, as it stood. */
 export function PastReceipt({ kept, close }: { kept: Kept; close: () => void }) {
   return (

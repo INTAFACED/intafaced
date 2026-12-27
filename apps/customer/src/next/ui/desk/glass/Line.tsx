@@ -19,6 +19,9 @@ const STILL_MS = 810,
 /** Once for each time the page is opened. */
 let came = false;
 const ADDRESS = /^0x[0-9a-f]{40}$/i;
+/** The exchange answers a third look within a minute much later. */
+const SLOW_MS = 5000,
+  SLOW = 'Hyperliquid is slow to answer. Still reading…';
 /** What may still become an address stays in the line. */
 const BEGINS = /^0?x?[0-9a-f]*$/i;
 const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
@@ -37,7 +40,8 @@ export function GlassLine() {
     [reads, read] = useState<string | null>(null),
     [seat, sit] = useState<CSSProperties>({}),
     form = useRef<HTMLFormElement>(null),
-    field = useRef<HTMLInputElement>(null);
+    field = useRef<HTMLInputElement>(null),
+    /** Which question for an account is the one that counts. */ asked_ = useRef(0);
   /** Exactly where Search stands, whatever the size of the desk. */
   const measure = () => {
     const search = form.current?.parentElement?.querySelector<HTMLElement>(':scope > .search');
@@ -109,6 +113,9 @@ export function GlassLine() {
     set((was) => (was === 'closed' ? was : 'going'));
     type('');
     say(null);
+    read(null);
+    ask(null);
+    asked_.current++;
     if (form.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   });
   useEffect(() => {
@@ -153,14 +160,22 @@ export function GlassLine() {
   async function look(address: string) {
     if (!p.copy) return;
     read(address);
-    const next = await p.copy.read({ address }).catch(() => null);
+    const turn = ++asked_.current,
+      late = setTimeout(() => turn === asked_.current && say(SLOW), SLOW_MS),
+      next = await p.copy.read({ address }).catch(() => null);
+    clearTimeout(late);
+    // They went on with what they have here: an account that comes later must not take its place.
+    if (turn !== asked_.current) return void (next?.at === 'read' && p.copy.clear());
     read(null);
+    say(null);
     if (next?.at === 'read') return void close();
     say(next?.at === 'failed' ? next.words : 'That account can’t be read right now.');
   }
   async function fromWallet(wallet: OwnWallet) {
     ask(wallet.name);
-    const address = await wallet.address().catch(() => null);
+    const turn = ++asked_.current,
+      address = await wallet.address().catch(() => null);
+    if (turn !== asked_.current) return;
     ask(null);
     if (address) await look(address);
     else {
@@ -181,7 +196,7 @@ export function GlassLine() {
   const second = asks
     ? `Say yes in ${asks}. It only gives your address.`
     : reads
-      ? `Reading ${short(reads)} on Hyperliquid`
+      ? (said ?? `Reading ${short(reads)} on Hyperliquid`)
       : (said ?? (phase === 'address' ? 'Only the public address. Nothing to sign.' : 'Public Hyperliquid account · Nothing to sign'));
   return (
     <form
@@ -218,7 +233,7 @@ export function GlassLine() {
         />
       </div>
       <div className="glassDoes">
-        <small role="status" className={said ? 'warn' : undefined}>
+        <small role="status" className={said && !reads ? 'warn' : undefined}>
           {second}
         </small>
         <button type="submit" disabled={waits}>

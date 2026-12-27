@@ -1,6 +1,6 @@
 /** The figures of the page: the money of this browser with its order or its trade, or the trades of an address that is only read. Every sum is the engine's. */
 import type { JSX, ReactNode } from 'react';
-import { atStop } from '../../../base/exits.ts';
+import { atStop, stopOf } from '../../../base/exits.ts';
 import type { Ended, LastTrade } from '../../../base/last-trade.ts';
 import { feesOf } from '../../../base/play-sums.ts';
 import { PLAY_MONEY } from '../../../base/play-words.ts';
@@ -52,7 +52,8 @@ export function OrderCard({
   const plug = usePlug(),
     account = useKnown(plug.account),
     sums = shownOpenSums(v),
-    ifStop = v ? atStop(v) : null,
+    // One loss, counted from the price that stands beside it.
+    ifStop = v ? ((d.do === 'open' ? stopOf(v).near : null) ?? atStop(v)) : null,
     stop = 'stop' in d && set(d.stop as string) ? (d.stop as Dec) : null,
     side = d.do === 'open' ? d.side : (p?.side ?? 'long'),
     fees = v && stop && ifStop && d.do === 'open' && v.effect === 'opens' ? feesOf(v, side, stop, ifStop) : null,

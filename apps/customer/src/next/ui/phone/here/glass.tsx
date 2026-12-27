@@ -1,7 +1,7 @@
 /** The one glass under the thumb: it asks for somebody's own trades, holds an order until they press, and says what became of it. */
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { briefOf, isWaiting, receiptOf, type Figures } from '../../../base/brief.ts';
+import { briefOf, isDone, receiptOf, type Figures } from '../../../base/brief.ts';
 import { takeReview } from '../../../base/warm-review.ts';
 import type { Draft, Market, OwnWallet, Position, Reviewed } from '../../../plug.ts';
 import type { CopyNow } from '../../../plug/copy.ts';
@@ -17,15 +17,18 @@ import { OrderCard } from './card.tsx';
 const base = (market: string): string => market.split(':').pop()!.split('-')[0]!;
 export const FIGURES: Figures = { base, cash, makes, price: (v, m) => priced(m ?? null, v), units: (v) => many(v, 8) };
 const ADDRESS = /^0x[0-9a-f]{40}$/i,
-  /** What may still become an address stays in the line. */ BEGINS = /^0?x?[0-9a-f]*$/i;
+  /** What may still become an address stays in the line. */ BEGINS = /^0?x?[0-9a-f]*$/i,
+  SLOW_MS = 5000;
 
 /** "Show my trades". Its button asks their wallet for the address, or takes one that is pasted. Nothing is signed. Other words go on in the search. */
 export function AskLine({
   read,
+  drop,
   shut,
   find,
 }: {
   read(address: string): Promise<CopyNow | null> | undefined;
+  /** Leaves an account that was read after they said no to waiting for it. */ drop(): void;
   shut(): void;
   find(text: string): void;
 }): JSX.Element {
@@ -46,8 +49,11 @@ export function AskLine({
   async function look(address: string): Promise<void> {
     field.current?.blur();
     reading(address);
-    const next = await read(address)?.catch(() => null);
-    if (!here.current) return;
+    // The exchange answers a third look within a minute much later. What they have here goes on meanwhile, and they can say no.
+    const late = setTimeout(() => here.current && say('Hyperliquid is slow to answer. Still reading…'), SLOW_MS),
+      next = await read(address)?.catch(() => null);
+    clearTimeout(late);
+    if (!here.current) return void (next?.at === 'read' && drop());
     reading(null);
     if (next?.at === 'read') return shut();
     say(next?.at === 'failed' ? next.words : 'That account can’t be read right now.');
@@ -107,10 +113,10 @@ export function AskLine({
               } else type(next);
             }}
           />
-          <small role="status" className={said ? 'warn' : ''}>
+          <small role="status" className={said && !reads ? 'warn' : ''}>
             {asks
               ? `Say yes in ${asks}. It only gives your address.`
-              : reads
+              : reads && !said
                 ? `Reading ${short(reads)} on Hyperliquid`
                 : (said ?? (pastes ? 'Only the public address. Nothing to sign.' : 'Public Hyperliquid account · Nothing to sign'))}
           </small>
@@ -177,8 +183,7 @@ function Order({ a, m, p, draft, at, foot, cancel, done }: Ask): JSX.Element {
         (out, words, d, times) => {
           put('sent');
           // What two lines can say is said here. Everything else has its whole receipt.
-          if (out.result === 'accepted' && (d.do === 'protect' || isWaiting(d, out) || (!out.left && cmp0(out.filled))))
-            done(receiptOf(d, r.preview, out, FIGURES, m ?? undefined));
+          if (out.result === 'accepted' && isDone(d, r.preview, out)) done(receiptOf(d, r.preview, out, FIGURES, m ?? undefined));
           else {
             cancel();
             afterLift(() => open({ k: 'done', draft: d, out, words, ...times }, at));
@@ -220,7 +225,6 @@ function Order({ a, m, p, draft, at, foot, cancel, done }: Ask): JSX.Element {
     </>
   );
 }
-const cmp0 = (filled: string): boolean => /[1-9]/.test(filled);
 
 /** Long enough to read two lines. A second tap on "Place order" lands on nothing: no other button stands there meanwhile. */
 const STAYS_MS = 2600,
