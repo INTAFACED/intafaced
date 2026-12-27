@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { everyday } from './steps.mjs';
 
 export const ZONE = 'local-test.invalid';
 export const HOST = `app.${ZONE}`;
@@ -17,7 +18,7 @@ export const SIZES = {
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 },
 };
 const noop = () => {};
-const fail = (why) => {
+export const fail = (why) => {
   throw new Error(why);
 };
 export { wait };
@@ -28,7 +29,7 @@ export const within = (ms, doing, what) => {
   return Promise.race([doing, late]).finally(() => clearTimeout(timer));
 };
 /** Filled by machine.mjs before the first step. */
-export const here = { sha: null, state: null, exchange: null, door: null, spki: null, out: null };
+export const here = { open: null, sha: null, state: null, exchange: null, door: null, spki: null, out: null };
 
 export const why = (e) =>
   String(e?.message ?? e)
@@ -316,7 +317,7 @@ export async function wake() {
 export async function openTester({ size = 'laptop', state = null, credentials = [], shotName = (x) => `${size}-${x}.webp` } = {}) {
   if (!SIZES[size]) fail(`no screen size ${size}`);
   // One after the other: a window is known by the one id that is new.
-  const made = opening.catch(noop).then(() => windowOf({ ...SIZES[size], ...(state && { storageState: state }) }));
+  const made = opening.catch(noop).then(() => windowOf({ ...SIZES[size], baseURL: PUBLIC, ...(state && { storageState: state }) }));
   opening = made;
   const { ctx, page, cdp, draws } = await made;
   // Nothing else runs on this machine: what isn't there after 20 seconds isn't coming, and the step says so at once.
@@ -350,7 +351,7 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
     await page.screenshot({ type, ...(type !== 'png' && { quality: 75 }), ...shot, path: path.join(here.out, file) });
     return file;
   };
-  return {
+  const t = {
     browser,
     ctx,
     page,
@@ -367,12 +368,18 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
     }),
     madeWallet: () => wallet,
     wallet: () => wallet,
+    /** The address they trade with. A second window of the same person makes no wallet of its own and is told. */
+    user: null,
   };
+  return Object.assign(
+    t,
+    everyday(t, () => t.user ?? wallet?.address?.toLowerCase() ?? fail('no wallet yet')),
+  );
 }
 /** The rooms by the buttons that lead there. */
 const ROOMS = { '/home': 'Home', '/trade': 'Markets', '/money': 'Money', '/money/activity': 'Activity', '/trade/futures': 'Open the desk' };
 /** Walks to a room as a person does, by its button and from the desk over Home, for a third of what a page costs that loads anew. Where no button leads there it loads. */
-async function go(page, where) {
+export async function go(page, where) {
   const to = String(where).replace(PUBLIC, '');
   const press = async (room) => {
     const there = (u) => u.pathname === room;
@@ -451,6 +458,7 @@ export async function sameAt(size, t, who, more = {}) {
   const { state, credentials } = await t.keep();
   state.cookies = state.cookies.filter((c) => c.name !== 'ifc_rt');
   const other = await openTester({ size, state, credentials, ...more });
+  other.user = t.user ?? t.wallet()?.address?.toLowerCase() ?? null;
   await comeIn(other, who);
   return other;
 }
