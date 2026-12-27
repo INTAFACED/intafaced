@@ -18,7 +18,7 @@ for (let again = 0; again < 4; again++) {
   SAY('hang at', hung);
   const done = new Promise((ok) => root.on('Tracing.tracingComplete', ok)); await root.send('Tracing.end'); const { stream } = await done;
   let out = ''; for (;;) { const r = await root.send('IO.read', { handle: stream, size: 1 << 20 }); out += r.base64Encoded ? Buffer.from(r.data, 'base64') : r.data; if (r.eof) break; }
-  const all = JSON.parse(out).traceEvents; const last = Math.max(...all.map((e) => e.ts || 0));
+  const all = JSON.parse(out).traceEvents; const last = all.reduce((a, e) => Math.max(a, e.ts || 0), 0);
   const meta = all.filter((e) => e.ph === 'M'), near = all.filter((e) => e.ph !== 'M' && e.ts > last - 4.5e6);
   fs.writeFileSync(path.join(kit.here.out, 'trace.json'), JSON.stringify({ traceEvents: [...meta, ...near] }));
   SAY('events', all.length, near.length);
