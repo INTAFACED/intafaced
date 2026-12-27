@@ -241,7 +241,11 @@ export function List({
         <span>
           {a ? (
             <>
-              {count === null || (a.more && look.kind === 'all') ? '' : count === 1 ? 'one line' : `${count} lines`}
+              {count === null || (!count && a.coming?.length) || (a.more && look.kind === 'all')
+                ? ''
+                : count === 1
+                  ? 'one line'
+                  : `${count} lines`}
               {!sums ? null : money ? (
                 <>
                   {Number(sums.in) ? <b className="up">{cash(sums.in, true)}</b> : null}
@@ -293,7 +297,7 @@ export function List({
           );
         })}
         {a ? null : <Why what="What happened" of={[live]} />}
-        {a && !rows.length ? (
+        {a && !rows.length && !a.coming?.length ? (
           <p className="words a-none">
             {narrowed
               ? 'Nothing fits. Try fewer words, or “Show all”.'

@@ -951,3 +951,41 @@ it('on a borrowed desk offers nothing to get ready, and goes back to the page th
   expect(look).toHaveBeenCalledWith(null);
   vi.unstubAllGlobals();
 });
+
+// Catches: a market put on the watchlist from ⌘K that leaves it again when it couldn't be saved, with nobody told and an "Undo" of what never held (#19374);
+// the lists answer with the refusal, and types let whoever asked throw it away.
+it('says that a market couldn’t be put on the watchlist, also when the box is closed by then', async () => {
+  const refused = { refused: 'next.list_kept', words: 'That wasn’t saved, so nothing changed. Try again.' },
+    words = `ETH: ${refused.words}`,
+    told = vi.fn(),
+    asked: ((is: typeof refused | { done: true }) => void)[] = [],
+    set = () => new Promise<typeof refused | { done: true }>((answer) => asked.push(answer)),
+    box = new Command({ ...plug, watchlist: { ...live([]), set } }, { here: () => 'ETH-PERP', open: () => undefined, told }),
+    press = () => {
+      box.type('watch eth');
+      const row = box.read().rows.find((r) => /watch/i.test(r.title))!;
+      box.run(row);
+    };
+  box.open();
+  press();
+  expect(box.read().working).toBe(false);
+  asked.shift()!(refused);
+  await vi.waitFor(() => expect(box.read().hint).toBe(words));
+  box.type('undo');
+  expect(box.read().rows.map((r) => r.title)).toContain('Nothing to undo');
+  expect(told).not.toHaveBeenCalled();
+
+  press();
+  press();
+  box.close();
+  asked.shift()!(refused);
+  asked.shift()!({ done: true });
+
+  box.open();
+  press();
+  box.close();
+  asked.shift()!(refused);
+  await vi.waitFor(() => expect(told).toHaveBeenCalledWith(words, false));
+  // and nothing was said of the first of the two presses, which no longer stood
+  expect(told).toHaveBeenCalledTimes(1);
+});

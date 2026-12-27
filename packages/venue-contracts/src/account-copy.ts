@@ -105,6 +105,8 @@ interface AccountCopySource {
   readonly at: Date;
   /** False: the account was trading while it was read, so an order or a trade of that second may be missing. */
   readonly steady: boolean;
+  /** The exchange named only a part of the orders that wait there, so any of the others may be a stop. How many there are, nobody knows. Absent: it named all. */
+  readonly ordersCut?: true;
   /** What the account is worth there and what the copy is worth here, at the same prices. The rest is in `left`. */
   readonly there: Amount;
   readonly here: Amount;

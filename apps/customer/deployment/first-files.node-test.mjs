@@ -18,14 +18,14 @@ test('no page of the app is heavier than it was', () => {
 });
 
 /** A build with one file for every page and one for each. */
-function built(files) {
+function built(files, write = JSON.stringify) {
   const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'first-files-'));
   fs.mkdirSync(path.join(dist, 'assets'));
   fs.writeFileSync(
     path.join(dist, 'index.html'),
     '<title>x</title><script src="/assets/boot-0123456789.js"></script><link rel="modulepreload" crossorigin href="/assets/start.js"><link rel="icon" href="/icon.png">',
   );
-  fs.writeFileSync(path.join(dist, 'assets', 'boot-0123456789.js'), `(function () { var files = ${JSON.stringify(files.list)}; })();`);
+  fs.writeFileSync(path.join(dist, 'assets', 'boot-0123456789.js'), `(function () { var files = ${write(files.list)}; })();`);
   for (const [name, text] of Object.entries(files.texts)) fs.writeFileSync(path.join(dist, 'assets', name), text);
   return dist;
 }
@@ -52,6 +52,12 @@ test('it counts what every page starts with, what the page asks for beside it, a
     assert.equal(now.desk.scripts, texts['start.js'].length + texts['desk.js'].length + boot);
     assert.equal(now.home.scripts, texts['start.js'].length + texts['home.js'].length + boot);
     assert.ok(now.desk.packed > 900 && now.desk.packed < now.desk.scripts);
+    // The packer writes a long list as one text that it cuts, as soon as that is shorter.
+    const cut = (all) =>
+      `{${Object.entries(all).map(([page, names], i) => `${page}:${i % 2 ? `\`${names}\`.split(\`,\`)` : JSON.stringify(names)}`)}}`;
+    const again = firstFiles(built({ list, texts }, cut));
+    for (const page of Object.keys(list))
+      assert.ok(Math.abs(again[page].scripts - now[page].scripts) < 100, `${page} is counted as before`);
     delete list.door;
     assert.throws(() => firstFiles(built({ list, texts })), /of 3 pages/);
   } finally {

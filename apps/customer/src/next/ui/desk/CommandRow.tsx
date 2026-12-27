@@ -1,4 +1,6 @@
 /** One row. The figures at its end live by themselves: a new price redraws one number and never the list. */
+import { dayOf } from '../../base/day';
+import { NyMark } from '../../base/day-words';
 import { madeInCents } from '../../base/total.ts';
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
 import type { Row, Thing } from '../../base/command/index.ts';
@@ -126,7 +128,7 @@ function Price({ plug, market }: { plug: Plug; market: Market }) {
   const q = plug.quote(market.id),
     mark = usePart(q, (x) => x.mark),
     quote = q.read(),
-    change = has(quote) ? quote.value.change24h : null;
+    { move: change, closed } = dayOf(has(quote) ? quote.value : null);
   return (
     <>
       <span>{f.show(mark, (p) => (cmp(p, '0') > 0 ? f.price(p, market.priceStep(p)) : null))}</span>
@@ -135,6 +137,7 @@ function Price({ plug, market }: { plug: Plug; market: Market }) {
       ) : (
         <span className="k-change" data-tone={change ? tone(round(change, 4, 'half-up')) : undefined}>
           {change ? f.percent(change) : '—'}
+          <NyMark closed={closed} />
         </span>
       )}
     </>

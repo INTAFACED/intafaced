@@ -100,6 +100,7 @@ export function keptAlone({ months }: KeptMonths, why: string): Months {
   return { statements: [{ ...newest, note: newest.note ? `${newest.note} ${words}` : words }, ...older], next: null, corrected: '0' };
 }
 
+const NONE_KEPT: KeptMonths = { opening: null, months: [] };
 const MISSING = 'Some prices of that time are missing.';
 /** What a moment is counted with again later. */
 const countedWith = ({ costs }: Past, { t, made = ZERO }: Moment): Pick<KeptMonth, 'made' | 'prices'> => ({
@@ -132,7 +133,11 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
   const opening = kept.opening ?? { at: new Date(first.t).toISOString(), value: str(inCents(first.worth)), ...countedWith(past, first) };
   const from = last ? { at: last.to, value: last.end } : opening;
   let a = moments.find((one) => one.t === Date.parse(from.at));
-  if (!a) return keptAlone(kept, stopped ?? MISSING);
+  if (!a) {
+    // No month was told with that beginning yet, and it can't be counted any more: this one begins where everything is known. The first stays kept.
+    if (!last && stopped !== null && !partial && !past.unpriced) return { ...monthsOf(past, NONE_KEPT), next: null };
+    return keptAlone(kept, stopped ?? MISSING);
+  }
 
   let start = dec(from.value)!;
   let corrected = sub(inCents(a.worth), start);

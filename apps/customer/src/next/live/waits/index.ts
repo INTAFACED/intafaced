@@ -35,7 +35,8 @@ import { clock, MOVE_UNFINISHED } from '../orders/words';
 import { text, type Look, type Mine } from '../say/seen';
 import { live, map, type Answer, type Get, type Store } from '../store';
 import { draftOf, isMore, no, stillThere, toKeep, whenOf, type Held } from './plan';
-import { happensAt, readWait } from './read';
+import { happensAt } from './happens';
+import type { readWait } from './read';
 import { actWords, came, waitsFor } from './words';
 
 /** One whose time ran out stays to be read for a day. */
@@ -52,6 +53,8 @@ export interface WaitsDeps {
   /** Asks for that list again, now. */
   readonly again: () => void;
   readonly seen: () => { readonly mine: Mine; readonly look: Look; readonly all: readonly Market[] } | null;
+  /** Reads one line, also while its reader is still on its way (`say/coming.ts`). */
+  readonly read: typeof readWait;
   readonly positions: Live<readonly Held[]>;
   /** What the last read of the exchange found in this market: a review has just asked for it. Undefined: nobody knows. */
   readonly holds: (market: MarketId) => readonly Held[] | undefined;
@@ -204,7 +207,7 @@ export function createWaits(deps: WaitsDeps) {
   function look(line: string, here: MarketId | null): WaitLook | null {
     const seen = deps.seen();
     if (!seen) return null;
-    const one = readWait({ ...seen, now: Date.now(), at: previewAt }, line, here);
+    const one = deps.read({ ...seen, now: Date.now(), at: previewAt }, line, here);
     if (!one?.ask) return one;
     const wait = toKeep(one.ask, around());
     return 'refused' in wait ? { ...one, ask: null, problem: wait.words } : one;

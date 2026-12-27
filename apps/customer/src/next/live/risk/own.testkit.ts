@@ -1,7 +1,10 @@
 /** A made-up account of the night, as our own services would show it. For every test that compares a reading from outside with the app's own. */
 import { str } from '../../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
+import { RUN_BY_OTHERS, factsOf } from '../../night/facts';
+import { judge } from '../../night/judge';
 import { Exchange, NOW } from '../../night/storm.testkit';
+import { HOUR } from '../../night/sums';
 import type { MarketRules, Own } from './walk';
 
 export const symbolOf = (coin: string) => (/^[@#]|\//.test(coin) ? coin : `${coin}-PERP`);
@@ -40,6 +43,11 @@ Exchange.prototype.reading = function reading(this: Exchange, now = NOW) {
     },
   };
 };
+/** `x.ask()` says yes. Without the books first: what is missing without them is missing with them (`goes` in `walk.test.ts`). */
+export function asksYes(x: Exchange): boolean {
+  const sight = { ...x.reading(), until: NOW + x.hours * HOUR, known: new Set([RUN_BY_OTHERS]) };
+  return judge(factsOf({ ...sight, book: () => null })).answer.is !== 'not yet' && judge(factsOf(sight)).answer.is === 'go';
+}
 type Lines = NonNullable<ReturnType<ReturnType<Exchange['reading']>['book']>>['bids'];
 const plain = once((rows: Lines) => rows.map(({ price, size }) => ({ price: str(price), size: str(size) })));
 

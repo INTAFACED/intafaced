@@ -9,6 +9,12 @@ inputs:
     description: 'Install and cache Playwright Chromium and its system packages.'
     required: false
     default: 'true'
+  shell:
+    description: >-
+      Also Chromium's second program without a window (chrome-headless-shell), which Playwright starts for a test that names no channel. A
+      third of the size; the walks' own settings name one (real-app.playwright.config.mjs).
+    required: false
+    default: 'true'
   webkit:
     description: 'Also install and cache Playwright WebKit and its system packages.'
     required: false
@@ -39,12 +45,14 @@ runs:
     - name: Read Playwright and runner image version
       id: pw
       shell: bash
+      env:
+        ALONE: ${{ inputs.shell == 'false' && '-no-shell' || '' }}
       run: |
         ver=$(node -e 'try { console.log(require("./node_modules/@playwright/test/package.json").version); } catch { process.exit(1); }' 2>/dev/null) || ver=$(sha256sum pnpm-lock.yaml | cut -c1-24)
         {
           echo "ver=$ver"
-          echo "browser_key=ms-playwright-$RUNNER_OS-$RUNNER_ARCH-$ver"
-          echo "browser_prefix=ms-playwright-$RUNNER_OS-$RUNNER_ARCH-"
+          echo "browser_key=ms-playwright$ALONE-$RUNNER_OS-$RUNNER_ARCH-$ver"
+          echo "browser_prefix=ms-playwright$ALONE-$RUNNER_OS-$RUNNER_ARCH-"
           echo "debs_key=playwright-debs-$RUNNER_OS-$RUNNER_ARCH-${ImageVersion:-unknown}-$ver"
           echo "debs_prefix=playwright-debs-$RUNNER_OS-$RUNNER_ARCH-"
           echo "webkit_key=ms-playwright-webkit-$RUNNER_OS-$RUNNER_ARCH-$ver"
@@ -52,6 +60,36 @@ runs:
           echo "webkit_debs_key=playwright-webkit-debs-$RUNNER_OS-$RUNNER_ARCH-${ImageVersion:-unknown}-$ver"
           echo "webkit_debs_prefix=playwright-webkit-debs-$RUNNER_OS-$RUNNER_ARCH-"
         } >> "$GITHUB_OUTPUT"
+
+    - name: Restore the system packages it needs
+      id: debs-cache
+      if: inputs.chromium == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
+      with:
+        path: ${{ runner.temp }}/playwright-debs
+        key: ${{ steps.pw.outputs.debs_key }}
+        restore-keys: ${{ steps.pw.outputs.debs_prefix }}
+
+    # `--force-unsafe-io`: dpkg otherwise waits for the disk after every file, about 5 s for these fonts, to survive a power cut
+    # this machine never has.
+    # Fast path when this exact runner image (ImageVersion) and lockfile already cached its missing-package list and .debs,
+    # skipping the 5 s `playwright install-deps --dry-run` simulation on every browser job. Falls through on any mismatch.
+    # dpkg reads and writes one file after the other for 3.5 s, so it runs while the browser comes.
+    - name: Start installing cached system packages
+      id: debs-start
+      if: inputs.chromium == 'true' && steps.debs-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        set -uo pipefail
+        dir="$RUNNER_TEMP/playwright-debs"
+        [ -n "${ImageVersion:-}" ] && [ "$(cat "$dir/image.txt" 2>/dev/null)" = "$ImageVersion" ] && [ -f "$dir/list.txt" ] || exit 0
+        nohup bash -c '
+          if [ ! -s "$0/list.txt" ]; then echo "no system packages missing on image $ImageVersion"; code=0
+          else ls "$0"/*.deb > /dev/null && sudo dpkg --force-unsafe-io -i "$0"/*.deb; code=$?; fi
+          echo "$code" > "$0.ended"' "$dir" > "$dir.log" 2>&1 &
+        echo "started=true" >> "$GITHUB_OUTPUT"
 
     - name: Restore the browser
       id: browser-cache
@@ -70,13 +108,14 @@ runs:
       shell: bash
       env:
         HIT: ${{ steps.browser-cache.outputs.cache-hit }}
+        ALONE: ${{ inputs.shell == 'false' && '--no-shell' || '' }}
       run: |
         if [ "$HIT" = true ] && find "$HOME/.cache/ms-playwright" -type f \( -name chrome -o -name chrome-headless-shell \) -perm -u+x 2>/dev/null | grep -q .; then
           echo "cached browser present"
           exit 0
         fi
         for try in 1 2; do
-          if timeout --kill-after=30 240 node_modules/.bin/playwright install chromium; then exit 0; fi
+          if timeout --kill-after=30 240 node_modules/.bin/playwright install $ALONE chromium; then exit 0; fi
           echo "::warning::browser download try $try failed or ran past 4 minutes"
         done
         echo "::error::the browser could not be downloaded from Playwright's host (two tries of 4 minutes)"
@@ -90,40 +129,17 @@ runs:
         path: ~/.cache/ms-playwright
         key: ${{ steps.pw.outputs.browser_key }}
 
-    - name: Restore those packages
-      id: debs-cache
-      if: inputs.chromium == 'true'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      env:
-        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
-      with:
-        path: ${{ runner.temp }}/playwright-debs
-        key: ${{ steps.pw.outputs.debs_key }}
-        restore-keys: ${{ steps.pw.outputs.debs_prefix }}
-
-    # `--force-unsafe-io`: dpkg otherwise waits for the disk after every file, about 5 s for these fonts, to survive a power cut
-    # this machine never has.
-    # Fast path when this exact runner image (ImageVersion) and lockfile already cached its missing-package list and .debs,
-    # skipping the 5 s `playwright install-deps --dry-run` simulation on every browser job. Falls through on any mismatch.
     - name: Install cached system packages
       id: debs-fast
-      if: inputs.chromium == 'true' && steps.debs-cache.outputs.cache-hit == 'true'
+      if: steps.debs-start.outputs.started == 'true'
       shell: bash
       run: |
         set -uo pipefail
         dir="$RUNNER_TEMP/playwright-debs"
-        if [ -n "${ImageVersion:-}" ] && [ -f "$dir/image.txt" ] && [ "$(cat "$dir/image.txt" 2>/dev/null)" = "$ImageVersion" ] && [ -f "$dir/list.txt" ]; then
-          if [ ! -s "$dir/list.txt" ]; then
-            echo "no system packages missing on image $ImageVersion"
-            echo "done=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if ls "$dir"/*.deb > /dev/null 2>&1 && sudo dpkg --force-unsafe-io -i "$dir"/*.deb; then
-            echo "done=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "::warning::cached system packages for image $ImageVersion failed to install; checking live with playwright"
-        fi
+        for ((i = 0; i < 1200; i++)); do [ -f "$dir.ended" ] && break; sleep 0.1; done
+        cat "$dir.log"
+        if [ "$(cat "$dir.ended" 2>/dev/null)" = 0 ]; then echo "done=true" >> "$GITHUB_OUTPUT"
+        else echo "::warning::cached system packages for image $ImageVersion failed to install; checking live with playwright"; fi
 
     # Playwright's own check (`install-deps --dry-run` simulates apt offline from the image's package lists).
     - name: List the system packages the image lacks

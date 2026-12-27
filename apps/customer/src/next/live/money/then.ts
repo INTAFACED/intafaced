@@ -286,6 +286,13 @@ const PASSES: ReadonlySet<Moved['kind']> = new Set(['in', 'out', 'own', 'swap'])
 const lastPassed = perObject((moved: readonly Moved[]): Time | null =>
   moved.reduce<Time | null>((last, one) => (PASSES.has(one.kind) && (last === null || one.at > last) ? one.at : last), null),
 );
+/** When anything first came into the wallet or left it, but for what is known to have moved on another network than this one. */
+const firstInWallet = perObject((moved: readonly Moved[]) =>
+  perKey((network): Time => {
+    const here = moved.filter((one) => (one.on ?? network) === network && one.legs.some((leg) => leg.where === 'wallet'));
+    return here.reduce((least, { at }) => Math.min(least, at), Infinity);
+  }),
+);
 /** Where the wallet can't be followed back, and what to say about it. */
 function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
   const seen = answer(get(have));
@@ -296,7 +303,9 @@ function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
   for (const one of lists.passages) {
     const words = `What moved in your wallet on ${one.network} before then isn’t listed.`;
     if (one.from !== null) {
-      if (one.from > 0 && lies('wallet').length > 0) known.push({ from: one.from, words });
+      // An empty wallet needs no older list, unless the exchange paid into it before then: where that went stands only in the part that is missing.
+      if (one.from > 0 && (lies('wallet').length > 0 || firstInWallet(lists.moved)(one.network) < one.from))
+        known.push({ from: one.from, words });
       // only some coins are looked for there: the past of another one isn't known
       const other = one.coins && lies('wallet').find((coin) => !isDollar(coin.asset) && !one.coins!.includes(coin.asset));
       if (other) known.push({ from: now, words: `What moved of ${other.asset} in your wallet isn’t listed.` });

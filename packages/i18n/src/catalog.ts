@@ -229,13 +229,17 @@ export const en = {
     'Nothing goes into your {coin} trade by itself any more. The exchange never confirmed the last top-up, so look at the margin of that trade. You can still add margin yourself.',
   'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
   'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. That would cost you ${cost}.',
+  'notify.trade.urgent.forced_close.body_liquidation_most': '{coin} is {distancePct}% from liquidation. That would cost you up to ${cost}.',
   'notify.trade.urgent.forced_close.body_unread': '{coin} is {distancePct}% from liquidation.',
   'notify.trade.urgent.no_stop.title': '{coin} has no auto-sell',
   'notify.trade.urgent.no_stop.title_long': '{coin} has no auto-sell',
   'notify.trade.urgent.no_stop.title_short': '{coin} has no auto-close',
   'notify.trade.urgent.no_stop.body_worst_day': '{coin}’s worst day this year would close your trade, costing ${cost}.',
+  'notify.trade.urgent.no_stop.body_worst_day_most': '{coin}’s worst day this year would close your trade, costing up to ${cost}.',
   'notify.trade.urgent.no_stop.body_ten_pct_long': 'A 10% fall would close your {coin} trade, costing ${cost}.',
+  'notify.trade.urgent.no_stop.body_ten_pct_long_most': 'A 10% fall would close your {coin} trade, costing up to ${cost}.',
   'notify.trade.urgent.no_stop.body_ten_pct_short': 'A 10% rise would close your {coin} trade, costing ${cost}.',
+  'notify.trade.urgent.no_stop.body_ten_pct_short_most': 'A 10% rise would close your {coin} trade, costing up to ${cost}.',
   'notify.trade.urgent.no_stop.body_unread':
     'Your {coin} trade has no auto-sell on drops. What a bad move would cost can’t be read right now.',
   'notify.trade.urgent.no_stop.body_unread_long':
@@ -249,12 +253,20 @@ export const en = {
     '{coin} auto-sell only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
   'notify.trade.urgent.part_stop.body_worst_day_long':
     '{coin} auto-sell only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_worst_day_long_most':
+    '{coin} auto-sell only covers {coveredShare}. Its worst day this year would cost you up to ${cost} on the rest.',
   'notify.trade.urgent.part_stop.body_worst_day_short':
     '{coin} auto-close only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_worst_day_short_most':
+    '{coin} auto-close only covers {coveredShare}. Its worst day this year would cost you up to ${cost} on the rest.',
   'notify.trade.urgent.part_stop.body_ten_pct_long':
     '{coin} auto-sell only covers {coveredShare}. A 10% fall would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_ten_pct_long_most':
+    '{coin} auto-sell only covers {coveredShare}. A 10% fall would cost you up to ${cost} on the rest.',
   'notify.trade.urgent.part_stop.body_ten_pct_short':
     '{coin} auto-close only covers {coveredShare}. A 10% rise would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_ten_pct_short_most':
+    '{coin} auto-close only covers {coveredShare}. A 10% rise would cost you up to ${cost} on the rest.',
   'notify.trade.urgent.part_stop.body_unread':
     '{coin} auto-sell only covers {coveredShare}. What the rest would cost can’t be read right now.',
   'notify.trade.urgent.part_stop.body_unread_long':
@@ -268,10 +280,18 @@ export const en = {
     '{coin} auto-sell comes after liquidation. Its worst day this year would cost you ${cost}.',
   'notify.trade.urgent.late_stop.body_worst_day_long':
     '{coin} auto-sell comes after liquidation. Its worst day this year would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_worst_day_long_most':
+    '{coin} auto-sell comes after liquidation. Its worst day this year would cost you up to ${cost}.',
   'notify.trade.urgent.late_stop.body_worst_day_short':
     '{coin} auto-close comes after liquidation. Its worst day this year would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_worst_day_short_most':
+    '{coin} auto-close comes after liquidation. Its worst day this year would cost you up to ${cost}.',
   'notify.trade.urgent.late_stop.body_ten_pct_long': '{coin} auto-sell comes after liquidation. A 10% fall would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_ten_pct_long_most':
+    '{coin} auto-sell comes after liquidation. A 10% fall would cost you up to ${cost}.',
   'notify.trade.urgent.late_stop.body_ten_pct_short': '{coin} auto-close comes after liquidation. A 10% rise would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_ten_pct_short_most':
+    '{coin} auto-close comes after liquidation. A 10% rise would cost you up to ${cost}.',
   'notify.trade.urgent.late_stop.body_unread':
     '{coin} auto-sell comes after liquidation. What a bad move would cost can’t be read right now.',
   'notify.trade.urgent.late_stop.body_unread_long':

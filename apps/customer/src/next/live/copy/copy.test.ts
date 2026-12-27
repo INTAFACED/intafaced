@@ -6,6 +6,7 @@ import type { CopyNow } from '../../plug/copy';
 import { cell } from '../cell';
 import { createCopy } from './index';
 import { worthOf } from './line';
+import { lookOnly } from './look-only';
 import { ALL_HERE, historyOf, NONE_YET, type Reading, type View } from './words';
 
 /** Made up, like every account here. */
@@ -457,6 +458,38 @@ it('only an order that was left out on the trade’s own coin could be its stop'
   expect(guards({ left: left('SOL'), leftInAll: 1 })).toEqual(['known', 'unknown']);
   // more was left out than is named, so it could be any of them
   expect(guards({ leftInAll: 1 })).toEqual(['unknown', 'unknown']);
+});
+
+// Catches: "Your BTC long has no auto-sell" about an account with more than a hundred orders, whose stop is among those nobody was told of (#19580).
+it('of an account whose orders were named only in part, no trade is said to have no stop, and the page says why', async () => {
+  const about = { side: 'long', entry: '100', size: '10', value: '1000', leverage: 2, isolated: false } as const;
+  const waiting = { symbol: 'BTC-PERP', side: 'buy', kind: 'limit', trigger: null, price: '50', limit: true, size: '1' } as const;
+  const rest = { closesOnly: false, placedAt: source.at, behind: null } as const;
+  const whole = {
+    ...found,
+    left: [],
+    leftInAll: 0,
+    turned: [],
+    positions: [{ ...about, symbol: 'BTC-PERP', margin: '500', result: '0', liquidation: null }],
+    orders: Array.from({ length: 100 }, (_, i) => ({ ...waiting, ...rest, id: String(i) })),
+  };
+  const told = async (one: typeof whole & { ordersCut?: true }) => {
+    const read = { ...none, reading: { ...done, found: one }, traded: true, refused: 'has_traded' as const };
+    const { part, seen } = page([none, { ...none, reading }, read]);
+    await pass();
+    void part.read({ address: THERE });
+    await pass();
+    const state = seen.find((s) => s.at === 'read');
+    if (state?.at !== 'read') throw new Error('no account read');
+    const desk = lookOnly({} as never, state.found, { mayRead: () => false });
+    const dangers = desk.dangers.read();
+    return { why: state.found.ordersCut, words: 'value' in dangers ? dangers.value.map(({ words }) => words) : null };
+  };
+  expect(await told({ ...whole, ordersCut: true })).toEqual({
+    why: expect.stringContaining('at most 100 waiting orders'),
+    words: ['BTC: its auto-sell couldn’t be read.'],
+  });
+  expect(await told(whole)).toEqual({ why: null, words: ['BTC has no auto-sell.'] });
 });
 
 // An account with a sale resting above the mark keeps only the move up to its sale price for the part sold.

@@ -16,6 +16,7 @@ export function standingOf(now: CopyNow): CopyNow | null {
       address: null,
       byKey: null,
       restless: null,
+      ordersCut: null,
       others: [],
       elsewhere: null,
       left: [],
