@@ -4,7 +4,7 @@ import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts'
 import { thaw } from './codec.js';
 import { a, BTC, exit, market, order, person, send, world, type Person, type World } from './practice.testkit.js';
 
-/** The same run for the same seed, so a failure can be played again. */
+/** The same run for the same seed, so that a failure can be played again. */
 function dice(seed: number) {
   let s = seed >>> 0;
   const next = () => {
