@@ -8,7 +8,7 @@ import { filesOf, fresh, questionsOf, readRecording } from '../apps/customer/spe
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const q = (n) => ({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: n } });
 export const recording = readRecording();
-export async function serve(dist, { visitor = true } = {}) {
+export async function serve(dist, { visitor = true, port = 0 } = {}) {
   const files = filesOf(dist), packed = new Map(), missing = new Set(), shift = Date.now() - recording.at;
   for (const name of files.names()) if (/\.(js|css|html|svg|json|webmanifest)$/.test(name)) packed.set(name, zlib.brotliCompressSync(files.read(name).body, q(6)));
   const answerTo = (part) => {
@@ -57,6 +57,6 @@ export async function serve(dist, { visitor = true } = {}) {
       res.end(body);
     });
   });
-  await new Promise((up) => server.listen(0, '127.0.0.1', up));
+  await new Promise((up) => server.listen(port, '127.0.0.1', up));
   return { origin: `http://localhost:${server.address().port}`, missing, is, http: server, open: () => [...open.values()], close: () => (server.closeAllConnections(), server.close()) };
 }
