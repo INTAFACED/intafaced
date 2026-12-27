@@ -1,6 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-type Service = { api(method: string, path: string): Promise<unknown>; isShut(): boolean };
+type Service = {
+  api(method: string, path: string): Promise<unknown>;
+  isShut(): boolean;
+  settings(): Promise<unknown>;
+  linkTo(code?: string, post?: string): string;
+};
 const load = async () => (await import('./service.js')) as Service;
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -28,4 +33,18 @@ it('a broken line is only away for a moment', async () => {
   const page = await load();
   expect(await said(page)).toEqual([expect.stringMatching(/Try again in a moment/), undefined]);
   expect(page.isShut()).toBe(false);
+});
+
+// Catches: a leader who posts a link to the page where nobody can join any more, or to nowhere.
+it('a leader’s link opens the app where members trade there, and this page everywhere else', async () => {
+  vi.stubGlobal('location', { origin: 'https://desks.test' });
+  const link = async (appUrl: string | null) => {
+    vi.resetModules();
+    vi.stubGlobal('fetch', async () => Response.json({ appUrl }));
+    const page = await load();
+    await page.settings();
+    return [page.linkTo('F3VgSKeCTZf1anc5', 'aBcD'), page.linkTo()];
+  };
+  expect((await link(null))[0]).toBe('https://desks.test/#invite=F3VgSKeCTZf1anc5&post=aBcD');
+  expect(await link('https://app.test')).toEqual(['https://app.test/join/F3VgSKeCTZf1anc5', 'https://app.test/']);
 });

@@ -63,6 +63,7 @@ const service = startService({
   PARTNER_DESK_EARLY_LEADERS: process.env.PARTNER_DESK_EARLY_LEADERS ?? '',
   ...(venueUrl ? { HL_API_URL: venueUrl } : {}),
   ...(PRACTICE ? { PARTNER_DESK_PRACTICE: 'on' } : {}),
+  PARTNER_DESK_APP_URL: process.env.PARTNER_DESK_APP_URL ?? '',
 });
 running.push(service);
 for (;;) {

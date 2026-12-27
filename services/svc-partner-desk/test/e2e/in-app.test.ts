@@ -221,6 +221,14 @@ it('a trade in the app reaches the leader as exactly what it paid them, and says
   for (const secret of [member.address, 'btc', '0.01272', ...told.flatMap((one) => one.orders.map((o) => o.cloid))])
     expect(read).not.toContain(secret);
 
+  // On the beta nobody waits for the night: the leader closes the day by hand, and the exact pay stands there.
+  const closed = await until(
+    'the close',
+    () => leader.closeToday(desk.id),
+    (day) => day.state === 'closed',
+  );
+  expect(closed).toMatchObject({ result: 'matched', earned: '0.0694956', recipients: [{ address: leader.address, difference: '0' }] });
+
   // Whoever left pays their old leader nothing more, and what was earned stays.
   expect(await leaveAs(member)).toBeNull();
   expect(await of(member)).toBeNull();
