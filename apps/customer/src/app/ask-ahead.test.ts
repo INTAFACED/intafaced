@@ -28,6 +28,7 @@ const STATUS = {
   chainId: 421614,
   builder: null,
 };
+const NOT_OFFERED = { code: 'InvalidOrder', message: 'Practice does not offer vaultHoldings', intafacedCode: 'trade.venue.not_offered' };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const signedIn = (accessToken: string) => json({ result: { data: { accessToken, userId: 'TEST-person' } } });
@@ -37,6 +38,7 @@ function services({
   status = STATUS as object,
   wallet = { address: OWNER.toUpperCase().replace('0X', '0x') } as object | null,
   fails = '',
+  lacks = '',
   after = Promise.resolve() as Promise<unknown>,
 } = {}) {
   const asked: { url: string; bearer: string | null; parts: string[] }[] = [];
@@ -61,7 +63,15 @@ function services({
     // a service that takes no two at once refuses them, as the bank's does
     if (batch && !TRPC_BATCH_MODULES.has(url.split('/')[2]!)) return json({}, 400);
     if (url.startsWith('/api/v1/together'))
-      return json({ answers: parts.map((part) => (down(part) ? { status: 503 } : { status: 200, body: one(part) })) });
+      return json({
+        answers: parts.map((part) =>
+          down(part)
+            ? { status: 503 }
+            : lacks && part.includes(lacks)
+              ? { status: 422, body: NOT_OFFERED }
+              : { status: 200, body: one(part) },
+        ),
+      });
     return json(batch ? parts.map((part) => one(`/trpc/${part}`)) : one(url));
   });
   vi.stubGlobal('fetch', fetcher);
@@ -214,6 +224,17 @@ describe('what the desk asks for while its code is still on the way', () => {
     expect(await pair(mine)).toEqual({ early: false });
     // what is no part of a sum still comes early
     expect(await mine.read(of('fee-tier'))).toMatchObject({ ok: true });
+  });
+
+  // Catches: an exchange without vaults, as the practice one is, whose "I don't offer that" threw all the rest away, so that everything was asked twice.
+  it('counts an exchange’s word that it has no such thing as an answer, and gives it on as it is', async () => {
+    services({ lacks: 'vault-holdings' });
+    head(Promise.resolve(signedIn('TEST-1')));
+    await settled();
+    const mine = app('TEST-1');
+    expect(await pair(mine)).toEqual({ early: true });
+    expect(await mine.read(of('vault-holdings'))).toMatchObject({ ok: false, code: 'trade.venue.not_offered' });
+    expect(mine.asked).toEqual([]);
   });
 
   // Catches: an account from before an order, a transfer or a push of the exchange, given after it, also where it was still on its way at that moment.

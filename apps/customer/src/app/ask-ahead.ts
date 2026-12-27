@@ -31,6 +31,7 @@ const BANK = [
   door('bank', ['payYourself.summary']),
   door('bank', ['ownMoves.list', { limit: 100 }]),
 ];
+const NOT_OFFERED = 'trade.venue.not_offered';
 const POOLS = door('protocol', ['amm.pairs']);
 const WALLET = door('protocol', ['embeddedWallet.status']);
 
@@ -89,7 +90,8 @@ export const askAhead = `function (signIn) {
         if (beside.length) together(beside, may);
         if (left(session)) of[session] = read(session, may);
         return all && Promise.all(set.map(function (url) { return of[url]; })).then(function (said) {
-          return said.every(function (one) { return !!one && one.status === 200; });
+          // an exchange that has no such thing says so, and that is an answer: nothing of it is missing from the sum
+          return said.every(function (one) { return !!one && (one.status === 200 || (!!one.body && one.body.intafacedCode === '${NOT_OFFERED}')); });
         });
       }).catch(function () { return false; });
     }`;

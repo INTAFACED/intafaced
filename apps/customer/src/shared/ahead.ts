@@ -62,8 +62,8 @@ export function takeAhead(url: string, token: string | undefined): Promise<Respo
   else ahead.statusTaken = true;
   return here.then(([mine, said]) =>
     // dropped while it was on its way: something changed meanwhile
-    page[NAME] === ahead && mine === token && said?.status === 200 && said.body !== undefined
-      ? parsedResponse({ status: 200, body: said.body, id: null })
+    page[NAME] === ahead && mine === token && said?.body !== undefined && (summed || said.status === 200)
+      ? parsedResponse({ status: said.status, body: said.body, id: null })
       : null,
   );
 }
