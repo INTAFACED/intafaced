@@ -108,11 +108,7 @@ export default function last(frame: Frame): void {
     const { is, image } = one,
       host = frame.shade.host as HTMLElement,
       until = performance.now() + MOST_MS;
-    let timer: ReturnType<typeof setTimeout> | undefined,
-      left = is.boxes.flatMap(({ is, at, words }) => {
-        const box = desk.querySelector(`.box:not([hidden])[data-box="${CSS.escape(is)}"]`);
-        return box && near(box.getBoundingClientRect(), at) ? [{ box, at, words }] : [];
-      });
+    let left: { box: Element; at: Place; words: number }[] = [];
     const gone = (): void => {
       clearTimeout(timer);
       for (const what of ENDS) removeEventListener(what, gone, { capture: true });
@@ -125,12 +121,23 @@ export default function last(frame: Frame): void {
       image.style.clipPath = shape([...left.map(({ at }) => at), is.foot]);
       timer = setTimeout(look, LOOKS_MS);
     };
+    // A page out of sight draws nothing, so it never comes that far.
+    let timer = setTimeout(gone, MOST_MS);
     // From here on a press on an old figure goes to the picture, and that is gone with it.
     host.removeAttribute('inert');
     image.style.pointerEvents = 'auto';
     for (const what of ENDS) addEventListener(what, gone, { capture: true, passive: true });
     frame.shade.querySelector('.summit')?.remove();
-    look();
-    return host.isConnected;
+    // Where the boxes stand is worked out for the next drawing. To ask now would have the browser do it twice, while the desk still comes.
+    requestAnimationFrame(() => {
+      if (!host.isConnected) return;
+      clearTimeout(timer);
+      left = is.boxes.flatMap(({ is, at, words }) => {
+        const box = desk.querySelector(`.box:not([hidden])[data-box="${CSS.escape(is)}"]`);
+        return box && near(box.getBoundingClientRect(), at) ? [{ box, at, words }] : [];
+      });
+      look();
+    });
+    return true;
   };
 }

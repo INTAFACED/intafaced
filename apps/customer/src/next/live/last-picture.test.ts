@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { FRAME } from '../base/first-picture';
-import { createLastPicture, EVERY_MS, QUIET_MS } from './last-picture';
+import { createLastPicture, type Draw } from './last-picture';
+import { EVERY_MS, QUIET_MS } from './last-picture-take';
 import type { Store } from './store';
 
 const here = <T>(first: T): Store<T> & { set(next: T): void } => {
@@ -28,7 +29,15 @@ const visit = (user: string | null, account: string | null = user && `${user}:on
   const whose = { userId: here(user), account: here(account), visits: here(user === null), hidden: here(false) },
     { keep, start } = createLastPicture(whose);
   stops.push(start());
-  return { ...whose, keep: (draw: Parameters<typeof keep>[0]) => stops.push(keep(draw)) };
+  return {
+    ...whose,
+    keep: async (draw: Draw) => {
+      stops.push(keep(draw));
+      // The file that takes it comes once the room has settled.
+      await vi.advanceTimersByTimeAsync(4_000);
+      await vi.dynamicImportSettled();
+    },
+  };
 };
 const picture = () => Promise.resolve({ picture: new Blob(['hers']), market: 'BTC-PERP' });
 /** The browser's own store. */
@@ -73,7 +82,7 @@ afterEach(() => {
 it('is taken when nobody looks, and in a quiet moment for a page that is only closed', async () => {
   const draw = vi.fn(picture),
     ann = visit('ann');
-  ann.keep(draw);
+  await ann.keep(draw);
   for (let at = 0; at < 30_000; at += 1_000) {
     dispatchEvent(new Event('pointermove'));
     await vi.advanceTimersByTimeAsync(1_000);
@@ -96,7 +105,7 @@ it('is taken when nobody looks, and in a quiet moment for a page that is only cl
 // Catches: the last person's screen left on the device after they signed out, for whoever signs in next, or after their account changed.
 it('is gone at sign-out, at another account and for the next person', async () => {
   const ann = visit('ann');
-  ann.keep(picture);
+  await ann.keep(picture);
   await leaves();
   expect(kept()).toEqual([ANN]);
   // Until the exchange has answered nobody knows which account it is. That is no change.
@@ -130,14 +139,20 @@ it('is gone at sign-out, at another account and for the next person', async () =
   expect(kept()).toEqual([]);
   localStorage.setItem(BEN, '{"account":"ben:one","in":["s","/last-picture/ben"]}');
   localStorage.setItem(ANN, '{"account":"ann:one","in":["s","/last-picture/ann"]}');
+  store = new Map([
+    ['/last-picture/ben', 'his'],
+    ['/last-picture/ann', 'hers'],
+  ]);
+  localStorage.setItem(ANN, '{"account":"ann:one","in":["s","/last-picture/ann"]}');
+  const again = visit('ben');
+  expect(kept()).toEqual([BEN]);
+  expect(files()).toEqual([]);
   // A file that no note names stayed behind when a page was closed in the middle.
   store = new Map([
     ['/last-picture/ben', 'his'],
     ['/last-picture/ann', 'hers'],
   ]);
-  visit('ben');
-  expect(kept()).toEqual([BEN]);
-  await vi.advanceTimersByTimeAsync(5);
+  await again.keep(picture);
   expect(files()).toEqual(['/last-picture/ben']);
 });
 
@@ -145,7 +160,7 @@ it('is gone at sign-out, at another account and for the next person', async () =
 it('is gone and never taken while their amounts are hidden', async () => {
   const ann = visit('ann'),
     draw = vi.fn(picture);
-  ann.keep(draw);
+  await ann.keep(draw);
   await leaves();
   expect(kept()).toEqual([ANN]);
   ann.hidden.set(true);
@@ -166,7 +181,7 @@ it.each([
 ])('keeps nothing when it is %s by the time it is drawn', async (_, change) => {
   let done!: (is: { picture: Blob }) => void;
   const ann = visit('ann');
-  ann.keep(() => new Promise((go) => (done = go)));
+  await ann.keep(() => new Promise((go) => (done = go)));
   await leaves();
   change(ann);
   done({ picture: new Blob(['hers']) });
@@ -190,7 +205,7 @@ it('leaves no file behind when somebody signs out while it is written', async ()
       };
     },
   });
-  ann.keep(picture);
+  await ann.keep(picture);
   await leaves();
   expect(files()).toHaveLength(1);
   ann.userId.set(null);
@@ -204,12 +219,12 @@ it('leaves no file behind when somebody signs out while it is written', async ()
 it('keeps nothing as long as nobody can say whose account it is, and a visitor’s own', async () => {
   const draw = vi.fn(picture),
     ann = visit('ann', null);
-  ann.keep(draw);
+  await ann.keep(draw);
   await leaves();
   expect(draw).not.toHaveBeenCalled();
   see('visible');
   const nobody = visit(null);
-  nobody.keep(draw);
+  await nobody.keep(draw);
   await leaves();
   expect(kept()).toEqual([NOBODY]);
 });
