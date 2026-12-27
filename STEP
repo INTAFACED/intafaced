@@ -1,20 +1,6 @@
-const few = globalThis.few ?? (globalThis.few = await kit.another('laptop', 'few'));
-const watch = async (p, name, path) => {
-  await p.page.goto(kit.PUBLIC + path); await kit.wait(10000);
-  const seen = await p.page.evaluate(async () => { const gaps = []; let last = performance.now(); const long = []; const o = new PerformanceObserver((l) => l.getEntries().forEach((e) => long.push(Math.round(e.duration)))); o.observe({ entryTypes: ['longtask'] }); const end = last + 20000; while (performance.now() < end) { await new Promise((d) => setTimeout(d, 10)); const now = performance.now(); gaps.push(now - last - 10); last = now; } o.disconnect(); gaps.sort((a, b) => a - b); return { stuck: Math.round(gaps.filter((g) => g > 50).reduce((n, g) => n + g, 0)), worst: gaps.slice(-4).map(Math.round), long: long.length }; });
-  print(name, path, 'of 20 s the page stood still', seen.stuck, 'ms; worst', seen.worst.join(' '), '; long tasks', seen.long);
-};
-for (const path of ['/money', '/money/activity', '/trade/futures']) { await watch(t, 'full', path); await watch(few, 'few', path); }
-await few.page.goto('about:blank');
-await t.page.goto(kit.PUBLIC + '/money'); await kit.wait(9000);
-const cdp = await t.ctx.newCDPSession(t.page);
-await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); await cdp.send('Profiler.start'); await kit.wait(15000);
-const { profile } = await cdp.send('Profiler.stop');
-const dt = profile.timeDeltas; const self = new Map(); const byId = new Map(profile.nodes.map((n) => [n.id, n]));
-profile.samples.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + dt[i] / 1000));
-const parent = new Map(); for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
-const flat = new Map(), total = new Map();
-for (const [id, ms] of self) { const f = byId.get(id).callFrame; const k = `${f.functionName || '(anon)'} ${f.url.split('/').pop().slice(0, 40)}:${f.lineNumber}:${f.columnNumber}`; flat.set(k, (flat.get(k) ?? 0) + ms); const seen = new Set(); for (let x = id; x !== undefined; x = parent.get(x)) { const g = byId.get(x).callFrame; const q = `${g.functionName || '(anon)'} ${g.url.split('/').pop().slice(0, 40)}:${g.lineNumber}:${g.columnNumber}`; if (!seen.has(q)) { seen.add(q); total.set(q, (total.get(q) ?? 0) + ms); } } }
-print('self'); for (const [k, ms] of [...flat].sort((a, b) => b[1] - a[1]).slice(0, 22)) print('  ', Math.round(ms), k);
-print('with what it calls'); for (const [k, ms] of [...total].sort((a, b) => b[1] - a[1]).slice(0, 45)) print('  ', Math.round(ms), k);
-globalThis.profile = profile;
+const ex = kit.here.exchange; const user2 = user;
+const post = async (at, body) => (await fetch(ex + at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+const venueId = (await (await fetch(ex + '/venue')).json()).venue.id; const account = { venueId, owner: user2, subAccount: null };
+const c = (await post('/account-copy', { account })).value.copy; const open = (await post('/open-orders', { account })).value;
+print('WHO', JSON.stringify(c).match(/0x[0-9a-fA-F]{40}/g)?.find((a) => a.toLowerCase() !== user2.toLowerCase()) ?? 'none');
+const by = {}; for (const o of open ?? []) { const k = `${o.symbol} ${o.side} ${o.reduceOnly ? 'closes only' : ''}`; by[k] = (by[k] ?? 0) + 1; } print('open orders', open?.length, JSON.stringify(by).slice(0, 600));
