@@ -1,5 +1,5 @@
-print(await page.locator('nav a, nav button, a:visible').evaluateAll(a=>a.map(e=>e.textContent.trim()+' '+(e.getAttribute('href')||'')).filter(x=>x.length<60).slice(0,30)));
-await page.locator('nav').getByText('Activity').first().click(); await page.waitForTimeout(8000);
-await t.snap('activity2');
-print(page.url().replace(/https:\/\/[^/]+/,''));
-print((await page.locator('body').innerText()).slice(0,2500));
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(6000);
+await page.getByText('Your account', { exact: true }).first().click(); await page.waitForTimeout(12000);
+await t.snap('account');
+print((await page.locator('body').innerText()).match(/[^\n]*(worst day|from liquidation|10%)[^\n]*/g));
+print(await page.locator('.y-news').allInnerTexts());
