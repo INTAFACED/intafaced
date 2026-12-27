@@ -1141,6 +1141,16 @@ body {
   color: var(--w2);
 }
 
+/* The one sentence in two lines with its button, and the same room before it is there: what stands under it doesn't move when it comes, says another thing or loses its button. */
+.ph .home :is(.one-line-pane, .one-line-room) {
+  min-height: 156px;
+}
+/* On a narrow phone a sum that can't be read takes a third line. */
+@media (max-width: 389px) {
+  .ph .home :is(.one-line-pane, .one-line-room) {
+    min-height: 176px;
+  }
+}
 /* what needs you */
 .ph .need {
   min-height: 48px;

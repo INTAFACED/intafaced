@@ -724,6 +724,16 @@ const oneLine = createLines({
   extraLines: [safeMoney.line],
 });
 
+/** Whether it had something to say, for the place that is kept for it at the next visit. */
+const said = remembered(
+  'said',
+  derive((get): Known<boolean> => {
+    const [now, soon] = [get(oneLine.lines.now), oneLine.lines.soon && get(oneLine.lines.soon)];
+    if ('value' in now && now.value) return { is: 'known', value: true, at: now.at };
+    return soon && (!('value' in soon) || soon.value !== 'no') ? { is: 'loading' } : { is: 'known', value: false, at: Date.now() };
+  }),
+);
+
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
@@ -749,7 +759,7 @@ const plug: Plug = {
   began: then.began,
   holdings: then.holdings,
   owned,
-  seen,
+  seen: { ...seen, said },
   money: liveMoney,
   safeMoney,
   ownWallets,

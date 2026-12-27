@@ -30,7 +30,7 @@ import { heldOnly } from '../../base/if-moved.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine, usePushOffer, type PushOfferState } from '../columns/one-line.ts';
+import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, type PushOfferState } from '../columns/one-line.ts';
 import { countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
@@ -394,6 +394,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   }, [oneLine, laterId]);
   const pushOffer = usePushOffer(plug);
   const phoneOneLine = oneLine && laterId !== oneLine.id ? oneLine : null;
+  const { room } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null && !pushOffer.open });
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)
@@ -475,6 +476,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             pushOffer.afterLater(line);
           }}
         />
+      ) : room ? (
+        <div className="one-line-room" />
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
         <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
@@ -1521,6 +1524,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
           {!t.each.length && !moved(t.rest) && !moved(is.trades) && !did.length ? <p className="words">Nothing changed.</p> : null}
         </>
       )}
+      <Holds name="while-phone" waits={!is || !lines} />
     </Pane>
   );
 }

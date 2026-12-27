@@ -166,11 +166,17 @@ export interface Silence {
  * Exposed on `plug.lines` so `base/command` (ASK) and `ui/` (Desk, Home, Phone) consume the single winning verdict
  * without importing `live/`. Stays behind the off-by-default switch `one-line` until turned on.
  */
+export type Soon = 'comes' | 'maybe' | 'no';
 export interface Lines {
   /** Whether the `one-line` switch is active (false by default for everybody). */
   readonly on: boolean;
   /** Single winning line for the current account state, or `null` when calm or when `on` is false. */
   readonly now: Live<Line | null>;
+  /**
+   * Whether a sentence may still follow while `now` has none, so that its place can be kept free. `comes`: there is something to say, and a sum or a
+   * choice of this person in it is still being read. `maybe`: what decides it hasn't answered yet. Absent: nothing follows.
+   */
+  readonly soon?: Live<Soon>;
   /** Each open market's worst 24-hour adverse move over the past year from daily prices, shared with search answers. */
   readonly worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>;
   /** Judge-verified wide stop prices for bare markets that hold jointly on their money, shared with search answers. */

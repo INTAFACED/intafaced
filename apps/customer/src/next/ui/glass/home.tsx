@@ -10,9 +10,10 @@ import { memo, useContext, useMemo, useState, useRef, type CSSProperties, type J
 import { heldOnly } from '../../base/if-moved.ts';
 import { leadsAtOnce } from '../../base/press.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
+import { coverOf } from '../../base/cover.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine, usePushOffer, type PushOfferState } from '../columns/one-line.ts';
+import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, type PushOfferState } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
@@ -190,6 +191,9 @@ function GlassBody({
     [laterId, setLaterId] = useState<string | null>(null),
     pushOffer = usePushOffer(plug),
     oneLine = oneLineMode && rawOneLine && laterId !== rawOneLine.id ? rawOneLine : null,
+    { room: lineRoom, quiet: unsaid } = useLineRoom(plug, oneLine, { on: oneLineMode && laterId === null && !pushOffer.open, card: true }),
+    /** A trade without its whole protection of which nothing was said last time: then no card stands here, and none is drawn while it is read again. */
+    bare = unsaid && !!last?.all.some((p) => coverOf(p).is !== 'whole'),
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
   const coins = useKept([holdings && lines(holdings)], () =>
@@ -295,8 +299,10 @@ function GlassBody({
                       pushOffer.afterLater(line);
                     }}
                   />
-                ) : need.length || (!first.visible && calm) ? (
-                  <Needs all={need} />
+                ) : need.length || (!first.visible && calm && !bare) ? (
+                  <Needs all={need} place />
+                ) : lineRoom ? (
+                  <div className="one-line-room" />
                 ) : null}
                 {first.visible && !trades.length && !need.length && !oneLine && !pushOffer.open ? (
                   <Pane label="Your money">
@@ -420,7 +426,8 @@ function GlassBody({
                   none={out ?? (reading?.borrowed ? 'No holdings.' : 'Nothing yet. What you add or buy stands here.')}
                 />
               )}
-              {(coins.length || dollars.length) && !again ? (
+              {/* From when it is stands in the title. A line of its own would push what stands under this card, and once more when the answer is back. */}
+              {(coins.length || dollars.length) && !again && !listedThen ? (
                 known(plug.holdings.read()) ? (
                   <Why what={reading?.borrowed ? 'Trading account' : 'Your trading account'} of={[plug.account]} />
                 ) : (
@@ -636,7 +643,8 @@ function PushOfferNeed({ offer }: { offer: PushOfferState }): JSX.Element {
     </Pane>
   );
 }
-function Needs({ all }: { all: readonly Need[] }): JSX.Element {
+/** `place`: it stands where the one sentence comes, and is as high, so that nothing under it moves when one takes the other's place. */
+function Needs({ all, place = false }: { all: readonly Need[]; place?: boolean }): JSX.Element {
   const plug = usePlug(),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
@@ -645,7 +653,7 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
     walk = useAlone(plug, trades && !all.length && !why);
   if (all.length)
     return (
-      <Pane className="needs warm" needs label="Needs you">
+      <Pane className={`needs warm${place ? ' one-line-pane' : ''}`} needs label="Needs you">
         <Title more={all.some((n) => n.cost) ? <span className="dim">could cost</span> : null}>
           {all.length === 1 ? 'One thing needs you' : `${all.length} things need you`}
         </Title>
@@ -658,7 +666,7 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
     );
   const starts = !trades && todo.length > 0 && !why && plug.positions.read().is === 'known' && plug.holdings.read().is === 'known';
   return (
-    <Pane className="needs calm" label="What needs you">
+    <Pane className={`needs calm${place ? ' one-line-pane' : ''}`} label="What needs you">
       <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? aloneTitle(trades, walk) : 'Where to begin'}</Title>
       <div className="list">
         {!starts ? (
@@ -838,6 +846,7 @@ function While(): JSX.Element {
           </>
         )}
       </div>
+      <Holds name="while" waits={!is || !lines} />
     </Pane>
   );
 }

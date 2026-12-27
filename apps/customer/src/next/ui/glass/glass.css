@@ -934,6 +934,17 @@ body {
     color: var(--w3);
   }
 }
+/* The one sentence in two lines with its button, and the same room before it is there: what stands under it doesn't move when it comes, says another thing or loses its button. */
+.home :is(.one-line-pane, .one-line-room) {
+  flex: none;
+  min-height: 146px;
+}
+/* In a narrow column a sum that can't be read takes a third line. */
+@media (min-width: 1021px) and (max-width: 1279px) {
+  .home :is(.one-line-pane, .one-line-room) {
+    min-height: 166px;
+  }
+}
 .home .needs {
   flex: none;
   & .list {
@@ -1038,6 +1049,10 @@ body {
 .home :is(.coins, .coming, .offer, .movers) .list {
   display: flex;
   flex-direction: column;
+}
+/* A line of words is as high as the row that takes its place. */
+.home :is(.coins, .while) .list > .words {
+  min-height: 30px;
 }
 .home :is(.have, .soon) {
   flex: 1 0 30px;

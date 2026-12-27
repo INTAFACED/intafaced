@@ -1193,6 +1193,8 @@ export interface Plug {
     readonly day?: Live<Change>;
     /** All that Activity shows, from one reading. As `old` it is the last one that was whole: nothing in it is ever added up while a list is missing. */
     readonly activity?: Live<Drawn>;
+    /** Whether the one sentence (`lines`) stood there: its place is then kept free from the first moment. */
+    readonly said?: Live<boolean>;
   };
   positions: Live<readonly Position[]>;
   orders: Live<readonly Order[]>;

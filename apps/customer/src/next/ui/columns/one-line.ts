@@ -3,12 +3,12 @@
  * `one-line` switch, translates its button press into the existing Home/Phone navigation and confirmation pages,
  * and manages the one-time device alert offer right after clicking "Later" on an unprotected trade.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { isDraft, isMoneyMove, isOpen, urgencyOf } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Live, Plug } from '../../plug.ts';
-import type { Line } from '../../plug/lines.ts';
+import type { Line, Soon } from '../../plug/lines.ts';
 import type { Telling } from '../../plug/person.ts';
 import { coinOf, idOf, leadsTo, type Page } from './trail.ts';
 
@@ -25,6 +25,32 @@ export function useHomeOneLine(plug: Plug): Line | null {
   const state = useLive(active && plug.lines ? plug.lines.now : NO_LINE);
   if (!active) return null;
   return 'value' in state ? state.value : null;
+}
+
+const NOTHING_FOLLOWS: Live<Soon> = still<Soon>({ is: 'known', value: 'no', at: 0 });
+const NEVER_HERE: Live<boolean> = still<boolean>({ is: 'loading' });
+
+/**
+ * The sentence comes a moment after the rest of Home, and what stands under it may not move then: a finger is on its way to it. So its place is kept
+ * free, as high as the sentence, until there is one. `room`: keep it now. Somebody for whom there was nothing to say at the last visit has no room there,
+ * and once it is kept it stays for as long as they look, though nothing comes: then the next visit has none. `quiet`: there was nothing to say last time,
+ * and nobody knows yet what there is now. `card`: something stands in this place while it is read, so that a first visit keeps it, too.
+ */
+export function useLineRoom(
+  plug: Plug,
+  line: Line | null,
+  { on, card = false }: { on: boolean; card?: boolean },
+): { readonly room: boolean; readonly quiet: boolean } {
+  const follows = useLive(plug.lines?.soon ?? NOTHING_FOLLOWS),
+    soon = 'value' in follows ? follows.value : 'maybe',
+    said = useLive(plug.seen?.said ?? NEVER_HERE),
+    last = useRef<boolean | null>(null),
+    kept = useRef(false);
+  // `old` is the last visit's. What this one finds out is for the next.
+  if (said.is === 'old') last.current ??= said.value;
+  if (!on || line) kept.current = false;
+  else if (last.current !== false && (soon === 'comes' || (soon === 'maybe' && (last.current ?? card)))) kept.current = true;
+  return { room: kept.current, quiet: last.current === false && soon === 'maybe' };
 }
 
 export interface PushOfferState {
