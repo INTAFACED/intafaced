@@ -1,3 +1,0 @@
-const b = page.locator('button').filter({ visible: true, hasText: /Hold to long/ }).last(); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2800); await page.mouse.up(); await page.waitForTimeout(6000); await t.snap('big4a');
-await page.goto(new URL('/home', page.url()).href, { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(9000); await t.snap('big4b');
-print((await page.evaluate(() => document.body.innerText.match(/[^\n]*(worst day|would close|no auto-sell|no stop)[^\n]*/gi) ?? ['no such sentence'])).join(' | '));
