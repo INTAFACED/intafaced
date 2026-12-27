@@ -1372,15 +1372,15 @@ async function publishPairRisk(ctx) {
   const markets = openableMarkets(await listMarkets(ctx));
   if (markets.length === 0) return [];
   const sessions = await approverSessions(ctx);
-  const out = [];
-  for (const m of markets) {
-    const base = {
-      ...TEST_RISK_LIMITS,
-      minNotional: m.limits?.cost?.min ?? (m.quote === 'BTC' ? '0.0001' : '5'),
-    };
-    out.push(await setPairRisk(ctx, m.symbol, m.swap ? { ...base, ...TEST_FUTURES_OI_LIMITS } : base, sessions));
-  }
-  return out;
+  return Promise.all(
+    markets.map((m) => {
+      const base = {
+        ...TEST_RISK_LIMITS,
+        minNotional: m.limits?.cost?.min ?? (m.quote === 'BTC' ? '0.0001' : '5'),
+      };
+      return setPairRisk(ctx, m.symbol, m.swap ? { ...base, ...TEST_FUTURES_OI_LIMITS } : base, sessions);
+    }),
+  );
 }
 
 const FEE_SCHEDULE_SET_ACTION = 'trade.fee_schedule_set';
@@ -1972,13 +1972,19 @@ async function main() {
       await seedSpotTestListings(ctx);
       await publishFuturesTerms(ctx);
       for (const r of await publishLifecycles(ctx)) say(`  lifecycle ${r.symbol.padEnd(10)} ${r.status}`);
-      if (profileOff('bank')) say('  terms     skipped: svc-bank is off in this profile');
-      else for (const r of await publishTransferTerms(ctx)) say(`  terms     ${r.assetId.padEnd(10)} published`);
-      for (const r of await publishAssetRegistry(ctx)) say(`  asset     ${r.assetId.padEnd(10)} ${r.status}`);
-      for (const r of await publishPairRisk(ctx))
-        say(`  limits    ${r.symbol.padEnd(10)} ${r.changed ? `version ${r.version}` : 'already published'}`);
-      sayCharts(await publishCharts(ctx));
-      const v = await verifyAll(ctx);
+      // None of these needs another, and each waits for the founders' two approvals. The two sign-ins are shared.
+      const [terms, assets, limits, charts, v] = await Promise.all([
+        profileOff('bank') ? null : publishTransferTerms(ctx),
+        publishAssetRegistry(ctx),
+        publishPairRisk(ctx),
+        publishCharts(ctx),
+        verifyAll(ctx),
+      ]);
+      if (!terms) say('  terms     skipped: svc-bank is off in this profile');
+      else for (const r of terms) say(`  terms     ${r.assetId.padEnd(10)} published`);
+      for (const r of assets) say(`  asset     ${r.assetId.padEnd(10)} ${r.status}`);
+      for (const r of limits) say(`  limits    ${r.symbol.padEnd(10)} ${r.changed ? `version ${r.version}` : 'already published'}`);
+      sayCharts(charts);
       for (const a of v.approved) say(`  verify    ${a.handle} ${a.tier}: ${a.ok ? 'approved' : a.why}`);
       if (v.stillWithoutFull.length)
         say(`  still without a verified tier (they must submit the request themselves): ${v.stillWithoutFull.join(', ')}`);
