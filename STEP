@@ -1,15 +1,14 @@
-const b = page.getByRole('button',{name:/Hold to short ETH/i}).last();
-const dlg = page.locator('[role=dialog]:visible').last();
-const before = (await dlg.innerText()).split('Short ETH')[1]?.slice(0,330);
-print('REVIEW AT HOLD:', before);
-const bx = await b.boundingBox(); await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2);
-const s=Date.now(); await page.mouse.down();
-let bk; 
-for (let i=0;i<24;i++){ await page.waitForTimeout(250); if(i===9) await page.mouse.up(); bk = i>9 ? await kit.venueBook(user) : null; if (bk?.positions?.length && bk?.orders?.length) break; }
-await page.mouse.up();
-print('ms until position+stop at exchange', Date.now()-s);
-await t.snap('05-after-hold');
-print('RAW', JSON.stringify(bk));
-print('LINE', kit.bookLine(bk));
-for (const d of await page.locator('[role=dialog]:visible').all()) print('DIALOG:', (await d.innerText()).slice(0,1300));
-print('STATUS', (await page.locator('[role=status]:visible,[role=alert]:visible').allInnerTexts()).join(' / '));
+await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+if (await page.locator('[role=dialog]:visible').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(600); }
+await t.snap('06-home-with-short');
+print('dialogs left', await page.locator('[role=dialog]:visible').count());
+const txt=(await page.locator('main').first().innerText()); print('HOME:', txt.slice(0,900));
+const i=txt.indexOf('What you own'); print('OWN:', txt.slice(i,i+350));
+await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
+await page.keyboard.type('close half of my ether short',{delay:20}); await page.waitForTimeout(1000);
+await t.snap('07-close-half-search');
+print('ACTIVE', await page.evaluate(()=>document.activeElement?.value));
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+await t.snap('08-close-half');
+for (const d of await page.locator('[role=dialog]:visible').all()) print('DIALOG:', (await d.innerText()).slice(-900));
+print('BTN', (await page.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).filter(Boolean).slice(0,10).join(' | '));
