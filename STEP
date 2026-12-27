@@ -1,6 +1,5 @@
-const h = page.locator('button:visible').filter({ hasText: /Hold to withdraw/ }).first();
-const b = await h.boundingBox(); print(JSON.stringify(b));
-await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
-await page.waitForTimeout(15000);
-print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/What moved lately.{0,900}/)?.[0]);
-await t.snap('moved3');
+await page.locator('button:visible, a:visible').filter({ hasText: /^Desk$/ }).first().click(); await page.waitForTimeout(6000);
+const tk = page.locator('.ticket:visible').first();
+print('size field', await tk.locator('[data-label="Size"] input').first().inputValue(), '| line:', await tk.locator('.offer').allInnerTexts());
+print((await tk.innerText()).replace(/\n+/g, ' | ').slice(0, 700));
+await t.snap('smaller');
