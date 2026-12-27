@@ -1,12 +1,6 @@
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 const where = 'https://app.local-test.invalid/trade/futures'; const context = page.context();
-const run = async (label, fail, n) => {
-  const two = await context.newPage(); let go; const held = new Promise((g) => (go = g)); let first = true; const early = [];
-  await two.route(/\/assets\/start-[^/]*\.js/, async (r) => { await held; await r.continue(); });
-  await two.route(/\/api\/v1\/together\?/, async (r) => { if (!/account-summary/.test(r.request().url()) || !first) return r.continue(); first = false; const a = await r.fetch(); const b = await a.json(); const asks = decodeURIComponent(r.request().url()).split('ask=').slice(1); early.push('early summary ' + JSON.stringify(b.answers[asks.findIndex((x) => /account-summary/.test(x))]?.body?.value?.equity)); if (fail) b.answers = b.answers.map((x, i) => (asks[i].includes(fail) ? { status: 503 } : x)); await r.fulfill({ response: a, json: b }); });
-  await two.addInitScript(() => { window.__sums = []; const t = () => { const w = (document.body?.textContent ?? '').replace(/\s+/g, ' '); const m = [...w.matchAll(/(Trading|Everything|Withdrawable|Available|Wallet)\s*\$([\d,.]+\d)/g)].map((x) => x[1] + ' ' + x[2]).join(' '); if (m && window.__sums.at(-1)?.[1] !== m) window.__sums.push([Math.round(performance.now()), m]); requestAnimationFrame(t); }; requestAnimationFrame(t); });
-  await two.goto(where, { waitUntil: 'commit' }); await wait(700);
-  const moved = await t.out(n); go(); await wait(7000);
-  print(label + ' | ' + early.join() + ' | moved ' + JSON.stringify(moved)?.slice(0, 160) + '\n   ' + (await two.evaluate(() => window.__sums)).map((x) => x.join(': ')).slice(0, 12).join('\n   ')); await two.close();
-};
-await run('SUMMARY FAILS', 'account-summary', 500); await run('BALANCES FAIL', 'balances', 700); await run('NOTHING FAILS', '', 900);
+const two = await context.newPage(); const log = []; const t0 = Date.now(); two.on('request', (r) => { if (/\/api\//.test(r.url())) log.push(Date.now() - t0 + ' ' + r.method() + ' ' + decodeURIComponent(r.url()).replace(/^https?:\/\/[^/]+/, '').slice(0, 130)); });
+two.on('requestfailed', (r) => log.push('FAILED ' + r.url().slice(-60) + ' ' + r.failure()?.errorText)); two.on('pageerror', (e) => log.push('ERR ' + String(e).slice(0, 200)));
+let go; const held = new Promise((g) => (go = g)); await two.route(/\/assets\/start-[^/]*\.js/, async (r) => { await held; await r.continue(); });
+await two.goto(where, { waitUntil: 'commit' }); await wait(2500); print(log.join('\n')); print(await two.evaluate(() => JSON.stringify([!!window.__ifcAhead, Object.keys(window.__ifcAhead?.of ?? {}).length, innerWidth, screen.width, screen.height]))); go(); await wait(3000); await two.close();
