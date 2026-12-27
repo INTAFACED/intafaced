@@ -2,12 +2,19 @@
  "runs": [],
  "pairs": [
   {
-   "name": "one-file-2",
-   "before": "ff351bc2b5625dac58c0d362012ee18185b1d6be",
-   "after": "b4d9bf0169a770f1c0e256d41224fc3bf39eb200"
+   "name": "start-order",
+   "mode": "starts",
+   "before": "d0785c0e33d73059028abcccf6e0f944cfb85f1a",
+   "after": "351da269e47d199e1794b7e238350fb496fc7691"
+  },
+  {
+   "name": "start-both",
+   "mode": "starts",
+   "before": "d0785c0e33d73059028abcccf6e0f944cfb85f1a",
+   "after": "2d540add7df6dcce4b8f01c94b836a1067f1f272"
   }
  ],
  "past": "",
  "script": "past.mjs",
- "at": 1798352159
+ "at": 1798352258
 }

@@ -156,7 +156,7 @@ jobs:
     env:
       INTAFACED_SANCTIONS_REGIONS: 'ZZ:not-a-real-list'
       INTAFACED_SANCTIONS_LIST_SOURCE: 'test-fixture of the services ruler, not-a-real-list'
-      RULER_MODE: set
+      RULER_MODE: ${{ matrix.pair.mode || 'set' }}
       RULER_REPEAT: 10
       RULER_PAIR: /tmp/pair
     steps:

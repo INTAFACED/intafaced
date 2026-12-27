@@ -15,6 +15,7 @@ row('the set starts again, ms', (r) => r.restarts.map((f) => f.ms));
 row('  its processor ms', (r) => r.restarts.map((f) => Math.round(f.cpuMs)));
 row('memory, MB', (r) => r.memoryTotalMb);
 for (const name of new Set([...Object.keys(before.memory), ...Object.keys(after.memory)])) row(`  ${name}`, (r) => r.memory[name]?.pssMb ?? 0);
+if (!before.quiet) process.exit(0);
 row('nobody there, processor ms a minute', (r) => r.quiet.map((q) => q.totalCpuMsPerMinute));
 for (const name of Object.keys(before.quiet[0].cpuMsPerMinute)) row(`  ${name}`, (r) => r.quiet.map((q) => q.cpuMsPerMinute[name] ?? 0));
 row('  database statements a minute', (r) => r.quiet.map((q) => Object.values(q.queriesPerMinute).reduce((a, b) => a + b, 0)));

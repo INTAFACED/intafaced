@@ -45,12 +45,32 @@ export async function freshStarts({ stack, STATE, result, say, save, startCost }
       }),
     );
   say('a new copy starts', JSON.stringify(result.fresh));
-  await wait(70_000);
+  if (process.env.RULER_MODE === 'set') await wait(70_000);
   save();
 }
 
+export async function againStarts({ result, stack, startCost, STATE, running, memory, round, sum, save }, times) {
+  result.restarts = [];
+  for (let i = 0; i < times; i++)
+    result.restarts.push(
+      await inTurn(`again-${i}`, async () => {
+        await stack(['stop']);
+        const timeline = {};
+        const { ms } = await stack(['start', '--no-admin'], {}, timeline);
+        return { ms, cpuMs: startCost(STATE), timeline };
+      }),
+    );
+  const procs = running();
+  await meet('memory');
+  await wait(40_000);
+  result.memory = memory(procs);
+  result.memoryTotalMb = round(sum(Object.fromEntries(Object.entries(result.memory).map(([n, m]) => [n, m.pssMb]))), 0);
+  save();
+  return procs;
+}
+
 export async function wholeSet(k) {
-  const { result, say, save, window, running, memory, measureQuestions, questions, t, kit, fresh, stack, startCost, STATE, round, sum } = k;
+  const { result, say, save, window, running, measureQuestions, questions, t, kit, fresh } = k;
   let procs = running();
   await t.page.goto('about:blank');
   await meet('quiet');
@@ -68,21 +88,7 @@ export async function wholeSet(k) {
   save();
   result.questions = await inTurn('questions', async () => (await fresh(), measureQuestions(questions, procs)));
   save();
-  result.restarts = [];
-  for (let i = 0; i < 3; i++)
-    result.restarts.push(
-      await inTurn(`again-${i}`, async () => {
-        await stack(['stop']);
-        const timeline = {};
-        const { ms } = await stack(['start', '--no-admin'], {}, timeline);
-        return { ms, cpuMs: startCost(STATE), timeline };
-      }),
-    );
-  procs = running();
-  await meet('memory');
-  await wait(40_000);
-  result.memory = memory(procs);
-  result.memoryTotalMb = round(sum(Object.fromEntries(Object.entries(result.memory).map(([n, m]) => [n, m.pssMb]))), 0);
+  procs = await againStarts(k, 3);
   await meet('last-quiet');
   result.lastQuiet = await window(procs, 45);
   save();

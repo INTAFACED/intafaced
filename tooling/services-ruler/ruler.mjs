@@ -357,7 +357,7 @@ const save = () => fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringif
 result.machine.calibrationMs = calibration();
 say('machine', JSON.stringify(result.machine));
 
-const SET = process.env.RULER_MODE === 'set';
+const SET = ['set', 'starts'].includes(process.env.RULER_MODE);
 const alone = SET ? {} : { LOCAL_STACK_HOST: 'off' };
 /** Processor time of everything a start left running, from its first moment on. */
 const startCost = (state) => {
@@ -369,6 +369,12 @@ const set = SET && (await import('./set.mjs'));
 if (SET) {
   process.on('exit', (code) => code && set.failed());
   await set.freshStarts({ stack, STATE, result, say, save, startCost });
+  if (process.env.RULER_MODE === 'starts') {
+    await set.inTurn('first', () => stack(['start', '--no-admin']));
+    await set.againStarts({ result, stack, startCost, STATE, save, say, running, memory, round, sum }, 6);
+    await stack(['stop']);
+    process.exit(0);
+  }
 }
 if (!process.env.RULER_MODE) {
   say('\n== the very first start, as every new copy goes through it');
