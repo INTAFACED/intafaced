@@ -19,6 +19,7 @@ import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { topOf } from './profile.mjs';
+import { heardMb } from './trials.mjs';
 
 const REPO = process.cwd();
 const STATE = process.env.LOCAL_STACK_STATE;
@@ -292,13 +293,26 @@ async function measureQuestions(questions, procs) {
   }
   return rows;
 }
+const lastMinuteOf = (name) => {
+  try {
+    const said = fs.readFileSync(path.join(STATE, 'logs', `${name}.log`), 'utf8').split('\n').filter((l) => l.includes('practice.minute'));
+    return JSON.parse(said.at(-1));
+  } catch {
+    return null;
+  }
+};
 async function window(procs, seconds) {
   resetStatements();
+  const market = [procs.get('test-venue')].filter(Boolean);
+  const heardBefore = heardMb(market);
   const before = cpuNow(procs);
   await wait(seconds * 1000);
   const cpu = spent(procs, before);
   const db = statements();
   return {
+    // Two sets on one address don't always get the same share of the market; what one didn't hear, it had no work with.
+    marketMbPerMinute: round(((heardMb(market) - heardBefore) * 60) / seconds, 2),
+    marketsAway: lastMinuteOf('test-venue')?.away ?? null,
     cpuMsPerMinute: Object.fromEntries(Object.entries(cpu).map(([k, ms]) => [k, round((ms * 60) / seconds, 0)])),
     totalCpuMsPerMinute: round((sum(cpu) * 60) / seconds, 0),
     queriesPerMinute: Object.fromEntries(Object.entries(db).map(([k, d]) => [k, round(((d.work + d.talk) * 60) / seconds, 0)])),

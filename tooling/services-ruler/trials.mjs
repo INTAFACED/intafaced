@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /** Bytes a process has taken in from outside this machine, so that a busy minute of the market counts as one. */
-function heardMb(pids) {
+export function heardMb(pids) {
   const said = spawnSync('sudo', ['ss', '-tnpi', 'state', 'established'], { encoding: 'utf8' }).stdout.split('\n');
   let bytes = 0;
   said.forEach((line, i) => {
