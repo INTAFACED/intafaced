@@ -66,7 +66,8 @@ const top = (dex, n) => listed.filter((c) => c.dex === dex).slice(0, n).map((c) 
 
 // Every connection, what it holds, and what the exchange says no to.
 const held = new Map();
-let mostHeld = 0, mostOpen = 0;
+let mostOpen = 0;
+const holding = [];
 const refusals = [];
 const connectFor = (v) => (url) => {
   const ws = new WebSocket(url);
@@ -87,7 +88,7 @@ const connectFor = (v) => (url) => {
     if (data.startsWith('{"channel":"subscriptionResponse"')) {
       const { method, subscription: s } = JSON.parse(data).data;
       own[method === 'subscribe' ? 'add' : 'delete'](`${s.type}:${s.c ?? s.coin ?? s.dex ?? ''}`);
-      mostHeld = Math.max(mostHeld, [...held.values()].reduce((sum, one) => sum + one.size, 0));
+      holding.push([Date.now(), [...held.values()].reduce((sum, one) => sum + one.size, 0)]);
     } else if (data.startsWith('{"channel":"error"')) refusals.push(`${v.name} ${data.slice(0, 160)}`);
     socket.onmessage?.({ data });
   };
@@ -122,7 +123,7 @@ for (const v of venues) {
     const [books, trades] = [[], []];
     v.books.set(s, books); v.trades.set(s, trades); v.marks.set(s, []);
     v.venue.watchBook(s, 5, {
-      onBook: ({ value, asOf }) => { const one = { at: Date.now(), time: asOf.getTime(), said: `${levels(value.bids)} | ${levels(value.asks)}` }; books.push(one); v.last.set(s, one); },
+      onBook: ({ value }) => { const one = { at: Date.now(), said: `${levels(value.bids)} | ${levels(value.asks)}` }; books.push(one); v.last.set(s, one); },
       onRefusal: (r) => books.push({ at: Date.now(), refused: r.code }),
     });
     v.venue.watchTrades(s, { onTrades: (prints) => trades.push(...prints.map((p) => ({ at: Date.now(), id: p.tradeId }))), onRefusal: (r) => trades.push({ at: Date.now(), refused: r.code }) });
@@ -147,7 +148,7 @@ const newPerson = (symbol, side, far) => {
   return { symbol, side, far, wallet, account: { venueId: PRACTICE_VENUE_ID, owner: wallet.address, subAccount: null }, signer: { role: 'owner', address: wallet.address }, no: 0, open: null, busy: false, since: 0 };
 };
 if (mode !== 'full') for (const s of watched) for (const side of ['buy', 'sell']) for (const far of DISTANCES) people.push(newPerson(s, side, far));
-const sameNow = (s) => venues.every((v) => v.last.get(s)?.time === venues[0].last.get(s)?.time && v.last.get(s)?.said === venues[0].last.get(s)?.said && v.mark.get(s) === venues[0].mark.get(s));
+const sameNow = (s) => venues.every((v) => v.last.get(s)?.said === venues[0].last.get(s)?.said && v.mark.get(s) === venues[0].mark.get(s));
 const troubles = new Map();
 const trouble = (what) => troubles.set(what, (troubles.get(what) ?? 0) + 1);
 async function begin(p) {
@@ -214,26 +215,27 @@ for (const p of people) {
 const handed = venues.map((v) => v.lines.filter((l) => l.handedOver !== null));
 const near = (ms) => handed.flat().some((l) => ms >= l.handedOver - 2_000 && ms <= (l.ended ?? l.handedOver) + 2_000);
 const report = { mode, minutes, venues: venues.map((v, i) => ({
-  name: v.name, changes: handed[i].length, away: v.away, warned: v.warned, minute: v.minute,
+  name: v.name, changes: handed[i].length, away: v.away, warned: v.warned, minute: v.minute && { subscriptions: v.minute.subscriptions, books: v.minute.books, messages: v.minute.messages, restarts: v.minute.restarts, changes: v.minute.changes },
   openToChange: told(handed[i].map((l) => l.handedOver - (v.lines[v.lines.indexOf(l) + 1]?.opened ?? NaN)).filter((x) => !Number.isNaN(x))),
   changeToEnd: told(handed[i].filter((l) => l.ended).map((l) => l.ended - l.handedOver)),
   lines: v.lines,
-})), mostHeld, mostOpen, refusals: refusals.slice(0, 20), refused: refusals.length, troubles: [...troubles], problems };
+})), held: (() => { const x = holding.filter(([ms]) => ms >= began); const most = (list) => list.reduce((m, [, n]) => Math.max(m, n), 0); return { mostNearAChange: most(x.filter(([ms]) => near(ms))), mostElsewhere: most(x.filter(([ms]) => !near(ms))), before: holding.filter(([ms]) => ms < began).at(-1)?.[1] }; })(), mostOpen, refusals: refusals.slice(0, 20), refused: refusals.length, troubles: [...troubles], problems };
 
 const hears = (a, b) => {
   // What `a` was told, and how much later or never `b`.
   const rows = { books: 0, booksMissing: 0, booksMissingNear: 0, late: [], lateNear: [], trades: 0, tradesMissing: 0, tradesMissingNear: 0, markApart: [], markApartNear: [] };
   for (const s of watched) {
     const [from, to] = [began, until - 5_000];
+    // The five best steps of each side with their sizes are hardly ever the same twice, so they name the book.
     const [x, y] = [a.books.get(s).filter((e) => !e.refused), b.books.get(s).filter((e) => !e.refused)];
-    const has = new Set(y.map((e) => `${e.time} ${e.said}`));
-    let j = 0;
+    const seen = new Map();
+    y.forEach((e) => (seen.get(e.said) ?? seen.set(e.said, []).get(e.said)).push(e.at));
     for (const e of x) {
       if (e.at < from || e.at > to) continue;
       rows.books += 1;
-      if (!has.has(`${e.time} ${e.said}`)) { rows.booksMissing += 1; if (near(e.at)) rows.booksMissingNear += 1; }
-      while (j < y.length && y[j].time < e.time) j += 1;
-      if (y[j]) (near(e.at) ? rows.lateNear : rows.late).push(Math.max(0, y[j].at - e.at));
+      const when = seen.get(e.said)?.reduce((best, ms) => (Math.abs(ms - e.at) < Math.abs(best - e.at) ? ms : best));
+      if (when === undefined || Math.abs(when - e.at) > 60_000) { rows.booksMissing += 1; if (near(e.at)) rows.booksMissingNear += 1; }
+      else (near(e.at) ? rows.lateNear : rows.late).push(Math.max(0, when - e.at));
     }
     const ids = new Set(b.trades.get(s).map((t) => t.id));
     for (const t of a.trades.get(s)) if (!t.refused && t.at >= from && t.at <= to) { rows.trades += 1; if (!ids.has(t.id)) { rows.tradesMissing += 1; if (near(t.at)) rows.tradesMissingNear += 1; } }
@@ -245,16 +247,21 @@ const hears = (a, b) => {
   return { ...rows, late: told(rows.late), lateNear: told(rows.lateNear), markApart: told(rows.markApart), markApartNear: told(rows.markApartNear) };
 };
 const alone = (v) => {
-  const rows = { olderBooks: 0, sameBookTwice: 0, tradesTwice: 0, refused: 0, longestMarkGap: 0, markGapWhere: null };
+  const rows = { olderBooks: 0, tradesTwice: 0, refused: 0, markSteps: 0 };
+  const guide = venues.find((one) => one !== v);
   for (const s of watched) {
     const books = v.books.get(s);
     rows.refused += books.filter((e) => e.refused && e.at >= began).length;
     const said = books.filter((e) => !e.refused);
-    said.forEach((e, i) => { if (i === 0) return; if (e.time < said[i - 1].time) rows.olderBooks += 1; else if (e.time === said[i - 1].time && e.said === said[i - 1].said) rows.sameBookTwice += 1; });
+    // Each book has its place in what another copy was told. It never goes back to one that came before the last.
+    const place = new Map();
+    guide.books.get(s).filter((e) => !e.refused).forEach((e, i) => place.set(e.said, place.has(e.said) ? null : i));
+    let last = -1;
+    for (const e of said) { const i = place.get(e.said); if (i === undefined || i === null) continue; if (i < last) rows.olderBooks += 1; last = Math.max(last, i); }
     const ids = v.trades.get(s).filter((t) => !t.refused).map((t) => t.id);
     rows.tradesTwice += ids.length - new Set(ids).size;
     const marks = v.marks.get(s).filter((e) => !e.refused && e.at >= began);
-    marks.forEach((e, i) => { if (i > 0 && e.at - marks[i - 1].at > rows.longestMarkGap) { rows.longestMarkGap = e.at - marks[i - 1].at; rows.markGapWhere = `${s} ${near(e.at) ? 'near a change' : 'elsewhere'}`; } });
+    rows.markSteps += marks.filter((e, i) => i > 0 && e.said !== marks[i - 1].said).length;
   }
   return rows;
 };
