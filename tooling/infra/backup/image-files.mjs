@@ -24,17 +24,30 @@ const sameDigest = (hash, digest) => {
   if (got !== digest) throw new Error(`Docker Hub sent ${got} for ${digest}`);
 };
 
+// Passes on what arrives in pieces of 1 MB: curl's own are 16 KB, and each would wait for its turn on a busy machine.
 const checked = (digest) => {
   const hash = createHash('sha256');
+  let waiting = [];
+  let size = 0;
+  const take = () => {
+    const piece = Buffer.concat(waiting, size);
+    waiting = [];
+    size = 0;
+    hash.update(piece);
+    return piece;
+  };
   return new Transform({
     transform(chunk, _, done) {
-      hash.update(chunk);
-      done(null, chunk);
+      waiting.push(chunk);
+      size += chunk.length;
+      if (size < 1 << 20) done();
+      else done(null, take());
     },
     flush(done) {
       try {
+        const last = take();
         sameDigest(hash, digest);
-        done();
+        done(null, last);
       } catch (e) {
         done(e);
       }
