@@ -91,8 +91,8 @@ real, prices move, and what happened is kept over restarts, so a leader sees the
 in the code that nothing in `pnpm test` had caught.
 
 **The random desks and more than 100 further tests** stand in git at the tag `desks-all-tests-2026-12-27`. The random desks trade at an
-exchange that loses answers, shows trades late or never and pays too little, while the service is killed. 800 of them were right on
-27 December 2026, and the others were green. In a branch of your own they run against the newest code:
+exchange that loses answers, shows trades late or never and pays too little, while the service is killed. On 27 December 2026,
+800 of them were right and the other tests green. `capacity` and `share-size` measure speed by hand and were not run. In a branch of your own they run against the newest code:
 
 ```sh
 git checkout desks-all-tests-2026-12-27 -- services/svc-partner-desk/test services/svc-partner-desk/vitest.long.config.ts
