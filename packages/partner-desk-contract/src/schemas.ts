@@ -13,7 +13,7 @@ export const uuidString = z.string().guid();
 
 const EMOJI = '\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{Regional_Indicator}';
 /**
- * The name of a group, in any language. It begins with a letter, a number or an emoji, so that no table takes it for a formula. Nothing in it
+ * The name of a group, in any language. It begins with a letter, a number, an emoji or a bracket, so that no table takes it for a formula. Nothing in it
  * is invisible or turns the text around: what a member reads is what the leader wrote.
  */
 const written = (first: string, most: number, words: string) =>
@@ -26,9 +26,9 @@ const written = (first: string, most: number, words: string) =>
       ),
       words,
     );
-export const groupName = written('', 60, 'a name of at most 60 characters that begins with a letter or a number');
+export const groupName = written('(', 60, 'a name of at most 60 characters that begins with a letter or a number');
 /** What a leader's members know them by, for example a handle. The leader wrote it and nobody has checked it. */
-export const leaderName = written('@', 40, 'a name or handle of at most 40 characters');
+export const leaderName = written('@(', 40, 'a name or handle of at most 40 characters');
 /** One way of writing it: a hand types a space twice, and two keyboards make the same accent differently. */
 export const tidyName = (name: string): string => name.normalize('NFC').replace(/\s+/gu, ' ').trim();
 
@@ -136,7 +136,7 @@ export const deskSchema = z.strictObject({
   joinedFrom: z.array(z.strictObject({ trade: postMark.nullable(), joined: z.number().int().positive() })),
   /** The leader's part of the app fee in USDC. */
   earned: z.strictObject({
-    /** Rounded, renewed each full hour, and only once five members have traded today. Otherwise null, and `words` says when it is counted. */
+    /** In practice alone: rounded, renewed each full hour, and only once five members have traded today. Otherwise null, and `words` says when it is counted. */
     today: z.strictObject({ about: aboutString.nullable(), until: instantString.nullable(), words: z.string() }),
     /** To the last decimal, over the closed days of this month. */
     month: decimalString,

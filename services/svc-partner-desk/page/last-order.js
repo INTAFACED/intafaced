@@ -23,6 +23,8 @@ const isBusy = (error) => ['venue.unavailable', 'account.too_many_requests'].inc
 export function lastOrder({ entries, alone, api, newKey, sign }) {
   /** The order of this tab that was not sent, for the next try. It costs no new questions. */
   let mine = null;
+  /** Whether the last press on Buy found another tab's order still open and asked about that one, so that it bought nothing itself. */
+  let foundOther = false;
   const unclear = () => entries.all()[0] ?? null;
   const show = (last, order) => {
     entries.set(last.key, { key: last.key, order: last.order, id: order.id });
@@ -60,7 +62,8 @@ export function lastOrder({ entries, alone, api, newKey, sign }) {
     ask: () => alone(askNow),
     place: (order) =>
       alone(async () => {
-        if (unclear() !== null) return askNow();
+        foundOther = unclear() !== null;
+        if (foundOther) return askNow();
         if (mine === null || JSON.stringify(mine.order) !== JSON.stringify(order)) mine = { key: newKey(), order };
         const last = mine;
         let prepared;
@@ -72,6 +75,7 @@ export function lastOrder({ entries, alone, api, newKey, sign }) {
         }
         return send(last, prepared, true);
       }),
+    boughtNothing: () => foundOther,
     /** The list of orders shows them too. Gives back what it says about the one that is still unclear, and clears nothing. */
     see(orders) {
       const last = unclear();

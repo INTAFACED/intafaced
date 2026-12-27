@@ -96,7 +96,9 @@ member and looks for other people in the raw answers.
 
 - **Their own pay,** to the last decimal, for each closed day and month: what the trades add up to, what Hyperliquid credited, the difference
   and what that means. Every day with trades closes by itself, about an hour after midnight UTC. An older version of a day is cut to two digits.
-- **Today** is a figure of two digits, renewed each hour, and only once five members have traded.
+- **Today** has no number at all, only the closed days have. A leader who joins with a few wallets of their own could take those away from any sum
+  and be left with one member's trades, and nobody can tell whose a wallet is. In practice alone there is a figure of two digits, renewed each
+  hour, once five members have traded.
 - **Each member** is a number, with how far they are (by the hour) and about how much they brought (from closed days, two digits, never rounded
   up).
 - **Never** an address, a trade, an order, a market or a minute. The service keeps those for itself, because the pay is proven by them. Hyperliquid publishes them with
