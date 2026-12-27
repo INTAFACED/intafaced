@@ -14,6 +14,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { AccountFeed, type AccountMove } from './account-feed.js';
 import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
+import { ClosedPast, walkPast, type PastQuestion } from './closed-past.js';
 import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
@@ -162,6 +163,8 @@ const freshFor = (type: string) =>
             : READ_FRESH_MS.heavy;
 export const FILLS_PAGE_CAP = 2000;
 export const FUNDING_PAGE_CAP = 500;
+/** External: "only the 10000 most recent fills are available" (Hyperliquid's info endpoint, `userFillsByTime`, read 27 Dec 2026). */
+export const FILLS_LISTED = 10_000;
 
 export interface HyperliquidNonceSource {
   next(signer: string, nowMs: number): Promise<string> | string;
@@ -311,6 +314,8 @@ export abstract class HyperliquidCore {
   private lastMissRefreshMs = Number.NEGATIVE_INFINITY;
   private readonly shareReads: boolean;
   private readonly weightBudget: WeightBudget | null;
+  /** Null where every read goes out by itself. */
+  private readonly closedPast: ClosedPast | null;
   private readonly laneOf: () => VenueLane;
   private readonly callerOf: () => AbortSignal | null;
   private readonly keepMs: Readonly<Record<string, number>>;
@@ -406,6 +411,7 @@ export abstract class HyperliquidCore {
     if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error(`wallet chain ${String(chainId)} is not a chain id`);
     this.chainId = chainId;
     this.shareReads = options.shareReads === true;
+    this.closedPast = this.shareReads ? new ClosedPast(() => this.clock().getTime()) : null;
     this.weightBudget = options.budget ? new WeightBudget(options.budget, this.clock) : null;
     this.laneOf = options.lane ?? (() => 'background');
     this.callerOf = options.caller ?? (() => null);
@@ -537,6 +543,12 @@ export abstract class HyperliquidCore {
       }
       throw error;
     }
+  }
+
+  /** Every row of a past. What is over comes from what was read before, but not for a caller who needs everything fresh. */
+  protected past(q: PastQuestion, fresh = false): Promise<readonly Json[]> {
+    if (this.closedPast === null || fresh || this.ownRead()) return walkPast(q, { afterMs: q.from - 1, toMs: null });
+    return this.closedPast.read(q);
   }
 
   protected forgetReads(users: readonly string[], actionType?: string): void {

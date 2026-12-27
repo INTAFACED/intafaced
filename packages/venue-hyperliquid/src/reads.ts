@@ -75,6 +75,7 @@ import {
 import {
   BPS_PER_X,
   FILLS_GRID_MS,
+  FILLS_LISTED,
   FILLS_PAGE_CAP,
   FUNDING_PAGE_CAP,
   HL_SUB_ACCOUNT_VOLUME,
@@ -165,6 +166,19 @@ interface ListedWithdrawal {
   readonly delta: { readonly [key: string]: Json };
 }
 
+/** A row can still come into the list a moment late, so what is younger than this isn't over yet. */
+const PAST_SETTLES_MS = 24 * HOUR_MS;
+/**
+ * External: Hyperliquid joins the hours of a day of funding into one row when they are 11 to 12 days old. Until then a day's hours stay as they
+ * are, and a joined day stays as it is for good.
+ */
+const FUNDING_APART_MS = 10 * 24 * HOUR_MS;
+const FUNDING_JOINED_MS = 14 * 24 * HOUR_MS;
+const fundingStays = (timeMs: number, nowMs: number): number | null => {
+  if (timeMs <= nowMs - FUNDING_JOINED_MS) return Number.POSITIVE_INFINITY;
+  const dayJoins = Math.floor(timeMs / (24 * HOUR_MS)) * 24 * HOUR_MS + FUNDING_APART_MS;
+  return timeMs <= nowMs - PAST_SETTLES_MS && dayJoins > nowMs ? dayJoins : null;
+};
 /** An account's ledger updates from before `startTime`, all of them. */
 interface LongLedger {
   readonly before: readonly Json[];
@@ -1611,31 +1625,29 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     },
   ): Promise<Map<string, { [key: string]: Json }>> {
     const seen = new Map<string, { [key: string]: Json }>();
-    const paged = new Set<string>();
     const sinceMs = since.getTime();
     const user = this.user(account);
     const how = query.fresh === undefined ? {} : { fresh: query.fresh };
-    let startTime = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
-    for (;;) {
-      const page = arr(await this.info(query.request(user, startTime), how), query.what);
-      let added = 0;
-      let lastTime = startTime;
-      for (const entry of page) {
-        const f = query.unwrap(entry);
-        const id = fillIdOf(f);
-        const time = int(f.time, 'fill time');
-        lastTime = Math.max(lastTime, time);
-        if (!paged.has(id)) {
-          paged.add(id);
-          added += 1;
-          if (time >= sinceMs) seen.set(id, f);
-        }
-      }
-      if (page.length < FILLS_PAGE_CAP || added === 0) break;
-      if (lastTime === startTime) {
-        throw refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} ${query.what} at ${startTime}: cannot page past them`);
-      }
-      startTime = lastTime;
+    const from = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
+    const rows = await this.past(
+      {
+        key: JSON.stringify(query.request(user, from)),
+        from,
+        ask: async (startTime, endTime) =>
+          arr(await this.info({ ...query.request(user, startTime), ...(endTime === undefined ? {} : { endTime }) }, how), query.what),
+        timeOf: (entry) => int(query.unwrap(entry).time, 'fill time'),
+        cap: FILLS_PAGE_CAP,
+        most: FILLS_LISTED,
+        goodUntil: (timeMs, nowMs) => (timeMs <= nowMs - PAST_SETTLES_MS ? Number.POSITIVE_INFINITY : null),
+        tooMany: (timeMs) =>
+          refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} ${query.what} at ${timeMs}: cannot page past them`),
+      },
+      query.fresh,
+    );
+    for (const entry of rows) {
+      const f = query.unwrap(entry);
+      const id = fillIdOf(f);
+      if (int(f.time, 'fill time') >= sinceMs && !seen.has(id)) seen.set(id, f);
     }
     return seen;
   }
@@ -1715,31 +1727,26 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   async fundingPayments(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
     const seen = new Map<string, { readonly time: number; readonly delta: { [key: string]: Json } }>();
     const sinceMs = since.getTime();
-    let startTime = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
-    for (;;) {
-      const page = arr(await this.info({ type: 'userFunding', user: this.user(account), startTime }), 'funding');
-      let added = 0;
-      let lastTime = startTime;
-      for (const entry of page) {
-        const e = obj(entry, 'funding entry');
-        const time = int(e.time, 'funding time');
-        const delta = obj(e.delta, 'funding delta');
-        if (delta.type !== 'funding') continue;
-        const id = `${time}:${str(delta.coin, 'funding coin')}`;
-        lastTime = Math.max(lastTime, time);
-        if (!seen.has(id)) {
-          added += 1;
-          if (time >= sinceMs) seen.set(id, { time, delta });
-        }
-      }
-      if (page.length < FUNDING_PAGE_CAP || added === 0) break;
-      if (lastTime === startTime)
-        throw refusal(
-          this.venue.id,
-          'venue_rejected',
-          `more than ${FUNDING_PAGE_CAP} funding payments at ${startTime}: cannot page past them`,
-        );
-      startTime = lastTime;
+    const user = this.user(account);
+    const from = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
+    const rows = await this.past({
+      key: JSON.stringify({ type: 'userFunding', user, startTime: from }),
+      from,
+      ask: async (startTime, endTime) =>
+        arr(await this.info({ type: 'userFunding', user, startTime, ...(endTime === undefined ? {} : { endTime }) }), 'funding'),
+      timeOf: (entry) => int(obj(entry, 'funding entry').time, 'funding time'),
+      cap: FUNDING_PAGE_CAP,
+      goodUntil: fundingStays,
+      tooMany: (timeMs) =>
+        refusal(this.venue.id, 'venue_rejected', `more than ${FUNDING_PAGE_CAP} funding payments at ${timeMs}: cannot page past them`),
+    });
+    for (const entry of rows) {
+      const e = obj(entry, 'funding entry');
+      const time = int(e.time, 'funding time');
+      const delta = obj(e.delta, 'funding delta');
+      if (delta.type !== 'funding' || time < sinceMs) continue;
+      const id = `${time}:${str(delta.coin, 'funding coin')}`;
+      if (!seen.has(id)) seen.set(id, { time, delta });
     }
     const list: UserVenueFundingPayment[] = [];
     for (const [paymentId, { time, delta }] of seen) {
