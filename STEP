@@ -1,3 +1,8 @@
-t = await open('phone'); page = t.page; page.setDefaultTimeout(2500);
-await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(1500); await t.snap('p10-activity');
-await page.goto(new URL('/deal/ETH-PERP', page.url()).href); await page.waitForTimeout(1500); await t.snap('p11-eth');
+const see = async (p) => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+for (const [name, path] of [['desks', '/'], ['record', '/'], ['payouts', '/desk']]) {
+  const at = Date.now();
+  const r = await page.goto(`https://${name}.local-test.invalid${path}`).catch((e) => ({ status: () => e.message }));
+  await page.waitForTimeout(1500);
+  print(name, r.status(), Date.now() - at, 'ms', page.url(), (await see(page)).slice(0, 700));
+  await t.snap(name);
+}
