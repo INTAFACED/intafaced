@@ -1,0 +1,16 @@
+t = await home('phone');
+const p = t.page ?? page;
+p.setDefaultTimeout(5000);
+const base = new URL(p.url()).origin;
+await p.goto(base + '/coin/BTC'); await p.waitForTimeout(3000);
+const all = () => p.evaluate(() => [...document.querySelectorAll('button')].filter(b => !b.closest('[inert]') && b.offsetParent).map(b => (b.disabled || b.getAttribute('aria-disabled') === 'true' ? 'OFF ' : '') + (b.getAttribute('aria-label') || b.innerText).replace(/\s+/g,' ').slice(0,30)).slice(-10).join(' | '));
+const hit = async (re) => { const l = p.getByRole('button', { name: re }).or(p.locator('summary').filter({ hasText: re })); for (let i = (await l.count()) - 1; i >= 0; i--) { const o = l.nth(i); if (await o.isVisible() && !(await o.evaluate(e => !!e.closest('[inert]')))) { await o.click().catch(() => {}); return true; } } return false; };
+await hit(/^Long/); await p.waitForTimeout(900);
+if (!(await p.getByRole('button', { name: 'At a price', exact: true }).last().isVisible().catch(() => false))) await hit(/Details/);
+await p.waitForTimeout(500); await hit(/^Worth$/); await p.waitForTimeout(300); await hit(/^At a price$/); await p.waitForTimeout(500);
+const now = Number((await p.evaluate(() => document.body.innerText)).match(/Long Bitcoin[\s\S]*?([\d,]{5,}(?:\.\d+)?)/)?.[1].replace(/,/g, ''));
+const low = String(Math.round(now * 0.95 / 10) * 10); print(now, low);
+await p.getByRole('textbox', { name: /At or below/ }).last().fill(low);
+await p.getByRole('textbox', { name: /^Worth/ }).last().fill('60');
+for (const ms of [300, 1200, 2500, 4000]) { await p.waitForTimeout(ms); print(ms, await all()); }
+await t.snap('worth-60');
