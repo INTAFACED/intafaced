@@ -1,4 +1,6 @@
 /** A question only reads. Never send its words through the order parser, even as a speech alternative. */
+import { START } from './shared-words.ts';
+
 export type Intent =
   | 'safety'
   | 'sleep'
@@ -28,8 +30,6 @@ export interface Question {
 
 const GERMAN =
   /\b(muss|uberall|gesetzt|ich|meine?\w*|mir|mich|wie|wo|wer|wann|ist|sind|hat|haben|welch\w*|kann|kannst|darf|bin|was (?:hab|kost|ist|geht|bleibt|macht)|wieviel|geld\w*|gebuhr\w*|kosten|noch|schlaf\w*|sicher\w*|offen\w*|heute|gestern|konto\w*|auftr\w*|gewinn\w*|verlust\w*|zu|und|fur|den|das|der|die|alles|genug|miete|rechnung\w*)\b/;
-const START =
-  /^(?:what(?:s| is)?|when|why|where|who|which|how|can i|could i|should i|may i|am i|are|is|do i|did i|have i|will|would|has|does|was|wie\w*|wo\w*|wer|wann|warum|welch\w*|kann|kannst|konnte|soll|darf|bin|ist|sind|habe?|geht|gibt|muss|reicht|droht)\b/;
 const ACTION =
   /^(?:(?:can|could|will|would) you |please |pls |bitte |kannst du )*(?:geh(?:e)? (?:mal )?(?:long|short)|buy|sell|long|short|close|exit|reduce|cut|send|transfer|pay|withdraw|move|deposit|cancel|change|set|add|remove|open|go|swap|convert|take|kauf\w*|verkauf\w*|schliess\w*|sende?|uberweis\w*|stornier\w*|setz\w*)\b/;
 const UNSUPPORTED =
@@ -240,18 +240,4 @@ export function questionOf(text: string): Question | null {
     return null;
   if (/\d|%/.test(t.replace(/\b7 (?:days|tage\w*)\b/, ''))) return null;
   return q(intent);
-}
-
-/** A question whose subject isn't in this vocabulary must never become an instruction to trade. */
-export function soundsLikeQuestion(text: string): boolean {
-  if (/^wie gestern\b/i.test(text.trim()) && !text.includes('?')) return false;
-  return (
-    text.includes('?') ||
-    START.test(
-      text
-        .toLowerCase()
-        .trim()
-        .replace(/^(?:(?:hey|um+|uh+|also|ähm?|okay|ok|sorry|well)[, ]+)+/, ''),
-    )
-  );
 }
