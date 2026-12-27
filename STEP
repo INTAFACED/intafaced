@@ -1,5 +1,18 @@
-// Somebody whose first look at the markets finds none, as right after a start
-const p2 = await kit.openTester({ shotName: (x) => `second-${x}.png` }); let empty = 0;
-await p2.page.route('**/api/v1/venue/markets*', async (r) => { if (empty++ > 1) return r.continue(); const a = await r.fetch(); const b = await a.json(); await r.fulfill({ response: a, json: { ...b, value: [] } }); });
-await kit.signUp(p2, kit.freshTester()); await kit.getFunded(p2);
-const at = Date.now(); await kit.allowTrading(p2); print('allowed after', Date.now() - at, 'ms; asked for the markets', empty, 'times'); await p2.snap('then');
+// A group's day ends while a leader and a member look at it (after DESKS 2's midnight walk)
+const app = page.locator('#app'), all = async () => (await app.innerText()).replace(/\s+/g, ' ');
+const press = async (re) => { const b = page.getByRole('button', { name: re }); if (await b.count()) { await b.last().click({ timeout: 10000 }); await page.waitForTimeout(2500); return true; } return false; };
+await page.goto('https://desks.local-test.invalid/');
+await page.locator('input[placeholder="Night Shift"]').fill('Before midnight');
+await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForTimeout(2500);
+await page.getByRole('button', { name: 'Sign in', exact: true }).last().click(); await page.waitForTimeout(3000);
+const day = new Date(); await kit.clock(new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 23, 58, 40)));
+await page.reload(); await page.waitForTimeout(3000); print('before', new Date().toISOString(), (await all()).slice(0, 260));
+await page.getByRole('button', { name: 'Member', exact: true }).click(); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: 'Join and approve the fee' }).click(); await page.waitForTimeout(2500);
+for (let i = 0; i < 6 && !(await page.getByRole('button', { name: /^Buy [\d.]+ BTC$/ }).count()); i++) (await press(/^(Sign|Sign in|Allow)$/)) || (await press(/^(Make the trading key|Sign the fee approval)$/)) || (await page.waitForTimeout(1000));
+await page.getByRole('button', { name: /^Buy [\d.]+ BTC$/ }).click({ timeout: 10000 }); await page.waitForTimeout(3000); print('bought', new Date().toISOString());
+await kit.wait(Math.max(0, 86_400_000 - (Date.now() % 86_400_000)) + 14_000);
+await page.getByText('See it on the leader’s side').first().click({ timeout: 10000 }); await page.waitForTimeout(3000);
+print('after', new Date().toISOString(), (await all()).slice(0, 420)); await t.snap('new-day');
+const close = page.locator('.close-now button').filter({ visible: true }).first(); print('PRESS SAYS', await close.innerText()); await close.click();
+await page.getByText(/^Matched/).first().waitFor({ timeout: 60000 }); print('CLOSED', (await all()).match(/The trades add up to.{0,160}/)?.[0]); await t.snap('closed');

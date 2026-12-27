@@ -1,4 +1,5 @@
 // What a walk's steps may use on GitHub's machine, under the names our beta's testers have.
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -229,19 +230,24 @@ export async function allowTrading(t) {
   await t.page.goto(`${PUBLIC}/trade/futures`);
   const ticket = t.page.getByRole('form', { name: /^Order for / });
   const ask = ticket.getByRole('button', { name: /^(Allow|Agree to the fee)/ }).first();
-  let moved = Date.now();
   for (const end = Date.now() + LONG; !given || (await vis(ask)); await wait(200)) {
     if (Date.now() > end) fail(`trading was not allowed: "${(await squash(ticket)).slice(0, 200)}"`);
-    if (await vis(ask)) {
-      await ask.click({ timeout: 2000 }).catch(noop);
-      moved = Date.now();
-    } else if (Date.now() - moved > 6000) {
-      // So soon after the start the exchange may not list its markets yet, and the page asks for them again only much later.
-      await t.page.reload();
-      moved = Date.now();
-    }
+    if (await vis(ask)) await ask.click({ timeout: 2000 }).catch(noop);
   }
   t.page.off('response', hears);
+}
+/**
+ * Sets this machine's clock, for everything that runs on it: `await kit.clock('2026-12-27T23:58:30Z')`, then wait for the day to end. Forward
+ * only, and best for the pages beside the app: the app's own prices come from outside, and look old after a jump.
+ */
+export async function clock(to) {
+  const at = new Date(to);
+  if (!(at > new Date())) fail(`the clock goes forward only, and here it is ${new Date().toISOString()}`);
+  for (const args of [
+    ['timedatectl', 'set-ntp', 'false'],
+    ['date', '-u', '-s', at.toISOString()],
+  ])
+    execFileSync('sudo', ['-n', ...args]);
 }
 /** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
 export async function another(size = 'laptop', name = 'second') {
