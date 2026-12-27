@@ -290,8 +290,7 @@ jobs:
         name: Postgres, while the rest gets ready
         run: bash tooling/ci/services.sh start intafaced_test
       - uses: ./.github/actions/node
-      - name: Install the pinned toolchain
-        run: rustup toolchain install && rustc --version
+      - uses: ./.github/actions/rust
       - name: Which crates
         id: scope
         env:
@@ -361,8 +360,9 @@ jobs:
       - *just-the-files
       - *rust-postgres
       - uses: ./.github/actions/node-modules
-      - name: Install the pinned toolchain
-        run: rustup toolchain install && rustc --version && cargo clippy --version
+      - uses: ./.github/actions/rust
+        with:
+          save: true
       - name: Which crates
         id: scope
         env:
