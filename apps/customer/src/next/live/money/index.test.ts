@@ -2209,7 +2209,8 @@ describe('an account whose figures were asked for while the page was still loadi
         ),
       });
     };
-    const { askAhead, dropAhead } = await import('../../../shared/ahead');
+    const { askAhead } = await import('../../../app/ask-ahead');
+    const { dropAhead } = await import('../../../shared/ahead');
     const { createApiClient } = await import('../../../shared/api');
     const { venueApi } = await import('../../../features/trade/venue-api');
     vi.stubGlobal('fetch', fetcher);

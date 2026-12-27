@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
-import { askAhead } from '../shared/ahead';
 import { askEarly } from '../shared/early-question';
+import { askAhead } from './ask-ahead';
 import { watchFiles } from './late-files';
 import { NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
 

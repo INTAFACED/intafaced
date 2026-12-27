@@ -14,9 +14,9 @@ import { createTradingSessionApi } from '../features/protocol/embedded-wallet/tr
 import { createVenueAccountApi } from '../features/protocol/venue-wallet/venue-account-api';
 import { venueApi } from '../features/trade/venue-api';
 import { accountMoved } from '../features/trade/venue/account-moves';
-import { askAhead } from '../shared/ahead';
 import { createApiClient } from '../shared/api';
 import { TRPC_BATCH_MODULES } from '../shared/trpc-batch';
+import { askAhead } from './ask-ahead';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
 const STATUS = {
