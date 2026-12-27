@@ -76,3 +76,4 @@ it.concurrent.for([
   expect(readFileSync(join(sibling, 'kept'), 'utf8')).toBe('kept');
   expect(existsSync(join(given, 'accounts.sqlite'))).toBe(true);
 });
+// before, run 1
