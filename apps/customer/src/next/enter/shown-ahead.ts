@@ -57,11 +57,17 @@ const inBase64 = (blob: Blob): Promise<string> =>
   });
 const FACE = /@font-face\s*\{[^}]*\}/g,
   ADDRESS = /url\((['"]?)(?!data:|#)([^)'"]+)\1\)/g;
-/** Inside a picture there is no mouse, no wish and no screen, so what this page is told by the browser is written in. */
-const ASKED =
-  /\((?:any-)?(?:hover|pointer)\s*:[^()]+\)|\(prefers-[\w-]+\s*:[^()]+\)|\((?:min-|max-)?resolution\s*:[^()]+\)|\(-webkit-(?:min-|max-)?device-pixel-ratio\s*:[^()]+\)/g;
-export const settled = (css: string, is: (query: string) => boolean): string =>
-  css.replace(ASKED, (query) => (is(query) ? '(min-width: 0)' : '(max-width: 0)')).replace(/:root\b/g, ':is(:root, html)');
+/**
+ * Inside a picture there is no mouse, no wish and no window, so what the browser tells this page is written in. The picture is drawn in the screen's own dots,
+ * `sharp` of them for each of the page's pixels, so a share of the window (`vw`) is that many times too large there.
+ */
+const ASKED = /@media\b([^{;]+)\{/g,
+  SHARE = /(\d*\.?\d+)(?=[dls]?v(?:w|h|min|max)\b)/g;
+const shared = (css: string, sharp: number): string => css.replace(SHARE, (n) => String(Number(n) / sharp));
+export const settled = (css: string, is: (query: string) => boolean, sharp = 1): string =>
+  shared(css, sharp)
+    .replace(ASKED, (_, query: string) => (is(query.trim()) ? '@media all{' : '@media not all{'))
+    .replace(/:root\b/g, ':is(:root, html)');
 
 /** All of the page's style sheets in one, with the letters it uses inside. A picture may load nothing. */
 async function look(): Promise<string> {
@@ -92,7 +98,7 @@ async function look(): Promise<string> {
   });
   await Promise.all([...letters.keys()].map(async (at) => letters.set(at, await inBase64(await (await get(at)).blob()))));
   for (const [at, data] of letters) css = css.replaceAll(at, data);
-  return `${settled(css, (query) => matchMedia(query).matches)}\n*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important }`;
+  return `${settled(css, (query) => matchMedia(query).matches, devicePixelRatio)}\n*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important }`;
 }
 
 // ---------------------------------------------------------------- the picture
@@ -116,8 +122,8 @@ const PLACE = [
   'border-radius',
 ];
 /** The page's tree once more, with everything a plain copy leaves out: what is drawn, typed, ticked and scrolled. */
-function copied(): Element {
-  const copy = document.documentElement.cloneNode(true) as Element,
+function copied(): HTMLElement {
+  const copy = document.documentElement.cloneNode(true) as HTMLElement,
     from = document.documentElement.querySelectorAll('*'),
     to = [...copy.querySelectorAll('*')];
   from.forEach((a, i) => {
@@ -164,20 +170,25 @@ function plain(dots: Uint8ClampedArray<ArrayBuffer>, w: number, h: number): Blob
   return new Blob([head, dots], { type: 'image/bmp' });
 }
 const dots = (side: number): number => Math.ceil(side * devicePixelRatio - 0.01);
+/** How large the page is drawn. */
+const zoom = (): number => Number(document.documentElement.style.zoom) || 1;
 async function picture(css: string): Promise<Blob> {
   const copy = copied(),
     style = document.createElement('style');
   style.textContent = css;
   copy.querySelector('head')?.replaceChildren(style);
+  // Drawn in the screen's own dots. A page rounds its lines to them, so one drawn small and then enlarged stands a hair beside the real one.
+  copy.style.cssText = shared(copy.style.cssText, devicePixelRatio);
+  copy.style.setProperty('zoom', String(zoom() * devicePixelRatio));
   const inside = new XMLSerializer().serializeToString(copy),
-    size = `width="${innerWidth}" height="${innerHeight}"`,
-    image = new Image(),
     canvas = Object.assign(document.createElement('canvas'), { width: dots(innerWidth), height: dots(innerHeight) }),
+    size = `width="${canvas.width}" height="${canvas.height}"`,
+    image = new Image(),
     pen = canvas.getContext('2d', { willReadFrequently: true });
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${size}><foreignObject ${size}>${inside}</foreignObject></svg>`)}`;
   await image.decode();
   if (!pen) throw new Error('nothing to draw on');
-  pen.drawImage(image, 0, 0, canvas.width, canvas.height);
+  pen.drawImage(image, 0, 0);
   return plain(pen.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
 }
 
@@ -218,7 +229,7 @@ function places(): Omit<Shows, 'id' | 'n' | 'at'> {
   return {
     w: innerWidth,
     h: innerHeight,
-    zoom: Number(document.documentElement.style.zoom) || 1,
+    zoom: zoom(),
     price,
     boxes: boxes().map((one) => {
       const r = (one.querySelector('.panel') ?? one).getBoundingClientRect();
