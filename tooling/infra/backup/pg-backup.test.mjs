@@ -20,14 +20,17 @@ const tag = randomBytes(4).toString('hex');
 const VOLUME = `pg-backup-test-${tag}`;
 const containers = [];
 
-const docker = (args, opts = {}) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+const T0 = Date.now();
+const LOG = [];
+const timed = (args, f) => { const t = Date.now(); const end = () => LOG.push(`${t - T0} +${Date.now() - t}ms ${args.join(' ').replace(/\s+/g, ' ').replace(/-e \S+ /g, '').slice(0, 90)}`); const r = f(); if (r?.then) r.then(end, end); else end(); return r; };
+const docker = (args, opts = {}) => timed(args, () => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }));
 const dockerAsync = (args) =>
-  new Promise((resolve, reject) => {
+  timed(args, () => new Promise((resolve, reject) => {
     execFile('docker', args, { encoding: 'utf8' }, (err, stdout, stderr) =>
       err ? reject(new Error(stderr || stdout || err.message)) : resolve(stdout),
     );
-  });
-const run = (args) => spawnSync('docker', args, { encoding: 'utf8' });
+  }));
+const run = (args) => timed(args, () => spawnSync('docker', args, { encoding: 'utf8' }));
 const ensureImage = async (image) => {
   if (run(['image', 'inspect', image]).status === 0) return;
   await dockerAsync(['pull', '-q', image]);
@@ -238,4 +241,32 @@ test('the rule tests fail on a planted fault: a down service waiting 10 minutes 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// TEMPORARY PROBE (never merged): where the time goes on GitHub's machine.
+after(async () => {
+  const { appendFileSync, readFileSync: rf } = await import('node:fs');
+  let pid = process.pid;
+  while (pid > 1 && !rf(`/proc/${pid}/cmdline`, 'utf8').includes('tooling-tests.mjs')) pid = Number(/^PPid:\s+(\d+)/m.exec(rf(`/proc/${pid}/status`, 'utf8'))[1]);
+  const say = (s) => { if (pid > 1) appendFileSync(`/proc/${pid}/fd/1`, `PROBE ${s}\n`); else console.log(`PROBE ${s}`); };
+  for (const l of LOG) say(l);
+  const sh = (name, c) => { const t = Date.now(); const r = spawnSync('bash', ['-c', c], { encoding: 'utf8' }); say(`${name}: ${Date.now() - t}ms exit ${r.status} ${(r.stdout + r.stderr).trim().replace(/\s+/g, ' ').slice(0, 400)}`); };
+  sh('host', 'nproc; docker info 2>/dev/null | grep -E "Server Version|Storage Driver|driver-type|Root Dir"; docker images -q | wc -l; ls /usr/lib/postgresql; df -h / /mnt | tail -2; which pigz unpigz igzip zstd skopeo crane; cat /etc/docker/daemon.json');
+  const tok = (r) => `T=$(curl -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${r}:pull" | jq -r .token)`;
+  const PG = 'sha256:f13777ce9bf70', PT = 'sha256:6e463c39e3fee';
+  const man = (r, v) => `${tok(r)}; H="Authorization: Bearer $T"; A="Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"; U=https://registry-1.docker.io/v2/${r}; D=$(curl -s -H "$H" -H "$A" $U/manifests/${v} | jq -r '.manifests[]|select(.platform.architecture=="amd64" and .platform.os=="linux").digest'); M=$(curl -s -H "$H" -H "$A" $U/manifests/$D)`;
+  const layer = (p) => `L=$(echo "$M" | jq -r '.layers[].digest' | grep ${p})`;
+  sh('manifest pg', `${man('library/postgres', '16-alpine')}; echo "$M" | jq -r '.layers|length'`);
+  sh('blob pg download', `mkdir -p /tmp/probe; ${man('library/postgres', '16-alpine')}; ${layer(PG)}; curl -sL -H "$H" $U/blobs/$L -o /tmp/probe/pg.gz -w '%{time_starttransfer} %{time_total} %{speed_download}'`);
+  sh('blob promtool download', `${man('prom/prometheus', 'v3.0.1')}; ${layer(PT)}; curl -sL -H "$H" $U/blobs/$L -o /tmp/probe/pt.gz -w '%{time_starttransfer} %{time_total} %{speed_download}'`);
+  sh('gunzip pg to null', 'gzip -dc /tmp/probe/pg.gz | wc -c');
+  sh('untar pg', 'mkdir -p /tmp/probe/pg && tar -xzf /tmp/probe/pg.gz -C /tmp/probe/pg; du -sm /tmp/probe/pg; find /tmp/probe/pg | wc -l');
+  sh('untar promtool', 'mkdir -p /tmp/probe/pt && tar -xzf /tmp/probe/pt.gz -C /tmp/probe/pt; ls -l /tmp/probe/pt/bin');
+  sh('native promtool rules', `cd ${INFRA} && /tmp/probe/pt/bin/promtool test rules prometheus-alerts.test.yaml`);
+  sh('rm images', `docker image rm -f ${PG_IMAGE} ${PROM_IMAGE} | wc -l`);
+  sh('pull pg alone', `docker pull -q ${PG_IMAGE}`);
+  sh('pull prom alone', `docker pull -q ${PROM_IMAGE}`);
+  sh('rm images', `docker image rm -f ${PG_IMAGE} ${PROM_IMAGE} | wc -l`);
+  sh('gcr mirror pull pg', `docker pull -q mirror.gcr.io/library/${PG_IMAGE}`);
+  sh('ecr pull pg', `docker image rm -f mirror.gcr.io/library/${PG_IMAGE} >/dev/null; docker pull -q public.ecr.aws/docker/library/${PG_IMAGE}`);
 });
