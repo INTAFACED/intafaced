@@ -12,6 +12,7 @@ import * as kit from './kit.mjs';
 
 const IDLE_MIN = 15;
 const STEP_MIN = 9;
+const IN_S = 40;
 const app = (file) => import(pathToFileURL(path.resolve(file)).href);
 const sh = (cmd, args, opts = {}) => {
   const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, ...opts });
@@ -143,7 +144,7 @@ async function stand() {
     return ok;
   };
 
-  const who = kit.freshTester();
+  let who = kit.freshTester();
   const opened = {};
   const open = async (size = 'laptop') => {
     if (opened[size]) return opened[size];
@@ -162,21 +163,36 @@ async function stand() {
   const screens = async (print) => {
     for (const [size, t] of Object.entries(opened)) print(`the ${size} screen then: ${await t.snap(`error-${Date.now()}`).catch(kit.why)}`);
   };
+  const getIn = async () => {
+    const t = await open();
+    await kit.signUp(t, who);
+    user = (await kit.getFunded(t)).address.toLowerCase();
+    if (!start.untouched) {
+      await kit.allowTrading(t);
+      await home();
+    }
+    return Number((await kit.venueMoney(user)) / 10n ** 14n) / 1e4;
+  };
+  // Takes 11 to 14 seconds, and once in 40 it hung. Somebody new then tries once more, and the agent reads what stopped the first.
   const ready = await answer('ready', async (print) => {
-    try {
-      const t = await open();
-      await kit.signUp(t, who);
-      user = (await kit.getFunded(t)).address.toLowerCase();
-      if (!start.untouched) {
-        await kit.allowTrading(t);
-        await home();
+    for (const last of [false, true]) {
+      let timer;
+      const late = new Promise((_, no) => (timer = setTimeout(() => no(Error(`not in after ${IN_S} s`)), (last ? IN_S : 2) * 1000)));
+      try {
+        print(await Promise.race([getIn(), late]));
+        return true;
+      } catch (e) {
+        print(`ERROR ${String(e?.message ?? e).slice(0, 1200)}`);
+        await screens(print);
+        if (last) return false;
+        for (const [size, t] of Object.entries(opened)) {
+          delete opened[size];
+          await t.ctx.close().catch(() => {});
+        }
+        who = kit.freshTester();
+      } finally {
+        clearTimeout(timer);
       }
-      print(Number((await kit.venueMoney(user)) / 10n ** 14n) / 1e4);
-      return true;
-    } catch (e) {
-      print(`ERROR ${String(e?.message ?? e).slice(0, 1200)}`);
-      await screens(print);
-      return false;
     }
   });
   if (!ready) return (process.exitCode = 1);

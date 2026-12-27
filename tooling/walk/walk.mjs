@@ -14,7 +14,7 @@
  * A tester's steps are commits on its own branch walks/<this computer>-<n>, and its answers are artifacts of that run
  * (.github/workflows/walk.yml). Both are public, so a step names nobody and holds nothing private.
  */
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -234,13 +234,16 @@ async function start({ out, branch, commit: wanted, untouched, first = null, say
     fs.writeFileSync(at(n, 'tester.json'), JSON.stringify(tester, null, 2));
     const got = await answer(run.id, 'ready', out, until);
     if (!got.ok) throw new Error(`${got.said}${got.files.join(' ')}\n${run.html_url}`);
+    const said = got.said.trim().split('\n');
+    const dollars = said.pop();
     say(
-      `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${got.said.trim()} play dollars. ` +
+      `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${dollars} play dollars. ` +
         `Next: do ${n}, with await t.snap('name') for a picture and t = await home('phone') for the phone. It closes itself after 15 minutes without a step. Pictures: ${out}. ${run.html_url}`,
     );
+    if (said.length) say(`The first person didn't get in, which can be a fault of the app:\n${said.join('\n')}`);
     return tester;
   } catch (e) {
-    await stop(n);
+    stop(n);
     throw e;
   }
 }
@@ -281,9 +284,14 @@ async function step(n, code) {
   return got;
 }
 
-async function stop(n) {
+/** Nobody waits for the machine to end. One that never hears it ends by itself after 15 minutes without a step. */
+function stop(n) {
   const tester = readJson(at(n, 'tester.json'));
-  if (tester) await promisify(execFile)('gh', ['api', '-X', 'POST', `repos/${REPO}/actions/runs/${tester.run}/cancel`]).catch(() => {});
+  const cancel = ['api', '-X', 'POST', `repos/${REPO}/actions/runs/${tester?.run}/cancel`];
+  if (tester)
+    spawn('gh', cancel, { detached: true, stdio: 'ignore' })
+      .on('error', () => {})
+      .unref();
   fs.rmSync(at(n, 'held'), { force: true });
 }
 
@@ -323,7 +331,7 @@ async function main(argv) {
     const got = await step(rest[0], fs.readFileSync(0, 'utf8'));
     return void process.stdout.write(got.said);
   }
-  if (cmd === 'stop' && rest[0]) return void (await stop(rest[0]), console.log(`tester ${rest[0]} is closed`));
+  if (cmd === 'stop' && rest[0]) return void (stop(rest[0]), console.log(`tester ${rest[0]} is closed`));
   if (cmd === 'run' && rest.length)
     return void ((await runFiles(rest, { branch, commit, untouched, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1));
   throw new Error(
