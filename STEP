@@ -1,4 +1,1 @@
-const { spawnSync } = await import('node:child_process');
-const rows={ds:['laptop desk','10,40','--slow 4'],d1:['laptop desk','10,40',''],d5:['laptop desk','50,20',''],h1:['laptop home','10,40',''],hs:['laptop home','10,40','--slow 4'],p1:['phone home','10,40',''],ps:['phone home','10,40','--slow 4']};
-const got={}; for(let turn=0;turn<3;turn++) for(const r of 'ds,d1'.split(',')) for(const b of 'main,full,nobody'.split(',')){ const [w,l,s]=rows[r]; const o=spawnSync('bash',['-c',`node apps/customer/speed/time.mjs --dist /tmp/d-${b} --only "${w}" --runs 5 --unlit --line ${l} ${s} 2>&1 | grep "^${w}" | tr -s ' '`],{encoding:'utf8'}).stdout.trim().slice(w.length+1); (got[r+' '+b.padEnd(8)]??=[]).push(o); }
-for(const k of Object.keys(got).sort()) { const col=(i)=>got[k].map((x)=>x.split(' ')[i]).join(' '); print(k+' stands '+col(0)+' | files '+col(3)+' | reading '+col(4)+' | running '+col(5)+' | layout '+col(7)+' | answers '+col(8)); };
+print(1)
