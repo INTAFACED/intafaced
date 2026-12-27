@@ -216,6 +216,9 @@ async function stand() {
   const screens = async (print) => {
     for (const [size, t] of Object.entries(opened))
       print(`the ${size} screen then: ${await kit.within(30_000, t.snap(`error-${Date.now()}`), 'no picture in 30 s').catch(kit.why)}`);
+    // Every seventh step failed over a name that isn't there, and the next one then only asked for the names.
+    for (const [size, t] of Object.entries(opened))
+      print(`to press on the ${size}: ${await kit.within(5000, kit.pressable(t.page), 'it does not answer').catch(kit.why)}`);
   };
   const getIn = async () => {
     const t = await open();
@@ -261,7 +264,7 @@ async function stand() {
     try {
       await kit.within(20_000, kit.wake(), 'the browser did not wake up');
       const t = await open();
-      const run = new Step('t', 'page', 'user', 'open', 'home', 'kit', 'print', code);
+      const run = new Step('t', 'page', 'user', 'open', 'home', 'kit', 'print', `{ ${code}\n}`);
       const said = await Promise.race([run(t, t.page, user, open, home, kit, print), late]);
       if (said !== undefined) print(said);
       return true;
