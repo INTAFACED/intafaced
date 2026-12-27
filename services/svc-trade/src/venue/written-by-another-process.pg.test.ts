@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, resolveTestDatabaseUrl, type TestDatabase } from '@intafaced/db';
+import { resolveTestDatabaseUrl, type TestDatabase } from '@intafaced/db';
 import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import { SqlRecurringStore } from '../recurring/store.js';
 import { SqlCoolDownStore } from './cool-down-store.js';
@@ -16,12 +13,7 @@ import { SqlEngineProtectionStore } from './protection-store.js';
 import { SqlRiskAlertStore } from './risk-alerts-store.js';
 import { SqlSpotConditionalStore } from './spot-conditional-store.js';
 import { SqlVenueAlgoStore } from './venue-algo-store.js';
-
-const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
-const migrations = readdirSync(drizzle)
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(drizzle, f), 'utf8'));
+import { createTradeDatabase } from '../trade-database.testkit.js';
 
 const a = parseAmount;
 const NOW = new Date();
@@ -303,7 +295,7 @@ describe('what another process wrote is seen at the next look, on Postgres', () 
   let other: Sql;
   beforeAll(async () => {
     const url = resolveTestDatabaseUrl(undefined, 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test');
-    db = await createTestDatabase({ service: 'trade', url, migrations });
+    db = await createTradeDatabase(url);
     other = postgres(db.url, { max: 2, onnotice: () => undefined });
   });
   afterAll(async () => {

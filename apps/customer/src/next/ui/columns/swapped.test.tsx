@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** A coin bought or sold: its line, its page and its receipt tell the same arrival, from the exchange's own fills. TEST figures. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
