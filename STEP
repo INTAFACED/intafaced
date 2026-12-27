@@ -1,0 +1,6 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.goto('https://app.local-test.invalid/desk/BTC-PERP').catch((e) => print(String(e).slice(0,200)));
+await page.waitForTimeout(6000);
+print(page.url());
+print((await page.locator('.ticket').first().innerText().catch(() => 'no ticket')).slice(0, 700));
+await t.snap('desk-open');
