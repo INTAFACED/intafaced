@@ -78,6 +78,8 @@ beforeEach(() => {
     Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => area[side] });
   Object.assign(document, { fonts: { add: vi.fn(), ready: Promise.resolve() } });
   document.body.innerHTML = '<div id="root"></div>';
+  // On a first visit the app's own files are still on their way.
+  document.head.innerHTML = '<link rel="modulepreload" href="https://x.test/start.js">';
   localStorage.clear();
   sessionStorage.clear();
 });
@@ -252,7 +254,7 @@ it('says that nobody is signed in once the server has said so, and not before', 
 // Catches: somebody who opens the desk every day and pays for what only a first visit needs, a page without words because their files are gone from the
 // browser's cache, and places that nobody keeps for the visit after.
 it('draws the boxes alone where this version has stood before, and more only when the desk does not come', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
   const idle: (() => void)[] = [];
   vi.stubGlobal('requestIdleCallback', (go: () => void) => idle.push(go));
   vi.stubGlobal(
@@ -263,7 +265,6 @@ it('draws the boxes alone where this version has stood before, and more only whe
   );
   let here: string[] = [];
   vi.spyOn(performance, 'getEntriesByName').mockImplementation((name) => (here.includes(name) ? [{} as PerformanceEntry] : []));
-  document.head.innerHTML = '<link rel="modulepreload" href="https://x.test/start.js">';
   const given = { sheets: ['/desk.css'], letters: '/inter.woff2', rest: '/rest.js', asked: {} },
     asksFor = () =>
       [...(shade()?.querySelectorAll('link') ?? []), ...document.head.querySelectorAll('script[src="/rest.js"]')].map(
@@ -299,9 +300,9 @@ it('draws the boxes alone where this version has stood before, and more only whe
   // The desk waits for something else, as for a slow answer.
   next();
   first({ ...given, version: 'one' });
-  vi.advanceTimersByTime(800);
+  vi.advanceTimersByTime(900);
   expect(asksFor()).toEqual([]);
-  idle.forEach((go) => go());
+  vi.advanceTimersByTime(200);
   expect(asksFor()).toEqual(['/desk.css', '/rest.js']);
   await stand();
 
@@ -322,6 +323,40 @@ it('draws the boxes alone where this version has stood before, and more only whe
   expect(first({ ...given, version: 'two' })).toBe(false);
   expect(asksFor()).toEqual(['/rest.js']);
   document.head.innerHTML = '';
+  vi.useRealTimers();
+});
+
+// Catches: names that a slow machine draws while the desk waits for that very machine, and a desk without any as long as it is something else that it waits for.
+it('writes the names where the desk is still a while away, and otherwise only when the page rests', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
+  const clock = performance.now.bind(performance),
+    now = vi.spyOn(performance, 'now'),
+    names = () => shade()!.textContent!.includes('Markets');
+  let late = 0;
+  now.mockImplementation(() => clock() + late);
+  // On a fast line the desk is there before anybody has read a name.
+  open();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(names()).toBe(false);
+  document.getElementById(FRAME)!.remove();
+  await vi.advanceTimersByTimeAsync(400);
+  open();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(names()).toBe(true);
+  document.getElementById(FRAME)!.remove();
+
+  vi.spyOn(performance, 'getEntriesByName').mockReturnValue([{} as PerformanceEntry]);
+  open();
+  // Every now and then the app has the machine for itself, and the clock is further on than it should be.
+  for (let n = 0; n < 20; n++) {
+    await vi.advanceTimersByTimeAsync(200);
+    late += 90;
+  }
+  expect(names()).toBe(false);
+  await vi.advanceTimersByTimeAsync(400);
+  expect(names()).toBe(true);
+  vi.mocked(performance.getEntriesByName).mockRestore();
+  now.mockRestore();
   vi.useRealTimers();
 });
 

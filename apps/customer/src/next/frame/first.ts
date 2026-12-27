@@ -41,8 +41,13 @@ const WHOLE_MS = 600;
 const STOOD = 'intafaced.next.desk-files';
 /** Files out of the cache are here by then. */
 const CACHED_MS = 250;
-/** Later than this it is something else that the desk waits for, and there is time for words. */
+/** Later than this it may be something else that the desk waits for, and there is time for words. */
 const WORDS_MS = 700;
+/** Where the desk's sheets and letters are here before this, the desk is so near that nobody would read a name in the frame. */
+const NEAR_MS = 300;
+/** So often it looks whether the page has something to do, and so many times in a row it hasn't when it rests. */
+const TICK_MS = 50,
+  TICKS = 6;
 
 /** Until the server has said it: the one person who was signed in here last and didn't leave, else a visitor. With two of them nobody knows. */
 function likely(): Who {
@@ -61,6 +66,9 @@ function stoodLast(): string | null {
     return null;
   }
 }
+/** Every file the page was written with is here: the app begins, and from then on the desk needs every moment for itself. */
+const here = (): boolean =>
+  [...document.querySelectorAll<HTMLLinkElement>('link[rel=modulepreload]')].every(({ href }) => performance.getEntriesByName(href).length);
 /** When the page has nothing else to do. Where a browser can't say, not before the desk has had its time. */
 const idle = (go: () => void): unknown => (typeof requestIdleCallback === 'function' ? requestIdleCallback(go) : setTimeout(go, 2_000));
 /** Whether everything that stands in a real desk has come. Its parts may follow it by a moment. */
@@ -172,6 +180,7 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
       ahead.here.catch(() => undefined);
       return ahead;
     },
+    spare: (go) => (here() || performance.now() < NEAR_MS ? rests(go) : go()),
     room() {
       const sharp = sharpOf(),
         main = h('main', 'desk boxes'),
@@ -192,6 +201,19 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     },
   };
   frame.come.catch(() => undefined);
+  /** A slow machine is busy with the app for seconds, and whatever it draws meanwhile the desk waits for. A page that rests waits for something else. */
+  const rests = (go: () => void): void => {
+    let last = performance.now(),
+      calm = 0;
+    const tick = setInterval(() => {
+      const now = performance.now();
+      calm = now - last < TICK_MS * 1.6 ? calm + 1 : 0;
+      last = now;
+      if (!frame.over && calm < TICKS) return;
+      clearInterval(tick);
+      if (!frame.over) go();
+    }, TICK_MS);
+  };
   const draw = (): void => {
     begun = true;
     const { who } = frame,
@@ -227,10 +249,9 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
   requestAnimationFrame(frame.begin);
   if (known) {
     setTimeout(() => {
-      const files = [...document.querySelectorAll<HTMLLinkElement>('link[rel=modulepreload]')];
-      if (!files.every(({ href }) => performance.getEntriesByName(href).length)) words();
+      if (!here()) words();
     }, CACHED_MS);
-    setTimeout(() => idle(words), WORDS_MS);
+    setTimeout(() => rests(words), WORDS_MS);
   } else words();
   lastOne();
 

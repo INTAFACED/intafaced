@@ -68,10 +68,10 @@ test("CI's parts are all of the tooling tests, and each planted gap is seen", ()
   assert.ok(runsAllToolingTests(ci));
   assert.ok(runsAllToolingTests('        run: node tooling/scripts/tooling-tests.mjs\n'), 'in one step');
   for (const [from, to] of [
-    [", 'Tooling tests (2/2)'", ''],
-    ["'Tooling tests (1/2)', ", ''],
-    [/, 'Tooling tests \(1\/2\)', 'Tooling tests \(2\/2\)'/, ''],
-    ['Tooling tests (2/2)', 'Tooling tests (2/3)'],
+    [", 'Tooling tests (3/3)'", ''],
+    ["'Tooling tests (1/3)', ", ''],
+    [/, 'Tooling tests \(1\/3\)'.*'Tooling tests \(3\/3\)'/, ''],
+    ['Tooling tests (2/3)', 'Tooling tests (2/4)'],
     ['tooling-tests.mjs --shard "${piece%)}"', 'tooling-tests.mjs --shard 1/2'],
     ['tooling-tests.mjs --shard "${piece%)}"', 'tooling-tests.mjs --shard "${piece%)}" || true'],
   ]) {
