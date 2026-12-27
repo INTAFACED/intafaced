@@ -16,6 +16,9 @@ export const COINS = Object.keys(MARKETS);
 /** Prices that go on without anybody in particular: everybody in a world trades at the same ones, and so the last of a day matters. */
 export class Market {
   private readonly days = new Map<string, [string, string, string]>();
+  /** By coin and minute. The same ones are asked for again and again. */
+  private readonly raws = new Map<string, Map<number, number>>(COINS.map((coin) => [coin, new Map()]));
+  private readonly prices = new Map<string, Map<number, bigint>>(COINS.map((coin) => [coin, new Map()]));
   constructor(private readonly seed: number) {}
 
   private noise(coin: string, layer: number, x: number): number {
@@ -30,7 +33,13 @@ export class Market {
   }
   /** The last trade up to a moment. There is one every minute. */
   private raw(coin: string, t: number): number {
-    const at = Math.floor(t / MINUTE) * MINUTE;
+    const minute = Math.floor(t / MINUTE);
+    const known = this.raws.get(coin)!;
+    let price = known.get(minute);
+    if (price === undefined) known.set(minute, (price = this.rawAt(coin, minute * MINUTE)));
+    return price;
+  }
+  private rawAt(coin: string, at: number): number {
     const { px } = MARKETS[coin]!;
     const slow = 1 + 0.5 * this.noise(coin, 1, at / (5 * DAY));
     return px * slow * (1 + 0.1 * this.noise(coin, 2, at / (9 * HOUR))) * (1 + 0.04 * this.noise(coin, 3, at / (25 * MINUTE)));
@@ -38,7 +47,13 @@ export class Market {
   text(coin: string, t: number): string {
     return str(num(this.raw(coin, t).toFixed(MARKETS[coin]!.digits)));
   }
-  readonly price = (coin: string, t: number): bigint => num(this.text(coin, t));
+  readonly price = (coin: string, t: number): bigint => {
+    const minute = Math.floor(t / MINUTE);
+    const known = this.prices.get(coin)!;
+    let price = known.get(minute);
+    if (price === undefined) known.set(minute, (price = num(this.text(coin, t))));
+    return price;
+  };
 
   /** The candles of the days up to a moment, as a server gives them that is at this moment. */
   candles(coin: string, t: number): { t: number; l: string; h: string; c: string }[] {
@@ -68,6 +83,12 @@ export class Market {
   }
 }
 
+/** Somebody up to a moment, and how many of their calls that took. */
+interface Known {
+  readonly until: number;
+  readonly trader: Trader;
+  readonly calls: number;
+}
 type Call = readonly [name: string, args: readonly unknown[]];
 const ACTIONS = new Set(
   'deposit withdraw send receive internalTransfer subAccount subAccountCoins between liquidation toVault fromVault earn reward genesis stake unstake activation crumbs trade'.split(
@@ -79,7 +100,9 @@ const ACTIONS = new Set(
 export class Person {
   private readonly calls: Call[] = [];
   private referredFrom = Infinity;
-  private readonly seen = new Map<number, Trader>();
+  private readonly seen = new Map<number, Known>();
+  /** Not long before the first moment somebody asks about. Later ones go on from there. */
+  private start: Known | null = null;
   private readonly answers = new Map<number, Account>();
   readonly address: string;
   /** The first moment there is something of them. */
@@ -113,12 +136,16 @@ export class Person {
     this.explorerKeeps = random.chance(0.2) ? random.whole(1, 60) : 300;
     const trader = new Trader(name, last, market.price);
     this.address = trader.address;
+    // A server is up to 30 hours behind.
+    const early = busyFrom - 31 * HOUR;
     const note = new Proxy(trader, {
       get: (target, key) => {
         const value = Reflect.get(target, key) as unknown;
         if (typeof value !== 'function') return value;
         if (!ACTIONS.has(String(key))) return value.bind(target);
         return (...args: unknown[]) => {
+          if (this.start === null && Number(args[0]) > early)
+            this.start = { until: early, trader: trader.carriedOn(early), calls: this.calls.length };
           this.calls.push([String(key), args]);
           return value.apply(target, args) as unknown;
         };
@@ -142,11 +169,15 @@ export class Person {
   }
   at(t: number): Trader {
     const known = this.seen.get(t);
-    if (known) return known;
-    const trader = new Trader(this.name, t, this.market.price);
+    if (known) return known.trader;
+    let from: Known | null = null;
+    for (const one of [this.start, ...this.seen.values()])
+      if (one !== null && one.until <= t && one.until > (from?.until ?? -Infinity)) from = one;
+    const trader = from?.trader.carriedOn(t) ?? new Trader(this.name, t, this.market.price);
     trader.referredFrom = this.referredFrom;
-    for (const [name, args] of this.calls) {
-      if (Number(args[0]) > t) break;
+    let calls = from?.calls ?? 0;
+    for (; calls < this.calls.length && Number(this.calls[calls]![1][0]) <= t; calls++) {
+      const [name, args] = this.calls[calls]!;
       (trader as any)[name](...args);
     }
     if (this.seen.size > 12) {
@@ -157,7 +188,7 @@ export class Person {
     trader.explorerKeeps = this.explorerKeeps;
     const all = trader.shown();
     this.answers.set(t, this.forgotten === 0 ? all : { ...all, fills: all.fills.filter((f) => f.time >= this.forgotten) });
-    this.seen.set(t, trader);
+    this.seen.set(t, { until: t, trader, calls });
     return trader;
   }
   /** What there is to answer about them at a moment. Not to be changed. */
