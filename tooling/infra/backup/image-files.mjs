@@ -2,6 +2,7 @@
 // takes podman 5 s of work for each image. Everything read here is checked against its digest. Nothing is unpacked on this
 // machine itself: a container does that.
 import { createHash } from 'node:crypto';
+import { createWriteStream } from 'node:fs';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
@@ -56,8 +57,8 @@ export async function imageFiles(ref) {
     layers: manifest.layers,
     config: settings.then((s) => s.config),
     steps: settings.then((s) => s.history.filter((h) => !h.empty_layer).map((h) => h.created_by)),
-    /** Writes one layer into the stream `to`, as a plain tar. */
-    layerTo: async ({ digest }, to) =>
-      pipeline(await open(`${base}/blobs/${digest}`), checked(digest), createGunzip({ chunkSize: 1 << 20 }), to),
+    /** Writes one layer to `file`, as a plain tar. */
+    layerTo: async ({ digest }, file) =>
+      pipeline(await open(`${base}/blobs/${digest}`), checked(digest), createGunzip({ chunkSize: 1 << 20 }), createWriteStream(file)),
   };
 }
