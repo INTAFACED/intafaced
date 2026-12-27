@@ -1,5 +1,5 @@
-await page.locator('button:visible', {hasText:/^EthereumETH/}).first().click().catch(async()=>{ await page.locator('a:visible, [role=button]:visible, .row:visible', {hasText:'Ethereum'}).first().click(); });
-await page.waitForTimeout(3000);
-print(page.url().replace(/^https?:\/\/[^/]+/,''));
-const x=(await page.locator('body').innerText()); print(x.slice(0,2500));
-print(await t.snap('eth'));
+await page.locator('button:visible', {hasText:/^\$100$/}).first().click(); await page.waitForTimeout(1500);
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.map(s=>s.replace(/\n/g,' ')).filter(s=>/buy|ETH/i.test(s)).join(' | ')));
+await page.locator('button:visible', {hasText:/^Buy .*(ETH|\$100)/}).last().click(); await page.waitForTimeout(8000);
+const x=(await page.locator('body').innerText()); const i=x.indexOf('You own'); print(x.slice(i<0?0:i-200, (i<0?0:i)+900));
+print(await t.snap('eth-bought'));
