@@ -1,0 +1,1 @@
+await t.go('/money'); print((await kit.pressable(page)).length); t = await home('phone'); return 'a value comes back';
