@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { FRAME } from '../base/first-picture';
 import { sizeAhead } from '../base/size';
-import { chosenOf, createLastPicture, nameOf } from '../live/last-picture';
+import { createLastPicture, nameOf } from '../live/last-picture';
 import type { Store } from '../live/store';
 import first from './first';
 import last, { type Shown } from './last';
@@ -16,6 +16,7 @@ import { sign } from './sign';
 
 const ANN = '0f6c1c5e-0000-4000-8000-00000000000a',
   BEN = '0f6c1c5e-0000-4000-8000-00000000000b',
+  CHOSEN = `intafaced.next.${ANN}.last-account`,
   VIEW = 'intafaced.customer.view.v1';
 const WHEN = ['not there yet', 'just shown', 'over a desk that is still coming', 'half gone'] as const;
 type When = (typeof WHEN)[number];
@@ -108,7 +109,7 @@ beforeEach(() => {
   localStorage.clear();
   sizeAhead('desk');
   localStorage.setItem(`intafaced.next.${ANN}.last-seen`, '{}');
-  localStorage.setItem(chosenOf(ANN), 'one');
+  localStorage.setItem(CHOSEN, 'one');
   const one: Shown & { account: string } = {
     account: 'one',
     at: Date.now() - 60_000,
@@ -135,7 +136,7 @@ afterEach(() => {
 
 const REASONS: [string, () => void][] = [
   ['a sign-out here', () => forgetDeviceSessionKeys()],
-  ['a sign-out in another tab', elsewhere(() => (localStorage.removeItem(nameOf(ANN)), localStorage.removeItem(chosenOf(ANN))))],
+  ['a sign-out in another tab', elsewhere(() => (localStorage.removeItem(nameOf(ANN)), localStorage.removeItem(CHOSEN)))],
   ['a sign-out in another tab, heard by the app first', () => (localStorage.removeItem(nameOf(ANN)), app.userId.set(null))],
   ['somebody else here', () => (app.userId.set(BEN), app.account.set('his'))],
   ['somebody else in another tab', elsewhere(() => (localStorage.removeItem(nameOf(ANN)), localStorage.setItem(nameOf(BEN), '{}')))],
