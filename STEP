@@ -1,0 +1,10 @@
+const where = () => page.evaluate(() => { const a = document.activeElement, d = document.querySelector('.stage[role=dialog]'); return { on: a?.tagName + '.' + a?.className, sheet: d?.getAttribute('aria-label') ?? null, inSheet: !!d?.contains(a) }; });
+await page.keyboard.press('Control+k');
+await page.keyboard.type('add money', { delay: 40 });
+await page.waitForTimeout(800);
+await page.keyboard.press('Enter');
+await page.waitForTimeout(2500);
+print(await where());
+await page.keyboard.press('Tab');
+print(await where());
+await t.snap('add-money');
