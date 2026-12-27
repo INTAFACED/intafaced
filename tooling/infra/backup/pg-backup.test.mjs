@@ -1,4 +1,5 @@
 // tooling-tests: first.
+import './timing-probe.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -58,8 +59,8 @@ const beside = (promise) => {
 };
 const startBoth = async () => {
   [source, fresh] = await Promise.all([
-    beside(startPostgres('pg-backup-source', 'intafaced')),
-    beside(startPostgres('pg-backup-fresh', 'postgres')),
+    beside(startPostgres('pg-backup-source', NEW_SERVER)),
+    beside(startPostgres('pg-backup-fresh', SAME_SERVER)),
   ]);
 };
 
@@ -116,8 +117,12 @@ async function inMemory(pgFiles, promFiles) {
     const big = others.reduce((a, b) => (b.size > a.size ? b : a));
     const small = others.filter((l) => l !== big);
     const stored = beside(pg.download(small, layers));
+    // Two thirds of the image is the compiler for queries that cost far more than these. Postgres does without when it isn't there.
+    const NO_JIT = "--exclude 'usr/lib/libLLVM*' --exclude 'usr/local/lib/postgresql/llvmjit.so'";
     // In the image's own order, because a later layer replaces files of an earlier one.
-    const steps = pg.layers.map((l) => (l === big ? 'tar -xf /files/layers/postgres' : `tar -xzf /files/layers/${l.digest.slice(7)}`));
+    const steps = pg.layers.map((l) =>
+      l === big ? `tar -xf /files/layers/postgres ${NO_JIT}` : `tar -xzf /files/layers/${l.digest.slice(7)}`,
+    );
     const script = ['cd /files/postgres', ...steps].join('\n');
     await withPipe(
       (pipe) => pg.stream(big, pipe),
@@ -127,9 +132,8 @@ async function inMemory(pgFiles, promFiles) {
         await docker(['run', '--rm', ...ALONE, '-v', `${files}:/files`, '--entrypoint', 'sh', base, '-ec', script]);
       },
     );
-    const { Env, Entrypoint } = await pg.config();
-    assert.equal(Entrypoint.length, 1);
-    postgresImage = [...Env.flatMap((e) => ['-e', e]), '--entrypoint', Entrypoint[0], '--rootfs', `${join(files, 'postgres')}:O`];
+    const { Env } = await pg.config();
+    postgresImage = [...Env.flatMap((e) => ['-e', e]), '--rootfs', `${join(files, 'postgres')}:O`];
   };
   const fetched = beside(
     promFiles.then(async (prom) => {
@@ -162,7 +166,20 @@ const removeAll = async () => {
   containers.length = 0;
 };
 
-async function startPostgres(name, db) {
+// Two empty servers from one `initdb`: a second one, and the server the image starts and stops for each, cost a second of
+// work. The copy waits in /backups under a name that `ls` and pg-backup.sh don't see.
+const NEW_SERVER = `
+  chown postgres "$PGDATA"
+  echo intafaced >/tmp/password
+  su postgres -c 'initdb --no-sync --username=intafaced --pwfile=/tmp/password' >&2
+  cp -a "$PGDATA" /backups/.copying
+  mv /backups/.copying /backups/.empty-server`;
+const SAME_SERVER = `
+  for i in $(seq 3000); do [ -d /backups/.empty-server ] && break; sleep 0.02; done
+  cp -a /backups/.empty-server/. "$PGDATA"
+  rm -r /backups/.empty-server`;
+
+async function startPostgres(name, prepared) {
   containers.push(`${name}-${tag}`);
   const id = await docker([
     'run',
@@ -171,25 +188,15 @@ async function startPostgres(name, db) {
     '--name',
     `${name}-${tag}`,
     ...(memory ? ALONE : ['--network', 'none']),
-    '-e',
-    'POSTGRES_INITDB_ARGS=--no-sync',
-    '-e',
-    'POSTGRES_USER=intafaced',
-    '-e',
-    'POSTGRES_PASSWORD=intafaced',
-    '-e',
-    `POSTGRES_DB=${db}`,
     '-v',
     `${backupsAt}:/backups`,
     '-v',
     `${import.meta.dirname}:/backup-bin:ro`,
+    '--entrypoint',
+    'sh',
     ...postgresImage,
-    '-c',
-    'fsync=off',
-    '-c',
-    'synchronous_commit=off',
-    '-c',
-    'full_page_writes=off',
+    '-ec',
+    `${prepared}\n  exec docker-entrypoint.sh postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off`,
   ]);
   await ready(id.trim());
   return id.trim();
@@ -275,6 +282,7 @@ const snapshot = async (id) => {
 
 before(async () => {
   await prepare();
+  await psql(source, 'postgres', 'CREATE DATABASE intafaced');
   await psql(
     source,
     'intafaced',
