@@ -12,7 +12,7 @@ export const WAIT_MS = 60_000;
 /** Every list was read again by now, if it is read at all (`MOVES_MS`). What was known before a change is no news any more. */
 export const SOON_MS = 30_000;
 /** A page that opens asks for everything at once, and on a slow line an answer takes some seconds: so far apart two first answers are of one moment. */
-export const AT_ONCE_MS = 5_000;
+const AT_ONCE_MS = 5_000;
 /** So long after a list told of a move, what lies there was read again some times. */
 const READ_AGAIN_MS = 10_000;
 
@@ -110,19 +110,14 @@ export function createBehind(
  * went, and the other answer can't know. `$1,500` was $1,000 of their own and $500 borrowed a moment ago, beside a list of loans that was still empty.
  *
  * Remembers for one person at a time. `lies`: what lies in the account. `open`: what the open trades come to, whose result can be in its dollars. `named`:
- * how many such moves a list tells of, null while it isn't read. `first`: nothing changed yet, and `since` is when somebody first looked.
+ * how many such moves a list tells of, null while it isn't read. While nothing changed yet it is the first look, less what two first answers may be apart.
  */
-export function createSteps(): (
-  whose: string,
-  lies: readonly Coin[],
-  open: Scaled,
-  named: number | null,
-) => { readonly since: Time; readonly first: boolean } {
+export function createSteps(): (whose: string, lies: readonly Coin[], open: Scaled, named: number | null) => Time {
   let person: string | null = null;
   let last: { readonly here: Amounts; readonly open: Scaled; readonly named: number | null } | null = null;
-  let is = { since: 0, first: true };
+  let since = 0;
   return (whose, lies, open, named) => {
-    if (person !== whose) [person, last, is] = [whose, null, { since: Date.now(), first: true }];
+    if (person !== whose) [person, last, since] = [whose, null, Date.now() - AT_ONCE_MS];
     const [here, each] = [totals(lies), new Map(lies.map((one) => [one.asset, one.each]))];
     if (last) {
       let [came, went, blind] = [ZERO, ZERO, false];
@@ -136,10 +131,9 @@ export function createSteps(): (
       // one coin for another is a trade: its fee and the way of the price come out of what it was worth
       const [traded, rest] = compare(came, went) < 0 ? [came, sub(went, came)] : [went, sub(came, went)];
       const most = byPrices(add(compare(open, last.open) < 0 ? last.open : open, traded));
-      if (blind || compare(rest, most) > 0 || (named !== null && last.named !== null && named > last.named))
-        is = { since: Date.now(), first: false };
+      if (blind || compare(rest, most) > 0 || (named !== null && last.named !== null && named > last.named)) since = Date.now();
     }
     last = { here, open, named: named ?? last?.named ?? null };
-    return is;
+    return since;
   };
 }

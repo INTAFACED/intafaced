@@ -12,7 +12,7 @@ import { keepers } from '../orders/aside';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, perObject, reached, type Answer, type Get, type Store } from '../store';
-import { AT_ONCE_MS, createBehind, createSteps, SOON_MS, WAIT_MS } from './behind';
+import { createBehind, createSteps, SOON_MS, WAIT_MS } from './behind';
 import { behindOf, withLoans, written } from './cents';
 import { boughtOf, dayOf, soldInADay } from './coins';
 import { copyStands } from './copied';
@@ -49,16 +49,10 @@ export function otherSide(
 }
 
 const stepped = createSteps();
-const NOT_SAID = 'The exchange didn’t say what of your money there is borrowed.';
-/**
- * What they lend out and owe, never older than the last change of what lies in the account beside it: then it is asked for again, and is still coming. What
- * doesn't come in time isn't known.
- */
-function loansNow(get: Get): ReturnType<typeof account.loans> {
+/** When what lies in the account changed last by more than a trade or a price can change it. Null: nothing there can be borrowed, or nothing is added up. */
+function changedAt(get: Get): Time | null {
   const [cash, now, held, prices] = [account.balances(get), account.summary(get), account.heldPositions(get), asAnswer(get(quotes))];
-  // where the exchange doesn't say what the account is worth, nothing is added up
-  if (!has(cash) || !has(now) || !has(held) || now.value.whole?.known === false || get(venueStatus).up?.venue.practice)
-    return account.loans(get);
+  if (!has(cash) || !has(now) || !has(held) || now.value.whole?.known === false || get(venueStatus).up?.venue.practice) return null;
   const priced = has(prices) ? prices.value : {};
   const lies = cash.value.map((one) => {
     const asset = coinName(one.asset);
@@ -67,35 +61,70 @@ function loansNow(get: Get): ReturnType<typeof account.loans> {
   const open = sumOf(
     held.value.map((one) => times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO)).map((one) => (one < ZERO ? -one : one)),
   );
-  const { since, first } = stepped(account.whose(get) ?? '', lies, open, loansNamed(get));
-  const known = first ? account.loans(get) : null;
-  // two first answers are of one moment, or nearly
-  const [one, from] = known && (!has(known) || known.at >= since - AT_ONCE_MS) ? [known, 0] : [account.loans(get, since), since];
-  if (has(one) ? one.at >= from : one.missing === 'unread') return one;
-  return get(reached(since + SOON_MS)) ? { missing: 'unread', why: NOT_SAID } : LOADING;
+  return stepped(account.whose(get) ?? '', lies, open, loansNamed(get));
 }
-/** The loans are being asked for, so what lies in trading isn't counted with them yet. */
-export const loansBehind: Store<boolean> = derive((get) => isComing(loansNow(get)));
 
+type Loans = ReturnType<typeof account.loans>;
+const NOT_SAID: Loans = { missing: 'unread', why: 'The exchange didn’t say what of your money there is borrowed.' };
 /** So long the exchange may take to say what of a change is borrowed, while what lay there before it stands as a whole. */
 const ASKS_MS = 5_000;
-let lastTrading: { readonly whose: string; readonly is: Answer<Trading>; waits: Time | null } | null = null;
-/** What lies in trading with what is lent and owed there: both of the same moment. */
-function trading(get: Get): Answer<Trading> {
-  const [whose, loans] = [account.whose(get) ?? '', loansNow(get)];
-  if (isComing(loans)) {
-    // borrowed dollars lie among their own until the exchange says which are borrowed
-    if (lastTrading?.whose !== whose || !has(lastTrading.is)) return LOADING;
-    lastTrading.waits ??= Date.now();
-    return get(reached(lastTrading.waits + ASKS_MS)) ? LOADING : lastTrading.is;
-  }
-  const is = tradingWith(get, loans);
-  lastTrading = { whose, is, waits: null };
-  return is;
+interface Told {
+  readonly whose: string;
+  /** What lay there from each change to the next, without its loans: those that no list of loans explains yet. */
+  readonly changes: readonly { readonly since: Time; readonly here: Answer<Trading> }[];
+  /** The list of loans that was asked for after this moment is the one that is awaited, or read again. */
+  readonly asked: Time;
+  readonly loans: Loans | null;
+  /** The last of the changes that a list explained, with that list. */
+  readonly is: Answer<Trading>;
 }
-function tradingWith(get: Get, loans: ReturnType<typeof account.loans>): Answer<Trading> {
+let told: Told | null = null;
+/**
+ * What lies in trading with what is lent and owed there, both of the same moment: borrowed dollars lie among their own until the exchange says which are
+ * borrowed. A list that was asked for after a change explains it, also when another change has come since, and only that one waits for the next list. So
+ * where money moves every two seconds, what they have is some seconds behind and no more. What no list explains in time isn't known.
+ */
+const inIt = derive((get): { readonly is: Answer<Trading>; readonly waits: boolean } => {
+  const [whose, here, since] = [account.whose(get) ?? '', tradingWith(get), changedAt(get)];
+  if (since === null) {
+    const loans = account.loans(get);
+    return isComing(loans) ? { is: LOADING, waits: true } : { is: beside(here, loans), waits: false };
+  }
+  let now: Told = told?.whose === whose ? told : { whose, changes: [], asked: 0, loans: null, is: LOADING };
+  now = { ...now, changes: [...now.changes.filter((one) => one.since !== since), { since, here }] };
+  let loans = account.loans(get, now.asked);
+  // whoever left the room and comes back: what the exchange said last holds for as long as nothing changed
+  if (isComing(loans) && now.loans && has(now.loans)) loans = { ...now.loans, late: true };
+  while (has(loans) && loans.at >= now.asked) {
+    const { at } = loans;
+    const [explained, changes] = [now.changes.findLast((one) => one.since <= at), now.changes.filter((one) => one.since > at)];
+    now = { ...now, changes, loans, is: explained ? beside(explained.here, loans) : now.is };
+    if (changes.length === 0) break;
+    now = { ...now, asked: since };
+    loans = account.loans(get, since);
+  }
+  told = now;
+  const [first] = now.changes;
+  if (!first) return { is: now.is, waits: false };
+  if (!has(loans) && loans.missing === 'unread') return { is: beside(here, loans), waits: false };
+  if (get(reached(first.since + SOON_MS))) return { is: beside(here, NOT_SAID), waits: false };
+  return { is: get(reached(first.since + ASKS_MS)) ? LOADING : now.is, waits: true };
+});
+const trading = (get: Get): Answer<Trading> => get(inIt).is;
+/** The loans are being asked for, so what lies in trading isn't counted with them yet. */
+export const loansBehind: Store<boolean> = derive((get) => get(inIt).waits);
+
+const beside = (here: Answer<Trading>, loans: Loans): Answer<Trading> =>
+  has(here)
+    ? {
+        ...here,
+        value: { ...here.value, loans: has(loans) ? loans.value.map((one) => ({ ...one, asset: coinName(one.asset) })) : null },
+        ...(has(loans) && loans.late ? { late: true } : {}),
+      }
+    : here;
+function tradingWith(get: Get): Answer<Trading> {
   const [open, vaults, { up }] = [account.openOrders(get), account.vaults(get), get(venueStatus)];
-  const now = all([account.summary(get), account.balances(get), account.heldPositions(get)], (now, rows, held): Trading => {
+  return all([account.summary(get), account.balances(get), account.heldPositions(get)], (now, rows, held): Trading => {
     const dollars = account.worthNow(now);
     // the exchange counts the open result in the account's worth, and not always in the balance beside it
     const coins = rows.map((one): Coin => ({
@@ -137,7 +166,6 @@ function tradingWith(get: Get, loans: ReturnType<typeof account.loans>): Answer<
       ...(other ? { forCoins: other.all } : {}),
       stays: stays(up),
       apart: has(vaults) ? vaults.value.filter((one) => positive(one.amount)) : vaults.missing === 'loading' ? [] : null,
-      loans: has(loans) ? loans.value.map((one) => ({ ...one, asset: coinName(one.asset) })) : null,
       positions: behind.map((one): Kept => ({
         id: one.symbol,
         words: `${short(one.symbol)} ${one.side}`,
@@ -157,7 +185,6 @@ function tradingWith(get: Get, loans: ReturnType<typeof account.loans>): Answer<
       }),
     };
   });
-  return has(now) && has(loans) && loans.late ? { ...now, late: true } : now;
 }
 
 /** Whether a withdrawal ends in the person's own wallet, or with somebody else. */

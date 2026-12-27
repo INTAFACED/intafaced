@@ -37,8 +37,11 @@ vi.mock('../services', () => {
   const nothing = { data: null, failure: null, at: 0 };
   const read = (key: string, _load: unknown, everyMs: number) => {
     w.every.set(key, everyMs);
-    if (!w.readings.has(key))
-      w.readings.set(key, w.store(w.answers.get(/^next-(passage|wallet|months):/.exec(key)?.[1] ?? key) ?? nothing));
+    if (!w.readings.has(key)) {
+      const answer = w.answers.get(/^next-(passage|wallet|months):/.exec(key)?.[1] ?? key) ?? nothing;
+      // one that is dated by the moment at which the page asks, however long this machine takes to load it
+      w.readings.set(key, w.store(typeof answer === 'function' ? answer() : answer));
+    }
     return w.readings.get(key);
   };
   return {
@@ -84,8 +87,7 @@ function account(owner: string, user: string, equity: string) {
     [`next-deposits:${owner}`]: ok([]),
     [`next-withdrawals:${owner}`]: ok([]),
     [`next-vaults:${owner}`]: ok([]),
-    // young enough for the first look, however long this machine takes to load the page
-    [`next-loans:${owner}`]: { ...ok([]), at: Date.now() + 60_000 },
+    [`next-loans:${owner}`]: () => now([]),
     [`next-money-spaces:${user}`]: ok(null),
     [`next-money-pools:${user}`]: ok(null),
     [`next-money-venue:${user}`]: ok({ enabled: false }),
@@ -687,6 +689,51 @@ describe('whose money it is', () => {
     expect(total()).toBeNull();
     vi.advanceTimersByTime(1_000);
     expect(total()).toBeNull();
+  });
+  // Catches: $1,000 that stands for ever for somebody whose money moves every two seconds, because each move threw away the list of loans that was on its way
+  // and began the wait anew (an outside reader, 27 Dec 2026). And $500 of a loan among their own, because an answer from before it came after it.
+  it('is a few seconds behind and no more where money comes in faster than the list of loans', async () => {
+    const { cash, sum, total } = await borrower('1000');
+    const asked = new Set(w.readings.keys());
+    let [own, owed] = [1_000, 0];
+    const lately: number[] = [];
+    const second = () => {
+      for (const [key, reading] of w.readings) {
+        if (asked.has(key) || !key.startsWith('next-loans:')) continue;
+        asked.add(key);
+        const answer = now(owed === 0 ? [] : owes(String(owed)));
+        setTimeout(() => reading.set(answer), 3_000);
+      }
+      vi.advanceTimersByTime(1_000);
+      lately.push(own);
+      return Number(total());
+    };
+    second();
+    for (let n = 1; n <= 40; n++) {
+      own += 10;
+      if (n === 20) owed = 500;
+      cash(String(own + owed));
+      sum(String(own + owed));
+      // what was theirs at one of the last seconds: never a sum with the loan in it, and never one from longer ago
+      for (const is of [second(), second()]) expect(lately.slice(-9)).toContain(is);
+    }
+    for (let n = 0; n < 6; n++) second();
+    expect(total()).toBe('1400');
+  });
+  // Catches: "couldn't be read" for a moment each time that somebody comes back to a room, because the last change is long ago by then.
+  it('goes on with what the exchange said while the same list is read anew', async () => {
+    const { money, cash, sum, total } = await borrower('1000');
+    vi.advanceTimersByTime(1_000);
+    cash('1500');
+    sum('1500');
+    loansAgain(owes('500'));
+    expect([total(), money.have.read().is]).toEqual(['1000', 'known']);
+    vi.advanceTimersByTime(600_000);
+    const reading = [...w.readings].findLast(([key]) => key.startsWith('next-loans:0xann:'))![1];
+    reading.set({ data: null, failure: null, at: 0 });
+    expect([total(), money.have.read().is]).toEqual(['1000', 'old']);
+    reading.set(now(owes('500.02')));
+    expect([total(), money.have.read().is]).toEqual(['999.98', 'known']);
   });
   // Catches: $1,500 for $1,000 that stands for longer than half a minute after 500 were borrowed. For some seconds nobody can know: the list of loans was
   // read four seconds before the page opened, or the exchange's figure of the account came before its balance.
@@ -1588,6 +1635,7 @@ describe('whose money it is', () => {
     };
     if (open) {
       expect([yesterday(), day()[0]]).toEqual([1_000, '1000']);
+      vi.setSystemTime(Date.now() + 1_000);
       w.readings.get('b:0xann')!.set(read([dollars, reward]));
     }
     // what they have now is known as soon as the exchange said that none of it is borrowed
@@ -1692,6 +1740,7 @@ describe('whose money it is', () => {
     const { again, comes, heard, past } = await givenHype(coins, 10);
     if (!coins) {
       expect(past()).toEqual([[0, 1_000], '1000', 'known']);
+      vi.advanceTimersByTime(1_000);
       comes();
     }
     const meanwhile = coins ? [{ is: 'loading' }, 'loading', 'loading'] : [[0, 1_000], '1000', 'known'];
