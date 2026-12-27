@@ -169,7 +169,10 @@ async function start(options) {
     // What waited for a picture happens before anybody asks about the page.
     await Promise.all(used.filter((one) => !one.moves()).map((one) => one.frame().catch(noop)));
     const presses = PRESS.test(method) ? 1 : 0;
-    for (const one of used) (one.calls++, (one.presses += presses));
+    for (const one of used) {
+      one.calls++;
+      one.presses += presses;
+    }
     try {
       return await send(object, method, ...more);
     } finally {
