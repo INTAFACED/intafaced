@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { decodeVenueWire, encodeVenueWire, type VenuePerpetualPrice } from '@intafaced/venue-contracts';
-import { a, BTC, exit, fillsOf, market, order, person, positionOf, send, world as worldIn, type World } from './practice.testkit.js';
+import {
+  a,
+  BTC,
+  exit,
+  fillsOf,
+  market,
+  openOf,
+  order,
+  person,
+  positionOf,
+  send,
+  world as worldIn,
+  type World,
+} from './practice.testkit.js';
 import { freshFiles } from './fresh-file.testkit.js';
 
 const freshFile = freshFiles();
@@ -166,6 +179,20 @@ describe('a book that is not newer than the last one', () => {
       expect(await left(w)).toBe(a('2.2'));
     },
   );
+
+  // Catches: a stop that waits on for a price it may no longer sell at, because of a step that is gone. A replay tells several books of one moment.
+  it('counts a step that is gone from the book of the same moment no longer as used up', async () => {
+    const w = tesla();
+    await long(w, 5, '3');
+    await send(w, ann, { ...exit('stop_loss', 'sell', { amount: '3', at: '390', symbol: TSLA }), price: a('388') });
+    const at = w.now + 100;
+    bookOf(w, at, { bid: '388.8', ask: '389.1', size: '0.4' });
+    w.prices(TESLA, '389');
+    expect(await left(w)).toBe(a('2.6'));
+    bookOf(w, at, { bid: '380', ask: '380.2' });
+    expect(await left(w)).toBe(a('2.6'));
+    expect(await openOf(w, ann)).toHaveLength(0);
+  });
 
   // Catches: a stop sold at a price of before the cut, because the first book after it was older than the last one before it.
   it('waits after a cut for a book that is not older than the last one', async () => {

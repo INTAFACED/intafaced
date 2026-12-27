@@ -681,6 +681,12 @@ export class PracticeEngine {
     return mine;
   }
 
+  /** The same moment told again: what was used up of a step that is still there stays used up. */
+  private keepTaken(symbol: string, { bids, asks }: NonNullable<Market['book']>): void {
+    const there = new Set([...bids.map((l) => takenKey('sell', l.price)), ...asks.map((l) => takenKey('buy', l.price))]);
+    for (const mine of this.taken.get(symbol)?.values() ?? []) for (const step of mine.keys()) if (!there.has(step)) mine.delete(step);
+  }
+
   private takenIn(tx: AccountChange, symbol: string): Map<string, Amount> {
     const all = new Map(this.takenBy(symbol, tx.state.no));
     for (const t of tx.taken) if (t.symbol === symbol) all.set(t.key, add(all.get(t.key) ?? ZERO, t.size));
@@ -706,12 +712,13 @@ export class PracticeEngine {
   onBook(book: RealBook): void {
     const m = this.traded.get(symbolOf(book.coin));
     if (!m || m.followedSince === null || book.timeMs < m.newestBook) return;
-    if (book.timeMs > m.newestBook) this.taken.delete(m.symbol);
-    m.newestBook = Math.min(book.timeMs, this.clock().getTime() + CLOCKS_APART_MS);
     m.sequence = Math.max(m.sequence + 1, book.timeMs * 1_000);
     // Without a book no price was judged, so the last one still is.
     const none = m.book === null;
     m.book = bookOf(book, m.sequence);
+    if (book.timeMs > m.newestBook) this.taken.delete(m.symbol);
+    else this.keepTaken(m.symbol, m.book);
+    m.newestBook = Math.min(book.timeMs, this.clock().getTime() + CLOCKS_APART_MS);
     m.fresh.book = true;
     this.back(m);
     if (m.away) return;
