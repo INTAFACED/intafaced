@@ -15,6 +15,10 @@ const hold = async () => {
   const h = page.locator('button:visible').filter({ hasText: /^Hold/ }).first(); print(await h.innerText());
   const b = await h.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up(); await page.waitForTimeout(4000);
 };
-await tk.locator('.unitNow').first().click(); await page.waitForTimeout(700);
-print(await page.evaluate(() => [...document.querySelectorAll('.ticket button, [role=menu] button, [role=listbox] *')].filter((e) => e.offsetParent).map((e) => e.className + ':' + e.textContent.trim().slice(0, 30)).slice(0, 40).join(' / ')));
-await t.snap('unit');
+await tk.locator('button').filter({ hasText: /^USDC$/ }).first().click(); await page.waitForTimeout(500);
+for (const s of [1000, 900, 1200]) await order(s);
+await desk(); await read('three orders, nothing left');
+await page.goto(url + '/money'); await page.waitForTimeout(3500);
+await page.locator('button:visible').filter({ hasText: /^Withdraw$/ }).first().click(); await page.waitForTimeout(1000);
+await page.locator('input[placeholder="0"]:visible').first().fill('5000'); await page.waitForTimeout(800); await hold();
+await desk('ETH'); await read('5000 out'); await order(); await desk('ETH'); await read('after 1 order');
