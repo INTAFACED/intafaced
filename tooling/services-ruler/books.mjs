@@ -88,7 +88,8 @@ async function main(out) {
         b.onLoad({ filter: /packages\/[^/]+\/src\/.*\.ts$/ }, ({ path: file }) => {
           const text = fs.readFileSync(file, 'utf8');
           if (!text.includes('import.meta.')) return null;
-          return { loader: 'ts', contents: text.replaceAll('import.meta.url', JSON.stringify(pathToFileURL(file).href)).replaceAll('import.meta.dirname', JSON.stringify(path.dirname(file))).replaceAll('import.meta.filename', JSON.stringify(file)) };
+          const here = file.replace(root, REPO).replace('/src/', '/dist/').replace(/\.ts$/, '.js');
+          return { loader: 'ts', contents: text.replaceAll('import.meta.url', JSON.stringify(pathToFileURL(here).href)).replaceAll('import.meta.dirname', JSON.stringify(path.dirname(here))).replaceAll('import.meta.filename', JSON.stringify(here)) };
         });
         b.onResolve({ filter: /^@intafaced\// }, ({ path: want }) => {
           const [, pkg, ...rest] = want.split('/');
@@ -101,6 +102,8 @@ async function main(out) {
     });
     return outfile;
   };
+  const built = spawnSync('pnpm', ['exec', 'turbo', 'run', 'build', '--filter=@intafaced/venue-practice...'], { encoding: 'utf8' });
+  if (built.status !== 0) throw new Error(built.stdout.slice(-3000));
   const files = { before: await bundle(MAIN, 'before'), after: await bundle(REPO, 'after') };
   const all = { waits: [], cost: [], two: [] };
   const only = (process.env.BOOKS_ONLY ?? 'waits,cost,two').split(',');
