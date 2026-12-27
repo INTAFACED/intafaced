@@ -22,10 +22,19 @@ const blockOf = (service) => {
   return m[1];
 };
 const run = (args) => spawnSync('docker', args, { encoding: 'utf8' });
+const say = (m) => {
+  const grandparent = /^PPid:\s+(\d+)$/m.exec(readFileSync(`/proc/${process.ppid}/status`, 'utf8'))[1];
+  writeFileSync(`/proc/${grandparent}/fd/1`, `MEASURE ${Math.round(performance.now())} ${m}\n`, { flag: 'a' });
+};
+say(
+  `loaded; dirty ${/Dirty:.*/.exec(readFileSync('/proc/meminfo', 'utf8'))[0]} shm ${run(['info', '--format', '{{.Driver}}']).stdout.trim()} ${spawnSync('findmnt', ['-no', 'OPTIONS', '/dev/shm'], { encoding: 'utf8' }).stdout.trim()}`,
+);
+process.on('exit', () => say('exit'));
 const containers = [];
 const children = [];
 const dirs = [];
 after(() => {
+  say('after');
   for (const id of containers) run(['rm', '-f', id]);
   for (const c of children) c.kill('SIGKILL');
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
@@ -48,6 +57,7 @@ async function unpack(service, dir, wanted = null) {
   const [, repo, tag] =
     /^([\w.-]+\/[\w.-]+):([\w.-]+)$/.exec(imageOf(service)) ?? assert.fail(`${service}: not a Docker Hub image with a tag`);
   const { token } = JSON.parse(await curl([`https://auth.docker.io/token?service=registry.docker.io&scope=repository:${repo}:pull`]));
+  say(`${service} token`);
   const get = (path, ...args) => curl(['-H', `Authorization: Bearer ${token}`, ...args, `https://registry-1.docker.io/v2/${repo}/${path}`]);
   const checked = async (path, digest, ...args) => {
     const text = await get(`${path}/${digest}`, ...args);
@@ -67,8 +77,10 @@ async function unpack(service, dir, wanted = null) {
     assert.ok(at >= 0, `${service}: no layer brings /${wanted}`);
     layers = [layers[at]];
   }
+  say(`${service} manifests`);
   const files = layers.map((_, i) => join(dir, `layer-${i}.tgz`));
   await Promise.all(layers.map((digest, i) => get(`blobs/${digest}`, '-o', files[i])));
+  say(`${service} downloaded`);
   for (const [i, digest] of layers.entries()) {
     const [{ stdout }] = await Promise.all([
       exec('sha256sum', [files[i]]),
@@ -76,6 +88,7 @@ async function unpack(service, dir, wanted = null) {
     ]);
     assert.equal(`sha256:${stdout.split(' ')[0]}`, digest, `${service}: a layer is not what its digest says`);
   }
+  say(`${service} unpacked`);
   return join(dir, 'bin');
 }
 // Both start now, side by side. A failure is thrown in the test that awaits it.
@@ -88,6 +101,7 @@ const exporterBin = DIRECT && fetched('blackbox-exporter', tempDir('probe-export
 const promtoolBin = DIRECT && fetched('prometheus', tempDir('probe-promtool-'), 'bin/promtool');
 
 test('probe-targets.json is what docker-compose.apps.yml gives today, and holds every service with a healthcheck', () => {
+  say('test 1 starts');
   const config = composeConfig();
   assert.equal(readFileSync(OUT, 'utf8'), render(config), 'stale: run node tooling/infra/probe-targets.mjs');
   assert.ok(config.services['svc-edge'].environment.EDGE_UPSTREAMS_OFF.split(',').includes('AGENTS_URL'));
@@ -102,6 +116,7 @@ test('probe-targets.json is what docker-compose.apps.yml gives today, and holds 
 });
 
 test('a new service with a healthcheck is probed; one outside the beta is not; an unknown check refuses by name', () => {
+  say('test 2 starts');
   const node = { test: ['CMD', 'node', '/app/tooling/infra/healthcheck.mjs'] };
   const services = {
     'svc-new': { healthcheck: node, environment: { HTTP_PORT: '4099' } },
@@ -126,6 +141,7 @@ test('a new service with a healthcheck is probed; one outside the beta is not; a
 });
 
 test('Prometheus reads the probe list, the compose file mounts it, and the exporter runs in profile beta', () => {
+  say('test 3 starts');
   const prom = readFileSync(join(INFRA, 'prometheus.yaml'), 'utf8');
   const job = prom.slice(prom.indexOf('- job_name: app-health'));
   assert.match(job, /files: \['probe-targets\.json'\]/);
@@ -138,6 +154,7 @@ test('Prometheus reads the probe list, the compose file mounts it, and the expor
 });
 
 test('each probe module passes a live target and fails a dead one, in the pinned exporter', async () => {
+  say('test 4 starts');
   const www = tempDir('probe-www-');
   mkdirSync(join(www, 'cgi-bin'));
   const cgi = (name, status, body) => {
@@ -192,6 +209,7 @@ test('each probe module passes a live target and fails a dead one, in the pinned
     '-c',
     `for i in $(seq 300); do wget -qO- http://${web}/-/healthy >/dev/null 2>&1 && wget -qO- http://${live}/cgi-bin/health >/dev/null 2>&1 && exit 0; sleep 0.1; done; exit 1`,
   ]);
+  say('ready');
   assert.equal(ready.status, 0, logs());
   const probe = (module, target) => {
     const r = inside(['wget', '-qO-', `http://${web}/probe?module=${module}&target=${encodeURIComponent(target)}`]);
@@ -215,6 +233,7 @@ const promtool = async (dir, args) =>
     : run(['run', '--rm', '--entrypoint', 'promtool', '-v', `${dir}:/cfg:ro`, '-w', '/cfg', imageOf('prometheus'), ...args]);
 
 test('the rule tests fail on a planted fault: ServiceDown no longer reading the probes', async () => {
+  say('test 5 starts');
   const dir = tempDir('alerts-probe-planted-');
   copyFileSync(join(INFRA, 'prometheus-alerts.test.yaml'), join(dir, 'prometheus-alerts.test.yaml'));
   const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');
