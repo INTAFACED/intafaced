@@ -1,13 +1,16 @@
-const L = t; const pg = page; pg.setDefaultTimeout(8000);
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(500);
-let hung = 0; const hang = async (route) => { hung++; await new Promise((r) => setTimeout(r, 70000)); await route.abort().catch(() => {}); };
-await pg.route(/\/api\/v1\/(together|venue\/(account|positions|orders|summary|open|state|user))/, hang);
-const from = Date.now(), log = []; let last = '';
-const say = async () => { const x = await pg.evaluate(() => { const f = [...document.querySelectorAll('.form.review')].at(-1); const b = f?.querySelector('button.hold-it'); const lead = f ? [...f.querySelectorAll('p')].map((e) => e.innerText).join(' / ') : null; const top = /(Live|Checking your account|No connection|Offline)[^\n]*/.exec(document.body.innerText)?.[0]; return [lead?.slice(0, 260), b ? `[${b.innerText}] off=${b.getAttribute('aria-disabled')}` : 'no button', top].join(' || '); }).catch((e) => String(e).slice(0, 80)); if (x !== last) log.push(`${((Date.now() - from) / 1000).toFixed(0)} s: ${x}`); last = x; };
-const watch = async (ms) => { const e = Date.now() + ms; while (Date.now() < e) { await say(); await pg.waitForTimeout(400); } };
-await watch(9000);
-await pg.keyboard.press('Control+k'); await pg.waitForTimeout(700); await pg.keyboard.type('close sol', { delay: 15 }); await pg.waitForTimeout(2500); await L.snap('cut-typed'); await pg.keyboard.press('Enter');
-await watch(12000); await L.snap('cut-review');
-for (const n of [1, 2]) { const b = pg.locator('button.hold-it:visible').last(); if (!(await b.count())) { log.push('no hold button'); break; } const x = await b.boundingBox(); await pg.mouse.move(x.x + x.width / 2, x.y + x.height / 2); log.push(`${((Date.now() - from) / 1000).toFixed(0)} s: HOLD ${n}`); await pg.mouse.down(); await watch(2500); await L.snap('cut-held-' + n); await pg.mouse.up(); await watch(13000); await L.snap('cut-after-' + n); }
-print('hung', hung); print(log.join('\n')); print(kit.bookLine(await kit.venueBook(user)));
+const pg = page; pg.setDefaultTimeout(8000);
+await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await pg.keyboard.press('Escape');
+await pg.keyboard.press('Control+k'); await pg.waitForTimeout(800); await pg.keyboard.type('long sol $500 no stop', { delay: 15 }); await pg.waitForTimeout(2500); await pg.keyboard.press('Enter'); await pg.waitForTimeout(3000);
+{ const b = pg.locator('button.hold-it:visible').last(); const x = await b.boundingBox(); await pg.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await pg.mouse.down(); await pg.waitForTimeout(1200); await pg.mouse.up(); await pg.waitForTimeout(4000); }
+print(kit.bookLine(await kit.venueBook(user)));
+await pg.route(/\/api\/v1\/(together|venue\/(account|positions|orders|summary|open|state|user))/, async (r) => { await new Promise((d) => setTimeout(d, 60000)); await r.abort().catch(() => {}); });
+await pg.reload(); const from = Date.now(); const sec = () => ((Date.now() - from) / 1000).toFixed(0) + ' s: ';
+await pg.waitForTimeout(6000); await t.snap('fresh-cut');
+print(sec() + (await pg.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 700))));
+await pg.keyboard.press('Control+k'); await pg.waitForTimeout(700); await pg.keyboard.type('close sol', { delay: 15 }); await pg.waitForTimeout(3000); await t.snap('fresh-typed');
+print(sec() + 'SEARCH ' + (await pg.evaluate(() => { const d = [...document.querySelectorAll('dialog,[role=dialog],[role=combobox],[role=listbox]')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' ## '); return d.slice(0, 600); })));
+await pg.keyboard.press('Enter'); await pg.waitForTimeout(9000); await t.snap('fresh-review');
+print(sec() + 'REVIEW ' + (await pg.evaluate(() => [...document.querySelectorAll('.form.review')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' ## ').slice(0, 600))));
+await pg.waitForTimeout(12000); await t.snap('fresh-later');
+print(sec() + 'LATER ' + (await pg.evaluate(() => [...document.querySelectorAll('.form.review')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' ## ').slice(0, 600))));
 await pg.unrouteAll({ behavior: 'ignoreErrors' });
