@@ -29,11 +29,6 @@ const run = async (size, room, openers, ways = ['cross','Escape','Back']) => {
     print(size, room, name, out);
   }
 };
-t = await home('laptop'); page = t.page;
-for (const [room, re, n] of [['Activity',/^Add money/,'am'],['Money',/^Somebody new/,'sn'],['Money',/^Withdraw$/,'wd'],['Money',/^Add money/,'am2']]) {
-  await page.locator('button',{hasText:/^Home$/}).filter({visible:true}).first().click(); await goRoom(room);
-  const b = page.locator('button').filter({hasText:re}).filter({visible:true}).first();
-  await b.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
-  print(n, await active(), await page.locator(SEL).count(), await page.locator(SEL).evaluateAll(a=>a.map(x=>x.className+' '+x.getAttribute('aria-label'))));
-  await t.snap(n); await page.keyboard.press('Escape'); await page.waitForTimeout(1500); print(n,'after esc', await active(), await page.locator(SEL).count());
-}
+await run('phone','Home', [['WhatYouOwn', /^What you own/], ['Bitcoin', /^Bitcoin/], ['Dollars', /^Dollars in trading/], ['Account', /^Your account/]]);
+await run('phone','Money', [['Add', /^Add$/], ['Send', /^Send$/], ['Withdraw', /^Withdraw$/], ['Buy', /^Buy$/], ['SendSomebody', /^Send to somebody/]]);
+await run('phone','Markets', [['BitcoinRow', /^Bitcoin/]]);
