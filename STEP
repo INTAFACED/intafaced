@@ -1,4 +1,8 @@
-t = await home('phone');
+const all = t.page.context().browser().contexts().flatMap((c) => c.pages()), phone = all.find((p) => (p.viewportSize()?.width ?? 999) < 500);
+if (!phone) throw new Error('no phone among ' + all.length);
+await phone.keyboard.press('Escape'); await phone.waitForTimeout(500);
+t = { page: phone, snap: async (n) => { await phone.screenshot({ path: '/tmp/x-' + n + '.png' }).catch(() => {}); } };
+
 const cut = () => t.page.evaluate(() => [...document.querySelectorAll('.sh .row .name, .sh .part .name, .sh .row .n')].filter((e) => e.offsetWidth && e.scrollWidth > e.clientWidth + 1).map((e) => e.className + ': ' + e.textContent.slice(0, 60)));
 const tall = () => t.page.evaluate(() => [...document.querySelectorAll('.sh .row')].filter((e) => e.offsetHeight > 46).map((e) => e.offsetHeight + ' ' + e.textContent.slice(0, 60)));
 
@@ -16,3 +20,5 @@ print(await t.page.evaluate(() => {
   return rows.length + ' rows, heights ' + rows.slice(0, 3).map((r) => r.offsetHeight).join();
 }));
 await t.snap('82s-sentence');
+
+await phone.keyboard.press('Escape'); await phone.waitForTimeout(300); await phone.keyboard.press('Escape'); await phone.goto(new URL('/', phone.url()).href);
