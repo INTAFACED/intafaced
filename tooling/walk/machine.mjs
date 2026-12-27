@@ -94,7 +94,7 @@ function sender(env) {
       for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (said += d));
       const code = await new Promise((end) => child.on('close', end));
       if (code === 0) return;
-      if (go === 3) throw new Error(`the answer could not be sent: ${said.slice(-400)}`);
+      if (go === 3) throw new Error(`the answer could not be sent: ${said.replace(/%0A/g, ' ').slice(0, 1500)}`);
       await kit.wait(1000);
     }
   };

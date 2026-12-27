@@ -1,5 +1,0 @@
-print(page.url(), kit.shortSha(kit.readStatus().sha), user);
-await page.goto('https://app.local-test.invalid/trade/futures'); await t.settle();
-print(await t.snap('desk'));
-print(kit.bookLine(await kit.venueBook(user)), String(await kit.venueMoney(user)));
-print((await kit.squash(page.locator('body'))).slice(0, 600));
