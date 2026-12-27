@@ -146,14 +146,12 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           sparse-checkout: | # what plans the walks
+            .github/actions/node
             tooling
             apps/customer/tests/real-app
             docs/roadmap
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
+      - uses: ./.github/actions/node
       - name: Last finished runs' reports
         continue-on-error: true
         env:
@@ -953,14 +951,12 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           sparse-checkout: | # what merges and judges: nothing here needs an install
+            .github/actions/node
             tooling
             apps/customer/tests/real-app
             docs/roadmap
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
+      - uses: ./.github/actions/node
       - name: Nothing to run
         if: env.NOTHING == 'true'
         run: |
