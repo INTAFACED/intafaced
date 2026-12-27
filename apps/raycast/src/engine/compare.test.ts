@@ -54,6 +54,7 @@ it('an answer is the final one, or says that trades are missing', () => {
     for (let some = 1; some < 2 ** all.size - 1; some += Math.ceil(2 ** all.size / 8))
       check(new Map([...all].filter((_, n) => (some >> n) % 2 === 1)));
   }
+  console.log('compared', JSON.stringify(seen));
   expect(wrong).toEqual([]);
   // `early`: final although a history is missing.
   expect(Math.min(...Object.values(seen))).toBeGreaterThan(5);
