@@ -106,11 +106,13 @@ it('says nothing that the desk does not say in the same element', async () => {
   asked.tell!(null);
   const shade = document.getElementById(FRAME)!.shadowRoot!;
   await vi.waitFor(() => expect(shade.querySelector('.search')).not.toBeNull());
-  const real = said(document.getElementById('beside')!),
-    ours = said(shade);
-  // The foot says what the page is doing, and that is another thing before the desk is here.
-  const others = [...ours.keys()].filter((one) => !real.has(one) && !one.includes('Opening the desk…'));
-  expect(others).toEqual([]);
+  const ours = said(shade);
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    const real = said(document.getElementById('beside')!);
+    // The foot says what the page is doing, and that is another thing before the desk is here.
+    expect([...ours.keys()].filter((one) => !real.has(one) && !one.includes('Opening the desk…'))).toEqual([]);
+  });
   expect(new Set(ours.values())).toEqual(
     new Set(['topbar', 'foot', 'account1', 'watchlist1', 'strip1', 'chart1', 'book1', 'positions1', 'ticket1']),
   );

@@ -15,7 +15,7 @@ import { groups, stand } from '../ui/desk/boxes/layout';
 import { FAVOURITES } from '../ui/desk/chart/steps';
 import sheet from './frame.css?inline';
 import { h } from './h';
-import { bar, foot, inBox, type Who } from './words';
+import { bar, foot, inBox, type Known, type Who } from './words';
 
 interface Given {
   /** The desk's own sheets, in the order in which the app loads them. */
@@ -84,6 +84,7 @@ export default function frame({ sheets, letters, asked }: Given): void {
     said = false,
     dressed = false,
     stood = '',
+    stands: Known | undefined,
     summit = h('div');
   const draw = (): void => {
     const sharp = sharpOf(),
@@ -102,7 +103,8 @@ export default function frame({ sheets, letters, asked }: Given): void {
     const area = { w: main.clientWidth, h: main.clientHeight };
     if (!area.w || !area.h) return;
     const desk: Desk = deskAt(desksOn(desks), area.w, area.h, kinds),
-      all = { desks, desk, who: known, market: market(), times: timesOf(who) };
+      all: Known = { desks, desk, who: known, market: market(), times: timesOf(who) };
+    stands = all;
     if (dressed) {
       next.querySelector('.topbar')!.replaceWith(bar(all, film));
       next.querySelector('.foot')!.replaceWith(foot());
@@ -158,8 +160,10 @@ export default function frame({ sheets, letters, asked }: Given): void {
       const same = who === userId;
       who = userId;
       said = true;
-      // Before its words are here the desk of the same person already stands as it will.
-      if (!over && (dressed || !same)) draw();
+      if (over || (same && !dressed)) return;
+      // The desk of somebody who was expected already stands as it will. Only their bar may say more now.
+      if (same && who !== null && stands) summit.querySelector('.topbar')!.replaceWith(bar({ ...stands, who }, film));
+      else draw();
     };
   void come.then(
     () => {
@@ -188,6 +192,8 @@ async function words(shade: ShadowRoot, sheets: readonly string[], letters: stri
     come.push(inter.loaded.then(() => word.remove()));
   }
   await Promise.all(come);
+  // Whatever already waits for its turn goes first: the question who this is, and the start of the app.
+  await new Promise((go) => setTimeout(go));
   // The signs on the keys are this computer's own letters. A sheet in a shadow tree brings none, so the page gets them from it.
   for (const { sheet } of links)
     for (const rule of sheet?.cssRules ?? [])

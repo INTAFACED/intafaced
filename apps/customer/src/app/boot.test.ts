@@ -88,8 +88,9 @@ it.each([
   const tell = vi.fn();
   vi.stubGlobal('drawFrame', ({ asked }: { asked: { tell?: typeof tell } }) => (asked.tell = tell));
   new Function(bootScript(FILES, FRAME))();
-  await new Promise((go) => setTimeout(go, 20));
-  expect(tell.mock.calls).toEqual(told === undefined ? [] : [[told]]);
+  if (told !== undefined) return vi.waitFor(() => expect(tell.mock.calls).toEqual([[told]]));
+  for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+  expect(tell).not.toHaveBeenCalled();
 });
 
 // Catches: a dark or white page between the film's last picture and ours, one that waits for ever when our files don't come, a figure or a press while it waits,
