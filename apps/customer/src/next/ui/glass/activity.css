@@ -1363,7 +1363,7 @@
   }
 }
 /* Where the week's place is narrow, two lines of its words have room under its sum. */
-@media (max-width: 960px), (min-width: 1161px) and (max-width: 1340px) {
+@media (max-width: 960px), (min-width: 1161px) and (max-width: 1400px) {
   .activity .a-week {
     padding-right: 4px;
     & strong {
