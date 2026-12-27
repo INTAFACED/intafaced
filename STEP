@@ -1,0 +1,4 @@
+t = await home('phone'); const pg = t.page ?? page;
+print(Object.keys(t).join(','));
+await pg.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await pg.waitForTimeout(5000);
+print((await pg.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 900)); await t.snap('phone1');
