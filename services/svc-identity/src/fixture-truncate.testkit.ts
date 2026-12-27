@@ -1,4 +1,3 @@
-import { appendFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import postgres from 'postgres';
 import {
@@ -97,10 +96,8 @@ export async function createTestDatabase(options: TestDatabaseOptions): Promise<
   const template = `itf_run_identity_template_${key}_test`;
   for (let attempt = 1; ; attempt += 1) {
     try {
-      const db = await timed('copy', () => createRunDatabase({ ...rest, url, template }));
-      const drop = db.drop.bind(db);
-      db.drop = () => timed('drop', drop);
-      return Object.assign(db, { truncateAll: () => timed('truncateAll', () => retryFixtureTruncate(async () => void (await db.sql.unsafe(EMPTY(db.schema))))) });
+      const db = await createRunDatabase({ ...rest, url, template });
+      return Object.assign(db, { truncateAll: () => retryFixtureTruncate(async () => void (await db.sql.unsafe(EMPTY(db.schema)))) });
     } catch (err) {
       if (!isMissing(err) || attempt === 3) throw err;
       await makeTemplate(template, url, migrations);
@@ -111,13 +108,4 @@ export async function createTestDatabase(options: TestDatabaseOptions): Promise<
 /** The same, for a test that writes its migrations for a schema it is given: in a database of its own that can be the service's real one. */
 export async function createTestDb({ url, migrations = [] }: TestDbOptions): Promise<TestDb> {
   return createTestDatabase({ service: 'identity', url, migrations: migrations.map((m) => (typeof m === 'function' ? m('identity') : m)) });
-}
-
-async function timed<T>(name: string, run: () => Promise<T>): Promise<T> {
-  const t = performance.now();
-  try {
-    return await run();
-  } finally {
-    appendFileSync(process.env.LAB_OUT!, `${name}\t${performance.now() - t}\n`);
-  }
 }

@@ -5,6 +5,5 @@ export default defineConfig({
   test: {
     ...TEST_BUDGET,
     pool: workerPool(),
-    setupFiles: ['./lab-setup.ts'],
   },
 });
