@@ -1,7 +1,6 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { Slot } from './chart/loop';
 import type { Market } from '../../plug';
-import { boxOf, roomOf } from '../../base/size';
 import { chartPart, type ChartChoice } from './chart';
 import { FrameContext } from './parts';
 import { useDesk } from './boxes/Boxes';
@@ -19,25 +18,10 @@ export function ChartPreview({ market }: { market?: Market }) {
       const charts = [...document.querySelectorAll<HTMLElement>('.boxes .box:not([hidden]) .boxHost>.chart')]
         .filter((el) => el.clientHeight && desk.boxes[el.closest<HTMLElement>('[data-box]')!.dataset.box!]?.link === 1)
         .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
-      const chart = charts[0]?.parentElement,
-        r = chart && boxOf(chart);
-      if (!chart || !r) {
+      const chart = charts[0]?.parentElement;
+      if (!chart) {
         preview.set(null);
         return;
-      }
-      const right = roomOf().w - r.right - 16,
-        left = r.left - 16;
-      const width = Math.min(710, Math.max(right, left));
-      const beside = width >= 410;
-      panel!.classList.toggle('besideChart', beside);
-      if (beside) {
-        panel!.style.width = width + 'px';
-        panel!.style.left = (right >= left ? r.right + 8 : r.left - width - 8) + 'px';
-        // Counted from the window at its highest: an answer is lower than a list, and the line one types in must not move between them.
-        const tall = Math.max(panel!.offsetHeight, Math.min(500, roomOf().h * 0.84));
-        panel!.style.top = Math.max(8, Math.min(r.top, roomOf().h - tall - 12)) + 'px';
-      } else {
-        panel!.style.width = panel!.style.left = panel!.style.top = '';
       }
       const host = chart.closest<HTMLElement>('[data-box]')!.dataset.box;
       if (!host || !market) {

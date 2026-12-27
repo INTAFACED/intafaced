@@ -1,0 +1,208 @@
+/**
+ * The first line of the desk: "Show my trades" grows once out of Search, when the desk has stood still for a moment. Enter or its button does what it says, and a
+ * press into it only sets the cursor. A public address can be pasted in its place. Any other words go on in the search, which opens as the same glass.
+ */
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { stoodAt } from '../../../base/first-picture';
+import { away, onAway, onceSeen } from '../../../base/windows';
+import type { OwnWallet } from '../../../plug';
+import { Icon, useFeed, usePlug, useShell, val } from '../core';
+import { useLook } from '../look-up';
+import { Return } from './Return';
+import { useHere } from '../parts/TakeOver';
+import './glass.css';
+
+/** So long the desk has stood still before the line comes, and so long Search takes to become it. */
+const STILL_MS = 810,
+  CLOSE_MS = 240;
+/** Once for each time the page is opened. */
+let came = false;
+const ADDRESS = /^0x[0-9a-f]{40}$/i;
+/** What may still become an address stays in the line. */
+const BEGINS = /^0?x?[0-9a-f]*$/i;
+const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
+
+type Phase = 'closed' | 'line' | 'address' | 'going';
+export function GlassLine() {
+  const here = useHere(),
+    p = usePlug(),
+    { popup } = useShell(),
+    { look, message, busy } = useLook(),
+    ready = [val(useFeed(p.account)), val(useFeed(p.markets)), val(useFeed(p.positions))].every(Boolean),
+    trades = (val(useFeed(p.positions))?.length ?? 0) > 0;
+  const [phase, set] = useState<Phase>('closed'),
+    [typed, type] = useState(''),
+    [asks, ask] = useState<string | null>(null),
+    [said, say] = useState<string | null>(null),
+    [seat, sit] = useState<CSSProperties>({}),
+    form = useRef<HTMLFormElement>(null),
+    field = useRef<HTMLInputElement>(null);
+  /** Exactly where Search stands, whatever the size of the desk. */
+  const measure = () => {
+    const search = form.current?.parentElement?.querySelector<HTMLElement>(':scope > .search');
+    if (search)
+      sit({
+        '--sx': search.offsetLeft + 'px',
+        '--sy': search.offsetTop + 'px',
+        '--sw': search.offsetWidth + 'px',
+        '--sh': search.offsetHeight + 'px',
+      } as CSSProperties);
+  };
+  const open = useEffectEvent(() => {
+    if (came || document.querySelector('.summit dialog[open]')) return;
+    came = true;
+    measure();
+    // Drawn once at the place of Search, so that it grows out of there.
+    set('line');
+    const at = document.activeElement;
+    if (!at || at === document.body) field.current?.focus({ preventScroll: true });
+  });
+  const wanted = here && ready && !trades && !came;
+  useEffect(() => {
+    if (!wanted) return;
+    let timer: ReturnType<typeof setTimeout> | undefined,
+      quiet = 0;
+    const look = () => {
+        clearTimeout(timer);
+        const stood = stoodAt();
+        if (away() || stood === null) return void (timer = setTimeout(look, 200));
+        const left = Math.max(stood, quiet) + STILL_MS - performance.now();
+        if (left > 0) timer = setTimeout(look, left);
+        else open();
+      },
+      moves = (e: Event) => {
+        quiet = performance.now();
+        // Whoever has begun something here isn't asked anything any more.
+        if (e.type !== 'wheel') {
+          came = true;
+          clearTimeout(timer);
+        }
+      };
+    const unsee = onceSeen(() => {
+      quiet = performance.now();
+      look();
+    });
+    const back = onAway(() => {
+      quiet = performance.now();
+      look();
+    });
+    for (const one of ['wheel', 'pointerdown', 'keydown'] as const) window.addEventListener(one, moves, { capture: true, passive: true });
+    return () => {
+      unsee();
+      back();
+      clearTimeout(timer);
+      for (const one of ['wheel', 'pointerdown', 'keydown'] as const) window.removeEventListener(one, moves, { capture: true });
+    };
+  }, [wanted]);
+  const close = useEffectEvent(() => {
+    set((was) => (was === 'closed' ? was : 'going'));
+    type('');
+    say(null);
+    if (form.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+  });
+  useEffect(() => {
+    if (phase !== 'going') return;
+    const t = setTimeout(() => set('closed'), CLOSE_MS);
+    return () => clearTimeout(t);
+  }, [phase]);
+  const open_ = phase === 'line' || phase === 'address';
+  useEffect(() => {
+    if (!open_) return;
+    const beside = (e: Event) => {
+      if (!(e.target instanceof Node && form.current?.contains(e.target))) close();
+    };
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        close();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') close();
+    };
+    window.addEventListener('pointerdown', beside, true);
+    window.addEventListener('wheel', beside, { capture: true, passive: true });
+    window.addEventListener('keydown', keys, true);
+    window.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('pointerdown', beside, true);
+      window.removeEventListener('wheel', beside, { capture: true });
+      window.removeEventListener('keydown', keys, true);
+      window.removeEventListener('resize', measure);
+    };
+  }, [open_]);
+  useLayoutEffect(() => {
+    if (phase === 'address') field.current?.focus({ preventScroll: true });
+  }, [phase]);
+  if (!here || phase === 'closed') return <form ref={form} className="glassLine" hidden />;
+
+  const text = typed.trim(),
+    waits = busy || !!asks;
+  async function fromWallet(wallet: OwnWallet) {
+    ask(wallet.name);
+    const address = await wallet.address().catch(() => null);
+    ask(null);
+    if (address) await look(address);
+    else {
+      set('address');
+      say('No address came. Paste yours instead.');
+    }
+  }
+  function go() {
+    if (waits) return;
+    say(null);
+    if (ADDRESS.test(text)) return void look(text);
+    if (text) return say('A public address starts with 0x and has 42 characters.');
+    if (phase === 'address') return void field.current?.focus();
+    const wallet = p.ownWallets?.()[0];
+    if (wallet) void fromWallet(wallet);
+    else set('address');
+  }
+  const second = asks
+    ? `Say yes in ${asks}. It only gives your address.`
+    : busy
+      ? `Reading ${short(text || '0x')} on Hyperliquid`
+      : (said ??
+        (message || (phase === 'address' ? 'Only the public address. Nothing to sign.' : 'Public Hyperliquid account · Nothing to sign')));
+  return (
+    <form
+      ref={form}
+      className={'glassLine glassPane' + (phase === 'going' ? ' going' : ' grown')}
+      style={seat}
+      aria-label="Your trades"
+      onSubmit={(e) => {
+        e.preventDefault();
+        go();
+      }}
+    >
+      <div className="glassSays">
+        <Icon name={phase === 'address' ? 'money' : 'search'} size={15} />
+        <input
+          ref={field}
+          value={typed}
+          aria-label={phase === 'address' ? 'Your public Hyperliquid address' : 'Show my trades, or type what to do'}
+          placeholder={phase === 'address' ? 'Paste your Hyperliquid address' : 'Show my trades'}
+          autoComplete="off"
+          spellCheck={false}
+          readOnly={waits}
+          onChange={(e) => {
+            const next = e.target.value;
+            say(null);
+            type(next);
+            // Other words are for the search, which goes on with them in the same place.
+            if (next.trim() && !BEGINS.test(next.trim())) {
+              set('closed');
+              type('');
+              popup('search', next);
+            }
+          }}
+        />
+      </div>
+      <div className="glassDoes">
+        <small role="status" className={said || message ? 'warn' : undefined}>
+          {second}
+        </small>
+        <button type="submit" disabled={waits}>
+          {phase === 'address' || text ? 'Open' : 'Enter'} <Return />
+        </button>
+      </div>
+    </form>
+  );
+}

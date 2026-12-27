@@ -1,5 +1,5 @@
 /** Adapt a live account to the same read-only questions a standalone client can ask. */
-import { isOutside } from '../outside.ts';
+import { isOutside, tradesHere } from '../outside.ts';
 import type { Dec, Live, Market, MarketId, Plug } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
@@ -39,6 +39,8 @@ export function questionsOn(p: Plug): boolean {
 export function suggestionFor(p: Plug): string | null {
   if (!questionsOn(p)) return null;
   const who = current(p.who);
+  // Whoever trades in their own browser has made the first step then, or looks at trades of their own.
+  if (tradesHere(who)) return p.mode === 'watching' || current(p.positions)?.length ? 'Show me Nvidia and gold' : null;
   if (who?.as !== 'person' || who.next?.wallet || p.mode === 'watching') return null;
   if (current(p.dangers)?.some((d) => d.market)) return 'Which trade needs attention?';
   if (current(p.positions)?.length) return 'Can I sleep?';

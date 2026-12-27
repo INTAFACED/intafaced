@@ -42,7 +42,8 @@ import { useLook } from '../look-up';
 import { NextFunding } from '../after';
 import { usePrices } from '../../../base/prices';
 import { MarketPeek, useMarketPeek, useChartPriority } from './MarketPeek';
-import { GuestAccount, useGuest } from './TakeOver';
+import { GuestAccount, useGuest, useHere } from './TakeOver';
+import { PLAY_MONEY } from '../../../base/play-words';
 import { useRecorded } from '../recorded/now';
 import { clockTime, dayDate } from '../../../base/shared';
 import { NO_DAYS, Spark, useBox, trendInk } from '../chart';
@@ -129,6 +130,7 @@ export function Strip({ m }: { m: Market }) {
 }
 export function Wallet() {
   const guest = useGuest(),
+    here = useHere(),
     recorded = useRecorded();
   const { popup } = useShell(),
     p = usePlug(),
@@ -156,7 +158,7 @@ export function Wallet() {
   const unread = last && <span className="muted">{now.is === 'unknown' ? 'Can’t be read' : 'Reading…'}</span>;
   return (
     <section className="panel wallet">
-      <Head name={recorded ? 'Example account' : 'Trading'}>
+      <Head name={recorded ? 'Example account' : here ? PLAY_MONEY : 'Trading'}>
         <i className="grow" />
         <Tool label="Account details" name="expand" click={() => popup('account')} size={13} />
       </Head>

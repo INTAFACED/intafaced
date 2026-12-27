@@ -8,6 +8,7 @@ import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 're
 import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
 import { freeAt, freeIn, modeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
+import { tradesHere } from '../../../base/outside';
 import { beginReview } from '../../../base/warm-review';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
@@ -480,6 +481,8 @@ export function usePlan(m: Market) {
   useFeed(!blocked ? (p.rest?.rules ?? NOT_YET) : NOT_YET);
   return {
     p,
+    /** The account of this browser. Its figures count from the price that stands there. */ here:
+      p.replayAt === undefined && tradesHere(val(who)),
     options,
     online,
     account,

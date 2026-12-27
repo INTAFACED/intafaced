@@ -390,12 +390,15 @@ function containsAst(root: unknown, pred: (one: Syntax) => boolean): boolean {
 const TRIAL = /play money|\bin practice\b|\btestnet\b|\bpractice (account|build|money|network|trade)\b/i;
 /** The same where they stand alone and start a line, a badge or a button. */
 const BADGE = /^\W*(Practice|TEST|Sandbox|Preview)\b(?! of)/;
+/** The account that lives in somebody's own browser, before they sign in: these two texts, in this one file. */
+const HERE = new Set(['Play money', 'Back to play money']);
 /** Every text a file of the new front can show that has such a word in it. Comments and tests show nothing. */
-const trialWords = wall(({ fileName, walk }, found) => {
+const trialWords = wall(({ fileName, rel, walk }, found) => {
   walk(({ type, value }) => {
     const text = type === 'TemplateElement' ? (value as { cooked?: string }).cooked : value;
     if (/^(Literal|StringLiteral|JSXText|TemplateElement)$/.test(type ?? '') && typeof text === 'string')
-      if (TRIAL.test(text) || BADGE.test(text)) found.push(`${fileName}: ${text.trim()}`);
+      if ((TRIAL.test(text) || BADGE.test(text)) && !(rel === 'base/play-words.ts' && HERE.has(text)))
+        found.push(`${fileName}: ${text.trim()}`);
   });
 });
 

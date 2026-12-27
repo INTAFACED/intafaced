@@ -68,7 +68,10 @@ import { triesAgain } from '../columns/kept.ts';
 import { notYet } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
-import { GuestDoor, useVisits } from './parts/TakeOver';
+import { GuestDoor, useHere, useVisits } from './parts/TakeOver';
+import { briefOf, isBrief } from './glass/brief';
+import { GlassReceipt } from './glass/Receipt';
+import { Return } from './glass/Return';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
 import { Guarded, Guards } from './Guards';
@@ -241,7 +244,9 @@ function Confirm({
   turning,
   no,
   tab,
+  glass,
 }: {
+  /** The account of this browser says it in two lines over the desk. The order box beside it holds the figures. */ glass: boolean;
   /** Tab hasn't taken the offer before. */ tab: boolean;
   hold?: RowHold;
   /** Where it is, while it is on its way. */
@@ -484,6 +489,90 @@ function Confirm({
   const reviewGuard = reviewSide ? stopNoun(reviewSide) : MIXED_STOP;
   const reviewGuardCap = reviewSide ? stopCap(reviewSide) : MIXED_STOP_CAP;
   const reviewNoStop = reviewSide ? noStopStatus(reviewSide) : `No ${MIXED_STOP}`;
+  const inBrief = glass ? briefOf(d, v, m, last ?? null) : null;
+  const button = (
+    <button
+      ref={go}
+      className={'primary ' + (danger ? 'danger' : (opens?.side ?? ''))}
+      type="button"
+      disabled={busy || turning || !awake || !!held || stale || !remaining || (!!wider && !acknowledged)}
+      onKeyDown={(e) => {
+        if (e.repeat) e.preventDefault();
+      }}
+      onClick={() => send(keepWidth)}
+      style={busy ? { minWidth: wide.current } : undefined}
+    >
+      {busy ? (
+        'Sending…'
+      ) : (
+        <>
+          {inBrief ? (
+            inBrief.press
+          ) : d.do === 'protect' || d.do === 'protect all' ? (
+            pressed(whatGoes(d, v))
+          ) : (
+            <Confirms what={pressed(d)} side={!!opens} />
+          )}{' '}
+          {inBrief ? <Return /> : <kbd>{ENTER}</kbd>}
+        </>
+      )}
+    </button>
+  );
+  if (inBrief)
+    return (
+      <>
+        <div className="glassSays">
+          <Icon name={d.do === 'protect' ? 'shield' : 'coin'} size={15} />
+          <p className="statement" ref={said} tabIndex={-1}>
+            {inBrief.title}
+          </p>
+        </div>
+        <div className="glassDoes confirmFoot">
+          <small role={busy ? 'status' : undefined} aria-label={dollars(sealed.words)}>
+            {busy
+              ? says(now)
+              : turning
+                ? 'Checking the order…'
+                : stale
+                  ? 'Waiting for fresh data'
+                  : remaining
+                    ? inBrief.says
+                    : 'Checking the price again…'}
+          </small>
+          {button}
+        </div>
+        {[
+          ...(sealed.changed ?? []),
+          ...(no ? [no] : []),
+          ...(missingSays(v, cash) ? [missingSays(v, cash)!] : []),
+          ...(current && d.do === 'protect' && valid(d.stop) && tooLate(current, d.stop)
+            ? [`Liquidation at ${price(current.liquidation)} comes before this stop.`]
+            : []),
+          ...(d.do === 'close' && d.orders === 'cancel' && val(orders)?.some((o) => o.market === d.market && o.role === 'entry')
+            ? [`This also cancels open ${base(d.market)} orders.`]
+            : []),
+          ...v.problems.map((x) => x.words),
+          ...(held && (!busy || now - held.since >= OVERDUE_MS) ? [held.words] : []),
+        ].map((words) => (
+          <p key={words} className="warn glassNote" role="alert">
+            {dollars(words)}
+          </p>
+        ))}
+        {hurts && (
+          <DangerWords
+            of={hurts}
+            names={{ line: 'draftImpact glassNote', mark: 'impactMark', cut: 'impactCut' }}
+            take={busy || turning || held ? undefined : (smaller) => instead({ size: smaller.size })}
+          />
+        )}
+        {wider && (
+          <label className="spread glassNote">
+            {wider.less ? cash(wider.less) + ' more at risk' : 'This moves your stop further away'}
+            <input type="checkbox" checked={acknowledged} onChange={(e) => acknowledge(e.target.checked)} />
+          </label>
+        )}
+      </>
+    );
   return (
     <>
       {sealed.changed?.map((change, i) => (
@@ -728,26 +817,7 @@ function Confirm({
             </>
           )}
         </small>
-        <button
-          ref={go}
-          className={'primary ' + (danger ? 'danger' : (opens?.side ?? ''))}
-          type="button"
-          disabled={busy || turning || !awake || !!held || stale || !remaining || (!!wider && !acknowledged)}
-          onKeyDown={(e) => {
-            if (e.repeat) e.preventDefault();
-          }}
-          onClick={() => send(keepWidth)}
-          style={busy ? { minWidth: wide.current } : undefined}
-        >
-          {busy ? (
-            'Sending…'
-          ) : (
-            <>
-              {d.do === 'protect' || d.do === 'protect all' ? pressed(whatGoes(d, v)) : <Confirms what={pressed(d)} side={!!opens} />}{' '}
-              <kbd>{ENTER}</kbd>
-            </>
-          )}
-        </button>
+        {button}
       </div>
     </>
   );
@@ -1446,6 +1516,7 @@ export function Review({
   const [sealed, setSealed] = useState<Reviewed | Refused | null>(null),
     [busy, setBusy] = useState(false),
     [out, result] = useState<Outcome | null>(null);
+  const glass = useHere() && isBrief(draft);
   const changed = useReviewChanged(p, busy || !!out),
     dismiss = changed && !busy && !out;
   useEffect(() => {
@@ -1702,14 +1773,21 @@ export function Review({
   /** There is nothing left to decide or to find out. */
   const final = late ? late.reached : out?.result === 'accepted' && (out.parts ?? []).every((x) => x.state === 'done');
   return (
-    <Window title={title} kind="review" busy={busy} beside={final} stop={stop} close={close}>
+    <Window title={title} kind={glass ? 'review glass' : 'review'} busy={busy} beside={final || (glass && !out)} stop={stop} close={close}>
       {p.mode === 'watching' && <small>View only</small>}
-      {!sealed ? (
+      {!sealed && glass ? (
+        <div className="glassSays" role="status">
+          <Icon name="coin" size={15} />
+          <p>Checking the order…</p>
+        </div>
+      ) : !sealed ? (
         <Checking hold={revision === 0 ? hold : undefined} />
       ) : 'refused' in sealed ? (
         <NotYet draft={draft} why={sealed} close={close} again={refresh} />
       ) : late ? (
         <Late told={late} draft={draft} close={close} />
+      ) : out?.result === 'accepted' && glass && final && isDone(sealed, out) ? (
+        <GlassReceipt out={out} sealed={sealed} close={close} />
       ) : out ? (
         <Receipt
           brought={brought}
@@ -1722,6 +1800,7 @@ export function Review({
         />
       ) : (
         <Confirm
+          glass={glass}
           hold={revision === 0 ? hold : undefined}
           key={`${revision}.${other}`}
           tab={!offered.current}
@@ -1737,6 +1816,14 @@ export function Review({
     </Window>
   );
 }
+/** All of it went through, and there is nothing to look at but what it became. */
+const isDone = ({ draft: d, preview }: Reviewed, out: Extract<Outcome, { result: 'accepted' }>) =>
+  d.do === 'protect'
+    ? !!out.protected
+    : cmp(out.filled, '0') > 0 &&
+      !!preview.size &&
+      cmp(out.filled, preview.size) >= 0 &&
+      (d.do !== 'open' || d.stop === 'none' || !!out.protected);
 /** The receipt of before the reload, as it stood. */
 export function PastReceipt({ kept, close }: { kept: Kept; close: () => void }) {
   return (

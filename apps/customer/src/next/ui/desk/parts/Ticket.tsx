@@ -4,7 +4,7 @@ import { LossLine } from '../../columns/LossLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
-import { aStop, noStopStatus, stopCap, stopFormLabel, stopNoun } from '../../../base/stop-words.ts';
+import { aStop, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../../base/stop-words.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../../base/one-line.ts';
 import { cover, veil } from '../../../base/veil.ts';
@@ -52,6 +52,7 @@ import {
   Buffered,
 } from '../core';
 
+import { PlayOrder, PlayPosition } from './PlaySums';
 import { usePlan, valid, shifted, type Plan } from './plan';
 import { Band, Count, rungColumns, Rungs } from './Ladder';
 import { Field, Head } from '../look';
@@ -388,7 +389,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
       field: <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />,
     });
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
-  const { accepted, limit, instruction } = useDeskEvents(),
+  const { accepted, limit, instruction, asking } = useDeskEvents(),
     waiting = useFeed(t.p.orders),
     allPositions = useFeed(t.p.positions),
     allBills = useFeed(t.p.bills ?? NO_BILLS),
@@ -560,11 +561,23 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   const line = showTicketLine ? candidateLine : null;
   const shownImpact = showTicketLine ? candidateImpact : null;
   const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
+  /** The account of this browser says what it comes to in fewer words. A loss that is asked for and a ladder keep the figures only they have. */
+  const brief = t.here && !selected && !byRisk && !t.ladder && m.kind === 'perp',
+    /** Its order is in the review above the desk. */ reads = t.here && !!asking && 'market' in asking && asking.market === m.id,
+    holdsOne = brief && pos && emptySize && !t.warning ? pos : null;
+  // Whoever presses twice to place an order never opens what takes its place.
+  const placed = useRef(0),
+    wasAccepted = useRef(accepted);
+  if (wasAccepted.current !== accepted) {
+    wasAccepted.current = accepted;
+    placed.current = performance.now();
+  }
   // Without an amount and without a trade here there is nothing to work out yet: the column stays as it was before they signed in.
   const bare = !pos && t.sizeText === '' && t.p.replayUntil === undefined;
+  const study = q && t.account.is === 'known' && t.q.is === 'known' && !selected && <Profile m={m} t={t} />;
   return (
     <section className="panel ticket" data-market={m.id}>
-      <Head name={m.open ? 'Order' : 'Market closed'}>
+      <Head name={!m.open ? 'Market closed' : reads ? 'Review order' : holdsOne ? 'Position' : 'Order'}>
         <i className="grow" />
         <State of={t.q} />
         {m.kind === 'perp' ? <Margin m={m} t={t} /> : <small>Spot</small>}
@@ -844,7 +857,11 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         </div>
         {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
         <ExitFields m={m} from={t.when ?? t.ref} exits={exits} />
-        {v?.value != null && (
+        {brief && v?.value != null && (
+          <PlayOrder m={m} t={t} v={v} ifStop={stands('stop') ? (stopOf(v).near ?? ifStop ?? null) : null} ifTarget={ifTarget ?? null} />
+        )}
+        {holdsOne && <PlayPosition m={m} t={t} pos={holdsOne} />}
+        {!brief && v?.value != null && (
           <div className="estimate sizing">
             <Pair name={units(v.size) + ' ' + m.base}>
               {reason && (
@@ -981,7 +998,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             )}
           </div>
         )}
-        {(!v || v.value == null) && t.a && (
+        {!holdsOne && (!v || v.value == null) && t.a && (
           <div className="estimate sizing">
             <Pair name="Available">{cash(t.free)}</Pair>
             {pos && (
@@ -993,7 +1010,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             {q && <Pair name="Mark">{price(q.mark, m)}</Pair>}
           </div>
         )}
-        <Exposure id={m.id} draft={editing || limit || instruction ? t.draft : null} preview={v} />
+        {!t.here && <Exposure id={m.id} draft={editing || limit || instruction ? t.draft : null} preview={v} />}
         <div className="orderAction">
           <small
             role="status"
@@ -1011,7 +1028,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                     : ''
             }
           >
-            {guest ? null : line != null ? (
+            {guest || holdsOne ? null : line != null ? (
               line
             ) : emptySize && !t.warning ? (
               byLoss ? (
@@ -1095,6 +1112,16 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             <button key={t.next.words} className={'cta ' + side} type="button" {...go}>
               {t.next.words}
             </button>
+          ) : holdsOne ? (
+            <button
+              type="button"
+              className="cta"
+              onClick={() => {
+                if (performance.now() - placed.current > 700) popup({ edit: holdsOne });
+              }}
+            >
+              {holdsOne.stop ? 'Edit ' + stopNoun(holdsOne.side) : stopAction(false, holdsOne.side)}
+            </button>
           ) : (
             <button
               className={'cta ' + (selected ? 'short' : side)}
@@ -1110,7 +1137,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             >
               {m.open ? (
                 <>
-                  <span>Review · {label}</span> <kbd>{ENTER}</kbd>
+                  {brief ? <span>{reads ? 'Place order' : 'Review order'}</span> : <span>Review · {label}</span>} <kbd>{ENTER}</kbd>
                 </>
               ) : (
                 <>Market closed</>
@@ -1118,10 +1145,11 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             </button>
           )}
         </div>
-        {q && t.account.is === 'known' && t.q.is === 'known' && !selected && <Profile m={m} t={t} />}
+        {!t.here && study}
         {t.p.replayUntil !== undefined ? null : t.online && m.open ? <DepthCost m={m} /> : <Snapshot m={m} />}
         {(guest || bare) && t.online && m.open && <LastWeek m={m} />}
         {q && t.account.is === 'known' && t.q.is === 'known' && <AtLevels m={m} t={t} />}
+        {t.here && study}
         {pos && t.p.mode !== 'watching' && (
           <div className="chips">
             <button type="button" onClick={() => popup({ edit: pos })}>

@@ -15,7 +15,7 @@ import { shifted, type Plan } from './plan';
 // Its gain counts from the book price in every unit, like the figure at the target over the button.
 function studyExits(t: Plan, v = t.preview) {
   if (v?.effect !== 'opens' || !v.filled) return v;
-  return t.unit === 'loss' ? v.filled : { ifStop: v.ifStop, ifTarget: winsAt(v) };
+  return t.unit === 'loss' || t.here ? v.filled : { ifStop: v.ifStop, ifTarget: winsAt(v) };
 }
 
 /** Ask the account at each price. It can hit a stop or liquidation on the way there. The whole trade counts, as in the review and beside the size. */
@@ -149,7 +149,15 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
         }
       >
         <small>
-          {pos ? (+(pos.taken ?? 0) ? 'Whole trade, closed there' : 'If closed there') : readOnly ? 'Market' : 'Try exit · net'}
+          {pos
+            ? +(pos.taken ?? 0)
+              ? 'Whole trade, closed there'
+              : 'If closed there'
+            : readOnly
+              ? 'Market'
+              : t.here
+                ? 'With fees'
+                : 'Try exit · net'}
         </small>
       </Pair>
       {rows.map((r) => (

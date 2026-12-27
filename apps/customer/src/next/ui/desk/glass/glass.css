@@ -1,0 +1,309 @@
+/* One glass for the line, the search and the review of the account in this browser. */
+.summit {
+  --glass-rim: 0 0 0 1px #04071570, inset 0 0 0 1px #e1e8ff1f, inset 0 1px 1px #e7eeff1b, inset 0 -1px 1px #aebdff0b;
+  --glass-body:
+    linear-gradient(180deg, #ffffff05, transparent 52px),
+    linear-gradient(118deg, rgba(36, 44, 64, 0.8), rgba(38, 39, 59, 0.78) 56%, rgba(40, 37, 57, 0.76));
+  --glass-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  & .glassPane,
+  & .window.glass,
+  & .window.ink {
+    color: #e2e5ed;
+    background: var(--glass-body);
+    backdrop-filter: blur(16px) saturate(125%) brightness(0.91);
+    border: 0;
+    border-radius: 7px;
+    box-shadow:
+      var(--glass-rim),
+      0 6px 14px rgba(2, 3, 12, 0.36);
+  }
+  & .glassLine {
+    position: absolute;
+    z-index: 6;
+    left: calc(50% - 220px);
+    top: 4px;
+    width: 440px;
+    height: 67px;
+    margin: 0;
+    overflow: hidden;
+    will-change: width, height;
+    &[hidden] {
+      display: none;
+    }
+    &.grown {
+      animation: glassGrows 260ms var(--glass-ease);
+    }
+    &.grown > * {
+      animation: glassSpeaks 200ms 90ms both;
+    }
+    &.going {
+      left: var(--sx);
+      top: var(--sy);
+      width: var(--sw);
+      height: var(--sh);
+      border-radius: 5px;
+      opacity: 0;
+      pointer-events: none;
+      transition:
+        left 240ms var(--glass-ease),
+        top 240ms var(--glass-ease),
+        width 240ms var(--glass-ease),
+        height 240ms var(--glass-ease),
+        opacity 90ms 150ms;
+    }
+    &.going > * {
+      opacity: 0;
+      transition: opacity 80ms;
+    }
+  }
+  & .glassSays {
+    display: grid;
+    grid-template-columns: 15px 1fr;
+    align-items: center;
+    gap: 9px;
+    height: 36px;
+    padding: 0 12px;
+    & > svg {
+      color: #aeb8cc;
+    }
+    & p,
+    & input,
+    & .statement {
+      margin: 0;
+      min-width: 0;
+      padding: 0;
+      overflow: hidden;
+      font-size: 15px;
+      font-weight: 510;
+      line-height: 22px;
+      letter-spacing: -0.012em;
+      color: #e8ebf2;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      outline: none;
+    }
+    & input {
+      width: 100%;
+      height: 24px;
+      background: none;
+      border: 0;
+      box-shadow: none;
+      caret-color: #dae1ff;
+      &::placeholder {
+        color: #e2e5ed;
+        opacity: 1;
+      }
+    }
+  }
+  & .glassLine .glassSays input:focus::placeholder {
+    color: #e2e5ed;
+  }
+  & .glassDoes {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: 31px;
+    margin: 0;
+    padding: 0 9px 0 36px;
+    border-top: 1px solid #ffffff13;
+    & small {
+      min-width: 0;
+      overflow: hidden;
+      font-size: 11.75px;
+      color: #b9bed0;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      &.warn {
+        color: var(--warn);
+      }
+    }
+    & > button,
+    & > button.primary {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: auto;
+      min-width: 0;
+      height: 24px;
+      padding: 0 3px 0 8px;
+      font-size: 12px;
+      font-weight: 530;
+      color: #f4f6fb;
+      background: none;
+      border: 0;
+      border-radius: 5px;
+      box-shadow: none;
+      &::before,
+      &::after {
+        display: none;
+      }
+      &:hover:enabled {
+        background: #ffffff0f;
+      }
+      &:focus-visible {
+        outline: none;
+        background: #ffffff14;
+      }
+      &:disabled {
+        color: #b9bed0;
+      }
+      & kbd {
+        display: grid;
+        place-items: center;
+        min-width: 18px;
+        height: 17px;
+        padding: 0 4px;
+        font-size: 11px;
+        color: #d7daee;
+        background: #ffffff08;
+        border: 0;
+        border-radius: 4px;
+        box-shadow: inset 0 0 0 1px #f4f5ff38;
+      }
+    }
+  }
+  & .window.glass {
+    inset: 4px auto auto 50%;
+    translate: -50% 0;
+    margin: 0;
+    width: 440px;
+    max-width: calc(96 * var(--vw, 1vw));
+    max-height: calc(90 * var(--vh, 1vh));
+    min-height: 67px;
+    padding: 0;
+    &::backdrop {
+      background: transparent;
+    }
+    &:focus,
+    &:focus-visible {
+      outline: none;
+    }
+    & > * + * {
+      margin-top: 0;
+    }
+    & > .receipt,
+    & > .refusal,
+    & > .late {
+      padding: 14px;
+    }
+    & .glassNote {
+      margin: 0;
+      padding: 7px 12px 8px 36px;
+      font-size: 12px;
+      line-height: 1.4;
+      border-top: 1px solid #ffffff13;
+    }
+  }
+}
+/* The search is the same glass, opened. The chart beside it goes on showing what is chosen in the list. */
+.summit dialog.window.ink {
+  inset: 38px auto auto 50%;
+  translate: -50% 0;
+  margin: 0;
+  width: 610px;
+  height: auto;
+  min-height: 0;
+  max-height: min(430px, calc(84 * var(--vh, 1vh)));
+  border: 0;
+  border-radius: 12px;
+  background: var(--glass-body);
+  backdrop-filter: blur(16px) saturate(125%) brightness(0.91);
+  box-shadow:
+    var(--glass-rim),
+    0 6px 32px rgba(2, 3, 12, 0.36);
+  &[open] {
+    display: flex;
+    flex-direction: column;
+    animation: glassOpens 205ms var(--glass-ease);
+  }
+  &::backdrop {
+    background: transparent;
+  }
+  & .cmdPanel {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    padding-inline: 8px;
+  }
+  & .inksearch {
+    height: 47px;
+    padding: 0 6px;
+    margin-bottom: 4px;
+    border-bottom-color: #ffffff13;
+    & > svg {
+      width: 15px;
+      height: 15px;
+      color: #aeb8cc;
+    }
+    & input {
+      font-size: 15px;
+      font-weight: 510;
+      letter-spacing: -0.012em;
+      color: #e8ebf2;
+      caret-color: #dae1ff;
+      &::placeholder {
+        color: #b9bed0;
+      }
+    }
+  }
+  & .commandFoot {
+    border-top-color: #ffffff13;
+  }
+}
+@keyframes glassOpens {
+  from {
+    top: 4px;
+    width: 440px;
+    max-height: 67px;
+    border-radius: 7px;
+  }
+}
+@keyframes glassGrows {
+  from {
+    left: var(--sx);
+    top: var(--sy);
+    width: var(--sw);
+    height: var(--sh);
+    border-radius: 5px;
+  }
+}
+@keyframes glassSpeaks {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .summit .glassLine,
+  .summit .glassLine > *,
+  .summit dialog.window.ink[open] {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* The figures of an order of the account in this browser. */
+.summit {
+  & .playSums {
+    display: grid;
+    gap: 2px;
+    & .pair {
+      min-height: 20px;
+    }
+    & .playResult {
+      margin-top: 5px;
+      padding-top: 5px;
+      border-top: 1px solid var(--line);
+      & b {
+        font-weight: 590;
+      }
+      & small {
+        display: block;
+        padding-top: 2px;
+        line-height: 1.35;
+        color: var(--dim);
+        text-wrap: pretty;
+      }
+    }
+  }
+}

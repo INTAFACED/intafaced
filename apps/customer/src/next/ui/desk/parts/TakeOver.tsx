@@ -3,7 +3,7 @@
  * after it that nobody has shown them. Every size, price and time here is read from the loaded session.
  */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { isOutside } from '../../../base/outside';
+import { isOutside, tradesHere } from '../../../base/outside';
 import { recordedDone, recordedOn, recordedSession, takeOver } from '../../../base/recorded';
 import { holds, whenOf } from '../../../base/recorded-words';
 import { WholeWords } from '../../../base/whole-words';
@@ -25,6 +25,12 @@ export function useVisits(): boolean {
   const p = usePlug(),
     who = val(useFeed(p.who));
   return p.mode !== 'watching' && p.replayAt === undefined && isOutside(who);
+}
+/** The desk stands on the account of this browser. */
+export function useHere(): boolean {
+  const p = usePlug(),
+    who = val(useFeed(p.who));
+  return p.mode !== 'watching' && p.replayAt === undefined && tradesHere(who);
 }
 /** Nobody is signed in here, and the desk has a better word for that than "Sign in to see it." */
 export function useGuest(): boolean {

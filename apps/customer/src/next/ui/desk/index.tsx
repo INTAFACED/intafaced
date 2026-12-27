@@ -1,3 +1,4 @@
+import { GlassLine } from './glass/Line';
 import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
 // The line at the last trade is where you can try a different future and see what it would cost you.
@@ -409,6 +410,7 @@ function Top() {
         <kbd>{cap('mod')}</kbd>
         <kbd>K</kbd>
       </button>
+      <GlassLine />
       <div className="status">
         {p.borrowed ? <LookOnly /> : <Mode />}
         {/* The words beside it say whose account this is. */}

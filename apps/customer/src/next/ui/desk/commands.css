@@ -354,14 +354,6 @@
     --ap-way: 7px;
     margin-top: 6px;
   }
-  /* A question that is answered is as high as its answer, so that what Enter does stands right under it. Lists have the whole window. */
-  & .window.ink:has(.inkAnswer) {
-    height: fit-content;
-  }
-  /* The line one types in stays where it is, however high that makes the window. */
-  & .window.ink:not(.besideChart, :has(.commandAsk)) {
-    margin-top: calc(50 * var(--vh, 1vh) - min(250px, calc(42 * var(--vh, 1vh))));
-  }
   & .window.ink:has(.commandAsk) {
     height: fit-content;
   }
@@ -501,24 +493,6 @@
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-height: 0;
-  }
-  & .window.ink.besideChart {
-    margin: 0;
-    inset: auto;
-    border-radius: var(--float);
-  }
-  & .window.ink.besideChart::backdrop {
-    background: transparent;
-  }
-  & .besideChart .inksearch {
-    height: var(--head);
-    gap: 8px;
-  }
-  & .besideChart .inksearch input {
-    font-size: var(--heading);
-  }
-  & .besideChart .k-row {
-    min-height: var(--tr);
   }
 }
 @keyframes voicePulse {
