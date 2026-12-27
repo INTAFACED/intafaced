@@ -1,3 +1,6 @@
-await page.locator('button:visible',{hasText:/^Review/}).first().click(); await page.waitForTimeout(4000);
-await t.snap('wd-iso-review');
-print('review has sentence: ' + /close them sooner/.test(await page.locator('body').innerText()));
+const hold = async (re) => { const b = page.getByRole('button',{name:re}).first(); await b.waitFor({timeout:15000}); const bb = await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(4000); };
+const say = async (text) => { await page.keyboard.press('Escape'); await page.waitForTimeout(600); await page.keyboard.press('Control+K'); await page.waitForTimeout(600); await page.keyboard.press('Control+A'); await page.keyboard.type(text,{delay:20}); await page.waitForTimeout(2500); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); };
+const liq = async (tag) => { await page.locator('button:visible, a:visible',{hasText:/^ETH long/}).first().click().catch(e=>print('no row')); await page.waitForTimeout(2500); await t.snap(tag); print(tag+': '+((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/(Liquidation|closes it|closed by the exchange|exchange closes)[^.]{0,80}/gi)||[]).slice(0,6).join(' // ')); };
+await hold(/^Hold to withdraw/);
+await t.snap('wd-iso-done');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200));
