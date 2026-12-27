@@ -27,7 +27,7 @@ import { MoneyRoom as PhoneMoney } from './ui/phone/room-money.tsx';
 import { ActivityRoom as PhoneActivity } from './ui/phone/room-activity.tsx';
 import { Opens, type Any } from './ui/phone/opens.ts';
 import { SheetIs } from './ui/phone/sheet.tsx';
-import { Line as Through } from './ui/sheet/moment.ts';
+import { Line as Through, momentAt, rangeOf, spanOf } from './ui/sheet/moment.ts';
 import Glass from './ui/glass/index.tsx';
 import Phone from './ui/phone/index.tsx';
 
@@ -1303,8 +1303,38 @@ async function fields(): Promise<string[]> {
   return out;
 }
 
+// ---- the three products whole, with the browser's own way back
+const word = (el: Element): string => wordsOf(el).split(' ')[0]!;
+const button = (words: string | RegExp, where: ParentNode = document): HTMLElement => {
+  const b = [...where.querySelectorAll<HTMLElement>('button')].find(
+    (x) =>
+      !isAway(x) &&
+      !x.closest('.sh-head:not([data-any])') &&
+      (typeof words === 'string' ? wordsOf(x).startsWith(words) : words.test(wordsOf(x))),
+  );
+  if (!b) throw new Error(`no button “${words}”`);
+  return b;
+};
+const WAYS_OUT = ['cross', 'Escape', 'Back', 'veil'];
+const lies = (): Element | undefined =>
+  [...document.querySelectorAll('[role=dialog],dialog,.stage')]
+    .filter((x) => !x.closest('[style*="display: none"],[popover]') && !(x.classList.contains('sh') && !x.classList.contains('on')))
+    .at(-1);
+const back = async (): Promise<void> => {
+  history.back();
+  await settle();
+};
+const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
+  ['Mac', (p) => <Glass plug={p} at={{ room: 'home' }} leave={(v) => void opened.push(v)} href={address} />],
+  ['phone', (p) => <Phone plug={p} at={{ room: 'home' }} leave={(v) => void opened.push(v)} href={address} />],
+];
+
+// ---- the laws
+/** What may wait although everything is known: for something typed or chosen first, or at the end of a way. */
+const WAITS =
+  /^(Type how much|Review$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it)/;
 /** How often each law had something to look at: one that never has holds nothing. */
-const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0 };
+const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, rows: 0 };
 // Catches: a button that opens another coin, order, move, line or person than it names, keeps the one from before, stays dead after what it waited for came, or a second press, Enter, Escape or an arrow that does something else; the types are right either way, and the tests of one screen press only their own buttons.
 it.each(SCREENS)(
   '%s: what came late or was another before leads where it says, and no button is dead',
@@ -1315,6 +1345,9 @@ it.each(SCREENS)(
     await act(async () => answer());
     await settle();
     const late = shown();
+    const asleep = [...box.querySelectorAll('button:disabled,button[aria-disabled=true]')].filter((b) => !isAway(b)).map(wordsOf);
+    // With everything known a button waits only for a hand.
+    expect(asleep.filter((w) => !WAITS.test(w))).toEqual([]);
     const wrong = [];
     for (const law of [folds, choices, keys, fields, pairs, arrows]) wrong.push(...(await law()));
     await act(async () => root.render(null));
@@ -1351,6 +1384,87 @@ it('the desk: a market typed in the search and Enter show that market', async ()
       while (document.querySelector('dialog[open]')) await escape();
     }
   expect(wrong).toEqual([]);
+});
+/** The coin that a text names first. */
+const firstCoin = (words: string): string | undefined =>
+  COINS.map(([id, name]) => [words.search(new RegExp(`\\b(${id}|${name})\\b`)), id] as const)
+    .filter(([at]) => at >= 0)
+    .sort(([a], [b]) => a - b)[0]?.[1];
+it.each(PRODUCTS)('%s: each answer of the search opens what it names', async (_name, draw) => {
+  wayBack();
+  await show(draw(plugOf()));
+  const wrong: string[] = [];
+  for (let i = 0, many = 1; i < many; i++) {
+    await typeIn(here('input[aria-label="Search or say what to do"]')[0] as HTMLInputElement, 'coin');
+    await settle();
+    const rows = here('[role=option]').filter((x) => firstCoin(wordsOf(x)));
+    many = Math.min(rows.length, 8);
+    if (!rows[i]) break;
+    const says = wordsOf(rows[i]!),
+      price = says.match(/\b5\d,000/)?.[0];
+    await press(rows[i]!);
+    await settle();
+    const page = wordsOf(lies() ?? document.createElement('b'));
+    if (
+      firstCoin(page) !== firstCoin(says) ||
+      (price && draw === PRODUCTS[1]![1] && !`${page} ${typed()}`.replace(/,/g, '').includes(price.replace(',', '')))
+    )
+      wrong.push(`“${says}” opens “${page.slice(0, 80)}”`);
+    await back();
+    met.rows++;
+  }
+  expect(wrong).toEqual([]);
+  expect(met.rows).toBeGreaterThan(5);
+});
+// Catches: a box that a menu adds, doubles, closes or turns to another market, and that is another box or another market than the menu says; the desk's own tests ask its store, not its menus.
+it('the desk: what a menu says of the boxes is what they become', async () => {
+  await show(desktop(plugOf()));
+  const boxes = (): string[] =>
+      here('button[aria-label$=" box"]:not([aria-label="Add a box"])')
+        .map((b) => b.getAttribute('aria-label')!.slice(0, -4))
+        .sort(),
+    menu = async (opens: string, says: string | RegExp): Promise<void> => {
+      await press(button(opens));
+      await settle();
+      await press(button(says, document.querySelector('[data-open-popover]')!));
+      await settle();
+    };
+  for (const name of ['Order book', 'Trades', 'Watchlist', 'Open orders', 'Market bar']) {
+    const was = boxes();
+    await menu('Add a box', name);
+    const now = boxes();
+    // A list can join the box of its like, as a tab.
+    if (now.length === was.length) expect(here('[role=tab][aria-selected=true]').some((t) => wordsOf(t).startsWith(name))).toBe(true);
+    else expect(now).toEqual([...was, name].sort());
+  }
+  for (const name of ['Trading', 'Order book']) {
+    // What shared its place with a closed one stays, under its own name.
+    const count = (): number => boxes().filter((x) => x === name).length,
+      was = count();
+    await menu(`${name} box`, 'Duplicate');
+    expect([name, count()]).toEqual([name, was + 1]);
+    await menu(`${name} box`, 'Close');
+    expect([name, count()]).toEqual([name, was]);
+  }
+  // With the order it takes the whole desk along; alone only itself, and its mark says which market it shows.
+  // Typed and with Enter: a press on a row takes the first one of the list (#19444).
+  const pick = async (coin: string): Promise<string | undefined> => {
+    await menu('Order book box', 'Change market');
+    opened.length = 0;
+    const field = here('input[aria-label="Find market"]')[0] as HTMLInputElement;
+    await typeIn(field, coin);
+    if (await key(field, 'Enter')) await act(async () => field.form!.requestSubmit());
+    await settle();
+    return (opened as Dest[]).findLast((d) => d?.market)?.market?.split('-')[0];
+  };
+  const marks = (): boolean => here('button.boxMark').some((x) => wordsOf(x).includes('DOGE'));
+  expect(await pick('SOL')).toBe('SOL');
+  expect(marks()).toBe(false);
+  await menu('Order book box', 'Alone');
+  // This one stays open for the next choice.
+  await escape(document.querySelector<HTMLElement>('[data-open-popover]'));
+  await pick('DOGE');
+  expect(marks()).toBe(true);
 });
 /** The rows of a list, which of them is chosen, and the arrows that go from one to the next. */
 const WALKS: [string, Draw, string, (row: HTMLElement) => boolean][] = [
@@ -1415,31 +1529,6 @@ it('the laws met what they are about', () => {
   expect(met.sliders).toBeGreaterThan(2);
 });
 
-// ---- the three products whole, with the browser's own way back
-const word = (el: Element): string => wordsOf(el).split(' ')[0]!;
-const button = (words: string | RegExp, where: ParentNode = document): HTMLElement => {
-  const b = [...where.querySelectorAll<HTMLElement>('button')].find(
-    (x) =>
-      !isAway(x) &&
-      !x.closest('.sh-head:not([data-any])') &&
-      (typeof words === 'string' ? wordsOf(x).startsWith(words) : words.test(wordsOf(x))),
-  );
-  if (!b) throw new Error(`no button “${words}”`);
-  return b;
-};
-const WAYS_OUT = ['cross', 'Escape', 'Back', 'veil'];
-const lies = (): Element | undefined =>
-  [...document.querySelectorAll('[role=dialog],dialog,.stage')]
-    .filter((x) => !x.closest('[style*="display: none"],[popover]') && !(x.classList.contains('sh') && !x.classList.contains('on')))
-    .at(-1);
-const back = async (): Promise<void> => {
-  history.back();
-  await settle();
-};
-const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
-  ['Mac', (p) => <Glass plug={p} at={{ room: 'home' }} leave={(v) => void opened.push(v)} href={address} />],
-  ['phone', (p) => <Phone plug={p} at={{ room: 'home' }} leave={(v) => void opened.push(v)} href={address} />],
-];
 // Catches: a word of the bar that leads to another room, or a Back that ends in the wrong one; every room is a valid address.
 it.each(PRODUCTS)('%s: each word of the bar leads to its room, and Back to the one before', async (_name, draw) => {
   const way = wayBack();
@@ -1632,6 +1721,19 @@ it('the line through time: left is the past, right is “if”, and whatever is 
       l.reach(span === 'day' ? 'week' : 'day');
       expect([says(), l.held, l.span]).toEqual(['now', false, span === 'day' ? 'week' : 'day']);
     }
+  // A press on the line means the past left of now, now beside it, and “if” right of it: further left is longer ago, further right is more.
+  for (const span of ['day', 'week', 'month', 'quarter', 'year'] as const) {
+    expect(Math.round(spanOf(span).ms / 24 / HOUR)).toBe({ '1D': 1, '1W': 7, '1M': 30, '3M': 90, '1Y': 365 }[rangeOf(span)]);
+    const places = Array.from({ length: 101 }, (_, i) => momentAt(i * 10, 600, 400, span)),
+      kinds = places.map((m) => m.is).filter((k, i, all) => k !== all[i - 1]),
+      times = places.flatMap((m) => (m.is === 'then' ? [m.t] : [])),
+      moves = places.flatMap((m) => (m.is === 'if' ? [m.move] : []));
+    expect(kinds).toEqual(['then', 'now', 'if']);
+    expect(times).toEqual([...new Set(times)].sort((a, b) => a - b));
+    expect(times[0]).toBe(Date.now() - spanOf(span).ms);
+    expect(moves).toEqual([...moves].sort((a, b) => a - b));
+    expect([moves[0], moves.at(-1)]).toEqual([-0.2, 0.2]);
+  }
   // Another time, another move, another coin, typed or by hand, held or not: each is taken over and told once. The same again isn't.
   const asked = [
     { is: 'then', t: 1 },
