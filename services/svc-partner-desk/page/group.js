@@ -118,8 +118,6 @@ export function makeGroup() {
     const at = clock(Date.parse(today()));
     return at === '00:00' ? '' : ` A day runs from ${at} to ${at} on your clock.`;
   };
-  /** Up to when a day was counted that was closed by hand. Null: the whole day is counted. */
-  const upTo = (view) => (Date.parse(view.to) % DAY ? view.to : null);
   /**
    * Just after midnight UTC the day before can still be open. The service says which day a press closes, and the press says the same: not
    * "yesterday", because for most readers that day ended this morning.
