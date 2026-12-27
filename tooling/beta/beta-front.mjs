@@ -1037,6 +1037,7 @@ const REWIND_SESSION_OWNERS_MAX = 4096;
 const REWIND_RES_MAX_BYTES = 1024 * 1024;
 const REWIND_REQ_MAX_BYTES = 256 * 1024;
 const REWIND_PRUNE_MS = 30 * 60_000;
+const PAGE_NOTE_MS = 10 * 60_000;
 
 function parseRewindViewers(raw) {
   const items = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [];
@@ -1095,6 +1096,17 @@ export function frontApp({
   const changes = statusReader(changedFile, cacheMs);
   const invited = statusReader(invitedFile, cacheMs);
   const record = eventLogger(eventsFile);
+  /**
+   * Who opened a page, by viewer, once in ten minutes. Somebody who looks around signed out, at the film or a try link, leaves no other
+   * trace. It has a file of its own: the other one is what the beta reports as trouble.
+   */
+  const recordVisit = eventLogger(path.join(path.dirname(eventsFile), 'front-visits.log'));
+  const lastPage = new Map();
+  const notePage = (who) => {
+    if (!who || who === SERVICE_VIEWER || Date.now() - (lastPage.get(who) ?? 0) < PAGE_NOTE_MS) return;
+    lastPage.set(who, Date.now());
+    recordVisit({ viewer: who });
+  };
   const beacons = new Map();
   const rewindRate = new Map();
   const sessionOwner = new Map();
@@ -1249,6 +1261,7 @@ export function frontApp({
     const pathname = String(req.url ?? '').split('?')[0];
     const who = viewerFromAccess(req.headers);
     const asked = wantsPage(req) ? new URL(req.url, PUBLIC_ORIGIN) : null;
+    if (asked) notePage(who);
     const wanted = asked?.searchParams.get('try');
     const tryCookie = (name) => `${TRY_COOKIE}=${name}; Path=/; Max-Age=${name ? TRY_DAYS * 86400 : 0}; HttpOnly; SameSite=Lax; Secure`;
     if (wanted === 'off') {
