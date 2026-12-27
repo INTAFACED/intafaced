@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { randomInt } from 'node:crypto';
 import { chown, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
@@ -31,17 +32,29 @@ async function linkLibraries(): Promise<void> {
   }
 }
 
-/** A port nobody uses at this moment. */
+/** Between the local test stacks (up to 28000) and what the system hands out by itself: from 32768 on Linux, from 49152 on a Mac. */
+const PORTS = { from: 28_100, count: 4_600 };
+let nextPort = randomInt(PORTS.count);
+
+/**
+ * A port nobody uses, and that nobody comes by before its server listens: the system gives none of these to a server that asks for any
+ * port, nor to a connection, and this process goes through all of them before it gives one again. A server that took the port in between
+ * used to answer in place of the one that was meant.
+ */
 export async function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      server.close(() => (typeof address === 'object' && address ? resolve(address.port) : reject(new Error('no port'))));
-    });
-  });
+  for (let tried = 0; tried < PORTS.count; tried++) {
+    const port = PORTS.from + nextPort;
+    nextPort = (nextPort + 1) % PORTS.count;
+    if (await canListen(port)) return port;
+  }
+  throw new Error('no port is free');
 }
+const canListen = (port: number): Promise<boolean> =>
+  new Promise((resolve, reject) => {
+    const server = createServer();
+    server.on('error', (err: NodeJS.ErrnoException) => (err.code === 'EADDRINUSE' ? resolve(false) : reject(err)));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+  });
 
 export interface StartOptions {
   /**
