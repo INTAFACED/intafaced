@@ -28,7 +28,7 @@ import {
 } from './door.js';
 import { Candles, type CandleAsk, type CandlesSoFar, type CandleWindow } from './candles.js';
 import { FUNDINGS_PER_READ, InfoLine, type LineReport } from './info.js';
-import { listOf, pricesOf, type MarketList } from './listing.js';
+import { listOf, pricesOf, quickMarkOf, type MarketList } from './listing.js';
 import { MinuteBudget } from './pace.js';
 import { SeriesCache } from './series.js';
 import { NewTrades, tradeOf } from './trades.js';
@@ -70,9 +70,14 @@ const RENEW_MAX_MS = 60_000;
 const WARN_AGAIN_MS = 600_000;
 /** External: one address may hold 1,000 subscriptions and send 2,000 messages a minute. */
 const MOST_SUBSCRIPTIONS = 900;
-/** External: one market's own prices come every second, so the busiest markets ask for them beside their list's. */
+/**
+ * External: the quick prices say each new mark of every market about once a second, and never later than a market's own prices do (6,812 steps of 150
+ * markets, 28 Dec 2026). So the mark comes from there alone. A market's own prices bring its other figures every second instead of every 20: only
+ * those somebody needs ask for them. Without quick prices the busiest ones do, because the lists alone are slow.
+ */
 const MOST_OWN_PRICES = 150;
 const OWN_PRICES_MS = 5_000;
+const QUICK_STILL_MS = 10_000;
 /** A price that has not changed is told again this often, so a quiet market is never taken for one whose prices stopped. */
 const SAME_PRICES_AGAIN_MS = 15_000;
 const SENDS_PER_MINUTE = 1_200;
@@ -168,6 +173,9 @@ interface Link {
    */
   readonly ending: Map<string, number>;
   fastPricesBroken: boolean;
+  /** What the quick prices last said of each coin, and when they last came. */
+  readonly marks: Map<string, string>;
+  marksMs: number;
   readonly pricesMs: Map<string, number>;
 }
 
@@ -555,6 +563,8 @@ export class MarketReader {
       sent: [],
       ending: new Map(),
       fastPricesBroken: false,
+      marks: new Map(),
+      marksMs: now,
       pricesMs: new Map(),
     };
     this.link = link;
@@ -563,7 +573,7 @@ export class MarketReader {
     };
     socket.onopen = ours('open', () => {
       link.open = true;
-      link.heardMs = link.movedMs = this.clock();
+      link.heardMs = link.movedMs = link.marksMs = this.clock();
       this.place();
     });
     socket.onmessage = (event) => ours('message', () => this.onMessage(link, event.data))();
@@ -740,10 +750,10 @@ export class MarketReader {
     const missing: Coin[] = [];
     const followed: Coin[] = [];
     const fixed = this.dexs.length + 2;
-    const most = Math.floor((MOST_SUBSCRIPTIONS - fixed) / 2);
+    const mostCoins = Math.floor((MOST_SUBSCRIPTIONS - fixed) / 2);
     for (const coin of this.coins.values()) {
       coin.place = places.get(coin.name)?.at ?? null;
-      (coin.place === null || followed.length >= most ? missing : followed).push(coin);
+      (coin.place === null || followed.length >= mostCoins ? missing : followed).push(coin);
     }
     for (const coin of missing) {
       coin.place = null;
@@ -776,11 +786,13 @@ export class MarketReader {
     const byVolume = [...followed].sort((a, b) => (volumeOf(a) === volumeOf(b) ? 0 : volumeOf(a) > volumeOf(b) ? -1 : 1));
     this.mostTraded = byVolume.map((coin) => coin.name);
     const spare = MOST_SUBSCRIPTIONS - fixed - followed.length - followed.filter((coin) => this.hasBook(coin)).length;
-    byVolume.forEach((coin, at) => {
-      const own = { type: 'activeAssetCtx', coin: coin.name } as const;
-      if (at < Math.min(spare, MOST_OWN_PRICES)) this.ask(own);
-      else this.unask(own);
-    });
+    const most = Math.max(0, Math.min(spare, MOST_OWN_PRICES));
+    const own = new Set((link.fastPricesBroken ? byVolume : byVolume.filter((coin) => this.hasBook(coin))).slice(0, most));
+    for (const coin of followed) {
+      const wanted = { type: 'activeAssetCtx', coin: coin.name } as const;
+      if (own.has(coin)) this.ask(wanted);
+      else this.unask(wanted);
+    }
     for (const coin of followed) this.ask({ type: 'trades', coin: coin.name });
     this.flush();
   }
@@ -873,6 +885,7 @@ export class MarketReader {
     }
     link.sent = link.sent.filter(({ atMs }) => now - atMs < WHOLE_BOOK_MS);
     this.flush();
+    if (this.asked.has('fastAssetCtxs') && now - link.marksMs >= QUICK_STILL_MS) this.withoutQuickPrices(link, 'they stood still');
     this.charts.tick(this.mostTraded);
   }
 
@@ -1027,38 +1040,31 @@ export class MarketReader {
 
   private onFastPrices(link: Link, payload: Json, now: number): void {
     if (!this.asked.has('fastAssetCtxs')) return;
-    let pushed: { [key: string]: Json };
+    let pushed: { readonly [coin: string]: Json };
     try {
       pushed = fastAssetCtxsMessage(payload);
     } catch (error) {
-      this.warnOnce('fastPrices', `market reader: fast prices can't be read; keeping list prices: ${messageOf(error)}`);
-      link.fastPricesBroken = true;
-      this.unask({ type: 'fastAssetCtxs' });
-      this.flush();
+      this.withoutQuickPrices(link, `they can't be read: ${messageOf(error)}`);
       return;
     }
+    link.marksMs = now;
     for (const [name, raw] of Object.entries(pushed)) {
+      const mark = quickMarkOf(raw);
+      if (mark === null) continue;
+      link.marks.set(name, mark);
       const coin = this.coins.get(name);
-      if (!coin || coin.place === null || coin.prices === null || now - coin.ownPricesMs < OWN_PRICES_MS) continue;
-      if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) continue;
-      const markPx = raw.markPx;
-      if (typeof markPx !== 'string') continue;
-      let mark: string;
-      try {
-        if (amt(markPx, 'mark price') <= ZERO) continue;
-        mark = markPx;
-      } catch {
-        continue;
-      }
-      let oracle = coin.prices.oracle;
-      if (typeof raw.oraclePx === 'string') {
-        try {
-          if (amt(raw.oraclePx, 'oracle price') > ZERO) oracle = raw.oraclePx;
-        } catch {}
-      }
-      this.emitPrices(coin, { ...coin.prices, mark, oracle }, now);
+      if (!coin || coin.place === null || coin.prices === null) continue;
+      this.emitPrices(coin, { ...coin.prices, mark }, now);
       if (this.link !== link) return;
     }
+  }
+
+  /** The other prices go on without them, each with its own mark. */
+  private withoutQuickPrices(link: Link, why: string): void {
+    this.warnOnce('fastPrices', `market reader: no quick prices: ${why}`);
+    link.fastPricesBroken = true;
+    link.marks.clear();
+    this.place();
   }
 
   private takePrices(coin: Coin, raw: Json | undefined, now: number): void {
@@ -1070,7 +1076,7 @@ export class MarketReader {
       if (!known) this.loseOne(coin, messageOf(error));
       return;
     }
-    this.emitPrices(coin, prices, now);
+    this.emitPrices(coin, { ...prices, mark: this.link?.marks.get(coin.name) ?? prices.mark }, now);
   }
 
   private emitPrices(coin: Coin, prices: RealPrices, now: number): void {
