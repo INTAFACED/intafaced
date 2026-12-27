@@ -58,5 +58,5 @@ export async function serve(dist, { visitor = true } = {}) {
     });
   });
   await new Promise((up) => server.listen(0, '127.0.0.1', up));
-  return { origin: `http://localhost:${server.address().port}`, missing, is, open: () => [...open.values()], close: () => (server.closeAllConnections(), server.close()) };
+  return { origin: `http://localhost:${server.address().port}`, missing, is, http: server, open: () => [...open.values()], close: () => (server.closeAllConnections(), server.close()) };
 }
