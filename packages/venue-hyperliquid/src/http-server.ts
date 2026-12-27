@@ -117,12 +117,12 @@ const wireOf = (value: unknown): unknown =>
   madeOnce(wires, value, () => {
     if (value === null || typeof value !== 'object' || value instanceof Date) return encodeVenueWire(value);
     if (Array.isArray(value)) return Object.freeze(value.map(wireOf));
-    const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value)) {
-      const inner: unknown = Reflect.get(value, key);
-      if (inner === undefined) continue;
-      const packs = typeof inner === 'bigint' || (typeof inner === 'object' && inner !== null);
-      out[key] = packs && !passesAsItIs(key) ? wireOf(inner) : inner;
+    // A copy that is then changed takes about half the time of one that is built up name by name.
+    const out: Record<string, unknown> = { ...value };
+    for (const key of Object.keys(out)) {
+      const inner = out[key];
+      if (inner === undefined) delete out[key];
+      else if ((typeof inner === 'bigint' || (typeof inner === 'object' && inner !== null)) && !passesAsItIs(key)) out[key] = wireOf(inner);
     }
     return Object.freeze(out);
   });
@@ -223,28 +223,42 @@ function written(value: unknown): string | undefined {
   }
 }
 
-/** The same text as `written`. Of a frozen list the rows that are frozen too are written once, whatever list they stand in next. */
-function rowsWritten(rows: readonly unknown[]): string {
-  if (!rows.some(isLasting)) return written(rows) ?? '';
-  return `[${rows.map((row) => (isLasting(row) ? madeOnce(texts, row, () => written(row)) : written(row)) ?? 'null').join(',')}]`;
+/** The same as `written`. Of a frozen list the rows that are frozen too are written once, whatever list they stand in next. */
+const rowsWritten = (rows: readonly unknown[]): string[] =>
+  rows.map((row) => (isLasting(row) ? madeOnce(texts, row, () => written(row)) : written(row)) ?? 'null');
+
+const fieldsWritten = (fields: readonly (readonly [string, unknown])[]): string[] =>
+  fields.map(([key, inner]) => `${JSON.stringify(key)}:${userVenueAnswerJson(inner)}`);
+
+/** A frozen answer around a frozen list. A long list is copied once: its rows and the fields around it have the same comma between them. */
+function listWritten(answer: object, rows: readonly unknown[]): string {
+  const fields = fieldsOf(answer);
+  const at = fields.findIndex(([key]) => key === 'value');
+  const before = fieldsWritten(fields.slice(0, at));
+  const after = fieldsWritten(fields.slice(at + 1));
+  const [first = '', ...rest] = rowsWritten(rows);
+  const parts = [...before, `"value":[${first}`, ...rest];
+  parts[parts.length - 1] += ']';
+  parts.push(...after);
+  parts[0] = `{${parts[0]}`;
+  parts[parts.length - 1] += '}';
+  return parts.join(',');
 }
 
 export function userVenueAnswerJson(payload: unknown): string {
   if (!isLasting(payload)) {
     const fields = aroundFrozen(payload);
-    return fields ? fieldsWritten(fields) : (written(payload) ?? '');
+    return fields ? `{${fieldsWritten(fields).join(',')}}` : (written(payload) ?? '');
   }
   return (
     madeOnce(texts, payload, () => {
-      if (Array.isArray(payload)) return rowsWritten(payload);
-      return 'value' in payload && Array.isArray(payload.value) && Object.isFrozen(payload.value)
-        ? fieldsWritten(fieldsOf(payload))
+      if (Array.isArray(payload)) return payload.some(isLasting) ? `[${rowsWritten(payload).join(',')}]` : written(payload);
+      return 'value' in payload && Array.isArray(payload.value) && isLasting(payload.value) && payload.value.some(isLasting)
+        ? listWritten(payload, payload.value)
         : written(payload);
     }) ?? ''
   );
 }
-const fieldsWritten = (fields: readonly (readonly [string, unknown])[]): string =>
-  `{${fields.map(([key, inner]) => `${JSON.stringify(key)}:${userVenueAnswerJson(inner)}`).join(',')}}`;
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 

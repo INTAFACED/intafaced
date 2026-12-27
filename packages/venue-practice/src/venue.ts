@@ -288,7 +288,7 @@ const termsOf = (m: Market) =>
     of: m.tiers,
     marginModes: lasting<UserVenueMarket['marginModes']>(m.onlyIsolated ? ['isolated'] : ['cross', 'isolated']),
     listedBy: lasting<UserVenueMarket['listedBy']>(m.dex ? { known: true, value: { kind: 'hip3', name: m.dex } } : { known: false }),
-    marginTiers: lasting<UserVenueMarket['marginTiers']>({ known: true, value: m.tiers }),
+    marginTiers: lasting<NonNullable<UserVenueMarket['marginTiers']>>({ known: true, value: m.tiers }),
   });
 
 interface MarketParts extends Pick<UserVenueMarket, 'openInterest' | 'funding'> {
@@ -326,7 +326,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private listings: Map<string, AsOf<readonly UserVenueMarket[]>> | null = null;
   /** What each market's rows were last made of, for as long as the market is here. */
   private readonly parts = new WeakMap<Market, MarketParts>();
-  private home: { readonly minute: number; readonly of: (coin: string) => HomeTerms } | null = null;
+  private home: {
+    readonly minute: number;
+    readonly worked: ReadonlyMap<string, HomeTerms>;
+    readonly of: (coin: string) => HomeTerms;
+  } | null = null;
   private spotDaysCache: AsOf<readonly VenueSpotDay[]> | null = null;
   private spotNowCache: AsOf<readonly VenueSpotNow[]> | null = null;
   private perpetualPricesCache: AsOf<readonly VenuePerpetualPrice[]> | null = null;
@@ -607,23 +611,26 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return { venueId: this.venue.id, value: unmoved ? before : Object.freeze(list), asOf: now, reportedAt: now };
   }
 
-  /** A home market opens and closes on the minute, so what its hours come to is worked out once in each. */
+  /** A home market opens and closes on the minute, so what its hours come to is worked out once in each. The same as before stays the same object. */
   private homeAt(now: Date): (coin: string) => HomeTerms {
     const minute = Math.floor(now.getTime() / 60_000);
     if (this.home?.minute !== minute) {
-      const termsAt = homeTermsAt(now);
+      const before = this.home?.worked;
       const worked = new Map<string, HomeTerms>();
+      const termsAt = homeTermsAt(now);
       const of = (coin: string): HomeTerms => {
         let terms = worked.get(coin);
         if (!terms) {
           terms = termsAt(coin);
+          const last = before?.get(coin);
+          if (last && same(last, terms)) terms = last;
           lasting(terms.session);
           lasting(terms.tradingHours);
           worked.set(coin, terms);
         }
         return terms;
       };
-      this.home = { minute, of };
+      this.home = { minute, worked, of };
     }
     return this.home.of;
   }
@@ -633,13 +640,12 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const p = m.prices;
     const live = m.away === null;
     const kept = this.parts.get(m);
-    const terms = kept && same(kept.home, home) ? kept.home : home;
     if (
       kept &&
       kept.prices === p &&
       kept.live === live &&
       kept.nextFundingAt === nextFundingAt &&
-      kept.home === terms &&
+      kept.home === home &&
       kept.terms.of === m.tiers
     )
       return kept;
@@ -647,7 +653,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       prices: p,
       live,
       nextFundingAt,
-      home: terms,
+      home,
       terms: kept?.terms.of === m.tiers ? kept.terms : termsOf(m),
       openInterest:
         kept && kept.prices?.openInterest === p?.openInterest
