@@ -423,3 +423,4 @@ describe('SqlPlanStore (shared test postgres)', () => {
     }
   }, 180_000);
 });
+// measuring #19520
