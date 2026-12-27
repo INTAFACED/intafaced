@@ -38,12 +38,14 @@ const SCENARIO: ReplayScenarioPublic = {
 let root: Root, waited: MutationObserver;
 /** Every text that came onto the page, also one that was gone before anybody could ask. */
 let came: string[];
-const wait = (ms: number): Promise<void> => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
 const said = (): string => document.body.textContent ?? '';
-const until = async (words: string): Promise<void> => {
-  for (let n = 0; n < 60 && !said().includes(words); n++) await wait(50);
-  expect(said()).toContain(words);
-};
+/** So much time goes by, and every file that was asked for has come or failed. */
+const later = (ms = 0): Promise<void> =>
+  act(async () => {
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(ms);
+    await vi.dynamicImportSettled();
+  });
 
 /** The room over a search that ends when the test says so. `refused`: so many loads of the desk's files fail first. */
 async function room(phone: boolean, refused = 0) {
@@ -71,11 +73,12 @@ async function room(phone: boolean, refused = 0) {
       </Guard>,
     ),
   );
-  await wait(50);
+  await later();
   return { found: () => act(async () => found()), loads: () => loads };
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   document.body.innerHTML = '<div id="root"></div>';
   came = [];
   waited = new MutationObserver((all) => all.forEach((m) => m.addedNodes.forEach((n) => came.push(n.textContent ?? ''))));
@@ -86,19 +89,19 @@ afterEach(async () => {
   await act(async () => root.unmount());
   waited.disconnect();
   vi.doUnmock('../desk');
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 // Catches: "Opening the desk…" standing for a third of a second over files that are here already.
 test('the desk is drawn in the same step as the answer when its files are here, and the waiting line never stands', async () => {
-  const { found, loads } = await room(false);
-  // asked for while the search still runs
-  expect(loads()).toBe(1);
+  const { found } = await room(false);
+  await import('../desk');
   expect(said()).toContain('Finding ten minutes of your ETH trade');
   await found();
   expect(said()).toContain('The desk stands');
-  await wait(0);
+  await later();
   expect(came.join()).toContain('The desk stands');
   expect(came.join()).not.toContain('Opening the desk');
 });
@@ -110,16 +113,21 @@ test('a desk that did not load is told by the room, and the next try opens it', 
   const { found } = await room(false, 3);
   await found();
   expect(said()).toContain('Opening the desk…');
-  await until('This page stopped. The rest goes on.');
+  // it asked once more by itself first
+  await later(1_000);
+  expect(said()).toContain('This page stopped. The rest goes on.');
   // the guard starts the room again by itself, which searches anew
-  await until('Finding ten minutes');
-  await wait(50);
+  await later(700);
+  expect(said()).toContain('Finding ten minutes');
   await found();
   expect(said()).toContain('The desk stands');
 });
 
-// Catches: a phone, which never shows the desk, loading all of it.
-test('a phone does not ask for the desk’s files', async () => {
-  const { loads } = await room(true);
-  expect(loads()).toBe(0);
+// Catches: the desk's files asked for only once the search is over, and a phone, which never shows the desk, loading all of it.
+test('the desk’s files are asked for beside the search, and never by a phone', async () => {
+  const phone = await room(true);
+  expect(phone.loads()).toBe(0);
+  const wide = await room(false);
+  expect(said()).toContain('Finding ten minutes of your ETH trade');
+  expect(wide.loads()).toBe(1);
 });
