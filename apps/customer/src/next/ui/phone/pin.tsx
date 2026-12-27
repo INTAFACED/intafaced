@@ -5,7 +5,7 @@ import { madeBy, shareOf } from '../../base/made.ts';
 import { pct, tone, useKnown, usePlug, whole } from '../columns/kit.tsx';
 import { usePartOnly } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
-import { ROOMS, type Room } from './dock.tsx';
+import { ROOMS, type Room } from './dock-rooms.ts';
 
 export function Pin({ room, up }: { room: Room; up(): void }): JSX.Element {
   const plug = usePlug(),
