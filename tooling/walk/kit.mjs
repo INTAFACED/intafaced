@@ -1,0 +1,482 @@
+// What a walk's steps may use on GitHub's machine, under the names our beta's testers have.
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+
+export const ZONE = 'local-test.invalid';
+export const HOST = `app.${ZONE}`;
+/** The name a page beside the app has here. */
+export const nameHere = (text) => text.replaceAll('.intafaced.com', `.${ZONE}`);
+export const PUBLIC = `https://${HOST}`;
+export const LONG = 60_000;
+export const SIZES = {
+  laptop: { viewport: { width: 1440, height: 900 } },
+  phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 },
+};
+const noop = () => {};
+const fail = (why) => {
+  throw new Error(why);
+};
+export { wait };
+/** Filled by machine.mjs before the first step. */
+export const here = { sha: null, state: null, exchange: null, door: null, spki: null, out: null };
+
+export const why = (e) =>
+  String(e?.message ?? e)
+    .split('\n')[0]
+    .replace(/\s+/g, ' ')
+    .slice(0, 220);
+export const shortSha = (sha) => String(sha ?? 'unknown').slice(0, 7);
+export const readStatus = () => ({ state: 'up', sha: here.sha });
+export const settledStatus = async () => readStatus();
+export const vis = (l) => l.isVisible().catch(() => false);
+export const btn = (s, name, exact = true) => s.getByRole('button', { name, exact });
+export const field = (s, name) => s.getByLabel(name, { exact: true });
+export const shows = (l, timeout) =>
+  l.waitFor({ timeout }).then(
+    () => true,
+    () => false,
+  );
+export const squash = async (l) => ((await l.count()) ? (await l.allInnerTexts()).join(' ') : '').replace(/\s+/g, ' ').trim();
+export const units = (x) => {
+  const m = /^(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,18}))?$/.exec(String(x ?? '').trim());
+  return m ? BigInt(m[1].replace(/,/g, '')) * 10n ** 18n + BigInt((m[2] ?? '').padEnd(18, '0')) : null;
+};
+/** Everything the page asked for has come and nothing has been asked for 300 ms, its letters are there, and what comes up on it stands. A loop that never ends doesn't count. */
+const asking = new WeakMap();
+function hearsAsking(page) {
+  const open = new Set();
+  const now = { open, since: performance.now() };
+  asking.set(page, now);
+  page.on('request', (r) => (open.add(r), (now.since = performance.now())));
+  for (const over of ['requestfinished', 'requestfailed']) page.on(over, (r) => (open.delete(r), (now.since = performance.now())));
+}
+export async function settlePage(page, most = 10_000) {
+  const now = asking.get(page);
+  if (!now) return void (await page.waitForLoadState('networkidle', { timeout: most }).catch(noop));
+  const comes = () =>
+    document.fonts.status !== 'loaded' ||
+    document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity);
+  for (const end = performance.now() + most; performance.now() < end; await wait(100))
+    if (!now.open.size && performance.now() - now.since > 300 && !(await page.evaluate(comes).catch(() => true))) return;
+}
+
+let venue = null;
+async function atExchange(route, owner) {
+  const ask = async (at, body) => {
+    const r = await fetch(here.exchange + at, {
+      ...(body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(LONG),
+    });
+    if (!r.ok) fail(`exchange ${at} HTTP ${r.status}`);
+    return r.json();
+  };
+  venue ??= (await ask('/venue')).venue?.id ?? fail('no venue');
+  return (await ask(route, { account: { venueId: venue, owner: String(owner).toLowerCase(), subAccount: null } })).value;
+}
+export async function venueBook(owner) {
+  const [orders, positions] = await Promise.all([atExchange('/open-orders', owner), atExchange('/positions', owner)]);
+  const known = (x) => typeof x?.symbol === 'string' && units(x.size ?? x.remaining) !== null;
+  if (![orders, positions].every((all) => Array.isArray(all) && all.every(known))) fail('unknown shape for orders or positions');
+  return { orders, positions };
+}
+export async function venueMoney(owner) {
+  const all = await atExchange('/balances', owner);
+  const held = Array.isArray(all) ? all.filter((b) => /^USDC(?:-PERP)?$/.test(b?.asset)).map((b) => units(b.free)) : [null];
+  if (held.includes(null)) fail('unknown shape for balances');
+  return held.reduce((a, b) => a + b, 0n);
+}
+export const bookLine = ({ orders, positions }) =>
+  `the exchange holds ${positions.map((p) => `${p.side} ${p.size} ${p.symbol}`).join(', ') || 'no position'} and ${
+    orders
+      .slice(0, 6)
+      .map((o) => `${o.side} ${o.remaining} ${o.symbol} at ${o.trigger?.price ?? o.trigger?.triggerPrice ?? o.price}`)
+      .join(', ') || 'no open order'
+  }`;
+
+export function freshTester() {
+  const id = `walk${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
+  return { email: `${id}@local-test.invalid`, handle: id, password: `TEST-${randomBytes(12).toString('base64url')}-9a` };
+}
+function newestCode(email, purpose) {
+  const file = path.join(here.state, 'email-outbox.log');
+  const lines = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
+  const mine = lines.filter((line) => line.includes(`purpose=${purpose} `) && line.includes(` email=${email} `));
+  return /\bcode=(\d{6})\b/.exec(mine.at(-1) ?? '')?.[1] ?? null;
+}
+async function mailedCode(email, purpose, before = null) {
+  for (const end = Date.now() + LONG; Date.now() < end; await wait(250)) {
+    const code = newestCode(email, purpose);
+    if (code && code !== before) return code;
+  }
+  return fail(`no ${purpose} mail reached the TEST mailbox`);
+}
+
+/**
+ * There is no graphics chip on this machine: every picture a page draws costs processor time, sixty times a second, and most of them nobody looks
+ * at. So a page draws when it is used: eight times a second while a call to it runs and AFTER ms longer, which the app's own liquid still takes
+ * for motion (it gives up at 200 ms), and then not at all until the next call. Its prices and its state go on meanwhile. Between two steps the
+ * whole browser stands still, as in a laptop that is closed for a moment.
+ */
+const FPS = 8;
+const AFTER = 2000;
+/** A press waits until what it is meant for stands still over two pictures, so there they come quicker. */
+const PRESS_FPS = 30;
+const PRESS =
+  /^(click|dblclick|tap|hover|check|uncheck|dragAndDrop|mouse|keyboard|touchscreen|fill|type|press|selectOption|scrollIntoView)/;
+let browser = null;
+let root = null;
+let opening = Promise.resolve();
+/** The pictures of all pages go one after the other: two at once and the browser's graphics process ends itself. */
+let turn = Promise.resolve();
+const pages = new Map();
+/** Starts the browser with its first window: one that keeps on disk what it has compiled, so that a page opened again costs a third less. */
+async function start(options) {
+  const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
+  const ctx = await chromium.launchPersistentContext('', {
+    ...options,
+    // Our own addresses don't exist here, however a step puts one together.
+    args: [
+      '--disable-gpu',
+      '--enable-begin-frame-control',
+      '--run-all-compositor-stages-before-draw',
+      // With these the browser waits for every part of a picture, and once in ten changes of room it waited for ever: a colour that moves beside
+      // the page's own thread held the picture up, and the picture held the colour up.
+      '--disable-threaded-animation',
+      '--disable-threaded-scrolling',
+      '--disable-checker-imaging',
+      // Words as wide as in everybody's browser: without it the spaces between them nearly close.
+      '--font-render-hinting=none',
+      `--host-resolver-rules=MAP *.${ZONE}:443 ${here.door}, MAP *.intafaced.com 127.0.0.1:1`,
+      `--ignore-certificate-errors-spki-list=${here.spki}`,
+    ],
+  });
+  browser = ctx.browser();
+  browser.once('disconnected', () => ((browser = root = null), pages.clear(), (stopped = [])));
+  root = await browser.newBrowserCDPSession();
+  // Every call a step makes goes through here, so this is where it shows which page somebody uses.
+  const calls = browser._connection;
+  const send = calls.sendMessageToServer.bind(calls);
+  calls.sendMessageToServer = async (object, method, ...more) => {
+    if (object._type === 'CDPSession') return send(object, method, ...more);
+    const page = object._type === 'Page' ? object : (object._page ?? object._frame?._page);
+    const used = page ? [pages.get(page)].filter(Boolean) : [...pages.values()];
+    for (const one of used) if (one.asleep) await one.goesOn();
+    if (method === 'waitForTimeout') return send(object, method, ...more);
+    // What waited for a picture happens before anybody asks about the page.
+    await Promise.all(used.filter((one) => !one.moves()).map((one) => one.frame().catch(noop)));
+    const presses = PRESS.test(method) ? 1 : 0;
+    for (const one of used) {
+      one.calls++;
+      one.presses += presses;
+    }
+    try {
+      return await send(object, method, ...more);
+    } finally {
+      for (const one of used) {
+        one.calls--;
+        one.presses -= presses;
+        one.last = performance.now();
+      }
+    }
+  };
+  return ctx;
+}
+/** From here on this page's pictures wait to be asked for. */
+async function watch(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const one = { cdp, calls: 0, presses: 0, last: performance.now(), fps: 0, asleep: false, pid: 0 };
+  one.moves = () => !one.asleep && (one.fps > 0 || one.calls > 0 || performance.now() - one.last < AFTER);
+  one.frame = () =>
+    (turn = turn
+      .catch(noop)
+      .then(() =>
+        Promise.race([cdp.send('HeadlessExperimental.beginFrame'), wait(5000).then(() => fail('a picture of the page never came'))]),
+      ));
+  one.goesOn = async () => {
+    one.asleep = false;
+    signal([one.pid], 'SIGCONT');
+    await settlePage(page, 3000);
+  };
+  hearsAsking(page);
+  pages.set(page, one);
+  page.once('close', () => pages.delete(page));
+  (async () => {
+    for (; pages.has(page); await wait(1000 / (one.fps || (one.presses ? PRESS_FPS : FPS)))) if (one.moves()) await one.frame().catch(noop);
+  })();
+  return one;
+}
+/** A window of its own, for one person at one size. Whatever page opens in it later, by the app or by a step, is drawn the same way. */
+async function windowOf(options) {
+  const first = !browser && !options.storageState ? await start(options) : null;
+  if (!browser) await (await start({})).pages()[0]?.close();
+  const known = async () => (await root.send('Target.getBrowserContexts')).browserContextIds;
+  const before = await known();
+  const ctx = first ?? (await browser.newContext(options));
+  const browserContextId = (await known()).find((id) => !before.includes(id));
+  const empty = ctx.pages();
+  const watched = new WeakMap();
+  ctx.on('page', (page) => watched.set(page, watch(page).catch(noop)));
+  ctx.newPage = async () => {
+    const target = { url: 'about:blank', ...(browserContextId && { browserContextId }), enableBeginFrameControl: true };
+    const [page] = await Promise.all([ctx.waitForEvent('page'), root.send('Target.createTarget', target)]);
+    await watched.get(page);
+    return page;
+  };
+  const page = await ctx.newPage();
+  await Promise.all(empty.map((one) => one.close()));
+  const one = pages.get(page);
+  // For whoever judges a motion: this many pictures a second until it is told 0, also while nobody calls.
+  return { ctx, page, cdp: one.cdp, draws: (fps) => (one.fps = fps) };
+}
+let stopped = [];
+function signal(ids, name) {
+  for (const id of ids)
+    try {
+      if (id > 1) process.kill(id, name);
+    } catch {}
+}
+/** Which process a page lives in shows by who works when it is told to work for a moment. */
+async function processOf(cdp, renderers) {
+  const spent = () => renderers.map((id) => Number(readFileSync(`/proc/${id}/schedstat`, 'utf8').split(' ')[0]));
+  const before = spent();
+  await cdp.send('Runtime.evaluate', { expression: 'for (const end = performance.now() + 15; performance.now() < end; );' });
+  const more = spent().map((now, i) => now - before[i]);
+  return renderers[more.indexOf(Math.max(...more))];
+}
+/** Between two steps nobody looks: the browser stands still and costs nothing. */
+export async function rest() {
+  if (!root || stopped.length) return;
+  await turn.catch(noop);
+  const all = (await root.send('SystemInfo.getProcessInfo')).processInfo;
+  const renderers = all.filter((p) => p.type === 'renderer').map((p) => p.id);
+  for (const one of pages.values()) if (!one.asleep) one.pid = pages.size > 1 ? await processOf(one.cdp, renderers).catch(() => 0) : 0;
+  for (const one of pages.values()) one.asleep = true;
+  await turn.catch(noop);
+  stopped = all.map((p) => p.id);
+  signal(stopped, 'SIGSTOP');
+}
+/** It goes on, and the step begins when the page used last has caught up with what it missed. Another one stands still until it is used. */
+export async function wake() {
+  if (!stopped.length) return;
+  const [now, ...others] = [...pages.values()].sort((a, b) => b.last - a.last);
+  const wait = others.map((one) => one.pid).filter((id) => id && id !== now.pid);
+  signal(
+    stopped.filter((id) => !wait.includes(id)),
+    'SIGCONT',
+  );
+  stopped = [];
+  await Promise.all([now, ...others].filter((one) => one && !wait.includes(one.pid)).map((one) => one.goesOn()));
+}
+/** One person's browser at one size. `state` and `credentials` come from another one's keep(). */
+export async function openTester({ size = 'laptop', state = null, credentials = [], shotName = (x) => `${size}-${x}.webp` } = {}) {
+  if (!SIZES[size]) fail(`no screen size ${size}`);
+  // One after the other: a window is known by the one id that is new.
+  const made = opening.catch(noop).then(() => windowOf({ ...SIZES[size], ...(state && { storageState: state }) }));
+  opening = made;
+  const { ctx, page, cdp, draws } = await made;
+  // Nothing else runs on this machine: what isn't there after 20 seconds isn't coming, and the step says so at once.
+  page.setDefaultTimeout(20_000);
+  page.setDefaultNavigationTimeout(LONG);
+  let wallet = null;
+  page.on('response', async (r) => {
+    if (!/embeddedWallet\.(?:status|create)(?:\?|$)/.test(r.url()) || !r.ok()) return;
+    const said = await r.json().catch(() => null);
+    const made = (Array.isArray(said) ? said[0] : said)?.result?.data?.wallet;
+    if (made?.address) wallet = { address: made.address, id: String(made.providerWalletId ?? '') };
+  });
+  await cdp.send('WebAuthn.enable');
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  for (const credential of credentials) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential });
+  const snap = async (name, shot = {}) => {
+    // A tenth of the same picture as PNG, and made in half the time.
+    const type = shot.type ?? 'webp';
+    const file = shotName(String(name).replace(/\.(png|webp|jpe?g)$/, '')).replace(/webp$/, type);
+    if (size === 'laptop') await page.mouse.move(SIZES.laptop.viewport.width / 2, SIZES.laptop.viewport.height - 10);
+    await wait(600);
+    await page.screenshot({ type, ...(type !== 'png' && { quality: 75 }), ...shot, path: path.join(here.out, file) });
+    return file;
+  };
+  return {
+    browser,
+    ctx,
+    page,
+    size,
+    snap,
+    draws,
+    go: (to) => go(page, to),
+    newestCode: async (email, purpose) => newestCode(email, purpose),
+    mailedCode,
+    settle: () => settlePage(page),
+    keep: async () => ({
+      credentials: (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials,
+      state: await ctx.storageState(),
+    }),
+    madeWallet: () => wallet,
+    wallet: () => wallet,
+  };
+}
+/** The rooms by the buttons that lead there. */
+const ROOMS = { '/home': 'Home', '/trade': 'Markets', '/money': 'Money', '/money/activity': 'Activity', '/trade/futures': 'Open the desk' };
+/** Walks to a room as a person does, by its button and from the desk over Home, for a third of what a page costs that loads anew. Where no button leads there it loads. */
+async function go(page, where) {
+  const to = String(where).replace(PUBLIC, '');
+  const press = async (room) => {
+    const there = (u) => u.pathname === room;
+    const by = (role) => page.getByRole(role, { name: ROOMS[room], exact: true });
+    const seen = by('button').or(by('tab')).filter({ visible: true }).first();
+    if (there(new URL(page.url())) || !(await vis(seen))) return false;
+    await seen.click();
+    return page.waitForURL(there, { timeout: 3000, waitUntil: 'commit' }).then(
+      () => true,
+      () => false,
+    );
+  };
+  const walked = ROOMS[to] && ((await press(to)) || (to !== '/home' && (await press('/home')) && (await press(to))));
+  if (!walked) await page.goto(PUBLIC + to);
+  return settlePage(page);
+}
+
+const letIn = async (page, what) => {
+  const inside = await page
+    .waitForURL((u) => !/^\/(login|register)/.test(u.pathname))
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!inside) fail(`${what} "${(await squash(page.locator('body'))).slice(0, 200)}"`);
+};
+export async function signUp(t, who) {
+  const p = t.page;
+  const fill = (name, value) => field(p, name).fill(value);
+  await p.goto(`${PUBLIC}/register`);
+  await fill('Email', who.email);
+  await btn(p, 'Send me a code').click();
+  await fill('The 6 digits', await t.mailedCode(who.email, 'signup-code'));
+  await fill('Full name, as on your papers', 'TEST Walk Person');
+  await fill('Born: day month year', '01051990');
+  for (const list of ['Nationality', 'Country you live in']) await field(p, list).selectOption('DE');
+  await p.getByRole('radio', { name: 'No', exact: true }).check();
+  await fill('Choose a password', who.password);
+  await btn(p, 'Open my account').click();
+  await letIn(p, 'after "About you"');
+}
+export async function signIn(t, who) {
+  const p = t.page;
+  const before = newestCode(who.email, 'new-device-code');
+  await p.goto(`${PUBLIC}/login?redirect=/home`);
+  await btn(p, 'Password').click();
+  await field(p, 'Email, phone or handle').fill(who.email);
+  await field(p, 'Password').fill(who.password);
+  await btn(p, 'Sign in').click();
+  const asks = p.getByRole('heading', { name: 'New on this browser', exact: true });
+  await Promise.race([asks.waitFor(), p.waitForURL((u) => !u.pathname.startsWith('/login'))]).catch(noop);
+  if (await asks.isVisible()) await field(p, 'The 6 digits').fill(await t.mailedCode(who.email, 'new-device-code', before));
+  await letIn(p, 'after the password');
+  await t.settle();
+}
+/** Signs in with the same call the sign-in page makes, without drawing that page. Whether the page itself works, signIn() shows. */
+export async function comeIn(t, who) {
+  await t.page.goto(`${PUBLIC}/api/identity/trpc/auth.login`);
+  return t.page.evaluate(
+    (body) =>
+      fetch('/api/identity/trpc/auth.login', { method: 'POST', headers: { 'content-type': 'application/json' }, body }).then(
+        async (r) => r.ok && Boolean((await r.json())?.result?.data?.accessToken),
+      ),
+    JSON.stringify({ identifier: who.email, password: who.password }),
+  );
+}
+/** The same person at another size, in a window of its own and signed in there. */
+export async function sameAt(size, t, who, more = {}) {
+  const { state, credentials } = await t.keep();
+  state.cookies = state.cookies.filter((c) => c.name !== 'ifc_rt');
+  const other = await openTester({ size, state, credentials, ...more });
+  await comeIn(other, who);
+  return other;
+}
+/** The tester's Home at one size, signed in. */
+export async function home(t, who) {
+  await go(t.page, '/home');
+  if (await vis(btn(t.page, 'Sign in').first())) await signIn(t, who);
+  return t;
+}
+/** Waits for the wallet the app makes and the play money it is given. */
+export async function getFunded(t) {
+  const until = async (what, ask) => {
+    for (const end = Date.now() + 2 * LONG; ; await wait(500)) {
+      const got = await ask();
+      if (got) return got;
+      if (Date.now() > end) fail(`${what}; "${(await squash(t.page.locator('body'))).slice(0, 160)}"`);
+    }
+  };
+  const made = await until('no wallet', async () => t.madeWallet());
+  await until('no play money for the new wallet', async () => (await venueMoney(made.address).catch(() => 0n)) > 0n);
+  return made;
+}
+/**
+ * The two things the app asks a person once, before a first order: may this browser trade, and our fee. Review stands there before the app has
+ * asked the exchange about either, so only the exchange's own answer about the fee, the second of the two, says that both are given.
+ */
+export async function allowTrading(t) {
+  let given = false;
+  const hears = async (r) => {
+    // The app may ask it together with other things: then its answer stands among theirs, in the order they were asked.
+    const u = new URL(r.url());
+    const asked = u.pathname.endsWith('/together') ? u.searchParams.getAll('ask') : [u.pathname];
+    const at = asked.findIndex((one) => one.split('?')[0].endsWith('/venue/builder-fee-approval'));
+    if (at < 0 || !r.ok()) return;
+    const said = await r.json().catch(noop);
+    const fee = u.pathname.endsWith('/together') ? said?.answers?.[at]?.body : said;
+    if ((units(fee?.value) ?? 0n) > 0n) given = true;
+  };
+  t.page.on('response', hears);
+  await go(t.page, '/trade/futures');
+  const ticket = t.page.getByRole('form', { name: /^Order for / });
+  const ask = ticket.getByRole('button', { name: /^(Allow|Agree to the fee)/ }).first();
+  for (const end = Date.now() + LONG; !given || (await vis(ask)); await wait(200)) {
+    if (Date.now() > end) fail(`trading was not allowed: "${(await squash(ticket)).slice(0, 200)}"`);
+    if (await vis(ask)) await ask.click({ timeout: 2000 }).catch(noop);
+  }
+  t.page.off('response', hears);
+}
+/**
+ * Sets this machine's clock, for everything that runs on it: `await kit.clock('2026-12-27T23:58:30Z')`, then wait for the day to end. Forward
+ * only, and best for the pages beside the app: the app's own prices come from outside, and look old after a jump.
+ */
+export async function clock(to) {
+  const at = new Date(to);
+  if (!(at > new Date())) fail(`the clock goes forward only, and here it is ${new Date().toISOString()}`);
+  for (const args of [
+    ['timedatectl', 'set-ntp', 'false'],
+    ['date', '-u', '-s', at.toISOString()],
+  ])
+    execFileSync('sudo', ['-n', ...args]);
+}
+/** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
+export async function another(size = 'laptop', name = 'second') {
+  const who = freshTester();
+  const shotName = (x) => `${name}-${size}-${x}.webp`;
+  let t = await openTester({ shotName });
+  await signUp(t, who);
+  const user = (await getFunded(t)).address.toLowerCase();
+  await allowTrading(t);
+  if (size !== 'laptop') {
+    // The phone's desk keeps its order form behind a button, so trading is allowed on a laptop first, as for the first person.
+    const laptop = t;
+    t = await sameAt(size, laptop, who, { shotName });
+    await laptop.ctx.close();
+  }
+  return Object.assign(t, { who, user });
+}
