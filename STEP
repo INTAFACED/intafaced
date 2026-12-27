@@ -1,3 +1,4 @@
+await (async () => {
 const cp = process.getBuiltinModule('node:child_process'), os = process.getBuiltinModule('node:os'), fs = process.getBuiltinModule('node:fs');
 const s = await kit.another('laptop', 'film'); const base = new URL(s.page.url()).origin, exe = s.ctx.browser()?.browserType().executablePath() ?? page.context().browser().browserType().executablePath();
 await s.page.goto(base + '/home'); await s.page.waitForTimeout(3000); const state = await s.ctx.storageState(); await s.page.goto('about:blank'); await s.ctx.close();
@@ -10,7 +11,7 @@ const ws = new WebSocket(v.webSocketDebuggerUrl); await new Promise((r) => (ws.o
 const cdp = (method, params = {}, sessionId) => new Promise((r) => { wait.set(++n, r); ws.send(JSON.stringify({ id: n, method, params, ...(sessionId && { sessionId }) })); });
 const zz = (ms) => new Promise((r) => setTimeout(r, ms));
 await cdp('Storage.setCookies', { cookies: state.cookies.map(({ name, value, domain, path, expires, httpOnly, secure, sameSite }) => ({ name, value, domain, path, ...(expires > 0 && { expires }), httpOnly, secure, sameSite })) });
-const open = async (url) => (await cdp('Target.createTarget', { url })).result.targetId;
+const tabAt = async (url) => (await cdp('Target.createTarget', { url })).result.targetId;
 // Looks into a page for one moment and lets go of it again.
 const ask = async (id, code) => { const at = (await cdp('Target.attachToTarget', { targetId: id, flatten: true })).result.sessionId; const r = await cdp('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true }, at); await cdp('Target.detachFromTarget', { sessionId: at }); return r.result?.result?.value ?? JSON.stringify(r).slice(0, 300); };
 const look = `JSON.stringify({ ahead: Math.round(performance.getEntriesByType('navigation')[0]?.activationStart ?? -1), now: Math.round(performance.now()), words: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 130), signIn: /\\b(Sign in|Log in|Create an account|Opening the desk)\\b/i.exec(document.body.innerText)?.[0] ?? null })`;
@@ -18,11 +19,12 @@ const film = (lends) => `(() => { const T='intafaced.next.film.turn'; window.log
  ${lends ? `addEventListener('storage',(e)=>{ if(e.key!==T||!e.newValue)return; const [word,id]=e.newValue.split(' '); log.push(word+' '+Math.round(performance.now())); if(word==='done'&&free){free();free=null;} if(word==='wants') navigator.locks.request('ifc-session-refresh',()=>new Promise((f)=>{free=f;localStorage.setItem(T,'yours '+id);})); });` : ''}
  setTimeout(()=>{ const s=document.createElement('script'); s.type='speculationrules'; s.textContent=JSON.stringify({prerender:[{source:'list',urls:['/home'],eagerness:'immediate'}]}); document.head.append(s); }, 700);
  window.csp=[]; addEventListener('securitypolicyviolation',(e)=>csp.push(e.violatedDirective+' '+e.blockedURI)); return document.contentType; })()`;
-const first = await open(base + '/robots.txt'); await zz(1200);
+const first = await tabAt(base + '/robots.txt'); await zz(1200);
 await ask(first, `(() => { for (const [k, val] of ${JSON.stringify(state.origins.flatMap((o) => o.localStorage.map((x) => [x.name, x.value])))}) localStorage.setItem(k, val); return localStorage.length; })()`);
-globalThis.film = { cdp, open, ask, look, film, first, base, zz, chrome };
-print('film page is', await ask(first, film(true))); const other = await open(base + '/money'); await cdp('Target.activateTarget', { targetId: first }); await zz(9000);
+globalThis.film = { cdp, tabAt, ask, look, film, first, base, zz, chrome };
+print('film page is', await ask(first, film(true))); const other = await tabAt(base + '/money'); await cdp('Target.activateTarget', { targetId: first }); await zz(9000);
 print('log', await ask(first, 'JSON.stringify([log, csp, document.visibilityState])'));
 print('the other tab', await ask(other, look));
 await ask(first, `setTimeout(() => { location.href = '/home'; }, 200); 1`); await zz(900); print('come in, at once', await ask(first, look)); await zz(3000); print('come in, later', await ask(first, look));
 print('targets', JSON.stringify((await cdp('Target.getTargets')).result.targetInfos.map((x) => [x.type, x.subtype, x.url.slice(-20)])));
+})();
