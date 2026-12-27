@@ -530,3 +530,90 @@ test.each(['trade', 'buy'] as const)('the safe size of a %s stands in the bar wi
     box.remove();
   }
 });
+
+// Catches: a first order that can't be placed, because the auto-sell the form had suggested for a loss stayed where it was when the buying price went below it.
+test.each([
+  ['long', '−2%'],
+  ['short', '+2%'],
+] as const)('the exit a %s was offered follows its price after a change of unit, and a typed one stays', (side, step) => {
+  localStorage.setItem('intafaced:switch:one-line', 'on');
+  const partial = <T,>(some: Partial<T>): T => some as T,
+    live = <T,>(value: T): Live<T> => {
+      const now = { is: 'known', value, at: 1 } as const;
+      return { read: () => now, watch: () => () => undefined };
+    },
+    none = live([]),
+    asked: Draft[] = [],
+    asset = partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', main: 'BTC-PERP', markets: ['BTC-PERP'], future: 'BTC-PERP' }),
+    market = partial<Market>({
+      id: 'BTC-PERP',
+      base: 'BTC',
+      quote: 'USDC',
+      kind: 'perp',
+      open: true,
+      maxLeverage: 40,
+      sizeStep: '0.001',
+      priceStep: () => '1',
+      minValue: '10',
+    }),
+    quote = live(partial<Quote>({ mark: '100000', bid: '99999', ask: '100000', high24h: '101000', low24h: '99000', change24h: '0' })),
+    plug = partial<Plug>({
+      mode: 'test',
+      account: live(partial<Account>({ equity: '10000', free: '10000', marginUsed: '0' })),
+      positions: none,
+      orders: none,
+      holdings: none,
+      fills: none,
+      markets: live([market]),
+      quote: () => quote,
+      book: () => live({ bids: [], asks: [] }),
+      candles: () => Object.assign(live([]), { older: async () => false }),
+      kept: <T,>(name: string, first: T) => ({ ...live(name === 'phone:order-unit' ? ('loss' as T) : first), set: () => undefined }),
+      preview: (draft) => (asked.push(draft), partial<Preview>({ problems: [], liquidation: { before: null, after: null } })),
+      daily: partial<NonNullable<Plug['daily']>>({ asset: () => live(asset), assets: none }),
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    press = (name: string) => {
+      const button = [...box.querySelectorAll('button')].find((b) => b.textContent === name);
+      if (!button) throw new Error(`No button ${name}`);
+      act(() => button.click());
+    },
+    field = () => box.querySelector<HTMLInputElement>(`[aria-label="Auto-${side === 'long' ? 'sell' : 'close'}, a price"]`)!,
+    write = (input: HTMLInputElement, value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }),
+    last = () => {
+      const draft = asked.at(-1);
+      if (draft?.do !== 'open') throw new Error('No order was asked about');
+      return { price: Number(draft.price), stop: Number(draft.stop) };
+    },
+    clear = ({ price, stop }: { price: number; stop: number }) => (side === 'long' ? stop < price : stop > price);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <TradeForm page={{ k: 'trade', id: 'BTC', market: 'BTC-PERP', side }} at={0} />
+        </HouseIs.Provider>,
+      ),
+    );
+    press('Details');
+    const offered = field().value;
+    press('Worth');
+    // the unit alone changes nothing
+    expect(field().value).toBe(offered);
+    write(box.querySelector('input')!, '60');
+    press('At a price');
+    press(step);
+    expect(clear(last())).toBe(true);
+    write(field(), side === 'long' ? '90000' : '110000');
+    press(side === 'long' ? '−5%' : '+5%');
+    expect(last().stop).toBe(side === 'long' ? 90000 : 110000);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    localStorage.clear();
+  }
+});
