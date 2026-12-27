@@ -2,22 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { dec, str, sumOf } from '../../../data/decimal';
 import type { VenueFill } from '../../../features/trade/venue-api';
 import type { Trade } from '../../plug';
-import {
-  activityFile,
-  activityOf,
-  coinsSold,
-  daysOf,
-  resultsBaseOf,
-  resultsFromBase,
-  resultsOf,
-  rowsOf,
-  sumsOf,
-  uncounted,
-  understood,
-  yearFile,
-  yearsOf,
-  type Row,
-} from './activity';
+import { activityFile, coinsSold, rowsOf, sumsOf, uncounted, type Row } from './activity';
+import { activityOf, daysOf, resultsBaseOf, resultsFromBase, resultsOf, understood, yearFile, yearsOf } from './activity-late';
 import { ago, cost, DAY, fill, hash, month, moved, none, NOW, passed, past, price, soldOut } from './month.testkit';
 import { movedOf, namedIn, type Left } from './moved';
 import { changeOf } from './past';

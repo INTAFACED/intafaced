@@ -93,8 +93,10 @@ function history(owner: string) {
   w.answers.set('passage', ok(passage));
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetModules();
+  // The code of the days, the results and the years is here, as it is for whoever has looked around for a moment. Before that: `activity-comes.test.ts`.
+  await (await import('./activity-comes')).late.ask();
   w.answers.clear();
   w.answers.set('months', ok({ opening: null, months: [] }));
   w.readings.clear();
@@ -1067,6 +1069,7 @@ describe('whose money it is', () => {
     });
 
     vi.resetModules();
+    await (await import('./activity-comes')).late.ask();
     w.readings.clear();
     const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
     const move = (moveId: string, kind: string, direction: string, amount: string, days: number) => ({
@@ -1442,6 +1445,49 @@ describe('whose money it is', () => {
     }
     w.venueSays.set({ missing: 'unread', why: 'No answer.' });
     expect(await texts()).toEqual(['money.unread', 'money.unread']);
+  });
+  // Catches: the lines waiting for the code of the days, a room without a word while that is held back or was dropped, and a file of a year that is lost with it.
+  it('has the lines at once and the days, the results and a typed search as soon as their code is here, also after it was dropped', async () => {
+    const { createLate } = await import('./activity-comes');
+    const code = await import('./activity-late');
+    const tries: { arrive(): void; fail(): void }[] = [];
+    const late = createLate(
+      () => new Promise((resolve, reject) => tries.push({ arrive: () => resolve(code), fail: () => reject(new Error('offline')) })),
+    );
+    vi.resetModules();
+    vi.doMock('./activity-comes', () => ({ late }));
+    try {
+      account('0xann', 'ann', '1020.5');
+      history('0xann');
+      const { drawn, moneyWith } = await import('./rooms');
+      const money = moneyWith();
+      const waits = [drawn, money.days!('1M'), money.years!, money.results('1W'), money.activity({ text: '1000' })];
+      const says = () => waits.map((one) => one.read().is);
+      const each = (is: string) => waits.map(() => is);
+      const look = () => waits.map((one) => one.watch(() => undefined));
+      const leave = look();
+      expect(money.activity().read()).toMatchObject({ is: 'known', value: { lines: [{ amount: '1000' }], sums: { in: '1000' } } });
+      expect(await money.file({ activity: {} })).toMatchObject({ name: 'intafaced-activity.csv' });
+      expect([says(), tries.length]).toEqual([each('loading'), 1]);
+
+      const [year, typed] = [money.file({ year: '2026' }), money.file({ activity: { text: '1000' } })];
+      tries[0]!.fail();
+      expect([await year, await typed]).toMatchObject([{ refused: 'money.unread' }, { refused: 'money.unread' }]);
+      expect(says()).toEqual(each('unknown'));
+      expect(money.activity().read()).toMatchObject({ is: 'known' });
+
+      for (const end of leave) end();
+      const again = money.file({ activity: { text: '1000' } });
+      const stop = look();
+      expect([says(), tries.length]).toEqual([each('loading'), 2]);
+      tries[1]!.arrive();
+      expect(await again).toMatchObject({ name: 'intafaced-activity.csv', text: expect.stringContaining(',1000,') });
+      expect(says()).toEqual(each('known'));
+      expect(money.activity({ text: 'nothing like it' }).read()).toMatchObject({ value: { lines: [] } });
+      for (const end of stop) end();
+    } finally {
+      vi.doUnmock('./activity-comes');
+    }
   });
   it('shows the lines it has and names what is missing, but books no day from half a list', async () => {
     account('0xann', 'ann', '1020.5');

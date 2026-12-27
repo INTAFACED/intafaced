@@ -15,23 +15,9 @@ import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, live, LOADING, map, perKey, perKeyLately, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
-import {
-  activityFile,
-  activityOf,
-  begins,
-  bookedOf,
-  coinsSold,
-  daysOf,
-  NOT_REAL,
-  resultsBaseOf,
-  resultsFromBase,
-  rowsOf,
-  statementFile,
-  uncounted,
-  yearFile,
-  yearsOf,
-  type Row,
-} from './activity';
+import { activityFile, begins, coinsSold, linesOf, NOT_REAL, rowsOf, statementFile, uncounted, type Row } from './activity';
+import { late as lateCode } from './activity-comes';
+import type { ResultsBase } from './activity-late';
 import { copyStands } from './copied';
 import { flying, gaps, mayLeave, places } from './index';
 import { listed, passing, type Listed } from './lists';
@@ -114,6 +100,7 @@ const told = derive((get): Answer<Told> => {
   if (late && moved.length === 0) return LOADING;
   const copied = copyStands(get);
   if (!has(copied)) return copied;
+  lateCode.atRest();
   return {
     ...lists,
     value: {
@@ -133,6 +120,14 @@ const told = derive((get): Answer<Told> => {
     },
   };
 });
+
+type Late = typeof import('./activity-late');
+/** What needs the code that comes later (`activity-comes.ts`). The lists it is made from are asked for meanwhile. */
+const latePart = <T>(work: (get: Get, code: Late) => Answer<T>): Live<T> =>
+  part((get) => {
+    get(told);
+    return lateCode.needs(get, (code) => work(get, code));
+  });
 
 /** External: Hyperliquid lists the newest 10,000 fills of an account and no older one. */
 const MOST_FILLS = 10_000;
@@ -168,6 +163,7 @@ export const weekFees = part((get): Answer<readonly Paid[]> => {
 });
 
 const PAGE = 100;
+const isTyped = (ask: ActivityAsk): boolean => !!ask.text?.trim();
 type Shown = { count: number; whole: boolean; today: Time };
 const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> } => {
   const ask = JSON.parse(key) as ActivityAsk;
@@ -182,19 +178,22 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
   };
   // what trades and funding come to needs only the lists of the exchange
   const only = ask.what === 'trades' || ask.what === 'funding' || ask.market !== undefined;
-  const found = kept(({ rows, count, gaps, coming, whole, today }: Pick<Told, 'rows' | 'gaps' | 'coming'> & Shown) => {
-    const { sums, ...all } = activityOf(rows, ask, count, gaps, today);
+  const typed = isTyped(ask);
+  type Found = Pick<Told, 'rows' | 'gaps' | 'coming'> & Shown & { code: Late | null };
+  const found = kept(({ rows, count, gaps, coming, whole, today, code }: Found) => {
+    const { sums, ...all } = code ? code.activityOf(rows, ask, count, gaps, today) : linesOf(rows, ask, count, gaps);
     // each line is right by itself, and what they come to together is only said once all of them are here
     return { ...all, sums: whole ? sums : null, ...(coming.length > 0 ? { coming } : {}) };
   });
-  const lines = part((get) => {
+  const linesNow = (get: Get, code: Late | null) => {
     const count = get(shown);
     return map(get(told), (now) => {
       const { rows, gaps, coming, late } = now;
       const whole = !late && (only ? unbooked(now, true) === null : now.silent.length === 0);
-      return found({ rows, count, gaps, coming, whole, today: begins(Date.now(), 'day') });
+      return found({ rows, count, gaps, coming, whole, today: begins(Date.now(), 'day'), code });
     });
-  });
+  };
+  const lines = part((get) => (typed ? lateCode.needs(get, (code) => linesNow(get, code)) : linesNow(get, null)));
   return {
     ...lines,
     // every list is read whole, so older lines are here already and only have to be shown
@@ -213,29 +212,31 @@ const everything = (range: Range) => pastFor(`${range} everything`);
 const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;
 
 const resultsFor = perKey((range) => {
-  const baseFor = kept(({ since, rows, trades }: { since: Time; rows: Told['rows']; trades: Told['trades'] }) =>
-    resultsBaseOf(since, rows, trades),
+  const baseFor = kept(({ code, since, rows, trades }: { code: Late; since: Time; rows: Told['rows']; trades: Told['trades'] }) =>
+    code.resultsBaseOf(since, rows, trades),
   );
   const computed = kept(
     ({
+      code,
       first,
       last,
       base,
       held,
     }: {
+      code: Late;
       first: ReturnType<typeof within>[number];
       last: ReturnType<typeof within>[number];
-      base: ReturnType<typeof resultsBaseOf>;
+      base: ResultsBase;
       held: readonly { symbol: string; unrealisedPnl: string }[];
     }) =>
-      resultsFromBase(
+      code.resultsFromBase(
         first,
         last,
         base,
         held.map((one) => ({ market: one.symbol, profit: one.unrealisedPnl })),
       ),
   );
-  return part((get) => {
+  return latePart((get, code) => {
     if (!isHere(get, beganBy(range as Range))) return LOADING;
     const now = get(told);
     const out = has(now) ? unbooked(now.value) : null;
@@ -243,17 +244,17 @@ const resultsFor = perKey((range) => {
     return all([answer(get(everything(range as Range))), now, account.heldPositions(get)], (past, now, held) => {
       const moments = within(past, range as Range);
       const first = moments[0]!;
-      const base = baseFor({ since: first.t, rows: now.rows, trades: now.trades });
-      return computed({ first, last: moments.at(-1)!, base, held });
+      const base = baseFor({ code, since: first.t, rows: now.rows, trades: now.trades });
+      return computed({ code, first, last: moments.at(-1)!, base, held });
     });
   });
 });
 const daysFor = perKey((key) => {
   const [range, by] = key.split(' ') as [Range, 'day' | 'week' | 'month'];
-  const days = kept(({ rows, trades, since, today }: Pick<Told, 'rows' | 'trades'> & { since: Time; today: Time }) =>
-    daysOf(rows, trades, since, today, by),
+  const days = kept(({ code, rows, trades, since, today }: Pick<Told, 'rows' | 'trades'> & { code: Late; since: Time; today: Time }) =>
+    code.daysOf(rows, trades, since, today, by),
   );
-  return part((get) => {
+  return latePart((get, code) => {
     const [now, past] = [get(told), answer(get(everything(range)))];
     if (!has(now)) return now;
     if (now.value.late || (!has(past) && past.missing === 'loading')) return LOADING;
@@ -263,14 +264,14 @@ const daysFor = perKey((key) => {
     // what was booked stands in the lists also when nobody knows what everything was worth then, or only from later on: the days hold all of it, and add
     // up to the sum over them. A deposit alone begins no calendar.
     let earliest = time;
-    for (const at of bookedOf(now.value.rows)) if (at < earliest) earliest = at;
+    for (const at of code.bookedOf(now.value.rows)) if (at < earliest) earliest = at;
     const first = Math.max(earliest - 1, time - LONG[range] * 86_400_000);
     // the first day is a whole one, like all the others: it says so, and every list of days then has the same sum for it
     const since = begins(has(past) ? Math.min(first, within(past.value, range)[0]!.t) : first, by);
     const why = uncounted(now.value.rows.filter((one) => one.at >= since));
     if (why !== null) return { missing: 'unread', why };
     const { rows, trades } = now.value;
-    return { ...now, value: days({ rows, trades, since, today: begins(time, 'day') }) };
+    return { ...now, value: days({ code, rows, trades, since, today: begins(time, 'day') }) };
   });
 });
 
@@ -279,23 +280,23 @@ const daysFor = perKey((key) => {
  * anything was booked first, so it doesn't wait for what everything was worth back then.
  */
 const drawnOf = kept(
-  ({ rows, trades, untold, gaps, today }: Pick<Told, 'rows' | 'trades' | 'untold' | 'gaps'> & { today: Time }): Drawn => {
-    const { lines, more } = activityOf(rows, {}, PAGE, gaps, today);
+  ({ code, rows, trades, untold, gaps, today }: Pick<Told, 'rows' | 'trades' | 'untold' | 'gaps'> & { code: Late; today: Time }): Drawn => {
+    const { lines, more } = linesOf(rows, {}, PAGE, gaps);
     const why = uncounted(rows);
     if (why !== null) return { days: [], weeks: [], uncounted: why, trades, untold, lines, more, gaps };
     let first = today;
-    for (const at of bookedOf(rows)) if (at < first) first = at;
-    const by = (one: 'day' | 'week') => daysOf(rows, trades, first, today, one);
+    for (const at of code.bookedOf(rows)) if (at < first) first = at;
+    const by = (one: 'day' | 'week') => code.daysOf(rows, trades, first, today, one);
     return { days: by('day'), weeks: by('week'), trades, untold, lines, more, gaps };
   },
 );
-export const drawn = part((get): Answer<Drawn> => {
+export const drawn = latePart((get, code): Answer<Drawn> => {
   const now = get(told);
   if (!has(now)) return now;
   if (now.value.late) return LOADING;
   const out = unbooked(now.value);
   const { rows, trades, untold, gaps } = now.value;
-  return out === null ? { ...now, value: drawnOf({ rows, trades, untold, gaps, today: begins(Date.now(), 'day') }) } : unread(out);
+  return out === null ? { ...now, value: drawnOf({ code, rows, trades, untold, gaps, today: begins(Date.now(), 'day') }) } : unread(out);
 });
 
 /** A correction that is gone again a moment later was a list that came late. So a new one waits this long, and until then what was told last stays. */
@@ -338,8 +339,10 @@ const statements = part((get): Answer<readonly Statement[]> => {
   if (own?.months && next && !past.late && !past.value.partial) keep(own.whose, next);
   return { ...past, value };
 });
-const yearsKept = kept(({ rows, trades, today }: Pick<Told, 'rows' | 'trades'> & { today: Time }) => yearsOf(rows, trades, today));
-const years = part((get): Answer<readonly Year[]> => {
+const yearsKept = kept(({ code, rows, trades, today }: Pick<Told, 'rows' | 'trades'> & { code: Late; today: Time }) =>
+  code.yearsOf(rows, trades, today),
+);
+const years = latePart((get, code): Answer<readonly Year[]> => {
   const now = get(told);
   if (!has(now)) return now;
   const { rows, trades, silent, late, fills } = now.value;
@@ -349,7 +352,7 @@ const years = part((get): Answer<readonly Year[]> => {
     return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so a year can’t be added up.' };
   const why = uncounted(rows);
   if (why !== null) return { missing: 'unread', why };
-  return { ...now, value: yearsKept({ rows, trades, today: begins(Date.now(), 'day') }) };
+  return { ...now, value: yearsKept({ code, rows, trades, today: begins(Date.now(), 'day') }) };
 });
 
 // ---------------------------------------------------------------- moving
@@ -479,7 +482,7 @@ const ready = <T>(one: Live<T>): T | null => {
   const now = one.read();
   return 'value' in now ? now.value : null;
 };
-function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
+function fileWith(of: Parameters<Money['file']>[0], code: Late | null): Promise<Paper | Refused> {
   const says = venueSays.read();
   if (!has(says)) return Promise.resolve(NOT_YET);
   const paper = (name: string, text: string): Paper => ({
@@ -494,12 +497,19 @@ function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
   }
   if ('year' in of) {
     const one = ready(years)?.find((row) => row.id === of.year);
-    return Promise.resolve(one && has(now) ? paper(one.id, yearFile(one, now.value.trades, now.value.unshared)) : NOT_YET);
+    return Promise.resolve(one && has(now) && code ? paper(one.id, code.yearFile(one, now.value.trades, now.value.unshared)) : NOT_YET);
   }
   if (!has(now)) return Promise.resolve(NOT_YET);
   const { rows, gaps: left, coming } = now.value;
-  const all = activityOf(rows, of.activity, rows.length, [...coming, ...left], Date.now());
+  const [ask, unlisted] = [of.activity, [...coming, ...left]];
+  const all = code ? code.activityOf(rows, ask, rows.length, unlisted, Date.now()) : linesOf(rows, ask, rows.length, unlisted);
   return Promise.resolve(paper('activity', activityFile(coming.length > 0 ? { ...all, sums: null } : all)));
+}
+
+/** A year and a typed search need the code that comes later. Every other file is made at once. */
+function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
+  const later = 'year' in of || ('activity' in of && isTyped(of.activity));
+  return later ? lateCode.ask().then((code) => (code ? fileWith(of, code) : NOT_YET)) : fileWith(of, null);
 }
 
 // ---------------------------------------------------------------- all of it
