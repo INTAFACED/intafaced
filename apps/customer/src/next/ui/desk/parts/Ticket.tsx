@@ -26,6 +26,7 @@ import { IfItMoves } from './Borrowed';
 import { DESK_URGENCY_RANK, TicketOneLine, useDeskOneLine, useDeskTicketGate } from '../one-line';
 import { urgencyOf } from '../../../base/one-line';
 import type { Bill, Live, Market } from '../../../plug';
+import type { Before } from '../../../plug/copy.ts';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
 import { abs, cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
@@ -63,6 +64,7 @@ export { Field };
 /** The exchange fires a stop or a target of a perpetual by its mark price, not by the last trade. */
 const NO_BILLS: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
 const NO_PLACES: Live<readonly unknown[]> = still<readonly unknown[]>({ is: 'known', value: [], at: 0 });
+const NOT_BORROWED: Live<Before | null> = still<Before | null>({ is: 'known', value: null, at: 0 });
 const STILL_ZERO: Live<number> = still<number>({ is: 'known', value: 0, at: 0 });
 const NO_SAFE_SETTING: Live<SafeMoneySetting> = still<SafeMoneySetting>({
   is: 'known',
@@ -75,7 +77,8 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
   const p = usePlug(),
     positions = useFeed(p.positions),
     orders = useFeed(p.orders),
-    fills = useFeed(p.fills);
+    fills = useFeed(p.fills),
+    older = val(useFeed<Before | null>(p.borrowed?.before ?? NOT_BORROWED))?.older;
   const { pos, quote: q } = t;
   const read = pos?.guardsRead === 'old' ? asRead : coverage,
     stop = pos && read(pos),
@@ -149,7 +152,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
                 </Pair>
               ))
             ) : (
-              <Pair name={m.base}>None</Pair>
+              <Pair name={m.base}>{older ? 'Reading older ones' : 'None'}</Pair>
             )}
           </Buffered>
         </div>
