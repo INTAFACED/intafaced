@@ -1,5 +1,5 @@
 const T = await open('phone'); const p = T.page;
-const amt = p.getByLabel('Amount').filter({visible:true}).last(); await amt.fill('17.17'); await p.waitForTimeout(3000);
+const amt = p.getByRole('textbox', {name:'Amount', exact:true}).filter({visible:true}).last(); await amt.fill('17.17'); await p.waitForTimeout(3000);
 await T.snap('withdraw-form-empty-wallet');
-print((await p.locator('body').innerText()).slice(-1200));
+print((await p.locator('body').innerText()).slice(-900));
 print(await p.locator('button:visible').allInnerTexts());
