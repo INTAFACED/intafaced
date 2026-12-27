@@ -65,6 +65,11 @@ export function LeftToday() {
   const { done, met, today, dayLoss } = rules,
     limit = dayLoss.now;
   if (done !== null && done > now) return <button onClick={() => popup('search', 'done ')}>Done until {moment(done, now)}</button>;
+  const first = limit ? null : dayLoss.coming;
+  if (first?.to)
+    return (
+      <button onClick={() => popup('search', 'day limit ')}>{`Day limit ${cash(first.to.most)} from ${moment(first.at, now)}`}</button>
+    );
   if (!limit) return null;
   const left = today.lost === null ? null : sub(limit.most, today.lost);
   return (

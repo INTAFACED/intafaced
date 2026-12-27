@@ -83,6 +83,8 @@ describe('desk & home one-line press routing', () => {
     };
     runDeskLinePress(dayOffer, plug, shell, []);
     expect(shell.popup).toHaveBeenCalledWith('search', 'day limit 500');
+    runDeskLinePress({ ...dayOffer, press: { open: 'day-limit', most: '500', from: 'tomorrow' } }, plug, shell, []);
+    expect(shell.popup).toHaveBeenLastCalledWith('search', 'day limit 500 from tomorrow');
 
     const dayReached: Line = {
       id: 'day:reached:2026-12-26',
