@@ -1,34 +1,50 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { classify, SHARD_COUNT, shardMatrix } from './ci-affected.mjs';
 import { shardList, testPackages } from './test-shards.mjs';
 import { affectedPackagesForTask, exactCrossReadEdgesForFiles, loadWorkspace, scanFileExactCrossReads } from './workspace-graph.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const TURBO_BIN = join(ROOT, 'node_modules', '.bin', 'turbo');
-const runTurbo = (args) =>
-  existsSync(TURBO_BIN)
-    ? execFileSync(TURBO_BIN, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })
-    : execFileSync('pnpm', ['-s', 'turbo', ...args], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+/** turbo's own program. `.bin/turbo` starts a shell and a Node first, only to find it. */
+const turboProgram = () => {
+  const bin = join(ROOT, 'node_modules', '.bin', 'turbo');
+  try {
+    const ofTurbo = createRequire(createRequire(join(ROOT, 'package.json')).resolve('turbo/package.json'));
+    return ofTurbo.resolve(`@turbo/${process.platform}-${process.arch === 'x64' ? '64' : process.arch}/bin/turbo`);
+  } catch {
+    return bin;
+  }
+};
+const TURBO_BIN = turboProgram();
+const run = promisify(execFile);
+const runTurbo = async (args) => {
+  const [bin, all] = existsSync(TURBO_BIN) ? [TURBO_BIN, args] : ['pnpm', ['-s', 'turbo', ...args]];
+  return (await run(bin, all, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })).stdout;
+};
 const ws = loadWorkspace(ROOT);
 const crossReads = scanFileExactCrossReads(ROOT, ws);
 
 // Catches: pure-Node workspace-graph.mjs diverging from turbo's reverse-dependency graph and dropping a dependent package from CI.
-test('workspace-graph matches turbo --dry-run=json 1:1 on test tasks and customer build reach', () => {
-  for (const dir of ['packages/ui', 'packages/money-math', 'apps/customer', 'services/svc-protocol', 'packages/db']) {
+test('workspace-graph matches turbo --dry-run=json 1:1 on test tasks and customer build reach', async () => {
+  const dirs = ['packages/ui', 'packages/money-math', 'apps/customer', 'services/svc-protocol', 'packages/db'];
+  const dryRun = async (task, dir) => JSON.parse(await runTurbo(['run', task, '--dry-run=json', `--filter=...{./${dir}}`]));
+  // None of these questions needs another's answer, so turbo is asked all of them at once.
+  const answers = await Promise.all(dirs.map((dir) => Promise.all([dryRun('test', dir), dryRun('build', dir)])));
+  for (const [i, dir] of dirs.entries()) {
+    const [dry, dryBuild] = answers[i];
     const ours = affectedPackagesForTask([`${dir}/src/index.ts`], { root: ROOT, ws, task: 'test', crossReads: [] }).packages;
-    const dry = JSON.parse(runTurbo(['run', 'test', '--dry-run=json', `--filter=...{./${dir}}`]));
     const turboPkgs = [
       ...new Set((dry.tasks || []).filter((t) => t.task === 'test' && t.command && t.command !== '<NONEXISTENT>').map((t) => t.package)),
     ].sort();
     assert.deepEqual(ours, turboPkgs, `test mismatch for ${dir}`);
 
     const oursBuild = affectedPackagesForTask([`${dir}/src/index.ts`], { root: ROOT, ws, task: 'build', crossReads: [] }).packages;
-    const dryBuild = JSON.parse(runTurbo(['run', 'build', '--dry-run=json', `--filter=...{./${dir}}`]));
     const turboBuildsCustomer = (dryBuild.tasks || []).some((t) => t.task === 'build' && t.package === '@intafaced/customer');
     assert.equal(oursBuild.includes('@intafaced/customer'), turboBuildsCustomer, `customer build reach mismatch for ${dir}`);
   }
