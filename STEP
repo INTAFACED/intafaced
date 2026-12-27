@@ -1,14 +1,15 @@
 const { origin } = new URL(page.url());
-const look = async (where, box) => {
-  for (const line of ['nvidia', 'gold', 'show me nvidia and gold', 'open btc, eth and sol', 'btc and blorf']) {
-    await page.keyboard.press('Control+a');
-    await page.keyboard.type(line);
-    await page.waitForTimeout(600);
-    print(where, line, '=>', (await page.evaluate((s) => (document.querySelector(s) ?? document.querySelector('[role=dialog],dialog[open]') ?? document.body).innerText, box)).replace(/\s+/g, ' ').slice(0, 300));
-    await t.snap(where + '-' + line.replace(/\W+/g, '-'));
-  }
-};
-await page.keyboard.press('Escape');
-await page.keyboard.press('Control+k');
-await page.waitForTimeout(800);
-await look('home', '[role=listbox]');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.goto(origin + '/trade/perp');
+await page.waitForTimeout(8000);
+print(page.url());
+const charts = () => page.evaluate(() => [...document.querySelectorAll('[data-box]')].filter((x) => x.dataset.box.startsWith('chart') && x.offsetParent).map((x) => x.dataset.box + ': ' + x.innerText.replace(/\s+/g, ' ').slice(0, 34)));
+const type = async (line) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(700); await page.keyboard.press('Control+a'); await page.keyboard.type(line); await page.waitForTimeout(700); print(line, '=>', (await page.evaluate(() => (document.querySelector('.inkbody') ?? document.body).innerText)).replace(/\s+/g, ' ').slice(0, 330)); };
+const all = async () => { await page.waitForTimeout(1500); print(JSON.stringify(await charts())); };
+await all();
+await t.snap('desk-before');
+await type('show me nvidia and gold'); await t.snap('desk-search'); await page.keyboard.press('Enter'); await all();
+print(page.url()); await t.snap('desk-after');
+await page.keyboard.press('Alt+z'); await all(); await t.snap('desk-undone');
+await type('btc, eth, sol and gold'); await page.keyboard.press('Enter'); await all();
+await type('btc and blorf'); await page.keyboard.press('Enter'); await page.waitForTimeout(400); await t.snap('desk-unknown'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await all();
