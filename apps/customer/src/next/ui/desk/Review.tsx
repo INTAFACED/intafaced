@@ -2008,7 +2008,14 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       <Pair name="Entry">{price(r.entry)}</Pair>
       <HoldingCost r={r} />
       <div className="stopField" onKeyDown={enters}>
-        <Field step={m?.priceStep(valid(stop) ? stop : r.mark)} label={stopFormLabel(r.side)} value={stop} change={setStop}>
+        <Field
+          // Whoever asked for this window wants to change the price. One who brought a new price goes on from the button.
+          startHere={!(initialStop && canEdit)}
+          step={m?.priceStep(valid(stop) ? stop : r.mark)}
+          label={stopFormLabel(r.side)}
+          value={stop}
+          change={setStop}
+        >
           <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
         </Field>
         {proposed && <small className="warn">Not set yet</small>}

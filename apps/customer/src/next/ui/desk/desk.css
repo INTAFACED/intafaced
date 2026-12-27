@@ -1708,6 +1708,9 @@
     width: 52px;
     text-align: right;
   }
+  & .longStep .grouping {
+    width: 60px;
+  }
   & .watch .head select {
     appearance: none;
   }
