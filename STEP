@@ -2,7 +2,6 @@ const fs=await import('node:fs'); const files={"README.md":"# The speed ruler\n\
 put('apps/customer/speed'); const own='apps/customer/speed-'+Date.now(); put(own);
 const fresh=(f)=>import(process.cwd()+'/'+own+'/'+f);
 const { spawnSync } = await import('node:child_process');
-// the desk of a visitor: only what a visitor sees there
 const src=fs.readFileSync('apps/customer/speed/screens.mjs','utf8'); fs.writeFileSync('apps/customer/speed/screens.mjs', src.replace("stands: [/Order book/, /Long\\s+0\\.02/, /Review/, /4\\d,\\d{3}\\s+\\d+\\.\\d{5}/]","stands: [/Order book/, /4\\d,\\d{3}\\s+\\d+\\.\\d{5}/]"));
 const go=(f,x)=>{const s=Date.now(); const r=spawnSync(process.execPath,['apps/customer/speed/'+f,'--dist','/tmp/x10-dist',...x],{encoding:'utf8',timeout:200000}); print('##',f,x.join(' '),Math.round((Date.now()-s)/1000)+' s', r.stderr.slice(-900)); print(r.stdout.slice(0,6000));};
-for (const line of ['50,20','10,40']) { go('time.mjs',['--only','laptop desk','--runs','3','--visitor','--line',line]); go('time.mjs',['--only','laptop desk','--runs','3','--visitor','--query','from=film','--line',line]); }
+for (const line of ['4,40','2,60']) { go('time.mjs',['--only','laptop desk','--runs','3','--visitor','--line',line]); go('time.mjs',['--only','laptop desk','--runs','3','--visitor','--query','from=film','--line',line]); }
