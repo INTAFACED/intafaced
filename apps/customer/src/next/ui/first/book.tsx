@@ -39,6 +39,7 @@ import {
   type House,
 } from '../columns/kit.tsx';
 import { baseOf, coinOf, known } from '../columns/trail.ts';
+import { later } from '../columns/later.tsx';
 import { hadWords, useHad, useWhy } from '../columns/state.tsx';
 import { Holds } from '../columns/holds.tsx';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
@@ -46,13 +47,13 @@ import { isOwn } from './own.ts';
 import { openedHere, ownFirst } from './opened-here.ts';
 import { Opens, type Any, type Open } from '../phone/opens.ts';
 import { Stop } from './risk.tsx';
-import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
 import { asOf, Scenario, PriceTotal, question, useQuestion, useScenario, exitWord } from './scenario.tsx';
 import { signedUsd, dateTime } from '../replay/format.ts';
 import { recentReplay, watchRecentReplay } from '../replay/recent.ts';
 
+const HalfOf = later(() => import('./half.tsx').then((m) => m.Half));
 const ANY = () => true;
 /** So long the figure of a read stands without its time beside it. */
 const AGO_MS = 60_000;
@@ -1045,6 +1046,7 @@ function Follow({ phone }: { phone: boolean }) {
   const positions = useKnown(original.positions);
   const saved = useMemo(() => original.kept?.('first-look-tools', { copy: 0, stop: false, half: false, opened: false }), [original]);
   const previous = useKnown(saved);
+  const half = HalfOf.useWay(!!made && !beside);
   if (!focus || !symbol || !made || (!ready && !editing)) return null;
   const done = previous?.copy === made.copied ? previous : { copy: made.copied, stop: false, half: false, opened: false };
   const used = (what: 'stop' | 'half' | 'opened') => saved?.set({ ...done, [what]: true });
@@ -1067,47 +1069,10 @@ function Follow({ phone }: { phone: boolean }) {
       </>
     );
   }
-  const query = 'close half of ' + symbol.toLowerCase();
-  // The same first match as the search line. Don't suggest it for two markets with the same name.
-  const match = done.half || beside ? null : formsOf(original, query)[0];
-  const draft = !match?.which && match?.page.k === 'sure' ? match.page.draft : null;
-  if (draft?.do === 'close' && draft.share === '0.5' && draft.market === focus.market) {
-    const preview = original.preview(draft);
-    if (
-      preview.size &&
-      cmp(preview.size, '0') > 0 &&
-      cmp(preview.size, focus.size) < 0 &&
-      !preview.problems.some((p) => p.weight === 'stops')
-    ) {
-      return (
-        <div className="ft-follow">
-          <p>
-            Closing half would leave you {focus.side}{' '}
-            <b>
-              {many(sub(focus.size, preview.size), 32)} {symbol}
-            </b>
-            .
-          </p>
-          <button
-            className="ft-query"
-            type="button"
-            onClick={() => {
-              showLine(original, query);
-              used('half');
-            }}
-          >
-            <span>{query}</span>
-            <b>See it ↗</b>
-          </button>
-        </div>
-      );
-    }
-  }
-  if (done.opened) return null;
   const detail = reading?.all.find((f) => f.market === focus.market && f.opens.to === 'break even');
   const unsure = positions?.some((p) => p.guardsRead === 'old' || p.guardsRead === 'unknown');
   const walk = !unsure && bare.length > 0 && phone;
-  return (
+  const otherwise = done.opened ? null : (
     <div className="ft-follow">
       <p>
         {walk
@@ -1136,4 +1101,8 @@ function Follow({ phone }: { phone: boolean }) {
       </button>
     </div>
   );
+  if (done.half || beside) return otherwise;
+  if (half.is) return <half.is {...{ original, focus, symbol, otherwise }} used={() => used('half')} />;
+  // Its file is asked for as soon as a copy stands, long before this. Without it the other offer stands here.
+  return half.failed ? otherwise : null;
 }
