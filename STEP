@@ -1,0 +1,8 @@
+t = await home(); page = t.page;
+print(page.url().replace(/https:\/\/[^/]+/,''));
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(8000);
+await page.getByRole('button', { name: /^SOL$/ }).first().click().catch(e=>print('no chip'));
+await page.waitForTimeout(3000);
+await t.snap('ticket-sol');
+print((await page.locator('body').innerText()).slice(0,1200));
+print(await page.locator('input:visible').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.name)+'='+e.value)));
