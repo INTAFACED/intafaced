@@ -160,9 +160,11 @@ jobs:
           fetch-depth: 2
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name != 'pull_request'
-        with:
-          fetch-depth: 0
-          filter: blob:none
+      # Which files changed needs main's last commits and their folders, not 2,000 branches back to the first day. A base further
+      # back than this counts as none, and then everything runs.
+      - name: Main's last 300 commits
+        if: github.event_name != 'pull_request'
+        run: git fetch --no-tags --quiet --depth=300 --filter=blob:none origin "$GITHUB_SHA" +refs/heads/main:refs/remotes/origin/main
       - name: What main's newest green run already tested
         id: base
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

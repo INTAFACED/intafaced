@@ -4,9 +4,10 @@ import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { bundleEntrypoint } from './test-entrypoint.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ENTRYPOINT = join(HERE, 'index.ts');
+let entrypoint: Awaited<ReturnType<typeof bundleEntrypoint>>;
 
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -38,6 +39,7 @@ function waitForListening(proc: ChildProcess): Promise<void> {
 }
 
 beforeAll(async () => {
+  entrypoint = await bundleEntrypoint();
   upstream = createServer((req, res) => {
     reached.push(req.url ?? '');
     res.writeHead(200, { 'content-type': 'application/json' });
@@ -48,7 +50,7 @@ beforeAll(async () => {
 
   const port = await freePort();
   base = `http://127.0.0.1:${port}`;
-  child = spawn(process.execPath, ['--import', 'tsx', ENTRYPOINT], {
+  child = spawn(process.execPath, [entrypoint.file], {
     cwd: join(HERE, '..'),
     env: {
       ...process.env,
@@ -75,6 +77,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   child?.kill();
+  entrypoint?.remove();
   child = null;
   await new Promise<void>((resolve) => (upstream ? upstream.close(() => resolve()) : resolve()));
   upstream = null;

@@ -14,7 +14,7 @@ const open = async (...args: Parameters<typeof Page.open>): Promise<Page> => {
   return page;
 };
 beforeAll(async () => {
-  w = await World.create(inject('postgres'), { blockSeconds: 1 });
+  w = await World.create(inject('postgres'), { blockSeconds: 0.2 });
   await w.start({ env: { PAYOUT_DESK_TWO_APPROVERS_FROM: '1000' } });
 });
 afterEach(async () => {
