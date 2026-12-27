@@ -1,4 +1,4 @@
-t = await home('laptop');
+t = await home('phone');
 const p = t.page ?? page; p.setDefaultTimeout(5000);
 const base = new URL(p.url()).origin, w = (ms) => p.waitForTimeout(ms);
 const seen = async (re, sel = 'button, summary, a, [role=button], [role=radio], [role=tab], label') => { const l = p.locator(sel).filter({ hasText: re }); for (let i = (await l.count()) - 1; i >= 0; i--) { const o = l.nth(i); if ((await o.isVisible().catch(() => false)) && !(await o.evaluate((e) => !!e.closest('[inert]') || e.disabled).catch(() => true))) return o; } return null; };
@@ -39,4 +39,4 @@ const round = async (coin, side, name) => {
   const h = await hold(/^Hold to (close|sell|buy)/i); await w(1500); await t.snap(name + '-2-closed'); await w(5000); print(name, 'held', h, '| watched', await watched());
   print(name, 'at', await homeNow(), '| list after closing:', await day()); await t.snap(name + '-3-home');
 };
-await round('ETH', 'Long', 'v-laptop');
+await round('XRP', 'Short', 'v-phone');
