@@ -74,6 +74,13 @@ const OWN_PRICES_MS = 5_000;
 /** A price that has not changed is told again this often, so a quiet market is never taken for one whose prices stopped. */
 const SAME_PRICES_AGAIN_MS = 15_000;
 const SENDS_PER_MINUTE = 1_200;
+/**
+ * External: the exchange takes in one message of a connection after another, about 65 a second (measured 27 Dec 2026). When all of a start went out at
+ * once, a book somebody asked for a moment later came behind all of them, up to 7.6 seconds late. With no more than this unanswered it comes after half
+ * a second, and the last of the start is there as soon as before.
+ */
+const MOST_UNANSWERED = 25;
+const ANSWERS_MS = 1_000;
 const MOST_FUNDING_PAGES = 20;
 const FUNDING_SETTLE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -132,6 +139,11 @@ interface Listing {
   readonly lists: ReadonlyMap<string, MarketList>;
 }
 
+interface Message {
+  readonly method: 'subscribe' | 'unsubscribe';
+  readonly wanted: Subscription;
+}
+
 interface Link {
   readonly socket: ReaderSocket;
   readonly startedMs: number;
@@ -139,6 +151,9 @@ interface Link {
   heardMs: number;
   movedMs: number;
   pingedMs: number;
+  /** Messages the exchange has not answered yet, and when it last answered one. */
+  unanswered: number;
+  answeredMs: number;
   fastPricesBroken: boolean;
   readonly pricesMs: Map<string, number>;
 }
@@ -184,7 +199,8 @@ export class MarketReader {
   private readonly wideBooks = new Map<string, { readonly atMs: number; readonly read: Promise<RealBook> }>();
   private readonly coins = new Map<string, Coin>();
   private readonly asked = new Map<string, Subscription>();
-  private queue: { readonly method: 'subscribe' | 'unsubscribe'; readonly wanted: Subscription }[] = [];
+  /** What waits to be sent: the lists of prices and the books go before the rest. */
+  private readonly queues: Readonly<Record<'first' | 'then', Message[]>> = { first: [], then: [] };
   private readonly warnedMs = new Map<string, number>();
   private mostTraded: readonly string[] = [];
   /** The coins whose order book is read. Null: of every coin. */
@@ -520,6 +536,8 @@ export class MarketReader {
       heardMs: now,
       movedMs: now,
       pingedMs: now,
+      unanswered: 0,
+      answeredMs: now,
       fastPricesBroken: false,
       pricesMs: new Map(),
     };
@@ -568,7 +586,7 @@ export class MarketReader {
   private dropLink(): void {
     const link = this.link;
     this.link = null;
-    this.queue = [];
+    this.queues.first.length = this.queues.then.length = 0;
     for (const wanted of this.asked.values()) if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
     this.asked.clear();
     if (link === null) return;
@@ -644,7 +662,7 @@ export class MarketReader {
     const wanted = { type: 'l2', coin: coin.name } as const;
     if (!this.asked.has(keyOf(wanted))) return;
     coin.renewAtMs = NEVER;
-    this.queue.push({ method: 'unsubscribe', wanted }, { method: 'subscribe', wanted });
+    this.queueOf(wanted).push({ method: 'unsubscribe', wanted }, { method: 'subscribe', wanted });
     this.flush();
   }
 
@@ -670,16 +688,21 @@ export class MarketReader {
     this.unask({ type: 'trades', coin: coin.name });
   }
 
+  /** All messages about the same thing stand in the same queue, so they go out in the order they came. */
+  private queueOf({ type }: Subscription): Message[] {
+    return type === 'activeAssetCtx' || type === 'trades' ? this.queues.then : this.queues.first;
+  }
+
   private ask(wanted: Subscription): void {
     if (this.asked.has(keyOf(wanted))) return;
     this.asked.set(keyOf(wanted), wanted);
-    this.queue.push({ method: 'subscribe', wanted });
+    this.queueOf(wanted).push({ method: 'subscribe', wanted });
   }
 
   private unask(wanted: Subscription): void {
     if (!this.asked.delete(keyOf(wanted))) return;
     if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
-    this.queue.push({ method: 'unsubscribe', wanted });
+    this.queueOf(wanted).push({ method: 'unsubscribe', wanted });
   }
 
   /** Gives each coin its place in the list, and subscribes to what the coins need. */
@@ -740,11 +763,12 @@ export class MarketReader {
   private flush(): void {
     const { link } = this;
     if (link?.open !== true) return;
-    while (this.sends.waitMs(1, SENDS_PER_MINUTE) === 0) {
-      const next = this.queue.shift();
+    while (link.unanswered < MOST_UNANSWERED && this.sends.waitMs(1, SENDS_PER_MINUTE) === 0) {
+      const next = this.queues.first.shift() ?? this.queues.then.shift();
       if (next === undefined) return;
       const { method, wanted } = next;
       if (!this.send(streamMessage(method, wanted))) return;
+      link.unanswered += 1;
       if (method !== 'subscribe' || wanted.type === 'assetCtxs' || wanted.type === 'activeAssetCtx' || wanted.type === 'fastAssetCtxs')
         continue;
       const coin = this.coins.get(wanted.coin);
@@ -757,6 +781,13 @@ export class MarketReader {
         coin.renewAtMs = this.clock() + Math.min(RENEW_MAX_MS, WHOLE_BOOK_MS * 2 ** coin.renewals);
       }
     }
+  }
+
+  /** The exchange has taken in one more of our messages, whatever it said to it. */
+  private answered(link: Link, now: number): void {
+    link.unanswered = Math.max(0, link.unanswered - 1);
+    link.answeredMs = now;
+    this.flush();
   }
 
   private send(message: string): boolean {
@@ -805,6 +836,8 @@ export class MarketReader {
       link.pingedMs = now;
       if (!this.send(PING)) return;
     }
+    // One that never says so doesn't hold up the rest.
+    if (now - link.answeredMs >= ANSWERS_MS) link.unanswered = 0;
     this.flush();
     this.charts.tick(this.mostTraded);
   }
@@ -830,8 +863,11 @@ export class MarketReader {
     else if (channel === 'assetCtxs') this.onPrices(link, payload ?? null, now);
     else if (channel === 'activeAssetCtx') this.onOwnPrices(payload ?? null, now);
     else if (channel === 'fastAssetCtxs') this.onFastPrices(link, payload ?? null, now);
-    else if (channel === 'error')
+    else if (channel === 'subscriptionResponse') this.answered(link, now);
+    else if (channel === 'error') {
       this.warnOnce('error', `market reader: the exchange refused a message: ${JSON.stringify(payload).slice(0, 200)}`);
+      this.answered(link, now);
+    }
   }
 
   private onL2(link: Link, payload: Json, now: number): void {

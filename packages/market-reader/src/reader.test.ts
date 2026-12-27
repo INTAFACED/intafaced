@@ -1,6 +1,6 @@
 import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeSocket, OWN_CTXS, fakeFetch, listings, type Answers } from './fake-exchange.testkit.js';
+import { FakeSocket, OWN_CTXS, ctx, fakeFetch, listings, type Answers } from './fake-exchange.testkit.js';
 import { MarketReader, type KeptCandles, type KeptChart, type RealCandle } from './index.js';
 
 const START = 1_797_960_000_000;
@@ -200,6 +200,33 @@ describe('the books somebody needs', () => {
     const again = last().subscribed().slice(before);
     expect(again).toContain('subscribe l2:ETH');
     expect(again.filter((said) => said.includes('IDLE'))).toEqual([]);
+  });
+
+  // Catches: the first people after a start being told for seven seconds that a market has no live price, because the book they need stands behind all that
+  // the start itself asks for (27 Dec 2026).
+  it('go before all that a start still has to ask for, and an exchange that confirms nothing gets everything too', async () => {
+    const many = Array.from({ length: 60 }, (_, i) => `M${i}`);
+    const universe = many.map((name) => ({ name, szDecimals: 1, maxLeverage: 20, marginTableId: 20 }));
+    const { last, reader } = await following(many, [], (body) =>
+      body.type === 'metaAndAssetCtxs' ? [{ universe, marginTables: [] }, many.map(() => ctx('1.0'))] : undefined,
+    );
+    reader.followBooks(['M0']);
+    last().onclose?.();
+    await vi.advanceTimersByTimeAsync(1_000);
+    last().open();
+    const sent = () => last().subscribed();
+    const before = sent().length;
+    expect(before).toBeLessThan(40);
+    reader.followBooks(['M0', 'M59']);
+    last().say('subscriptionResponse', { method: 'subscribe', subscription: { type: 'l2', c: 'M0' } });
+    expect(sent().slice(before)).toEqual(['subscribe l2:M59']);
+    expect(sent().filter((said) => said.startsWith('subscribe trades'))).toEqual([]);
+
+    for (let s = 0; s < 14; s += 1) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      last().say('l2', { u: change('M0', [[], []], [[], []]) });
+    }
+    expect(sent().filter((said) => said.startsWith('subscribe trades'))).toHaveLength(60);
   });
 });
 
