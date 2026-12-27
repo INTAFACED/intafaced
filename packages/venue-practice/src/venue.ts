@@ -868,6 +868,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         ...(p.dayOpen === null ? {} : { openPrice: p.dayOpen }),
         ...(p.dayBaseVolume === null ? {} : { baseVolume: p.dayBaseVolume }),
         ...(p.dayVolume === null ? {} : { volume: p.dayVolume }),
+        ...(m.away ? { pricesOf: p.at } : {}),
       });
     }
     if (list.length === 0) this.refuse('feed_stale', 'The live prices have not arrived yet.');
