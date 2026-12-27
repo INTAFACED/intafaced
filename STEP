@@ -1,6 +1,4 @@
-await page.evaluate(()=>sessionStorage.setItem('look-mode','whole')); await page.reload();
-let got=null, t0=Date.now();
-while(Date.now()-t0<30000){ const x=await page.locator('body').innerText().catch(()=>''); const m=x.match(/[^\n]*can’t be read right now[^\n]*/)?.[0]; if(m&&/bad move/.test(m)){ await t.snap('unread-line'); got=m; break;} await page.waitForTimeout(100); }
-print('first', got);
-const x=await page.locator('body').innerText(); print(x.match(/Needs you[\s\S]{0,200}/)?.[0]);
-await page.waitForTimeout(8000); const y=await page.locator('body').innerText(); print('after', y.match(/Needs you[\s\S]{0,200}/)?.[0]);
+await page.evaluate(()=>sessionStorage.removeItem('look-mode')); await page.reload(); await page.waitForTimeout(8000);
+const p=await home('phone'); await p.page.waitForTimeout(12000); await p.snap('phone-home');
+const x=await p.page.locator('body').innerText();
+print(x.match(/[^\n]*(worst day|bad move|no auto-sell on)[^\n]*/i)?.[0]); print(x.match(/(Everything you have|What you had at [\d:]+)[\s\S]{0,40}/)?.[0]?.replace(/\n/g,' '));
