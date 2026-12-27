@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TradeDeskSnapshot, TradeDeskSnapshotResult } from '@intafaced/contracts/trade-desk-snapshot';
 import { MemoryTelegramStore } from './store.js';
 import { nearestLiquidation, TelegramDesk } from './desk.js';
+import { webhookSecretMatches } from './wire.js';
 
 const T0 = new Date('2026-11-25T10:00:00Z');
 const WEEK = '2026-11-23T00:00:00.000Z';
@@ -178,5 +179,17 @@ describe('the position nearest liquidation', () => {
       'ETH-PERP',
     );
     expect(nearestLiquidation([p('SOL-PERP', '100', null)])).toBeNull();
+  });
+});
+
+describe('the webhook secret', () => {
+  const SECRET = 's'.repeat(40);
+
+  it('matches only the configured secret, and a missing or short configured secret refuses everything', () => {
+    expect(webhookSecretMatches(SECRET, SECRET)).toBe(true);
+    expect(webhookSecretMatches(SECRET, `${SECRET.slice(0, -1)}t`)).toBe(false);
+    expect(webhookSecretMatches(SECRET, undefined)).toBe(false);
+    expect(webhookSecretMatches(undefined, '')).toBe(false);
+    expect(webhookSecretMatches('short', 'short')).toBe(false);
   });
 });

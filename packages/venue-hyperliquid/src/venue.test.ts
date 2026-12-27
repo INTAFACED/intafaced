@@ -74,10 +74,18 @@ const account: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: OWNER, 
 const ownerSigner: VenueSigner = { role: 'owner', address: OWNER };
 const agentSigner: VenueSigner = { role: 'agent', address: AGENT };
 
+/** One key gives the same bytes the same signature every time, and most of the orders here are the same bytes. */
+const signatures = new Map<string, string>();
+
 async function sign(key: ReturnType<typeof testKey>, prepared: PreparedVenueAction): Promise<VenueSignature> {
   const typed = prepared.typedData as HlTypedData;
-  const signature =
-    typed.primaryType === 'Agent' ? await key.signTypedData(typed as L1TypedData) : await key.sign({ hash: typedDataDigest(typed) });
+  const bytes = `${key.address} ${JSON.stringify(typed, (_key, value: unknown) => (typeof value === 'bigint' ? `${value}n` : value))}`;
+  let signature = signatures.get(bytes);
+  if (signature === undefined) {
+    signature =
+      typed.primaryType === 'Agent' ? await key.signTypedData(typed as L1TypedData) : await key.sign({ hash: typedDataDigest(typed) });
+    signatures.set(bytes, signature);
+  }
   return { digest: prepared.digest, signature, signedBy: key.address.toLowerCase() };
 }
 
@@ -165,7 +173,8 @@ function fakeVenue(): Fake {
   return fake;
 }
 
-function venueWith(fake: Fake, timeoutMs = 50) {
+// The fake answers at once or never, so only an answer that never comes waits this long.
+function venueWith(fake: Fake, timeoutMs = 1) {
   return new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), timeoutMs, readBackGapMs: 0 });
 }
 

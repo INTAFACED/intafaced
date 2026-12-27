@@ -1,20 +1,12 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { TestDatabase } from '@intafaced/db';
 import { SqlAttachmentSettingsBook } from './attachment-settings.js';
 import { SqlContactBook } from './contact-channels.js';
 import { SqlMacroBook } from './desk-macros.js';
 import { SqlHelpCentreBook } from './help-centre.js';
 import { RequestForms, SqlFormsStore } from './request-forms.js';
 import { SqlResponseTargetBook } from './response-targets.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const migrations = readdirSync(join(here, '..', 'drizzle'))
-  .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
-  .sort()
-  .map((f) => readFileSync(join(here, '..', 'drizzle', f), 'utf8'));
+import { createSupportDatabase } from './support-database.testkit.js';
 
 const LEAD = '33333333-3333-4333-8333-333333333333';
 const FOUNDER = '99999999-0000-4000-8000-00000000f0f0';
@@ -25,7 +17,7 @@ let db: TestDatabase | undefined;
 beforeAll(async () => {
   const url = process.env.TEST_DATABASE_URL?.trim();
   if (!url) throw new Error('TEST_DATABASE_URL is required (database name must end with _test)');
-  db = await createTestDatabase({ service: 'support', url, migrations });
+  db = await createSupportDatabase(url);
 }, 60_000);
 
 afterAll(async () => {
