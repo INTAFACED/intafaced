@@ -1,4 +1,12 @@
-await page.locator('button:visible').filter({ hasText: /^Long$/ }).first().click(); await page.waitForTimeout(2500);
-print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(-900));
-print(await page.evaluate(() => [...document.querySelectorAll('.f-chips')].filter((e) => e.offsetParent).map((e) => (e.previousElementSibling?.className || '') + ' > ' + e.className + ' in ' + e.parentElement.className + ': ' + e.outerHTML.slice(0, 200)).join(' /// ')));
-await t.snap('long');
+await page.locator('button:visible').filter({ hasText: /^Worth$/ }).first().click(); await page.waitForTimeout(1500);
+print(await page.evaluate(() => {
+  const chips = [...document.querySelectorAll('.f-chips')].find((e) => e.offsetParent && /\$/.test(e.textContent));
+  if (!chips) return 'no chips';
+  const html = chips.outerHTML.slice(0, 700);
+  const line = document.createElement('p');
+  line.textContent = '$5,000 less in trading, so $497 is smaller than your usual $994.96.';
+  line.style.cssText = 'margin:8px 4px 0;font-size:12px;line-height:1.4;color:rgba(255,255,255,.62)';
+  const first = chips.querySelector('button'); const mine = first.cloneNode(true); mine.textContent = '$497'; first.replaceWith(mine);
+  chips.after(line); return html;
+}));
+await page.waitForTimeout(400); await t.snap('mock');
