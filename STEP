@@ -1,11 +1,11 @@
-const m = await home('phone'); const p = m.page; const base = new URL(p.url()).origin;
-await p.waitForTimeout(2500); await m.snap('h-home');
-const txt = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
-print('HOME', (await txt()).slice(0, 700));
+const m = await open('phone'); const p = m.page; const txt = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
+const vals = async () => p.evaluate(() => [...document.querySelectorAll('input,textarea,[role=combobox],[contenteditable]')].map(e => [e.tagName, e.placeholder || e.getAttribute('aria-label'), e.offsetParent !== null]));
+print('FIELDS', await vals());
 const type = async (s, shot) => {
-  await p.keyboard.press('Escape').catch(() => {}); const f = p.locator('input,textarea').filter({ visible: true }); const n = await f.count();
-  await p.getByPlaceholder(/Search|say it|safe|ask/i).last().click({ timeout: 2500 }).catch(async () => { await p.getByText(/Search, or say it|Am I safe/).last().click({ timeout: 2000 }).catch(() => print('no line', n)); });
-  await p.waitForTimeout(500); await p.keyboard.press('Control+a'); await p.keyboard.type(s, { delay: 5 }); await p.waitForTimeout(2000);
-  print('SAY', s); print('  ->', (await txt()).slice(0, 420)); if (shot) await m.snap(shot);
+  const f = p.locator('input:visible,textarea:visible').last(); await f.tap({ timeout: 2500 }).catch(e => print('tap', String(e).slice(0, 80))); await p.waitForTimeout(500);
+  const g = p.locator('input:visible,textarea:visible').last(); await g.fill(s).catch(e => print('fill', String(e).slice(0, 80))); await p.waitForTimeout(2000);
+  const all = await txt(); print('SAY', s); print('  ->', all.slice(0, 330)); if (shot) await m.snap(shot);
 };
 await type('put 200 bucks on eth going up and get me out if it drops 3 percent', 'h-say'); await type('am i safe', 'h-safe');
+const base = new URL(page.url()).origin; await page.goto(base + '/trade/futures?symbol=NVDA-PERP', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(4500);
+print('NVDA', ((await page.locator('body').innerText()).replace(/\n+/g, ' | ').match(/(24h change|vs |since).{0,160}/) || [''])[0], page.url().replace(base, '')); await t.snap('d-nvda');
