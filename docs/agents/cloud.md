@@ -7,6 +7,7 @@ GitHub starts a cloud session on each issue of ours that is opened with the labe
 - **A build job:** open an issue here with only the label `cloud`. It says what a person can do then, where in the code, and "Done when" in things a test can show. Its branch ends in `fix-<number>` and stands there within a minute; the pull request says `Fixes #<number>`. A big job is several issues that don't touch the same files.
 - **A red check:** give your pull request the label `cloud`, and leave its branch alone from then on.
 - **You repair it yourself:** write "Being repaired now" in the issue's text when you open it.
+- **What its machine has:** Docker once `dockerd` is started, Chromium in `/opt/pw-browsers`, and root. It may push only to branches that begin with `claude/`.
 - **It stays with us:** anything that needs the beta, a real key, a private file or `tests/real-app`, a look nobody has picked, and everything with `money-path`, `security`, `regression` or `blocked`. The repository is public, and so is the job: nothing private and no security hole stands in it.
 
 After two starts that brought nothing, a chat on our machines takes it (project-state `machine/run/watch.py`).
