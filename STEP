@@ -1,8 +1,10 @@
-await t.page.setViewportSize({ width: 1440, height: 900 });
-await t.page.goto(new URL('/replay', t.page.url()).href);
-await t.page.waitForTimeout(1500);
-const btns = async () => print(await t.page.evaluate(() => JSON.stringify([...document.querySelectorAll('button')].filter((b) => b.offsetWidth).map((b) => b.textContent.trim().slice(0, 34)).filter(Boolean).slice(0, 70))));
-await t.page.locator('button').filter({ hasText: /Try a recorded session/ }).last().click({ timeout: 3000 }).catch(() => print('no such button'));
-await t.page.waitForTimeout(1800);
-await btns();
-await t.snap('83-wide');
+const press = async (re, ms = 5000) => { await t.page.locator('button').filter({ hasText: re }).last().click({ timeout: ms }); await t.page.waitForTimeout(700); };
+await press(/^Review · add to long/);
+await press(/Confirm buy BTC|Confirm/);
+for (let i = 0; i < 22; i++) { await t.page.waitForTimeout(500); const skip = t.page.locator('button').filter({ hasText: /Skip to/ }); if (await skip.count()) await skip.last().click({ timeout: 2000 }).catch(() => {}); if (await t.page.getByText('Try another decision').count()) break; }
+for (const h of [900, 593, 700]) {
+  await t.page.setViewportSize({ width: h === 900 ? 1440 : 1280, height: h });
+  await t.page.waitForTimeout(900);
+  print(h + ' ' + await t.page.evaluate(() => JSON.stringify([...document.querySelectorAll('.rp-chart-box > svg > g > text')].filter((x) => ['-4', '12'].includes(x.getAttribute('y'))).map((x) => { const r = x.getBoundingClientRect(); return [x.textContent, Math.round(r.y), Math.round(r.bottom)]; }))));
+  await t.snap('83-h' + h);
+}
