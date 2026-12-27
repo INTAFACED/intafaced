@@ -472,7 +472,6 @@ export function makeGroup() {
       few = desk.group.members < 5,
       gone = list.filter((m) => !m.here).length,
       made = list.filter((m) => m.here && m.madeUp).length;
-    members.classList.toggle('some-made', made > 0);
     put(
       members,
       list.map((m) => {
@@ -480,7 +479,7 @@ export function makeGroup() {
         return h(
           `div.item${m.here ? '' : '.gone'}${m.madeUp ? '.made' : ''}`,
           { 'data-member': String(m.member) },
-          h('span.name', null, `Member ${m.member}`, m.madeUp ? h('small', null, 'made up') : null),
+          h('span.name', null, `Member ${m.member} `, m.madeUp ? h('small', null, 'made up') : null),
           h(
             'span.state',
             null,
@@ -629,13 +628,13 @@ export function makeGroup() {
       v.recipients.map((c) => [
         one ? null : h('p.small', { style: 'margin-top:6px' }, c.address === desk.leader ? 'You' : short(c.address)),
         h('div.kv', null, h('span', null, 'The trades add up to'), h('b', null, exact(c.earned, 7))),
+        D.of(c.madeUp) === 0n ? null : h('div.kv', null, h('span', null, 'Of it from made-up people'), h('b', null, exact(c.madeUp, 7))),
         h(
           'div.kv',
           null,
           h('span', null, `${exchange(true)} credited`),
           h('b', null, c.credited === null ? 'not read' : exact(c.credited, 7)),
         ),
-        D.of(c.madeUp) === 0n ? null : h('div.kv', null, h('span', null, 'Of it from made-up people'), h('b', null, exact(c.madeUp, 7))),
         h(
           'div.kv.sum',
           null,

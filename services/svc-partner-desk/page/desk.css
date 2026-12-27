@@ -988,8 +988,8 @@
 .members .gone > * {
   opacity: 0.5;
 }
-.members.some-made .item .name,
-.members.some-made .head-row .name {
+.members:has(.made) .item .name,
+.members:has(.made) .head-row .name {
   width: 122px;
 }
 .members .name small {
@@ -2276,8 +2276,8 @@
   }
   .members .item .name,
   .members .head-row .name,
-  .members.some-made .item .name,
-  .members.some-made .head-row .name {
+  .members:has(.made) .item .name,
+  .members:has(.made) .head-row .name {
     width: 72px;
   }
   .members .name small {
