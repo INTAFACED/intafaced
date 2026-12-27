@@ -121,6 +121,9 @@ async function mailedCode(email, purpose, before = null) {
  * the whole browser stands still, as in a laptop that is closed for a moment.
  */
 const FPS = 8;
+/** A press waits until what it is meant for stands still over two pictures. */
+const PRESS = /^(click|dblclick|tap|hover|check|uncheck|dragAndDrop|mouse|keyboard|touchscreen|fill|type|press|selectOption|scrollIntoView)/;
+const PRESS_FPS = 30;
 const AFTER = 2000;
 let browser = null;
 let root = null;
@@ -163,12 +166,14 @@ async function start(options) {
     if (method === 'waitForTimeout') return send(object, method, ...more);
     // What waited for a picture happens before anybody asks about the page.
     await Promise.all(used.filter((one) => !one.moves()).map((one) => one.frame().catch(noop)));
-    for (const one of used) one.calls++;
+    const presses = PRESS.test(method) ? 1 : 0;
+    for (const one of used) (one.calls++, (one.presses += presses));
     try {
       return await send(object, method, ...more);
     } finally {
       for (const one of used) {
         one.calls--;
+        one.presses -= presses;
         one.last = Date.now();
       }
     }
@@ -178,7 +183,7 @@ async function start(options) {
 /** From here on this page's pictures wait to be asked for. */
 async function watch(page) {
   const cdp = await page.context().newCDPSession(page);
-  const one = { cdp, calls: 0, last: Date.now(), fps: 0, asleep: false, pid: 0 };
+  const one = { cdp, calls: 0, presses: 0, last: Date.now(), fps: 0, asleep: false, pid: 0 };
   one.moves = () => !one.asleep && (one.fps > 0 || one.calls > 0 || Date.now() - one.last < AFTER);
   one.frame = () =>
     (turn = turn
@@ -193,7 +198,7 @@ async function watch(page) {
   pages.set(page, one);
   page.once('close', () => pages.delete(page));
   (async () => {
-    for (; pages.has(page); await wait(1000 / (one.fps || FPS))) if (one.moves()) await one.frame().catch(noop);
+    for (; pages.has(page); await wait(1000 / (one.fps || (one.presses ? PRESS_FPS : FPS)))) if (one.moves()) await one.frame().catch(noop);
   })();
   return one;
 }
