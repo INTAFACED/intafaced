@@ -332,6 +332,9 @@ const statements = part((get): Answer<readonly Statement[]> => {
   const { statements: told, next, corrected } = monthsNow({ past: past.value, months: own?.months ?? null });
   const value = standingNow(`${whichOne(get)} ${own?.months?.months.at(-1)?.id ?? ''}`, corrected, told);
   if (value !== told) return { ...past, value, late: true };
+  // whoever has a first month that is kept has months: an empty list would tell them that no money ever came
+  if (told.length === 0 && own?.months?.opening)
+    return { missing: 'unread', why: past.value.stopped ?? past.value.note ?? 'Some prices of that time are missing.' };
   if (own?.months && next && !past.late && !past.value.partial) keep(own.whose, next);
   return { ...past, value };
 });
