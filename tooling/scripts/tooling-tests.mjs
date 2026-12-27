@@ -291,7 +291,7 @@ async function main() {
     .sort((a, b) => b.ms - a.ms)
     .slice(0, 4)
     .map((r) => `${r.file.split('/').pop()} ${Math.round(r.ms / 1000)} s`);
-  console.log(`measure 5: ${results.map((r) => `${r.file.split('/').pop()}=${r.ms}`).join(' ')}`);
+  console.log(`measure 6: ${results.map((r) => `${r.file.split('/').pop()}=${r.ms}`).join(' ')}`);
   const aloneSeconds = Math.round(results.filter((r) => alone.includes(r.file)).reduce((n, r) => n + r.ms, 0) / 1000);
   const unmarked = results
     .filter((r) => r.ms >= SLOW_MS && !first.includes(r.file) && !alone.includes(r.file))
