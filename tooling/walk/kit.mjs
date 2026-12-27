@@ -1,6 +1,6 @@
 // What a walk's steps may use on GitHub's machine, under the names our beta's testers have.
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -112,18 +112,20 @@ async function mailedCode(email, purpose, before = null) {
 }
 
 /**
- * There is no graphics chip on this machine: every picture the page draws costs processor time, sixty times a second, and most of them nobody
- * looks at. So the page draws when it is told to: eight times a second while a step runs, which its own liquid still takes for motion (it gives up
- * at 200 ms), and not at all between two steps. Then the whole browser stands still, as in a laptop that is closed for a moment.
+ * There is no graphics chip on this machine: every picture a page draws costs processor time, sixty times a second, and most of them nobody looks
+ * at. So a page draws when it is told to: eight times a second while a call to it runs and `AFTER` ms longer, which the app's own liquid still
+ * takes for motion (it gives up at 200 ms), and then not at all until the next call. Its prices and its state go on meanwhile. Between two steps
+ * the whole browser stands still, as in a laptop that is closed for a moment.
  */
 const FPS = 8;
+const AFTER = 2000;
 let browser = null;
 let root = null;
 let opening = Promise.resolve();
 /** The pictures of all pages go one after the other: two at once and the browser's graphics process ends itself. */
 let turn = Promise.resolve();
 let asleep = false;
-const pages = new Set();
+const pages = new Map();
 async function start() {
   const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
   browser = await chromium.launch({
@@ -136,6 +138,25 @@ async function start() {
     ],
   });
   root = await browser.newBrowserCDPSession();
+  // Every call a step makes goes through here, so this is where it shows which page somebody uses.
+  const calls = browser._connection;
+  const send = calls.sendMessageToServer.bind(calls);
+  calls.sendMessageToServer = async (object, method, ...more) => {
+    if (object._type === 'CDPSession' || method === 'waitForTimeout') return send(object, method, ...more);
+    const page = object._type === 'Page' ? object : (object._page ?? object._frame?._page);
+    const used = page ? [pages.get(page)].filter(Boolean) : [...pages.values()];
+    // What waited for a picture happens before anybody asks about the page.
+    await Promise.all(used.filter((one) => !one.moves()).map((one) => one.frame().catch(noop)));
+    for (const one of used) one.calls++;
+    try {
+      return await send(object, method, ...more);
+    } finally {
+      for (const one of used) {
+        one.calls--;
+        one.last = Date.now();
+      }
+    }
+  };
 }
 /** A window of its own whose pictures wait to be asked for. */
 async function windowOf(options) {
@@ -149,15 +170,16 @@ async function windowOf(options) {
     root.send('Target.createTarget', { url: 'about:blank', browserContextId, enableBeginFrameControl: true }),
   ]);
   const cdp = await ctx.newCDPSession(page);
-  let fps = FPS;
-  /** One picture. */
-  const frame = (more = {}) => (turn = turn.catch(noop).then(() => cdp.send('HeadlessExperimental.beginFrame', { interval: 1000 / fps, ...more })));
-  pages.add(page);
+  const one = { calls: 0, last: Date.now(), fps: 0 };
+  one.moves = () => !asleep && (one.fps > 0 || one.calls > 0 || Date.now() - one.last < AFTER);
+  one.frame = () => (turn = turn.catch(noop).then(() => cdp.send('HeadlessExperimental.beginFrame')));
+  pages.set(page, one);
   (async () => {
-    for (; !page.isClosed(); await wait(1000 / fps)) if (!asleep) await frame().catch(noop);
+    for (; !page.isClosed(); await wait(1000 / (one.fps || FPS))) if (one.moves()) await one.frame().catch(noop);
     pages.delete(page);
   })();
-  return { ctx, page, cdp, frame, draws: (n = FPS) => (fps = n) };
+  // For whoever judges a motion: this many pictures a second until it is told 0, also while nobody calls.
+  return { ctx, page, cdp, draws: (fps) => (one.fps = fps) };
 }
 let stopped = [];
 function signal(name) {
@@ -174,13 +196,13 @@ export async function rest() {
   stopped = (await root.send('SystemInfo.getProcessInfo')).processInfo.map((p) => p.id).filter((id) => id > 1);
   signal('SIGSTOP');
 }
-/** It goes on, and the step begins when the page has caught up with what it missed. */
+/** It goes on, and the step begins when its pages have caught up with what they missed. */
 export async function wake() {
   if (!stopped.length) return;
   signal('SIGCONT');
   stopped = [];
   asleep = false;
-  await Promise.all([...pages].map((page) => settlePage(page, 3000)));
+  await Promise.all([...pages.keys()].map((page) => settlePage(page, 3000)));
 }
 /** One person's browser at one size. `state` and `credentials` come from another one's keep(). */
 export async function openTester({ size = 'laptop', state = null, credentials = [], shotName = (x) => `${size}-${x}.webp` } = {}) {
@@ -188,7 +210,7 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
   // One after the other: a window is known by the one id that is new.
   const made = opening.catch(noop).then(() => windowOf({ ...SIZES[size], ...(state && { storageState: state }) }));
   opening = made;
-  const { ctx, page, cdp, frame, draws } = await made;
+  const { ctx, page, cdp, draws } = await made;
   // Nothing else runs on this machine: what isn't there after 20 seconds isn't coming, and the step says so at once.
   page.setDefaultTimeout(20_000);
   page.setDefaultNavigationTimeout(LONG);
@@ -212,24 +234,12 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
     },
   });
   for (const credential of credentials) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential });
-  /** A tenth of the same picture as PNG, and quicker made. `shot` as page.screenshot takes it: `fullPage`, `clip` and the rest. */
-  const webp = { format: 'webp', quality: 80 };
-  const taken = async ({ fullPage = false, clip = null, ...other }) => {
-    if (Object.keys(other).length) return page.screenshot({ type: 'jpeg', quality: 80, fullPage, ...(clip && { clip }), ...other });
-    if (!fullPage && !clip) {
-      const { screenshotData } = await frame({ screenshot: webp });
-      if (screenshotData) return Buffer.from(screenshotData, 'base64');
-    }
-    const { cssContentSize } = await cdp.send('Page.getLayoutMetrics');
-    const part = clip ?? (fullPage ? { x: 0, y: 0, width: cssContentSize.width, height: cssContentSize.height } : null);
-    const { data } = await cdp.send('Page.captureScreenshot', { ...webp, ...(part && { clip: { ...part, scale: 1 }, captureBeyondViewport: true }) });
-    return Buffer.from(data, 'base64');
-  };
   const snap = async (name, shot = {}) => {
     const file = shotName(String(name).replace(/\.(png|webp|jpe?g)$/, ''));
     if (size === 'laptop') await page.mouse.move(SIZES.laptop.viewport.width / 2, SIZES.laptop.viewport.height - 10);
-    await wait(400);
-    writeFileSync(path.join(here.out, file), await taken(shot));
+    await wait(600);
+    // A tenth of the same picture as PNG, and quicker made.
+    await page.screenshot({ type: 'webp', quality: 80, ...shot, path: path.join(here.out, file) });
     return file;
   };
   return {
@@ -253,15 +263,20 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
 }
 /** The rooms by the buttons that lead there. */
 const ROOMS = { '/home': 'Home', '/trade': 'Markets', '/money': 'Money', '/money/activity': 'Activity', '/trade/futures': 'Desk' };
-/** Walks to a room as a person does, by its button, for a fifth of what a page that loads anew costs. Where no button leads there it loads. */
+/** Walks to a room as a person does, by its button and from the desk over Home, for a third of what a page costs that loads anew. Where no button leads there it loads. */
 async function go(page, to) {
-  const door = page.locator('nav, header, .rail').getByText(ROOMS[to] ?? '', { exact: true }).or(page.getByRole('button', { name: ROOMS[to], exact: true })).first();
-  const stands = (u) => u.pathname === to;
-  if (ROOMS[to] && !stands(new URL(page.url())) && (await vis(door))) {
-    await door.click();
-    if (await page.waitForURL(stands, { timeout: 3000 }).then(() => true, noop)) return settlePage(page);
-  }
-  await page.goto(PUBLIC + to);
+  const press = async (room) => {
+    const [name, there] = [ROOMS[room], (u) => u.pathname === room];
+    const button = page.getByRole('button', { name, exact: true }).or(page.getByRole('tab', { name, exact: true }));
+    const seen = button.filter({ visible: true }).first();
+    if (!name || there(new URL(page.url())) || !(await vis(seen))) return false;
+    await seen.click();
+    return page.waitForURL(there, { timeout: 3000, waitUntil: 'commit' }).then(
+      () => true,
+      () => false,
+    );
+  };
+  if (!(await press(to)) && !(to !== '/home' && (await press('/home')) && (await press(to)))) await page.goto(PUBLIC + to);
   return settlePage(page);
 }
 
