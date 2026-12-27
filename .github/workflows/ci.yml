@@ -27,7 +27,8 @@ jobs:
     strategy:
       fail-fast: false # a red part must not hide what the others found
       matrix:
-        # prettier-ignore -- the gate `runsAllToolingTests` reads it as one line
+        # On one line, because gates.mjs reads it so.
+        # prettier-ignore
         part: ['Doctrine gates', 'Tooling tests (1/3)', 'Tooling tests (2/3)', 'Tooling tests (3/3)']
     runs-on: ubuntu-24.04
     timeout-minutes: 20
