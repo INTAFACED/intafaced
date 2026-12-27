@@ -1,0 +1,47 @@
+# Temporary (project-state#5738): the long tests of the partner desks on one repair. Deleted with its branch.
+name: Partner desks, all long tests (temporary)
+on:
+  push:
+    branches: ['walk/days-close']
+permissions:
+  contents: read
+concurrency:
+  group: days-close-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  long:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 14
+      matrix:
+        id: [before, too-many, unit, between, break, close-today, crash, door, early, elsewhere, fewer, flow, leader, meanwhile, old-answers, own-service, practice, proof, refusals, seventh, sixth, two-copies, two-copies-share, random-1, random-2, random-3, random-4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm --filter "@intafaced/svc-partner-desk^..." run build
+      - name: Test
+        env:
+          ID: ${{ matrix.id }}
+        run: |
+          S=services/svc-partner-desk
+          case "$ID" in
+            before) git checkout HEAD~2 -- $(git ls-tree -r --name-only HEAD~2 $S/src); files=(test/e2e/too-many.test.ts);;
+            unit) files=(src);;
+            random-*) git checkout desks-all-tests-2026-12-27 -- $S/test $S/vitest.long.config.ts; export RANDOM_RUNS=100 RANDOM_SEED=$((${ID#random-} * 1000 + 7)); files=(test/e2e/random.test.ts);;
+            *) files=("test/e2e/$ID.test.ts");;
+          esac
+          cd $S
+          NO_COLOR=1 npx vitest run -c vitest.long.config.ts --reporter=verbose "${files[@]}" > /tmp/test.txt 2>&1 && says=GREEN || says=RED
+          tail -60 /tmp/test.txt | cut -c1-240
+          echo "RESULT $ID $says $(grep -hE '^ +Tests |^ +Duration' /tmp/test.txt | cut -c1-60 | tr -s ' ' | tr '\n' ' ')"
+          [ "$says" = GREEN ]
