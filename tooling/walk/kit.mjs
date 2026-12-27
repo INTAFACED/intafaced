@@ -108,7 +108,9 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
   });
   const ctx = await browser.newContext({ ...SIZES[size], ...(state && { storageState: state }) });
   const page = await ctx.newPage();
-  page.setDefaultTimeout(LONG);
+  // Nothing else runs on this machine: what isn't there after 20 seconds isn't coming, and the step says so at once.
+  page.setDefaultTimeout(20_000);
+  page.setDefaultNavigationTimeout(LONG);
   let wallet = null;
   page.on('response', async (r) => {
     if (!/embeddedWallet\.(?:status|create)(?:\?|$)/.test(r.url()) || !r.ok()) return;

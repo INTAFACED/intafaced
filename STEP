@@ -1,2 +1,0 @@
-await page.goto(kit.PUBLIC + '/home'); await t.settle(); await page.keyboard.press('Control+k'); await kit.wait(1200); await page.keyboard.type('buy 100 euros of bitcoin', { delay: 15 }); await kit.wait(3000); await page.keyboard.press('Enter'); await kit.wait(5000);
-print(await page.locator('input:visible').evaluateAll((all) => all.map((i) => [i.value, i.type, i.getAttribute('aria-label') ?? i.name ?? '', i.closest('label')?.innerText ?? ''])));

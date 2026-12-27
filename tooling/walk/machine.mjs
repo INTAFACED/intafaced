@@ -222,7 +222,7 @@ async function stand() {
     } catch (e) {
       console.log(`looking for the next step: ${kit.why(e)}`);
     }
-    await kit.wait(Date.now() - last < 120_000 ? 700 : 2000);
+    await kit.wait(Date.now() - last < 120_000 ? 250 : 1500);
   }
   console.log(`closed after ${IDLE_MIN} min without a step`);
 }
