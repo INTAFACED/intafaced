@@ -1,4 +1,3 @@
-// tooling-tests: first. It is one of the slower files on CI (#14528).
 // The lint ratchet on planted pull requests in a throwaway repository: a rise fails and names the rule, a rise paid for
 // in the same file passes, a change that switches the rule off in its own .oxlintrc.json is still judged by main's, a
 // moved function passes, no rule only prints (a printOnly key left in ratchet.json excuses nothing), a new fixed wait
@@ -225,7 +224,7 @@ describe('the lint ratchet', { concurrency: 8 }, () => {
           assert.match(out, new RegExp(`${rule.replace('/', '\\/')} rose from 0 to 1`, 'u'));
           assert.match(out, fix);
           const inTest = await faultsInTests();
-          assert.equal(inTest.code, 0, `${rule} stays off in tests: ${inTest.out}`);
+          assert.equal(inTest.code, 0, `${rule} and the other three stay off in tests: ${inTest.out}`);
         } finally {
           await r.done();
         }
