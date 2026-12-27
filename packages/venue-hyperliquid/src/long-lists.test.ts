@@ -282,9 +282,9 @@ describe('long lists', () => {
       ...venue.list(who),
       cap: 2_000,
       ask: async ({ from }) => {
-        const many = from > 30 * 2_000 ? 0 : 2_000;
+        const many = from > 40 * 2_000 ? 0 : 2_000;
         weight += 20 + many / 20;
-        expect(weight).toBeLessThanOrEqual(1_800 + ((venue.now - began) * 900) / MINUTE);
+        expect(weight).toBeLessThanOrEqual(2_000 + ((venue.now - began) * 1_000) / MINUTE);
         return Array.from({ length: many }, (_, i) => ({ id: `${from + i}`, time: from + i, row: { usdc: '0.00000001' } }));
       },
     });
@@ -294,7 +294,7 @@ describe('long lists', () => {
     void reader.read({ ...venue.list('cat'), from: venue.now - HOUR });
     expect(venue.asked).toBe(1);
     await whole;
-    expect(weight).toBeGreaterThan(1_800 * 2);
+    expect(weight).toBeGreaterThan(2_000 * 2);
   });
 });
 
@@ -317,10 +317,8 @@ function twoTraders() {
     for (let time = START; time < funding.now; time += HOUR) funding.tell(who, time + roll.upTo(90));
     funding.sumUp(who, funding.now - 12 * DAY);
   }
-  const fill = ({ id, time, row }: One) => ({
-    ...{ coin: 'ETH', px: '2000.5', sz: '0.013', side: 'B', dir: 'Close Short', oid: 1, crossed: true, feeToken: 'USDC' },
-    ...{ time, tid: Number(id.split(':')[1]), closedPnl: row.usdc, fee: row.usdc },
-  });
+  const trade = { coin: 'ETH', px: '2000.5', sz: '0.013', side: 'B', dir: 'Close Short', oid: 1, crossed: true, feeToken: 'USDC' };
+  const fill = ({ id, time, row }: One) => ({ ...trade, time, tid: Number(id.split(':')[1]), closedPnl: row.usdc, fee: row.usdc });
   const paid = ({ time, row }: One) => ({ time, delta: { type: 'funding', coin: 'ETH', szi: '-1.5', fundingRate: '0.0000125', ...row } });
   let told = 0;
   const answer = ({ type, user, startTime, endTime = Infinity }: Asked) => {

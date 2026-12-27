@@ -9,8 +9,8 @@
  */
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
-/** Of all accounts together, some hundred bytes each. The list read longest ago goes first. */
-const LINES_KEPT_MOST = 50_000;
+/** Of all accounts together, 600 bytes each. The list read longest ago goes first. */
+const LINES_KEPT_MOST = 100_000;
 
 export interface Line<Row> {
   readonly id: string;
@@ -156,7 +156,7 @@ export class LongLists<Row> {
 }
 
 /** From the first day on. Only such a list is long enough to be kept and asked for side by side. It never holds up a shorter one. */
-const isWhole = ({ from }: LongList<unknown>): boolean => from === 0;
+const isWhole = ({ from }: { readonly from: number }): boolean => from === 0;
 
 /** Up to where everything from `from` on is here, without a hole. */
 function reached(from: number, whole: Reading<unknown>['whole']): number {
@@ -175,8 +175,8 @@ function stillTold<Row>(kept: Kept<Row>, head: readonly Line<Row>[], cap: number
 }
 
 /** External: one internet address may ask for a weight of 1,200 a minute, and got twice that in one go (tried on 27 Dec 2026). */
-const BURST_WEIGHT = 1_800;
-const WEIGHT_PER_MS = 900 / MINUTE_MS;
+const BURST_WEIGHT = 2_000;
+const WEIGHT_PER_MS = 1_000 / MINUTE_MS;
 const weightOf = (lines: number): number => 20 + Math.ceil(lines / 20);
 
 /**
