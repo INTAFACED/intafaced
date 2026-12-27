@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 
 export const HOST = 'app.local-test.invalid';
 export const PUBLIC = `https://${HOST}`;
@@ -15,10 +16,10 @@ const noop = () => {};
 const fail = (why) => {
   throw new Error(why);
 };
+export { wait };
 /** Filled by machine.mjs before the first step. */
 export const here = { sha: null, state: null, exchange: null, door: null, spki: null, out: null };
 
-export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 export const why = (e) =>
   String(e?.message ?? e)
     .split('\n')[0]

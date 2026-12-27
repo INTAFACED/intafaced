@@ -15,6 +15,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 const REPO = 'INTAFACED/intafaced';
@@ -22,7 +23,6 @@ const HOME = process.env.WALKS_HOME ?? path.join(os.homedir(), '.intafaced', 'wa
 const GIT = path.join(HOME, 'repo.git');
 const MOST = 40;
 const HOST = 'app.local-test.invalid';
-const wait = promisify(setTimeout);
 const at = (n, ...rest) => path.join(HOME, n, ...rest);
 const readJson = (file) => {
   try {

@@ -8,7 +8,6 @@ import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 import * as kit from './kit.mjs';
 
 const IDLE_MIN = 15;
@@ -219,7 +218,7 @@ async function stand() {
     } catch (e) {
       console.log(`looking for the next step: ${kit.why(e)}`);
     }
-    await promisify(setTimeout)(Date.now() - last < 120_000 ? 700 : 2000);
+    await kit.wait(Date.now() - last < 120_000 ? 700 : 2000);
   }
   console.log(`closed after ${IDLE_MIN} min without a step`);
 }
