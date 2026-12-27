@@ -13,11 +13,11 @@ import { hourOf, HOUR_MS, type PlacedOrder } from '../account.js';
 import { orderKey } from '../change.js';
 import { coinOf } from '../coins.js';
 import type { RealHistory } from '../engine.js';
+import { CANDLE_REACH_MS } from './reach.js';
 import { firstSetting, practiceMarket, symbolOf, type ListedCoin } from '../market.js';
 import {
   activeCoinsInWindow,
   buildTradeCandidates,
-  CANDLE_REACH_MS,
   exhaustiveActiveSpan,
   formatReadyUtc,
   formatUtcMoment,
@@ -99,11 +99,7 @@ export type PracticeEligibility =
  * When `trade` is supplied, validates strictly against that trade's [openedAt, closedAt] window (never falling back silently).
  * When there is too little history, answers in one plain sentence saying from when it works (zero upstream calls).
  */
-export function checkPracticeEligibility(
-  snapshot: PracticeReplaySnapshot,
-  nowMs: number,
-  trade?: ReplayTradeScope,
-): PracticeEligibility {
+export function checkPracticeEligibility(snapshot: PracticeReplaySnapshot, nowMs: number, trade?: ReplayTradeScope): PracticeEligibility {
   const perpFills = snapshot.fills.filter((f) => coinOf(f.symbol) === null);
   const openPerpSymbols = [...snapshot.positions.keys()].filter((sym) => coinOf(sym) === null);
   if (perpFills.length === 0 && openPerpSymbols.length === 0) {
@@ -765,13 +761,18 @@ export async function buildScenarioFromPractice(args: {
     }
   }
 
-  const candleCache = new Map<string, { readonly bars: Map<number, ReplayCandle>; readonly spans: { readonly fromMs: number; readonly toMs: number }[] }>();
+  const candleCache = new Map<
+    string,
+    { readonly bars: Map<number, ReplayCandle>; readonly spans: { readonly fromMs: number; readonly toMs: number }[] }
+  >();
 
   const loadMinuteCandles = async (
     names: readonly string[],
     wantStartMs: number,
     wantEndMs: number,
-  ): Promise<{ readonly ok: true; readonly pricedUntil: number } | { readonly ok: false; readonly cancelled?: true; readonly reason: string }> => {
+  ): Promise<
+    { readonly ok: true; readonly pricedUntil: number } | { readonly ok: false; readonly cancelled?: true; readonly reason: string }
+  > => {
     let pricedUntil = wantEndMs;
     const total = names.length;
     let done = 0;

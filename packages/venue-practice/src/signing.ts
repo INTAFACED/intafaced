@@ -1,6 +1,6 @@
 import { hashTypedData, recoverAddress, type Hex } from 'viem';
 import type { PreparedVenueAction } from '@intafaced/venue-contracts';
-import { canonicalIntent, TEST_VENUE_TYPES } from '@intafaced/venue-sim';
+import { canonicalIntent, TEST_VENUE_TYPES } from '@intafaced/venue-sim/signing';
 
 /** What a wallet shows as the site it signs for. No real exchange knows this name, so nothing signed here means anything there. */
 export const PRACTICE_DOMAIN_NAME = 'INTAFACED Practice';

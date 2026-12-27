@@ -4,7 +4,7 @@ import { TRPCError } from '@intafaced/contracts/trpc';
 import type { Context } from '@intafaced/contracts/trpc';
 import { add, parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
-import { PracticeStore, PracticeVenue } from '@intafaced/venue-practice';
+import { PracticeStore, PracticeVenue, ReplayManager } from '@intafaced/venue-practice';
 import { LENT_LOOKS, Lookers } from './account-copy.js';
 import { replayRouter, type ReplayDoor } from './replay.js';
 
@@ -62,6 +62,7 @@ function makePracticeVenue(): { readonly venue: PracticeVenue; readonly close: (
     },
     start: parseAmount('10000'),
     addresses: null,
+    replays: (deps) => new ReplayManager(deps),
   });
   return { venue, close: () => store.close() };
 }

@@ -3,11 +3,12 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { AddressReader, type AddressReaderOptions } from '@intafaced/address-reader';
 import { MarketReader, type MarketReaderOptions, type RealMarket } from '@intafaced/market-reader';
 import type { UserVenueDepositRoute } from '@intafaced/venue-contracts';
-import { userVenueHandler } from '@intafaced/venue-hyperliquid';
+import { requestCaller, requestLane, userVenueHandler } from '@intafaced/venue-hyperliquid';
 import { startChainDeposits } from '@intafaced/venue-sim';
 import { CandleFile } from './candle-file.js';
 import type { ListedCoin } from './market.js';
 import { ratesOfMany } from './rates.js';
+import { ReplayManager } from './replay/manager.js';
 import { PracticeStore } from './store.js';
 import { PracticeVenue } from './venue.js';
 
@@ -93,6 +94,8 @@ export async function startPracticeServer(
     start: parseAmount(options.start),
     noStart: options.noStart ?? [],
     addresses,
+    replays: (deps) => new ReplayManager(deps),
+    asking: { lane: requestLane, caller: requestCaller },
     warn,
     took: (what, line) => log({ msg: `practice.${what}`, ...line }),
   });

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { RealRecord } from '@intafaced/address-reader';
 import { abs, add, compare, div, formatAmount, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
@@ -111,9 +110,9 @@ import {
   type VenueSubmitOutcome,
   type VenueTradesListener,
 } from '@intafaced/venue-contracts';
-import { MarketReaderError, type ReadTurn } from '@intafaced/market-reader';
+import { MarketReaderError, type ReadTurn } from '@intafaced/market-reader/types';
 import { keccak256, toHex } from 'viem';
-import { homeTermsAt, requestCaller, requestLane } from '@intafaced/venue-hyperliquid';
+import { homeTermsAt } from '@intafaced/venue-hyperliquid/home-hours';
 import {
   atLeastZero,
   bookFill,
@@ -160,8 +159,8 @@ import {
 } from './engine.js';
 import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
 import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES, symbolOf } from './market.js';
-import { CANDLE_REACH_MS } from './replay/from-address.js';
-import { ReplayManager } from './replay/manager.js';
+import type { ReplayManager, ReplayManagerDeps } from './replay/manager.js';
+import { CANDLE_REACH_MS } from './replay/reach.js';
 import { arrivesOf, payIn, settle, takeOut, WITHDRAWAL_ARRIVAL_SECONDS, WITHDRAWAL_FEE, withdrawalProblem } from './moves.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
 
@@ -177,6 +176,10 @@ export interface PracticeVenueOptions extends PracticeOptions {
   readonly deposit?: UserVenueDepositRoute | null;
   /** Reads a public account of the real exchange, for whoever wants it as play money. Null: nobody can copy one here. */
   readonly addresses?: PublicReads | null;
+  /** Plays the past again (`replay/manager.ts`). Absent: it isn't offered, and none of its code comes along into a browser. */
+  readonly replays?: (deps: ReplayManagerDeps) => ReplayManager;
+  /** Who waits for the answer that is being made: a person, or a job of our service. Absent: always a person. */
+  readonly asking?: { readonly lane: () => string; readonly caller: () => AbortSignal | null };
   /** Hears how long each step of a copy took. */
   readonly took?: Took;
 }
@@ -259,8 +262,6 @@ const MARKS_HEARTBEAT_MS = 5_000;
 type Part = Level & { readonly mark?: Amount };
 const known = <T>(value: T | null | undefined): MaybeKnown<T> =>
   value === null || value === undefined ? { known: false } : { known: true, value };
-/** The trade service says who waits for an answer: a person, or a job of its own. */
-const turnNow = (): ReadTurn => (requestLane() === 'background' ? 'later' : 'person');
 const times = (x: number): Amount => parseAmount(String(x));
 
 export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenueSubAccountReads, ChainAccounts {
@@ -277,9 +278,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly copies: AccountCopies | null;
   private readonly books: BorrowedBooks | null;
   /** Under this name the lent accounts are looked at ahead. Nobody else can ask under it, because no reply of ours holds it. */
-  private readonly lending = `lent:${randomUUID()}`;
+  private readonly lending = `lent:${globalThis.crypto.randomUUID()}`;
   private readonly pasts: AccountPasts | null;
-  private readonly replays: ReplayManager;
+  private readonly player: ReplayManager | null;
+  private readonly asking: PracticeVenueOptions['asking'];
   private readonly markListeners = new Set<VenueMarksListener>();
   private readonly pendingMarks = new Map<string, Amount>();
   private pendingMarksWhole = false;
@@ -376,7 +378,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           warn: (message) => options.warn?.(message),
         })
       : null;
-    this.replays = new ReplayManager({
+    this.asking = options.asking;
+    const played: ReplayManagerDeps = {
       now: () => this.clock().getTime(),
       listedCoins: () => {
         const stored = this.store.listing();
@@ -385,7 +388,15 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       reads: options.addresses ?? null,
       history: this.options.history,
       bookOf: (id) => books?.addressOf(id) ?? null,
-    });
+    };
+    this.player = options.replays?.(played) ?? null;
+  }
+
+  private turnNow(): ReadTurn {
+    return this.asking?.lane() === 'background' ? 'later' : 'person';
+  }
+  private get replays(): ReplayManager {
+    return this.player ?? this.refuse('not_offered', 'the past isn’t played again here');
   }
 
   override tick(): void {
@@ -890,7 +901,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async fundingHistory(symbol: string, since: Date): Promise<AsOf<readonly VenueFundingRow[]>> {
     const { coin } = this.market(symbol);
-    const rows = await this.history(() => this.options.history.fundingHistory({ coin, startMs: since.getTime(), turn: turnNow() }));
+    const rows = await this.history(() => this.options.history.fundingHistory({ coin, startMs: since.getTime(), turn: this.turnNow() }));
     return this.asOf(
       rows.map((r) => ({
         fundingAt: new Date(r.timeMs),
@@ -944,7 +955,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const endMs = Math.min(openBefore?.getTime() ?? next, next);
     const startMs = Math.max(since?.getTime() ?? 0, endMs - Math.min(limit, MOST_CANDLES) * stepMs);
     if (startMs >= endMs) return { rows: [], wholeToMs: null };
-    const turn = turnNow();
+    const turn = this.turnNow();
     const want = { coin, interval, startMs, endMs: endMs - 1, turn };
     const { history } = this.options;
     const waits = late ?? { patienceMs: turn === 'person' ? CHART_PATIENCE_MS : 0 };
@@ -2010,6 +2021,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   /** Of an account that we lend: the same search and the same sum that a visitor gets, one at a time, so that a place stays free for whoever waits. */
   private async savedIn(address: string): Promise<Weighed | null> {
+    if (!this.player) return null;
     const looked = await this.replays.fromAddress(this.lending, { address });
     if (!looked.ok) return null;
     const closed = await this.replays.run(this.lending, {
@@ -2033,7 +2045,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async replayFromAddress(scope: string, from: ReplayFrom): Promise<AsOf<ReplayAddressResult>> {
-    return this.asOf(await this.replays.fromAddress(scope, from, requestCaller() ?? undefined));
+    return this.asOf(await this.replays.fromAddress(scope, from, this.asking?.caller() ?? undefined));
   }
 
   async replayLookup(scope: string, req: ReplayLookupRequest): Promise<AsOf<ReplayLookupState | null>> {

@@ -27,6 +27,7 @@ import {
   type ReplayInitialPosition,
   type ReplayScenarioInternal,
 } from './types.js';
+import { CANDLE_REACH_MS } from './reach.js';
 import { bookedNowOf, dexOfCoin, formatDollarShort, marginMovesFromRealMoves, rebuildMarginAtT0, snapshotsAgree } from './equity.js';
 
 export type ReplayAddressReads = Pick<AddressReader, 'account' | 'fills' | 'record' | 'role' | 'volume'> &
@@ -34,8 +35,6 @@ export type ReplayAddressReads = Pick<AddressReader, 'account' | 'fills' | 'reco
 
 const LEAD_MINUTES = 60;
 const DAY_MS = 24 * HOUR_MS;
-/** Hyperliquid keeps up to 5,000 1-minute candles (~83.3h). Stay safely inside with lead bars. */
-export const CANDLE_REACH_MS = 4_800 * MINUTE_MS;
 const MIN_LOSS_USDC = parseAmount('1');
 /** Bound upstream requests per candidate window, never drop an open position to fit the cap. */
 const MAX_MARKETS = 24;

@@ -5,9 +5,12 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { keccak256, toHex } from 'viem';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, UserVenueAccount, VenueIntent, VenueSigner, VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import { BrowserStore } from './browser-store.js';
 import type { ListedCoin } from './market.js';
 import type { RealBook, RealHistory, RealTrade } from './engine.js';
 import { practiceTypedData } from './signing.js';
+import { requestCaller, requestLane } from '@intafaced/venue-hyperliquid';
+import { ReplayManager } from './replay/manager.js';
 import { PracticeStore } from './store.js';
 import { PracticeVenue, type PublicReads } from './venue.js';
 
@@ -102,6 +105,8 @@ export function world(
     readonly now?: string;
     readonly addresses?: PublicReads;
     readonly history?: Partial<RealHistory>;
+    /** Kept as one browser keeps it, and not in our service's file. */
+    readonly browser?: true;
   } = {},
 ): World {
   let path = over.path;
@@ -110,7 +115,10 @@ export function world(
     cleanupOnExit(ownDir);
     path = join(ownDir, 'accounts.sqlite');
   }
-  let store = new PracticeStore(path);
+  let text: string | null = null;
+  const make = () => (over.browser ? new BrowserStore({ read: () => text, write: (next) => void (text = next) }) : new PracticeStore(path));
+  const shut = () => (store instanceof PracticeStore ? store.close() : undefined);
+  let store = make();
   let trades = 0;
   const time = { now: Date.parse(over.now ?? '2026-12-22T10:10:00Z') };
   const kept: Pick<World, 'warnings' | 'rates' | 'opens' | 'wide' | 'silent' | 'heldToMs'> = {
@@ -133,6 +141,8 @@ export function world(
       markets: COINS,
       start: a(over.start ?? '10000'),
       addresses: over.addresses ?? null,
+      replays: (deps) => new ReplayManager(deps),
+      asking: { lane: requestLane, caller: requestCaller },
       warn: (message) => kept.warnings.push(message),
       history: {
         candles: async ({ coin }) => (kept.silent.has(coin) ? new Promise(() => undefined) : kept.opens),
@@ -157,15 +167,16 @@ export function world(
     venue: open(),
     path,
     ...kept,
-    close: () => store.close(),
+    close: shut,
     knows: (address: string) => store.knows(address),
     restart(between) {
-      store.close();
+      shut();
       between?.();
-      store = new PracticeStore(path);
+      store = make();
       w.venue = open();
     },
     async copy() {
+      if (!(store instanceof PracticeStore)) throw new Error('one browser has no file');
       await store.copyTo(`${path}.copy`);
       return `${path}.copy`;
     },

@@ -10,6 +10,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./home-hours": {
+      "types": "./dist/home-hours.d.ts",
+      "default": "./dist/home-hours.js"
+    },
     "./wallet-reads": {
       "types": "./dist/wallet-reads.d.ts",
       "default": "./dist/wallet-reads.js"

@@ -9,7 +9,7 @@ import type {
   VenueMarginMode,
 } from '@intafaced/venue-contracts';
 import type { AccountState, FarBooks, OpenLiquidation, PlacedOrder, Position } from './account.js';
-import type { Change, CoinEntry, Entry, Unreached, Withdrawn } from './store.js';
+import type { Change, CoinEntry, Entry, Unreached, Withdrawn } from './rows.js';
 
 export const orderKey = (o: PlacedOrder): string => String(o.order.venueClientOrderId ?? o.order.venueOrderId);
 

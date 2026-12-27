@@ -62,7 +62,8 @@ import { dayOf, feeOn, tierAt, VOLUME_DAYS, volumeOf } from './fees.js';
 import { practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, type PracticeMarket } from './market.js';
 import { settleOwed, withOwed, type HourTerms } from './owed.js';
 import type { RatesByMarket } from './rates.js';
-import type { PointRow, PracticeStore } from './store.js';
+import type { AccountStore } from './browser-store.js';
+import type { PointRow } from './rows.js';
 
 /** A step of ten dollars and one of a hundred, for a coin at 50,000: ten and forty times as deep as the live book. */
 const FAR_FIGURES = [4, 3] as const;
@@ -141,7 +142,7 @@ export interface PracticeOptions {
   readonly id: string;
   readonly displayName: string;
   readonly clock: () => Date;
-  readonly store: PracticeStore;
+  readonly store: AccountStore;
   readonly markets: readonly ListedCoin[];
   readonly history: RealHistory;
   /** The practice money every person starts with, once. */
@@ -287,7 +288,7 @@ export class PracticeEngine {
   private pointsAt = 0;
   /** The midnight (UTC) with which this day began. */
   private day: number;
-  protected readonly store: PracticeStore;
+  protected readonly store: AccountStore;
   protected readonly clock: () => Date;
 
   constructor(protected readonly options: PracticeOptions) {
