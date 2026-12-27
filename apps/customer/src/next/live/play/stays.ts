@@ -36,10 +36,15 @@ const plain = (text: string): string => {
   }
 };
 
+/** Whether a question names this account, wherever in it. */
+export const isAbout = ({ url, body }: Question, address: string): boolean =>
+  `${plain(url)} ${body ?? ''}`.toLowerCase().includes(address.toLowerCase());
+
 /** `address`: the account of this browser. */
-export function answersOf({ method, url, body }: Question, address: string): Answers {
+export function answersOf(question: Question, address: string): Answers {
+  const { method, url } = question;
   const [path = ''] = url.split('?', 1);
-  const names = `${plain(url)} ${body ?? ''}`.toLowerCase().includes(address.toLowerCase());
+  const names = isAbout(question, address);
   if (path.startsWith(`${VENUE}/`)) return method === 'GET' && !names && PUBLIC.has(path.slice(VENUE.length + 1)) ? 'our service' : 'here';
   if (path.startsWith(TRADE)) {
     const of = plain(path.slice(TRADE.length));

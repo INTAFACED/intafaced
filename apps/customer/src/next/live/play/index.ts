@@ -4,7 +4,7 @@
  */
 import { ownPlace, type Here } from './own';
 import { keptIn, type Kept } from './keeps';
-import { answersOf, type Question } from './stays';
+import { answersOf, isAbout, type Question } from './stays';
 import type { Answered, Exchange, RealMarket } from './exchange';
 import type { Store } from '../store';
 
@@ -12,6 +12,8 @@ export type { Here } from './own';
 
 const own = ownPlace();
 let on = false;
+/** The account this page had. After a sign-in it answers nothing any more, and what still asks about it doesn't go out instead. */
+let had: Here | null = null;
 const watchers = new Set<() => void>();
 /** The account of this browser while nobody is signed in and the exchange trades with test money. Null: there is none. */
 export const here: Store<Here | null> = {
@@ -24,6 +26,7 @@ export const here: Store<Here | null> = {
 export function offerHere(next: boolean): void {
   if (next === on) return;
   on = next;
+  if (next) had = own.account();
   for (const tell of [...watchers]) tell();
 }
 
@@ -82,10 +85,11 @@ const NOBODY: Answered = {
 /** The way out for whoever isn't signed in. What is about this browser's account never leaves it, whatever asked. */
 export const hereFetch: typeof fetch = async (input, init) => {
   const account = here.read();
-  if (account === null) return globalThis.fetch(input, init);
+  if (account === null && had === null) return globalThis.fetch(input, init);
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const body = init?.body;
   const question: Question = { method: init?.method ?? 'GET', url, body: typeof body === 'string' ? body : null };
+  if (account === null) return isAbout(question, had!.address) ? reply(NOBODY) : globalThis.fetch(input, init);
   const who = body != null && typeof body !== 'string' ? 'nobody' : answersOf(question, account.address);
   if (who === 'our service') return globalThis.fetch(input, init);
   if (who === 'nobody') return reply(NOBODY);

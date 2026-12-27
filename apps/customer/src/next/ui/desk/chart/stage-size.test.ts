@@ -58,6 +58,7 @@ it('is as wide as its box once the box has glided to its place', () => {
     partial<Plug>({
       candles: () => Object.assign(live(candles), { older: () => Promise.resolve(false) }) as never,
       quote: () => live(partial<Quote>({ mark: '102', last: '102' })),
+      who: live({ as: 'visitor', name: '', blocked: 'Sign in to trade.' }),
       book: () => live({ bids: [], asks: [] }) as never,
       positions: live([]),
       orders: live([]),

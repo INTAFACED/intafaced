@@ -125,6 +125,7 @@ describe('Stage pause/resume lifecycle', () => {
       positions: positionsLive,
       orders: ordersLive,
       fills: fillsLive,
+      who: makeLive({ is: 'known', value: { as: 'visitor', name: '', blocked: 'Sign in to trade.' }, at: baseT }),
     });
 
     const market = partial<Market>({
@@ -192,6 +193,7 @@ describe('Stage pause/resume lifecycle', () => {
       positions: makeLive(said([])),
       orders: makeLive(said([])),
       fills: makeLive(said([])),
+      who: makeLive(said({ as: 'visitor', name: '', blocked: 'Sign in to trade.' })),
     });
     const market = partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', priceStep: () => '0.01', sizeStep: '0.001' });
     const setup: Setup = { iv: '1h', style: 'candles', scale: 'linear', volume: true, mine: true, studies: [], vs: [] };
@@ -234,6 +236,7 @@ describe('Stage pause/resume lifecycle', () => {
       positions: makeLive({ is: 'known', value: [], at: baseT }),
       orders: makeLive({ is: 'known', value: [], at: baseT }),
       fills: makeLive({ is: 'known', value: [], at: baseT }),
+      who: makeLive({ is: 'known', value: { as: 'visitor', name: '', blocked: 'Sign in to trade.' }, at: baseT }),
     });
     const market = partial<Market>({
       id: 'ETH-PERP',
