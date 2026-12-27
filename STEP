@@ -1,14 +1,14 @@
 const order = async (size) => {
   const tk = page.locator('.ticket:visible').first();
-  await tk.locator('.method button').filter({ hasText: /market/i }).first().click().catch(() => {});
+  await tk.locator('.method button').filter({ hasText: /market/i }).first().click({ timeout: 3000 }).catch(() => {});
   const box = tk.locator('[data-label="Size"] input').first();
   await box.fill(String(size)); await page.waitForTimeout(900);
-  await tk.locator('button.cta').first().click(); await page.waitForTimeout(1500);
-  await page.locator('button.tool.primary').filter({ hasText: /Confirm/ }).first().click();
+  await tk.locator('button.cta').first().click(); await page.waitForTimeout(1200);
+  await page.locator('button.primary').filter({ hasText: /Confirm/ }).first().click();
   await page.waitForTimeout(6000);
-  print(size, '->', (await page.locator('.ticket:visible').first().innerText()).replace(/\n+/g, ' | ').slice(0, 500));
-  print('review open', await page.locator('.review:visible, dialog[open]').count());
+  print(size, '->', (await page.locator('.ticket:visible').first().innerText()).replace(/\n+/g, ' | ').slice(0, 260));
+  print('reviews', await page.locator('button.primary').filter({ hasText: /Confirm/ }).count());
 };
-if (await page.locator('.review:visible, dialog[open]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(800); }
+if (await page.locator('button.primary').filter({ hasText: /Confirm/ }).count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(800); }
 for (const s of [1000, 900, 1200]) await order(s);
 await t.snap('after3');
