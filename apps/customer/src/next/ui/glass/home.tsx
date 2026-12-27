@@ -1161,7 +1161,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
         {busy ? 'Traded most' : 'Moving most'}
       </Title>
       <div className="list" ref={box} data-ahead={busy ? 'busy' : 'movers'}>
-        {list.slice(0, Math.max(3, Math.floor(h / 30))).map((a) => (
+        {list.slice(0, Math.max(h ? 1 : 3, Math.floor(h / 30))).map((a) => (
           <Item key={a.id} to={{ k: 'coin', id: a.id }} className="soon">
             <Face of={a.symbol} share={a.group === 'stock'} />
             <span className="name">{a.name ?? a.symbol}</span>
