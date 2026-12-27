@@ -1,4 +1,8 @@
-const seen = []; page.on('request', r => { const u = new URL(r.url()); if (!/\.(js|css|png|svg|woff2?|ico)$/.test(u.pathname)) seen.push(r.method()+' '+u.host.replace(/\..*$/,'')+' '+u.pathname.slice(0,160)) });
+const seen = []; page.on('request', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api')||u.pathname.startsWith('/__')) seen.push(r.method()+' '+u.pathname.slice(0,200)+(u.pathname.includes('trpc')?'':u.search.slice(0,60))) });
+await page.getByRole('link',{name:'Activity',exact:true}).first().click().catch(async e=>print(String(e).slice(0,100)));
+await page.waitForTimeout(8000);
+print(page.url());
+print((await page.locator('main').innerText().catch(async()=>await page.locator('body').innerText())).slice(0,1800));
 await page.reload(); await page.waitForTimeout(12000);
 print([...new Set(seen)].join('\n'));
-print(await page.locator('body').innerText().then(s=>s.slice(0,1500)));
+await t.snap('activity-start')
