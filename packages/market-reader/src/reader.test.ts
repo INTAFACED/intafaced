@@ -57,6 +57,7 @@ async function following(coins: readonly string[], dexs: readonly string[] = [],
 }
 
 const real = (socket: FakeSocket) => {
+  socket.confirms();
   socket.say(
     'l2',
     book(
@@ -202,23 +203,52 @@ describe('the books somebody needs', () => {
     expect(again.filter((said) => said.includes('IDLE'))).toEqual([]);
   });
 
+  // Catches: a book from before the coin was left, taken for the live one, so that an order fills at a price of long ago.
+  it('count only once the exchange has ended the book it sent before', async () => {
+    const { last, heard, reader } = await following(['BTC', 'ETH']);
+    real(last());
+    const before = last().subscribed().length;
+    for (let twice = 0; twice < 2; twice += 1) {
+      reader.followBooks(['BTC']);
+      reader.followBooks(['BTC', 'ETH']);
+    }
+    expect(last().subscribed().slice(before)).toEqual(['unsubscribe l2:ETH', 'subscribe l2:ETH', 'unsubscribe l2:ETH', 'subscribe l2:ETH']);
+    heard();
+    const old = book('ETH', [['7.9', '1.0']], [['8.1', '1.0']], START - 600_000).s;
+    await vi.advanceTimersByTimeAsync(300);
+    last().say('l2', { s: old });
+    last().say('l2', { u: change('ETH', [[], []], [[{ p: '7.8', s: '1.0' }], []]) });
+    expect(heard()).toEqual([]);
+    last().confirms(2);
+    last().say('l2', { s: old });
+    expect(heard()).toEqual([]);
+    last().confirms(1);
+    // External: the new book's own time is 0.1 to 0.8 seconds before it was asked for.
+    last().say('l2', book('ETH', [['9.9', '1.0']], [['10.1', '1.0']], Date.now() - 900));
+    expect(heard()).toEqual(['book ETH 9.9x1.0 | 10.1x1.0']);
+  });
+
+  const MANY = Array.from({ length: 60 }, (_, i) => `M${i}`);
+  const many = async (needed: readonly string[]) => {
+    const universe = MANY.map((name) => ({ name, szDecimals: 1, maxLeverage: 20, marginTableId: 20 }));
+    const all = await following(MANY, [], (body) =>
+      body.type === 'metaAndAssetCtxs' ? [{ universe, marginTables: [] }, MANY.map(() => OWN_CTXS[0])] : undefined,
+    );
+    all.reader.followBooks(needed);
+    all.last().onclose?.();
+    await vi.advanceTimersByTimeAsync(1_000);
+    all.last().open();
+    return { ...all, sent: () => all.last().subscribed() };
+  };
+
   // Catches: the first people after a start being told for seven seconds that a market has no live price, because the book they need stands behind all that
   // the start itself asks for (27 Dec 2026).
   it('go before all that a start still has to ask for, and an exchange that confirms nothing gets everything too', async () => {
-    const many = Array.from({ length: 60 }, (_, i) => `M${i}`);
-    const universe = many.map((name) => ({ name, szDecimals: 1, maxLeverage: 20, marginTableId: 20 }));
-    const { last, reader } = await following(many, [], (body) =>
-      body.type === 'metaAndAssetCtxs' ? [{ universe, marginTables: [] }, many.map(() => OWN_CTXS[0])] : undefined,
-    );
-    reader.followBooks(['M0']);
-    last().onclose?.();
-    await vi.advanceTimersByTimeAsync(1_000);
-    last().open();
-    const sent = () => last().subscribed();
+    const { last, reader, sent } = await many(['M0']);
     const before = sent().length;
     expect(before).toBeLessThan(40);
     reader.followBooks(['M0', 'M59']);
-    last().say('subscriptionResponse', { method: 'subscribe', subscription: { type: 'l2', c: 'M0' } });
+    last().confirms(1);
     expect(sent().slice(before)).toEqual(['subscribe l2:M59']);
     expect(sent().filter((said) => said.startsWith('subscribe trades'))).toEqual([]);
 
@@ -227,6 +257,18 @@ describe('the books somebody needs', () => {
       last().say('l2', { u: change('M0', [[], []], [[], []]) });
     }
     expect(sent().filter((said) => said.startsWith('subscribe trades'))).toHaveLength(60);
+  });
+
+  // Catches: eight people who wait for a book behind 25 messages that were never answered, because now and then another answer comes (27 Dec 2026).
+  it('do not wait for messages that are never answered, however slowly the others are', async () => {
+    const { last, reader, sent } = await many(['M0']);
+    const eight = MANY.slice(20, 28);
+    reader.followBooks(['M0', ...eight]);
+    for (let quarter = 1; quarter <= 8; quarter += 1) {
+      await vi.advanceTimersByTimeAsync(250);
+      if (quarter % 3 === 0) last().confirms(1);
+    }
+    expect(sent()).toEqual(expect.arrayContaining(eight.map((name) => `subscribe l2:${name}`)));
   });
 });
 

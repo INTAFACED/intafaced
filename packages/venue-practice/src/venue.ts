@@ -1132,8 +1132,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async prepare(...[account, signer, intent, landBy]: Parameters<UserVenue['prepare']>): Promise<PreparedVenueAction> {
     this.of(account);
-    if (landBy && !(landBy.getTime() > this.clock().getTime())) this.refuse('venue_rejected', 'an action must expire after it is prepared');
+    const inTime = () => {
+      if (landBy && !(landBy.getTime() > this.clock().getTime()))
+        this.refuse('venue_rejected', 'an action must expire after it is prepared');
+    };
+    inTime();
     await this.withBooks(this.pricesFor(account, intent));
+    inTime();
     const state = this.of(account);
     this.checkSigner(state, { account, signer, intent });
     this.checkIntent(state, intent);
@@ -1325,8 +1330,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const { no } = this.of(prepared.account);
     const seen = this.store.action(no, prepared.nonce);
     // External: Hyperliquid does one signed action once, and answers the second copy only that it was used ("duplicate nonce"), never with
-    // what the first one did. Whoever lost the first answer has to read the account.
-    if (seen) return { definite: false, reason: 'already_submitted' };
+    // what the first one did. Whoever lost the first answer has to read the account. Only the wait for a live price is ours and not the real
+    // exchange's, so how it ended is told again: that action never reached the market.
+    if (seen) return seen.digest === digest && neverPriced(seen.outcome) ? seen.outcome : { definite: false, reason: 'already_submitted' };
     const now = this.clock();
     const nonce = /^\d{1,16}$/.test(prepared.nonce) ? Number(prepared.nonce) : 0;
     if (nonce + NONCE_WINDOW_MS <= now.getTime() || nonce > now.getTime() + NONCE_AHEAD_MS)
@@ -2181,6 +2187,13 @@ function joiner<T>(): (before: readonly T[], own: readonly T[]) => readonly T[] 
     byOwn.set(own, combined);
     return combined;
   };
+}
+
+/** Refused as a whole because the live price was not there. */
+function neverPriced(outcome: VenueSubmitOutcome): boolean {
+  if (!outcome.definite) return false;
+  if (!outcome.accepted) return outcome.refusal.code === 'feed_stale';
+  return outcome.legs !== undefined && outcome.legs.length > 0 && outcome.legs.every(neverPriced);
 }
 
 function coinRates(volume: Amount): VenueFeeRates {

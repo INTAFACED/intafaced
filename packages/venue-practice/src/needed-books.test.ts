@@ -131,6 +131,23 @@ describe('an order in a market whose book is not read yet', () => {
     expect((await fillsOf(w, ann)).map((x) => f(x.price))).toEqual(['405']);
   });
 
+  // Catches: an order handed out to be signed whose time ran out while it waited for the book.
+  it('is not made ready any more when its time ran out while it waited', async () => {
+    const w = world();
+    pass(w, 11);
+    expect(await needed(w)).toBe(false);
+    w.books.come = false;
+    const ready = w.venue.prepare(ann.account, ann.signer, buy(), new Date(w.now + 100)).then(
+      () => 'ready',
+      (error: { refusal?: { code: string } }) => error.refusal?.code,
+    );
+    await vi.waitFor(async () => expect(await needed(w)).toBe(true));
+    w.now += 250;
+    w.books.come = true;
+    w.live('xyz:TSLA', { bid: '404.8', ask: '405' });
+    expect(await ready).toBe('venue_rejected');
+  });
+
   // Catches: an order judged without a book, one that waits for ever, and one that nobody hears of again.
   it('is refused in words when the book does not come, and changes nothing', async () => {
     const w = world();

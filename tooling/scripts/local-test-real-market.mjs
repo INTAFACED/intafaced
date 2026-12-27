@@ -81,10 +81,7 @@ const text = (price) => String(Number(price.toPrecision(5)));
 
 export function testRealMarket({ now = Date.now } = {}) {
   const coins = new Map(
-    [...OWN, ...STOCKS].map(([name, price], rank) => [
-      name,
-      { price, rank, isStock: name.startsWith('xyz:'), moved: [] },
-    ]),
+    [...OWN, ...STOCKS].map(([name, price], rank) => [name, { price, rank, isStock: name.startsWith('xyz:'), moved: [] }]),
   );
   const sockets = new Set();
   let trades = 0;
@@ -203,6 +200,8 @@ export function testRealMarket({ now = Date.now } = {}) {
         const { method, subscription } = JSON.parse(data);
         if (method === 'ping') return say('pong');
         const key = JSON.stringify(subscription);
+        // External: the real one says of each message that it took it in, and only then sends what was asked for.
+        say('subscriptionResponse', { method, subscription });
         if (method === 'unsubscribe') return wanted.delete(key);
         wanted.set(key, subscription);
         tell(subscription);

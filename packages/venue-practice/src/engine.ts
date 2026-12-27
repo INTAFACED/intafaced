@@ -302,6 +302,7 @@ export class PracticeEngine {
   private readonly atOnce = { rates: new Map<string, Map<number, Amount>>(), hours: new Set<number>() };
   private pointsAt = 0;
   private followingChanged = false;
+  private closing = false;
   /** The midnight (UTC) with which this day began. */
   private day: number;
   protected readonly store: PracticeStore;
@@ -407,9 +408,15 @@ export class PracticeEngine {
       const m = this.traded.get(symbol);
       if (!m) continue;
       this.need(m);
-      if (!m.book && !m.away) coming.push(this.bookOnTheWay(m));
+      if (!m.book && !m.away && !this.closing) coming.push(this.bookOnTheWay(m));
     }
     if (coming.length > 0) await Promise.all(coming);
+  }
+
+  /** The exchange closes: whoever waits for a book gets an answer now, and nobody waits from here on. */
+  stopWaiting(): void {
+    this.closing = true;
+    for (const m of this.traded.values()) for (const come of m.awaited) come();
   }
 
   private bookOnTheWay(m: Market): Promise<void> {

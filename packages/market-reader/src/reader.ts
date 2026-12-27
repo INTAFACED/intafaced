@@ -80,6 +80,7 @@ const SENDS_PER_MINUTE = 1_200;
  * a second, and the last of the start is there as soon as before.
  */
 const MOST_UNANSWERED = 25;
+/** One that is not answered by then no longer counts among them, whatever became of the others. */
 const ANSWERS_MS = 1_000;
 const MOST_FUNDING_PAGES = 20;
 const FUNDING_SETTLE_MS = 60_000;
@@ -128,6 +129,8 @@ interface Coin {
   renewAtMs: number;
   /** The whole book was asked for and has not come yet. */
   awaitsWhole: boolean;
+  /** When its book was last asked for from the start. */
+  askedMs: number;
   /** Its book is on the way because somebody needs it now. Its prices never stopped, so its trades are passed on meanwhile. */
   opens: boolean;
   renewals: number;
@@ -142,6 +145,8 @@ interface Listing {
 interface Message {
   readonly method: 'subscribe' | 'unsubscribe';
   readonly wanted: Subscription;
+  /** The later one has the higher number. */
+  readonly no: number;
 }
 
 interface Link {
@@ -151,9 +156,10 @@ interface Link {
   heardMs: number;
   movedMs: number;
   pingedMs: number;
-  /** Messages the exchange has not answered yet, and when it last answered one. */
-  unanswered: number;
-  answeredMs: number;
+  /** Messages the exchange has not answered yet, the oldest first: it answers them in turn. */
+  sent: { readonly message: Message; readonly atMs: number }[];
+  /** The books it was told to stop and has not said so yet, each with the number of the last such message. What comes until then is of before. */
+  readonly ending: Map<string, number>;
   fastPricesBroken: boolean;
   readonly pricesMs: Map<string, number>;
 }
@@ -200,6 +206,7 @@ export class MarketReader {
   private readonly coins = new Map<string, Coin>();
   private readonly asked = new Map<string, Subscription>();
   /** What waits to be sent: the lists of prices and the books go before the rest. */
+  private lastNo = 0;
   private readonly queues: Readonly<Record<'first' | 'rest', Message[]>> = { first: [], rest: [] };
   private readonly warnedMs = new Map<string, number>();
   private mostTraded: readonly string[] = [];
@@ -270,6 +277,7 @@ export class MarketReader {
         trades: new NewTrades(),
         renewAtMs: NEVER,
         awaitsWhole: false,
+        askedMs: Number.NEGATIVE_INFINITY,
         opens: false,
         renewals: 0,
         wholeAtMs: this.clock(),
@@ -536,8 +544,8 @@ export class MarketReader {
       heardMs: now,
       movedMs: now,
       pingedMs: now,
-      unanswered: 0,
-      answeredMs: now,
+      sent: [],
+      ending: new Map(),
       fastPricesBroken: false,
       pricesMs: new Map(),
     };
@@ -662,13 +670,16 @@ export class MarketReader {
     const wanted = { type: 'l2', coin: coin.name } as const;
     if (!this.asked.has(keyOf(wanted))) return;
     coin.renewAtMs = NEVER;
-    this.queueOf(wanted).push({ method: 'unsubscribe', wanted }, { method: 'subscribe', wanted });
+    coin.askedMs = this.clock();
+    this.enqueue('unsubscribe', wanted);
+    this.enqueue('subscribe', wanted);
     this.flush();
   }
 
   private openBook(coin: Coin): void {
     if (this.asked.has(`l2:${coin.name}`)) return;
     coin.opens = coin.prices !== null;
+    coin.askedMs = this.clock();
     this.ask({ type: 'l2', coin: coin.name });
   }
 
@@ -696,13 +707,19 @@ export class MarketReader {
   private ask(wanted: Subscription): void {
     if (this.asked.has(keyOf(wanted))) return;
     this.asked.set(keyOf(wanted), wanted);
-    this.queueOf(wanted).push({ method: 'subscribe', wanted });
+    this.enqueue('subscribe', wanted);
   }
 
   private unask(wanted: Subscription): void {
     if (!this.asked.delete(keyOf(wanted))) return;
     if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
-    this.queueOf(wanted).push({ method: 'unsubscribe', wanted });
+    this.enqueue('unsubscribe', wanted);
+  }
+
+  private enqueue(method: Message['method'], wanted: Subscription): void {
+    const no = (this.lastNo += 1);
+    if (method === 'unsubscribe' && wanted.type === 'l2') this.link?.ending.set(wanted.coin, no);
+    this.queueOf(wanted).push({ method, wanted, no });
   }
 
   /** Gives each coin its place in the list, and subscribes to what the coins need. */
@@ -763,30 +780,41 @@ export class MarketReader {
   private flush(): void {
     const { link } = this;
     if (link?.open !== true) return;
-    while (link.unanswered < MOST_UNANSWERED && this.sends.waitMs(1, SENDS_PER_MINUTE) === 0) {
+    const now = this.clock();
+    let unanswered = link.sent.filter(({ atMs }) => now - atMs < ANSWERS_MS).length;
+    while (unanswered < MOST_UNANSWERED && this.sends.waitMs(1, SENDS_PER_MINUTE) === 0) {
       const next = this.queues.first.shift() ?? this.queues.rest.shift();
       if (next === undefined) return;
       const { method, wanted } = next;
       if (!this.send(streamMessage(method, wanted))) return;
-      link.unanswered += 1;
+      link.sent.push({ message: next, atMs: now });
+      unanswered += 1;
       if (method !== 'subscribe' || wanted.type === 'assetCtxs' || wanted.type === 'activeAssetCtx' || wanted.type === 'fastAssetCtxs')
         continue;
       const coin = this.coins.get(wanted.coin);
       if (wanted.type === 'trades') {
-        const now = this.clock();
         coin?.trades.startsAt(now);
         this.charts.hears(wanted.coin, now);
       } else if (coin) {
         coin.awaitsWhole = true;
-        coin.renewAtMs = this.clock() + Math.min(RENEW_MAX_MS, WHOLE_BOOK_MS * 2 ** coin.renewals);
+        coin.renewAtMs = now + Math.min(RENEW_MAX_MS, WHOLE_BOOK_MS * 2 ** coin.renewals);
       }
     }
   }
 
-  /** The exchange has taken in one more of our messages, whatever it said to it. */
-  private answered(link: Link, now: number): void {
-    link.unanswered = Math.max(0, link.unanswered - 1);
-    link.answeredMs = now;
+  /**
+   * The exchange has taken in one of our messages, and all that went out before it. A refusal doesn't say which one it means: it is the oldest.
+   */
+  private answered(link: Link, payload: Json): void {
+    const said = messageIn(payload);
+    const at =
+      said === null ? 0 : link.sent.findIndex(({ message }) => message.method === said.method && keyOf(message.wanted) === said.key);
+    if (at < 0) return;
+    for (const { message } of link.sent.splice(0, at + 1)) {
+      if (message.wanted.type !== 'l2') continue;
+      const { coin } = message.wanted;
+      if (message.no >= (link.ending.get(coin) ?? Number.POSITIVE_INFINITY)) link.ending.delete(coin);
+    }
     this.flush();
   }
 
@@ -836,8 +864,7 @@ export class MarketReader {
       link.pingedMs = now;
       if (!this.send(PING)) return;
     }
-    // One that never says so doesn't hold up the rest.
-    if (now - link.answeredMs >= ANSWERS_MS) link.unanswered = 0;
+    link.sent = link.sent.filter(({ atMs }) => now - atMs < RENEW_MAX_MS);
     this.flush();
     this.charts.tick(this.mostTraded);
   }
@@ -863,10 +890,10 @@ export class MarketReader {
     else if (channel === 'assetCtxs') this.onPrices(link, payload ?? null, now);
     else if (channel === 'activeAssetCtx') this.onOwnPrices(payload ?? null, now);
     else if (channel === 'fastAssetCtxs') this.onFastPrices(link, payload ?? null, now);
-    else if (channel === 'subscriptionResponse') this.answered(link, now);
+    else if (channel === 'subscriptionResponse') this.answered(link, payload ?? null);
     else if (channel === 'error') {
       this.warnOnce('error', `market reader: the exchange refused a message: ${JSON.stringify(payload).slice(0, 200)}`);
-      this.answered(link, now);
+      this.answered(link, null);
     }
   }
 
@@ -886,6 +913,9 @@ export class MarketReader {
     const coin = this.coins.get('whole' in message ? message.whole.coin : message.coin);
     if (!coin || !this.asked.has(`l2:${coin.name}`)) return;
     const before = coin.book;
+    // It was left and asked for again: until the exchange says that the old one has ended, only a book made after that is the new one.
+    const old = link.ending.has(coin.name) && !('whole' in message && message.whole.timeMs >= coin.askedMs);
+    if (old && before === null) return;
     let book: L2Book;
     if ('whole' in message) book = message.whole;
     else {
@@ -907,7 +937,7 @@ export class MarketReader {
     if (before === null) coin.wholeAtMs = now;
     coin.book = book;
     coin.opens = false;
-    if ('whole' in message) coin.awaitsWhole = false;
+    if ('whole' in message && !old) coin.awaitsWhole = false;
     if (!coin.awaitsWhole) coin.renewAtMs = now + QUIET_BOOK_MS;
     if (!moved) return;
     coin.toldAway = false;
@@ -1050,6 +1080,15 @@ function coinNamedIn(payload: Json): string | null {
     if (part !== null && typeof part === 'object' && !Array.isArray(part) && typeof part[name] === 'string') return part[name];
   }
   return null;
+}
+
+/** Which of our messages the exchange answers. */
+function messageIn(payload: Json): { readonly method: Json | undefined; readonly key: string } | null {
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  const { method, subscription: of } = payload;
+  if (of === null || typeof of !== 'object' || Array.isArray(of) || typeof of.type !== 'string') return null;
+  const about = [of.c, of.coin, of.dex].find((name) => typeof name === 'string');
+  return { method, key: about === undefined ? of.type : `${of.type}:${String(about)}` };
 }
 
 function checkWindow(startMs: number, endMs: number): void {
