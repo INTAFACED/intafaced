@@ -1,4 +1,5 @@
 // What a box would show, small and live, before you put it on the desk.
+import { dayOf } from '../../../base/day';
 import { toPixel } from '../../../base/dec.ts';
 import { useMemo } from 'react';
 import { cash, inTrading, pct, price, tone, useFeed, useMarket, usePlug, useQuote, useShell, val } from '../core';
@@ -70,7 +71,7 @@ const Watched = () => {
   const p = usePlug(),
     w = val(useFeed(p.watchlist)),
     q = val(p.quotes.read());
-  return w ? <Bars of={w.slice(0, 6).map((id) => Number(q?.[id]?.change24h ?? 0))} /> : null;
+  return w ? <Bars of={w.slice(0, 6).map((id) => Number(dayOf(q?.[id]).move ?? 0))} /> : null;
 };
 const Money = () => {
   const a = val(useFeed(usePlug().account));

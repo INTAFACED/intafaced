@@ -564,7 +564,8 @@
     /* The longest name, BRENTOIL, needs 61 px of the narrowest list. */
     grid-template-columns: minmax(62px, 1fr) 0 68px 60px;
     text-align: right;
-    padding: 0 12px;
+    /* At its end "NY" stands beside a share's figure. */
+    padding: 0 17px 0 12px;
     height: var(--watch-row, 28px);
     gap: 0;
     align-items: baseline;
@@ -2052,7 +2053,7 @@
     padding-right: calc(10px - var(--bar, 0px));
   }
   & .watch > .scroll .watchrow {
-    padding-right: calc(12px - var(--bar, 0px));
+    padding-right: calc(17px - var(--bar, 0px));
   }
   & .watch .subhead {
     height: round(down, 20px, var(--px, 1px));
@@ -2909,6 +2910,32 @@
     line-height: 1.35;
     color: var(--soft);
     text-align: start;
+  }
+  /* The usual size made smaller. Two rows from the start: an answer that comes late moves nothing. */
+  & .smallerLine {
+    height: calc(1.35 * var(--sm) + 25px);
+    font-size: var(--sm);
+    line-height: 1.35;
+    color: var(--soft);
+    white-space: nowrap;
+  }
+  & .smallerLine > span {
+    display: block;
+  }
+  & .smallerLine .chips {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  & .smallerLine .chips button {
+    flex: none;
+    padding: 0 10px;
+    color: var(--text);
+  }
+  & .smallerLine .chips .active {
+    box-shadow: var(--tick);
+    color: var(--fg);
   }
   & .offer:enabled:hover {
     color: var(--fg);

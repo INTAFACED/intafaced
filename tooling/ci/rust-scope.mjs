@@ -47,7 +47,7 @@ export function scopeArgs(scope, graph) {
 }
 
 export const SPLIT = ['svc-bank', 'svc-ledger'];
-export const SHARDS = { 'svc-bank': 2, 'svc-ledger': 3 };
+export const SHARDS = { 'svc-bank': 3, 'svc-ledger': 4 };
 /**
  * Seconds on GitHub of the integration tests that take more than five, each a search that keeps all four cores busy. So they are dealt out
  * by what they take. All the others are alike, about an eighth of a second each. A name that is gone, or not here, only makes the parts uneven.

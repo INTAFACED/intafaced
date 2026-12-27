@@ -1,6 +1,7 @@
 import { madeInCents } from '../../../base/total.ts';
 import { whileItRests } from '../../../base/press';
 import { LossLine } from '../../columns/LossLine.tsx';
+import { SmallerLine } from '../../columns/SmallerLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
@@ -726,6 +727,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             />
           )}
         </Field>
+        {t.smaller && <SmallerLine {...t.smaller} chips="chips" chosen="active" press={t.typeSize} />}
         {byLoss && (
           <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
             Details
@@ -793,7 +795,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               type="button"
               onClick={(e) => {
                 t.enableTarget(!t.targetEnabled);
-                t.targetTo(t.targetEnabled ? '' : t.ref && valid(t.ref) ? shifted(m, t.ref, side === 'long' ? '1.04' : '0.96') : '');
+                t.targetTo(
+                  t.targetEnabled ? '' : t.starts && valid(t.starts) ? shifted(m, t.starts, side === 'long' ? '1.04' : '0.96') : '',
+                );
                 if (t.targetEnabled) return;
                 // Its distances stand there at once, without a press on the field. Another ticket may be open: only this one's field is meant.
                 const ticket = e.currentTarget.closest('.ticket');
@@ -843,7 +847,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           )}
         </div>
         {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
-        <ExitFields m={m} from={t.when ?? t.ref} exits={exits} />
+        <ExitFields m={m} from={t.when ?? t.starts} exits={exits} />
         {v?.value != null && (
           <div className="estimate sizing">
             <Pair name={units(v.size) + ' ' + m.base}>

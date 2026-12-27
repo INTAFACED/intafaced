@@ -9,12 +9,28 @@ import { atExit } from '../../base/exits.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { WarmUsual } from '../../base/use-smaller-next.ts';
 import type { Draft, Exit, Live, Owned, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark, Span } from '../columns/chart.tsx';
 import { inWallet } from '../columns/can.ts';
 import { Moves, Yours, useMarks } from '../columns/coin.tsx';
-import { Face, Moved, Price, Sign, cash, pct, plain, priced, tone, useAsset, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
+import {
+  Face,
+  Moved,
+  MovedIn,
+  Price,
+  Sign,
+  cash,
+  pct,
+  plain,
+  priced,
+  tone,
+  useAsset,
+  useKnown,
+  useMarket,
+  usePlug,
+} from '../columns/kit.tsx';
 import { leave, mayLeave, useLeft } from '../columns/left.ts';
 import { Why } from '../columns/state.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
@@ -156,6 +172,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   ];
   return (
     <>
+      <WarmUsual plug={plug} />
       <div className="sh-body">
         <div className="c-head">
           <span className="c-face">
@@ -173,7 +190,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           <strong>{day.is === 'unknown' ? 'No price right now' : <RollPrice id={a.main} />}</strong>
           {known(day) ? (
             <small>
-              <Moved live id={a.main} /> in 24h
+              <MovedIn live id={a.main} />
             </small>
           ) : null}
           <span>

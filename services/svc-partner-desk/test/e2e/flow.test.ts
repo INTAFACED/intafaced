@@ -301,3 +301,13 @@ it('sign-in: a challenge works once, and only for its own wallet', async () => {
   await expect(open(second)).rejects.toMatchObject({ code: 'session.challenge_unknown' });
   await expect(new Person(world.serviceUrl).get('/v1/me')).rejects.toMatchObject({ code: 'session.required' });
 });
+
+// Catches: it goes, and the round that reads old approvals again goes through every order there is, which holds up all desks once they have grown
+// (#19670); every other test passes without it, because its tables are small.
+it('whether a member ordered since a moment has an index', async () => {
+  world = await World.open();
+  const rows = await world.sql`SELECT indexdef FROM pg_indexes WHERE schemaname = 'partner_desk' AND indexname = 'order_intents_by_member'`;
+  expect(rows.map((row) => row.indexdef)).toEqual([
+    'CREATE INDEX order_intents_by_member ON partner_desk.order_intents USING btree (member_id, submitted_ms)',
+  ]);
+});

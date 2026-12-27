@@ -7,6 +7,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { PostgresNotifyStore } from './store.js';
 import { PostgresTargetStore } from './channel-store.js';
+import { PostgresTargetRateLimiter } from './target-rate-limit.js';
 import { PostgresTelegramStore } from './telegram/store.js';
 import { PostgresNoticeStore } from './notices/board.pg.js';
 import { NoticeBoard, type NoticeApprovalConsumer } from './notices/board.js';
@@ -365,5 +366,21 @@ describe.skipIf(!available)('notify prefs on the shared test database', () => {
     });
     expect(again.id).toBe(published.id);
     expect(again.title).toBe('Test incident');
+  });
+});
+
+describe.skipIf(!available)('PostgresTargetRateLimiter — a try that reached nobody is given back', () => {
+  it('counts early answers on their own and never gives back more than was taken', async () => {
+    const limiter = new PostgresTargetRateLimiter(sql!, { register: { max: 1, windowMs: 60_000 }, early: { max: 1, windowMs: 60_000 } });
+    const person = randomUUID();
+    await limiter.giveBack(person, 'push', 'register');
+    expect(await limiter.tryTake(person, 'push', 'register')).toBe(true);
+    expect(await limiter.tryTake(person, 'push', 'register')).toBe(false);
+    expect(await limiter.tryTake(person, 'push', 'early')).toBe(true);
+    expect(await limiter.tryTake(person, 'push', 'early')).toBe(false);
+    await limiter.giveBack(person, 'push', 'register');
+    await limiter.giveBack(person, 'push', 'register');
+    expect(await limiter.tryTake(person, 'push', 'register')).toBe(true);
+    expect(await limiter.tryTake(person, 'push', 'register')).toBe(false);
   });
 });

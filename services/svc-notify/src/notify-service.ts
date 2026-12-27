@@ -325,6 +325,12 @@ export class NotifyService {
         if (err instanceof ChannelRefusal) return { status: 'refused', channel: input.channel, code: err.code, expiresAt };
         if (input.channel === 'push' && err instanceof ChannelDeliveryError && (err.status === 404 || err.status === 410)) {
           await this.deps.targets.removeIfAddress(input.userId, 'push', input.address).catch(() => undefined);
+          // A push service can answer this for the first seconds of a good new address. Nothing reached anybody, so it costs the
+          // person no try, as long as the budget for such early answers lasts.
+          if (await this.targetRateLimiter.tryTake(input.userId, 'push', 'early')) {
+            await this.targetRateLimiter.giveBack(input.userId, 'push', 'register');
+          }
+          return { status: 'refused', channel: 'push', code: 'channel.address_not_ready', expiresAt };
         }
         return { status: 'failed', channel: input.channel, detail: err instanceof Error ? err.message : String(err), expiresAt };
       }

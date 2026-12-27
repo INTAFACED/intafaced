@@ -1,6 +1,7 @@
 /** What moved: only what really trades, at a price that can be trusted. */
 import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
-import type { Dec, Market, MarketId, Quote } from '../../plug';
+import { dayOf } from '../../base/day';
+import type { Dec, Market, MarketId, Quote, Time } from '../../plug';
 import type { Asset, Moved } from '../../plug/markets';
 
 /** Traded in 24 hours: below that one order makes a "winner". On a test network one order always does, and there a little is a lot. */
@@ -29,21 +30,23 @@ export function movedOf(
   quotes: Readonly<Record<MarketId, Quote>>,
   prices: Prices,
   group?: Market['group'],
+  now: Time = Date.now(),
 ): Moved {
   const all = assets.flatMap((asset) => {
-    const now = !group || asset.group === group ? counted(quotes[asset.main], prices) : null;
-    return now ? [{ asset, ...now }] : [];
+    const seen = !group || asset.group === group ? counted(quotes[asset.main], prices) : null;
+    return seen ? [{ asset, ...seen, shown: dec(dayOf(quotes[asset.main], now).move) ?? seen.change }] : [];
   });
-  const by = [...all].sort((a, b) => compare(b.change, a.change));
-  const up = by.filter((x) => x.change > ZERO);
-  const down = by.filter((x) => x.change < ZERO).reverse();
+  // The order goes by the figure that stands beside each name. How many rose and fell is counted over the same 24 hours for all of them.
+  const by = [...all].sort((a, b) => compare(b.shown, a.shown));
+  const up = by.filter((x) => x.shown > ZERO);
+  const down = by.filter((x) => x.shown < ZERO).reverse();
   const take = (list: typeof all): Asset[] => list.slice(0, ROWS).map((x) => x.asset);
   return {
     up: take(up),
     down: take(down),
     busy: take([...all].sort((a, b) => compare(b.volume, a.volume))),
-    rose: up.length,
-    fell: down.length,
+    rose: all.filter((x) => x.change > ZERO).length,
+    fell: all.filter((x) => x.change < ZERO).length,
     traded: str(all.reduce((sum, x) => add(sum, x.volume), ZERO)),
   };
 }
