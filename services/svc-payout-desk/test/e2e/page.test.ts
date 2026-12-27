@@ -4,7 +4,7 @@ import { formatAmount, parseAmount } from '@intafaced/money-math';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { copyOf } from '../support/database.js';
 import { Page } from '../support/page.js';
-import { codeOf, usdc, World, type Person } from '../support/world.js';
+import { codeOf, ServerProcess, usdc, World, type Person } from '../support/world.js';
 
 /**
  * The page that people see, in front of the real server with a real Postgres and a network: what it says, and what then really happens.
@@ -19,6 +19,8 @@ beforeAll(async () => {
   drop = ready.drop;
   w = await World.create(ready.url, { blockSeconds: 0.2 }, true);
   await w.start({ env: { PAYOUT_DESK_TWO_APPROVERS_FROM: '1000' } });
+  // All pages speak to this one, so nobody waits for the next ones to load.
+  ServerProcess.noMore();
 });
 afterAll(async () => {
   await w?.stop();

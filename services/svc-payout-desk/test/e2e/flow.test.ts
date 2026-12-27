@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, describe, expect, inject, it as inVitest } from 'vitest';
-import type { Receipt } from '@intafaced/payout-desk-contract';
+import type { Payout, Receipt } from '@intafaced/payout-desk-contract';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import type { Address } from 'viem';
 import { copyOf } from '../support/database.js';
 import { localAccount } from '../support/local-chain.js';
-import { codeOf, usdc, World } from '../support/world.js';
+import { codeOf, usdc, World, type TestFirm } from '../support/world.js';
 
 /**
  * The real server over HTTP and a real Postgres, on a local chain with Circle’s and Safe’s own code.
@@ -33,6 +33,14 @@ const it = inVitest.extend<{ w: World }>({
     await use(await shared);
   },
 }).concurrent;
+
+/** Asks the desk only when it is written down: many that ask all the time what it says would keep the server from its work. */
+async function untilPaid(w: World, firm: TestFirm, id: string): Promise<Payout> {
+  await w.until('payout paid', async () => (await w.sql`SELECT 1 FROM payouts WHERE id = ${id} AND state = 'paid'`).length > 0, {
+    mine: false,
+  });
+  return w.untilState(firm, id, 'paid', { mine: false });
+}
 
 /** For a test that sends by itself or holds up the blocks: they have another world, whose blocks come with each transaction, one at a time. */
 let turn: Promise<unknown> = Promise.resolve();
@@ -84,7 +92,7 @@ describe.concurrent('two approvers at the same moment', () => {
     };
     const all = (await Promise.all([five(), five(), five(), five()])).flat();
     expect(all).toHaveLength(20);
-    for (const { firm, asked } of all) await w.untilState(firm, asked.id, 'paid', { mine: false });
+    for (const { firm, asked } of all) await untilPaid(w, firm, asked.id);
     for (const firm of new Set(all.map((one) => one.firm))) expect(await w.takenFrom(firm)).toHaveLength(5);
     const received = await w.received();
     for (const { asked } of all) expect(received.get(asked.lines[0]!.address.toLowerCase())).toEqual([usdc(asked.lines[0]!.amount)]);
@@ -100,7 +108,7 @@ describe.concurrent('one person cannot be paid', () => {
     // Blocked after the check and before it is sent: the only way this can happen.
     await w.chain.block(unlucky.address);
     await w.approveAll(firm, asked);
-    const paid = await w.untilState(firm, asked.id, 'paid', { mine: false });
+    const paid = await untilPaid(w, firm, asked.id);
     expect(paid.result).toMatchObject({ paidPeople: 3, returnedPeople: 1, returned: unlucky.amount });
     // Until it is final that person can still be paid after all.
     expect(paid.lines.map((l) => l.state)).toEqual(['paid', 'refused', 'paid', 'paid']);
@@ -137,7 +145,7 @@ describe.concurrent('one person cannot be paid', () => {
     const fixed = await w.ok('POST', `/v1/payouts/${again[0]!.id}/list`, { key: firm.key, body: { version: 1, list: { lines: [other] } } });
     const second = await w.request(firm, fixed as never);
     await w.approveAll(firm, second);
-    await w.untilState(firm, second.id, 'paid', { mine: false });
+    await untilPaid(w, firm, second.id);
     const { payouts } = await w.ok('GET', '/v1/payouts', { key: firm.key });
     expect(payouts.map((p: { id: string; retryOf: string | null }) => [p.id, p.retryOf])).toEqual([
       [second.id, asked.id],
@@ -193,7 +201,7 @@ describe.concurrent('the whole way', () => {
     expect(await w.takenFrom(firm)).toEqual([]);
     await w.approve(asked, owner!);
 
-    const paid = await w.untilState(firm, asked.id, 'paid', { mine: false });
+    const paid = await untilPaid(w, firm, asked.id);
     const total = people.reduce((all, p) => all + usdc(p.amount), 0n);
     expect(paid).toMatchObject({ outcome: 'open', final: false, result: { version: 2, paidPeople: 5, returnedPeople: 0, returned: '0' } });
     expect(await w.takenFrom(firm)).toEqual([total]);
@@ -245,7 +253,7 @@ describe.concurrent('the list changes after approval', () => {
     // The old signature does not fit the new list either.
     expect((await w.call('POST', path, { body: { ...old, version: 2 } })).body.error?.code).toBe('payout_desk.signature_invalid');
     await w.approveAll(firm, again);
-    await w.untilState(firm, again.id, 'paid', { mine: false });
+    await untilPaid(w, firm, again.id);
     const received = await w.received();
     for (const p of first) expect(received.has(p.address)).toBe(false);
     for (const p of second) expect(received.get(p.address)).toEqual([usdc(p.amount)]);
