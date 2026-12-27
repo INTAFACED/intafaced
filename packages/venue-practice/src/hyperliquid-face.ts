@@ -120,7 +120,7 @@ export function hyperliquidFace(venue: PracticeVenue): (question: unknown) => Pr
       .map((o) => orderRow(o, orderNumber(o)));
 
   return async (question) => {
-    const q = (typeof question === 'object' && question !== null ? question : {}) as Json;
+    const q: Json = typeof question === 'object' && question !== null ? { ...question } : {};
     const account = accountOf(q.user);
     switch (q.type) {
       case 'exchangeStatus':

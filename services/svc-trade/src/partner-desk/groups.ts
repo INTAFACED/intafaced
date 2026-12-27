@@ -22,8 +22,9 @@ const ONE = parseAmount('1');
 const no = (code: 'off' | 'changed' | 'unread' | 'refused', status: number, words: string) =>
   new UserVenueDoorError(words, `trade.group_${code}`, status);
 const UNREAD = 'Groups can’t be read right now. Nothing was changed. Try again in a moment.';
+const NO_GROUP = 'This link leads to no group. Ask whoever sent it for the whole link, and open that one.';
 const REFUSED: Readonly<Record<string, string>> = {
-  'invite.not_found': 'This link leads to no group. Ask whoever sent it for the whole link, and open that one.',
+  'invite.not_found': NO_GROUP,
   'member.earns_from_desk': 'This group pays your wallet, so you can’t trade in it yourself.',
   'member.already_in_a_desk': 'You trade in another group now. Leave that one first.',
 };
@@ -97,7 +98,7 @@ export class Groups {
   /** On the words that were read, and with the most that their wallet has really signed at the exchange. */
   async join({ owner, code, version, cost }: z.output<typeof groupJoinSchema>): Promise<GroupInvite | null> {
     const now = await this.invite(code);
-    if (!now) throw no('refused', 409, REFUSED['invite.not_found']!);
+    if (!now) throw no('refused', 409, NO_GROUP);
     if (now.version !== version || JSON.stringify(now.cost) !== JSON.stringify(cost)) throw no('changed', 409, CHANGED);
     const { door, desk, leaderParts } = this.deps;
     const account = await door.readableAccount(owner, null);

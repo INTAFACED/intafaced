@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { until } from '@intafaced/feature-test-kit';
 import { parseAmount } from '@intafaced/money-math';
 import {
@@ -36,7 +36,7 @@ async function practiceExchange() {
   const folder = mkdtempSync(join(tmpdir(), 'partner-desk-in-app-'));
   const store = new PracticeStore(join(folder, 'accounts.sqlite'));
   const none = () => Promise.resolve([]);
-  let [ahead, asked] = [0, 0];
+  let ahead = 0;
   const now = () => Date.now() + ahead;
   const venue = new PracticeVenue({
     id: PRACTICE_VENUE_ID,
@@ -82,10 +82,7 @@ async function practiceExchange() {
   prices();
   const fresh = setInterval(prices, 500);
   const info = hyperliquidInfo(venue, (message) => console.error(`exchange: ${message}`));
-  const server = createServer((req, res) => {
-    asked += 1;
-    void info(req, res);
-  });
+  const server = createServer((req, res) => void info(req, res));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   ends.push(async () => {
     clearInterval(fresh);
@@ -94,15 +91,15 @@ async function practiceExchange() {
     store.close();
     rmSync(folder, { recursive: true, force: true });
   });
-  /** The service asks for the time once a second, so this waits until it has heard the new one. */
+  const time = vi.spyOn(venue, 'now');
+  /** Waits until the service has heard the new time: it goes by the last answer in between. */
   const aMinuteLater = async () => {
     ahead += 60_000;
     prices();
-    await new Promise((r) => setTimeout(r, 1_500));
-    const before = asked;
+    const before = time.mock.calls.length;
     await until(
-      'the service to ask again',
-      async () => asked,
+      'the service to ask for the time',
+      () => time.mock.calls.length,
       (count) => count > before,
     );
   };
@@ -195,6 +192,11 @@ async function open() {
 it('a trade in the app reaches the leader as exactly what it paid them, and says nothing about who or what', async () => {
   const { world, leader, desk, aMinuteLater, joinAs, leaveAs, of, agree, buy } = await open();
   // What the exchange had paid before the first trade is read by then: a statement compares with that.
+  await until(
+    'the first reading of what the exchange paid',
+    () => world.sql`SELECT 1 FROM partner_desk.accrual_readings`,
+    (rows) => rows.length > 0,
+  );
   await aMinuteLater();
   const member = await world.person();
   await agree(member);
