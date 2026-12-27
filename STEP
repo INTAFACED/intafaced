@@ -1,2 +1,3 @@
-const btns = await page.evaluate(() => [...document.querySelectorAll('a,button,[role=tab],input')].filter(e=>e.offsetParent).slice(0,90).map(e => `${e.tagName}|${e.getAttribute('aria-label')||''}|${(e.innerText||e.placeholder||'').replace(/\s+/g,' ').slice(0,50)}|${e.getAttribute('href')||''}`));
-print(btns.join('\n'));
+await page.getByRole('button',{name:/See it/}).click();
+await page.waitForTimeout(2500); await t.snap('02-see-it');
+print(page.url()); print((await page.evaluate(() => document.body.innerText)).slice(0,3500));
