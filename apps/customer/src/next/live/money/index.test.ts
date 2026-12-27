@@ -1412,6 +1412,23 @@ describe('whose money it is', () => {
     for (const one of [money.days!('1M'), money.years!, money.results('1M'), money.statements])
       expect(one.read()).toEqual({ is: 'unknown', why: `${why}.` });
   });
+  // Catches: a failed list of withdrawals or of what was sent told as "nothing left trading", so that profit already taken out was offered again (#19651).
+  it('knows what left trading only once the exchange’s lists of it are read', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const [{ leftRead }, { moneyWith }] = [await import('./lists'), await import('./rooms')];
+    expect(leftRead.read()).toBe(true);
+    const nothing = { data: null, failure: null, at: 0 };
+    for (const list of ['next-withdrawals:0xann', 'next-departures:0xann']) {
+      const reading = w.readings.get(list)!;
+      reading.set(no);
+      expect([moneyWith().moves.read().is, leftRead.read()]).toEqual(['known', false]);
+      reading.set(nothing);
+      expect(leftRead.read()).toBe(false);
+      reading.set(ok([]));
+      expect(leftRead.read()).toBe(true);
+    }
+  });
   // Catches: eight lists silent at once, and the headline of the week went from $1,207.25 to $1,210.25, the fees of those that were left, over days
   // that came to $1,207.26 (a walk on the beta, 25 Dec 2026).
   it('keeps the last whole sum when a list goes silent that had answered, and adds nothing up while one has never answered', async () => {

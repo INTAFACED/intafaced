@@ -355,5 +355,13 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
 
 /** Everything that happened, from every list that answers. While one is still being read, the whole is. */
 export const listed: Store<Answer<Listed>> = derive((get) => listing(get, asIs));
+/**
+ * Whether everything that says what left trading for the wallet or Spending was read, and `listed` holds it. A list that failed is only a gap there, so
+ * an empty one can mean that nothing left or that nobody knows. A last good answer whose newest read failed doesn't count: money may have left since.
+ */
+export const leftRead: Store<boolean> = derive((get) => {
+  const reads: Answer<unknown>[] = [account.withdrawals(get), departed(get), ...(spending(get) === null ? [] : [intoSpending(get)])];
+  return has(get(listed)) && reads.every((one) => has(one) && one.late !== true);
+});
 /** The same with what `recall` still knows of a list: only for what is drawn. Money is never counted from it. */
 export const listedWith = (recall: (get: Get) => Recall): Store<Answer<Listed>> => derive((get) => listing(get, recall(get), true));

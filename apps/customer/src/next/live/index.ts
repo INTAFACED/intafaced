@@ -37,7 +37,7 @@ import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
 import { drawn, moneyWith } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
-import { everyFundingKey } from './money/lists';
+import { everyFundingKey, leftRead } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
@@ -577,6 +577,7 @@ const safeMoney = createSafeMoneyPart({
     ),
   ways: liveMoney.ways,
   moves: liveMoney.moves,
+  leftRead,
   trades,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
   moneyPreview: (draft) => liveMoney.preview(draft),

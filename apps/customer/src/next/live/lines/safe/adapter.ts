@@ -16,7 +16,7 @@ import type { SafeMoneyPart, SafeMoneyStatus, SafeMoveCheck } from '../../../plu
 import type { Have } from '../../money/have.ts';
 import { isVenueOrderWorking } from '../../orders/order-status.ts';
 import { mmOf } from '../../risk/draft-impact.ts';
-import { derive, type Get, type Pace } from '../../store.ts';
+import { derive, type Get, type Pace, type Store } from '../../store.ts';
 import { assessSafeStatus, checkSafeMove, safeLine } from './engine.ts';
 import { divCeil, formatDec, parseExactDec, SCALE } from './math.ts';
 import { spareOffer } from './spare.ts';
@@ -153,6 +153,8 @@ export interface SafeMoneyLiveDeps {
   readonly tradingComing?: (get: Get) => boolean;
   readonly ways: Live<readonly Way[]>;
   readonly moves: Live<readonly Move[]>;
+  /** Whether what left trading was read. A list that failed is only missing from `moves`, which then looks as if nothing had left. */
+  readonly leftRead: Store<boolean>;
   readonly trades: Live<readonly Trade[]>;
   readonly platformFeeBps: () => string | null;
   readonly moneyPreview: (draft: MoneyMove) => { readonly amount: Dec | null };
@@ -256,7 +258,7 @@ export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFa
     withdrawWay: pickWithdrawWay(ways),
     recentTrades,
     winHandledAt: setting.winHandledAt,
-    lastWithdrawalToSafeAt: lastWithdrawalAtOf(moves),
+    lastWithdrawalToSafeAt: get(deps.leftRead) ? lastWithdrawalAtOf(moves) : undefined,
   };
 }
 
@@ -273,7 +275,9 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
       const haveNow = get(deps.have);
       const value = valueOf(haveNow);
       const settled = get(deps.trades);
-      const told = [deps.who, deps.bills, deps.store, deps.store.silence, deps.ways, deps.moves].map((one) => get<unknown>(one));
+      const told = [deps.who, deps.bills, deps.store, deps.store.silence, deps.ways, deps.moves, deps.leftRead].map((one) =>
+        get<unknown>(one),
+      );
       const read = [
         haveNow.is,
         value?.stands,
