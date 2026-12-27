@@ -4,7 +4,7 @@
  */
 import { add } from '../../base/dec.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type JSX, type ReactNode, type RefObject } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { UNSEEN } from '../../base/command/command.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';

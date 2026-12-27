@@ -31,6 +31,12 @@ import { HeldLine } from './held-line.ts';
 import { Pane, useLens } from './pool.tsx';
 import { turn } from './tuner-state.ts';
 import './palette.css';
+// The look of an answer comes with the page, in the place among the other sheets that it always had.
+import '../safe/picture.css';
+// Small parts that the desk, the phone and Home share. They stay in the one file of all three: alone they would be a file more for each of them.
+import '../../base/again.ts';
+import '../../base/aside.ts';
+import '../../base/warm-review.ts';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay';
 interface Props {

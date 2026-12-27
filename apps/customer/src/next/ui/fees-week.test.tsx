@@ -2,7 +2,7 @@
 /** "Fees this week", typed on Home, on the desk and on the phone: the three real searches over one account. TEST figures. */
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { cell, type Cell } from '../live/cell.ts';
 import { answersFrom } from '../live/rest/index.ts';
 import { dec } from '../../data/decimal.ts';
@@ -19,7 +19,7 @@ import { HouseIs, type House } from './columns/kit.tsx';
 import { Line } from './sheet/moment.ts';
 import { Commands, useDeskReader } from './desk/Commands.tsx';
 import { Engine, Shell } from './desk/core.tsx';
-import { Palette, useCommand } from './glass/palette.tsx';
+import { Found, Palette, useCommand } from './glass/palette.tsx';
 import { Dock } from './phone/dock.tsx';
 
 vi.mock('./phone/lens.tsx', () => ({ Lens: () => null }));
@@ -28,6 +28,8 @@ const DESK = vi.hoisted(() => ({ desks: { all: [] }, desk: { boxes: {}, tree: nu
 vi.mock('./desk/boxes/Boxes', () => ({ parts: [], useBench: () => ({ store: {}, hand: {} }), useDesk: () => DESK }));
 vi.mock('./desk/boxes/desks', () => ({ charts: () => [], COUNTS: [] }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// What the line finds comes a moment after the page. Here it is there already; before that is `glass/palette.test.tsx`.
+beforeAll(() => Found.prefetch());
 
 const partial = <T,>(some: Partial<T>): T => some as T;
 const known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
