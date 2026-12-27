@@ -3,14 +3,6 @@ const where = 'https://app.local-test.invalid/trade/futures';
 const cdp = await page.context().newCDPSession(page); await cdp.send('Network.enable');
 await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 10e6 / 8, uploadThroughput: 10e6 / 8 });
 await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); await cdp.send('Network.clearBrowserCache');
-const scripts = []; cdp.on('Debugger.scriptParsed', (s) => { if (/\/assets\/.*\.js/.test(s.url)) scripts.push(s); }); await cdp.send('Debugger.enable');
-await page.goto(where, { waitUntil: 'commit' }); await wait(3500);
-let found = null; for (const s of scripts) { const got = await cdp.send('Debugger.getScriptSource', { scriptId: s.scriptId }).catch(() => null); if (!got) continue; const { scriptSource } = got; const i = scriptSource.indexOf('__ifcAhead'); if (i >= 0 && !/boot-/.test(s.url)) { found = { url: s.url, src: scriptSource, i }; } }
-print('IN ' + found.url + ' ' + '');
-const logs = []; page.on('console', (m) => { if (/^AH /.test(m.text())) logs.push(m.text().slice(0, 1500)); });
-const lines = (at) => { const before = found.src.slice(0, at); return { lineNumber: before.split('\n').length - 1, columnNumber: at - before.lastIndexOf('\n') - 1 }; };
-for (const [text, expr] of [['ahead.gone[url] = true', "'GONE ' + url.slice(0, 70) + ' summed ' + summed + ' ' + new Error().stack.replace(/https:.*?assets./g, '').split('\\n').slice(2, 9).map((x) => x.trim()).join(' < ')"], ['return here.then(', "'TAKES ' + url.slice(0, 70) + ' summed ' + summed"], ['page[NAME] === ahead && mine', "'x'"], ['const answer = ahead.of[url]', "'ASKS ' + url.slice(0, 60) + ' ' + !!ahead.of[url]"], ['void delete page[NAME]', "'DROP'"]]) {
-  const at = found.src.indexOf(text); if (at < 0) { print('NOT FOUND ' + text); continue; }
-  const set = await cdp.send('Debugger.setBreakpointByUrl', { url: found.url, ...lines(at), condition: `console.log('AH ' + Math.round(performance.now()) + ' ' + ${expr}), false` }); print('SET ' + text + ' ' + set.locations.length); }
-await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); await cdp.send('Network.clearBrowserCache');
-await page.goto(where, { waitUntil: 'commit' }); await wait(3500); print(logs.slice(0, 60).join('\n'));
+const got = []; page.on('response', async (r) => { if (/\/together\?/.test(r.url()) && /account-summary/.test(r.url())) { const b = await r.json().catch(() => null); got.push(decodeURIComponent(r.url()).split('ask=').slice(1).map((u, i) => u.replace(/\?.*/, '').split('/').slice(4).join('/') + ':' + JSON.stringify(b?.answers?.[i]).slice(0, 170))); } });
+await page.goto(where, { waitUntil: 'commit' }); await wait(1100); print('WHOLE ' + await page.evaluate(() => Promise.race([window.__ifcAhead?.whole, new Promise((g) => setTimeout(g, 500, 'open'))])));
+await wait(2500); print(got.map((x) => x.join('\n')).slice(0, 2).join('\n=====\n'));
