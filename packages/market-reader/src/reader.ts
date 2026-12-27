@@ -875,15 +875,15 @@ export class MarketReader {
     this.changeAtMs = this.changeTimeOf(next);
     next.movedMs = now;
     const { books, lists } = next.ahead;
-    for (const wanted of [...line.asked.values()]) if (isFirst(wanted)) line.unask(wanted);
+    for (const wanted of line.asked.values()) if (isFirst(wanted)) line.unask(wanted);
     for (const coin of this.coins.values()) {
       const ahead = books.get(coin.name);
       if (ahead === undefined || !this.hasBook(coin)) continue;
       coin.awaitsWhole = false;
-      for (const book of ahead) this.takeBook(next, coin, book, now);
+      for (const book of ahead) this.takeBook(next, coin, book);
       if (this.current !== next) return;
     }
-    for (const [dex, { ctxs, atMs }] of lists) if (atMs > (line.pricesMs.get(dex) ?? 0)) this.takeList(next, dex, ctxs, now);
+    for (const [dex, { ctxs, atMs }] of lists) if (atMs > (line.pricesMs.get(dex) ?? 0)) this.takeList(next, dex, ctxs);
     books.clear();
     lists.clear();
     this.place();
@@ -912,7 +912,8 @@ export class MarketReader {
   }
 
   /** What a line brings before it carries the markets is only held. */
-  private holdAhead(next: Line, channel: Json | undefined, payload: Json, now: number): void {
+  private holdAhead(next: Line, channel: Json | undefined, payload: Json): void {
+    const now = this.clock();
     const { books, lists } = next.ahead;
     if (channel === 'l2') {
       const message = l2Message(payload);
@@ -993,18 +994,18 @@ export class MarketReader {
     if (channel === 'subscriptionResponse') this.answered(line, payload);
     else if (channel === 'error') {
       this.warnOnce('error', `market reader: the exchange refused a message: ${JSON.stringify(payload).slice(0, 200)}`);
-    } else if (line === this.next) this.holdAhead(line, channel, payload, now);
+    } else if (line === this.next) this.holdAhead(line, channel, payload);
     else if (channel === 'trades') this.onTrades(line, payload);
     else if (channel === 'activeAssetCtx') this.onOwnPrices(line, payload, now);
     else if (line !== this.current) return;
-    else if (channel === 'l2') this.onL2(line, payload, now);
+    else if (channel === 'l2') this.onL2(line, payload);
     else if (channel === 'assetCtxs') this.onPrices(line, payload, now);
     else if (channel === 'fastAssetCtxs') this.onFastPrices(line, payload, now);
     if (this.current !== null && this.next?.open === true && this.saysTheSame(this.current, this.next))
       this.change(this.current, this.next, now);
   }
 
-  private onL2(line: Line, payload: Json, now: number): void {
+  private onL2(line: Line, payload: Json): void {
     let message: L2Message;
     try {
       message = l2Message(payload);
@@ -1035,10 +1036,11 @@ export class MarketReader {
       }
     }
     if ('whole' in message && !old) coin.awaitsWhole = false;
-    this.takeBook(line, coin, book, now);
+    this.takeBook(line, coin, book);
   }
 
-  private takeBook(line: Line, coin: Coin, book: L2Book, now: number): void {
+  private takeBook(line: Line, coin: Coin, book: L2Book): void {
+    const now = this.clock();
     const before = coin.book;
     if (before !== null && book.timeMs < before.timeMs) return;
     const problem = problemOf(book);
@@ -1117,10 +1119,11 @@ export class MarketReader {
     const { dex, ctxs } = list;
     if (!line.pricesMs.has(dex) || !this.fits(dex, ctxs)) return;
     line.pricesMs.set(dex, now);
-    this.takeList(line, dex, ctxs, now);
+    this.takeList(line, dex, ctxs);
   }
 
-  private takeList(line: Line, dex: string, ctxs: readonly Json[], now: number): void {
+  private takeList(line: Line, dex: string, ctxs: readonly Json[]): void {
+    const now = this.clock();
     for (const coin of this.coins.values()) {
       if (coin.dex !== dex || coin.place === null || now - coin.ownPricesMs < OWN_PRICES_MS) continue;
       this.takePrices(coin, ctxs[coin.place], now);
