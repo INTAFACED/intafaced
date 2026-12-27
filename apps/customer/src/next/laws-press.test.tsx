@@ -1828,7 +1828,8 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       if (mine && (d.k === 'deal' || d.k === 'move') && d.id !== OF_LINE[mine])
         wrong.push(`“${says}” of ${mine} opens ${JSON.stringify(d)}`);
       // Whoever isn’t known yet is who was typed.
-      if (d.k === 'send' && d.to && !want['somebody'] && !typed().split('|').includes(d.to)) wrong.push(`“${says}” sends to ${d.to}`);
+      if (d.k === 'send' && d.to && !THINGS.some(([, id]) => id === d.to) && !typed().split('|').includes(d.to))
+        wrong.push(`“${says}” sends to ${d.to}`);
       const mean = MEANS.find(([w]) => w.test(says));
       if (mean && !mean[1](d)) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
     }
@@ -1984,12 +1985,13 @@ async function again(): Promise<string[]> {
     kinds = new Map<string, number>(),
     free = here('button[aria-pressed]').filter((b) => {
       if ([...b.parentElement!.children].some((x) => x.getAttribute('aria-pressed') === 'true')) return false;
-      kinds.set(b.className, (kinds.get(b.className) ?? 0) + 1);
-      return kinds.get(b.className)! < 3;
+      const k = b.className || plainly(wordsOf(b));
+      kinds.set(k, (kinds.get(k) ?? 0) + 1);
+      return kinds.get(k)! < 3;
     }),
     reset = [...box.querySelectorAll<HTMLButtonElement>('button:disabled')].find((b) => /^Reset\b/.test(wordsOf(b))),
     was = shown().join();
-  for (const one of free.slice(0, 8)) {
+  for (const one of free.slice(0, 14)) {
     if (!one.isConnected) continue;
     const says = wordsOf(one),
       // Its words can change with it.
