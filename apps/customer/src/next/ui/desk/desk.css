@@ -439,7 +439,7 @@
   & :is(.ladder, .printsList) {
     transition: opacity 0.18s;
   }
-  & .before:is(.ladder, .printsList) {
+  & .before:is(.ladder, .printsList, strong, b) {
     opacity: 0.46;
   }
   & .before .level i {
@@ -509,6 +509,16 @@
   & .foot > [role='status'],
   & .foot > button {
     flex: none;
+  }
+  & .inRoom {
+    position: relative;
+    & > :first-child {
+      visibility: hidden;
+    }
+    & > :last-child {
+      position: absolute;
+      inset-inline-start: 0;
+    }
   }
   & .foot > .warn {
     overflow: hidden;
