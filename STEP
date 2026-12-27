@@ -22,5 +22,8 @@ const openIt = async (coin, side, amount, stop) => {
 };
 const fields = () => p.evaluate(() => [...document.querySelectorAll('input')].filter((i) => i.offsetParent && !i.closest('[inert]') && i.type !== 'checkbox').map((i) => (i.getAttribute('aria-label') || i.labels?.[0]?.innerText || '?').replace(/\s+/g, ' ').slice(0, 24) + '=' + i.value).slice(-5).join(' · ') + ' || ' + [...document.querySelectorAll('button')].filter((b) => !b.closest('[inert]') && b.offsetParent && /^(review|allow)/i.test(b.innerText)).map((b) => (b.disabled ? 'OFF ' : 'ON ') + b.innerText.replace(/\s+/g, ' ').slice(0, 30)).join() + ' || ' + (/For a (long|short)[^\n]*/.exec(document.body.innerText)?.[0] ?? ''));
 await p.goto(base + '/coin/SOL'); await w(2300);
-await p.locator('button:visible').last().click(); await w(900); print('dots:', (await buttons()).slice(-300)); await t.snap('w-dots');
-t = await home('laptop'); { const p = t.page ?? page; await p.goto(base + '/money/activity'); await p.waitForTimeout(3500); const x = (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' '); print('activity', x.slice(x.indexOf('Activity'), x.indexOf('Activity') + 1200)); await t.snap('act-l'); }
+await p.locator('button:visible').last().click(); await w(900); print('long', await hit(/^Long$/)); await w(900); await hit(/^Worth$/); if (!(await all(/^At a price$/)).length) await hit(/^Details$/); await hit(/^At a price$/); await w(500);
+print('opens', await fields(), '|', (await buttons()).slice(-330)); await t.snap('w-long');
+const price = p.locator('input:visible'); let box = null; for (let i = 0; i < (await price.count()); i++) { const n = await price.nth(i).getAttribute('aria-label'); if (/^(price|your price|buy at|limit|at a price|worth)/i.test(n ?? '')) print(i, n); }
+for (const re of [/^[−-]5%$/, /^[−-]2%$/]) { print(String(re), await hit(re)); await p.getByRole('textbox', { name: /^Worth/ }).last().fill('60').catch(() => {}); await w(1200); print(await fields()); }
+await t.snap('w-phone-2');
