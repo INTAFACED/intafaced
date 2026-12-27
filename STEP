@@ -1,0 +1,13 @@
+const wait = (ms) => new Promise((go) => setTimeout(go, ms)); const words = (p = page) => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+const errs = []; page.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
+print('LONG ' + JSON.stringify(await t.long('BTC', 900, { stop: false }))?.slice(0, 200));
+for (const at of ['/trade', '/home']) {
+  await t.go(at); await wait(300);
+  const line = page.getByRole('combobox', { name: 'Search or say what to do', exact: true }).first();
+  if (!(await line.isVisible().catch(() => false))) { await page.keyboard.press('ControlOrMeta+k'); await wait(400); }
+  await line.fill('am i safe?'); await wait(2500);
+  const w = await words(); const i = w.search(/From your own account|safe\?|Opening/i); print(at + ' | ' + w.slice(Math.max(0, i - 80), i + 420)); print(await t.snap('q' + at.replace('/', '-')));
+  await line.fill('buy 100 btc?').catch(() => {}); await wait(900); const w2 = await words(); print(at + ' question about an order | ' + (/Review/.test(w2) ? 'REVIEW OPEN' : 'no review'));
+  await page.keyboard.press('Escape');
+}
+print('ERRORS ' + JSON.stringify(errs));
