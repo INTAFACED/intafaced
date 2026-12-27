@@ -231,6 +231,54 @@ if (REAL) for (const size of only) {
   await first.context.close();
   server.close();
 }
+// Home and the phone: what stands there when, for a visitor and for somebody who was here before.
+if (PART === 'rooms') for (const [room, how] of [['home-win', SIZES.win], ['home-mac', SIZES.mac], ['phone', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }]]) for (const who of ['visitor', 'person']) {
+  const both = {};
+  for (const which of ['old', 'new']) both[which] = await serve(path.join(dists, which), { visitor: who === 'visitor' });
+  for (const line of who === 'visitor' ? [50, 10, 4] : [0, 10]) {
+    const got = { old: [], new: [] };
+    for (let n = 1; n <= TIMES; n++) for (const which of n % 2 ? ['old', 'new'] : ['new', 'old']) {
+      const context = await browser.newContext({ ...how, baseURL: both[which].origin, locale: 'en-US', timezoneId: 'UTC' });
+      const go = async (film, slow) => {
+        const page = await context.newPage();
+        await livePrices(page, recording, () => recording.at).ready;
+        await page.addInitScript(probe);
+        await page.addInitScript(() => new MutationObserver(() => {
+          const room = document.querySelector('#root .glass, #root .ph, #root > *'), at = window.__m.at, now = performance.now();
+          if (!room) return;
+          at.room ??= now;
+          const words = room.textContent.length;
+          if (/\$[\d,]+\.\d\d/.test(room.textContent)) at.money2 ??= now;
+          if (words > (at.words2 ?? 0) * 1.02) (at.words2 = words), (at.full = now);
+        }).observe(document, { childList: true, subtree: true, characterData: true }));
+        const cdp = await context.newCDPSession(page), frames = [];
+        await cdp.send('Network.enable');
+        if (slow) await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+        if (slow) await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: (slow * 1e6) / 8, uploadThroughput: 1e6 });
+        if (film) {
+          cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => (frames.push([metadata.timestamp * 1000, data]), cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})));
+          await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1, maxWidth: how.viewport.width, maxHeight: how.viewport.height });
+        }
+        await page.goto('/home', { waitUntil: 'commit' });
+        await wait(slow ? 7000 : 4500);
+        return { page, frames };
+      };
+      if (who === 'person') await (await go(false, 0)).page.goto('about:blank');
+      const { page, frames } = await go(n === 1, line);
+      const { at, zero } = await page.evaluate(() => ({ at: window.__m.at, zero: performance.timeOrigin }));
+      got[which].push(at);
+      if (n === 1) {
+        await page.screenshot({ path: path.join(out, `${room}-${who}-${line}-${which}.png`) });
+        const dir = path.join(out, `film-${room}-${who}-${line}-${which}`);
+        fs.mkdirSync(dir, { recursive: true });
+        frames.forEach(([t, data], i) => fs.writeFileSync(path.join(dir, `${String(i).padStart(3, '0')}-${Math.round(t - zero)}.jpg`), Buffer.from(data, 'base64')));
+      }
+      await context.close();
+    }
+    for (const which of ['old', 'new']) console.log(`ROOM ${process.platform} ${room} ${who} ${line || 'cache'} ${which}: ` + ['first-paint', 'last seen', 'room', 'money2', 'full', 'lcp'].map((k) => `${k} ${mid(got[which].map((x) => x[k])) ?? '-'}`).join(', '));
+  }
+  for (const s of Object.values(both)) s.close();
+}
 // A file that never comes: what stands there, and when the desk does after all.
 const once = (wanted) => { let had = false; return (name) => wanted.test(name) && !had && (had = true); };
 const HANGS = {

@@ -56,6 +56,14 @@ jobs:
       - if: steps.kept.outputs.cache-hit != 'true'
         env: { VITE_MONEY: test }
         run: pnpm install --frozen-lockfile && pnpm --filter @intafaced/customer... build && cp -r apps/customer/dist dist-kept && { node apps/customer/deployment/first-files.mjs || true; }
+      - if: steps.kept.outputs.cache-hit != 'true' && matrix.which == 'new'
+        continue-on-error: true
+        env: { VITE_MONEY: test }
+        run: cp measure/vite.mods.config.ts apps/customer/ && cd apps/customer && npx vite build --config vite.mods.config.ts --outDir "$RUNNER_TEMP/mods" >/dev/null && cp mods.json ../../dist-kept/../mods.json
+      - if: matrix.which == 'new'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: mods, path: mods.json, retention-days: 1 }
       - run: ls -la dist-kept/assets/boot-* && tar -czf "$RUNNER_TEMP/${{ matrix.which }}.tgz" -C dist-kept .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "front-${{ matrix.which }}", path: "${{ runner.temp }}/${{ matrix.which }}.tgz", retention-days: 1, compression-level: 0 }
@@ -66,7 +74,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: { os: [ubuntu-24.04, windows-latest, macos-latest], part: [back, real], stress: [''] }
+      matrix: { os: [ubuntu-24.04, windows-latest, macos-latest], part: [back, rooms], stress: [''] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
