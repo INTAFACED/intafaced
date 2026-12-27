@@ -1,5 +1,5 @@
-await page.goto('https://app.local-test.invalid/trade').catch((e) => print(String(e).slice(0,200)));
-await page.waitForTimeout(6000);
+await page.goto('https://app.local-test.invalid/trade/futures/BTC-PERP').catch((e) => print(String(e).slice(0,200)));
+await page.waitForTimeout(7000);
 print(page.url());
 print((await page.locator('.ticket').first().innerText().catch(() => 'no ticket')).slice(0, 900));
 await t.snap('desk-open');
