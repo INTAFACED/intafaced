@@ -15,6 +15,10 @@ async function inAWorldOfItsOwn(name: string, test: (w: World) => Promise<void>)
   const { url, drop } = await copyOf(inject('ready')!);
   const w = await World.create(url, {}, true);
   try {
+    // While a server is waited for, the chain goes only as fast as that server reads (`stopped`). On a slow computer it would fall behind the
+    // clock, and with a newest block that is two minutes old the desk rightly sends nothing. So it begins a quarter of an hour ahead.
+    await w.chain.client.increaseTime({ seconds: 900 });
+    await w.chain.client.mine({ blocks: 1 });
     await test(w);
   } catch (err) {
     // A server that stands still at its stop point holds its locks. What a test that failed has left is kept.
