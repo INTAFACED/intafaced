@@ -353,10 +353,37 @@ export class World {
     if (passed !== null) throw new Error(`THE SHARE WAS PASSED: ${passed}`);
   }
 
+  /** When the minute that the points are counted in was put forward, and by how much. */
+  private readonly skipped: { at: number; ms: number }[] = [];
+  /**
+   * The minute that every copy of the service counts its points in goes on by this much, as if so much time had passed: in the database, where
+   * the copies count, and here, where the venue's count is held against it. It does so in a moment in which every question is answered. So
+   * none is taken at the one time and counted at the other.
+   */
+  async minuteGoesOn(ms: number): Promise<void> {
+    const skip = () =>
+      this.sql.begin(async (sql) => {
+        await sql`SELECT pg_advisory_xact_lock(hashtext('partner_desk.request_blocks'))`;
+        const [open] = await sql`SELECT 1 FROM partner_desk.request_blocks WHERE NOT answered LIMIT 1`;
+        if (open) return false;
+        await sql`UPDATE partner_desk.request_blocks SET taken_at = taken_at - ${ms} * interval '1 millisecond'`;
+        this.skipped.push({ at: Date.now(), ms });
+        return true;
+      });
+    await until('every question to be answered', skip, { good: (is) => is, seconds: 90, everyMs: 20 });
+  }
+
+  /** What the service and its copies asked the venue, by the time of the minute it is counted in. */
+  async asked(): Promise<VenueState['requests']> {
+    const { requests } = await this.venueState();
+    const later = (at: number): number => this.skipped.reduce((sum, s) => (at >= s.at ? sum + s.ms : sum), 0);
+    return requests.filter((r) => !r.fromTest).map((r) => ({ ...r, at: r.at + later(r.at) }));
+  }
+
   /** The most points in any minute, as the venue counted them, for each share that was set. Others ask from the same address too. */
   async pointsInAMinute(): Promise<{ share: number; most: number }[]> {
     if (this.shares.every((s) => s.share >= 1_000_000)) return [];
-    const all = (await this.venueState()).requests.filter((r) => !r.fromTest);
+    const all = await this.asked();
     return this.shares.map(({ at, share }, n) => {
       const own = all.filter((r) => r.at >= at && r.at < (this.shares[n + 1]?.at ?? Number.POSITIVE_INFINITY));
       let [most, sum, first] = [0, 0, 0];
