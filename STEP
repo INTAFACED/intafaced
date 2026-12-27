@@ -1,3 +1,4 @@
+globalThis.__made = true; await page.route(/notify\./, async (r) => { await new Promise((ok) => setTimeout(ok, 150)); await r.continue().catch(() => {}); });
 await page.evaluate(() => {
   if (window.__log) return;
   window.__log = null;
@@ -10,7 +11,7 @@ await page.evaluate(() => {
   for (const n of ['pointerup']) addEventListener(n, (e) => { window.__up = performance.now(); }, true);
 });
 await page.waitForTimeout(300);
-let y = 200;
+let y = 240;
 if (!globalThis.__made) {
   await page.mouse.click(400, y, { button: 'right' });
   const item = page.getByRole('menuitem', { name: /Alert me here/ });
@@ -54,3 +55,4 @@ for (let i = 0; i < 3; i += 1) {
   y = to;
 }
 await t.snap('dragged');
+await page.unroute(/notify\./);
