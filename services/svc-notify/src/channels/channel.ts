@@ -15,6 +15,7 @@ export type RefusalCode =
   | 'channel.delivery_stuck'
   | 'channel.register_rate_limited'
   | 'channel.verify_rate_limited'
+  | 'channel.address_not_ready'
   | 'channel.unprobed'
   | 'channel.recipient_quarantined';
 

@@ -1,4 +1,5 @@
 /** Markets: what is moving, and is it unusual? One picture answers that, the list under it holds every figure, and the one you picked stands beside them. */
+import { dayIn } from '../../base/day.ts';
 import { neg, toPixel } from '../../base/dec.ts';
 import { lastPress } from '../../base/last-press.ts';
 import { leadsAtOnce } from '../../base/press.ts';
@@ -86,7 +87,7 @@ const num = (v: string | null | undefined): number | null => (v === null || v ==
 const COLUMNS: readonly Column[] = [
   { k: 'line', w: 60, word: 'Its day', tells: 'The last 24 hours', of: null },
   { k: 'price', w: 74, word: 'Price', tells: 'The price of now', of: null },
-  { k: 'day', w: 58, word: '24h', tells: 'How far it moved in 24 hours', of: (f) => num(f.day) },
+  { k: 'day', w: 58, word: '24h', tells: 'How far it moved in 24 hours. NY: since New York closed', of: (f) => num(dayIn(f).move) },
   { k: 'times', w: 58, word: '× usual', tells: 'How many times as far as on a usual day', of: (f) => num(f.times) },
   { k: 'week', w: 56, word: 'Week', tells: 'How far it moved in 7 days', of: (f) => num(f.week) },
   { k: 'month', w: 56, word: 'Month', tells: 'How far it moved in 30 days', of: (f) => num(f.month) },
@@ -252,9 +253,12 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
     lists = useKnown(plug.daily?.lists),
     moved = useKnown(plug.daily?.moved());
   const why = useWhy('The market', plug.daily?.assets, plug.daily?.board),
+    whyList = useWhy('Your list', plug.watchlist),
     [group, show] = useState<Group>('all'),
     [sort, by] = useState<{ k: Key; up: boolean }>({ k: 'volume', up: false }),
-    [hoverBus] = useState(makeHoverBus);
+    [hoverBus] = useState(makeHoverBus),
+    /** "Yours" is shown, and what they follow isn't known: whatever stands there is not all of it. */
+    listUnread = group === 'mine' && !list;
   const has = usePart(plug.holdings, (h) => h.map((x) => x.asset).join()),
     open = usePart(plug.positions, (p) => p.map((x) => x.market).join()),
     own = `${known(has) ?? ''}|${known(open) ?? ''}`;
@@ -332,7 +336,8 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
   useOn([on, group, walk, held, walkable[0]?.id], () => {
     const next = follows({ due: chosen.current, free: walk, on, was: stood.current, inside: held, first: walkable[0]?.id ?? null });
     stood.current = on;
-    if (next === 'wait') return;
+    // "Yours" still waits for their list: its first market opens once that is there.
+    if (next === 'wait' || (next === null && !held && listUnread)) return;
     chosen.current = false;
     if (next === 'all') show('all');
     else if (next) pick(next.open);
@@ -382,10 +387,14 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
     traded = group === 'all' && moved?.traded ? moved.traded : String(counted.reduce((n, d) => n + d.volume, 0));
   // While most markets have no usual day yet, a few of them say nothing about the whole market.
   const many = real.filter(inside).length,
-    whole = counted.length > 0 && counted.length * 2 >= many;
+    whole = !listUnread && counted.length > 0 && counted.length * 2 >= many;
   const groups = useMemo(
-    () => GROUPS.filter(([k]) => k === 'all' || (k === 'mine' ? mine.size || list?.length : real.some((a) => a.group === k))),
-    [real, mine, list],
+    // "Yours" goes only once their list was read and is empty, and never while it is shown.
+    () =>
+      GROUPS.filter(
+        ([k]) => k === 'all' || (k === 'mine' ? group === k || mine.size || !list || list.length : real.some((a) => a.group === k)),
+      ),
+    [real, mine, list, group],
   );
   return (
     <div className="overview">
@@ -407,6 +416,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
                 </>
               ) : (
                 (why ??
+                (listUnread ? whyList : null) ??
                 (counted.length
                   ? `${counted.length} of ${many} can be compared with a usual day so far.`
                   : board?.without === 'reading'
@@ -452,6 +462,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
           star={star}
           mine={mine}
           empty={!!all && !walkable.length}
+          followed={list?.length ?? null}
         />
         <p className="unseen" role="status">
           {said}
@@ -477,6 +488,7 @@ function List({
   star,
   mine,
   empty,
+  followed,
 }: {
   group: Group;
   lines: { follow: readonly Asset[]; rest: readonly Asset[] };
@@ -490,6 +502,8 @@ function List({
   star(a: Asset, yes: boolean): void;
   mine: ReadonlySet<string>;
   empty: boolean;
+  /** How many markets they follow. Null: their list isn't read. */
+  followed: number | null;
 }): JSX.Element {
   const plug = usePlug(),
     [box, { w, h }] = useSize<HTMLDivElement>(),
@@ -528,7 +542,13 @@ function List({
   }, [on]);
   const few = useMemo(() => [...lines.follow, ...lines.rest], [lines]),
     /** What a short list leaves free. */
-    room = h - HEADS - few.length * ROW - (lines.follow.length && lines.rest.length ? 11 : 0) - 12,
+    room =
+      h -
+      HEADS -
+      few.length * ROW -
+      (lines.follow.length && lines.rest.length ? 11 : 0) -
+      (group === 'mine' && followed === null ? ROW : 0) -
+      12,
     beside = paths && room >= LEAST && few.some((a) => (paths[a.id]?.length ?? 0) > 1) ? paths : null;
   const row = (a: Asset, follows: boolean): JSX.Element => (
     <Row
@@ -599,7 +619,15 @@ function List({
         {restStart > 0 ? <div style={{ height: restStart * ROW }} aria-hidden /> : null}
         {lines.rest.slice(restStart, restEnd).map((a) => row(a, false))}
         {restEnd < lines.rest.length ? <div style={{ height: (lines.rest.length - restEnd) * ROW }} aria-hidden /> : null}
-        {empty ? <p className="words">Nothing here yet. Press the star beside a market to follow it.</p> : null}
+        {group === 'mine' && (empty || followed === null) ? (
+          <Why
+            what="Your list"
+            of={[plug.watchlist]}
+            none={followed ? 'None of your markets are available here.' : 'Nothing here yet. Press the star beside a market to follow it.'}
+          />
+        ) : empty ? (
+          <p className="words">Nothing of this kind is traded here right now.</p>
+        ) : null}
         {lines.follow.length || lines.rest.length ? null : <Why what="The markets" of={[plug.daily?.assets]} />}
       </div>
       {beside ? <HoveredBeside bus={hoverBus} of={few} paths={beside} on={on} pick={pick} /> : null}
@@ -626,11 +654,11 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, hoverBus, follows, m
   const cell = (k: Key): ReactNode => {
     switch (k) {
       case 'line':
-        return <Small path={path} m={m} tone={tone(f?.day, 4) as 'up'} />;
+        return <Small path={path} m={m} tone={tone(dayIn(f).move, 4) as 'up'} />;
       case 'price':
         return <Price id={a.main} />;
       case 'day':
-        return <Moved id={a.main} />;
+        return <Moved id={a.main} hangs />;
       case 'times':
         return f?.times ? (
           <span className={Number(f.times) >= 2 ? 'much' : Number(f.times) >= 1 ? '' : 'low'}>{Number(f.times).toFixed(1)}</span>

@@ -7,11 +7,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { TestProject } from 'vitest/node';
 import { startPostgres } from '@intafaced/feature-test-kit';
+import { giveTables, neverWaitForTheDisk } from './database.js';
 import { needAnvil } from './local-chain.js';
 
 declare module 'vitest' {
   export interface ProvidedContext {
     postgres: string;
+    /** A database that has our tables and nothing else, to be copied. Not there when a run has no set-up. */
+    ready: string | undefined;
   }
 }
 
@@ -41,6 +44,10 @@ export default async function setup(project: TestProject): Promise<() => Promise
   await removeLeftovers();
   buildService();
   const postgres = await startPostgres('payout-desk', { reports: true });
+  const ready = await postgres.database('payout_desk_ready');
+  await neverWaitForTheDisk(ready);
+  giveTables(ready);
+  project.provide('ready', ready);
   project.provide('postgres', await postgres.database('payout_desk_test'));
   return postgres.stop;
 }

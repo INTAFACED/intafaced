@@ -1,5 +1,6 @@
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
+import { alertStateLabel, hasPlace, isOpen } from '../../base/alerts.ts';
 import { several, shareCovered } from '../../base/cover.ts';
 import { leadsAtOnce } from '../../base/press.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
@@ -39,6 +40,7 @@ import {
 } from '../columns/kit.tsx';
 import { inWallet, isUnread, sells } from '../columns/can.ts';
 import { leave, mayLeave, useLeft } from '../columns/left.ts';
+import { useNearest } from '../columns/nearest.ts';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
@@ -430,7 +432,7 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
   const plug = usePlug(),
     m = useMarket(a.main),
     orders = (useKnown(plug.orders) ?? []).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
-    alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && x.state === 'watching');
+    alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && hasPlace(x));
   const all: { id: string; at: Dec | null; el: JSX.Element }[] = [
     ...orders.map((o) => {
       const at = o.price ?? o.trigger;
@@ -471,15 +473,24 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
                   : 'Near liquidation'
               : (x.note ?? 'Tells you')
           }
+          {...(isOpen(x) ? { more: alertStateLabel(x) } : {})}
           a={x.on ? '' : priced(m, x.price)}
           b={x.on ? '' : <Away id={x.market} to={x.price} />}
         />
       ),
     })),
   ].sort((x, y) => Number(y.at ?? -1) - Number(x.at ?? -1));
+  const { shown, left, open } = useNearest(a.main, all);
   return all.length ? (
     <Group name="Waits for its price" more="how far">
-      {all.map((x) => x.el)}
+      {shown.map((x) => x.el)}
+      {left ? (
+        <Line
+          press={open}
+          face={<i className="side-dot" style={{ visibility: 'hidden' }} />}
+          name={`${many(String(left))} more, further away`}
+        />
+      ) : null}
     </Group>
   ) : null;
 }

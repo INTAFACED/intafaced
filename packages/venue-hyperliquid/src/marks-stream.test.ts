@@ -40,6 +40,9 @@ const SPOT = {
   ],
   universe: [{ tokens: [1, 0], name: 'PURR/USDC', index: 0, isCanonical: true }],
 };
+/** Looks every millisecond: the default of 50 was most of this file's time. */
+const seen = (check: () => void) => vi.waitFor(check, { interval: 1 });
+
 const closers: Array<() => void> = [];
 afterEach(() => closers.splice(0).forEach((close) => close()));
 
@@ -87,7 +90,7 @@ describe('every mark from one venue subscription', () => {
       return heard;
     };
     const [one, two] = [read(), read()];
-    await vi.waitFor(() => expect(sockets).toHaveLength(1));
+    await seen(() => expect(sockets).toHaveLength(1));
     sockets[0]!.open();
     const asked = () => sockets[0]!.sent.filter((m) => m.subscription?.type === 'fastAssetCtxs');
     expect(asked()).toHaveLength(1);
@@ -104,25 +107,25 @@ describe('every mark from one venue subscription', () => {
         { symbol: 'ETH-PERP', mark: '20' },
       ],
     });
-    await vi.waitFor(() => expect(one).toEqual([all('100.5')]));
-    await vi.waitFor(() => expect(two).toEqual([all('100.5')]));
+    await seen(() => expect(one).toEqual([all('100.5')]));
+    await seen(() => expect(two).toEqual([all('100.5')]));
     sockets[0]!.marks({ BTC: { midPx: '100.6' }, OTHER: { markPx: '2' } });
     sockets[0]!.marks({ BTC: { markPx: '100.7' } });
-    await vi.waitFor(() =>
+    await seen(() =>
       expect(one.slice(1)).toEqual([
         { whole: false, marks: [] },
         { whole: false, marks: [{ symbol: 'BTC-PERP', mark: '100.7' }] },
       ]),
     );
     const third = read();
-    await vi.waitFor(() => expect(third).toEqual([all('100.7')]));
+    await seen(() => expect(third).toEqual([all('100.7')]));
     expect(asked()).toHaveLength(1);
     sockets[0]!.onclose?.();
-    await vi.waitFor(() => expect(one.at(-1)).toBe('refusal'));
+    await seen(() => expect(one.at(-1)).toBe('refusal'));
     later.at(-1)!();
-    await vi.waitFor(() => expect(sockets).toHaveLength(2));
+    await seen(() => expect(sockets).toHaveLength(2));
     sockets[1]!.open();
     sockets[1]!.marks({ BTC: { markPx: '90', midPx: '90.1' } });
-    await vi.waitFor(() => expect(one.at(-1)).toEqual({ whole: true, marks: [{ symbol: 'BTC-PERP', mark: '90' }] }));
+    await seen(() => expect(one.at(-1)).toEqual({ whole: true, marks: [{ symbol: 'BTC-PERP', mark: '90' }] }));
   });
 });

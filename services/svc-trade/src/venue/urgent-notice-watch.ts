@@ -49,6 +49,7 @@ export interface UrgentNoticeEvent {
   readonly danger: UrgentDangerKind;
   readonly side: 'long' | 'short';
   readonly cost: string | null;
+  readonly costIsMost: boolean;
   readonly basis: UrgentNoticeBasis;
   readonly distancePct: string | null;
   readonly coveredShare: string | null;
@@ -436,6 +437,7 @@ export class UrgentNoticeWatch {
           danger: winner.danger,
           side: winner.side,
           cost: winner.cost,
+          costIsMost: winner.costIsMost,
           basis: winner.basis,
           distancePct: winner.distancePct,
           coveredShare: winner.coveredShare,

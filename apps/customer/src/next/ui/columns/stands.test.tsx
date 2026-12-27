@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 /** What a receipt says of a stop, a trade and an order while the exchange's lists change under it, on the phone and on the Mac. TEST figures. */
+import '../desk/no-owner-stacks.testkit.ts';
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Exit, Known, Live, Market, Order, Outcome, Owned, Plug, Position, Trade } from '../../plug.ts';
+import type { Danger, Draft, Exit, Hold, Known, Live, Market, Order, Outcome, Owned, Plug, Position, Trade } from '../../plug.ts';
 import { Receipt } from '../glass/stage-sure.tsx';
 import { HouseIs, type House } from './kit.tsx';
 import { Done } from './sure.tsx';
@@ -99,6 +100,30 @@ test('what a trade had stops being announced the moment its receipt says that it
 });
 
 for (const [where, Page] of BOTH) {
+  // Catches: "ETH is closed" with "Also needs you: ETH has no auto-sell, −$9,961.56" under it, because the dangers are from before the press (beta, phone).
+  test(`${where}: what a trade without a stop could cost goes with the trade, and an order without an answer stays`, () => {
+    const danger = (market: string): Danger =>
+        partial<Danger>({ kind: 'no stop', market, words: 'TEST', title: `${market} has no stop`, cost: '900', fix: protect('63', 'keep', market) }),
+      dangers = cell<readonly Danger[]>([danger('SOL-PERP'), danger('ETH-PERP')]),
+      positions = cell<readonly Position[]>([short(null)]),
+      close: Draft = { do: 'close', market: 'SOL-PERP', share: '1', kind: 'market' },
+      told = (left: Extract<Outcome, { result: 'accepted' }>['left'], more: Partial<Plug> = {}): void =>
+        show(<Page key={String(left?.size)} draft={close} out={accepted({ filled: '2', price: '59.827', left })} words="TEST" since={SENT} />, {
+          positions,
+          dangers,
+          ...more,
+        });
+    told(null);
+    expect(text()).toContain('SOL is closed');
+    expect(text()).not.toContain('SOL-PERP has no stop');
+    expect(text()).toContain('ETH-PERP has no stop');
+    told(null, { holds: cell<readonly Hold[]>([partial<Hold>({ market: 'SOL-PERP', since: 1, words: 'TEST' })]) });
+    expect(text()).toContain('no answer yet');
+    // What is still open keeps its own.
+    told({ side: 'short', size: '1' });
+    expect(text()).toContain('SOL-PERP has no stop');
+  });
+
   // Catches: "Your stop stands. Nothing else needs you. You can leave it alone" 25 seconds after another device had closed the trade and the exchange had
   // cancelled that stop (two devices on one account, seen on the beta).
   test(`${where}: a stop stands only as long as the exchange lists it`, () => {

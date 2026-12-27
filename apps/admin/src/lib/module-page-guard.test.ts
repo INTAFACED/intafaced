@@ -27,6 +27,61 @@ const founder = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/founder-page', () => founder);
 
+// What the pages draw and read only once their module is on. The pages themselves are real. A page that calls one of these
+// before its guard fails here; a page's import that isn't listed is loaded for real, which is only slower.
+const behindTheGuard = (path: string) =>
+  new Proxy(
+    {},
+    {
+      has: (_target, name) => name !== 'then',
+      get: (_target, name) =>
+        typeof name === 'symbol' || name === 'then'
+          ? undefined
+          : () => {
+              throw new Error(`USED_BEFORE_THE_GUARD:${path}#${name}`);
+            },
+    },
+  );
+for (const path of [
+  'next/link',
+  '@/components/account-controls',
+  '@/components/account-search',
+  '@/components/customer-record-finder',
+  '@/components/kill-switch-board',
+  '@/components/ledger-desk',
+  '@/components/ledger-lookup',
+  '@/components/ledger-ops',
+  '@/components/operator-tools-board',
+  '@/components/ops-desk',
+  '@/components/reconciliation-controls',
+  '@/components/support-desk',
+  '@/components/trade-ops/blocker-panel',
+  '@/components/trade-ops/copy-bots-pause-desk',
+  '@/components/trade-ops/desk-page',
+  '@/components/trade-ops/kill-switch-audit',
+  '@/components/trade-ops/kill-switch-desk',
+  '@/components/trade-ops/kill-switch-explainer',
+  '@/components/trade-ops/kill-switch-tabs',
+  '@/components/trade-ops/kit',
+  '@/components/trade-ops/quant-halt-desk',
+  '@/lib/console-status',
+  '@/lib/control-plane-client',
+  '@/lib/desk/module-kill-model',
+  '@/lib/ledger/reconciliation-server',
+  '@/lib/operator-edge-client',
+  '@/lib/operator-env',
+  '@/lib/operator-tools-catalog',
+  '@/lib/ops-desk/catalog',
+  '@/lib/ops-desk/server',
+  '@/lib/search/cross-search',
+  '@/lib/support/server',
+  '@/lib/trade-ops/copy-bots-pauses-calls',
+  '@/lib/trade-ops/kill-switch-model',
+  '@/lib/trade-ops/quant-halts-calls',
+]) {
+  vi.doMock(path, () => behindTheGuard(path));
+}
+
 import { requireModulePage } from './module-page-guard';
 import { MODULE_ROUTES, type ModuleId } from './modules';
 
@@ -83,3 +138,4 @@ describe('page-level module guard', () => {
     expect(() => requireModulePage('tradeops', { ADMIN_MODULES: 'accounts' })).toThrow('REDIRECT:/accounts');
   });
 });
+// before, run 2

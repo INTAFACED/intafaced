@@ -38,7 +38,10 @@ import { freeMoments, thinLine } from './base/free';
 import { askPublic, publicRead } from './base/figures';
 import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
+import { filmBehind } from './enter/film-behind';
+import { onceSomebodyElse, pictureGone } from './base/film-picture';
 import { seatAgain, takeFromFilm, type FromFilm } from './enter/from-film';
+import { opensAhead } from '../data/page-away.ts';
 import { lastOfTheFilm } from './enter/last-of-the-film';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
@@ -66,14 +69,13 @@ const loading: Partial<Record<NextPage, Promise<void>>> = {};
 const warmDeskFonts = (): Promise<void> => {
   const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
   if (!fonts?.load) return Promise.resolve();
-  // Avoid blank-text first frame on Desk's font-display:block faces without ever stalling or rejecting navigation.
+  // Avoid blank-text first frame on Desk's font-display:block face without ever stalling or rejecting navigation. One file holds every weight of it, and
+  // the desk is written in no other: the letters of its two other finishes would be 87 kB that nobody sees.
   try {
-    const load = Promise.allSettled([
-      fonts.load('400 12px Inter'),
-      fonts.load('500 12px Inter'),
-      fonts.load('400 12px Geist'),
-      fonts.load('460 12px "Instrument Sans"'),
-    ]).then(() => undefined);
+    const load = fonts.load('400 12px Inter').then(
+      () => undefined,
+      () => undefined,
+    );
     return Promise.race([load, new Promise<void>((r) => setTimeout(r, 120))]);
   } catch {
     return Promise.resolve();
@@ -604,6 +606,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
 
 /** What the page needs first is asked for before anything is drawn. */
 export function begin(): void {
+  onceSomebodyElse(pageSession, pictureGone);
   const signedIn = pageSession.getState().session !== null,
     came = hearFilm();
   seat = came?.seat ?? seatAgain();
@@ -617,5 +620,9 @@ export function begin(): void {
   if (is === 'desk' && at.room !== 'door') early = listenForSearch(came?.searches ? '' : null);
   // The door stands there before the room behind it, and its first press is meant for it.
   if (came && at.room !== 'door') lastOfTheFilm();
+  // The phone walks its own steps.
+  if (is !== 'phone') filmBehind(came !== null && at.room === 'desk');
+  if (came && at.room === 'desk' && opensAhead())
+    void import('./enter/shown-ahead').then(({ showAhead }) => showAhead()).catch(() => undefined);
   comeAlong();
 }

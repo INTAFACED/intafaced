@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RealCoins, RealFill } from '@intafaced/address-reader';
 import { parseAmount as a, ZERO } from '@intafaced/ledger-client/money';
-import { beforeOf, closedOf } from './before.js';
+import { beforeOf, closedOf, heldFor, wholeOf, type WholeTrade } from './before.js';
 
 const AT = Date.parse('2026-12-20T09:41:07.123Z');
 const HOUR = 3_600_000;
@@ -59,6 +59,102 @@ describe('what a closed trade made', () => {
   });
 });
 
+describe('how a closed trade went', () => {
+  it('is told with the average prices, every fee and the time it was opened', () => {
+    const [one] = wholeOf([
+      fill('sell', '1', '0', { price: a('100'), fee: a('0.1') }),
+      fill('sell', '3', '-1', { price: a('104'), fee: a('0.3') }),
+      fill('buy', '1', '-4', { price: a('99'), made: a('4'), fee: a('-0.02') }),
+      fill('buy', '3', '-3', { price: a('95'), made: a('24'), fee: a('0.2') }),
+    ]);
+    expect(one).toMatchObject({ side: 'short', result: a('27.42') });
+    expect(one!.trade).toEqual({
+      openAt: new Date(one!.filledAt.getTime() - 3 * HOUR),
+      size: a('4'),
+      entryPrice: a('103'),
+      closePrice: a('96'),
+      pricePnl: a('28'),
+      feesTotal: a('0.58'),
+      fills: 4,
+    });
+  });
+
+  // Catches: a cent that is in the result and in no line of it, also where one fill ends a trade and begins the next.
+  it('adds up in every trade: before fees, less the fees, is the result, and as much was closed as was opened', () => {
+    let seed = 7;
+    const pick = (most: number): number => (seed = (seed * 48_271) % 2_147_483_647) % most;
+    for (let run = 0; run < 200; run++) {
+      let held = ZERO;
+      const fills: RealFill[] = [];
+      for (let i = 0; i < 30; i++) {
+        const size = a(`${pick(4)}.${1 + pick(9)}`),
+          side = i === 29 ? (held > ZERO ? 'sell' : 'buy') : pick(2) ? 'buy' : 'sell',
+          own = i === 29 ? (held < ZERO ? -held : held) : size,
+          less = held !== ZERO && held > ZERO === (side === 'sell');
+        if (own === ZERO) break;
+        const made = less ? a(`${pick(2) ? '-' : ''}${pick(90)}.${1 + pick(999_998)}`) : null;
+        fills.push(fill(side, '1', '0', { size: own, before: held, made, fee: a(`0.${1 + pick(999_998)}`), price: a(`${90 + pick(20)}`) }));
+        held += side === 'buy' ? own : -own;
+      }
+      const all = wholeOf(fills);
+      for (const { result, trade } of all) expect(trade.pricePnl - trade.feesTotal).toBe(result);
+      expect(all.reduce((sum, { trade }) => sum + trade.feesTotal, ZERO)).toBe(fills.reduce((sum, { fee }) => sum + fee, ZERO));
+      expect(closedOf(fills)).toEqual(all.map(({ symbol, side, result, filledAt }) => ({ symbol, side, result, filledAt })));
+    }
+  });
+});
+
+describe('what holding a closed trade cost', () => {
+  const H = Date.parse('2026-12-20T09:00:00.000Z');
+  const trade = (from: number, to: number, side: 'long' | 'short' = 'long'): WholeTrade => ({
+    symbol: 'BTC-PERP',
+    side,
+    result: a('5'),
+    filledAt: new Date(to),
+    trade: { openAt: new Date(from), size: a('1'), entryPrice: a('1'), closePrice: a('1'), pricePnl: a('5'), feesTotal: ZERO, fills: 2 },
+  });
+  const paid = (hour: number, amount: string, more: { coin?: string; size?: string; samples?: number } = {}) => ({
+    coin: more.coin ?? 'BTC',
+    size: a(more.size ?? '1'),
+    amount: a(amount),
+    atMs: H + hour * HOUR + (more.samples ? 0 : 26),
+    ...(more.samples ? { samples: more.samples } : {}),
+  });
+  const MINUTE = 60_000;
+
+  it('is the sum of its own hours, and no other market’s', () => {
+    const held = trade(H - 20 * MINUTE, H + HOUR + 20 * MINUTE);
+    expect(heldFor(held, [], [paid(-1, '-9'), paid(0, '-0.35'), paid(0, '-7', { coin: 'ETH' }), paid(1, '0.11'), paid(2, '-9')])).toBe(
+      a('-0.24'),
+    );
+    // opened and closed within the hour: nothing was paid, and that is known
+    expect(heldFor(trade(H + MINUTE, H + 40 * MINUTE), [], [paid(0, '-9')])).toBe(ZERO);
+  });
+
+  // Catches: a sum with a hole in it, or with an hour of another trade, told as what this one cost.
+  it.each([
+    ['an hour is missing', [paid(0, '-0.35')]],
+    ['a day’s row holds more hours than the trade had', [paid(-9, '-0.9', { samples: 7 })]],
+    ['a row is of the other side', [paid(0, '-0.35'), paid(1, '-0.35', { size: '-1' })]],
+    ['the exchange has more rows than we ask for', null],
+  ])('is not told when %s', (_, lines) => {
+    expect(heldFor(trade(H - 20 * MINUTE, H + HOUR + 20 * MINUTE), [], lines)).toBeNull();
+  });
+
+  it('is a day’s row where that holds all its hours and no other trade’s', () => {
+    const held = trade(H - 20 * MINUTE, H + HOUR + 20 * MINUTE),
+      row = [paid(-9, '-0.9', { samples: 2 })];
+    expect(heldFor(held, [], row)).toBe(a('-0.9'));
+    expect(heldFor(held, [trade(H + 3 * HOUR - MINUTE, H + 3 * HOUR + MINUTE)], row)).toBeNull();
+  });
+
+  it('is known also when it was opened in the seconds in which an hour is paid', () => {
+    const held = trade(H + 1_000, H + HOUR + MINUTE);
+    expect(heldFor(held, [], [paid(1, '-0.2')])).toBe(a('-0.2'));
+    expect(heldFor(trade(H - MINUTE, H + HOUR + MINUTE), [], [paid(1, '-0.2')])).toBeNull();
+  });
+});
+
 describe('what leaves about an account', () => {
   const fills = [
     fill('buy', '1.2345', '0', { price: a('48123.5') }),
@@ -75,6 +171,7 @@ describe('what leaves about an account', () => {
     // the day behind the first one, so that nothing of a half day is called whole
     expect(one.tradesFrom!.getTime()).toBeGreaterThanOrEqual(AT);
     const wire = JSON.stringify(one, (_, value: unknown) => (typeof value === 'bigint' ? String(value) : value));
+    expect(wire).not.toContain('"trade"');
     for (const { size, price, id, atMs } of fills)
       for (const secret of [String(size), String(price), `"${id}`, new Date(atMs).toISOString()]) expect(wire).not.toContain(secret);
   });

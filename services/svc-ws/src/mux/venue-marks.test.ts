@@ -19,6 +19,9 @@ class Desk implements DepthSink {
   }
 }
 
+/** Looks every millisecond: the default of 50 was most of this file's time. */
+const seen = (check: () => void) => vi.waitFor(check, { interval: 1 });
+
 const closers: Array<() => void> = [];
 afterEach(() => closers.splice(0).forEach((close) => close()));
 
@@ -51,19 +54,19 @@ describe('every mark, over one stream', () => {
     const { hub, streams, push } = await world();
     const [first, late] = [new Desk(), new Desk()];
     hub.attach(first);
-    await vi.waitFor(() => expect(streams).toHaveLength(1));
+    await seen(() => expect(streams).toHaveLength(1));
     push(true, { 'BTC-PERP': '100', 'ETH-PERP': '20' });
     push(false, { 'BTC-PERP': '101' });
-    await vi.waitFor(() => expect(first.frames).toHaveLength(2));
+    await seen(() => expect(first.frames).toHaveLength(2));
     expect(first.frames[1]).toMatchObject({ type: 'update', marks: { 'BTC-PERP': '101' } });
     hub.attach(late);
     expect(late.frames).toMatchObject([{ type: 'snapshot', marks: { 'BTC-PERP': '101', 'ETH-PERP': '20' } }]);
     late.bufferedBytes = 5000;
     push(false, { 'ETH-PERP': '21' });
-    await vi.waitFor(() => expect(first.frames).toHaveLength(3));
+    await seen(() => expect(first.frames).toHaveLength(3));
     late.bufferedBytes = 0;
     push(false, { 'BTC-PERP': '102' });
-    await vi.waitFor(() => expect(first.frames).toHaveLength(4));
+    await seen(() => expect(first.frames).toHaveLength(4));
     expect(late.frames.at(-1)).toMatchObject({ type: 'snapshot', marks: { 'BTC-PERP': '102', 'ETH-PERP': '21' } });
     expect(streams).toHaveLength(1);
   });
@@ -73,13 +76,13 @@ describe('every mark, over one stream', () => {
     const { hub, streams, push } = await world();
     const desk = new Desk();
     hub.attach(desk);
-    await vi.waitFor(() => expect(streams).toHaveLength(1));
+    await seen(() => expect(streams).toHaveLength(1));
     push(true, { 'BTC-PERP': '100' });
-    await vi.waitFor(() => expect(desk.frames).toHaveLength(1));
+    await seen(() => expect(desk.frames).toHaveLength(1));
     streams[0]!.destroy();
-    await vi.waitFor(() => expect(desk.frames.at(-1)).toEqual({ type: 'status', code: 'marks.unavailable' }));
-    await vi.waitFor(() => expect(streams).toHaveLength(2));
+    await seen(() => expect(desk.frames.at(-1)).toEqual({ type: 'status', code: 'marks.unavailable' }));
+    await seen(() => expect(streams).toHaveLength(2));
     push(true, { 'BTC-PERP': '99' });
-    await vi.waitFor(() => expect(desk.frames.at(-1)).toMatchObject({ type: 'snapshot', marks: { 'BTC-PERP': '99' } }));
+    await seen(() => expect(desk.frames.at(-1)).toMatchObject({ type: 'snapshot', marks: { 'BTC-PERP': '99' } }));
   });
 });

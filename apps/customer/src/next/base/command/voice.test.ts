@@ -327,7 +327,7 @@ describe('LocalVoice (100% on-device)', () => {
 
     // Switching to the second language (de-DE) while active asks before downloading instead of auto-installing.
     v.setLang('de-DE');
-    await vi.waitFor(() => expect(v.read().status).toBe('confirm-download'));
+    await vi.waitFor(() => expect(v.read().status).toBe('confirm-download'), { interval: 1 });
     expect(installCalls).toHaveLength(2); // still only the two EN calls
     expect(v.read().lang).toBe('de-DE');
     expect(v.read().status).toBe('confirm-download');
