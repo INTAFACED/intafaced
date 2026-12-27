@@ -1,0 +1,33 @@
+name: Measure a checkout that is cut off three times
+on:
+  push:
+    branches: [measure/slow-checkout-falls-back]
+permissions:
+  contents: read
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 15
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: files
+        continue-on-error: true
+        env: # no connection is this fast, so every try is cut off
+          GIT_HTTP_LOW_SPEED_LIMIT: 2000000000
+          GIT_HTTP_LOW_SPEED_TIME: 1
+        with:
+          persist-credentials: false
+      - name: The files, however slowly
+        if: steps.files.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          echo "first: ${{ steps.files.outcome }}"
+          test "${{ steps.files.outcome }}" = failure
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          test -f tooling/ci/history.sh && git ls-files | wc -l
