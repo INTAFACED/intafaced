@@ -17,7 +17,7 @@ export function createLine() {
     search: Search | null = null;
   const heard = new Set<() => void>(),
     tell = (): void => {
-      for (const f of [...heard]) f();
+      for (const f of heard) f();
     },
     read = (): { open: boolean; text: string } => search?.c.read() ?? kept;
   const say = (text: string): void => {
