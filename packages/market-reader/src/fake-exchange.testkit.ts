@@ -35,7 +35,7 @@ export class FakeSocket implements ReaderSocket {
     this.onmessage?.({ data });
   }
   /**
-   * External: the exchange confirms each message in turn, and what a subscription brings comes only after that (1,620 books left and asked for again
+   * External: the exchange confirms each message in turn, and what a subscription brings comes only after that (1,219 books left and asked for again
    * at once, 27 Dec 2026). `most` leaves the later ones unconfirmed.
    */
   confirms(most = Number.POSITIVE_INFINITY): void {
