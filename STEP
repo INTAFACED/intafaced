@@ -7,7 +7,13 @@ const hold = async () => { const b = P.getByRole('button',{name:/^Hold to/i}).la
 const shut = async () => { for (let i=0;i<3 && await P.locator('[role=dialog]:visible').count();i++){ await P.keyboard.press('Escape'); await P.waitForTimeout(350);} };
 const homeSays = async () => { const b=(await P.locator('body').innerText()); for (const k0 of ['Everything you have','Open trades','In the last 24 hours','What you own','Comes next']) { const i=b.indexOf(k0); print(' ',k0,'=>', i<0?'(absent)':b.slice(i,i+130).replace(/\n+/g,' | ')); } };
 const cash = async () => print('exchange:', kit.bookLine(await kit.venueBook(user)), '| money', (Number(await kit.venueMoney(user))/1e18).toFixed(6));
-const T2 = await home('phone'); print('same page', T2.page===P, P.url());
-await P.waitForTimeout(1200); await T.snap('30-home');
-print('BODY', (await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-print('BTNS', JSON.stringify(await P.locator('button:visible, a:visible, input:visible').evaluateAll(a=>a.slice(0,30).map(e=>(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))));
+await P.getByRole('button',{name:'Search or say what to do'}).tap(); await P.waitForTimeout(700);
+await T.snap('31-search-open');
+await P.keyboard.type('short 50 dollars of ether with a stop at 5%',{delay:15}); await P.waitForTimeout(1000);
+print('TYPED INTO', await P.evaluate(()=>document.activeElement?.tagName+':'+document.activeElement?.value));
+await T.snap('32-search-typed');
+const all = async () => JSON.stringify(await P.locator('button:visible').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,50)).slice(0,14)));
+print('BTNS', await all());
+await P.keyboard.press('Enter'); await P.waitForTimeout(1200); await T.snap('33-preview'); print('BTNS after enter', await all());
+const r = P.getByRole('button',{name:/^review/i}); if (await r.count()) { await r.last().tap(); await P.waitForTimeout(1300); }
+await T.snap('34-review'); print('REVIEW', (await D().innerText()).replace(/\n+/g,' | ').slice(-1000));
