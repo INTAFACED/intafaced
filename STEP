@@ -1,0 +1,13 @@
+await page.route(/notify\.(updateAlert|createAlert|deleteAlert)/, async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.continue().catch(() => {}); });
+await page.goto('https://app.local-test.invalid/coin/BTC');
+await page.waitForTimeout(6000);
+await page.mouse.click(1060, 225);
+await page.waitForTimeout(1500);
+const form = page.locator('.form:visible').last();
+const say = async (w) => print(w + ' ' + (await form.innerText()).replace(/\n/g, ' / ').slice(90, 420));
+await form.getByRole('button', { name: /^Set it/ }).click();
+await page.waitForTimeout(400); await say('SAVING');
+await page.waitForTimeout(3500); await say('SET');
+await form.locator('button.s-line').first().click();
+await page.waitForTimeout(400); await say('LEAVING');
+await page.waitForTimeout(3500); await say('GONE');
