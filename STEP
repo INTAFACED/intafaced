@@ -1,7 +1,0 @@
-page.setDefaultTimeout(8000);
-const read = async () => { const x = await page.evaluate(() => document.body.innerText); const i = x.indexOf('Open trades'); return x.slice(i, i + 330).replace(/\n+/g, ' '); };
-const pnl = (s, c) => { const m = new RegExp(c + '.*?No target ([−+]?)\\$([\\d,.]+)').exec(s); return m ? (m[1] === '−' ? -1 : 1) * Number(m[2].replace(/,/g, '')) : NaN; };
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(6000);
-let win = null, s = ''; const end = Date.now() + 4 * 60000;
-while (Date.now() < end) { s = await read(); const a = { FOGO: pnl(s, 'FOGO'), ME: pnl(s, 'ME') }; if (a.FOGO >= 70) win = 'FOGO'; else if (a.ME >= 70) win = 'ME'; if (win) break; await page.waitForTimeout(3000); }
-print(new Date().toISOString(), win ?? 'neither is up $70 yet', s);
