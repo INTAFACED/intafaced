@@ -1,5 +1,4 @@
-t = await home(); page = t.page; 
-await page.setViewportSize({ width: 390, height: 844 }); await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(6000);
-print(page.url(), (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 900));
-print(await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetParent).map((e) => e.className.slice(0, 20) + ':' + e.textContent.trim().slice(0, 24)).join(' / ').slice(0, 1200)));
-await t.snap('narrow');
+await page.locator('button:visible').filter({ hasText: /^Long$/ }).first().click(); await page.waitForTimeout(2500);
+print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(-900));
+print(await page.evaluate(() => [...document.querySelectorAll('.f-chips')].filter((e) => e.offsetParent).map((e) => (e.previousElementSibling?.className || '') + ' > ' + e.className + ' in ' + e.parentElement.className + ': ' + e.outerHTML.slice(0, 200)).join(' /// ')));
+await t.snap('long');
