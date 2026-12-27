@@ -110,6 +110,7 @@ export function Asks({ group }: { group: Group }): JSX.Element {
       <p className="gi-lead">
         You trade for yourself, with your own money. Whenever you do, {leaderOf(group)} gets a part of the fee you pay anyway.
       </p>
+      <p className="gi-who">Nobody checks what a leader calls themselves. Join only if you know who sent you the link.</p>
     </header>
   );
 }
@@ -165,14 +166,36 @@ export function Sees({ group }: { group: Group }): JSX.Element {
         <span>has traded</span>
         <em>about ${money(mul(leader, '100', 'half-up'), { places: 0 })} for them</em>
       </div>
-      <ul className="gi-never">
-        {['Your name', 'Your address', 'Your balance', 'Your coins', 'Any single trade'].map((w) => (
-          <li key={w}>{w}</li>
-        ))}
-      </ul>
+      <p className="gi-never">Never your name, your address, your balance, your coins or any single trade.</p>
       <p className="gi-foot">
         Trades on the exchange are public, without names. In a small group {leaderOf(group)} could still work out which ones are yours.
       </p>
+    </>
+  );
+}
+
+const NEVER = [
+  ['Touch your money', 'It stays in your own wallet.'],
+  ['Trade for you', 'Every order is yours.'],
+  ['Raise what you pay', 'Only another signature of yours can.'],
+] as const;
+export function Cannot({ group }: { group: Group }): JSX.Element {
+  return (
+    <>
+      <div className="gi-head">
+        <h2>What {leaderOf(group)} can’t do</h2>
+      </div>
+      <ul className="gi-cannot">
+        {NEVER.map(([what, why]) => (
+          <li key={what}>
+            <svg viewBox="0 0 12 12" aria-hidden>
+              <path d="M3 3l6 6M9 3l-6 6" />
+            </svg>
+            <b>{what}</b>
+            <span>{why}</span>
+          </li>
+        ))}
+      </ul>
     </>
   );
 }
