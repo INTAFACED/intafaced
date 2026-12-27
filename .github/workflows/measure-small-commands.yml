@@ -11,7 +11,7 @@ jobs:
       - run: |
           cat > bench.py <<'PY'
           """Throwaway: how long small commands take on a full machine, for five ways to run the heavy work beside them."""
-          import os, random, statistics as st, subprocess, sys, time
+          import ctypes, os, random, statistics as st, struct, subprocess, sys, time
           R = "/sys/fs/cgroup/x10"
           CPUS = os.cpu_count()
           CHATS, PER = 8, max(1, round(7 * CPUS / 8))   # about 7 busy programs for each core
@@ -23,36 +23,46 @@ jobs:
               if idle: w(p + "/cpu.idle", 1)
               else: w(p + "/cpu.weight", weight)
               return p
-          def spawn(cmd, cg, nice=0, idle=False):
+          libc = ctypes.CDLL(None, use_errno=True)
+          def slice_of(ms, nice=0):   # a task's own time slice (Linux 6.12 and newer); children inherit it
+              raw = struct.pack("IIQiIQQQ", 48, 0, 0, nice, 0, int(ms * 1e6), 0, 0)
+              if libc.syscall(314, 0, raw, 0): raise OSError(ctypes.get_errno(), "sched_setattr")
+          def spawn(cmd, cg, nice=0, ms=0):
               def pre():
                   w(cg + "/cgroup.procs", os.getpid())
-                  if idle: os.sched_setscheduler(0, os.SCHED_IDLE, os.sched_param(0))
+                  if ms: slice_of(ms, nice)
                   elif nice: os.nice(nice)
               return subprocess.Popen(cmd, preexec_fn=pre, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
           # heavy work the way tests and builds do it: short bursts, a child now and then, some memory
           HEAVY = "import subprocess\nwhile 1:\n x=[i*i for i in range(200000)]; y=bytearray(20_000_000); y[::4096]=b'1'*len(y[::4096])\n"
           def once(mode, looks=60):
               os.makedirs(R, exist_ok=True); w("/sys/fs/cgroup/cgroup.subtree_control", "+cpu"); w(R + "/cgroup.subtree_control", "+cpu")
-              chats = [group(f"chat{i}") for i in range(CHATS)]; heavy = [group(f"heavy{i}", idle=1) for i in range(CHATS)] if mode == "idle group" else chats
-              busy = [] if mode == "free machine" else [spawn([sys.executable, "-c", HEAVY], heavy[i], nice=10, idle=mode == "idle policy") for i in range(CHATS) for _ in range(PER)]
-              time.sleep(3); renice = "" if mode == "small ones not reniced" else "renice 10 -p $$ >/dev/null;"
-              took = []; work0 = sum(cpu(p.pid) for p in busy); t0 = time.time()
+              chats = [group(f"chat{i}") for i in range(CHATS)]
+              top = group("heavytop", idle=1) if "idle" in mode else group("heavylow", weight=100) if "low" in mode else None
+              if top: w(top + "/cgroup.subtree_control", "+cpu")
+              own = [group(f"{os.path.basename(top)}/h{i}") if top else chats[i] for i in range(CHATS)]
+              known = lambda n: "half" not in mode or n % 2 == 0   # half of the heavy work isn't recognised as heavy
+              busy = [] if mode == "free machine" else [(n, spawn([sys.executable, "-c", HEAVY], own[i] if known(n) else chats[i], nice=10, ms=3 if "small slice" in mode and "all" not in mode else .1 if "all" in mode else 0)) for i in range(CHATS) for n in range(PER)]
+              time.sleep(3); renice = "" if "slice" in mode else "renice 10 -p $$ >/dev/null;"
+              took = []; work0 = {n_p[1].pid: cpu(n_p[1].pid) for n_p in busy}; t0 = time.time()
               for _ in range(looks):
-                  t = time.time(); spawn(["bash", "-c", LOOK.format(nice=renice)], chats[0]).wait(); took.append(time.time() - t); time.sleep(random.uniform(.05, .25))
-              did = (sum(cpu(p.pid) for p in busy) - work0) / (time.time() - t0) / CPUS
-              for p in busy: p.kill()
-              for p in busy: p.wait()
+                  t = time.time(); spawn(["bash", "-c", LOOK.format(nice=renice)], chats[0], ms=.1 if "slice" in mode else 0, nice=10 if "slice" in mode else 0).wait(); took.append(time.time() - t); time.sleep(random.uniform(.05, .25))
+              span = (time.time() - t0) * CPUS; share = lambda want: sum(cpu(p.pid) - work0[p.pid] for n, p in busy if known(n) == want) / span
+              did = share(True), share(False)
+              for _, p in busy: p.kill()
+              for _, p in busy: p.wait()
               time.sleep(1); took.sort()
-              return st.median(took), took[int(.95 * len(took))], did
+              return st.median(took), took[int(.95 * len(took))], *did
           def cpu(pid):
               try: a = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split(); return (int(a[11]) + int(a[12])) / os.sysconf("SC_CLK_TCK")
               except OSError: return 0
-          MODES = ["free machine", "as today", "small ones not reniced", "idle policy", "idle group"]
+          MODES = ["free machine", "as today", "idle slice", "low weight slice", "half known, as today", "half known, idle", "half known, low weight", "small slice for looks", "small slice for all"]
           print(os.uname().release, CPUS, "cores,", CHATS * PER, "busy programs", flush=True)
           rows = {m: [] for m in MODES}
           for n in range(3):
-              for m in random.sample(MODES, len(MODES)): rows[m].append(once(m)); print(n + 1, m, "median %.3f s, 95%% %.3f s, heavy work got %.0f%% of the machine" % (*rows[m][-1][:2], 100 * rows[m][-1][2]), flush=True)
-          print("\nthe three runs' medians")
-          for m in MODES: print(f"{m:24} median {st.median(r[0] for r in rows[m]):.3f} s   95% {st.median(r[1] for r in rows[m]):.3f} s   heavy {100 * st.median(r[2] for r in rows[m]):.0f}%")
+              for m in random.sample(MODES, len(MODES)): rows[m].append(once(m)); print(n + 1, m, *("%.3f" % v for v in rows[m][-1]), flush=True)
+          print("RESULT the three runs' medians: a look, its slowest 5%, share of the machine for known heavy work, for unknown")
+          for m in MODES: print(f"RESULT {m:26}", *(f"{st.median(r[k] for r in rows[m]):.3f}" for k in range(4)))
+
           PY
           sudo python3 bench.py
