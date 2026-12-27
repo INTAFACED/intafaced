@@ -1,5 +1,7 @@
 const T = await open('phone'); const p = T.page;
-await p.locator('button:visible, a:visible').filter({hasText:/^Money$/}).last().click(); await p.waitForTimeout(3000);
-await T.snap('money');
-print((await p.locator('body').innerText()).slice(0,1800));
+await p.getByRole('button', {name:'Withdraw', exact:true}).filter({visible:true}).first().click(); await p.waitForTimeout(3000);
+const inp = p.locator('input:visible'); print(await inp.evaluateAll(a=>a.map(i=>[i.getAttribute('aria-label'), i.placeholder, i.value, i.name])));
+await inp.first().fill('17.17'); await p.waitForTimeout(3000);
+await T.snap('withdraw-form-empty-wallet');
+print((await p.locator('body').innerText()).slice(-1200));
 print(await p.locator('button:visible').allInnerTexts());
