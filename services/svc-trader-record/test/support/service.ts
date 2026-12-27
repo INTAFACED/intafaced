@@ -30,6 +30,9 @@ export interface Service {
 /** How often is looked again for what a server is about to do. */
 const LOOK_MS = 5;
 
+/** Megabytes for what is new in memory. With as few as Node takes by itself, a tenth of the loading is clearing them up again and again. */
+const ROOM = ['--min-semi-space-size=32', '--max-semi-space-size=32'];
+
 /** Servers that load their code while the last one still works. Each is a process of its own, is started once, and can be killed at any time. */
 export class ReadyServers {
   private readonly next: ChildProcess[] = [];
@@ -49,7 +52,8 @@ export class ReadyServers {
     for (const child of this.next.splice(0)) child.kill('SIGKILL');
   }
   private begin(): ChildProcess {
-    const child = spawn(process.execPath, [fileURLToPath(new URL('./ready-server.mjs', import.meta.url))], { cwd, stdio: 'pipe' });
+    const program = fileURLToPath(new URL('./ready-server.mjs', import.meta.url));
+    const child = spawn(process.execPath, [...ROOM, program], { cwd, stdio: 'pipe' });
     // It has ended before it was told anything: whoever wants it to start hears of that by its exit.
     child.stdin.on('error', () => undefined);
     return child;
