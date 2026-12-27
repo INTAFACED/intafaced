@@ -25,7 +25,7 @@
     "@intafaced/safe-regex": 0,
     "@intafaced/service-kit": 1,
     "@intafaced/svc-edge": 13,
-    "@intafaced/svc-identity": 177,
+    "@intafaced/svc-identity": 78,
     "@intafaced/svc-indexer": 6,
     "@intafaced/svc-notify": 31,
     "@intafaced/svc-ops": 5,

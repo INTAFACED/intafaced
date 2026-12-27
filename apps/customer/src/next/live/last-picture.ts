@@ -26,6 +26,8 @@ const NOTE = /^intafaced\.next\..+\.last-picture$/;
 export const chosenOf = (user: string | null): string => own(user, 'last-account');
 const CHOSEN = /^intafaced\.next\..+\.last-account$/;
 const AFTER_MS = 4_000;
+/** By then the page has what belongs to whoever is here now, and only has to draw it. */
+export const DRAWN_MS = 1_000;
 /** After this long it isn't shown any more (`frame/last.ts`, which comes alone and so says it for itself), and nobody has to come back for it to go. */
 export const TOO_OLD_MS = 7 * 24 * 3_600_000;
 const old = (note: string | null): boolean => {
@@ -65,9 +67,23 @@ export interface Whose {
 export type Draw = (user: string | null) => Promise<{ readonly picture: Blob } | null>;
 
 export function createLastPicture({ userId, visits, account, hidden }: Whose) {
+  /**
+   * The page shows whoever is here now. When that changes, its charts stand as they were until they are drawn again, and a tab that nobody looks at draws
+   * nothing. So there is no picture of it until it has been seen since.
+   */
+  let drawn = true,
+    changes = 0;
+  const changed = (): void => {
+    const mine = ++changes,
+      done = (): void => {
+        if (mine === changes) drawn = true;
+      };
+    drawn = false;
+    setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), DRAWN_MS);
+  };
   /** Whose screen this is. Null: nobody can say it yet, or it may not be kept. */
   const whose = (): string | null => {
-    if (hidden.read()) return null;
+    if (hidden.read() || !drawn) return null;
     const user = userId.read(),
       now = account.read();
     if (user === null) return visits.read() ? 'visitor' : null;
@@ -101,6 +117,8 @@ export function createLastPicture({ userId, visits, account, hidden }: Whose) {
       // Until the server has answered nobody can say it.
       who = user ?? (visits.read() ? null : undefined);
     if (who !== was) {
+      // The first one finds a page on which nobody was before.
+      if (was !== undefined || changes) changed();
       // Somebody was signed in here a moment ago.
       if (was) signedOut();
       if (who !== undefined) only(who);
@@ -109,6 +127,7 @@ export function createLastPicture({ userId, visits, account, hidden }: Whose) {
     }
     if (user !== null && now !== null) {
       const chosen = chosenOf(user);
+      if (had !== null && now !== had) changed();
       if (now !== had && (had !== null || keptHere.get(chosen) === (began.get(chosen) ?? null))) keptHere.set(chosen, now);
       had = now;
       // What a note begins with says whose it is.
