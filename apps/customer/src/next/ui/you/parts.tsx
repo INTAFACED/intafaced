@@ -2,6 +2,7 @@
 import { useContext, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { CopyPart } from '../../plug/copy.ts';
 import type { Device, Devices, Gain, Key, Reach, Telling as Told, Trader, WayIn } from '../../plug/person.ts';
+import { isZero } from '../../base/dec.ts';
 import { age } from '../../base/format.ts';
 import { firstLook, pageNow } from '../../base/first-look.ts';
 import { useNow } from '../../base/use-live.ts';
@@ -655,6 +656,7 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
     <div className="y-rows">
       <Name go={go} />
       <Wallet />
+      <InGroup />
       {home && copy && plug.mode === 'practice' && who?.as === 'person' && !who.next?.wallet ? (
         <>
           {copy.borrow ? <Borrow borrow={copy.borrow} home={home} /> : null}
@@ -721,6 +723,50 @@ function Wallet(): JSX.Element | null {
       {...(address ? { more: `${address.slice(0, 6)}…${address.slice(-4)}${one && !one.ours ? `, ${one.name}` : ''}` } : {})}
       end={!it ? '…' : address ? 'Open' : 'Make one'}
       press={() => picking.set(true)}
+    />
+  );
+}
+/** The trading group they are in, and the way out of it. Whoever is in none reads nothing about groups here. */
+function InGroup(): JSX.Element | null {
+  const part = usePlug().group,
+    mine = useKnown(part?.mine),
+    [left, goes] = useState<string | null>(null),
+    [says, say] = useState<string | null>(null),
+    busy = useRef(false);
+  if (!part) return null;
+  if (!mine)
+    return left ? <Row face="people" name={`You left ${left}`} more="its leader gets nothing from what you trade from now on" /> : null;
+  const leave = (): void => {
+    if (busy.current) return;
+    busy.current = true;
+    say('Leaving…');
+    void part
+      .leave(mine)
+      .then(
+        (refused) => {
+          say(refused ? refused.words : null);
+          if (!refused) goes(mine.name);
+        },
+        () => say('Something stopped on the way. Look whether you are still in.'),
+      )
+      .finally(() => {
+        busy.current = false;
+      });
+  };
+  return (
+    <Row
+      face="people"
+      name={`You trade in ${mine.name}`}
+      more={
+        <span role="status">
+          {says ??
+            (isZero(mine.cost.leader)
+              ? 'its leader gets nothing from your trades now'
+              : `${mine.ledBy ?? 'its leader'} gets a part of the fee you pay anyway`)}
+        </span>
+      }
+      end="Leave"
+      press={leave}
     />
   );
 }

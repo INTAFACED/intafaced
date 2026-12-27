@@ -33,4 +33,6 @@ export interface GroupPart {
    * already did. Pressed twice, it happens once.
    */
   join(group: Group): Promise<Refused | null>;
+  /** Ends it, without a signature. From then on no order of theirs carries a part for that leader. */
+  leave(group: Group): Promise<Refused | null>;
 }

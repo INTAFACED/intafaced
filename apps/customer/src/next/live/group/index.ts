@@ -37,6 +37,7 @@ export const groupOf = ({ code, name, ledBy, version, cost }: GroupInvite): Grou
 
 export const CHANGED = 'What a trade costs changed after you opened this. Read it again, then join.';
 const UNREAD: Refused = { refused: 'next.group_unread', words: 'The invitation can’t be read right now. Nothing was signed.', again: true };
+const STILL_IN: Refused = { refused: 'next.group_stays', words: 'You are still in the group. Try again.', again: true };
 const ANOTHER: Refused = { refused: 'next.another_person', words: 'Somebody else is signed in now. Nothing was signed.' };
 
 export function createGroup(deps: GroupDeps): GroupPart {
@@ -131,7 +132,26 @@ export function createGroup(deps: GroupDeps): GroupPart {
     return answer.ok ? UNREAD : refusedAs(answer);
   }
 
-  let joining: Promise<Refused | null> | null = null;
+  async function leaves(group: Group): Promise<Refused | null> {
+    const user = deps.userId.read(),
+      owner = deps.wallet.read();
+    if (user === null || owner === null) return { refused: 'next.no_wallet', words: 'Open your wallet first. You are still in the group.' };
+    const now = mineOf(user, owner);
+    let answer = await door.leave(owner, group.code);
+    // No answer isn't a no here either.
+    if (!answer.ok) {
+      const is = await door.mine(owner);
+      if (!is.ok || is.data.group?.code === group.code) return refusedAs(answer);
+      answer = is;
+    }
+    const { group: after } = answer.data;
+    now.set({ is: 'known', value: after && groupOf(after), at: Date.now() });
+    return after?.code === group.code ? STILL_IN : null;
+  }
+
+  // One after the other, so that a late answer to the first never writes over the second.
+  let joining: Promise<Refused | null> | null = null,
+    leaving: Promise<Refused | null> | null = null;
   return {
     invite(code) {
       const one = at(code);
@@ -145,8 +165,16 @@ export function createGroup(deps: GroupDeps): GroupPart {
     },
     mine,
     join: (group) =>
-      (joining ??= joins(group).finally(() => {
-        joining = null;
-      })),
+      (joining ??= Promise.resolve(leaving)
+        .then(() => joins(group))
+        .finally(() => {
+          joining = null;
+        })),
+    leave: (group) =>
+      (leaving ??= Promise.resolve(joining)
+        .then(() => leaves(group))
+        .finally(() => {
+          leaving = null;
+        })),
   };
 }

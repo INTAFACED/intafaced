@@ -43,6 +43,10 @@ function setUp(over: { invite?: GroupInvite; agreed?: boolean; fee?: string } = 
       join: vi.fn(async (_owner: string, invite: GroupInvite): Promise<ApiResult<{ group: GroupInvite | null }>> =>
         ok({ group: (group = invite) }),
       ),
+      leave: vi.fn(async (_owner: string, code: string): Promise<ApiResult<{ group: GroupInvite | null }>> => {
+        if (group?.code === code) group = null;
+        return ok({ group });
+      }),
     },
     agree = vi.fn(async () => {
       agreed = true;
@@ -133,6 +137,35 @@ describe('a leader’s link inside the app', () => {
     expect(await plug.join(group)).toMatchObject({ refused: 'next.another_person' });
     expect(door.join).not.toHaveBeenCalled();
     user.put(null);
+    expect(plug.mine.read()).toMatchObject({ value: null });
+  });
+
+  // Catches: somebody who can join and never get out, or who reads that they left while their leader is still paid.
+  it('leaves without a signature, and says so only when it is true', async () => {
+    const { plug, door, agree } = setUp({ agreed: true }),
+      group = await read(plug);
+    await plug.join(group);
+    door.leave.mockResolvedValueOnce(silent);
+    expect(await plug.leave(group)).not.toBeNull();
+    expect(plug.mine.read()).toMatchObject({ value: { code: INVITE.code } });
+    expect(await Promise.all([plug.leave(group), plug.leave(group)])).toEqual([null, null]);
+    expect(door.leave).toHaveBeenCalledTimes(2);
+    expect(plug.mine.read()).toMatchObject({ value: null });
+    expect(agree).not.toHaveBeenCalled();
+  });
+  it('is out when only the answer was lost, and a join pressed right after counts last', async () => {
+    const { plug, door, say } = setUp({ agreed: true }),
+      group = await read(plug);
+    await plug.join(group);
+    const leave = door.leave.getMockImplementation()!;
+    door.leave.mockImplementationOnce(async (owner, code) => {
+      await leave(owner, code);
+      return silent;
+    });
+    expect(await plug.leave(group)).toBeNull();
+    expect(plug.mine.read()).toMatchObject({ value: null });
+    say(INVITE);
+    expect(await Promise.all([plug.join(group), plug.leave(group), plug.join(group)])).toEqual([null, null, null]);
     expect(plug.mine.read()).toMatchObject({ value: null });
   });
 

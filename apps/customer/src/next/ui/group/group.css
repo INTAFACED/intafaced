@@ -244,6 +244,20 @@
     & .gi-no {
       color: var(--warn);
     }
+    & .gi-out {
+      display: block;
+      min-height: 32px;
+      margin: 4px auto 0;
+      padding: 0 12px;
+      font-size: 12px;
+      color: var(--w3);
+      &:hover {
+        color: var(--w1);
+      }
+      &:disabled {
+        color: var(--w4);
+      }
+    }
   }
   & .gi-wait {
     font-size: 13px;

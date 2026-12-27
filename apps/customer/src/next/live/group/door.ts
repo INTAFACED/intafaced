@@ -7,6 +7,8 @@ export interface GroupDoor {
   mine(owner: string): Promise<ApiResult<{ group: GroupInvite | null }>>;
   /** The same words again change nothing. */
   join(owner: string, invite: GroupInvite): Promise<ApiResult<{ group: GroupInvite | null }>>;
+  /** Ends this one and no other. The answer is the group they are in after it. */
+  leave(owner: string, code: string): Promise<ApiResult<{ group: GroupInvite | null }>>;
 }
 
 export const groupDoor = (api: () => ApiClient): GroupDoor => ({
@@ -14,4 +16,5 @@ export const groupDoor = (api: () => ApiClient): GroupDoor => ({
   mine: (owner) => api().rest('/venue/group', groupMembershipSchema, { query: { owner } }),
   join: (owner, { code, version, cost }) =>
     api().rest('/venue/group', groupMembershipSchema, { method: 'POST', body: { owner, code, version, cost } }),
+  leave: (owner, code) => api().rest('/venue/group/leave', groupMembershipSchema, { method: 'POST', body: { owner, code } }),
 });

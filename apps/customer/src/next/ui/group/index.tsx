@@ -38,6 +38,7 @@ export function costsOf(cost: GroupCost, dollars: Dec): Costs {
 }
 /** How the leader is called in a sentence. */
 export const leaderOf = (g: Group): string => g.ledBy ?? 'the leader';
+const capital = (words: string): string => words.slice(0, 1).toUpperCase() + words.slice(1);
 
 export interface AtInvite {
   readonly code: string;
@@ -50,7 +51,11 @@ export interface AtInvite {
   readonly other: Group | null;
   readonly busy: boolean;
   readonly no: string | null;
+  /** They left this one just now. */
+  readonly left: boolean;
   press(): void;
+  /** Out of the group they are in, this one or the other. */
+  leave(): void;
   again(): void;
 }
 /** Everything the page knows and does. `enter`: to where an account is made; `start`: to the first trade. */
@@ -61,6 +66,7 @@ export function useInvite(plug: Plug, code: string, enter: () => void, start: ()
     who = known(useLive(plug.who)),
     [busy, wait] = useState(false),
     [no, refuse] = useState<string | null>(null),
+    [left, goes] = useState(false),
     group = 'value' in said ? said.value : null,
     isIn = !!mine && mine.code === code;
   return {
@@ -72,6 +78,19 @@ export function useInvite(plug: Plug, code: string, enter: () => void, start: ()
     other: mine && !isIn ? mine : null,
     busy,
     no,
+    left: left && !isIn,
+    leave() {
+      if (!part || !mine || busy) return;
+      wait(true);
+      refuse(null);
+      void part
+        .leave(mine)
+        .then(
+          (refused) => (refused ? refuse(refused.words) : goes(isIn)),
+          () => refuse('Something stopped on the way. Look whether you are still in before you press again.'),
+        )
+        .finally(() => wait(false));
+    },
     again: () => part?.again(code),
     press() {
       if (!part || !group || busy) return;
@@ -210,25 +229,33 @@ export function Cannot({ group }: { group: Group }): JSX.Element {
   );
 }
 
-/** The one press, and what it does. */
+/** The one press, and what it does. Whoever is in finds the way out right under it. */
 export function Join({ at }: { at: AtInvite }): JSX.Element | null {
-  const { group, who, isIn, other, busy, no } = at;
+  const { group, who, isIn, other, busy, no, left } = at;
   if (!group) return null;
   const visitor = who?.as === 'visitor',
-    say = isIn ? 'Trade Bitcoin' : busy ? 'Joining…' : visitor ? `Sign up and join` : `Join ${group.name}`,
+    out = isIn ? group : other,
+    say = isIn ? 'Trade Bitcoin' : busy && !other ? 'Joining…' : visitor ? `Sign up and join` : `Join ${group.name}`,
     under = isIn
       ? 'Your first ticket opens without leverage.'
       : other
-        ? `You trade in ${other.name} now. Leave that group first, in your account.`
-        : `One signature: never more than ${percentOf(group.cost.most)} on top of the exchange’s own fee. Leave whenever you like.`;
+        ? `You trade in ${other.name} now. It’s one group at a time: leave that one to join this one.`
+        : left
+          ? `You left. ${capital(leaderOf(group))} gets nothing from what you trade from now on.`
+          : `One signature: never more than ${percentOf(group.cost.most)} on top of the exchange’s own fee. Leave whenever you like.`;
   return (
     <div className="gi-join">
       <button type="button" className="press" disabled={busy || !who || !!other} onClick={at.press}>
         {say}
       </button>
-      <p className={no ? 'gi-no' : undefined} role={no ? 'alert' : undefined}>
+      <p className={no ? 'gi-no' : undefined} role={no ? 'alert' : 'status'}>
         {no ?? under}
       </p>
+      {out ? (
+        <button type="button" className="gi-out" disabled={busy} onClick={at.leave}>
+          Leave {out.name}
+        </button>
+      ) : null}
     </div>
   );
 }
