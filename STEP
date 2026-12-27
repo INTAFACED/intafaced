@@ -1,0 +1,4 @@
+await page.goto(new URL('/desk', page.url()).href); await page.waitForTimeout(4000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+print(await page.$$eval('[data-pick],[data-menu]', els => els.map(e => [e.getAttribute('data-pick'), e.getAttribute('data-menu'), e.getAttribute('aria-label')].join('|'))));
+await t.snap('desk');
