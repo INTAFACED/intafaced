@@ -29,5 +29,6 @@ const closeIt = async (coin, name) => {
   const h = await hold(/^Hold to (close|sell|buy)/i); await w(700); await t.snap(name + '-2-closed'); await w(6500);
   print('held', h, '|', (await text(6000)).match(/[^.]{0,60}is closed.{0,160}/)?.[0], '| HEARD', await heard());
 };
-print('allow', await hit(/^Allow trading/)); await w(3500); print((await text(700))); await t.snap('n-close-phone-2');
-t = await home('laptop'); { const p = t.page ?? page; await p.route(/trade(\.|%2E)watchlists/i, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{}' })); await p.goto(base + '/trade'); await p.waitForTimeout(4000); const y = p.getByRole('button', { name: /^Yours/ }).or(p.getByRole('radio', { name: /^Yours/ })).or(p.getByRole('tab', { name: /^Yours/ })).last(); await y.click().catch(() => print('no Yours')); for (let i = 0; i < 5; i++) { await p.waitForTimeout(1500); const x = (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' '); print(i, x.match(/[^.]{0,20}(list|Nothing|star)[^.]{0,70}\./gi)?.join(' // ')); } await t.snap('n-down-2'); }
+const rev = async (name) => { await p.goto(base + '/coin/SOL'); await w(2300); const c = p.getByRole('button', { name: /^Close$/ }).last(); await c.click(); await w(1400); const x = await text(20000); const at = x.lastIndexOf('Look once'); print(name, '|', x.slice(Math.max(0, at - 60), at + 520), '| goes?', /goes with it/i.test(x)); await t.snap('n-phone-' + name); };
+await rev('before'); const l = await all(/Allow trading/); print('allow buttons', l.length); if (l.length) { await l.at(-1).click(); await w(4000); const x = await text(900); print('after:', x.slice(-560), '| goes?', /goes with it/i.test(await text(20000))); await t.snap('n-phone-after'); }
+await rev('again');
