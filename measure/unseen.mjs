@@ -47,8 +47,9 @@ async function run(name, seen) {
   if (data) fs.writeFileSync(`${out}/${room}-${name}-1-kept.${/webp/.test(data.slice(0, 30)) ? 'webp' : 'png'}`, Buffer.from(data.split(',')[1], 'base64'));
   const said = await one.evaluate(() => ({ money: /9,99\d\.\d\d/.test(document.body.textContent), who: /Sign in/.test(document.querySelector('#root')?.textContent ?? '') }));
   console.log(name, 'the page itself says', JSON.stringify(said));
+  if (said.money) console.log(name, 'where', await one.evaluate(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), all = []; while (w.nextNode()) if (/9,99\d/.test(w.currentNode.nodeValue)) { let e = w.currentNode.parentElement; const path = []; for (let x = e; x && path.length < 9; x = x.parentElement) path.push(x.tagName.toLowerCase() + '.' + String(x.className).slice(0, 30) + (x.style.display === 'none' ? '[none]' : '')); all.push([w.currentNode.nodeValue, e.checkVisibility(), path.join(' < ')]); } return JSON.stringify(all.slice(0, 6)); }));
   if (!seen && data) { bad++; console.log('FAULT a picture was taken of a desk nobody has seen since'); }
-  if (!seen) { await one.evaluate(() => window.__shows()); await wait(11000); console.log(name, 'after it was looked at again:', JSON.stringify(await notes(one))); }
+  if (!seen) { console.log(name, 'looked at again, their money is gone after', await one.evaluate(async () => { const t = performance.now(); window.__shows(); let n = 0; while (/9,99\d/.test(document.querySelector('#root').textContent) && performance.now() - t < 5000) { n++; await new Promise((r) => requestAnimationFrame(r)); } return Math.round(performance.now() - t) + ' ms, ' + n + ' pictures'; })); await wait(11000); console.log(name, 'after it was looked at again:', JSON.stringify(await notes(one))); }
   await one.screenshot({ path: `${out}/${room}-${name}-2-page.png` });
   await c.close(); server.close();
 }

@@ -62,7 +62,7 @@ async function visit(when, happens, { full = false, slow = 1, on = 'close' } = {
     window.__hear = () => { for (const what of ['keydown', 'keyup', 'click', 'mousedown']) document.addEventListener(what, (e) => { const t = e.composedPath()[0], b = t.closest?.('button'); if (what !== 'click' && what !== 'mousedown') log.push(what + ' ' + e.code + (e.repeat ? ' again' : '')); else if (b) log.push(what + ' BUTTON ' + (b.getAttribute('aria-label') ?? b.textContent).slice(0, 24)); }, true); for (const what of ['pointerdown', 'pointerup']) addEventListener(what, (e) => (window.__press ??= []).push([what.slice(7), Math.round(performance.now()), Math.round(e.timeStamp)]), true); addEventListener('keydown', (e) => (window.__key ??= Math.round(e.timeStamp)), true); };
     window.__hear();
     addEventListener('storage', () => (window.__stored ??= performance.timeOrigin + performance.now()));
-    window.__came = []; for (const what of ['resize', 'storage', 'visibilitychange', 'blur']) addEventListener(what, (e) => window.__came.push(what + (e.key ? ' ' + e.key.slice(-14) : '') + ' ' + innerWidth + 'x' + innerHeight + ' ' + Math.round(performance.now())), true);
+    window.__came = []; for (const what of ['resize', 'storage', 'visibilitychange', 'blur', 'wheel', 'scroll', 'touchmove']) addEventListener(what, (e) => window.__came.push(what + (e.key ? ' ' + e.key.slice(-14) : '') + ' ' + innerWidth + 'x' + innerHeight + ' ' + Math.round(performance.now())), true);
     // One box goes on loading as long as this says so.
     window.__hold = ${JSON.stringify(when === 'coming')};
     new MutationObserver(() => {
@@ -77,7 +77,7 @@ async function visit(when, happens, { full = false, slow = 1, on = 'close' } = {
     if (!f || !image) return f?.over ? { late: true } : null;
     const desk = document.querySelector(here.real);
     if (when === 'alone') return desk ? { late: true } : here.free;
-    const b = [...document.querySelectorAll(here[on])].find((x) => (on === 'order' ? here.note === 'last' || /^(Buy|Send)$/.test(x.textContent) : /close all|close/i.test(x.getAttribute('aria-label') ?? x.textContent)) && x.getClientRects().length);
+    const b = [...document.querySelectorAll(here[on])].find((x) => (on === 'order' ? here.note === 'last' || /^(Buy|Send)$/.test(x.textContent) : /close all|close/i.test(x.getAttribute('aria-label') ?? x.textContent)) && x.getClientRects().length && (() => { const r = x.getBoundingClientRect(); return document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).find((e) => e.id !== 'desk-frame') === x || x.contains(document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).find((e) => e.id !== 'desk-frame')); })());
     if (!b || (when === 'half' ? !image.style.clipPath.startsWith('poly') : f.over)) return f.over && when === 'coming' ? { late: true } : null;
     const r = b.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2, button: b.getAttribute('aria-label') ?? b.textContent };
@@ -108,7 +108,7 @@ const elsewhere = (change, down) => async ({ page, cdp, at, other }) => {
 };
 const signsOut = (name) => { localStorage.removeItem(name); localStorage.removeItem(name.replace(/(last|home)-picture$/, 'last-account')); }, hides = () => localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('intafaced.customer.view.v1') ?? '{}'), hideBalances: true })), changes = (name) => localStorage.setItem(name, localStorage.getItem(name).replace(/"account":"[^"]*"/, '"account":"another"'));
 const WAYS = {
-  'finger 60 ms': finger(60), 'finger 400 ms': finger(400), 'finger 2.6 s': finger(2600), 'mouse 60 ms': press(60), 'mouse 2.6 s': press(2600), 'two clicks': twice,
+  'finger 60 ms': finger(60), 'finger 400 ms': finger(400), 'finger 2.6 s': finger(2600), 'finger that pulls': async ({ page, cdp, at }) => { await touch(cdp, 'touchStart', at.x, at.y); for (let y = 0; y < 200; y += 20) { await touch(cdp, 'touchMove', at.x, at.y - y); await wait(16); } const during = await state(page); await touch(cdp, 'touchEnd'); await wait(900); return during; }, 'mouse 60 ms': press(60), 'mouse 2.6 s': press(2600), 'two clicks': twice,
   'Shift F': shiftF(0), 'Shift F held 2.5 s': shiftF(2500), Enter: enter, wheel,
   'sign-out in another tab': elsewhere(signsOut), 'sign-out in another tab, finger down': elsewhere(signsOut, true),
   'hidden in another tab': elsewhere(hides), 'hidden in another tab, finger down': elsewhere(hides, true),
@@ -123,7 +123,7 @@ for (const when of ['alone', 'coming', 'half']) for (const [name, happens] of Ob
   const through = (r.log ?? []).filter((x) => /BUTTON/.test(x)).length || r.open?.length, still = r.end?.there, keyed = /Shift|Enter/.test(name) && r.log?.some((x) => /keydown/.test(x)) && when !== 'alone', seen = name.startsWith('nothing') ? false : when !== 'alone' || /another tab/.test(name) ? r.got.seen : false;
   const fault = typeof r.got === 'string' || through || keyed || seen || (still && !/2\.6/.test(name)) || r.errors.length;
   if (fault) bad++;
-  say(`${fault ? 'FAULT' : 'good '} ${when.padEnd(6)} ${name.padEnd(38)} ${r.slow ? 'slower ' : ''}${r.at ? `over "${r.at}"` : ''} during ${JSON.stringify(r.got)}; desk heard ${JSON.stringify(r.log)}; open ${JSON.stringify(r.open)}; end ${JSON.stringify(r.end)}${through ? ' presses ' + JSON.stringify(r.presses) + ' gone ' + r.gone + ' marks ' + r.marks + ' came ' + r.came : ''} ${r.errors.join(' ')}`);
+  say(`${fault ? 'FAULT' : 'good '} ${when.padEnd(6)} ${name.padEnd(38)} ${r.slow ? 'slower ' : ''}${r.at ? `over "${r.at}"` : ''} during ${JSON.stringify(r.got)}; desk heard ${JSON.stringify(r.log)}; open ${JSON.stringify(r.open)}; end ${JSON.stringify(r.end)}${through ? ' presses ' + JSON.stringify(r.presses) + ' gone ' + r.gone : ''}${fault ? ' marks ' + r.marks + ' came ' + r.came : ''} ${r.errors.join(' ')}`);
 }
 console.log(bad ? `${bad} faults` : 'no fault');
 await b.close(); server.close(); process.exit(process.env.CI && bad ? 1 : 0);

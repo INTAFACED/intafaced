@@ -24,6 +24,14 @@ function look() {
   })]));
   window.__real = () => places(document, 1);
   let had = null;
+  // Which words say that something is still being read, and until when.
+  m.read = {};
+  setInterval(() => {
+    const home = document.querySelector('#root .home'); if (!home) return;
+    const w = document.createTreeWalker(home, NodeFilter.SHOW_TEXT), now = Math.round(performance.now());
+    while (w.nextNode()) { const one = w.currentNode.parentElement, words = w.currentNode.nodeValue; if (/(^|\D)…\s*$/.test(words) && one.offsetWidth) m.read[(one.getBoundingClientRect().top < innerHeight ? '' : 'below: ') + words.slice(-40)] = now; }
+    m.read['charts ' + [...home.querySelectorAll('canvas[width]:not(.pool)')].filter((c) => c.offsetWidth).length + ' words ' + Math.round(home.textContent.length / 50) * 50] = now;
+  }, 50);
   new MutationObserver(() => {
     const frame = document.getElementById('desk-frame'), root = document.getElementById('root'), now = performance.now();
     if (frame?.shadowRoot?.querySelector('.home, .phone')) {
@@ -108,6 +116,7 @@ for (const who of WHO) {
       const m = await page.evaluate(() => ({ at: window.__m.at, shift: window.__m.shift ?? 0, frame: window.__m.frame, real: window.__real(), zero: performance.timeOrigin, session: performance.getEntriesByType('resource').find((e) => e.name.includes('auth.refresh'))?.responseEnd }));
       m.at.session = m.session;
       got[which].push(m.at);
+      if (n <= 2 && who === 'person') console.log(`READ ${process.platform} ${room} ${line || 'cache'} ${which}: over ${Math.round(m.at['last over seen'] ?? 0)} ${JSON.stringify(await page.evaluate(() => window.__m.read))}`.slice(0, 1400));
       if (errors.length) console.log('ERROR', which, who, line, errors.slice(0, 2));
       if (film) {
         const name = `${room}-${who}-${line}-${which}`, dir = path.join(out, 'film-' + name);
