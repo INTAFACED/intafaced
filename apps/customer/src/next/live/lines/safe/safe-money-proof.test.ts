@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing.ts';
 import type { Bill, Dec, Holding } from '../../../plug.ts';
 import type { Gap, Place } from '../../../plug/money.ts';
+import type { Line, MoneyMove } from '../../../plug/lines.ts';
 import { isValidLine } from '../index.ts';
 import { mmOf, parseDec, SCALE, singleMarketLiqPrice, type MarginTier } from '../../risk/draft-impact.ts';
 import {
@@ -35,11 +36,14 @@ import {
   safeLine,
   safeStartLine,
   type ExchangeAccountMode,
+  type MaxSafeWithdrawResult,
   type SafeAccountFacts,
   type SafeDraftMoveFact,
   type SafeMarketFact,
+  type SafeMoneyStatus,
   type SafeOrderFact,
   type SafePositionFact,
+  type SafeWinOffer,
 } from './index.ts';
 
 const TOTAL_ACCOUNTS = 30_000;
@@ -92,20 +96,79 @@ function createRng(seed: bigint) {
 }
 
 const TIERS_BTC: readonly MarginTier[] = [
-  { lowerBound: '0', maxLeverage: 40, maintenanceRate: '0.0125', maintenanceDeduction: '0' },
-  { lowerBound: '1000000', maxLeverage: 20, maintenanceRate: '0.025', maintenanceDeduction: '12500' },
+  {
+    lowerBound: '0',
+    maxLeverage: 40,
+    maintenanceRate: '0.0125',
+    maintenanceDeduction: '0',
+  },
+  {
+    lowerBound: '1000000',
+    maxLeverage: 20,
+    maintenanceRate: '0.025',
+    maintenanceDeduction: '12500',
+  },
 ];
 const TIERS_ALT: readonly MarginTier[] = [
-  { lowerBound: '0', maxLeverage: 20, maintenanceRate: '0.025', maintenanceDeduction: '0' },
-  { lowerBound: '500000', maxLeverage: 10, maintenanceRate: '0.05', maintenanceDeduction: '12500' },
+  {
+    lowerBound: '0',
+    maxLeverage: 20,
+    maintenanceRate: '0.025',
+    maintenanceDeduction: '0',
+  },
+  {
+    lowerBound: '500000',
+    maxLeverage: 10,
+    maintenanceRate: '0.05',
+    maintenanceDeduction: '12500',
+  },
 ];
-const TIERS_HIP3: readonly MarginTier[] = [{ lowerBound: '0', maxLeverage: 10, maintenanceRate: '0.05', maintenanceDeduction: '0' }];
+const TIERS_HIP3: readonly MarginTier[] = [
+  {
+    lowerBound: '0',
+    maxLeverage: 10,
+    maintenanceRate: '0.05',
+    maintenanceDeduction: '0',
+  },
+];
 
 const MARKET_TEMPLATES = [
-  { symbol: 'BTC-PERP', kind: 'perp' as const, dex: '', collateralAsset: 'USDC', baseMark: 90_000n, tickSize: '1', tiers: TIERS_BTC },
-  { symbol: 'ETH-PERP', kind: 'perp' as const, dex: '', collateralAsset: 'USDC', baseMark: 3_200n, tickSize: '0.1', tiers: TIERS_BTC },
-  { symbol: 'SOL-PERP', kind: 'perp' as const, dex: '', collateralAsset: 'USDC', baseMark: 150n, tickSize: '0.01', tiers: TIERS_ALT },
-  { symbol: 'NEAR-PERP', kind: 'perp' as const, dex: '', collateralAsset: 'USDC', baseMark: 5n, tickSize: '0.001', tiers: TIERS_ALT },
+  {
+    symbol: 'BTC-PERP',
+    kind: 'perp' as const,
+    dex: '',
+    collateralAsset: 'USDC',
+    baseMark: 90_000n,
+    tickSize: '1',
+    tiers: TIERS_BTC,
+  },
+  {
+    symbol: 'ETH-PERP',
+    kind: 'perp' as const,
+    dex: '',
+    collateralAsset: 'USDC',
+    baseMark: 3_200n,
+    tickSize: '0.1',
+    tiers: TIERS_BTC,
+  },
+  {
+    symbol: 'SOL-PERP',
+    kind: 'perp' as const,
+    dex: '',
+    collateralAsset: 'USDC',
+    baseMark: 150n,
+    tickSize: '0.01',
+    tiers: TIERS_ALT,
+  },
+  {
+    symbol: 'NEAR-PERP',
+    kind: 'perp' as const,
+    dex: '',
+    collateralAsset: 'USDC',
+    baseMark: 5n,
+    tickSize: '0.001',
+    tiers: TIERS_ALT,
+  },
   {
     symbol: 'xyz:NVDA-PERP',
     kind: 'perp' as const,
@@ -115,7 +178,15 @@ const MARKET_TEMPLATES = [
     tickSize: '0.01',
     tiers: TIERS_HIP3,
   },
-  { symbol: 'PURR-USDC', kind: 'spot' as const, dex: '', collateralAsset: 'USDC', baseMark: 1n, tickSize: '0.001', tiers: null },
+  {
+    symbol: 'PURR-USDC',
+    kind: 'spot' as const,
+    dex: '',
+    collateralAsset: 'USDC',
+    baseMark: 1n,
+    tickSize: '0.001',
+    tiers: null,
+  },
 ] as const;
 
 /** Every mark a market can have here (70% to 140% of its base), as a number and as its text. */
@@ -131,14 +202,23 @@ const MARKET_INDEX = new Map<string, number>(MARKET_TEMPLATES.map((tpl, k) => [t
 const TIER_NUMBERS = new Map<readonly MarginTier[], readonly { readonly rate: bigint; readonly deduction: bigint }[]>(
   [TIERS_BTC, TIERS_ALT, TIERS_HIP3].map((tiers) => [
     tiers,
-    tiers.map((t) => ({ rate: parseDec(t.maintenanceRate)!, deduction: parseDec(t.maintenanceDeduction)! })),
+    tiers.map((t) => ({
+      rate: parseDec(t.maintenanceRate)!,
+      deduction: parseDec(t.maintenanceDeduction)!,
+    })),
   ]),
 );
 const mmFor = (tiers: readonly MarginTier[], notional: bigint): bigint => mmOf(TIER_NUMBERS.get(tiers)!, notional);
 const ONE_CENT_TEXT = formatDec(CENT);
 const ONE_DOLLAR_TEXT = formatDec(SCALE);
 const DOLLAR_AND_CENT_TEXT = formatDec(SCALE + CENT);
-const WITHDRAW_DRAFT: SafeDraftMoveFact = { do: 'move', asset: 'USDC', amount: '500', from: 'trading', to: 'wallet' };
+const WITHDRAW_DRAFT: SafeDraftMoveFact = {
+  do: 'move',
+  asset: 'USDC',
+  amount: '500',
+  from: 'trading',
+  to: 'wallet',
+};
 
 function divFloor(a: bigint, b: bigint): bigint {
   return a >= 0n ? a / b : -((-a + b - 1n) / b);
@@ -322,14 +402,10 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
     let isolatedWithWinMoves = 0;
     let hip3StandardMoves = 0;
 
-    for (let i = 0; i < TOTAL_ACCOUNTS; i += 1) {
-      // 1. Account mode distribution
-      const modeRoll = rng.nextInt(100);
-      const accountMode: ExchangeAccountMode =
-        modeRoll < 44 ? 'standard' : modeRoll < 86 ? 'unified' : modeRoll < 94 ? 'portfolio_margin' : null;
-      if (accountMode === 'unified') unifiedAccounts += 1;
-      if (accountMode === 'portfolio_margin') portfolioAccounts += 1;
+    // Each step below is a function of its own: as one body of 600 lines, V8 compiled all of it again for every new shape of
+    // account, eight times over, and on a busy machine that took longer than the proof.
 
+    const makeMarkets = () => {
       // 2. Markets with varied funding rates (zero, receiving, paying, unknown)
       const marks: bigint[] = []; // the number behind each `mark`
       const markets: SafeMarketFact[] = MARKET_TEMPLATES.map((tpl, k) => {
@@ -359,7 +435,10 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
           hourlyFundingRate,
         };
       });
+      return { markets, marks };
+    };
 
+    const makeOutside = () => {
       // 3. Outside balances (wallet + spending + traps: ETH, spoofed Other USDC, in-transit, holds, dry wallet)
       const walletUsdc = BigInt(rng.rangeInt(0, 12_000)) * CENT * BigInt(rng.rangeInt(1, 5)) + BigInt(rng.nextInt(10)) * 10n ** 15n;
       const walletEthVal = rng.chance(60) ? BigInt(rng.rangeInt(100, 15_000)) * SCALE : 0n;
@@ -442,11 +521,28 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
       const holdings: Holding[] = [];
       const worth: bigint[] = []; // the number behind each holding's `value`
       const usdc = (amount: bigint, text: Dec, where: 'trading' | 'wallet' | 'spending') => {
-        holdings.push({ asset: 'USDC', name: 'USDC', amount: text, price: '1', value: text, change24h: '0', where });
+        holdings.push({
+          asset: 'USDC',
+          name: 'USDC',
+          amount: text,
+          price: '1',
+          value: text,
+          change24h: '0',
+          where,
+        });
         worth.push(amount);
       };
       const usdcOnItsWay = (amount: bigint, text: Dec, where: 'trading' | 'wallet') => {
-        holdings.push({ asset: 'USDC', name: 'USDC', amount: text, price: '1', value: text, change24h: '0', where, onItsWay: true });
+        holdings.push({
+          asset: 'USDC',
+          name: 'USDC',
+          amount: text,
+          price: '1',
+          value: text,
+          change24h: '0',
+          where,
+          onItsWay: true,
+        });
         worth.push(amount);
       };
       usdc(tradingTotal, tradingTotalText, 'trading');
@@ -464,13 +560,37 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
         worth.push(walletEthVal);
       }
       if (rng.chance(12)) {
-        holdings.push({ asset: 'Other USDC', name: null, amount: '50000', price: null, value: null, change24h: null, where: 'wallet' });
+        holdings.push({
+          asset: 'Other USDC',
+          name: null,
+          amount: '50000',
+          price: null,
+          value: null,
+          change24h: null,
+          where: 'wallet',
+        });
         worth.push(0n);
       }
       if (inTransitOut > 0n) usdcOnItsWay(inTransitOut, inTransitOutText, 'wallet');
       if (inTransitIn > 0n) usdcOnItsWay(inTransitIn, inTransitInText, 'trading');
       if (hasSpending && spendingUsdc > 0n) usdc(spendingUsdc, spendingUsdcText, 'spending');
+      return {
+        places,
+        holdings,
+        worth,
+        gaps,
+        haveFresh,
+        outsideGap,
+        hasSpending,
+        walletMayLeave,
+        spendingMayLeave,
+        tradingPerpsUsdc,
+        poolEqText,
+        tradingTotalText,
+      };
+    };
 
+    const makeBills = (i: number) => {
       // 4. Bills & explicit safe-money target (unified!)
       const billCount = rng.chance(55) ? rng.rangeInt(1, 3) : 0;
       const bills: Bill[] = [];
@@ -491,13 +611,15 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
       }
       const explicitAmount = rng.chance(20) ? null : BigInt(rng.rangeInt(500, 8_000)) * SCALE + BigInt(rng.nextInt(100)) * CENT;
       const explicitTarget: Dec | null = explicitAmount === null ? null : formatDec(explicitAmount);
+      return { bills, independentBillsSum, explicitAmount, explicitTarget };
+    };
 
+    const makePositions = (i: number, markets: readonly SafeMarketFact[], marks: readonly bigint[], poolEq: bigint) => {
       // 5. Positions (0..4 positions: flat, isolated, HIP-3, cross long unliquidatable, cross long w/ liq, cross short)
       const archetype = rng.nextInt(100);
       const positions: SafePositionFact[] = [];
       const sizes: bigint[] = []; // the number behind each position's `size`
       const orders: SafeOrderFact[] = [];
-      const poolEq = tradingPerpsUsdc;
 
       if (archetype < 28) {
         // Flat (0 positions) — sometimes with resting non-reduce-only limit orders!
@@ -564,13 +686,21 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
           leverage: 5,
           margin: '500',
           unrealisedPnl: '0',
-          liquidationPrice: { known: true, value: formatDec((mk * 80n) / 100n) },
+          liquidationPrice: {
+            known: true,
+            value: formatDec((mk * 80n) / 100n),
+          },
         });
       } else if (archetype < 80) {
         // Unliquidatable 1x cross long(s) with excess equity above sum(q * mark) (sometimes paying funding!)
         const count = rng.rangeInt(1, 2);
         let remBudget = (poolEq * 45n) / 100n;
-        const tempCross: { m: SafeMarketFact; sz: bigint; mk: bigint; mm: bigint }[] = [];
+        const tempCross: {
+          m: SafeMarketFact;
+          sz: bigint;
+          mk: bigint;
+          mm: bigint;
+        }[] = [];
         for (let k = 0; k < count && remBudget > 400n * SCALE; k += 1) {
           const m = markets[k]!;
           const mk = marks[k]!;
@@ -601,7 +731,14 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
       } else {
         // Leveraged cross positions (longs and/or shorts on shared:USDC — withdrawing MUST NOT be offered!)
         const count = rng.rangeInt(1, 3);
-        const tempCross: { m: SafeMarketFact; side: 'long' | 'short'; sz: bigint; mk: bigint; lev: number; mm: bigint }[] = [];
+        const tempCross: {
+          m: SafeMarketFact;
+          side: 'long' | 'short';
+          sz: bigint;
+          mk: bigint;
+          lev: number;
+          mm: bigint;
+        }[] = [];
         for (let k = 0; k < count; k += 1) {
           const m = markets[k]!;
           const mk = marks[k]!;
@@ -609,7 +746,14 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
           const side: 'long' | 'short' = rng.chance(50) ? 'long' : 'short';
           const ntl = BigInt(rng.rangeInt(3_000, 45_000)) * SCALE;
           const sz = divCeil(ntl, mk);
-          tempCross.push({ m, side, sz, mk, lev, mm: mmFor(m.tiers!, mulCeil(sz, mk)) });
+          tempCross.push({
+            m,
+            side,
+            sz,
+            mk,
+            lev,
+            mm: mmFor(m.tiers!, mulCeil(sz, mk)),
+          });
         }
         const totalMM = tempCross.reduce((a, b) => a + b.mm, 0n);
         for (const c of tempCross) {
@@ -630,6 +774,24 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
           });
         }
       }
+      return { archetype, positions, sizes, orders };
+    };
+
+    const makeAccount = (i: number) => {
+      // 1. Account mode distribution
+      const modeRoll = rng.nextInt(100);
+      const accountMode: ExchangeAccountMode =
+        modeRoll < 44 ? 'standard' : modeRoll < 86 ? 'unified' : modeRoll < 94 ? 'portfolio_margin' : null;
+      if (accountMode === 'unified') unifiedAccounts += 1;
+      if (accountMode === 'portfolio_margin') portfolioAccounts += 1;
+
+      const { markets, marks } = makeMarkets();
+      const outside = makeOutside();
+      const { haveFresh, hasSpending, poolEqText, tradingTotalText } = outside;
+      const { places, holdings, gaps } = outside;
+      const poolEq = outside.tradingPerpsUsdc;
+      const { bills, independentBillsSum, explicitAmount, explicitTarget } = makeBills(i);
+      const { archetype, positions, sizes, orders } = makePositions(i, markets, marks, poolEq);
 
       // Compute realistic tradingWithdrawable
       let usedHold = 0n;
@@ -705,57 +867,57 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
         lastWithdrawalToSafeAt: null,
         moveDraft: null,
       };
+      return {
+        facts,
+        accountMode,
+        markets,
+        marks,
+        outside,
+        independentBillsSum,
+        explicitAmount,
+        archetype,
+        positions,
+        sizes,
+        orders,
+        poolEq,
+        withdrawable,
+        withdrawFee,
+        tradeRoll,
+      };
+    };
 
-      // ======================== INDEPENDENT VERIFICATION ========================
+    type Account = ReturnType<typeof makeAccount>;
 
-      const bound = computeMaxSafeWithdrawal(facts);
-      const status = assessSafeStatus(facts, bound);
-      const startL = safeStartLine(facts, status);
-      const winOffer = assessSafeWin(facts, bound);
-      const winL = winOffer.line;
-      const topLine = i % 20 === 0 ? safeLine(facts) : (startL ?? winL);
-
-      // (A) Structural validity via ONE LINE's own validator
-      if (startL && !isValidLine(startL, BASE_NOW)) centViolations += 1;
-      if (winL && !isValidLine(winL, BASE_NOW)) centViolations += 1;
-      // The top line is one of these two, unless `safeLine` made it.
-      if (topLine && topLine !== startL && topLine !== winL && !isValidLine(topLine, BASE_NOW)) centViolations += 1;
-
-      // Coverage tracking & silence invariants (silent while loading, silent when unset, no buttonless shortfall lines!)
-      if (!haveFresh) {
-        if (startL !== null) centViolations += 1;
-      } else if (!status.configured && !status.unknownReason) {
-        if (startL !== null) centViolations += 1;
-        startSetCount += 1;
-      }
-      if (startL?.id === 'start:safe-shortfall') shortfallMoveOffered += 1;
-      if (status.configured && !status.covered && status.outsideSafe !== null && !status.moveOffer) {
-        if (startL !== null) centViolations += 1;
-        shortfallHeld += 1;
-      }
-      if (winL) winOffered += 1;
-      else if (tradeRoll < 45) winSuppressed += 1;
-
+    const survivesWipeout = ({
+      places,
+      holdings,
+      worth,
+      haveFresh,
+      outsideGap,
+      walletMayLeave,
+      spendingMayLeave,
+    }: Account['outside']): bigint | null => {
       // (B) INVARIANT 3 — NOT ONE ACCOUNT WHERE "SAFE" MONEY COULD HAVE BEEN LOST BY A TRADE
       // Catastrophic wipeout: 100% of trading (perps + spot + HIP-3 + unified) -> $0,
       // 95% crash of volatile wallet coins, 100% failure of in-transit & spoofed tokens.
-      const independentSafeAfterTotalWipeout = (() => {
-        if (!haveFresh || outsideGap) return null;
-        let survived = 0n;
-        // Only settled par-USD holdings in wallet/spending capped by place.mayLeave survive intact.
-        for (const p of places) {
-          if (p.where === 'trading' || p.aside) continue;
-          let parSum = 0n;
-          for (let n = 0; n < holdings.length; n += 1) {
-            const h = holdings[n]!;
-            if (!h.aside && !h.onItsWay && h.where === p.where && PAR_ASSETS.has(coinName(h.asset))) parSum += worth[n]!;
-          }
-          const may = p.where === 'wallet' ? walletMayLeave : spendingMayLeave;
-          survived += parSum < may ? parSum : may;
+      if (!haveFresh || outsideGap) return null;
+      let survived = 0n;
+      // Only settled par-USD holdings in wallet/spending capped by place.mayLeave survive intact.
+      for (const p of places) {
+        if (p.where === 'trading' || p.aside) continue;
+        let parSum = 0n;
+        for (let n = 0; n < holdings.length; n += 1) {
+          const h = holdings[n]!;
+          if (!h.aside && !h.onItsWay && h.where === p.where && PAR_ASSETS.has(coinName(h.asset))) parSum += worth[n]!;
         }
-        return survived;
-      })();
+        const may = p.where === 'wallet' ? walletMayLeave : spendingMayLeave;
+        survived += parSum < may ? parSum : may;
+      }
+      return survived;
+    };
 
+    const proveCents = (account: Account, status: SafeMoneyStatus, independentSafeAfterTotalWipeout: bigint | null): bigint | null => {
+      const { independentBillsSum, explicitAmount } = account;
       if (independentSafeAfterTotalWipeout === null) {
         if (status.outsideSafe !== null) safeLostByTradeViolations += 1;
       } else {
@@ -800,148 +962,140 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
           }
         }
       }
+      return independentTarget;
+    };
 
-      // (D) INVARIANT 1 — NOT ONE ACCOUNT OR CRASH IN WHICH FOLLOWING THE SENTENCE BRINGS A FORCED CLOSE NEARER!
-      // Check BOTH shortfall move offer AND win move offer!
-      const proposedMoves = [
-        ...(startL && startL.press && 'do' in startL.press && startL.press.do === 'move'
-          ? [{ kind: 'start', press: startL.press, line: startL }]
-          : []),
-        ...(winL && winL.press && 'do' in winL.press && winL.press.do === 'move' ? [{ kind: 'win', press: winL.press, line: winL }] : []),
-      ];
+    const proveMove = (
+      account: Account,
+      crashPrices: ReadonlyMap<string, bigint>,
+      horizonDays: number,
+      bound: MaxSafeWithdrawResult,
+      winOffer: SafeWinOffer,
+      kind: string,
+      press: MoneyMove,
+      line: Line,
+    ) => {
+      const { accountMode, markets, marks, archetype, positions, sizes, orders, poolEq, withdrawable, withdrawFee } = account;
+      const W = parseDec(press.amount as Dec)!;
+      if (W <= 0n || W > withdrawable || W <= withdrawFee) centViolations += 1;
+      // Button text must match exact move amount
+      if (line.button !== `Move ${formatUsd(W, 'floor')}`) centViolations += 1;
+      // Must NEVER offer on portfolio_margin or unknown mode
+      if (accountMode !== 'standard' && accountMode !== 'unified') forcedCloseViolations += 1;
 
-      if (proposedMoves.length > 0) {
-        // Generate an adversarial simultaneous multi-market crash scenario!
-        const crashPrices = new Map<string, bigint>();
-        for (const [k, m] of markets.entries()) {
-          const mk = marks[k]!;
-          // Extreme drops (-5% to -98%) or rallies (+10% to +300%)
-          const shockPct = rng.chance(70) ? BigInt(rng.rangeInt(2, 95)) : BigInt(rng.rangeInt(110, 400));
-          crashPrices.set(m.symbol, maxBigNonZero((mk * shockPct) / 100n));
-        }
-        const horizonDays = rng.rangeInt(0, 45);
+      // Track non-trivial safe-withdrawal coverage!
+      if (archetype >= 66 && archetype < 80 && positions.length > 0) unliquidatableCrossLongMoves += 1;
+      if (archetype >= 28 && archetype < 52 && kind === 'win') isolatedWithWinMoves += 1;
+      if (archetype >= 52 && archetype < 66 && accountMode === 'standard') hip3StandardMoves += 1;
 
-        for (const { kind, press, line } of proposedMoves) {
-          const W = parseDec(press.amount as Dec)!;
-          if (W <= 0n || W > withdrawable || W <= withdrawFee) centViolations += 1;
-          // Button text must match exact move amount
-          if (line.button !== `Move ${formatUsd(W, 'floor')}`) centViolations += 1;
-          // Must NEVER offer on portfolio_margin or unknown mode
-          if (accountMode !== 'standard' && accountMode !== 'unified') forcedCloseViolations += 1;
-
-          // Track non-trivial safe-withdrawal coverage!
-          if (archetype >= 66 && archetype < 80 && positions.length > 0) unliquidatableCrossLongMoves += 1;
-          if (archetype >= 28 && archetype < 52 && kind === 'win') isolatedWithWinMoves += 1;
-          if (archetype >= 52 && archetype < 66 && accountMode === 'standard') hip3StandardMoves += 1;
-
-          // 1. Day-0 independent check: EVERY open position's liquidation price before vs after subtracting W from shared:USDC!
-          const mainCrossPos = [...positions.entries()].filter(([, p]) => {
-            if (p.marginMode !== 'cross') return false;
-            const m = markets[MARKET_INDEX.get(p.symbol)!]!;
-            return accountMode === 'unified' ? m.collateralAsset === 'USDC' : m.dex === '';
+      // 1. Day-0 independent check: EVERY open position's liquidation price before vs after subtracting W from shared:USDC!
+      const mainCrossPos = [...positions.entries()].filter(([, p]) => {
+        if (p.marginMode !== 'cross') return false;
+        const m = markets[MARKET_INDEX.get(p.symbol)!]!;
+        return accountMode === 'unified' ? m.collateralAsset === 'USDC' : m.dex === '';
+      });
+      if (mainCrossPos.length > 0) {
+        let totalMM = 0n;
+        const oracleLegs: {
+          symbol: string;
+          signedSize: bigint;
+          mark: bigint;
+          to: bigint;
+          tiers: readonly MarginTier[];
+          hourlyFunding: bigint;
+        }[] = [];
+        for (const [n, p] of mainCrossPos) {
+          const at = MARKET_INDEX.get(p.symbol)!;
+          const m = markets[at]!;
+          const sz = sizes[n]!;
+          const mk = marks[at]!;
+          totalMM += mmFor(m.tiers!, mulCeil(sz, mk));
+          oracleLegs.push({
+            symbol: p.symbol,
+            signedSize: p.side === 'long' ? sz : -sz,
+            mark: mk,
+            to: crashPrices.get(p.symbol)!,
+            tiers: m.tiers!,
+            hourlyFunding: parseDec(m.hourlyFundingRate) ?? 0n,
           });
-          if (mainCrossPos.length > 0) {
-            let totalMM = 0n;
-            const oracleLegs: {
-              symbol: string;
-              signedSize: bigint;
-              mark: bigint;
-              to: bigint;
-              tiers: readonly MarginTier[];
-              hourlyFunding: bigint;
-            }[] = [];
-            for (const [n, p] of mainCrossPos) {
-              const at = MARKET_INDEX.get(p.symbol)!;
-              const m = markets[at]!;
-              const sz = sizes[n]!;
-              const mk = marks[at]!;
-              totalMM += mmFor(m.tiers!, mulCeil(sz, mk));
-              oracleLegs.push({
-                symbol: p.symbol,
-                signedSize: p.side === 'long' ? sz : -sz,
-                mark: mk,
-                to: crashPrices.get(p.symbol)!,
-                tiers: m.tiers!,
-                hourlyFunding: parseDec(m.hourlyFundingRate) ?? 0n,
-              });
-            }
-            for (const leg of oracleLegs) {
-              const tick = TICKS[MARKET_INDEX.get(leg.symbol)!]!;
-              const beforeLiq = singleMarketLiqPrice(leg.tiers, leg.signedSize, leg.mark, tick, poolEq, totalMM);
-              const afterLiq = singleMarketLiqPrice(leg.tiers, leg.signedSize, leg.mark, tick, poolEq - W, totalMM);
-              if (beforeLiq.is === 'none') {
-                if (afterLiq.is !== 'none') forcedCloseViolations += 1;
-              } else if (beforeLiq.is === 'price') {
-                if (afterLiq.is !== 'price' || afterLiq.price !== beforeLiq.price) forcedCloseViolations += 1;
-              } else {
-                forcedCloseViolations += 1;
-              }
-            }
-
-            // 2. Simultaneous Multi-Market Crash Walk check on shared:USDC!
-            const oracleOrders = orders
-              .filter((o) => {
-                const m = markets.find((x) => x.symbol === o.symbol);
-                return m && m.kind === 'perp' && (accountMode === 'unified' ? m.collateralAsset === 'USDC' : m.dex === '');
-              })
-              .map((o) => {
-                const m = markets.find((x) => x.symbol === o.symbol)!;
-                return {
-                  symbol: o.symbol,
-                  side: o.side,
-                  kind: o.kind,
-                  remaining: parseDec(o.remaining)!,
-                  price: parseDec(o.price)!,
-                  reduceOnly: o.reduceOnly,
-                  mark: parseDec(m.mark)!,
-                  to: crashPrices.get(m.symbol)!,
-                  tiers: m.tiers!,
-                  feeRate: parseDec(o.kind === 'limit' ? m.makerFeeRate : m.takerFeeRate)!,
-                  hourlyFunding: parseDec(m.hourlyFundingRate) ?? 0n,
-                };
-              });
-
-            const liqBeforeCrash = oraclePoolLiquidatedInCrash(poolEq, oracleLegs, oracleOrders, horizonDays);
-            const liqAfterCrash = oraclePoolLiquidatedInCrash(poolEq - W, oracleLegs, oracleOrders, horizonDays);
-            if (!liqBeforeCrash && liqAfterCrash) {
-              forcedCloseViolations += 1;
-            }
+        }
+        for (const leg of oracleLegs) {
+          const tick = TICKS[MARKET_INDEX.get(leg.symbol)!]!;
+          const beforeLiq = singleMarketLiqPrice(leg.tiers, leg.signedSize, leg.mark, tick, poolEq, totalMM);
+          const afterLiq = singleMarketLiqPrice(leg.tiers, leg.signedSize, leg.mark, tick, poolEq - W, totalMM);
+          if (beforeLiq.is === 'none') {
+            if (afterLiq.is !== 'none') forcedCloseViolations += 1;
+          } else if (beforeLiq.is === 'price') {
+            if (afterLiq.is !== 'price' || afterLiq.price !== beforeLiq.price) forcedCloseViolations += 1;
           } else {
-            // Even with 0 main cross positions, verify resting cross orders cannot cause a crash liquidation after W!
-            const oracleOrders = orders
-              .filter((o) => {
-                const m = markets.find((x) => x.symbol === o.symbol);
-                return m && m.kind === 'perp' && (accountMode === 'unified' ? m.collateralAsset === 'USDC' : m.dex === '');
-              })
-              .map((o) => {
-                const m = markets.find((x) => x.symbol === o.symbol)!;
-                return {
-                  symbol: o.symbol,
-                  side: o.side,
-                  kind: o.kind,
-                  remaining: parseDec(o.remaining)!,
-                  price: parseDec(o.price)!,
-                  reduceOnly: o.reduceOnly,
-                  mark: parseDec(m.mark)!,
-                  to: crashPrices.get(m.symbol)!,
-                  tiers: m.tiers!,
-                  feeRate: parseDec(o.kind === 'limit' ? m.makerFeeRate : m.takerFeeRate)!,
-                  hourlyFunding: parseDec(m.hourlyFundingRate) ?? 0n,
-                };
-              });
-            if (oracleOrders.length > 0) {
-              const liqBefore = oraclePoolLiquidatedInCrash(poolEq, [], oracleOrders, horizonDays);
-              const liqAfter = oraclePoolLiquidatedInCrash(poolEq - W, [], oracleOrders, horizonDays);
-              if (!liqBefore && liqAfter) forcedCloseViolations += 1;
-            }
+            forcedCloseViolations += 1;
           }
+        }
 
-          // Cross-check maxSafeWithdraw bound consistency
-          if (!bound.known || bound.max === null || W > bound.max) forcedCloseViolations += 1;
-          if (kind === 'win' && winOffer.arrivesAmount !== formatDec(W - withdrawFee)) centViolations += 1;
+        // 2. Simultaneous Multi-Market Crash Walk check on shared:USDC!
+        const oracleOrders = orders
+          .filter((o) => {
+            const m = markets.find((x) => x.symbol === o.symbol);
+            return m && m.kind === 'perp' && (accountMode === 'unified' ? m.collateralAsset === 'USDC' : m.dex === '');
+          })
+          .map((o) => {
+            const m = markets.find((x) => x.symbol === o.symbol)!;
+            return {
+              symbol: o.symbol,
+              side: o.side,
+              kind: o.kind,
+              remaining: parseDec(o.remaining)!,
+              price: parseDec(o.price)!,
+              reduceOnly: o.reduceOnly,
+              mark: parseDec(m.mark)!,
+              to: crashPrices.get(m.symbol)!,
+              tiers: m.tiers!,
+              feeRate: parseDec(o.kind === 'limit' ? m.makerFeeRate : m.takerFeeRate)!,
+              hourlyFunding: parseDec(m.hourlyFundingRate) ?? 0n,
+            };
+          });
+
+        const liqBeforeCrash = oraclePoolLiquidatedInCrash(poolEq, oracleLegs, oracleOrders, horizonDays);
+        const liqAfterCrash = oraclePoolLiquidatedInCrash(poolEq - W, oracleLegs, oracleOrders, horizonDays);
+        if (!liqBeforeCrash && liqAfterCrash) {
+          forcedCloseViolations += 1;
+        }
+      } else {
+        // Even with 0 main cross positions, verify resting cross orders cannot cause a crash liquidation after W!
+        const oracleOrders = orders
+          .filter((o) => {
+            const m = markets.find((x) => x.symbol === o.symbol);
+            return m && m.kind === 'perp' && (accountMode === 'unified' ? m.collateralAsset === 'USDC' : m.dex === '');
+          })
+          .map((o) => {
+            const m = markets.find((x) => x.symbol === o.symbol)!;
+            return {
+              symbol: o.symbol,
+              side: o.side,
+              kind: o.kind,
+              remaining: parseDec(o.remaining)!,
+              price: parseDec(o.price)!,
+              reduceOnly: o.reduceOnly,
+              mark: parseDec(m.mark)!,
+              to: crashPrices.get(m.symbol)!,
+              tiers: m.tiers!,
+              feeRate: parseDec(o.kind === 'limit' ? m.makerFeeRate : m.takerFeeRate)!,
+              hourlyFunding: parseDec(m.hourlyFundingRate) ?? 0n,
+            };
+          });
+        if (oracleOrders.length > 0) {
+          const liqBefore = oraclePoolLiquidatedInCrash(poolEq, [], oracleOrders, horizonDays);
+          const liqAfter = oraclePoolLiquidatedInCrash(poolEq - W, [], oracleOrders, horizonDays);
+          if (!liqBefore && liqAfter) forcedCloseViolations += 1;
         }
       }
 
+      // Cross-check maxSafeWithdraw bound consistency
+      if (!bound.known || bound.max === null || W > bound.max) forcedCloseViolations += 1;
+      if (kind === 'win' && winOffer.arrivesAmount !== formatDec(W - withdrawFee)) centViolations += 1;
+    };
+
+    const proveDip = (facts: SafeAccountFacts, independentTarget: bigint | null, independentSafeAfterTotalWipeout: bigint | null) => {
       // (E) INVARIANT 4 — Move check: exact dip, never slows/blocks withdrawals, proper calm/after-loss Hold
       const wCheck = checkSafeMove(facts, WITHDRAW_DRAFT);
       if (wCheck.is !== 'clear' || wCheck.holdMs !== SAFE_NORMAL_HOLD_MS || wCheck.line !== null) {
@@ -979,6 +1133,70 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
           }
         }
       }
+    };
+
+    for (let i = 0; i < TOTAL_ACCOUNTS; i += 1) {
+      const account = makeAccount(i);
+      const { facts, tradeRoll, markets, marks } = account;
+      const { haveFresh } = account.outside;
+
+      // ======================== INDEPENDENT VERIFICATION ========================
+
+      const bound = computeMaxSafeWithdrawal(facts);
+      const status = assessSafeStatus(facts, bound);
+      const startL = safeStartLine(facts, status);
+      const winOffer = assessSafeWin(facts, bound);
+      const winL = winOffer.line;
+      const topLine = i % 20 === 0 ? safeLine(facts) : (startL ?? winL);
+
+      // (A) Structural validity via ONE LINE's own validator
+      if (startL && !isValidLine(startL, BASE_NOW)) centViolations += 1;
+      if (winL && !isValidLine(winL, BASE_NOW)) centViolations += 1;
+      // The top line is one of these two, unless `safeLine` made it.
+      if (topLine && topLine !== startL && topLine !== winL && !isValidLine(topLine, BASE_NOW)) centViolations += 1;
+
+      // Coverage tracking & silence invariants (silent while loading, silent when unset, no buttonless shortfall lines!)
+      if (!haveFresh) {
+        if (startL !== null) centViolations += 1;
+      } else if (!status.configured && !status.unknownReason) {
+        if (startL !== null) centViolations += 1;
+        startSetCount += 1;
+      }
+      if (startL?.id === 'start:safe-shortfall') shortfallMoveOffered += 1;
+      if (status.configured && !status.covered && status.outsideSafe !== null && !status.moveOffer) {
+        if (startL !== null) centViolations += 1;
+        shortfallHeld += 1;
+      }
+      if (winL) winOffered += 1;
+      else if (tradeRoll < 45) winSuppressed += 1;
+
+      const independentSafeAfterTotalWipeout = survivesWipeout(account.outside);
+      const independentTarget = proveCents(account, status, independentSafeAfterTotalWipeout);
+
+      // (D) INVARIANT 1 — NOT ONE ACCOUNT OR CRASH IN WHICH FOLLOWING THE SENTENCE BRINGS A FORCED CLOSE NEARER!
+      // Check BOTH shortfall move offer AND win move offer!
+      const proposedMoves = [
+        ...(startL && startL.press && 'do' in startL.press && startL.press.do === 'move'
+          ? [{ kind: 'start', press: startL.press, line: startL }]
+          : []),
+        ...(winL && winL.press && 'do' in winL.press && winL.press.do === 'move' ? [{ kind: 'win', press: winL.press, line: winL }] : []),
+      ];
+
+      if (proposedMoves.length > 0) {
+        // Generate an adversarial simultaneous multi-market crash scenario!
+        const crashPrices = new Map<string, bigint>();
+        for (const [k, m] of markets.entries()) {
+          const mk = marks[k]!;
+          // Extreme drops (-5% to -98%) or rallies (+10% to +300%)
+          const shockPct = rng.chance(70) ? BigInt(rng.rangeInt(2, 95)) : BigInt(rng.rangeInt(110, 400));
+          crashPrices.set(m.symbol, maxBigNonZero((mk * shockPct) / 100n));
+        }
+        const horizonDays = rng.rangeInt(0, 45);
+
+        for (const { kind, press, line } of proposedMoves) proveMove(account, crashPrices, horizonDays, bound, winOffer, kind, press, line);
+      }
+
+      proveDip(facts, independentTarget, independentSafeAfterTotalWipeout);
     }
 
     // Hard assertions: ZERO violations across all 30,000 accounts and crashes!
