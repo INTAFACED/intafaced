@@ -1,0 +1,10 @@
+{
+  "runners": [
+    {
+      "name": "iphone on mac",
+      "os": "macos-15",
+      "engine": "webkit",
+      "args": "--lively 1 --from 10481 --count 4 --at-once 2 --shape \"phone in Safari\""
+    }
+  ]
+}
