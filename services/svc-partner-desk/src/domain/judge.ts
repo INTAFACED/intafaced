@@ -211,6 +211,20 @@ interface Line {
   proofs: number;
 }
 
+/**
+ * Whether a total that lacks money can just be an old answer. An answer can be this much older than its reading, and then it holds
+ * everything but the newest trades. So if the total fits as soon as some of the newest are left out, it proves nothing yet: the next
+ * reading that isn't older than they are says whether they were paid. The newest are taken by the time they carry, and by when we stored
+ * them: a trade can carry a time from before it happened.
+ */
+function canBeOld(c: Clean, { q, trades, k, level }: { q: Question; trades: readonly Trade[]; k: number; level: Amount }): boolean {
+  const newest = trades.slice(0, c.held).filter((t) => t.filled > c.reading.started - q.confirmMs / 2 - CLOCK_MARGIN_MS);
+  return [newest, newest.toSorted((a, b) => a.filled - b.filled)].some((list) => {
+    let gap = sure(c.gaps[k]);
+    return list.toReversed().some((t) => (gap += sure(t.shares[k])) === level);
+  });
+}
+
 /** Follows what is left of the total through all readings, under one way of rounding. */
 function follow(q: Question, { trades, clean, k }: { trades: readonly Trade[]; clean: readonly Clean[]; k: number }): Line {
   const line: Line = {
@@ -233,6 +247,7 @@ function follow(q: Question, { trades, clean, k }: { trades: readonly Trade[]; c
     // An old answer can only be smaller. So the largest one is the nearest to the truth.
     const now = line.open.reduce((most, x) => (sure(x.gaps[k]) > most ? sure(x.gaps[k]) : most), sure(sure(line.open[0]).gaps[k]));
     if (now > line.level && q.underWay !== null && q.underWay <= c.reading.at) continue;
+    if (now < line.level && canBeOld(c, { q, trades, k, level: line.level })) continue;
     const before = sure(line.settled.at(-1));
     // Money that a total holds is there, so it came before the first reading that shows it. Money that a total lacks can also be an old
     // answer, so only the last reading is certain.
