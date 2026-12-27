@@ -19,10 +19,10 @@ const asks = `(async () => {
   out.letterEm = [ls('-.1em', 1), ls('-.1em', 2)]; out.letterCalc = [ls('calc(-.1em)', 1), ls('calc(-.1em)', 2)]; out.letterPx = [ls('-1px', 1), ls('-1px', 2)];
   const still = (z, how) => { const x = put('<div style="zoom:' + z + ';position:relative;display:flex;align-items:center;height:64px;width:200px"><div class="x" style="position:absolute;height:28px;width:10px;' + how + '"></div></div>'); return x.getBoundingClientRect().top - x.parentElement.getBoundingClientRect().top; };
   out.stillInFlex = [still(1, ''), still(2, '')]; out.stillPlaced = [still(1, 'inset-block:0;margin-block:auto'), still(2, 'inset-block:0;margin-block:auto')];
-  const ink = async (svg, z, side, times = 1, ms = 0) => {
+  const ink = async (svg, z, side, times = 1, ms = 0, first = null) => {
     const image = new Image(), W = side * z;
     image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + W + '"><foreignObject width="' + W + '" height="' + W + '"><html xmlns="http://www.w3.org/1999/xhtml" style="zoom:' + z + '"><body style="margin:0">' + svg + '</body></html></foreignObject></svg>');
-    await image.decode(); const c = new OffscreenCanvas(W, W), x = c.getContext('2d');
+    await image.decode(); if (first) await first(image); const c = new OffscreenCanvas(W, W), x = c.getContext('2d');
     for (let n = 0; n < times; n++) { if (n) await new Promise((r) => setTimeout(r, ms)); x.fillStyle = '#fff'; x.fillRect(0, 0, W, W); x.drawImage(image, 0, 0); }
     const d = x.getImageData(0, 0, W, W).data; let sum = 0; for (let i = 0; i < d.length; i += 4) sum += 255 - d[i]; return Math.round((sum / 255 / z / z) * 10) / 10;
   };
@@ -38,7 +38,8 @@ const asks = `(async () => {
   await step('images', async () => {
     const c = document.createElement('canvas'); c.width = c.height = 400; const x = c.getContext('2d'); for (let n = 0; n < 400; n++) { x.fillStyle = 'rgb(' + (n % 90) + ',0,0)'; x.fillRect(n, 0, 1, 400); }
     const img = '<img src="' + c.toDataURL() + '" style="display:block;width:20px;height:20px"/>';
-    return { once: await ink(img, 2, 20), twiceAtOnce: await ink(img, 2, 20, 2), after1: await ink(img, 2, 20, 2, 1), after50: await ink(img, 2, 20, 2, 50) };
+    const tick = (ms) => new Promise((r) => setTimeout(r, ms)); return { once: await ink(img, 2, 20), onlyLater: await ink(img, 2, 20, 1, 0, () => tick(50)), ...Object.fromEntries(await (async () => { const all = [], warm = (i) => { const c = new OffscreenCanvas(1, 1); c.getContext('2d').drawImage(i, 0, 0); return c; };
+      for (const [name, then] of Object.entries({ none: async () => {}, timer: () => tick(0), message: () => new Promise((go) => { const c = new MessageChannel(); c.port1.onmessage = go; c.port2.postMessage(0); }), decode: (i) => i.decode(), blob: (i, c) => c.convertToBlob() })) { const got = []; for (let n = 0; n < 8; n++) got.push(await ink(img, 2, 20, 1, 0, async (i) => then(i, warm(i)))); all.push(['warm ' + name, got.join(' ')]); } return all; })()), twiceAtOnce: await ink(img, 2, 20, 2), after1: await ink(img, 2, 20, 2, 1), after50: await ink(img, 2, 20, 2, 50) };
   });
   try { const s = new CSSStyleSheet(); s.replaceSync('b{color:red}'); out.sheet = true; } catch (e) { out.sheet = String(e); }
   return JSON.stringify(out);
