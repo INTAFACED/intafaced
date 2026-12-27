@@ -506,7 +506,18 @@ function plugOf(): Plug {
     dangers: live([]),
     fills: live([]),
     trades: live(trades),
-    owned: live([]),
+    owned: live([
+      {
+        market: 'DOGE-USDC',
+        asset: 'DOGE',
+        size: '100',
+        value: '20',
+        cost: '0.1',
+        stop: exit('s9', '0.15', '-1'),
+        target: exit('t9', '0.3', '1'),
+        stopsRead: 'known',
+      },
+    ] as never),
     account: live(account),
     watchlist: { ...live(['BTC-PERP', 'SOL-PERP']), set: () => undefined },
     quote: once((m) => live(quotes[m]!)),
@@ -1010,6 +1021,7 @@ const FORMS: Page[] = [
   { k: 'coin', id: 'BTC' },
   { k: 'coin', id: 'ETH' },
   { k: 'coin', id: 'SOL' },
+  { k: 'coin', id: 'DOGE' },
   { k: 'deal', market: 'BTC-PERP', id: 'c2' },
   { k: 'alert', id: 'BTC', market: 'BTC-PERP' },
   { k: 'swap', id: 'SOL', way: 'buy' },
@@ -1048,6 +1060,7 @@ const ELSE: Record<string, string> = {
   BTC: 'ETH',
   ETH: 'BTC',
   SOL: 'BTC',
+  DOGE: 'BTC',
   'BTC-PERP': 'ETH-PERP',
   'ETH-PERP': 'BTC-PERP',
   o2: 'o3',
@@ -1287,6 +1300,7 @@ const SCREENS: Screen[] = [
     (p) => mac(<PageOf page={other(x)} />, p),
   ]),
   ['columns yours', 'BTC', (p) => mac(<Yours a={assets[0]!} rows={40} />, p), (p) => mac(<Yours a={assets[1]!} rows={40} />, p)],
+  ['columns yours, owned', 'DOGE', (p) => mac(<Yours a={assets[3]!} rows={40} />, p), (p) => mac(<Yours a={assets[1]!} rows={40} />, p)],
   ['columns moves', null, (p) => mac(<Moves a={assets[0]!} />, p), (p) => mac(<Moves a={assets[1]!} />, p)],
   ['columns head', null, (p) => mac(<Head name="Bitcoin" press={() => void opened.push({ k: 'coin', id: 'BTC' })} />, p)],
   ['phone home', null, (p) => mac(<PhoneHome under={false} />, p)],
@@ -1503,6 +1517,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/\b(Edit exits|Change order)$/, (d) => !!edited(d)],
   [/^Account details\b/, (d) => d['popup'] === 'account'],
   [/^Manage watchlists\b/, (d) => d['popup'] === 'lists'],
+  [/^↑ ↓ Markets$/, (d) => d['popup'] === 'watch'],
   [/^Find a market\b/, (d) => d['popup'] === 'search'],
   [/^Money and activity\b/, (d) => d['room'] === 'money'],
   [/^Account and security\b/, (d) => d['room'] === 'account'],
@@ -1588,14 +1603,23 @@ const show = async (el: JSX.Element): Promise<void> => {
   await settle();
 };
 async function press(b: HTMLElement): Promise<boolean> {
-  act(() => b.focus());
+  look();
+  moved = false;
+  // Some choices are made as the finger goes down. The keyboard comes along, except where the app keeps it.
+  let takes = true;
+  act(() => void (takes = b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))));
+  look();
+  const down = moved;
+  if (takes) act(() => b.focus());
   if (!b.isConnected) return true;
-  return changes(() =>
-    act(async () => {
-      b.click();
-      const id = b.getAttribute('popovertarget');
-      if (id) (document.getElementById(id) as HTMLElement & { togglePopover(): void }).togglePopover();
-    }),
+  return (
+    (await changes(() =>
+      act(async () => {
+        b.click();
+        const id = b.getAttribute('popovertarget');
+        if (id) (document.getElementById(id) as HTMLElement & { togglePopover(): void }).togglePopover();
+      }),
+    )) || down
   );
 }
 const key = (el: Element | Window, k: string, more: KeyboardEventInit = {}): Promise<boolean> =>
@@ -1800,6 +1824,8 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
         if (want[kind] && !want[kind].includes(id)) wrong.push(`“${says}” names ${want[kind]!.join(', ')} and opens ${JSON.stringify(d)}`);
       if (mine && (d.k === 'deal' || d.k === 'move') && d.id !== OF_LINE[mine])
         wrong.push(`“${says}” of ${mine} opens ${JSON.stringify(d)}`);
+      // Whoever isn’t known yet is who was typed.
+      if (d.k === 'send' && d.to && !want['somebody'] && !typed().includes(d.to)) wrong.push(`“${says}” sends to ${d.to}`);
       const mean = MEANS.find(([w]) => w.test(says));
       if (mean && !mean[1](d)) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
     }
@@ -1952,20 +1978,24 @@ async function choices(): Promise<string[]> {
 /** What a press chose, a second one lets go where nothing had to be chosen; and what puts all back puts back all. */
 async function again(): Promise<string[]> {
   const out: string[] = [],
-    free = (): HTMLElement[] =>
-      here('button[aria-pressed]').filter((b) => ![...b.parentElement!.children].some((x) => x.getAttribute('aria-pressed') === 'true')),
+    kinds = new Set<string>(),
+    free = here('button[aria-pressed]').filter((b) => {
+      if ([...b.parentElement!.children].some((x) => x.getAttribute('aria-pressed') === 'true')) return false;
+      const k = `${b.className} ${plainly(wordsOf(b).replace(DATE, ''))}`;
+      return !kinds.has(k) && !!kinds.add(k);
+    }),
     reset = [...box.querySelectorAll<HTMLButtonElement>('button:disabled')].find((b) => /^Reset\b/.test(wordsOf(b))),
     was = shown().join();
-  for (let i = 0; i < Math.min(free().length, 4); i++) {
-    const says = wordsOf(free()[i]!),
-      one = free()[i]!,
+  for (const one of free.slice(0, 8)) {
+    if (!one.isConnected) continue;
+    const says = wordsOf(one),
       // Its words can change with it.
       it = (): HTMLElement | undefined => (one.isConnected ? one : here('button[aria-pressed]').find((b) => wordsOf(b) === says));
     opened.length = 0;
     const field = typed();
     await press(it()!);
     // One that writes an amount in the field is no choice.
-    if (opened.length || typed() !== field || it()?.getAttribute('aria-pressed') !== 'true') continue;
+    if (opened.length || typed() !== field || /^(All|Max)$/.test(says) || it()?.getAttribute('aria-pressed') !== 'true') continue;
     met.again++;
     if (reset?.isConnected) {
       await press(reset);
@@ -1981,11 +2011,20 @@ async function again(): Promise<string[]> {
 }
 /** What was typed to look for something goes with its “Clear” and with Escape, and everything it hid is back. */
 async function clears(): Promise<string[]> {
-  const out: string[] = [],
-    find = (): HTMLInputElement | undefined =>
-      here('input:not([type=checkbox],[type=radio],[type=range])').find((x) =>
-        /\b(filter|find)\b/i.test(`${x.getAttribute('aria-label')} ${(x as HTMLInputElement).placeholder}`),
-      ) as HTMLInputElement | undefined;
+  const out: string[] = [];
+  // Enter in what looks for something takes the first of what it found.
+  const first = here('input').find((x) => /or any other$/.test((x as HTMLInputElement).placeholder)) as HTMLInputElement | undefined;
+  if (first) {
+    await typeIn(first, 'sol');
+    opened.length = 0;
+    await key(first, 'Enter');
+    if (coinOf((opened[0] ?? {}) as object) !== 'SOL') out.push(`Enter after “sol” opens ${JSON.stringify(opened[0])}`);
+    await typeIn(first, '');
+  }
+  const find = (): HTMLInputElement | undefined =>
+    here('input:not([type=checkbox],[type=radio],[type=range])').find((x) =>
+      /\b(filter|find)\b/i.test(`${x.getAttribute('aria-label')} ${(x as HTMLInputElement).placeholder}`),
+    ) as HTMLInputElement | undefined;
   if (!find()) return out;
   // The place of the keyboard can show in words too.
   act(() => find()!.focus());
@@ -2444,6 +2483,8 @@ it('the desk: what a menu says of the boxes is what they become', async () => {
     await settle();
     return (opened as Dest[]).findLast((d) => d?.market)?.market?.split('-')[0];
   };
+  await menu('Order book box', 'Fill the desk');
+  await menu('Order book box', 'Back to the desk');
   const marks = (): boolean => here('button.boxMark').some((x) => wordsOf(x).includes('DOGE'));
   expect(await pick('SOL')).toBe('SOL');
   expect(marks()).toBe(false);
