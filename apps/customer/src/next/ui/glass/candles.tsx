@@ -252,8 +252,11 @@ export const Candles = memo(function Candles({
         })),
         { id: 'last', v: now, word: '', color: '#fff', kind: 'last', bright: true, drag: false },
       ]).map((q) => {
-        const Y = raw(q.v);
-        return { ...q, at: Y < 4 ? 10 : Y > bottom - 2 ? bottom - 10 : snap(Y), out: Y < 4 ? '↑ ' : Y > bottom - 2 ? '↓ ' : '' };
+        // Above and below what the scale opened for, a line has no place: over the prices it would run through the words of the hand. One in the hand goes there too.
+        const Y = raw(q.v),
+          free = held.current?.id === q.id,
+          out = Y < (free ? 4 : top - 2) ? '↑ ' : Y > (free ? bottom - 2 : low + 2) ? '↓ ' : '';
+        return { ...q, at: out ? (Y < low ? 10 : bottom - 9) : snap(Y), out };
       }),
       written = pricedOf(
         stand.map((q) => ({ ...q, firm: q.bright || q.drag || ['entry', 'stop', 'target', 'end', 'was'].includes(q.kind) })),

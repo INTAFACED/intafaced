@@ -149,6 +149,8 @@ export const PhoneCandles = memo(function PhoneCandles({
       ...marks.map((q) => ({ v: toPixel(q.price), word: q.word, color: color(q.kind), kind: q.kind as string, hand: q === hand })),
       { v: now, word: '', color: '#fff', kind: 'last', hand: false },
     ]).map((q) => ({ ...q, at: q.v > hi ? head : q.v < lo ? bottom - 10 : y(q.v), out: q.v > hi ? '↑ ' : q.v < lo ? '↓ ' : '' }));
+    const waits = (kind: string): number => tags.filter((q) => q.kind === kind).length,
+      every = { buy: waits('buy'), sell: waits('sell') };
     // A low chart has no room for every tag. Alerts go first, then waiting orders, then the entry; the price, the stop, the target and the line in hand always stay.
     const goes = (kind: string): number =>
       kind === 'alert' ? 3 : kind === 'entry' ? 1 : ['last', 'new', 'stop', 'target'].includes(kind) ? 0 : 2;
@@ -252,6 +254,12 @@ export const PhoneCandles = memo(function PhoneCandles({
       tags.map((q) => (q.out ? { ...q, word: '' } : q)),
       19,
     );
+    // A name that stands for several says of how many, where the others had no room.
+    for (const [i, word] of inside) {
+      const { kind } = tags[i]!;
+      if ((kind === 'buy' || kind === 'sell') && word !== tags[i]!.word && waits(kind) < every[kind])
+        inside.set(i, word.replace(' ', ` of ${every[kind]} `));
+    }
     // First every line, then every word, so that no line runs through a word.
     tags.forEach((q, i) => {
       if (q.out) return;
