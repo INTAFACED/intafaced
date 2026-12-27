@@ -7,7 +7,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
 
-const [mode, out, minutes] = [process.argv[2], process.argv[3], Number(process.argv[4])];
+// `still`: as `full`, with connections that stay.
+const [asked, out, minutes] = [process.argv[2], process.argv[3], Number(process.argv[4])];
+const mode = asked === 'still' ? 'full' : asked;
 const REPO = process.cwd();
 const CHAIN = 421_614;
 fs.mkdirSync(out, { recursive: true });
@@ -69,6 +71,7 @@ const held = new Map();
 let mostOpen = 0;
 const holding = [];
 const refusals = [];
+const wire = [];
 const connectFor = (v) => (url) => {
   const ws = new WebSocket(url);
   const line = { no: v.lines.length + 1, made: Date.now(), opened: null, handedOver: null, ended: null, by: null, messages: 0 };
@@ -78,18 +81,20 @@ const connectFor = (v) => (url) => {
   mostOpen = Math.max(mostOpen, held.size);
   const end = (by) => { if (line.ended === null) { line.ended = Date.now(); line.by = by; held.delete(line); } };
   const socket = {
-    send: (data) => { if (line.handedOver === null && line.opened !== null && data.includes('"unsubscribe"') && data.includes('"assetCtxs"')) line.handedOver = Date.now(); ws.send(data); },
+    send: (data) => { if (data.includes('"l2"')) wire.push([Date.now(), v.name, line.no, 'asks', data.replace(/[{}"]/g, '').slice(0, 90)]); if (line.handedOver === null && line.opened !== null && data.includes('"unsubscribe"') && data.includes('"assetCtxs"')) line.handedOver = Date.now(); ws.send(data); },
     close: () => { end('us'); ws.close(); },
     onopen: null, onmessage: null, onclose: null, onerror: null,
   };
   ws.onopen = () => { line.opened = Date.now(); socket.onopen?.(); };
   ws.onmessage = ({ data }) => {
     line.messages += 1;
+    if (data.startsWith('{"channel":"l2"') && data.includes('"s":')) wire.push([Date.now(), v.name, line.no, 'whole', data.slice(0, 90)]);
     if (data.startsWith('{"channel":"subscriptionResponse"')) {
+      if (data.includes('"l2"')) wire.push([Date.now(), v.name, line.no, 'confirms', data.replace(/[{}"]/g, '').slice(29, 130)]);
       const { method, subscription: s } = JSON.parse(data).data;
       own[method === 'subscribe' ? 'add' : 'delete'](`${s.type}:${s.c ?? s.coin ?? s.dex ?? ''}`);
       holding.push([Date.now(), [...held.values()].reduce((sum, one) => sum + one.size, 0)]);
-    } else if (data.startsWith('{"channel":"error"')) refusals.push(`${v.name} ${data.slice(0, 160)}`);
+    } else if (data.startsWith('{"channel":"error"')) { refusals.push(`${v.name} ${data.slice(0, 160)}`); wire.push([Date.now(), v.name, line.no, 'refuses', data.slice(0, 140)]); }
     socket.onmessage?.({ data });
   };
   ws.onclose = (e) => { end(`exchange ${e.code} ${e.reason}`); socket.onclose?.(); };
@@ -103,7 +108,7 @@ const names = mode === 'full' ? ['one', 'two'] : ['turns', 'stays', 'other'];
 const venues = [];
 for (const [i, name] of names.entries()) {
   const v = { name, lines: [], away: [], warned: [], books: new Map(), marks: new Map(), trades: new Map(), last: new Map(), mark: new Map(), minute: null };
-  const changes = mode === 'full' || i === 0;
+  const changes = asked === 'full' || (mode !== 'full' && i === 0);
   const started = await startPracticeServer({
     host: '127.0.0.1', port: 9400 + i, appEnv: 'dev', chainId: CHAIN, chain: null, file: path.join(out, `${name}.sqlite`), candles: null,
     start: '10000', coins, dexs: ['xyz'], addresses: null,
@@ -189,7 +194,7 @@ async function look(p) {
     const standing = await Promise.all(venues.map(async (v) => (await v.venue.positions(p.account)).value.some((x) => x.symbol === p.symbol)));
     if (standing.every((one) => one)) return;
     if (standing.some((one) => one) && Date.now() - (p.since ||= Date.now()) < 60_000) return;
-    const fills = await Promise.all(venues.map(async (v) => (await v.venue.fills(p.account, new Date(p.open.at - 5_000))).value.filter((f) => f.filledAt.getTime() >= p.open.at - 2_000).map(facts).sort((a, b) => a.at - b.at)));
+    const fills = await Promise.all(venues.map(async (v) => (await v.venue.fills(p.account, new Date(p.open.at - 5_000))).value.filter((f) => f.filledAt.getTime() >= p.open.at - 300).map(facts).sort((a, b) => a.at - b.at)));
     rounds.push({ symbol: p.symbol, side: p.side, far: p.far, at: p.open.at, fills, apart: standing.some((one) => one) });
     if (standing.some((one) => one)) people.splice(people.indexOf(p), 1, newPerson(p.symbol, p.side, p.far));
     else p.open = null;
@@ -223,7 +228,7 @@ const report = { mode, minutes, venues: venues.map((v, i) => ({
 
 const hears = (a, b) => {
   // What `a` was told, and how much later or never `b`.
-  const rows = { books: 0, booksMissing: 0, booksMissingNear: 0, late: [], lateNear: [], trades: 0, tradesMissing: 0, tradesMissingNear: 0, markApart: [], markApartNear: [] };
+  const rows = { books: 0, booksMissing: 0, booksMissingNear: 0, late: [], lateNear: [], trades: 0, tradesMissing: 0, tradesMissingNear: 0, stretches: [], markApart: [], markApartNear: [] };
   for (const s of watched) {
     const [from, to] = [began, until - 5_000];
     // The five best steps of each side with their sizes are hardly ever the same twice, so they name the book.
@@ -234,7 +239,7 @@ const hears = (a, b) => {
       if (e.at < from || e.at > to) continue;
       rows.books += 1;
       const when = seen.get(e.said)?.reduce((best, ms) => (Math.abs(ms - e.at) < Math.abs(best - e.at) ? ms : best));
-      if (when === undefined || Math.abs(when - e.at) > 60_000) { rows.booksMissing += 1; if (near(e.at)) rows.booksMissingNear += 1; }
+      if (when === undefined || Math.abs(when - e.at) > 60_000) { rows.booksMissing += 1; if (near(e.at)) rows.booksMissingNear += 1; const last = rows.stretches.at(-1); if (last?.symbol === s && e.at - last.to < 5_000) { last.to = e.at; last.n += 1; } else rows.stretches.push({ symbol: s, from: e.at, to: e.at, n: 1 }); }
       else (near(e.at) ? rows.lateNear : rows.late).push(Math.max(0, when - e.at));
     }
     const ids = new Set(b.trades.get(s).map((t) => t.id));
@@ -289,6 +294,7 @@ if (mode !== 'full') {
 }
 fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 1));
 fs.writeFileSync(path.join(out, 'rounds.json'), JSON.stringify(rounds));
+fs.writeFileSync(path.join(out, 'wire.json'), JSON.stringify(wire));
 const { venues: said, ...rest } = report;
 console.log(JSON.stringify({ venues: said.map(({ lines, ...v }) => ({ ...v, away: v.away.length, warned: v.warned.slice(0, 5), endedBy: [...new Set(lines.map((l) => l.by))] })), ...rest }, null, 1));
 process.exit(0);
