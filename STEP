@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Desk',exact:true}).first().click(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'Close',exact:true}).click().catch(()=>{}); await page.waitForTimeout(1000);
+await page.getByText('Desk',{exact:true}).last().click(); await page.waitForTimeout(6000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
 print(await page.$$eval('[data-pick],[data-menu]', els => els.map(e => [e.getAttribute('data-pick'), e.getAttribute('data-menu'), e.getAttribute('aria-label')].join('|'))));
 await t.snap('desk');
