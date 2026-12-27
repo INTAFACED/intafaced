@@ -36,9 +36,13 @@ export class ReadyServers {
 
   take(settings: Record<string, string>): ChildProcess {
     const child = this.next.shift() ?? this.begin();
-    while (this.next.length < 2) this.next.push(this.begin());
+    this.fill();
     child.stdin!.write(`${JSON.stringify(settings)}\n`);
     return child;
+  }
+  /** Begun ahead of the first test, so that this one doesn't wait for the loading either. */
+  fill(): void {
+    while (this.next.length < 2) this.next.push(this.begin());
   }
   /** No server will be started any more. */
   stop(): void {
@@ -108,7 +112,9 @@ export async function startService(port: number, env: Record<string, string>, re
     },
     stop: async () => {
       child.kill('SIGTERM');
-      await gone;
+      // It sits out the rest it is in before it ends, and nobody waits for a round any more.
+      const hurry = setInterval(endRest, LOOK_MS);
+      await gone.finally(() => clearInterval(hurry));
     },
   };
 }

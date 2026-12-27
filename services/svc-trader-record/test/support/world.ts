@@ -14,30 +14,47 @@ import { ReadyServers, startService, type Service } from './service.js';
 import { writeTestKey } from './test-key.js';
 import type { Account } from './trader.js';
 
+/**
+ * An answer that nobody wants late is given at once. A timer of 0 ms takes a whole one, and a record asks some thirty questions, one after
+ * the other. Any other wait of the stand-in stays as it is.
+ */
+const AT_ONCE = `const later = globalThis.setTimeout;
+globalThis.setTimeout = Object.assign((what, ms, ...more) => (ms === 0 ? setImmediate(what, ...more) : later(what, ms, ...more)), later);`;
+
 /** The real server, a real Postgres and a stand-in venue in a process of its own. */
 export class World {
   service!: Service;
   /** Of every record made here, as the browser that made it keeps it. */
   readonly deleteKeys = new Map<string, string>();
   readonly sql: postgres.Sql;
-  private readonly ready = new ReadyServers();
   private constructor(
     private readonly databaseUrl: string,
     private readonly venue: ChildProcess,
     readonly venueUrl: string,
     private readonly dir: string,
     private readonly keyFile: string,
+    private readonly ready: ReadyServers,
   ) {
     this.sql = postgres(databaseUrl, { max: 2, connection: { search_path: 'trader_record' } });
   }
 
   static async create(databaseUrl: string): Promise<World> {
+    const ready = new ReadyServers();
+    ready.fill();
     const dir = await mkdtemp(join(tmpdir(), 'trader-record-test-'));
     const port = await freePort();
     // One file of plain JavaScript, which starts sooner than its sources do.
     const outfile = join(dir, 'fake-venue.mjs');
     const source = fileURLToPath(new URL('./fake-venue.ts', import.meta.url));
-    await build({ entryPoints: [source], outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'error' });
+    await build({
+      entryPoints: [source],
+      outfile,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      logLevel: 'error',
+      banner: { js: AT_ONCE },
+    });
     const venue = spawn(process.execPath, [outfile, String(port)], {
       stdio: ['ignore', 'pipe', 'inherit'],
     });
@@ -45,7 +62,7 @@ export class World {
       venue.stdout!.on('data', (chunk: Buffer) => chunk.toString().includes('READY') && resolve());
       venue.once('exit', () => reject(new Error('the fake venue stopped')));
     });
-    return new World(databaseUrl, venue, `http://127.0.0.1:${port}`, dir, await writeTestKey(join(dir, 'key.json')));
+    return new World(databaseUrl, venue, `http://127.0.0.1:${port}`, dir, await writeTestKey(join(dir, 'key.json')), ready);
   }
 
   /** `null` in `env` leaves a setting out. With a `port`, for a person to look at, it is started as in earnest. */
@@ -102,10 +119,14 @@ export class World {
   }
   /** What was asked about whom since the last time: "userFillsByTime 0x...". */
   async asked(): Promise<string[]> {
-    return (await (await fetch(`${this.venueUrl}/control/asked`)).json()) as string[];
+    const asked = (await (await fetch(`${this.venueUrl}/control/asked`)).json()) as string[];
+    // Nothing yet, so whoever looks again and again waits for the next round.
+    if (asked.length === 0) this.service.endRest();
+    return asked;
   }
   /** However long this computer takes. */
   async until(isSo: () => Promise<boolean>, what: string): Promise<void> {
+    this.service.endRest();
     await until(what, isSo, { good: (is) => is, seconds: 600, everyMs: 20, told: () => this.told() });
   }
   /** What was asked of the venue since the last time. */
