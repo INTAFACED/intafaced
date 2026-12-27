@@ -285,6 +285,7 @@ jobs:
         if: env.RUST_PART != ''
         env:
           PART: ${{ matrix.part }}
+          RUST_TEST_THREADS: '8' # twice the cores: these tests mostly wait for Postgres (27 December: 30.1 to 25.9 s, 52.2 to 47.8 s)
         run: node tooling/ci/rust-scope.mjs --run-part "$PART" -- $RUST_PART
       - name: Save main's Cargo cache
         if: github.event_name != 'pull_request' && steps.scope.outputs.save_cache == 'true' && env.RUST_PART != '' && steps.cargo.outputs.cache-hit != 'true'
