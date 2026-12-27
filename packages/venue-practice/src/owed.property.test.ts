@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import { thaw } from './codec.js';
 import { a, BTC, exit, market, order, person, type Person, type World } from './practice.testkit.js';
+import { profiled } from './profile.testkit.js';
 import { randomRun, sendKnown as send } from './random-run.testkit.js';
 
 vi.mock(import('./signing.js'), async (real) => (await import('./known-signatures.testkit.js')).withKnownSignatures(await real()));
@@ -238,6 +239,7 @@ const FIRST_SEED = Number(process.env.OWED_FIRST_SEED ?? 1);
 
 // Catches: an hour that comes to something else for the account because it was paid later: after a trade, a part that was closed, a margin that
 // was moved, a withdrawal, a liquidation or a restart, or while the next hour was owed as well (intafaced#18946).
+profiled('owed');
 describe('an hour that is paid late leaves every account exactly as if it had been paid the instant it struck', () => {
   const total = { hours: 0, unreached: 0, liquidated: 0, done: 0, points: 0 };
   it.each(Array.from({ length: SEEDS }, (_, i) => FIRST_SEED + i))(
