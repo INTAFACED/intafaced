@@ -20,6 +20,8 @@ const until = async (what, ms = 20_000) => {
   assert.fail(`never happened: ${what}`);
 };
 const child = () => Object.assign(new EventEmitter(), { exitCode: null, signalCode: null, kill() {} });
+/** The room's own wait, which holds nobody up: a test that is over doesn't sit out what is left of it. */
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref());
 const room = (name, more = {}) => ({ ...ROOMS[0], name, settings: {}, files: {}, ...more });
 
 test('a room that crashes, hangs or lacks a setting is tried again by itself, and the ones beside it run on', async () => {
@@ -67,6 +69,7 @@ test('a room starts again on its own new version or setting, and stays up for an
   const one = keep(room('one', { settings: { SHARE: '150' } }), {
     paths,
     say: () => undefined,
+    sleep,
     version: () => version,
     prepare: async () => undefined,
     start: (env) => {
@@ -111,6 +114,7 @@ test('a room whose built files are gone starts again by itself, once, and not wh
     paths,
     repo,
     say: () => undefined,
+    sleep,
     version: () => 'v1',
     prepare: async () => {
       fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -264,6 +268,7 @@ test('a room that practises stands on a network of our own, on a database of its
     const lacks = keep(bad, {
       paths,
       say: () => undefined,
+      sleep,
       version: () => 'v1',
       practise: () => (last = practiceOf(bad, { paths, repo, withinMs: 300 })),
       prepare: (_env, practice) => practice(),
@@ -290,6 +295,7 @@ test("partner desks ask the exchange only while the beta's own desk trades elsew
   const one = keep(desks, {
     paths,
     say: () => undefined,
+    sleep,
     version: () => 'v1',
     prepare: async () => undefined,
     start: (env) => {

@@ -481,7 +481,11 @@ test("the front names when the viewer's account changed, and an open tab reloads
 const ADDRESS_FIELD = /(^|[a-z])(email|Email)$|^identifier$/;
 const NOT_OWN = new Set(['scope', 'service']);
 
-async function routerAddressCalls() {
+/** Read once: both tests below ask for the same list. */
+let addressCalls;
+const routerAddressCalls = () => (addressCalls ??= readRouterAddressCalls());
+
+async function readRouterAddressCalls() {
   const fs = await import('node:fs');
   const path = await import('node:path');
   const root = path.join(import.meta.dirname, '..', '..');
@@ -807,7 +811,7 @@ async function frontHarness(options = {}) {
       r.on('error', reject);
       r.end(text);
     });
-  return { seen, ask, port, close: () => (front.close(), upstream.close()) };
+  return { seen, ask, port, front, close: () => (front.close(), upstream.close()) };
 }
 const accessCookie = (email) => ({ cookie: `CF_Authorization=h.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.s` });
 
@@ -1323,11 +1327,19 @@ test('while the beta updates, or after it was refused, a page load gets the hold
 });
 
 // Catches: a white or dark page between the film's last picture and the app's first, because the sheet the page waits for came at once.
-test('the sheet that keeps the film on the screen comes late, empty, and never from the app behind', async () => {
+test('the sheet that keeps the film on the screen comes late, empty, and never from the app behind', async (t) => {
   const h = await frontHarness({});
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
   try {
     const from = Date.now();
-    const sheet = await h.ask('/hold.css', { method: 'GET', headers: accessCookie('alice@gmail.com') });
+    const asked = new Promise((resolve) => h.front.once('request', (_req, res) => resolve(res)));
+    const answer = h.ask('/hold.css', { method: 'GET', headers: accessCookie('alice@gmail.com') });
+    const res = await asked;
+    // The clock moves only once the front has the question, so an answer that comes too soon is seen.
+    t.mock.timers.tick(2_899);
+    assert.equal(res.writableEnded, false, 'nothing is said before its time');
+    t.mock.timers.runAll();
+    const sheet = await answer;
     assert.ok(Date.now() - from >= 2_900);
     assert.deepEqual([sheet.status, sheet.text, h.seen.length], [200, '', 0]);
   } finally {

@@ -745,17 +745,13 @@ test('the journeys run ends red when a machine sent no report or was red', () =>
   assert.doesNotMatch(step, /continue-on-error/);
   assert.match(step, /FOUND: \$\{\{ steps\.merge\.outputs\.found \}\}/, 'it counts what the merge read');
   const script = step.split('run: |\n')[1];
-  const ends = (reports, shards, { last = null, own = 'success', early = 'success', build = 'success', first = 'success' } = {}) => {
+  const merged = new Map();
+  /** What the machines sent, merged once: the cases below differ mostly in how the machines ended. */
+  const merge = (reports, last) => {
+    const key = JSON.stringify([reports, last]);
+    if (merged.has(key)) return merged.get(key);
     const temp = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-shards-')));
-    const said = {
-      SHARDS_RESULT: shards,
-      OWN_RESULT: own,
-      EARLY_RESULT: early,
-      BUILD_RESULT: build,
-      FIRST_RESULT: first,
-      SHARD_COUNT: '3',
-    };
-    const env = { ...process.env, ...said, RUNNER_TEMP: temp, GITHUB_OUTPUT: path.join(temp, 'output') };
+    const env = { ...process.env, RUNNER_TEMP: temp, GITHUB_OUTPUT: path.join(temp, 'output') };
     for (let i = 1; i <= reports; i++) {
       const at = path.join(temp, 'shards', `real-app-journeys-shard-${i}`);
       fs.mkdirSync(at, { recursive: true });
@@ -766,7 +762,19 @@ test('the journeys run ends red when a machine sent no report or was red', () =>
       env,
     });
     const output = fs.existsSync(env.GITHUB_OUTPUT) ? fs.readFileSync(env.GITHUB_OUTPUT, 'utf8') : '';
-    env.FOUND = /^found=(\d+)$/m.exec(output)?.[1] ?? '';
+    merged.set(key, { ...env, FOUND: /^found=(\d+)$/m.exec(output)?.[1] ?? '' });
+    return merged.get(key);
+  };
+  const ends = (reports, shards, { last = null, own = 'success', early = 'success', build = 'success', first = 'success' } = {}) => {
+    const said = {
+      SHARDS_RESULT: shards,
+      OWN_RESULT: own,
+      EARLY_RESULT: early,
+      BUILD_RESULT: build,
+      FIRST_RESULT: first,
+      SHARD_COUNT: '3',
+    };
+    const env = { ...merge(reports, last), ...said };
     return spawnSync('bash', ['-e', '-c', script], { env }).status;
   };
   assert.equal(ends(3, 'success'), 0);
@@ -1265,8 +1273,7 @@ function makeFakeDocker(root) {
   const dockerPath = path.join(binDir, 'docker');
   fs.mkdirSync(binDir, { recursive: true });
   fs.writeFileSync(dbFile, '[]');
-  const script = `#!${process.execPath}
-import fs from 'node:fs';
+  const script = `import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 const db = ${JSON.stringify(dbFile)};
@@ -1274,7 +1281,6 @@ const read = () => { try { return JSON.parse(fs.readFileSync(db, 'utf8')); } cat
 const write = (rows) => fs.writeFileSync(db, JSON.stringify(rows));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const args = process.argv.slice(2);
-if (args[0] === 'image' && args[1] === 'inspect') process.exit(0);
 if (args[0] === 'run') {
   const labels = {};
   for (let i = 1; i < args.length; i++) {
@@ -1347,7 +1353,10 @@ if (args[0] === 'run') {
   process.exit(1);
 }
 `;
-  fs.writeFileSync(dockerPath, script);
+  const program = path.join(binDir, 'docker.mjs');
+  fs.writeFileSync(program, script);
+  // "Is the image here" needs no Node of its own.
+  fs.writeFileSync(dockerPath, `#!/bin/sh\n[ "$1 $2" = 'image inspect' ] && exit 0\nexec '${process.execPath}' '${program}' "$@"\n`);
   fs.chmodSync(dockerPath, 0o755);
   const env = { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ''}` };
   const sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', env, timeout: 10_000 });
