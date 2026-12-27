@@ -253,7 +253,7 @@ function Tab({ id, g }: { id: Id; g: Group }) {
 }
 /** The tabs that can be read whole. The others stand in a menu that says how many they are. */
 function TabRow({ g }: { g: Group }) {
-  const { store } = useBench(),
+  const { store, hand } = useBench(),
     ref = useRef<HTMLDivElement>(null),
     [rest, setRest] = useState<readonly Id[]>([]);
   useLayoutEffect(() => {
@@ -286,6 +286,17 @@ function TabRow({ g }: { g: Group }) {
     for (const el of [row, row.parentElement!, ...tabs]) eye.observe(el);
     return () => eye.disconnect();
   }, [g]);
+  // Every tab's box draws a row of its own, so an arrow's keyboard goes over to the row that has just come up with the new tab.
+  useLayoutEffect(() => {
+    if (!hand.tabTo || !g.tabs.includes(hand.tabTo)) return;
+    const row = ref.current!,
+      at = row.ownerDocument.activeElement,
+      meant = hand.tabTo === g.on;
+    hand.tabTo = null;
+    // A chart can come a moment later than its box. Whoever has gone on to something else by then stays there.
+    if (meant && (!at || at === row.ownerDocument.body || at.closest('[data-tab]')))
+      row.querySelector<HTMLElement>(`[data-tab="${g.on}"]`)?.focus();
+  }, [g, hand]);
   return (
     <div className="boxTabs" ref={ref}>
       <div
@@ -296,8 +307,8 @@ function TabRow({ g }: { g: Group }) {
           if (!d || e.altKey) return;
           e.preventDefault();
           const to = g.tabs[(g.tabs.indexOf(g.on) + d + g.tabs.length) % g.tabs.length]!;
+          hand.tabTo = to;
           store.show(to);
-          requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(`[data-tab="${to}"]`)?.focus());
         }}
       >
         {g.tabs.map((id) => (
