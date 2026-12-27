@@ -1,5 +1,25 @@
 const { spawnSync } = await import('node:child_process');
-const sh=(c,keep=2500,t=520000)=>{const s=Date.now(); const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print('$',c.slice(0,150),'->',r.status,Math.round((Date.now()-s)/1000)+' s'); print((r.stdout+r.stderr).slice(-keep)); return r.status===0;};
-sh('git status --short | head; git stash list | head -3; git checkout -q -- . ; git fetch -q origin x10/desk-without-search && git checkout -qf FETCH_HEAD && git log --oneline -1');
-sh('pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1; pnpm turbo run build --filter=@intafaced/customer 2>&1 | tail -4');
-sh('node apps/customer/deployment/first-files.mjs --lower; node apps/customer/deployment/first-files.mjs; git diff');
+const sh=(c,keep=9000,t=520000)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28}); print((r.stdout+r.stderr).slice(-keep));};
+sh('pip install -q --user --break-system-packages fonttools brotli 2>&1 | tail -2');
+const fs=await import('node:fs');
+fs.writeFileSync('/tmp/f.py',`
+import sys
+from fontTools.ttLib import TTFont
+import io
+for f in ['apps/customer/src/next/ui/glass/glass.woff2','apps/customer/src/next/base/fonts/inter.woff2','apps/customer/src/next/base/fonts/geist.woff2','apps/customer/src/next/ui/desk/look/fonts/instrument-sans.woff2']:
+    t=TTFont(f); cm=t.getBestCmap()
+    print('\\n##',f, 'glyphs',len(t.getGlyphOrder()),'signs',len(cm))
+    if 'fvar' in t: print('axes',[(a.axisTag,a.minValue,a.defaultValue,a.maxValue) for a in t['fvar'].axes])
+    print('tables',sorted([(len(t.getTableData(k)) if k in t.reader.tables or True else 0,k) for k in t.keys() if k!='GlyphOrder'],reverse=True)[:9])
+    r=[];ps=sorted(cm)
+    s=ps[0];p=s
+    for c in ps[1:]+[None]:
+        if c!=p+1 if c else True:
+            r.append(f'{s:x}-{p:x}' if s!=p else f'{s:x}'); s=c
+        p=c
+    print('ranges',' '.join(r)[:900])
+    if 'GSUB' in t: print('gsub',sorted({x.FeatureTag for x in t['GSUB'].table.FeatureList.FeatureRecord}))
+    if 'GPOS' in t: print('gpos',sorted({x.FeatureTag for x in t['GPOS'].table.FeatureList.FeatureRecord}))
+`);
+sh('python3 /tmp/f.py');
+sh("grep -rhoE 'font-feature-settings:[^;}]*|font-variant-numeric:[^;}]*|font-stretch:[^;}]*|font-variation-settings:[^;}]*|font-variant-[a-z]*:[^;}]*' apps/customer/src/next --include=*.css --include=*.tsx | sort | uniq -c | sort -rn | head -30; grep -rhoE '(font-weight:|fontWeight:) *[0-9a-z]+' apps/customer/src/next | sort | uniq -c | sort -rn | head -40");
