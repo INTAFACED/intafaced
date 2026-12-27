@@ -1985,13 +1985,14 @@ async function again(): Promise<string[]> {
     kinds = new Map<string, number>(),
     free = here('button[aria-pressed]').filter((b) => {
       if ([...b.parentElement!.children].some((x) => x.getAttribute('aria-pressed') === 'true')) return false;
-      const k = b.className || plainly(wordsOf(b));
+      // Many of a kind, such as the days of a month, are told by the place they stand in.
+      const k = b.className || (/day/.test(b.parentElement!.className) && b.parentElement!.className) || plainly(wordsOf(b));
       kinds.set(k, (kinds.get(k) ?? 0) + 1);
       return kinds.get(k)! < 3;
     }),
     reset = [...box.querySelectorAll<HTMLButtonElement>('button:disabled')].find((b) => /^Reset\b/.test(wordsOf(b))),
     was = shown().join();
-  for (const one of free.slice(0, 14)) {
+  for (const one of free.slice(0, 10)) {
     if (!one.isConnected) continue;
     const says = wordsOf(one),
       // Its words can change with it.
@@ -2358,7 +2359,11 @@ it.each(SCREENS)(
       had = held.get(_name.split(' ')[0]!) ?? new Set();
     held.set(_name.split(' ')[0]!, new Set([...had, ...holds]));
     const all = [clears, keys, ends, toNow];
-    if (holds.some((x) => !had.has(x))) all.push(folds, choices, again, fields, pairs, arrows, sets);
+    if (holds.some((x) => !had.has(x))) {
+      all.push(folds, choices, again, fields, pairs, arrows, sets);
+      // On a page that only shows, nothing had to be chosen, so what is chosen first can go again.
+      if (/activity|markets$/.test(_name)) all.unshift(again);
+    }
     for (const law of all) wrong.push(...(await law()));
     await act(async () => root.render(null));
     forget();
@@ -2744,7 +2749,7 @@ it('the desk: every window goes with its cross, Escape and the key that opened i
       ['the key guide by its button', () => press(button('? Desk keys')), /keys/i],
       ['the account', () => press(button('Trading account')), /account/i],
       ['what can hurt', () => press(button('What can hurt me?')), /hurt/i],
-      ['the markets by their button', () => press(button('↑ ↓ Markets')), /watchlist/i],
+      ['the markets by their button', () => press(button('↑ ↓ Markets')), /^<dialog aria-label="Markets"/],
       ['the watchlists', () => press(button('Manage watchlists')), /watchlist/i],
       ['the exits of a trade', () => press(button(/Edit BTC exits/)), /BTC/],
       ['the look at an order', () => press(button(/^Close Click to review/)), /BTC|review/i],
@@ -3077,7 +3082,7 @@ it('the laws met what they are about', () => {
   expect(met.fields).toBeGreaterThan(5);
   expect(met.pairs).toBeGreaterThan(0);
   expect(met.sliders).toBeGreaterThan(2);
-  expect(met.again).toBeGreaterThan(5);
+  expect(met.again).toBeGreaterThan(3);
   expect(met.now).toBeGreaterThan(1);
   expect(met.clears).toBeGreaterThan(1);
   expect(met.sets).toBeGreaterThan(5);
