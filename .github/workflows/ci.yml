@@ -948,3 +948,4 @@ jobs:
           done < <(jq -r '.[] | [.name, .check] | @tsv' <<<"$MODELS")
           [ "$count" -ge 1 ] || { echo "::error::no model was checked"; exit 1; }
           exit "$bad"
+# lab 1
