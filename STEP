@@ -1,0 +1,14 @@
+const base = new URL(page.url()).origin;
+const look = async (path, name) => {
+  await page.goto(base + path, { waitUntil: 'domcontentloaded' }).catch(() => {});
+  await page.waitForTimeout(5000);
+  const txt = (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+  const words = [...new Set((txt.match(/[^|]{0,50}\b(test|preview|practice|play money|sandbox|demo)\b[^|]{0,50}/gi) || []))];
+  const flat = await page.evaluate(() => [...document.querySelectorAll('button,a[role=button],[class*=btn]')].filter(b => b.offsetParent && b.offsetWidth > 30).map(b => { const s = getComputedStyle(b); return [b.innerText.trim().slice(0, 24), s.backgroundColor, s.backgroundImage.slice(0, 60)]; }).filter(([t, c, i]) => { const m = c.match(/[\d.]+/g)?.map(Number) || []; const a = m[3] ?? 1; return a > 0.6 && Math.max(m[0], m[1], m[2]) > 90; }));
+  await t.snap(name);
+  print('##', path, page.url().replace(base, ''), 'len', txt.length);
+  print('WORDS', words.slice(0, 8)); print('FLAT', flat.slice(0, 12));
+  return txt;
+};
+print((await look('/home', 'a-home')).slice(0, 1800));
+print((await look('/trade/futures', 'a-desk')).slice(0, 1500));
