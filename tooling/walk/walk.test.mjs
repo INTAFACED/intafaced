@@ -22,8 +22,11 @@ test('no step opens the beta or another room of our box', () => {
   assert.throws(() => toSend("page.goto('https://beta.intafaced.com/?try=abc')"), /--branch/);
   assert.throws(() => toSend("page.goto('https://beta-mail.intafaced.com/')"), /only on our own box/);
   // The runner's browser knows names of one kind, and they lead to its own machine.
-  assert.match(readFileSync(new URL('./kit.mjs', import.meta.url), 'utf8'), /ZONE = 'local-test\.invalid'/);
+  const kit = readFileSync(new URL('./kit.mjs', import.meta.url), 'utf8');
+  assert.match(kit, /ZONE = 'local-test\.invalid'/);
+  assert.match(kit, /MAP \*\.intafaced\.com 127\.0\.0\.1:1/);
   assert.equal(toSend("t.page.goto('https://desks.intafaced.com/#x')"), "t.page.goto('https://desks.local-test.invalid/#x')");
+  assert.equal(toSend('page.goto(`https://${name}.intafaced.com/`)'), 'page.goto(`https://${name}.local-test.invalid/`)');
   assert.equal(toSend('/payouts\\.intafaced\\.com\\/desk/'), '/payouts\\.local-test\\.invalid\\/desk/');
 });
 
