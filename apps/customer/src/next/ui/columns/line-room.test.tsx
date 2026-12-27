@@ -3,11 +3,15 @@
 import '../desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it } from 'vitest';
-import type { Known, Live, Plug } from '../../plug.ts';
+import { expect, it, vi } from 'vitest';
+import type { Hold, Known, Live, Plug } from '../../plug.ts';
 import type { Line, Lines, Soon } from '../../plug/lines.ts';
 import type { Leaving } from '../../plug/waits.ts';
 import { still } from '../../base/still.ts';
+import { cell } from '../../live/cell.ts';
+import { PhoneHome } from '../phone/home.tsx';
+import { Line as Moment } from '../sheet/moment.ts';
+import { HouseIs, type House } from './kit.tsx';
 import { useLineRoom, useRoomCard } from './one-line.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -127,4 +131,65 @@ it('says in the kept place that it is being read, then that nothing needs them, 
     'Nothing needs you now: Your BTC trade stays open.',
     'What needs you: Your BTC trade stays open.',
   ]);
+});
+
+it('says nothing calm on the phone under an order without an answer', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const live = <T,>(value: T): Live<T> => still({ is: 'known', value, at: 0 }),
+    none = live([] as never),
+    nothing: Live<never> = still<never>({ is: 'loading' }),
+    lost = partial<Hold>({ market: 'ETH-PERP', since: Date.now() - 60_000, words: 'TEST' }),
+    holds = cell<readonly Hold[]>({ is: 'known', value: [lost], at: 0 }),
+    follows = cell<Soon>({ is: 'known', value: 'maybe', at: 0 });
+  const plug = partial<Plug>({
+      mode: 'test',
+      who: live({ as: 'person', name: null, blocked: null }) as never,
+      account: nothing,
+      positions: none,
+      holdings: none,
+      orders: none,
+      trades: none,
+      fills: none,
+      past: none,
+      previewChanges: nothing,
+      events: none,
+      quotes: live({}) as never,
+      worth: () => nothing,
+      change: () => nothing,
+      candles: () => nothing as never,
+      daily: partial<NonNullable<Plug['daily']>>({ todo: none, asset: () => nothing, assets: none, board: nothing, alerts: nothing }),
+      dangers: none,
+      markets: none,
+      watchlist: none,
+      leaving: live(partial<Leaving>({ words: 'Nothing of yours waits.' })),
+      told: none,
+      holds,
+      became: none,
+      quote: () => nothing,
+      seen: partial<NonNullable<Plug['seen']>>({ said: still(last(true)) }),
+      lines: partial<Lines>({ on: true, now: live<Line | null>(null), soon: follows, dismiss: () => undefined }),
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    times = partial<NonNullable<House['times']>>({ line: new Moment(), word: () => '' });
+  try {
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, open: () => undefined, times })}>
+          <PhoneHome under={false} />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(box.textContent).toContain('ETH: no answer yet');
+    expect(box.textContent).toContain('What needs youReading your account…');
+    await act(async () => follows.set({ is: 'known', value: 'no', at: 1 }));
+    expect(box.textContent).toContain('ETH: no answer yet');
+    expect(box.textContent).not.toContain('Nothing of yours waits.');
+    await act(async () => holds.set({ is: 'known', value: [], at: 2 }));
+    expect(box.textContent).toContain('Nothing needs you nowNothing of yours waits.');
+  } finally {
+    await act(async () => root.unmount());
+    box.remove();
+    vi.unstubAllGlobals();
+  }
 });

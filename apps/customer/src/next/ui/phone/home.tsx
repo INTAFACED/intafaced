@@ -484,7 +484,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         others ? (
           <Needs all={more} trades={trades.length > 0} />
         ) : (
-          <LineRoom trades={trades.length > 0} calm={calm} />
+          <LineRoom trades={trades.length > 0} calm={calm} beside={standing.length > 0} />
         )
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
@@ -690,9 +690,10 @@ function Received(): JSX.Element | null {
     </Pane>
   ) : null;
 }
-/** The place of the one sentence, as high as it, until it is there. */
-function LineRoom(of: { trades: boolean; calm: boolean }): JSX.Element {
+/** The place of the one sentence, as high as it, until it is there. `beside`: an unanswered order or a transfer that waits stands over it, and then nothing calm may be said under that. */
+function LineRoom({ beside, ...of }: { trades: boolean; calm: boolean; beside: boolean }): JSX.Element | null {
   const { title, words, read } = useRoomCard(usePlug(), of);
+  if (read && beside) return null;
   return (
     <Pane className="needs calm one-line-pane" label="What needs you">
       <Title to={read ? { k: 'next' } : undefined}>{title}</Title>
