@@ -10,8 +10,9 @@ const sendIt = async () => {
   const h = pg.locator('button:visible').filter({ hasText: /^Hold/ }).last(); print((await h.innerText()).split('\n')[0]);
   const b = await h.boundingBox(); await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await pg.mouse.down(); await pg.waitForTimeout(3500); await pg.mouse.up(); await pg.waitForTimeout(5000);
 };
-const allow = pg.locator('button:visible').filter({ hasText: /^Allow trading/ }).last();
-if (await allow.count()) { await allow.click(); await pg.waitForTimeout(6000); print((await pg.locator('.sh:visible button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).join(' | ').slice(-200)); }
-const h = pg.locator('button:visible').filter({ hasText: /^Hold/ }).last(); print((await h.innerText()).split('\n')[0]);
-const b = await h.boundingBox(); await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await pg.mouse.down(); await pg.waitForTimeout(3500); await pg.mouse.up(); await pg.waitForTimeout(5000);
-await pkept(); print(await q.snap('p4'));
+await pg.goto(url + '/'); await pg.waitForTimeout(4000);
+await long(/S&P 500/); await pread('second order'); print(JSON.stringify(await pg.evaluate(() => globalThis.__f)));
+await form.locator('.smallerLine button').tap(); await pg.waitForTimeout(700); await sendIt(); await pkept();
+await long(/Gold/); await pread('third order'); await form.locator('.f-amount input').first().fill('600'); await pg.waitForTimeout(600); await sendIt(); await pkept();
+await long(/Tesla/); await pread('fourth order'); await form.locator('.f-amount input').first().fill('510'); await pg.waitForTimeout(600); await sendIt(); await pkept();
+await long(/Tesla/); await pread('after the third larger one'); print(JSON.stringify(await pg.evaluate(() => globalThis.__f)));
