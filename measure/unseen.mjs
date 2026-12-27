@@ -30,7 +30,7 @@ async function run(name, seen) {
   const one = await open(); await wait(900);
   await one.screenshot({ path: `${out}/${name}-0-before.png` });
   // Something of theirs is open, so there is no picture yet.
-  await one.evaluate(() => { const d = document.createElement('dialog'); d.id = 'theirs'; document.body.append(d); d.setAttribute('open', ''); });
+  await one.evaluate(() => { const d = document.createElement('dialog'); d.id = 'theirs'; document.querySelector('#root .summit').append(d); d.setAttribute('open', ''); });
   if (!seen) await hides(one);
   await wait(6500); console.log(name, 'nothing kept while a window is open:', JSON.stringify(await notes(one)));
   const two = await open(); await wait(2500);
