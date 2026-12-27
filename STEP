@@ -1,2 +1,11 @@
-print(await page.evaluate(() => performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.includes('/venue/') || p.includes('fee')).join('\n')));
-print(await page.evaluate(() => navigator.serviceWorker?.controller ? 'sw' : 'nosw'));
+const frames = [];
+page.on('websocket', (w) => { w.on('framesent', (f) => frames.push(String(f.payload).replace(/0x[0-9a-fA-F]{8,}/g, '0x').slice(0, 160))); });
+const reqs = [];
+page.context().on('request', (r) => { if (/venue|fee|info|exchange/i.test(r.url()) && !/assets/.test(r.url())) reqs.push(new URL(r.url()).host + new URL(r.url()).pathname + ' ' + String(r.postData() ?? '').replace(/0x[0-9a-fA-F]{8,}/g, '0x').slice(0, 100)); });
+await page.reload();
+await page.waitForTimeout(4000);
+await page.locator('.ft-risk button.ft-query').click();
+await page.waitForTimeout(3000);
+print('REQ', [...new Set(reqs)].join('\n').slice(0, 3000));
+print('WS', [...new Set(frames)].join('\n').slice(0, 1500));
+await page.keyboard.press('Escape');
