@@ -62,7 +62,7 @@ test('J-derivatives-05 #4 leverage in both directions agrees with the account, b
     await expect(options.last()).toHaveAttribute('value', String(listing.maxLeverageBps / 10000));
     const { sends, words } = await review(action);
     expect(sends, words).toBe(true);
-    expect(words).toContain(x + 'x');
+    expect(words).toContain(x + '×');
     const label = (name) => page.getByRole('dialog').getByText(name, { exact: true }).locator('..').locator('span').last();
     const used = toUnits(before.usedMargin);
     await expect(label('Margin change')).toBeVisible(wait);

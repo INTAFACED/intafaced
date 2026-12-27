@@ -248,7 +248,7 @@ export function leverageFor(
   const leverageBps = draft.leverage === undefined ? now?.leverageBps : Number(draft.leverage) * 10_000;
   if (leverageBps === undefined) return no('next.leverage_unread', `The leverage in ${coin} can't be read right now. Pick one yourself.`);
   if (market.maxLeverageBps !== null && leverageBps > market.maxLeverageBps)
-    return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}x.`);
+    return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}×.`);
   if (draft.marginMode && !market.marginModes.includes(draft.marginMode))
     return no('next.margin_mode', `${coin} doesn't offer ${draft.marginMode} margin.`);
   const open = positionIn(f);
@@ -295,7 +295,7 @@ export function heldTooMuch(f: Facts, to: NonNullable<Facts['leverage']>): [code
   const lacks = `${shown(centsUp(str(-then)))} ${f.market.quoteAsset} more than you have free`;
   return [
     'next.leverage_short',
-    `At ${to.leverageBps / 10_000}x what already waits in ${coin} needs ${lacks}. Cancel some of it first, or pick a higher leverage.`,
+    `At ${to.leverageBps / 10_000}× what already waits in ${coin} needs ${lacks}. Cancel some of it first, or pick a higher leverage.`,
   ];
 }
 

@@ -243,7 +243,7 @@ export const cancelStep = (f: Facts, ids: readonly string[], words: string, remo
   removesStop,
 });
 const leverageSaid = ({ leverageBps, marginMode }: Omit<NonNullable<Facts['leverage']>, 'symbol'>): string =>
-  `${leverageBps / 10_000}x, ${marginMode} margin`;
+  `${leverageBps / 10_000}×, ${marginMode} margin`;
 const setsLeverage = (step: Step): boolean => step.do === 'act' && step.intent.kind === 'update_leverage';
 const leverageStep = (f: Facts, { leverageBps, marginMode }: NonNullable<Facts['leverage']>): Step => ({
   do: 'act',
@@ -733,7 +733,7 @@ function planLeverage(draft: Extract<Draft, { do: 'leverage' }>, f: Facts): Plan
   if (!/^[1-9]\d{0,3}$/.test(draft.leverage)) return no('next.leverage_whole', 'Leverage is a whole number, 1 or more.');
   const leverageBps = Number(draft.leverage) * 10_000;
   if (market.maxLeverageBps !== null && leverageBps > market.maxLeverageBps)
-    return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}x.`);
+    return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}×.`);
   if (!market.marginModes.includes(draft.marginMode)) return no('next.margin_mode', `${coin} doesn't offer ${draft.marginMode} margin.`);
   // External: Hyperliquid answers "Cannot switch leverage type with open position." (its test network, 25 Dec 2026).
   const open = positionIn(f);

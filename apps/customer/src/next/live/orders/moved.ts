@@ -63,7 +63,7 @@ function leverageMoved(draft: Draft, was: Facts, is: Facts): string[] {
   const uses = (f: Facts) => (draft.do === 'flip' ? f.leverage : leverageFor(draft, f).leverage);
   const [before, now] = [uses(was), uses(is)];
   if (!before || !now || (before.leverageBps === now.leverageBps && before.marginMode === now.marginMode)) return [];
-  const said = (one: typeof now) => `${one.leverageBps / 10_000}x ${one.marginMode}`;
+  const said = (one: typeof now) => `${one.leverageBps / 10_000}× ${one.marginMode}`;
   return [`The leverage in ${coinOf(is.market.symbol)} went from ${said(before)} to ${said(now)}.`];
 }
 
