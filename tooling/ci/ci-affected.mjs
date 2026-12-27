@@ -342,10 +342,10 @@ function githubOutput(flags, tested = [], nextOnly = false) {
   for (const line of lines) console.log(line);
   if (tested === null) console.log('turbo could not list the tested packages: all the shards run');
   else if (tested.length) console.log(`tested packages (${tested.length}): ${tested.join(' ')}`);
-  const matrix = nextOnly ? NEXT_SHARDS : shardMatrix(flags, tested);
+  const most = shardMatrix(flags, tested); const matrix = [...NEXT_SHARDS, ...most];
   const shards = `shards=${JSON.stringify(matrix)}`;
-  const bare = `bare=${JSON.stringify(bareShards(matrix, undefined, tested))}`;
-  const evm = `evm=${JSON.stringify(evmShards(matrix, undefined, tested))}`;
+  const bare = `bare=${JSON.stringify([...NEXT_SHARDS, ...bareShards(most, undefined, tested)])}`;
+  const evm = `evm=${JSON.stringify(evmShards(most, undefined, tested))}`;
   if (dest) writeFileSync(dest, `${shards}\n${bare}\n${evm}\n`, { flag: 'a' });
   console.log(shards);
   console.log(bare);
