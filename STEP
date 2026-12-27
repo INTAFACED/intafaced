@@ -1,4 +1,7 @@
-const seen=new Set(); const h=r=>{const u=new URL(r.url()); if(!/\.(js|css|woff2|png|svg|webp|json)$/.test(u.pathname)) seen.add(r.method()+' '+u.pathname.replace(/0x[0-9a-fA-F]{6,}/g,'0x')+' '+(r.postData()?.match(/"type":"\w+"/)?.[0]??''))};
-page.on('request',h); const ws=[]; page.on('websocket',w=>ws.push(new URL(w.url()).pathname));
-await page.reload(); await page.waitForTimeout(20000); page.off('request',h);
-print([...seen].join('\n')); print(ws);
+const sent=[],got=[]; const red=s=>String(s).replace(/0x[0-9a-fA-F]{6,}/g,'0x').slice(0,200);
+page.on('websocket',w=>{w.on('framesent',f=>sent.push(red(f.payload))); w.on('framereceived',f=>got.push(red(f.payload)))});
+const urls=[]; const h=r=>urls.push(r.url().replace(/0x[0-9a-fA-F]{6,}/g,'0x')); page.context().on('request',h);
+await page.reload(); await page.waitForTimeout(15000); page.context().off('request',h);
+print(sent.slice(0,15).join('\n')); print([...new Set(got.map(g=>g.slice(0,90)))].slice(0,20).join('\n'));
+print(urls.filter(u=>!/\.(js|css|woff2|png|svg|webp)/.test(u)&&!/api\/(identity|notify|bank|support|protocol)/.test(u)).join('\n'));
+print(await page.evaluate(()=>Object.keys(localStorage).join(', ')));
