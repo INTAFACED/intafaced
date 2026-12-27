@@ -16,8 +16,8 @@ function page(answer: (url: string) => Promise<Response>, token?: string) {
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('fetch', vi.fn(answer));
   new Function('reads', readEarly)(URLS);
-  const line = vi.fn(async (_url: string) => new Response('{"from":"app"}'));
-  const api = createApiClient({ fetch: line as unknown as typeof fetch, ...(token ? { token: () => token } : {}) });
+  const line = vi.fn<typeof fetch>(async () => new Response('{"from":"app"}'));
+  const api = createApiClient({ fetch: line, ...(token ? { token: () => token } : {}) });
   const tickers = async () => {
     const read = await api.rest('/venue/tickers', z.object({ from: z.string() }));
     return read.ok ? read.data.from : read.reason;
