@@ -1,10 +1,1 @@
-const seenOf = async (p, path) => {
-  await p.page.goto('about:blank');
-  await p.page.goto(kit.PUBLIC + path, { waitUntil: 'commit' });
-  const box = { '/money': '.m-all', '/money/activity': '.a-made' }[path];
-  const stands = box ? await p.page.waitForFunction((b) => { const el = document.querySelector(b); const sum = el?.querySelector('strong')?.textContent ?? ''; return /\$\s?[\d,]/.test(sum) && !/until|was|had|last/i.test(el.querySelector('h2')?.textContent ?? '') ? Math.round(performance.now()) : false; }, box, { timeout: 90000, polling: 50 }).then((h) => h.jsonValue()).catch(() => null) : null;
-  await kit.wait(4000);
-  const s = await p.page.evaluate(async () => { const gaps = []; let last = performance.now(); const end = last + 10000; while (performance.now() < end) { await new Promise((d) => setTimeout(d, 10)); const now = performance.now(); gaps.push(now - last - 10); last = now; } gaps.sort((a, b) => a - b); return [Math.round(gaps.filter((g) => g > 50).reduce((n, g) => n + g, 0)), Math.round(gaps.at(-1)), Math.round(gaps.reduce((n, g) => n + g + 10, 0))]; });
-  return `${path} now-figure after ${stands} ms, then of ${s[2]} ms stood still ${s[0]}, longest ${s[1]}`;
-};
-for (const path of ['/money', '/money/activity', '/trade/futures']) print(await seenOf(t, path));
+print('g1 is there')
