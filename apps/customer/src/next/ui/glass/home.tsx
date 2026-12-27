@@ -89,12 +89,14 @@ const share = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.grou
 export const Item = ({
   to,
   press,
+  chosen,
   className = '',
   children,
   title,
 }: {
   to?: Page | undefined;
   press?: () => void;
+  /** Of rows that choose instead of leading somewhere: whether this is the one. */ chosen?: boolean;
   className?: string;
   children: ReactNode;
   title?: string;
@@ -108,7 +110,13 @@ export const Item = ({
       </div>
     );
   return (
-    <button type="button" className={`item ${className}`} title={title} {...(to ? leadsAtOnce(() => open('', to)) : { onClick: press })}>
+    <button
+      type="button"
+      className={`item ${className}`}
+      title={title}
+      aria-pressed={chosen}
+      {...(to ? leadsAtOnce(() => open('', to)) : { onClick: press })}
+    >
       {children}
     </button>
   );
@@ -895,7 +903,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   if (!scenario && !reading && then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
   return (
     <Item
-      {...(reading ? { press: () => reading.choose(id) } : { to: coinOf(plug, id) })}
+      {...(reading ? { press: () => reading.choose(id), chosen: reading.focus?.market === id } : { to: coinOf(plug, id) })}
       className={reading?.focus?.market === id ? 'trade ft-chosen' : 'trade'}
     >
       <Face of={b} share={share(plug, id)} />

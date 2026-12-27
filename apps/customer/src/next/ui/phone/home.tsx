@@ -106,6 +106,7 @@ export function Line({
   d,
   to,
   press,
+  chosen,
   className = '',
 }: {
   face?: ReactNode;
@@ -116,6 +117,7 @@ export function Line({
   d?: ReactNode;
   to?: Any | null;
   press?: () => void;
+  /** Of rows that choose instead of leading somewhere: whether this is the one. */ chosen?: boolean;
   className?: string;
 }): JSX.Element {
   const open = useOpens(),
@@ -137,7 +139,7 @@ export function Line({
     </>
   );
   return to || press ? (
-    <button type="button" className={cls} onClick={() => (to ? open(to, -1) : press?.())}>
+    <button type="button" className={cls} aria-pressed={chosen} onClick={() => (to ? open(to, -1) : press?.())}>
       {inside}
     </button>
   ) : (
@@ -1239,7 +1241,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   if (!scenario && !reading && then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
   const line = (
     <Line
-      {...(reading ? { press: () => reading.choose(id) } : { to: coinOf(plug, id) })}
+      {...(reading ? { press: () => reading.choose(id), chosen: reading.focus?.market === id } : { to: coinOf(plug, id) })}
       className={
         'trade' +
         (p && (p.guardsRead === 'unknown' || p.guardsRead === 'old') ? ' unread' : '') +

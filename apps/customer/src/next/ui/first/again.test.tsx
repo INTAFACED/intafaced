@@ -281,9 +281,9 @@ it('beside an account that is only read, what belongs to everybody still opens, 
     for (const button of box.querySelectorAll('button')) act(() => button.click());
     return [...went];
   };
-  // The coin it has a trade in is chosen on this page itself.
-  expect(press(<Desktop />)).toEqual(['coin XRP', 'markets']);
-  expect(press(<Phone />)).toEqual(['coin XRP', 'markets']);
+  // Also the coin it has a trade in: from a list of the market that is a coin like every other.
+  expect(press(<Desktop />)).toEqual(['coin BTC', 'coin XRP', 'markets']);
+  expect(press(<Phone />)).toEqual(['coin BTC', 'coin XRP', 'markets']);
   expect(press(<Top />)).toEqual([]);
   expect(
     press(
