@@ -12,8 +12,12 @@ const sendIt = async () => {
 };
 const allow = async () => { const a = pg.locator('button:visible').filter({ hasText: /^Allow trading/ }).last(); if (await a.count()) { await a.click(); await pg.waitForTimeout(6000); } };
 const send2 = async () => { await form.locator('button:visible').filter({ hasText: /^Review/ }).first().click(); await pg.waitForTimeout(2500); await allow(); const h = pg.locator('button:visible').filter({ hasText: /^Hold/ }).last(); const b = await h.boundingBox(); await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await pg.mouse.down(); await pg.waitForTimeout(3500); await pg.mouse.up(); await pg.waitForTimeout(5000); print('sent:', (await pg.locator('.sh').last().innerText()).replace(/\s+/g, ' ').slice(0, 70)); };
+const row = (name) => pg.locator('button:visible, a:visible').filter({ hasText: name }).first();
+const mk = async () => { await pg.goto(url + '/'); await pg.waitForTimeout(3000); await pg.locator('button:visible').filter({ hasText: /^Markets$/ }).last().click(); await pg.waitForTimeout(3500); };
 let held = 0; await pg.route('**/*', async (r) => { const d = r.request().postData() ?? ''; if (/ledger|crossed|moves/i.test(d + r.request().url()) && !/\.(js|css)/.test(r.request().url())) { held++; await new Promise((ok) => setTimeout(ok, 1800)); } await r.fallback(); });
-await pg.goto(url + '/'); await pg.waitForTimeout(5000); await watchForm(); await pg.locator('button:visible, a:visible').filter({ hasText: /Solana/ }).first().click();
-const lo = pg.locator('.sh button:visible').filter({ hasText: /^(Long|Add)/ }).first(); await lo.click(); await pg.waitForTimeout(4000);
+await mk(); await watchForm(); await row(/HYPE|Hyperliquid/).click();
+await pg.locator('.sh button:visible').filter({ hasText: /^Long/ }).first().click(); await pg.waitForTimeout(4000);
 print('fast press, held back', held, JSON.stringify(await pg.evaluate(() => globalThis.__f))); await pg.unroute('**/*');
-for (const [name, size] of [[/Solana/, '800'], [/Bitcoin|^BTC/, '600']]) { await long(name).catch((e) => print('no long', String(e).slice(0, 80))); await form.locator('.f-amount input').first().fill(size); await pg.waitForTimeout(600); await pread('typed'); await send2(); await pkept(); }
+await form.locator('.f-amount input').first().fill('800'); await pg.waitForTimeout(600); await pread('typed'); await send2(); await pkept();
+for (const [name, size] of [[/Zcash|ZEC/, '600'], [/XRP/, '510']]) { await mk(); await row(name).click(); await pg.waitForTimeout(1500); await pg.locator('.sh button:visible').filter({ hasText: /^Long/ }).first().click(); await pg.waitForTimeout(1500); await form.locator('.f-amount input').first().fill(size); await pg.waitForTimeout(600); await pread('typed'); await send2(); await pkept(); }
+await mk(); await watchForm(); await row(/XRP/).click(); await pg.waitForTimeout(1500); await pg.locator('.sh button:visible').filter({ hasText: /^(Long|Short)/ }).first().click(); await pg.waitForTimeout(2000).catch(() => {}); await pread('after the third larger one'); print(JSON.stringify(await pg.evaluate(() => globalThis.__f)));
