@@ -1,1 +1,1 @@
-const q = await t.ctx.newPage(); await q.goto('https://desks.local-test.invalid/'); await kit.wait(1500); print(q.url(), (await q.locator('body').innerText()).slice(0, 100).replace(/\n/g, ' ')); await q.screenshot({ path: '/tmp/desks.png' }); await q.close();
+print(await page.evaluate(() => document.body.innerText.length))
