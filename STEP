@@ -1,7 +1,5 @@
-const fs=await import('node:fs'); const z=await import('node:zlib'); const d='/tmp/new-dist/'; const html=fs.readFileSync(d+'index.html','utf8'); const boot=/assets\/boot-[0-9a-f]+\.js/.exec(html)[0]; const bt=fs.readFileSync(d+boot,'utf8');
-const every=[...new Set([...html.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css))"/g)].map(x=>x[1]))]; const br=(b,q)=>z.brotliCompressSync(b,{params:{[z.constants.BROTLI_PARAM_QUALITY]:q,[z.constants.BROTLI_PARAM_LGWIN]:24,[z.constants.BROTLI_PARAM_SIZE_HINT]:b.length}}).length;
-const ways={gzip6:b=>z.gzipSync(b,{level:6}).length,gzip9:b=>z.gzipSync(b,{level:9}).length,br5:b=>br(b,5),br11:b=>br(b,11),zstd19:b=>z.zstdCompressSync(b,{params:{[z.constants.ZSTD_c_compressionLevel]:19}}).length};
-const memo={}; const w=(f,k)=>memo[f+k]??=/woff2$/.test(f)?fs.statSync(d+f).size:ways[k](fs.readFileSync(d+f));
-print('page'.padEnd(8),Object.keys(ways).join('   ')); for (const x of bt.matchAll(/\b(desk|home|phone|door)["'`]?:\s*\[(["'`]\/[^\]]*)\]/g)) { const l=['index.html',...new Set([...every,...[...x[2].matchAll(/['"`]([^"'`]+)['"`]/g)].map(y=>y[1])])]; print(x[1].padEnd(8), Object.keys(ways).map(k=>l.reduce((s,f)=>s+w(f,k),0)).join('  ')); }
-let n=0; const files=[]; const go=(p)=>{for(const e of fs.readdirSync(p,{withFileTypes:true})) e.isDirectory()?go(p+'/'+e.name):/\.(js|css|html|svg|json|webmanifest)$/.test(e.name)&&files.push(p+'/'+e.name)}; go(d); print('files to pack', files.length);
-const t2=Date.now(); for(const f of files.slice(0,40)) n+=br(fs.readFileSync(f),11); print('40 files br11', Date.now()-t2,'ms');
+const { spawnSync } = await import('node:child_process');
+const sh=(c,keep=2500,t=520000)=>{const s=Date.now(); const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print('$',c.slice(0,150),'->',r.status,Math.round((Date.now()-s)/1000)+' s'); print((r.stdout+r.stderr).slice(-keep)); return r.status===0;};
+sh('git status --short | head; git stash list | head -3; git checkout -q -- . ; git fetch -q origin x10/desk-without-search && git checkout -qf FETCH_HEAD && git log --oneline -1');
+sh('pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1; pnpm turbo run build --filter=@intafaced/customer 2>&1 | tail -4');
+sh('node apps/customer/deployment/first-files.mjs --lower; node apps/customer/deployment/first-files.mjs; git diff');
