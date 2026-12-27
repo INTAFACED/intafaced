@@ -14,34 +14,31 @@ const stage = async (b, ctxo, fps) => { const ctx = await b.newContext(ctxo); if
 const BFC = ['--enable-begin-frame-control', '--run-all-compositor-stages-before-draw'];
 let state = (await t.keep()).state; await t.browser.close();
 const LAP = { viewport: { width: 1440, height: 900 } };
-// When does a frame fall over the one before it?
 const { spawn } = await import('node:child_process');
-fs.writeFileSync('/tmp/crash.mjs', `
-import { createRequire } from 'node:module'; import path from 'node:path';
-const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
-import fs from 'node:fs'; const cfg = JSON.parse(fs.readFileSync('/tmp/cfg.json', 'utf8')), wait = (n) => new Promise((r) => setTimeout(r, n));
-const b = await chromium.launch({ args: cfg.args }); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, storageState: cfg.state });
-const B = await b.newBrowserCDPSession(), ids = (await B.send('Target.getBrowserContexts')).browserContextIds;
-const [page] = await Promise.all([ctx.waitForEvent('page'), B.send('Target.createTarget', { url: 'about:blank', browserContextId: ids.at(-1), enableBeginFrameControl: true })]);
-const cdp = await ctx.newCDPSession(page); let held = () => false, on2 = true, turn = Promise.resolve(), on = true, errs = {}, n = 0, slow = 0;
-const frame = (o = {}) => (turn = turn.catch(() => {}).then(async () => { const s = Date.now(); n++; const r = await cdp.send('HeadlessExperimental.beginFrame', o); slow = Math.max(slow, Date.now() - s); return r; }));
-(async () => { while (on) { if (on2 && !held()) await frame(cfg.o).catch((e) => { const m = e.message.slice(0, 120); errs[m] = (errs[m] ?? 0) + 1; }); await wait(125); } })();
-const mark = (s) => console.error('MARK ' + s);
-const U = cfg.url, stop = async (ms) => { on2 = false; await turn.catch(() => {}); const ids = (await B.send('SystemInfo.getProcessInfo')).processInfo.map((p) => p.id).filter((x) => x > 1); if (cfg.kinds) console.error('ids ' + ids); for (const x of ids) process.kill(x, 'SIGSTOP'); await wait(ms); for (const x of ids) process.kill(x, 'SIGCONT'); on2 = true; await wait(800); };
-const nav = new Set(); let since = 0; if (cfg.hold) { page.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) nav.add(r); }); page.on('requestfailed', (r) => nav.delete(r)); page.on('framenavigated', (f) => { if (f === page.mainFrame()) { nav.clear(); since = Date.now(); } }); }
-held = () => cfg.hold && (nav.size > 0 || Date.now() - since < cfg.hold);
-const ev = () => page.evaluate(() => 1 + document.title.length);
-const steps = { blankEval: async () => { await ev(); await page.goto(U + '/'); await wait(2500); }, json: async () => { await page.goto(U + '/api/identity/trpc/auth.login'); await wait(500); await page.goto(U + '/'); await wait(2500); }, jsonEval: async () => { await page.goto(U + '/api/identity/trpc/auth.login'); await ev(); await page.goto(U + '/'); await wait(2500); }, evalDuring: async () => { let go = true; (async () => { while (go) { await page.evaluate(() => document.body?.innerText.length).catch(() => {}); await wait(60); } })(); await page.goto(U + '/trade/futures'); await wait(2500); go = false; }, plain: async () => { await page.goto(U + '/money'); await wait(2000); } };
-for (const [k, f] of Object.entries(steps)) { mark(k); await f().catch((e) => console.error('ERR ' + k + ' ' + e.message.slice(0, 150))); }
-console.log(JSON.stringify({ n, slow, errs, state: await ctx.storageState().catch(() => null) })); on = false; await b.close().catch(() => {}); process.exit(0);
+const src = fs.readFileSync(path.join(process.cwd(), '.walk/tooling/walk/kit.mjs'), 'utf8');
+fs.writeFileSync('/tmp/k8.mjs', `
+import fs from 'node:fs'; import { pathToFileURL } from 'node:url';
+const cfg = JSON.parse(fs.readFileSync('/tmp/cfg.json', 'utf8')); const kit = await import(pathToFileURL(cfg.kit).href); Object.assign(kit.here, cfg.here); const wait = kit.wait, U = kit.PUBLIC;
+const mark = (s) => console.error('MARK ' + s); let t, p;
+const S = {
+  open: async () => { t = await kit.openTester({ state: cfg.state }); await wait(800); },
+  goto: async () => { await t.page.goto(U + '/'); await wait(2500); },
+  evalWhile: async () => { let go = true; const l = (async () => { while (go) { await t.page.evaluate(() => document.body?.innerText.length).catch(() => {}); await wait(60); } })(); await t.page.goto(U + '/trade/futures'); await wait(2000); go = false; await l; },
+  closeOpen: async () => { cfg.state = await t.ctx.storageState(); await t.browser.close(); },
+  openEval: async () => { const k2 = await import(pathToFileURL(cfg.kit).href + '?2'); Object.assign(k2.here, cfg.here); t = await k2.openTester({ state: cfg.state }); let go = true; const l = (async () => { while (go) { await t.page.evaluate(() => document.body?.innerText.length).catch(() => {}); await wait(60); } })(); await t.page.goto(U + '/'); await wait(3000); go = false; await l; globalThis.k2 = k2; },
+  phoneOpen: async () => { const st = await t.ctx.storageState(); cfg.state = st; const s2 = JSON.parse(JSON.stringify(st)); s2.cookies = s2.cookies.filter((c) => c.name !== 'ifc_rt'); p = await globalThis.k2.openTester({ size: 'phone', state: s2 }); await wait(800); },
+  phoneJson: async () => { await p.page.goto(U + '/api/identity/trpc/auth.login'); await wait(800); },
+  phoneHome: async () => { await p.page.goto(U + '/'); await wait(3000); },
+  phoneAgain: async () => { await p.page.goto(U + '/home'); await wait(2500); },
+};
+for (const [k, f] of Object.entries(S)) { mark(k); await f().catch((e) => console.error('ERR ' + k + ' ' + e.message.slice(0, 120))); }
+console.log(JSON.stringify(cfg.state)); await t.browser.close().catch(() => {}); process.exit(0);
 `);
-const run = (name, cfg) => new Promise((ok) => { fs.writeFileSync('/tmp/cfg.json', JSON.stringify({ url: kit.PUBLIC, state, ...cfg })); const c = spawn(process.execPath, ['/tmp/crash.mjs'], { env: { ...process.env, DEBUG: 'pw:browser*' } }); let e = '', o = ''; c.stderr.on('data', (d) => (e += d)); c.stdout.on('data', (d) => (o += d)); const late = setTimeout(() => c.kill(), 90000); c.on('close', () => { clearTimeout(late); const l = e.split('\n').filter((x) => /MARK|overlapping|crashed \d|Goodbye|^no |^ERR/.test(x)).map((x) => x.replace(/^.*?(MARK \w+|overlapping|crashed \d+|Goodbye|no \w+|ERR.*)/, '$1').slice(0, 150)); let j = null; try { j = JSON.parse(o); } catch {} if (j?.state) state = j.state; print(name, j && JSON.stringify({ n: j.n, slow: j.slow, errs: j.errs }), l.join(' ')); ok(); }); });
-const all = [...base, ...BFC];
-const hd = await page.evaluate(() => 0).catch(() => 0);
-await run('base', { args: all, o: {} });
-await run('hold 0', { args: all, o: {}, hold: 1 });
-await run('hold 200', { args: all, o: {}, hold: 200 });
-await run('no isolation', { args: [...all, '--disable-site-isolation-trials', '--disable-features=IsolateOrigins,site-per-process,ProactivelySwapBrowsingInstance,SpareRendererForSitePerProcess,CrossOriginOpenerPolicy,IsolateSandboxedIframes,RenderDocument'], o: {} });
-await run('one process', { args: [...all, '--renderer-process-limit=1', '--process-per-site'], o: {} });
-const r = await fetch('http://127.0.0.1:' + (await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs')).STACK_PORTS.customer + '/'); print(JSON.stringify(Object.fromEntries(r.headers)).slice(0, 1500));
+let state0 = state;
+const run = (name, change = (s) => s) => new Promise((ok) => { const file = path.join(process.cwd(), '.walk/tooling/walk/k-' + name.replace(/\W/g, '') + '.mjs'); fs.writeFileSync(file, change(src)); fs.writeFileSync('/tmp/cfg.json', JSON.stringify({ kit: file, here: H, state: state0 })); const c = spawn(process.execPath, ['/tmp/k8.mjs'], { env: { ...process.env, DEBUG: 'pw:browser*' } }); let e = '', o = ''; c.stderr.on('data', (d) => (e += d)); c.stdout.on('data', (d) => (o += d)); const late = setTimeout(() => c.kill(), 80000); c.on('close', () => { clearTimeout(late); try { state0 = JSON.parse(o); } catch {} print(name, change(src) === src && name !== 'as it is' ? '(UNCHANGED)' : '', e.split('\n').filter((x) => /MARK|verlapping|Goodbye|^ERR/.test(x)).map((x) => x.replace(/^.*?(MARK \w+|verlapping|Goodbye|ERR.*)/, '$1').slice(0, 150).replace(/verlapping.*/, '*')).join(' ')); ok(); }); });
+await run('as it is');
+await run('no interval', (s) => s.replace('interval: 1000 / fps, ', ''));
+await run('no launch flags of mine twice', (s) => s.replace("'--disable-gpu',\n", ''));
+await run('fps 4', (s) => s.replace('const FPS = 8', 'const FPS = 4'));
+await run('wait 30 after', (s) => s.replace("cdp.send('HeadlessExperimental.beginFrame', { interval: 1000 / fps, ...more })", "cdp.send('HeadlessExperimental.beginFrame', { interval: 1000 / fps, ...more }).then(async (r) => (await wait(30), r))"));
 clearInterval(poll);
