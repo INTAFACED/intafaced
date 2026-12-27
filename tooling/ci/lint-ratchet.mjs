@@ -15,6 +15,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isEntry } from '../scripts/is-entry.mjs';
 
 const ROOT = process.cwd();
@@ -24,6 +25,9 @@ export const PLUGIN_DIR = 'tooling/lint';
 export const STARTS = 'tooling/lint/ratchet.json';
 const COMMIT_SHA = /^[0-9a-f]{40,64}$/iu;
 const READY_VERSION = 1;
+/** What `run` ends with: a finding too many, or no verdict at all. Both are red in CI. */
+export const RED = 1;
+export const NO_VERDICT = 2;
 
 const git = (args, opts = {}) =>
   execFileSync('git', args, { cwd: opts.cwd ?? ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -393,7 +397,7 @@ export function oxlintHere({ root = ROOT, env = process.env, bring = npmInstall 
 }
 
 function npmInstall(dir, what) {
-  const args = ['install', '--prefix', dir, '--no-audit', '--no-fund', '--no-package-lock', '--ignore-scripts', what];
+  const args = ['install', '--prefix', dir, '--no-audit', '--no-fund', '--no-package-lock', '--ignore-scripts', '--loglevel=error', what];
   return spawnSync('npm', args, { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'], timeout: 60_000 }).status === 0;
 }
 
@@ -623,23 +627,23 @@ export async function run(argv = process.argv.slice(2)) {
   const main = arg('--rules-ref') ?? mainRef();
   if (!main) {
     console.error("✖ lint-ratchet: cannot fetch main from the repository; main's rules are what a change is judged by");
-    return 1;
+    return NO_VERDICT;
   }
   let rulesSha;
   try {
     rulesSha = resolveCommit(main);
   } catch (e) {
     console.error(`✖ lint-ratchet: cannot resolve rules ref ${main} to a commit (${e.message})`);
-    return 1;
+    return NO_VERDICT;
   }
   const head = arg('--head') ?? 'HEAD';
-  const oxlint = oxlintHere();
-  if (!oxlint) {
-    console.error('✖ lint-ratchet: node_modules/.bin/oxlint is missing; run pnpm install');
-    return 1;
-  }
   const dir = mkdtempSync(join(tmpdir(), 'lint-ratchet-'));
   try {
+    const oxlint = oxlintHere();
+    if (!oxlint) {
+      console.error('✖ lint-ratchet: node_modules/.bin/oxlint is missing; run pnpm install');
+      return NO_VERDICT;
+    }
     const explicitBase = arg('--base');
     const [rules, base] = await Promise.all([
       rulesFrom(rulesSha, dir),
@@ -647,19 +651,19 @@ export async function run(argv = process.argv.slice(2)) {
     ]);
     if (!base) {
       console.error(`✖ lint-ratchet: no merge base between ${head} and ${main}; fetch main and run again`);
-      return 1;
+      return NO_VERDICT;
     }
     if (!rules) {
       console.log(`lint-ratchet: ${main} has no ${CONFIG} yet, nothing to judge with`);
       return 0;
     }
 
-    const files = restoredFiles(changedFiles(base, head), deletedOn(base));
+    const files = changedFiles(base, head);
 
     const baseSpecs = [];
     const headSpecs = [];
     for (const f of files) {
-      if (f.base) baseSpecs.push({ path: f.base, spec: `${f.baseRef ?? base}:${f.base}` });
+      if (f.base) baseSpecs.push({ path: f.base, spec: `${base}:${f.base}` });
       if (f.head) headSpecs.push({ path: f.head, spec: `${head}:${f.head}` });
     }
     const blobs = readBlobs([...baseSpecs.map((x) => x.spec), ...headSpecs.map((x) => x.spec), `${head}:${CONFIG}`]);
@@ -704,8 +708,22 @@ export async function run(argv = process.argv.slice(2)) {
     }
 
     const headCounts = excuseUnused(rawHeadCounts, headFiles, fresh);
-    const added = new Set(files.filter((f) => !f.base).map((f) => f.head));
-    const verdict = compare(baseCounts, headCounts, rules.starts, added, new Set(fresh.map((r) => `suppression/${r}`)));
+    const judge = (judged) => {
+      const added = new Set(judged.filter((f) => !f.base).map((f) => f.head));
+      return compare(baseCounts, headCounts, rules.starts, added, new Set(fresh.map((r) => `suppression/${r}`)));
+    };
+    let verdict = judge(files);
+    // A test that comes back is judged by what it was. That can only pay for a finding, never add one, and to ask costs a walk through the
+    // whole history for each new test (1.4 to 2.3 s): so only a red verdict asks.
+    if (verdict.failing.length) {
+      const restored = restoredFiles(files, deletedOn(base));
+      const back = restored.filter((f) => f.baseRef);
+      const texts = readBlobs(back.map((f) => `${f.baseRef}:${f.base}`));
+      const were = Object.fromEntries(back.map((f, i) => [f.base, texts[i] ?? '']));
+      const counts = await lintSideAsync(were, rules.config, join(dir, 'restored'), oxlint, {}, plan.threadArgs);
+      for (const [rule, byFile] of Object.entries(counts)) Object.assign((baseCounts[rule] ??= {}), byFile);
+      verdict = judge(restored);
+    }
     const backlog = fresh.length ? wholeTree(oxlint, fresh) : [];
     if (fresh.length)
       console.log(
@@ -733,15 +751,38 @@ export async function run(argv = process.argv.slice(2)) {
         const fix = fixOf(r.rule, rules.starts.fixes);
         if (fix) console.error(`  fix: ${fix}`);
       }
-      return 1;
+      return RED;
     }
-    return backlog.length ? 1 : 0;
+    return backlog.length ? RED : 0;
   } catch (e) {
     console.error(`✖ lint-ratchet: ${e instanceof Error ? e.message : String(e)}`);
-    return 1;
+    return NO_VERDICT;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-if (isEntry(import.meta.url)) process.exit(await run());
+/**
+ * `--within <seconds>`, for the push hook: the same verdict, or none when the time is up. The run itself goes on then, for it may be
+ * bringing the linter for the next push, and it takes its own folder away. It prints only what is red.
+ */
+export function judgeWithin(seconds, args, script = fileURLToPath(import.meta.url)) {
+  return new Promise((done) => {
+    const child = spawn(process.execPath, [script, ...args], { cwd: ROOT, detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    let said = '';
+    child.stderr.setEncoding('utf8').on('data', (text) => (said += text));
+    const end = (code, why) => {
+      clearTimeout(timer);
+      if (code !== 0) console.error(why ?? said.trimEnd());
+      done(code);
+    };
+    const timer = setTimeout(() => end(NO_VERDICT, `✖ lint-ratchet: no verdict after ${seconds} s`), seconds * 1000);
+    child.on('error', (e) => end(NO_VERDICT, `✖ lint-ratchet: ${e.message}`));
+    child.on('close', (code) => end(code ?? NO_VERDICT));
+  });
+}
+
+if (isEntry(import.meta.url)) {
+  const [flag, seconds, ...rest] = process.argv.slice(2);
+  process.exit(flag === '--within' ? await judgeWithin(Number(seconds), rest) : await run());
+}
