@@ -1,58 +1,10 @@
-globalThis.__made = true; await page.route(/notify\./, async (r) => { await new Promise((ok) => setTimeout(ok, 150)); await r.continue().catch(() => {}); });
-await page.evaluate(() => {
-  if (window.__log) return;
-  window.__log = null;
-  const real = CanvasRenderingContext2D.prototype.fillText;
-  const big = document.querySelector('canvas').getBoundingClientRect().width;
-  CanvasRenderingContext2D.prototype.fillText = function (s, x, y) {
-    if (window.__log && this.canvas.getBoundingClientRect().width > 500) window.__log.push([performance.now(), String(s), Math.round(y)]);
-    return real.apply(this, arguments);
-  };
-  for (const n of ['pointerup']) addEventListener(n, (e) => { window.__up = performance.now(); }, true);
-});
-await page.waitForTimeout(300);
-let y = 240;
-if (!globalThis.__made) {
-  await page.mouse.click(400, y, { button: 'right' });
-  const item = page.getByRole('menuitem', { name: /Alert me here/ });
-  await item.waitFor();
-  await t.snap('menu');
-  await page.evaluate(() => { window.__log = []; });
-  await page.evaluate(() => { addEventListener('click', () => { window.__clicked = performance.now(); }, { capture: true, once: true }); });
-  await item.click();
-  await page.waitForTimeout(3000);
-  const made = await page.evaluate(() => { const l = window.__log, c = window.__clicked; window.__log = null; const hit = l.find(([, s]) => /Alert|Saving/.test(s)); const w = l.find(([, s]) => /Alert/.test(s)); return { firstLine: hit && [Math.round(hit[0] - c), hit[1]], watching: w && [Math.round(w[0]-c), w[1]] }; });
-  print('made ' + JSON.stringify(made));
-}
-await t.snap('made');
-for (let i = 0; i < 3; i += 1) {
-  const to = y + (i % 2 ? -40 : 40);
-  await page.mouse.move(300, y);
-  await page.waitForTimeout(400);
-  await page.mouse.down();
-  await page.mouse.move(300, y + (to - y) / 2, { steps: 5 });
-  await page.mouse.move(300, to, { steps: 5 });
-  await page.waitForTimeout(200);
-  await page.evaluate(() => { window.__log = []; });
-  await page.waitForTimeout(100);
-  await page.mouse.up();
-  await page.waitForTimeout(150);
-  await page.mouse.move(500, 600);
-  await page.waitForTimeout(3000);
-  const r = await page.evaluate(() => {
-    const l = window.__log, up = window.__up; window.__log = null;
-    // The alert's name and its figure are drawn one after the other.
-    const seen = [];
-    for (let k = 0; k < l.length - 1; k += 1) if (/^(. )?(Alert|Saving)/.test(l[k][1])) seen.push([Math.round(l[k][0] - up), l[k][1], l[k + 1][1]]);
-    const steps = seen.filter((s, k) => k === 0 || s[1] !== seen[k - 1][1] || s[2] !== seen[k - 1][2]);
-    const last = seen.at(-1)[2];
-    let k = seen.length - 1;
-    while (k > 0 && seen[k - 1][2] === last) k -= 1;
-    const after = seen.slice(k).find((s) => s[0] >= 0);
-    return { standsAfterMs: after?.[0], steps };
-  });
-  print('drag ' + (i + 1) + ' ' + JSON.stringify(r));
-  y = to;
-}
-await t.snap('dragged');
-await page.unroute(/notify\./);
+let hold = 2500, refuse = false;
+await page.route(/notify\.(updateAlert|createAlert|deleteAlert)/, async (r) => { await new Promise((ok) => setTimeout(ok, hold)); if (refuse) await r.abort(); else await r.continue().catch(() => {}); });
+let y = 200;
+await page.mouse.move(300, y); await page.waitForTimeout(400); await page.mouse.down(); await page.mouse.move(300, 230, { steps: 5 }); await page.mouse.move(300, 270, { steps: 5 }); await page.mouse.up();
+await page.mouse.move(500, 600); await page.waitForTimeout(500);
+await page.screenshot({ path: '/tmp/saving.png' }).catch(()=>{});
+await t.snap('saving');
+print(JSON.stringify(await page.locator('.markKeys').first().evaluate((e) => [...e.children].map((c) => c.getAttribute('aria-label') || c.textContent))));
+await page.waitForTimeout(3500);
+print(JSON.stringify(await page.locator('.markKeys').first().evaluate((e) => [...e.children].map((c) => c.getAttribute('aria-label') || c.textContent))));
