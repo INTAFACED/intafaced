@@ -436,7 +436,6 @@ const wayIn = async () => {
   await kit.getFunded(t);
   // Two sets share what the real exchange lets one address read in a minute.
   await kit.allowTrading(t).catch(async (e) => {
-    if (!SET) throw e;
     say(kit.why(e), 'once more after a minute');
     await wait(70_000);
     await kit.allowTrading(t);
@@ -467,6 +466,19 @@ if (process.env.RULER_MODE === 'heap') {
   await t.page.goto(`${kit.PUBLIC}/trade/futures`).catch(() => {});
   await wait(60_000);
   say(JSON.stringify(Object.fromEntries(Object.entries(memory(procs)).map(([n, m]) => [n, m.pssMb]))));
+  const parts = [];
+  for (const pid of fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
+    try {
+      const line = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' ').trim();
+      if (!/^postgres:|\/postgres |anvil/.test(line)) continue;
+      const roll = fs.readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8');
+      const of = (k) => Number(new RegExp(`^${k}:\\s+(\\d+)`, 'm').exec(roll)?.[1] ?? 0) / 1024;
+      parts.push([line.replace(/127\.0\.0\.1\(\d+\)/, '').slice(0, 70), of('Pss'), of('Private_Dirty')]);
+    } catch {}
+  }
+  const kinds = new Map();
+  for (const [line, pss, own] of parts) { const k = kinds.get(line) ?? [0, 0, 0]; k[0] += 1; k[1] += pss; k[2] += own; kinds.set(line, k); }
+  say('database and chain:', [...kinds].sort((a, b) => b[1][1] - a[1][1]).map(([line, [n, pss, own]]) => `${n} x ${line}: ${pss.toFixed(1)} MB (own ${own.toFixed(1)})`).join('\n   '));
   for (const [name, pid] of procs) {
     if (!['trade', 'edge', 'test-venue', 'shared host', 'customer'].includes(name)) continue;
     const file = `${dir}/${pid}`;

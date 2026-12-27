@@ -64,8 +64,9 @@ async function copy(file) {
 /** Until its prices are here, and no longer than a minute and a half. */
 async function warm(c) {
   let last = null;
-  for (let s = 0; s < 90; s += 1) { last = await c.ask('state'); if (last.away <= 2) break; await wait(1000); }
-  return last;
+  const from = performance.now();
+  for (let s = 0; s < 900; s += 1) { last = await c.ask('state'); if (last.away <= 2) break; await wait(100); }
+  return { ...last, warmMs: Math.round(performance.now() - from) };
 }
 
 async function main(out) {
@@ -106,7 +107,7 @@ async function main(out) {
   if (built.status !== 0) throw new Error(built.stdout.slice(-3000));
   const files = { before: await bundle(MAIN, 'before'), after: await bundle(REPO, 'after') };
   const all = { waits: [], cost: [], two: [] };
-  const only = (process.env.BOOKS_ONLY ?? 'waits,cost,two').split(',');
+  const only = (process.env.BOOKS_ONLY ?? 'waits,cost,many').split(',');
 
   if (only.includes('waits')) {
     console.log('\n== the first look at a market, in ms');
@@ -117,7 +118,7 @@ async function main(out) {
       all.waits.push({ together, rows });
       const live = rows.filter((r) => r.said === 'live');
       const fresh = live.filter((r) => r.ms > 1);
-      console.log(`${together} at once: ${state.markets} markets, read already ${live.length - fresh.length}, refused ${rows.length - live.length}`, 'asked for now', JSON.stringify(told(fresh.map((r) => r.ms))), 'of the 100 most traded', JSON.stringify(told(fresh.filter((r) => r.rank < 100).map((r) => r.ms))), 'slowest', fresh.sort((a, b) => b.ms - a.ms).slice(0, 5).map((r) => `${r.symbol} #${r.rank} ${Math.round(r.ms)}`).join(', '), rows.filter((r) => r.said !== 'live').map((r) => `${r.symbol} ${r.said}`).join(', '));
+      console.log(`${together} at once, ${state.warmMs} ms after it was up: ${state.markets} markets, read already ${live.length - fresh.length}, refused ${rows.length - live.length}`, 'asked for now', JSON.stringify(told(fresh.map((r) => r.ms))), 'of the 100 most traded', JSON.stringify(told(fresh.filter((r) => r.rank < 100).map((r) => r.ms))), 'slowest', fresh.sort((a, b) => b.ms - a.ms).slice(0, 5).map((r) => `${r.symbol} #${r.rank} ${Math.round(r.ms)}`).join(', '), rows.filter((r) => r.said !== 'live').map((r) => `${r.symbol} ${r.said}`).join(', '));
       await c.end();
       await wait(62_000);
     }
@@ -131,7 +132,7 @@ async function main(out) {
       const a = await c.ask('cost');
       await wait(60_000);
       const b = await c.ask('cost');
-      const row = { name, markets: state.markets, away: (await c.ask('state')).away, cpuMsAMinute: Math.round(((b.cpuMs - a.cpuMs) / (b.at - a.at)) * 60_000), rssMb: Math.round(b.rssMb), heapMb: Math.round(b.heapMb) };
+      const row = { name, warmMs: state.warmMs, markets: state.markets, away: (await c.ask('state')).away, cpuMsAMinute: Math.round(((b.cpuMs - a.cpuMs) / (b.at - a.at)) * 60_000), rssMb: Math.round(b.rssMb), heapMb: Math.round(b.heapMb) };
       const { minute } = await c.ask('state');
       Object.assign(row, { messages: minute?.messages, subscriptions: minute?.subscriptions, books: minute?.books });
       all.cost.push(row);
@@ -152,6 +153,20 @@ async function main(out) {
       const say = ({ markets, away, minute }) => `${away} of ${markets} (subscriptions ${minute?.subscriptions}, books ${minute?.books ?? 'all'})`;
       console.log(name.padEnd(7), 'first', say(row.first), '| second', say(row.second));
       await first.end(); await second.end();
+      await wait(62_000);
+    }
+  }
+  if (only.includes('many')) {
+    console.log('\n== four copies on one address, a quarter of a minute apart: markets without a price a minute after the last');
+    all.many = [];
+    for (const name of ['before', 'after', 'after', 'before', 'before', 'after']) {
+      const here = [];
+      for (let i = 0; i < 4; i += 1) { here.push(await copy(files[name])); await wait(15_000); }
+      await wait(62_000);
+      const row = { name, copies: await Promise.all(here.map((c) => c.ask('state'))) };
+      all.many.push(row);
+      console.log(name.padEnd(7), row.copies.map(({ away, minute, warned, said }) => `${away} (${minute?.subscriptions} asked for${warned ? `, warned ${warned}: ${String(said.at(-1)).slice(0, 160)}` : ''})`).join(' | '));
+      for (const c of here) await c.end();
       await wait(62_000);
     }
   }

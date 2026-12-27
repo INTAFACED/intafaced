@@ -22,6 +22,28 @@ console.log('kinds:', top(kinds, 14).join(' | '));
 console.log('makers:', top(makers, 40).join(' | '));
 texts.sort((a, b) => b[0] - a[0]);
 console.log(`texts over 8 KB: ${texts.length}, ${mb(texts.reduce((s, [n]) => s + n, 0))} MB:`, texts.slice(0, 14).map(([s, t]) => `${mb(s)} ${t}`).join(' | '));
+// by package: the text of its files, what V8 made of them, and the functions that live
+{
+  const edgeTo = (n, want) => { for (let e = first[n]; e < first[n + 1]; e += 1) if (etypes[edges[e * E]] !== 'element' && etypes[edges[e * E]] !== 'hidden' && strings[edges[e * E + 1]] === want) return edges[e * E + 2] / N; return -1; };
+  const packageOf = (url) => { const m = /.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(url) ?? /((?:packages|services|apps|tooling)\/[^/]+)/.exec(url); return m ? m[1] : url.startsWith('node:') ? 'node itself' : url.slice(0, 40) || '(none)'; };
+  const by = new Map(); const row = (k) => by.get(k) ?? by.set(k, { files: 0, text: 0, code: 0, live: 0 }).get(k);
+  const ofScript = new Map();
+  for (let i = 0; i < count; i += 1) {
+    const type = types[nodes[i * N + nt]];
+    if (type !== 'code') continue;
+    const source = edgeTo(i, 'source'); if (source < 0) continue;
+    const pkg = packageOf(strings[nodes[i * N + nn]]); ofScript.set(i, pkg);
+    const r = row(pkg); r.files += 1; r.text += nodes[source * N + ns];
+  }
+  for (let i = 0; i < count; i += 1) {
+    const type = types[nodes[i * N + nt]]; if (type !== 'code' && type !== 'closure') continue;
+    if (type === 'code') { const sc = edgeTo(i, 'script'); const pkg = sc >= 0 && ofScript.get(sc); if (!pkg) continue; let size = nodes[i * N + ns]; for (let e = first[i]; e < first[i + 1]; e += 1) { const to = edges[e * E + 2] / N; if (types[nodes[to * N + nt]] === 'code' && !ofScript.has(to)) size += nodes[to * N + ns]; } row(pkg).code += size; }
+    else { const shared = edgeTo(i, 'shared'); const sc = shared >= 0 ? edgeTo(shared, 'script') : -1; const pkg = sc >= 0 && ofScript.get(sc); if (pkg) row(pkg).live += nodes[i * N + ns]; }
+  }
+  const list = [...by].map(([k, r]) => [k, r, r.text + r.code + r.live]).sort((a, b) => b[2] - a[2]);
+  console.log(`packages: ${list.length}, ${mb(list.reduce((s, [, , t]) => s + t, 0))} MB`);
+  for (const [k, r, t] of list.slice(0, 45)) console.log(`   ${String(mb(t)).padStart(6)} MB ${k.padEnd(44)} ${r.files} files, text ${mb(r.text)}, code ${mb(r.code)}, functions ${mb(r.live)}`);
+}
 // dominators (Cooper, Harvey, Kennedy)
 const order = new Int32Array(count).fill(-1); const post = new Uint32Array(count); let seen = 0;
 const parent = new Int32Array(count).fill(-1); const via = new Int32Array(count).fill(-1);
