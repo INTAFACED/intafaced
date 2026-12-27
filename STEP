@@ -21,10 +21,32 @@ const film = (lends) => `(() => { const T='intafaced.next.film.turn'; window.log
  window.csp=[]; addEventListener('securitypolicyviolation',(e)=>csp.push(e.violatedDirective+' '+e.blockedURI)); return document.contentType; })()`;
 const first = await tabAt(base + '/robots.txt'); await zz(1200);
 await ask(first, `(() => { for (const [k, val] of ${JSON.stringify(state.origins.flatMap((o) => o.localStorage.map((x) => [x.name, x.value])))}) localStorage.setItem(k, val); return localStorage.length; })()`);
-globalThis.film = { cdp, tabAt, ask, look, film, first, base, zz, chrome };
-print('film page is', await ask(first, film(true))); const other = await tabAt(base + '/money'); await cdp('Target.activateTarget', { targetId: first }); await zz(9000);
-print('log', await ask(first, 'JSON.stringify([log, csp, document.visibilityState])'));
-print('the other tab', await ask(other, look));
-await ask(first, `setTimeout(() => { location.href = '/home'; }, 200); 1`); await zz(900); print('come in, at once', await ask(first, look)); await zz(3000); print('come in, later', await ask(first, look));
-print('targets', JSON.stringify((await cdp('Target.getTargets')).result.targetInfos.map((x) => [x.type, x.subtype, x.url.slice(-20)])));
+globalThis.film = { ws, cdp, tabAt, ask, look, film, first, base, zz, chrome };
+})();
+await (async () => {
+const { cdp, tabAt, ask, look, base, zz } = globalThis.film;
+const events = []; 
+const html = (lends) => `<!doctype html><title>film</title><p>the film</p><script>
+const T='intafaced.next.film.turn'; window.log=[]; let free=null;
+${lends ? `addEventListener('storage',(e)=>{ if(e.key!==T||!e.newValue)return; const [word,id]=e.newValue.split(' '); log.push(word+' '+Math.round(performance.now())); if(word==='done'&&free){free();free=null;} if(word==='wants') navigator.locks.request('ifc-session-refresh',()=>new Promise((f)=>{free=f;localStorage.setItem(T,'yours '+id);})); });` : ''}
+setTimeout(()=>{ const s=document.createElement('script'); s.type='speculationrules'; s.textContent=JSON.stringify({prerender:[{source:'list',urls:['/home'],eagerness:'immediate'}]}); document.head.append(s); }, 1500);
+</script>`;
+const filmTab = async (lends) => {
+  const id = await tabAt('about:blank'); const at = (await cdp('Target.attachToTarget', { targetId: id, flatten: true })).result.sessionId;
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*film-here*' }] }, at);
+  const paused = new Promise((r) => { const old = globalThis.film.ws.onmessage; globalThis.film.ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.method === 'Fetch.requestPaused') r(d.params.requestId); old(m); }; });
+  void cdp('Page.navigate', { url: base + '/film-here' }, at); const rid = await paused;
+  await cdp('Fetch.fulfillRequest', { requestId: rid, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html' }], body: Buffer.from(html(lends)).toString('base64') }, at); await zz(200);
+  await cdp('Fetch.disable', {}, at); await cdp('Target.detachFromTarget', { sessionId: at }); return id;
+};
+for (const lends of [true, false]) {
+  const f = await filmTab(lends); const other = await tabAt(base + '/money'); await cdp('Target.activateTarget', { targetId: f }); await zz(7000);
+  print('LENDS', lends, '| targets', JSON.stringify((await cdp('Target.getTargets')).result.targetInfos.filter((x) => x.type === 'page').map((x) => [x.subtype, x.url.slice(-20)])));
+  print('log', await ask(f, 'JSON.stringify([log, document.visibilityState])'));
+  await ask(f, `setTimeout(() => { location.href = '/home'; }, 200); 1`); await zz(700); print('come in, at once', await ask(f, look)); await zz(3000); print('come in, later', await ask(f, look));
+  await cdp('Target.activateTarget', { targetId: other }); await zz(1500); print('the other tab', await ask(other, look));
+  await ask(other, 'setTimeout(() => location.reload(), 100); 1'); await zz(3500); print('the other tab anew', await ask(other, look));
+  await cdp('Target.activateTarget', { targetId: f }); await ask(f, 'setTimeout(() => location.reload(), 100); 1'); await zz(3500); print('come in, anew', await ask(f, look));
+  await cdp('Target.closeTarget', { targetId: f }); await cdp('Target.closeTarget', { targetId: other });
+}
 })();
