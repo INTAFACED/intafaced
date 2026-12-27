@@ -1,1 +1,2 @@
-print(page.url()); await t.snap('n01-first'); print((await page.evaluate(() => document.body.innerText)).slice(0,900));
+await page.getByRole('button',{name:'Buy'}).first().click(); await page.waitForTimeout(2200); await t.snap('n02-buy-bitcoin');
+print((await page.evaluate(() => (document.querySelector('[role=dialog]')||document.body).innerText)).slice(0,1300));
