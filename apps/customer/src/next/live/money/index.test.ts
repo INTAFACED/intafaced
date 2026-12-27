@@ -781,6 +781,225 @@ describe('whose money it is', () => {
     loansAgain(owes('92'));
     expect(total()).toBe('1000');
   });
+  /*
+   * The cases of the outside readings of 27 Dec 2026 (#19648, #19586), kept whole: a total that is added up from answers of different moments. The
+   * bar is the same for all of them: the total is what was theirs in one of the last thirty seconds, or it isn't known. `it.fails` is a case in which
+   * the app still says something else. Whoever repairs it learns so here, and takes the mark away.
+   */
+  const list = (owed: number) => now(owed === 0 ? [] : owes(String(owed)));
+  const lastLoans = () => [...w.readings].findLast(([key]) => key.startsWith('next-loans:0xann'))![1];
+  /** Which of the two answers is there first, and how many seconds before the other. */
+  type Order = readonly ['balance' | 'summary', 0 | 1];
+  type Answer = 'after three seconds' | 'never, for a minute' | 'failed, for a minute';
+  /** $1,000 of their own, $10 more every two seconds, and after forty seconds what they owe changes.  */
+  const steady = async ([first, apart]: Order, before: number, after: number, loans: Answer = 'after three seconds') => {
+    const { money, cash, sum, total } = await borrower(String(1_000 + before), '0', list(before));
+    onTestFinished(money.drawnAccount.watch(() => undefined));
+    const asked = new Set(w.readings.keys());
+    let [own, owed, seconds] = [1_000, before, 0];
+    let last: (typeof w.readings extends Map<string, infer R> ? R : never) | undefined;
+    const lately: number[] = [own];
+    const wrong: string[] = [];
+    const look = () => {
+      const is = total();
+      if (is !== null && !lately.slice(-45).includes(Number(is))) wrong.push(`${seconds} s: ${is} beside ${own}`);
+    };
+    const answer = (reading: NonNullable<typeof last>, what: unknown) => void setTimeout(() => (reading.set(what), look()), 3_000);
+    const second = () => {
+      for (const [key, reading] of w.readings) {
+        if (asked.has(key) || !key.startsWith('next-loans:')) continue;
+        asked.add(key);
+        if (loans === 'after three seconds' || seconds >= 60) answer(reading, list(owed));
+        else {
+          last = reading;
+          if (loans === 'failed, for a minute') answer(reading, no);
+        }
+      }
+      if (seconds === 60 && last) answer(last, list(owed));
+      seconds += 1;
+      vi.advanceTimersByTime(1_000);
+      lately.push(own);
+      look();
+    };
+    vi.advanceTimersByTime(1_000);
+    for (let n = 1; n <= 40; n++) {
+      own += 10;
+      lately.push(own);
+      if (n === 20) owed = after;
+      const says = String(own + owed);
+      const come = first === 'balance' ? [cash, sum] : [sum, cash];
+      come[0]!(says);
+      if (apart) second();
+      come[1]!(says);
+      second();
+      if (!apart) second();
+    }
+    for (let n = 0; n < 6; n++) second();
+    return { wrong, total: total() };
+  };
+  it.each<[string, Order, number, number, Answer?]>([
+    ['with no loan at all', ['balance', 0], 0, 0],
+    ['with $500 borrowed', ['balance', 0], 0, 500],
+    ['with $500 paid back', ['balance', 0], 500, 0],
+    ['with $500 borrowed, and the balance a second before the summary', ['balance', 1], 0, 500],
+    ['with $500 paid back, and the balance a second before the summary', ['balance', 1], 500, 0],
+    ['while the loans never answer for a minute', ['balance', 0], 0, 0, 'never, for a minute'],
+    ['while the loans can’t be read for a minute', ['balance', 0], 0, 0, 'failed, for a minute'],
+  ])('says only what was theirs while money comes in every two seconds, %s', async (_, order, before, after, loans) => {
+    expect(await steady(order, before, after, loans)).toEqual({ wrong: [], total: '1400' });
+  });
+  // $1,700 for $1,200 for three seconds, and $700 for $1,200: the summary is from after the loan and the balance from before it. One moment is enough.
+  it.fails.each<[string, 0 | 1, number, number]>([
+    ['in the same second, with $500 borrowed', 0, 0, 500],
+    ['in the same second, with $500 paid back', 0, 500, 0],
+    ['a second apart, with $500 borrowed', 1, 0, 500],
+    ['a second apart, with $500 paid back', 1, 500, 0],
+  ])('says only what was theirs where the summary comes before the balance, %s', async (_, apart, before, after) => {
+    expect(await steady(['summary', apart], before, after)).toEqual({ wrong: [], total: '1400' });
+  });
+  it.fails.each<[string, number, number]>([
+    ['borrowed', 0, 500],
+    ['paid back', 500, 0],
+  ])('says only what was theirs where the summary comes a second before the balance and 500 dollars are %s', async (_, before, after) => {
+    const { cash, sum, total } = await borrower(String(1_000 + before), '0', list(before));
+    vi.advanceTimersByTime(10_000);
+    const first = String(1_190 + before);
+    sum(first);
+    vi.advanceTimersByTime(1_000);
+    cash(first);
+    const [reading, old] = [lastLoans(), list(before)];
+    const said = [total()];
+    vi.advanceTimersByTime(1_000);
+    sum(String(1_200 + after));
+    said.push(total());
+    vi.advanceTimersByTime(1_000);
+    cash(String(1_200 + after));
+    said.push(total());
+    vi.advanceTimersByTime(1_000);
+    reading.set(old);
+    said.push(total());
+    const [next, current] = [lastLoans(), list(after)];
+    vi.advanceTimersByTime(2_999);
+    said.push(total());
+    vi.advanceTimersByTime(1);
+    next.set(current);
+    said.push(total());
+    // $700 with $500 paid back, $1,700 with $500 borrowed
+    expect(said.filter((one) => ![null, '1000', '1190', '1200'].includes(one))).toEqual([]);
+    expect(said.at(-1)).toBe('1200');
+  });
+  it('is a few steps behind and no more where a new balance comes every two seconds and every list takes three', async () => {
+    const { cash, sum, total } = await borrower('1000', '0', list(0));
+    const said: number[] = [];
+    vi.advanceTimersByTime(2_000);
+    for (let n = 1; n <= 40; n++) {
+      cash(String(1_000 + n * 10));
+      sum(String(1_000 + n * 10));
+      const [reading, answer] = [lastLoans(), list(0)];
+      setTimeout(() => reading.set(answer), 3_000);
+      vi.advanceTimersByTime(2_000);
+      said.push(Number(total()));
+    }
+    // the first ones wait for the first list
+    expect(said.flatMap((is, i) => (i > 1 && is < 1_000 + (i - 2) * 10 ? [[i, is]] : []))).toEqual([]);
+    vi.advanceTimersByTime(3_000);
+    lastLoans().set(list(0));
+    expect(total()).toBe('1400');
+  });
+  it('doesn’t know it half a minute after the first of five payments where the loans never answer', async () => {
+    const { cash, sum, total } = await borrower('1000', '0', list(0));
+    vi.advanceTimersByTime(1_000);
+    const said: unknown[] = [];
+    for (const is of ['1700', '1900', '2100', '2300', '2500']) {
+      cash(is);
+      sum(is);
+      vi.advanceTimersByTime(20_000);
+      said.push(total());
+    }
+    expect(said).toEqual(['1000', null, null, null, null]);
+  });
+  /** $1,000 of their own and $500 borrowed. They leave the room, and come back after ten minutes: the list of loans is read anew, and everything else answers. */
+  const comesBack = async (loans: unknown) => {
+    account('0xann', 'ann', '1500');
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    onTestFinished(() => void vi.useRealTimers());
+    w.answers.set('next-loans:0xann', list(500));
+    const money = await import('./index');
+    const { totalOf } = await import('../../base/total');
+    const total = () => {
+      const drawn = money.drawnAccount.read();
+      return 'value' in drawn ? totalOf(drawn.value) : drawn.is;
+    };
+    const leave = money.drawnAccount.watch(() => undefined);
+    expect(total()).toBe('1000');
+    leave();
+    vi.advanceTimersByTime(600_000);
+    lastLoans().set(loans);
+    const answers = () => {
+      for (const key of ['b:0xann', 'perps-account-summary:0xann', 'p:0xann:true']) {
+        const reading = w.readings.get(key)!;
+        reading.set({ ...(reading.read() as object), at: Date.now() });
+      }
+    };
+    answers();
+    onTestFinished(money.drawnAccount.watch(() => undefined));
+    return {
+      total,
+      after: (seconds: number) => {
+        for (let n = 0; n < seconds; n += 2) {
+          vi.advanceTimersByTime(2_000);
+          answers();
+        }
+        return total();
+      },
+    };
+  };
+  // $1,000 stood as known for as long as anybody looked: the last list was from ten minutes ago, and nothing ended it.
+  it.fails('doesn’t know it half a minute after they came back to a room where the loans never answer', async () => {
+    const { total, after } = await comesBack({ data: null, failure: null, at: 0 });
+    expect(total()).toBe('1000');
+    expect([after(30), after(90)]).toEqual([null, null]);
+  });
+  it('knows it again with the list of loans after they came back to a room', async () => {
+    const { total, after } = await comesBack({ data: null, failure: null, at: 0 });
+    after(4);
+    lastLoans().set(now(owes('500.02')));
+    expect(total()).toBe('999.98');
+  });
+  it('doesn’t know it after they came back to a room where the loans can’t be read', async () => {
+    const { total, after } = await comesBack(no);
+    expect([total(), after(120)]).toEqual([null, null]);
+  });
+  it('takes what they owe off a balance that lies in two lists of the exchange', async () => {
+    const { money, set, total } = await borrower('1000', '0', list(500));
+    vi.advanceTimersByTime(1_000);
+    set('b:0xann', [
+      { asset: 'USDC-PERP', total: '1000', free: '800', locked: '200' },
+      { asset: 'USDC', total: '500', free: '500', locked: '0' },
+    ]);
+    const xyz = { dexEquity: [{ dex: 'xyz', equity: '500', usedMargin: '100', asset: 'USDC' }], freeOn: [{ dex: 'xyz', free: '400' }] };
+    const main = { asset: 'USDC-PERP', equity: '1000', free: '800', usedMargin: '200', withdrawable: '800' };
+    set('perps-account-summary:0xann', { ...main, ...xyz, dexEquity: { known: true, value: xyz.dexEquity } });
+    lastLoans().set(list(500));
+    expect(total()).toBe('1500');
+    vi.advanceTimersByTime(60_000);
+    lastLoans().set(list(500));
+    expect(total()).toBe('1500');
+    expect(money.ownAccount.read()).toMatchObject({
+      value: { loans: { lent: '0', owed: '500' }, together: { equity: '1500', free: '1200' } },
+    });
+  });
+  // $1,700 for $1,000 of their own, $200 that came in and $500 that they owe, for as long as the balance can't be read.
+  it.fails('doesn’t count what they owe as theirs where the summary answers and the balance can’t be read', async () => {
+    const { set, sum, total } = await borrower('1500', '0', list(500));
+    expect(total()).toBe('1000');
+    vi.advanceTimersByTime(1_000);
+    sum('1700');
+    w.readings.get('b:0xann')!.set(no);
+    vi.advanceTimersByTime(60_000);
+    set('next-loans:0xann', owes('500'));
+    expect([null, '1000', '1200']).toContain(total());
+  });
   // Catches: a debt of 10 HYPE that costs nothing as long as nobody knows its price, and $1,000 told as theirs (#19648).
   it('doesn’t know what they have while a debt has no price', async () => {
     account('0xann', 'ann', '1000');
