@@ -1,4 +1,5 @@
-await page.waitForTimeout(2000); await t.snap('dbg');
-const x=await page.locator('body').innerText(); print(x.match(/Safe money[\s\S]{0,400}/)?.[0]); print(x.match(/What moved lately[\s\S]{0,300}/)?.[0]?.replace(/\n/g,' '));
-const r=await page.evaluate(async()=>{ const r=await window.fetch('/api/identity/trpc/preferences.get',{headers:{}}); return r.status+' '+(await r.text()).slice(0,900)}); print(r.replace(/0x[0-9a-fA-F]{40}/g,'0x'));
-print(await page.evaluate(()=>Object.keys(localStorage).filter(k=>/safe|switch/.test(k)).map(k=>k.replace(/^.*?\./,'')+'='+localStorage.getItem(k).slice(0,150))));
+await page.evaluate(()=>{ for(const k of ['look-mode','look-table','look-guard','look-older','look-hold']) sessionStorage.removeItem(k); });
+const found={}; const h=async r=>{ if(!r.url().includes('/api/')) return; try{ const j=await r.json(); const u=new URL(r.url()); const asks=u.searchParams.getAll('ask'); const look=(q,b)=>{ const s=JSON.stringify(b); if(/2026-12-27T11:(08|12):/.test(s)) found[q.split('?')[0]]=s.replace(/0x[0-9a-fA-F]{6,}/g,'0x').slice(0,350); }; if(asks.length) asks.forEach((a,i)=>look(a,j.answers[i]?.body)); else look(u.pathname,j); }catch{} };
+page.on('response',h); await page.reload(); await page.waitForTimeout(18000); page.off('response',h);
+print(Object.entries(found).map(([k,v])=>k+' => '+v).join('\n\n'));
+const x=await page.locator('body').innerText(); print(x.match(/Move \$[\d,.]+ of your[^\n]*/)?.[0]??'no offer'); print(x.match(/Month by month[\s\S]{0,200}/)?.[0]?.replace(/\n/g,' '));
