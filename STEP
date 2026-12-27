@@ -1,9 +1,17 @@
-const ph = await home('phone'), q = ph.page;
-for (let i = 0; i < 3; i++) { const c = q.getByRole('button', { name: /close/i }).last(); if (await q.getByText('Nothing is here').isVisible().catch(() => false)) { await c.tap().catch(() => {}); await q.waitForTimeout(900); } }
-await ph.go('/'); await q.waitForTimeout(1500);
-print(await q.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetWidth && !b.closest('[inert]')).map((b) => (b.getAttribute('aria-label') ?? b.textContent).trim().slice(0, 40))));
-await q.getByRole('button', { name: /^Markets/ }).last().tap(); await q.waitForTimeout(2500);
-await q.evaluate(() => { const b = [...document.querySelectorAll('button')].filter((x) => /^(Bitcoin|BTC)/.test(x.textContent.trim()) && x.offsetWidth && !x.closest('[inert]')).at(-1); b?.click(); });
-await q.waitForTimeout(3500);
-await q.evaluate(() => [...document.querySelectorAll('.part')].find((x) => /Closed trades/.test(x.textContent))?.scrollIntoView({ block: 'center' })); await q.waitForTimeout(800);
-print('PHONE COIN', (await cutOn(q)).join('\n')); print(await q.evaluate(() => [...document.querySelectorAll('.fact .name')].map((x) => x.textContent).slice(-6))); print(await ph.snap('closed-6'));
+t = await home('laptop'); page = t.page;
+const sell = async (name, amount) => {
+  await t.go('/'); await page.waitForTimeout(1500);
+  await page.evaluate((n) => [...document.querySelectorAll('.home .have')].find((x) => x.textContent.startsWith(n))?.click(), name);
+  await page.waitForTimeout(2000);
+  await page.getByRole('button', { name: /^Sell/ }).first().click(); await page.waitForTimeout(1500);
+  await page.keyboard.type(amount); await page.waitForTimeout(1800);
+  print('TYPED', (await cutOn(page)).filter((x) => !/SPAN> $/.test(x) || / [A-Z]{3,}/.test(x)).join('\n'));
+  print('ROWS', await page.evaluate(() => [...document.querySelectorAll('.home .have')].slice(0, 3).map((x) => { const n = x.querySelector('.name'), s = n?.querySelector('small'); return `${s?.textContent} | name ${n?.clientWidth}/${n?.scrollWidth} small ${s?.offsetWidth}`; })));
+  print(await t.snap(`typed-7-${name}`));
+  await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+  print('REVIEW', await page.evaluate(() => (document.querySelector('.review, .stage') ?? document.body).innerText.split('\n').filter((x) => /\d/.test(x) && /DOGE|HYPE|keep/i.test(x)).slice(0, 12)));
+  print(await t.snap(`review-7-${name}`));
+};
+await sell('Dogecoin', '12345');
+const b = page.getByRole('button', { name: /^Hold to sell/ }).last(); print(await b.textContent().catch(() => 'no button')); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up(); await page.waitForTimeout(4000);
+print('RECEIPT', await page.evaluate(() => document.body.innerText.split('\n').filter((x) => /\d/.test(x) && /DOGE/.test(x)).slice(0, 12))); print(await t.snap('receipt-7'));
