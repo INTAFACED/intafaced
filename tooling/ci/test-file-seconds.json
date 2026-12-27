@@ -248,8 +248,6 @@
       "src/next/night/nights.test.ts": 435,
       "src/next/night/storm.test.ts": 6290,
       "src/next/places.test.ts": 442,
-      "src/next/public/live.test.ts": 959,
-      "src/next/public/page.test.tsx": 491,
       "src/next/ui/columns/all-ends.test.ts": 402,
       "src/next/ui/columns/alone.test.tsx": 433,
       "src/next/ui/columns/beside.test.ts": 406,
