@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest';
 import type { Known } from '../../../plug.ts';
 import { charts as chartsOf, first, type Kinds, READY } from './desks.ts';
 import { groups, ids } from './layout.ts';
+import { besideWords } from './say.ts';
 import { Store } from './store.ts';
 
 // Which desk stands when somebody opens the page: "Open charts" for whoever kept nothing, for everybody else the one they left.
@@ -448,4 +449,16 @@ test('on a borrowed account the named markets and the way back stay out of the p
   lent.undo();
   expect(shown(lent)).toEqual(was);
   expect(JSON.stringify(kept.read())).toBe(mine);
+});
+test('with fewer charts than named markets the line says what it does and who is left out', () => {
+  expect(besideWords(['NVDA', 'GOLD'], 3)).toEqual({ title: 'NVDA and GOLD beside the main chart', note: '' });
+  expect(besideWords(['BTC', 'ETH', 'SOL'], 1)).toEqual({
+    title: 'BTC beside the main chart',
+    note: 'Only 1 chart stands there, so ETH and SOL are left out',
+  });
+  expect(besideWords(['BTC', 'ETH', 'SOL'], 2)).toEqual({
+    title: 'BTC and ETH beside the main chart',
+    note: 'Only 2 charts stand there, so SOL is left out',
+  });
+  expect(besideWords(['BTC', 'ETH'], 0).off).toBe('No chart stands beside the main one. Add one first.');
 });

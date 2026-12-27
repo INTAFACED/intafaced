@@ -5,7 +5,7 @@ import { label } from '../../../base/command/markets.ts';
 import { type Host, marketsOf } from '../../../base/command/rows.ts';
 import { usePlug, useShell, val } from '../core';
 import { useBench } from './Boxes';
-import { built, say } from './say';
+import { besideWords, built, say } from './say';
 
 export function useDeskWords(): (text: string) => Place | null {
   const { store } = useBench(),
@@ -39,7 +39,6 @@ export function useDeskWords(): (text: string) => Place | null {
   };
 }
 
-const listed = (all: readonly string[]): string => all.join(', ').replace(/, ([^,]*)$/, ' and $1');
 /** "Show me nvidia and gold": the charts beside the main one take them, and with too few of those the line says who is left out. */
 export function useBeside(): NonNullable<Host['beside']> {
   const { store } = useBench(),
@@ -47,19 +46,16 @@ export function useBeside(): NonNullable<Host['beside']> {
     { popup } = useShell();
   return (markets) => {
     const by = marketsOf(p).by,
-      n = store.beside().length,
-      names = markets.map((m) => label(m, by)),
-      title = `${listed(names.slice(0, n || names.length))} beside the main chart`,
-      left = names.slice(n);
+      { title, note, off } = besideWords(
+        markets.map((m) => label(m, by)),
+        store.beside().length,
+      );
     return {
       id: 'beside',
       title,
       kind: 'setting',
-      now: () =>
-        n && left.length
-          ? `Only ${n === 1 ? '1 chart stands' : `${n} charts stand`} there, so ${listed(left)} ${left.length === 1 ? 'is' : 'are'} left out`
-          : '',
-      ...(n ? {} : { off: 'No chart stands beside the main one. Add one first.' }),
+      now: () => note,
+      ...(off ? { off } : {}),
       go: () => {
         popup(null);
         store.showBeside(
