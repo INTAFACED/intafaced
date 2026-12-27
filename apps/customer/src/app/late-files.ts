@@ -37,7 +37,11 @@ export const watchFiles = `function (framed) {
     if (framed) line.style.cssText = 'z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);gap:12px;padding:10px 16px;border-radius:5px;background:#131415;box-shadow:0 0 0 1px rgb(233 239 237 / 0.1);white-space:nowrap';
     line.lastChild.textContent = words;
   }
-  function reload() { location.reload(); }
+  /** Whatever still hangs lets go of its connection first. With all of them taken the page itself would wait behind those. */
+  function reload() {
+    window.stop();
+    location.reload();
+  }
   /** Once a minute at most: whatever hangs again right after that would open the page for ever. */
   function open() {
     try {

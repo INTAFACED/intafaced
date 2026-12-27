@@ -31,7 +31,7 @@ export interface Frame {
   /** Two visits with the same one have their boxes in the same places. */
   sign(who: Who): string;
   /** An empty desk in place of the one that stood. */
-  room(): { summit: HTMLElement; main: HTMLElement };
+  room(): { summit: HTMLElement; main: HTMLElement; measure(): Frame['area'] };
   /** How much room its boxes have. */
   area: { w: number; h: number };
   /** The size it had when that was measured. */

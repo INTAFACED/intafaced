@@ -43,8 +43,8 @@ export default function dress(frame: Frame): void {
     stands: Known | undefined;
   const draw = (): void => {
     const { who } = frame,
-      { summit, main } = frame.room(),
-      { area } = frame,
+      { summit, main, measure } = frame.room(),
+      area = measure(),
       film = frame.film();
     if (!area.w || !area.h) return;
     const desks = deskOf(who),
@@ -81,7 +81,7 @@ export default function dress(frame: Frame): void {
     if (who === undefined || !area.w || frame.drawn !== frame.size()) return;
     const boxes = boxesOf(deskAt(desksOn(deskOf(who)), area.w, area.h, kinds), area.w, area.h).map(([, { x, y, w, h }]) => [x, y, w, h]);
     try {
-      localStorage.setItem(`intafaced.next.${who ?? 'visitor'}.desk:stood`, JSON.stringify({ sign: frame.sign(who), boxes }));
+      localStorage.setItem(`intafaced.next.${who ?? 'visitor'}.desk:stood`, JSON.stringify({ sign: frame.sign(who), area, boxes }));
     } catch {
       // the next visit draws them a moment later
     }

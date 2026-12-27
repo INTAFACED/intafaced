@@ -6,6 +6,7 @@ import { ONCE_IN_MS } from './stopped';
 const at = (name: string) => `https://x.test/assets/${name}`;
 let here: { name: string; responseEnd: number; initiatorType: string; responseStatus: number }[], now: number;
 const reload = vi.fn(),
+  stop = vi.fn(),
   ask = vi.fn();
 const lineBack: (() => void)[] = [];
 /** A file of the page is here. */
@@ -42,6 +43,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('performance', { now: () => now, getEntriesByType: () => here });
   vi.stubGlobal('location', { reload });
+  vi.stubGlobal('stop', stop);
   vi.stubGlobal('fetch', ask);
   vi.stubGlobal('addEventListener', (what: string, tell: () => void) => what === 'online' && lineBack.push(tell));
   vi.stubGlobal('navigator', { onLine: true });
@@ -120,13 +122,14 @@ it('counts a file that was refused as missing', async () => {
   expect(reload).toHaveBeenCalledOnce();
 });
 
-// Catches: a browser whose every connection hangs, where asking again hangs too.
+// Catches: a browser whose every connection hangs, where asking again hangs too, and so does the page itself as long as nothing lets go of one.
 it('opens again when nothing at all comes', async () => {
   open(true);
   await pass(LATE_MS + 10);
   expect(says()).toMatch(/Asking again/);
   await pass(LATE_MS + 10);
   expect(reload).toHaveBeenCalledOnce();
+  expect(stop.mock.invocationCallOrder.at(-1)).toBeLessThan(reload.mock.invocationCallOrder[0]!);
 });
 
 // Catches: the browser's own error page in place of ours, because the page was opened again without a line or while the server is down.

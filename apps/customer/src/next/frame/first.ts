@@ -135,7 +135,6 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
     room() {
       const sharp = sharpOf(),
         main = h('main', 'desk boxes'),
-        // The room between the bar and the foot is known once they stand.
         summit = h(
           'div',
           { class: 'summit', 'data-finish': '1', 'data-asleep': 'true' },
@@ -146,28 +145,30 @@ export default function first({ sheets, letters, rest, version, asked }: Given):
       summit.style.setProperty('--one', `${Math.max(1, Math.round(sharp)) / sharp}px`);
       if (was) was.replaceWith(summit);
       else shade.append(summit);
-      frame.area = { w: main.clientWidth, h: main.clientHeight };
       frame.drawn = frame.size();
-      return { summit, main };
+      // Known only once the bar and the foot stand, and asking the browser takes a moment.
+      const measure = () => (frame.area = { w: main.clientWidth, h: main.clientHeight });
+      return { summit, main, measure };
     },
   };
   frame.come.catch(() => undefined);
   const draw = (): void => {
     begun = true;
     const { who } = frame,
-      { main } = frame.room(),
-      { area } = frame;
+      { main, measure } = frame.room();
     frame.stands = false;
-    if (who === undefined || !area.w || !area.h) return more();
+    if (who === undefined) return more();
     let boxes: number[][] = [];
     try {
-      const last = JSON.parse(own(who, 'desk:stood') ?? 'null') as { sign: string; boxes: number[][] } | null;
-      if (last?.sign === frame.sign(who)) boxes = last.boxes;
+      const last = JSON.parse(own(who, 'desk:stood') ?? 'null') as (Pick<Frame, 'area'> & { sign: string; boxes: number[][] }) | null;
+      if (last?.sign === frame.sign(who)) ({ area: frame.area, boxes } = last);
     } catch {
       // unreadable: as if none stood here
     }
-    if (!boxes.length && [film(), own(who, 'desk:boxes'), own(who, 'desk:my-layouts')].every((one) => one === null))
-      boxes = begins(area.w, area.h);
+    if (!boxes.length) {
+      const { w, h } = measure();
+      if (w && h && [film(), own(who, 'desk:boxes'), own(who, 'desk:my-layouts')].every((one) => one === null)) boxes = begins(w, h);
+    }
     for (const [x, y, w, tall] of boxes as [number, number, number, number][]) {
       const box = h('div', 'box', h('div', 'boxHost', h('div', 'panel')));
       place(box, { x, y, w, h: tall });
