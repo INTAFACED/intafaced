@@ -1913,6 +1913,7 @@ function MoneyFacts({
   const plug = usePlug(),
     sum = (x: Dec | null | undefined): string => (x === null || x === undefined ? '–' : usd ? cash(x) : `${many(x, 8)} ${asset}`),
     m = useMarket(v?.risk?.market);
+  useLive(plug.holdings);
   return (
     <div className="facts">
       <Fact name="Fee">{v ? feeAhead(v) : '–'}</Fact>
