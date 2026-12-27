@@ -1,3 +1,4 @@
+import postgres from 'postgres';
 import type { TestProject } from 'vitest/node';
 
 declare module 'vitest' {
@@ -18,9 +19,14 @@ export default async function setup(project: TestProject): Promise<(() => Promis
     return undefined;
   }
   try {
-    await migrateOutreach(template.sql);
-    // Postgres copies only a database that nobody is connected to.
-    await template.sql.end();
+    // A plain connection, as the service's own: a migration that needs a search path has to fail here too.
+    const sql = postgres(template.url, { max: 1, onnotice: () => undefined });
+    try {
+      await migrateOutreach(sql);
+    } finally {
+      // Postgres copies only a database that nobody is connected to.
+      await Promise.all([sql.end(), template.sql.end()]);
+    }
   } catch (error) {
     await template.drop();
     throw error;
