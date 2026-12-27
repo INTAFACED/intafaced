@@ -50,5 +50,9 @@ export function exampleDoor(api: () => ApiClient): GroupDoor {
       localStorage.setItem(`${KEPT}.${owner}`, code);
       return mine(owner);
     },
+    leave: (owner, code) => {
+      if (localStorage.getItem(`${KEPT}.${owner}`) === code) localStorage.removeItem(`${KEPT}.${owner}`);
+      return mine(owner);
+    },
   };
 }

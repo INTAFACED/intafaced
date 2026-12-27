@@ -41,3 +41,10 @@ export const groupJoinSchema = z.strictObject({
   version: z.number().int().positive(),
   cost: groupCostSchema,
 });
+
+/** `POST /api/v1/venue/group/leave`: from this answer on no order carries a part for that leader. The same words again change nothing. */
+export const groupLeaveSchema = z.strictObject({
+  owner: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
+  /** The group they mean, so that a late press never ends another one. */
+  code: groupCodeSchema,
+});
