@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FRAME } from '../base/first-picture';
+import { sizeAhead } from '../base/size';
 import first from './first';
 import last, { shape, type Shown } from './last';
 import { sign } from './sign';
@@ -57,6 +58,7 @@ beforeEach(() => {
   });
   localStorage.clear();
   sessionStorage.clear();
+  sizeAhead('desk');
   localStorage.setItem(`intafaced.next.${ANN}.last-seen`, '{}');
 });
 afterEach(() => {
