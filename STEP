@@ -1,5 +1,7 @@
-const h = page.locator('button:visible', {hasText:/Hold to buy ETH/}).first();
-if (!(await h.count())) { print('gone'); print(await t.snap('state')); }
-else { await h.scrollIntoViewIfNeeded(); const bx = await h.boundingBox(); await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up(); await page.waitForTimeout(8000); }
-const x=(await page.locator('body').innerText()); const i=x.indexOf('You own'); print(x.slice(Math.max(0,i), Math.max(0,i)+700));
-print(await t.snap('eth-owned'));
+const look = async (p, tt, name) => {
+  await p.locator('.row:visible, button:visible, a:visible', {hasText:/Ethereum|^ETH/}).filter({hasNotText:/long ETH/}).first().click(); await p.waitForTimeout(3000);
+  const x=(await p.locator('body').innerText()); const i=x.indexOf('You own'); print(name+' '+(i<0?'no You own: '+x.slice(0,600):x.slice(i, i+500)));
+  print(await tt.snap(name));
+};
+await look(page, t, 'coin-laptop');
+const ph = await home('phone'); await ph.page.waitForTimeout(2000); await look(ph.page, ph, 'coin-phone');
