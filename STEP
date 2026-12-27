@@ -1,8 +1,7 @@
-await page.keyboard.press('Control+k'); await page.waitForTimeout(700);
-await page.keyboard.type('long BTC $25000 20x isolated'); await page.waitForTimeout(2000);
-const dlg=page.getByRole('dialog').last();
-print('TYPED: '+(await dlg.innerText().catch(()=>'no dialog')).slice(0,900));
-print('shot '+await t.snap('typed'));
-await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
-print('REVIEW: '+(await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).slice(0,1600));
-print('shot '+await t.snap('review'));
+globalThis.cmd ??= {};
+const type=async(p,s)=>{ for(let i=0;i<4&&await p.getByRole('dialog').count();i++){await p.keyboard.press('Escape');await p.waitForTimeout(250);} await p.keyboard.press('Control+k'); await p.waitForTimeout(500); await p.keyboard.type(s); await p.waitForTimeout(1200); return (await p.getByRole('dialog').last().innerText().catch(()=>'')).replace(/\n+/g,' / ').slice(0,900); };
+await kit.allowTrading(t).then(()=>print('trading allowed'),e=>print('allow: '+e.message));
+print('A '+await type(page,'btc isolated')); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+print('A2 '+(await page.getByRole('dialog').last().innerText().catch(()=>'closed')).replace(/\n+/g,' / ').slice(0,700)); await t.snap('iso');
+print('B '+await type(page,'long BTC $25000 20x')); await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+print('B2 '+(await page.getByRole('dialog').last().innerText().catch(()=>'closed')).replace(/\n+/g,' / ').slice(0,1200)); await t.snap('order');
