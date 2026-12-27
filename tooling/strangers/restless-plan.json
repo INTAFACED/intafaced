@@ -1,18 +1,40 @@
 {
   "runners": [
     {
-      "name": "strip windows",
+      "name": "heard 1",
       "os": "windows-latest",
       "engine": "chrome",
-      "plants": ["the strip under the bar"],
-      "args": "--from 9601 --count 1 --at-once 1 --shape \"phone\" --kind \"only looks\" --limit 420"
+      "args": "--lively 1 --from 9541 --count 8 --at-once 3 --shape \"phone\""
     },
     {
-      "name": "strip linux",
-      "os": "ubuntu-24.04",
+      "name": "heard 2",
+      "os": "windows-latest",
       "engine": "chrome",
-      "plants": ["the strip under the bar"],
-      "args": "--from 9601 --count 1 --at-once 1 --shape \"phone\" --kind \"only looks\" --limit 420"
+      "args": "--lively 1 --from 9541 --count 8 --at-once 3 --shape \"phone\""
+    },
+    {
+      "name": "heard 3",
+      "os": "windows-latest",
+      "engine": "chrome",
+      "args": "--lively 1 --from 9541 --count 8 --at-once 3 --shape \"phone\""
+    },
+    {
+      "name": "heard 4",
+      "os": "windows-latest",
+      "engine": "chrome",
+      "args": "--lively 1 --from 9541 --count 8 --at-once 3 --shape \"phone\""
+    },
+    {
+      "name": "heard 5",
+      "os": "windows-latest",
+      "engine": "chrome",
+      "args": "--lively 1 --from 9541 --count 8 --at-once 3 --shape \"phone\""
+    },
+    {
+      "name": "heard 6",
+      "os": "windows-latest",
+      "engine": "chrome",
+      "args": "--lively 1 --from 9541 --count 8 --at-once 3 --shape \"phone\""
     }
   ]
 }

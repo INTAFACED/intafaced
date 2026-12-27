@@ -244,6 +244,34 @@ export async function play(
     if (document.documentElement) watch();
     else document.addEventListener('readystatechange', watch, { once: true });
   });
+  // What the page heard last, for a press that got no answer: whether the press arrived, where, and what became of it.
+  await ctx.addInitScript(() => {
+    const heard = (globalThis.__heard = []);
+    const name = (e) => {
+      const b = e?.closest?.('button, input, a, section, canvas') ?? e;
+      return b?.tagName ? `${b.tagName.toLowerCase()}.${b.className} ${(b.innerText ?? '').replace(/\s+/g, ' ').slice(0, 24)}` : 'the page';
+    };
+    for (const kind of [
+      'touchstart',
+      'touchend',
+      'touchcancel',
+      'pointerdown',
+      'pointerup',
+      'pointercancel',
+      'contextmenu',
+      'selectstart',
+      'click',
+      'popstate',
+    ])
+      addEventListener(
+        kind,
+        (e) => {
+          heard.push(`${Math.round(performance.now())} ${kind} ${name(e.target)}${e.defaultPrevented ? ' (stopped)' : ''}`);
+          if (heard.length > 60) heard.shift();
+        },
+        true,
+      );
+  });
   const page = await ctx.newPage();
   page.setDefaultTimeout(12_000);
   if (slow) {
@@ -663,6 +691,25 @@ export async function play(
     if (!still || still.off) return;
     await tap(still, way).catch(() => {});
     if (await answered(3000)) return;
+    const heard = await ask(
+      ([x, y]) => ({
+        now: Math.round(performance.now()),
+        path: location.pathname,
+        hit: document
+          .elementsFromPoint(x, y)
+          .slice(0, 6)
+          .map((e) => `${e.tagName}.${e.className}`),
+        chosen: `${getSelection().type} ${String(getSelection()).slice(0, 80)}`,
+        cursor: `${document.activeElement?.tagName}.${document.activeElement?.className}`,
+        resting: [...document.querySelectorAll('[inert]')].map((e) => `${e.tagName}.${e.className}`).slice(0, 8),
+        sheets: [...document.querySelectorAll('.sh')].map(
+          (e) => `${e.className} ${e.dataset.id} ${JSON.stringify(e.getBoundingClientRect())} ${(e.innerText ?? '').slice(0, 30)}`,
+        ),
+        heard: globalThis.__heard,
+      }),
+      [h.x, h.y],
+    );
+    if (heard) fs.writeFileSync(path.join(dir, `heard-${rec.steps.length}.json`), scrubText(JSON.stringify(heard, null, 1), hidden));
     await fault('a press without an answer', {
       where: h.place,
       words: h.name,
