@@ -13,6 +13,8 @@ interface One {
   readonly name: string;
   readonly holds: Dec;
   readonly made: Dec;
+  /** What they decided. The other one stands beside it to be held against. */
+  readonly yours: boolean;
 }
 export function TenOutcome(props: {
   hour: ReplayScenarioPublic;
@@ -39,7 +41,10 @@ export function TenOutcome(props: {
           <dl>
             {pair.map((one, i) => (
               <div key={i}>
-                <dt>{one.name}</dt>
+                <dt>
+                  {one.name}
+                  {one.yours ? <b> · your choice</b> : null}
+                </dt>
                 <dd>
                   {usd(one.holds)} <small className={deltaTone(one.made)}>{signedUsd(one.made)}</small>
                 </dd>

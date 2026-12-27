@@ -429,7 +429,7 @@ export function Source({ phone = false }: { phone?: boolean }) {
           ) : (
             <>
               {label}
-              {snapshot && !info?.address && !phone ? ', public on Hyperliquid' : ''}
+              {snapshot && !info?.address ? ', public on Hyperliquid' : ''}
               {time ? (snapshot ? ' · Read ' : ' · ') + hour(time) : ''}
               {snapshot ? (moves ? ' · Prices\u00a0live' : '') : ' · Your copy'}
               {snapshot && (read?.asks || read?.visiting) ? ' · Look\u00a0only' : ''}

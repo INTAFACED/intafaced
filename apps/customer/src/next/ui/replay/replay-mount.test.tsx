@@ -528,6 +528,11 @@ test('doing nothing on an account that is looked at is held against closing ever
   await press('Do nothing');
   expect(run).toHaveBeenCalledWith({ scenarioId: SCENARIO.id, decisionB: { kind: 'close_all' }, decisionA: null });
   expect(document.querySelector('h1')?.textContent).toBe('Doing nothing would have cost $692.15');
+  // Of the two sums below it one is theirs: a stranger couldn't tell which (27 Dec 2026).
+  expect([...document.querySelectorAll('.tn-lines dt')].map((x) => x.textContent)).toEqual([
+    'Do nothing · your choice',
+    'Close everything',
+  ]);
   expect(document.body.textContent).not.toContain('twice');
 });
 

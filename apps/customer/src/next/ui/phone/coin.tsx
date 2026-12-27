@@ -25,6 +25,7 @@ import { useOpens, type Any } from './opens.ts';
 import { contractOf } from '../columns/contract.ts';
 import { apart, placeOf } from './place.ts';
 import { RollPrice } from './roll.tsx';
+import { Comes } from './ten/comes.tsx';
 import { There, ThereActs, ThereSays, makeSpot, useSpot, type Spot } from './there.tsx';
 
 const SPANS: readonly (readonly [Span, string])[] = [
@@ -238,6 +239,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             ))}
           </div>
         ) : null}
+        <Comes a={a} hidden={more} />
         <div className="c-bar float">
           <ThereActs
             a={a}

@@ -545,7 +545,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       {late ? <Waiting files askNow={reload} /> : null}
       <Suspense fallback={null}>
         {!stands ? null : now.is === 'phone' ? (
-          <Phone key={`${person}:${now.n}`} {...house} scope={scope} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
+          <DeskSeat.Provider value={seat}>
+            <Phone key={`${person}:${now.n}`} {...house} scope={scope} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
+          </DeskSeat.Provider>
         ) : (
           <>
             <Settled is={now.is} />

@@ -783,11 +783,13 @@ export function OutcomeView({
               name: baselineName,
               holds: finished ? result.baseline.endEquity : (head?.a ?? step.equityA),
               made: finished ? receipt.totalA : head ? displayedChange(head.a, result.startEquity) : step.changeA,
+              yours: nothing,
             },
             {
               name: changedName,
               holds: finished ? result.changed.endEquity : (head?.b ?? step.equityB),
               made: finished ? receipt.totalB : head ? displayedChange(head.b, result.startEquity) : step.changeB,
+              yours: !nothing && !result.identical,
             },
           ]}
           did={<Happened result={result} names={[changedName, baselineName]} step={stepIndex} atMs={finished ? result.endMs : step.atMs} />}

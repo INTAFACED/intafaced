@@ -73,8 +73,9 @@ const keep = (key: string, where: () => Storage, desk: string | null): void => {
 const inTab = (): Storage => sessionStorage,
   inBrowser = (): Storage => localStorage;
 
-function seatAt(desk: string | null, box: string | null, take: Seat['take'], sits: boolean): Seat {
+function seatAt(desk: string | null, box: string | null, take: Seat['take'], sits: boolean, arrives = false): Seat {
   return {
+    arrives,
     desk,
     box,
     charts: desk === 'flow' ? CHARTS : [],
@@ -127,6 +128,6 @@ export function takeFromFilm(
   return {
     signedIn: press.to === 'me' ? hrefOf({ room: 'account' }) : null,
     searches: press.searches === true,
-    seat: seatAt(desk, press.box ?? null, take, desk !== null),
+    seat: seatAt(desk, press.box ?? null, take, desk !== null, true),
   };
 }

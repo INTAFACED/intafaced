@@ -16,6 +16,8 @@ export const DeskEntry = createContext<Entry | null>(null);
 export type Popup = 'account' | 'settings' | 'desks' | 'add';
 /** How somebody who comes from the film sits down (`enter/from-film.ts`). It is only shown: no desk of theirs changes by it. */
 export interface Seat {
+  /** They come from there right now. After a reload, or on a later visit, they don't. */
+  readonly arrives: boolean;
   /** The desk, and the box in front of its tabs. */
   readonly desk: string | null;
   readonly box: string | null;

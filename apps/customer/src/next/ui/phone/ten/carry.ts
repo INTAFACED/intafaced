@@ -9,10 +9,12 @@ let from: number | null = null,
   until = 0;
 const chart = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>('.tn-hour')].find((x) => x.offsetParent !== null);
 
-/** Asked right before the next screen: where does it stand now? */
-export function carry(): void {
-  from = chart()?.getBoundingClientRect().top ?? null;
+/** Asked right before the next screen: where does it stand now? `other`: the chart of now, on a coin's page. */
+export function carry(other?: HTMLElement): void {
+  from = (other ?? chart())?.getBoundingClientRect().top ?? null;
 }
+/** The next screen stands on the same chart, so the page over it goes without moving. */
+export const carries = (): boolean => from !== null;
 /** Asked by the next screen before anybody sees it. */
 export function land(room: HTMLElement): void {
   const was = from,

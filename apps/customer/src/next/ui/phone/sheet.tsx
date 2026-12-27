@@ -29,6 +29,7 @@ export interface Sheet {
   id: number;
   page: Any;
   out: boolean;
+  /** What comes next stands on the same chart: it goes where it is, and doesn't fly down. */ melts?: boolean;
   /** The line it was opened from. */ line: From | null;
   /** What had the focus when it was opened. */ back?: HTMLElement | null;
 }
@@ -54,7 +55,8 @@ const tall = (p: Any): boolean => (p.k === 'account' ? !p.act || p.act.do === 'n
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
 /** How far below its place a sheet is out of sight, how near the left edge a push aside begins, and how far ahead a throw is thought through, in ms. */
 const GONE = 30,
-  AHEAD = 420;
+  AHEAD = 420,
+  /** So long the page takes to go where it is. */ MELTS = 260;
 export interface SheetProps {
   sheet: Sheet;
   at: number;
@@ -123,8 +125,8 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     };
   }, [types, keys, top]);
   // The page is drawn again with every price; the finger's hold on the sheet outlives that.
-  const latest = useRef({ close, stay, gone, under, out: sheet.out });
-  latest.current = { close, stay, gone, under, out: sheet.out };
+  const latest = useRef({ close, stay, gone, under, out: sheet.out, melts: sheet.melts });
+  latest.current = { close, stay, gone, under, out: sheet.out, melts: sheet.melts };
   useOnLayout([], () => {
     const box = el.current!,
       cover = veil.current!,
@@ -223,6 +225,15 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
           stir();
         });
         d?.go(0, (v / h) * 1000, 0);
+        return;
+      }
+      if (latest.current.melts) {
+        d?.set(1000);
+        if (behind) rest(behind);
+        const how = { duration: quiet.matches ? 120 : MELTS, easing: 'ease-out', fill: 'forwards' } as const;
+        cover.animate([{ opacity: getComputedStyle(cover).opacity }, { opacity: 0 }], how);
+        const goes = box.animate([{ opacity: 1 }, { opacity: 0 }], how);
+        goes.onfinish = goes.oncancel = () => latest.current.gone();
         return;
       }
       // Thrown past its line it goes on down; everywhere else it goes back into it.

@@ -39,6 +39,7 @@ import { Pin } from './pin.tsx';
 import { Pool } from './pool.tsx';
 import type { Sheet, SheetProps } from './sheet.tsx';
 import { depthOf, rest } from './slide.ts';
+import { carries } from './ten/carry.ts';
 import { TenRoom, type TenPart } from './ten/way.ts';
 import { light, pressed } from './touch.ts';
 import './phone.css';
@@ -356,6 +357,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         if (to.room === 'replay') return visit('replay');
         if (to.room !== 'desk' || !to.part || !recordedOnPhone()) return leave?.(to);
         hour.current = to.part;
+        if (carries()) setStack((s) => s.map((x) => (x.out ? x : { ...x, melts: true })));
         visit('ten');
       },
       ...(out ? { out } : {}),
