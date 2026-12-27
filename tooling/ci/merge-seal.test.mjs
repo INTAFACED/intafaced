@@ -472,26 +472,26 @@ test('a verdict that waits is given again as soon as a run it waits for has ende
     });
     return { state, rounds: rounds.length, looks, seconds: clock / 1000 };
   };
-  const wait = (...running) => ({ state: 'wait', running });
+  const stillFor = (...running) => ({ state: 'wait', running });
   const going = { 7: 'in_progress', 8: 'in_progress', 9: 'completed' };
   const review = { ...going, 8: 'completed' };
   const all = { ...review, 7: 'completed' };
 
   assert.deepEqual(await follow([{ state: 'pass' }]), { state: 'pass', rounds: 1, looks: 0, seconds: 0 });
   assert.deepEqual(
-    await follow([wait(7, 8), wait(7), { state: 'pass' }], [going, going, review, review, all]),
+    await follow([stillFor(7, 8), stillFor(7), { state: 'pass' }], [going, going, review, review, all]),
     { state: 'pass', rounds: 3, looks: 5, seconds: 10 },
     'a round after the review, a round after CI, and none for a run that had ended before',
   );
-  assert.equal((await follow([wait(7, 8), { state: 'fail' }], [review])).state, 'fail', 'a failed review ends it while CI still runs');
+  assert.equal((await follow([stillFor(7, 8), { state: 'fail' }], [review])).state, 'fail', 'a failed review ends it while CI still runs');
   assert.deepEqual(
-    await follow([wait(7), wait(7), { state: 'pass' }], [all]),
+    await follow([stillFor(7), stillFor(7), { state: 'pass' }], [all]),
     { state: 'pass', rounds: 3, looks: 2, seconds: 4 },
     'the list of runs may lag behind the end of one',
   );
-  assert.deepEqual(await follow([wait()]), { state: 'wait', rounds: 4, looks: 0, seconds: 6 }, 'nothing runs that could change it');
-  assert.deepEqual(await follow([wait(7)], ['unreadable']), { state: 'wait', rounds: 1, looks: 1, seconds: 2 });
-  const hung = await follow([wait(7)], [going]);
+  assert.deepEqual(await follow([stillFor()]), { state: 'wait', rounds: 4, looks: 0, seconds: 6 }, 'nothing runs that could change it');
+  assert.deepEqual(await follow([stillFor(7)], ['unreadable']), { state: 'wait', rounds: 1, looks: 1, seconds: 2 });
+  const hung = await follow([stillFor(7)], [going]);
   assert.equal(hung.state, 'wait');
   assert.ok(hung.seconds > 1200 && hung.seconds < 1210, `${hung.seconds} s for a run that hangs`);
 });

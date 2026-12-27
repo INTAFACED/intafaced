@@ -461,9 +461,16 @@ async function main() {
     return verdict;
   };
   if (!APP_TOKEN) return void (await judge(1));
-  // Read with the App's own hourly budget: the workflow's is shared by everything that runs in this repository.
-  const suites = async () =>
-    (await call('GET', `/repos/${repo}/commits/${sha}/check-suites?app_id=${ACTIONS_APP}&per_page=100`)).check_suites;
+  // Read with the App's own hourly budget: the workflow's is shared by everything that runs in this repository. An unchanged answer costs none.
+  let last = { etag: '', check_suites: [] };
+  const suites = async () => {
+    const path = `/repos/${repo}/commits/${sha}/check-suites?app_id=${ACTIONS_APP}&per_page=100`;
+    const res = await githubFetch(path, { headers: { authorization: `Bearer ${APP_TOKEN}`, 'if-none-match': last.etag } });
+    if (res.status === 304) return last.check_suites;
+    if (!res.ok) throw new Error(httpMessage(path, res));
+    last = { etag: res.headers.get('etag') ?? '', ...(await res.json()) };
+    return last.check_suites;
+  };
   const state = await stay({ judge, suites });
   if (state && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `state=${state}\n`);
 }
