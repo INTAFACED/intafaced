@@ -67,7 +67,7 @@ interface User {
   readonly gid: number;
 }
 const isRoot = (): boolean => process.platform === 'linux' && process.getuid?.() === 0;
-/** Postgres refuses to run as root, as everything does in Claude's cloud. There it runs as `nobody`, whom every Linux has. */
+/** Postgres refuses to run as root, as everything does in some cloud sessions. There it runs as `nobody`, whom every Linux has. */
 async function withoutRights(): Promise<User | undefined> {
   if (!isRoot()) return undefined;
   const id = async (which: '-u' | '-g'): Promise<number> => Number((await run('id', [which, 'nobody'])).stdout);
