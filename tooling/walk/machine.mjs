@@ -80,11 +80,14 @@ function sender(env) {
   const pinned = path.join(env.RUNNER_WORKSPACE, '..', '_actions', 'actions', 'upload-artifact');
   const main = globSync('*/dist/upload/index.js', { cwd: pinned }).map((file) => path.join(pinned, file))[0];
   if (!main) throw new Error('the workflow no longer brings actions/upload-artifact');
+  // Its own defaults, which the runner would have filled in.
+  const asks = readFileSync(path.join(main, '..', '..', '..', 'action.yml'), 'utf8').split(/^outputs:/m)[0];
+  const usual = [...asks.matchAll(/^ {2}([\w-]+):\n(?: {4}.*\n)*? {4}default: '?([^'\n]*)'?$/gm)].map(([, name, value]) => [name, value]);
   return async (name, dir) => {
     for (let go = 1; ; go++) {
-      const input = { NAME: name, PATH: dir, 'IF-NO-FILES-FOUND': 'error', 'RETENTION-DAYS': 1, 'COMPRESSION-LEVEL': 1, OVERWRITE: go > 1 };
+      const mine = { name, path: dir, 'retention-days': 1, 'compression-level': 1, overwrite: go > 1 };
       const inputs = Object.fromEntries(
-        Object.entries({ 'INCLUDE-HIDDEN-FILES': false, ...input }).map(([k, v]) => [`INPUT_${k}`, `${v}`]),
+        [...usual, ...Object.entries(mine)].map(([input, value]) => [`INPUT_${input.toUpperCase()}`, String(value)]),
       );
       const child = spawn(process.execPath, [main], { env: { ...env, ...inputs }, stdio: ['ignore', 'pipe', 'pipe'] });
       let said = '';
