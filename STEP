@@ -1,11 +1,19 @@
 const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
-fs.writeFileSync('apps/customer/x10.config.ts', `
-import base from './vite.config';
-export default async (env: any) => {
-  const c: any = await (typeof base === 'function' ? (base as any)(env) : base);
-  c.build.sourcemap = true; c.build.minify = false; c.build.outDir = '/tmp/x10-plain'; c.build.emptyOutDir = true;
-  return c;
-};`);
-const r = spawnSync('node_modules/.bin/vite', ['build', '--config', 'x10.config.ts'], { cwd: 'apps/customer', encoding: 'utf8', maxBuffer: 1 << 27, env: { ...process.env } });
-print(r.status, (r.stdout || '').slice(-300), (r.stderr || '').slice(-600)); fs.rmSync('apps/customer/x10.config.ts');
-print(fs.readdirSync('/tmp/x10-plain/assets').filter(f=>/start/.test(f)).join(' '));
+const go=(x)=>{const s=Date.now(); const r=spawnSync(process.execPath,['apps/customer/speed/ruler.mjs','--dist','/tmp/x10-plain',...x],{encoding:'utf8',timeout:280000,maxBuffer:1<<27}); print('##',x.join(' '),Math.round((Date.now()-s)/1000)+' s', r.stderr.slice(-300)); fs.writeFileSync('/tmp/most-'+x[1].replaceAll(' ','-')+'.txt', r.stdout);};
+go(['--only','laptop desk','--most','45']); go(['--only','laptop home','--most','45']);
+fs.writeFileSync('apps/customer/speed/x-layout.mjs', `
+import { livePrices, openBrowser, readRecording, replay } from './replay.mjs'; import { SCREENS, SIZES } from './screens.mjs'; import { chromium } from '@playwright/test';
+const recording=readRecording(); const b=await openBrowser(chromium);
+for (const [size,name] of [['laptop','home'],['phone','home']]) {
+ const screen=SCREENS[size].find(s=>s.name===name); const server=await replay({dist:'/tmp/x10-plain',recording,now:Date.now,wait:40});
+ const c=await b.newContext({...SIZES[size],baseURL:server.origin,locale:'en-US',timezoneId:'UTC'}); const page=await c.newPage(); await livePrices(page,recording,Date.now).ready;
+ const cdp=await c.newCDPSession(page); const ev=[]; cdp.on('Tracing.dataCollected',({value})=>ev.push(...value)); const done=new Promise(r=>cdp.on('Tracing.tracingComplete',r));
+ await cdp.send('Tracing.start',{transferMode:'ReportEvents',traceConfig:{includedCategories:['devtools.timeline','disabled-by-default-devtools.timeline.stack','disabled-by-default-devtools.timeline'],excludedCategories:['*']}});
+ await page.goto(screen.path); await page.waitForTimeout(4000); await cdp.send('Tracing.end'); await done;
+ const by={}; let n=0; const kinds={};
+ for (const e of ev) if ((e.name==='Layout'||e.name==='UpdateLayoutTree')&&(e.ph==='X'||e.ph==='B')) { const st=(e.args.beginData?.stackTrace)??(e.args.data?.stackTrace)??[]; if(e.name==='Layout') n++; const k=e.name+' '+(st.length?st.slice(0,4).map(f=>f.functionName+'@'+f.url.split('/').pop().slice(0,12)+':'+f.lineNumber+':'+f.columnNumber).join(' < '):'by the frame'); by[k]=(by[k]??0)+1; }
+ console.log('=====',size,name,'layouts',n); for (const [k,v] of Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,14)) console.log(v,k);
+ await c.close(); await server.close(); }
+await b.close();
+`);
+const r=spawnSync(process.execPath,['apps/customer/speed/x-layout.mjs'],{encoding:'utf8',timeout:120000,maxBuffer:1<<27}); print(r.stdout.slice(0,7000), r.stderr.slice(-800)); fs.rmSync('apps/customer/speed/x-layout.mjs');
