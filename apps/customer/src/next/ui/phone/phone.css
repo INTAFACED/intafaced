@@ -18,6 +18,11 @@
   inherits: false;
   initial-value: 1;
 }
+/* How much of its own glass a sheet shows on its way. Only that glass takes it over: inherited, each step styled everything on the sheet anew. */
+@property --come {
+  syntax: '*';
+  inherits: false;
+}
 html,
 body {
   background: rgb(var(--g0));
@@ -2313,9 +2318,10 @@ body {
   outline: 0;
 }
 /* WebKit can accept backdrop-filter without painting the blur behind a sheet.
-   Blur the covered page and older sheets themselves so their words cannot show through. */
+   Blur the covered page and older sheets themselves so their words cannot show through.
+   No `:has()` may ask for `beneath`: the browser then styles half the page anew with each sheet that opens. */
 .ph .scene[inert],
-.ph .sh.under,
+.ph .sh.beneath,
 [data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
   filter: blur(10px);
 }
@@ -2332,7 +2338,8 @@ body {
 }
 .ph .sh::before {
   background: linear-gradient(rgba(var(--g2), 0.76), rgba(var(--g1), 0.86) 40%);
-  opacity: var(--body, 1);
+  --come: inherit;
+  opacity: var(--come, 1);
 }
 .ph .c-name b {
   transform-origin: 0 50%;
@@ -4229,7 +4236,7 @@ body {
 [data-phone]:has(.page[data-stalled]) :is(.ph, .glass.over) {
   --main-blur: none;
 }
-.ph:has(.page[data-stalled]) :is(.scene[inert], .sh.under),
+.ph:has(.page[data-stalled]) :is(.scene[inert], .sh.beneath),
 [data-phone]:has(.page[data-stalled]):has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
   filter: none;
 }
@@ -4246,7 +4253,7 @@ body {
 }
 @media (prefers-reduced-transparency: reduce) {
   .ph .scene[inert],
-  .ph .sh.under,
+  .ph .sh.beneath,
   [data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
     filter: none;
   }

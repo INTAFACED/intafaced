@@ -14,7 +14,7 @@ const soft = (x: number): number => {
 /** One thing that moves, and how it looks at a place. */
 export interface Part {
   el: HTMLElement;
-  /** `::before`: the page keeps it in the variable `--body`, a flight moves it by itself. */ pseudo?: boolean;
+  /** `::before`: the page keeps it in the variable `--come`, a flight moves it by itself. */ pseudo?: boolean;
   css: Readonly<Record<string, string>>;
 }
 /** `p`: how far it is from where it rests, in px. `k`: how much of it is still the line it came out of, 0 to 1. */
@@ -61,7 +61,7 @@ export class Slide {
   }
   private lay(p: number, k: number): void {
     for (const { el, pseudo, css } of this.draw(p, k)) {
-      if (pseudo) el.style.setProperty('--body', css['opacity'] ?? '1');
+      if (pseudo) el.style.setProperty('--come', css['opacity'] ?? '1');
       else for (const [n, v] of Object.entries(css)) el.style.setProperty(n, v);
     }
   }

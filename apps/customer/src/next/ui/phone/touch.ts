@@ -26,6 +26,19 @@ export function pressed(): From | null {
     name = el?.querySelector<HTMLElement>('.ln b,.t-top b,.fn b,.name') ?? null;
   return el && face && name && face.querySelector('.coin') ? { el, face, name } : null;
 }
+/** What the finger that just left had lit, and for as long as its click is heard, what that click presses. */
+let left: HTMLElement | null = null,
+  tapped: HTMLElement | null = null;
+/** Whether this runs in the click of a finger. A mouse, a key, a screen reader and what opens by itself light nothing. */
+export const byFinger = (): boolean => tapped !== null;
+/** Lights what this finger pressed until the returned is called: the page it opens takes longer to draw than one picture. */
+export function staysLit(): () => void {
+  const el = tapped;
+  if (el) el.dataset['down'] = '';
+  return () => {
+    if (el) delete el.dataset['down'];
+  };
+}
 /** Lights what is pressed inside `root`. */
 export function light(root: HTMLElement): () => void {
   let on: HTMLElement | null = null,
@@ -37,6 +50,7 @@ export function light(root: HTMLElement): () => void {
   };
   const down = (e: PointerEvent): void => {
     off();
+    left = null;
     const b = (e.target as Element | null)?.closest<HTMLElement>('button,[role=button]') ?? null;
     last = b && root.contains(b) ? b : null;
     if (!b || !last) return;
@@ -49,10 +63,20 @@ export function light(root: HTMLElement): () => void {
   const move = (e: PointerEvent): void => {
     if (on && Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 10) off();
   };
+  const up = (): void => {
+    left = on;
+    off();
+  };
+  const click = (e: MouseEvent): void => {
+    tapped = left?.contains(e.target as Node) ? left : null;
+    left = null;
+    if (tapped) setTimeout(() => (tapped = null));
+  };
   const o = { capture: true, passive: true } as const;
   root.addEventListener('pointerdown', down, o);
   root.addEventListener('pointermove', move, o);
-  addEventListener('pointerup', off, o);
+  root.addEventListener('click', click, o);
+  addEventListener('pointerup', up, o);
   addEventListener('pointercancel', off, o);
   // Safari shows a press only where somebody listens for touches.
   const none = (): void => {};
@@ -61,7 +85,8 @@ export function light(root: HTMLElement): () => void {
     off();
     root.removeEventListener('pointerdown', down, o);
     root.removeEventListener('pointermove', move, o);
-    removeEventListener('pointerup', off, o);
+    root.removeEventListener('click', click, o);
+    removeEventListener('pointerup', up, o);
     removeEventListener('pointercancel', off, o);
     root.removeEventListener('touchstart', none);
   };
