@@ -1,10 +1,48 @@
 // @vitest-environment node
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { factsOf } from './facts';
 import { judge } from './judge';
 import { hoursOf } from './rows';
 import { Exchange, KINDS, MOST, NOW, adviceIn, attack, edge, followed, storm, type Close, type Held, type Stop } from './storm.testkit';
-import { HOUR } from './sums';
+import { HOUR, type Out, type Pos } from './sums';
+import type { Leg, Other, Sure } from './worst';
+
+/**
+ * The search for the least money asks for the same position again and again, and `takes` was half of this file's time. It is the real one,
+ * and it works each question out once. Everything it can read is in the key: a field that one of these types gets later doesn't compile
+ * until it is there too.
+ */
+vi.mock('./worst', async (original) => {
+  const real = await original<typeof import('./worst')>();
+  type Fields<T> = Record<keyof T, unknown>;
+  const place = (x: Out | null): string => (x === null ? '' : Object.values({ id: x.id, price: x.price } satisfies Fields<Out>).join());
+  const stop = ({ price, size, worst, near }: Sure): string => Object.values({ price, size, worst, near } satisfies Fields<Sure>).join();
+  const order = (x: Other): string =>
+    Object.values({ sure: stop(x), anywhere: x.anywhere } satisfies Fields<Omit<Other, keyof Sure> & { sure: Sure }>).join();
+  const held = ({ market, dir, size, cost, iso, stop: out, target }: Pos): string =>
+    Object.values({ market, dir, size, cost, iso, stop: place(out), target: place(target) } satisfies Fields<Pos>).join();
+  // The rules of a market are one object that nobody changes, as `sums.ts` counts on too.
+  const markets = new Map<Leg['market'], Map<string, bigint>>();
+  const takes: typeof real.takes = (leg, past = real.MOST) => {
+    const { pos, market, mark, outs, loose, other } = leg;
+    let known = markets.get(market);
+    if (known === undefined) markets.set(market, (known = new Map()));
+    const asked = {
+      // Its map stands for it, so its place in the key is free for how far prices leap.
+      market: past,
+      pos: held(pos),
+      mark,
+      outs: outs.map(stop).join(';'),
+      loose: loose.map(stop).join(';'),
+      other: other.map(order).join(';'),
+    } satisfies Fields<Leg>;
+    const key = Object.values(asked).join('|');
+    let most = known.get(key);
+    if (most === undefined) known.set(key, (most = real.takes(leg, past)));
+    return most;
+  };
+  return { ...real, takes };
+});
 
 /** On a busy computer. Alone it takes about two seconds. */
 const LONG = 60_000;
