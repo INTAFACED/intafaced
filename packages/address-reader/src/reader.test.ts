@@ -613,10 +613,10 @@ it('reads what became of each order from the lines Hyperliquid keeps of it, afte
       { order: { ...limit, sz: '3.0', children: [{ ...beside, oid: 10 }] }, status: 'open', statusTimestamp: 1_000 },
     ],
   };
-  const { standing, past } = await reader.orders(ADDRESS, ['', 'xyz'], { turn: 'replay' });
+  const { standing, past } = await reader.orders(ADDRESS, ['', 'para'], { turn: 'replay' });
   expect(exchange.asked.map(({ body }) => body)).toEqual([
     { type: 'frontendOpenOrders', user: ADDRESS },
-    { type: 'frontendOpenOrders', user: ADDRESS, dex: 'xyz' },
+    { type: 'frontendOpenOrders', user: ADDRESS, dex: 'para' },
     { type: 'historicalOrders', user: ADDRESS },
   ]);
   expect(allowance.room.mock.calls.every(([, turn]) => turn === 'replay')).toBe(true);

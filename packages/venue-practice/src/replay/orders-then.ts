@@ -31,8 +31,8 @@ export function ordersStandingAt(args: {
   const now = new Set(standing.map((o) => o.id));
   for (const o of standing) {
     const told = known.get(o.id);
-    // The list of past orders keeps the trigger, and the time it was placed, of one that was reached since.
-    known.set(o.id, told ? { ...told, size: o.size, endedAtMs: null, behind: o.behind } : o);
+    // The list of past orders keeps the trigger and the time it was placed of one that was reached since, and the entry of one whose entry filled since.
+    known.set(o.id, told ? { ...told, size: o.size, endedAtMs: null, behind: o.behind ?? told.behind } : o);
   }
   const stood = (o: RealPastOrder): boolean => o.placedAtMs < startMs && (o.endedAtMs === null || o.endedAtMs >= startMs);
   const reached = (o: RealPastOrder): boolean => o.firedAtMs !== null && o.firedAtMs < startMs;
@@ -103,17 +103,17 @@ export function ordersStandingAt(args: {
     });
   }
   // An entry whose stop can't be told isn't filled without it.
-  const kept = found.filter(({ o, order }) => !unsafe.has(o.id) && !(order.parentId !== undefined && unsafe.has(order.parentId)));
+  const told = new Set(found.map(({ o }) => o.id).filter((id) => !unsafe.has(id)));
+  const kept = found.filter(({ o, order }) => told.has(o.id) && (order.parentId === undefined || told.has(order.parentId)));
   leftOut += found.length - kept.length;
   const nameOf = new Map(kept.map(({ o }, n) => [o.id, `then-${n + 1}`]));
   return {
     orders: kept
       .sort((a, b) => a.o.placedAtMs - b.o.placedAtMs)
-      .flatMap(({ o, order: { parentId, ...order } }) => {
+      .map(({ o, order: { parentId, ...order } }) => {
         const parent = parentId === undefined ? undefined : nameOf.get(parentId);
-        if (parentId !== undefined && parent === undefined) return [];
         // The exchange's own number of an order would say whose a lent account is.
-        return [{ ...order, id: nameOf.get(o.id) ?? order.id, ...(parent === undefined ? {} : { parentId: parent }) }];
+        return { ...order, id: nameOf.get(o.id) ?? order.id, ...(parent === undefined ? {} : { parentId: parent }) };
       }),
     leftOut,
     elsewhere,

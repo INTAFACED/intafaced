@@ -251,6 +251,15 @@ it('takes each order that stood with the size it had then', () => {
     'stop sell 1 behind an entry',
   ]);
   expect(at([{ ...entry, endedAtMs: T - 1 }, exit]).orders).toEqual(['stop sell 1']);
+  // The same when the exit still stands today, where the exchange no longer names its entry.
+  const standsYet = past('2', { ...stop, endedAtMs: null });
+  expect(at([entry, exit], [trade('1', { side: 'buy', size: a('1'), atMs: T + 90 })], [standsYet]).orders).toEqual([
+    'limit buy 1',
+    'stop sell 1 behind an entry',
+  ]);
+  expect(at([{ ...entry, endedAtMs: T - 1 }, exit], [], [standsYet]).orders).toEqual(['stop sell 1']);
+  // An entry that had nothing left takes its exit out with it, and that is said.
+  expect(at([entry, exit])).toMatchObject({ orders: [], leftOut: 1 });
   // A trailing stop's price of that minute isn't told. An entry isn't filled without the exit that hung on it.
   expect(at([past('1', { ...stop, kind: 'unknown' })])).toMatchObject({ orders: [], leftOut: 1 });
   expect(at([entry, { ...exit, kind: 'unknown' }], [trade('1', { side: 'buy', size: a('1'), atMs: T + 90 })])).toMatchObject({

@@ -2011,7 +2011,7 @@ export async function buildScenarioFromAddress(args: {
       ok: true,
       scenario: {
         id,
-        title: tradeBounds ? `Your ${tradeBounds.tradeCoin} trade` : `${who} · ${primaryCoin} ten minutes`,
+        title: tradeBounds ? `Your ${nameOf(tradeBounds.tradeCoin)} trade` : `${who} · ${nameOf(primaryCoin)} ten minutes`,
         subtitle: `${formatUtcMoment(startMs)}${moveTag}`,
         source: shown ? 'address' : 'borrowed',
         address: shown ? address : null,
@@ -2032,7 +2032,7 @@ export async function buildScenarioFromAddress(args: {
         volume14d,
         actualEvents,
         selectionNote: tradeBounds
-          ? `This was the costliest ten-minute window starting while your ${tradeBounds.tradeCoin} trade was open (across ${totalCompared} eligible windows). A and B start from those holdings and make their own decisions.`
+          ? `This was the costliest ten-minute window starting while your ${nameOf(tradeBounds.tradeCoin)} trade was open (across ${totalCompared} eligible windows). A and B start from those holdings and make their own decisions.`
           : partialSearch
             ? `This was the largest ten-minute drop across the ${totalCompared} candidate windows checked (part of the three-day history was not scanned), including public trades and USDC fees before funding. A and B start from those holdings and make their own decisions.`
             : `This was the largest ten-minute drop across all ${totalCompared} eligible windows in the verified history, including public trades and USDC fees before funding. A and B start from those holdings and make their own decisions.`,
