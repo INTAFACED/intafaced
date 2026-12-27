@@ -393,8 +393,10 @@ jobs:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
-      - name: Restore this pull request's turbo cache
-        if: github.event_name == 'pull_request'
+      # A branch keeps its own under a name of its own. GitHub looks on the branch before it looks on main, so under main's name an
+      # older one from the branch would hide what main built since.
+      - name: Restore this branch's turbo cache
+        if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
@@ -464,13 +466,13 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `tasks=${keep.size}\n`);
           '
       - name: Save main's turbo cache
-        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name != 'pull_request'
+        if: steps.turbo-prune.outputs.tasks != '0' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
-      - name: Save this pull request's turbo cache
-        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name == 'pull_request'
+      - name: Save this branch's turbo cache
+        if: steps.turbo-prune.outputs.tasks != '0' && github.ref != 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
