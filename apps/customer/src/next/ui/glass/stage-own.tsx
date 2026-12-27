@@ -39,6 +39,7 @@ import {
 } from '../columns/kit.tsx';
 import { inWallet, isUnread, sells } from '../columns/can.ts';
 import { leave, mayLeave, useLeft } from '../columns/left.ts';
+import { useNearest } from '../columns/nearest.ts';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
@@ -477,9 +478,11 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
       ),
     })),
   ].sort((x, y) => Number(y.at ?? -1) - Number(x.at ?? -1));
+  const { shown, left, open } = useNearest(a.main, all);
   return all.length ? (
     <Group name="Waits for its price" more="how far">
-      {all.map((x) => x.el)}
+      {shown.map((x) => x.el)}
+      {left ? <Line press={open} face={<i />} name={`${many(String(left))} more, further away`} /> : null}
     </Group>
   ) : null;
 }
