@@ -26,6 +26,7 @@ export type Popup =
   | 'flow'
   | 'watch'
   | 'account'
+  | 'oneClick'
   | { edit: Position | Order; stop?: Dec }
   | { margin: Position }
   | { receipt: import('./after/receipt').Kept };
@@ -44,6 +45,8 @@ export type DeskEventState = {
   accepted: Draft | null;
   /** What the open review asks about. */
   asking?: Draft | null;
+  /** What one press sends right now, without a window (`one-click.tsx`). */
+  sending?: Draft | null;
   instruction: Intent | null;
 };
 export const DeskEvents = createContext<DeskEventState | null>(null);
@@ -57,7 +60,8 @@ export const Shell = createContext<
       /** Signs out. Absent for a visitor, and where the page can't. */
       out?: (() => void) | undefined;
       popup(p: Popup | null, text?: string): void;
-      review(d: Draft, hold?: import('./parts/RowExit').RowHold): void;
+      /** `still`: one press sends it, and it is asked right before it leaves (`one-click.tsx`). */
+      review(d: Draft, hold?: import('./parts/RowExit').RowHold, still?: import('./one-click').StillMeant): void;
       workspace: Workspace;
       layout(w: Workspace): void;
       settings: DeskOptions;
@@ -165,7 +169,7 @@ export const called = (id: string) => (id.includes(':') ? base(id) : id);
 export const marketName = (m: Market) => m.name || m.base;
 const NONE: Known<null> = { is: 'known', value: null, at: 0 };
 const NO_LIVE: Live<null> = { read: () => NONE, watch: () => () => {} };
-const ACCOUNT_SCOPED = new Set(['receipt']);
+const ACCOUNT_SCOPED = new Set(['receipt', 'one-click']);
 
 /**
  * Identity of the trading account currently in view (user, wallet, copy, or watched address).
@@ -194,7 +198,8 @@ export function useAccountScope(active = true): string | null {
   return `${p.mode}:${who.name ?? ''}:${wallet}:${copyPart}`;
 }
 
-export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] {
+/** The last one reads it as it stands now, also when another tab of this browser has changed it. */
+export function useStored<T>(key: string, fallback: T): [T, (value: T) => void, () => T] {
   const p = usePlug(),
     initial = useRef(fallback);
   const scoped = ACCOUNT_SCOPED.has(key);
@@ -206,19 +211,21 @@ export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] 
       : 'desk:' + scope + ':' + key
     : 'desk:' + p.mode + ':' + (who?.name ?? who?.as ?? 'guest') + ':' + key;
   const keptKey = scoped ? (scope === null ? null : 'desk:' + key + ':' + scope) : 'desk:' + key;
-  const store = useMemo<Live<T> & { set(next: T): void }>(() => {
+  const store = useMemo<Live<T> & { set(next: T): void; again?(): void }>(() => {
     if (keptKey === null || k === null) {
       const empty: Known<T> = { is: 'known', value: initial.current, at: 0 };
       return { read: () => empty, watch: () => () => {}, set: () => {} };
     }
     if (p.kept) return p.kept(keptKey, initial.current);
-    let value = initial.current;
-    try {
-      value = JSON.parse(localStorage.getItem(k) ?? 'null') ?? value;
-    } catch {
-      /* storage can be disabled */
-    }
-    let snapshot: Known<T> = { is: 'known', value, at: Date.now() };
+    const stands = (or: T): T => {
+      try {
+        return JSON.parse(localStorage.getItem(k) ?? 'null') ?? initial.current;
+      } catch {
+        /* storage can be disabled */
+        return or;
+      }
+    };
+    let snapshot: Known<T> = { is: 'known', value: stands(initial.current), at: Date.now() };
     const watchers = new Set<() => void>();
     return {
       read: () => snapshot,
@@ -235,9 +242,22 @@ export function useStored<T>(key: string, fallback: T): [T, (value: T) => void] 
         } catch {}
         watchers.forEach((run) => run());
       },
+      again: () => {
+        const now = stands(val(snapshot) ?? initial.current);
+        if (JSON.stringify(now) === JSON.stringify(val(snapshot))) return;
+        snapshot = { is: 'known', value: now, at: Date.now() };
+        watchers.forEach((run) => run());
+      },
     };
   }, [p, k, keptKey]);
-  return [val(useFeed(store)) ?? initial.current, (next) => store.set(next)];
+  return [
+    val(useFeed(store)) ?? initial.current,
+    (next) => store.set(next),
+    () => {
+      store.again?.();
+      return val(store.read()) ?? initial.current;
+    },
+  ];
 }
 export const useWaking = () => useSyncExternalStore(onAwake, isWaking, isWaking);
 /** `say` is the foot's: where the whole desk is old, it alone says so, and not every figure on it. */

@@ -13,6 +13,7 @@ import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
+import { REVIEW_FIRST } from '../base/at-once';
 import { oneLineOn } from '../base/one-line';
 import { worstDayFromPastPrices, worstDayFromVenueCandles, type WorstDayMove } from '../base/worst-day';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
@@ -816,8 +817,11 @@ const plug: Plug = {
       return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
     },
     send(reviewed, underway) {
-      if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
-      const coin = coins.made(reviewed);
+      const [coinStop, coin] = [coinStops.made(reviewed), coins.made(reviewed)];
+      // One press without a review is for perpetuals alone.
+      if (underway?.atOnce && (coinStop || coin))
+        return Promise.resolve({ result: 'refused', code: REVIEW_FIRST.refused, words: REVIEW_FIRST.words });
+      if (coinStop) return coinStops.send(reviewed, underway);
       // A coin's own way out can't be stopped from here.
       if (coin) underway?.left();
       const sentFor = riskScope.read();

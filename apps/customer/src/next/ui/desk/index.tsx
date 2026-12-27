@@ -6,6 +6,7 @@ import { useMeant } from './asked';
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
 import { Accounts, AccountGlance } from './parts/Glance';
 import { TicketOptions } from './parts/Preferences';
+import { OneClickAsk, OneClickSwitch, useSending, type StillMeant } from './one-click';
 import { ActivityNotice } from './parts/ActivityNotice';
 import { toldOf } from './told';
 import { Switch } from './look';
@@ -27,6 +28,7 @@ import {
   type ComponentType,
   type CSSProperties,
   type ReactNode,
+  type SetStateAction,
 } from 'react';
 import type { Draft, Live, Looking, Plug } from '../../plug';
 import {
@@ -197,6 +199,7 @@ function Settings() {
         </button>
       </div>
       <TicketOptions />
+      <OneClickSwitch />
       <div className="facts">
         <Pair name="Search and trade">{keys('mod K')}</Pair>
         <Pair name="Switch market">↑ ↓</Pair>
@@ -600,13 +603,28 @@ function WorkspaceApp({
   useEffect(() => {
     if (looking?.words) tell(looking.words);
   }, [looking, tell]);
-  const [modal, show] = useState<Dialog | null>(() => (recordOf(p) ? null : sharedAtStart())),
+  const [own, open] = useState<Dialog | null>(() => (recordOf(p) ? null : sharedAtStart())),
     [command, seed] = useState('');
+  // What one press sends has no window of its own until it has something to say. Then it is the open review.
+  const { once, begin, loud: speak, end, isLoud } = useSending(),
+    loud = !!once?.loud,
+    modal: Dialog | null = useMemo(() => (loud && once ? { draft: once.draft } : own), [loud, once, own]);
+  const show = useCallback(
+    (next: SetStateAction<Dialog | null>) => {
+      if (isLoud()) {
+        // What comes by itself never opens over a review.
+        if (typeof next === 'function') return;
+        end();
+      }
+      open(next);
+    },
+    [isLoud, end],
+  );
   // A shared trade opens by itself, and never over something that is being looked at or reviewed.
   const came = useCame();
   useEffect(() => {
     if (came) show((now) => now ?? { trade: came });
-  }, [came]);
+  }, [came, show]);
   // A push notification deep-link (`/trade/futures?symbol=BTC-PERP&stop=1`) opens the stop editor once live position and stops load.
   const positionsFeed = useFeed(p.positions);
   const positions = positionsFeed.is === 'known' ? positionsFeed.value : undefined;
@@ -629,7 +647,7 @@ function WorkspaceApp({
         : undefined;
     show({ edit: match, ...(stop ? { stop } : {}) });
     here?.({ room: 'desk', market: match.market });
-  }, [stopLink, positions, modal, p.mode, p.lines, here]);
+  }, [stopLink, positions, modal, p.mode, p.lines, here, show]);
   // An order without an answer that is answered later, also after a reload. Its own window says it there, so here it is said to whoever closed that.
   const told = val(useFeed(toldOf(p)))?.[0],
     heard = useRef(Date.now()),
@@ -648,11 +666,12 @@ function WorkspaceApp({
   useEffect(
     () => () => {
       show(null);
+      end();
       limitTo(null);
       instruct(null);
       setAccepted(null);
     },
-    [],
+    [show, end],
   );
   const prepare = useCallback((intent: Intent) => {
     setPlace({ page: 'desk', market: intent.market });
@@ -678,21 +697,25 @@ function WorkspaceApp({
       limitTo(null);
       instruct(null);
     },
-    [leave, enter],
+    [leave, enter, show],
   );
-  const popup = useCallback((next: Popup | null, text = '') => {
-    seed(text);
-    show(next);
-  }, []);
+  const popup = useCallback(
+    (next: Popup | null, text = '') => {
+      seed(text);
+      show(next);
+    },
+    [show],
+  );
   const review = useCallback(
-    (draft: Draft, hold?: RowHold) => {
+    (draft: Draft, hold?: RowHold, still?: StillMeant) => {
       if (p.mode === 'watching') {
         tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
         return;
       }
+      if (still) return begin(draft, still);
       show((current) => (current && typeof current === 'object' && 'draft' in current ? current : { draft, hold }));
     },
-    [p, tell],
+    [p, tell, show, begin],
   );
   const signedIn = val(useFeed(p.who))?.as === 'person';
   // Whose desk this is no longer counts from the press on: nothing of it stays open meanwhile.
@@ -704,7 +727,7 @@ function WorkspaceApp({
             out();
           }
         : undefined,
-    [out, signedIn],
+    [out, signedIn, show],
   );
   const size = useSize(),
     sized = useRef(pageSize.asked());
@@ -716,7 +739,8 @@ function WorkspaceApp({
   }, [size, tell]);
   const asking = modal && typeof modal === 'object' && 'draft' in modal ? modal.draft : null;
   const connected = !!leave;
-  const deskEvents = useMemo(() => ({ limit, accepted, instruction, asking }), [limit, accepted, instruction, asking]);
+  const sending = once && !loud ? once.draft : null;
+  const deskEvents = useMemo(() => ({ limit, accepted, instruction, asking, sending }), [limit, accepted, instruction, asking, sending]);
   const shell = useMemo(
     () => ({
       ...place,
@@ -836,7 +860,7 @@ function WorkspaceApp({
     }
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [go, p, place, modal, popup, under]);
+  }, [go, p, place, modal, popup, under, show]);
   // After the desk's own keys listen: whoever asked for the search before the desk stood gets it now, with every letter since.
   const entry = useContext(DeskEntry);
   useEffect(() => {
@@ -857,7 +881,12 @@ function WorkspaceApp({
     }, 400);
     return () => clearTimeout(t);
   }, []);
-  const shutModal = useCallback(() => show(null), []);
+  const shutModal = useCallback(() => show(null), [show]);
+  const took = (draft: Draft) => {
+    setAccepted(draft);
+    limitTo(null);
+    instruct(null);
+  };
   return (
     <Shell.Provider value={shell}>
       <DeskEvents.Provider value={deskEvents}>
@@ -909,6 +938,7 @@ function WorkspaceApp({
                 </div>
               </Card>
             )}
+            {modal === 'oneClick' && <OneClickAsk />}
             {modal === 'risk' && <RiskModal shut={shutModal} props={{}} />}
             {modal === 'flow' && <FlowBox />}
             {modal &&
@@ -926,18 +956,17 @@ function WorkspaceApp({
               ) : 'receipt' in modal ? (
                 <PastReceiptModal kept={modal.receipt} close={shutModal} />
               ) : (
-                <ReviewModal
-                  key={modal.draft.do}
-                  hold={modal.hold}
-                  accepted={(draft) => {
-                    setAccepted(draft);
-                    limitTo(null);
-                    instruct(null);
-                  }}
-                  draft={modal.draft}
-                  close={shutModal}
-                />
+                !loud && <ReviewModal key={modal.draft.do} hold={modal.hold} accepted={took} draft={modal.draft} close={shutModal} />
               ))}
+            {once && p.mode !== 'watching' && (
+              <ReviewModal
+                key={'once' + once.id}
+                atOnce={loud ? undefined : { still: once.still, loud: speak }}
+                accepted={took}
+                draft={once.draft}
+                close={end}
+              />
+            )}
           </div>
         </Bench>
       </DeskEvents.Provider>

@@ -19,6 +19,7 @@ import { useMeant } from '../../columns/meant.ts';
 import { useLink } from '../Link';
 import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
+import { useOnePress } from '../one-click';
 import { useGuest } from './TakeOver';
 import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -560,6 +561,8 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   const line = showTicketLine ? candidateLine : null;
   const shownImpact = showTicketLine ? candidateImpact : null;
   const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
+  // With one-click on, the key says what it sends, and only that key or Enter in this form sends it.
+  const once = useOnePress(m, t, !!impactNotice);
   // Without an amount and without a trade here there is nothing to work out yet: the column stays as it was before they signed in.
   const bare = !pos && t.sizeText === '' && t.p.replayUntil === undefined;
   return (
@@ -591,6 +594,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         onSubmit={(e) => {
           e.preventDefault();
           if (guest) walk('door');
+          else if (once.sending) return;
+          // The desk's own Enter, from anywhere else, asks for the order without a key: it opens the review.
+          else if (once.goes && (e.nativeEvent as SubmitEvent).submitter instanceof HTMLButtonElement) once.go();
           else t.submit();
         }}
         onKeyDown={(e) => {
@@ -1058,8 +1064,15 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               </>
             ) : byLoss ? (
               t.next ? null : (
-                does
+                <>
+                  {once.why ? <span className="does">{does}</span> : does}
+                  {once.why}
+                </>
               )
+            ) : once.goes ? (
+              (selected || m.kind !== 'perp' ? '' : noStopStatus(side) + ' · ') + 'One press sends it'
+            ) : once.why ? (
+              once.why
             ) : t.protect && !selected ? (
               t.when != null || t.kind === 'limit' ? (
                 `${stopCap(side)} waits for a fill`
@@ -1099,6 +1112,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             <button
               className={'cta ' + (selected ? 'short' : side)}
               disabled={!!t.issue || !v}
+              aria-busy={once.sending || undefined}
               type="submit"
               ref={go.ref}
               onPointerDown={(e) => {
@@ -1108,9 +1122,19 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               {...whileItRests(t.begins)}
               onKeyDown={go.onKeyDown}
             >
-              {m.open ? (
+              {once.sending ? (
+                <span>Sending…</span>
+              ) : m.open ? (
                 <>
-                  <span>Review · {label}</span> <kbd>{ENTER}</kbd>
+                  {once.goes && v?.size ? (
+                    <span>
+                      {selected ? 'Close' : <span className="direction">{side === 'long' ? 'Buy' : 'Sell'}</span>} {units(v.size)} {m.base}{' '}
+                      now
+                    </span>
+                  ) : (
+                    <span>Review · {label}</span>
+                  )}{' '}
+                  <kbd>{ENTER}</kbd>
                 </>
               ) : (
                 <>Market closed</>

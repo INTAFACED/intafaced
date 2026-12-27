@@ -12,7 +12,7 @@ import { chime, useTicketOptions } from './parts/Preferences';
 import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
-import type { Dec, Draft, Live, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused, Side } from '../../plug';
+import type { Dec, Draft, Live, Market, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused, Side } from '../../plug';
 import {
   base,
   called,
@@ -67,7 +67,9 @@ import { Rungs } from './parts/Ladder';
 
 import { Card, Window } from './card';
 import { HoldingCost, memory, TradeReceipt } from './after';
-import { isTrade, type Kept } from './after/receipt';
+import { isTrade, receiptWords, type Kept } from './after/receipt';
+import type { StillMeant } from './one-click';
+import { REVIEWED_INSTEAD } from '../../base/at-once';
 import { ENTER } from '../../base/keys.ts';
 export { Card, Window };
 /** An order that ends says the day, the year and the second. */
@@ -1413,16 +1415,30 @@ function Checking({ hold }: { hold?: RowHold | undefined }) {
     </div>
   );
 }
+/** So long an order that goes out at one press may take without a word. Then its window says how it stands. */
+const QUIET_MS = 1500;
+/** What one press did, in a line. Null: it needs more than a line. */
+function sentWords({ draft: d, preview: v }: Reviewed, out: Outcome, m: Market | undefined): string | null {
+  if (out.result !== 'accepted' || out.parts?.length || (d.do !== 'open' && d.do !== 'close') || !v.size) return null;
+  const did = isTrade(d, out) ? receiptWords(d, out) : null,
+    rests = `${units(sub(v.size, out.filled))} ${base(d.market)} at ${price(d.price, m)}`;
+  if (cmp(out.filled, v.size) >= 0) return did;
+  if (d.do === 'close') return did ? `${did}. The rest waits: close ${rests}` : `Placed: close ${rests}`;
+  return did ? `${did}. The rest waits: ${rests}` : `Placed: ${d.side === 'long' ? 'buy' : 'sell'} ${rests}`;
+}
 export function Review({
   draft,
   close,
   accepted,
   hold,
+  atOnce,
 }: {
   hold?: RowHold;
   draft: Draft;
   close: () => void;
   accepted: (draft: Draft) => void;
+  /** One press sends it (`one-click.tsx`): nothing is drawn until `loud`, which it is as soon as a person has to read or decide something. */
+  atOnce?: { readonly still: StillMeant; loud(): void } | undefined;
 }) {
   const [options] = useTicketOptions();
   const p = usePlug(),
@@ -1438,12 +1454,22 @@ export function Review({
     [out, result] = useState<Outcome | null>(null);
   const changed = useReviewChanged(p, busy || !!out),
     dismiss = changed && !busy && !out;
+  const quiet = !!atOnce,
+    quietNow = useRef(quiet),
+    here = useRef(false);
+  quietNow.current = quiet;
   useEffect(() => {
-    if (dismiss) close();
-  }, [dismiss, close]);
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  useEffect(() => {
+    if (!dismiss) return;
+    if (quietNow.current) tell('Not sent: another account stands here now.');
+    close();
+  }, [dismiss, close, tell]);
   // Whoever asks for the search types next. While this window stayed, their first space pressed Confirm. What is on its way stays.
   const search = useEffectEvent((e: KeyboardEvent) => {
-    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k' || e.repeat || busy || out?.result === 'unanswered') return;
+    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k' || e.repeat || busy || quiet || out?.result === 'unanswered') return;
     e.preventDefault();
     popup('search');
   });
@@ -1595,6 +1621,7 @@ export function Review({
             ? 'your account couldn’t be read'
             : null;
       if (why) {
+        atOnce?.loud();
         refresh();
         // The new review looks like the old one. Without this line the press seems to have sent the order.
         refuse(`Not sent: ${why}. Check it again.`);
@@ -1613,21 +1640,63 @@ export function Review({
     ask(false);
     quit.current = new AbortController();
     try {
-      const answer = await p.send(read, { stop: quit.current.signal, left: () => leaves(true) });
+      const answer = await p.send(read, { stop: quit.current.signal, left: () => leaves(true), ...(atOnce ? { atOnce: true } : {}) });
       if (answer.result === 'refused' && answer.code === 'next.stopped') {
         close();
         tell(answer.words, true);
         return;
       }
+      if (atOnce && answer.result === 'refused' && REVIEWED_INSTEAD.has(answer.code)) {
+        atOnce.loud();
+        again();
+        refuse('Nothing was sent. This order needs your look first.');
+        return;
+      }
+      const words = quietNow.current
+        ? sentWords(
+            read,
+            answer,
+            val(p.markets.read())?.find((one) => one.id === quoteMarket),
+          )
+        : null;
+      if (words) {
+        // Nothing to decide: it is said, and the ticket is free for the next one.
+        if (isTrade(d, answer)) keep({ at: sentAt.current, out: answer, sealed: read });
+        accepted(d);
+        close();
+        tell(words, true);
+        return;
+      }
+      if (quietNow.current) atOnce?.loud();
+      // They have left its desk: the answer waits for them there.
+      if (atOnce && !here.current && answer.result !== 'accepted') tell(answer.words);
       result(answer);
       if (options.sounds && answer.result === 'refused') chime('refused');
       if (answer.result === 'accepted') accepted(d);
     } catch {
+      atOnce?.loud();
       result({ result: 'unanswered', words: 'Order unconfirmed. Don’t send it again. Check Positions and Open orders.' });
     } finally {
       setBusy(false);
     }
   }
+  // Nobody reads this one first: it goes as soon as it was checked, or its window opens.
+  const goes = useEffectEvent(() => {
+    if (!atOnce || !sealed || lock.current || out) return;
+    if ('refused' in sealed) return atOnce.loud();
+    const not = atOnce.still(sealed);
+    if (not === null) return void send(() => {});
+    if (not === 'review') return atOnce.loud();
+    close();
+    tell(not.words);
+  });
+  useEffect(() => goes(), [sealed]);
+  const speaks = useEffectEvent(() => atOnce?.loud());
+  useEffect(() => {
+    if (!quiet) return;
+    const t = setTimeout(() => speaks(), QUIET_MS);
+    return () => clearTimeout(t);
+  }, [quiet]);
   // Escape while it is on its way. Whether it could still be stopped only the engine knows: its answer says so.
   function stop() {
     ask(true);
@@ -1688,7 +1757,7 @@ export function Review({
             : 'Declined'
           : 'Unconfirmed'
       : 'Review · ' + headline(sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft);
-  if (dismiss) return null;
+  if (dismiss || quiet) return null;
   /** There is nothing left to decide or to find out. */
   const final = late ? late.reached : out?.result === 'accepted' && (out.parts ?? []).every((x) => x.state === 'done');
   return (

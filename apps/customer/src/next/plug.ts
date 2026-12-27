@@ -1040,6 +1040,11 @@ export interface Underway {
   stop: AbortSignal;
   /** It is leaving now. It can't be taken back, and only its answer ends it. */
   left(): void;
+  /**
+   * Nobody read its review: one press with one-click trading on (`base/at-once.ts`). The engine and our service then take one plain limit order, worth
+   * $10,000 at most, and answer anything else with a code of `REVIEWED_INSTEAD`. Nothing was sent then.
+   */
+  atOnce?: true;
 }
 
 /**
@@ -1300,7 +1305,14 @@ export interface Plug {
   toWatch?: Live<readonly Example[]>;
 
   /** What a person set up (layouts, keys, sizes, drawings). It belongs to their account and follows them to the next machine. */
-  kept?<T>(name: string, first: T): Live<T> & { set(next: T): void };
+  kept?<T>(
+    name: string,
+    first: T,
+  ): Live<T> & {
+    set(next: T): void;
+    /** Reads it once more, for what another tab of this browser may have changed. */
+    again?(): void;
+  };
   /** Home, Markets, a coin's page, search, lists, price alerts, messages, and buying without the desk: `plug/markets.ts`. */
   daily?: MarketsPart;
   /** The door, the first minutes and the account: signing in, security, devices, keys, notes, settings. See `plug/person.ts`. */

@@ -3,7 +3,7 @@ import { suggestionFor } from '../../base/command/account-question.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
@@ -81,6 +81,7 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
 }
 
 import { AGAIN, useDeskReader, useLook } from './look-up';
+import { useOneClick } from './one-click';
 export { AGAIN, useDeskReader, useLook };
 function Shortcut({ keys }: { keys: string }) {
   return (
@@ -510,12 +511,31 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     now = useDesk(),
     countCharts = useCharts();
   const says = useDeskWords(),
+    click = useOneClick(),
+    clicks = useRef(click),
     beside = useBeside();
+  clicks.current = click;
   const places: Place[] = useMemo(() => {
     const list: Place[] = [
       { id: 'watchlist', title: 'Watchlist', kind: 'room', go: () => popup('watch') },
       { id: 'keys', title: 'Shortcuts', kind: 'help', also: 'shortcuts keyboard', go: () => popup('keys') },
       { id: 'settings', title: 'Desk settings', kind: 'setting', go: () => popup('settings') },
+      ...(click.offered
+        ? [
+            {
+              id: 'one-click',
+              title: 'One-click trading',
+              kind: 'setting' as const,
+              also: 'one press instant order without review confirm perpetuals fast',
+              now: () => (click.on ? 'On' : 'Off'),
+              // It asks first when it goes on, in a window of its own.
+              go: () => {
+                popup(null);
+                clicks.current.press();
+              },
+            },
+          ]
+        : []),
       { id: 'book', title: 'Order book and trades', kind: 'room', go: () => popup('flow') },
       {
         id: 'desks',
@@ -633,7 +653,24 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
       });
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
-  }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now.desks.all, now.desk, now.undo, now.redo, countCharts]);
+  }, [
+    shell,
+    popup,
+    go,
+    out,
+    p.person,
+    p.replay,
+    p.borrowed,
+    store,
+    hand,
+    now.desks.all,
+    now.desk,
+    now.undo,
+    now.redo,
+    countCharts,
+    click.on,
+    click.offered,
+  ]);
   const box = useCommand(reader, {
     here: () => market,
     open: (id) => go('desk', id),

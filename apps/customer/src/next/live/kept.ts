@@ -39,7 +39,7 @@ export function accountScope({ userId, owner, venue, standing, copyAccount }: Ac
 
 /** What a person set up, kept in this browser under their own name until a service keeps it. */
 export function keeper(who: Scope, { visitor = true }: { readonly visitor?: boolean } = {}) {
-  return function kept<T>(name: string, first: T): Live<T> & { set(next: T): void } {
+  return function kept<T>(name: string, first: T): Live<T> & { set(next: T): void; again(): void } {
     const all = new Map<string, Cell<T>>();
     const empty: Known<T> = { is: 'known', value: first, at: 0 };
     const keyOf = (): string | null => {
@@ -86,6 +86,20 @@ export function keeper(who: Scope, { visitor = true }: { readonly visitor?: bool
           localStorage.setItem(key, JSON.stringify(next));
         } catch {
           // it holds for this page
+        }
+      },
+      again() {
+        const key = keyOf();
+        const one = mine();
+        if (key === null || one === null) return;
+        try {
+          const was = localStorage.getItem(key);
+          const now = was === null ? first : (JSON.parse(was) as T);
+          const known = one.read();
+          if (!('value' in known) || JSON.stringify(known.value) !== JSON.stringify(now))
+            one.set({ is: 'known', value: now, at: Date.now() });
+        } catch {
+          // unreadable: what this page holds stands
         }
       },
     };
