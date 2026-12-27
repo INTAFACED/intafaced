@@ -1,7 +1,4 @@
-t = await home('laptop');
-const p = t.page, o = new URL(p.url()).origin, out = []; const body = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' · ');
-const cut = (b, re, n = 200) => { const i = b.search(re); return i < 0 ? '-' : b.slice(i, i + n); };
-await p.waitForTimeout(2500); await t.snap('q-home'); out.push('Home signed in: ' + (await body()).slice(0, 420));
-await p.goto(o + '/trade/futures?from=film&place=charts&exit=target&layout=2', { waitUntil: 'commit' }); await p.waitForSelector('.summit .box canvas', { timeout: 20000 }); await p.waitForTimeout(3000); await t.snap('q-desk'); let b = await body(); out.push('desk signed in: ' + cut(b, /(Trading|Play money) · \$/, 170), cut(b, /Positions · \d/, 200));
-await p.reload(); await p.waitForTimeout(3000); b = await body(); out.push('reloaded: ' + cut(b, /(Trading|Play money) · \$/, 120), cut(b, /Positions · \d/, 60));
-print(JSON.stringify(out, null, 1));
+t = await home('phone');
+const p = t.page, o = new URL(p.url()).origin, out = [], bad = []; p.on('pageerror', (e) => bad.push(e.message.slice(0, 120)));
+for (const [n, u] of [['home', '/home'], ['coin', '/coin/BTC'], ['money', '/money'], ['film', '/trade/futures?from=film&place=charts&exit=target&layout=2']]) { await p.goto(o + u, { waitUntil: 'commit' }); await p.waitForTimeout(3000); await t.snap('ph-' + n); out.push(p.url().replace(o, '')); }
+print(JSON.stringify({ out, bad }));
