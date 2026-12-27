@@ -1,4 +1,0 @@
-t = await home('phone');
-const p = t.page, o = new URL(p.url()).origin, out = [], bad = []; p.on('pageerror', (e) => bad.push(e.message.slice(0, 120)));
-for (const [n, u] of [['home', '/home'], ['coin', '/coin/BTC'], ['money', '/money'], ['film', '/trade/futures?from=film&place=charts&exit=target&layout=2']]) { await p.goto(o + u, { waitUntil: 'commit' }); await p.waitForTimeout(3000); await t.snap('ph-' + n); out.push(p.url().replace(o, '')); }
-print(JSON.stringify({ out, bad }));
