@@ -12,7 +12,7 @@ const fill=(id,side,price,at,before,made)=>({fillId:id,venueClientOrderId:'0x400
 const body=recording.answers[fills].body;
 body.value=[...body.value.filter((f)=>f.symbol!=='SOL-PERP'),fill('w:1',"buy",'400',8,'0',null),fill('w:2',"sell",'460',9,'10','600'),fill('w:3',"buy",'400',10.5,'0',null),fill('w:4',"sell",'490',11,'10','900')];
 recording.answers[left].body.value=[{nonce:'1',asset:'USDC',amount:'300',destination:OWNER,status:'done',fee:{known:true,value:'0'},networkFee:{known:true,value:'1'},requestedAt:today(10),leftAt:today(10),arrivalSeconds:10,arrivedAt:today(10.01),txHash:null,askedAt:today(10)}];
-recording.answers[safe].body.result.data={namespace:'money.safe',version:1,value:{target:'0',updatedAt:1,winHandledAt:null}};
+recording.answers[safe].body.result.data={namespace:'money.safe',version:1,value:{target:'0',targetUpdatedAt:1,winHandledAt:null,bills:[],silence:{ignored:{}},dayOffered:true}};
 const browser=await chromium.launch(); const server=await replay({dist:path.resolve(process.argv[2]),recording,now:Date.now,wait:40});
 for(const [size,wide,high] of [['phone',390,844],['laptop',1440,900]]){
   const context=await browser.newContext({baseURL:server.origin,viewport:{width:wide,height:high},isMobile:size==='phone',hasTouch:size==='phone',serviceWorkers:'block',reducedMotion:'reduce'});
