@@ -1,1 +1,6 @@
-print('hi')
+const T = await open('phone'), P = T.page; await P.goto(kit.PUBLIC + '/home'); await T.settle();
+print('trades open now', kit.bookLine(await kit.venueBook(user)));
+await P.getByLabel('Search or say what to do').first().tap(); await kit.wait(600); await P.keyboard.type('short 50 dollars of ether with a stop at 5%'); await kit.wait(1500); await P.keyboard.press('Enter'); await kit.wait(2500);
+print('PREVIEW', (await P.locator('body').innerText()).split('\n').filter((x) => /×|leverage/i.test(x)));
+await P.getByRole('button', { name: /^Review/ }).last().tap(); await kit.wait(2500); await T.snap('review');
+print('REVIEW', (await P.locator('body').innerText()).split('\n').filter((x) => /×|leverage|\dx/i.test(x)));
