@@ -1,3 +1,4 @@
-await page.evaluate(()=>sessionStorage.removeItem('look2'));
-const out=[]; const h=async r=>{ if(!/preferences\.get/.test(decodeURIComponent(r.url()))) return; const s=await r.text().catch(()=>''); const i=s.search(/winHandledAt|safe/i); if(i>=0) out.push(s.slice(Math.max(0,i-200),i+500).replace(/0x[0-9a-fA-F]{6,}/g,'0x')); };
-page.on('response',h); await page.reload(); await page.waitForTimeout(18000); page.off('response',h); print(out.slice(0,2).join('\n\n'));
+await page.evaluate(()=>{ for(const k of Object.keys(localStorage)) if(/\.(seen|last-seen)$|safe-money$/.test(k)) localStorage.removeItem(k); sessionStorage.setItem('look2','older'); window.__start=1; });
+await page.reload();
+for(const s of [10,20,30]){ await page.waitForTimeout(10000); const x=await page.locator('body').innerText(); print(s+'s', x.match(/Move \$[\d,.]+ of your[^\n]*/)?.[0]??'no offer', '|', x.match(/Safe money\n[^\n]*\n[^\n]*\n?[^\n]*\n?[^\n]*/)?.[0]?.replace(/\n/g,' / '), JSON.stringify(await page.evaluate(()=>window.__g2))); }
+print(await page.evaluate(()=>Object.keys(localStorage).map(k=>k.split('.').slice(-1)[0]+':'+(k.includes('money')?localStorage.getItem(k).slice(0,200):'')).join(' ')));
