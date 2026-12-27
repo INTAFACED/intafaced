@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -33,7 +33,6 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { UserVenueRouter } from './venue-router.js';
 
-// Measured on GitHub before the change (#19370).
 const THIS_FILE = fileURLToPath(import.meta.url);
 const HERE = dirname(THIS_FILE);
 const PKG = join(HERE, '..', '..');
@@ -82,10 +81,17 @@ type PracticeTypedData = {
   readonly message: Record<string, unknown>;
 };
 
+/** One clock for the test and every process it starts: the machine's, moved on by the milliseconds in the file. A restarted process reads the same time. */
+const clockOf = (file: string | undefined) => {
+  if (!file) throw new Error('KILL_TEST_CLOCK_FILE is required');
+  return () => new Date(Date.now() + Number(readFileSync(file, 'utf8')));
+};
+
 async function runVenuePracticeChild(): Promise<void> {
   const sqliteFile = process.env.KILL_TEST_SQLITE_FILE;
   if (!sqliteFile) throw new Error('KILL_TEST_SQLITE_FILE is required');
   const chainId = Number(process.env.KILL_TEST_CHAIN_ID ?? CHAIN_ID);
+  const clock = clockOf(process.env.KILL_TEST_CLOCK_FILE);
   const store = new PracticeStore(sqliteFile);
   const venue = new PracticeVenue({
     id: PRACTICE_VENUE_ID,
@@ -93,7 +99,7 @@ async function runVenuePracticeChild(): Promise<void> {
     appEnv: 'test',
     chainId,
     deposit: null,
-    clock: () => new Date(),
+    clock,
     store,
     markets: PRACTICE_COINS,
     start: parseAmount('100000'),
@@ -107,7 +113,7 @@ async function runVenuePracticeChild(): Promise<void> {
       },
     },
   });
-  const now = Date.now();
+  const now = clock().getTime();
   for (const b of INITIAL_BOOKS) {
     venue.onBook({ coin: b.coin, timeMs: now, bids: [{ px: b.bid, sz: b.size }], asks: [{ px: b.ask, sz: b.size }] });
     venue.onPrices({
@@ -149,6 +155,7 @@ async function runSvcTradeChild(): Promise<void> {
   const venueUrl = process.env.KILL_TEST_VENUE_URL;
   const userId = process.env.KILL_TEST_USER_ID ?? USER_ID;
   if (!pgUrl || !venueUrl) throw new Error('KILL_TEST_PG_URL and KILL_TEST_VENUE_URL are required');
+  const now = clockOf(process.env.KILL_TEST_CLOCK_FILE);
   const sql = postgres(pgUrl, { max: 4, onnotice: () => undefined });
   const store = new SqlPreparedActionStore(sql);
   const door = new UserVenueDoor({
@@ -157,13 +164,13 @@ async function runSvcTradeChild(): Promise<void> {
     store,
     stepUp: { require: async () => ({ stepUpEventId: 'unused', consumedAt: null, replayed: false }) },
     builder: BUILDER,
-    now: () => new Date(),
+    now,
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP', 'ETH-PERP', 'HYPE-PERP'], PRACTICE_VENUE_ID)),
     slippageCapBps: 50,
     spreadLimitBps: 100,
     closeSlippageBps: 1000,
   });
-  const router = new UserVenueRouter({ doors: [door], store, now: () => new Date() });
+  const router = new UserVenueRouter({ doors: [door], store, now });
   const principal: Principal = {
     sub: userId,
     userId,
@@ -222,6 +229,9 @@ async function startPgProxy(targetHost: string, targetPort: number): Promise<PgP
     sockets.add(client);
     const upstream = net.createConnection({ host: targetHost, port: targetPort });
     sockets.add(upstream);
+    // Each frame is a small write of its own: without this, TCP holds the second one back for about 40 ms on every statement.
+    client.setNoDelay(true);
+    upstream.setNoDelay(true);
     let startupDone = false;
     let c2sBuf = Buffer.alloc(0);
     let s2cBuf = Buffer.alloc(0);
@@ -634,6 +644,7 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
     let db: TestDatabase;
     let tempDir: string;
     let sqliteFile: string;
+    let clockFile: string;
     let pgProxy: PgProxy;
     let venueProxy: VenueProxy;
     let venueChild: RunningChild | null = null;
@@ -662,6 +673,7 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
       const child = await spawnRole('venue-practice', {
         KILL_TEST_SQLITE_FILE: sqliteFile,
         KILL_TEST_CHAIN_ID: String(CHAIN_ID),
+        KILL_TEST_CLOCK_FILE: clockFile,
       });
       venueChild = child;
       return child;
@@ -672,6 +684,7 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
         KILL_TEST_PG_URL: proxyPgUrl(),
         KILL_TEST_VENUE_URL: `http://127.0.0.1:${venueProxy.port}`,
         KILL_TEST_USER_ID: USER_ID,
+        KILL_TEST_CLOCK_FILE: clockFile,
       });
       svcChild = child;
       return child;
@@ -735,6 +748,8 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
 
       tempDir = mkdtempSync(join(tmpdir(), 'kill-at-every-step-'));
       sqliteFile = join(tempDir, 'practice-accounts.sqlite');
+      clockFile = join(tempDir, 'clock-ahead-ms');
+      writeFileSync(clockFile, '0');
       const v = await startVenue();
       venueId = v.venueId ?? PRACTICE_VENUE_ID;
       const directVenue = await HttpUserVenue.connect({ baseUrl: `http://127.0.0.1:${v.port}`, timeoutMs: 5000 });
@@ -1050,12 +1065,17 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
       });
       expect(venueProxy.forwardedSubmits.length).toBe(submitsBefore6);
 
-      // --- Phase 3: Wait for Step 3 & Step 4b sending_until leases to expire, then complete both ---
+      // --- Phase 3: Move the clock on to the end of the Step 3 & Step 4b sending_until leases, then complete both ---
+      const clock = clockOf(clockFile);
+      const [leases] = await db.sql<{ end: Date }[]>`
+        SELECT max(sending_until) AS end FROM trade.user_venue_actions
+        WHERE user_id = ${USER_ID} AND business_key = ANY(${db.sql.array([step3Key, step4bActionKey])})`;
+      writeFileSync(clockFile, String(Math.max(0, leases!.end.getTime() - Date.now())));
       await expect
         .poll(
           async () => {
             const [row] = await db.sql<{ expired: boolean }[]>`
-              SELECT bool_and(sending_until <= ${new Date()}) AS expired
+              SELECT bool_and(sending_until <= ${clock()}) AS expired
               FROM trade.user_venue_actions
               WHERE user_id = ${USER_ID} AND business_key = ANY(${db.sql.array([step3Key, step4bActionKey])})`;
             return row?.expired === true;
