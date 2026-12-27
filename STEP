@@ -1,24 +1,14 @@
 const p = t.page;
-globalThis.sample = async (what, doIt) => {
-  await p.evaluate(() => {
-    const log = (window.__log = []);
-    const from = performance.now();
-    const go = () => {
-      const parts = [...(document.querySelector('.ph .home')?.querySelectorAll('section') ?? [])].map((s) => `${s.getAttribute('aria-label') ?? s.className.slice(0, 12)}@${Math.round(s.getBoundingClientRect().top)}`);
-      const line = `${Math.round(document.querySelector('.ph .room')?.scrollTop ?? -1)} | ${parts.join(' ')}`;
-      if (log.at(-1)?.[1] !== line) log.push([Math.round(performance.now() - from), line]);
-      if (performance.now() - from < 4000) requestAnimationFrame(go);
-    };
-    go();
-  });
-  await doIt();
-  await p.waitForTimeout(4200);
-  print(what, JSON.stringify(await p.evaluate(() => window.__log)).slice(0, 2500));
-};
-await p.goto(new URL('/coin/BTC', p.url()).href, { waitUntil: 'domcontentloaded' });
-await p.getByRole('button', { name: 'Short', exact: true }).last().click();
-await p.waitForTimeout(800);
-await p.getByLabel('Worth').fill('100');
-await p.waitForTimeout(500);
-print((await p.locator('.sh.on').last().getByRole('button').allInnerTexts()).join(' / ').slice(0, 500));
-await t.snap('phone-short');
+const names = async () => print((await p.getByRole('button').evaluateAll((l) => l.filter((x) => x.getBoundingClientRect().width).map((x) => (x.getAttribute('aria-label') ?? x.innerText).replace(/\s+/g, ' ').slice(0, 30)))).slice(-14).join(' / '));
+await names();
+await p.getByRole('button', { name: /^Review/ }).last().click();
+await p.waitForTimeout(1500);
+const hold = p.getByRole('button', { name: /^Hold to short/ }).last();
+const b = await hold.boundingBox();
+await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up();
+await p.waitForTimeout(3000);
+print(new URL(p.url()).pathname);
+await p.goto(new URL('/coin/XRP', p.url()).href, { waitUntil: 'domcontentloaded' });
+await p.waitForTimeout(6000);
+await sample('close after an address, with a trade', () => p.getByRole('button', { name: 'Close this page' }).last().click());
+await t.snap('phone-back-trade');
