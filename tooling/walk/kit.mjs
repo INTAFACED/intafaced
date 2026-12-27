@@ -1,6 +1,6 @@
 // What a walk's steps may use on GitHub's machine, under the names our beta's testers have.
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -41,9 +41,23 @@ export const units = (x) => {
   const m = /^(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,18}))?$/.exec(String(x ?? '').trim());
   return m ? BigInt(m[1].replace(/,/g, '')) * 10n ** 18n + BigInt((m[2] ?? '').padEnd(18, '0')) : null;
 };
-export async function settlePage(page) {
-  await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(noop);
-  await wait(1000);
+/** Everything the page asked for has come and nothing has been asked for 300 ms, its letters are there, and what comes up on it stands. A loop that never ends doesn't count. */
+const asking = new WeakMap();
+function hearsAsking(page) {
+  const open = new Set();
+  const now = { open, since: Date.now() };
+  asking.set(page, now);
+  page.on('request', (r) => (open.add(r), (now.since = Date.now())));
+  for (const over of ['requestfinished', 'requestfailed']) page.on(over, (r) => (open.delete(r), (now.since = Date.now())));
+}
+export async function settlePage(page, most = 10_000) {
+  const now = asking.get(page);
+  if (!now) return void (await page.waitForLoadState('networkidle', { timeout: most }).catch(noop));
+  const comes = () =>
+    document.fonts.status !== 'loaded' ||
+    document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity);
+  for (const end = Date.now() + most; Date.now() < end; await wait(100))
+    if (!now.open.size && Date.now() - now.since > 300 && !(await page.evaluate(comes).catch(() => true))) return;
 }
 
 let venue = null;
@@ -97,20 +111,88 @@ async function mailedCode(email, purpose, before = null) {
   return fail(`no ${purpose} mail reached the TEST mailbox`);
 }
 
+/**
+ * There is no graphics chip on this machine: every picture the page draws costs processor time, sixty times a second, and most of them nobody
+ * looks at. So the page draws when it is told to: eight times a second while a step runs, which its own liquid still takes for motion (it gives up
+ * at 200 ms), and not at all between two steps. Then the whole browser stands still, as in a laptop that is closed for a moment.
+ */
+const FPS = 8;
 let browser = null;
-/** One person's browser at one size. `state` and `credentials` come from another one's keep(). */
-export async function openTester({ size = 'laptop', state = null, credentials = [], shotName = (x) => `${size}-${x}.png` } = {}) {
-  if (!SIZES[size]) fail(`no screen size ${size}`);
+let root = null;
+let opening = Promise.resolve();
+/** The pictures of all pages go one after the other: two at once and the browser's graphics process ends itself. */
+let turn = Promise.resolve();
+let asleep = false;
+const pages = new Set();
+async function start() {
   const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
-  browser ??= await chromium.launch({
-    channel: 'chromium',
-    args: ['--disable-gpu', `--host-resolver-rules=MAP ${HOST}:443 ${here.door}`, `--ignore-certificate-errors-spki-list=${here.spki}`],
+  browser = await chromium.launch({
+    args: [
+      '--disable-gpu',
+      '--enable-begin-frame-control',
+      '--run-all-compositor-stages-before-draw',
+      `--host-resolver-rules=MAP ${HOST}:443 ${here.door}`,
+      `--ignore-certificate-errors-spki-list=${here.spki}`,
+    ],
   });
-  const ctx = await browser.newContext({ ...SIZES[size], ...(state && { storageState: state }) });
-  const page = await ctx.newPage();
+  root = await browser.newBrowserCDPSession();
+}
+/** A window of its own whose pictures wait to be asked for. */
+async function windowOf(options) {
+  if (!browser) await start();
+  const known = async () => (await root.send('Target.getBrowserContexts')).browserContextIds;
+  const before = await known();
+  const ctx = await browser.newContext(options);
+  const browserContextId = (await known()).find((id) => !before.includes(id));
+  const [page] = await Promise.all([
+    ctx.waitForEvent('page'),
+    root.send('Target.createTarget', { url: 'about:blank', browserContextId, enableBeginFrameControl: true }),
+  ]);
+  const cdp = await ctx.newCDPSession(page);
+  let fps = FPS;
+  /** One picture. */
+  const frame = (more = {}) => (turn = turn.catch(noop).then(() => cdp.send('HeadlessExperimental.beginFrame', { interval: 1000 / fps, ...more })));
+  pages.add(page);
+  (async () => {
+    for (; !page.isClosed(); await wait(1000 / fps)) if (!asleep) await frame().catch(noop);
+    pages.delete(page);
+  })();
+  return { ctx, page, cdp, frame, draws: (n = FPS) => (fps = n) };
+}
+let stopped = [];
+function signal(name) {
+  for (const id of stopped)
+    try {
+      process.kill(id, name);
+    } catch {}
+}
+/** Between two steps nobody looks: the browser stands still and costs nothing. */
+export async function rest() {
+  if (!root || stopped.length) return;
+  asleep = true;
+  await turn.catch(noop);
+  stopped = (await root.send('SystemInfo.getProcessInfo')).processInfo.map((p) => p.id).filter((id) => id > 1);
+  signal('SIGSTOP');
+}
+/** It goes on, and the step begins when the page has caught up with what it missed. */
+export async function wake() {
+  if (!stopped.length) return;
+  signal('SIGCONT');
+  stopped = [];
+  asleep = false;
+  await Promise.all([...pages].map((page) => settlePage(page, 3000)));
+}
+/** One person's browser at one size. `state` and `credentials` come from another one's keep(). */
+export async function openTester({ size = 'laptop', state = null, credentials = [], shotName = (x) => `${size}-${x}.webp` } = {}) {
+  if (!SIZES[size]) fail(`no screen size ${size}`);
+  // One after the other: a window is known by the one id that is new.
+  const made = opening.catch(noop).then(() => windowOf({ ...SIZES[size], ...(state && { storageState: state }) }));
+  opening = made;
+  const { ctx, page, cdp, frame, draws } = await made;
   // Nothing else runs on this machine: what isn't there after 20 seconds isn't coming, and the step says so at once.
   page.setDefaultTimeout(20_000);
   page.setDefaultNavigationTimeout(LONG);
+  hearsAsking(page);
   let wallet = null;
   page.on('response', async (r) => {
     if (!/embeddedWallet\.(?:status|create)(?:\?|$)/.test(r.url()) || !r.ok()) return;
@@ -118,7 +200,6 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
     const made = (Array.isArray(said) ? said[0] : said)?.result?.data?.wallet;
     if (made?.address) wallet = { address: made.address, id: String(made.providerWalletId ?? '') };
   });
-  const cdp = await ctx.newCDPSession(page);
   await cdp.send('WebAuthn.enable');
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: {
@@ -131,11 +212,24 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
     },
   });
   for (const credential of credentials) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential });
+  /** A tenth of the same picture as PNG, and quicker made. `shot` as page.screenshot takes it: `fullPage`, `clip` and the rest. */
+  const webp = { format: 'webp', quality: 80 };
+  const taken = async ({ fullPage = false, clip = null, ...other }) => {
+    if (Object.keys(other).length) return page.screenshot({ type: 'jpeg', quality: 80, fullPage, ...(clip && { clip }), ...other });
+    if (!fullPage && !clip) {
+      const { screenshotData } = await frame({ screenshot: webp });
+      if (screenshotData) return Buffer.from(screenshotData, 'base64');
+    }
+    const { cssContentSize } = await cdp.send('Page.getLayoutMetrics');
+    const part = clip ?? (fullPage ? { x: 0, y: 0, width: cssContentSize.width, height: cssContentSize.height } : null);
+    const { data } = await cdp.send('Page.captureScreenshot', { ...webp, ...(part && { clip: { ...part, scale: 1 }, captureBeyondViewport: true }) });
+    return Buffer.from(data, 'base64');
+  };
   const snap = async (name, shot = {}) => {
-    const file = shotName(String(name).replace(/\.png$/, ''));
+    const file = shotName(String(name).replace(/\.(png|webp|jpe?g)$/, ''));
     if (size === 'laptop') await page.mouse.move(SIZES.laptop.viewport.width / 2, SIZES.laptop.viewport.height - 10);
     await wait(400);
-    await page.screenshot({ ...shot, path: path.join(here.out, file) });
+    writeFileSync(path.join(here.out, file), await taken(shot));
     return file;
   };
   return {
@@ -144,6 +238,8 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
     page,
     size,
     snap,
+    draws,
+    go: (to) => go(page, to),
     newestCode: async (email, purpose) => newestCode(email, purpose),
     mailedCode,
     settle: () => settlePage(page),
@@ -154,6 +250,19 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
     madeWallet: () => wallet,
     wallet: () => wallet,
   };
+}
+/** The rooms by the buttons that lead there. */
+const ROOMS = { '/home': 'Home', '/trade': 'Markets', '/money': 'Money', '/money/activity': 'Activity', '/trade/futures': 'Desk' };
+/** Walks to a room as a person does, by its button, for a fifth of what a page that loads anew costs. Where no button leads there it loads. */
+async function go(page, to) {
+  const door = page.locator('nav, header, .rail').getByText(ROOMS[to] ?? '', { exact: true }).or(page.getByRole('button', { name: ROOMS[to], exact: true })).first();
+  const stands = (u) => u.pathname === to;
+  if (ROOMS[to] && !stands(new URL(page.url())) && (await vis(door))) {
+    await door.click();
+    if (await page.waitForURL(stands, { timeout: 3000 }).then(() => true, noop)) return settlePage(page);
+  }
+  await page.goto(PUBLIC + to);
+  return settlePage(page);
 }
 
 const letIn = async (page, what) => {
@@ -193,6 +302,24 @@ export async function signIn(t, who) {
   if (await asks.isVisible()) await field(p, 'The 6 digits').fill(await t.mailedCode(who.email, 'new-device-code', before));
   await letIn(p, 'after the password');
   await t.settle();
+}
+/** Signs in with the same call the sign-in page makes, without drawing that page. Whether the page itself works, signIn() shows. */
+export async function comeIn(t, who) {
+  await t.page.goto(`${PUBLIC}/api/identity/trpc/auth.login`);
+  return t.page.evaluate(
+    (body) =>
+      fetch('/api/identity/trpc/auth.login', { method: 'POST', headers: { 'content-type': 'application/json' }, body }).then(
+        async (r) => r.ok && Boolean((await r.json())?.result?.data?.accessToken),
+      ),
+    JSON.stringify({ identifier: who.email, password: who.password }),
+  );
+}
+/** The tester's Home at one size, signed in. */
+export async function home(t, who) {
+  await t.page.goto(`${PUBLIC}/`);
+  await t.settle();
+  if (await vis(btn(t.page, 'Sign in').first())) await signIn(t, who);
+  return t;
 }
 /** Waits for the wallet the app makes and the play money it is given. */
 export async function getFunded(t) {
