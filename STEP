@@ -1,3 +1,6 @@
-await page.keyboard.press('Escape');
-const all = await page.locator('input').evaluateAll(els => els.map((e,i) => [i, e.placeholder, e.getAttribute('aria-label'), e.value.slice(0,6), !!e.offsetParent]));
-return JSON.stringify(all);
+const box = page.getByPlaceholder('Public address');
+await box.fill('0x010461c14e146ac35fe42271bdc1134ee31c703a');
+await page.getByRole('button', { name: 'Read account' }).click();
+await page.waitForTimeout(12000);
+await t.snap('read-laptop');
+return (await page.locator('body').innerText()).slice(0,4000);
