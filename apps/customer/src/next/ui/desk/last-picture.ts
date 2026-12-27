@@ -14,9 +14,13 @@ export const OPEN =
 export const waits = (box: Element): boolean =>
   !!box.querySelector('.pending[role=status]') ||
   [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
-const BUSY = `${OPEN},.later.over,.workArea[inert],.waitReady,.stopResult,.boxBroken`,
+// An order that is being written stands as lines on the chart too.
+const BUSY = `${OPEN},.orderForm[data-open],.later.over,.workArea[inert],.waitReady,.stopResult,.boxBroken`,
   FLOATS = 'dialog,[popover],[role=tooltip],.notice,.foot .warn,script,style';
 
+/** What a box is. Its name says only what it once came as: every box can be changed into another one. */
+const takesOrders = (box: Element): boolean => !!box.querySelector('.ticket, .orderForm');
+const draws = (box: Element): boolean => !!box.querySelector('.chart');
 /** Everything on it is there and of now, and nobody is in the middle of something. */
 export function stands(desk: HTMLElement): boolean {
   const boxes = [...desk.querySelectorAll<HTMLElement>('.box:not([hidden])')];
@@ -26,9 +30,7 @@ export function stands(desk: HTMLElement): boolean {
     !!desk.querySelector('.foot:not(.old, .waking)') &&
     !desk.querySelector(BUSY) &&
     !boxes.some(waits) &&
-    boxes
-      .filter((one) => one.dataset['box']?.startsWith('chart'))
-      .every((one) => [...one.querySelectorAll<Drawn>('canvas')].some((c) => c.candles))
+    boxes.filter(draws).every((one) => [...one.querySelectorAll<Drawn>('canvas')].some((c) => c.candles))
   );
 }
 
@@ -39,7 +41,8 @@ export function asOld(copy: HTMLElement, at: number): void {
   for (const one of copy.querySelectorAll('.ladder, .printsList')) one.classList.add('before');
   // What somebody typed was for then.
   for (const one of copy.querySelectorAll('input')) one.removeAttribute('value');
-  for (const ticket of copy.querySelectorAll('.box[data-box^=ticket]')) {
+  for (const ticket of copy.querySelectorAll('.box')) {
+    if (!takesOrders(ticket)) continue;
     const words = document.createTreeWalker(ticket, NodeFilter.SHOW_TEXT);
     // Room as wide as the figure was, so nothing moves up.
     while (words.nextNode()) {
@@ -74,7 +77,7 @@ export async function take(user: string | null, market: string): Promise<(Omit<S
       return [x / innerWidth, y / innerHeight, width / innerWidth, height / innerHeight];
     },
     boxes = [...desk.querySelectorAll<HTMLElement>('.box:not([hidden])')]
-      .filter((one) => !one.dataset['box']?.startsWith('ticket'))
+      .filter((one) => !takesOrders(one))
       .map((one) => ({ is: one.dataset['box'] ?? '', at: place(one), words: wordsOf(one) })),
     foot = place(desk.querySelector('.foot')!),
     is = sign(user);

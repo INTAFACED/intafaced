@@ -1,6 +1,6 @@
 /** Takes the last picture of a room (`last-picture.ts`) once nobody looks, or for a while nobody touches the page. */
 import { keptHere } from '../../shared/kept-here';
-import { nameOf, STORE, type Draw } from './last-picture';
+import { nameOf, STORE, sweep, type Draw } from './last-picture';
 
 /** So long nobody touched anything: what takes a moment of the page's time is felt by nobody then. */
 export const QUIET_MS = 8_000;
@@ -15,15 +15,6 @@ interface Now {
   readonly user: string | null;
   readonly whose: string | null;
 }
-/** Takes away every file but the one that this person's note names. */
-async function sweep(user: string | null): Promise<void> {
-  const note = keptHere.get(nameOf(user));
-  if (note === null) return void (await caches.delete(STORE));
-  const mine = (JSON.parse(note) as { in: readonly [store: string, file: string] }).in[1],
-    all = await caches.open(STORE);
-  for (const one of await all.keys()) if (new URL(one.url).pathname !== mine) await all.delete(one);
-}
-
 export function takes(now: () => Now, draw: Draw): () => void {
   let touched = Date.now(),
     taken = 0,
@@ -51,7 +42,7 @@ export function takes(now: () => Now, draw: Draw): () => void {
         // no room for the note: then none is better than an old one
         keptHere.drop(name);
       }
-      await sweep(now().user);
+      await sweep();
     } catch {
       // this browser can't draw one, or keeps nothing
       over = true;
@@ -72,7 +63,7 @@ export function takes(now: () => Now, draw: Draw): () => void {
   document.addEventListener('visibilitychange', left);
   // A file may have stayed behind when a page was closed in the middle. A new one waits until that is cleared away.
   busy = true;
-  void (typeof caches !== 'undefined' && now().whose !== null ? sweep(now().user) : Promise.resolve())
+  void sweep()
     .catch(() => undefined)
     .then(() => {
       busy = false;

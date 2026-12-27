@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
-import { FRAME } from '../base/first-picture';
 import { TOO_OLD_MS as shownFor } from '../frame/last';
 import { createLastPicture, TOO_OLD_MS, type Draw } from './last-picture';
 import { EVERY_MS, QUIET_MS } from './last-picture-take';
@@ -77,7 +76,6 @@ beforeEach(() => {
 afterEach(() => {
   for (const stop of stops.splice(0)) stop();
   localStorage.clear();
-  document.getElementById(FRAME)?.remove();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -135,14 +133,11 @@ it('is gone at sign-out, at another account and for the next person', async () =
   ann.account.set(null);
   ann.account.set('ann:one');
   expect(kept()).toEqual([ANN]);
-  document.documentElement.append(Object.assign(document.createElement('div'), { id: FRAME }));
   expect(files()).toHaveLength(1);
   ann.account.set('ann:copy');
   expect(kept()).toEqual([]);
   await vi.advanceTimersByTimeAsync(5);
   expect(files()).toEqual([]);
-  // Also the one that still stood on the page.
-  expect(document.getElementById(FRAME)).toBeNull();
 
   see('visible');
   await vi.advanceTimersByTimeAsync(20_000);
@@ -175,7 +170,8 @@ it('is gone at sign-out, at another account and for the next person', async () =
   localStorage.setItem(ANN, note('ann:one', 'ann'));
   const again = visit('ben');
   expect(kept()).toEqual([BEN]);
-  expect(files()).toEqual([]);
+  await vi.advanceTimersByTimeAsync(5);
+  expect(files()).toEqual(['/last-picture/ben']);
   // A file that no note names stayed behind when a page was closed in the middle.
   store = new Map([
     ['/last-picture/ben', 'his'],
@@ -184,6 +180,80 @@ it('is gone at sign-out, at another account and for the next person', async () =
   see('visible');
   await again.keep(picture);
   expect(files()).toEqual(['/last-picture/ben']);
+});
+
+// Catches: a picture that stays on the page, and its file on the device, because another tab had already taken the note away or a page was closed before
+// it wrote one.
+it.each<[string, (now: ReturnType<typeof visit>) => void]>([
+  ['somebody signs out', () => forgetDeviceSessionKeys()],
+  ['nobody is signed in any more', (now) => (now.userId.set(null), now.account.set(null))],
+  ['somebody else is', (now) => (now.userId.set('ben'), now.account.set('ben:one'))],
+  ['they hide their amounts', (now) => now.hidden.set(true)],
+  ['their account changes', (now) => now.account.set('ann:copy')],
+])('takes the picture and its file away when %s, whether or not a note is left', async (what, change) => {
+  for (const left of [true, false]) {
+    const away = vi.fn(),
+      ann = visit('ann');
+    window.__ifcFrame = { who: 'ann', away } as never;
+    if (left) localStorage.setItem(ANN, note('ann:one', 'ann'));
+    store = new Map([['/last-picture/ann', 'hers']]);
+    change(ann);
+    await vi.advanceTimersByTimeAsync(5);
+    // A new account of theirs is seen by its note: without one the other tab, which took it away, has told this page (`frame/last.ts`).
+    if (left || what !== 'their account changes') expect([away.mock.calls.length > 0, files(), kept()]).toEqual([true, [], []]);
+    for (const stop of stops.splice(0)) stop();
+    localStorage.clear();
+  }
+});
+it('clears a file without a note away at the next visit, whoever that is', async () => {
+  for (const user of ['ann', 'ben', null]) {
+    store = new Map([['/last-picture/ann', 'hers']]);
+    visit(user);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(files()).toEqual([]);
+  }
+});
+
+// Catches: the wallet before in a tab that nobody looked at since, whose picture is then the first thing after a reload, with other money in it.
+it('is left only by a tab that stands on the account they chose last', async () => {
+  const first = visit('ann');
+  await first.keep(picture);
+  const second = visit('ann');
+  await second.keep(picture);
+  second.account.set(null);
+  second.account.set('ann:two');
+  // The first tab has heard nothing of it. It may lose its wallet for a moment and have it back.
+  first.account.set(null);
+  first.account.set('ann:one');
+  stops.splice(1).forEach((stop) => stop());
+  await leaves();
+  expect(kept()).toEqual([]);
+  expect(files()).toEqual([]);
+  // One that opened before the change, and knew its wallet only after it.
+  const late = visit('ann', null);
+  localStorage.setItem(ANN.replace('picture', 'account'), 'ann:three');
+  late.account.set('ann:one');
+  see('visible');
+  await late.keep(picture);
+  await leaves();
+  expect(kept()).toEqual([]);
+  // And whoever really changes it there has it again.
+  late.account.set('ann:four');
+  see('visible');
+  await vi.advanceTimersByTimeAsync(20_000);
+  await leaves();
+  expect(JSON.parse(localStorage.getItem(ANN)!)).toMatchObject({ account: 'ann:four' });
+  // A person who signs out and in again in this tab is no newcomer to it.
+  forgetDeviceSessionKeys();
+  late.userId.set(null);
+  late.account.set(null);
+  expect(Object.keys(localStorage)).toEqual([]);
+  late.userId.set('ann');
+  late.account.set('ann:four');
+  see('visible');
+  await vi.advanceTimersByTimeAsync(20_000);
+  await leaves();
+  expect(kept()).toEqual([ANN]);
 });
 
 // Catches: somebody's screen that stays on a device for good because they never came back: only its own person would have taken it away.

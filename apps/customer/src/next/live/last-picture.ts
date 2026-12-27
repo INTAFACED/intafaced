@@ -3,12 +3,12 @@
  * to look at: no order, review or size can read anything out of it.
  *
  * It belongs to one person and one account, as their own screen does. Whoever signs out, in any tab, changes the account or hides their amounts takes it away,
- * and nobody finds the one of somebody else. After seven days it goes the next time the app opens, whoever opens it. Here stands whose it is and when it goes. How it is taken comes later, in a file of its own
- * (`last-picture-take.ts`), because nobody waits for that.
+ * and nobody finds the one of somebody else. After seven days it goes the next time the app opens, whoever opens it. Another tab may have taken the note
+ * away already, so nothing here asks whether there was one. How it is taken comes later, in a file of its own (`last-picture-take.ts`), because nobody waits
+ * for that.
  */
 import { onForgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { keptHere } from '../../shared/kept-here';
-import { FRAME } from '../base/first-picture';
 import type { Store } from './store';
 
 /**
@@ -16,8 +16,15 @@ import type { Store } from './store';
  * in `localStorage` is read before the page's first picture, so nothing large belongs there.
  */
 export const STORE = 'intafaced.last-picture';
-export const nameOf = (user: string | null): string => `intafaced.next.${user ?? 'visitor'}.last-picture`;
-const NAME = /^intafaced\.next\..+\.last-picture$/;
+const own = (user: string | null, name: string): string => `intafaced.next.${user ?? 'visitor'}.${name}`;
+export const nameOf = (user: string | null): string => own(user, 'last-picture');
+const NOTE = /^intafaced\.next\..+\.last-picture$/;
+/**
+ * The account this person chose last on this device. The tab in which it changes says so, because another one goes on standing on the account before: that one
+ * may not leave a picture any more.
+ */
+export const chosenOf = (user: string | null): string => own(user, 'last-account');
+const CHOSEN = /^intafaced\.next\..+\.last-account$/;
 const AFTER_MS = 4_000;
 /** After this long it isn't shown any more (`frame/last.ts`, which comes alone and so says it for itself), and nobody has to come back for it to go. */
 export const TOO_OLD_MS = 7 * 24 * 3_600_000;
@@ -28,6 +35,22 @@ const old = (note: string | null): boolean => {
     return true;
   }
 };
+const notes = (is = NOTE): string[] => keptHere.names().filter((name) => is.test(name));
+const fileOf = (note: string | null): string[] => {
+  try {
+    return [(JSON.parse(note!) as { in: readonly [store: string, file: string] }).in[1]];
+  } catch {
+    return [];
+  }
+};
+/** Takes away every file that no note names. A file is written before its note, and a page may be closed in between. */
+export async function sweep(): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  const named = notes().flatMap((name) => fileOf(keptHere.get(name)));
+  if (!named.length) return void (await caches.delete(STORE));
+  const all = await caches.open(STORE);
+  for (const one of await all.keys()) if (!named.includes(new URL(one.url).pathname)) await all.delete(one);
+}
 
 export interface Whose {
   /** Null for a visitor, and as long as nobody knows. */
@@ -45,31 +68,53 @@ export function createLastPicture({ userId, visits, account, hidden }: Whose) {
   /** Whose screen this is. Null: nobody can say it yet, or it may not be kept. */
   const whose = (): string | null => {
     if (hidden.read()) return null;
-    if (userId.read() !== null) return account.read();
-    return visits.read() ? 'visitor' : null;
+    const user = userId.read(),
+      now = account.read();
+    if (user === null) return visits.read() ? 'visitor' : null;
+    return now !== null && keptHere.get(chosenOf(user)) === now ? now : null;
   };
-  const forget = (but?: string): void => {
-    let gone = false;
-    for (const name of keptHere.names())
-      if (NAME.test(name) && name !== but) {
-        keptHere.drop(name);
-        gone = true;
-      }
-    if (!gone) return;
-    // Also the one that may still stand on this page.
-    document.getElementById(FRAME)?.remove();
-    if (typeof caches !== 'undefined') caches.delete(STORE).catch(() => undefined);
+  /** The notes, the files and the picture that may stand on this page right now, each by itself. */
+  const forget = (): void => {
+    for (const name of notes()) keptHere.drop(name);
+    window.__ifcFrame?.away?.();
+    sweep().catch(() => undefined);
+  };
+  /** Whoever isn't here any more leaves nothing. */
+  const only = (user: string | null): void => {
+    for (const name of [...notes(), ...notes(CHOSEN)]) if (name !== nameOf(user) && name !== chosenOf(user)) keptHere.drop(name);
+    if (window.__ifcFrame?.who !== user) window.__ifcFrame?.away?.();
+    sweep().catch(() => undefined);
+  };
+  /** Whom this tab knew last (null: a visitor), and which account of theirs. */
+  let was: string | null | undefined,
+    had: string | null = null,
+    /** The chosen accounts when this tab began: what another one wrote since is newer than what this one opened with. */
+    began = new Map<string, string | null>();
+  const signedOut = (): void => {
+    for (const name of notes(CHOSEN)) keptHere.drop(name);
+    began.clear();
+    forget();
   };
   const look = (): void => {
-    if (hidden.read()) return forget();
     const user = userId.read(),
-      mine = nameOf(user),
-      now = account.read();
-    if (user === null && !visits.read()) return;
-    // Also when the server says that nobody is signed in any more, though nobody signed out.
-    forget(mine);
-    // What a note begins with says whose it is.
-    if (user !== null && now !== null && keptHere.get(mine)?.startsWith(`{"account":${JSON.stringify(now)},`) === false) forget();
+      now = account.read(),
+      // Until the server has answered nobody can say it.
+      who = user ?? (visits.read() ? null : undefined);
+    if (who !== was) {
+      // Somebody was signed in here a moment ago.
+      if (was) signedOut();
+      if (who !== undefined) only(who);
+      was = who;
+      had = null;
+    }
+    if (user !== null && now !== null) {
+      const chosen = chosenOf(user);
+      if (now !== had && (had !== null || keptHere.get(chosen) === (began.get(chosen) ?? null))) keptHere.set(chosen, now);
+      had = now;
+      // What a note begins with says whose it is.
+      if (keptHere.get(chosen) === now && keptHere.get(nameOf(user))?.startsWith(`{"account":${JSON.stringify(now)},`) === false) forget();
+    }
+    if (hidden.read()) forget();
   };
 
   function keep(draw: Draw): () => void {
@@ -92,16 +137,11 @@ export function createLastPicture({ userId, visits, account, hidden }: Whose) {
     };
   }
   function start(): () => void {
+    began = new Map(notes(CHOSEN).map((name) => [name, keptHere.get(name)]));
     // Before anybody has said who this is.
-    if (keptHere.names().some((name) => NAME.test(name) && old(keptHere.get(name)))) forget();
+    if (notes().some((name) => old(keptHere.get(name)))) forget();
     look();
-    const stops = [
-      userId.watch(look),
-      visits.watch(look),
-      account.watch(look),
-      hidden.watch(look),
-      onForgetDeviceSessionKeys(() => forget()),
-    ];
+    const stops = [userId.watch(look), visits.watch(look), account.watch(look), hidden.watch(look), onForgetDeviceSessionKeys(signedOut)];
     return () => {
       for (const stop of stops) stop();
     };

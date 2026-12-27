@@ -19,6 +19,8 @@ export interface Frame {
   over: boolean;
   /** Their last picture stands over all of it. */
   shown: boolean;
+  /** They pressed something while it stood there: they want the real desk, the moment that is on the page. */
+  touched: boolean;
   /** Draws the first picture, once. */
   begin(): void;
   /** It had the boxes. */
@@ -52,8 +54,12 @@ export interface Frame {
   told?: (same: boolean) => void;
   /** Hears that the server has said who this is (`last.ts`). */
   known?: () => void;
-  /** The real desk is whole. True when it goes on standing there for a moment and leaves by itself. */
-  stays?: (desk: Element) => boolean;
+  /** The real desk is whole, or something else stands there. True when their last picture goes on lying there for a moment and leaves by itself. */
+  stays?: (desk?: Element | null) => boolean;
+  /** Takes their last picture out of sight at once, for whatever reason (`last.ts`). */
+  away?: () => void;
+  /** Hears of every key before anything else on the page. */
+  key?: (e: KeyboardEvent) => void;
 }
 declare global {
   interface Window {

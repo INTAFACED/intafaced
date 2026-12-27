@@ -1,0 +1,292 @@
+// @vitest-environment happy-dom
+/**
+ * Every way in which somebody's last picture leaves, each before it is there, while it stands alone, over the real desk that isn't whole yet, and when half
+ * of it is gone; each with and without a finger on it. The rules are three: nobody sees it any more, nothing brings it back, and what was meant for it never
+ * reaches the desk behind it.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
+import { FRAME } from '../base/first-picture';
+import { sizeAhead } from '../base/size';
+import { chosenOf, createLastPicture, nameOf } from '../live/last-picture';
+import type { Store } from '../live/store';
+import first from './first';
+import last, { type Shown } from './last';
+import { sign } from './sign';
+
+const ANN = '0f6c1c5e-0000-4000-8000-00000000000a',
+  BEN = '0f6c1c5e-0000-4000-8000-00000000000b',
+  VIEW = 'intafaced.customer.view.v1';
+const WHEN = ['not there yet', 'just shown', 'over a desk that is still coming', 'half gone'] as const;
+type When = (typeof WHEN)[number];
+
+const here = <T>(first: T): Store<T> & { set(next: T): void } => {
+  let now = first;
+  const all = new Set<() => void>();
+  return { read: () => now, watch: (f) => (all.add(f), () => void all.delete(f)), set: (next) => ((now = next), all.forEach((f) => f())) };
+};
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const host = () => document.getElementById(FRAME);
+const image = () => host()?.shadowRoot?.querySelector('img') ?? null;
+const seen = () => !!image() && image()!.style.opacity !== '0';
+/** The finger is still on the picture, though nobody sees that any more. */
+const catches = () => !!image() && image()!.style.pointerEvents === 'auto' && image()!.style.clipPath === 'none';
+const send = (what: string, on: EventTarget = window) => on.dispatchEvent(new Event(what, { bubbles: true, composed: true }));
+const key = (type: 'keydown' | 'keyup', code: string, more: KeyboardEventInit = {}) =>
+  document.body.dispatchEvent(new KeyboardEvent(type, { code, key: code.replace('Key', ''), bubbles: true, cancelable: true, ...more }));
+
+/** What the real desk hears. */
+let hears: string[] = [];
+const listen = (e: Event) => void hears.push(`${e.type} ${(e as KeyboardEvent).code}`);
+const box = (name: string, words: number) =>
+  `<div class="box" data-box="${name}" data-at="${name === 'account1' ? '0,0.1,0.2,0.3' : '0.5,0.1,0.2,0.3'}"><div class="boxHost"><section class="panel">${'7'.repeat(words)}</section></div></div>`;
+const stand = async (inside: string) => {
+  document.getElementById('root')!.innerHTML = `<div class="summit">${inside}</div>`;
+  for (const what of ['keydown', 'keyup']) window.addEventListener(what, listen, true);
+  await wait(5);
+};
+const coming = () =>
+    stand(box('account1', 0) + box('orders1', 0) + '<div class="box"><div class="boxHost"><p class="pending"></p></div></div>'),
+  half = () => stand(box('account1', 0) + box('orders1', 100)),
+  whole = () => stand(box('account1', 40) + box('orders1', 100));
+
+let app: ReturnType<typeof visit>;
+const visit = () => {
+  const who = { userId: here<string | null>(ANN), account: here<string | null>('one'), visits: here(false), hidden: here(false) };
+  return { ...who, stop: createLastPicture(who).start() };
+};
+let says: (who: string | null) => Promise<void>;
+/** Opens the page and goes on until that moment. */
+async function open(when: When): Promise<void> {
+  document.body.innerHTML = '<div id="root"></div>';
+  const asked: { tell?: (userId: string | null) => void } = {};
+  first({ sheets: [], asked, last: '/last.js', version: 'one' });
+  last(window.__ifcFrame!);
+  app = visit();
+  says = async (who) => (asked.tell!(who), await wait(5));
+  await wait(5);
+  if (when === 'not there yet') return expect(seen()).toBe(false);
+  await says(ANN);
+  if (when === 'over a desk that is still coming') await coming();
+  if (when === 'half gone') await half();
+  expect(seen()).toBe(true);
+}
+/** The rest of the visit. Nothing of the picture may come back in it. */
+async function goesOn(when: When): Promise<void> {
+  if (when === 'not there yet') await says(ANN);
+  expect(seen()).toBe(false);
+  if (when !== 'half gone') await half();
+  for (let ms = 0; ms < 3_000; ms += 40) {
+    await wait(40);
+    expect(seen()).toBe(false);
+  }
+  expect(host()).toBeNull();
+}
+/** A change that another tab made: this one hears of it, but nothing in it did that. */
+const elsewhere = (change: () => void) => () => {
+  change();
+  window.dispatchEvent(new StorageEvent('storage'));
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('requestAnimationFrame', (draw: () => void) => setTimeout(draw, 1));
+  for (const side of ['clientWidth', 'clientHeight'])
+    Object.defineProperty(HTMLElement.prototype, side, { configurable: true, get: () => 900 });
+  HTMLImageElement.prototype.decode = () => Promise.resolve();
+  vi.stubGlobal('caches', {
+    match: () => Promise.resolve({ blob: () => Promise.resolve('hers') }),
+    open: () => Promise.resolve({ keys: () => Promise.resolve([]) }),
+    delete: () => Promise.resolve(true),
+  });
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((file) => `blob:${String(file)}`);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const [x = 0, y = 0, w = 0, h = 0] = (this.getAttribute('data-at') ?? '').split(',').map(Number);
+    return new DOMRect(x * innerWidth, y * innerHeight, w * innerWidth, h * innerHeight);
+  });
+  sessionStorage.clear();
+  localStorage.clear();
+  sizeAhead('desk');
+  localStorage.setItem(`intafaced.next.${ANN}.last-seen`, '{}');
+  localStorage.setItem(chosenOf(ANN), 'one');
+  const one: Shown & { account: string } = {
+    account: 'one',
+    at: Date.now() - 60_000,
+    sign: sign(ANN),
+    market: 'BTC-PERP',
+    boxes: [
+      { is: 'account1', at: [0, 0.1, 0.2, 0.3], words: 40 },
+      { is: 'orders1', at: [0.5, 0.1, 0.2, 0.3], words: 100 },
+    ],
+    foot: [0, 0.97, 1, 0.03],
+    in: ['store', '/last-picture/hers'],
+  };
+  localStorage.setItem(nameOf(ANN), JSON.stringify(one));
+  hears = [];
+});
+afterEach(() => {
+  app.stop();
+  host()?.remove();
+  for (const what of ['keydown', 'keyup']) window.removeEventListener(what, listen, true);
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const REASONS: [string, () => void][] = [
+  ['a sign-out here', () => forgetDeviceSessionKeys()],
+  ['a sign-out in another tab', elsewhere(() => (localStorage.removeItem(nameOf(ANN)), localStorage.removeItem(chosenOf(ANN))))],
+  ['a sign-out in another tab, heard by the app first', () => (localStorage.removeItem(nameOf(ANN)), app.userId.set(null))],
+  ['somebody else here', () => (app.userId.set(BEN), app.account.set('his'))],
+  ['somebody else in another tab', elsewhere(() => (localStorage.removeItem(nameOf(ANN)), localStorage.setItem(nameOf(BEN), '{}')))],
+  ['another account here', () => app.account.set('two')],
+  [
+    'another account in another tab, which has a picture of that already',
+    elsewhere(() => localStorage.setItem(nameOf(ANN), localStorage.getItem(nameOf(ANN))!.replace('"one"', '"two"').replace('hers', 'new'))),
+  ],
+  ['hidden amounts here', () => app.hidden.set(true)],
+  ['hidden amounts in another tab', elsewhere(() => localStorage.setItem(VIEW, '{"hideBalances":true}'))],
+  // The other tab was told first, and took the note away before this one asks.
+  ['hidden amounts here, after another tab', () => (localStorage.removeItem(nameOf(ANN)), app.hidden.set(true))],
+];
+
+// Catches: old amounts over a desk that somebody signed out of, hid or changed the account of, in this tab or in another one.
+describe.each(WHEN)('a picture that is %s', (when) => {
+  it.each(REASONS)('is gone at once with %s', async (_, happens) => {
+    await open(when);
+    happens();
+    await goesOn(when);
+  });
+
+  // Catches: the same while a finger lies on it. It would press what the real desk has there.
+  if (when !== 'not there yet')
+    it.each(REASONS)('stays under the finger with %s', async (_, happens) => {
+      await open(when);
+      send('pointerdown', host()!);
+      happens();
+      expect([seen(), catches()]).toEqual([false, true]);
+      await whole();
+      await wait(300);
+      expect([seen(), catches()]).toEqual([false, true]);
+      send('pointerup', host()!);
+      await wait(400);
+      expect(catches()).toBe(true);
+      await wait(200);
+      expect(host()).toBeNull();
+    });
+});
+
+// Catches: a press that began on the picture, or before there was any, and ends on a button of the real desk.
+it.each(WHEN)('keeps a press to itself: %s', async (when) => {
+  await open(when);
+  send('pointerdown', when === 'not there yet' ? document.body : host()!);
+  if (when === 'not there yet') await says(ANN);
+  // Without a desk there is nothing better to see.
+  expect(seen()).toBe(when === 'not there yet' || when === 'just shown');
+  for (const comes of [coming, half, whole]) {
+    await comes();
+    await wait(60);
+    expect([seen(), catches()]).toEqual([false, true]);
+  }
+  send('pointerup', host()!);
+  await wait(300);
+  // The second half of a double press was meant for it too.
+  send('pointerdown', host()!);
+  await wait(400);
+  expect(catches()).toBe(true);
+  send('pointercancel', host()!);
+  await wait(60);
+  expect(host()).toBeNull();
+});
+it('lets a press through where the real desk is seen already', async () => {
+  await open('half gone');
+  send('pointerdown', document.querySelector('[data-box=orders1]')!);
+  expect(host()).toBeNull();
+});
+
+// Catches: Shift F on an old picture that opens "Close all" on the desk behind it, and a key that is held until the picture is gone.
+it.each(WHEN)('keeps a key to itself: %s', async (when) => {
+  await open(when);
+  key('keydown', 'ShiftLeft');
+  if (when === 'not there yet') await says(ANN);
+  key('keydown', 'KeyF', { shiftKey: true });
+  if (when === 'not there yet' || when === 'just shown') await half();
+  expect(seen()).toBe(false);
+  for (let n = 0; n < 50; n += 1) {
+    await wait(60);
+    key('keydown', 'KeyF', { shiftKey: true, repeat: true });
+  }
+  key('keyup', 'KeyF', { shiftKey: true });
+  // Shift went down before the picture stood there, so the desk may hear of its end.
+  key('keyup', 'ShiftLeft');
+  expect(hears).toEqual(when === 'not there yet' ? ['keyup ShiftLeft'] : []);
+  expect(host()).toBeNull();
+  hears = [];
+  key('keydown', 'KeyF');
+  key('keyup', 'KeyF');
+  expect(hears).toEqual(['keydown KeyF', 'keyup KeyF']);
+});
+it('hears a key again when nobody heard the end of the last one', async () => {
+  for (const ends of [() => key('keyup', 'MetaLeft', { key: 'Meta' }), () => wait(2_100)]) {
+    await open('half gone');
+    key('keydown', 'MetaLeft', { key: 'Meta', metaKey: true });
+    key('keydown', 'KeyK', { metaKey: true });
+    await ends();
+    expect(hears).toEqual([]);
+    key('keydown', 'KeyF');
+    expect(hears).toEqual(['keydown KeyF']);
+    hears = [];
+    for (const what of ['keydown', 'keyup']) window.removeEventListener(what, listen, true);
+    app.stop();
+  }
+});
+// Catches: a search that somebody asked for before the desk stood (`base/desk-entry.ts`), lost to the picture.
+it('leaves the keys to the search until the desk is there, and is gone in the same moment as that comes', async () => {
+  await open('just shown');
+  window.addEventListener('keydown', listen, true);
+  key('keydown', 'KeyK', { ctrlKey: true });
+  key('keyup', 'KeyK', { ctrlKey: true });
+  expect(hears).toEqual(['keydown KeyK']);
+  expect(seen()).toBe(true);
+  await coming();
+  expect(host()).toBeNull();
+  key('keydown', 'KeyE');
+  expect(hears).toContain('keydown KeyE');
+});
+
+it.each(WHEN)('goes with the wheel once there is a desk to roll: %s', async (when) => {
+  await open(when);
+  send('wheel');
+  if (when === 'not there yet') await says(ANN);
+  const stays = when === 'not there yet' || when === 'just shown';
+  expect(seen()).toBe(stays);
+  if (stays) return;
+  await goesOn(when);
+});
+it.each(WHEN)('goes when the window changes, which has other places: %s', async (when) => {
+  await open(when);
+  vi.stubGlobal('innerWidth', innerWidth - 300);
+  send('resize');
+  await goesOn(when);
+});
+
+it('goes when its time is over and when the desk is as full, also under a finger', async () => {
+  await open('half gone');
+  await wait(1_800);
+  expect(seen()).toBe(true);
+  await wait(300);
+  expect(host()).toBeNull();
+  await open('just shown');
+  await whole();
+  await wait(60);
+  expect(host()).toBeNull();
+  // Something else opens there, as the door does.
+  await open('just shown');
+  send('pointerdown', host()!);
+  document.getElementById('root')!.innerHTML = '<p>Sign in</p>';
+  await wait(5);
+  expect([seen(), catches()]).toEqual([false, true]);
+  send('pointerup', host()!);
+  await wait(600);
+  expect(host()).toBeNull();
+});

@@ -33,8 +33,9 @@ export const OPEN =
 export const waits = (box: Element): boolean =>
   !!box.querySelector('.pending[role=status]') ||
   [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
-const ENDS = ['pointerdown', 'keydown', 'wheel', 'resize'] as const,
-  PRESS = ['pointerdown', 'pointerup', 'pointercancel', 'click'] as const;
+const HEARS = ['pointerdown', 'pointerup', 'pointercancel', 'wheel', 'resize', 'storage'] as const;
+/** The real one, as soon as it is on the page. */
+const real = (): Element | null => document.querySelector('#root .summit');
 
 const hides = (): boolean => /"hideBalances":true/.test(localStorage.getItem('intafaced.customer.view.v1') ?? '');
 /** As much is written in it as there was, and a chart has its candles. */
@@ -61,30 +62,94 @@ export const shape = (places: readonly Place[]): string =>
     .join()})`;
 
 export default function last(frame: Frame): void {
-  const find = (who: Who): (Unpacked & { who: Who; is: Shown }) | null => {
-    const note = who === undefined ? null : frame.own(who, 'last-picture');
-    if (note === null) return null;
-    try {
-      const is = JSON.parse(note) as Shown,
-        market = new URLSearchParams(location.search).get('symbol') ?? 'BTC-PERP';
-      if (is.sign !== frame.sign(who) || is.market !== market || Date.now() - is.at > TOO_OLD_MS || hides()) return null;
-      return { ...frame.unpack(note), who, is };
-    } catch {
-      return null;
-    }
-  };
-  /**
-   * Until when a press that began on the picture isn't over. A browser looks for what a finger pressed only once it is lifted: were the picture gone by then,
-   * the finger would press whatever the real desk has there.
-   */
-  let pressed = 0;
-  const press = ({ type, target }: Event): void => {
-    const down = type === 'pointerdown';
-    if (down ? target === frame.shade.host : pressed)
-      pressed = performance.now() + (down ? MOST_MS : type === 'pointerup' ? PRESSED_MS : 0);
-  };
+  if (frame.over) return;
+  const { shade } = frame,
+    host = shade.host as HTMLElement,
+    find = (who: Who): (Unpacked & { who: Who; is: Shown }) | null => {
+      const note = who === undefined ? null : frame.own(who, 'last-picture');
+      if (note === null) return null;
+      try {
+        const is = JSON.parse(note) as Shown,
+          market = new URLSearchParams(location.search).get('symbol') ?? 'BTC-PERP';
+        if (is.sign !== frame.sign(who) || is.market !== market || Date.now() - is.at > TOO_OLD_MS || hides()) return null;
+        return { ...frame.unpack(note), who, is };
+      } catch {
+        return null;
+      }
+    };
   // Unpacked ahead for whoever is likely. It is on the page only once the server has said that it is them.
-  let one = find(frame.who);
+  let one = find(frame.who),
+    /** The picture, as long as it lies on the page. Out of sight it only catches what was meant for it. */
+    up: HTMLImageElement | null = null,
+    seen = false,
+    /**
+     * Until when a press that began before the real desk stood, or on the picture, isn't over. A browser looks for what a finger pressed only once it is
+     * lifted: were the picture gone by then, the finger would press whatever the real desk has there.
+     */
+    pressed = 0,
+    timer: ReturnType<typeof setTimeout> | undefined;
+  /** Somebody signed out, changed the account, the desk or the window, or hid their amounts, here or in another tab. */
+  const stale = (): boolean => !one || frame.own(one.who, 'last-picture') !== one.note || one.is.sign !== frame.sign(one.who) || hides();
+
+  /** The only way out, whatever the reason: out of sight at once, and off the page when nothing that was meant for it can reach the desk any more. */
+  const away = (): void => {
+    if (!up) return;
+    clearTimeout(timer);
+    seen = frame.shown = false;
+    up.style.opacity = '0';
+    up.style.clipPath = 'none';
+    if (performance.now() < pressed) {
+      timer = setTimeout(away, LOOKS_MS);
+      return;
+    }
+    up.remove();
+    up = null;
+    host.setAttribute('inert', '');
+    performance.mark(`${host.id}-last-over`);
+    if (frame.over) end();
+  };
+  const touch = (): void => {
+    if (!seen) return;
+    frame.touched = true;
+    // Before the real desk is there, there is nothing better to see.
+    if (frame.over || real()) away();
+  };
+  const heard = ({ type, target }: Event): void => {
+    const down = type === 'pointerdown',
+      now = performance.now();
+    // On an open place beside what is left of the picture lies the real desk, and that is pressed.
+    if (down && (!frame.over || target === host)) pressed = now + MOST_MS;
+    else if (type === 'pointerup' && pressed) pressed = now + PRESSED_MS;
+    else if (type === 'pointercancel') pressed = 0;
+    if (down || (type === 'wheel' && real())) touch();
+    else if (type === 'resize' || (type === 'storage' && stale())) away();
+  };
+  for (const what of HEARS) addEventListener(what, heard, { capture: true, passive: true });
+  const end = (): void => {
+    for (const what of HEARS) removeEventListener(what, heard, { capture: true });
+    host.remove();
+  };
+  /** Those that went down while the picture stood there and aren't up yet. */
+  const down = new Set<string>();
+  let until = 0;
+  frame.key = (e) => {
+    const now = performance.now(),
+      goes = e.type === 'keydown';
+    // The end of one was heard by nobody: a Mac tells of none while ⌘ is down, and another window may have come in between.
+    if (now > until) down.clear();
+    if (goes ? !seen && !down.size : !down.has(e.code)) return;
+    until = now + MOST_MS;
+    if (goes) down.add(e.code);
+    else if (e.key === 'Meta') down.clear();
+    else down.delete(e.code);
+    // Until the real desk is there only its search listens (`base/desk-entry.ts`).
+    if (real()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    touch();
+  };
+
   const show = (): void => {
     const { who } = frame;
     if (one?.who !== who) one = find(who);
@@ -92,55 +157,52 @@ export default function last(frame: Frame): void {
     if (!now) return;
     now.here.then(
       () => {
-        // Meanwhile the desk may have come, or somebody signed out, changed the account or hid their amounts in another tab.
-        if (frame.over || frame.shown || frame.who !== who || frame.own(who, 'last-picture') !== now.note || hides()) return;
+        // Meanwhile the desk may have come, or it isn't theirs to see any more.
+        if (frame.over || up || frame.who !== who || stale()) return;
+        up = now.image;
+        up.draggable = false;
         // From here on a press on an old figure goes to the picture.
-        now.image.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:auto';
-        frame.shade.host.removeAttribute('inert');
-        for (const what of PRESS) addEventListener(what, press, { capture: true, passive: true });
-        frame.shade.append(now.image);
-        frame.shown = true;
-        performance.mark(`${frame.shade.host.id}-last`);
+        up.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:auto';
+        host.removeAttribute('inert');
+        shade.append(up);
+        seen = frame.shown = true;
+        // It comes under a finger that is down already.
+        frame.touched ||= performance.now() < pressed;
+        performance.mark(`${host.id}-last`);
       },
       () => undefined,
     );
   };
   frame.known = show;
+  frame.away = away;
   if (frame.said) show();
 
   frame.stays = (desk) => {
-    if (!frame.shown || !one) return false;
-    const { is, image } = one,
-      host = frame.shade.host as HTMLElement,
+    shade.querySelector('.summit')?.remove();
+    if (!up) {
+      end();
+      return false;
+    }
+    // Something else stands there, or they want the real one.
+    if (!desk || !seen || frame.touched) {
+      away();
+      return true;
+    }
+    const { is } = one!,
       until = performance.now() + MOST_MS;
     let left: { box: Element; at: Place; words: number }[] = [];
-    const gone = (): void => {
-      clearTimeout(timer);
-      if (performance.now() < pressed) {
-        // Nobody sees it any more, and it stays under the finger.
-        image.style.opacity = '0';
-        image.style.clipPath = 'none';
-        timer = setTimeout(gone, LOOKS_MS);
-        return;
-      }
-      for (const what of ENDS) removeEventListener(what, gone, { capture: true });
-      for (const what of PRESS) removeEventListener(what, press, { capture: true });
-      host.remove();
-      performance.mark(`${host.id}-last-over`);
-    };
     const look = (): void => {
+      if (!seen) return;
       left = left.filter(({ box, words }) => !full(box, words));
-      if (!left.length || !desk.isConnected || performance.now() > until || desk.querySelector(OPEN)) return gone();
-      image.style.clipPath = shape([...left.map(({ at }) => at), is.foot]);
+      if (!left.length || !desk.isConnected || performance.now() > until || desk.querySelector(OPEN)) return away();
+      up!.style.clipPath = shape([...left.map(({ at }) => at), is.foot]);
       timer = setTimeout(look, LOOKS_MS);
     };
     // A page out of sight draws nothing, so it never comes that far.
-    let timer = setTimeout(gone, MOST_MS);
-    for (const what of ENDS) addEventListener(what, gone, { capture: true, passive: true });
-    frame.shade.querySelector('.summit')?.remove();
+    timer = setTimeout(away, MOST_MS);
     // Where the boxes stand is worked out for the next drawing. To ask now would have the browser do it twice, while the desk still comes.
     requestAnimationFrame(() => {
-      if (!host.isConnected) return;
+      if (!seen) return;
       clearTimeout(timer);
       left = is.boxes.flatMap(({ is, at, words }) => {
         const box = desk.querySelector(`.box:not([hidden])[data-box="${CSS.escape(is)}"]`);

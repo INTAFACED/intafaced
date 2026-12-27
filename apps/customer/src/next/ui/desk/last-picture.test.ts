@@ -20,8 +20,12 @@ const desk = (inside = '', foot = 'foot') => {
 };
 
 // Catches: a price or an amount in the ticket of a picture, where somebody could take it for the one they are about to order at.
-it('has no figure in the ticket, nothing typed, and says how old it is', () => {
+it.each([
+  ['as it came', 'ticket1'],
+  ['in a box that was another one before', 'orders1'],
+])('has no figure in the ticket (%s), nothing typed, and says how old it is', (_, name) => {
   const copy = desk('<dialog open>Review 0.25 BTC at 64,012.5</dialog><div class="notice">Bought at 64,000</div>');
+  copy.querySelector('.ticket')!.closest('.box')!.setAttribute('data-box', name);
   asOld(copy, AT);
   const ticket = copy.querySelector('.ticket')!;
   expect(ticket.outerHTML.replace(/data-box="\w+"/, '')).not.toMatch(/\d/);
@@ -38,13 +42,28 @@ it.each([
   ['its closed menus', desk('<div popover role="dialog" class="boxMenu"></div><dialog></dialog>'), true],
   ['an open question', desk('<div role="alertdialog"></div>'), false],
   ['a review', desk('<dialog open></dialog>'), false],
+  [
+    'an order that is being written',
+    desk('<div class="box" data-box="ticket2"><form class="orderForm" data-open="true"></form></div>'),
+    false,
+  ],
   ['a menu', desk('<div role="menu"></div>'), false],
   ['a stop that is being moved', desk('<div class="stopResult"></div>'), false],
   ['an answer that is still open', desk('<div class="after waitReady"></div>'), false],
   ['old prices', desk('', 'foot old'), false],
   ['a box that waits', desk('<div class="box" data-box="x"><div class="pending" role="status">Loading</div></div>'), false],
   ['a figure that waits', desk('<div class="box" data-box="x">Available <span class="muted">Reading…</span></div>'), false],
-  ['a chart without candles', desk('<div class="box" data-box="chart1"><canvas></canvas></div>'), false],
+  ['a chart without candles', desk('<div class="box" data-box="chart1"><section class="chart"><canvas></canvas></section></div>'), false],
+  [
+    'one in a box that was a book before',
+    desk('<div class="box" data-box="book2"><section class="chart"><canvas></canvas></section></div>'),
+    false,
+  ],
+  [
+    'a book in a box that was a chart before',
+    desk('<div class="box" data-box="chart2"><section class="book">64,010</section></div>'),
+    true,
+  ],
 ])('is taken of %s: %s', (_, one, may) => {
   expect(stands(one)).toBe(may);
 });

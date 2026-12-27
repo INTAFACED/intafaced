@@ -123,6 +123,7 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     said: false,
     over: false,
     shown: false,
+    touched: false,
     stands: false,
     begin() {
       if (begun || frame.over) return;
@@ -202,6 +203,8 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     if (!frame.stands) more();
   };
   window.__ifcFrame = frame;
+  // Nobody can listen for a key before this script does.
+  for (const what of ['keydown', 'keyup'] as const) addEventListener(what, (e) => frame.key?.(e), true);
   // Right before the page's first picture is painted. Until then the head script is out of the way, and the question who this is leaves first.
   requestAnimationFrame(frame.begin);
   if (known) {
@@ -220,7 +223,7 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     clearTimeout(soon);
     eye.disconnect();
     // Their last picture goes box by box.
-    if (!desk || !frame.stays?.(desk)) host.remove();
+    if (!frame.stays?.(desk)) host.remove();
     performance.mark(`${FRAME}-over`);
     if (!desk) return;
     // It keeps the places for the next visit.
@@ -237,7 +240,7 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     const root = document.getElementById('root'),
       desk = root?.querySelector('.summit');
     if (!root?.firstElementChild) return;
-    if (!desk || whole(desk)) leave(desk);
+    if (!desk || frame.touched || whole(desk)) leave(desk);
     else soon ??= setTimeout(() => leave(desk), WHOLE_MS);
   });
   eye.observe(page, { childList: true, subtree: true });
