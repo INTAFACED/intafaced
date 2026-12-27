@@ -21,5 +21,6 @@ await page.getByText('See it on the leader’s side').first().click({ timeout: 1
 await page.getByRole('button', { name: 'Close today now' }).click({ timeout: 10000 });
 await page.getByText(/^Matched/).first().waitFor({ timeout: 60000 });
 const s = (await app.innerText()).replace(/\s+/g, ' ');
-print('CLOSED:', s.match(/The trades add up to.{0,200}/)?.[0]); print('EXCEPTION NAMED:', /One exception|we could not rule out|missing/i.test(s));
+print('CLOSED:', s.match(/The trades add up to.{0,200}/)?.[0]); print('HEADLINE:', (await page.locator('strong.fig').first().innerText()), '| MARKED made up:', await page.locator('.name small', { hasText: 'made up' }).count(), '|', s.match(/\d+ here[^.]{0,30}/)?.[0]);
+print('EXCEPTION NAMED:', /One exception|we could not rule out|missing/i.test(s));
 await t.snap('closed', { fullPage: true });
