@@ -1,22 +1,25 @@
 const fs = await import('node:fs'), path = await import('node:path');
-const kept = await t.keep(); await t.browser.close();
-let src = fs.readFileSync('.walk/tooling/walk/kit.mjs', 'utf8');
+let kept = await t.keep(); await t.browser.close();
+const src0 = fs.readFileSync('.walk/tooling/walk/kit.mjs', 'utf8');
 const a = "one.frame = () => (turn = turn.catch(noop).then(() => cdp.send('HeadlessExperimental.beginFrame')));";
-if (!src.includes(a)) print('!! nothing to change');
-src = src.replace(a, `one.frame = () => (turn = turn.catch(noop).then(async () => { const s = Date.now(); const slow = setTimeout(() => globalThis.SAY('frame hangs', page.url()), 1500); try { return await cdp.send('HeadlessExperimental.beginFrame'); } catch (e) { globalThis.SAY('frame fails', String(e.message).slice(0, 150)); throw e; } finally { clearTimeout(slow); const d = Date.now() - s; if (d > 300) globalThis.SAY('frame took', d); } }));`);
-fs.writeFileSync('.walk/tooling/walk/kit-dbg.mjs', src);
-const T0 = Date.now(); globalThis.SAY = (...x) => print(((Date.now() - T0) / 1000).toFixed(2), ...x);
-const k = await import(path.resolve('.walk/tooling/walk/kit-dbg.mjs')); Object.assign(k.here, kit.here);
-const q = await k.openTester({ ...kept });
-await q.page.goto(kit.PUBLIC + '/home'); await q.settle(); SAY('home');
-for (let i = 0; i < 3; i++) for (const to of ['/trade/futures', '/home', '/trade/futures', '/trade', '/money', '/money/activity']) {
-  const s = Date.now(); let err = '';
-  await Promise.race([q.go(to), kit.wait(6000).then(() => { throw Error('late'); })]).catch((e) => (err = e.message.slice(0, 80)));
-  SAY(to, new URL(q.page.url()).pathname, Date.now() - s, 'ms', err);
-  if (err) {
-    const cdp = await q.ctx.newCDPSession(q.page);
-    const ev = async (x) => (await Promise.race([cdp.send('Runtime.evaluate', { expression: x, returnByValue: true }).then((r) => r.result.value), kit.wait(1500).then(() => 'no answer')]));
-    SAY('anims', await ev(`JSON.stringify({ vt: !!document.activeViewTransition, state: document.visibilityState, n: document.getAnimations().length, a: document.getAnimations().slice(0, 6).map((a) => [a.playState, a.constructor.name, a.animationName ?? a.transitionProperty, a.effect?.pseudoElement, a.pending, a.effect?.getComputedTiming().endTime, a.effect?.target?.className?.toString().slice(0, 40)]) })`));
-    print('END'); return;
+const VARS = { 'as it is': (s) => s, 'no waiting for all stages': (s) => s.replace("      '--run-all-compositor-stages-before-draw',\n", ''), 'and no surface deadline': (s) => s.replace("'--run-all-compositor-stages-before-draw'", "'--run-all-compositor-stages-before-draw', '--disable-features=PaintHolding', '--deadline-to-synchronize-surfaces=8'") };
+let v = 0;
+for (const [name, f] of Object.entries(VARS)) {
+  let src = f(src0); if (name !== 'as it is' && src === src0) print('!! unchanged', name);
+  src = src.replace(a, `one.frame = () => (turn = turn.catch(noop).then(async () => { const s = Date.now(); const slow = setTimeout(() => globalThis.SAY('HANG', page.url()), 2500); try { globalThis.N.n++; return await cdp.send('HeadlessExperimental.beginFrame'); } catch (e) { globalThis.N.fail++; globalThis.N.why = String(e.message).slice(0, 120); throw e; } finally { clearTimeout(slow); const d = Date.now() - s; globalThis.N.ms += d; globalThis.N.most = Math.max(globalThis.N.most, d); } }));`);
+  const file = path.resolve(`.walk/tooling/walk/kit-dbg${v++}.mjs`); fs.writeFileSync(file, src);
+  const T0 = Date.now(); globalThis.SAY = (...x) => print('  ', ((Date.now() - T0) / 1000).toFixed(2), ...x); globalThis.N = { n: 0, fail: 0, ms: 0, most: 0 };
+  let hangs = 0, rounds = 0;
+  outer: for (let again = 0; again < 3; again++) {
+    const k = await import(file + '?' + again); Object.assign(k.here, kit.here);
+    const q = await k.openTester({ ...kept });
+    await q.page.goto(kit.PUBLIC + '/home'); await q.settle();
+    for (let i = 0; i < 4; i++) { for (const to of ['/trade/futures', '/home', '/trade/futures', '/trade', '/money', '/money/activity']) {
+      let err = ''; await Promise.race([q.go(to), kit.wait(6000).then(() => { throw Error('late'); })]).catch((e) => (err = e.message.slice(0, 80)));
+      if (err) { SAY(to, err); hangs++; kept = { ...kept, state: await Promise.race([q.ctx.storageState(), kit.wait(2000).then(() => kept.state)]) }; await Promise.race([q.browser.close(), kit.wait(2000)]); continue outer; }
+      if (i === 0 && again === 0 && to !== '/home') { q.page.screenshot && await q.snap(`${v}-${to.replace(/\W/g, '')}`); }
+    } rounds++; }
+    kept = await q.keep(); await q.browser.close(); 
   }
+  print(name, 'rounds', rounds, 'hangs', hangs, JSON.stringify(globalThis.N));
 }
