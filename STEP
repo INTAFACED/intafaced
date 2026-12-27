@@ -1,2 +1,11 @@
-const x=(await page.locator('body').innerText()); const i=x.indexOf('Buy ETH'); print(x.slice(i, i+700));
-print(await t.snap('eth-100'));
+await page.locator('button:visible', {hasText:/^Review/}).first().click(); await page.waitForTimeout(2500);
+print(await page.locator('button:visible').allInnerTexts().then(a=>a.map(s=>s.replace(/\n/g,' ')).filter(s=>/buy|confirm/i.test(s)).join(' | ')));
+await page.locator('button:visible', {hasText:/^(Buy|Confirm)[^\n]*(ETH|\$)/}).first().click().catch(e=>print(e.message.slice(0,100)));
+await page.waitForTimeout(9000);
+const x=(await page.locator('body').innerText()); const i=x.indexOf('You own'); print(x.slice(i<0?x.indexOf('Buy ETH'):i, (i<0?x.indexOf('Buy ETH'):i)+900));
+print(await t.snap('eth-bought'));
+t = await home('phone'); page=t.page; await page.waitForTimeout(2000);
+await page.locator('button:visible, a:visible, .row:visible', {hasText:/Ethereum/}).first().click().catch(e=>print(e.message.slice(0,100)));
+await page.waitForTimeout(3000);
+const y=(await page.locator('body').innerText()); const j=y.indexOf('You own'); print('PHONE '+y.slice(Math.max(0,j), Math.max(0,j)+600));
+print(await t.snap('eth-phone'));
