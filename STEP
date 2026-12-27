@@ -1,5 +1,6 @@
 await page.goto('https://app.local-test.invalid/trade/perp?market=BTC-PERP');
-await wait(6000);
+await page.waitForTimeout(7000);
 print(page.url());
-print(await page.locator('canvas').count(), await page.locator('.markKeys button').evaluateAll((all)=>all.map(x=>x.getAttribute('aria-label'))));
+const boxes = await page.locator('canvas').evaluateAll((all)=>all.map(x=>{const r=x.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round).join()}));
+print(JSON.stringify(boxes));
 await t.snap('desk');
