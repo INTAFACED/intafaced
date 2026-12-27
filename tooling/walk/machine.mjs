@@ -279,13 +279,14 @@ async function stand() {
   const git = (...args) => sh('git', ['-C', walk, ...args]);
   const url = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}.git`;
   let at = env.GITHUB_SHA;
-  let last = Date.now();
+  // By a clock that no step can move.
+  let last = performance.now();
   const take = async (sha) => {
     await answer(sha.slice(0, 12), step(git('show', `${sha}:STEP`)));
-    last = Date.now();
+    last = performance.now();
   };
   if (start.first) await take(at);
-  while (Date.now() - last < IDLE_MIN * 60_000) {
+  while (performance.now() - last < IDLE_MIN * 60_000) {
     let tip = at;
     try {
       tip = git('ls-remote', url, env.GITHUB_REF).split('\t')[0] || at;
@@ -299,7 +300,7 @@ async function stand() {
     } catch (e) {
       console.log(`looking for the next step: ${kit.why(e)}`);
     }
-    await kit.wait(Date.now() - last < 120_000 ? 250 : 1500);
+    await kit.wait(performance.now() - last < 120_000 ? 250 : 1500);
   }
   console.log(`closed after ${IDLE_MIN} min without a step`);
 }
