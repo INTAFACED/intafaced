@@ -8,8 +8,12 @@ import { testVenueMinuteHasRoom, venueInfo } from './venue.mjs';
 // leaves both sets of next-front walks as they are: they say what a person can do and which amounts are true. Nothing in
 // here decides what is right, and what the page doesn't know is never read as a number.
 
-/** `next` once the app is drawn, and null before. There is only this one. */
-export const frontShown = (page) => page.evaluate(() => ((document.getElementById('root')?.childElementCount ?? 0) > 0 ? 'next' : null));
+/** `next` once the app is drawn, and null before. There is only this one. The desk's frame, which stands there before it with the same words, has to be gone. */
+export const frontShown = (page) =>
+  page.evaluate(() => {
+    const drawn = (document.getElementById('root')?.childElementCount ?? 0) > 0;
+    return drawn && !document.getElementById('desk-frame') ? 'next' : null;
+  });
 export const expectFront = (page, front) =>
   // A page that starts again is between two documents for a moment.
   expect.poll(() => frontShown(page).catch(() => null), { timeout: 30_000, message: 'the app is drawn' }).toBe(front);
