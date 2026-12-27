@@ -520,7 +520,7 @@ function groundFor(key: string, firstOnly = false) {
     const waits = has(is) && (coins || (!atExchange(of) && get(behind)));
     if (waits && coins === 'over') return { missing: 'unread', why: OLDER, over: true };
     // what was known before something moved is still true of every moment before it
-    if (waits) return last?.whose === whose ? last.is : LOADING;
+    if (waits) return last?.whose !== whose ? LOADING : coins === 'late' ? { ...last.is, late: true } : last.is;
     last = has(is) ? { whose, is } : null;
     return is;
   });
