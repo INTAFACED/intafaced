@@ -1,10 +1,6 @@
-print(await t.long('BTC', 6000, { stop: false }));
-print(await t.close('BTC'));
-const seen = {};
-const hear = async (r) => { try { const url = new URL(r.url()); if (!url.pathname.startsWith('/api/')) return; const j = await r.json(); if (url.pathname.endsWith('/together')) url.searchParams.getAll('ask').forEach((a, i) => { seen[a.split('?')[0]] = JSON.stringify(j.answers?.[i])?.slice(0, 1500); }); else seen[url.pathname] = JSON.stringify(j).slice(0, 1500); } catch {} };
-page.on('response', hear);
-await t.go('/home'); await page.reload(); await new Promise((r) => setTimeout(r, 9000));
-page.off('response', hear);
-print(Object.keys(seen).join('\n'));
-for (const [k, v] of Object.entries(seen)) if (/fills|withdrawals$|closed|trades/.test(k)) print(k, v);
-print((await page.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 900));
+const { spawnSync } = await import('node:child_process');
+const sh=(c,t=300000)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28}); print((r.stdout+r.stderr).slice(-700));};
+sh(`S=tooling/scripts/local-test-stack.mjs; node $S stop test-venue | tail -1; unset LOCAL_STACK_TEST_VENUE_ID; LOCAL_STACK_USER_VENUE=practice node $S restart trade customer 2>&1 | tail -4`);
+await page.reload(); await new Promise((r) => setTimeout(r, 6000));
+print(await t.book());
+print((await page.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 600));
