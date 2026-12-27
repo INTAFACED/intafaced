@@ -160,10 +160,22 @@ const LEAST_FILLED = parseDec('12');
  * what came in. Null: nothing is suggested.
  */
 export function smallerNext(opens, moves, equity, forOrders = FOR_ORDERS) {
+  const ordersIn = (from, to) => opens.filter((o) => o.at > from && o.at <= to).length;
+  // What comes in fills up what left within three orders before it. Only the rest is new money.
+  const flows = moves.map((m) => ({ ...m })).reverse().sort((a, b) => a.at - b.at);
+  for (const [i, back] of flows.entries()) {
+    if (back.out >= ZERO) continue;
+    for (const gone of flows.slice(0, i).reverse()) {
+      if (gone.out <= ZERO || back.out === ZERO || ordersIn(gone.at, back.at) >= forOrders) continue;
+      const filled = min(gone.out, -back.out);
+      gone.out = sub(gone.out, filled);
+      back.out = add(back.out, filled);
+    }
+  }
   let left = ZERO;
   let first = Infinity;
-  for (const m of moves) {
-    if (opens.filter((o) => o.at > m.at).length >= forOrders) continue;
+  for (const m of flows) {
+    if (ordersIn(m.at, Infinity) >= forOrders) continue;
     left = add(left, m.out);
     if (m.out > ZERO) first = Math.min(first, m.at);
   }
