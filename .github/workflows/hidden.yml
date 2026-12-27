@@ -1,0 +1,18 @@
+name: Desk frame hidden
+on: { push: { branches: ['measure/desk-frame-hidden'] } }
+permissions: { contents: read }
+jobs:
+  hidden:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04, windows-latest, macos-latest] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - shell: bash
+        run: |
+          case "$RUNNER_OS" in Linux) B=$(which google-chrome); X="xvfb-run -a";; macOS) B="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";; *) B="C:/Program Files/Google/Chrome/Application/chrome.exe";; esac
+          echo "WINDOW"; timeout 60 $X node measure/hidden.mjs "$B" --no-sandbox || true
+          echo "HEADLESS"; timeout 60 node measure/hidden.mjs "$B" --headless=new --no-sandbox || true
