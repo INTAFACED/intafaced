@@ -50,18 +50,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, screen: wide, size: '1920,1080', flags: '' }
+          - { os: windows-latest, screen: wide, size: '1920,1080', flags: '--headless=new' }
           - {
               os: windows-latest,
               screen: laptop,
               size: '1536,864',
-              flags: '--force-device-scale-factor=1.25',
+              flags: '--headless=new --force-device-scale-factor=1.25',
             }
           - {
               os: macos-latest,
               screen: macbook,
               size: '1512,945',
-              flags: '--force-device-scale-factor=2',
+              flags: '--headless=new --force-device-scale-factor=2',
             }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
