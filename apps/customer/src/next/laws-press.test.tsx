@@ -49,6 +49,14 @@ import { TicketLink } from './ui/desk/Link.tsx';
 import { MovingStop } from './ui/desk/parts/StopKeys.tsx';
 import { HandsContext, type Hands } from './ui/desk/parts.ts';
 
+// What the app fetches at the first press is here from the start, so no law waits for a file on a busy machine.
+import './ui/glass/home-detail.tsx';
+import './ui/glass/stage-told.ts';
+import './ui/you/room.tsx';
+import './ui/desk/Commands.tsx';
+import './ui/desk/parts/History.tsx';
+import './ui/desk/parts/Shared.tsx';
+
 // React writes the time of every part it draws for the browser's own tools. Nobody reads that here either.
 vi.hoisted(() => Reflect.deleteProperty(console, 'timeStamp'));
 // React checks and describes every element it makes for whoever writes the app. Here a million are made, and what is drawn is the same without that.
@@ -1572,7 +1580,7 @@ async function changes(act: () => Promise<unknown>): Promise<boolean> {
 }
 const settle = async (): Promise<void> => {
   await act(async () => void vi.advanceTimersByTime(400));
-  // Its files come a moment later: they are here already, and only take their turn.
+  // What the app fetches takes its turn, though it is here already.
   for (let i = 0; i < 5000 && /Opening…/.test(box.textContent!); i++) await act(() => new Promise((then) => setImmediate(then)));
 };
 const show = async (el: JSX.Element): Promise<void> => {
