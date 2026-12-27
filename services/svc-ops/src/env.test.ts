@@ -1,3 +1,4 @@
+// Measured before any change: #19404.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const BASE = {
