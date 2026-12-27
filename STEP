@@ -1,18 +1,16 @@
 t = await home('phone');
 const p = t.page;
-await p.waitForTimeout(1500);
+await t.ctx.unrouteAll?.({ behavior: 'ignoreErrors' }); await p.unrouteAll({ behavior: 'ignoreErrors' });
+await p.reload(); await p.waitForTimeout(3000);
 const q = p.getByPlaceholder(/am i safe|search|ask/i).first();
 await q.click(); await q.fill('long sol $500 no stop');
 await p.getByRole('button', { name: 'Review', exact: true }).last().click();
 const allow = p.getByRole('button', { name: /Allow trading/ });
-if (await allow.waitFor({ timeout: 6000 }).then(() => 1, () => 0)) await allow.click();
 const hold = p.getByRole('button', { name: /Hold to/ }).first();
-await hold.waitFor({ timeout: 20000 });
-// the price line stops: the review is no longer fresh, so the button goes off
-const seen = [];
-for (let i = 0; i < 40; i++) { const off = await hold.getAttribute('aria-disabled').catch(() => null); seen.push(off); if (off === 'true') break; await p.waitForTimeout(150); }
-const b = await hold.boundingBox();
-await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(250);
-const said = await hold.innerText().catch(() => '');
-await t.snap('hold-early'); await p.mouse.up();
-print(JSON.stringify({ seen, said, sheet: (await p.locator('[role=dialog]').last().innerText().catch(() => '')).slice(0, 300) }));
+await Promise.race([allow.waitFor({ timeout: 9000 }), hold.waitFor({ timeout: 9000 })]).catch(() => 0);
+if (await allow.isVisible()) await allow.click();
+await hold.waitFor({ timeout: 9000 });
+const press = async (name) => { const off = await hold.getAttribute('aria-disabled'); const b = await hold.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(200); const said = await p.getByRole('button', { name: /Hold to|Not ready/ }).first().innerText().catch(() => 'gone'); await t.snap(name); await p.mouse.up(); return { off, said }; };
+const first = await press('hold-first');
+await p.waitForTimeout(800);
+print(JSON.stringify({ first, now: await p.locator('[role=dialog]').last().innerText().catch(() => '') }).slice(0, 900));
