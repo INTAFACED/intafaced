@@ -182,3 +182,4 @@ describe('money on its way is counted once', () => {
       expect(once('ben', lies, { value: [{ ...out, there: true }], at: 1 })).toMatchObject({ value: [], flying: [] });
   });
 });
+// measured as it stands on main (#19407)

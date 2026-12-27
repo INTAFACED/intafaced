@@ -282,3 +282,4 @@ describe('the open profit of each trade', () => {
     }
   });
 });
+// measured as it stands on main (#19407)
