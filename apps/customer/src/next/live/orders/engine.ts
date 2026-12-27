@@ -1901,7 +1901,7 @@ export function createOrders(deps: OrdersDeps) {
         if (look === 3)
           return refusal(
             'next.leverage_unsure',
-            `We can't see yet that ${coin} is set to ${onceSet.leverageBps / 10_000}x, ${onceSet.marginMode} margin. Your order has not been sent.`,
+            `We can't see yet that ${coin} is set to ${onceSet.leverageBps / 10_000}×, ${onceSet.marginMode} margin. Your order has not been sent.`,
           );
         await pause();
       }

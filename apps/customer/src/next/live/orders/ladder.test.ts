@@ -480,7 +480,7 @@ describe('the plan of a ladder', () => {
     );
     expect(words).not.toMatch(/average|margin|lose|loss|fees|leaps|USDC/);
     expect(planned(ladder({ size: { in: 'base', amount: '0.004' }, leverage: '3' })).words).toBe(
-      `Set your leverage in BTC to 3x, cross margin. Buy 0.004 BTC with 3 orders between 49,000 and 49,500. They have no auto-sell. ${end}`,
+      `Set your leverage in BTC to 3×, cross margin. Buy 0.004 BTC with 3 orders between 49,000 and 49,500. They have no auto-sell. ${end}`,
     );
     const sell = ladder({ side: 'short', from: '51000', to: '50500', target: '48000', lasts: 'maker only' });
     expect(planned(sell).words).toBe(
@@ -1085,7 +1085,7 @@ describe('sending a ladder', () => {
       faulty(x, null, 'orders');
       expect(await running(tab.send(other))).toMatchObject({
         result: 'refused',
-        words: `${NAMES[0]} wasn't placed. Not today. ${NAMES[1]} wasn't sent. ${NAMES[2]} wasn't sent. This did go through before it: Set your leverage in BTC to 10x, cross margin.`,
+        words: `${NAMES[0]} wasn't placed. Not today. ${NAMES[1]} wasn't sent. ${NAMES[2]} wasn't sent. This did go through before it: Set your leverage in BTC to 10×, cross margin.`,
       });
     });
 
