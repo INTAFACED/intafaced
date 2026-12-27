@@ -300,6 +300,8 @@ const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x
 export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Asked | null {
   if (row?.id === 'question')
     return { ...NOTHING, title: row.title, lines: [], go: null, foot: '', ...(row.picture && { picture: row.picture }) };
+  // "Nvidia and gold" is the list of the two, and not which of them did better.
+  if (row?.named) return null;
   const t = text.trim();
   // While another account is on screen, a move is asked of that one: its picture and its line answer, never a sum of the person's own coins.
   if (WHAT_IF.test(t) && borrowedNow(plug)) return null;

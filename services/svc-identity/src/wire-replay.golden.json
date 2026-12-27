@@ -1355,11 +1355,6 @@
       "type": "query"
     },
     {
-      "path": "waitlist.position",
-      "type": "query",
-      "caller": "public"
-    },
-    {
       "path": "waitlist.waves.list",
       "type": "query",
       "caller": "scope"

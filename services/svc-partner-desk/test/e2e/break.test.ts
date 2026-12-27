@@ -16,6 +16,7 @@ afterEach(() => world?.close());
 
 const BLIND = ['orderStatus', 'frontendOpenOrders', 'historicalOrders', 'userFillsByTime', 'userFills'];
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 const offsetTo = (instant: string | number, plusMs = 0): number => new Date(instant).getTime() + plusMs - Date.now();
 const checked = (leader: Person, deskId: string): Promise<FullStatement> =>
   until(
@@ -234,7 +235,9 @@ it("4. a fill stamped before its order's own time is read", async () => {
 
 describe('5. closing a day', () => {
   const midnight = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
-  const query = `?from=${new Date(midnight).toISOString().slice(0, 10)}&to=${new Date(midnight + DAY).toISOString().slice(0, 10)}`;
+  const queryOf = (from: number) =>
+    `?from=${new Date(from).toISOString().slice(0, 10)}&to=${new Date(from + DAY).toISOString().slice(0, 10)}`;
+  const query = queryOf(midnight);
 
   it("the next day's fee is already in the venue's total, but its trade is not known here yet: the day waits, and then matches", async () => {
     world = await World.open();
@@ -256,6 +259,39 @@ describe('5. closing a day', () => {
       (s) => s.state === 'closed',
     );
     expect(closed).toMatchObject({ result: 'matched', version: 1, totals: { orders: 1, earned: '0.25' } });
+  });
+
+  // Catches: a day that names an order it has nothing to do with, so its leader reads of an exception that is none; the judge's own tests see
+  // one address at a time and never what the whole statement names.
+  it('an order from just after midnight that pays somebody else is no exception to the day before, and is named in its own', async () => {
+    world = await World.open({ CLOSE_AFTER_MS: String(3 * HOUR) });
+    const { leader, desk, member } = await world.desk();
+    await member.trade('open', { size: '0.02' });
+    await checked(leader, desk.id);
+    await world.set({ clockOffsetMs: offsetTo(midnight, DAY + 5_000) });
+    const other = addressOf(newWallet());
+    await world.give(other, '0');
+    await leader.newSplit(desk.id, [{ address: other, share: 50_000 }]);
+    await member.acceptSplit(desk.id, 2);
+    await world.set({ hideFills: 1 });
+    const close = await member.trade('close', { side: 'sell', reduceOnly: true });
+    expect(close).toMatchObject({ state: 'filled', fills: [] });
+    await world.set({ hideFills: 0, clockOffsetMs: offsetTo(midnight, DAY + 2 * HOUR) });
+    await until(
+      'being unsure',
+      () => world.sql`SELECT 1 FROM partner_desk.order_intents WHERE id = ${close.id} AND size_unsure`,
+      (rows) => rows.length === 1,
+    );
+    await world.set({ clockOffsetMs: offsetTo(midnight, DAY + 4 * HOUR) });
+    const closed = await until(
+      'closing',
+      () => leader.statement(desk.id, query),
+      (s) => s.state === 'closed',
+    );
+    expect(closed).toMatchObject({ result: 'matched', totals: { orders: 1, earned: '0.25' }, unsureOrders: [], warnings: [] });
+    expect((await leader.statementAsLeader(desk.id, query)).words).not.toContain('One exception');
+    const own = await leader.statement(desk.id, queryOf(midnight + DAY));
+    expect(own.unsureOrders).toMatchObject([{ account: member.address, named: [{ orderId: close.id }] }]);
   });
 
   it('a closed statement that was wrong gets a new version, and the old one stays readable', async () => {

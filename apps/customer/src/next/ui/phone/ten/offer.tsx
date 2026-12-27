@@ -3,7 +3,7 @@
  * shown them. Whoever has seen how it ended finds it again at the end of Home. Every size, price and time is read from the loaded session.
  */
 import { useContext, useEffect, useLayoutEffect, useState, type JSX } from 'react';
-import { FIRST, recordedDone, recordedOnPhone, recordedSession } from '../../../base/recorded.ts';
+import { FIRST, recordedDone, recordedOffered, recordedOnPhone, recordedSession } from '../../../base/recorded.ts';
 import { FIRST_WORDS, coin, figure, holds, whenOf } from '../../../base/recorded-words.ts';
 import { stopNoun } from '../../../base/stop-words.ts';
 import { dayHeading } from '../../../base/shared.ts';
@@ -28,9 +28,9 @@ export interface Ten {
 }
 /** `first`: it stands above everything else, also while it is still on its way. `again`: they have seen how it ended. */
 export function useTen(plug: Plug, visits: boolean): { first: boolean; ten: Ten | null; again: boolean } {
-  const wants = visits && !!plug.replay && recordedOnPhone(),
-    session = useLive(wants ? recordedSession(plug.replay!) : NONE),
-    [done, know] = useState(recordedDone);
+  const [done, know] = useState(recordedDone),
+    wants = visits && !!plug.replay && recordedOnPhone() && (done || recordedOffered()),
+    session = useLive(wants ? recordedSession(plug.replay!) : NONE);
   // Home is only out of sight while they decide: back here it is no longer put in front of them.
   useLayoutEffect(() => know(recordedDone()), []);
   const hour = 'value' in session ? session.value : null,

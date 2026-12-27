@@ -10,7 +10,10 @@ const SWITCH = 'ten-minutes',
   ON = true,
   /** The same on the phone, which has a design of its own: `?ten-minutes-phone=0` turns off only that one. */
   PHONE = 'ten-minutes-phone',
-  ON_PHONE = true;
+  ON_PHONE = true,
+  /** Whether it is put in front of whoever has no account yet. Off: it waits in the search. `?ten-minutes-offer=1` offers it in this tab. */
+  OFFER = 'ten-minutes-offer',
+  OFFERED = false;
 const store = (kind: 'local' | 'session'): Storage | null => {
   try {
     return kind === 'local' ? globalThis.localStorage : globalThis.sessionStorage;
@@ -40,6 +43,7 @@ function turned(name: string, first: boolean): boolean {
 }
 export const recordedOn = (): boolean => turned(SWITCH, ON);
 export const recordedOnPhone = (): boolean => recordedOn() && turned(PHONE, ON_PHONE);
+export const recordedOffered = (): boolean => recordedOn() && turned(OFFER, OFFERED);
 /** For a test: the next question reads the address again. */
 export const askAgain = (): void => read.clear();
 
@@ -173,6 +177,10 @@ export function backToNow(): void {
   history.replaceState(null, '', url);
   tell();
 }
+
+/** What every search calls it, and other words somebody may look for it with. */
+export const RECORDED_TITLE = 'Take over a recorded trade';
+export const RECORDED_ALSO = 'both futures replay ten minutes 25 december example try without an account losing trade hidden prices';
 
 // ---------------------------------------------------------------- decided
 

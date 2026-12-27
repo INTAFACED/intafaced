@@ -116,7 +116,7 @@ async function verdictOn(
     now,
     byHand,
   }: { tx: Tx; deskId: string; address: string; fromMs: number; toMs: number; now: number; byHand: boolean },
-): Promise<{ verdict: Verdict; differences: Check['differences']; elsewhere: IncompleteOrder[]; hiding: HiddenOrder[] }> {
+): Promise<{ verdict: Verdict; differences: Check['differences']; near: IncompleteOrder[]; hiding: HiddenOrder[] }> {
   const readings = await tx<
     { read_at: string; read_started: string; begun_no: string | null; ended_no: string | null; builder_rewards: string }[]
   >`
@@ -230,11 +230,8 @@ async function verdictOn(
       })),
     tradesOfOtherDesks: c.trades.filter((t) => !t.here).length,
   }));
-  const elsewhere = incomplete.filter(
-    (o) => o.desk_id !== deskId && verdict.reach.to >= Number(o.since) && verdict.reach.from <= Number(o.last),
-  );
-  const near = hiding.filter((o) => verdict.reach.to >= Number(o.since) && verdict.reach.from <= Number(o.last));
-  return { verdict, differences, elsewhere, hiding: near };
+  const inReach = (o: IncompleteOrder | HiddenOrder) => verdict.reach.to >= Number(o.since) && verdict.reach.from <= Number(o.last);
+  return { verdict, differences, near: incomplete.filter(inReach), hiding: hiding.filter(inReach) };
 }
 
 /** An order that cannot be ruled out, after its day has waited for it: see `notRuledOut`. */
@@ -427,17 +424,18 @@ async function computeFrom(
   const recipients: FullStatement['recipients'] = [];
   let final = true;
   const tooMuch: string[] = [];
-  // What is compared reaches from the reading before this period to the one after it. Every order in that time concerns it.
-  let [reachFrom, reachTo] = [fromMs, toMs];
   let except = false;
+  // What is compared for an address reaches from the reading before this period to the one after it. Every order in that time that pays this
+  // address concerns it, and no other one: an order from just after midnight that pays somebody else is no exception to this day.
+  const incomplete = new Map<string, IncompleteOrder>();
   const ofOtherDesks: NonNullable<FullStatement['unsureOrdersOfOtherDesks']> = [];
   const hiding = new Map<string, HiddenOrder>();
   for (const [address, amount] of earned) {
     const {
       verdict: v,
       differences,
-      elsewhere,
-      hiding: near,
+      near,
+      hiding: hidingHere,
     } = await verdictOn(ctx, {
       tx,
       deskId,
@@ -453,7 +451,7 @@ async function computeFrom(
       check: {
         result: v.result,
         reason:
-          v.result === 'mismatch' && near.length > 0 && v.changes.some((c) => c.kind === 'more')
+          v.result === 'mismatch' && hidingHere.length > 0 && v.changes.some((c) => c.kind === 'more')
             ? `${v.reason} One possible reason: we could not rule out that an order named here was filled without Hyperliquid showing it.`
             : v.reason,
         from: v.from === null ? null : instant(v.from),
@@ -469,12 +467,12 @@ async function computeFrom(
       },
     });
     final &&= v.final;
-    [reachFrom, reachTo] = [Math.min(reachFrom, v.reach.from), Math.max(reachTo, v.reach.to)];
     except ||= v.except;
     // Of an order of somebody else's desk only what concerns this address is said, not who made it.
-    for (const o of elsewhere)
-      ofOtherDesks.push({ address, account: o.same_leader ? o.account : null, ...inWordsOf(o), orderId: o.same_leader ? o.id : null });
-    for (const o of near) hiding.set(o.id, o);
+    for (const o of near)
+      if (o.desk_id === deskId) incomplete.set(o.id, o);
+      else ofOtherDesks.push({ address, account: o.same_leader ? o.account : null, ...inWordsOf(o), orderId: o.same_leader ? o.id : null });
+    for (const o of hidingHere) hiding.set(o.id, o);
     if (v.tooMuch) tooMuch.push(address);
   }
   const neverShown = tx`(state = 'not_placed' AND NOT excepted AND signed_body IS NOT NULL AND coalesce(absent_ms, 0) < expires_after + ${ctx.env.ORDER_SURE_GONE_MS}
@@ -534,13 +532,9 @@ async function computeFrom(
           : 'What was read of this address so far adds up, but another address of this group is not certain yet.';
       }
   // By account, so that whoever reads this can tell whom it concerns, and each order with both sizes.
-  const incomplete = (
-    await tx<IncompleteOrder[]>`
-      SELECT ${incompleteOrder(tx, now)} FROM partner_desk.order_intents o
-      WHERE o.desk_id = ${deskId} AND (o.size_unsure OR ${neverListed(tx, now)}) ORDER BY o.account, o.prepared_ms`
-  ).filter((o) => reachTo >= Number(o.since) && reachFrom <= Number(o.last));
-  const unsureOrders = [...new Set(incomplete.map((o) => o.account))].map((account) => {
-    const named = incomplete.filter((o) => o.account === account).map(inWordsOf);
+  const byTime = [...incomplete.values()].toSorted((a, b) => Number(a.since) - Number(b.since));
+  const unsureOrders = [...new Set(byTime.map((o) => o.account))].toSorted().map((account) => {
+    const named = byTime.filter((o) => o.account === account).map(inWordsOf);
     return { account, orders: named.length, since: sure(named[0]).at, named };
   });
   const warnings: string[] = [];
@@ -552,7 +546,7 @@ async function computeFrom(
     warnings.push(
       `For ${unsure} reduce-only order(s) Hyperliquid names a larger size than its trades add up to. The trades are what is counted here.`,
     );
-  const unlisted = incomplete.filter((o) => !o.size_unsure).length;
+  const unlisted = byTime.filter((o) => !o.size_unsure).length;
   if (unlisted > 0)
     warnings.push(
       `For ${unlisted} order(s) Hyperliquid has not listed all trades for more than a day. They are named here. This statement stays open until it does. Other days are not held up by it.`,

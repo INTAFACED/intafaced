@@ -4,6 +4,7 @@ import { Command, type Ask, type Place, type Row as Found } from '../base/comman
 import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
 import { borrowedNow } from '../base/borrowed.ts';
+import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../base/replay-of.ts';
 import type { MarketId, Plug } from '../plug.ts';
 import { coinOf, idOf, nowherePage, repairs, type Page } from './columns/trail.ts';
@@ -91,6 +92,15 @@ export function createRoomCommand({
     kind: 'room',
     go: () => visit({ room: 'replay' }, to, looking),
   });
+  // The desk and the phone each have a screen of their own for it, at the same address.
+  if (plug.replay && (phone ? recordedOnPhone() : recordedOn()))
+    places.push({
+      id: 'recorded',
+      title: RECORDED_TITLE,
+      also: RECORDED_ALSO,
+      kind: 'room',
+      go: () => visit({ room: 'desk', part: RECORDED }, to, looking),
+    });
   places.push({
     id: 'colours',
     title: 'Colours',
