@@ -1,5 +1,6 @@
 export type { ListedCoin } from './market.js';
 export type { PracticeOptions, RealBook, RealHistory, RealPrices, RealTrade } from './engine.js';
+export { hyperliquidInfo } from './hyperliquid-face.js';
 export { PRACTICE_DOMAIN_NAME } from './signing.js';
 export { PracticeStore } from './store.js';
 export { PracticeVenue, type PracticeVenueOptions } from './venue.js';

@@ -6,6 +6,7 @@ import type { UserVenueDepositRoute } from '@intafaced/venue-contracts';
 import { userVenueHandler } from '@intafaced/venue-hyperliquid';
 import { startChainDeposits } from '@intafaced/venue-sim';
 import { CandleFile } from './candle-file.js';
+import { hyperliquidInfo } from './hyperliquid-face.js';
 import type { ListedCoin } from './market.js';
 import { ratesOfMany } from './rates.js';
 import { PracticeStore } from './store.js';
@@ -114,13 +115,16 @@ export async function startPracticeServer(
     if (!closed) again = setTimeout(() => void listMarkets(), next);
   };
 
-  const server = http.createServer(
-    userVenueHandler(venue, {
-      chainId: options.chainId,
-      deposit: options.chain?.route ?? null,
-      source: { kind: 'practice', recording: null, trader: null, misses: () => [] },
-    }),
-  );
+  const ours = userVenueHandler(venue, {
+    chainId: options.chainId,
+    deposit: options.chain?.route ?? null,
+    source: { kind: 'practice', recording: null, trader: null, misses: () => [] },
+  });
+  const info = hyperliquidInfo(venue, warn);
+  const server = http.createServer((req, res) => {
+    if (req.method === 'POST' && req.url === '/info') void info(req, res);
+    else ours(req, res);
+  });
   const stopChain = options.chain
     ? await startChainDeposits({ sim: venue, ...options.chain, paid: store.payments, makesDollars: true, log })
     : null;

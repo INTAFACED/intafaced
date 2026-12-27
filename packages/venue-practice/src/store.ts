@@ -794,6 +794,13 @@ export class PracticeStore {
     return r ? thaw(text(r, 'body')) : null;
   }
 
+  /** The newest orders whole, with how and when each ended. */
+  newestOrders(no: number, most: number): readonly PlacedOrder[] {
+    return this.rows('SELECT body FROM orders WHERE account = ? ORDER BY placed_at DESC, seq DESC LIMIT ?', no, most).map((r) =>
+      thaw<PlacedOrder>(text(r, 'body')),
+    );
+  }
+
   orderHistory(no: number, most: number): UserVenueOrderRecord[] {
     const previous = this.decodedOrders.get(no);
     const next = new Map<string, UserVenueOrderRecord>();

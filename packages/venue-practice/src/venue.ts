@@ -1654,6 +1654,22 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.about(s, this.store.orderLists.list(s.no, [...holds].join(), read));
   }
 
+  /** The orders whole, as they are written down: for whoever follows one to its end in another exchange's words (`hyperliquid-face.ts`). */
+  placed(account: UserVenueAccount): {
+    readonly byClientId: (cloid: string) => PlacedOrder | null;
+    readonly newest: (most: number) => readonly PlacedOrder[];
+  } {
+    const { no } = this.of(account);
+    return {
+      byClientId: (cloid) => this.store.order(no, cloid.toLowerCase()),
+      newest: (most) => this.store.newestOrders(no, most),
+    };
+  }
+
+  now(): Date {
+    return this.clock();
+  }
+
   async fills(account: UserVenueAccount, since: Date, past = false): Promise<AsOf<readonly UserVenueFill[]>> {
     const { no } = this.of(account);
     const before = past ? this.store.pastFills(no, since.getTime()) : [];
