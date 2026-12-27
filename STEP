@@ -1,5 +1,12 @@
-t = await home('phone');
-const pg = t.page ?? page;
-for (const [n, p] of [['home', '/home'], ['markets', '/trade'], ['coin', '/coins/BTC']]) {
-  await pg.goto('https://app.local-test.invalid' + p); await pg.waitForTimeout(7000); await t.snap('v-' + n); print(n + ' ' + pg.url());
-}
+await page.goto('https://app.local-test.invalid/trade'); await page.waitForTimeout(6000);
+// Every listed market whose picture is letters.
+const names = await page.evaluate(async () => {
+  const seen = new Map();
+  const list = [...document.querySelectorAll('*')].filter((n) => n.scrollHeight > n.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(n).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0] ?? document.scrollingElement;
+  const take = () => { for (const row of list.querySelectorAll('button, tr, li, [role=row], a')) { const mark = [...row.querySelectorAll('*')].find((n) => !n.children.length && /^[A-Z0-9]{1,3}$/.test(n.textContent.trim()) && n.getBoundingClientRect().width <= 24 && getComputedStyle(n).borderRadius !== '0px'); if (mark) seen.set(row.innerText.replace(/\s+/g, ' ').slice(0, 44), mark.textContent); } };
+  for (let y = 0; y < list.scrollHeight; y += 300) { list.scrollTop = y; await new Promise((r) => setTimeout(r, 120)); take(); }
+  return [...seen];
+});
+print(names.length + '\n' + names.map((x) => x.join(' ← ')).join('\n'));
+await page.keyboard.press('Control+k'); await page.waitForTimeout(900);
+await t.snap('v-search');
