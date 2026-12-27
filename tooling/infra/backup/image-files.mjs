@@ -65,27 +65,25 @@ export async function imageFiles(ref) {
     steps: settings.then((s) => s.history.filter((h) => !h.empty_layer).map((h) => h.created_by)),
     /** Downloads `layers` into `dir`, each named after its digest, and checks them. */
     download: async (layers, dir) => {
-      const fileOf = ({ digest }) => join(dir, digest.slice(7));
-      await promisify(execFile)('curl', [
-        ...CURL,
-        '-Z',
-        ...auth(),
-        ...layers.flatMap((l) => ['-o', fileOf(l), `${base}/blobs/${l.digest}`]),
-      ]);
+      const files = layers.flatMap((l) => ['-o', fileOf(l, dir), `${base}/blobs/${l.digest}`]);
+      await promisify(execFile)('curl', [...CURL, '-Z', ...auth(), ...files]);
       const nowhere = () => new Writable({ write: (_, __, done) => done() });
-      await Promise.all(layers.map((l) => pipeline(createReadStream(fileOf(l)), checked(l.digest), nowhere())));
+      await Promise.all(layers.map((l) => pipeline(createReadStream(fileOf(l, dir)), checked(l.digest), nowhere())));
     },
     /**
      * Writes one layer to the named pipe `to`, as a plain tar. It is unzipped while it arrives and waits in memory until
      * somebody reads the pipe. By curl, because `fetch` keeps Node's one thread busy for seconds with a big one.
      */
-    layerTo: async ({ digest }, to) => {
+    stream: async ({ digest }, to) => {
       const curl = spawn('curl', [...CURL, ...auth(), `${base}/blobs/${digest}`], { stdio: ['ignore', 'pipe', 'inherit'] });
       const ended = new Promise((resolve, reject) => curl.once('error', reject).once('close', resolve));
-      const waiting = new PassThrough({ highWaterMark: 1 << 30 });
-      const written = pipeline(curl.stdout, checked(digest), createGunzip({ chunkSize: 1 << 20 }), waiting, createWriteStream(to));
-      const [status] = await Promise.all([ended, written]);
+      const [status] = await Promise.all([ended, pipeline(curl.stdout, checked(digest), ...unzip(to))]);
       if (status !== 0) throw new Error(`curl ended with ${status} for ${digest}`);
     },
   };
 }
+
+const fileOf = ({ digest }, dir) => join(dir, digest.slice(7));
+const unzip = (to) => [createGunzip({ chunkSize: 1 << 20 }), new PassThrough({ highWaterMark: 1 << 30 }), createWriteStream(to)];
+/** The same for a layer that `download` put into `dir`. */
+export const unzipLayer = (layer, dir, to) => pipeline(createReadStream(fileOf(layer, dir), { highWaterMark: 1 << 20 }), ...unzip(to));
