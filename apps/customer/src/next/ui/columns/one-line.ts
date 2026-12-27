@@ -60,7 +60,10 @@ export function useLineRoom(
  * What the card in that place says as long as there is no sentence: first that it is being read, and where none comes, for the rest of this visit, that
  * nothing needs them. `calm`: that is so. A trade without its whole protection is never called an all-clear, there it only says what stays at the exchange.
  */
-export function useRoomCard(plug: Plug, { trades, calm }: { trades: boolean; calm: boolean }): { readonly title: string; readonly words: string; readonly read: boolean } {
+export function useRoomCard(
+  plug: Plug,
+  { trades, calm }: { trades: boolean; calm: boolean },
+): { readonly title: string; readonly words: string; readonly read: boolean } {
   const follows = useLive(plug.lines?.soon ?? NOTHING_FOLLOWS),
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
     leaving = useKnown(plug.leaving),

@@ -224,7 +224,9 @@ function GlassBody({
     // What moves most fills what "Comes next" leaves free: under more than four lines only where three more fit whole, also when the cards above are at their highest.
     rows = next.length,
     above = 166 + 11 + 52 + 30 * (innerHeight > 1300 ? 10 : 5) + 11,
-    quiet = waits || ((positions !== null || last !== null) && (rows < 5 || (innerWidth > 1020 && size.h >= above + 52 + 30 * rows + 11 + 52 + 3 * 30)));
+    quiet =
+      waits ||
+      ((positions !== null || last !== null) && (rows < 5 || (innerWidth > 1020 && size.h >= above + 52 + 30 * rows + 11 + 52 + 3 * 30)));
   // Keep every holding at its full height. Only use the remainder if the volume list
   // has room for its title and at least three rows, and isn't already on the right.
   const listFrame = 42 + 10;
