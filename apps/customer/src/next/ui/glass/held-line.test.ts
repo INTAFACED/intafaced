@@ -1,11 +1,11 @@
 /** Words that were spoken before the line's engine is here. */
 import { expect, test, vi } from 'vitest';
-import type { createRoomCommand } from '../room-command.ts';
-import { HeldLine } from './held-line.ts';
+import type { Command } from '../../base/command/index.ts';
+import { HeldLine, type RoomCommand } from './held-line.ts';
 
 const engine = () => {
-  const c = { open: vi.fn(), type: vi.fn(), say: vi.fn(), watch: vi.fn(), read: () => ({ open: true }) };
-  return { c, make: (() => ({ c })) as unknown as typeof createRoomCommand };
+  const c = { open: vi.fn(), type: vi.fn(), say: vi.fn(), watch: vi.fn() };
+  return { c, make: (): RoomCommand => ({ c: c as Partial<Command> as Command, lead: () => null, reads: () => null }) };
 };
 
 // Catches: "$50 or $15?" read as if it had been typed, so that Enter alone picks one of the two.

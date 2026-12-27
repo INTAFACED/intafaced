@@ -83,6 +83,6 @@ export class HeldLine {
     this.tell();
   }
   private tell = (): void => {
-    for (const f of [...this.on]) f();
+    for (const f of this.on) f();
   };
 }

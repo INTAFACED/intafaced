@@ -11,7 +11,7 @@ import type { Page } from '../columns/trail.ts';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 /** The file of what the line finds, as the network has it: it comes when `come` says so, or not at all. */
 const file = vi.hoisted(() => ({ asked: 0, come: (): void => {}, lost: (): void => {}, way: Promise.resolve() }));
-const wait = (): void => {
+const hold = (): void => {
   file.way = new Promise<void>((come, lost) => Object.assign(file, { come, lost: () => lost(new Error('no line')) }));
 };
 vi.mock('../columns/later.tsx', async (original) => {
@@ -37,7 +37,7 @@ beforeEach(async () => {
   vi.stubGlobal('reportError', vi.fn());
   // each test meets a page whose files haven't come yet
   vi.resetModules();
-  wait();
+  hold();
   file.asked = 0;
   line = await import('./palette.tsx');
   first = await import('../first/entry.ts');
@@ -180,7 +180,7 @@ test('offline the line says that the search didn’t load, keeps the words and a
   await passes(1);
   // it asks once more by itself before it says anything
   expect(box.querySelector('[role=alert]')).toBeNull();
-  wait();
+  hold();
   await passes(1_000);
   expect(file.asked).toBe(2);
   file.lost();
@@ -188,13 +188,13 @@ test('offline the line says that the search didn’t load, keeps the words and a
   expect(box.querySelector('.found [role=alert]')?.textContent).toBe('The search didn’t load.');
   expect(field().value).toBe('et');
   // the next letter asks too
-  wait();
+  hold();
   type('h');
   expect(file.asked).toBe(3);
   file.lost();
   await passes(1);
   expect(field().value).toBe('eth');
-  wait();
+  hold();
   act(() => box.querySelector<HTMLButtonElement>('.found button')!.click());
   expect(file.asked).toBe(4);
   await comes();
@@ -212,7 +212,7 @@ test('a page that rests asks for the answers by itself, and a mouse on the line 
   act(() => root.unmount());
   root = createRoot(box);
   vi.resetModules();
-  wait();
+  hold();
   file.asked = 0;
   line = await import('./palette.tsx');
   function Rests() {
