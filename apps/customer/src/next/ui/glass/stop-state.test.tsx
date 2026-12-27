@@ -8,6 +8,7 @@ import type { Asset } from '../../plug/markets.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { GuardedNow } from '../columns/record.tsx';
 import { Mine } from '../phone/coin.tsx';
+import { Track } from './parts.tsx';
 import { TradeCard } from './stage-own.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -114,6 +115,38 @@ it('keeps both stop buttons and the receipt in step as the exchange answers', ()
     const none = show({});
     expect(none.words[0]).toContain('all of it can go');
     expect(none.receipt).toContain('has no auto-sell');
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+// Catches: "Checking exits" for good on every trade of an account that is only looked at, though nothing asks for its exits again (#19597).
+it('says that exits are being checked only while something asks for them', () => {
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  const said = (mode: Plug['mode'], guardsRead: Position['guardsRead'], is: 'known' | 'old' = 'known') => {
+    const position = partial<Position>({ market, side: 'long', size: '10', entry: '60', mark: '60', stop: null, target: null, guardsRead });
+    const plug = partial<Plug>({
+      mode,
+      positions: still({ is, value: [position], at: 0 }),
+      markets: live([partial<Market>({ id: market, base: 'SOL', priceStep: () => '0.01' })]),
+      quote: () => live(partial<Quote>({ mark: '60' })),
+    });
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Track id={market} />
+        </HouseIs.Provider>,
+      ),
+    );
+    return [...box.querySelectorAll('small')].map((one) => one.textContent);
+  };
+  try {
+    expect(said('watching', 'unknown')).toEqual(['Exits not read']);
+    // late prices make nothing of what was read once unknown
+    expect(said('watching', 'known', 'old')).toEqual(['No auto-sell', 'No target']);
+    expect(said('test', 'unknown')).toEqual(['Checking exits']);
+    expect(said('test', 'known', 'old')).toEqual(['Checking exits']);
   } finally {
     act(() => root.unmount());
   }

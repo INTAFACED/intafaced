@@ -59,7 +59,9 @@ const outNow = derive((get): OutFacts | Why => {
   if (!has(list)) return why(list);
   get(walletNow);
   const waits = gone('trading', rows, list.value, Date.now());
-  const facts = outFacts(now.value, cost.value, { waits, exchange: keeperOf(up) ?? 'The exchange', hides });
+  const open = account.heldPositions(get);
+  const trades = has(open) && !open.late ? open.value : null;
+  const facts = outFacts(now.value, cost.value, { waits, exchange: keeperOf(up) ?? 'The exchange', hides, trades });
   return facts ?? { why: 'The exchange doesn’t say how much may leave, so nothing can leave right now.' };
 });
 const inNow = derive((get): InFacts | Why => {
@@ -345,6 +347,7 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
     acting,
     status,
     summary: (...asked) => venueApi(api.read()).accountSummary(...asked),
+    positions: (...asked) => venueApi(api.read()).positions(...asked),
     account: () => createVenueAccountApi(api.read()),
     allowed: (address, action) => createVenueWalletApi(api.read()).authorize(address, action),
     confirm: confirmWithStepUp,

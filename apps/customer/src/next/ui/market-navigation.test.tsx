@@ -2,7 +2,7 @@
 /** Which market a person actually opens when the coin and its future share a name. TEST markets. */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../live/cell.ts';
 import type { Account, Known, Market, Order, Plug, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
@@ -16,7 +16,7 @@ import { HouseIs, type House } from './columns/kit.tsx';
 import { Line } from './sheet/moment.ts';
 import { useMeant } from './desk/asked.ts';
 import { Engine } from './desk/core.tsx';
-import { Palette, useCommand } from './glass/palette.tsx';
+import { Found, Palette, useCommand } from './glass/palette.tsx';
 import { Dock } from './phone/dock.tsx';
 import { Buy } from './glass/stage-lists.tsx';
 import { Opens } from './phone/opens.ts';
@@ -24,6 +24,8 @@ import { MarketsList } from './phone/room-markets.tsx';
 
 vi.mock('./phone/lens.tsx', () => ({ Lens: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// What the line finds comes a moment after the page. Here it is there already; before that is `glass/palette.test.tsx`.
+beforeAll(() => Found.prefetch());
 
 const partial = <T,>(fields: Partial<T>) => fields as T;
 const known = <T,>(value: T): Known<T> => ({ is: 'known', at: 1, value });

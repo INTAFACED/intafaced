@@ -205,7 +205,7 @@ describe('createLines live engine', () => {
     hear();
     come[last as keyof typeof come]();
     hear();
-    expect(said).toEqual(['SOL’s worst day this year would close your trade, costing $3,402.']);
+    expect(said).toEqual(['SOL’s worst day this year would close your trade, costing up to $3,402.']);
     expect(deliver.mock.calls.flat()).toEqual([expect.objectContaining({ body: expect.stringContaining('$3,402') })]);
 
     // A year that can't be read is an answer too, and then it names the 10% it counts with.

@@ -32,7 +32,7 @@ test('J-derivatives-21 #3 and J-derivatives-27 #3 refuse an opening order one st
     const box = page.getByRole('dialog', { name: 'Search and do anything' });
     await box.getByRole('combobox').fill('long ' + base.toLowerCase() + ' ' + (cap + 1) + 'x 500 stop ' + stop);
     await box.getByRole('option').first().click(wait);
-    const refusal = base + ' allows up to ' + cap + 'x.';
+    const refusal = base + ' allows up to ' + cap + '×.';
     await expect(page.getByText(refusal, { exact: false }).first()).toBeVisible(wait);
     await expect(page.getByRole('button', { name: /^Confirm / })).toHaveCount(0);
     expect(calls.of('submit')).toEqual([]);

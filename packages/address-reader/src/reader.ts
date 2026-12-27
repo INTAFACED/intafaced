@@ -109,7 +109,7 @@ function chainSameCoin(items: readonly RealFill[]): readonly RealFill[] | null {
 /** Keeps ascending `atMs` order and, when fills for the same coin share one millisecond, ensures their `before` chain lines up. */
 function orderSameMsFills(lines: readonly RealFill[]): RealFill[] {
   const sorted = [...lines].sort((a, b) => a.atMs - b.atMs);
-  for (let i = 0; i < sorted.length; ) {
+  for (let i = 0; i < sorted.length;) {
     const ms = sorted[i]?.atMs;
     let end = i + 1;
     while (end < sorted.length && sorted[end]?.atMs === ms) end += 1;
@@ -236,7 +236,8 @@ export class AddressReader {
     const { allowance } = this.options;
     const signal = opts?.signal;
     const timeoutMs = opts?.timeoutMs ?? (turn === 'replay' ? REPLAY_ANSWER_MS : undefined);
-    const askOpts = signal || timeoutMs !== undefined ? { ...(signal ? { signal } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) } : undefined;
+    const askOpts =
+      signal || timeoutMs !== undefined ? { ...(signal ? { signal } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) } : undefined;
     const takeRoom = async (weight: number) => {
       if (signal?.aborted) throw new AddressReaderError('aborted', `${question.of} was cancelled`);
       try {
@@ -390,11 +391,7 @@ export class AddressReader {
    * Non-trade ledger updates since `sinceMs` expressed as exact USDC margin-pool effects.
    * Null: more than 6,000 updates occurred since `sinceMs`, so newer rows could be missing.
    */
-  marginMoves(
-    address: string,
-    sinceMs: number,
-    opts?: ReadOptions & { readonly turn?: Turn },
-  ): Promise<readonly RealMarginMove[] | null> {
+  marginMoves(address: string, sinceMs: number, opts?: ReadOptions & { readonly turn?: Turn }): Promise<readonly RealMarginMove[] | null> {
     const turn = opts?.turn ?? 'past';
     return this.since(
       { of: 'moves', address, sinceMs, turn, ...(opts ? { opts } : {}) },
@@ -446,11 +443,7 @@ export class AddressReader {
   }
 
   /** Point-in-time snapshot of specific market lists only (weight 2 per list), for confirming a consistent reading. */
-  async states(
-    address: string,
-    dexes: readonly string[],
-    opts?: ReadOptions & { readonly turn?: Turn },
-  ): Promise<readonly RealList[]> {
+  async states(address: string, dexes: readonly string[], opts?: ReadOptions & { readonly turn?: Turn }): Promise<readonly RealList[]> {
     const turn = opts?.turn ?? 'person';
     const tokens = await this.lists(turn, opts);
     return Promise.all(
@@ -618,6 +611,7 @@ export class AddressReader {
         }),
         coins: read.coinsOf(round.coins),
         orders: read.ordersOf(round.orders),
+        ordersCut: read.ordersCut(round.orders),
         sliced: read.slicedOf(round.sliced),
       };
     } catch (error) {

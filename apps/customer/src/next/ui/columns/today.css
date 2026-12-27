@@ -116,7 +116,7 @@
   &.after {
     left: calc(var(--i) * var(--step) + 9px);
   }
-  &.beside {
+  &.td-few {
     right: calc(var(--i) * var(--step) + 9px);
     top: calc(var(--zero) + 4px);
     bottom: auto;
