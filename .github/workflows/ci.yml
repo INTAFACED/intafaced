@@ -576,8 +576,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/contracts-cache
-          # Only the exact same sources, settings and scripts find it; anything else compiles from nothing.
-          key: contracts-${{ runner.os }}-${{ hashFiles('services/svc-protocol/contracts/**/*.sol', 'services/svc-protocol/test/forge/**', 'services/svc-protocol/foundry.toml', 'services/svc-protocol/package.json', 'services/svc-protocol/scripts/*.mjs') }}
+          key: contracts-${{ runner.os }}-${{ github.sha }}
+          # An older one is safe: both checks look their output up by the hash of its sources and settings.
+          restore-keys: contracts-${{ runner.os }}-
       - name: Compiled contracts match their sources, and Foundry fuzz (S-A8)
         if: steps.pick.outputs.protocol == 'true'
         run: |
