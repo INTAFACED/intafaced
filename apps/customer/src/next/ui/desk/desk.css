@@ -2931,6 +2931,9 @@
     flex: none;
     padding: 0 10px;
   }
+  & .smallerLine .active {
+    box-shadow: var(--tick);
+  }
   & .offer:enabled:hover {
     color: var(--fg);
   }

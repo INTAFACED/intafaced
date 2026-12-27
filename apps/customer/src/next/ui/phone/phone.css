@@ -3426,6 +3426,10 @@ body {
     flex: none;
     padding: 0 14px;
   }
+  /* its frame is part of the 36, so a pixel more on each side makes the 44 */
+  & .f-chips button::before {
+    inset-block: -5px;
+  }
 }
 .ph .f-row {
   display: flex;
