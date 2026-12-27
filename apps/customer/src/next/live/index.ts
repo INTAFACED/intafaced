@@ -305,6 +305,7 @@ const typed: SayDeps = {
   watchlist,
   trades,
   setting: (id) => orders.leverage(id),
+  practice: () => practice(),
   lastRisk: () => {
     const now = lastRisk.read();
     return 'value' in now ? now.value : null;
@@ -370,6 +371,8 @@ const previewChanges: Live<number> = derive((get) => {
     get(money.have);
   }
   get(account.risked);
+  // An account that is borrowed or left changes what may be sent.
+  get(withVisitors.now);
   previewTick += 1;
   return { is: 'known', value: previewTick, at: 0 };
 });
@@ -775,11 +778,6 @@ const plug: Plug = {
   kept,
   previewChanges,
   setting,
-  preview(draft) {
-    if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
-    if (coins.isMine(draft)) return risk.withImpact(draft, opensFirst(coins.preview(draft)));
-    return risk.withImpact(draft, opensFirst(orders.preview(draft)));
-  },
   marginFor: orders.marginFor,
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
@@ -806,6 +804,11 @@ const plug: Plug = {
   replay: createReplay(() => api.read(), owner),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   ...whileLooking(withVisitors.now, {
+    preview(draft) {
+      if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
+      if (coins.isMine(draft)) return risk.withImpact(draft, opensFirst(coins.preview(draft)));
+      return risk.withImpact(draft, opensFirst(orders.preview(draft)));
+    },
     review(draft, along) {
       if (coinStops.isMine(draft)) return coinStops.review(draft);
       if (coins.isMine(draft)) return coins.review(draft);

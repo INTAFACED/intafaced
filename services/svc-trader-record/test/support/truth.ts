@@ -93,7 +93,7 @@ export function checkPrinted(printed: Printed, result: Pick<Assessed['result'], 
     ...printed.lone.map((heading) => `a heading stands alone at the end of a page: ${heading}`),
   ];
   const accounts = accountsIn(printed);
-  const cents = (value: bigint): bigint => (value + (value < 0n ? -CENT / 2n : CENT / 2n)) / CENT;
+  const cents = (value: bigint): bigint => value / CENT;
   for (const { coin, end } of result.totals.accounts) {
     const there = accounts.get(coin)?.end;
     if (there === undefined || (coin === 'USDC' ? there / 10n ** 16n !== cents(read(end)) : there / 10n ** 6n !== read(end)))

@@ -1,10 +1,12 @@
 /** The leader's group: what they earned, how each day was paid, how far their members are, and the message that brings them over. */
+import { bringIn } from './crew.js';
+import { dayBook } from './day-book.js';
 import { bars, climb, fileOf, firstDay, wrong } from './days.js';
-import { Lens, Mark, T, cash, clock, day, dollars, draws, exact, figure, h, many, put, rough, short, utc } from './kit.js';
+import { Lens, Mark, T, cash, clock, day, dollars, draws, exact, figure, h, many, put, rough, short, soon, utc } from './kit.js';
 import { go, lines, reach, toTheName } from './page.js';
 import { person, store } from './person.js';
-import { D, ONE, api, isPractice, now } from './service.js';
-import { Act, AllOf, DAY, HOUR, KV, Pane, Press, Sheet, after, cents, copy, linkFor, state, toast, today } from './shared.js';
+import { D, ONE, api, exchange, isPractice, now } from './service.js';
+import { Act, AllOf, DAY, HOUR, KV, Pane, Press, Sheet, after, cents, copy, linkFor, state, tell, toast, today } from './shared.js';
 
 const RESULT = {
   matched: ['Matched', 'good'],
@@ -46,11 +48,10 @@ export function makeGroup() {
     ].map((k) => [k, h('span')]),
   );
   const climbBox = h('div', { role: 'group', 'aria-label': 'What you earned in all, day by day' }),
-    barBox = h('div', { role: 'group', 'aria-label': 'Each day, held against what Hyperliquid credited' }),
+    barBox = h('div', { role: 'group', 'aria-label': 'Each day, held against what the exchange credited' }),
     posts = h('div.list'),
     members = h('div.list'),
-    read = new Map(),
-    firsts = new Map();
+    readAll = dayBook({ api, now });
   let aside,
     desk,
     days = [],
@@ -76,14 +77,17 @@ export function makeGroup() {
       base = cents(all - sum),
       about = desk.earned.today.about,
       there = credited();
-    if (!days.length) return firstDay({ from: Date.parse(desk.openedAt), now: now() })(w, y);
+    if (!days.length) {
+      const opened = Date.parse(desk.openedAt);
+      return firstDay({ from: desk.closeToday?.next === today() ? Math.max(opened, Date.parse(today())) : opened, now: now() })(w, y);
+    }
     return [
       T(0, 9, 'All of it, day by day'),
       climb({
         days,
         base,
         credited: there === null ? null : base + cents(there),
-        said: there === null ? '' : `Hyperliquid credited ${cash(there)}${base ? ` on these ${days.length} days` : ''}`,
+        said: there === null ? '' : `${exchange(true)} credited ${cash(there)}${base ? ` on these ${days.length} days` : ''}`,
         soon: about ? Number(about) : null,
         light: state.lit ?? chosen(),
         slots: Math.max(6, days.length + 1),
@@ -108,11 +112,20 @@ export function makeGroup() {
     drawClimb();
     drawBars();
   };
-  const closes = () => `${clock(Date.parse(after(today())) + 3_600_000)} UTC`;
+  const closes = () => soon(Date.parse(after(today())) + HOUR, now());
+  /** A day is a UTC day for everybody, because the exchange counts by it. Whoever lives by another clock reads when that is. */
+  const runs = () => {
+    const at = clock(Date.parse(today()));
+    return at === '00:00' ? '' : ` A day runs from ${at} to ${at} on your clock.`;
+  };
   /** Up to when a day was counted that was closed by hand. Null: the whole day is counted. */
   const upTo = (view) => (Date.parse(view.to) % DAY ? view.to : null);
-  /** Just after midnight the day before can still be open. The service says which day a press closes, and the press says the same. */
-  const which = () => (desk.closeToday.next === today() ? 'today' : 'yesterday');
+  /**
+   * Just after midnight UTC the day before can still be open. The service says which day a press closes, and the press says the same: not
+   * "yesterday", because for most readers that day ended this morning.
+   */
+  const isToday = () => desk.closeToday.next === today();
+  const which = () => (isToday() ? 'today' : `the day that ended at ${clock(Date.parse(today()))}`);
 
   /**
    * Where the money isn't real, nobody waits for the night: the day so far is closed by hand, by the same count. It works once a day for each
@@ -120,12 +133,11 @@ export function makeGroup() {
    */
   async function closeNow() {
     const id = desk.id,
-      day_ = which(),
-      since = Math.max(0, ...days.map((d) => Date.parse(d.view.to)));
-    if (day_ === 'today' && (store.get(`bought.${id}`) ?? 0) <= since) {
+      day_ = which();
+    if (isToday() && !hasBought()) {
       const answer = await Sheet({
         title: 'Has anybody bought yet?',
-        raw: 'You can close a day by hand once. Whatever is traded later is counted at night. So let a member buy something first.',
+        raw: 'You can close a day by hand once. Whatever is traded later is counted when the day is over. So let a member buy something first.',
         yes: 'Go to the member’s side',
         no: 'Close it now',
       });
@@ -136,19 +148,27 @@ export function makeGroup() {
     const here = visit,
       begun = await api('POST', `/v1/desks/${id}/close-today`, {}),
       at = `/v1/desks/${id}/statement?from=${begun.from.slice(0, 10)}&to=${after(begun.from.slice(0, 10))}`;
-    // A trade that is still on its way is waited for. The service goes on by itself, this only looks.
-    let v = begun;
+    // An order without an answer is waited for. The service goes on by itself, and this only looks.
+    let v = begun,
+      until = begun.waitsUntil;
     while (v.state !== 'closed') {
-      put(r.nowNote, WAITS);
+      put(r.nowNote, waits(until));
       await new Promise((ok) => setTimeout(ok, 1_500));
       if (here !== visit) return;
       v = await api('GET', at);
+      if (v.state !== 'closed' && isToday()) until = (await api('GET', `/v1/desks/${id}`)).closeToday?.waitsUntil ?? null;
     }
     if (here !== visit) return;
     state.day = null;
     await update();
   }
-  const WAITS = 'A trade is still on its way. It’s waited for, so that it’s in.';
+  /** What a close waits for, and for how long. `until`: by then it's certain what became of an order that has no answer yet. Null: there is none. */
+  const waits = (until) =>
+    until === null
+      ? 'It’s being counted. That goes on by itself.'
+      : now() < Date.parse(until)
+        ? `The exchange hasn’t answered about an order yet, so it’s waited for and nothing gets lost. By ${clock(until)} it’s certain what became of it.`
+        : 'The exchange still hasn’t answered about an order. That takes longer than usual. It goes on by itself, and the pay stands here then.';
   let visit = 0,
     busy = false;
   const nowErr = h('div'),
@@ -166,58 +186,94 @@ export function makeGroup() {
       nowErr,
       '.main-do.slim',
     );
+  /** Whether somebody bought on the member's side in this browser since a day was last counted. */
+  const hasBought = () => (store.get(`bought.${desk.id}`) ?? 0) > Math.max(0, ...days.map((d) => Date.parse(d.view.to)));
+  const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'],
+    count = (n) => COUNT[n] ?? String(n);
+  /**
+   * One person alone sees a full group: others who aren't real join and trade. Six for each group, once and for all: the service knows who is in,
+   * also after this page was closed halfway, and lets nobody in a second time.
+   */
+  async function fill() {
+    const {
+      id,
+      inviteCode,
+      madeUp: { in: before, free },
+    } = desk;
+    busy = nowPress.disabled = tryIt.disabled = true;
+    put(nowErr);
+    try {
+      await bringIn(inviteCode, free, (n) => {
+        if (n) store.set(`bought.${id}`, now());
+        if (desk?.id === id) put(r.nowNote, `They join and trade: ${before + n} of ${before + free.length} are through…`);
+      });
+      store.set(`bought.${id}`, now());
+    } catch (e) {
+      tell(nowErr, e);
+    } finally {
+      busy = nowPress.disabled = tryIt.disabled = false;
+      if (desk) byHand();
+      void update();
+    }
+  }
+  const Fill = () => {
+    const { in: here, free } = desk.madeUp ?? { in: 0, free: [] };
+    if (!free.length) return null;
+    return [
+      here ? ` ${count(here)} made-up ${here > 1 ? 'people are' : 'person is'} in: ` : ' Or see a full group: ',
+      h(
+        'button.text',
+        { type: 'button', onclick: () => void fill() },
+        here ? `let the other ${count(free.length).toLowerCase()} join too` : 'let six made-up people join and trade',
+      ),
+    ];
+  };
+  const tryIt = Press('Join it as a member', () => go('member', { code: desk.inviteCode }), '.main-do.slim');
   /** What a leader can do about today, and what they did. Only where the money isn't real: the service offers it, and refuses it everywhere else. */
   function byHand() {
     const is = desk.closeToday;
     r.now.hidden = is === null;
     if (is === null || busy) return;
     nowPress.hidden = is.state !== 'ready';
-    put(nowPress, `Close ${which()} now`);
+    // Nothing to count yet, as far as this browser knows: then the next step is the member's, and closing stands behind it.
+    const isNext = is.state === 'ready' && isToday() && !hasBought();
+    tryIt.hidden = !isNext;
+    nowPress.className = isNext ? 'press quiet' : 'main-do slim';
+    put(nowPress, isToday() ? 'Close today now' : `Close ${which()}`);
     put(
       r.nowNote,
       is.state === 'closed'
         ? [
-            `You closed today at ${clock(is.upTo)} UTC. What’s traded after that is counted at night, about ${closes()}. To see it once more now, `,
+            `You closed today at ${clock(is.upTo)}. What’s traded after that is counted when the day is over, about ${closes()}. To see it once more now, `,
             h('button.text', { type: 'button', onclick: toTheName }, 'make another group'),
             '.',
           ]
         : is.state === 'closing'
-          ? WAITS
-          : 'The money isn’t real here, so you don’t have to wait for the night.',
+          ? waits(is.waitsUntil)
+          : isNext
+            ? ['Try it all here: join and buy something, then come back, close the day and read your pay.', Fill()]
+            : !isToday()
+              ? `Whatever was traded before ${clock(Date.parse(today()))} is in it. A new day has begun, and it can be closed after this one.`
+              : desk.madeUp?.in && !desk.madeUp.free.length
+                ? `${count(desk.madeUp.in)} made-up people are in. Close the day to read what they brought you.`
+                : ['The money isn’t real here, so you don’t have to wait until the day is over.', Fill()],
     );
   }
 
-  /** How a day closed. One that closed clean is asked once; one that did not is asked again now and then, because it can close again. */
-  async function readDay(id, k) {
-    const at = `/v1/desks/${id}/statement?from=${k}&to=${after(k)}`,
-      slot = `${id} ${k}`,
-      known = read.get(slot);
-    // A day that was closed by hand is asked again too: the whole of it takes its place at night.
-    if (known && ((known.view.result === 'matched' && !upTo(known.view)) || now() - known.at < (upTo(known.view) ? 9_000 : 60_000)))
-      return known.view;
-    const view = await api('GET', at);
-    if (view.state !== 'closed') return null;
-    // When it was closed again, its first count is asked too, because that is what the bar explains.
-    if (view.versions.length > 1) firsts.set(slot, await api('GET', `${at}&version=1`));
-    read.set(slot, { view, at: now() });
-    return view;
-  }
+  /** The days this page looks at: the last 31. */
+  const span = (d) => {
+    const opened = Math.floor(Date.parse(d.openedAt) / DAY),
+      // Where a day can be closed by hand, today and yesterday can be closed before their hour.
+      last = d.closeToday === null ? Math.floor((now() - HOUR - 60_000) / DAY) - 1 : Math.floor(now() / DAY);
+    return { first: Math.max(opened, last - 30), last };
+  };
   async function update() {
     if (state.room !== 'group' || !state.desk || !person.wallet) return;
     const id = state.desk,
       mine = ++room;
-    let d;
-    const views = new Map();
+    let found;
     try {
-      d = await api('GET', `/v1/desks/${id}`);
-      if (mine !== room) return;
-      const first = Math.floor(Date.parse(d.openedAt) / DAY),
-        // Where a day can be closed by hand, today and yesterday can be closed before their hour.
-        end = d.closeToday === null ? Math.floor((now() - HOUR - 60_000) / DAY) : Math.floor(now() / DAY) + 1,
-        want = [];
-      for (let k = Math.max(first, end - 31); k < end; k++) want.push(utc(k * DAY).slice(0, 10));
-      // A few at a time: the first look at a quiet day closes it.
-      for (let i = 0; i < want.length; i += 4) await Promise.all(want.slice(i, i + 4).map(async (k) => views.set(k, await readDay(id, k))));
+      found = await readAll(id, span, () => mine === room);
     } catch (e) {
       if (!person.wallet || mine !== room) return;
       reach(false);
@@ -228,16 +284,19 @@ export function makeGroup() {
       }
       return;
     }
-    if (mine !== room || id !== state.desk || !person.wallet) return;
+    if (found === null || mine !== room || id !== state.desk || !person.wallet) return;
     reach(true);
+    const d = found.desk;
     desk = d;
-    days = [...views]
-      .filter(([, v]) => v !== null)
-      .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([k, view]) => {
-        const first = firsts.get(`${id} ${k}`);
-        return { date: k, exact: view.earned, v: cents(view.earned), result: view.result, wrong: wrong(view, first), view, first };
-      });
+    days = found.days.map(({ date, view, first }) => ({
+      date,
+      exact: view.earned,
+      v: cents(view.earned),
+      result: view.result,
+      wrong: wrong(view, first),
+      view,
+      first,
+    }));
     const last_ = lastDay(),
       n = Math.max(days.length, d.earned.closedDays),
       t = d.earned.today,
@@ -248,20 +307,22 @@ export function makeGroup() {
       them = n > days.length ? `the last ${days.length}` : 'them',
       how =
         off || unread
-          ? [off && `${off} of ${them} ${off > 1 ? 'don’t' : 'doesn’t'} add up`, unread && `Hyperliquid couldn’t be read for ${unread}`]
+          ? [off && `${off} of ${them} ${off > 1 ? 'don’t' : 'doesn’t'} add up`, unread && `${exchange()} couldn’t be read for ${unread}`]
               .filter(Boolean)
               .join(', ')
           : n > days.length
-            ? `${them} match${days.length > 1 ? '' : 'es'} Hyperliquid`
+            ? `${them} match${days.length > 1 ? '' : 'es'} ${exchange()}`
             : n > 1
-              ? 'every one matches Hyperliquid'
-              : 'and it matches Hyperliquid';
-    put(r.label, h('b', null, d.name), n ? ` earned since ${day(d.openedAt)}` : ', since today');
+              ? `every one matches ${exchange()}`
+              : `and it matches ${exchange()}`;
+    put(r.label, h('b', null, d.name), n ? ` earned since ${day(d.openedAt.slice(0, 10))}` : ', since today');
     put(r.fig, figure(d.earned.total));
     byHand();
     put(
       r.sub,
-      !n ? `Counted when the day closes, about ${closes()}` : `${n} day${n > 1 ? 's' : ''} closed${days.length ? `, ${how}` : ''}`,
+      !n
+        ? `Counted when the day closes, about ${closes()}`
+        : `${n} day${n > 1 ? 's' : ''} closed${days.length ? `, ${how}` : ''}${fromMadeUp(d.earned)}`,
     );
     r.monthBox.hidden = d.earned.month === d.earned.total;
     put(r.month, cash(d.earned.month));
@@ -278,12 +339,9 @@ export function makeGroup() {
       );
     }
     put(r.today, soFar ? cash(soFar.exact) : t.about ? `about ${rough(t.about)}` : 'not yet');
-    put(
-      r.todayWhen,
-      soFar ? `closed, up to ${clock(soFar.view.to)} UTC` : t.about ? `up to ${clock(t.until)} UTC` : 'counted when it closes',
-    );
+    put(r.todayWhen, soFar ? `closed, up to ${clock(soFar.view.to)}` : t.about ? `up to ${clock(t.until)}` : 'counted when it closes');
     put(r.part, part?.sharePercent ?? '–');
-    put(r.partSub, part?.until ? `until ${day(part.until)} ${part.until.slice(0, 4)}` : 'of the app fee');
+    put(r.partSub, part?.until ? `until ${day(part.until)} ${new Date(part.until).getFullYear()}` : 'of the app fee');
     way();
     people();
     really();
@@ -296,28 +354,39 @@ export function makeGroup() {
     if (me && mine === room) names(me);
   }
 
+  /** What of a sum came from people who aren't real. It stands beside every sum that they are in. */
+  const fromMadeUp = ({ total, madeUp }) =>
+    D.of(madeUp) === 0n ? '' : madeUp === total ? '. All of it is from made-up people' : `. ${cash(madeUp)} of it is from made-up people`;
   /** From the link to a first trade: how many are how far, and what the next step asks of them. Counts for the whole group, nobody by themselves. */
   function way() {
     const g = desk.group,
+      made = desk.members.filter((m) => m.here && m.madeUp),
+      // Nobody can remind a made-up person, so the steps that are left are only those of real ones.
+      real = {
+        toSign: g.members - g.feeSigned - made.filter((m) => !m.feeSigned).length,
+        ready: g.feeSigned - g.trading - made.filter((m) => m.feeSigned && !m.trades).length,
+      },
       more = (n, one, many_) => (n === 1 ? one : many_.replace('#', n)),
       rows = [
         [
           g.members,
           'joined',
-          isPractice()
-            ? 'They start with $5,000 that isn’t real.'
-            : g.members
-              ? 'The slow step is money at Hyperliquid.'
-              : 'The slow step. Give it days.',
+          made.length
+            ? made.length === g.members
+              ? 'All of them are made up.'
+              : `${made.length} of them ${made.length > 1 ? 'are' : 'is'} made up.`
+            : isPractice()
+              ? 'They start with $5,000.'
+              : g.members
+                ? 'The slow step is money at Hyperliquid.'
+                : 'The slow step. Give it days.',
           ['Copy the steps', () => copy(STEPS(desk), 'The three steps are copied. Paste them into your group.')],
         ],
         [
           g.feeSigned,
           'signed the fee',
-          g.members > g.feeSigned
-            ? more(g.members - g.feeSigned, '1 has it left.', '# have it left.')
-            : 'One signature, it moves no money.',
-          g.members > g.feeSigned && [
+          real.toSign ? more(real.toSign, '1 has it left.', '# have it left.') : 'One signature, it moves no money.',
+          real.toSign > 0 && [
             'Copy a reminder',
             () =>
               copy(
@@ -329,12 +398,9 @@ export function makeGroup() {
         [
           g.trading,
           'trade',
-          g.feeSigned > g.trading
-            ? more(
-                g.feeSigned - g.trading,
-                g.trading ? '1 more is ready.' : '1 is ready.',
-                g.trading ? '# more are ready.' : '# are ready.',
-              )
+          // Who trades is told once a day is closed. Before that nobody is "ready": they may have traded long ago.
+          desk.earned.closedDays && real.ready
+            ? more(real.ready, g.trading ? '1 more is ready.' : '1 is ready.', g.trading ? '# more are ready.' : '# are ready.')
             : 'Counted when the day closes.',
         ],
       ],
@@ -395,6 +461,8 @@ export function makeGroup() {
     const list = [...desk.members].sort(
         (a, b) =>
           Number(b.here) - Number(a.here) ||
+          // Whoever is real stands first.
+          Number(a.madeUp) - Number(b.madeUp) ||
           Number(b.broughtAbout ?? 0) - Number(a.broughtAbout ?? 0) ||
           b.feeSigned - a.feeSigned ||
           a.member - b.member,
@@ -402,15 +470,16 @@ export function makeGroup() {
       keep = members.scrollTop,
       most = Math.max(1, ...list.map((m) => Number(m.broughtAbout ?? 0))),
       few = desk.group.members < 5,
-      gone = list.filter((m) => !m.here).length;
+      gone = list.filter((m) => !m.here).length,
+      made = list.filter((m) => m.here && m.madeUp).length;
     put(
       members,
       list.map((m) => {
         const at = !m.here ? 0 : m.trades ? 3 : m.feeSigned ? 2 : 1;
         return h(
-          `div.item${m.here ? '' : '.gone'}`,
+          `div.item${m.here ? '' : '.gone'}${m.madeUp ? '.made' : ''}`,
           { 'data-member': String(m.member) },
-          h('span.name', null, `Member ${m.member}`),
+          h('span.name', null, `Member ${m.member} `, m.madeUp ? h('small', null, 'made up') : null),
           h(
             'span.state',
             null,
@@ -456,8 +525,8 @@ export function makeGroup() {
     put(
       r.many,
       desk.group.members
-        ? `${desk.group.members} here${gone ? `, ${gone} left` : ''}`
-        : 'next count at ' + clock(Math.ceil(now() / HOUR) * HOUR) + ' UTC',
+        ? `${desk.group.members} here${made ? `, ${made} made up` : ''}${gone ? `, ${gone} left` : ''}`
+        : 'next count at ' + clock(Math.ceil(now() / HOUR) * HOUR),
     );
   }
 
@@ -465,7 +534,7 @@ export function makeGroup() {
   function below() {
     const end = members.getBoundingClientRect().bottom,
       n =
-        innerWidth > 820
+        innerWidth > 1180
           ? [...members.querySelectorAll('[data-member]')].filter((x) => x.getBoundingClientRect().bottom > end + 8).length
           : 0;
     r.below.hidden = !n;
@@ -526,7 +595,7 @@ export function makeGroup() {
         'p.small.said',
         { style: 'margin-top:8px' },
         isPractice()
-          ? 'On the real exchange it waits under your payout address until you claim it there, with that wallet. INTAFACED never holds it. Here an exchange on our own computer plays Hyperliquid, so there is nothing to claim.'
+          ? 'On the real exchange it waits under your payout address until you claim it there, with that wallet. INTAFACED never holds it.'
           : 'Hyperliquid holds it under your payout address until you claim it there, with that wallet. INTAFACED never holds it. As long as this is a beta, it isn’t real money.',
       );
     if (!x) {
@@ -537,14 +606,14 @@ export function makeGroup() {
         h(
           'div.kv',
           null,
-          h('span', null, t.about ? `So far, up to ${clock(t.until)} UTC` : 'So far'),
+          h('span', null, t.about ? `So far, up to ${clock(t.until)}` : 'So far'),
           h('b', null, t.about ? `about ${rough(t.about)}` : 'no number yet'),
         ),
         h('div.state-is', null, h('i.dot'), 'Still running'),
         h(
           'p.said',
           null,
-          `${t.about ? 'It moves once an hour. ' : 'Fewer than five people have traded today. '}The exact amount stands here when the day closes, about ${closes()}, next to what Hyperliquid credited.`,
+          `${t.about ? 'It moves once an hour. ' : `Once five of your members traded, today gets a rounded number too, at each full hour. ${desk.madeUp?.in ? 'Made-up people don’t count for that. ' : ''}`}The exact amount stands here when the day closes, about ${closes()}, next to what ${exchange()} credited.${runs()}`,
         ),
         acts,
         claim,
@@ -559,7 +628,13 @@ export function makeGroup() {
       v.recipients.map((c) => [
         one ? null : h('p.small', { style: 'margin-top:6px' }, c.address === desk.leader ? 'You' : short(c.address)),
         h('div.kv', null, h('span', null, 'The trades add up to'), h('b', null, exact(c.earned, 7))),
-        h('div.kv', null, h('span', null, 'Hyperliquid credited'), h('b', null, c.credited === null ? 'not read' : exact(c.credited, 7))),
+        D.of(c.madeUp) === 0n ? null : h('div.kv', null, h('span', null, 'Of it from made-up people'), h('b', null, exact(c.madeUp, 7))),
+        h(
+          'div.kv',
+          null,
+          h('span', null, `${exchange(true)} credited`),
+          h('b', null, c.credited === null ? 'not read' : exact(c.credited, 7)),
+        ),
         h(
           'div.kv.sum',
           null,
@@ -595,7 +670,7 @@ export function makeGroup() {
 
   const ours = () => desk.terms.recipients.reduce((sum, x) => sum + D.of(x.perThousandDollars), 0n);
   const words = (post) =>
-    `We trade our crypto through ${desk.name} now: ${linkFor(desk, post)}\n\nYou trade from your own wallet at Hyperliquid. I can’t touch your money or trade for you.\nThe app fee is ${desk.terms.feePercent}: ${dollars(desk.terms.feePerThousandDollars)} for every $1,000, on top of Hyperliquid’s own fee. ${dollars(ours())} of it comes to ${desk.terms.recipients.length === 1 ? 'me' : 'us'}.\nBefore you sign, check that the page shows this whole address, mine: ${desk.leader}`;
+    `We trade our crypto through ${desk.name} now: ${linkFor(desk, post)}\n\nYou trade from your own wallet at Hyperliquid. I can’t touch your money or trade for you.\nThe app fee is ${desk.terms.feePercent}: ${dollars(desk.terms.feePerThousandDollars)} for every $1,000, on top of Hyperliquid’s own fee. ${dollars(ours())} of it comes to ${desk.terms.recipients.length === 1 ? 'me' : 'us'}.\n${desk.ledBy ? `The page says that ${desk.ledBy} leads the group. That’s me.` : `Before you sign, check that the page shows this whole address, mine: ${desk.leader}`}`;
   const bring = () => put(r.letter, words(mark));
   function post() {
     copy(words(mark), 'The message is copied. Paste it into your group.');
@@ -697,7 +772,7 @@ export function makeGroup() {
           h('h1', null, r.label),
           h('strong.fig', null, r.fig),
           h('p', null, r.sub),
-          (r.now = h('div.close-now', { hidden: true }, nowPress, h('p', null, r.nowNote), nowErr)),
+          (r.now = h('div.close-now', { hidden: true }, tryIt, nowPress, h('p', null, r.nowNote), nowErr)),
         ),
         h('div.names', null, r.names),
         (r.monthBox = Side('This month', r.month, 'closed days')),

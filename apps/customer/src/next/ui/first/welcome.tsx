@@ -98,7 +98,7 @@ export function Welcome({
               aria-label="Public Hyperliquid address"
               ref={input}
               disabled={busy}
-              placeholder="Public address   0x…"
+              placeholder="Public address"
               autoCorrect="off"
               autoComplete="off"
               autoCapitalize="none"

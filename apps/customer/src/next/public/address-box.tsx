@@ -74,7 +74,7 @@ function AddressForm({ field, about, wrong: message = null, focus, filled = '', 
             ref={field}
             type="text"
             inputMode="text"
-            placeholder="Public address   0x…"
+            placeholder="Public address"
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
@@ -138,7 +138,7 @@ export function AddressBox(props: Props) {
         <section id="entry" aria-label="Check a Hyperliquid account">
           <AddressForm field={field} about="privacy" {...props}>
             <button type="submit" className="primary">
-              Check stops <Icon of="enter" />
+              Check trades <Icon of="enter" />
             </button>
           </AddressForm>
           <button type="button" aria-haspopup="dialog" id="privacy" className="privacy" onClick={() => open('privacy')}>
@@ -246,7 +246,7 @@ export function ChangeAddress({ address, filled, look, close }: ChangeProps) {
     <Sheet title="Change address" close={close}>
       <AddressForm field={field} focus confirm filled={filled} look={look}>
         <button type="submit" className="primary full">
-          Check stops <Icon of="enter" />
+          Check trades <Icon of="enter" />
         </button>
       </AddressForm>
       <h3>Where your address goes</h3>

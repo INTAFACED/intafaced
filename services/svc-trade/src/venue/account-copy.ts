@@ -270,6 +270,11 @@ const LOOKS = [
   { most: 10, inMs: 60_000 },
   { most: 60, inMs: 3_600_000 },
 ] as const;
+/** An account that we lend is looked up once for everybody and then kept, so asking for it costs the exchange nothing. Only a flood is stopped. */
+export const LENT_LOOKS = [
+  { most: 60, inMs: 60_000 },
+  { most: 600, inMs: 3_600_000 },
+] as const;
 const LOOKERS_KEPT = 20_000;
 const TOO_OFTEN = { id: '', book: null, state: 'failed', ahead: 0, failure: 'too_often', byKey: false, others: [], found: null } as const;
 
@@ -277,14 +282,17 @@ const TOO_OFTEN = { id: '', book: null, state: 'failed', ahead: 0, failure: 'too
 export class Lookers {
   private readonly asked = new Map<string, number[]>();
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly looks: typeof LOOKS | typeof LENT_LOOKS = LOOKS,
+  ) {}
 
   /** Whether this address may have one more account read. Asking counts. */
   may(from: string | undefined): boolean {
     const key = networkOf(from);
     const now = this.now();
-    const times = (this.asked.get(key) ?? []).filter((at) => now - at < LOOKS[1].inMs);
-    const may = LOOKS.every(({ most, inMs }) => times.filter((at) => now - at < inMs).length < most);
+    const times = (this.asked.get(key) ?? []).filter((at) => now - at < this.looks[1].inMs);
+    const may = this.looks.every(({ most, inMs }) => times.filter((at) => now - at < inMs).length < most);
     if (may) times.push(now);
     // Whoever asked last stands last, so the first ones here are those who asked longest ago.
     this.asked.delete(key);

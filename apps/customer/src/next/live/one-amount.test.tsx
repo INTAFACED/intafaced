@@ -68,6 +68,7 @@ async function page(on: (draft: Draft) => JSX.Element, made: Reviewed, positions
     quote: () => quote as never,
     quotes: live({ [BTC]: { mark: '50000' } }) as never,
     book: () => live({ bids: [], asks: [] }),
+    preview: () => made.preview,
     review: async () => ({ ...made, until: Date.now() + 30_000 }),
   });
   const box = document.body.appendChild(document.createElement('div')),

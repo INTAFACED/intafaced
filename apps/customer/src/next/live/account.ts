@@ -33,7 +33,7 @@ import type { Standing } from './orders/engine';
 import type { Risked } from './risk/margin';
 import { byOrder } from './orders/record';
 import { feeOfFill } from './rest/fees';
-import { answered, api, asking, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
+import { answered, api, asking, firstStep, listing, me, owner, probably, read, signIn, userId, venue, venueStatus } from './services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
 import { dollarFee } from './trades-of';
 
@@ -64,7 +64,11 @@ export function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = 
   return (get) => {
     const { address, unknown } = get(owner);
     if (address) return answered(get(of(address)));
-    if (unknown) return LOADING;
+    if (unknown) {
+      const soon = get(probably);
+      if (soon) get(of(soon));
+      return LOADING;
+    }
     return get(userId) === null ? SIGN_IN : NO_WALLET;
   };
 }

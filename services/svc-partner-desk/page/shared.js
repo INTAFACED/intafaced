@@ -56,6 +56,12 @@ export const AllOf = () =>
     },
     'Show all of them',
   );
+/** Says what went wrong, if there is anything to say, and on a phone brings it out from under the press at the foot. */
+export const tell = (box, e) => {
+  if (!e?.message) return;
+  put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message));
+  if (innerWidth <= 1180) box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+};
 /** One press, one answer: what went wrong stands where it was pressed. */
 export function Act(words, run, box, cls = '.main-do') {
   const b = h(
@@ -70,7 +76,7 @@ export function Act(words, run, box, cls = '.main-do') {
         try {
           await run();
         } catch (e) {
-          if (e?.message) put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message));
+          tell(box, e);
         } finally {
           b.disabled = false;
           b.removeAttribute('aria-busy');
@@ -81,10 +87,18 @@ export function Act(words, run, box, cls = '.main-do') {
   );
   return b;
 }
+let open = null;
+/** Closes the window that asks something, as if they had said no to it. Gives back whether one stood there. */
+export const closeSheet = () => {
+  const was = open;
+  was?.(null);
+  return was !== null;
+};
 /** A window that asks one thing. Gives back whether they said yes, no, or closed it. */
 export function Sheet({ title, from = null, raw = null, rows = [], yes, no = 'Not now' }) {
   return new Promise((ok) => {
     const done = (answer) => {
+        open = null;
         over.remove();
         removeEventListener('keydown', key);
         ok(answer);
@@ -109,6 +123,7 @@ export function Sheet({ title, from = null, raw = null, rows = [], yes, no = 'No
         ),
       ),
     );
+    open = done;
     root.append(over);
     addEventListener('keydown', key);
     sure.focus();
@@ -162,7 +177,7 @@ export function Enter(words, side, run, box) {
       await run();
       put(box);
     } catch (e) {
-      if (e?.message) put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message));
+      tell(box, e);
     }
   };
   if (isPractice()) {
@@ -194,7 +209,7 @@ export function Enter(words, side, run, box) {
                     browserWallet()
                       .then(signIn)
                       .then(run)
-                      .catch((e) => e?.message && put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message))),
+                      .catch((e) => tell(box, e)),
                 },
                 'use your own',
               ),
@@ -220,13 +235,16 @@ export function Enter(words, side, run, box) {
 export const linkFor = (desk, post) => `${location.origin}/#invite=${desk.inviteCode}${post ? `&post=${post}` : ''}`;
 
 /** What a leader is told about somebody, said once and drawn as it stands in the leader's list. Two sentences: what they see, and what nobody can hide. */
-/** The service's own sentence, with the group's name in it. */
-export const Told = (group) => group.terms.words.find((w) => w.startsWith('Your leader sees'))?.replace('Your leader', group.name) ?? null;
-export const AsSeen = (name) =>
+/** Who leads, by the name they wrote. It is the leader who sees something, never the group. */
+export const Leader = (group) => group.ledBy ?? 'Your leader';
+/** The service's own sentence, with the leader's name in it. */
+export const Told = (group) =>
+  group.terms.words.find((w) => w.startsWith('Your leader sees'))?.replace('Your leader', Leader(group)) ?? null;
+export const AsSeen = (group) =>
   h(
     'div.as-seen',
     null,
-    h('small', null, `All ${name} sees of a member:`),
+    h('small', null, `All ${group.ledBy ?? 'your leader'} sees of a member:`),
     h(
       'div.item',
       null,

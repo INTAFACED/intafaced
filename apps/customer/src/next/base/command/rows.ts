@@ -5,7 +5,7 @@ import { soundsLikeQuestion } from './question-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
 import { waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
-import { stopAction } from '../stop-words.ts';
+import { stopAction, stopCap, stopNoun } from '../stop-words.ts';
 import { lastDid } from './did.ts';
 import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
@@ -13,7 +13,7 @@ import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
-import { lookOnlyWords } from '../borrowed.ts';
+import { borrowedNow, lookOnlyWords } from '../borrowed.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
 import { dollars } from '../dollars.ts';
 import { KEEPS, lineOf, readFor } from './copied.ts';
@@ -24,7 +24,8 @@ import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, typedOf } from './match.ts';
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
-import { typedRow } from './typed.ts';
+import { ownMoney } from './own-money.ts';
+import { typedRow, WHAT_IF } from './typed.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
 import { amountOf, describe, meaning } from './words.ts';
@@ -323,6 +324,10 @@ const wordRow = (s: Seen, w: Word): Row => ({
   word: w.word,
 });
 
+/** Whoever makes an account beside one that they only look at has a copy of it by itself (`live/copy/visitor.ts`). */
+export const COMES_ALONG = 'A new account starts with a copy of this one.';
+const ORDERS =
+  /\b(?:buy|sell|long|short|close|flatten|exit|flip|reverse|cancel|stops?|auto-?(?:sell|close)|targets?|limit|alert|withdraw|send|move|leverage)\b/;
 const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what' } as const;
 const GONE = 'Not there any more.';
 
@@ -345,8 +350,19 @@ function steps(s: Seen): { row: Row; also: string }[] {
     const next = who.next;
     add('sign in start session connect wallet', 'next', next.words, who.blocked ?? '', { to: 'go', run: () => void next.start() });
   }
-  if (plug.mode === 'watching') add('back own mine stop watching', 'mine', 'Back to your own account', '', { to: 'look', address: null });
-  else {
+  // In every room where another account stands: "Leave it first" has to be something that can be typed.
+  if (borrowedNow(plug))
+    add(
+      'leave back own mine stop watching looking borrowed',
+      'mine',
+      who?.as === 'visitor' ? 'Leave this account' : 'Back to your own account',
+      '',
+      {
+        to: 'look',
+        address: null,
+      },
+    );
+  if (plug.mode !== 'watching') {
     if (positions)
       add(
         'flatten panic exit get me out all positions',
@@ -724,13 +740,31 @@ function formatChoice(s: Seen, names: Shelf, raw: string, typed: Row | null): { 
   return { title: raw.trim(), note: named(raw, names) };
 }
 
-export function find(s: Seen, raw: string): readonly Group[] {
-  const text = reads(s, raw),
+/** "What if everything falls 10%", asked by somebody who is signed in nowhere and looks at no account: there is nothing to read, so nothing waits for it. */
+function nothingYet(s: Seen, text: string): Row | null {
+  if (!WHAT_IF.test(text.trim()) || val(s.plug.who.read())?.as !== 'visitor' || borrowedNow(s.plug)) return null;
+  return {
+    id: 'question',
+    title: 'You have no trades here yet. Borrow a public account on Home, or sign in.',
+    note: '',
+    word: null,
+    thing: { is: 'step' },
+    off: null,
+    means: 'question|nothing yet',
+    acts: [{ id: 'in', title: 'Sign in', do: room(s, 'door') }],
+  };
+}
+
+export function find(s: Seen, words: string): readonly Group[] {
+  const raw = ownMoney(words),
+    text = reads(s, raw),
     names = marketsOf(s.plug),
     q = typedOf(text),
     hits: Hit[] = [];
   const question = accountQuestion(s, names, raw);
   if (question) return [{ title: 'Answer', rows: [question] }];
+  const first = nothingYet(s, text);
+  if (first) return [{ title: 'Answer', rows: [first] }];
   if (ADDRESS.test(text.trim()))
     return [
       {
@@ -779,7 +813,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
   const alts = s.alternatives?.() ?? [];
   // What somebody wants to have is a purchase, and no question what it is worth.
   const typedDirect = wants(names, text) === text ? typedRow(s, names, expand(s, text)) : null;
-  const uniqueAlts = alts.length > 1 ? [...new Set([text.trim(), ...alts.map((a) => reads(s, a).trim())].filter(Boolean))] : [];
+  const uniqueAlts = alts.length > 1 ? [...new Set([text.trim(), ...alts.map((a) => reads(s, ownMoney(a)).trim())].filter(Boolean))] : [];
   // Competing ASR transcripts for payments/transfers/alerts (e.g. "send 50 to Alex" vs "send 15 to Alex") must never silently pick the first reading.
   let typedConflict: { question: string; choices: readonly { line: string; title: string; note: string }[] } | null = null;
   if (uniqueAlts.length > 1) {
@@ -830,7 +864,15 @@ export function find(s: Seen, raw: string): readonly Group[] {
       },
     ];
   }
-  if (typedNow) {
+  const offers = deeds(s, names);
+  // Somebody who isn't signed in has no trades that could be read in a moment, no day whose loss a limit could count,
+  // and nothing an alert could be kept with: there is one step to take.
+  const signIn =
+    (typedNow?.id === 'limit' || typedNow?.id === 'alert' || (line?.off && /can’t be read right now/.test(line.off))) &&
+    val(s.plug.who.read())?.as === 'visitor'
+      ? offers.find((x) => x.row.id === 'do:in')?.row
+      : undefined;
+  if (typedNow && !signIn) {
     const typedWithAlt =
       s.spoken?.() && !alts.length && !typedNow.off
         ? (() => {
@@ -840,7 +882,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
         : typedNow;
     hits.push({ part: 'answer', row: typedWithAlt, tier: -2, weight: 0 });
   }
-  for (const next of typedNow?.next ?? [])
+  for (const next of (signIn ? null : typedNow?.next) ?? [])
     if (next.trim().toLowerCase() !== typed)
       hits.push({
         part: 'more',
@@ -851,14 +893,11 @@ export function find(s: Seen, raw: string): readonly Group[] {
         tier: -2,
         weight: 0,
       });
-  const offers = deeds(s, names);
-  // Somebody who isn't signed in has no trades that could be read in a moment: there is one step to take.
-  const signIn =
-    line?.off && /can’t be read right now/.test(line.off) && val(s.plug.who.read())?.as === 'visitor'
-      ? offers.find((x) => x.row.id === 'do:in')?.row
-      : undefined;
-  if (signIn) hits.push({ part: 'line', row: { ...signIn, note: 'This needs your account.' }, tier: -2, weight: 0 });
-  else if (line) {
+  if (signIn) {
+    // Beside an account they only look at, the same step brings it along: whoever makes an account has a copy of it by itself.
+    const note = borrowedNow(s.plug)?.borrowed ? COMES_ALONG : 'This needs your account.';
+    hits.push({ part: 'line', row: { ...signIn, note }, tier: -2, weight: 0 });
+  } else if (line) {
     const t = line.thing as Line;
     const isAltConflict = Boolean(line.off && alts.length > 1 && t.said.next.length >= 2);
     if (isAltConflict) {
@@ -1033,6 +1072,13 @@ export function find(s: Seen, raw: string): readonly Group[] {
       const found = find(s, less);
       if (found.some((g) => g.title !== TITLES.help)) return found;
     }
+  }
+  // On the desk of an account that they only look at no order is read, because none can be sent. The words for one lead to where their own can be.
+  if (s.plug.borrowed && !hits.some((h) => h.part !== 'help') && ORDERS.test(typed) && !soundsLikeQuestion(text)) {
+    const enter = offers.find((x) => x.row.id === 'do:in')?.row,
+      leave = steps(s).find((x) => x.row.id === 'step:mine')?.row;
+    if (enter) hits.push({ part: 'line', row: { ...enter, note: COMES_ALONG }, tier: -2, weight: 0 });
+    else if (leave) hits.push({ part: 'line', row: { ...leave, note: 'Then your own orders can be sent.' }, tier: -2, weight: 0 });
   }
   // "Again" says nothing new beside the very thing it would do again.
   const again = hits.find((h) => h.row.id === 'step:again');
@@ -1528,17 +1574,17 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       act('half', 'Close half', { to: 'review', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } });
       const all = coverAll(p);
       if (all && coversRest(currentPosition(plug.positions.read(), id), all))
-        act('cover', 'Cover all of it at its stop', { to: 'review', draft: all });
+        act('cover', `Cover all of it at its ${stopNoun(p.side)}`, { to: 'review', draft: all });
       act(
         'stop',
         `${stopAction(Boolean(p.stop), p.side)}…`,
         say(m, (n) => `${n} stop `),
       );
-      act('half entry', 'Close half, stop to entry', {
+      act('half entry', `Close half, ${stopNoun(p.side)} to entry`, {
         to: 'review',
         draft: { do: 'close', market: id, share: '0.5', kind: 'market', stopTo: 'entry' },
       });
-      act('entry', 'Stop to entry', { to: 'review', draft: { do: 'protect', market: id, stop: 'entry', target: 'keep' } });
+      act('entry', `${stopCap(p.side)} to entry`, { to: 'review', draft: { do: 'protect', market: id, stop: 'entry', target: 'keep' } });
       act(
         'target',
         p.target ? 'Move the target…' : 'Set a target…',
@@ -1569,7 +1615,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       if (p.stop)
         act(
           'drop stop',
-          'Take the stop away',
+          `Take the ${stopNoun(p.side)} away`,
           { to: 'review', draft: { do: 'protect', market: id, stop: 'none', target: 'keep' } },
           { danger: true },
         );

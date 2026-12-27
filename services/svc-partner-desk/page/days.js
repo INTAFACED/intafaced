@@ -1,5 +1,5 @@
 /** What a leader sees of the days: the two drawings, the words at a day that did not fit, and the file. Closed days only; it is never handed a trade. */
-import { D } from './service.js';
+import { D, exchange } from './service.js';
 import { T, W, Dot, cash, commas, clock, day, fade, nice, rough, s } from './kit.js';
 
 const num = (v) => Number(D.say(typeof v === 'bigint' ? v : D.of(v)));
@@ -18,7 +18,7 @@ export function wrong(v, first) {
   if (v.result === 'fee_missing')
     return { much: 0, kind: 'fee', line: 'An order went without the fee', after: 'open the day to read more' };
   if (v.result === 'not_checkable')
-    return { much: 0, kind: 'unread', line: 'Hyperliquid couldn’t be read', after: 'so nothing is proved here' };
+    return { much: 0, kind: 'unread', line: `${exchange(true)} couldn’t be read`, after: 'so nothing is proved here' };
   const again = v.versions.at(-1);
   if (first && first.result === 'mismatch' && again.version > 1) {
     // Only about how much: this is what one single trade brought.
@@ -108,7 +108,10 @@ export function climb({ days, base = 0, credited = null, said = '', soon = null,
   };
 }
 
-/** The first day, when nothing is counted yet: how far it is, and when the first amount stands here. `from` is when the link was made. */
+/**
+ * The first day, when nothing is counted yet: how far it is, and when the first amount stands here. `from` is when the link was made, or
+ * midnight UTC if nobody traded on that day.
+ */
 export function firstDay({ from, now }) {
   return (w, y) => {
     const DAY = 86_400_000,
@@ -117,7 +120,10 @@ export function firstDay({ from, now }) {
       X = (t) => ((w - 12) * (t - from)) / (counted - from) + 6,
       line = Math.min(y - 44, Math.max(74, y * 0.52)),
       at = X(Math.min(now, counted)),
-      gap = X(counted) - X(ends),
+      // In a low window the title stands as high as the words above the line. Those begin beside it, or stay away.
+      free = line < 46 ? 74 : 0,
+      // Where "the day ends" would meet "now", that one says enough by itself.
+      said = w > 420 && X(ends) - 100 > free && Math.abs(X(ends) - 50 - at) > 80,
       left = Math.max(0, counted - now),
       hours = Math.floor(left / 3_600_000),
       wait = hours ? `in ${hours} hour${hours > 1 ? 's' : ''}` : 'within the hour';
@@ -130,15 +136,17 @@ export function firstDay({ from, now }) {
       T(0, 9, 'Your first day'),
       s('line', { x1: 6, x2: X(counted), y1: line, y2: line, stroke: 'rgba(var(--t3),.28)', 'stroke-width': 1.5 }),
       s('line', { x1: 6, x2: at, y1: line, y2: line, stroke: W.line, 'stroke-width': 1.5 }),
-      mark(from, 'link made', `${clock(from)} UTC`, 'start', true),
+      mark(from, from % DAY ? 'link made' : 'the day began', clock(from), 'start', true),
       s('circle', { cx: X(ends), cy: line, r: 2.6, fill: 'rgb(var(--g1))', stroke: 'rgba(var(--t2),.7)' }),
-      w > 420 ? [T(X(ends) - gap * 0.5 - 4, line - 14, 'the day ends 00:00', { 'text-anchor': 'end' })] : null,
-      mark(counted, 'counted, to the last decimal', `about ${clock(counted)} UTC, ${wait}`, 'end', false),
+      said ? T(X(ends) + 4, line - 14, `the day ends ${clock(ends)}`, { 'text-anchor': 'end' }) : null,
+      mark(counted, 'counted, to the last decimal', `about ${clock(counted)}, ${wait}`, 'end', false),
       Dot(at, line),
-      T(Math.max(4, Math.min(at, w - 160)) + 0, line - 16, 'now', {
-        'text-anchor': at < 20 ? 'start' : 'middle',
-        style: 'fill:var(--w1);font-weight:540',
-      }),
+      free && at - 14 < free
+        ? null
+        : T(Math.max(4, Math.min(at, w - 14)), line - 16, 'now', {
+            'text-anchor': at < 20 ? 'start' : 'middle',
+            style: 'fill:var(--w1);font-weight:540',
+          }),
     ];
   };
 }
@@ -219,7 +227,7 @@ export function bars({ days, now: open, on, pick, hover = () => {}, slots = Math
       lit = on === now.date,
       h = now.about ? Math.max(3, H(now.about)) : 0;
     return [
-      T(0, 9, days.length ? 'Each day, held against Hyperliquid' : 'Each day stands here once it’s over'),
+      T(0, 9, days.length ? `Each day, held against ${exchange()}` : 'Each day stands here once it’s over'),
       s('line', { x1: 0, x2: w, y1: base, y2: base, stroke: W.dim }),
       days.map(of),
       last >= 0 ? why(days[last], last) : null,
@@ -258,12 +266,23 @@ export function bars({ days, now: open, on, pick, hover = () => {}, slots = Math
 export function fileOf(days) {
   const q = (x) => (/[",\n]/.test(x) ? `"${x.replaceAll('"', '""')}"` : x);
   return [
-    ['day', 'paid_to', 'trades_add_up_to_usdc', 'hyperliquid_credited_usdc', 'difference_usdc', 'result', 'closed_at_utc', 'in_words'],
+    [
+      'day',
+      'paid_to',
+      'trades_add_up_to_usdc',
+      'of_it_from_made_up_people_usdc',
+      'hyperliquid_credited_usdc',
+      'difference_usdc',
+      'result',
+      'closed_at_utc',
+      'in_words',
+    ],
     ...days.flatMap((v) =>
       v.recipients.map((r) => [
         v.period,
         r.address,
         r.earned,
+        r.madeUp,
         r.credited ?? '',
         r.difference ?? '',
         r.result,
@@ -275,4 +294,3 @@ export function fileOf(days) {
     .map((x) => x.map((k) => q(String(k))).join(','))
     .join('\n');
 }
-export const atHour = (iso) => `${clock(iso)} UTC`;

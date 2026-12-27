@@ -7,9 +7,11 @@ import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
 import { badNumberIn, numbersIn, priceWord } from '../../base/command/numbers.ts';
+import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { several, shareCovered } from '../../base/cover.ts';
 import { withoutForeign } from '../../base/foreign-money.ts';
 import { isOld } from '../../base/old.ts';
@@ -204,7 +206,8 @@ const BESIDE =
  * Its form, and what else could be meant. An empty list: the sentence isn't one of these. A name that only begins several ("pen"), or that two things
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
-export function formsOf(plug: Plug, typed: string): readonly Opens[] {
+export function formsOf(plug: Plug, words: string): readonly Opens[] {
+  const typed = ownMoney(words);
   // The line reads a sentence first, so that "buy 500, no wait, 300 of eth" is 300 here as well. What was taken back, or can mean two things, opens nothing.
   const line = plug.say?.(typed, null, { owns: true }),
     meant = line?.meant;
@@ -393,13 +396,14 @@ function numberIn(said: string, a: Asset | null): { n: RegExpExecArray | null; s
 }
 function standing(p: Held, what: 'stop' | 'target'): string {
   const c = what === 'stop' ? currentStop(p) : null;
-  if (c?.is === 'fired') return 'Its stop fired and is still filling.';
+  const word = what === 'stop' ? stopNoun(p.coin ? 'coin' : p.side) : 'target';
+  if (c?.is === 'fired') return `Its ${word} fired and is still filling.`;
   const last = p[what];
   if (p.read !== 'known')
     return p.read === 'old' && last
-      ? `Its ${what} can’t be read right now. Last at ${exactWords(last.trigger)}.`
-      : `Its ${what} can’t be read right now, so it may have one.`;
-  if (c?.is === 'late') return 'It closes by force before its stop.';
+      ? `Its ${word} can’t be read right now. Last at ${exactWords(last.trigger)}.`
+      : `Its ${word} can’t be read right now, so it may have one.`;
+  if (c?.is === 'late') return `It closes by force before its ${word}.`;
   const exit = p[what];
   if (!exit) return what === 'stop' ? 'It has none: all of it can go.' : 'It has none yet.';
   const part = c?.is === 'part' ? ` for ${shareCovered(c, p.size)} of it` : '';

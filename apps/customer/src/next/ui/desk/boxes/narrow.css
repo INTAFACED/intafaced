@@ -14,7 +14,7 @@
     display: none;
   }
 }
-@container room (max-width:570px) {
+@container room (max-width:640px) {
   .summit .boxHost .ledger .openPositions :is(th, td):nth-child(7) {
     display: none;
   }
@@ -100,6 +100,12 @@
   }
   .summit .boxHost .prints :is(.level > :nth-child(3), .labels > :nth-child(2)) {
     display: none;
+  }
+}
+/* A little wider it has all three, and a total of six figures never touches the size beside it. */
+@container room (min-width:194.01px) and (max-width:240px) {
+  .summit .boxHost .book:not(.rungs) .level:not(.tape) {
+    grid-template-columns: 0.88fr 0.97fr 1.15fr;
   }
 }
 /* The order keeps every step; only what stands beside a step gives way. */

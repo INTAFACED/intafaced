@@ -48,7 +48,7 @@ export async function ensureReadings(ctx: Context, recipients: readonly string[]
   const known = new Set(have.map((r) => r.recipient));
   const missing = recipients.filter((r) => !known.has(r));
   if ((await takeReadings(ctx, missing)).length > 0)
-    throw new Refusal('venue.unavailable', 'The starting total of a payout address could not be read. Try again.');
+    throw new Refusal('venue.unavailable', 'The exchange didn’t answer just now. Try again in a few seconds.');
 }
 
 /**
@@ -276,12 +276,21 @@ const inWordsOf = (o: IncompleteOrder) => ({
 });
 
 /**
+ * Prepared, and nothing of an order `o` ever left. The practice exchange only gets what this service sends it, and a signature is stored before it
+ * goes out: see `submitOnce`. So as long as there is none, it is no trade, and if it becomes one, that is after this moment. At a real exchange
+ * its owner could send it themselves, so there it counts like every other one.
+ */
+const neverLeft = (tx: Tx) => tx`(o.signed_body IS NULL AND o.venue_order_id IS NULL AND NOT o.placed_elsewhere)`;
+
+/**
  * Up to when every trade is certainly here, of this desk, or of all desks that pay this address. An account without an order that could
  * still trade has none that is missing. For the others, two looks at the lists have to agree, further apart than an answer can be old:
  * see `noteLook`. `carried` goes by the time that a trade carries, which can be a little early, and `happened` by when it was.
  *
  * Two lists can agree and both not show a trade of an order that was signed and that nobody knows of. So `carried` stays before such an
  * order, until it is cleared up or `notRuledOut`. Comparing the money has a rule of its own for it: see `underWay`.
+ *
+ * `byHand`: an order that never left holds up nothing there.
  */
 async function completeUpTo(
   ctx: Context,
@@ -297,7 +306,7 @@ async function completeUpTo(
                    min(o.prepared_ms) FILTER (WHERE o.signed_body IS NOT NULL AND o.venue_order_id IS NULL AND o.state IN ('signed', 'sent', 'unconfirmed', 'not_placed')) - 1) AS carried,
              greatest(a.agreed_to_ms + ${CLOCK_MARGIN_MS}, min(o.prepared_ms) - 1) AS happened
       FROM partner_desk.order_intents o JOIN partner_desk.accounts a USING (account)
-      WHERE ${whose} AND NOT ${notRuledOut(ctx, now)} AND ((NOT o.settled AND NOT o.size_unsure AND NOT (${neverListed(tx, now)} AND o.state <> 'open'))
+      WHERE ${whose} AND NOT ${notRuledOut(ctx, now)} ${byHand ? tx`AND NOT ${neverLeft(tx)}` : tx``} AND ((NOT o.settled AND NOT o.size_unsure AND NOT (${neverListed(tx, now)} AND o.state <> 'open'))
         OR (o.state = 'not_placed' AND o.signed_body IS NOT NULL AND coalesce(o.absent_ms, 0) < o.expires_after + ${ctx.env.ORDER_SURE_GONE_MS}))
       GROUP BY a.account) x`;
   return {
@@ -1087,7 +1096,7 @@ export async function closeByHand(
   ctx: Context,
   deskId: string,
   tell: (tx: Tx, now: number) => Promise<unknown>,
-): Promise<{ dayMs: number; closed: FullStatement | null }> {
+): Promise<{ dayMs: number; toMs: number; closed: FullStatement | null }> {
   if (!isPractice(ctx))
     throw new Refusal(
       'statement.closes_by_itself',
@@ -1112,5 +1121,26 @@ export async function closeByHand(
   // What was asked just before the press is from before it.
   refreshed.delete(deskId);
   const full = await close(ctx, { deskId, period: `${instant(fromMs)}/${instant(toMs)}`, fromMs, toMs, byHand: true });
-  return { dayMs: fromMs, closed: full.state === 'closed' ? full : null };
+  return { dayMs: fromMs, toMs, closed: full.state === 'closed' ? full : null };
+}
+
+/** A full search for an order that nobody knows of takes at most this long, as a rule. */
+const SEARCH_TAKES_MS = 240_000;
+/**
+ * Whether a close by hand up to `toMs` still waits for an order that went out before it and that the exchange has not answered about, and by when
+ * it is certain what became of it. That comes from the moment of the press and from our own waits, never from the order: its minute is nobody's
+ * business. An order of another group counts when it pays one of the same addresses, because the exchange only names one sum for each address.
+ */
+export async function certainBy(ctx: Context, deskId: string, toMs: number): Promise<number | null> {
+  const { now } = await ctx.venue.clock();
+  const [order] = await ctx.sql`
+    SELECT 1 FROM partner_desk.order_intents o
+    WHERE NOT ${neverLeft(ctx.sql)} AND o.prepared_ms < ${toMs} AND NOT ${notRuledOut(ctx, now)}
+      AND EXISTS (SELECT 1 FROM partner_desk.desk_split_recipients p JOIN partner_desk.desk_split_recipients d USING (address)
+                  WHERE p.desk_id = o.desk_id AND p.version = o.split_version AND d.desk_id = ${deskId})
+      AND (o.state IN ('signed', 'sent', 'unconfirmed')
+        OR (NOT o.settled AND NOT o.size_unsure AND o.filled_size > (SELECT coalesce(sum(f.size), 0) FROM partner_desk.fills f WHERE f.order_id = o.id))
+        OR (o.state = 'not_placed' AND o.signed_body IS NOT NULL AND coalesce(o.absent_ms, 0) < o.expires_after + ${ctx.env.ORDER_SURE_GONE_MS}))
+    LIMIT 1`;
+  return order ? toMs + ctx.env.ORDER_TTL_MS + ctx.env.ORDER_SURE_GONE_MS + SEARCH_TAKES_MS : null;
 }

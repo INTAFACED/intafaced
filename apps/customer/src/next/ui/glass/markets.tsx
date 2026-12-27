@@ -1,5 +1,6 @@
 /** Markets: what is moving, and is it unusual? One picture answers that, the list under it holds every figure, and the one you picked stands beside them. */
 import { neg, toPixel } from '../../base/dec.ts';
+import { leadsAtOnce } from '../../base/press.ts';
 import {
   memo,
   startTransition,
@@ -679,7 +680,7 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, hoverBus, follows, m
       className={`m-row${on ? ' on' : ''}${over ? ' over' : ''}`}
       role="option"
       aria-selected={on}
-      onClick={() => pick(a.id)}
+      {...leadsAtOnce(() => pick(a.id))}
       onPointerEnter={() => hoverBus.set(a.id)}
     >
       <button
@@ -690,6 +691,7 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, hoverBus, follows, m
         aria-pressed={follows}
         aria-label={follows ? `Stop following ${a.symbol}` : `Follow ${a.symbol}`}
         title={follows ? 'You follow it' : 'Follow it'}
+        onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           star(a, !follows);

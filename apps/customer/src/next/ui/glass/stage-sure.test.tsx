@@ -45,7 +45,7 @@ import { useLines as macLines } from './home.tsx';
 import { EndsFoot, WhatSum } from './sums.tsx';
 import { Everything } from './stage-lists.tsx';
 import { Big, Press } from './stage-parts.tsx';
-import { LostIs, Receipt, Review } from './stage-sure.tsx';
+import { Ends, LostIs, Receipt, Review } from './stage-sure.tsx';
 import { ENTER } from '../../base/keys.ts';
 import { still } from '../../base/known.ts';
 import { AGAIN } from '../../base/again.ts';
@@ -82,7 +82,7 @@ const filtered = (): Partial<Plug> => ({
 });
 const show = (draft: Draft, out: Outcome, more?: Partial<Plug>): void =>
   draw(<Receipt draft={draft} out={out} words="TEST" since={SENT} />, more);
-const draw = (page: JSX.Element, more: Partial<Plug> = {}): void => {
+const draw = (page: JSX.Element, more: Partial<Plug> = {}, house: Partial<House> = {}): void => {
   const plug = partial<Plug>({
     told,
     holds,
@@ -93,7 +93,7 @@ const draw = (page: JSX.Element, more: Partial<Plug> = {}): void => {
     orders: cell([]),
     ...more,
   });
-  act(() => root.render(<HouseIs.Provider value={partial<House>({ plug })}>{page}</HouseIs.Provider>));
+  act(() => root.render(<HouseIs.Provider value={partial<House>({ plug, ...house })}>{page}</HouseIs.Provider>));
 };
 beforeEach(() => {
   told = cell<readonly Told[]>([]);
@@ -172,6 +172,7 @@ test.each([
       markets: cell([partial<Market>({ id: market, base: 'HYPE', kind, priceStep: () => '0.001' })]),
       book: () => cell(null) as never,
       quote: () => cell(null) as never,
+      preview: () => preview,
       review: async () => partial<Reviewed>({ id: 'r', draft, words: 'TEST', until: Date.now() + 30_000, preview }),
     });
     await act(async () => {});
@@ -219,6 +220,30 @@ test('a review hands focus to Allow trading and needs a fresh Enter to start it 
     vi.useRealTimers();
     box.remove();
   }
+});
+
+// Catches: "Connect the wallet you trade with first." over a dead button, for somebody who came without an account and typed the sentence we suggest.
+test('a review leads somebody who is not signed in to the sign-in', async () => {
+  const left: string[] = [];
+  vi.useFakeTimers();
+  draw(
+    <Review draft={{ do: 'close all' }} />,
+    {
+      who: cell({ as: 'visitor', name: null, blocked: 'Sign in to trade.' }),
+      review: async () => ({ refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' }),
+      preview: () => partial<Preview>({ problems: [] }),
+    },
+    { leave: (to) => void left.push(to.room) },
+  );
+  await act(async () => {});
+  expect(box.textContent).toContain('This needs your account.');
+  expect(box.textContent).not.toMatch(/Connect the wallet|Hold to|Your trading account/);
+  const button = [...box.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.includes('Sign in'))!;
+  // It counts once its words were there to be read, as every such button.
+  await act(async () => void vi.advanceTimersByTime(SEEN));
+  await act(async () => button.click());
+  vi.useRealTimers();
+  expect(left).toEqual(['door']);
 });
 
 // Catches: "Allow trading · Enter" under an amount, where Enter did nothing. The amount has the keyboard from the start.
@@ -1318,4 +1343,25 @@ test('what can be lost follows the live risk and position independently', () => 
   act(() => positions.set([{ ...pos, guardsRead: 'old' }]));
   expect(box.textContent).toContain('can’t be read');
   expect(box.textContent).not.toContain('$12.20');
+});
+
+// Catches: Home review card showing "Stop" and "If the auto-exit only fills at …" instead of side-aware auto-sell/auto-close (#19242).
+test.each([
+  ['long', 'Auto-sell', 'If the auto-sell only fills at 2,900'],
+  ['short', 'Auto-close', 'If the auto-close only fills at 52,000'],
+] as const)('Home review Ends card names %s exits as %s, never Stop or auto-exit', (side, heading, reachText) => {
+  const stopPrice = side === 'long' ? '2940' : '51000';
+  const reachPrice = side === 'long' ? '2900' : '52000';
+  const v = partial<Preview>({
+    effect: 'opens',
+    exits: { stop: stopPrice, target: null },
+    ifStop: '-100',
+    stopReach: { price: reachPrice, makes: '-160' },
+  });
+  const m = partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', kind: 'perp', priceStep: () => '1' });
+  draw(<Ends v={v} m={m} side={side} />);
+  expect(box.querySelector('.end span')?.textContent).toBe(heading);
+  expect(box.textContent).toContain(reachText);
+  expect(box.textContent).not.toContain('auto-exit');
+  expect(box.textContent).not.toContain('Auto-exit');
 });

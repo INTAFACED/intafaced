@@ -9,6 +9,7 @@ export const addressSchema = z
 export const decimalSchema = z.string().regex(/^-?\d+(\.\d+)?$/);
 const NO_DATE = 'This is not a date we can use. Choose it from the calendar.';
 export const instantSchema = z.string({ error: NO_DATE }).regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/, { error: NO_DATE });
+const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const hash = z.string().regex(/^[0-9a-f]{64}$/);
 
 export const fileFormatSchema = z.enum(['csv', 'pdf']);
@@ -237,12 +238,19 @@ export const recordSchema = z.object({
   followed: z.boolean(),
   /** Since when, by our clock. Null: it does not want that. */
   followedSince: instantSchema.nullable(),
+  /** What somebody needs to delete it: the key its maker got, or for one from before there were keys only its link. */
+  deletedBy: z.enum(['key', 'link']),
   progress: z.object({
     step: z.string(),
     trades: z.number().int(),
     funding: z.number().int(),
     transfers: z.number().int(),
-    /** About how long it still takes. It can get longer when the answers don't fit together. Null: it is over, or nothing may be asked. */
+    /** The day up to which the trades are read. The exchange lists them from the oldest on. Null: none are read yet. */
+    readTo: daySchema.nullable(),
+    /**
+     * About how long it still takes, by what is left to be read. It can get longer when the answers don't fit together. Null: nobody knows,
+     * because the lists are still being read and may have more pages; or it is over, or nothing may be asked.
+     */
     minutesLeft: z.number().int().nullable(),
     /** Other records are being made at the same time, so this one takes longer. */
     isBesideOthers: z.boolean(),
@@ -251,6 +259,12 @@ export const recordSchema = z.object({
   result: recordResultSchema.nullable(),
 });
 export type TraderRecord = z.infer<typeof recordSchema>;
+
+/** Deletes the record it came with. The service keeps only a hash of it, so nobody can look it up later. */
+export const deleteKeySchema = z.string().regex(/^[0-9a-f]{64}$/);
+/** The answer to whoever made it. The same request sent again gets the same key again, and nothing else ever tells it. */
+export const madeRecordSchema = recordSchema.extend({ deleteKey: deleteKeySchema });
+export type MadeRecord = z.infer<typeof madeRecordSchema>;
 
 /** What is left of an address once a record of it is deleted. */
 export const deletedSchema = z.object({

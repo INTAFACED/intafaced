@@ -158,6 +158,16 @@
     }
   }
 }
+@container (max-width: 700px) {
+  .money .m-keys:has(> :nth-child(5)) em {
+    &.whole {
+      display: none;
+    }
+    &.brief {
+      display: inline;
+    }
+  }
+}
 @container (max-width: 480px) {
   .money .m-keys:has(> :nth-child(4)) em {
     &.whole {
@@ -1136,6 +1146,17 @@
     color: var(--w3);
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* The network an address belongs to is never cut. Without room for both, the short address drops out below: the form beside it has all of it. */
+  & small.both {
+    display: flex;
+    flex-wrap: wrap-reverse;
+    align-content: flex-end;
+    column-gap: 3px;
+    height: 15px;
+    & i {
+      font-style: normal;
+    }
   }
 }
 /* The name before the arrow, which says the same. */
@@ -2400,11 +2421,14 @@
   }
   .money .months .mo-foot {
     padding-top: 2px;
-    /* A longer note is read under the pointer, and in the file. */
+    /* Two lines beside the button. A longer note is read under the pointer, and in the file. */
     & .words {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      line-height: 13px;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
   }
 }
@@ -2709,6 +2733,12 @@
     gap: 4px;
     margin-top: 2px;
   }
+  & .ms-win {
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--hair);
+  }
   & .mb-save {
     text-align: center;
   }
@@ -2890,5 +2920,8 @@
   /* Its words are short, so the name beside them keeps its last letters. */
   .money .costs .co-two .n:first-child {
     width: auto;
+  }
+  .money .costs :is(.co-two .n:last-child, .co-two ~ .co-line .n) {
+    width: 60px;
   }
 }

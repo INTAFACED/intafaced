@@ -5,6 +5,7 @@ import { ifClosed } from '../../../base/at-price';
 import { cmp, isDec, toPixel } from '../../../base/dec';
 import { cash, makes, Pair, price, tone, useFeed, usePlug, useShell, val } from '../core';
 import { winsAt } from '../../../base/exits';
+import { stopCap } from '../../../base/stop-words';
 import { PriceStudy, usePricePoint } from './PriceStudy';
 import { coverage } from '../protection';
 import { shifted, type Plan } from './plan';
@@ -87,14 +88,14 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
       const stop = coverage(pos),
         target = coverage(pos, 'target');
       if (target.full) point('Target', target.trigger);
-      if (stop.full) point('Stop', stop.trigger);
+      if (stop.full) point(stopCap(pos.side), stop.trigger);
       point('Entry', pos.entry);
       point('Break-even', pos.breakEven);
       point('24h high', t.quote?.high24h);
       point('24h low', t.quote?.low24h);
       point('Liquidation', pos.liquidation);
     } else if (opens) {
-      if (opens.stop !== 'none') point('Stop', opens.stop, exits?.ifStop);
+      if (opens.stop !== 'none') point(stopCap(opens.side), opens.stop, exits?.ifStop);
       if (opens.target !== 'none') point('Target', opens.target, exits?.ifTarget);
     }
     if (opens?.do === 'ladder') point('Average', t.preview?.average);

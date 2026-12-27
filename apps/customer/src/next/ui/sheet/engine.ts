@@ -353,17 +353,21 @@ export class Engine {
           .filter((q) => isWithout(q) && (q.side === 'long') === m.move < 0)
           .map((q) => n.markets.get(q.market)?.base ?? q.market);
       const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
+      const hasShort = [...n.positions.values()].some((q) => q.side === 'short');
+      const guard = hasShort ? 'auto-close' : 'auto-sell';
       put(
         p.words,
         [
           gone.length ? `${list(gone)} would be force-closed.` : '',
           i.unsure ? 'A forced close can’t be ruled out.' : '',
-          stops.length ? `${list(stops)} close${stops.length > 1 ? '' : 's'} at ${stops.length > 1 ? 'their stops' : 'its stop'}.` : '',
+          stops.length
+            ? `${list(stops)} close${stops.length > 1 ? '' : 's'} at ${stops.length > 1 ? `their ${guard}s` : `its ${guard}`}.`
+            : '',
           targets.length
             ? `${list(targets)} reach${targets.length > 1 ? '' : 'es'} ${targets.length > 1 ? 'their targets' : 'its target'}.`
             : '',
-          bare.length ? `${list(bare)} ha${bare.length > 1 ? 've' : 's'} no stop and keep${bare.length > 1 ? '' : 's'} losing.` : '',
-          !gone.length && !i.unsure && !stops.length && !targets.length && !bare.length ? 'No stop and no target is reached.' : '',
+          bare.length ? `${list(bare)} ha${bare.length > 1 ? 've' : 's'} no ${guard} and keep${bare.length > 1 ? '' : 's'} losing.` : '',
+          !gone.length && !i.unsure && !stops.length && !targets.length && !bare.length ? `No ${guard} and no target is reached.` : '',
         ]
           .filter(Boolean)
           .join(' '),
@@ -371,7 +375,9 @@ export class Engine {
       );
     } else {
       const l = held(this.plug.leaving?.read()),
-        bare = l?.bare.map((id) => n.markets.get(id)?.base ?? id) ?? [];
+        bare = l?.bare.map((id) => n.markets.get(id)?.base ?? id) ?? [],
+        hasShort = [...n.positions.values()].some((q) => q.side === 'short'),
+        guard = hasShort ? 'auto-close' : 'auto-sell';
       put(
         p.words,
         !n.positions.size
@@ -381,8 +387,8 @@ export class Engine {
           : bare.length
             ? l!.bare.some((id) => n.positions.get(id)?.fired || n.positions.get(id)?.stop)
               ? `Don’t leave it alone yet. ${l!.words}`
-              : `Don’t leave it alone yet: ${bare.join(' and ')} ha${bare.length > 1 ? 've' : 's'} no stop.`
-            : 'Every trade has its stop.',
+              : `Don’t leave it alone yet: ${bare.join(' and ')} ha${bare.length > 1 ? 've' : 's'} no ${guard}.`
+            : `Every trade has its ${guard}.`,
         bare.length ? 'warn' : '',
       );
     }

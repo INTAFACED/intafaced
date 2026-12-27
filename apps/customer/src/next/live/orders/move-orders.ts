@@ -66,10 +66,11 @@ const bare = (words: string): string => words.replace(/\.$/, '').replace(/^(?=[A
 /** The account once this one has moved, for judging the next: the money it takes is taken. */
 function after(f: Facts, order: VenueOrder, to: string, preview: ReturnType<typeof blank>): Facts {
   const { free } = preview.after;
-  const summary = f.summary && free !== null && !order.reduceOnly ? ({ ...f.summary, free } as VenueAccountSummary) : f.summary;
+  const summary = f.summary && !order.reduceOnly ? ({ ...f.summary, free } as VenueAccountSummary) : f.summary;
   // A purchase of a coin keeps its whole price aside, an order for a future its margin.
   const locked = f.market.kind === 'spot' && order.side === 'buy' ? preview.value : preview.margin;
-  const orders = f.orders.map((one) => (one === order ? { ...one, price: to, locked: locked ?? one.locked } : one));
+  // It goes out anew, with what is left of it.
+  const orders = f.orders.map((one) => (one === order ? { ...one, price: to, amount: left(order), locked: locked ?? one.locked } : one));
   const dollars = f.market.kind === 'spot' && order.side === 'buy' ? dec(free) : null;
   return { ...f, orders, summary, ...(f.coins && dollars !== null ? { coins: { ...f.coins, dollars } } : {}) };
 }

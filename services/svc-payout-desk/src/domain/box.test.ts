@@ -10,7 +10,7 @@ interface Seen {
   lines: Array<{ line: number; name: string | null; reference: string | null; address: string; amount: string }>;
   problems: Problem[];
 }
-const page: { csvOf: (p: Seen) => string } = await import(new URL('../../public/common.js', import.meta.url).href);
+const page: { csvOf: (p: Seen) => string } = await import(new URL('../../page/csv.js', import.meta.url).href);
 /** As the desk shows it. */
 const view = (lines: readonly ReadLine[], problems: Problem[]): Seen => ({
   problems,
@@ -36,7 +36,9 @@ function surroundings(d: Dice, lines: readonly ReadLine[]): Known {
     blocked: new Set(),
     contracts: new Set(some().map((l) => l.address!)),
     takenReferences: new Map(),
-    earlier: new Map(some().map((l) => [personKey(l.address!, l.amount!), 'November'])),
+    earlier: new Map(some().map((l) => [personKey(l.address!, l.amount!), { title: 'November', amount: '1', paidAt: null }])),
+    paidForThis: new Map(),
+    lately: new Map(),
     open: new Map(some().map((l) => [l.address!, [{ title: 'December', name: 'Ada', amount: parseAmount('1.5') }]])),
     alone: null,
     sameListAs: () => (d.chance(0.2) ? 'October' : null),

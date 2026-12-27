@@ -41,11 +41,20 @@ real, prices move, and what happened is kept over restarts, so a leader sees the
   `test/e2e/practice.test.ts`). The switches that the tests use are shut there.
 - **Nobody has to wait for the night.** The leader presses **Close today now**, and within seconds the day so far stands there with its exact pay
   and its members. It is the same count that closes the day at night, only without the hour it otherwise waits. What is traded afterwards is
-  counted when the whole day closes, and that takes the place of the first count, so every trade is in it once. It works once for each group and
-  UTC day, so no leader can cut a day into minutes and read a single trade out of it. The service and the database hold both limits, and outside
-  practice the service refuses it (`statement.closes_by_itself`, `test/e2e/close-today.test.ts`).
+  counted when the whole day closes, and that takes the place of the first count, so every trade is in it once. Until then the hours of that
+  day say nothing more. It works once for each group and UTC day, so no leader can cut a day into minutes and read a single trade out of it.
+  The service and the database hold both limits, and outside practice the service refuses it (`statement.closes_by_itself`,
+  `test/e2e/close-today.test.ts`).
+  It waits for every order that the exchange has not answered about yet, and says by when that is certain. An order that was only prepared is
+  no trade and holds nothing up. If it is sent later, it belongs to the time after the press.
+- **Times are the reader's own.** A day stays a UTC day for everybody, because the exchange counts by it, and the page says when that is on their
+  clock.
 - **One person can play both sides in one window.** The browser keeps a wallet for the leader and one for the member of each group, and changes
   between them without asking (`page/person.test.ts`).
+- **One person can see a full group.** The leader lets six made-up people join. They go the way of every member through the same calls, five of
+  them trade, and their keys are gone afterwards (`page/crew.js`, `test/e2e/practice.test.ts`). They join as what they are: each has a place of
+  its own that a group fills once and for good, so the service refuses a second set, and they are marked in the list, beside every sum and in the
+  file. They are no cover for anybody: today's rounded number still needs five real members who traded.
 - It has a database of its own. A line `PARTNER_DESK_PRACTICE=` in `~/.intafaced/beta/rooms/desks.env` brings Hyperliquid's test network back,
   with everything that was done on it.
 
@@ -92,6 +101,12 @@ member and looks for other people in the raw answers.
   up).
 - **Never** an address, a trade, an order, a market or a minute. The service keeps those for itself, because the pay is proven by them. Hyperliquid publishes them with
   the wallet all the same, so the terms a member agrees to say that a leader could find them there.
+
+## Whose name stands there
+
+A leader can write the name or handle their members know them by. The invitation shows it and says that nobody has checked it. Without one it shows
+their whole address. No name may read like INTAFACED or Hyperliquid, also with a letter changed or taken from another alphabet
+(`src/domain/pretends.ts`), and nobody can be paid at an address that has no owner, like the one that is all zeros.
 
 ## Changing to a new version
 

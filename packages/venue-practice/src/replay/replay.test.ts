@@ -1370,6 +1370,15 @@ describe('ten-minute twin-future replay', () => {
       gaps: [],
     };
 
+    // Catches: "Unknown" beside a trade so small that no price takes it, although the engine has ruled that out. The big one keeps its price.
+    const [big] = buildPublicScenario(scenario).positions;
+    expect(big?.liquidationPrice).not.toBeNull();
+    expect(big).not.toHaveProperty('noLiquidation');
+    const thousand = { symbol: 'DOGE-PERP', size: a('1000'), cost: a('150'), margin: ZERO, leverage: 10, marginMode: 'cross' as const };
+    expect(buildPublicScenario({ ...scenario, initialPositions: [thousand] }).positions).toMatchObject([
+      { liquidationPrice: null, noLiquidation: true },
+    ]);
+
     const res = await runTwinFutures(scenario, { kind: 'close_all' }, null);
     expect(res.changed.refused).toBeNull();
     expect(res.changed.endPositions).toHaveLength(0);

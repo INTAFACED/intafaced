@@ -292,7 +292,9 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
         : /has no (?:stop|auto-(?:sell|close))/i.test(walk.line))
         ? askNoStopReason(coin(market), side, de)
         : null;
-    return reply(no, 'no', shared ?? other ?? first(walk.line), action, market);
+    // Where the most it can cost is known, that stays beside the reason.
+    const worst = /At worst you lose the \$\S+ set aside for it/.exec(walk.line)?.[0];
+    return reply(no, 'no', shared ?? other ?? `${first(walk.line)}${worst ? `. ${worst}` : ''}`, action, market);
   }
   if (night?.is === 'not yet' && night.why[0]) {
     const named = night.why[0];
@@ -337,7 +339,8 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
     if (empty) return reply(de ? 'Du hast keine offenen Trades oder Aufträge' : 'You have no open trades or orders', 'yes');
     // Only where the night's judge counts a stop for all of every trade: one that goes with a smaller target is none.
     const covered = night ? night.covered === night.rows.length : walk?.covered === true;
-    const stake = covered ? atStake(f.dangers, f.positions?.length ?? night?.rows.length ?? null, de) : null;
+    const sides = f.positions?.map((p) => p.side) ?? night?.rows.map((r) => r.side) ?? null;
+    const stake = covered ? atStake(f.dangers, f.positions?.length ?? night?.rows.length ?? null, de, sides) : null;
     return stake === null
       ? reply(
           de ? 'Prüfung bestanden' : 'Check passed',
@@ -470,7 +473,8 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     case 'withdrawable': {
       const value = intent === 'balance' ? f.equity : f.withdrawable;
       if (!valid(value)) return unknown;
-      const v = amount(value, de);
+      // The worth as Home writes it. What can leave is never said higher than it is.
+      const v = intent === 'balance' ? (sign(value) < 0 ? '−' : '') + cost(value, de) : cents(value, de, 'floor');
       return reply(
         intent === 'balance'
           ? say(`Your trading account is worth ${v}`, `Dein Handelskonto ist ${v} wert`)
@@ -525,8 +529,8 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       if (sign(c.short) > 0)
         return reply(
           say(
-            `You’re ${amount(c.short, de)} short for the bills you entered`,
-            `Für deine eingetragenen Rechnungen fehlen ${amount(c.short, de)}`,
+            `You’re ${cents(c.short, de, 'ceil')} short for the bills you entered`,
+            `Für deine eingetragenen Rechnungen fehlen ${cents(c.short, de, 'ceil')}`,
           ),
           'no',
         );

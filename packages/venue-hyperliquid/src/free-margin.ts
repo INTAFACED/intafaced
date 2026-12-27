@@ -143,6 +143,8 @@ export async function freeOfUnified({ state, others, one, rests }: Unified): Pro
  * against it. For a new order the venue takes the position off such orders once at the mark and once as the margin it uses. In those figures it
  * takes it off twice at one price: the orders' average limit above a long, and under a short the mark of when they last changed, which it never
  * names. Held to 15 accounts at one moment, 27 December 2026: the plain figure was up to $1,212 off.
+ * Orders beside the position hold the margin of all they were sent with, also of what has filled (345.95 for 8,805 with 783 left, the same day).
+ * Whether those against it do too, no account told: where that changes the figure, it isn't known.
  * `orders`: what rests in that list. Null: it couldn't be read, and then no open position's market is known.
  */
 export function heldApart(list: string, state: State, orders: readonly State[] | null): (readonly [coin: string, more: Amount | null])[] {
@@ -161,18 +163,31 @@ export function heldApart(list: string, state: State, orders: readonly State[] |
     const own = resting.filter((one) => one.coin === p.coin);
     const against = own.filter((one) => (one.side === 'A') === long);
     if (against.length === 0) return [];
-    const worth = (rows: readonly State[]) =>
-      rows.reduce((sum, one) => add(sum, mul(amt(one.sz, 'order size'), amt(one.limitPx, 'order limit'), 'ceil')), ZERO);
+    const left = (one: State): Amount => amt(one.sz, 'order size');
+    const sent = (one: State): Amount => (one.origSz === undefined ? left(one) : amt(one.origSz, 'order size as sent'));
+    type Size = typeof left;
+    const worth = (rows: readonly State[], sizeOf: Size) =>
+      rows.reduce((sum, one) => add(sum, mul(sizeOf(one), amt(one.limitPx, 'order limit'), 'ceil')), ZERO);
     const times = parseAmount(String(int(obj(p.leverage, 'position leverage').value, 'leverage value')));
-    const amount = against.reduce((sum, one) => add(sum, amt(one.sz, 'order size')), ZERO);
-    const [beside, all] = [div(worth(own.filter((one) => !against.includes(one))), times, 'ceil'), worth(against)];
-    const byAverage = div(sub(all, div(mul(all, add(abs(size), abs(size)), 'floor'), amount, 'floor')), times, 'floor');
     const taken = add(div(abs(amt(p.positionValue, 'positionValue')), times, 'floor'), amt(p.marginUsed, 'marginUsed'));
-    const anew = sub(div(all, times, 'ceil'), taken);
-    if (max(byAverage, anew) <= beside) return [];
-    const said = alone ?? (long ? max(beside, byAverage) : null);
-    if (said === null) return [[p.coin, null]];
-    const more = sub(max(beside, anew), said);
+    const beside = div(
+      worth(
+        own.filter((one) => !against.includes(one)),
+        sent,
+      ),
+      times,
+      'ceil',
+    );
+    const moreBy = (sizeOf: Size): Amount | null => {
+      const [all, amount] = [worth(against, sizeOf), against.reduce((sum, one) => add(sum, sizeOf(one)), ZERO)];
+      const byAverage = div(sub(all, div(mul(all, add(abs(size), abs(size)), 'floor'), amount, 'floor')), times, 'floor');
+      const anew = sub(div(all, times, 'ceil'), taken);
+      if (max(byAverage, anew) <= beside) return ZERO;
+      const said = alone ?? (long ? max(beside, byAverage) : null);
+      return said === null ? null : sub(max(beside, anew), said);
+    };
+    const more = moreBy(left);
+    if (more !== moreBy(sent)) return [[p.coin, null]];
     return more === ZERO ? [] : [[p.coin, more]];
   });
 }

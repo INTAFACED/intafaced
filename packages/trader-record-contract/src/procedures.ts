@@ -3,9 +3,11 @@ import { defineProcedure } from '@intafaced/contracts/procedure';
 import {
   addressSchema,
   deletedSchema,
+  deleteKeySchema,
   eventSchema,
   fileFormatSchema,
   instantSchema,
+  madeRecordSchema,
   paceSchema,
   publicKeySchema,
   recordSchema,
@@ -53,6 +55,8 @@ export const RECORDS_CREATE = defineProcedure({
    * Everybody who asks gets a record of their own, also for an address that somebody else has asked for. Nobody has an account here, so only
    * the `Idempotency-Key` header says whether it is the same request again: 32 to 128 visible characters, a new random one for every new
    * record. The same one with the same body gives the same record, however late.
+   *
+   * The answer has `deleteKey`, and it is the only one that does. Whoever has just the link reads the record and can't delete it.
    */
   input: z.object(
     {
@@ -62,7 +66,7 @@ export const RECORDS_CREATE = defineProcedure({
     },
     { error: NOT_UNDERSTOOD },
   ),
-  output: recordSchema,
+  output: madeRecordSchema,
   samples: [
     { verdict: 'accept', input: { address: ADDRESS } },
     { verdict: 'accept', input: { address: ADDRESS, from: '2026-12-01T00:00:00Z', follow: true } },
@@ -95,8 +99,9 @@ export const RECORD_READ = defineProcedure({
 
 /**
  * Deletes a record, and with the last one of an address everything we have read about it. What is being read only for it stops. It can't be
- * undone. Whoever has the record's id may do it: nobody has an account here, and the id is the only key there is. A file that was signed
- * stays genuine, because the check goes by its bytes and our key.
+ * undone. Nobody has an account here, so it takes the key that came with the answer when the record was made. One that was made before there
+ * were such keys says `deletedBy: 'link'`, and its id is enough. A file that was signed stays genuine, because the check goes by its bytes
+ * and our key.
  */
 export const RECORD_DELETE = defineProcedure({
   name: 'trader_record.record.delete',
@@ -106,11 +111,13 @@ export const RECORD_DELETE = defineProcedure({
   path: '/v1/records/:id/delete',
   params: id,
   access,
-  refusals: { ...INVALID, ...RECORD },
-  input: z.strictObject({}, { error: NOT_UNDERSTOOD }),
+  refusals: { ...INVALID, ...RECORD, 'trader_record.delete_key_wrong': 'FORBIDDEN' },
+  input: z.strictObject({ deleteKey: deleteKeySchema.optional() }, { error: NOT_UNDERSTOOD }),
   output: deletedSchema,
   samples: [
     { verdict: 'accept', input: {} },
+    { verdict: 'accept', input: { deleteKey: '0a'.repeat(32) } },
+    { verdict: 'refuse', input: { deleteKey: 'the link' } },
     { verdict: 'refuse', input: { address: ADDRESS } },
   ],
 });

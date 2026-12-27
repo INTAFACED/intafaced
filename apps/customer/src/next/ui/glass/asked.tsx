@@ -2,11 +2,13 @@
  * A question typed into the one line, answered from the person's own account: "why am i down", "what did i pay in fees this month", "how far to
  * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
  */
+import { borrowedNow } from '../../base/borrowed.ts';
 import { questionsOn } from '../../base/command/account-question.ts';
 import { soundsLikeQuestion } from '../../base/command/question-words.ts';
 import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
+import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
@@ -299,6 +301,8 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   if (row?.id === 'question')
     return { ...NOTHING, title: row.title, lines: [], go: null, foot: '', ...(row.picture && { picture: row.picture }) };
   const t = text.trim();
+  // While another account is on screen, a move is asked of that one: its picture and its line answer, never a sum of the person's own coins.
+  if (WHAT_IF.test(t) && borrowedNow(plug)) return null;
   // With a trade open the big line and its card answer that one. Who only owns coins is answered here.
   if ((whatIf(t) !== null && known(plug.positions.read())?.length) || (plug.copy && BRINGS.test(t))) return null;
   const paid = known_ ? null : shortly(plug, t);
@@ -358,10 +362,13 @@ const easy = (w: string): string =>
     .replace('Trading P&L before costs', 'Your trades, before that')
     .replace('Net P&L', 'It made')
     .replace('No declined orders found', 'No order of yours was refused')
-    .replace(/ · Est\. at stop$/, ', at its stop')
+    .replace(/ · Est\. at stop$/, ', at its auto-sell or auto-close')
     .replace(/withdrawable$/, 'can leave now')
     .replace(/, with its coins$/, ' and its coins')
-    .replace(/^Check stops · (.+)$/, (_, w: string) => `${w.replace(/, ([^,]+)$/, ' and $1')} ${w.includes(',') ? 'have' : 'has'} no stop`)
+    .replace(
+      /^Check stops · (.+)$/,
+      (_, w: string) => `${w.replace(/, ([^,]+)$/, ' and $1')} ${w.includes(',') ? 'have' : 'has'} no auto-sell or auto-close`,
+    )
     .replace(/^(−?)(\$[\d.,]+) in 24 hours$/, (_, m: string, v: string) => `You are ${m ? 'down' : 'up'} ${v} in 24 hours`);
 
 /** Red is for what was lost. What is only held back, or missing, is amber. */

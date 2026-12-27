@@ -316,7 +316,7 @@ function Risk({ a, at, primary }: { a: Asset; at: number; primary: string | unde
                   : f.do === 'protect'
                     ? leadsTo(plug, d.market!, f).covers
                       ? 'Cover it'
-                      : 'Better stop'
+                      : stopAction(true, positionsWithExits(plug.positions.read())?.find((x) => x.market === d.market)?.side)
                     : 'Repair it'}
               </button>
             ) : null}
@@ -371,7 +371,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
   const end = (what: 'stop' | 'target', name: string, e: Exit | null): JSX.Element => (
     <button type="button" onClick={() => go({ k: 'exit', id: a.id, market, what })}>
       {what === 'stop' && c.is === 'late' ? (
-        <b className="warn">Stop after liquidation</b>
+        <b className="warn">{stopCap(p.side)} after liquidation</b>
       ) : what === 'stop' && c.is === 'fired' ? (
         <b className="warn">{stopCap(p.side)} fired</b>
       ) : p.guardsRead !== 'known' ? (

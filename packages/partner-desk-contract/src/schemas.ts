@@ -16,12 +16,19 @@ const EMOJI = '\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{Regional_Indicat
  * The name of a group, in any language. It begins with a letter, a number or an emoji, so that no table takes it for a formula. Nothing in it
  * is invisible or turns the text around: what a member reads is what the leader wrote.
  */
-export const groupName = z
-  .string()
-  .regex(
-    new RegExp(`^[\\p{L}\\p{N}${EMOJI}](?:[\\p{L}\\p{M}\\p{N}${EMOJI} .,:;!?&+/#%*@()'"‘’“”«»·_–—-]|\\u200d[${EMOJI}]){0,59}$`, 'u'),
-    'a name of at most 60 characters that begins with a letter or a number',
-  );
+const written = (first: string, most: number, words: string) =>
+  z
+    .string()
+    .regex(
+      new RegExp(
+        `^[\\p{L}\\p{N}${EMOJI}${first}](?:[\\p{L}\\p{M}\\p{N}${EMOJI} .,:;!?&+/#%*@()'"‘’“”«»·_–—-]|\\u200d[${EMOJI}]){0,${most - 1}}$`,
+        'u',
+      ),
+      words,
+    );
+export const groupName = written('', 60, 'a name of at most 60 characters that begins with a letter or a number');
+/** What a leader's members know them by, for example a handle. The leader wrote it and nobody has checked it. */
+export const leaderName = written('@', 40, 'a name or handle of at most 40 characters');
 /** One way of writing it: a hand types a space twice, and two keyboards make the same accent differently. */
 export const tidyName = (name: string): string => name.normalize('NFC').replace(/\s+/gu, ' ').trim();
 
@@ -55,6 +62,8 @@ export const inviteSchema = z.object({
   deskId: uuidString,
   name: z.string(),
   leader: addressString,
+  /** The name or handle the leader wrote. Say with it that nobody has checked it. Null: they gave none. */
+  ledBy: z.string().nullable().default(null),
   splitVersion: z.number().int(),
   terms: termsSchema,
 });
@@ -99,6 +108,7 @@ export const deskSchema = z.strictObject({
   id: uuidString,
   name: z.string(),
   leader: addressString,
+  ledBy: z.string().nullable().default(null),
   status: z.string(),
   inviteCode: z.string(),
   openedAt: instantString,
@@ -116,6 +126,8 @@ export const deskSchema = z.strictObject({
       trades: z.boolean(),
       /** The leader's part of what this member paid since joining, in USDC, from closed days only. */
       broughtAbout: aboutString,
+      /** In practice alone: one of the six people who aren't real. */
+      madeUp: z.boolean().default(false),
     }),
   ),
   /** Of the members who are here. */
@@ -130,6 +142,8 @@ export const deskSchema = z.strictObject({
     month: decimalString,
     /** To the last decimal, over all closed days. */
     total: decimalString,
+    /** What of `total` came from made-up people. */
+    madeUp: decimalString.default('0'),
     /** How many days with trades are closed, and the last one of them. */
     closedDays: z.number().int(),
     lastClosedDay: z.string().nullable(),
@@ -146,12 +160,25 @@ export const deskSchema = z.strictObject({
       state: z.enum(['ready', 'closing', 'closed']),
       /** Up to when today was counted. Null while it is `ready`. */
       upTo: instantString.nullable(),
+      /** While it is `closing` and an order has no answer from the exchange yet: by then it is certain what became of it. Null: no order is waited for. */
+      waitsUntil: instantString.nullable().default(null),
       /** The UTC day that a press closes: the one before, if it has trades and still waits for its hour. Else today. */
       next: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     })
     .nullable()
     .default(null),
+  /**
+   * In practice alone: the people who aren't real, as they stand now. `in`: how many of them have joined. `free`: the places that are left, each
+   * for one of them. Null everywhere else.
+   */
+  madeUp: z
+    .strictObject({ in: z.number().int(), free: z.array(z.number().int()) })
+    .nullable()
+    .default(null),
 });
+
+/** So many made-up people a group can have, once. */
+export const MADE_UP_PEOPLE = 6;
 
 export const versionedTermsSchema = z.object({ version: z.number().int(), terms: termsSchema });
 
@@ -301,6 +328,8 @@ export const statementSchema = z.strictObject({
   ),
   /** Null while it is open. */
   result: statementResultSchema.nullable(),
+  /** While a close by hand waits for an order without an answer: by then it is certain what became of it. */
+  waitsUntil: instantString.nullable().default(null),
   /** What the result means, or why there is none yet. Show it wherever the result is shown. */
   words: z.string(),
   /** The leader's part of the app fee, for all payout addresses together, to the last decimal. Null while it is open. */
@@ -311,6 +340,8 @@ export const statementSchema = z.strictObject({
       address: addressString,
       /** Exact: each trade's app fee times this address's share. */
       earned: decimalString,
+      /** What of `earned` came from made-up people. */
+      madeUp: decimalString.default('0'),
       /** What Hyperliquid credited for it: `earned` and `difference` together. Null: its total could not be read. */
       credited: decimalString.nullable(),
       /** Above zero: more than the trades add up to. Below: less. */

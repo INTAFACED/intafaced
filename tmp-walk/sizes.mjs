@@ -17,6 +17,8 @@ const look = async (room) => {
         const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), pane = e.closest('.pane, .dock, .sheet, .bar');
         if (pane && pane !== e && css.overflow === 'visible') { const q = pane.getBoundingClientRect(); let up = e.parentElement; while (up && up !== pane && !/auto|scroll/.test(getComputedStyle(up).overflowY)) up = up.parentElement; if (up === pane && !/auto|scroll/.test(getComputedStyle(pane).overflowY) && t.bottom > q.bottom + 2) out.push(`below the pane: “${e.textContent.trim().slice(0, 50)}” by ${Math.round(t.bottom - q.bottom)}`); if (t.right > q.right - 5) out.push(`at the pane's edge: “${e.textContent.trim().slice(0, 50)}” by ${Math.round(t.right - q.right)}`); }
       }
+      const words = [...document.querySelectorAll('.glass svg text')].filter((t) => seen(t) && t.textContent.trim() && t.getBoundingClientRect().width).map((t) => ({ t: t.textContent.trim(), b: t.getBoundingClientRect(), v: t.ownerSVGElement }));
+      for (const [i, x] of words.entries()) for (const y of words.slice(i + 1)) { if (x.v !== y.v) continue; const wide = Math.min(x.b.right, y.b.right) - Math.max(x.b.left, y.b.left), high = Math.min(x.b.bottom, y.b.bottom) - Math.max(x.b.top, y.b.top); if (wide > 1 && high > 3) out.push(`“${x.t}” stands on “${y.t}”`); }
       return [...new Set(out)].slice(0, 12);
     });
     ok(`${room} at ${width}x${height}`, bad.length === 0, bad.join(' | ')); await w.shot(`${room}-${width}`);
@@ -29,6 +31,6 @@ try {
   await w.lead('Équipe de nuit — Trading & Kaffee, Wien'); await wait(2800); await look('leader-new');
   await btn('Join it as a member').click(); await p.locator('.invite h1').waitFor(); await wait(500); await look('invitation');
   await w.buyReady(); await look('order'); await w.main().click(); await until('the receipt', async () => /^Bought/.test(await text('.steps .pane'))); await look('receipt');
-  await btn('Leader').click(); await btn('Close today now').click(); await until('the pay', async () => /Matched/.test(await text('.really'))); await look('closed');
+  await btn('Leader').click(); await btn('let six made-up people join and trade').click(); await until('six', async () => /Six made-up people are in/.test(await text('.close-now')), 90); await look('six-in'); await btn('Close today now').click(); await until('the pay', async () => /Matched/.test(await text('.really'))); await look('closed');
 } catch (e) { ok('the walk', false, String(e.stack ?? e)); await w.shot('error'); }
 await w.end();

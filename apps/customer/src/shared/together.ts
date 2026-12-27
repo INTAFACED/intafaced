@@ -22,7 +22,11 @@ const NOT_A_READ = /\/(stream|file)(\?|$)/;
 const CSV = /[?&]format=csv(?:&|$)/i;
 /** Keep history and the checks awaited after readFacts calls early out of the initial ticket batch. */
 const HEAVY_PATH =
-  /^\/api\/(?:v1\/venue\/(?:fills|funding-payments|funding-history|account-history|candles|chart-candles|book|public-book|public-trades|trades|orders\/history|arrivals|deposits|withdrawals|departures|own-moves|convert\/history|protection-agent|spot-agent|builder-fee-approval|fee-tier)|trade\/trpc\/(?:facts\.(?:dayLines|marketDays|pastPrices)|dailyLoss\.get|coolDown\.get|entryExits\.list|journal\.[^?]+))(?:$|\?)/;
+  /^\/api\/(?:v1\/venue\/(?:fills|funding-payments|funding-history|account-history|candles|chart-candles|book|public-book|public-trades|trades|orders\/history|arrivals|departures|own-moves|convert\/history|protection-agent|spot-agent|builder-fee-approval|fee-tier)|trade\/trpc\/(?:facts\.(?:dayLines|marketDays|pastPrices)|dailyLoss\.get|coolDown\.get|entryExits\.list|journal\.[^?]+))(?:$|\?)/;
+/** Every market with its rules and prices is about a megabyte. What somebody has is a few lines, and stands before all of that is read. */
+const MARKET_PATH = /^\/api\/v1\/venue\/(?:markets|tickers|market-states)(?:$|\?)/;
+/** What came in and went out counts in every total, and takes as long as the exchange needs for its list: neither history nor the account waits for it. */
+const PASSAGE_PATH = /^\/api\/v1\/venue\/(?:deposits|withdrawals)(?:$|\?)/;
 
 const isEligible = (url: string): boolean => PART.test(url) && !NOT_A_READ.test(url) && !CSV.test(url);
 
@@ -60,7 +64,9 @@ export function untilBeat(waitMs: number, now = performance.now()): number {
 type Settled = { readonly status: number; readonly body: unknown; readonly id: string | null } | { readonly response: Response };
 type CacheEntry = { readonly etag: string; readonly body: unknown; readonly barPrefix?: string };
 const isChart = (url: string) => /^\/api\/v1\/venue\/candles(?:\?|$)/.test(url) && !/[?&](?:before|since)=/.test(url);
-type Lane = 'company' | 'burst:fast' | 'burst:heavy';
+type Lane = 'company' | 'burst:fast' | 'burst:market' | 'burst:passage' | 'burst:heavy';
+const burstOf = (url: string): Lane =>
+  HEAVY_PATH.test(url) ? 'burst:heavy' : MARKET_PATH.test(url) ? 'burst:market' : PASSAGE_PATH.test(url) ? 'burst:passage' : 'burst:fast';
 
 interface Waiter {
   readonly signal: AbortSignal | undefined;
@@ -359,7 +365,7 @@ export function gatherer(
   return (url: string, token: string | undefined, signal: AbortSignal | undefined): Promise<Response | null> | undefined => {
     if (signal?.aborted || !token || Date.now() < apartUntil || !isEligible(url)) return undefined;
     const wait = signal ? patience.get(signal) : undefined;
-    const lane: Lane = wait !== undefined ? 'company' : HEAVY_PATH.test(url) ? 'burst:heavy' : 'burst:fast';
+    const lane: Lane = wait !== undefined ? 'company' : burstOf(url);
     const groupKey = `${token}\0${lane}`;
     let group = groups.get(groupKey);
     if (wait !== undefined) {

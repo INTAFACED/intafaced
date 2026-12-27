@@ -26,7 +26,7 @@ import {
   type ReplayScenarioPublic,
   type ReplayScenarioSummary,
 } from '@intafaced/venue-contracts';
-import { Lookers } from './account-copy.js';
+import { LENT_LOOKS, Lookers } from './account-copy.js';
 import { UserVenueDoorError, type ConnectedUserVenue, type UserVenueDoor } from './user-venue-door.js';
 import { venueChecks } from './venue-trade-clear.js';
 
@@ -84,6 +84,7 @@ const positionOf = (p: ReplayPosition) => ({
   marginMode: p.marginMode,
   unrealisedPnl: formatAmount(p.unrealisedPnl),
   liquidationPrice: some(p.liquidationPrice),
+  ...(p.noLiquidation ? { noLiquidation: true as const } : {}),
 });
 
 const eventOf = (e: ReplayEvent) => ({
@@ -294,7 +295,11 @@ const TOO_OFTEN_REPLY = {
  * Isolated ten-minute twin-future replay over the practice exchange's in-memory engine.
  * Every scenario derived from a pasted public address is scoped strictly to the caller's unguessable visitor token and never logged or written to disk.
  */
-export function replayRouter(door: ReplayDoor | null | undefined, lookers: Lookers = new Lookers()) {
+export function replayRouter(
+  door: ReplayDoor | null | undefined,
+  lookers: Lookers = new Lookers(),
+  lent: Lookers = new Lookers(Date.now, LENT_LOOKS),
+) {
   const guards = { refusalOf };
   const ownGuards = { refusalOf, checks: venueChecks };
   const tradeJobs = new Set<string>();
@@ -334,7 +339,7 @@ export function replayRouter(door: ReplayDoor | null | undefined, lookers: Looke
       REPLAY_FROM_ADDRESS,
       async ({ input, ctx }) => {
         const venue = await connected(door);
-        if (!lookers.may(ctx.callerIp)) return TOO_OFTEN_REPLY;
+        if (!('book' in input ? lent : lookers).may(ctx.callerIp)) return TOO_OFTEN_REPLY;
         const from = 'book' in input ? { book: input.book } : { address: input.address };
         const res = (await venue.replayFromAddress?.(scopeOf(input.visitor), from)) ?? unavailable(venue);
         return addressResultOf(res.value);
@@ -354,7 +359,7 @@ export function replayRouter(door: ReplayDoor | null | undefined, lookers: Looke
           return { lookup: res.value ? lookupOf(res.value) : null };
         }
         if (input.address !== undefined || input.book !== undefined) {
-          if (!lookers.may(ctx.callerIp)) {
+          if (!(input.book === undefined ? lookers : lent).may(ctx.callerIp)) {
             return { lookup: { id: '', state: 'failed' as const, ahead: 0, phase: '', outcome: TOO_OFTEN_REPLY } };
           }
           const from = input.book !== undefined ? { book: input.book } : { address: input.address ?? '' };

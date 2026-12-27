@@ -3,7 +3,7 @@ import { toPixel } from '../../../base/dec.ts';
 import { shrinkButton, tightenButton } from '../../../base/command/questions.ts';
 import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
 import { canOfferFix, coversRest, currentPosition } from '../../../base/cover.ts';
-import { stopAction, stopNoun } from '../../../base/stop-words.ts';
+import { draftExitSide, stopAction, stopNoun, type ExitSide } from '../../../base/stop-words.ts';
 import { still } from '../../../base/still';
 import { whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -122,9 +122,10 @@ function Closes({ at, wide }: { at: number; wide?: boolean }) {
   );
 }
 /** What it does, in figures; the engine worked every one of them out. */
-function Does({ does, market }: { does: Preview; market: string }) {
+function Does({ does, market, side }: { does: Preview; market: string; side?: ExitSide | undefined }) {
   const m = useMarket(market),
-    out = does.effect === 'closes' || does.effect === 'shrinks';
+    out = does.effect === 'closes' || does.effect === 'shrinks',
+    guard = stopNoun(side);
   return (
     <>
       {does.size && (
@@ -142,8 +143,8 @@ function Does({ does, market }: { does: Preview; market: string }) {
         <Pair
           name={
             does.exits?.stop
-              ? 'At stop ' + price(does.exits.stop, m) + (aheadAt(does, 'stop') === null ? ' · est.' : ' · from now')
-              : 'At stop'
+              ? `At ${guard} ` + price(does.exits.stop, m) + (aheadAt(does, 'stop') === null ? ' · est.' : ' · from now')
+              : `At ${guard}`
           }
         >
           <b className={tone(atStop(does))}>{makes(atStop(does))}</b>
@@ -166,12 +167,15 @@ function Does({ does, market }: { does: Preview; market: string }) {
 }
 /** Under the line in ⌘K: before Enter everybody sees what will happen, and where. */
 export function WaitCard({ look }: { look: WaitLook }) {
+  const positions = useFeed(usePlug().positions);
   useLayoutEffect(() => {
     typedWait.set(look);
   }, [look]);
   useEffect(() => () => typedWait.set(null), []);
   if (!look.when || !look.market) return null;
   const { when, market } = look;
+  const openPos = val(positions)?.find((p) => p.market === market);
+  const waitSide = look.ask?.draft ? draftExitSide(look.ask.draft, openPos?.side) : openPos?.side;
   return (
     <div className="waitCard">
       <Candles market={market} when={when} />
@@ -182,7 +186,7 @@ export function WaitCard({ look }: { look: WaitLook }) {
             {waitsOn(when)} {price(when.price, undefined)}
           </span>
         </div>
-        {look.does ? <Does does={look.does} market={market} /> : look.act && look.effect ? <p>{look.effect}</p> : null}
+        {look.does ? <Does does={look.does} market={market} side={waitSide} /> : look.act && look.effect ? <p>{look.effect}</p> : null}
         <small>
           {look.closes ? <Closes at={look.closes} wide /> : 'At the trigger'}
           <br />

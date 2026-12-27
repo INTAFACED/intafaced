@@ -52,8 +52,8 @@ export interface Facts {
 }
 
 const money = (text: string): number => Number(text.replaceAll(/[$,]/g, ''));
-/** Whole cents, rounded. */
-const isCents = (says: string, real: number): boolean => Math.abs(money(says) - real) <= 0.0050001;
+/** Whole cents, cut and never rounded up. The rest is what a sum of these numbers is off by. */
+const isCents = (says: string, real: number): boolean => money(says) <= real + 1e-6 && real - money(says) < 0.01 + 1e-6;
 const TINY = 1e-6;
 /** Results of perps are divided among parts, and that leaves a last digit here and there. */
 const ROUNDED = 2e-4;

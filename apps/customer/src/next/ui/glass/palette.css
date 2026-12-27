@@ -41,9 +41,12 @@
     font-weight: 480;
     white-space: pre;
   }
+  /* What it would add ends before the key that takes it. */
   & .ghost {
     color: var(--w4);
     pointer-events: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   & .ghost i {
     font-style: normal;
@@ -130,7 +133,8 @@
   height: min(590px, 72vh);
   overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 312px;
+  /* In a narrow card the picture beside the list gives way first: a line needs about 300 for its name, its price and its day. */
+  grid-template-columns: minmax(0, 1fr) clamp(240px, 100% - 300px, 312px);
   animation: drop 0.36s var(--ease);
   transform-origin: 50% 0;
   & .found-list {
@@ -283,11 +287,9 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    height: 34px;
+    min-height: 34px;
   }
   & .a-top[data-question] {
-    min-height: 34px;
-    height: auto;
     & h4 {
       white-space: normal;
       overflow-wrap: anywhere;
@@ -309,12 +311,12 @@
     letter-spacing: -0.01em;
     white-space: nowrap;
   }
+  /* Whose answer it is and what it comes to: a second line before a cut one. */
   & .a-top small {
     font-size: 12px;
+    line-height: 16px;
     color: var(--w3);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    text-wrap: pretty;
   }
   & .main-do {
     margin-left: auto;
@@ -710,18 +712,23 @@
       max-width: 75%;
     }
   }
-  /* An answer is read to its end, on a second line if it has to be. */
+  /* What a line says is read to its end, on a second one if it has to be. */
   &.says {
     height: auto;
     min-height: 35px;
-    padding-block: 8px;
+    padding-block: 7px;
     white-space: normal;
     & .name {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: 8px;
       white-space: normal;
       line-height: 19px;
     }
     & .name small {
-      line-height: inherit;
+      margin: 0;
+      line-height: 17px;
     }
   }
   & .n {
@@ -911,9 +918,6 @@
   .glass .palette.open {
     & label > kbd {
       display: none;
-    }
-    & .ghost {
-      overflow: hidden;
     }
   }
 }

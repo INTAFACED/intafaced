@@ -5,17 +5,14 @@ const S = 'services/svc-partner-desk', C = 'packages/partner-desk-contract';
 const run = (cwd, c) => { try { return { ok: true, out: execSync(c, { cwd, encoding: 'utf8', stdio: 'pipe' }) }; } catch (e) { return { ok: false, out: `${e.stdout}${e.stderr}` }; } };
 const tsc = [S, 'node ../../tooling/scripts/tsc.mjs -p tsconfig.json'];
 const ALL = [
-  ['1 closing by hand is allowed outside practice', `${S}/src/domain/statement.ts`, 'if (!isPractice(ctx))\n    throw new Refusal(', 'if (false)\n    throw new Refusal(', [tsc], S, 'npx vitest run test/e2e/close-today.test.ts'],
-  ['1 a day can be closed by hand twice', `${S}/drizzle/20261227000000_closed_by_hand.sql`, 'CREATE UNIQUE INDEX statements_one_by_hand', 'CREATE INDEX statements_one_by_hand', [], S, 'npx vitest run test/e2e/close-today.test.ts'],
-  ['2 the list of orders clears an open one', `${S}/page/last-order.js`, "      return (last?.id && orders.find((o) => o.id === last.id)) || null;", "      const is = (last?.id && orders.find((o) => o.id === last.id)) || null;\n      if (is && !inDoubt(is)) entries.remove(last.key);\n      return is;", [], S, 'npx vitest run page/last-order.test.ts'],
-  ['2 an answer clears it before it was read', `${S}/page/last-order.js`, "    entries.set(last.key, { key: last.key, order: last.order, id: order.id });\n    mine = null;", "    entries.remove(last.key);\n    mine = null;", [], S, 'npx vitest run page/last-order.test.ts'],
-  ['3 one member for all groups', `${S}/page/person.js`, "if (side === 'leader' || !isPractice()) return side;", 'return side;', [], S, 'npx vitest run page/person.test.ts'],
-  ['3 the way back asks for a new sign-in', `${S}/page/person.js`, "  await signIn(madeWallet(slot, ask));\n  return true;", '  return false;', [], S, 'npx vitest run page/person.test.ts'],
-  ['4 an apostrophe is refused', `${C}/src/schemas.ts`, "@()'\"‘’", '@()', [[C, 'pnpm build']], C, 'npx vitest run src/group-name.test.ts'],
-  ['4 a refusal names the field', `${S}/src/app.ts`, "inWords(path, value), { field", "`${path.join('.')}: ${message}`, { field", [tsc], S, 'npx vitest run test/e2e/refusals.test.ts'],
-  ['4 the exchange’s own text reaches the screen', `${S}/page/said.js`, "  if (!text) return null;", "  if (!text) return null;\n  if (text) return text;", [], S, 'npx vitest run page/said.test.ts'],
-  ['6 a name that pretends is let through', `${S}/src/domain/pretends.ts`, 'boolean => OURS.some(', 'boolean => false && OURS.some(', [], S, 'npx vitest run src/domain/pretends.test.ts'],
-  ['6 the address of nobody is let through', `${S}/src/domain/split.ts`, 'isNobodys(', 'false && isNobodys(', [tsc], S, 'npx vitest run test/e2e/refusals.test.ts'],
+  ['a a second set of made-up people', `${S}/drizzle/20261227080000_made_up.sql`, 'CREATE UNIQUE INDEX members_one_made_up_set', 'CREATE INDEX members_one_made_up_set', [], S, 'npx vitest run test/e2e/practice.test.ts'],
+  ['a the list keeps quiet about who is made up', `${S}/src/domain/for-leader.ts`, 'madeUp: r.made_up,', 'madeUp: r.made_up && !r.made_up,', [tsc], S, 'npx vitest run test/e2e/practice.test.ts'],
+  ['a the sum of a day keeps quiet about it', `${S}/src/domain/for-leader.ts`, '.filter((f) => madeUp.has(f.account))', '.filter((f) => madeUp.has(f.orderId))', [tsc], S, 'npx vitest run test/e2e/practice.test.ts'],
+  ['b made-up people are cover', `${S}/src/domain/for-leader.ts`, 'count(DISTINCT m.account) FILTER (WHERE m.made_up IS NULL)::int', 'count(DISTINCT m.account)::int', [tsc], S, 'npx vitest run test/e2e/close-today.test.ts -t made-up'],
+  ['c an order that never left holds up the close', `${S}/src/domain/statement.ts`, "${byHand ? tx`AND NOT ${neverLeft(tx)}` : tx``}", '', [tsc], S, 'npx vitest run test/e2e/close-today.test.ts -t "never sent"'],
+  ['c nobody says until when it waits', `${S}/src/domain/statement.ts`, "return order ? toMs +", 'return order && !order ? toMs +', [tsc], S, 'npx vitest run test/e2e/close-today.test.ts -t "by when"'],
+  ['d a day counts beside any total', `${S}/page/day-book.js`, 'if (known?.beside === beside) {', 'if (known) {', [], S, 'npx vitest run page/day-book.test.ts'],
+  ['d the total and the days are not held against each other', `${S}/page/day-book.js`, '|| tries === TRIES)', '|| tries >= 1)', [], S, 'npx vitest run page/day-book.test.ts'],
 ];
 let bad = 0;
 const green = new Map();

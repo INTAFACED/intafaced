@@ -628,8 +628,13 @@ body {
   position: relative;
   flex: 1;
   min-width: 80px;
-  height: 32px;
-  display: block;
+  min-height: 32px;
+  padding-top: 17px;
+  /* Where the two ends don't fit side by side, the target goes under the stop, never over it. */
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  column-gap: 6px;
   & i {
     position: absolute;
     top: 9px;
@@ -679,19 +684,24 @@ body {
     opacity: 0.3;
   }
   & small {
-    position: absolute;
-    top: 17px;
     font-size: 11px;
     line-height: 15px;
     color: var(--w3);
     white-space: nowrap;
   }
   & small:last-child {
-    right: 0;
+    margin-inline-start: auto;
   }
   & small.both {
-    left: 0;
+    flex: 1;
     text-align: center;
+  }
+  /* Too narrow for "No auto-close" and "No target" side by side: what is missing to protect it stands there, and that it has no target is on its own page. */
+  container-type: inline-size;
+  @container (max-width: 134px) {
+    & small.warn + small.none {
+      display: none;
+    }
   }
   & small.warn {
     color: var(--warn);
@@ -1011,6 +1021,15 @@ body {
 }
 .ph .coins .have .lb {
   min-width: 106px;
+}
+/* "DOGE auto-close 0.20812": the price it happens at is read whole, under the words where it has no room beside them. */
+.ph .coming .thin .ln b {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 7px;
+  & em {
+    margin-left: 0;
+  }
 }
 .ph .coins .thin .lb b {
   color: var(--w1);
@@ -2185,15 +2204,15 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* what it does or why it can't, to its last word: a second line before a cut one */
   & small {
     font-size: 11px;
     line-height: 15px;
     color: var(--w3);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    text-wrap: pretty;
   }
-  /* what waits is set right from its line, so all of it is read there */
-  &.whole :is(b, small) {
+  & .fn b {
     white-space: normal;
     text-wrap: pretty;
   }
@@ -3037,6 +3056,9 @@ body {
     margin: 0;
     font-size: 11px;
   }
+  & .track small:last-child {
+    margin-inline-start: auto;
+  }
   & p {
     display: flex;
     justify-content: space-between;
@@ -3835,6 +3857,13 @@ body {
     gap: 4px;
     margin-top: 2px;
   }
+  & .ph-s-win {
+    gap: 6px;
+    margin-top: 0;
+    padding-block: 6px 10px;
+    padding-inline: var(--pad);
+    border-top: 1px solid rgba(var(--t1), 0.08);
+  }
   & .ph-s-sub {
     border-top: 1px solid rgba(var(--t1), 0.08);
     padding-top: 8px;
@@ -4110,6 +4139,9 @@ body {
     gap: 9px;
     & > .way.small {
       width: 44px;
+    }
+    &.trade {
+      gap: 6px;
     }
   }
   .ph .markets .groups button {

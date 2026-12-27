@@ -4,6 +4,7 @@ import { bpsToPercentString, tenthsToBps } from '@intafaced/venue-hyperliquid';
 import { instant, type Tx } from '../context.js';
 import { Refusal } from '../errors.js';
 import { sure } from '@intafaced/feature-kit';
+import { isNobodys } from './pretends.js';
 
 /** What a member reads before they join, and in the terms they say yes to. It has to hold everything that `for-leader.ts` tells a leader. */
 export const WHAT_LEADERS_SEE =
@@ -58,6 +59,12 @@ export function checkedRecipients(recipients: readonly Recipient[], limits: { bu
   mayGiveOut(list, limits.leaderShareMax);
   if (list.some((r) => r.address === limits.builder))
     throw new Refusal('split.recipient_is_intafaced', "INTAFACED's own address already keeps the rest and cannot be named.");
+  const nobody = list.find((r) => isNobodys(r.address));
+  if (nobody)
+    throw new Refusal(
+      'split.recipient_is_nobody',
+      `Nobody has the key of ${nobody.address}, so what is paid to it would be lost. Use an address of a wallet of yours.`,
+    );
   return list;
 }
 

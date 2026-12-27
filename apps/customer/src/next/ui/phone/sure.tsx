@@ -1,6 +1,7 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, reviewStop, targetOf } from '../../base/exits.ts';
+import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
@@ -41,6 +42,8 @@ import {
   sendReviewed,
   soldPage,
   useCuts,
+  useFigures,
+  Anew,
   useReview,
   useWatchBook,
   type Going,
@@ -77,7 +80,17 @@ const SAYS = {
   sending: 'On its way, no second press needed',
   sent: 'Sent',
 } as const;
-export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number; said?: string | undefined }): JSX.Element {
+interface OrderAsk {
+  draft: Draft;
+  at: number;
+  said?: string | undefined;
+}
+export const PhoneSure = (p: OrderAsk): JSX.Element => (
+  <Anew>
+    <Order {...p} />
+  </Anew>
+);
+function Order({ draft: asked, at, said }: OrderAsk): JSX.Element {
   const plug = usePlug(),
     /** Made smaller here, so that it endangers nothing else. What was typed no longer says this order. */ [cut, cutTo] =
       useState<Draft | null>(null),
@@ -114,13 +127,13 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
       cut ? undefined : said,
       title,
       () => put('sending'),
-      (out, words, d, since) => {
+      (out, words, d, times) => {
         put('sent');
-        afterLift(() => open({ k: 'done', draft: d, out, words, since }, at));
+        afterLift(() => open({ k: 'done', draft: d, out, words, ...times }, at));
       },
     );
   };
-  const v = r?.preview,
+  const v = useFigures(draft, { r, no, step, retired }),
     sums = shownOpenSums(v),
     own = v ? marginRows(m, v) : null,
     stop = reviewStop(draft, v),
@@ -128,6 +141,8 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
     past = { stop: sinceAt(v, 'stop'), target: sinceAt(v, 'target') },
+    openPos = useKnown(plug.positions)?.find((p) => p.market === market),
+    stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot'),
     ends = endsAt(v, (x) => priced(m, x)),
     cuts = useCuts(draft, v, m?.kind === 'spot'),
     title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
@@ -173,11 +188,11 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
           {v.arrives ? fact('You get', arrives(v.arrives)) : null}
           {stop.at
             ? fact(
-                far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at)),
+                far ? STOP_SAYS.ahead('stop', priced(m, stop.at), stopSide) : STOP_SAYS.at(priced(m, stop.at), stopSide),
                 <span className={tone(stop.makes)}>{makes(stop.makes)}</span>,
               )
             : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot'
-              ? fact('Stop', <span className="warn">none, all of it can go</span>)
+              ? fact(stopSide ? stopCap(stopSide) : 'Auto-exit', <span className="warn">none, all of it can go</span>)
               : null}
           {past.stop ? fact(STOP_SAYS.since, <span className={tone(past.stop)}>{makes(past.stop)}</span>) : null}
           {stop.other
@@ -185,11 +200,16 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
             : null}
           {stop.reach
             ? fact(
-                STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price)),
+                STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price), stopSide),
                 <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>,
               )
             : null}
-          {stop.whole ? fact('The whole trade at its stops', <span className={tone(stop.whole)}>{makes(stop.whole)}</span>) : null}
+          {stop.whole
+            ? fact(
+                `The whole trade at its ${stopSide ? `${stopNoun(stopSide)}s` : 'auto-exits'}`,
+                <span className={tone(stop.whole)}>{makes(stop.whole)}</span>,
+              )
+            : null}
           {target.at
             ? fact(
                 near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`,
@@ -282,9 +302,14 @@ const named = (words: string, to: string): ReactNode => {
  * The review of a move of money. The same rules as an order: read once, the last four of a new address typed and every named risk accepted
  * where the engine asks for them, then held until it fills. The six-digit code comes after, on the move's own page, as before.
  */
-export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element {
+export const PhoneSureMoney = (p: { draft: MoneyDraft; at: number }): JSX.Element => (
+  <Anew>
+    <Transfer {...p} />
+  </Anew>
+);
+function Transfer({ draft, at }: { draft: MoneyDraft; at: number }): JSX.Element {
   const plug = usePlug(),
-    step = useStep('wallet'),
+    wallet = useStep('wallet'),
     money = plug.money!,
     open = useOpens(),
     safeOn = oneLineOn() && Boolean(plug.safeMoney),
@@ -293,6 +318,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
     once = useRef(false),
     look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
+    step = look.retired ? look.step : wallet,
     asks = useAsked(money, draft, r);
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   const safeDip = safeOn ? plug.safeMoney!.checkMove(draft) : null;
@@ -446,7 +472,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
             Move {exact(first.amount)} from trading first
           </button>
         ) : null}
-        {step && !r && !look.retired ? (
+        {step && !r ? (
           <StepBar step={step} />
         ) : (
           <Hold
@@ -484,7 +510,12 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
  * The review of a sale from the wallet: what leaves, what comes and what stays, as the engine fixed it. Held until it fills, it sells once;
  * a review older than its time is refused by the engine, said here, and read again; nothing is sold by it.
  */
-export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
+export const PhoneSureSell = (p: { ask: SaleAsk; at: number }): JSX.Element => (
+  <Anew>
+    <Sale {...p} />
+  </Anew>
+);
+function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
   const plug = usePlug(),
     sale = plug.money!.sale!,
     open = useOpens(),
@@ -494,7 +525,7 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
   const [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
     once = useRef<string | null>(null),
-    { r, old, no, awake } = useReview<SaleAsk, SaleReviewed>(
+    { r, old, no, awake, step } = useReview<SaleAsk, SaleReviewed>(
       ask,
       (d) => sale.review(d) as Promise<SaleReviewed | Refused>,
       state !== 'read',
@@ -571,9 +602,17 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
       ) : null}
       <p className="note">If the price falls by more than 0.5% before it goes, nothing is sold.</p>
       <div className="hold-box nodrag">
-        <Hold thumb off={!r || !awake || state !== 'read'} go={go}>
-          {state === 'sending' ? 'Selling…' : state === 'sent' ? 'Sold' : `Hold to sell ${s?.amount ? many(s.amount, 8) : ''} ${ask.asset}`}
-        </Hold>
+        {no && step ? (
+          <StepBar step={step} />
+        ) : (
+          <Hold thumb off={!r || !awake || state !== 'read'} go={go}>
+            {state === 'sending'
+              ? 'Selling…'
+              : state === 'sent'
+                ? 'Sold'
+                : `Hold to sell ${s?.amount ? many(s.amount, 8) : ''} ${ask.asset}`}
+          </Hold>
+        )}
       </div>
     </div>
   );

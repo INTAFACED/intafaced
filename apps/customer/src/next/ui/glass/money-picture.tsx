@@ -536,7 +536,13 @@ function Outside({ road, lit }: { road: Road | undefined; lit: string }): JSX.El
         <Sign of="in" />
         <span>
           <b>From outside</b>
-          <small>{road?.address && road.network ? `${short(road.address)} on ${road.network}` : why}</small>
+          {road?.address && road.network ? (
+            <small className="both">
+              <i>{short(road.address)}</i> <i>on {road.network}</i>
+            </small>
+          ) : (
+            <small>{why}</small>
+          )}
         </span>
         {road?.address && road.network ? <Copy text={road.address} words="Copy address" /> : null}
       </div>

@@ -104,12 +104,12 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await button(bitcoin(page), 'Long').tap();
   const ticket = page.getByRole('dialog', { name: 'Long Bitcoin', exact: true });
   await fill(ticket, /^Worth/, '607');
-  await fill(ticket, 'Stop, a price', '57000');
+  await fill(ticket, 'Auto-sell, a price', '57000');
   await fill(ticket, 'Target, a price', '63000');
   const asked = new Set();
   await review(ticket, asked);
   const entry = await confirm('long BTC', asked);
-  await expect(entry.dialog.getByText(/^Stop at 57,000/)).toBeVisible();
+  await expect(entry.dialog.getByText(/^Auto-sell at 57,000/)).toBeVisible();
   await expect(entry.dialog.getByText(/^Target at 63,000/)).toBeVisible();
   await expect(reviewedSize(entry.dialog)).toHaveText('0.01 BTC');
   const submitted = '**/api/v1/venue/submit';
@@ -215,7 +215,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     );
     const { hold, dialog } = await confirm('set the ' + what, edited);
     await expect(
-      dialog.getByText(new RegExp('^' + (what === 'stop' ? 'Stop' : 'Target') + ' at ' + BigInt(price).toLocaleString('en-US'))),
+      dialog.getByText(new RegExp('^' + (what === 'stop' ? 'Auto-sell' : 'Target') + ' at ' + BigInt(price).toLocaleString('en-US'))),
     ).toBeVisible();
     await hold.click({ delay: 1200 });
     await expect(page.getByRole('heading', { name: 'Your ' + what + ' stands', exact: true })).toBeVisible(wait);

@@ -40,13 +40,13 @@ const says = () => document.body.textContent ?? '';
 test('counts only the stops that stand, and stays until it is read where one does not', async () => {
   const close = vi.fn();
   await act(async () => root.render(<Guarded out={out('refused')} list={list} close={close} />));
-  expect(says()).toContain('1 of 2 stops set');
+  expect(says()).toContain('1 of 2 auto-exits set');
   expect(says()).toContain('ETH: Not today.');
   expect(says()).toContain('BTC long47,500 · Set');
   await act(async () => vi.advanceTimersByTimeAsync(10_000));
   expect(close).not.toHaveBeenCalled();
   await act(async () => root.render(<Guarded key="all" out={out('done')} list={list} close={close} />));
-  expect(says()).toContain('2 stops set');
+  expect(says()).toContain('2 auto-exits set');
   await act(async () => vi.advanceTimersByTimeAsync(3_000));
   expect(close).toHaveBeenCalledOnce();
 });

@@ -110,6 +110,7 @@ describe("the leader's list shows what the pay needs", () => {
       {
         address: LEADER,
         earned: '0.30864195',
+        madeUp: '0',
         credited: '0.20864195',
         difference: '-0.1',
         result: 'mismatch',
@@ -119,7 +120,7 @@ describe("the leader's list shows what the pay needs", () => {
     ]);
     expect(toldTooMuch(JSON.stringify(view))).toEqual([]);
     expect(toldTooMuch(statementCsv(view))).toEqual([]);
-    expect(statementCsv(view)).toContain(`${LEADER},0.30864195,0.20864195,-0.1,mismatch`);
+    expect(statementCsv(view)).toContain(`${LEADER},0.30864195,0,0.20864195,-0.1,mismatch`);
   });
 
   it('a new version says that something came late, and neither what nor when', () => {

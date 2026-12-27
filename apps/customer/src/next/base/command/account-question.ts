@@ -8,11 +8,11 @@ import { oneLineOn, urgencyOf } from '../one-line.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
-import { askNoStopButton } from '../stop-words.ts';
+import { askNoStopButton, stopAction } from '../stop-words.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { answer } from './typed.ts';
-import { sendMoney } from './deeds.ts';
+import { room, sendMoney } from './deeds.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './question-words.ts';
 import { lookedAtAnswer } from './looked-at.ts';
@@ -113,6 +113,7 @@ function stopOf(
   sharedStops?: Readonly<Record<MarketId, Dec>> | null,
   buttonOverride?: string | null,
 ): Line | null {
+  const pos = positions?.find((p) => p.market === market);
   if (
     walk?.is === 'not yet' &&
     walk.fix?.do === 'protect' &&
@@ -124,7 +125,7 @@ function stopOf(
       id: `ask:${market}:stop`,
       moment: 'leave',
       words,
-      button: buttonOverride ?? 'Move stop',
+      button: buttonOverride ?? stopAction(true, pos?.side),
       press: walk.fix,
       stake: walk.fixLoss ?? '0',
       until: null,
@@ -132,7 +133,6 @@ function stopOf(
     };
   }
   const danger = dangers?.find((d) => !d.draft && d.market === market && (d.kind === 'no stop' || d.kind === 'late stop'));
-  const pos = positions?.find((p) => p.market === market);
   const listed = markets?.find((m) => m.id === market);
   const bareOpen = Boolean(pos && coverOf(pos).is === 'none' && (!listed || listed.open));
   const jointStop =
@@ -377,6 +377,8 @@ function read(s: Seen, q: Question): Row {
   if (canShrink && answer.todo) {
     acts.push({ id: 'close', title: answer.todo, do: { to: 'review', draft: shrinkDraft } });
   }
+  // The sentence names the one step there is, so that step can be pressed.
+  if (who?.as === 'visitor' && q.intent !== 'unknown') acts.push({ id: 'in', title: q.de ? 'Anmelden' : 'Sign in', do: room(s, 'door') });
   const large = answer.large ? answer.market : null;
   if (large && answer.todo) acts.push({ id: 'open', title: answer.todo, do: { to: 'go', run: () => s.host.open(large) } });
   // Keep Home's exact offer, including a partial move. The normal money review still requires confirmation.

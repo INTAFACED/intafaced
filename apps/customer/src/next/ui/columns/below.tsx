@@ -2,6 +2,7 @@
 import { type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import type { Dec, MarketId } from '../../plug.ts';
 import { listed } from './cents.ts';
 import { SoonRow, useSoon } from './home.tsx';
@@ -46,7 +47,7 @@ export function Stops({
             at ? (
               <span className={tone(brings)}>{cash(brings, true)}</span>
             ) : (
-              <span className={what === 'stop' ? 'warn' : 'old'}>{`no ${what}`}</span>
+              <span className={what === 'stop' ? 'warn' : 'old'}>{what === 'stop' ? `no ${stopNoun(p.side)}` : 'no target'}</span>
             )
           }
           c={at ? <Away id={p.market} to={at} /> : ''}
@@ -59,11 +60,15 @@ export function Stops({
     const x = list.map((p) => (what === 'stop' && now?.market === p.market ? now!.brings : atExit(p[what])));
     return x.some((v) => v !== null) ? x.reduce<Dec>((a, v) => (v === null ? a : add(a, v)), '0') : null;
   };
+  const allLong = list.every((p) => p.side === 'long'),
+    allShort = list.every((p) => p.side === 'short'),
+    sg = allLong ? 'auto-sell' : allShort ? 'auto-close' : 'auto-exit',
+    pl = allLong ? 'auto-sells' : allShort ? 'auto-closes' : 'auto-exits';
   const total = (what: 'stop' | 'target'): JSX.Element | null => {
     const v = sum(what);
     return v ? (
       <Fact
-        name={what === 'stop' ? 'If every stop fires' : 'If every target is reached'}
+        name={what === 'stop' ? `If every ${sg} fires` : 'If every target is reached'}
         b={<b className={tone(v)}>{cash(v, true)}</b>}
         c=""
       />
@@ -71,7 +76,7 @@ export function Stops({
   };
   return (
     <>
-      <Part name={now ? 'Then your stops' : 'Your stops'} a="at" b="from now" c="away" />
+      <Part name={now ? `Then your ${pl}` : `Your ${pl}`} a="at" b="from now" c="away" />
       {list.map(row('stop'))}
       {total('stop')}
       {targets ? (

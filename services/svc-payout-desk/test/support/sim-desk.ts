@@ -98,22 +98,22 @@ export interface SimLine {
 export const payoutOf = async (sql: Sql, id: string): Promise<PayoutRow> =>
   (await sql<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${id}`)[0]!;
 
-export async function ask(app: App, holder: KeyHolder, id: string): Promise<void> {
+export async function ask(app: App, holder: KeyHolder, id: string, payAgainFor?: string): Promise<void> {
   const { version } = await payoutOf(app.sql, id);
   const { warnings } = await versionOf(app.sql, id, version);
-  await requestApproval(app, { holder, id, input: { version, acceptWarnings: warnings } });
+  await requestApproval(app, { holder, id, input: { version, acceptWarnings: warnings, payAgainFor } });
 }
 /** A payout that the firm has approved. Gives the call that anybody can send now. */
-export async function approved(app: App, holder: KeyHolder, lines: SimLine[]): Promise<{ id: string; call: Hex }> {
+export async function approved(app: App, holder: KeyHolder, lines: SimLine[], title = 'Sim'): Promise<{ id: string; call: Hex }> {
   return approvedAgain(
     app,
     holder,
-    await createPayout(app, { holder, keyed: { key: newId(), hash: sha256(newId()) }, input: { title: 'Sim', list: { lines } } }),
+    await createPayout(app, { holder, keyed: { key: newId(), hash: sha256(newId()) }, input: { title, list: { lines } } }),
   );
 }
 /** The same for a payout that is there already. */
-export async function approvedAgain(app: App, holder: KeyHolder, id: string): Promise<{ id: string; call: Hex }> {
-  await ask(app, holder, id);
+export async function approvedAgain(app: App, holder: KeyHolder, id: string, payAgainFor?: string): Promise<{ id: string; call: Hex }> {
+  await ask(app, holder, id, payAgainFor);
   const payout = await payoutOf(app.sql, id);
   const version = await versionOf(app.sql, id, 1);
   const firm = await firmById(app.sql, holder.firmId);
