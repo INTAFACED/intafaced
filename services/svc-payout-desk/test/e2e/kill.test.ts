@@ -96,7 +96,11 @@ describe.concurrent(`${PAYOUTS_OF_EACH * 5} payouts at once, with the server kil
         const missed: string[] = [];
         for (const stopAt of points) {
           const doomed = await w.start({ stopAt });
-          const sent = approvals.map((a) => w.call('POST', a.path, { body: a.body }).catch(unanswered));
+          // The last two points need a payout that nobody has sent yet, and how many the servers before them send is up to the computer. So
+          // one payout is approved only then.
+          const now =
+            reached.length + missed.length < points.length - 2 ? approvals.filter((a) => a.path !== approvals.at(-1)!.path) : approvals;
+          const sent = now.map((a) => w.call('POST', a.path, { body: a.body }).catch(unanswered));
           // Not reached in time, or the local chain did not take a block: that is not the same, so the reason is kept.
           await w.stopped(doomed, stopAt).then(
             () => reached.push(stopAt),
