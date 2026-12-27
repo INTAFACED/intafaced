@@ -544,7 +544,8 @@
       "test/e2e/leader.test.ts": 37927,
       "test/e2e/practice.test.ts": 4818,
       "test/e2e/refusals.test.ts": 24458,
-      "test/e2e/two-copies.test.ts": 139762
+      "test/e2e/two-copies-share.test.ts": 84000,
+      "test/e2e/two-copies.test.ts": 22000
     },
     "services/svc-payout-desk": {
       "src/chain/artifact.test.ts": 463,
