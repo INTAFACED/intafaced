@@ -1,28 +1,16 @@
-const ask = async (page, line, sel) => page.evaluate(async ({ line, sel }) => {
-  const input = [...document.querySelectorAll('input,textarea')].filter((e) => e.checkVisibility() && /Search, trade|Search, buy|do anything|Ask|Search/i.test((e.ariaLabel ?? '') + (e.placeholder ?? ''))).at(-1);
-  if (!input) return { line, gone: true };
-  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-  set.call(input, ''); input.dispatchEvent(new Event('input', { bubbles: true }));
-  await new Promise((r) => setTimeout(r, 120));
-  const rows = () => {
-    const root = input.closest('[role=dialog]') ?? document.body;
-    return [...root.querySelectorAll('[role=option]')].filter((e) => e.checkVisibility()).slice(0, 3).map((e) => e.innerText.replace(/\s+/g, ' ').trim().slice(0, 260));
-  };
-  const said = () => (rows()[0] ?? '').replace(/[\d.,]+/g, '#');
-  const t0 = performance.now();
-  set.call(input, line); input.dispatchEvent(new Event('input', { bubbles: true }));
-  let last = null, at = 0;
-  while (performance.now() - t0 < 2500) {
-    const now = said();
-    if (now !== last) { last = now; at = performance.now() - t0; }
-    if (performance.now() - t0 - at > 700) break;
-    await new Promise((r) => setTimeout(r, 8));
-  }
-  return { line, ms: Math.round(at), rows: rows() };
-}, { line, sel });
-const LINES = ['long btc 500 stop 3%', 'long btc $500 stop 3%', 'btc long 500', 'short eth 1k 10x', 'buy 0.01 btc limit 45000', 'long sol 20x 200 tp 5% sl 2%', 'short hype 250 stop 72', 'lng btc 500', 'long bitcoin half my account', 'long btc 500 stop 60000', 'long dogecoinn 100', 'long btc', 'buy the dip', 'close half btc', 'close everything', 'flatten', 'btc stop to entry', 'cancel all', 'reverse btc', 'what can hurt me', 'can i walk away', 'am i safe', 'what if sol +10', 'what if btc -10', 'what if everything falls 10%', 'how much did i make today', 'funding eth', 'btc 44200 to liq', 'alert btc 45000', 'if btc closes the hour below 48200, buy $500 stop 2%', '500 usd in btc', 'btc 1m 15m 4h with book', 'four charts majors 5m', 'just the chart', 'what is my liquidation price', 'ladder btc 1000 48000 to 46000', '120*3', 'asdf qwer'];
 const p = V.page;
-await p.keyboard.press('Control+k'); await kit.wait(500);
-await V.snap('palette');
-for (const l of LINES) { const r = await ask(p, l); print(`${r.ms}ms | ${r.line} => ${r.gone ? 'NO INPUT' : r.rows.slice(0, 2).join('  ##  ')}`); }
-for (const [n, l] of [['trade', 'long btc $500 stop 3%'], ['hurt', 'what can hurt me'], ['desk', 'btc 1m 15m 4h with book'], ['whatif', 'what if sol +10']]) { await ask(p, l); await V.snap('say-' + n); }
+await p.keyboard.press('Escape'); await kit.wait(300);
+await p.getByRole('button', { name: 'Use my own trades' }).click();
+await kit.wait(1500);
+print('url', p.url()); print('after press', (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+print('fields', await p.evaluate(() => [...document.querySelectorAll('input')].filter((e) => e.checkVisibility()).map((e) => [e.ariaLabel, e.placeholder].join('|')).join('\n')));
+await V.snap('own-trades');
+const f = p.locator('input').filter({ visible: true }).last();
+const t0 = Date.now();
+await f.fill('0xdfc24b077bc1425ad1dea75bcb6f8158e10df303');
+await kit.wait(300);
+if (await p.getByRole('button', { name: /^(Read|Show|Look|See|Open|Continue|Use)/ }).filter({ visible: true }).count()) await f.press('Enter');
+let was = '';
+for (let i = 0; i < 24; i++) { const s = (await p.locator('main, [role=dialog], body').last().innerText()).replace(/\s+/g, ' ').slice(0, 260); const k = s.replace(/[\d.,]+/g, '#'); if (k !== was) { print(Date.now() - t0, 'ms', s); was = k; } await kit.wait(500); }
+await V.snap('pasted');
+print('url', p.url()); print('full', (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 2600));
