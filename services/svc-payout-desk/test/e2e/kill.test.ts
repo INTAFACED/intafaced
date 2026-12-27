@@ -155,8 +155,7 @@ describe.concurrent(`${PEOPLE} people, with the server killed at each point`, ()
           await w.approveAll(firm, asked);
         })().catch(unanswered);
         try {
-          // To be only seen, no more blocks may come: on a busy machine a scan can take longer than the few that make it count.
-          await w.stopped(doomed, stopAt, !waits && stopAt !== 'scan.seen');
+          await (waits ? w.stopped(doomed, stopAt, false) : w.stopped(doomed, stopAt));
         } finally {
           if (waits) await client.setAutomine(true);
         }
