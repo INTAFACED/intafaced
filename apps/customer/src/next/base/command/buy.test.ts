@@ -328,3 +328,56 @@ describe('closing means all of the trade, unless a part was said', () => {
           expect(first(on, 'close half of btc', owns)).toMatchObject({ do: 'close', market: 'BTC-PERP', share: '0.5' });
         });
 });
+
+// Catches: "show my trades" that finds nothing, asks a visitor to sign in although a public address is enough, or shows somebody else's trades as
+// one's own; and "my closed trades" taken for the open ones.
+it('leads "show my trades" to where a visitor pastes an address, and on the desk to a person\u2019s own open trades', () => {
+  const own = vi.fn(),
+    out = { ...plug, who: live({ as: 'visitor' as const, name: null, blocked: null }) },
+    long = partial<Position>({ market: 'BTC-PERP', side: 'long', size: '0.01' });
+  const box = (plug: Plug, text: string, more: object = { own }) => {
+    const one = new Command(plug, { here: () => null, open: () => undefined, ...more });
+    one.open();
+    one.type(text);
+    return one;
+  };
+  for (const text of [
+    'Show my trades',
+    'my trades',
+    'show my own trades',
+    'Show me my open positions',
+    'use my own trades',
+    'zeig mir meine Trades',
+  ])
+    for (const owns of [{ own }, { own, owns: true as const }]) {
+      own.mockClear();
+      const one = box(out, text, owns),
+        { rows } = one.read();
+      expect([text, rows.length, rows[0]?.id, rows[0]?.acts?.map((a) => a.id)]).toEqual([text, 1, 'question', ['own', 'in']]);
+      one.run(rows[0]!);
+      expect(own).toHaveBeenCalledTimes(1);
+    }
+  // Where nothing reads an address there is only the way in.
+  expect(
+    box(out, 'my trades', {})
+      .read()
+      .rows[0]?.acts?.map((a) => a.id),
+  ).toEqual(['in']);
+  const mine = { ...plug, positions: live([long]) };
+  expect(
+    box(mine, 'my trades')
+      .read()
+      .rows.map((r) => r.id),
+  ).toEqual(['position:BTC-PERP']);
+  expect(box(plug, 'my trades').read().rows[0]).toMatchObject({ id: 'question', title: 'You have no open trade.' });
+  // Not read yet is never "none".
+  const unread = { ...plug, positions: { read: () => ({ is: 'loading' as const }), watch: () => () => undefined } } as Plug;
+  expect(JSON.stringify(box(unread, 'my trades').read().rows)).not.toContain('no open trade');
+  for (const text of ['my closed trades', 'trades', 'my last trades', 'close my trades'])
+    expect([
+      text,
+      box(mine, text)
+        .read()
+        .rows.map((r) => r.id),
+    ]).not.toEqual([text, ['position:BTC-PERP']]);
+});

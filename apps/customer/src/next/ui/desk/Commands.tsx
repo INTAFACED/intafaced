@@ -8,6 +8,7 @@ import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../../base/replay-of.ts';
+import { toOwnTrades } from '../replay/own-trades';
 import { pageSize } from '../../base/size';
 import {
   base,
@@ -629,6 +630,7 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     prepareStop: (line) => runDeskLinePress(line, p, shell, val(p.positions.read()) ?? undefined),
     told: shell.tell,
     visit: (to) => go(to.room, to.market, to.part),
+    ...(p.copy ? { own: () => toOwnTrades(p, () => go('home'), false) } : {}),
   });
   const { command, state } = box;
   const markets = val(useFeed(p.markets)) ?? [];

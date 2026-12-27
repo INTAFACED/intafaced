@@ -80,6 +80,7 @@ import { formsOf, namedIn, sense } from './stage-ask.ts';
 import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
 import { turn } from './tuner-state.ts';
 import { createRoomCommand } from '../room-command.ts';
+import { toOwnTrades } from '../replay/own-trades.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
 import { composing, ENTER, keys } from '../../base/keys.ts';
@@ -103,6 +104,7 @@ export function useCommand({ plug, go, room, here }: Props) {
         here: () => now.current.here(),
         go: (p) => now.current.go(p),
         onColours: () => turn(true),
+        own: () => toOwnTrades(plug, () => now.current.room('home'), false),
         visit: (v, to, looking) => {
           if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
           else if (v.market) to(coinOf(plug, v.market));

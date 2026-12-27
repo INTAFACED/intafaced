@@ -16,6 +16,7 @@ export function createRoomCommand({
   here,
   go,
   visit,
+  own,
   onColours,
   phone = false,
 }: {
@@ -23,6 +24,7 @@ export function createRoomCommand({
   here(): MarketId | null;
   go(p: Page): void;
   visit(v: Visit, to: (p: Page) => void, looking: boolean): void;
+  own?(): void;
   onColours(): void;
   phone?: boolean;
 }) {
@@ -116,6 +118,7 @@ export function createRoomCommand({
     told: (words, good) => to({ k: 'told', words, good }),
     person: (act) => to({ k: 'account', act }),
     visit: (v) => visit(v, to, looking),
+    ...(own && plug.copy ? { own } : {}),
   });
   /** What stands to be read and confirmed once, such as a day limit. Null: nothing does. */
   const reads = (): Ask | null => {

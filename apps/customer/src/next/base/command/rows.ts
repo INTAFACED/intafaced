@@ -72,6 +72,8 @@ export interface Host {
   told?(words: string, good: boolean): void;
   /** Its own review says what was sent (did.ts), so nothing counts as changed before that. */
   tells?: true;
+  /** Puts the cursor in the field that reads a public address, for whoever has no account here. Absent where nothing reads one. */
+  own?(): void;
   /** "Buy solana" means the coin, to own it. On the desk it may as well be the future, so there the line asks. */
   owns?: true;
 }
@@ -755,12 +757,48 @@ function nothingYet(s: Seen, text: string): Row | null {
   };
 }
 
+const MY_TRADES =
+  /^(?:(?:please|bitte) )?(?:(?:can you )?(?:show|see|open|view|use|get|give|list)(?: me)? |(?:zeige?|offne|nutze)(?: mir)? )?(?:all )?(?:my|meine?|own|eigenen?)(?: (?:own|open|current|eigenen|offenen|aktuellen))* (?:trades?|positions?|positionen)$/;
+/**
+ * "Show my trades". Whoever has no account here has them at a public address, so it leads to the field for one. Beside somebody else's account it
+ * leads back to their own. On the desk of a person they are the list itself. Null: these are other words, or the product answers them (Home).
+ */
+function ownTrades(s: Seen, names: Shelf, text: string): Group | null {
+  if (!MY_TRADES.test(plain(text))) return null;
+  const { host, plug } = s,
+    who = val(plug.who.read());
+  const answer = (title: string, means: string, acts: readonly Act[]): Group => ({
+    title: 'Answer',
+    rows: [{ id: 'question', title, note: '', word: null, thing: { is: 'step' }, off: null, means: `question|${means}`, acts }],
+  });
+  if (who?.as === 'visitor') {
+    const signIn: Act = { id: 'in', title: 'Sign in', do: room(s, 'door') };
+    return host.own
+      ? answer('Your trades open from your public address. You need no account.', 'own trades', [
+          { id: 'own', title: 'Paste your address', do: { to: 'go', run: () => host.own!() } },
+          signIn,
+        ])
+      : answer('Sign in to see your trades.', 'own trades', [signIn]);
+  }
+  if (borrowedNow(plug))
+    return answer('You are looking at somebody else’s account.', 'back to own', [
+      { id: 'mine', title: 'Back to your own account', do: { to: 'look', address: null } },
+    ]);
+  const open = val(plug.positions.read());
+  if (host.owns || !who || !open) return null;
+  return open.length
+    ? { title: open.length === 1 ? 'Your open trade' : 'Your open trades', rows: open.map((p) => positionRow(s, p, names.by)) }
+    : answer('You have no open trade.', 'no trades', [{ id: 'past', title: 'See what happened', do: room(s, 'activity') }]);
+}
+
 export function find(s: Seen, words: string): readonly Group[] {
   const raw = ownMoney(words),
     text = reads(s, raw),
     names = marketsOf(s.plug),
     q = typedOf(text),
     hits: Hit[] = [];
+  const mine = ownTrades(s, names, text);
+  if (mine) return [mine];
   const question = accountQuestion(s, names, raw);
   if (question) return [{ title: 'Answer', rows: [question] }];
   const first = nothingYet(s, text);
