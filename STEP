@@ -1,12 +1,13 @@
 await page.goto('https://app.local-test.invalid/trade'); await page.waitForTimeout(6000);
-// Every listed market whose picture is letters.
-const names = await page.evaluate(async () => {
-  const seen = new Map();
-  const list = [...document.querySelectorAll('*')].filter((n) => n.scrollHeight > n.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(n).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0] ?? document.scrollingElement;
-  const take = () => { for (const row of list.querySelectorAll('button, tr, li, [role=row], a')) { const mark = [...row.querySelectorAll('*')].find((n) => !n.children.length && /^[A-Z0-9]{1,3}$/.test(n.textContent.trim()) && n.getBoundingClientRect().width <= 24 && getComputedStyle(n).borderRadius !== '0px'); if (mark) seen.set(row.innerText.replace(/\s+/g, ' ').slice(0, 44), mark.textContent); } };
-  for (let y = 0; y < list.scrollHeight; y += 300) { list.scrollTop = y; await new Promise((r) => setTimeout(r, 120)); take(); }
-  return [...seen];
-});
-print(names.length + '\n' + names.map((x) => x.join(' ← ')).join('\n'));
-await page.keyboard.press('Control+k'); await page.waitForTimeout(900);
-await t.snap('v-search');
+await page.mouse.move(400, 700);
+const seen = new Map(), all = new Set();
+for (let i = 0; i < 140; i++) {
+  const got = await page.evaluate(() => { const out = [], rows = []; for (const n of document.querySelectorAll('.coin')) { const row = n.closest('button, tr, li, [role=row], a') ?? n.parentElement.parentElement; const name = row.innerText.replace(/\s+/g, ' ').slice(0, 40); rows.push(name.split(/ [\d$]/)[0]); if (n.classList.contains('letters') && n.textContent.trim().length === 2) out.push([name.split(/ [\d$]/)[0], n.textContent.trim()]); } return { out, rows }; });
+  for (const [a, b] of got.out) seen.set(a, b); for (const a of got.rows) all.add(a);
+  await page.mouse.wheel(0, 320); await page.waitForTimeout(90);
+}
+print(all.size + ' markets, ' + seen.size + ' with letters');
+print([...seen].map((x) => x[0]).join(' · '));
+await page.keyboard.press('Control+k'); await page.waitForTimeout(900); await t.snap('v-search');
+await page.goto('https://app.local-test.invalid/trade/futures/BTC-PERP'); await page.waitForTimeout(6000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(900); await t.snap('v-search-desk');
