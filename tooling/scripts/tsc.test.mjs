@@ -25,11 +25,11 @@ function wrapper(args, { cwd, env }) {
 const PACKAGES = mkdtempSync(join(tmpdir(), 'tsc-wrapper-'));
 after(() => rmSync(PACKAGES, { recursive: true, force: true }));
 
-/** A package of one file, with `skipLibCheck` and `lib` as in tsconfig.base.json: TypeScript's own files were most of the work. */
+/** A package of one file. It uses `number` and `string` alone, so it loads the smallest library: TypeScript's own files were most of the work. */
 function onePackage(name, compilerOptions = {}, text = 'export const a: number = 1;\n') {
   const pkg = join(PACKAGES, name);
   mkdirSync(join(pkg, 'src'), { recursive: true });
-  const options = { strict: true, skipLibCheck: true, lib: ['ES2023'], module: 'nodenext', ...compilerOptions };
+  const options = { strict: true, skipLibCheck: true, lib: ['ES5'], module: 'nodenext', ...compilerOptions };
   writeFileSync(join(pkg, 'tsconfig.json'), JSON.stringify({ compilerOptions: options, include: ['src'] }));
   writeFileSync(join(pkg, 'src', 'a.ts'), text);
   return pkg;
