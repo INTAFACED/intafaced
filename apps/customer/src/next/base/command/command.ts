@@ -9,7 +9,7 @@
  *  4. The market in front of the person is read once, when the box opens.
  */
 import { samePicture } from './account-picture.ts';
-import { questionsOn } from './account-question.ts';
+import { questionsOn } from './suggestion.ts';
 import { abs, cmp, mul, sub } from '../dec.ts';
 import type { Draft, Live, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
 import { visitAt } from '../../places.ts';
