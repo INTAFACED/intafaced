@@ -81,7 +81,7 @@ import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
-import { asksThem, connect, connected, pick, sign, startWallet, suggested } from './wallet';
+import { asksThem, connect, connected, ownWallets, pick, sign, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { createInbox, createPerson } from './you';
 import { withAnswers } from './you/answers';
@@ -751,6 +751,7 @@ const plug: Plug = {
   seen,
   money: liveMoney,
   safeMoney,
+  ownWallets,
   /** Only play money can be a copy. One that stood at the last visit says so before the exchange has. */
   get copy() {
     const last = access.status() ? null : copied.seen.read();
