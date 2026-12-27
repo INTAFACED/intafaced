@@ -1,6 +1,12 @@
-page.setDefaultTimeout(15000);
-const say=async(n)=>{await page.waitForTimeout(1200);print(n+': '+(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));};
-print('utc '+new Date().toISOString());
-await page.goto('https://desks.local-test.invalid/'); await say('first');
-await page.locator('input').first().fill('Walk Group');
-print(await page.getByRole('button').allInnerTexts());
+page.setDefaultTimeout(12000);
+const txt=async()=>(await page.locator('body').innerText()).replace(/\s+/g,' ');
+const btns=async()=>print('buttons',(await page.getByRole('button').evaluateAll(b=>b.filter(x=>x.offsetParent&&!x.disabled).map(x=>x.innerText.trim().slice(0,40)||x.ariaLabel))));
+print(await page.locator('input').evaluateAll(i=>i.map(x=>[x.placeholder,x.ariaLabel,x.value,!!x.offsetParent])));
+const name=page.locator('input[type=text],input:not([type])').filter({visible:true});
+const nm=page.getByPlaceholder(/group|name/i).first();
+if(await nm.count()) await nm.fill('Walk Group');
+print((await page.getByText(/made here/i).allInnerTexts()));
+await page.getByText(/made here/i).first().click(); await page.waitForTimeout(1500);
+print((await page.locator('.sheet-over').allInnerTexts()));await btns();
+if(await page.getByRole('button',{name:'Sign in',exact:true}).last().isVisible()) await page.getByRole('button',{name:'Sign in',exact:true}).last().click();
+await page.waitForTimeout(5000); print(page.url().replace(/invite=.*/,'invite=…')); print((await txt()).slice(0,2500)); await btns(); await t.snap('leader-new');
