@@ -1298,6 +1298,30 @@
     }
   }
 }
+/* Where the box is too low for all of it, the words step back: the three markets and the ways on never lie on each other. */
+.activity .a-begin {
+  container: begin / size;
+}
+@container begin (max-width: 440px) {
+  .activity .a-ways {
+    gap: 6px;
+    & button {
+      --bp: 8px;
+      flex: 1 1 auto;
+    }
+  }
+}
+@container begin (max-height: 214px) or ((max-width: 440px) and (max-height: 292px)) {
+  .activity .a-begin p {
+    display: none;
+  }
+  .activity .a-three button {
+    padding-block: 4px;
+  }
+  .activity .a-three strong {
+    margin-top: 4px;
+  }
+}
 .activity .a-note {
   padding: 10px 12px 0;
   font-size: 11.5px;
