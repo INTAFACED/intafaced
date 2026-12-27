@@ -1,0 +1,4 @@
+await t.page.waitForTimeout(1500);
+print((await t.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1800));
+print(t.page.url());
+await t.snap('home');
