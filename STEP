@@ -1,0 +1,4 @@
+await t.go('/');
+await t.snap('home');
+print((await page.locator('body').innerText()).slice(0,2500));
+print((await page.locator('button, a').allInnerTexts()).filter(Boolean).join(' | ').slice(0,2000));
