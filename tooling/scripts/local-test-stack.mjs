@@ -95,7 +95,7 @@ import {
   writeStackRecords,
   LOCAL_TEST_DEVICE_KEY,
 } from './local-test-facts.mjs';
-import { agentStart, memoryShort, onGithub, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
+import { agentStart, cloudSession, memoryShort, onGithub, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
 import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
 import { packScripts } from './static-encoding.mjs';
@@ -3650,7 +3650,7 @@ async function takeSlot() {
     `${slot}: ${claim && live ? `${claim.repo} (pid ${claim.pid})` : 'a process with no claim on its ports'}`;
   const claims = slotClaims();
   const holds = claims.some((c) => c.claim?.repo === REPO && c.live);
-  const asked = agentStart(process.env) && !holds;
+  const asked = agentStart(process.env) && !holds && !cloudSession(process.env, process.platform);
   const change = asked ? { files: changedFiles(), ...branchAndWalks() } : { files: [] };
   const why = startGate({ env: process.env, platform: process.platform, holdsClaim: holds, ...change });
   if (why) fail(why, 3);
