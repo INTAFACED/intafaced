@@ -135,6 +135,74 @@ describe('the price is away', () => {
   });
 });
 
+describe('the books somebody needs', () => {
+  const ETH = () => ({ channel: 'l2', data: book('ETH', [['9.9', '1.0']], [['10.1', '1.0']]) });
+
+  // Catches: a coin that is away, or misses trades or prices, because its book is not read; and books read that nobody asked for, also after
+  // the stream started again.
+  it('are the only ones it reads, and every other coin keeps its price and its trades', async () => {
+    const { last, heard, reader, sockets } = await following(['BTC', 'ETH']);
+    expect(last().subscribed()).toContain('subscribe l2:ETH');
+    reader.followBooks(['BTC']);
+    expect(last().subscribed().at(-1)).toBe('unsubscribe l2:ETH');
+    real(last());
+    last().say('l2', ETH().data);
+    last().say('trades', [trade('ETH', 1, START + 1)]);
+    expect(heard()).toEqual([...REAL, 'prices ETH 10.0', 'trades ETH 1:buy']);
+    expect(reader.status()).toMatchObject({ away: [], books: 1 });
+
+    last().onclose?.();
+    expect(heard()).toEqual(['away BTC ETH']);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sockets).toHaveLength(2);
+    last().open();
+    expect(last().subscribed()).toEqual(expect.arrayContaining(['subscribe l2:BTC', 'subscribe trades:ETH']));
+    expect(last().subscribed()).not.toContain('subscribe l2:ETH');
+    real(last());
+    expect(heard()).toEqual([...REAL, 'prices ETH 10.0']);
+  });
+
+  // Catches: a market that goes away for everybody each time somebody opens or leaves it, and an old book shown as the live one.
+  it('come and go while the coin stays, and each begins with a whole new book', async () => {
+    const { last, heard, reader } = await following(['BTC', 'ETH']);
+    reader.followBooks(['BTC']);
+    real(last());
+    heard();
+    const before = last().subscribed().length;
+    reader.followBooks(['BTC', 'ETH']);
+    expect(last().subscribed().slice(before)).toEqual(['subscribe l2:ETH']);
+    last().say('trades', [trade('ETH', 1, START + 1)]);
+    last().say('l2', { u: change('ETH', [[], []], [[{ p: '9.8', s: '1.0' }], []]) });
+    expect(heard()).toEqual(['trades ETH 1:buy']);
+    last().say('l2', ETH().data);
+    expect(heard()).toEqual(['book ETH 9.9x1.0 | 10.1x1.0']);
+    expect(reader.status()).toMatchObject({ away: [], books: 2 });
+
+    reader.followBooks(['BTC']);
+    last().say('l2', ETH().data);
+    last().say('assetCtxs', { dex: '', ctxs: OWN_CTXS });
+    expect(heard().filter((said) => said.startsWith('book') || said.startsWith('away'))).toEqual([]);
+    reader.followBooks(['BTC', 'ETH']);
+    last().say('l2', { u: change('ETH', [[], []], [[{ p: '9.7', s: '1.0' }], []]) });
+    expect(heard()).toEqual([]);
+  });
+
+  // Catches: a needed book that never comes and is not asked for again, or one nobody needs that is asked for again and again.
+  it('are asked for again until they come, and never those of other coins', async () => {
+    const { last, reader } = await following(['BTC', 'ETH', 'IDLE']);
+    reader.followBooks(['BTC', 'ETH']);
+    real(last());
+    const before = last().subscribed().length;
+    for (let s = 0; s < 14; s += 1) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      last().say('l2', { u: change('BTC', [[], []], [[{ p: '97.0', s: `${s + 1}.0` }], []]) });
+    }
+    const again = last().subscribed().slice(before);
+    expect(again).toContain('subscribe l2:ETH');
+    expect(again.filter((said) => said.includes('IDLE'))).toEqual([]);
+  });
+});
+
 // Catches: every open desk spending reads of its own on the book far from the price, and one market's book shown as another's.
 it('the book in wide steps is one read for everybody who looks within five seconds', async () => {
   let coin = 'BTC';

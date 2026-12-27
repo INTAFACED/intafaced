@@ -97,6 +97,8 @@ export interface MarketReaderStatus {
   readonly coins: number;
   readonly away: readonly string[];
   readonly subscriptions: number;
+  /** How many order books of them are read. */
+  readonly books: number;
   readonly messages: number;
   readonly restarts: number;
 }
@@ -119,6 +121,8 @@ interface Coin {
   renewAtMs: number;
   /** The whole book was asked for and has not come yet. */
   awaitsWhole: boolean;
+  /** Its book is on the way because somebody needs it now. Its prices never stopped, so its trades are passed on meanwhile. */
+  opens: boolean;
   renewals: number;
   wholeAtMs: number;
 }
@@ -183,6 +187,8 @@ export class MarketReader {
   private queue: { readonly method: 'subscribe' | 'unsubscribe'; readonly wanted: Subscription }[] = [];
   private readonly warnedMs = new Map<string, number>();
   private mostTraded: readonly string[] = [];
+  /** The coins whose order book is read. Null: of every coin. */
+  private booked: ReadonlySet<string> | null = null;
   private listing: Listing | null = null;
   private listingStale = false;
   private listingTriedMs = Number.NEGATIVE_INFINITY;
@@ -248,6 +254,7 @@ export class MarketReader {
         trades: new NewTrades(),
         renewAtMs: NEVER,
         awaitsWhole: false,
+        opens: false,
         renewals: 0,
         wholeAtMs: this.clock(),
       });
@@ -263,6 +270,20 @@ export class MarketReader {
     }
     if (this.link !== null) this.place();
     else if (this.retryTimer === null) void this.start();
+  }
+
+  /**
+   * The whole list of coins whose order book somebody needs: it is what comes most often, and nobody misses the others. Every coin that is watched
+   * keeps its prices and its trades. Without this the book of each of them is read.
+   */
+  followBooks(coins: readonly string[]): void {
+    if (this.closed) return;
+    this.booked = new Set(coins.map(coinOf));
+    if (this.link !== null) this.place();
+  }
+
+  private hasBook(coin: Coin): boolean {
+    return this.booked === null || this.booked.has(coin.name);
   }
 
   /** Oldest first. Everybody who opens the same chart shares it, and closed bars are read only once. */
@@ -365,8 +386,11 @@ export class MarketReader {
     return {
       lastHeardMs: this.lastHeardMs,
       coins: this.coins.size,
-      away: [...this.coins.values()].filter((coin) => coin.book === null || coin.prices === null).map((coin) => coin.name),
+      away: [...this.coins.values()]
+        .filter((coin) => (coin.book === null && this.hasBook(coin)) || coin.prices === null)
+        .map((coin) => coin.name),
       subscriptions: this.asked.size,
+      books: [...this.asked.values()].filter(({ type }) => type === 'l2').length,
       messages: this.messages,
       restarts: this.restarts,
     };
@@ -590,6 +614,7 @@ export class MarketReader {
       coin.prices = null;
       coin.ownPricesMs = Number.NEGATIVE_INFINITY;
       coin.renewAtMs = NEVER;
+      coin.opens = false;
       const news = !coin.toldAway;
       coin.toldAway = true;
       return news;
@@ -608,6 +633,7 @@ export class MarketReader {
     const now = this.clock();
     this.warnOnce(`coin ${coin.name}`, `market reader: ${coin.name} has no real price: ${why}`);
     this.lose([coin], why);
+    if (!this.hasBook(coin)) return;
     if (now - coin.wholeAtMs >= HEALTHY_MS) coin.renewals = 0;
     coin.renewAtMs = now + (coin.renewals === 0 ? 0 : Math.min(RENEW_MAX_MS, RETRY_MS * 2 ** coin.renewals));
     coin.renewals += 1;
@@ -620,6 +646,21 @@ export class MarketReader {
     coin.renewAtMs = NEVER;
     this.queue.push({ method: 'unsubscribe', wanted }, { method: 'subscribe', wanted });
     this.flush();
+  }
+
+  private openBook(coin: Coin): void {
+    if (this.asked.has(`l2:${coin.name}`)) return;
+    coin.opens = coin.prices !== null;
+    this.ask({ type: 'l2', coin: coin.name });
+  }
+
+  private closeBook(coin: Coin): void {
+    if (!this.asked.has(`l2:${coin.name}`)) return;
+    this.unask({ type: 'l2', coin: coin.name });
+    coin.book = null;
+    coin.renewAtMs = NEVER;
+    coin.renewals = 0;
+    coin.awaitsWhole = coin.opens = false;
   }
 
   private forget(coin: Coin): void {
@@ -680,11 +721,13 @@ export class MarketReader {
     }
     if (followed.length > 0 && !link.fastPricesBroken) this.ask({ type: 'fastAssetCtxs' });
     else this.unask({ type: 'fastAssetCtxs' });
-    for (const coin of followed) this.ask({ type: 'l2', coin: coin.name });
+    for (const coin of followed)
+      if (this.hasBook(coin)) this.openBook(coin);
+      else this.closeBook(coin);
     const volumeOf = (coin: Coin) => places.get(coin.name)?.dayVolume ?? ZERO;
     const byVolume = [...followed].sort((a, b) => (volumeOf(a) === volumeOf(b) ? 0 : volumeOf(a) > volumeOf(b) ? -1 : 1));
     this.mostTraded = byVolume.map((coin) => coin.name);
-    const spare = MOST_SUBSCRIPTIONS - fixed - 2 * followed.length;
+    const spare = MOST_SUBSCRIPTIONS - fixed - followed.length - followed.filter((coin) => this.hasBook(coin)).length;
     byVolume.forEach((coin, at) => {
       const own = { type: 'activeAssetCtx', coin: coin.name } as const;
       if (at < Math.min(spare, MOST_OWN_PRICES)) this.ask(own);
@@ -827,6 +870,7 @@ export class MarketReader {
     if (moved) link.movedMs = now;
     if (before === null) coin.wholeAtMs = now;
     coin.book = book;
+    coin.opens = false;
     if ('whole' in message) coin.awaitsWhole = false;
     if (!coin.awaitsWhole) coin.renewAtMs = now + QUIET_BOOK_MS;
     if (!moved) return;
@@ -860,7 +904,7 @@ export class MarketReader {
       if (trades.length === 0) continue;
       this.charts.grow(coin.name, trades);
       // A trade made while the coin has no real price is not passed on.
-      if (coin.book === null || coin.prices === null) continue;
+      if (coin.prices === null || (coin.book === null && this.hasBook(coin) && !coin.opens)) continue;
       this.tell('onTrades', () => this.events.onTrades(coin.name, trades));
     }
   }
