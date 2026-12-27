@@ -153,6 +153,7 @@ export class World {
       .join('\n');
   }
   async finished(id: string): Promise<TraderRecord> {
+    this.service.endRest();
     const how = { seconds: 1_000, told: () => this.told() };
     // The table is asked first, because every look through the service is work for the server that is making the record.
     const isBeingRead = async (): Promise<boolean> =>
@@ -190,4 +191,3 @@ export class World {
     return (await this.call('/v1/verify', { fileBase64: file.toString('base64') })).body;
   }
 }
-// Measuring again, run 3 of 3.

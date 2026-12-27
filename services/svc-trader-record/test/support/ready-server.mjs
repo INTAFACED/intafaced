@@ -9,24 +9,41 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
 /**
- * Between two rounds the server rests for so long, and every record waits for the next round. No test is about that rest, so here it is short.
- * Every other wait stays as it is.
+ * Between two rounds the server rests for so long. It does here too, but every further line ends one rest at once: a test that has nothing to
+ * do but wait for a record need not sit it out. A rest that is always short would let many more rounds meet what the tests do meanwhile.
  */
 const REST_MS = 250;
-const SHORT_REST_MS = 20;
 const later = globalThis.setTimeout;
-globalThis.setTimeout = Object.assign((what, ms, ...more) => later(what, ms === REST_MS ? SHORT_REST_MS : ms, ...more), later);
+let endRest = () => undefined;
+let isNextOver = false;
+globalThis.setTimeout = Object.assign((what, ms, ...more) => {
+  if (ms !== REST_MS) return later(what, ms, ...more);
+  const timer = later(
+    () => {
+      endRest = () => (isNextOver = true);
+      what(...more);
+    },
+    isNextOver ? 0 : ms,
+  );
+  isNextOver = false;
+  endRest = () => {
+    clearTimeout(timer);
+    // In the middle of a round it is the next rest that ends.
+    endRest = () => (isNextOver = true);
+    what(...more);
+  };
+  return timer;
+}, later);
 
 let told = false;
 const settings = new Promise((resolve) => {
   const lines = createInterface({ input: process.stdin });
-  lines.once('line', (line) => {
+  lines.on('line', (line) => {
+    if (told) return void endRest();
     told = true;
     resolve(JSON.parse(line));
-    lines.close();
-    process.stdin.destroy();
   });
-  process.stdin.once('end', () => told || process.exit(0));
+  process.stdin.once('end', () => process.exit(0));
 });
 // In the folder it was started in, which can be another checkout of this service.
 const server = pathToFileURL(`${process.cwd()}/dist/index.js`);

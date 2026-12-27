@@ -19,6 +19,8 @@ export interface Service {
   readonly log: () => string;
   /** Resolves when the process stands still at this stop point. */
   stoppedAt(point: string): Promise<void>;
+  /** Somebody waits for a record now, so the rest between two rounds ends at once. Only where the server was `ready`. */
+  endRest(): void;
   /** At once, as if the power went. */
   kill(): Promise<void>;
   /** The way a person stops it. */
@@ -35,7 +37,7 @@ export class ReadyServers {
   take(settings: Record<string, string>): ChildProcess {
     const child = this.next.shift() ?? this.begin();
     while (this.next.length < 2) this.next.push(this.begin());
-    child.stdin!.end(`${JSON.stringify(settings)}\n`);
+    child.stdin!.write(`${JSON.stringify(settings)}\n`);
     return child;
   }
   /** No server will be started any more. */
@@ -82,10 +84,15 @@ export async function startService(port: number, env: Record<string, string>, re
       throw error;
     },
   );
+  const endRest = (): void => {
+    if (ready !== undefined && !over) child.stdin!.write('\n');
+  };
   return {
     url,
     log: () => out,
     stoppedAt: async (point) => {
+      // A round leads there, unless the test itself deletes something at this moment.
+      if (!point.startsWith('delete.')) endRest();
       const there = (): boolean => {
         const is = out.includes(`STOPPED ${point}`);
         if (!is && over) throw new Error(`the service never got to ${point}:\n${out.slice(-3_000)}`);
@@ -94,6 +101,7 @@ export async function startService(port: number, env: Record<string, string>, re
       const how = { good: (is: boolean) => is, seconds: 600, everyMs: LOOK_MS, told: () => out.slice(-3_000) };
       await until(`the service to get to ${point}`, there, how);
     },
+    endRest,
     kill: async () => {
       child.kill('SIGKILL');
       await gone;
