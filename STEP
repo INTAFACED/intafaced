@@ -1,7 +1,8 @@
 t = await home('phone'); page=t.page;
 const fail=async route=>/watchlist/i.test(decodeURIComponent(route.request().url()))?route.fulfill({status:500,contentType:'application/json',body:'{}'}):route.continue();
 await page.route('**/*preferences.get*',fail);
-await page.reload(); await page.getByRole('button',{name:'Your list',exact:true}).or(page.getByRole('tab',{name:'Your list'})).first().waitFor(); await page.waitForTimeout(4000);
+await page.reload(); await page.waitForTimeout(6000);
+await page.getByRole('tab',{name:'Markets'}).or(page.getByRole('button',{name:'Markets',exact:true})).first().click(); await page.waitForTimeout(3000);
 await page.getByText('Your list',{exact:true}).first().click(); await page.waitForTimeout(2000);
 print(await t.snap('your-list-unread'));
 await page.unroute('**/*preferences.get*',fail);
