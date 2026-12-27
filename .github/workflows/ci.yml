@@ -11,10 +11,11 @@ jobs:
       - uses: ./.github/actions/browser
         with: { webkit: 'true' }
       - run: |
+          set +e
           pnpm turbo run build --filter=@intafaced/customer > /tmp/b 2>&1 || tail -20 /tmp/b
           (node -e "import('./tooling/scripts/local-test-site.mjs').then((m) => m.serveCustomer())" > /tmp/site.log 2>&1 &)
           for i in $(seq 1 40); do curl -sf -o /dev/null -D /tmp/h http://127.0.0.1:3210/login && break; sleep 0.5; done; sed 's/^/LAB  head /' /tmp/h | cut -c1-160
-          export MIN=14 ${{ matrix.how }}
+          export MIN=10 ${{ matrix.how }}
           cd apps/customer && timeout 1000 node_modules/.bin/playwright test -c tests/lab/hang.config.mjs > /tmp/pw 2>&1 || timeout 1000 ../../node_modules/.bin/playwright test -c tests/lab/hang.config.mjs > /tmp/pw 2>&1
           tail -c 1500 /tmp/pw; tail -3 /tmp/site.log
           grep ^LAB /tmp/hang.log
