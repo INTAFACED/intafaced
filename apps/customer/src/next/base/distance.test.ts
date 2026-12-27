@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { dearestFirst, drawnOf, farTold, highestFirst, namesOf, opened, pricedOf } from './distance.ts';
+import { dearestFirst, drawnOf, farTold, highestFirst, namesOf, nearestOf, opened, pricedOf } from './distance.ts';
 
 it('tells orders close by apart, which all read 0.0% before', () => {
   expect(['49152', '49151', '49149'].map((at) => farTold('49170', at, '1'))).toEqual(['$18', '$19', '$21']);
@@ -80,4 +80,11 @@ it('opens a chart for lines close by, however many wait behind them', () => {
 it('draws the lines of a stack apart from each other, and from every line with a price', () => {
   const lines = Array.from({ length: 40 }, (_, at) => ({ at }));
   expect([...drawnOf(lines, new Set([10]), 7)]).toEqual([0, 7, 17, 24, 31, 38]);
+});
+
+// Catches: with 500 orders on each side the list began 45% away, and the next one to fill stood five hundred lines below.
+it('keeps the orders the price reaches next, in the order of the ladder, and what waits for no price', () => {
+  const at = (p: number): { at: string } => ({ at: String(p) }),
+    ladder = [...Array.from({ length: 500 }, (_, i) => at(600 - i)), ...Array.from({ length: 500 }, (_, i) => at(99 - i)), { at: null }];
+  expect(nearestOf(ladder, '100', 5).map((x) => x.at)).toEqual(['102', '101', '99', '98', null]);
 });
