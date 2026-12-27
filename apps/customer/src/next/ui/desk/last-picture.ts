@@ -80,5 +80,5 @@ export async function take(user: string | null, market: string): Promise<(Omit<S
     is = sign(user);
   const picture = await photo(desk, (copy) => asOld(copy, at));
   // The desk went on being arranged meanwhile.
-  return picture && is === sign(user) ? { at, sign: is, market, boxes, foot, picture } : null;
+  return is === sign(user) ? { at, sign: is, market, boxes, foot, picture } : null;
 }

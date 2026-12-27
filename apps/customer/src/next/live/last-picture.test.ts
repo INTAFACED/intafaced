@@ -102,6 +102,21 @@ it('is taken when nobody looks, and in a quiet moment for a page that is only cl
   expect(files()).not.toEqual([file]);
 });
 
+// Catches: no picture for whoever only looks in for a moment and changes the tab before the file that takes it is here, or before all prices are.
+it('is taken of a page that went out of sight before it was ready', async () => {
+  see('hidden');
+  let ready = false;
+  const draw = vi.fn(() => (ready ? picture() : Promise.resolve(null)));
+  await visit('ann').keep(draw);
+  await vi.advanceTimersByTimeAsync(5);
+  expect(draw).toHaveBeenCalledTimes(1);
+  ready = true;
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(kept()).toEqual([ANN]);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(draw).toHaveBeenCalledTimes(2);
+});
+
 // Catches: the last person's screen left on the device after they signed out, for whoever signs in next, or after their account changed.
 it('is gone at sign-out, at another account and for the next person', async () => {
   const ann = visit('ann');
@@ -158,6 +173,7 @@ it('is gone at sign-out, at another account and for the next person', async () =
     ['/last-picture/ben', 'his'],
     ['/last-picture/ann', 'hers'],
   ]);
+  see('visible');
   await again.keep(picture);
   expect(files()).toEqual(['/last-picture/ben']);
 });

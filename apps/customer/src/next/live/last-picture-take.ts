@@ -65,12 +65,20 @@ export function takes(now: () => Now, draw: Draw): () => void {
     },
     timer = setInterval(() => {
       const at = Date.now();
-      if (document.visibilityState === 'visible' && at - touched > QUIET_MS && at - taken > EVERY_MS) void take();
+      // Out of sight before all of it had come: then as soon as it has.
+      if (document.visibilityState === 'hidden' ? !taken : at - touched > QUIET_MS && at - taken > EVERY_MS) void take();
     }, LOOKS_MS);
   for (const one of TOUCHES) addEventListener(one, touch, { capture: true, passive: true });
   document.addEventListener('visibilitychange', left);
-  // A file may have stayed behind when a page was closed in the middle.
-  if (typeof caches !== 'undefined' && now().whose !== null) sweep(now().user).catch(() => undefined);
+  // A file may have stayed behind when a page was closed in the middle. A new one waits until that is cleared away.
+  busy = true;
+  void (typeof caches !== 'undefined' && now().whose !== null ? sweep(now().user) : Promise.resolve())
+    .catch(() => undefined)
+    .then(() => {
+      busy = false;
+      // Whoever only looked in for a moment is gone before this file is here.
+      left();
+    });
   return () => {
     over = true;
     clearInterval(timer);

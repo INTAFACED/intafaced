@@ -129,9 +129,9 @@ function copied(room: HTMLElement): { copy: HTMLElement; come: Promise<unknown>[
 
 /** `innerHeight` is a round number. The window needn't be one: 730.4 is 913 dots at 1.25. */
 const dots = (side: number): number => Math.ceil(side * devicePixelRatio - 0.01);
-/** Without loss as long as it is no larger than this, because it holds letters and lines. A large screen's is a little rougher then, and one that is still larger is none. */
+/** Without loss as long as it is no larger than this, because it holds letters and lines. A large screen's is a little rougher then. */
 const MOST = 1_100_000;
-export async function photo(room: HTMLElement, change: (copy: HTMLElement) => void): Promise<Blob | null> {
+export async function photo(room: HTMLElement, change: (copy: HTMLElement) => void): Promise<Blob> {
   const sharp = devicePixelRatio,
     { width, height } = document.documentElement.getBoundingClientRect(),
     [w, h] = [dots(width), dots(height)],
@@ -158,10 +158,10 @@ export async function photo(room: HTMLElement, change: (copy: HTMLElement) => vo
   await image.decode();
   const canvas = new OffscreenCanvas(w, h);
   canvas.getContext('2d', { alpha: false })!.drawImage(image, 0, 0);
-  for (const quality of [1, 0.9]) {
+  for (const quality of [1, 0.9, 0.75]) {
     const blob = await canvas.convertToBlob({ type: 'image/webp', quality });
     if (blob.type !== 'image/webp') throw new Error('not packed');
     if (blob.size <= MOST) return blob;
   }
-  return null;
+  throw new Error('too large');
 }
