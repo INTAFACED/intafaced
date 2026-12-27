@@ -1,4 +1,14 @@
 const { spawnSync } = await import('node:child_process');
-const sh=(c,t=590000)=>{const s=Date.now();const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28}); const skip = /npm warn|attachment|───|^ *\.\.\/|Error Context|show-trace|Usage|^ *$/; print('-> '+r.status+' '+Math.round((Date.now()-s)/1000)+' s '+(r.stdout+r.stderr).split('\n').filter((x)=>!skip.test(x)).join('\n').slice(-3500));};
-sh(`git checkout -q --detach origin/x10/sentence-place; S=tooling/scripts/local-test-stack.mjs; for d in place main; do node $S customer-dist $HOME/x10/$d 2>&1 | head -1; node $S stop test-venue | tail -1
-(cd apps/customer && LOCAL_STACK_TEST_VENUE_ID=test-venue-sim-$(openssl rand -hex 4) JOURNEY_FILES=next-one-line-venue.pw.mjs npx playwright test --config tests/real-app/real-app.playwright.config.mjs 2>&1 | grep -E "✓|✘|passed|failed|^    [+] "); done; node $S customer-dist --clear | tail -1`);
+const sh=(c,t=300000)=>{const s=Date.now();const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print((r.stdout+r.stderr).split('\n').filter((x)=>!/npm warn/.test(x)).join('\n').trim().slice(-900)+' ('+Math.round((Date.now()-s)/1000)+' s)');};
+sh(`git fetch -q --depth 1 origin main; git reset -q --hard; git checkout -q --detach origin/main; git log --oneline -1; pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1; pnpm turbo run build --filter=@intafaced/customer 2>&1 | grep -E "Tasks|rror"; S=tooling/scripts/local-test-stack.mjs; node $S customer-dist --clear | tail -1; grep -c . apps/customer/dist/index.html`);
+const words = async (p = page) => (await p.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ');
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const errors = []; const hears = (p) => { p.on('pageerror', (e) => errors.push('ERR ' + String(e).slice(0, 200))); p.on('console', (m) => m.type() === 'error' && errors.push('console ' + m.text().slice(0, 160))); };
+hears(page);
+await page.goto('https://app.local-test.invalid/home').catch(() => {}); await wait(4000);
+const box = async (p, q) => { await p.keyboard.press('Control+k'); await wait(700); await p.keyboard.type(q, { delay: 25 }); await wait(2500); return (await words(p)).slice(0, 700); };
+print('HOME ' + (await words()).slice(0, 200)); print('ASK ' + await box(page, 'buy 50 of btc')); print(await t.snap('try-19524-ask'));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await t.go('/trade/futures'); await wait(2500); print('DESK ' + (await words()).slice(0, 200)); print('ASK2 ' + (await box(page, 'close btc if it falls 5%')).slice(0, 500));
+const ph = await home('phone'); hears(ph.page); await ph.go('/home'); await wait(3000); print(await ph.snap('try-19524-phone'));
+print('ERRORS ' + JSON.stringify(errors));
