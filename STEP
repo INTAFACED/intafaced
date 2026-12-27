@@ -1,3 +1,5 @@
-await page.goto('https://app.local-test.invalid/activity'); await page.waitForTimeout(8000 + 240000);
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: 'Activity' }).first().click(); await page.waitForTimeout(8000);
 await t.snap('activity');
+print(page.url().replace(/https:\/\/[^/]+/,''));
 print((await page.locator('body').innerText()).slice(0,2500));
