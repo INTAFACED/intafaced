@@ -17,6 +17,7 @@ import {
   needsReviewPass,
   post,
   redsOnMain,
+  stay,
   steplessReds,
 } from './merge-seal.mjs';
 import { findModels, trackedFiles } from './model-check.mjs';
@@ -274,6 +275,7 @@ test('main moved: only the same file holds a change, and for money, sign-in and 
 
 test('the verdict is written on the commit, and a waiting one is finished rather than doubled', async () => {
   const calls = [];
+  const said = [];
   const call = (open) => async (method, path, body) => {
     calls.push([method, path, body?.conclusion ?? body?.status]);
     return { check_runs: open };
@@ -282,6 +284,14 @@ test('the verdict is written on the commit, and a waiting one is finished rather
   await say('wait', []);
   await say('pass', [{ id: 7, status: 'in_progress' }]);
   await say('fail', []);
+  await post({
+    repo: 'o/r',
+    sha: 's',
+    verdict: { state: 'pass', parts: [], counted: ['10.1', '20.2'] },
+    runUrl: 'u',
+    call: async (method, path, body) => (method === 'POST' && said.push(body.external_id), { check_runs: [] }),
+  });
+  assert.deepEqual(said, ['10.1 20.2'], 'it says which finished runs it was judged with');
   assert.deepEqual(
     calls.filter(([m]) => m !== 'GET'),
     [
@@ -335,7 +345,7 @@ test('judgePull starts files, CI, and review fetches concurrently and fails clos
     runs: async (workflow) => {
       started.push(`runs:${workflow}`);
       if (workflow === 'ci.yml') return [{ id: 10, status: 'completed' }];
-      if (workflow === 'ci-review.yml') return [{ id: 20, run_attempt: 2 }];
+      if (workflow === 'ci-review.yml') return [{ id: 20, run_attempt: 2, status: 'in_progress', check_suite_id: 21 }];
       return [];
     },
     jobs: async (run, attempt) => {
@@ -368,6 +378,7 @@ test('judgePull starts files, CI, and review fetches concurrently and fails clos
     verdict.parts.map((p) => p.state),
     ['pass', 'pass', 'pass', 'pass', 'pass', 'pass'],
   );
+  assert.deepEqual([verdict.counted, verdict.running], [['10.1'], [21]], 'the runs it was judged with, and the ones still going');
   if (building) assert.deepEqual(treesCalled, [], 'building phase skips git/trees API call for journeys');
 
   // Pre-started CI or review fetch rejection fails closed without an unhandled rejection.
@@ -440,6 +451,49 @@ test('an empty list of runs is read again when the seal is asked again, and only
     listed(async () => Promise.reject(new Error('HTTP 502')), { again: true, sleep: async () => {} }),
     /HTTP 502/,
   );
+});
+
+// Catches: a seal that comes only after two more machines have started, one that leaves before CI has ended, and one that never leaves.
+test('a verdict that waits is given again as soon as a run it waits for has ended, and is left when nothing can change it', async () => {
+  const follow = async (verdicts, lists = []) => {
+    let clock = 0;
+    let looks = 0;
+    const rounds = [];
+    const state = await stay({
+      judge: async (round) => (rounds.push(round), verdicts.length > 1 ? verdicts.shift() : verdicts[0]),
+      suites: async () => {
+        looks += 1;
+        const list = lists.length > 1 ? lists.shift() : lists[0];
+        if (list === 'unreadable') throw new Error('HTTP 502');
+        return Object.entries(list).map(([id, status]) => ({ id: Number(id), status }));
+      },
+      now: () => clock,
+      sleep: async (ms) => (clock += ms),
+    });
+    return { state, rounds: rounds.length, looks, seconds: clock / 1000 };
+  };
+  const wait = (...running) => ({ state: 'wait', running });
+  const going = { 7: 'in_progress', 8: 'in_progress', 9: 'completed' };
+  const review = { ...going, 8: 'completed' };
+  const all = { ...review, 7: 'completed' };
+
+  assert.deepEqual(await follow([{ state: 'pass' }]), { state: 'pass', rounds: 1, looks: 0, seconds: 0 });
+  assert.deepEqual(
+    await follow([wait(7, 8), wait(7), { state: 'pass' }], [going, going, review, review, all]),
+    { state: 'pass', rounds: 3, looks: 5, seconds: 10 },
+    'a round after the review, a round after CI, and none for a run that had ended before',
+  );
+  assert.equal((await follow([wait(7, 8), { state: 'fail' }], [review])).state, 'fail', 'a failed review ends it while CI still runs');
+  assert.deepEqual(
+    await follow([wait(7), wait(7), { state: 'pass' }], [all]),
+    { state: 'pass', rounds: 3, looks: 2, seconds: 4 },
+    'the list of runs may lag behind the end of one',
+  );
+  assert.deepEqual(await follow([wait()]), { state: 'wait', rounds: 4, looks: 0, seconds: 6 }, 'nothing runs that could change it');
+  assert.deepEqual(await follow([wait(7)], ['unreadable']), { state: 'wait', rounds: 1, looks: 1, seconds: 2 });
+  const hung = await follow([wait(7)], [going]);
+  assert.equal(hung.state, 'wait');
+  assert.ok(hung.seconds > 1200 && hung.seconds < 1210, `${hung.seconds} s for a run that hangs`);
 });
 
 // Catches: merge-seal.yml sparse-checkout omitting a file that merge-seal.mjs, model-check.mjs, test-shards.mjs, workflow-writes.mjs or outsideReaders() read from disk.
