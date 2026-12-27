@@ -1,7 +1,11 @@
-const path = await import('node:path');
-const s = Date.now();
-try { const f = await import(path.resolve('apps/customer/tests/real-app/next-front.mjs')); print('next-front loads', Date.now() - s, Object.keys(f).length); } catch (e) { print('ERR', e.message.slice(0, 600)); }
-try { const { expect } = await import(path.resolve('apps/customer/tests/real-app/journey.mjs')); let n = 0; await expect.poll(() => ++n, { timeout: 3000 }).toBe(3); print('poll works'); await expect(page.locator('body')).toBeVisible(); print('expect works'); } catch (e) { print('ERR', e.message.slice(0, 600)); }
-const asks = {}; page.on('request', (r) => { const u = new URL(r.url()); if (!u.pathname.startsWith('/api/')) return; for (const a of u.pathname.endsWith('/together') ? u.searchParams.getAll('ask') : [u.pathname + ' (alone)']) { const k = a.split('?')[0]; asks[k] = (asks[k] ?? 0) + 1; } });
-await t.go('/trade/futures'); await kit.wait(6000); print(JSON.stringify(asks, null, 1));
-print(await page.locator('form.ticket, .ticket').first().evaluate((e) => e.outerHTML.replace(/<svg.*?<\/svg>/g, '').replace(/ style="[^"]*"/g, '').slice(0, 7000)));
+const path = await import('node:path'); const f = await import(path.resolve('apps/customer/tests/real-app/next-front.mjs')); const { expect } = await import(path.resolve('apps/customer/tests/real-app/journey.mjs'));
+const strip = (e) => e.outerHTML.replace(/<svg.*?<\/svg>/gs, '').replace(/ (style|id|aria-describedby|title|spellcheck|autocomplete|popovertarget)="[^"]*"/g, '').replace(/class="[^"]*"/g, '');
+const s = Date.now(); const order = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+await f.sizeIn(order, 'quote'); print('unit', Date.now() - s);
+print('fields', await order.locator('.field').evaluateAll((all) => all.map((x) => x.dataset.label + ' = ' + x.querySelector('input')?.value)));
+print('toggles', await order.locator('.toggles').innerHTML());
+await order.locator('.field[data-label="Size"] input').fill('1000');
+const a = f.theTrade(page); const r = await f.review(a); print('review', Date.now() - s, r); await f.send(a); print('answer', await f.answer(a), Date.now() - s); await f.windowsAway(page);
+print('positions', await f.positionsShown(page));
+await page.goto(kit.PUBLIC + '/coin/BTC'); await t.settle(); await t.snap('coin'); print('coin buttons', await page.getByRole('button').filter({ visible: true }).evaluateAll((x) => x.map((b) => b.ariaLabel ?? b.innerText.replace(/\s+/g, ' ')).join(' | ')));
+await t.go('/money'); await t.snap('money'); print('money', await page.getByRole('region').filter({ visible: true }).evaluateAll((x) => x.map((b) => b.ariaLabel).join(' | '))); print(await page.getByRole('region', { name: 'Move, send, add' }).evaluate(strip).catch((e) => e.message.slice(0, 200)));
