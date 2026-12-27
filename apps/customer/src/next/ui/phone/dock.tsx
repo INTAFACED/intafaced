@@ -28,7 +28,9 @@ import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
 import { NOTHING } from '../../base/nowhere.ts';
 import { baseOf, coinOf, idOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
 import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from '../glass/asked.tsx';
+import { FIRST as RECORDED } from '../../base/recorded.ts';
 import { createRoomCommand } from '../room-command.ts';
+import { toOwnTrades } from '../replay/own-trades.ts';
 import { GoIs } from '../glass/read-told.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
 import { Track } from '../glass/parts.tsx';
@@ -102,6 +104,11 @@ export function Dock({
         turn(true);
       },
       phone: true,
+      own: () => {
+        field.current?.blur();
+        clear();
+        toOwnTrades(plug, () => walk.current('home'), true);
+      },
       visit: (v, to, looking) => {
         if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
         else if (v.market) to(coinOf(plug, v.market));
@@ -109,9 +116,9 @@ export function Dock({
         else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
         else if (v.room === 'money') to(v.part === 'safe' ? { k: 'money' } : { k: 'worth' });
         else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
-        else if (v.room === 'desk')
+        else if (v.room === 'desk' && v.part !== RECORDED)
           to({ k: 'told', words: 'The desk needs a big screen. Here you trade from each coin’s own page.', good: false });
-        else if (v.room === 'door' || v.room === 'replay') {
+        else if (v.room === 'door' || v.room === 'replay' || v.room === 'desk') {
           field.current?.blur();
           clear();
           house.current.leave?.(v);

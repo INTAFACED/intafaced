@@ -224,3 +224,30 @@ it('shows the card before it asks for a passkey that never opened here, and asks
   expect(await sign({ kind: 'message', message: 'TEST' }, 1)).toMatchObject({ status: 'rejected' });
   expect(asked).toHaveBeenCalled();
 });
+
+// Catches: "Show my trades" that asks a visitor's wallet before the press, wants a signature from it, or takes it as the wallet of this tab.
+it('gets a visitor their own address and nothing else from a wallet', async () => {
+  const address = `0x${'a'.repeat(40)}`,
+    asked: string[] = [],
+    one = (name: string, answer: () => unknown) => ({
+      info: { uuid: name, name, rdns: name },
+      provider: { request: async ({ method }: { method: string }) => (asked.push(method), answer()) },
+    }),
+    says = [
+      one('  Yes  ', () => [address]),
+      one('Empty', () => []),
+      one('Wrong', () => ['bitcoin:abc']),
+      one('No', () => {
+        throw Object.assign(new Error('TEST'), { code: 4001 });
+      }),
+    ];
+  Object.assign(at, { user: null, wallets: says });
+  const { ownWallets } = await import('./wallet');
+  const all = ownWallets();
+  expect([all.map((x) => x.name), asked]).toEqual([['Yes', 'Empty', 'Wrong', 'No'], []]);
+  expect(await Promise.all(all.map((x) => x.address()))).toEqual([address, null, null, null]);
+  expect(new Set(asked)).toEqual(new Set(['eth_requestAccounts']));
+  expect([at.connect.mock.calls, at.held]).toEqual([[], null]);
+  at.user = 'TEST-user';
+  expect(ownWallets()).toEqual([]);
+});

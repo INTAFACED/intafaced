@@ -7,7 +7,7 @@ import { waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
 import { stopAction, stopCap, stopNoun } from '../stop-words.ts';
 import { lastDid } from './did.ts';
-import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
+import type { Danger, Draft, Known, Live, Market, MarketId, Order, OwnWallet, Plug, Position, Said, Time, Trade } from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
 import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
@@ -26,6 +26,7 @@ import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
+import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
 import { amountOf, describe, meaning } from './words.ts';
@@ -56,6 +57,8 @@ export interface Host {
   places?: readonly Place[] | (() => readonly Place[]);
   /** Reads the whole text as something of the product itself: on the desk, "btc 1m 15m 4h with book". Null when it isn't that. */
   says?(text: string): Place | null;
+  /** Puts these markets on the charts beside the main one, in this order. `off` says why it can't. Without it the box only lists them. */
+  beside?(markets: readonly Market[]): Place & { off?: string };
   /** Goes to a room, also to a part of it. Without it only the rooms in `places` open, and only as a whole. */
   visit?(to: Visit): void;
   /** The product's own review for a move of money. Without it the box shows what `plug.money.review` says as a sheet. */
@@ -72,6 +75,8 @@ export interface Host {
   told?(words: string, good: boolean): void;
   /** Its own review says what was sent (did.ts), so nothing counts as changed before that. */
   tells?: true;
+  /** Puts the cursor in the field that reads a public address, for whoever has no account here. Absent where nothing reads one. */
+  own?: (() => void) | undefined;
   /** "Buy solana" means the coin, to own it. On the desk it may as well be the future, so there the line asks. */
   owns?: true;
 }
@@ -127,6 +132,8 @@ export interface Row {
   acts?: readonly Act[];
   /** It was read from exactly the typed text: an answer, an alert, a move of money. */
   typed?: true;
+  /** The text only names several markets, and this row belongs to that: no other answer to the same names takes its place. */
+  named?: true;
   /** Is the figure in the title good or bad for the person? Never the only sign: it carries + or − too. */
   tone?: 'up' | 'down';
   /** The markets its figure follows. The box keeps it fresh by itself. */
@@ -387,7 +394,7 @@ function steps(s: Seen): { row: Row; also: string }[] {
       fields: [{ id: 'address', label: 'Address', first: '', hint: '0x…' }],
       done: ({ address = '' }) =>
         ADDRESS.test(address.trim())
-          ? seeAccount(plug, address.trim())
+          ? seeAccount(s, address.trim())
           : { field: 'address', words: 'An address is 0x and 40 more characters.' },
     },
   });
@@ -704,13 +711,27 @@ const reads = (s: Seen, text: string): string => (s.host.owns ? numbersIn(text) 
 /**
  * A product that can't show another account itself opens the page that can, beside it. The address stays behind the #, which no server sees.
  */
-const seeAccount = (plug: Plug, address: string): Do =>
-  plug.look ? { to: 'look', address } : { to: 'go', run: () => void window.open(`/walk-away#${address}`, '_blank', 'noopener,noreferrer') };
+const seeAccount = (s: Seen, address: string): Do => {
+  const { plug } = s;
+  if (!plug.look && plug.copy && val(plug.who.read())?.as === 'visitor') return seeHere(s, plug.copy, address);
+  return plug.look
+    ? { to: 'look', address }
+    : { to: 'go', run: () => void window.open(`/walk-away#${address}`, '_blank', 'noopener,noreferrer') };
+};
+/** Read for somebody without an account, who stays where they are: the desk itself becomes that account, and so does Home. */
+const seeHere = (s: Seen, copy: NonNullable<Plug['copy']>, address: string): Do =>
+  readFor(copy, address, room(s, s.host.owns ? 'home' : 'desk'));
 const USE = 'step:use ';
 /** The trades of a typed address as play money. Without an account there is nothing to copy them into, so they are only read. */
 function useRow(s: Seen, copy: NonNullable<Plug['copy']>, address: string): Row {
   if (val(s.plug.who.read())?.as === 'visitor')
-    return step(s, `use ${address}`, 'See it on Home as yours', 'you need no account for it', readFor(copy, address, room(s, 'home')));
+    return step(
+      s,
+      `use ${address}`,
+      'See this account',
+      `${address.slice(0, 6)}…${address.slice(-4)}, read only`,
+      seeHere(s, copy, address),
+    );
   const { asks, go, means } = lineOf(copy, val(copy.now.read()), address, s.host.owns);
   return asks
     ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, go), means }
@@ -755,16 +776,90 @@ function nothingYet(s: Seen, text: string): Row | null {
   };
 }
 
+const MY_TRADES =
+  /^(?:(?:please|bitte) )?(?:(?:can you )?(?:show|see|open|view|use|get|give|list)(?: me)? |(?:zeige?|offne|nutze)(?: mir)? )?(?:all )?(?:my|meine?|own|eigenen?)(?: (?:own|open|current|eigenen|offenen|aktuellen))* (?:trades?|positions?|positionen)$/;
+/**
+ * Their own wallet says which address is theirs, after their press and their yes in it, and signs nothing. Then it is an address like a pasted one. After a
+ * no they stand in the field for one.
+ */
+const fromWallet = (s: Seen, one: OwnWallet, own: () => void): Do => ({
+  to: 'work',
+  words: `Say yes in ${one.name}. It only gives your address.`,
+  run: async () => {
+    const address = await one.address();
+    // They may have signed in meanwhile, and there an address that is read becomes a copy in their account.
+    if (val(s.plug.who.read())?.as !== 'visitor')
+      return { to: 'told', words: 'You are signed in now. Type “my trades” again.', good: false };
+    return address ? seeAccount(s, address) : { to: 'go', run: own };
+  },
+});
+/**
+ * "Show my trades". Whoever has no account here has them at a public address: their wallet gives it, or it leads to the field for one. Beside somebody else's account it
+ * leads back to their own. On the desk of a person they are the list itself. Null: these are other words, or the product answers them (Home).
+ */
+function ownTrades(s: Seen, names: Shelf, text: string): Group | null {
+  const said = plain(text);
+  if (!MY_TRADES.test(said)) return null;
+  const { host, plug } = s,
+    who = val(plug.who.read());
+  // With an account here "use my trades" is a command of its own: a copy from a public address.
+  if (who?.as !== 'visitor' && /\b(?:use|nutze)\b/.test(said)) return null;
+  const answer = (title: string, means: string, acts: readonly Act[]): Group => ({
+    title: 'Answer',
+    rows: [{ id: 'question', title, note: '', word: null, thing: { is: 'step' }, off: null, means: `question|${means}`, acts }],
+  });
+  if (who?.as === 'visitor') {
+    const signIn: Act = { id: 'in', title: 'Sign in', do: room(s, 'door') },
+      { own } = host,
+      wallets = plug.ownWallets?.() ?? [];
+    if (!own) return answer('Sign in to see your trades.', 'own trades', [signIn]);
+    const [first, ...more] = wallets,
+      paste: Act = { id: 'own', title: 'Paste your address', do: { to: 'go', run: own } };
+    if (!first) return answer('Your trades open from your public address. You need no account.', 'own trades', [paste, signIn]);
+    const now = answer('Your trades open from your public address. Nothing to sign.', `own trades|${first.name}`, [
+      { id: 'wallet', title: `Ask ${first.name}`, do: fromWallet(s, first, own) },
+      paste,
+      signIn,
+    ]);
+    const others = more.map((one, i) =>
+      step(s, `wallet ${i} ${one.name}`, `Ask ${one.name} for your address`, 'nothing to sign', fromWallet(s, one, own)),
+    );
+    return { ...now, rows: [...now.rows, ...others] };
+  }
+  if (borrowedNow(plug))
+    return answer('You are looking at somebody else’s account.', 'back to own', [
+      { id: 'mine', title: 'Back to your own account', do: { to: 'look', address: null } },
+    ]);
+  const open = val(plug.positions.read());
+  if (host.owns || !who || !open) return null;
+  return open.length
+    ? { title: open.length === 1 ? 'Your open trade' : 'Your open trades', rows: open.map((p) => positionRow(s, p, names.by)) }
+    : answer('You have no open trade.', 'no trades', [{ id: 'past', title: 'See what happened', do: room(s, 'activity') }]);
+}
+
 export function find(s: Seen, words: string): readonly Group[] {
   const raw = ownMoney(words),
     text = reads(s, raw),
     names = marketsOf(s.plug),
     q = typedOf(text),
     hits: Hit[] = [];
+  const mine = ownTrades(s, names, text);
+  if (mine) return [mine];
   const question = accountQuestion(s, names, raw);
   if (question) return [{ title: 'Answer', rows: [question] }];
   const first = nothingYet(s, text);
   if (first) return [{ title: 'Answer', rows: [first] }];
+  // Whoever has no account here gets one line for it: the account opens where they are.
+  if (ADDRESS.test(text.trim()) && s.plug.copy && !s.plug.look && val(s.plug.who.read())?.as === 'visitor')
+    return [{ title: 'Account', rows: [useRow(s, s.plug.copy, text.trim())] }];
+  const many = several(s, names, raw);
+  if (many && 'markets' in many) {
+    const at = s.host.beside?.(many.markets);
+    return [
+      ...(at ? [{ title: TITLES.said, rows: [besideRow(s, at, many.markets)] }] : []),
+      { title: TITLES.markets, rows: many.markets.map((m) => ({ ...marketRow(s, m, names.by), named: true as const })) },
+    ];
+  }
   if (ADDRESS.test(text.trim()))
     return [
       {
@@ -1073,6 +1168,10 @@ export function find(s: Seen, words: string): readonly Group[] {
       if (found.some((g) => g.title !== TITLES.help)) return found;
     }
   }
+  if (many && 'unknown' in many && !hits.some((h) => h.part !== 'help' && h.part !== 'markets')) {
+    const why = `No market here is called “${many.unknown}”.`;
+    return [{ title: 'Check', rows: [{ ...row(s, 'step:none', text.trim(), '', { is: 'step' }, `unknown|${why}`, why), named: true }] }];
+  }
   // On the desk of an account that they only look at no order is read, because none can be sent. The words for one lead to where their own can be.
   if (s.plug.borrowed && !hits.some((h) => h.part !== 'help') && ORDERS.test(typed) && !soundsLikeQuestion(text)) {
     const enter = offers.find((x) => x.row.id === 'do:in')?.row,
@@ -1247,6 +1346,11 @@ function saidRow(s: Seen, text: string): Row | null {
   return p
     ? { ...row(s, 'said', p.title, p.now?.() ?? '', { is: 'place', place: p }, `said|${text.trim().toLowerCase()}`), word: null }
     : null;
+}
+function besideRow(s: Seen, p: Place & { off?: string }, markets: readonly Market[]): Row {
+  const note = p.now?.() ?? '',
+    means = `beside|${markets.map((m) => m.id).join()}|${note}`;
+  return { ...row(s, 'beside', p.title, note, { is: 'place', place: p }, means, p.off ?? null), word: null, named: true };
 }
 /** Things the person made stand among what is theirs. */
 const PART: Readonly<Record<string, Part>> = {
@@ -1653,10 +1757,15 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       if (t.danger.market) act('open', `Open ${t.market?.base ?? t.danger.market}`, open(t.danger.market));
       break;
     case 'place':
-      act('go', t.place.stays ? 'Change it' : 'Open', { to: t.place.stays ? 'stay' : 'go', run: () => t.place.go() });
+      act(
+        'go',
+        t.place.stays ? 'Change it' : 'Open',
+        { to: t.place.stays ? 'stay' : 'go', run: () => t.place.go() },
+        r.off ? { off: r.off } : {},
+      );
       break;
     case 'look':
-      act('look', 'See this account', seeAccount(plug, t.address));
+      act('look', 'See this account', seeAccount(s, t.address));
       break;
     case 'more':
       act('take', 'Go on with this', { to: 'line', text: t.line });
@@ -1702,7 +1811,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       break;
     }
   }
-  if (t.is === 'market' || t.is === 'place' || /^(do|set):/.test(r.id)) {
+  if (t.is === 'market' || (t.is === 'place' && r.id !== 'beside') || /^(do|set):/.test(r.id)) {
     act('alias', r.word ? 'Change its short word…' : 'Give it a short word…', { to: 'ask', ask: askAlias(s, r) });
     if (r.word) act('unword', 'Forget its short word', { to: 'stay', run: () => s.mine.drop(r.word!) });
   }

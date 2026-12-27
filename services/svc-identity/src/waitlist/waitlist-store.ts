@@ -12,31 +12,6 @@ export type WaitlistEntry = {
   readonly createdAt: Date;
 };
 
-export type WaitlistEnrollResult = {
-  readonly entry: WaitlistEntry;
-  readonly created: boolean;
-};
-
-function lateReferralDecision(
-  existing: { readonly referralCode: string; readonly referredBy: string | null },
-  referredBy: string | null,
-):
-  | { readonly kind: 'return' }
-  | { readonly kind: 'attach' }
-  | { readonly kind: 'refuse'; readonly code: 'waitlist.referral_locked'; readonly message: string } {
-  if (!referredBy) return { kind: 'return' };
-  if (referredBy === existing.referralCode) return { kind: 'return' };
-  if (existing.referredBy === referredBy) return { kind: 'return' };
-  if (existing.referredBy) {
-    return {
-      kind: 'refuse',
-      code: 'waitlist.referral_locked',
-      message: 'This email already has a referral code',
-    };
-  }
-  return { kind: 'attach' };
-}
-
 export type WaitlistWave = {
   readonly id: string;
   readonly waveNumber: number;
@@ -69,8 +44,8 @@ function byRank(a: Pick<WaitlistEntry, 'referredCount' | 'position'>, b: Pick<Wa
 const releaseKey = (waveNumber: number, entryId: string) => `wave:${waveNumber}:${entryId}`;
 
 export interface WaitlistStore {
-  enroll(input: { email: string; referredBy?: string | null }): Promise<WaitlistEnrollResult>;
-  getByCode(referralCode: string): Promise<WaitlistEntry | null>;
+  /** Adds a new address. One that is already on the list stays exactly as it is, and the caller is not told which it was. */
+  enroll(input: { email: string; referredBy?: string | null }): Promise<void>;
   getByEmail(email: string): Promise<WaitlistEntry | null>;
   list(input: { limit: number; offset: number }): Promise<{ total: number; entries: readonly WaitlistEntry[] }>;
   count(): Promise<number>;
@@ -83,13 +58,7 @@ export interface WaitlistStore {
 export class WaitlistStoreError extends Error {
   constructor(
     message: string,
-    readonly code:
-      | 'waitlist.invalid'
-      | 'waitlist.unknown_referrer'
-      | 'waitlist.self_referral'
-      | 'waitlist.referral_locked'
-      | 'waitlist.wave_unknown'
-      | 'waitlist.wave_empty',
+    readonly code: 'waitlist.invalid' | 'waitlist.unknown_referrer' | 'waitlist.wave_unknown' | 'waitlist.wave_empty',
   ) {
     super(message);
     this.name = 'WaitlistStoreError';
@@ -112,6 +81,10 @@ function normalizeReferralCode(raw: string): string {
     throw new WaitlistStoreError('Referral code is invalid', 'waitlist.invalid');
   }
   return code;
+}
+
+function unknownReferrer(): WaitlistStoreError {
+  return new WaitlistStoreError('Referral code is not on the waitlist', 'waitlist.unknown_referrer');
 }
 
 function newReferralCode(): string {
@@ -145,24 +118,16 @@ export class MemoryWaitlistStore implements WaitlistStore {
   private readonly waveRows: WaitlistWave[] = [];
   private nextPosition = 1;
 
-  async enroll(input: { email: string; referredBy?: string | null }): Promise<WaitlistEnrollResult> {
+  async enroll(input: { email: string; referredBy?: string | null }): Promise<void> {
     const email = normalizeWaitlistEmail(input.email);
     const referredBy = input.referredBy ? normalizeReferralCode(input.referredBy) : null;
-    const existing = this.byEmail.get(email);
-    if (existing) return this.attachIfOpen(existing, referredBy);
-
-    if (referredBy) {
-      const referrer = this.byCode.get(referredBy);
-      if (!referrer) throw new WaitlistStoreError('Referral code is not on the waitlist', 'waitlist.unknown_referrer');
-      if (referrer.email === email) {
-        throw new WaitlistStoreError('Self-referral is refused', 'waitlist.self_referral');
-      }
-    }
+    const referrer = referredBy ? this.byCode.get(referredBy) : undefined;
+    if (referredBy && !referrer) throw unknownReferrer();
+    if (this.byEmail.has(email)) return;
 
     let code = newReferralCode();
     while (this.byCode.has(code)) code = newReferralCode();
-
-    const entry: WaitlistEntry = {
+    this.put({
       id: randomUUID(),
       email,
       referralCode: code,
@@ -170,44 +135,13 @@ export class MemoryWaitlistStore implements WaitlistStore {
       position: this.nextPosition++,
       referredCount: 0,
       createdAt: new Date(),
-    };
-    this.byEmail.set(email, entry);
-    this.byCode.set(code, entry);
-
-    if (referredBy) {
-      const referrer = this.byCode.get(referredBy);
-      if (referrer) {
-        const bumped: WaitlistEntry = { ...referrer, referredCount: referrer.referredCount + 1 };
-        this.byCode.set(referrer.referralCode, bumped);
-        this.byEmail.set(referrer.email, bumped);
-      }
-    }
-
-    return { entry, created: true };
+    });
+    if (referrer) this.put({ ...referrer, referredCount: referrer.referredCount + 1 });
   }
 
-  private attachIfOpen(existing: WaitlistEntry, referredBy: string | null): WaitlistEnrollResult {
-    const decision = lateReferralDecision(existing, referredBy);
-    if (decision.kind === 'return') return { entry: existing, created: false };
-    if (decision.kind === 'refuse') throw new WaitlistStoreError(decision.message, decision.code);
-    const code = referredBy;
-    if (!code) return { entry: existing, created: false };
-    const referrer = this.byCode.get(code);
-    if (!referrer) throw new WaitlistStoreError('Referral code is not on the waitlist', 'waitlist.unknown_referrer');
-    if (referrer.email === existing.email) {
-      throw new WaitlistStoreError('Self-referral is refused', 'waitlist.self_referral');
-    }
-    const updated: WaitlistEntry = { ...existing, referredBy: code };
-    this.byEmail.set(existing.email, updated);
-    this.byCode.set(existing.referralCode, updated);
-    const bumped: WaitlistEntry = { ...referrer, referredCount: referrer.referredCount + 1 };
-    this.byCode.set(referrer.referralCode, bumped);
-    this.byEmail.set(referrer.email, bumped);
-    return { entry: updated, created: false };
-  }
-
-  async getByCode(referralCode: string): Promise<WaitlistEntry | null> {
-    return this.byCode.get(normalizeReferralCode(referralCode)) ?? null;
+  private put(entry: WaitlistEntry): void {
+    this.byEmail.set(entry.email, entry);
+    this.byCode.set(entry.referralCode, entry);
   }
 
   async getByEmail(email: string): Promise<WaitlistEntry | null> {
@@ -288,117 +222,39 @@ function toWave(row: WaveRow): WaitlistWave {
 export class SqlWaitlistStore implements WaitlistStore {
   constructor(private readonly sql: Sql) {}
 
-  async enroll(input: { email: string; referredBy?: string | null }): Promise<WaitlistEnrollResult> {
+  async enroll(input: { email: string; referredBy?: string | null }): Promise<void> {
     const email = normalizeWaitlistEmail(input.email);
     const referredBy = input.referredBy ? normalizeReferralCode(input.referredBy) : null;
 
-    return transaction(this.sql, async (tx) => {
-      const settleExisting = async (row: Parameters<typeof toEntry>[0]): Promise<WaitlistEnrollResult> => {
-        const entry = toEntry(row);
-        const decision = lateReferralDecision(entry, referredBy);
-        if (decision.kind === 'return') return { entry, created: false };
-        if (decision.kind === 'refuse') throw new WaitlistStoreError(decision.message, decision.code);
-        const code = referredBy;
-        if (!code) return { entry, created: false };
-        const referrer = await tx<Array<{ email: string }>>`
-          SELECT email FROM waitlist_entries WHERE referral_code = ${code} LIMIT 1
-        `;
-        if (!referrer[0]) {
-          throw new WaitlistStoreError('Referral code is not on the waitlist', 'waitlist.unknown_referrer');
+    await transaction(
+      this.sql,
+      async (tx) => {
+        // The code is judged before the address is looked up, so a refusal says nothing about the address.
+        if (referredBy) {
+          const referrer = await tx`SELECT 1 FROM waitlist_entries WHERE referral_code = ${referredBy}`;
+          if (!referrer[0]) throw unknownReferrer();
         }
-        if (referrer[0].email.toLowerCase() === email) {
-          throw new WaitlistStoreError('Self-referral is refused', 'waitlist.self_referral');
-        }
-        const updated = await tx<Array<Parameters<typeof toEntry>[0]>>`
-          UPDATE waitlist_entries
-          SET referred_by = ${code}
-          WHERE email = ${email} AND referred_by IS NULL
-          RETURNING id, email, referral_code, referred_by, position, referred_count, created_at
-        `;
-        if (!updated[0]) {
-          const again = await tx<Array<Parameters<typeof toEntry>[0]>>`
-            SELECT id, email, referral_code, referred_by, position, referred_count, created_at
-            FROM waitlist_entries
-            WHERE email = ${email}
-            LIMIT 1
-          `;
-          const current = again[0] ? toEntry(again[0]) : entry;
-          if (current.referredBy === code) return { entry: current, created: false };
-          throw new WaitlistStoreError('This email already has a referral code', 'waitlist.referral_locked');
-        }
-        await tx`
-          UPDATE waitlist_entries
-          SET referred_count = referred_count + 1
-          WHERE referral_code = ${code}
-        `;
-        return { entry: toEntry(updated[0]), created: false };
-      };
 
-      const existing = await tx<Array<Parameters<typeof toEntry>[0]>>`
-        SELECT id, email, referral_code, referred_by, position, referred_count, created_at
-        FROM waitlist_entries
-        WHERE email = ${email}
-        LIMIT 1
-      `;
-      if (existing[0]) return settleExisting(existing[0]);
-
-      if (referredBy) {
-        const referrer = await tx<Array<{ email: string }>>`
-          SELECT email FROM waitlist_entries WHERE referral_code = ${referredBy} LIMIT 1
-        `;
-        if (!referrer[0]) {
-          throw new WaitlistStoreError('Referral code is not on the waitlist', 'waitlist.unknown_referrer');
-        }
-        if (referrer[0].email.toLowerCase() === email) {
-          throw new WaitlistStoreError('Self-referral is refused', 'waitlist.self_referral');
-        }
-      }
-
-      let inserted: Parameters<typeof toEntry>[0] | undefined;
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const code = newReferralCode();
-        try {
-          const rows = await tx<Array<Parameters<typeof toEntry>[0]>>`
+        for (let attempt = 0; attempt < 5; attempt++) {
+          // Asked first, because an insert that conflicts still uses up a place number.
+          const known = await tx`SELECT 1 FROM waitlist_entries WHERE email = ${email}`;
+          if (known[0]) return;
+          const inserted = await tx`
             INSERT INTO waitlist_entries (email, referral_code, referred_by)
-            VALUES (${email}, ${code}, ${referredBy})
-            RETURNING id, email, referral_code, referred_by, position, referred_count, created_at
+            VALUES (${email}, ${newReferralCode()}, ${referredBy})
+            ON CONFLICT DO NOTHING
+            RETURNING id
           `;
-          inserted = rows[0];
-          break;
-        } catch (err) {
-          if ((err as { code?: string } | null)?.code !== '23505') throw err;
-          const raced = await tx<Array<Parameters<typeof toEntry>[0]>>`
-            SELECT id, email, referral_code, referred_by, position, referred_count, created_at
-            FROM waitlist_entries
-            WHERE email = ${email}
-            LIMIT 1
-          `;
-          if (raced[0]) return settleExisting(raced[0]);
+          if (!inserted[0]) continue;
+          if (referredBy) {
+            await tx`UPDATE waitlist_entries SET referred_count = referred_count + 1 WHERE referral_code = ${referredBy}`;
+          }
+          return;
         }
-      }
-      if (!inserted) throw new WaitlistStoreError('Could not allocate a referral code', 'waitlist.invalid');
-
-      if (referredBy) {
-        await tx`
-          UPDATE waitlist_entries
-          SET referred_count = referred_count + 1
-          WHERE referral_code = ${referredBy}
-        `;
-      }
-
-      return { entry: toEntry(inserted), created: true };
-    });
-  }
-
-  async getByCode(referralCode: string): Promise<WaitlistEntry | null> {
-    const code = normalizeReferralCode(referralCode);
-    const rows = await this.sql<Array<Parameters<typeof toEntry>[0]>>`
-      SELECT id, email, referral_code, referred_by, position, referred_count, created_at
-      FROM waitlist_entries
-      WHERE referral_code = ${code}
-      LIMIT 1
-    `;
-    return rows[0] ? toEntry(rows[0]) : null;
+        throw new WaitlistStoreError('Could not allocate a referral code', 'waitlist.invalid');
+      },
+      { isolation: 'read committed' },
+    );
   }
 
   async getByEmail(email: string): Promise<WaitlistEntry | null> {

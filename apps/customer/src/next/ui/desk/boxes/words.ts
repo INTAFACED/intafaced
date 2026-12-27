@@ -1,9 +1,11 @@
 // "btc 1m 15m 4h with book" in ⌘K builds that desk.
 import { useMemo } from 'react';
 import type { Place } from '../../../base/command';
+import { label } from '../../../base/command/markets.ts';
+import { type Host, marketsOf } from '../../../base/command/rows.ts';
 import { usePlug, useShell, val } from '../core';
 import { useBench } from './Boxes';
-import { built, say } from './say';
+import { besideWords, built, say } from './say';
 
 export function useDeskWords(): (text: string) => Place | null {
   const { store } = useBench(),
@@ -34,5 +36,33 @@ export function useDeskWords(): (text: string) => Place | null {
         },
       }
     );
+  };
+}
+
+/** "Show me nvidia and gold": the charts beside the main one take them, and with too few of those the line says who is left out. */
+export function useBeside(): NonNullable<Host['beside']> {
+  const { store } = useBench(),
+    p = usePlug(),
+    { popup } = useShell();
+  return (markets) => {
+    const by = marketsOf(p).by,
+      { title, note, off } = besideWords(
+        markets.map((m) => label(m, by)),
+        store.beside().length,
+      );
+    return {
+      id: 'beside',
+      title,
+      kind: 'setting',
+      now: () => note,
+      ...(off ? { off } : {}),
+      go: () => {
+        popup(null);
+        store.showBeside(
+          markets.map((m) => m.id),
+          title,
+        );
+      },
+    };
   };
 }

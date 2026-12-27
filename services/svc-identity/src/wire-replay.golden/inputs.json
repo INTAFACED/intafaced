@@ -1224,10 +1224,6 @@
       "sample": "null",
       "sample-nulls": "null"
     },
-    "waitlist.position": {
-      "sample": "{\"referralCode\":\"x\"}",
-      "sample-nulls": "{\"referralCode\":null}"
-    },
     "waitlist.waves.list": {
       "sample": "null",
       "sample-nulls": "null"

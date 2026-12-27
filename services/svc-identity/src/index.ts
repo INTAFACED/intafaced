@@ -565,7 +565,7 @@ const waitlist = new WaitlistService(
       INTAFACED_FLAG_REFERRAL_QUEUE: env.INTAFACED_FLAG_REFERRAL_QUEUE,
     },
   },
-  parseWaveSize(env.IDENTITY_WAITLIST_WAVE_SIZE),
+  { waveSize: parseWaveSize(env.IDENTITY_WAITLIST_WAVE_SIZE) },
 );
 
 const ratePolicy = parseRatePolicy(env.IDENTITY_API_RATE_LIMITS);

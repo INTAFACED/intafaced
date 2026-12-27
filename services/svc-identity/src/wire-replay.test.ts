@@ -726,8 +726,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '21d21160e2f9f34545f7b7c4a6dae639d71e98b6e559ef13bb52a26a6bfce3f1';
-const EXPECTED_INPUTS_SHA256 = 'b8e0c9ea0344b01eef5d5a6193741b29c4eeeb540b00612118c848117a2ed88c';
+const EXPECTED_CALLERS_SHA256 = '5dc07ee3b4f5cb075a823f8aff916cbcea5eeaae28bcf5042eed27ae997e8267';
+const EXPECTED_INPUTS_SHA256 = 'cbb2eefa53c475b9e3795a337767a53c5004b83e0e412fa72bf6458afcd8cd6f';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -1039,7 +1039,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'waitlist.enroll': 'bd6180ef09055b0567515bdddfa9201590c464592aaab074639f87dae29d6a7b',
   'waitlist.list': 'cdc321a87cefa2bbe487e58a75875d79fae554258b539b35fbd0d6b6db833500',
   'waitlist.mine': '6c73e2c1c2e773f0db5a8cc508cb79c5c96503db280fff90ffb0df97da30ff8c',
-  'waitlist.position': 'dab817b16c45fbd3454e8e03b227c6f50687cad23e210e893bb60f5169944d98',
   'waitlist.waves.list': 'd2ea21e6d8348720984ff094954249df829b9abef26ec00edbf89f7cc9835575',
   'waitlist.waves.release': '047613944332b7ee09eb00e7b1778c28eb390b0de560abfb83acabbe2df10446',
   walletLinkChallenge: '632f7cc99b289bda593bc814ec5442e052760f927930c333448f904271c5d6fa',

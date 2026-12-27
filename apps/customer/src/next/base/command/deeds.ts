@@ -1349,7 +1349,8 @@ export function topics(s: Seen, text: string): Row[] {
                     : t.go.to === 'a person'
                       ? 'help'
                       : 'account',
-                  t.go.to,
+                  // A part of the desk is a recorded trade.
+                  t.go.to === 'desk' ? undefined : t.go.to,
                 ),
               },
             ]

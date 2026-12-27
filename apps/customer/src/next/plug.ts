@@ -1123,6 +1123,12 @@ export interface Said {
 
 // ---------------------------------------------------------------- the plug
 
+/** A wallet somebody brought. `address` opens it and waits for their yes: it gives its address and signs nothing. Null: it gave none. */
+export interface OwnWallet {
+  readonly name: string;
+  address(): Promise<string | null>;
+}
+
 export interface Plug {
   /** `practice`: play money at real prices. `test`: INTAFACED on a test network. `watching`: somebody's public address, read only. */
   readonly mode: 'practice' | 'test' | 'watching';
@@ -1280,6 +1286,8 @@ export interface Plug {
       }
     | Refused
   >;
+  /** The wallets of this browser, for somebody without an account who wants to see their own trades. Finding them asks them nothing. */
+  ownWallets?(): readonly OwnWallet[];
   /** Public accounts for whoever has no address at hand. They open even without a network. */
   examples?: readonly Example[];
   looking?: Live<Looking | null>;
