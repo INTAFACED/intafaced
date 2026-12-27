@@ -43,7 +43,7 @@ const again = (words) => other.evaluate(async ([{ all, name, note, data }, words
   await (await caches.open(note.in[0])).put(note.in[1], new Response(await (await fetch(data)).blob()));
 }, [kept, words]);
 const state = (page) => page.evaluate(() => {
-  const host = document.getElementById('desk-frame'), image = host?.shadowRoot?.querySelector('img');
+  const host = document.getElementById('desk-frame'), image = host?.shadowRoot?.querySelector('img[style*="pointer-events"]');
   return { seen: !!image && getComputedStyle(image).opacity !== '0', there: !!image, over: window.__ifcFrame?.over, clip: image ? image.style.clipPath.slice(0, 7) : '', desk: !!document.querySelector('#root .summit') };
 });
 // `when`: alone (the desk's own files are held back), coming (the desk is on the page, one box still loads), half (cut).
@@ -67,7 +67,7 @@ async function visit(when, happens, { full = false, press = true, on = 'close' }
   const errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
   const cdp = await c.newCDPSession(page);
   const at = await page.waitForFunction(([when, on]) => {
-    const f = window.__ifcFrame, image = document.getElementById('desk-frame')?.shadowRoot?.querySelector('img');
+    const f = window.__ifcFrame, image = document.getElementById('desk-frame')?.shadowRoot?.querySelector('img[style*="pointer-events"]');
     if (!f || !image) return null;
     const desk = document.querySelector('#root .summit');
     if (when === 'alone') return desk ? { late: true } : { x: 700, y: 690 };
@@ -113,7 +113,7 @@ let bad = 0, tries = 0;
 const say = (words) => console.log(words.slice(0, 900));
 for (const when of ['alone', 'coming', 'half']) for (const [name, happens] of Object.entries(WAYS)) for (const on of /finger \d|mouse 60/.test(name) && when !== 'alone' ? ['close', 'order'] : ['close']) {
   if (only && !`${when} ${name}`.startsWith(only)) continue;
-  let r; for (let n = 0; n < 8; n++) { r = await visit(when, happens, { on }); r.early = typeof r.got !== 'string' && !r.got.there && r.gone?.[0] < (r.presses?.[0]?.[2] ?? r.keys ?? 0); if (r.early) say(`early ${when} ${name}: marks ${r.marks} came ${r.came} presses ${JSON.stringify(r.presses)}`); if (typeof r.got !== 'string' && !r.early) break; }
+  let r; for (let n = 0; n < 8; n++) { r = await visit(when, happens, { on }); r.early = typeof r.got !== 'string' && !r.got.there && r.gone?.[0] < (r.presses?.[0]?.[2] ?? r.keys ?? 0); if (r.early) say(`early ${when} ${name}: marks ${r.marks} came ${r.came} presses ${JSON.stringify(r.presses)}`); if (typeof r.got !== 'string' && !r.early) break; if (typeof r.got === 'string') say(`${r.got} ${when} ${name}: marks ${r.marks} came ${r.came}`); }
   const through = (r.log ?? []).filter((x) => /BUTTON/.test(x)).length || r.open?.length, still = r.end?.there, keyed = /Shift|Enter/.test(name) && r.log?.some((x) => /keydown/.test(x)) && when !== 'alone', seen = name.startsWith('nothing') ? false : when !== 'alone' || /another tab/.test(name) ? r.got.seen : false;
   const fault = typeof r.got === 'string' || through || keyed || seen || (still && !/2\.6/.test(name)) || r.errors.length;
   if (fault) bad++;
