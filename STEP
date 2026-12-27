@@ -1,11 +1,2 @@
-await t.page.setViewportSize({ width: 1280, height: 593 });
-await t.page.goto(new URL('/replay', t.page.url()).href);
-await t.page.waitForTimeout(1200);
-const press = async (re) => { const b = t.page.locator('button').filter({ hasText: re }).last(); await b.click({ timeout: 7000 }); await t.page.waitForTimeout(900); };
-await press(/Try a recorded session/).catch((e) => print('no recorded: ' + e.message.slice(0, 80)));
-await press(/Review · add to long/);
-await press(/Confirm buy BTC/);
-await press(/Skip to receipt/).catch(() => print('no skip'));
-await t.page.waitForTimeout(1500);
-print(await t.page.evaluate(() => JSON.stringify([...document.querySelectorAll('.rp-chart-box > svg > g > text')].map((x) => { const r = x.getBoundingClientRect(); return [x.textContent, Math.round(r.x), Math.round(r.y), Math.round(r.bottom)]; }).filter((x) => /[A-Z$]/.test(x[0])).slice(0, 14))));
-await t.snap('83-replay');
+print(t.page.url());
+print(await t.page.evaluate(() => JSON.stringify([...document.querySelectorAll('button')].filter((b) => b.offsetWidth).map((b) => b.textContent.trim().slice(0, 50)).filter(Boolean).slice(0, 45))));
