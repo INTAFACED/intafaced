@@ -1,0 +1,17 @@
+const T = async (name, f) => { const s = Date.now(); try { const r = await f(); print(`${name}: ok ${Date.now() - s} ms: ${r}`); } catch (e) { print(`${name}: FAILED ${Date.now() - s} ms: ${String(e.message).slice(0, 500)}`); } };
+const desk = t;
+await T('long BTC 1000', () => t.long('BTC', 1000));
+await T('out 3000', () => t.out(3000)); await T('back all', () => t.back()); await T('out 500', () => t.out(500)); await T('back 200', () => t.back(200));
+await T('half BTC by holding', () => t.close('BTC', { half: true, hold: true }));
+t = await home('phone');
+await T('phone long ETH 300', () => t.long('ETH', 300)); await T('phone review only', () => t.short('SOL', 200, { send: false }));
+await T('phone short SOL, no stop, 2x', () => t.short('SOL', 200, { stop: false, leverage: 2 }));
+await T('phone limit BTC', () => t.long('BTC', 200, { limit: 45000, stop: 44000 }));
+await T('phone close SOL', () => t.close('SOL')); await T('phone half ETH', () => t.close('ETH', { half: true }));
+await T('phone out 500', () => t.out(500)); await T('phone back all', () => t.back());
+await T('no such button', () => t.close('DOGE'));
+t = desk;
+const words = (sel) => t.page.locator(sel).first().innerText().then((x) => x.replace(/\s+/g, ' ').slice(0, 200));
+let h = await t.holdBack('positions'); await t.page.goto('/trade/futures'); await kit.wait(4000); await t.snap('held'); print('held', h.times(), await words('section.ledger:visible')); print(await h.letGo()); await kit.wait(4000); print('let go', await words('section.ledger:visible'));
+h = await t.holdBack('account-summary', { fail: 503 }); await t.page.goto('/trade/futures'); await kit.wait(6000); await t.snap('failed'); print('failed', h.times(), await words('section.wallet')); print(await h.letGo()); await kit.wait(6000); print('again', await words('section.wallet'));
+h = await t.holdBack('no-such-thing'); await kit.wait(3000); await T('nobody asked', () => h.letGo());
