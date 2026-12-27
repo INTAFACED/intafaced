@@ -3952,19 +3952,17 @@ async function cmdStart(flags) {
     await startNats();
     await ensureStreams();
   })();
-  const chainAndAdaptersPromise = (async () => {
-    const chainOut =
-      on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets, { afterPostgres: pgReady }) : [];
-    const chainAdapters = [];
-    if (userVenueOn() && (has('trade') || has('test-venue'))) {
-      chainAdapters.push(startTestVenue());
-      if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) chainAdapters.push(startTestVenue('test-venue-b'));
-    }
-    if (on('test-wallet-provider') && (has('test-wallet-provider') || has('protocol'))) chainAdapters.push(startTestWalletProvider());
-    if (chainAdapters.length) await Promise.all(chainAdapters);
-    return chainOut;
-  })();
-  chainAndAdaptersPromise.catch(() => {});
+  const chainUp = (async () =>
+    on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets, { afterPostgres: pgReady }) : [])();
+  const venuesUp = chainUp.then(() => {
+    if (!userVenueOn() || !(has('trade') || has('test-venue'))) return;
+    const two = userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2;
+    return Promise.all([startTestVenue(), ...(two ? [startTestVenue('test-venue-b')] : [])]);
+  });
+  const walletProviderUp = chainUp.then(() =>
+    on('test-wallet-provider') && (has('test-wallet-provider') || has('protocol')) ? startTestWalletProvider() : undefined,
+  );
+  for (const up of [chainUp, venuesUp, walletProviderUp]) up.catch(() => {});
 
   // Services that never depend on the TEST chain or TEST venue can start the moment Postgres + NATS are ready,
   // overlapping completely with Anvil seeding/loading and venue adapter boot.
@@ -3999,14 +3997,20 @@ async function cmdStart(flags) {
   );
   earlyServicesPromise.catch(() => {});
 
-  const chainRenewed = await chainAndAdaptersPromise;
+  const chainRenewed = await chainUp;
   const renewed = [...chainRenewed, ...again.filter((name) => !wanted.some((d) => d.name === name))];
   await migrateRenewed({ renewed, toStart, secrets });
 
   const allWanted = withRenewed(wanted, serviceDefs(secrets), renewed).filter((d) => on(d.name) && !(deferOps && d.name === 'ops'));
   const lateNonEdge = allWanted.filter((d) => !earlyNames.has(d.name) && d.name !== 'edge');
   const edgeDef = allWanted.find((d) => d.name === 'edge');
-  await Promise.all([earlySitesPromise, earlyServicesPromise, startServices(lateNonEdge)]);
+  // Each waits for the helper it asks for at its own start, and for no other.
+  const helperOf = { trade: venuesUp, bank: venuesUp, protocol: walletProviderUp };
+  const start = async (def) => {
+    await helperOf[def.name];
+    await startNodeService(def);
+  };
+  await Promise.all([earlySitesPromise, earlyServicesPromise, venuesUp, walletProviderUp, startServices(lateNonEdge, { start })]);
   const [custStarted, invStarted, apexStarted] = await earlySitesPromise;
   if (edgeDef) await startServices([edgeDef]);
   try {
