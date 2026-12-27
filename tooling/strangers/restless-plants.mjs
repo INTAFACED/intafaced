@@ -301,6 +301,55 @@ export const PLANTS = {
     }),
     tour: (given) => PLANTS['the bar on Money'].tour(given),
   },
+  /** Every page in every window somebody can have, in steps: which sizes cut something off. The number decides who looks. */
+  'every window': {
+    async tour({ page, ask, wait, step, deed, makeAccount, dir, seed }) {
+      const { writeFileSync } = await import('node:fs');
+      const { look, frame, unframe } = await import('./restless-eyes.mjs');
+      const who = ['a visitor', 'an account without a trade', 'an account with trades'][seed % 3];
+      const WIDE = [768, 820, 900, 960, 1024, 1100, 1180, 1280, 1366, 1440, 1512, 1536, 1600, 1680, 1728, 1800, 1920];
+      const HIGH = [570, 593, 613, 641, 660, 680, 697, 715, 730, 750, 768, 789, 820, 860, 913, 950, 980];
+      if (who !== 'a visitor') await makeAccount();
+      if (who === 'an account with trades') for (const what of ['trade', 'a coin to own', 'an order that waits', 'trade']) await deed(what);
+      const rooms = ['/home', '/trade', '/coin/BTC', '/trade/futures'];
+      if (who !== 'a visitor') rooms.push('/money', '/money/activity', '/uc/account');
+      const met = new Map();
+      const base = new URL(page.url()).origin;
+      for (const room of rooms) {
+        step('address', { to: room });
+        await page.goto(base + room, { waitUntil: 'domcontentloaded', timeout: 25_000 }).catch(() => {});
+        await wait(4000);
+        const sizes = WIDE.flatMap((w) => HIGH.map((h) => [w, h]));
+        // Not one after the other: what a page keeps of the window before is a fault too. The same order every time.
+        for (let i = sizes.length - 1, s = 7; i > 0; i--) {
+          s = (s * 48271) % 2147483647;
+          const j = s % (i + 1);
+          [sizes[i], sizes[j]] = [sizes[j], sizes[i]];
+        }
+        for (const [width, height] of sizes) {
+          await page.setViewportSize({ width, height });
+          await wait(230);
+          let one = await ask(look);
+          if (!one?.found.length) continue;
+          await wait(900);
+          one = await ask(look);
+          for (const f of one?.found ?? []) {
+            const key = `${room} | ${f.kind} | ${f.where} | ${f.same}`;
+            const had = met.get(key) ?? { room, kind: f.kind, where: f.where, words: f.words, more: f.more ?? '', sizes: [] };
+            if (!met.has(key) && met.size < 40) {
+              had.picture = `w${String(met.size).padStart(2, '0')}-${width}x${height}.jpg`;
+              if (f.rect) await ask(frame, [f.rect]);
+              await page.screenshot({ path: `${dir}/${had.picture}`, type: 'jpeg', quality: 80 }).catch(() => {});
+              await ask(unframe);
+            }
+            had.sizes.push(`${width}x${height}`);
+            met.set(key, had);
+          }
+        }
+        writeFileSync(`${dir}/windows.json`, JSON.stringify({ who, looked: sizes.length, met: [...met.values()] }, null, 1));
+      }
+    },
+  },
   /** Session 7114 stood still for good after two presses on "Your wallet", three seconds after money had left. Every window, once and twice. */
   'the bar on Money': {
     async tour({ page, step, wait, see, trade, makeAccount, dir, press, ask, handles }) {

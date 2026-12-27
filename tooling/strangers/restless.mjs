@@ -535,31 +535,34 @@ export async function play(
   /** Whatever hangs for ever, the session ends and says where it stood. */
   let stuck = null;
   const limit = new Promise((_, refuse) => {
-    stuck = setTimeout(async () => {
-      const asked = Promise.resolve(page.evaluate(() => true).catch(() => null));
-      const answers = await Promise.race([asked, wait(8000).then(() => false)]);
-      let stack = '';
-      if (debug) {
-        const paused = new Promise((ok) => debug.once('Debugger.paused', (p) => ok(p.callFrames ?? [])));
-        await Promise.race([debug.send('Debugger.pause').catch(() => {}), wait(3000)]);
-        const frames = await Promise.race([paused, wait(8000).then(() => [])]);
-        stack = frames
-          .slice(0, 12)
-          .map((x) => `${x.functionName || '?'} ${x.url.split('/').pop()}:${x.location.lineNumber + 1}:${x.location.columnNumber}`)
-          .join(' < ');
-        await Promise.race([debug.send('Debugger.resume').catch(() => {}), wait(1000)]);
-      }
-      const last = rec.steps.at(-1);
-      rec.notes.hung = { answers, stack, step: last?.n, doing: rec.notes.doing ?? null };
-      await Promise.race([
-        fault('the session never came to its end', {
-          words: `the page ${answers ? 'answers' : 'does not answer'}; last step ${last?.act} ${last?.name ?? ''} at ${last?.at} s ${stack}`,
-          same: answers ? 'the page answers' : 'the page does not answer',
-        }),
-        wait(20_000),
-      ]);
-      refuse(new Error('the session never came to its end'));
-    }, 420_000);
+    stuck = setTimeout(
+      async () => {
+        const asked = Promise.resolve(page.evaluate(() => true).catch(() => null));
+        const answers = await Promise.race([asked, wait(8000).then(() => false)]);
+        let stack = '';
+        if (debug) {
+          const paused = new Promise((ok) => debug.once('Debugger.paused', (p) => ok(p.callFrames ?? [])));
+          await Promise.race([debug.send('Debugger.pause').catch(() => {}), wait(3000)]);
+          const frames = await Promise.race([paused, wait(8000).then(() => [])]);
+          stack = frames
+            .slice(0, 12)
+            .map((x) => `${x.functionName || '?'} ${x.url.split('/').pop()}:${x.location.lineNumber + 1}:${x.location.columnNumber}`)
+            .join(' < ');
+          await Promise.race([debug.send('Debugger.resume').catch(() => {}), wait(1000)]);
+        }
+        const last = rec.steps.at(-1);
+        rec.notes.hung = { answers, stack, step: last?.n, doing: rec.notes.doing ?? null };
+        await Promise.race([
+          fault('the session never came to its end', {
+            words: `the page ${answers ? 'answers' : 'does not answer'}; last step ${last?.act} ${last?.name ?? ''} at ${last?.at} s ${stack}`,
+            same: answers ? 'the page answers' : 'the page does not answer',
+          }),
+          wait(20_000),
+        ]);
+        refuse(new Error('the session never came to its end'));
+      },
+      Number(arg('limit', '420')) * 1000,
+    );
   });
   limit.catch(() => {});
   const kept = setInterval(() => fs.writeFile(path.join(dir, 'session.json'), JSON.stringify(rec, null, 1), () => {}), 20_000);
@@ -1184,6 +1187,8 @@ export async function play(
         trade,
         act,
         makeAccount,
+        deed,
+        seed,
         dir,
         shot: (name) => page.screenshot({ path: path.join(dir, `${name}.jpg`), type: 'jpeg', quality: 80 }),
       });

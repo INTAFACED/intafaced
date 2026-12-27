@@ -1,30 +1,11 @@
 {
   "runners": [
     {
-      "name": "planted rest",
+      "name": "every window",
       "os": "ubuntu-24.04",
       "engine": "chrome",
-      "plants": ["a list that comes and goes"],
-      "args": "--lively 1 --from 8901 --count 3 --at-once 3 --steps 12 --shape \"laptop 1366\""
-    },
-    {
-      "name": "any size 5",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "plant": "an account to lend",
-      "args": "--lively 1 --sizes any --from 8061 --count 8 --at-once 3 --shape \"laptop 1366\" --kind \"borrows first\""
-    },
-    {
-      "name": "any size 6",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "args": "--lively 1 --sizes any --from 8101 --count 14 --at-once 3 --shape \"laptop 1366\""
-    },
-    {
-      "name": "any size 7",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "args": "--lively 1 --sizes any --from 8121 --count 14 --at-once 3 --shape \"laptop 1536\""
+      "plants": ["every window"],
+      "args": "--from 9300 --count 3 --at-once 3 --shape \"laptop 1366\" --kind \"only looks\" --limit 2400"
     }
   ]
 }
