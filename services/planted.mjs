@@ -1,7 +1,8 @@
 // node planted.mjs list | node planted.mjs plant <id>   (run in the repository's root)
 import { readFileSync, writeFileSync } from 'node:fs';
 const P = 'services/svc-partner-desk/src/domain/',
-  Q = 'services/svc-payout-desk/src/';
+  Q = 'services/svc-payout-desk/src/',
+  C = 'services/svc-payout-desk/contracts/';
 export const PLANTED = {
   // partner desk
   p01: {
@@ -169,6 +170,64 @@ export const PLANTED = {
     to: 'concat([...list].map(',
     runs: 'safe attack',
   },
+  // the payout contract, and the four small ones that only read. What stands on the network is pinned by its fingerprint, so a changed
+  // PayoutDesk is planted as a new version of it: source, compiled code and fingerprint together.
+  c01: {
+    why: 'a wallet that only delegates (EIP-7702) counts as a contract',
+    file: C + 'ListCheck.sol',
+    from: 'if (size != 0 && !(size == 23 && head == 0xef0100)) flag += 2;',
+    to: 'if (size != 0) flag += 2;',
+    runs: 'contract',
+  },
+  c02: {
+    why: 'a chain that keeps no old blocks answers with nothing instead of failing',
+    file: C + 'BlockHashes.sol',
+    from: 'if or(iszero(ok), or(iszero(eq(returndatasize(), 32)), iszero(mload(at)))) { revert(0, 0) }',
+    to: 'if iszero(ok) { revert(0, 0) }',
+    runs: 'contract',
+  },
+  c03: {
+    why: 'whether it has paid is said with the block before',
+    file: C + 'PaidCheck.sol',
+    from: 'mstore(0, number())',
+    to: 'mstore(0, sub(number(), 1))',
+    runs: 'contract',
+  },
+  c04: {
+    why: 'the number of transactions is proven with the wrong account',
+    file: C + 'SentCheck.sol',
+    from: 'mstore(64, address())',
+    to: 'mstore(64, caller())',
+    runs: 'contract',
+  },
+  c05: {
+    why: 'too little gas leaves people out instead of stopping everything',
+    file: C + 'PayoutDesk.sol',
+    from: '            if (gasleft() < ROOM) revert NotEnoughGas();\n',
+    to: '',
+    runs: 'contract',
+  },
+  c06: {
+    why: 'the money of a refused person stays in the contract',
+    file: C + 'PayoutDesk.sol',
+    from: 'if (returned != 0 && !TOKEN.transfer(p.firm, returned)) revert ReturnFailed();',
+    to: 'if (returned > total) revert ReturnFailed();',
+    runs: 'contract',
+  },
+  c07: {
+    why: 'two signed versions of one payout are both paid',
+    file: C + 'PayoutDesk.sol',
+    from: 'if (paidOut[p.firm][p.id]) revert AlreadyPaidOut();',
+    to: 'if (paidOut[p.firm][p.id] && lines.length == 0) revert AlreadyPaidOut();',
+    runs: 'contract',
+  },
+  c08: {
+    why: 'the contract pays without the second approver',
+    file: C + 'PayoutDesk.sol',
+    from: 'if (!_signed(p.secondApprover, digest, secondSignature)) revert SecondApprovalInvalid();',
+    to: 'if (!_signed(p.secondApprover, digest, secondSignature) && secondSignature.length == 65) revert SecondApprovalInvalid();',
+    runs: 'contract',
+  },
 };
 const [, , what, id] = process.argv;
 if (what === 'list') console.log(Object.keys(PLANTED).join(' '));
@@ -183,4 +242,26 @@ if (what === 'plant') {
   }
   writeFileSync(m.file, text);
   console.log(`PLANTED ${id}: ${m.why}`);
+  // A changed contract is compiled, and its fingerprint is the new one, as for a real new version.
+  if (id.startsWith('c')) {
+    const { spawnSync } = await import('node:child_process');
+    const run = spawnSync(process.execPath, ['scripts/compile.mjs'], { cwd: 'services/svc-payout-desk', encoding: 'utf8' });
+    if (run.status !== 0) throw new Error(run.stderr);
+    const again = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        "import {keccak256} from 'viem'; import {readFileSync} from 'node:fs'; const a=JSON.parse(readFileSync('contracts/PayoutDesk.json','utf8')); console.log(keccak256(a.runtimeCode)+' '+keccak256(a.creationCode))",
+      ],
+      { cwd: 'services/svc-payout-desk', encoding: 'utf8' },
+    );
+    const [runtime, creation] = again.stdout.trim().split(' ');
+    const net = Q + 'chain/network.ts';
+    let t = readFileSync(net, 'utf8');
+    t = t
+      .replace(/(FINGERPRINTS[\s\S]*?runtime: ')0x[0-9a-f]{64}/, `$1${runtime}`)
+      .replace(/(FINGERPRINTS[\s\S]*?creation: ')0x[0-9a-f]{64}/, `$1${creation}`);
+    writeFileSync(net, t);
+  }
 }
