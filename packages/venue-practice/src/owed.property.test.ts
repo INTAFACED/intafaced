@@ -2,7 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import { thaw } from './codec.js';
-import { a, BTC, exit, market, order, person, send, world, type Person, type World } from './practice.testkit.js';
+import { a, BTC, exit, market, order, person, send, type Person, type World } from './practice.testkit.js';
+import { randomRun } from './random-run.testkit.js';
 
 /** The same run for the same seed, so that a failure can be played again. */
 function dice(seed: number) {
@@ -78,7 +79,7 @@ async function play(seed: number, pays: 'at once' | 'late', steps: number): Prom
   const d = dice(seed);
   // What only decides when an hour is paid has dice of its own, so that both days are the same day.
   const when = dice(seed + 7_919);
-  const w = world();
+  const w = randomRun();
   const people = [person(`a${seed}`), person(`b${seed}`), person(`c${seed}`)];
   const at = new Map(COINS.map((c) => [c.coin, c.from]));
   let rate = d.pick(RATES);

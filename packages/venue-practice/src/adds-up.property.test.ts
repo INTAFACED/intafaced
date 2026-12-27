@@ -2,7 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
-import { a, BTC, exit, f, key, market, order, person, send, world, type Person, type World } from './practice.testkit.js';
+import { a, BTC, exit, f, key, market, order, person, send, type Person, type World } from './practice.testkit.js';
+import { randomRun } from './random-run.testkit.js';
 
 /** The same run for the same seed, so that a failure can be played again. */
 function dice(seed: number) {
@@ -94,7 +95,7 @@ const said = ({ dollars, coins }: Held) => ({
 
 async function play(seed: number) {
   const d = dice(seed);
-  const w = world();
+  const w = randomRun();
   const people = [person(`a${seed}`), person(`b${seed}`)];
   const at = new Map(COINS.map((c) => [c.coin, c.from]));
   const price = (c: (typeof COINS)[number], away: number) => Number((at.get(c.coin)! * (1 + away)).toPrecision(5)).toString();
