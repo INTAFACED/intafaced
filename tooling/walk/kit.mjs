@@ -229,9 +229,17 @@ export async function allowTrading(t) {
   await t.page.goto(`${PUBLIC}/trade/futures`);
   const ticket = t.page.getByRole('form', { name: /^Order for / });
   const ask = ticket.getByRole('button', { name: /^(Allow|Agree to the fee)/ }).first();
+  let moved = Date.now();
   for (const end = Date.now() + LONG; !given || (await vis(ask)); await wait(200)) {
     if (Date.now() > end) fail(`trading was not allowed: "${(await squash(ticket)).slice(0, 200)}"`);
-    if (await vis(ask)) await ask.click({ timeout: 2000 }).catch(noop);
+    if (await vis(ask)) {
+      await ask.click({ timeout: 2000 }).catch(noop);
+      moved = Date.now();
+    } else if (Date.now() - moved > 6000) {
+      // So soon after the start the exchange may not list its markets yet, and the page asks for them again only much later.
+      await t.page.reload();
+      moved = Date.now();
+    }
   }
   t.page.off('response', hears);
 }
