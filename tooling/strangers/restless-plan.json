@@ -1,0 +1,16 @@
+{
+  "runners": [
+    {
+      "name": "borrow windows",
+      "os": "windows-latest",
+      "engine": "chrome",
+      "args": "--lively 1 --from 10441 --count 13 --at-once 3 --kind \"borrows first\""
+    },
+    {
+      "name": "any size",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "args": "--lively 1 --from 10541 --count 12 --at-once 3 --sizes any --shape \"laptop 1366\""
+    }
+  ]
+}
