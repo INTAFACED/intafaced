@@ -1,5 +1,5 @@
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href).catch(()=>{});
-await page.waitForTimeout(5000);
-print(page.url());
-print((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('desk');
+const b=await page.getByRole('button').evaluateAll(xs=>xs.filter(x=>x.offsetParent).map(x=>(x.getAttribute('aria-label')||x.innerText||'').replace(/\s+/g,' ').slice(0,50)));
+print(b.slice(-70).join(' | '));
+const i=await page.locator('input,select,textarea').evaluateAll(xs=>xs.filter(x=>x.offsetParent).map(x=>`${x.tagName} ${x.type} "${x.getAttribute('aria-label')||x.labels?.[0]?.innerText||x.name||x.placeholder}" =${x.value}`));
+print(i.join('\n'));
+print((await page.locator('body').innerText()).slice(-1200));
