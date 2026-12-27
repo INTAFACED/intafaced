@@ -1,5 +1,5 @@
 const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
-const branch="x10/desk-without-search", phase='check', arg="src/next/base/command src/next/ui/desk src/next/ui/first src/next/ui/glass";
+const branch="x10/desk-without-search", phase='rule', arg="laptop first visit;laptop desk";
 const sh=(c,keep=2500,t=520000)=>{const s=Date.now(); const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print('$',c.slice(0,150),'->',r.status,Math.round((Date.now()-s)/1000)+' s'); print((r.stdout+r.stderr).slice(-keep)); return r.status===0;};
 const at=(ref)=>sh('git fetch -q origin '+ref+' && git checkout -qf FETCH_HEAD && git clean -qfd apps packages && git log --oneline -1',300);
 const build=(to)=>sh('pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1; pnpm turbo run build --filter=@intafaced/customer 2>&1 | tail -4 && rm -rf '+to+' && cp -r apps/customer/dist '+to,600);
