@@ -1,7 +1,18 @@
-const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const { spawnSync } = await import('node:child_process');
+const sh=(c,t=300000)=>{const s=Date.now();const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1'}}); print((r.stdout+r.stderr).split('\n').filter((x)=>!/npm warn/.test(x)).join('\n').trim().slice(-900)+' ('+Math.round((Date.now()-s)/1000)+' s)');};
+sh(`git fetch -q --depth 1 origin main; git reset -q --hard; git checkout -q --detach origin/main; git log --oneline -1; pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1; pnpm turbo run build --filter=@intafaced/customer 2>&1 | grep -E "Tasks|rror"; S=tooling/scripts/local-test-stack.mjs; node $S customer-dist --clear | tail -1; grep -c . apps/customer/dist/index.html`);
 const words = async (p = page) => (await p.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ');
-const right = async () => (await page.evaluate(() => { const r = [...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.offsetParent && /sav|set|away|sure|alert|told|tell/i.test(e.innerText || '')); return r.map((e) => e.innerText.trim()).join(' | '); })).slice(0, 400);
-print(await page.evaluate(() => document.activeElement?.tagName));
-await page.getByRole('button', { name: /^Set it/ }).click(); 
-for (const ms of [60, 400, 1200, 2500]) { await wait(ms); print('+' + ms + ' ' + await right()); if (ms === 400) print(await t.snap('a2-saving')); }
-print(await t.snap('a2-set')); print('CALLS ' + (await words()).slice(-700));
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const errors = []; const hears = (p) => { p.on('pageerror', (e) => errors.push('ERR ' + String(e).slice(0, 200))); p.on('console', (m) => m.type() === 'error' && errors.push('console ' + m.text().slice(0, 160))); };
+hears(page);
+// the alert from the last try, taken away while the service is slow
+const calls = []; let slow = 0;
+await page.route(/./, async (r) => { const q = r.request(); if (q.method() !== 'GET' && /alert|star|watch|favou?r|pref/i.test(q.url())) { calls.push(q.method() + ' ' + new URL(q.url()).pathname); if (slow) await wait(slow); if (slow === 1501) return r.fulfill({ status: 503, body: '{}' }); } await r.continue(); });
+await page.goto('https://app.local-test.invalid/home').catch(() => {}); await wait(3500);
+print('HOME ' + (await words()).match(/Comes next.{0,120}/)?.[0]);
+await page.keyboard.press('Control+k'); await wait(300); await page.keyboard.type('tell me btc 53000', { delay: 15 }); await wait(1200); print('ASK ' + (await words()).slice(0, 300)); print(await t.snap('try-19378-ask')); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await t.go('/markets'); await wait(2500); print(await t.snap('try-19378-markets'));
+const stars = await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetParent && /star|watch|keep/i.test(e.getAttribute('aria-label') || '')).slice(0, 6).map((e) => e.getAttribute('aria-label') + ' ' + e.getAttribute('aria-pressed'))); print(JSON.stringify(stars));
+slow = 1501; const star = page.getByRole('button', { name: new RegExp((stars[0] ?? 'star').split(' ')[0], 'i') }).first(); await star.click().catch((e) => print(String(e).slice(0, 200)));
+for (const ms of [80, 800, 1500]) { await wait(ms); print('+' + ms + ' ' + await page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetParent && /star|watch|keep/i.test(e.getAttribute('aria-label') || '')).slice(0, 2).map((e) => e.getAttribute('aria-label') + ' ' + e.getAttribute('aria-pressed')).join(' ; ')) + ' :: ' + ((await words()).match(/.{0,80}(star|saved|again|didn.t|couldn.t).{0,120}/i)?.[0] ?? '')); }
+print(await t.snap('try-19378-failed')); print(calls.join(' ; ')); print('ERRORS ' + JSON.stringify(errors));
