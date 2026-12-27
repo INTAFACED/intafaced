@@ -25,9 +25,11 @@ import { FrameContext, type Part } from '../parts';
 import views from '../parts/index';
 import { Strip } from '../parts/Markets';
 import { madeOf, useBox } from '../chart';
-import { metaOf, type Box, type Link } from './desks';
+import { type Box, kinds, type Link } from './desks';
+import { KINDS } from './kinds';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
-import { glide, Hand, place } from './hand';
+import { glide, Hand } from './hand';
+import { place } from './place';
 import { roomOf } from '../../../base/size';
 import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
@@ -52,16 +54,13 @@ export const parts: readonly Part[] = [
   ...views,
   {
     kind: 'strip',
-    name: 'Market bar',
-    market: true,
-    least: { w: 300, h: 46 },
-    likes: { w: 900, h: 46 },
+    ...KINDS.strip,
     first: undefined,
     view: MarketBar,
   },
 ];
 export const partOf = (kind: string) => parts.find((p) => p.kind === kind);
-export const kinds = new Map(parts.map((p) => [p.kind, metaOf(p)]));
+export { kinds };
 
 /** `homes`: how each box in a window of its own comes back. `room` opens a whole desk in one. */
 export type Bench = {

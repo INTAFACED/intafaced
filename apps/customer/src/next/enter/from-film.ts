@@ -8,6 +8,7 @@ import { DESK_PATHS } from '../../app/desk-paths';
 import type { Popup, Seat } from '../base/desk-entry';
 import type { Visit } from '../base/house';
 import { hrefOf, signInAt } from '../places';
+import { BEGINS, HERE } from './seat-keys';
 
 /** One press in the film. */
 interface Press {
@@ -50,9 +51,6 @@ const CHARTS: Seat['charts'] = [
 /** The film is about Bitcoin. On a phone its page is where they arrive, with Home behind it. */
 const COIN: Visit = { room: 'coin', part: 'BTC' };
 const DESK: Visit = { room: 'desk' };
-/** Nobody's name is in either. `HERE`, in this tab: the desk they still sit at. `BEGINS`, in this browser: the film's desk, for whoever has none of their own. */
-const HERE = 'intafaced.next.film.sits',
-  BEGINS = 'intafaced.next.film.desk';
 const OURS: ReadonlySet<string> = new Set([...DESKS.values(), ...[...PLACES.values()].flatMap((press) => press.desk ?? [])]);
 const kept = (key: string, where: () => Storage): string | null => {
   try {
