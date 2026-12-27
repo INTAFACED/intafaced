@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Rolldown } from 'vite';
 import { appChunks, bootScript } from './boot';
+import { PASTS, PRICES } from '../shared/early-reads';
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** What each page of the app starts with. */
@@ -25,21 +26,25 @@ it('keeps the no-eval setting ahead of the app module', () => {
 // Catches: a page whose own files come only after the server has said who this is, or the files of another one in their place. And a page
 // that asks twice who is signed in: each answer ends the sign-in of the one before it.
 it.each([
-  ['/', 1440, 'home'],
-  ['/home', 1440, 'home'],
-  ['/coin/BTC', 1440, 'home'],
-  ['/trade/futures', 1440, 'desk'],
-  ['/trade/futures/', 1440, 'desk'],
-  ['/login', 393, 'door'],
-  ['/trade/futures', 393, 'phone'],
-])('asks at once who this is and for everything that %s starts with in a window of %i', (pathname, width, own) => {
+  ['/', 1440, 'home', [...PRICES, ...PASTS]],
+  ['/home', 1440, 'home', [...PRICES, ...PASTS]],
+  ['/home', 393, 'phone', [...PRICES, ...PASTS]],
+  ['/coin/BTC', 1440, 'home', PRICES],
+  ['/trade/futures', 1440, 'desk', PRICES],
+  ['/trade/futures/', 1440, 'desk', PRICES],
+  ['/login', 393, 'door', []],
+  ['/trade/futures', 393, 'phone', PRICES],
+])('asks at once who this is and for everything that %s starts with in a window of %i', (pathname, width, own, reads) => {
   const turns = vi.fn(() => Promise.resolve());
+  const asked = vi.fn((_url: string) => Promise.reject(new Error('TEST: no line')));
+  vi.stubGlobal('fetch', asked);
   vi.stubGlobal('navigator', { locks: { request: turns } });
   vi.stubGlobal('location', { pathname, search: '' });
   vi.stubGlobal('screen', { width: 1440, height: 900 });
   vi.stubGlobal('innerWidth', width);
   new Function(bootScript(FILES))();
   expect(turns).toHaveBeenCalledOnce();
+  expect(asked.mock.calls.map(([url]) => url)).toEqual(reads);
   const hints = [...document.head.querySelectorAll('link')].map((one) => [one.rel, one.getAttribute('href'), one.getAttribute('as')]);
   expect(hints).toEqual([
     ['modulepreload', `/${own}.js`, null],

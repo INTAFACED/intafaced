@@ -16,6 +16,7 @@ import {
   secondStepSchema,
 } from '@intafaced/contracts/wire-envelope';
 import type { z, ZodType } from 'zod';
+import { takeEarlyRead } from './early-reads';
 import { readFast } from './read-fast';
 import { uiMessage, type UiMessage } from './ui-copy';
 import { isGateSentence, verificationGap } from './verification-gap';
@@ -177,6 +178,7 @@ export function createApiClient(
       const kept =
         method === 'GET'
           ? (takePrimed(primedKey(url, token, credentials)) ??
+            takeEarlyRead(url) ??
             (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, requestOptions.signal) : undefined) ??
             (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
               ? batcher(url, token, credentials, controller.signal, canWaitForPolls(requestOptions.signal))

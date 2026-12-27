@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
 import { askEarly } from '../shared/early-question';
+import { PASTS, PRICES, readEarly } from '../shared/early-reads';
 import { NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
 
 /** The files that each page of the app starts with, beside those that every page needs. */
@@ -170,6 +171,11 @@ export const bootScript = (files: PageFiles) => `(function () {
       line.append(again);
     });
   }
+  try {
+    // Every room begins with the prices of now. Home draws the last weeks too, but the film's link opens another room from the same address.
+    var home = /^[/](home)?$/.test(path) && !held;
+    var reads = page === 'door' ? [] : ${JSON.stringify(PRICES)}.concat(home ? ${JSON.stringify(PASTS)} : []);${readEarly}
+  } catch (e) {}
   files[page !== 'door' && narrow ? 'phone' : page].forEach(function (href) {
     var hint = document.createElement('link');
     hint.rel = /[.]js$/.test(href) ? 'modulepreload' : 'preload';
