@@ -177,7 +177,7 @@ async function stand() {
   const ready = await answer('ready', async (print) => {
     for (const last of [false, true]) {
       let timer;
-      const late = new Promise((_, no) => (timer = setTimeout(() => no(Error(`not in after ${IN_S} s`)), (last ? IN_S : 2) * 1000)));
+      const late = new Promise((_, no) => (timer = setTimeout(() => no(Error(`not in after ${IN_S} s`)), IN_S * 1000)));
       try {
         print(await Promise.race([getIn(), late]));
         return true;

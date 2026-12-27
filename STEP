@@ -1,1 +1,0 @@
-print(page.url(), kit.bookLine(await kit.venueBook(user))); t = await home('phone'); print((await t.page.locator('body').innerText()).slice(0,60).replace(/\n/g,' | '))
