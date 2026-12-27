@@ -1,3 +1,2 @@
-page.setDefaultTimeout(4000);
-print('nav hidden from a screen reader?', await page.evaluate(()=>{const b=[...document.querySelectorAll('button')].find(e=>e.innerText.trim()==='Markets'); return b? !!b.closest('[inert],[aria-hidden=true]')+' '+(b.closest('[inert],[aria-hidden=true]')?.className||''):'none'}));
-for (const n of ['Markets','Money','Activity']) { await page.locator('button',{hasText:new RegExp('^'+n+'$')}).first().click({force:true}); await page.waitForTimeout(1500); await t.snap('10-'+n.toLowerCase()); print(n, page.url()); }
+page.setDefaultTimeout(3000);
+for (const n of ['Markets','Money','Activity']) { await page.locator('button:visible',{hasText:new RegExp('^\\s*'+n+'\\s*$')}).first().click(); await page.waitForTimeout(1200); await t.snap('10-'+n.toLowerCase()); print(n, page.url()); }
