@@ -113,7 +113,8 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
   if (is !== 'phone') sizeAhead(is);
   host.style.cssText = 'position:fixed;inset:0;z-index:1;pointer-events:none';
   if (is === 'desk') shade.append(h('style', '', sheet));
-  page.append(host);
+  // Ahead of the app, so that with its own `z-index` gone it lies behind all of that.
+  page.insertBefore(host, document.body);
 
   let begun = false,
     asks = false,
@@ -321,8 +322,9 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     if (room < 0 || (is === 'phone' && shade.querySelector('strong') && !root.querySelector('.ft-visitor'))) return;
     if (!host.firstChild) {
       // The app's own words stand before its glass does: so long its cards are these, behind the words. An empty canvas would be black.
-      host.style.zIndex = '-1';
-      host.append(h('style', '', '.pool{visibility:hidden}.ph,.ph .scene{background:none!important}'));
+      host.classList.add('behind');
+      host.style.zIndex = '0';
+      host.append(h('style', '', '.pool{visibility:hidden}body,.ph,.ph .scene{background:none!important}'));
     }
     const glass = glassOf(root);
     if (glass && !glazed) drawn(glass, () => leave(desk));
