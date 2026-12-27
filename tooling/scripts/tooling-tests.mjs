@@ -287,6 +287,10 @@ async function main() {
     );
     process.exit(1);
   }
+  for (const r of results.filter((r) => r.file.includes('beta-rewind'))) {
+    console.log(`MEASURE ${r.file} ${r.ms} ms`);
+    for (const m of r.output.matchAll(/^ok (\d+) - (.*)\n  ---\n  duration_ms: ([\d.]+)/gm)) console.log(`MEASURE   ${m[1]} ${Math.round(m[3])} ms ${m[2].slice(0, 70)}`);
+  }
   const slowest = [...results]
     .sort((a, b) => b.ms - a.ms)
     .slice(0, 4)
