@@ -1,4 +1,3 @@
-await page.getByLabel('Search or say what to do').fill('long $500 SOL 5x no auto-sell');
+await page.getByLabel('Search or say what to do').fill('long $500 SOL 5x no stop');
 await page.waitForTimeout(3000);
-await t.snap('palette');
-print((await page.locator('[role=listbox], [role=dialog]').allInnerTexts()).join('\n').slice(0,1500));
+await t.snap('palette2');
