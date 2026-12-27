@@ -409,6 +409,7 @@ jobs:
       - name: Build & typecheck
         env:
           TURBO_RUN_SUMMARY: true
+          TYPES_CHECKED_APART: 1 # by each package's `typecheck`, in this same run
           MAIN_BASE: ${{ needs.changes.outputs.main_base }}
           FULL: ${{ needs.changes.outputs.full }}
           AFFECTED: ${{ needs.changes.outputs.affected }}
@@ -450,7 +451,7 @@ jobs:
                 fi
                 [ "$seen" = false ] && extra+=("$bf")
               done
-              [ ${#extra[@]} -gt 0 ] && pnpm turbo run build "${extra[@]}"
+              [ ${#extra[@]} -gt 0 ] && TYPES_CHECKED_APART= pnpm turbo run build "${extra[@]}"
               pnpm turbo run build typecheck "${tc_filters[@]}"
             fi
           else echo "docs only: nothing to build or typecheck"; fi
@@ -613,6 +614,8 @@ jobs:
           restore-keys: turbo-pr-${{ runner.os }}-
       - name: Build this job's packages
         id: build-deps
+        env:
+          TYPES_CHECKED_APART: 1 # by "Typecheck & build"
         run: |
           filters=()
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
