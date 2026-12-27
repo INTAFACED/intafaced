@@ -12,8 +12,8 @@ const run = async (which, coin, steps, name) => {
   if (/OFF/.test(await see())) await t.snap(name.replace(/\W+/g, '-'));
 };
 const L = [/^Long/, /^Short/];
-const open = (side) => [['hit', L[side]], ['hit', /Details/]];
-await run('phone', 'ETH', [...open(0), ['hit', /^Worth$/], ['fill', /^Worth/, '60'], ['hit', /^At a price$/], ['hit', /^[−-]5%$/]], 'phone long Worth, press -5%');
+const ways = (side) => [['hit', L[side]], ['hit', /Details/]];
+await run('phone', 'ETH', [...ways(0), ['hit', /^Worth$/], ['fill', /^Worth/, '60'], ['hit', /^At a price$/], ['hit', /^[−-]5%$/]], 'phone long Worth, press -5%');
 await run('phone', 'ETH', [['hit', L[1]], ['hit', /^At a price$/], ['fill', /^Worth/, '60'], ['hit', /^\+5%$/]], 'phone short Worth, press +5%');
 await run('phone', 'ETH', [['hit', L[0]], ['hit', /^Loss$/], ['fill', /How much/, '60'], ['hit', /^At a price$/], ['hit', /^[−-]5%$/]], 'phone long Loss, press -5%');
 await run('laptop', 'ETH', [['hit', L[0]], ['hit', /^At a price$/], ['fill', /^Worth/, '60'], ['hit', /^[−-]5%$/]], 'laptop long Worth, press -5%');
