@@ -1,19 +1,4 @@
-await page.addInitScript(()=>{
-  if(window.__holdSet) return; window.__holdSet=1;
-  const real=window.fetch.bind(window);
-  window.__moves={asked:[],answered:[]};
-  window.fetch=async(input,init)=>{
-    const url=decodeURIComponent(String(input?.url??input));
-    const ms=Number(sessionStorage.getItem('look-hold')||0);
-    const about=/withdrawals|departures|own-moves|ownMoves|deposits|arrivals/.test(url);
-    const res=await real(input,init);
-    if(ms&&about){ window.__start??=Date.now(); const left=window.__start+ms-Date.now(); window.__moves.asked.push(1); if(left>0) await new Promise(r=>setTimeout(r,left)); window.__moves.answered.push(1); }
-    return res;
-  };
-});
-await page.evaluate(()=>sessionStorage.setItem('look-hold','25000'));
-await page.reload();
-const t0=Date.now(), seen=[];
-while(Date.now()-t0<45000){ await page.waitForTimeout(1000); const x=await page.locator('body').innerText().catch(()=>''); const o=x.match(/Move \$[\d,.]+ of your \$[\d,.]+ profit[^\n]*/)?.[0]??'no offer'; const st=await page.evaluate(()=>[window.__moves?.asked.length||0,window.__moves?.answered.length||0]); const s=`${o} | list reads answered ${st[1]}/${st[0]}`; if(seen.at(-1)?.slice(4)!==s) seen.push(`${String(Math.round((Date.now()-t0)/1000)).padStart(2)}s ${s}`); if(Date.now()-t0>8000&&Date.now()-t0<9500) await t.snap('money-held'); }
-print(seen.join('\n'));
-await page.evaluate(()=>sessionStorage.removeItem('look-hold'));
+await page.getByRole('button',{name:'Move $49.67'}).click(); await page.waitForTimeout(3000); await t.snap('offer-review');
+print((await page.locator('[role=dialog]').last().innerText().catch(()=>'no dialog')).replace(/\n/g,' / ').slice(0,500));
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).match(/Move \$[\d,.]+ of your[^\n]*/)?.[0]??'no offer after closing');
