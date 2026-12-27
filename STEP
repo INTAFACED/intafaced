@@ -1,26 +1,5 @@
-await page.unrouteAll({ behavior: 'ignoreErrors' });
-globalThis.hold = 2500; globalThis.how = 'go';
-await page.route(/notify\./, async (r) => {
-  const u = r.request().url();
-  if (/updateAlert|createAlert|deleteAlert/.test(u)) { await new Promise((ok) => setTimeout(ok, globalThis.hold)); if (globalThis.how === 'dead') return r.abort().catch(() => {}); }
-  if (globalThis.how === 'dead' && /notify\.alerts/.test(u)) return r.abort().catch(() => {});
-  await r.continue().catch(() => {});
-});
-const keys = () => page.locator('.markKeys').first().evaluate((e) => JSON.stringify([...e.children].map((c) => c.getAttribute('aria-label') || c.textContent)));
-const drag = async (from, to) => { await page.mouse.move(300, from); await page.waitForTimeout(400); await page.mouse.down(); await page.mouse.move(300, (from + to) / 2, { steps: 5 }); await page.mouse.move(300, to, { steps: 5 }); await page.mouse.up(); await page.mouse.move(500, 600); await page.waitForTimeout(300); };
-await drag(280, 220);
-print('saving ' + await keys());
-await t.snap('saving');
-await drag(220, 250);
-print('second ' + await keys());
-await page.waitForTimeout(6500);
-print('settled ' + await keys());
-globalThis.how = 'dead'; globalThis.hold = 200;
-await drag(250, 200);
-await page.waitForTimeout(12000);
-print('no answer ' + await keys());
-await t.snap('unsure');
-globalThis.how = 'go';
-await page.waitForTimeout(14000);
-print('line back ' + await keys());
-await t.snap('back');
+t = await home('phone'); page = t.page;
+await page.route(/notify\.(updateAlert|createAlert|deleteAlert)/, async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.continue().catch(() => {}); });
+print(page.url());
+await t.snap('home');
+print((await page.locator('body').innerText()).slice(0, 700));
