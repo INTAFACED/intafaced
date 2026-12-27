@@ -1,4 +1,4 @@
-await page.getByLabel('Public Hyperliquid address').fill('0x96c195fb377d2aa0f6fb8db725d474b71be51ecb');
+await page.getByText('Change', { exact: true }).click(); await page.getByLabel('Public Hyperliquid address').fill('0xea0e878d5da1f786c035355cd7a8d381a6276766');
 await page.getByRole('button', { name: 'Read account' }).click();
 await page.locator('.track').first().waitFor({ timeout: 90000 });
 await page.waitForTimeout(3000);
