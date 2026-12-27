@@ -15,6 +15,13 @@
       color: var(--w1);
       overflow-wrap: anywhere;
     }
+    & .gi-who {
+      margin-top: 5px;
+      font-size: 12px;
+      line-height: 17px;
+      color: var(--w3);
+      text-wrap: pretty;
+    }
     & .gi-lead {
       margin-top: 6px;
       font-size: 13px;
@@ -179,21 +186,46 @@
     color: var(--w1);
   }
   & .gi-never {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px 14px;
-    margin-top: 10px;
+    margin-top: 9px;
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  & .gi-cannot {
+    margin-top: 5px;
     list-style: none;
-    font-size: 12.5px;
+    font-size: 13px;
     line-height: 18px;
-    color: var(--w3);
     & li {
       display: flex;
       align-items: center;
-      gap: 6px;
-      text-decoration: line-through;
-      text-decoration-color: rgba(var(--t3), 0.5);
-      text-decoration-thickness: 1px;
+      gap: 8px;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--hair);
+      &:last-child {
+        padding-bottom: 0;
+        border-bottom: 0;
+      }
+    }
+    & svg {
+      flex: none;
+      width: 12px;
+      height: 12px;
+      fill: none;
+      stroke: var(--w3);
+      stroke-width: 1.3;
+      stroke-linecap: round;
+    }
+    & b {
+      font-weight: 540;
+      color: var(--w1);
+    }
+    & span {
+      margin-inline-start: auto;
+      color: var(--w3);
+      font-size: 12px;
+      text-align: end;
     }
   }
   & .gi-join {
@@ -239,14 +271,14 @@
     align-items: center;
     gap: 8px;
     height: 44px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.14em;
-    color: var(--w2);
+    color: var(--w1);
     & svg {
       width: 24px;
       height: 24px;
-      color: var(--w1);
+    }
+    & .gi-name {
+      width: 82px;
+      height: 6px;
     }
   }
   & .gi-quiet {
@@ -315,8 +347,11 @@
     display: flex;
     min-width: 0;
     & > .main {
+      display: flex;
       flex: 1;
+      flex-direction: column;
       min-width: 0;
+      min-height: 0;
     }
   }
 }

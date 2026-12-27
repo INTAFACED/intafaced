@@ -1,7 +1,7 @@
 /** A leader's invitation on the Mac: what they ask on the left, and the market where the first trade is made beside it, live. */
 import type { JSX } from 'react';
 import type { Plug } from '../../plug.ts';
-import { Asks, Costs, Join, NoInvite, Sees, useInvite } from '../group/index.tsx';
+import { Asks, Cannot, Costs, Join, NoInvite, Sees, useInvite } from '../group/index.tsx';
 import { Pane } from './pool.tsx';
 import { CoinIs } from './stage.tsx';
 
@@ -31,8 +31,11 @@ export function GroupRoom({
             <Pane className="gi-pane" label="What a trade costs">
               <Costs group={at.group} />
             </Pane>
-            <Pane className="gi-pane gi-rest" label="What they see">
+            <Pane className="gi-pane" label="What they see">
               <Sees group={at.group} />
+            </Pane>
+            <Pane className="gi-pane gi-rest" label="What they can’t do">
+              <Cannot group={at.group} />
             </Pane>
           </>
         ) : (

@@ -1,7 +1,8 @@
 /** A leader's invitation on the phone: one page, read from the top down, with the one press under the thumb. */
 import type { JSX } from 'react';
 import type { Plug } from '../../plug.ts';
-import { Asks, Costs, Join, NoInvite, Sees, useInvite } from '../group/index.tsx';
+import { NAME } from '../../base/card/mark.ts';
+import { Asks, Cannot, Costs, Join, NoInvite, Sees, useInvite } from '../group/index.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { Pane } from './pool.tsx';
 
@@ -24,7 +25,9 @@ export function GroupRoom({
       <div className="gi-top">
         <button type="button" className="gi-brand" onClick={home} aria-label="INTAFACED, to Home">
           <Mark />
-          <span>INTAFACED</span>
+          <svg className="gi-name" viewBox="0 0 2730 200" aria-hidden>
+            <path d={NAME} fill="currentColor" />
+          </svg>
         </button>
         {at.who?.as === 'visitor' ? (
           <button type="button" className="gi-quiet" onClick={() => enter()}>
@@ -40,6 +43,9 @@ export function GroupRoom({
           </Pane>
           <Pane className="gi-pane" label="What they see">
             <Sees group={at.group} />
+          </Pane>
+          <Pane className="gi-pane" label="What they can’t do">
+            <Cannot group={at.group} />
           </Pane>
           <div className="gi-dock float">
             <Join at={at} />
