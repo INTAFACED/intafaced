@@ -3,11 +3,19 @@ on: { workflow_dispatch: {} }
 permissions: { contents: read }
 jobs:
   hang:
-    strategy: { fail-fast: false, matrix: { how: ['1 12 0', '4 12 0', '8 12 0', '4 12 3000'], n: [1, 2, 3, 4, 5] } }
+    strategy: { fail-fast: false, matrix: { how: ['W=1 FRESH=1', 'W=3 FRESH=1', 'W=6 FRESH=1', 'W=3 FRESH=0'], n: [1, 2, 3, 4, 5] } }
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/node-modules
       - uses: ./.github/actions/browser
         with: { webkit: 'true' }
-      - run: cp lab-hang.mjs apps/customer/lab-hang.mjs && cd apps/customer && node lab-hang.mjs ${{ matrix.how }}
+      - run: |
+          pnpm turbo run build --filter=@intafaced/customer > /tmp/b 2>&1 || tail -20 /tmp/b
+          (node -e "import('./tooling/scripts/local-test-site.mjs').then((m) => m.serveCustomer())" > /tmp/site.log 2>&1 &)
+          for i in $(seq 1 40); do curl -sf -o /dev/null -D /tmp/h http://127.0.0.1:3210/login && break; sleep 0.5; done; sed 's/^/LAB  head /' /tmp/h | cut -c1-160
+          export MIN=14 ${{ matrix.how }}
+          cd apps/customer && timeout 1000 node_modules/.bin/playwright test -c tests/lab/hang.config.mjs > /tmp/pw 2>&1 || timeout 1000 ../../node_modules/.bin/playwright test -c tests/lab/hang.config.mjs > /tmp/pw 2>&1
+          tail -c 1500 /tmp/pw; tail -3 /tmp/site.log
+          grep ^LAB /tmp/hang.log
+          for w in first second; do awk -v w=$w '$1=="N"&&$2==w{print $3}' /tmp/hang.log | sort -n | awk -v w=$w '{a[NR]=$1} END{print "LAB sum ${{ matrix.how }} " w " " NR " p50 " a[int(NR/2)] " p99 " a[int(NR*.99)] " p999 " a[int(NR*.999)] " max " a[NR]}'; done
