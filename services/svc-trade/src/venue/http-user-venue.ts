@@ -309,6 +309,10 @@ function endOfList(text: string): number {
   return READ_AT.test(text.slice(end)) ? end : 0;
 }
 
+/** The calls name what a reader wants of an answer `options` or `opts` (`USER_VENUE_READS`). */
+const asksFresh = ({ options, opts }: Record<string, unknown>): boolean =>
+  [options, opts].some((wants) => typeof wants === 'object' && wants !== null && 'fresh' in wants && wants.fresh === true);
+
 export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook' | 'watchTrades' | 'watchMarks'> {
   /** The long lists read out last, by their own text up to the end of the list. They are asked for all the time, so the very same list is not read out twice. */
   private readonly longLists = new Map<string, object>();
@@ -639,9 +643,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       return this.sendRead<unknown>({ path, bodyJson, lane, accountKey }).finally(() => this.bumpAccountEpoch(accountKey));
     }
     // A confirmation needs a reading started after this request, even if another confirmation is in flight.
-    const options = body.options;
-    const fresh = typeof options === 'object' && options !== null && 'fresh' in options && options.fresh === true;
-    if (fresh || !SINGLEFLIGHT_READS.has(path)) return this.sendRead<unknown>({ path, bodyJson, lane, accountKey });
+    if (asksFresh(body) || !SINGLEFLIGHT_READS.has(path)) return this.sendRead<unknown>({ path, bodyJson, lane, accountKey });
     const key = this.singleflightKey({ accountKey, lane, path, bodyJson });
     return this.singleflight(this.inFlightReads, key, () => this.sendRead<unknown>({ path, bodyJson, lane, accountKey }));
   }

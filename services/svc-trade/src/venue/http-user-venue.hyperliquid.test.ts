@@ -409,6 +409,19 @@ describe('concurrent read singleflight', () => {
     expect((await Promise.all(results)).map((r) => r.value?.leverageBps)).toEqual([20_000, 20_000, 50_000, 100_000]);
   });
 
+  // Catches: a look for the stop behind a new trade, answered by a list of orders that was asked for before that stop was in it.
+  it('reads the list of orders anew for everybody who asks for a fresh one, while others share theirs', async () => {
+    const { pending, fetchImpl } = deferredFetch();
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2000, fetch: fetchImpl });
+    const read = (opts?: { fresh: boolean }) => venue.orderHistory!(acct('0x01'), opts);
+    const results = [read(), read(), read({ fresh: true }), read({ fresh: true })];
+    expect(pending).toHaveLength(3);
+    pending.forEach(({ release }, at) =>
+      release(Response.json({ venueId: 'practice', value: [], asOf: `2026-12-24T10:00:0${at}.000Z`, reportedAt: null })),
+    );
+    expect((await Promise.all(results)).map((r) => r.asOf.getUTCSeconds())).toEqual([0, 0, 1, 2]);
+  });
+
   // Catches: duplicate concurrent reads storming the venue, different accounts sharing a response, or /prepare and /submit ever coalescing.
   it('coalesces identical concurrent pure reads within the same lane, isolates accounts and lanes, and never deduplicates /prepare or /submit', async () => {
     const { pending, calls, fetchImpl } = deferredFetch();
