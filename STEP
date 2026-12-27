@@ -1,0 +1,8 @@
+const reqs=[]; page.on('request', r=>{ if(/preferences/i.test(r.url()+ (r.postData()||''))) reqs.push(r.method()+' '+new URL(r.url()).pathname+' '+(r.postData()||'').slice(0,150)) });
+await t.go('/markets').catch(e=>print('go: '+e.message.slice(0,200)));
+await page.waitForTimeout(5000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''), page.viewportSize());
+print(await t.snap('markets-start'));
+print((await page.locator('[role=tab]').allTextContents()).join(' | '));
+print(reqs);
+print(await page.locator('.overview').first().innerText().catch(e=>e.message.slice(0,200)));
