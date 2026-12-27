@@ -12,6 +12,7 @@ import type { Account, Bill, Draft, Known, Market, Order, Plug, Position, Quote,
 import type { Asset, Figures, SwapAsk } from './plug/markets.ts';
 import type { Day, Drawn, Line, Money, Move, Place, Statement, Way, Year } from './plug/money.ts';
 import { midnight, monday } from './ui/glass/activity-look.ts';
+import type { Deal } from './plug/deal.ts';
 import type { SharedTrade } from './plug/shared.ts';
 import type { Page } from './ui/columns/trail.ts';
 import { ColIs, HouseIs, type House } from './ui/columns/kit.tsx';
@@ -41,6 +42,7 @@ import Desktop from './ui/desk/index.tsx';
 import { Head } from './ui/columns/kit.tsx';
 import { parts } from './ui/desk/parts/index.ts';
 import { Bench } from './ui/desk/boxes/Boxes.tsx';
+import { TicketOptions } from './ui/desk/parts/Preferences.tsx';
 import { FirstSteps } from './ui/desk/FirstTrade.tsx';
 import { Edit, EditMargin, Risk } from './ui/desk/Review.tsx';
 import { TicketLink } from './ui/desk/Link.tsx';
@@ -64,7 +66,9 @@ const COINS = [
   ['SOL', 'Solana', '150'],
   ['DOGE', 'Dogecoin', '0.2'],
 ] as const;
-const markets = COINS.flatMap(([base, name, at]) =>
+/** What only a large account has. */
+const MORE = ['AAVE', 'AVAX', 'LINK', 'LTC', 'NEAR', 'OP', 'DOT', 'UNI', 'ATOM', 'ARB'].map((id) => [id, `The ${id}`, '40'] as const);
+const marketOf = ([base, name, at]: readonly [string, string, string]): Market[] =>
   (['perp', 'spot'] as const).map((kind) =>
     partial<Market>({
       id: base + (kind === 'perp' ? '-PERP' : '-USDC'),
@@ -80,9 +84,10 @@ const markets = COINS.flatMap(([base, name, at]) =>
       sizeStep: '0.0001',
       priceStep: () => (at === '0.2' ? '0.0001' : '0.1'),
     }),
-  ),
-);
-const assets = COINS.map(([id, name]): Asset => ({
+  );
+const markets = COINS.flatMap(marketOf),
+  allMarkets = [...COINS, ...MORE].flatMap(marketOf);
+const assetOf = ([id, name]: readonly [string, string, string]): Asset => ({
   id,
   symbol: id,
   name,
@@ -92,12 +97,13 @@ const assets = COINS.map(([id, name]): Asset => ({
   own: `${id}-USDC`,
   future: `${id}-PERP`,
   about: null,
-}));
-const priceOf = (m: string) => COINS.find(([c]) => m.startsWith(c))![2];
+});
+const assets = COINS.map(assetOf);
+const priceOf = (m: string) => [...COINS, ...MORE].find(([c]) => m.startsWith(c))![2];
 /** Another price for every step from the one of now. */
 const stepped = (m: string, n: number): Dec => String((Number(priceOf(m)) * (1000 + n)) / 1000);
 const quotes = Object.fromEntries(
-  markets.map((m, i) => [
+  allMarkets.map((m, i) => [
     m.id,
     partial<Quote>({
       mark: priceOf(m.id),
@@ -105,7 +111,7 @@ const quotes = Object.fromEntries(
       index: priceOf(m.id),
       bid: null,
       ask: null,
-      change24h: ['0.01', '-0.02', '0.03', '-0.04'][i >> 1]!,
+      change24h: ['0.01', '-0.02', '0.03', '-0.04'][(i >> 1) % 4]!,
       high24h: null,
       low24h: null,
       volume24h: String(9_000_000 - i * 1000),
@@ -168,7 +174,7 @@ const orders = [
 ];
 const holding = (asset: string, where: Holding['where'], value: string): Holding => ({
   asset,
-  name: COINS.find(([c]) => c === asset)?.[1] ?? 'US dollars',
+  name: [...COINS, ...MORE].find(([c]) => c === asset)?.[1] ?? 'US dollars',
   amount: '1',
   price: value,
   value,
@@ -222,11 +228,13 @@ const lines = [
   line('l1', 'SOL', 'SOL long closed', 2, { trade: 'c1' }),
   line('l8', 'ETH', 'ETH long closed', 5, { trade: 'c4' }),
   line('l2', 'BTC', 'BTC long closed', 30, { trade: 'c2' }),
-  line('l3', null, 'Dollars came in', 40, { move: 'm1' }),
+  line('l3', null, 'Dollars came in', 40, { move: 'm3' }),
   line('l4', 'DOGE', 'DOGE long closed', 60, { trade: 'c3' }),
   line('l7', null, 'More dollars came in', 43, { move: 'm2' }),
   line('l5', 'BTC', 'BTC funding', 41, { what: 'funding' }),
   line('l6', 'ETH', 'ETH funding', 42, { what: 'funding' }),
+  line('l9', null, 'Lunch for Grace', 70, { what: 'withdrawal' }),
+  line('l10', null, 'Dinner for Grace', 71, { what: 'withdrawal' }),
 ];
 const move = (id: string, words: string, amount: Dec, state: Move['state']): Move =>
   partial<Move>({
@@ -260,6 +268,7 @@ const moves = [
   move('m2', 'The second', '35', 'moving'),
   asks('m3', '45', 'code'),
   asks('m4', '55', 'go on'),
+  asks('m5', '65', 'signature'),
 ];
 const place = (where: Place['where'], name: string, value: string): Place => ({
   where,
@@ -398,7 +407,9 @@ function plugOf(): Plug {
     const some = lines.filter(
       (l) =>
         (!id || l.id === id) &&
-        (!what || what === 'all' || l.what === (what === 'trades' ? 'trade' : what === 'money' ? 'deposit' : what)) &&
+        (!what ||
+          what === 'all' ||
+          l.what === (what === 'trades' ? 'trade' : what === 'money' ? (l.what === 'withdrawal' ? l.what : 'deposit') : what)) &&
         (!market || l.market === market) &&
         (!text || l.words.toLowerCase().includes(text)),
     );
@@ -422,6 +433,30 @@ function plugOf(): Plug {
         calls.push(`bills ${next.map((b) => b.name).join(', ')}`);
       },
     };
+  const dealOf = once((k): ReturnType<NonNullable<Plug['deal']>> => {
+    const [market, id] = k.split(' ') as [string, string],
+      t = trades.find((x) => x.id === id);
+    return live<Deal>({
+      id,
+      market,
+      side: 'long',
+      is: t ? 'closed' : 'open',
+      openedAt: t?.openedAt ?? NOW - HOUR,
+      closedAt: t?.closedAt ?? null,
+      size: '2',
+      open: t ? '0' : '2',
+      entry: priceOf(market),
+      exit: t ? priceOf(market) : null,
+      made: t?.result ?? '0',
+      fees: '0',
+      funding: '0',
+      net: t?.result ?? '0',
+      steps: [],
+      fills: [],
+      asks: false,
+      gaps: [],
+    });
+  });
   const linkTo = once((market) => live(`https://trade.example/${market}`));
   const fields: Partial<Plug> = {
     who: live({ as: 'person', name: 'Ada', blocked: null }),
@@ -453,6 +488,7 @@ function plugOf(): Plug {
       ),
     ),
     bills: bills_,
+    deal: (market, id) => dealOf(`${market} ${id ?? 'now'}`),
     candles: once(() => ({ ...live([]), older: async () => false })),
     seen: partial<NonNullable<Plug['seen']>>({
       account: live(account),
@@ -481,7 +517,14 @@ function plugOf(): Plug {
     insights: live([]) as never,
     glance: live([]) as never,
     events: live([]),
-    whatIf: () => ({ equity: '900', change: '-100', openProfit: '1', free: '400', positions: [] }) as never,
+    whatIf: (at: object) =>
+      ({
+        equity: '900',
+        change: Object.keys(at).some((m) => m.startsWith('ETH')) ? '-110' : '-100',
+        openProfit: '1',
+        free: '400',
+        positions: positions.map((p) => ({ market: p.market, profit: '5' })),
+      }) as never,
     leaving: live({ words: 'ETH has no auto-close.', stays: { stops: 1, targets: 1, orders: 4 }, ends: 0, bare: ['ETH-PERP'], fix: null }),
     preview: (d: Draft) =>
       ({
@@ -902,6 +945,7 @@ const LISTS: Page[] = [
   { k: 'line', id: 'l3' },
   { k: 'move', id: 'm3' },
   { k: 'move', id: 'm4' },
+  { k: 'move', id: 'm5' },
 ];
 const FORMS: Page[] = [
   { k: 'markets', buy: true },
@@ -955,6 +999,7 @@ const ELSE: Record<string, string> = {
   l3: 'l7',
   m3: 'm4',
   m4: 'm3',
+  m5: 'm4',
   c2: 'c1',
   trading: 'wallet',
   wallet: 'trading',
@@ -1082,6 +1127,46 @@ const starter = but((p) => ({
     activity: live<Drawn>({ days: days.slice(-3), weeks: weeks.slice(-1), trades, untold: [], lines, more: false, gaps: [] }),
   },
 }));
+/** Who comes back after two days. */
+const returned = but((p) => ({
+  daily: {
+    ...p.daily!,
+    away: live({ since: NOW - 48 * HOUR, moved: assets.slice(0, 3).map((asset) => ({ asset, from: '100', change: '0.1' })), told: [] }),
+  },
+  events: live(lines.slice(0, 3).map((l) => ({ ...l, state: 'done' as const }))) as never,
+}));
+/** Somebody with a lot of everything: more than one page of it shows at first. */
+const rich = but((p) => {
+  const ids = MORE.map(([id]) => id),
+    coins = [...holdings, ...ids.map((id) => holding(id, 'wallet', '40'))],
+    past = Array.from({ length: 45 }, (_, i) => trade(`d${i}`, ids[i % ids.length]!, 70 + i * 3, String(30 + i))),
+    all = [...assets, ...MORE.map(assetOf)],
+    told = past.map((t, i) => line(`n${i}`, t.market.split('-')[0]!, `${t.market.split('-')[0]} long closed`, 70 + i * 3, { trade: t.id }));
+  return {
+    markets: live(allMarkets),
+    positions: live([...positions, ...ids.map((id) => position(id, 'long', { day: '1' }))]),
+    holdings: live(coins),
+    trades: live([...trades, ...past]),
+    daily: {
+      ...p.daily!,
+      assets: live(all),
+      asset: once((id) => live(all.find((a) => a.id === id || a.markets.includes(id))!)),
+    },
+    seen: {
+      ...p.seen!,
+      holdings: live(coins),
+      activity: live<Drawn>({ days, weeks, trades: [...trades, ...past], untold: [], lines: [...lines, ...told], more: false, gaps: [] }),
+    },
+    money: {
+      ...p.money!,
+      places: live([
+        { ...place('trading', 'Trading', '4150'), mayLeave: '400', stuck: [{ what: 'margin', amount: '100', words: 'Holds your trades' }] },
+        place('wallet', 'Your wallet', '60020'),
+        place('spending', 'Spending', '80'),
+      ] as never),
+    },
+  };
+});
 /** Two trades closed with one press, a moment ago. */
 const closed = but(() => ({ trades: live([trade('c8', 'BTC', 0, '25'), trade('c9', 'ETH', 0, '26'), ...trades]) }));
 const hands = partial<Hands>({
@@ -1167,6 +1252,13 @@ const SCREENS: Screen[] = [
       ],
     ];
   }),
+  ['columns since you left', null, (p) => mac(<PageOf page={{ k: 'away' }} />, returned(p))],
+  ['mac home of a large account', null, (p) => mac(<GlassHome dock={null} under={false} />, rich(p))],
+  ['phone home of a large account', null, (p) => mac(<PhoneHome under={false} />, rich(p))],
+  ['mac money of a large account', null, (p) => mac(<MoneyRoom trail={[]} {...way0} />, rich(p))],
+  ['phone money of a large account', null, (p) => mac(<PhoneMoney />, rich(p))],
+  ['phone activity of a large account', null, (p) => mac(<PhoneActivity />, rich(p))],
+  ['desk settings', null, (p) => desk(<TicketOptions />, p)],
   ['mac activity of a beginner', null, (p) => mac(<ActivityRoom trail={[]} {...way0} />, starter(p))],
   ['desk after a trade', null, (p) => desktop(closed(p))],
   ['desk positions of its own margin', 'ETH', (p) => desk(<>{parts.filter((x) => x.kind === 'positions').map(boxed)}</>, alone(p))],
@@ -1227,7 +1319,7 @@ const wordsOf = (el: Element): string => {
 };
 type Thing = [kind: string, id: string, says: RegExp];
 const THINGS: Thing[] = [
-  ...COINS.map(([id, name]): Thing => ['coin', id, new RegExp(`\\b(${id}|${name})\\b`)]),
+  ...[...COINS, ...MORE].map(([id, name]): Thing => ['coin', id, new RegExp(`\\b(${id}|${name})\\b`)]),
   ['order', 'o1', /\b51,?000/],
   ['order', 'o2', /\b52,?000/],
   ['order', 'o4', /\b53,?000/],
@@ -1237,6 +1329,7 @@ const THINGS: Thing[] = [
   ['move', 'm2', /\$35\.00/],
   ['move', 'm3', /\$45\.00/],
   ['move', 'm4', /\$55\.00/],
+  ['move', 'm5', /\$65\.00/],
   ...lines.map((l): Thing => ['line', l.id, new RegExp(l.words)]),
   ['place', 'trading', /\btrading\b/i],
   ['place', 'wallet', /\bwallet\b/i],
@@ -1249,6 +1342,8 @@ const THINGS: Thing[] = [
   ['somebody', '0x' + '2'.repeat(40), /\bAlan\b/],
 ];
 const COIN_OF: Record<string, string> = Object.fromEntries(orders.map((o) => [o.id, o.market.split('-')[0]!]));
+/** What a line of the account is about: the trade it closed, or the move that brought it. */
+const OF_LINE: Record<string, string | null | undefined> = Object.fromEntries(lines.map((l) => [l.id, l.trade ?? l.move]));
 type Dest = Record<string, unknown> & {
   k?: string;
   id?: string;
@@ -1261,7 +1356,7 @@ function about(d: Dest): [string, string][] {
   const out: [string, string][] = [],
     market = d.market ?? d.draft?.market;
   if (market) out.push(['coin', market.split('-')[0]!]);
-  else if (d.id && COINS.some(([c]) => c === d.id)) out.push(['coin', d.id]);
+  else if (d.id && [...COINS, ...MORE].some(([c]) => c === d.id)) out.push(['coin', d.id]);
   if (d.id && ['order', 'move', 'line', 'paper'].includes(d.k!)) out.push([d.k!, d.id]);
   if (Array.isArray(d.draft?.orders)) for (const id of d.draft.orders) out.push(['order', id]);
   if (d.k === 'order') out.push(['coin', COIN_OF[d.id!]!]);
@@ -1300,7 +1395,9 @@ const edited = (d: Dest): unknown => d['edit'] ?? (d['popup'] as { edit?: unknow
 const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/\b(Add|Add money.*|Bringing money in.*)$/, is('add')],
   [/\bSending to somebody\b|^(Send|Send to somebody.*|New|Somebody new.*)$/, any(is('people'), is('send'), (d) => d['part'] === 'send')],
+  [/\bfor Grace\b/, is('line')],
   [/\b(Grace|Alan)\b|^Go on$/, is('send')],
+  [/^At this price\b/, is('alert')],
   [/^(Withdraw|To your wallet|Move (it )?to your wallet)$/, any(is('shift', { to: 'wallet' }), (d) => d['part'] === 'withdraw')],
   [/^(To trading|Move to trading)$/, is('shift', { to: 'trading' })],
   [/\b[Yy]our wallet to trading\b/, any(is('move'), is('shift', { from: 'wallet', to: 'trading' }))],
@@ -1364,6 +1461,7 @@ const SENDS: [RegExp, RegExp][] = [
   // What a move asks for gets that answer, and no other.
   [/^Confirm the code|^Confirm$/, /^reply m3 .*"code"/],
   [/^Go on Enter$/, /^reply m4 "go on"/],
+  [/^Sign it\b/, /^reply m5 .*"signature"/],
   [/^Call it back\b/, /^reply m1 "stop"/],
   [/^(Take off|Unfollow|Stop watching|Remove .* from)\b/, /^change .*"remove"/],
 ];
@@ -1477,7 +1575,7 @@ const rowKinds = new Map<string, string>();
 const DATE = /\b(\w+day|Today|(Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sep|Oct|Nov|Dec)[a-z]*)\b/g;
 const kindOfRow = (k: string): string => rowKinds.get(k) ?? rowKinds.set(k, plainly(k.replace(/\|\d+$/, '').replace(DATE, ''))).get(k)!;
 /** What waits for something else than a word or an amount. */
-const ASLEEP = /^(Choose who gets it|(It|Your auto-sell) stands here|U Dollars|Hold to |–$)/;
+const ASLEEP = /^(Later weeks|Choose who gets it|(It|Your auto-sell) stands here|U Dollars|Hold to |–$)/;
 /** What was pressed on each screen. */
 const pressed = new Map<string, Set<string>>();
 /** The same screen in another state, as the bare column of a page is: what it has in common with the first was pressed there, and only what is new here is pressed. */
@@ -1486,6 +1584,9 @@ const AS: Record<string, string> = {
   'phone money without moves': 'phone money',
   'mac money place trading': 'mac money',
   'mac activity of a beginner': 'mac activity',
+  ...Object.fromEntries(
+    ['mac home', 'phone home', 'mac money', 'phone money', 'phone activity'].map((x) => [`${x} of a large account`, x]),
+  ),
   'mac look at a sale': 'mac coin SOL',
   'mac trade as a link': 'mac coin ETH',
   'mac order without an answer': 'mac coin ETH',
@@ -1495,6 +1596,7 @@ const AS: Record<string, string> = {
 };
 /** Presses everything on the screen, also what comes only through a press, and holds each button to its words. */
 async function pressAll(page: string | null, screen: string): Promise<string[]> {
+  const mine = /\bline (l\d+)$/.exec(screen)?.[1];
   const wrong: string[] = [],
     done = new Set<string>(pressed.get(AS[screen] ?? screen.replace(/^columns/, 'mac'))),
     /** What came only through a press, by that press. */
@@ -1622,6 +1724,8 @@ async function pressAll(page: string | null, screen: string): Promise<string[]> 
       if (d['room'] === 'desk' && !d.market && want['coin'] && !page) wrong.push(`“${says}” goes to the desk without its market`);
       for (const [kind, id] of about(d))
         if (want[kind] && !want[kind].includes(id)) wrong.push(`“${says}” names ${want[kind]!.join(', ')} and opens ${JSON.stringify(d)}`);
+      if (mine && (d.k === 'deal' || d.k === 'move') && d.id !== OF_LINE[mine])
+        wrong.push(`“${says}” of ${mine} opens ${JSON.stringify(d)}`);
       const mean = MEANS.find(([w]) => w.test(says));
       if (mean && !mean[1](d)) wrong.push(`“${says}” opens ${JSON.stringify(d)}`);
     }
@@ -2102,7 +2206,7 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 // ---- the laws
 /** What may wait although everything is known: for something typed or chosen first, or at the end of a way. */
 const WAITS =
-  /^(Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
+  /^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
 /** How often each law had something to look at: one that never has holds nothing. */
 const met = { screens: 0, keys: 0, fields: 0, pairs: 0, sliders: 0, again: 0, now: 0, clears: 0, sets: 0, ends: 0, answers: 0, rows: 0 };
 // Catches: a button that opens another coin, order, move, line or person than it names, keeps the one from before, stays dead after what it waited for came, or a second press, Enter, Escape or an arrow that does something else; the types are right either way, and the tests of one screen press only their own buttons.
@@ -2588,6 +2692,36 @@ it.each(SEARCHES)('%s: the button of an answer does what Enter does', async (nam
     }
   expect(ways).toEqual([]);
 });
+// Catches: a “Back” of the search that keeps the question, and a search that stays closed under what is typed after Escape; each search has its own.
+it.each(SEARCHES)('%s: the search goes one step back, and opens again under what is typed', async (name, draw) => {
+  wayBack();
+  await show(draw(plugOf()));
+  const over = (): string => wordsOf((name === 'desk' ? modal() : (lies() ?? box.querySelector('.found'))) ?? document.createElement('b'));
+  if (name === 'desk')
+    for (const how of ['Back', 'Escape']) {
+      const field = await ask(name, 'remove alert'),
+        was = over();
+      await key(field, 'Enter');
+      await settle();
+      const asks = over();
+      if (how === 'Back') await press(here('button').find((b) => /^Back\b/.test(wordsOf(b)))!);
+      else await escape();
+      await settle();
+      expect([how, asks !== was, over()]).toEqual([how, true, was]);
+      await leaveSearch(name);
+    }
+  else {
+    const field = await ask(name, 'btc'),
+      was = over();
+    await escape();
+    await escape();
+    await settle();
+    act(() => field.focus());
+    await typeIn(field, 'btc');
+    await settle();
+    expect(over()).toBe(was);
+  }
+});
 const OFFERS = ['quick', 'idea', 'fline', 'commandFoot', 'inksearch', 'inkbody', 'a-none', 'fr', 'clear', 'look-do'];
 /** What a word of the search leads to, as the page that opens calls itself. */
 const LEADS: [RegExp, RegExp][] = [
@@ -2750,7 +2884,7 @@ it('the line through time: left is the past, right is “if”, and whatever is 
 });
 
 /** The desk has rooms where the others have pages, a list can offer the page or the form, and “Review” is one step of every form. */
-const TWO = /^(Go on Enter|Send|Withdraw|Buy|Sell|Markets|Review( Enter| · .*)?)$|^… (▲ Long|▼ Short)|^… … #|-PERP\b/;
+const TWO = /^(Go on Enter|Send|Withdraw|Buy|Sell|Markets|Review( Enter| · .*)?)$|^… (▲ Long|▼ Short)|^… (… #|long [+−])|-PERP\b/;
 // Catches: a button that opens another page, form, side or room than the same words on every other screen; each screen has its own code for them, and no other test looks at two screens at once.
 it('the same words lead to the same place, on whatever screen they stand', () => {
   const wrong: string[] = [];
