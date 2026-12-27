@@ -1,0 +1,6 @@
+await page.setViewportSize({ width: 1536, height: 864 }); await page.goto(new URL('/trade/futures/SOL-PERP', page.url()).href, { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(8000);
+const see = async () => (await page.evaluate(() => document.querySelector('.orderForm')?.innerText.replace(/\s+/g, ' ') ?? 'no form')).slice(0, 420);
+const stop = page.getByRole('checkbox', { name: /Auto-sell/ }).filter({ visible: true }).first(); await stop.uncheck({ timeout: 3000 }).catch((e) => print('stop', String(e).slice(0, 120)));
+await page.getByRole('button', { name: 'Max', exact: true }).first().click({ timeout: 3000 }).catch((e) => print('max', String(e).slice(0, 120))); await page.waitForTimeout(1500); print(await see());
+await page.getByRole('button', { name: /^Review/ }).filter({ visible: true }).first().click({ timeout: 3000 }).catch((e) => print('review', String(e).slice(0, 120))); await page.waitForTimeout(2500); await t.snap('big-review');
+print(await page.getByRole('button').filter({ visible: true }).evaluateAll((all) => all.map((x) => x.innerText.trim().replace(/\s+/g, ' ')).filter((x) => /Hold|Confirm|Buy|Long|Allow|Open/.test(x)).join(' | ')));
