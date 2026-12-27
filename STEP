@@ -1,2 +1,2 @@
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(7000);
-await t.snap('home-with-sol');
+await page.mouse.click(631,444); await page.waitForTimeout(5000);
+await t.snap('sol-page'); print(page.url());
