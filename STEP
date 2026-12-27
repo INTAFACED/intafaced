@@ -1,1 +1,1 @@
-let n = 0; globalThis.N = () => n; page.on('load', () => n++); print(page.url(), await t.snap('home'));
+let n = 0; globalThis.N = () => n; page.on('load', () => n++); const s = Date.now(); await t.go('/trade/futures'); print('desk', Date.now() - s, 'ms, loads', N()); print(await t.snap('desk')); await kit.clock(new Date(Date.now() + 30_000).toISOString()); print('clock moved', await page.evaluate(() => new Date().toISOString())); await t.go('/money'); print(page.url(), await t.snap('money'));
