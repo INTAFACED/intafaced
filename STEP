@@ -13,14 +13,14 @@ const venueId = (await call('/venue')).venue.id;
 const copyInto = async (owner, fits) => {
   const account = { venueId, owner, subAccount: null };
   const seen = new Set();
-  for (const coin of ['SOL', 'HYPE', 'ETH', 'BTC']) for (const one of (await info({ type: 'recentTrades', coin })) ?? []) for (const u of one.users ?? []) seen.add(u);
+  for (const coin of ['DOGE','XRP','SUI','LINK','AVAX','LTC','ADA','NEAR','SOL','HYPE','ETH','BTC']) for (const one of (await info({ type: 'recentTrades', coin })) ?? []) for (const u of one.users ?? []) seen.add(u);
   let picked = null;
-  for (const u of [...seen].slice(0, 60)) {
+  for (const u of [...seen].slice(0, 160)) {
     const state = await info({ type: 'clearinghouseState', user: u });
     const open = state?.assetPositions?.length ?? 0;
-    if (!(Number(state?.marginSummary?.accountValue ?? 0) > 300) || open < 1 || open > 12) continue;
+    if (!(Number(state?.marginSummary?.accountValue ?? 0) > 60) || open < 1 || open > 12) continue;
     const n = (await info({ type: 'userFills', user: u }))?.length ?? 0;
-    await kit.wait(200);
+    await kit.wait(120);
     if (fits(n)) { picked = { u, n, open }; break; }
   }
   if (!picked) throw new Error('nobody fits');
@@ -31,7 +31,7 @@ const copyInto = async (owner, fits) => {
   return `${picked.n} trades told, ${picked.open} open`;
 };
 const few = globalThis.few ?? (globalThis.few = await kit.another('laptop', 'few'));
-print('few:', await copyInto(few.user, (n) => n > 0 && n <= 40));
+print('few:', await copyInto(few.user, (n) => n > 0 && n <= 150));
 const people = { many: t, few };
 const watch = () => {
   const said = (window.__said = {});
