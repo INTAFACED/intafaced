@@ -1,7 +1,33 @@
-const names = () => page.evaluate(()=>[...document.querySelectorAll('button')].filter(e=>e.getClientRects().length && !/item soon/.test(e.className)).map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').slice(0,30)).slice(0,45).join(' | '));
-for (const size of ['laptop','phone']) {
+const SEL = '.stage[role=dialog], .sh.on';
+const lies = () => page.locator(SEL).last();
+const active = () => page.evaluate(() => { const e = document.activeElement; return e ? `${e.tagName}.${String(e.className).slice(0,25)} "${(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').slice(0,30)}"` : 'none'; });
+const goRoom = async (room) => { await page.locator('button',{hasText:new RegExp('^'+room+'$')}).filter({visible:true}).first().click(); await page.waitForTimeout(1500); };
+const run = async (size, room, openers, ways = ['cross','Escape','Back']) => {
   t = await home(size); page = t.page;
-  for (const room of ['Money','Markets','Activity']) { await page.locator('button',{hasText:new RegExp('^'+room+'$')}).filter({visible:true}).first().click(); await page.waitForTimeout(2500); print(size, room, await names()); await t.snap(room); }
-  await page.locator('button',{hasText:/^Home$/}).filter({visible:true}).first().click(); await page.waitForTimeout(1000);
-  await page.getByRole('button',{name:/^Your account/}).first().click(); await page.waitForTimeout(2500); print(size, 'account', await names(), await page.locator('.stage[role=dialog], .sh.on').count()); await t.snap('account'); await page.keyboard.press('Escape');
-}
+  if (room !== 'Home') await goRoom(room);
+  for (const [name, re] of openers) {
+    const out = [];
+    for (const how of ways) {
+      try {
+        const b = await page.locator('button').filter({ hasText: re }).filter({ visible: true }).first().elementHandle({ timeout: 8000 })
+          .catch(async () => await page.getByRole('button', { name: re }).filter({ visible: true }).first().elementHandle({ timeout: 2000 }));
+        await b.focus(); await page.keyboard.press('Enter');
+        await lies().waitFor({ state: 'visible', timeout: 12000 });
+        await page.waitForTimeout(1500);
+        const inside = await lies().evaluate(n => n.contains(document.activeElement));
+        const title = await lies().evaluate(n => (n.getAttribute('aria-label') || n.querySelector('h2,.c-name b,.s-head b')?.textContent || n.innerText).replace(/\s+/g,' ').slice(0,30));
+        if (how === 'cross') { await lies().locator('.x,.sh-x').filter({visible:true}).first().focus(); await page.keyboard.press('Enter'); }
+        else if (how === 'Escape') await page.keyboard.press('Escape');
+        else await page.goBack();
+        await page.waitForTimeout(1800);
+        const open = await page.locator(SEL).count();
+        const back = await b.evaluate(e => e === document.activeElement);
+        out.push(`${how}: "${title}" inside=${inside} open=${open} back=${back}${back ? '' : ' now=' + await active() + ' connected=' + await b.evaluate(e => e.isConnected)}`);
+        if (open) { await page.keyboard.press('Escape'); await page.waitForTimeout(1000); }
+      } catch (e) { out.push(`${how}: ERR ${String(e.message).split('\n')[0].slice(0, 120)} now=${await active()}`); break; }
+    }
+    print(size, room, name, out);
+  }
+};
+await run('laptop','Money', [['MoveToWallet', /^Move it to your wallet/], ['SomebodyNew', /^Somebody new/], ['Withdraw', /^Withdraw$/], ['Send', /^Send$/], ['AddMoney', /^Add money/], ['TradeWithIt', /^Trade with it/], ['BitcoinRow', /^Bitcoin/], ['AddBill', /Add bill/]]);
+await run('laptop','Activity', [['AddMoney', /^Add money/], ['BuyACoin', /^Buy a coin to own/]]);
