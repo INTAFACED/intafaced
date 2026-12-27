@@ -84,6 +84,7 @@ import { Pane } from './pool.tsx';
 import { Scrub } from './scrub.tsx';
 import { useKept } from '../columns/kept.ts';
 import { Today, useVisits } from '../columns/today.tsx';
+import { ItsPast } from './its-past.tsx';
 import { Again, Offer, useTen } from './ten/offer.tsx';
 
 export const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
@@ -515,6 +516,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <p className="words">They can’t be read right now. They may still be open.</p>
         </Pane>
       ) : null}
+      {reading && !scenario ? <ItsPast /> : null}
       {!reading?.snapshot && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
       {reading && oneLineMode ? (
         <Pane className="ft-ways" label="This account">

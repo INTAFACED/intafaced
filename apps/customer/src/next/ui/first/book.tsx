@@ -1040,7 +1040,7 @@ type Ahead = ReturnType<NonNullable<ReplayPart['ahead']>>;
 const NOBODY_LOOKED: Ahead = still<Time | null>({ is: 'unknown', why: '' }),
   UNHELD: Live<ReplayHeld> = still<ReplayHeld>({ is: 'unknown', why: '' });
 /** The ten minutes of an account that was only read are looked for as soon as it stands here: whoever asks for them has them at once. */
-function useAhead(): { began: Known<Time | null>; held: ReplayHeld | null } {
+export function useAhead(): { began: Known<Time | null>; held: ReplayHeld | null } {
   const { original, state } = useReading()!;
   const found = state?.at === 'read' ? state.found : null,
     [address, book, replay] = [found?.address ?? null, found?.book ?? null, original.replay];

@@ -34,6 +34,7 @@ import { dealOfPage, pressedIn } from '../columns/landed.ts';
 import { Would, WouldIs } from '../glass/would.ts';
 import { Dock, type Room } from './dock.tsx';
 import { PhoneHome } from './home.tsx';
+import { toItsPast } from './its-past.tsx';
 import { Opens, applyOpen, tellOpen, type Any, type Open } from './opens.ts';
 import { Pin } from './pin.tsx';
 import { Pool } from './pool.tsx';
@@ -281,6 +282,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   const visit = useCallback(
     (r: PhoneRoom): void => {
       if (r !== 'ten' && leave && elsewhere?.({ room: r })) {
+        if (r === 'activity' && now.current === 'home' && toItsPast()) return;
         leave({ room: r });
         return;
       }

@@ -1128,6 +1128,24 @@
 .ph .ft-finding > .press {
   --bh: 44px;
 }
+/* What the account did before. */
+.ph .its-past {
+  scroll-margin-top: calc(var(--top) + 56px);
+  outline: 0;
+}
+.ph .its-all {
+  display: block;
+  width: 100%;
+  height: 44px;
+  color: var(--w2);
+  font-size: 13px;
+  text-align: center;
+}
+.ph .its-all:focus-visible {
+  outline: 2px solid rgb(var(--t1));
+  outline-offset: -4px;
+  border-radius: var(--r);
+}
 /* The price of a tried stop, under the sentence that answers to it. */
 .ph .ft-try {
   display: flex;
