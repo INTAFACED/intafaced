@@ -1,1 +1,1 @@
-const q = await t.ctx.newPage(); await q.goto('https://desks.local-test.invalid/'); await kit.wait(1500); print(q.url(), (await q.locator('body').innerText()).slice(0, 100).replace(/\n/g, ' ')); await q.screenshot({ path: '/tmp/desks.png' }); await q.close();
+const x = await kit.another('laptop', 'second'); print('somebody else', x.user.slice(0, 4), x.page.url(), await x.snap('desk')); await page.getByRole('button', { name: 'Nothing has this name' }).click({ timeout: 1500 });
