@@ -1,7 +1,9 @@
 t = await home();
-await t.page.getByRole('button', { name: /^Review/ }).last().click({ timeout: 6000 });
+await t.page.getByRole('textbox', { name: /You pay/ }).fill('0.31 hype');
 await t.page.waitForTimeout(1500);
-const hold = t.page.getByRole('button', { name: /hold|buy .*hype/i }).last();
+await t.page.getByRole('button', { name: /Review/ }).last().click({ timeout: 5000 });
+await t.page.waitForTimeout(1500);
+const hold = t.page.getByRole('button', { name: /hold/i }).last();
 print(await hold.textContent());
 const b = await hold.boundingBox();
 await t.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
