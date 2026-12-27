@@ -9,6 +9,9 @@
  *
  * WALK_WITHIN=<seconds>: a start that takes longer gives up.
  *
+ * The pages beside the app (partner desks, payouts, the trader's record) run there as on the beta, on their practice networks. A step opens
+ * them under the beta's own addresses, which become names of that machine on the way.
+ *
  * The person has allowed trading already, as somebody who used the app before. With --untouched they have only signed up.
  *
  * A tester's steps are commits on its own branch walks/<this computer>-<n>, and its answers are artifacts of that run
@@ -240,6 +243,7 @@ async function start({ out, branch, commit: wanted, untouched, first = null, say
     const dollars = said.pop();
     say(
       `READY: tester ${n} on a GitHub machine, on ${branch ?? 'commit'} ${app.slice(0, 7)}, a new person with ${dollars} play dollars. ` +
+        `The pages beside the app stand there too: ${BESIDE.map((name) => `https://${name}.intafaced.com`).join(', ')} (payouts needs a minute). ` +
         `Next: do ${n}, with await t.snap('name') for a picture and t = await home('phone') for the phone. It closes itself after 15 minutes without a step. Pictures: ${out}. ${run.html_url}`,
     );
     if (said.length) say(`The first person didn't get in, which can be a fault of the app:\n${said.join('\n')}`);
