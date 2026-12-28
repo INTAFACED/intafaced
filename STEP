@@ -1,0 +1,6 @@
+const phone = await home('phone');
+await t.long('BTC', 4000, { stop: 58000, target: 63000 });
+for (const one of [t, phone]) for (const [q, name] of [['what would a 10% drop cost me', 'drop'], ['what changed since yesterday', 'yesterday'], ['what does a trade cost', 'fees']]) {
+  await one.page.goto(kit.PUBLIC + '/home'); await one.settle();
+  await one.ask(q).then(print, () => print('it opened on the page')); await kit.wait(2000); await one.snap(name);
+}
