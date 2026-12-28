@@ -82,7 +82,10 @@ describe('somebody who is being shut out at this very moment', () => {
       (firm) => w.call('POST', `/v1/payouts/${id}/take-up`, { key: firm.key }),
       async (firm) => {
         ({ id } = await w.create(firm, w.people(1)));
+        // Only one that was offered for signing can come back. Any other is over for good as soon as it is withdrawn.
+        await w.ok('POST', `/v1/payouts/${id}/request`, { key: firm.key, body: { version: 1, acceptWarnings: 0 } });
         await w.ok('POST', `/v1/payouts/${id}/withdraw`, { key: firm.key });
+        expect(await w.sql`SELECT state FROM payouts WHERE id = ${id}`).toEqual([{ state: 'withdrawn' }]);
       },
     );
     expect(answer).toMatchObject(shutOut);
