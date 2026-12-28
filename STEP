@@ -4,10 +4,12 @@ const bar = (pg) => pg.evaluate(() => {
 });
 const watchBar = async (pg, ms) => { const seen = []; for (const end = Date.now() + ms; Date.now() < end; await pg.waitForTimeout(60)) { const s = await bar(pg).catch(() => ''); if (s && seen.at(-1) !== s) seen.push(s); } return seen; };
 const ph = await home('phone'); const p = ph.page; const base = 'https://app.local-test.invalid';
-for (const w of [360, 390, 430]) {
-  await p.setViewportSize({ width: w, height: 844 });
-  const h = await ph.holdBack('balances');
-  await p.goto(base + '/coin/SOL'); print(w, 'held:', await watchBar(p, 6000)); if (w === 390) await ph.snap('sol-held');
-  print(await h.letGo().catch(e=>e.message)); print(w, 'after:', await watchBar(p, 4000)); if (w === 390) await ph.snap('sol-read');
-}
-await p.setViewportSize({ width: 390, height: 844 });
+const h = await ph.holdBack('balances'); await p.goto(base + '/coin/SOL'); await p.waitForTimeout(4000);
+const dots = p.locator('button').filter({ hasText: /^(…|⋯|···)$/ }).or(p.getByRole('button', { name: /more|other/i })).filter({visible:true}).last();
+await dots.click(); await p.waitForTimeout(1500);
+print('list while reading:', (await p.getByRole('button').or(p.getByRole('menuitem')).filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\n/g,' ')).filter(Boolean));
+await ph.snap('dots-held');
+await h.letGo(); await p.waitForTimeout(3000);
+print('list after read:', (await p.getByRole('button').or(p.getByRole('menuitem')).filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\n/g,' ')).filter(Boolean));
+await ph.snap('dots-read');
+for (const c of ['SP500','HYPE','SOL','BTC']) { await page.goto(base + '/coin/' + c); await page.waitForTimeout(5000); print(c, (await page.locator('body').innerText()).replace(/\n+/g,' ').match(/(A long of \$1,000 \w+.{0,30}|How it moves.{0,200})/g)); await t.snap('coin-' + c); }
