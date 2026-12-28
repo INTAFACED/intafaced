@@ -11,6 +11,7 @@ import { whoseRates } from './cost-rows.ts';
 import { Costs } from './money-lately.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T;
 const live = <T,>(value: T): Live<T> => still<T>({ is: 'known', value, at: 0 });
 const market = (id: string, group: Market['group'], name: string | null = null): Market => ({ id, group, name, kind: 'perp' }) as Market;
 const MARKETS = [
@@ -37,13 +38,17 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 function show(trading: Fees['trading']): HTMLElement {
-  const plug = {
-    markets: live(MARKETS),
-    money: { fees: live<Fees>({ trading, volume: null, next: null, agreed: null }), ways: live([]) } as unknown as Money,
-  } as unknown as Plug;
+  const fees = live<Fees>({ trading, volume: null, next: null, agreed: null });
+  const plug = partial<Plug>({ markets: live(MARKETS), money: partial<Money>({ fees, ways: live([]) }) });
   const box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
-  act(() => root!.render(<HouseIs.Provider value={{ plug } as unknown as House}>{<Costs />}</HouseIs.Provider>));
+  act(() =>
+    root!.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <Costs />
+      </HouseIs.Provider>,
+    ),
+  );
   return box;
 }
 
