@@ -1,6 +1,6 @@
 page=t.page;
-let all=new Map();
-const h = async r=>{ try{ if(!/\/api\/v1\/(together|venue\/markets)/.test(new URL(r.url()).pathname)) return; const j=await r.json(); const walk=o=>{ if(Array.isArray(o)) o.forEach(walk); else if(o&&typeof o==='object'){ if(o.funding?.value?.rate && (o.symbol||o.market)) all.set(o.symbol||o.market, Number(o.funding.value.rate)*86400/o.funding.value.intervalSeconds); Object.values(o).forEach(walk);} }; walk(j); }catch{} };
-page.on('response', h);
-await page.goto(new URL('/markets', page.url()).href); await page.waitForTimeout(20000); page.off('response', h);
-print(all.size, [...all].sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,6));
+await t.go('/');
+for (const c of ['INIT','SAGA']) { try { print((c==='INIT' ? await t.short(c, 100) : await t.long(c, 100)).slice(0,300)); } catch(e) { print(c, e.message.slice(0,300)); continue; }
+  await page.keyboard.press('Escape');
+  await page.goto(new URL('/coin/'+c, page.url()).href); await page.waitForTimeout(12000);
+  print(c,'RISKS:', (await page.locator('.risk').allInnerTexts()).join(' || ')); break; }
