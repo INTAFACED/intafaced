@@ -195,6 +195,7 @@ export const bootScript = (
   // Until the files are here a frame of that page stands (\`next/frame/\`), for everybody who doesn't come from the film. The desk's asks for its other half
   // itself, and on a first visit for its letters. The name of this script is the version: it holds the names of all files.
   if (isNew && !held) {
+    document.documentElement.classList.add('comes-new');
     var first = document.createElement('script');
     first.type = 'module';
     first.crossOrigin = '';
