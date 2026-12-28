@@ -1,19 +1,7 @@
-const ask = async (q, name) => {
-  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await page.keyboard.press('Control+k');
-  const box = page.getByRole('combobox', { name: /Search or say/ }).first();
-  await box.fill(q); await page.waitForTimeout(3500);
-  const said = await page.evaluate(() => { const i = document.activeElement; let e = i; for (let k = 0; k < 7 && e.parentElement; k++) { e = e.parentElement; if (e.innerText.length > 60) break; } return e.innerText.slice(0, 1200); });
-  print(`--- ${q}\n${said}`);
-  if (name) await t.snap(name);
-};
 t = await home('phone'); page = t.page;
 await t.go('/'); await page.waitForTimeout(2000);
-print(await t.long('XRP', 300, { stop: false }));
-t = await home('laptop'); page = t.page; await t.go('/'); await page.waitForTimeout(4000);
-print('=== laptop home, a trade without an auto-sell beside');
-print((await page.locator('body').innerText()).slice(0, 700));
-await t.snap('l-home-nostop');
-await ask('What needs me?', 'l-needs-nostop');
-await ask('what did my stop save me', 'l-stop-q');
-await ask('Am I safe?');
+await page.getByRole('button', { name: /^Solana|SOL/ }).first().click().catch(e=>print(e.message.slice(0,200)));
+await page.waitForTimeout(4000);
+print((await page.locator('body').innerText()).slice(0, 600));
+print(await page.evaluate(() => [...document.querySelectorAll('svg, canvas')].map(e => { const r = e.getBoundingClientRect(); return [e.tagName, e.parentElement?.className?.toString().slice(0,40), Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }).filter(x => x[4] > 200 && x[5] > 100)));
+print(page.url().replace(/.*invalid/, ''));
