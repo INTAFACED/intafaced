@@ -31,6 +31,11 @@ const BARE: Readonly<Record<string, string>> = {
 
 /** What was said first and taken back: that figure may go. */
 export const CORRECTED: readonly Way[] = [
+  // "Let the Hype sell order stand but cancel the rest".
+  way(
+    `^(?:please |bitte )?(?:let|leave|keep|lass|behalt)(?:e)? ${MY}${X}(?:[- ](?:sell|buy|limit|verkaufs?|kauf))?[- ]?(?:order|bid|auftrag)?(?: (?:stand|stay|alone|in|standing|waiting|be|stehen|drin))?,? (?:(?:but|and|aber|und) )?(?:cancel|kill|delete|remove|storniere?|lösche?) (?:all )?(?:the |die |den )?(?:rest|others?|other (?:orders|ones)|everything else|anderen?|alles andere)${END}`,
+    (g) => `cancel all orders except ${g['x']!}`,
+  ),
   // "10 dollars profit is enough", "I'd be happy with 30 dollars profit".
   way(
     `^(?:(?:for |on |with |bei |beim )?${MY}${X}${T}[:,]? )?(?:i[’\\x27]?d be (?:happy|fine|ok) with |mir reichen |ich bin mit )?(?<n>${MONEY}) (?:profit|gain|gewinn|plus)(?: (?:is|are|would be) (?:enough|fine|plenty)(?: for me)?| reich(?:t|en)(?: mir)?| zufrieden)?(?: (?:on|bei|beim|with) ${MY}${X.replace('<x>', '<x2>')}${T})?${END}`,

@@ -27,6 +27,55 @@ const MY = '(?:my |the |mein(?:e[nmrs]?)? |den |die |das |dem )?',
     `${FRONT}(?:i want )?${MY}${X}${KIND} (?:to be|should be|has to be|soll) ${ONLY}(?:${N}|worth ${ONLY}(?:${N.replace('<a>', '<a2>').replace('<b>', '<b2>')}|(?<c>\\d[\\d.,]*\\d)))(?: (?:groß|wert|big|worth))*(?: sein)?${BACK}`,
   ].map((one) => new RegExp(one, 'iu'));
 
+/** "Get Nvidia up to 8 shares", "Hype-Position auf 5 Stück", "get my XRP stack to 1000": how many there are to be, and not how many come or go. */
+const UNIT =
+    '(?: ?(?<r>shares?|coins?|aktien?|münzen|stück|units?|contracts?|kontrakte|pieces|ounces?|barrels?|unzen?|btc|eth|sol|xrp|bitcoins?|ether|solana))?',
+  HOARD = '(?<h>[- ](?:coins?|münzen|stack|holdings?|bestand|stash|spot|bag|coinbestand))?',
+  UPDOWN = '(?:back |down |up |bitte |wieder |runter |hoch |zurück |nur (?:noch )?)*',
+  Q = '(?<q>\\d[\\d.,]*\\d|\\d)',
+  SO_BIG: readonly RegExp[] = [
+    `${FRONT}(?:${VERB}|round|top|fill|stock|aufstock\\p{L}*|set|put|setz(?:e)?) ${MY}${X}${HOARD}${KIND} ${UPDOWN}(?:to|auf) ${ONLY}${Q}${UNIT}(?: ${AFTER}| aufrunden| auffüllen)?${BACK}`,
+    `${FRONT}${MY}${X}${HOARD}${KIND} ${UPDOWN}(?:to|auf) ${ONLY}${Q}${UNIT}(?: (?:${AFTER}|aufrunden|auffüllen))${BACK}`,
+    `${FRONT}${MY}${X}${HOARD}(?<k>[- ](?:trade|position|long|short)) ${UPDOWN}(?:to|auf) ${ONLY}${Q}(?: ?(?<r>shares?|coins?|aktien?|münzen|stück|units?))${BACK}`,
+    `${FRONT}make ${MY}${X}${HOARD}${KIND} ${ONLY}${Q}${UNIT} (?:big|in size|in total)${BACK}`,
+    `${FRONT}(?:i want )?${MY}${X}${HOARD}${KIND} (?:to be|should be|has to be|soll) ${ONLY}${Q}${UNIT}(?: (?:groß|big))?(?: sein)?${BACK}`,
+  ].map((one) => new RegExp(one, 'iu')),
+  FEWER =
+    /(?<!\p{L})(?:reduce|trim|cut|lower|shrink|down|\p{L}*reduzier\p{L}*|verringer\p{L}*|\p{L}*verkleiner\p{L}*|senk\p{L}*|kürz\p{L}*|runter\p{L}*|herunter|abbauen|only|nur)(?!\p{L})/iu,
+  LARGER =
+    /(?<!\p{L})(?:raise|increase|grow|up|top|round|fill|erhöh\p{L}*|vergrößer\p{L}*|\p{L}*aufstock\p{L}*|stock\p{L}*|hoch\p{L}*|rauf|aufrunden|auffüllen|ausbauen)(?!\p{L})/iu;
+export function soBig(s: Mine, look: Look, all: readonly Market[], sentence: string): string {
+  if (sentence.length > 120 || s.unread) return sentence;
+  const said = compileSpokenNumbers(sentence),
+    g = SO_BIG.map((one) => one.exec(said)?.groups).find((x) => x);
+  if (!g || /\d ?(?:%|percent|prozent|x|fach|\$|dollars?|bucks)(?!\p{L})|\$/iu.test(said)) return sentence;
+  const base = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
+    ids = new Set(take(`my ${g['x']!}`, all).coins.flatMap((c) => c.ms.map((m) => base(m.id)))),
+    p = g['h'] ? undefined : s.pos.find((one) => ids.has(base(one.market))),
+    c = g['k'] || s.coinsUnread ? undefined : s.coins.find((one) => ids.has(base(one.market))),
+    is = (g['k'] ?? '').trim().replace('-', '').toLowerCase();
+  // Both of the same name: then it is asked which. And a trade the other way isn't the one that was named.
+  if (!p === !c || (!g['k'] && !g['h'] && s.coinsUnread)) return sentence;
+  if (p && ((is === 'long' && p.dir !== 1) || (is === 'short' && p.dir !== -1))) return sentence;
+  const has = p ? p.size : c!.amount,
+    mark = look.mark(p ? p.market : c!.market),
+    wanted = parse(g['q']!.replace(/[.,](?=\d{3}(?!\d))(?<!(?<![\d])0[.,])/g, '').replace(',', '.'));
+  if (!mark || wanted <= ZERO || wanted === has) return sentence;
+  // Without its unit it may be dollars: taken for so many only where dollars make no sense.
+  const near = (one: bigint, other: bigint): boolean => one * 10n >= other && one <= other * 10n;
+  if (!g['r'] && (!near(wanted, has) || near(wanted, mul(has, mark)))) return sentence;
+  if ((wanted > has && FEWER.test(said)) || (wanted < has && LARGER.test(said))) return sentence;
+  const name = base(p ? p.market : c!.market),
+    by = text(wanted > has ? wanted - has : has - wanted);
+  return p
+    ? wanted > has
+      ? `add ${by} ${/^(?:BTC|ETH|SOL|XRP|DOGE|LINK|HYPE)$/.test(name) ? name : 'shares'} to my ${name} trade`
+      : `close ${by} of my ${name} trade`
+    : wanted > has
+      ? `buy ${by} ${name} coins`
+      : `sell ${by} of my ${name} coins`;
+}
+
 /** "Buy Tesla back at 370": out of the short they have, and with none it is bought. */
 const BACK_AGAIN: readonly RegExp[] = [
   `${FRONT}buy (?:back ${MY}(?:(?<n>\\d[\\d.,]*|half|all)(?: of)? (?:of )?(?:my |the )?)?${X}|${MY}(?:(?<n2>\\d[\\d.,]*|half|all)(?: of)? (?:of )?(?:my |the )?)?${X.replace('<x>', '<x2>')} back)(?<c> (?:coins?|short|trade|position))?(?<e>(?: (?:at|for|if|when) .*)?)${BACK}`,
@@ -96,10 +145,10 @@ export function farOff(look: Look, all: readonly Market[], sentence: string): st
 }
 
 export function sized(s: Mine, look: Look, all: readonly Market[], sentence: string): string {
-  if (sentence.length > 140 || s.unread || !s.pos.length) return sentence;
+  if (sentence.length > 140 || s.unread) return sentence;
   const said = compileSpokenNumbers(sentence),
     g = TO.map((one) => one.exec(said)?.groups).find((x) => x);
-  if (!g) return sentence;
+  if (!g) return soBig(s, look, all, sentence);
   const base = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
     ids = new Set(take(`my ${g['x']!}`, all).coins.flatMap((c) => c.ms.map((m) => base(m.id)))),
     p = s.pos.find((one) => ids.has(base(one.market))),
