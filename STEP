@@ -1,6 +1,16 @@
 const s = globalThis.second;
-await s.page.goto('https://app.local-test.invalid/home'); await kit.settlePage(s.page);
-print(await s.out(300).catch(e=>e.message));
-await kit.wait(30000);
-await s.page.goto('https://app.local-test.invalid/money'); await kit.settlePage(s.page); await kit.wait(5000);
-print((await s.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Your wallet( \| Only you have the key)? \| \$[\d,]+\.\d\d/)?.[0]);
+const a = await open('laptop'), p = a.page;
+await p.goto('https://app.local-test.invalid/money'); await kit.settlePage(p);
+await s.page.goto('https://app.local-test.invalid/money'); await kit.settlePage(s.page); await kit.wait(3000);
+await s.page.getByRole('button',{name:/^Send to 0x/}).filter({visible:true}).first().click(); await kit.wait(1500);
+const r = s.page.getByRole('region',{name:'Move, send, add'});
+await r.getByRole('textbox',{name:/Amount/}).fill('200');
+await r.getByRole('button',{name:'Your wallet',exact:true}).click(); await kit.wait(2500);
+await r.getByRole('button',{name:/^Review/}).click(); await kit.wait(2500);
+const four = r.getByRole('textbox',{name:/last four characters/}); if (await kit.vis(four)) await four.fill(globalThis.addr.slice(-4));
+await kit.wait(1500);
+const read = async () => (await p.locator('body').innerText()).replace(/\n+/g,' | ');
+const pick = (x) => { const top = x.match(/Your wallet( \| Only you have the key)? \| \$[\d,]+\.\d\d/)?.[0] ?? ""; const month = x.match(/Month by month.{0,330}/)?.[0]?.split(" | Save it")[0] ?? ""; const sums = x.match(/What moved lately \| [^|]*(came in|went out)[^|]*/)?.[0] ?? "(no total over the list)"; const reading = x.match(/[^|]*([Ss]till (being )?read)[^|]*/g)?.join(";") ?? ""; return [top, sums, month, reading].join(" ~ "); };
+await s.page.getByRole('button',{name:/^Hold to send/i}).filter({visible:true}).last().click({delay:1300});
+const t0 = Date.now(); print('sent (held)'); let last='';
+let snapped=false; while (Date.now()-t0 < 45000) { const v = pick(await read()); if (v!==last) { last=v; print(`${((Date.now()-t0)/1000).toFixed(1)}s: ${v}`); } if (!snapped && Date.now()-t0 > 9000) { snapped=true; await a.snap("laptop-money-waiting"); } await kit.wait(1500); }
