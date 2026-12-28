@@ -1,8 +1,0 @@
-const phone = await home('phone');
-print(await t.short('ETH', 3000, { stop: 3050 }));
-await kit.price('ETH', 3056); await kit.wait(6000); await kit.price('ETH', 3100); await kit.wait(3000);
-for (const [n, one] of [['laptop', t], ['phone', phone]]) {
-  await one.page.goto(kit.PUBLIC + '/home'); await one.settle();
-  await one.page.getByText('The price is now').first().waitFor({ timeout: 40000 }).catch(() => print(n + ': no sentence'));
-  print(n, await one.page.locator('[aria-label^="Last auto-"]').allInnerTexts()); await one.snap('short-at-main');
-}
