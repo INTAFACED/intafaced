@@ -1,4 +1,5 @@
 t = await open('phone'); page = t.page; 
-await page.getByRole('button',{name:/^Trading INTAFACED/}).click(); await page.waitForTimeout(1500);
-await t.snap('p-trading');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/Behind your open positions.{0,120}/)?.[0]);
+await t.snap('p-trading-check');
+await page.getByRole('button',{name:'Markets',exact:true}).click(); await page.waitForTimeout(2000);
+await t.snap('p-markets');
+print((await page.getByRole('button').allInnerTexts()).slice(0,30).join(' | ').replace(/\n/g,' '));
