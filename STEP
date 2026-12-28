@@ -1,4 +1,7 @@
-t = await home('phone'); page = t.page; await t.draws(90); await t.snap('home');
-print((await page.locator('body').innerText()).slice(0,900));
-await page.getByRole('tab',{name:'Money'}).or(page.getByRole('button',{name:'Money'})).first().click(); await t.draws(60); await t.snap('money');
-print('---MONEY', (await page.locator('body').innerText()).slice(0,900));
+await page.getByRole('tab',{name:'Markets'}).or(page.getByRole('button',{name:'Markets'})).first().click(); await t.draws(30);
+await page.getByRole('tab',{name:'Shares'}).click(); await t.draws(20);
+await page.getByRole('option',{name:/TSLA|Tesla/}).or(page.getByRole('button',{name:/Tesla/})).first().click(); await t.draws(40);
+await page.getByRole('button',{name:'Long',exact:true}).first().click(); await t.draws(40);
+await page.getByRole('button',{name:'$500',exact:true}).click(); await t.draws(40);
+await page.getByRole('button',{name:/^Review/}).click(); await t.draws(60); await t.snap('tsla-review');
+let y=await page.locator('body').innerText(); const i=y.indexOf('Fee'); print(y.slice(Math.max(0,y.indexOf('Long TSLA')), y.indexOf('Long TSLA')+900));
