@@ -1,9 +1,9 @@
 const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
 const sh=(c,env={})=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',maxBuffer:1<<28,timeout:560000,env:{...process.env,...env}}); return (r.stdout+r.stderr).trim();};
 const D = 'apps/customer/speed/';
-fs.writeFileSync(D + 'replay-b.mjs', fs.readFileSync(D + 'replay.mjs', 'utf8').replace("else setTimeout(go, wait);", "else { const need = !process.env.HOLD || new RegExp(process.env.HOLD).test(parts.join(' ') + ' ' + req.url); setTimeout(go, need ? wait : 8000); }"));
-fs.writeFileSync(D + 'time-b.mjs', fs.readFileSync(D + 'time.mjs', 'utf8').replace("'./replay.mjs'", "'./replay-b.mjs'"));
-const need = 'auth\\.refresh|embeddedWallet|venue/status|tickers|market-states|venue/markets|account-summary|venue/positions|venue/balances|orders/open|venue/session|trpc/me';
-const got = {}; const one = (name, env, extra = '') => { const l = sh(`node ${D}time-b.mjs --dist /tmp/d-${env.DD ?? 'mnow'} --only "phone home" --runs 3 --unlit --slow 4 --line 10,40 ${extra}`, env).split('\n').at(-1); (got[name] ??= []).push(l.replace('phone home', '').trim().replace(/\s+/g, ' ')); };
-for (let i = 0; i < 3; i++) { one('as it is', {}); one('only what Home needs is answered', { HOLD: need }); one('and asked early', { HOLD: need, DD: 'aall' }); }
-for (const [k, v] of Object.entries(got)) print(k + '\n   ' + v.join('\n   '));
+fs.writeFileSync(D + 'replay-b.mjs', fs.readFileSync(D + 'replay.mjs', 'utf8').replace("else setTimeout(go, wait);", "else { const need = !process.env.HOLD || parts.some((one) => !new RegExp(process.env.HOLD).test(one)); if (!need) globalThis.HELD = (globalThis.HELD ?? 0) + 1; setTimeout(go, need ? wait : 9000); }"));
+const all = 'notify|support/|support\\.|preferences|journal|arrivals|departures|own-moves|ownMoves|protection|accountCopy|explorer|payYourself|spaces|accountClosure|selfFreeze|compromised|fee-tier|history|funding|vault|deposits|withdrawals|dailyLoss|coolDown|entryExits|copy|withdrawal-terms|pools|amm|test-wallet-provider|pastPrices|fills|risk-mode|kyc|trpc/me';
+const got = {}; const one = (name, HOLD, runs = 2) => { const l = sh(`node ${D}time-b.mjs --dist /tmp/d-mnow --only "phone home" --runs ${runs} --unlit --slow 4 --line 10,40`, HOLD ? { HOLD } : {}).split('\n').at(-1); const s = Number(/home\s+(\d+)/.exec(l)?.[1]); (got[name] ??= []).push(s); return s; };
+one('as it is', ''); const parts = all.split('|'); const free = []; for (const p of parts) { const s = one('without ' + p, p, 1); if (s < 6000) free.push(p); else print('needed: ' + p + ' ' + s); }
+for (let i = 0; i < 3; i++) { one('as it is', '', 3); one('without all that nothing waits for', free.join('|'), 3); }
+print('free: ' + free.join('|')); for (const k of ['as it is', 'without all that nothing waits for']) print(k + ' ' + got[k].join(' '));
