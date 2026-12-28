@@ -98,6 +98,7 @@ import {
 import { agentStart, cloudSession, memoryShort, onGithub, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
 import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
+import { keepOlderFiles } from './older-files.mjs';
 import { packScripts } from './static-encoding.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
@@ -1484,27 +1485,13 @@ function ensureAdminBuilt(rebuild) {
   );
 }
 
-const OPEN_TAB_MS = 60 * 60_000;
-
-/** A page opened on the build before this one still loads its rooms by their old names, so those files stay for an hour. */
-function keepOpenTabsFiles(dist, next) {
-  const from = path.join(dist, 'assets');
-  if (!fs.existsSync(from)) return;
-  const to = path.join(next, 'assets');
-  fs.mkdirSync(to, { recursive: true });
-  for (const name of fs.readdirSync(from)) {
-    const file = path.join(from, name);
-    const stat = fs.statSync(file);
-    if (!stat.isFile() || fs.existsSync(path.join(to, name)) || Date.now() - stat.mtimeMs > OPEN_TAB_MS) continue;
-    fs.linkSync(file, path.join(to, name));
-  }
-}
-
 function swapBuild(next, dist) {
   if (!fs.existsSync(path.join(next, 'index.html'))) throw new Error(`no finished build in ${next}; ${dist} is unchanged`);
   const old = `${dist}-old`;
   fs.rmSync(old, { recursive: true, force: true });
-  keepOpenTabsFiles(dist, next);
+  // A page that is still open asks for its rooms by their old names. The beta keeps the files of a week; a stack of one's own only the latest few.
+  const home = path.join(STATE, 'older-files', path.basename(path.dirname(dist)));
+  keepOlderFiles(home, dist, next, pgDurable() ? {} : { bytes: 30 * 1024 * 1024 });
   if (fs.existsSync(dist)) fs.renameSync(dist, old);
   fs.renameSync(next, dist);
   fs.rmSync(old, { recursive: true, force: true });
