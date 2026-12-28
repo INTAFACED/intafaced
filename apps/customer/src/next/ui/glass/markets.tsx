@@ -125,6 +125,12 @@ const COLUMNS: readonly Column[] = [
   { k: 'volume', w: 62, word: 'Traded', tells: 'What was traded in 24 hours', of: (f) => num(f.volume) },
   { k: 'listed', w: 62, word: 'Here since', tells: 'Since when it trades here', of: (f) => f.listed },
 ];
+interface Sort {
+  k: Key;
+  up: boolean;
+}
+/** Until a person chooses a sort, the markets they follow stand above the others. A chosen one, this one too, holds for the whole list. */
+const UNCHOSEN: Sort = { k: 'volume', up: false };
 /** What goes first when the list is narrow. */
 const ORDER: readonly Key[] = [
   'price',
@@ -255,7 +261,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
   const why = useWhy('The market', plug.daily?.assets, plug.daily?.board),
     whyList = useWhy('Your list', plug.watchlist),
     [group, show] = useState<Group>('all'),
-    [sort, by] = useState<{ k: Key; up: boolean }>({ k: 'volume', up: false }),
+    [sort, by] = useState(UNCHOSEN),
     [hoverBus] = useState(makeHoverBus),
     /** "Yours" is shown, and what they follow isn't known: whatever stands there is not all of it. */
     listUnread = group === 'mine' && !list;
@@ -319,7 +325,9 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
         .flatMap((m) => (all ?? []).find((a) => a.markets.includes(m)) ?? [])
         .filter((a, i, l) => l.indexOf(a) === i && inside(a)),
       rest = (real.length ? real : (all ?? [])).filter((a) => inside(a) && !follow.includes(a));
-    return { follow: order(follow), rest: order(rest).slice(0, 220) };
+    const most = order(rest).slice(0, 220),
+      stars: ReadonlySet<string> = new Set(follow.map((a) => a.id));
+    return sort === UNCHOSEN ? { stars, follow: order(follow), rest: most } : { stars, follow: [], rest: order([...follow, ...most]) };
   });
   const walkable = useMemo(() => [...lines.follow, ...lines.rest], [lines]),
     now = useRef({ walkable, on, pick });
@@ -491,9 +499,10 @@ function List({
   followed,
 }: {
   group: Group;
-  lines: { follow: readonly Asset[]; rest: readonly Asset[] };
-  sort: { k: Key; up: boolean };
-  by(s: { k: Key; up: boolean }): void;
+  /** `follow` stands above `rest`. `stars`: every one they follow, wherever it stands. */
+  lines: { stars: ReadonlySet<string>; follow: readonly Asset[]; rest: readonly Asset[] };
+  sort: Sort;
+  by(s: Sort): void;
   board: Readonly<Record<string, Figures>> | null;
   paths: Paths | null;
   on: string | null;
@@ -550,7 +559,7 @@ function List({
       (group === 'mine' && followed === null ? ROW : 0) -
       12,
     beside = paths && room >= LEAST && few.some((a) => (paths[a.id]?.length ?? 0) > 1) ? paths : null;
-  const row = (a: Asset, follows: boolean): JSX.Element => (
+  const row = (a: Asset): JSX.Element => (
     <Row
       key={a.id}
       a={a}
@@ -560,7 +569,7 @@ function List({
       cols={cols}
       on={a.id === on}
       hoverBus={hoverBus}
-      follows={follows}
+      follows={lines.stars.has(a.id)}
       mine={mine.has(a.id)}
       pick={pick}
       star={star}
@@ -614,10 +623,10 @@ function List({
           if (next !== topRow) setTopRow(next);
         }}
       >
-        {lines.follow.map((a) => row(a, true))}
+        {lines.follow.map(row)}
         {lines.follow.length && lines.rest.length ? <hr /> : null}
         {restStart > 0 ? <div style={{ height: restStart * ROW }} aria-hidden /> : null}
-        {lines.rest.slice(restStart, restEnd).map((a) => row(a, false))}
+        {lines.rest.slice(restStart, restEnd).map(row)}
         {restEnd < lines.rest.length ? <div style={{ height: (lines.rest.length - restEnd) * ROW }} aria-hidden /> : null}
         {group === 'mine' && (empty || followed === null) ? (
           <Why
