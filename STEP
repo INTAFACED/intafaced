@@ -1,15 +1,10 @@
-const phone = await home('phone');
-const one = phone; let i = 0;
-for (const q of ['what would a $1,000 trade cost me','what does a $1,000 BTC trade cost','what does a trade cost','was kostet mich ein Trade über 1.000 $','what does a trade cost','buy $1,000 of BTC','what would a 10% drop cost me']) {
-  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); if (i !== 2) await kit.wait(2500);
-  const said = await one.ask(q).then(String, (e) => 'no text answer: ' + String(e.message).split('\n')[0]);
-  print(q, '→', said.replace(/\s+/g,' ').slice(0,300));
-  if (i === 2) { await kit.wait(6000); }
-  if (/drop/.test(q)) print((await one.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,250));
-  await one.snap('cost-phone-' + (i++));
+await t.page.keyboard.press('Escape');
+let i = 0;
+for (const q of ['what does a trade cost','what would a $1,000 trade cost me','was kostet mich ein Trade über 1.000 $','what does a $1,000 BTC trade cost','what would a 10% drop cost me']) {
+  await t.page.keyboard.press('Control+k'); await kit.wait(800);
+  await t.page.keyboard.press('Control+a'); await t.page.keyboard.type(q); await kit.wait(3500);
+  const said = await t.page.locator('.inkAnswer').allInnerTexts();
+  print(q, '→', said.join(' | ').replace(/\s+/g,' ').slice(0,300));
+  await t.snap('desk-cost-' + (i++));
+  await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape'); await kit.wait(500);
 }
-await t.page.goto(kit.PUBLIC + '/home'); await t.settle();
-await t.page.getByRole('button', { name: 'Open the desk' }).click(); await kit.wait(5000);
-await t.snap('desk-open');
-print('desk url', t.page.url());
-print((await t.page.getByRole('combobox').all()).length, await Promise.all((await t.page.getByRole('combobox').all()).map(c => c.getAttribute('aria-label'))));
