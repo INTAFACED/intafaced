@@ -1,5 +1,2 @@
-await page.getByRole('tab',{name:'Home'}).click().catch(()=>{}); await t.draws(20);
-print(await t.long('BTC', 20000, {stop:false, leverage:10}));
-await kit.price('BTC', 57000); await t.draws(90);
-await page.getByRole('button',{name:'Home'}).or(page.getByRole('tab',{name:'Home'})).first().click(); await t.draws(120); await t.snap('home-badday');
-print((await page.locator('body').innerText()).slice(0,1500));
+for (let i=0;i<4;i++){ await page.waitForTimeout(20000); const y=await page.locator('body').innerText(); const a=y.indexOf('Everything you have'); const b=y.indexOf('In the last 24 hours'); print('t+'+(i+1)*20+'s', y.slice(a,a+220).replace(/\n/g,' | ')); print(y.slice(b,b+160).replace(/\n/g,' | ')); print('lost today?', (y.match(/You.ve lost[^\n]*/)||['none'])[0], (y.match(/limit from tomorrow[^\n]*/)||[''])[0]); }
+await t.snap('home-badday-2');
