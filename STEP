@@ -1,26 +1,11 @@
-const cp = process.getBuiltinModule('node:child_process'), fs = process.getBuiltinModule('node:fs');
-fs.writeFileSync('apps/customer/size.mjs', `
-import { build, loadConfigFromFile, mergeConfig } from 'vite';
-import fs from 'node:fs';
-import zlib from 'node:zlib';
-const { config } = await loadConfigFromFile({ command: 'build', mode: 'production' }, 'vite.config.ts');
-let chunks = {};
-const spy = { name: 'spy', generateBundle(_, b) { for (const f of Object.values(b)) if (f.type === 'chunk') chunks[f.fileName] = Object.fromEntries(Object.entries(f.modules).map(([id, m]) => [id.replace(/^.*?(apps|packages|node_modules)\\//, '$1/'), zlib.brotliCompressSync(m.code ?? '', { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }).length])); } };
-await build(mergeConfig({ ...config, configFile: false, logLevel: 'error' }, { plugins: [spy], build: { outDir: '/tmp/dist-size', emptyOutDir: true } }));
-const { firstFiles } = await import('./deployment/first-files.mjs');
-fs.writeFileSync('/tmp/size.json', JSON.stringify({ sizes: firstFiles('/tmp/dist-size'), chunks }));
-`);
-const env = { ...process.env, NODE_ENV: 'production' };
-for (const k of Object.keys(env)) if (/^(LOCAL_STACK_|VITE_|INTAFACED_)/.test(k)) delete env[k];
-const r = cp.spawnSync('node', ['size.mjs'], { cwd: 'apps/customer', env, encoding: 'utf8', timeout: 400000 });
-fs.rmSync('apps/customer/size.mjs');
-print('build', r.status, (r.stderr || r.stdout).slice(-500));
-const s = JSON.parse(fs.readFileSync('/tmp/size.json', 'utf8'));
-print(JSON.stringify(s.sizes));
-const boot = fs.readdirSync('/tmp/dist-size/assets').find((x) => /^boot-[0-9a-f]+\.js$/.test(x));
-const text = fs.readFileSync('/tmp/dist-size/assets/' + boot, 'utf8');
-const list = text.match(/\{\s*["'`]?(?:desk|home|phone|door)["'`]?\s*:[^{}]*\}/)?.[0];
-print('LIST ' + list.slice(0, 6000));
-const first = Object.entries(s.chunks).filter(([f]) => list.includes(f.replace('assets/', '')) || fs.readFileSync('/tmp/dist-size/index.html', 'utf8').includes(f));
-const mods = {}; for (const [f, m] of first) for (const [id, n] of Object.entries(m)) mods[id] = n;
-print('MODS ' + JSON.stringify(Object.entries(mods).sort((a, b) => b[1] - a[1])));
+const fs = process.getBuiltinModule('node:fs'), cp = process.getBuiltinModule('node:child_process'), zlib = process.getBuiltinModule('node:zlib');
+if (!fs.existsSync('/tmp/dist-size/index.html')) { print('no build'); } else {
+const src = fs.readFileSync('apps/customer/deployment/first-files.mjs', 'utf8');
+const next = src.replace(/zlib\.brotliCompressSync\(bytes, \{ params: \{ \[zlib\.constants\.BROTLI_PARAM_QUALITY\]: 9 \} \}\)/, "zlib.brotliCompressSync(bytes, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 10, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length } })");
+if (next === src) print('ruler not changed');
+fs.writeFileSync('/tmp/ruler10.mjs', next.replace(/if \(process\.argv[\s\S]*$/, ''));
+const run = (f) => cp.spawnSync('node', ['--input-type=module', '-e', `import { firstFiles } from '${f}'; const t = Date.now(); console.log(JSON.stringify(firstFiles('/tmp/dist-size')), Date.now() - t);`], { encoding: 'utf8' });
+for (const f of [process.cwd() + '/apps/customer/deployment/first-files.mjs', '/tmp/ruler10.mjs']) { const r = run(f); print(f.includes('10') ? 'q10' : 'q9', r.stdout.trim(), r.stderr.slice(0, 300)); }
+const d = '/tmp/dist-size/assets/', big = fs.readdirSync(d).filter((x) => /^start-.*js$/.test(x)).sort((a, b) => fs.statSync(d + b).size - fs.statSync(d + a).size)[0], b = fs.readFileSync(d + big);
+print('noise10', JSON.stringify([0, 1, 7, 60, 300, 590, 1200, 5000].map((n) => zlib.brotliCompressSync(n ? Buffer.concat([Buffer.from('/*' + 'a'.repeat(n) + '*/'), b]) : b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 10, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length } }).length)));
+}
