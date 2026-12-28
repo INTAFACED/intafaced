@@ -1,4 +1,18 @@
-const all = []; const on = (r) => { const u = new URL(r.url()); if (/\.js$/.test(u.pathname)) all.push(u.pathname); }; page.on('request', on);
-await page.reload(); await kit.wait(7000); page.off('request', on);
-print('first scripts:', all.slice(0, 14)); print('service worker:', await page.evaluate(async () => Boolean(navigator.serviceWorker?.controller)));
-print('marks:', await page.evaluate(() => performance.getEntriesByType('mark').map((m) => m.name + '@' + Math.round(m.startTime)).filter((n) => /last/.test(n))));
+const HOLD = 5000;
+const holds = async (pg) => { await pg.route('**/assets/page-*.js', async (r) => { await new Promise((ok) => setTimeout(ok, HOLD)); await r.fallback(); }); };
+const bare = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
+const noteOf = () => page.evaluate(() => { const k = Object.keys(localStorage).find((k) => /home-picture$/.test(k)); return k ? JSON.parse(localStorage.getItem(k)) : null; });
+/** Where the picture's presses lie, as points on the window. */
+const points = async () => { const n = await noteOf(); if (!n) return null; const v = await page.evaluate(() => [innerWidth, innerHeight]); return (n.presses ?? []).map(([x, y, w, h, name]) => ({ name: name ?? null, x: (x + w / 2) * v[0], y: (y + h / 2) * v[1] })).filter((p) => p.y < v[1]); };
+/** Loads Home with the app's code held back and waits until the picture lies there, before the app. */
+const onPicture = async () => {
+  await page.goto(new URL('/home', page.url()).href, { waitUntil: 'commit' });
+  await page.waitForFunction(() => performance.getEntriesByName('desk-frame-last').length > 0, null, { timeout: 20000 });
+  const appThere = await page.evaluate(() => document.querySelectorAll('#root [data-goes]').length);
+  return { appThere };
+};
+const after = async () => { await kit.wait(HOLD + 4000); return { path: new URL(page.url()).pathname + new URL(page.url()).search.replace(/[0-9a-f-]{20,}/g, '…'), dialogs: await page.locator('dialog[open], [role=dialog]:visible, [role=alertdialog]:visible').count(), over: await page.evaluate(() => performance.getEntriesByName('desk-frame-last-over').length) }; };
+await page.goto(new URL('/home', page.url()).href); await kit.wait(14000);
+let pts = await points(); print('note:', Boolean(pts), 'named:', pts?.filter((p) => p.name).length, 'without a name:', pts?.filter((p) => !p.name).length, pts?.slice(0, 30).map((p) => `${p.name}@${Math.round(p.x)},${Math.round(p.y)}`).join('; '));
+globalThis.pts = pts; await holds(page);
+print(await onPicture()); await t.snap('laptop-on-picture');
