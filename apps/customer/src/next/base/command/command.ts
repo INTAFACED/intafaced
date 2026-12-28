@@ -326,6 +326,7 @@ export class Command {
       plug.who,
       plug.watchlist,
       ...(plug.trades ? [plug.trades] : []),
+      ...(m?.trades ? [m.trades] : []),
     ])
       this.off.push(l.watch(look));
     this.off.push(this.mine.watch(look));

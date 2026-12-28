@@ -256,7 +256,7 @@ test('"What happened while I was away?" tells what became of it, and what closed
   }
 });
 
-// Catches: "No matches" on the desk for what Home's card says, or an answer there without a way to the page of all of it (#19821).
+// Catches: "No matches" on the desk for what Home's card says, an answer without a way to its page (#19821), or "New trade" in its place once the apostrophe is a keyboard's (#19919).
 test('"what comes next" is answered on the desk with Home’s own list, and leads to its page', async () => {
   await import('../glass/stage-told');
   orders = {
@@ -266,7 +266,7 @@ test('"what comes next" is answered on the desk with Home’s own list, and lead
     ],
     at: 0,
   };
-  for (const words of ['what comes next', 'what’s next?', 'what happens next', 'was kommt als Nächstes']) {
+  for (const words of ['what comes next', 'what’s next?', "what's next", 'whats next', 'what happens next', 'was kommt als Nächstes']) {
     await type(words);
     await vi.waitFor(() => expect(says(), words).toContain('One thing comes by itself'), { interval: 1 });
     expect(says(), words).toContain('Buy 2 ETHat 1,500.0');
