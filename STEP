@@ -1,16 +1,9 @@
-const wait = (ms) => new Promise((go) => setTimeout(go, ms)); const words = (p = page) => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
-const where = 'https://app.local-test.invalid/trade/futures';
-const cdp = await page.context().newCDPSession(page); await cdp.send('Network.enable');
-await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 10e6 / 8, uploadThroughput: 10e6 / 8 });
-const bad = []; page.on('response', (r) => { if (/\/api\//.test(r.url()) && r.status() >= 400) bad.push(r.status() + ' ' + decodeURIComponent(r.url().replace(/^https?:\/\/[^/]+/, '')).slice(0, 90)); });
-const first = async (label) => {
-  await page.evaluate(() => { const keep = {}; localStorage.clear(); sessionStorage.clear(); }); await cdp.send('Network.clearBrowserCache');
-  const seen = []; const on = (r) => { if (/\/api\//.test(r.url())) seen.push([Date.now(), decodeURIComponent(r.url().replace(/^https?:\/\/[^/]+/, ''))]); }; page.on('request', on);
-  const t0 = Date.now(); await page.goto(where, { waitUntil: 'commit' });
-  let stood = null; while (Date.now() - t0 < 9000) { const w = await words().catch(() => ''); if (/Withdrawable \$[\d,]+/.test(w)) { stood = Date.now() - t0; break; } await wait(20); }
-  await wait(1500); page.off('request', on);
-  const n = (re) => seen.filter(([, u]) => re.test(u)).map(([at]) => at - t0).join(',');
-  print(label + ' own figures stand ' + stood + ' ms | summary asked at ' + n(/account-summary/) + ' | withdrawals ' + n(/withdrawals/) + ' | spaces ' + n(/spaces\.list/) + ' | requests ' + seen.length + ' | each ' + JSON.stringify(await page.evaluate(() => Object.entries(window.__each ?? {}).filter(([k]) => /summary|withdraw|spaces|ownMoves|payYour/.test(k)).map(([k, v]) => k.replace(/\?.*/, '').split('/').pop() + '=' + v))));
-};
-for (let i = 0; i < 4; i += 1) await first('MAIN ' + i);
-print('REFUSED ' + JSON.stringify(bad)); print(await t.snap('set-first'));
+const phone = await home('phone');
+await t.safe(3000);
+await t.long('BTC', 4000, { stop: 58000, target: 63000 });
+const ask = ['how much safe money do I have', 'what is my safe money', 'is my safe money safe', 'what would a 10% drop cost me', 'what if everything falls 10%', 'what did my target make me', 'did my target sell', 'how much would I lose if my stop hits', 'what changed since yesterday', 'do I have a limit order'];
+for (const [n, one] of [['laptop', t], ['phone', phone]]) for (const q of ask) {
+  await one.page.goto(kit.PUBLIC + '/home'); await one.settle();
+  print(n, q, '=>', String(await one.ask(q)).slice(0, 170));
+  if (q === ask[0] || q === ask[3]) await one.snap(q.replace(/\W+/g, '-'));
+}
