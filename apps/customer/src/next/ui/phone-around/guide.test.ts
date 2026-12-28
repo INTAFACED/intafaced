@@ -107,7 +107,7 @@ it('is shown once, and goes on where it was after a reload', async () => {
 
 // Catches: a picture of an order that sends one. The guide knows no way to: it brings nothing of the app along, asks nobody for anything, and has no form.
 it('can neither order nor sign', async () => {
-  const files = readdirSync(here).filter((name) => /\.ts$/.test(name) && !/^live|\.test\./.test(name));
+  const files = readdirSync(here).filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts') && name !== 'live.ts');
   expect(files.length).toBeGreaterThan(5);
   for (const name of files) {
     const source = readFileSync(join(here, name), 'utf8');
