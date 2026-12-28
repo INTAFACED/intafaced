@@ -1,0 +1,17 @@
+const phone = await home('phone');
+for (const one of [t, phone]) for (const word of ['SNXX', 'USA Rare Earth', 'Bittensor', 'Dymension', 'Anduril']) {
+  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); print(await one.ask(word).catch(String)); await one.snap(word.replace(/\W/g, '-'));
+}
+for (const one of [t, phone]) {
+  await one.page.goto(kit.PUBLIC + '/markets'); await one.settle(); await one.snap('markets');
+  const letters = new Set(), broken = new Set();
+  for (let i = 0; i < 60; i++) {
+    for (const x of await one.page.evaluate(() => [...document.querySelectorAll('.coin.letters')].map((e) => e.textContent.trim() + ' ' + (e.closest('button,a,li,tr')?.textContent ?? '').slice(0, 30)))) letters.add(x);
+    for (const x of await one.page.evaluate(() => [...document.querySelectorAll('img.coin')].filter((e) => e.complete && !e.naturalWidth).map((e) => e.src))) broken.add(x);
+    if (i === 6 || i === 14 || i === 24) await one.snap('markets-' + i);
+    await one.page.mouse.move(600, 500).catch(() => {}); 
+    await one.page.evaluate(() => { for (const e of [document.scrollingElement, ...document.querySelectorAll('*')]) if (e.scrollHeight > e.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop += 500; });
+    await one.page.waitForTimeout(150);
+  }
+  print(one.size, 'letters:', [...letters].join(' | '), 'broken:', [...broken].join(' '));
+}
