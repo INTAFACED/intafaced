@@ -1,2 +1,6 @@
-t = await home('phone'); page = t.page;
-print(await t.long('BTC', 1000, { stop: 58000, target: undefined, leverage: 20, send: false }));
+page = t.page;
+const close = page.getByRole('button', { name: 'Close this page' }).last(); if (await kit.vis(close)) await close.tap();
+print(await t.long('BTC', 1234, { stop: 47000, target: 52000, leverage: 20 }));
+await page.goto('https://app.local-test.invalid/coin/BTC'); await kit.settlePage(page);
+print((await page.locator('main').innerText()).replace(/\n+/g,' | '));
+await t.snap('coin-open-trade');
