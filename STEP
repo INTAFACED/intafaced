@@ -1,16 +1,14 @@
-let mode = 'fail', hits = 0;
-const route = async (r) => { hits++; if (mode === 'fail') return r.abort(); await r.continue(); };
-const run = async (tt, name) => {
-  const pg = tt.page; await pg.route('**/whole-*.js', route);
-  const box = () => pg.getByRole('combobox', { name: 'Search or say what to do' }).or(pg.locator('.inksearch input')).filter({visible:true}).last();
-  const says = async () => (await pg.locator('.inkbody, .found').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,260);
-  mode = 'fail'; hits = 0;
-  await pg.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' }); await box().waitFor(); await pg.waitForTimeout(1500); await box().click();
-  await box().fill('fees this week'); await pg.waitForTimeout(5000);
-  print(name, 'hits', hits, 'FAILED:', await says()); await tt.snap('fees-failed2');
-  mode = 'ok'; await box().press('End'); await box().pressSequentially('?'); await pg.waitForTimeout(5000);
-  print(name, 'hits', hits, 'NEXT LETTER:', await says());
-  await pg.unroute('**/whole-*.js');
-};
-await run(t, 'LAPTOP');
-const p = await home('phone'); await run(p, 'PHONE');
+const p = await home('phone');
+const box = (pg) => pg.getByRole('combobox', { name: 'Search or say what to do' }).or(pg.locator('.inksearch input')).filter({visible:true}).last();
+const says = async (pg) => (await pg.locator('.inkbody, .found').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,220);
+for (const [tt,name] of [[p,'PHONE'],[t,'LAPTOP']]) {
+  const pg = tt.page;
+  const load = async () => { await pg.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' }); await box(pg).waitFor(); await pg.waitForTimeout(1200); await box(pg).click(); };
+  for (const q of ['how much do I have','my last SOL trade','what would a $1,000 trade cost me','iphone','elon musk']) {
+    if (name==='LAPTOP' && /have|SOL|1,000/.test(q)) continue;
+    await load(); await box(pg).fill(q); await pg.waitForTimeout(3500); print(name, q, ':', await says(pg));
+  }
+  await pg.goto(kit.PUBLIC + '/coin/SOL'); await tt.settle(); await pg.waitForTimeout(3000);
+  const body = (await pg.locator('body').innerText()).replace(/\s+/g,' '); const m = body.match(/.{0,100}(Solana (is|runs)|network|blockchain).{0,100}/i); print(name, 'SOL page:', m ? m[0] : 'no sentence: ' + body.slice(-500));
+  await tt.snap('sol-page');
+}
