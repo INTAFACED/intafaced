@@ -21,7 +21,7 @@ import { takenForMoney } from './cover-limits';
 import { deedless, asSaid, sure } from './cover-sure';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
-import { boughtBack, farOff, leftOver, sized } from './cover-sized';
+import { boughtBack, farOff, leftOver, looser, sized } from './cover-sized';
 import { grounds, undecided } from './cover-grounds';
 import { clash, itself, proven, trusted, unplaced, vouched } from './cover-proof';
 import type { Hows } from './talk';
@@ -611,16 +611,17 @@ function talkedOnce(s: Mine, look: Look, all: readonly Market[], asTyped: string
   const typed = withoutReason(ways(CORRECTED, spelled(line))),
     // "Whichever of my two losers is older": which one that is, and then every word of it has had its place.
     picks = aside((one: string): string =>
-      chosen(
-        s,
-        look,
-        all,
-        many(
-          s,
-          all,
-          byName(s, all, farOff(look, all, sized(s, look, all, leftOver(s, all, boughtBack(s, all, theOnly(s, ways(CORRECTED, one))))))),
-        ),
-      ),
+      [
+        (x: string) => theOnly(s, ways(CORRECTED, x)),
+        (x: string) => boughtBack(s, all, x),
+        (x: string) => leftOver(s, all, x),
+        (x: string) => sized(s, look, all, x),
+        (x: string) => looser(s, all, x),
+        (x: string) => farOff(look, all, x),
+        (x: string) => byName(s, all, x),
+        (x: string) => many(s, all, x),
+        (x: string) => chosen(s, look, all, x),
+      ].reduce((x, step) => step(x), one),
     ),
     // "Could you close my stock trade and my index trade together?": which ones they are is worked out in what the question asks for.
     first = picks(typed),

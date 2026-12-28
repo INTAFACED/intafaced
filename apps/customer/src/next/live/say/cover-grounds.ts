@@ -193,6 +193,15 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, right
     ).test(compileSpokenNumbers(sentence))
   )
     return { words: `$${behind[2]!} ${behind[1] === 'add' ? 'more' : 'less'} margin, or $${behind[2]!} in all?`, next: [lines[0]!] };
+  // "Margin 60 statt 40", with the trade open: what is behind it, and no second trade.
+  const opened = lines.length === 1 ? /^(?:long|short) (?:exactly [\d.]+ )?(\S+)/.exec(lines[0]!)?.[1] : undefined;
+  if (
+    opened &&
+    s.pos.some((p) => p.market === opened) &&
+    w('margin|marge|sicherheit|collateral').test(sentence) &&
+    w('statt|instead of|rather than').test(sentence)
+  )
+    return { words: `How much margin should be added to your ${baseOf(opened)} trade, or taken out of it?` };
   // "Ich will 0,02 Bitcoin haben": so many are to be left.
   if (
     count?.[1] === 'close' &&

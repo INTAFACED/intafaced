@@ -76,6 +76,22 @@ export function soBig(s: Mine, look: Look, all: readonly Market[], sentence: str
       : `sell ${by} of my ${name} coins`;
 }
 
+/** "Loosen the Ether stop by 20 dollars": which way that is, the side of the trade says. */
+const LOOSER = new RegExp(
+  `${FRONT}(?<v>loosen|widen|relax|tighten|narrow|locker(?:e)?|zieh(?:e)? enger) ${MY}${X}${KIND}(?:[’']?s)?[- ]stopp?(?:s)? (?:by |um )?(?:${N})${BACK}`,
+  'iu',
+);
+export function looser(s: Mine, all: readonly Market[], sentence: string): string {
+  const g = sentence.length > 100 || s.unread ? undefined : LOOSER.exec(compileSpokenNumbers(sentence))?.groups;
+  if (!g) return sentence;
+  const base = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
+    ids = new Set(take(`my ${g['x']!}`, all).coins.flatMap((c) => c.ms.map((m) => base(m.id)))),
+    p = s.pos.find((one) => ids.has(base(one.market)));
+  if (!p?.stop) return sentence;
+  const away = /^(?:loosen|widen|relax|locker)/iu.test(g['v']!);
+  return `${(p.dir === 1) === away ? 'lower' : 'raise'} my ${base(p.market)} stop by ${(g['a'] ?? g['b'])!} dollars`;
+}
+
 /** "Buy Tesla back at 370": out of the short they have, and with none it is bought. */
 const BACK_AGAIN: readonly RegExp[] = [
   `${FRONT}buy (?:back ${MY}(?:(?<n>\\d[\\d.,]*|half|all)(?: of)? (?:of )?(?:my |the )?)?${X}|${MY}(?:(?<n2>\\d[\\d.,]*|half|all)(?: of)? (?:of )?(?:my |the )?)?${X.replace('<x>', '<x2>')} back)(?<c> (?:coins?|short|trade|position))?(?<e>(?: (?:at|for|if|when) .*)?)${BACK}`,

@@ -31,6 +31,11 @@ const BARE: Readonly<Record<string, string>> = {
 
 /** What was said first and taken back: that figure may go. */
 export const CORRECTED: readonly Way[] = [
+  // "Close Tesla if the loss gets bigger than 30 dollars".
+  way(
+    `^(?:please |bitte )?(?:close|sell|shut|exit|get (?:me )?out of|schließ|verkauf|mach)?(?:e)? ?${MY}${X}${T}(?: (?:zu|schließen|zumachen|verkaufen|raus|dicht))?,? (?:if|when|once|as soon as|wenn|falls|sobald) (?:the |my |der |mein |ich )?(?:loss|verlust|down|minus)(?: (?:gets|is|goes|becomes|grows|wird|ist))? ?(?:bigger|larger|more|greater|higher|over|above|größer|höher|mehr|über)?(?: (?:than|als|as))? (?<n>${MONEY})(?: (?:wird|ist|überschreitet|beträgt))?${END}`,
+    (g) => `set the stop on my ${g['x']!} trade at a loss of ${money(g['n']!)}`,
+  ),
   // "Let the Hype sell order stand but cancel the rest".
   way(
     `^(?:please |bitte )?(?:let|leave|keep|lass|behalt)(?:e)? ${MY}${X}(?:[- ](?:sell|buy|limit|verkaufs?|kauf))?[- ]?(?:order|bid|auftrag)?(?: (?:stand|stay|alone|in|standing|waiting|be|stehen|drin))?,? (?:(?:but|and|aber|und) )?(?:cancel|kill|delete|remove|storniere?|lösche?) (?:all )?(?:the |die |den )?(?:rest|others?|other (?:orders|ones)|everything else|anderen?|alles andere)${END}`,
