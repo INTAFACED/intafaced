@@ -1,18 +1,8 @@
-const want = ['AMZN','SNDK','SKHX','SKHY','EWY','KORU','SOXL','DRAM','ANT','ANDURIL','TAO','DYM','CHIP','PONS'];
-const seen = new Map();
-const collect = () => page.evaluate(() => [...document.querySelectorAll('img.coin, span.coin.letters')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.top > 0 && r.bottom < innerHeight; }).map(e => { const row = e.closest('[role=option], [role=row], tr, li, button, a') || e.parentElement.parentElement; const hidden = e.tagName === 'IMG' && getComputedStyle(e).opacity === '0'; return { row: (row?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40), kind: e.tagName === 'IMG' ? (e.complete && e.naturalWidth > 0 && !hidden ? 'logo' : 'loading') : e.textContent, src: e.tagName === 'IMG' ? e.getAttribute('src').split('/').pop() : null }; }));
-const box = await page.getByRole('option').first().boundingBox();
-await page.mouse.move(box.x + 100, box.y + 100);
-let stale = 0;
-for (let i = 0; i < 90 && stale < 4; i++) {
-  await page.waitForTimeout(900);
-  const before = seen.size;
-  for (const r of await collect()) { const k = r.row; const o = seen.get(k) || {}; if (r.kind === 'logo') o.logo = r.src; else if (r.kind.length === 2) o.letters = r.kind; seen.set(k, o); }
-  stale = seen.size === before ? stale + 1 : 0;
-  await page.mouse.wheel(0, 250);
+for (const s of ['KORU','ANDURIL','DYM','CHIP','TAO']) {
+  const box = page.getByRole('combobox', {name: 'Search or say what to do'});
+  await box.click(); await box.fill(s); await page.waitForTimeout(3500);
+  const r = await page.evaluate(() => [...document.querySelectorAll('[role=option]')].filter(e => e.getBoundingClientRect().width).slice(0,3).map(e => { const img = e.querySelector('img.coin'); const l = e.querySelector('.coin.letters'); return [e.innerText.replace(/\s+/g,' ').slice(0,60), img ? img.getAttribute('src').split('/').pop().slice(0,30) + (img.naturalWidth>0?' loaded':' not loaded') : (l ? 'letters ' + l.textContent : 'no picture')]; }));
+  print(s, JSON.stringify(r));
+  if (s==='KORU') await t.snap('search-koru');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
 }
-const all = [...seen];
-print('rows seen', all.length);
-print('two letters:', JSON.stringify(all.filter(([, v]) => v.letters && !v.logo).map(([k]) => k.split(' ').slice(0, 3).join(' '))));
-print('never loaded:', JSON.stringify(all.filter(([, v]) => !v.letters && !v.logo).map(([k]) => k.slice(0, 30))));
-print('wanted:', JSON.stringify(want.map(w => { const hit = all.find(([k]) => new RegExp('(^| )' + w + '( |$)').test(k)); return [w, hit ? (hit[1].logo || hit[1].letters || 'not loaded') : 'no row']; })));
