@@ -1,5 +1,16 @@
 const flat = (s) => s.replace(/\s+/g, ' ');
 const desk = async (c) => { await page.goto(kit.PUBLIC + '/trade/futures?symbol=' + c + '-PERP'); await kit.settlePage(page); await kit.wait(1500); };
-await desk('SOL'); await t.close('SOL').catch(() => {});
-for (const c of ['HYPE', 'ZEC']) { await desk(c); print(c, String(await t.long(c, 45000, { leverage: 5, stop: false }).catch((e) => 'ERR ' + flat(e.message).slice(0, 200))).slice(0, 80));
-  const t0 = Date.now(); await page.goto(kit.PUBLIC + '/home'); const seen = []; while (Date.now() - t0 < 25000) { const s = flat(await page.locator('.aside').first().innerText({ timeout: 300 }).catch(() => '')).slice(0, 120); const k = s.replace(/[\d.,]+/g, '#'); if (s && k !== seen.at(-1)?.[2]) seen.push([Date.now() - t0, s, k]); if (/Set auto/.test(s)) break; await kit.wait(100); } print(c, JSON.stringify(seen.map((x) => x.slice(0, 2)))); await desk(c); await t.close(c).catch(() => {}); }
+for (const c of ['ZEC', 'SOL', 'HYPE']) await t.close(c).catch(() => {});
+await desk('SOL'); const h = flat(await page.locator('body').innerText()); const s = Number(h.match(/ SOL ([0-9.,]+) [−+-]?[0-9.]+%/)[1]);
+print('limit', String(await t.long('ETH', 3000, { limit: 1400, stop: false }).catch((e) => 'ERR ' + flat(e.message).slice(0, 200))).slice(0, 90)); await page.keyboard.press('Escape');
+const ask = async (one, q) => { const p = one.page; await p.keyboard.press('Escape'); await p.keyboard.press('Control+k'); await kit.wait(400); await p.keyboard.type(q, { delay: 15 }); await kit.wait(3000); const x = flat(await p.locator('[role=listbox], .find, .asked, .command, dialog[open]').filter({ visible: true }).first().innerText().catch(() => '')); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); return x.slice(0, 160); };
+print('DESK', flat(await page.locator('body').innerText()).match(/Trading \$[\d.,]+.{0,90}/)?.[0]);
+await page.getByRole('button', { name: /Trading account/ }).first().click(); await kit.wait(700); print('MENU', flat(await page.locator('body').innerText()).match(/Trading account \$.{0,130}/)?.[0]); await page.keyboard.press('Escape');
+print('DESK ASK', await ask(t, 'what can I withdraw'));
+await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); await kit.wait(2500);
+await page.getByRole('textbox', { name: /keep separate/ }).first().fill('8000.5'); await page.getByRole('button', { name: 'Keep separate', exact: true }).click(); await kit.wait(2500);
+const m = flat(await page.locator('body').innerText()); print('MONEY', m.match(/All your money.{0,170}/)?.[0]); print('MONEY SAFE', m.match(/Safe money Change.{0,110}/)?.[0]);
+await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page); await kit.wait(4000); const o = flat(await page.locator('body').innerText()); print('HOME', o.match(/Everything you have.{0,40}/)?.[0], '|', o.match(/Dollars in trading.{0,14}/)?.[0], '|', flat(await page.locator('.needs').first().innerText().catch(() => 'no card')).slice(0, 150));
+const l = page.getByRole('button', { name: 'Later' }).first(); if (await l.count()) await l.click(); await kit.wait(2500); print('AFTER LATER', flat(await page.locator('.needs').first().innerText().catch(() => 'no card')).slice(0, 150)); print(await t.snap('E-card'));
+for (const q of ['Am I safe?', 'what can I withdraw', 'how much do I have', 'what is my balance']) print('ASK', q, '->', await ask(t, q));
+const ph = await home('phone'); await ph.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(ph.page); await kit.wait(3000); const pm = flat(await ph.page.locator('body').innerText()); print('PHONE MONEY', pm.slice(0, 260)); print('PHONE SAFE', pm.match(/Safe money.{0,140}/)?.[0]);
