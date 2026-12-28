@@ -1,0 +1,66 @@
+// A walk's machine has no past days, so what a usual day is gets TEST values here: the prices and the moves of today are the real ones.
+await t.go('/trade');
+await page.locator('.m-row').first().waitFor({ timeout: 60000 });
+await new Promise((r) => setTimeout(r, 6000));
+const all = await page.evaluate(() => {
+  const el = document.querySelector('.m-row');
+  let f = el[Object.keys(el).find((k) => k.startsWith('__reactFiber'))];
+  while (f && !(f.memoizedProps?.lines && f.memoizedProps?.board)) f = f.return;
+  const { lines, board } = f.memoizedProps;
+  return [...lines.follow, ...lines.rest].flatMap((a) => {
+    const row = board[a.id];
+    return row?.day == null ? [] : [{ id: a.main, move: Math.abs(Number(row.sinceClose?.move ?? row.day)), day: Number(row.day) }];
+  });
+});
+const fallen = [...all].sort((a, b) => a.day - b.day).slice(0, 3).map((a) => a.id);
+const first = new Date(Math.floor(Date.now() / 864e5) * 864e5 - 91 * 864e5).toISOString();
+let seed = 7;
+const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const markets = {};
+for (const a of all) {
+  const spread = Math.sqrt(-2 * Math.log(random())) * Math.cos(6.283 * random());
+  const times = fallen.includes(a.id) ? [4.3, 2.15, 8.6][fallen.indexOf(a.id)] : Math.min(7, 0.8 * Math.exp(0.8 * spread));
+  const usual = Math.min(0.3, Math.max(0.0005, a.move / times));
+  const close = Array.from({ length: 91 }, (_, i) => (100 * (1 + usual) ** (i % 2 ? 1 : 0)).toFixed(8));
+  markets[a.id] = { firstDay: first, close, since: first, top: { at: first, price: '1000' }, weekAgo: null };
+}
+const isDays = (one) => one.split('?')[0].endsWith('/facts.marketDays');
+await page.route('**/api/**', async (route) => {
+  const url = new URL(route.request().url());
+  const asked = url.pathname.endsWith('/together') ? url.searchParams.getAll('ask') : [url.pathname];
+  if (!asked.some(isDays)) return route.fallback();
+  const body = { result: { data: { kept: true, markets } } };
+  // The other parts of a gathered question are left out, and the page asks for them alone.
+  const json = asked[0] === url.pathname ? body : { answers: asked.map((one) => (isDays(one) ? { status: 200, etag: 'W/"test"', body } : null)) };
+  return route.fulfill({ json });
+});
+await page.reload();
+await page.locator('.field-of .drop').first().waitFor({ timeout: 60000 });
+print(`${all.length} markets, the three that fell most: ${fallen.join(' ')}`);
+const measure = () =>
+  page.evaluate(() => {
+    const el = document.querySelector('.field-of');
+    let f = el[Object.keys(el).find((k) => k.startsWith('__reactFiber'))];
+    while (f && !f.memoizedProps?.dots) f = f.return;
+    const dots = f.memoizedProps.dots;
+    const lines = [...el.querySelectorAll('.f-lines span')].map((s) => ({ t: parseInt(s.textContent, 10) || 1, y: parseFloat(s.style.top), end: s.className.includes('end') }));
+    const drops = [...el.querySelectorAll('.drop')].map((b) => {
+      const [, x, y] = /\((.+)px, ?(.+)px\)/.exec(b.style.transform);
+      const r = parseFloat(b.style.width) / 2;
+      const d = dots.find((d) => d.a.id === b[Object.keys(b).find((k) => k.startsWith('__reactFiber'))].key);
+      return { n: d?.a.symbol, times: d?.times, x: +x + r, y: +y + r, r };
+    });
+    const wrong = drops.flatMap((p) => lines.filter((l) => (p.times >= l.t ? p.y >= l.y : p.y <= l.y)).map((l) => `${p.n} ${p.times.toFixed(2)}x is on the wrong side of ${l.t}`));
+    const onWords = lines.map((l) => `${l.t}${l.end ? ' (at the end)' : ''}: ${drops.filter((p) => (l.end ? p.x + p.r > el.clientWidth - 104 : p.x - p.r < 104) && p.y + p.r > l.y - 17 && p.y - p.r < l.y + 1).map((p) => p.n).join(' ') || 'free'}`);
+    return { size: [el.clientWidth, el.clientHeight], drops: drops.length, lines, wrong, onWords };
+  });
+for (const [name, width, height] of [['markets', 1440, 900], ['markets-small', 1180, 760], ['markets-own', 1710, 980], ['markets-wide', 2560, 1300]]) {
+  await page.setViewportSize({ width, height });
+  await new Promise((r) => setTimeout(r, 4000));
+  const m = await measure();
+  print(`${name} ${JSON.stringify(m.size)}, ${m.drops} drops, lines ${m.lines.map((l) => l.t)}; wrong: ${m.wrong.join('; ') || 'none'}; words ${m.onWords.join(' | ')}`);
+  await t.snap(name);
+}
+const p = await home('phone');
+await p.go('/trade');
+await p.snap('markets-phone');
