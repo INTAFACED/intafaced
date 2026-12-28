@@ -1,0 +1,17 @@
+const phone = await home('phone');
+await t.long('SOL', 5000, { stop: 145 });
+await phone.go('/home');
+await kit.price('SOL', 144.5); // it sells now
+await t.go('/home');
+await t.snap('just-sold');
+await phone.snap('just-sold');
+const say = async (p) => print((await p.page.locator('.while').first().innerText().catch((e) => String(e))).replace(/\s+/g, ' '));
+await say(t); await say(phone);
+await t.ask('why am i down today'); await t.snap('asked');
+await kit.wait(60000);
+await t.go('/home');
+await t.snap('a-minute-later');
+await phone.snap('a-minute-later');
+await say(t); await say(phone);
+await t.go('/activity'); await t.snap('activity');
+await phone.go('/activity'); await phone.snap('activity');
