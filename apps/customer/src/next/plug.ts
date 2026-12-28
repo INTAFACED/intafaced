@@ -166,6 +166,8 @@ export interface Account {
   inTrading?: Dec | null;
   /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
   forCoins?: { all: Dec; free: Dec };
+  /** Each list of markets has money of its own. `equity`, `free` and `marginUsed` are then of the exchange's own list alone. */
+  apart?: true;
   /** Signed dollars backing futures elsewhere. Included in inTrading, never in the main account's available money. */
   separateDollars?: Dec;
   /**

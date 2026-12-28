@@ -5,6 +5,7 @@
  * Reuses the app's existing risk calculations (`dangers`, `leaving`, `walk`, `coverOf`, `stopAway`, `usualStop`).
  * Pure function `(facts: Facts) => Line | null`: exact decimals, zero floats, honest "can't be read" instead of a guess.
  */
+import { behindEach } from '../../base/aside.ts';
 import { shrinkButton, tightenButton } from '../../base/command/shared-words.ts';
 import { coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
@@ -130,6 +131,7 @@ function positionCandidate(
   dangers: readonly Danger[] | null,
   markets: readonly Market[] | null,
   equity: Dec | null,
+  shared: Dec | null,
   usual: Dec | null,
   quietBareMarkets: Set<MarketId>,
   stillRead: Set<MarketId>,
@@ -254,8 +256,8 @@ function positionCandidate(
       ? danger.cost
       : null;
   // It hangs on shared money that nobody can read: without that end the sum could be more than there is, so none is said.
-  const endless = pos.marginMode === 'cross' && !pos.market.includes(':') && equity === null && liqCap === null;
-  const maxLoss = endless ? '0' : maxRealLossForPosition(pos, bareSize, equity, liqCap);
+  const endless = pos.marginMode === 'cross' && !pos.market.includes(':') && shared === null && liqCap === null;
+  const maxLoss = endless ? '0' : maxRealLossForPosition(pos, bareSize, shared, liqCap, true);
   const estimate = unprotectedLine({
     coin,
     side: pos.side,
@@ -343,6 +345,7 @@ export function leave(facts: Facts): Line | null {
   const equity =
     account && !account.unread?.includes('equity') && isDec(account.equity) && sign(account.equity) > 0 ? account.equity : null;
   const usual = val(facts.usualStop);
+  const shared = behindEach(equity === null ? null : account, positions ?? []);
 
   // If positions failed to load while the person is explicitly leaving, say so honestly instead of staying falsely quiet.
   if (positions === null) {
@@ -367,7 +370,17 @@ export function leave(facts: Facts): Line | null {
   const quietBareMarkets = new Set<MarketId>();
   const stillRead = new Set<MarketId>();
   for (const pos of positions) {
-    const candidate = positionCandidate(pos, facts, dangers, markets, equity, usual, quietBareMarkets, stillRead);
+    const candidate = positionCandidate(
+      pos,
+      facts,
+      dangers,
+      markets,
+      equity,
+      shared[pos.market] ?? null,
+      usual,
+      quietBareMarkets,
+      stillRead,
+    );
     if (candidate) candidates.push(candidate);
   }
 
