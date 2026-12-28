@@ -1,4 +1,23 @@
-await t.go('/money'); await kit.wait(2500);
-print((await page.locator('main, .money, body').first().innerText()).replace(/\s+/g, ' ').slice(0, 900));
-print(await page.getByRole('button').filter({ visible: true }).allTextContents());
-print(await t.snap('money'));
+await page.getByRole('button', { name: '+ Add bill' }).click(); await kit.wait(400);
+await page.getByPlaceholder('Rent on the 1st').fill('Rent');
+await page.getByPlaceholder('2500').fill('8000');
+await page.locator('button.mb-save').filter({ visible: true }).first().click(); await kit.wait(1200);
+const flat = (s) => s.replace(/\s+/g, ' ');
+print('bill:', flat(await page.locator('body').innerText()).match(/.{0,60}Rent.{0,120}/)?.[0]);
+const typed = async (one, words, name) => {
+  const p = one.page;
+  if (one.size === 'phone') { await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p); await p.getByText('Search', { exact: false }).first().tap().catch(() => {}); }
+  await kit.wait(500);
+  const box = p.locator('input:visible, textarea:visible').last();
+  await box.click(); await box.fill(words); await kit.wait(1800);
+  const list = flat(await p.locator('body').innerText());
+  await box.press('Enter'); await kit.wait(3500);
+  const after = flat(await p.locator('body').innerText());
+  print(name, JSON.stringify(words), '=>', after.match(/.{0,120}(too little for|Leaves \$).{0,140}/)?.[0] ?? 'NO WORD ABOUT THE BILLS: ' + after.slice(0, 100) + ' … ' + (after.match(/(Hold to|Review|Look once).{0,300}/)?.[0] ?? ''));
+  print(await one.snap(name));
+};
+await t.go('/'); await kit.wait(1500);
+await page.keyboard.press('Control+k'); await typed(t, 'long eth 100000 10x', 'typed-home-laptop');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await kit.wait(1500);
+await page.keyboard.press('Control+k'); await typed(t, 'long eth 100000 10x', 'typed-desk');
