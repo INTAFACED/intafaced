@@ -55,7 +55,7 @@ export function usePricePoint() {
       return;
     }
     const rect = boxOf(el),
-      room = roomOf();
+      room = roomOf(el.ownerDocument.defaultView ?? window);
     const x = rect.left > 250 ? rect.left - 240 : Math.min(rect.right + 10, room.w - 240);
     const y = Math.min(room.h - 175, Math.max(8, rect.top - 55));
     const price = el.dataset.price;
@@ -76,6 +76,8 @@ export function usePricePoint() {
   }, [point]);
   return { point, show, clear };
 }
+/** Every box is a layer of its own, and a fixed place in it counts from the box's corner. In the browser's top layer it counts from the window's. */
+const onTop = (card: HTMLElement | null) => card?.showPopover?.();
 export function PriceStudy({ point, m }: { point: Point; m: Market }) {
   const p = usePlug(),
     account = useFeed(p.account),
@@ -89,7 +91,7 @@ export function PriceStudy({ point, m }: { point: Point; m: Market }) {
   const result = p.whatIf({ [m.id]: point.price }),
     r = result.positions.find((x) => x.market === m.id);
   return (
-    <div role="tooltip" className="priceStudy" style={{ left: point.x, top: point.y }}>
+    <div role="tooltip" popover="manual" ref={onTop} className="priceStudy" style={{ left: point.x, top: point.y }}>
       <Pair
         name={
           <b>
