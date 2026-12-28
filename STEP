@@ -1,8 +1,5 @@
-for (const [size, one] of [['laptop', t], ['phone', await home('phone')]]) {
-  for (const word of ['GLW', 'Corning']) {
-    await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(1500);
-    await one.ask(word).catch(() => null); await kit.wait(2500);
-    print(size, word, await one.page.evaluate(() => [...document.querySelectorAll('[role=option]')].slice(0,2).map(o => { const im = o.querySelector('img'); return o.innerText.replace(/\s+/g,' ').slice(0,40) + ' [' + (im ? im.getAttribute('src') + ' ' + im.complete + ' ' + im.naturalWidth : 'no img') + ']'; })));
-    await one.snap('glw-' + size + '-' + word);
-  }
-}
+await t.page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(1500);
+print('long SOL', await t.long('SOL', 1000, { stop: false }));
+print('close SOL', await t.close('SOL'));
+print('long BTC', await t.long('BTC', 1000, { stop: false }));
+print('close BTC', await t.close('BTC'));
