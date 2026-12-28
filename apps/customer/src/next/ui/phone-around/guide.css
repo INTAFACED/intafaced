@@ -1264,6 +1264,7 @@
     }
   }
   & .pa-row {
+    grid-template-columns: 25px minmax(0, 1fr) 16% minmax(18%, max-content);
     height: 45px;
     padding: 0 6px;
     &::before {
