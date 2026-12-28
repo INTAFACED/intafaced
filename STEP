@@ -1,8 +1,13 @@
 const ph = await open('phone'); const p = ph.page;
-await p.getByRole('button',{name:'Close this page'}).first().click(); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'Money',exact:true}).last().click(); await p.waitForTimeout(3000);
-await p.getByText('Where it lies').first().click(); await p.waitForTimeout(12000);
-const st = async()=>await p.evaluate(()=>[...document.querySelectorAll('.stretch')].map(e=>({display:getComputedStyle(e).display, inPh:!!e.closest('.ph'), text:e.textContent})));
-print(JSON.stringify(await st()));
-print(await p.getByText(/Don’t leave it alone|Every trade has its|No trade is open|Reading your auto|auto-sells can’t be read/).evaluateAll(a=>a.map(e=>({t:e.textContent, shown:e.getClientRects().length>0}))));
-await ph.snap('phone-worth-trades');
+await p.getByRole('button',{name:'Close this page'}).first().click().catch(()=>{}); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:'Home',exact:true}).last().click(); await p.waitForTimeout(1500);
+await ph.ask('close everything when it drops'); await p.waitForTimeout(1200);
+print(JSON.stringify(await p.getByRole('button').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' ')).filter(x=>/trades/i.test(x)))));
+const b = p.getByRole('button',{name:/open your trades/i});
+if (await b.count()) {
+  await b.first().click(); await p.waitForTimeout(3000);
+  const txt = async()=>(await p.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,900);
+  print('READ '+await txt());
+  const h = await ph.holdBack('orders/open', { fail: 503 }); await p.waitForTimeout(45000);
+  print('OLD '+await txt()); await ph.snap('phone-trades-old');
+} else await ph.snap('phone-ask-close');
