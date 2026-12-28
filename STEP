@@ -1,0 +1,3 @@
+const a=Date.now(); print(await t.long('SOL', 1000, {stop:145, leverage:5})); print('took ms', Date.now()-a);
+await t.draws(20); await t.snap('sol-placed');
+let y=await page.locator('body').innerText(); const i=y.indexOf('Positions'); print(y.slice(i,i+600));
