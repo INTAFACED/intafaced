@@ -1,3 +1,5 @@
 const { spawnSync } = await import('node:child_process');
-const sh=(c,t=300000)=>{const s=Date.now();const r=spawnSync('bash',['-c',c],{encoding:'utf8',timeout:t,maxBuffer:1<<28,env:{...process.env,CI:'1',NO_COLOR:'1'}}); print((r.stdout+r.stderr).trim().slice(-500)+' ('+Math.round((Date.now()-s)/1000)+' s)');};
-for (const [n, ref] of [['main','main'],['now','x10/ask-ahead']]) sh(`git fetch -q --depth 1 origin ${ref}; git reset -q --hard; git clean -fdq apps/customer/src; git checkout -q --detach FETCH_HEAD; git log --oneline -1; pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1; pnpm turbo run build --filter=@intafaced/customer 2>&1 | grep -E "Tasks|rror"; rm -rf /tmp/r-${n}; cp -r apps/customer/dist /tmp/r-${n}; ls /tmp/r-${n}/assets | wc -l`);
+print(spawnSync('bash',['-c','mkdir -p ~/r; for n in main now; do rm -rf ~/r/$n; cp -r /tmp/r-$n ~/r/$n; done; ls ~/r; pwd'],{encoding:'utf8'}).stdout);
+const r = spawnSync('bash', ['-c','node tooling/scripts/local-test-stack.mjs customer-dist ~/r/now'], { encoding: 'utf8' }); print(r.stdout + r.stderr);
+await page.goto('https://app.local-test.invalid/trade/futures'); await new Promise((g) => setTimeout(g, 4000)); print((await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '))).slice(0, 1500));
+print(await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\/(start-|announced)[^/]*js/.test(n)).join(' ')));
