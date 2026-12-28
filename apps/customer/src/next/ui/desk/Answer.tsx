@@ -79,6 +79,7 @@ function Missed({ asked, clear }: { asked: string; clear: () => void }) {
     [now] = useState(Date.now),
     left = val(useFeed<Away | null>(p.daily?.away ?? NEVER))?.since ?? null,
     sum = useFeed<Change>(useMemo(() => (left === null ? p.change('1D', 'everything') : p.changeSince?.(left)) ?? NEVER, [p, left]));
+  useFeed<unknown>(p.account);
   useFeed<unknown>(p.holdings);
   useFeed<unknown>(p.daily?.assets ?? NEVER);
   const happened = useMissed(left ?? now - DAY, now).filter((x) => x.id !== 'move' && x.id !== 'funding');

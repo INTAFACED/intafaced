@@ -3,9 +3,15 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test } from 'vitest';
-import type { Change, Holding, Known, Live, Plug } from '../../plug.ts';
+import type { Account, Change, Event, Holding, Known, Live, Market, Plug, Position, Who } from '../../plug.ts';
+import type { Rest } from '../../plug/rest.ts';
+import { answersFrom } from '../../live/rest/index.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { While as OnPhone } from '../phone/home.tsx';
+import { asked } from './asked.tsx';
+import { While as OnLaptop } from './home.tsx';
 import { became, useSince } from './since.ts';
+import { AwayIs } from './stage-lists.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -91,5 +97,96 @@ test('the last known day stands with its time until the newest is there, and nev
   });
   expect(box.textContent).toBe('none');
   expect(until).toBeLessThanOrEqual(Date.now());
+  act(() => root.unmount());
+});
+
+// Catches: −$2.82 as the sum of the last 24 hours for a minute after a trade had lost $185, while the total above it was of now already (#19814). The
+// reading says itself that it is old, and types can't tell that from one that still ends at the total.
+test('after a sale no sum from before it stands on the card, its page or in an answer, on the laptop and on the phone', () => {
+  const day = (trading: string, to: string): Change => ({
+      from: '10000',
+      to,
+      deposits: '0',
+      withdrawals: '0',
+      trading,
+      coins: '0',
+      funding: '0',
+      fees: '0',
+      by: [],
+    }),
+    is = <T,>(value: T): Known<T> => ({ is: 'known', value, at: Date.now() }),
+    fixed = <T,>(value: T) => cell<T>(is(value)),
+    change = cell<Change>(is(day('-2.82', '9997.18'))),
+    has = (all: string) => is(partial<Account>({ everything: all, inTrading: all, equity: all })),
+    account = cell<Account>(has('9997.18')),
+    sold = partial<Event>({
+      id: 'sale',
+      at: Date.now() - 1000,
+      what: 'stop',
+      words: 'SOL sold',
+      market: 'SOL-PERP',
+      amount: '-185.11',
+      state: 'done',
+    }),
+    events = fixed<readonly Event[]>([sold]),
+    who = fixed(partial<Who>({ as: 'person', name: null, blocked: null })),
+    positions = fixed<readonly Position[]>([partial<Position>({ market: 'BTC-PERP', side: 'long', profit: '4' })]),
+    markets = fixed<readonly Market[]>([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', group: 'crypto' })]);
+  const rest = answersFrom(
+    partial<Parameters<typeof answersFrom>[0]>({ who, account, day: change, positions, markets, reach: 0, now: Date.now }),
+  );
+  const plug = partial<Plug>({
+    who,
+    account,
+    positions,
+    markets,
+    events,
+    orders: fixed([]),
+    trades: fixed([]),
+    holdings: fixed<readonly Holding[]>([]),
+    change: () => change,
+    rest: partial<Rest>(rest),
+  });
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <div id="laptop">
+          <OnLaptop />
+        </div>
+        <div id="phone">
+          <OnPhone quiet={false} />
+        </div>
+        <div id="page">
+          <AwayIs />
+        </div>
+      </HouseIs.Provider>,
+    ),
+  );
+  const cards = () => ['laptop', 'phone', 'page'].map((id) => box.querySelector(`#${id}`)!.textContent),
+    answers = () =>
+      ['why am i down today', 'what did i make today', 'what happened while i was away'].map((t) => {
+        const x = asked(plug, t, false);
+        return JSON.stringify([x?.title, x?.lines]);
+      }),
+    all = () => [...cards(), ...answers()];
+  for (const one of all()) expect(one).toContain('2.82');
+  // the sale is in the account, and what changed was read before it
+  act(() => {
+    account.set(has('9812.07'));
+    change.set({ is: 'old', value: day('-2.82', '9997.18'), at: Date.now() - 5000 });
+  });
+  for (const one of all()) {
+    expect(one).not.toContain('2.82');
+    expect(one).toMatch(/Checking/);
+  }
+  for (const one of cards()) expect(one).toMatch(/Your trades and other fees–.*SOL sold/);
+  // of an account that had made nothing before
+  act(() => change.set({ is: 'old', value: day('0', '10000'), at: Date.now() - 5000 }));
+  for (const one of all()) expect(one).not.toMatch(/\$0\.00|Nothing changed|nothing/);
+  for (const one of cards()) expect(one).toMatch(/Your trades and other fees–.*SOL sold/);
+  act(() => change.set(is(day('-187.93', '9812.07'))));
+  for (const one of all()) expect(one).toContain('187.93');
   act(() => root.unmount());
 });
