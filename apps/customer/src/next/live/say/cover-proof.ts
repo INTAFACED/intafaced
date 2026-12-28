@@ -757,6 +757,14 @@ export function unplaced(
       )
     )
       return true;
+    // "Make my trade 10 shares": as big as it is afterwards.
+    if (
+      plain &&
+      facts.some(
+        (f) => f.units !== undefined && f.does === 'open' && s.pos.some((p) => f.markets.includes(p.market) && p.size + f.units! === g.v),
+      )
+    )
+      return true;
     if (g.is === 'R') return lines.some((l) => / target /.test(l));
     // Half of what a sale brings in is worked out in dollars.
     if ((g.is === 'S' || g.is === 'C') && (g.v === HUNDRED || (opens && shuts))) return true;

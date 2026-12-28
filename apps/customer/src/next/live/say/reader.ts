@@ -7,8 +7,13 @@
 import { literal } from './cover-idioms';
 import { turned } from './cover-turns';
 import { CHANGED, covered } from './cover';
+import { chosen } from './cover-chosen';
 import { advice, asWanted } from './cover-polite';
+import { many } from './cover-many';
+import { spelled } from './cover-spelled';
 import { leaves, settled, whichOfBoth } from './cover-last';
+import { takenForMoney } from './cover-limits';
+import { asSaid, sure } from './cover-sure';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
 import { clash, itself, proven, trusted, unplaced, vouched } from './cover-proof';
@@ -568,18 +573,29 @@ const changes = (d: Draft | null, id: MarketId): boolean =>
  * "Close half", typed over a chart by somebody with more than one trade open: only the chart says which, and that isn't what they said. It is asked, with
  * the one on the screen first. "Close my short" says it itself where there is one short.
  */
+/** A close in its short form, whichever words it was typed in. */
+const shutLine = (d: Draft): string | null =>
+  d.do === 'close' && !d.price && !d.stopTo && !d.targetTo
+    ? `close ${d.share === '1' ? '' : `${text(parse(d.share) * 100n)}% `}${d.market}`
+    : null;
 function talked(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
   // "Would you mind closing …?": the order in it, where one comes of it. Otherwise it is the question it was.
-  const wanted = asWanted(line);
+  const typed = spelled(line),
+    // "Whichever of my two losers is older": which one that is, and then every word of it has had its place.
+    picked = chosen(s, look, all, many(s, all, typed)),
+    said = picked === typed ? line : picked,
+    wanted = asWanted(picked);
   if (wanted !== line.trim()) {
     const now = talkedAs(s, look, all, wanted, here, owns);
-    const heard = now.heard ?? (now.draft ? { wants: [{ is: 'order' as const, line: wanted, said: now }], sure: 2 as const } : null),
+    const heard =
+        now.heard ??
+        (now.draft ? { wants: [{ is: 'order' as const, line: shutLine(now.draft) ?? wanted, said: now }], sure: 2 as const } : null),
       stands = !!heard?.wants.length && heard.wants.every((w) => w.is !== 'ask'),
       strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {});
     // A figure in what was taken off has to be one of theirs ("Bitcoin at 10×", "up 41 dollars"), or it belongs in the order.
     if (
       stands
-        ? !unplaced(s, look, all, line, heard, strict)
+        ? !unplaced(s, look, all, said, heard, strict)
         : heard?.wants.length && !heard.wants.every((w) => w.is === 'ask' && atALoss(w.words))
     )
       // The marks of a typed line belong to other words than the ones that stand in the box.
@@ -654,10 +670,13 @@ function secondly(s: Mine, look: Look, all: readonly Market[], line: string, her
       );
       if (once.wants[0]?.is === 'ask') return standing(once);
     }
+    // "Nvidia can run all the way to 162, then grab it": a price is no amount.
+    const price = d?.do === 'open' && d.size.in === 'quote' ? takenForMoney(look, line, d.market, d.size.amount) : null;
+    if (price) return standing({ wants: [{ is: 'ask', words: price, next: [] }], sure: 2 });
     return got;
   }
   const strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),
-    last = settled(s, look, all, line, got.heard, strict);
+    last = asSaid(s, all, line, settled(s, look, all, line, got.heard, strict), strict);
   // "I no longer want to buy link at 6.80": what isn't wanted is never what is offered.
   if (
     UNWANTED.test(line) &&
@@ -727,13 +746,35 @@ function theirOne(s: Mine, look: Look, all: readonly Market[], line: string, her
     return then;
   return lines.length === 1 && lines[0]!.includes(p.market) && !lines[0]!.startsWith(way === 'long' ? 'short' : 'long ') ? then : now;
 }
+/** A question that stays, whoever is sure of what: it is about their money, or about what only they can say. */
+const STAYS_OPEN = /(?: the coin\?|coins too\?$|in dollars\?|is free|wrong side|at most|can come out|already|Taken back|isn’t possible)/;
+/** The learned reader alone, where it is as good as sure and the few words that decide an order say the same. */
+function learntAlone(
+  s: Mine,
+  look: Look,
+  all: readonly Market[],
+  line: string,
+  here: MarketId | null,
+  owns: boolean,
+  asked: Heard | null,
+): Heard | null {
+  if (asked?.fact || asked?.wants.some((w) => w.is === 'ask' && STAYS_OPEN.test(w.words))) return null;
+  const strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),
+    other = surest(s, look, all, line, { owns, here, strict });
+  return other?.is === 'order' && other.heard && other.p >= AS_GOOD_AS_SURE ? sure(s, look, all, line, other.heard, strict, owns) : null;
+}
 function secondReading(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
   const now = theirOne(s, look, all, line, here, owns, turnedOver(s, look, all, line, here, owns)),
     wants = now.heard?.wants ?? [],
     stands = wants.length > 0 && wants.every((w) => w.is !== 'ask'),
     lost = !!now.heard && !now.heard.fact && wants.every((w) => w.is === 'ask' && atALoss(w.words));
   // A line in the short form is read word by word, and there is nothing to guess about it.
-  if ((!now.heard && now.draft) || (!stands && !lost && now.heard)) return now;
+  if (!now.heard && now.draft) return now;
+  if (!stands) {
+    const learnt = learntAlone(s, look, all, line, here, owns, now.heard ?? null);
+    if (learnt) return standing(learnt);
+  }
+  if (!stands && !lost && now.heard) return now;
   const strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),
     other = surest(s, look, all, line, { owns, here, strict });
   if (other?.is !== 'order' || !other.heard) return now;

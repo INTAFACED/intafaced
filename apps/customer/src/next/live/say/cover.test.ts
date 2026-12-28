@@ -252,6 +252,45 @@ describe('an order in polite words, or after a remark', () => {
   });
 });
 
+// Catches: one of several trades that is asked about though the account says which, a trade picked where two fit, and a slip of the fingers.
+describe('one of theirs by what sets it apart, and words typed in a hurry', () => {
+  it.each<[sentence: string, whose: Mine, ...lines: string[]]>([
+    ['between my solana short and my ether short close whichever is losing money', mine, 'close SOL-PERP'],
+    ['zwischen meinem tesla long und meinem bitcoin long mach den zu der im minus ist', mine, 'close xyz:TSLA-PERP'],
+    ['add 20 dollars of margin to whichever of my two losing trades has lost less', mine, 'add $20 margin to xyz:TSLA-PERP'],
+    ['cut the leverage to 3x on whichever trade has the highest leverage', mine, 'BTC-PERP 3x'],
+    ['halbier den größeren verlierer zwischen tesla und solana', mine, 'close 50% SOL-PERP'],
+    ['clsoe my telsa long', mine, 'close xyz:TSLA-PERP'],
+    ['seel 20 of my lnik conis', mine, 'close exactly 20 LINK-USDC'],
+    ['mach bitcoin und tesla zu', mine, 'close BTC-PERP', 'close xyz:TSLA-PERP'],
+    ['keep the tesla long but close ether and solana', mine, 'close ETH-PERP', 'close SOL-PERP'],
+    ['close my tesla long and go short instead', mine, 'flip xyz:TSLA-PERP'],
+    ['put 40 margin on tesla, sorry, meant take 40 margin off tesla', mine, 'take 40 margin off tesla'],
+  ])('%s', (sentence, whose, ...lines) => {
+    expect(stands(sentence, true, whose)).toEqual(lines);
+  });
+  it('makes no order where two of them fit', () => {
+    for (const s of ['between my tesla long and my solana short close the losing one', 'close whichever trade is older'])
+      expect([s, orders(s)]).toEqual([s, []]);
+  });
+});
+
+// Catches: an order that reads well and is another one: a stop that should move, one of two prices, all of them at the price of one, "a grand lower" taken
+// for a price of a thousand, a trade made bigger by as much as it should be in all.
+describe('what an order can’t hold is asked, and never made something else', () => {
+  it.each<[sentence: string, ...lines: string[]]>([
+    ['put a 3 percent trailing stop on bitcoin', '? A stop that follows the price isn’t possible here.'],
+    ['bitcoin stop at 47000 or 48000', '? I’m not sure I got that right. Say it once more, shorter.'],
+    ['close all my trades if bitcoin drops to 46000', '? Only BTC can close at its own price; the others would stay open. Close only that one there?'], // prettier-ignore
+    ['tell me if bitcoin drops a grand from here', 'tell me when btc falls to 49000'],
+    ['tell me when my ether trade is down 50 dollars', '? At which ETH price?'],
+    ['make my tesla trade 5 shares', 'long exactly 3 xyz:TSLA-PERP'],
+    ['make my tesla trade 1 share', 'close exactly 1 xyz:TSLA-PERP'],
+  ])('%s', (sentence, ...lines) => {
+    expect(stands(sentence)).toEqual(lines);
+  });
+});
+
 // Catches: a bare "buy" on the desk that picks the future or the coin by itself.
 it('asks on the desk which of the two a bare "buy" means, and takes it where it was said', () => {
   expect(stands('kauf mir für 150 dollar ether', false)).toEqual(['? ETH futures or ETH the coin?']);
@@ -263,4 +302,86 @@ it('asks on the desk which of the two a bare "buy" means, and takes it where it 
 it('passes over a word that can’t change the order', () => {
   expect(stands('grab me 100 dollars of link for my grandma')).toEqual(['buy LINK-USDC $100']);
   expect(stands('die sonne scheint übrigens herrlich, kauf link für 100 dollar')).toEqual(['buy LINK-USDC $100']);
+});
+
+const busy: Mine = {
+  ...mine,
+  coins: [...mine.coins, { where: 'trading', market: 'SOL-USDC', amount: parse('6') }],
+  orders: [
+    { id: '1', market: 'BTC-PERP', side: 'buy', price: '45000', size: '0.01' },
+    { id: '2', market: 'LINK-USDC', side: 'sell', price: '9', size: '20' },
+    { id: '3', market: 'xyz:AAPL-PERP', side: 'buy', price: '300', size: '1' },
+  ],
+};
+// Catches: an end said in money or in margin taken for a price, and a stop taken for the price to go in at.
+describe('where a trade ends, said in what it wins or loses', () => {
+  it.each<[sentence: string, ...lines: string[]]>([
+    ['get me out of my bitcoin long if it loses $18, or take profit once it makes $35', 'BTC-PERP stop 49100 target 51750'],
+    ['beim bitcoin long raus, wenn 20 prozent der margin weg sind', 'BTC-PERP stop 49000'],
+    ['with 2x leverage and a stop at 360, go short apple using $50 of my own margin', 'short xyz:AAPL-PERP $100 2x stop 360'],
+    ['two tesla shares short at 2x, taking profit at 370 and stopping at 430', 'short exactly 2 xyz:TSLA-PERP 2x stop 430 target 370'],
+    ['if tesla drops to 380 i am out', 'xyz:TSLA-PERP stop 380'],
+    ['bitcoin long: take profit once 30 percent on my margin are in', 'BTC-PERP target 51500'],
+    ['a 3% stop and a 15% target on my tesla long', 'xyz:TSLA-PERP stop 388 target 460'],
+    ['take my tesla leverage down to 2x, add $30 margin to it and put a 5% stop on it', 'xyz:TSLA-PERP 2x', 'add $30 margin to xyz:TSLA-PERP', 'xyz:TSLA-PERP stop 380'], // prettier-ignore
+    ['apple can go all the way to 350, then buy it', '? 350: is that the price, or $350 to put in?'],
+  ])('%s', (sentence, ...lines) => {
+    expect(stands(sentence)).toEqual(lines);
+  });
+});
+
+// Catches: a purchase that takes free money where only what the sale brings in was meant, and one that takes less than was said.
+describe('one is sold and another bought with it', () => {
+  it.each<[sentence: string, ...lines: string[]]>([
+    ['sell 20 of my link coins and yeet the cash into real ether', 'close exactly 20 LINK-USDC', 'buy ETH-USDC $159.84'],
+    ['sell all my link coins, then throw half the resulting cash into spot solana', 'close LINK-USDC', 'buy SOL-USDC $199.8'],
+    ['stoß alle meine link coins ab und schieb das ganze geld in echte solana coins', 'close LINK-USDC', 'buy SOL-USDC $399.6'],
+  ])('%s', (sentence, ...lines) => {
+    expect(stands(sentence)).toEqual(lines);
+  });
+  it('takes a share of the free money of all that is free, whatever is closed before it', () => {
+    const alone = stands('put 10% of my free money into real link coins');
+    expect(stands('close my tesla trade and put 10% of my free money into real link coins')).toEqual(['close xyz:TSLA-PERP', ...alone]);
+  });
+});
+
+// Catches: what was named as an exception cancelled or sold, one of two taken for both, and an order to move that cancels.
+describe('several of theirs by what they have in common', () => {
+  it.each<[sentence: string, ...lines: string[]]>([
+    ['cancel the two orders that have nothing to do with bitcoin', 'cancel LINK-USDC', 'cancel xyz:AAPL-PERP'],
+    ['storniere beide kauforders', 'cancel BTC-PERP', 'cancel xyz:AAPL-PERP'],
+    ['move my open bitcoin buy order', '? To which price?'],
+    ['verschieb meine offene bitcoin kauforder', '? To which price?'],
+    ['sell all my coins but keep link', 'close BTC-USDC', 'close SOL-USDC'],
+    ['turn everything that is short around', 'flip ETH-PERP', 'flip SOL-PERP'],
+    ['bitcoin komplett raus, beides', 'close BTC-PERP', 'close BTC-USDC'],
+    ['sell the 6 sol', 'close SOL-USDC'],
+    ['close all crypto trades, tesla stays open', 'close BTC-PERP', 'close ETH-PERP', 'close SOL-PERP'],
+    ['set a buy limit for $200 of real ether coins', '? At which price? ETH is at 1500 now.'],
+    ['leave the bitcoin order alone, the other two can go', 'cancel LINK-USDC', 'cancel xyz:AAPL-PERP'],
+    ['the buys want cancelling, the sell stays', 'cancel BTC-PERP', 'cancel xyz:AAPL-PERP'],
+    ['alle münzen zu geld machen, die trades bleiben', 'close BTC-USDC', 'close LINK-USDC', 'close SOL-USDC'],
+    ['the solana trade stays, the solana coins go', 'close SOL-USDC'],
+    ['get me out of my two worst trades', 'close SOL-PERP', 'close xyz:TSLA-PERP'],
+    ['leave the ether short, close the other short', 'close SOL-PERP'],
+    ['close every short bar the ether one', 'close SOL-PERP'],
+    ['halve everything that is losing money', 'close 50% SOL-PERP', 'close 50% xyz:TSLA-PERP'],
+    ['my tesla trade, twice the leverage', 'xyz:TSLA-PERP 8x'],
+    ['link will ich nur noch 10 stück statt 20', '? Change the order that waits, or place a new one?'],
+    ['close the second trade', '? Which one?'],
+    ['close one of my shorts', '? Which one?'],
+    ['scale out of my 50 link coins: 20 at 9, 20 at 10 and 10 at 11', 'close exactly 20 LINK-USDC at 9', 'close exactly 20 LINK-USDC at 10', 'close exactly 10 LINK-USDC at 11'], // prettier-ignore
+  ])('%s', (sentence, ...lines) => {
+    expect(stands(sentence, true, busy)).toEqual(lines);
+  });
+  it('closes nothing for a goodbye', () => {
+    const one: Mine = { ...mine, pos: mine.pos.slice(0, 1) };
+    for (const s of [
+      'ciao, a dopo',
+      'Servus, gute Fahrt',
+      'glad my bitcoin trade is green, closing the app now',
+      'ich lasse den trade heute einfach laufen',
+    ])
+      expect([s, stands(s, true, one)]).toEqual([s, []]);
+  });
 });

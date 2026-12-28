@@ -1620,7 +1620,8 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
   // "Sell the coins and put all of it into ETH", "… and add the cash to HYPE", "… and roll that into Nvidia".
   if (
     sold !== null &&
-    (c.size === null || c.size.is === 'free') &&
+    // "10 % of my free money" is of what they have free, whatever was closed before.
+    (c.size === null || (c.size.is === 'free' && c.size.v === HUNDRED)) &&
     !c.loose.length &&
     !c.rungs.length &&
     (c.part === null || /(?:^| )(?:of it|of that|davon|it|that|the cash|of the cash)(?: |$)/.test(c.said)) &&

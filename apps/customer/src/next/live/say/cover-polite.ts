@@ -3,6 +3,8 @@
  * comes ("Zcash looks tired, short 900 of it"). Only the wrapping comes off: what is wanted, the names and the figures stay as they were said. A question for
  * advice ("should I sell?") and one that wants to know something ("could you tell me …") are no orders, and stay as they are.
  */
+import { inPlainWords } from './cover-bounds';
+import { NUMBER } from './cover-number';
 import { NAMES } from './cover-lists';
 
 const START = '(?<=^|[.!?;:,–—-]\\s{0,2}|(?:^|\\s)(?:and|und|so|also|aber|but|then|dann|hey|hi|please|bitte|okay|ok) )',
@@ -405,5 +407,175 @@ const company = (sentence: string): string =>
     'MicroStrategy',
   );
 
-export const asWanted = (sentence: string): string =>
-  counted(named(stays(apart(remarked(viewed(recanted(done(plainlyAsked(ahead(answered(placed(company(sentence.trim())))))))))))));
+/** "No, just …", "ja genau, …": an answer to something, before the order itself. */
+const OPENER = new RegExp(
+  `^(?:(?:no|nope|nah|nein|nee|yeah|yep|yes|yup|ja|jo|jep|genau|exactly|right|also|so|well|ok|okay|gut|good)[, ]+)+(?=(?:(?:just|only|nur|bitte|please|now|jetzt) )*(?:${DEEDS}|all|alle|both|beide|clear|scrub|yeet|trim|between|zwischen|out of|von|my|mein\\p{L}*|den|die|das|the|nicht|not) )`,
+  'iu',
+);
+const opened = (sentence: string): string => sentence.replace(OPENER, '');
+/** "Keep the Ether short running, just close my other two", "nein, lass den Trade laufen, verkauf nur fünf …": what stays, said first. */
+const KEPT_FIRST = new RegExp(
+  `^(?:no,? |nein,? |nee,? )?(?:(?:not|nicht) (?<z>(?:my|the|meine?|die|den) [^.,;:!?]{3,40}?)|(?:keep|leave|lass(?:e|t)?|halt(?:e|en)?|behalte?) (?<a>(?:my |the |mein\\p{L}* |die |den )?[^.,;:!?]{3,40}?)(?: (?:running|alone|open|untouched|be|as (?:it|they) (?:is|are)|laufen|offen|stehen|liegen|in ruhe|weiterlaufen)|(?=,? (?:but|aber|just|only|nur|bloß)(?!\\p{L}))))[,;:.—–-]*(?: (?:and|und|but|aber))? (?:just |only |nur |bitte |please )*(?<then>${DEEDS}(?!\\p{L}).{5,})$`,
+  'iu',
+);
+function kept(sentence: string): string {
+  const m = KEPT_FIRST.exec(sentence),
+    what = m?.groups?.['a'] ?? m?.groups?.['z'],
+    then = m?.groups?.['then'];
+  if (!m || !what || !then) return sentence;
+  const name = ALL_NAMES.exec(what)?.[0].toLowerCase(),
+    named = [...then.matchAll(new RegExp(ALL_NAMES.source, 'giu'))].map((x) => x[0].toLowerCase());
+  // The same market on both sides: then only the coins or the trade tells them apart.
+  if (name && named.includes(name)) {
+    const [a, b, c, d] = [COINS.test(what), TRADES.test(what), COINS.test(then), TRADES.test(then)];
+    return a !== b && (a ? d && !c : c && !d) ? then : sentence;
+  }
+  // "Leave the SOL trade be, but cash in six of the coins": of the same.
+  if (name && !named.length && TRADES.test(what) && !COINS.test(what) && COINS.test(then) && !TRADES.test(then))
+    return then.replace(
+      /(?<!\p{L})(?:(?<of>of|von) )?(?:the |my |meine[nr]? |den |der |die )?(?=coins?(?!\p{L})|münzen)/iu,
+      (_, of: string | undefined) => `${of ? `${of} ` : ''}my ${name} `,
+    );
+  // "Keep all my spot coins, just close my five open trades": the one kind stays and the other goes.
+  const only = COINS.test(what) && !TRADES.test(what) && TRADES.test(then) && !COINS.test(then);
+  return named.length || only
+    ? then.replace(/(?<=(?:^|\s)(?:close|schließ|mach|halbier|sell|verkauf|cut|trim)) (?:just|only|nur)(?= )/iu, '')
+    : sentence;
+}
+/** "Sell 400 … wait, nah, sell 600 …", "put 200 on … sorry, meant take 200 off …": the second one, said in full, is the one that is wanted. */
+const MISTAKE =
+    '(?:(?:oh |ah |ach |hmm+ |and |und )?(?:sorry|oops|ups|whoops|wait|hang on|hold on|halt|warte|moment|nah|nee|nein|no|mist|shit|scheiße|scratch that|quatsch|actually)[, ]+)+(?:(?:i )?mean(?:t)? |meinte |ich meine |doch |lieber |rather )*',
+  SAID_AGAIN = new RegExp(
+    `^(?<first>.{8,}?)(?:[.,;:!?…]| [—–-])*\\s+(?:now |jetzt )?${MISTAKE}(?<then>(?:${DEEDS}|do)(?!\\p{L}).{6,})$`,
+    'iu',
+  );
+function again(sentence: string): string {
+  const m = SAID_AGAIN.exec(sentence);
+  if (!m?.groups) return sentence;
+  const { first, then } = m.groups as Record<'first' | 'then', string>,
+    verb = new RegExp(`(?<!\\p{L})${DEEDS}(?!\\p{L})`, 'iu').exec(first)?.[0],
+    name = ALL_NAMES.exec(first)?.[0];
+  if (!verb) return sentence;
+  // "… ach halt, mach 400 Dollar echte ADA draus": the same deed, and something else to do it with.
+  const out =
+    /^(?:mach|make)(?: (?:that|it|das|lieber))? (?<x>.{5,}?)(?: (?:draus|daraus|instead|stattdessen))?(?<more> (?:und|and) .+)?[.!]*$/iu.exec(
+      then,
+    );
+  if (
+    out?.groups &&
+    ALL_NAMES.test(out.groups['x']!) &&
+    /draus|daraus|instead|stattdessen|^mach(?! (?:den|die|das|mein))|^make (?:it|that)/iu.test(then) &&
+    !/(?<!\p{L})(?:zu|dicht|raus|weg)(?!\p{L})/iu.test(out.groups['x']!)
+  )
+    return `${verb} ${out.groups['x']!}${out.groups['more'] ?? ''}`;
+  // "… actually sell all 0.003 and buy XRP with it" is still about the first one: its name has to stand in what comes first.
+  if (ALL_NAMES.test(name ? then.split(/ (?:and|und|then|dann) /iu)[0]! : then)) return then;
+  // "Stop bei 48200 auf btc, ach nee, mach 20 Prozent der Margin als Stop."
+  const stop = /^(?:make (?:it|that)|mach(?: das)?|do|put|set|setz) (?:an? |einen? |nen )?(?<x>.{3,40}?)(?: als)? stopp?[.!]*$/iu.exec(
+    then,
+  );
+  return name && stop?.groups && /stopp?/iu.test(first) && HOW_MANY.test(stop.groups['x']!)
+    ? `put a ${stop.groups['x']!} stop on my ${name} trade`
+    : sentence;
+}
+/** "Half my LINK coins now, the rest at 9.60": two sales, and the second waits for its price. */
+const REST_AT = new RegExp(
+  `^(?:yep |yeah |ja |yes )?(?:sell |verkaufe? )?(?<part>half|(?:die )?hälfte|${NUMBER}) ?(?:of |von |meiner? |my |the )*(?<x>${NAMES})(?: (?<c>coins?|münzen|bag|spot|stash))?(?: (?:sell|sold|raus|weg|out|now|jetzt|sofort|gleich))+,? (?:and |und )?(?:(?:leave|lass|the|der|die|put|stick) )*(?:rest|remaining|(?<n>${NUMBER}))(?: ?(?:parked|stehen|up|geparkt))? ?(?:at|bei|for|zu|auf) (?<p>\\d[\\d.,]*|[\\p{L} ]+?)(?: stehen| raus)?[.!]*$`,
+  'iu',
+);
+function restAt(sentence: string): string {
+  const m = REST_AT.exec(sentence)?.groups;
+  if (!m || /trade|long|short/iu.test(sentence)) return sentence;
+  const half = /half|hälfte/iu.test(m['part']!);
+  if (!half && !m['n']) return sentence;
+  return `sell ${half ? 'half' : m['part']!.trim()} of my ${m['x']!} coins now and sell ${half ? 'half' : m['n']!.trim()} of my ${m['x']!} coins at ${m['p']!}`;
+}
+
+/** One after the other: each takes off what it knows, and leaves the rest as it was said. */
+const THEIR = `(?:(?:my|the|mein\\p{L}*|den|die|das) )?(?:${NAMES})(?:[- ](?:long|short|trade|position|coins?|münzen))?`,
+  /** "Mach BTC und ETH zu": the deed stands around the names. */
+  AROUND = new RegExp(
+    `(?<!\\p{L})mach(?:e|en|t)? (?:bitte |mal |jetzt )*(?<l>${THEIR}(?:(?:, (?:und |and )?| und | and | & )${THEIR})+) (?:bitte |mal |jetzt |sofort |gleich |komplett |ganz |beide |alle )*(?:zu|dicht|raus|weg)(?!\\p{L})`,
+    'iu',
+  ),
+  /** "Ditch the ETH long and go short instead": it is turned round. */
+  OTHER_WAY = new RegExp(
+    `(?<!\\p{L})(?:close|ditch|dump|exit|drop|end|kill|scrap|sell|schlie(?:ß|ss)e?|beende|mach|verkaufe?) (?:my |the |mein\\p{L}* |den |die )?(?<x>${NAMES})[- ](?<a>long|short)(?: (?:zu|dicht|raus|weg))?,? (?:and |und |then |dann )+(?:go|geh|gehe|open an?|turn|make it an?) (?<b>long|short)(?: (?:instead|stattdessen|dafür|there|dort))?(?=[\\s.!]*$)`,
+    'iu',
+  ),
+  /** "Forget the BTC thing, buy 100 of ETH": an idea, and no order that waits. */
+  FORGET = new RegExp(
+    `^(?:(?:ok|okay|ach|ah|hm+|no|nee)[, ]+)*(?:forget|never ?mind|scratch|vergiss|lass)(?: about)? (?:the |das |den |die |my )?(?:${NAMES})(?:[- ](?:thing|idea|plan|ding|idee|sache|stuff))?(?<!coins?)[,.;:—–-]+ ?(?:(?:just|rather|lieber|instead|bitte|please) )*(?<then>${DEEDS}(?!\\p{L}).{5,})$`,
+    'iu',
+  );
+/** "Add fifty bucks margin onto the XRP short": to it. */
+const MARGIN_TO = new RegExp(
+  `(?<!\\p{L})(?:add|put|throw|stick|chuck) (?<n>\\$ ?\\d[\\d.,]*|[\\p{L}\\d.,]+(?: [\\p{L}\\d.,]+){0,3}?)(?: ?(?:dollars?|bucks|usd))? (?:of )?(?:extra |more )?margin (?:onto|on|into|behind|to) (?<x>(?:my |the )?${NAMES}(?:[- ](?:long|short|trade|position))?)(?=[\\s.!]*$)`,
+  'iu',
+);
+/** "I've changed my mind on Bitcoin, make that long a short": the same trade, the other way. */
+const MADE_OTHER =
+  /^(?:[^.;!?\d]{0,50}[,.;] )?(?:make|turn|mach|dreh)(?:e)? (?:that|the|my|den|meinen|diesen|aus dem) (long|short) (?:into |to |zu |zum |in )?(?:an? |einen? |nen )?(long|short)[\s.!]*$/iu;
+const roundabout = (sentence: string): string =>
+  sentence
+    // "Two hundred of me XRP": mine.
+    .replace(new RegExp(`(?<=(?:^|\\s)(?:of|on|all|close|sell|dump) )me (?=${NAMES}(?!\\p{L}))`, 'giu'), 'my ')
+    .replace(MARGIN_TO, (...found) => {
+      const g = found.at(-1) as Record<'n' | 'x', string>;
+      return `add ${g.n.replace(/^\$ ?/, '')} dollars of margin to ${g.x}`;
+    })
+    // "The coin part", "Ether, coins, not a bet": the coins.
+    .replace(
+      /(?<!\p{L})(the|my|den|die|mein\p{L}*) (coin|trade)[- ](?:part|side|bit|teil|seite)(?!\p{L})/giu,
+      (_, the: string, what: string) => (/coin/iu.test(what) ? `${the} coins` : `${the} trade`),
+    )
+    .replace(
+      new RegExp(
+        `(?<![\\p{L}\\d])(${NAMES}),? (?:in |as |als )?(?:the )?(?:actual |real |echte )?(coins?|münzen),? (?:and |und )?(?:not? (?:a )?(?:bet|trade|leverage)|kein(?:e|en)? (?:trade|wette|hebel)|ohne hebel|nicht (?:als )?(?:trade|wette))(?!\\p{L})`,
+        'iu',
+      ),
+      'real $1 $2',
+    )
+    .replace(MADE_OTHER, (...found) => {
+      const [all, a, b] = found as unknown as string[],
+        x = [...new Set([...sentence.matchAll(new RegExp(ALL_NAMES.source, 'giu'))].map((m) => m[0].toLowerCase()))];
+      return a!.toLowerCase() !== b!.toLowerCase() && x.length === 1 ? `flip my ${x[0]!} ${a!}` : all!;
+    })
+    .replace(AROUND, 'schließ $<l>')
+    .replace(OTHER_WAY, (...found) => {
+      const g = found.at(-1) as Record<'x' | 'a' | 'b', string>;
+      return g.a.toLowerCase() === g.b.toLowerCase() ? String(found[0]) : `flip my ${g.x} ${g.a}`;
+    })
+    .replace(FORGET, (...found) => {
+      const g = found.at(-1) as Record<'then', string>;
+      return ALL_NAMES.test(g.then) ? g.then : String(found[0]);
+    });
+/** "Mach den zu please": the last word belongs to nobody, and "zu" is the deed again. */
+const thanked = (sentence: string): string =>
+  sentence.replace(
+    /(?<= (?:zu|dicht|raus|weg|aus|rein|ab)),?(?: (?:please|pls|plz|bitte|danke|thanks|thx|jetzt|now|gleich|sofort|mal|ok))+(?=[\s.!]*$)/iu,
+    '',
+  );
+const STEPS = [
+  inPlainWords,
+  thanked,
+  roundabout,
+  opened,
+  again,
+  kept,
+  restAt,
+  company,
+  placed,
+  answered,
+  ahead,
+  plainlyAsked,
+  done,
+  recanted,
+  viewed,
+  remarked,
+  apart,
+  stays,
+  named,
+  counted,
+];
+export const asWanted = (sentence: string): string => STEPS.reduce((s, step) => step(s), sentence.trim());

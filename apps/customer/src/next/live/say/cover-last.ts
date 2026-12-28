@@ -5,7 +5,10 @@
 import type { Market, Said } from '../../plug';
 import type { Heard, Want } from '../../plug/heard';
 import { wordsIn } from './cover';
+import { held } from './cover-held';
+import { goesAlong, within } from './cover-limits';
 import { div, mul, ONE, parse, text, ZERO, type Amount, type Look, type Mine } from './seen';
+import { take } from './talk-words';
 
 const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
   CENT = ONE / 100n;
@@ -91,8 +94,62 @@ export function settled(
       (k, i, of) => k.is === 'ask' || of.findIndex((y) => y.is !== 'ask' && y.line === k.line) === i,
     ),
     changed = wants.length !== heard.wants.length;
+  // "Remove all stops": where there is none, nothing is left to do.
+  if (w('all|alle|every|each|jede\\p{L}*|sämtliche\\p{L}*|both|beide\\p{L}*').test(sentence)) {
+    const has = wants.filter((k) => !(k.is === 'ask' && /^There is no (?:stop|target) on /.test(k.words)));
+    if (has.length && has.length < wants.length && has.every((k) => k.is !== 'ask')) {
+      wants = has;
+      changed = true;
+    }
+  }
+  // "I don't know that word. Is this what you mean: a stop at 48,500?" is no answer to somebody who wants one that moves.
+  if (goesAlong(sentence) && wants.some((k) => k.is === 'ask' && / stop [\d.]+/.test(k.words)))
+    return ask('A stop that follows the price isn’t possible here.');
+  // Nothing of a market nobody spoke of stands beside a question: "short Coinbase …" sets no leverage on Bitcoin.
+  const spoken = take(sentence, all).coins.map((c) => c.ms.map((m) => baseOf(m.id))),
+    unsaid = (l: string): boolean => {
+      const of = l.split(/[ ,]+/).filter((x) => /-(?:PERP|USDC)$/.test(x)).map(baseOf); // prettier-ignore
+      return spoken.length > 0 && of.length > 0 && !of.some((b) => spoken.some((c) => c.includes(b)));
+    };
+  if (wants.some((k) => k.is === 'ask') && wants.some((k) => k.is === 'order' && unsaid(k.line))) {
+    wants = wants.filter((k) => k.is !== 'order' || !unsaid(k.line));
+    changed = true;
+  }
+  // A second look at what was put right finds nothing more.
+  const put = held(s, look, all, sentence, wants, strict);
+  if (put) {
+    if (!put.wants.length || put.wants.some((k) => k.is === 'ask')) return put;
+    wants = put.wants;
+    changed = true;
+  }
   if (!wants.length || wants.some((k) => k.is === 'ask')) return changed ? { ...heard, wants } : heard;
   const lines = (): string[] => wants.flatMap((k) => (k.is === 'ask' ? [] : [k.line]));
+  const other = within(s, look, all, sentence, wants, strict);
+  if (other) return other;
+  // "Move my open Bitcoin order": it is not to go, it is to stand elsewhere.
+  if (
+    lines().every((l) => l.startsWith('cancel ')) &&
+    w('move|shift|adjust|change|verschieb\\p{L}*|versetz\\p{L}*|änder\\p{L}*|anpass\\p{L}*').test(sentence) &&
+    !w(
+      'cancel\\p{L}*|scrap|kill|delete|remove|drop|bin|pull|clear|storn\\p{L}*|streich\\p{L}*|lösch\\p{L}*|weg|raus|mind|plans?|meinung',
+    ).test(sentence)
+  )
+    return ask('To which price?');
+  // "Set a buy limit for $200 of ETH": at which price, only they can say.
+  if (
+    /(?<!\p{L})(?:\p{L}*limit(?:s|preis|order|auftrag)?|limitiert\p{L}*|(?:resting|waiting|standing) (?:bid|buy|sell|offer|order))(?!\p{L})/iu.test(
+      sentence,
+    ) &&
+    lines().some((l) => /^(?:buy|long|short|close) /.test(l)) &&
+    !lines().some((l) => / at [\d.]+|^if |^cancel |^move |^size /.test(l))
+  )
+    return ask('At which price?');
+  // "Short Brent, taking profit at 78 and stopping at 93": 93 is the stop, and never where it goes in.
+  const stopped = /(?<!\p{L})stopp?(?:ed|ing|s)?(?:[- ]?loss)?(?: (?:it|me|out))* (?:at|bei|auf|@) \$?(\d[\d.,]*\d|\d)/iu
+    .exec(sentence)?.[1]
+    ?.replace(/,(?=\d{3})/g, '');
+  if (stopped && lines().some((l) => l.endsWith(` at ${stopped}`)) && !lines().some((l) => l.includes(` stop ${stopped}`)))
+    return ask(`${stopped}: is that the stop, or the price to go in at?`);
 
   // "Cover all": what was sold short is bought back, and nothing else.
   if (
@@ -121,12 +178,11 @@ export function settled(
   if (after && !/everything|all/.test(after)) return ask(`Close ${baseOf(after)}, or keep it and change it?`, lines().slice(0, 3));
   // "Lunch break is over, putting my phone away": nothing of theirs was spoken of, so nothing is closed.
   if (
-    sentence.trim().split(/\s+/).length > 5 &&
     lines().length > 0 &&
     lines().every((l) => /^close (?:everything|\S+)$/.test(l)) &&
     !(Array.isArray(named) && named.some((k) => k.sort === 'market')) &&
     !w(
-      'trades?|positions?|position\\p{L}*|posi|longs?|shorts?|coins?|münzen|bets?|wetten?|deals?|everything|all|alles|alle[nrsm]?|both|beide\\p{L}*|it|them|that|this|these|those|one|ones|ihn|sie|davon|damit|das|dings?|dinger|winners?|losers?|gewinner|verlierer|profits?|gewinne?|half|hälfte|account|konto|portfolio|depot|out|exit|raus|flat|liquidate|sell|verkauf\\p{L}*|schließ\\p{L}*|close',
+      'trades?|positions?|position\\p{L}*|posi|longs?|shorts?|coins?|münzen|bets?|wetten?|deals?|everything|all|alles|alle[nrsm]?|both|beide\\p{L}*|it|them|that|this|these|those|one|ones|ihn|sie|davon|damit|das|dings?|dinger|winners?|losers?|gewinner|verlierer|profits?|gewinne?|half|hälfte|account|konto|portfolio|depot|out|exit|raus|flat|liquidate|sell|verkauf\\p{L}*|schlie(?:ß|ss)\\p{L}*|closed?|closing|dump|bin|flatten|kill|bail|weg|zu|dicht|cut|trim|halve|halbier\\p{L}*|cash|end|beend\\p{L}*|stop|unwind|ditch|scrap|drop|finish|abbauen|auflös\\p{L}*|glattstell\\p{L}*|exit\\p{L}*|shut',
     ).test(sentence)
   )
     return { wants: [], sure: 0 };

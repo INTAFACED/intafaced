@@ -68,6 +68,9 @@ const NOT_PLAIN = word(
     /(?:how much|what|wie ?viel|wie hoch)(?=.* (?:do i (?:even )?have|have i got|am i worth|balance|in trading|trading account|account|habe? ich|konto|guthaben|besitze ich) )/u,
   OF_ONE =
     /(?<!\p{L})(?:free|frei\p{L}*|spare|available|verfügbar\p{L}*|spend|ausgeben|left|übrig|afford|leisten|stops?|stopp\p{L}*|targets?|ziele?|orders?|auftr\p{L}*|trades?|positions?|position\p{L}*|coins?|münzen?|tokens?|profit|pnl|gewinn\p{L}*|verlust\p{L}*|lost|lose|made|make|gemacht|verloren|leverage|hebel|closed|geschlossen\p{L}*|shares|aktien?|plus|minus|yesterday|gestern|worth it|unrealis\p{L}*|unrealiz\p{L}*)(?!\p{L})/u;
+/** "How many Solana do I have in all": of one market, and not all they have. */
+const OF_A_COIN =
+  /(?<!\p{L})(?:btc|bitcoins?|eth|ether|ethereum|sol|solana|hype|hyperliquid|xrp|ripple|doge|dogecoins?|link|chainlink|avax|avalanche|ada|cardano|ltc|litecoins?|bnb|zec|zcash|sui|near)(?!\p{L})/u;
 /** The words as the plain answers read them: small, without the marks at their ends, a space at each end. */
 export const asPlain = (text: string): string =>
   ` ${text
@@ -87,7 +90,7 @@ export function mayBePlain(text: string): boolean {
   if (t.length > 170 || t.length < 8 || NOT_PLAIN.test(t.replace('würde interessieren', ' ')) || ABOUT_STOPS.test(t)) return false;
   // Twice, because one name can stand right behind another.
   if (GIVEN.test(t.replace(NAMES_ORDER, ' ').replace(NAMES_ORDER, ' '))) return false;
-  return !ALL_OF_IT.test(t) || OF_ONE.test(t);
+  return !ALL_OF_IT.test(t) || OF_ONE.test(t) || OF_A_COIN.test(t);
 }
 const TO_DO = word(
     'should|shall|soll(?:te|en)?|why|how come|warum|wieso|weshalb|how (?:do|can|to|would|should)|wie (?:kann|mache?|geht das|funktioniert)|what if|was wenn|tell me (?:when|once)|let me know|bescheid|buy|sell|bought|sold|gekauft|verkauft|kaufen|verkaufen',

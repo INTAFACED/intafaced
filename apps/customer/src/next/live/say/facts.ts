@@ -310,7 +310,9 @@ export const ENGLISH = w(
 export const count = (re: RegExp, t: string): number => t.split(/\s+/).filter((one) => re.test(one)).length;
 
 /** The answer, or null where these words ask for something else. */
-export function factOf(s: Mine, look: Look, all: readonly Market[], sentence: string): Fact | null {
+export function factOf(s: Mine, look: Look, all: readonly Market[], asked: string): Fact | null {
+  // "Wie viel Link hab ich": the coin, by its longer name.
+  const sentence = asked.replace(/(?<=(?<!\p{L})(?:wie ?viele?|how (?:many|much)|my|meine?) )link(?!\p{L})/iu, 'Chainlink');
   if (!mayBePlain(sentence)) return null;
   // "Is there any way to get the long down to 2x" wants it done.
   if (/(?<!\p{L})(?:any|a) (?:way|chance) (?:of|to|you|i|we)(?!\p{L})/iu.test(sentence)) return null;
@@ -517,6 +519,22 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], sentence: st
         : x.de
           ? `Keiner deiner offenen Trades ist ${longs ? 'long' : 'short'}.`
           : `None of your open trades is ${longs ? 'long' : 'short'}.`,
+    );
+  }
+  // "What's losing at the moment", "was ist gerade im Plus": each of them, by name.
+  const only =
+    /^ (?:and |und |so |also )?(?:what(?:'s| is|s)?|which(?: ones?)?(?: is| are)?|was|welche[rs]?)(?: (?:is|are|ist|sind|liegt|liegen|läuft|steht|stehen|of mine|von meinen|currently|gerade|aktuell|gerade so|right now))* (?:(?<l>losing(?: money)?|down|bleeding|under ?water|in (?:the )?red|im minus|im verlust|rot)|(?<w>winning|up|making (?:me )?money|in (?:the )?(?:green|profit|black)|im plus|im gewinn|grün))(?: (?:at the moment|right now|now|currently|today|gerade|aktuell|momentan|im moment|jetzt|ist|sind|liegt|steht))* $/u.exec(
+      t,
+    )?.groups;
+  if (only && !named.length && s.pos.length) {
+    const up = !!only['w'],
+      list = s.pos.filter((p) => p.profit !== undefined && (up ? p.profit > ZERO : p.profit < ZERO));
+    return own(
+      list.length
+        ? together(x, list, up ? 'win' : 'lose')
+        : x.de
+          ? `Gerade liegt keiner deiner Trades im ${up ? 'Plus' : 'Minus'}.`
+          : `None of your trades is ${up ? 'winning' : 'losing'} right now.`,
     );
   }
   const amount = has(

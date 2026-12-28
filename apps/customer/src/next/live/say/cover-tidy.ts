@@ -64,7 +64,9 @@ const SAYINGS: readonly (readonly [RegExp, string])[] = [
   ],
   // Deeds.
   [
-    re(`(?:exchange|swap|trade) (?<x>(?:all |half )?(?:(?! and )[^,.;:]){0,24}?my ${some(40)}) (?:for|into|to)`),
+    re(
+      `(?:exchange|swap|trade) (?!(?:and|und|then|to|at|for|if) )(?<x>(?:all |half )?(?:(?! and )[^,.;:]){0,24}?my ${some(40)}) (?:for|into|to)`,
+    ),
     'sell $<x> and put the money into',
   ],
   [
@@ -197,7 +199,10 @@ const SAYINGS: readonly (readonly [RegExp, string])[] = [
   [re('mein einziges? offenes? ding'), 'mein einziger trade'],
   [re('ich will'), 'ich will'],
   [re('(?:just )?bring (?=(?:the|my) \\p{L}+ (?:leverage|lever) down)'), 'bring '],
-  [re(`(?:exchange|swap|convert|trade) (?<x>${some(50)}) and put the money into`), 'sell $<x> and put the money into'],
+  [
+    re(`(?:exchange|swap|convert|trade) (?!(?:and|und|then|to|at|for|if) )(?<x>${some(50)}) and put the money into`),
+    'sell $<x> and put the money into',
+  ],
   [re('bin (?=(?:the|my|that|it|this) )'), 'close '],
   [/(?<=(?:the|my) \p{L}+ )(?:stack|bag|pile|stash)(?!\p{L})/giu, ''],
   [re('lock (?=\\p{L}+ stop to entry)'), 'put '],
