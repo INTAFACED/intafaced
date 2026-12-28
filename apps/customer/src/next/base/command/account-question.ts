@@ -47,7 +47,7 @@ function span(q: Question, now: number): ActivityAsk {
 
 // Some tickers are also ordinary words in account questions.
 const ordinaryWords = new Set(
-  'i a in on it my am me all the us is up go now will one to so at an for do was ist bin wie mir die der und mit im ich wo aus auf von no or and if this can you open money safe long short trade risk sleep time day fee gas last today free only move own just live first near are keep not off out down red yes cash cost did what how when where why which could would that get make has been got paid say any more than bank fees order orders bed away still big worth week well with'.split(
+  'i a in on it my am me all the us is up go now will one to so at an for do was ist bin wie mir die der und mit im ich wo aus auf von no or and if this can you open money safe long short trade risk sleep time day fee gas last today free only move own just live first near are keep not off out down red yes cash cost did what how when where why which could would that get make has been got paid say any more than bank fees order orders bed away still big worth week well with stop auto save help'.split(
     ' ',
   ),
 );
@@ -199,6 +199,10 @@ function read(s: Seen, q: Question): Row {
     }
     // The account can be there before the prices its coins are counted with.
     if (q.intent === 'balance' && facts.equity === null) reads ||= coming(p.quotes) || coming(p.holdings);
+    if (q.intent === 'sold') {
+      from = p.stopSold;
+      facts.sold = current(p.stopSold);
+    }
     if (q.intent === 'transfers') facts.moves = current(p.money?.moves);
     if (q.intent === 'safety' || q.intent === 'sleep' || q.intent === 'trouble') {
       const shared = p.lines?.now.read();
@@ -364,6 +368,7 @@ function read(s: Seen, q: Question): Row {
   }
   // The sentence names the one step there is, so that step can be pressed.
   if (who?.as === 'visitor' && q.intent !== 'unknown') acts.push({ id: 'in', title: q.de ? 'Anmelden' : 'Sign in', do: room(s, 'door') });
+  if (q.intent === 'sold' && answer.todo) acts.push({ id: 'open', title: answer.todo, do: room(s, 'activity') });
   const large = answer.large ? answer.market : null;
   if (large && answer.todo) acts.push({ id: 'open', title: answer.todo, do: { to: 'go', run: () => s.host.open(large) } });
   // Keep Home's exact offer, including a partial move. The normal money review still requires confirmation.

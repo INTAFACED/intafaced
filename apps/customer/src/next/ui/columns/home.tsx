@@ -8,7 +8,6 @@ import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/a
 import type { Alerts } from '../../plug/markets.ts';
 import type { Gap, Move } from '../../plug/money.ts';
 import { arrived, listed } from './cents.ts';
-import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
 import { add, apportion, cmp, isZero, mul, toPixel } from '../../base/dec.ts';
 import { countedIn, inCents, placesRead, pricesRead } from '../../base/total.ts';
@@ -24,6 +23,7 @@ import {
   Row,
   Sign,
   Since as Since0,
+  WaitsAt,
   cash,
   many,
   marketsBy,
@@ -286,16 +286,12 @@ export function SoonRow({ x }: { x: Soon }): JSX.Element {
       to={x.page}
       face={x.face}
       name={x.name}
-      {...(x.at && x.market ? { a: <Money market={x.market} at={x.at} /> } : {})}
+      {...(x.at && x.market ? { a: <WaitsAt market={x.market} at={x.at} /> } : {})}
       b={<Brings x={x} />}
       c={x.late ? 'late' : x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
     />
   );
 }
-const Money = ({ market, at }: { market: MarketId; at: Dec }): JSX.Element => {
-  const m = marketsBy(usePlug()).get(market);
-  return <>{m ? numberWords(Number(at), { minimumFractionDigits: 0, maximumFractionDigits: 6 }) : at}</>;
-};
 
 const NONE: Live<null> = still({ is: 'unknown', why: '' });
 

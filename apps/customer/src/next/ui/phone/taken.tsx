@@ -183,8 +183,8 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
         />
         <div className="facts">
           <Fact name="You got in at">{priced(m, p.entry)}</Fact>
-          <Fact name={stopCap(p.side)}>{g.stop ? priced(m, g.stop) : <span className="old">none</span>}</Fact>
-          <Fact name="Target">{g.target ? priced(m, g.target) : <span className="old">none</span>}</Fact>
+          <Fact name={stopCap(p.side)}>{g.stop ? priced(m, g.stop) : <span className="old">{g.none}</span>}</Fact>
+          <Fact name="Target">{g.target ? priced(m, g.target) : <span className="old">{g.none}</span>}</Fact>
         </div>
         <p className="f-say">
           Not how much, not what it made, and not who you are. Whoever opens it says what they can lose, and gets their own size and their

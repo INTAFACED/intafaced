@@ -1,7 +1,25 @@
 /** Command rows, negation safety, and throw resilience in Command.list() / refresh() / tick() / repeat(). */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Danger, Dec, Draft, Exit, Known, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
+import type {
+  Account,
+  Danger,
+  Dec,
+  Draft,
+  Exit,
+  Known,
+  Live,
+  Market,
+  Order,
+  Plug,
+  Position,
+  Quote,
+  Reviewed,
+  Said,
+  Trade,
+} from '../../plug.ts';
 import type { CopyNow, Found } from '../../plug/copy.ts';
+import type { Devices, Keys, Me, Security, Standing, Trader } from '../../plug/person.ts';
+import type { PromiseNow } from '../../plug/promise.ts';
 import type { Rules } from '../../plug/rest.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
@@ -2022,4 +2040,139 @@ it('offers day limits that fit the account and leave something of today', () => 
   expect(says('daily limit', '0', { account: live(partial<Account>({ equity: null })) })).toEqual(unread);
   const blind = live(partial<SafeMoneyStatus>({ configured: true, target: null }));
   expect(says('daily limit', '0', { safeMoney: partial<NonNullable<Plug['safeMoney']>>({ status: blind }) })).toEqual(unread);
+});
+
+/** Everything here that takes something away, with the trades of the past beside it. */
+const takesAway = (trades: Live<readonly Trade[]>): Plug => {
+  const person = partial<NonNullable<Plug['person']>>({
+    me: live(partial<Me>({ name: 'Nia', handle: 'nia', handleChanges: null, email: null, id: 'x' })),
+    security: live(
+      partial<Security>({
+        ways: [],
+        lock: partial<Security['lock']>({ on: false }),
+        idle: partial<Security['idle']>({ seconds: 0 }),
+        mailWord: null,
+      }),
+    ),
+    standing: live(partial<Standing>({ is: 'open', limits: [] })),
+    devices: live(
+      partial<Devices>({
+        list: [partial<Devices['list'][number]>({ id: 'd1', name: 'Old phone', here: false, signedIn: true })],
+        waiting: [],
+      }),
+    ),
+    keys: live(partial<Keys>({ list: [partial<Keys['list'][number]>({ id: 'k1', name: 'Grid', starts: 'ab', over: null })] })),
+    traders: live([
+      partial<Trader>({ id: 'app', device: null }),
+      partial<Trader>({ id: 'stops', device: null }),
+      partial<Trader>({ id: 'd1.1', device: 'd1' }),
+    ]),
+    can: () => true,
+    before: () => ({ takes: [], refused: null }),
+  });
+  return basePlug({
+    trades,
+    person,
+    promise: partial<NonNullable<Plug['promise']>>({ now: live(partial<PromiseNow>({ trade: '10', times: 3, asked: null })) }),
+    again: async () => undefined,
+    // The reader of trades refuses a sentence with "stop" in it that is no order.
+    say: () => ({ draft: null, parts: [], problems: [{ field: 'market', words: 'Which market?', weight: 'stops' }], next: [] }),
+  });
+};
+const ended = (id: string, closedAt: number): Trade =>
+  partial<Trade>({
+    id,
+    market: ETH.id,
+    side: 'long',
+    size: '1',
+    entry: '1500',
+    exit: '1600',
+    openedAt: 1,
+    closedAt,
+    result: '100',
+    ended: 'by hand',
+  });
+const TWO = live<readonly Trade[]>([ended('newer', 9), ended('older', 8)]);
+const NO_TRADE = live<readonly Trade[]>([]);
+const foundFor = (line: string, trades = TWO, spoken = false): string[] => {
+  const activity = { id: 'activity', title: 'Activity', also: 'history trades orders', kind: 'room' as const, go: () => undefined };
+  const box = new Command(takesAway(trades), {
+    here: () => null,
+    open: () => undefined,
+    visit: () => undefined,
+    owns: true,
+    places: [activity],
+  });
+  box.open();
+  if (spoken) box.say(line);
+  else box.type(line);
+  return box.read().rows.map((r) => r.id);
+};
+const TAKES = /^do:(?:trader:|end keys|freeze|break|close$|no promise|again)/;
+
+// Catches: "last trade" with "Take this device's permission to trade back" ready for Enter, because "lost" is nearly "last".
+it.each(['last trade', 'my last trade', 'Last Trade', 'letzter Trade', 'mein letzter Trade'])(
+  '“%s” finds the newest closed trade, or Activity while there is none',
+  (line) => {
+    expect(foundFor(line)).toEqual(['trade:newer', 'place:activity']);
+    expect(foundFor(line, NO_TRADE)).toEqual(['place:activity']);
+    expect(foundFor(line, { read: () => ({ is: 'loading' }), watch: () => () => undefined })).toEqual(['place:activity']);
+    expect(foundFor(line, TWO, true)[0]).toBe('trade:newer');
+  },
+);
+it('“last trade” opens that trade’s own page', () => {
+  const visit = vi.fn(),
+    box = new Command(takesAway(TWO), { here: () => null, open: () => undefined, visit });
+  box.open();
+  box.type('last trade');
+  box.key({ key: 'Enter' });
+  expect(visit).toHaveBeenCalledWith({ room: 'deal', part: 'newer', market: ETH.id });
+});
+it('“my trades” finds them, newest first', () => {
+  expect(foundFor('my trades').slice(0, 3)).toEqual(['trade:newer', 'trade:older', 'place:activity']);
+  expect(foundFor('my trades', NO_TRADE)[0]).toBe('place:activity');
+});
+// Catches: a common word that happens to stand in such a line putting it under Enter.
+it.each([
+  'last trade',
+  'trade',
+  'my trades',
+  'trades',
+  'trading',
+  'stop',
+  'back',
+  'end',
+  'my account',
+  'close',
+  'remove',
+  'lost',
+  'start',
+  'free',
+])('“%s” offers nothing that takes something away', (line) => {
+  for (const trades of [TWO, NO_TRADE]) expect(foundFor(line, trades).filter((id) => TAKES.test(id))).toEqual([]);
+});
+it.each([
+  ['permission', 'do:trader:app'],
+  ['take permission back', 'do:trader:app'],
+  ['take this device’s permission to trade back', 'do:trader:app'],
+  ['take permision back', 'do:trader:app'],
+  ['revoke', 'do:trader:app'],
+  ['device', 'do:trader:app'],
+  ['stop this device from trading', 'do:trader:app'],
+  ['lost phone', 'do:trader:d1.1'],
+  ['end api keys', 'do:end keys'],
+  ['end all keys', 'do:end keys'],
+  ['end keys', 'do:end keys'],
+  ['keys', 'do:end keys'],
+  ['stop bots', 'do:end keys'],
+  ['bot', 'do:end keys'],
+  ['freeze', 'do:freeze'],
+  ['take a break', 'do:break'],
+  ['stop trading', 'do:break'],
+  ['close my account', 'do:close'],
+  ['delete account', 'do:close'],
+  ['promise', 'do:no promise'],
+  ['start over', 'do:again'],
+])('“%s” still finds the line that does it', (line, id) => {
+  expect(foundFor(line)).toContain(id);
 });
