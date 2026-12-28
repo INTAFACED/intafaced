@@ -16,8 +16,9 @@ export const GLIDE = 200;
 /** Nobody answers a new picture faster than this: a press that comes earlier was meant for the desk before. */
 export const MEANT = 250;
 /** What goes is gone sooner than the others are there. */
-const GOES = 100,
-  COMES = { duration: 150, delay: 50, fill: 'backwards' } as const;
+const GOES = 100;
+/** A page nobody sees never says that a picture has faded. Figures from before go by the clock then. */
+const LATEST = 400;
 const EASE = 'cubic-bezier(.3,.7,0,1)';
 /** Where a press can lead to an order: what has just moved there takes none. */
 const ACTS = new Set(['ticket', 'book', 'trades', 'positions', 'orders']);
@@ -33,6 +34,14 @@ interface One {
   way: { from: Rect; runs: Animation[] } | null;
   since: number;
 }
+/** How a box that is new there comes: from below the others, as a tab in the place of another one, out of a hand, or because a hand lies on it. */
+type Comes = 'new' | 'tab' | 'dropped' | 'touched';
+const LOOKS: Record<Comes, readonly [from: number, zIndex: number, how: KeyframeAnimationOptions]> = {
+  new: [0, 0, { duration: 150, delay: 50, fill: 'backwards' }],
+  tab: [0, 0, { duration: 160 }],
+  dropped: [0.42, 3, { duration: 150 }],
+  touched: [1, 3, { duration: GLIDE }],
+};
 const same = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 const between = (a: Rect, b: Rect, k: number): Rect => {
   const at = (p: number, q: number): number => p + (q - p) * k;
@@ -103,7 +112,7 @@ export class Glide {
         rolled: [...host.querySelectorAll('.scroll')].flatMap((x) => (x.scrollTop ? [[x, x.scrollTop] as const] : [])),
       });
   }
-  /** What goes lies under all the others and fades. It is a picture: a press on it ends there and doesn't fall through to what comes. */
+  /** What goes lies under all the others and fades. It is a picture: a press finds nothing on it. */
   private fade(root: Element, at: Rect, all: readonly Element[]): void {
     const was = root.ownerDocument.createElement('div'),
       inner = root.ownerDocument.createElement('div');
@@ -113,11 +122,10 @@ export class Glide {
     inner.append(...all);
     was.append(inner);
     place(was, at);
-    root.prepend(was);
+    root.append(was);
     this.went.add(was);
-    was.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GOES, fill: 'forwards' });
-    // By the clock and not when the browser says that it has faded: figures from before never stay, also in a page nobody sees.
-    root.ownerDocument.defaultView?.setTimeout(() => this.gone(was), GOES + 20);
+    was.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GOES, fill: 'forwards' }).onfinish = () => this.gone(was);
+    root.ownerDocument.defaultView?.setTimeout(() => this.gone(was), LATEST);
   }
   private gone(was: Element): void {
     was.remove();
@@ -133,10 +141,13 @@ export class Glide {
   go(root: Element, glides: boolean, turned = false): void {
     if (!this.left.length && ![...this.boxes.values()].some((b) => b.was !== undefined)) return;
     const dropped = this.dropped,
-      at = performance.now(),
+      win = root.ownerDocument.defaultView ?? window,
+      at = win.performance.now(),
       stay: [Rect, Rect][] = [],
       go: [Id, One, Rect][] = [],
-      comes: [One, boolean][] = [];
+      comes: [One, Comes][] = [],
+      // Another tab of the same box: the press on it was meant for just that, and nothing else changes place.
+      behind = [...this.boxes.values()].flatMap((b) => (b.was && !b.at ? [b.was] : []));
     this.dropped = [];
     for (const [id, b] of this.boxes) {
       // One that is on its way to a place that still holds goes on from where it is, on the same clock as the others.
@@ -149,12 +160,12 @@ export class Glide {
       }
       this.end(b);
       if (!now) continue;
-      if (!turned) b.since = at;
+      const tab = !was && behind.some((r) => same(r, now));
+      if (!turned && !tab) b.since = at;
       if (was) go.push([id, b, was]);
-      else comes.push([b, false]);
+      else comes.push([b, tab ? 'tab' : 'new']);
     }
-    const calm = root.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion:reduce)').matches;
-    if (!glides || turned || calm) {
+    if (!glides || turned || win.matchMedia('(prefers-reduced-motion:reduce)').matches) {
       this.finish();
       return;
     }
@@ -168,31 +179,28 @@ export class Glide {
     // The largest finds its way first, so that a chart glides and what is small gives way.
     go.sort(([, a], [, b]) => b.at!.w * b.at!.h - a.at!.w * a.at!.h);
     for (const [id, b, was] of go) {
-      const way = [was, b.at!] as const,
-        // What the hand put there, and what it may be about to press, lies over the others.
-        hand = dropped.includes(id) || (ACTS.has(b.kind) && b.el.matches(':hover'));
-      if (hand || stay.some((s) => crosses(s, way))) {
-        if (!hand) this.fade(root, was, picture(b.el));
-        comes.push([b, hand]);
+      const way = [was, b.at!] as const;
+      // What the hand put there, and what it may be about to press, stands at once and lies over the others.
+      if (dropped.includes(id)) comes.push([b, 'dropped']);
+      else if (ACTS.has(b.kind) && b.el.matches(':hover')) comes.push([b, 'touched']);
+      else if (stay.some((s) => crosses(s, way))) {
+        this.fade(root, was, picture(b.el));
+        comes.push([b, 'new']);
       } else {
         stay.push([was, b.at!]);
         this.glide(b, was, b.at!, ground);
       }
     }
-    for (const [b, over] of comes) {
-      const zIndex = over ? 3 : 0;
-      b.way = {
-        from: b.at!,
-        runs: [
-          b.el.animate(
-            [
-              { opacity: 0, zIndex },
-              { opacity: 1, zIndex },
-            ],
-            COMES,
-          ),
-        ],
-      };
+    for (const [b, why] of comes) {
+      const [opacity, zIndex, how] = LOOKS[why],
+        run = b.el.animate(
+          [
+            { opacity, zIndex },
+            { opacity: 1, zIndex },
+          ],
+          how,
+        );
+      if (why !== 'tab') b.way = { from: b.at!, runs: [run] };
     }
   }
   private glide(b: One, was: Rect, now: Rect, ground: { y: number; h: number }): void {
@@ -225,7 +233,18 @@ export class Glide {
       this.fade(box.parentElement!, was, [last]);
     }
     if (was.w === now.w) return;
-    for (const sheet of all) runs.push(sheet.animate([{ transform: `translateX(${was.w - now.w}px)` }, { transform: 'none' }], how));
+    // By their right side, because in the first picture they are still as wide as before.
+    const by = { left: 'auto', right: 0 };
+    for (const sheet of all)
+      runs.push(
+        sheet.animate(
+          [
+            { ...by, transform: `translateX(${was.w - now.w}px)` },
+            { ...by, transform: 'translateX(0)' },
+          ],
+          how,
+        ),
+      );
     // In a chart that gets narrower they stand outside of it until it is as wide as it is seen.
     if (was.w > now.w)
       for (const edge of [plot, plot.closest('.chart')])
@@ -261,6 +280,7 @@ export class Glide {
         stop(e);
         return;
       }
+      if (e.button) return;
       for (const one of this.boxes.values())
         for (const run of one.way?.runs ?? [])
           if (run.playState === 'running') {
@@ -287,11 +307,14 @@ export class Glide {
     win.addEventListener('pointerdown', down, true);
     win.addEventListener('pointerup', up, true);
     win.addEventListener('pointercancel', up, true);
+    // A finger that lifts in another window is never heard of.
+    win.addEventListener('blur', up);
     for (const type of after) win.addEventListener(type, rest, true);
     return () => {
       win.removeEventListener('pointerdown', down, true);
       win.removeEventListener('pointerup', up, true);
       win.removeEventListener('pointercancel', up, true);
+      win.removeEventListener('blur', up);
       for (const type of after) win.removeEventListener(type, rest, true);
       this.finish();
     };

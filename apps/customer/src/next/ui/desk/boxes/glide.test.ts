@@ -70,7 +70,7 @@ beforeEach(() => {
   vi.spyOn(window, 'requestAnimationFrame').mockImplementation((f) => (f(now), 0));
   Element.prototype.animate = function (frames, how) {
     const o = how as KeyframeAnimationOptions,
-      run = {
+      run: (typeof runs)[number] = {
         el: this as Element,
         state: 'running',
         from: now,
@@ -217,6 +217,26 @@ it('never lets one box slide over another: who would cross stands at its new pla
   expect(crosses([LEFT, WIDE], [RIGHT, SMALL])).toBe(false);
 });
 
+it('lets the desk go on when the finger lifts somewhere else, and holds nothing for the other button', () => {
+  first();
+  stand({ chart1: WIDE, ticket1: SMALL });
+  const button = box('chart1').querySelector('button')!;
+  button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 2 }));
+  expect(runs.some((r) => r.state === 'paused')).toBe(false);
+  button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  expect(runs.some((r) => r.state === 'paused')).toBe(true);
+  window.dispatchEvent(new Event('blur'));
+  expect(runs.some((r) => r.state === 'paused')).toBe(false);
+});
+
+it('takes every press on a tab, however quickly they follow each other', () => {
+  stand({ positions1: LEFT, orders1: null, ticket1: RIGHT }, true, true);
+  pass(5000);
+  stand({ positions1: null, orders1: LEFT });
+  pass(30);
+  expect(press('orders1')).toEqual(ALL);
+});
+
 it('shows what left for a moment, takes a press on it, and leaves nothing behind', () => {
   vi.useFakeTimers({ toFake: ['setTimeout'] });
   first();
@@ -230,7 +250,7 @@ it('shows what left for a moment, takes a press on it, and leaves nothing behind
   expect(went.textContent).toBe('Close');
   expect(went.querySelector<HTMLElement>('.boxHost')!.inert).toBe(true);
   // By the clock: the browser of a page nobody sees never says that it has faded, and the figures on it are from before.
-  vi.advanceTimersByTime(200);
+  vi.advanceTimersByTime(500);
   expect(page.querySelector('.went')).toBeNull();
   glide.finish();
   expect(runs.filter((r) => r.state === 'running' && r.el.isConnected)).toEqual([]);

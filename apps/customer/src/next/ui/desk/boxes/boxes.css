@@ -20,6 +20,7 @@
   /* What has just left the desk, for a moment, under all the others (`glide.ts`). */
   & .went {
     position: absolute;
+    z-index: -1;
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     contain: layout style;
