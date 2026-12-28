@@ -52,7 +52,7 @@ const MOST = 0.2,
       .map((m, i) => `${i ? 'L' : 'M'}${((m + MOST) / MOST) * 50} ${high(accountAt(m).all).toFixed(2)}`)
       .join('');
 const trade = (t: (typeof TRADES)[number]): string => {
-  return `<div class="pa-trade" data-id="${t.id}">${face(t.id)}<div><b>${t.id}</b><small>${t.side} ${t.lever}×</small></div><div class="scale"><div class="track" style="--a:${(began(t) * 100).toFixed(2)}%"><i></i><em></em><u></u></div><small><span>${price(t.stop, t.digits)}</span><span>${price(t.target, t.digits)}</span></small></div><div class="end"><b></b><small></small></div></div>`;
+  return `<div class="pa-trade" data-id="${t.id}">${face(t.id)}<div><b>${t.name ?? t.id}</b><small>${t.side} ${t.lever}×</small></div><div class="scale"><div class="track" style="--a:${(began(t) * 100).toFixed(2)}%"><i></i><em></em><u></u></div><small><span>${price(t.stop, t.digits)}</span><span>${price(t.target, t.digits)}</span></small></div><div class="end"><b></b><small></small></div></div>`;
 };
 const account: Scene = {
   title: 'Ask about your whole account',

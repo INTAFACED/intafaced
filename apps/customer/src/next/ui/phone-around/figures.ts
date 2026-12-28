@@ -15,6 +15,8 @@ export function dollars(cents: number, plus = false): string {
 
 export interface Trade {
   readonly id: string;
+  /** What it is called here, where the id says nothing to somebody new. */
+  readonly name?: string;
   readonly side: 'Long' | 'Short';
   readonly lever: number;
   /** In ticks of its own market: now, where it ends with a loss, where it ends with a gain, and where it began. */
@@ -30,7 +32,19 @@ export interface Trade {
 export const TRADES: readonly Trade[] = [
   { id: 'BTC', side: 'Long', lever: 5, now: 48172, stop: 46612, target: 50380, entry: 46998, open: 29350, lost: -10174, digits: 0 },
   { id: 'GOLD', side: 'Long', lever: 5, now: 35954, stop: 34868, target: 37673, entry: 35480, open: 5688, lost: -7721, digits: 1 },
-  { id: 'CL', side: 'Short', lever: 3, now: 81000, stop: 87418, target: 77011, entry: 83396, open: 9584, lost: -16088, digits: 3 },
+  {
+    id: 'CL',
+    name: 'US Oil',
+    side: 'Short',
+    lever: 3,
+    now: 81000,
+    stop: 87418,
+    target: 77011,
+    entry: 83396,
+    open: 9584,
+    lost: -16088,
+    digits: 3,
+  },
 ];
 /** What it is worth now, and how much of that is coins: those move with their price alone. */
 const WORTH = 33_385_518,
