@@ -1,5 +1,6 @@
-const line = page.locator('.smallerLine'), btn = line.locator('button'), size = page.locator('input:visible').first();
-const st = async (w) => print(w, await size.inputValue(), await line.count() ? 'pressed=' + await btn.getAttribute('aria-pressed') + ' ' + (await line.innerText()).replace(/\n/g,' ') : 'NO LINE');
-await page.getByRole('button', { name: /^Done/ }).click(); await page.waitForTimeout(1500);
-await st('after-done'); await t.snap('desk-empty');
-await btn.click(); await page.waitForTimeout(800); await st('after-press2');
+t = await home('phone'); page = t.page;
+await t.go('/coin/BTC').catch(async e => { print('go: ' + e.message.slice(0,200)); await page.goto(new URL('/coin/BTC', page.url()).href); });
+await page.waitForTimeout(8000);
+print(page.url().replace(/^https?:\/\/[^/]+/,''));
+await t.snap('coin');
+print(await page.getByRole('button').evaluateAll(a => a.filter(b=>b.offsetParent).map(b => b.innerText.replace(/\n/g,' ').slice(0,30)).join(' | ')));
