@@ -1,2 +1,6 @@
-const u = new URL('/walk-away', page.url()).href; const r = await page.goto(u); await page.waitForTimeout(12000);
-print(r.status(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900)); await t.snap('public-page');
+for (const f of ['Orbit Value Strategies','Fund Inception','Vanta Net Exposure Vault']) {
+  await page.getByText(f, {exact: true}).first().click(); await page.waitForTimeout(7000);
+  await page.getByText(/^Waiting orders/).first().click(); await page.waitForTimeout(4000);
+  print(f, await page.evaluate(() => [...document.querySelectorAll('i.coin')].map(i => (i.closest('button,tr,li,a,div')?.innerText || '').split('\n')[0] + ':' + (i.querySelector('img') ? (i.querySelector('img').naturalWidth>0?'logo':'broken') : 'letter ' + i.textContent)).join(', ')));
+}
+await t.snap('public-orders');
