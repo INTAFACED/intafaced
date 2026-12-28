@@ -1,5 +1,3 @@
-import { dropAhead } from '../../../shared/ahead';
-
 export type AccountPart = 'state' | 'orders' | 'fills';
 type Hears = (owner: string, part: AccountPart) => void;
 type OwnerHears = (owner: string) => void;
@@ -9,7 +7,6 @@ const settledHearers = new Set<OwnerHears>();
 const reviewHearers = new Set<OwnerHears>();
 
 export function accountMoved(owner: string, part: AccountPart): void {
-  dropAhead();
   for (const hear of Array.from(hearers)) hear(owner, part);
 }
 

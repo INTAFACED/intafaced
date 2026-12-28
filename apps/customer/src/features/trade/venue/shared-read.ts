@@ -3,7 +3,6 @@ import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { pageAway } from '../../../data/page-away';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
 import { clearsWithAccount } from '../../../shared/account-stands';
-import { dropAhead } from '../../../shared/ahead';
 import { accountMoved, watchAccountMoves, type AccountPart } from './account-moves';
 import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
@@ -511,7 +510,6 @@ function readMoved(owner: string, part: AccountPart) {
  * back, and an answer about it that is still on its way finds nobody. Every read about an account names its address right after its own name.
  */
 clearsWithAccount((owner) => {
-  dropAhead();
   const about = (key: string): boolean => key.split(':')[1]?.toLowerCase() === owner;
   for (const key of Array.from(lastAnswers.keys())) if (about(key)) lastAnswers.delete(key);
   for (const [key, { controller }] of Array.from(readingAhead)) {
@@ -550,7 +548,6 @@ clearsWithAccount((owner) => {
 });
 
 export function reloadAllVenueReads() {
-  dropAhead();
   for (const entry of entries.values()) restart(entry);
 }
 
@@ -567,20 +564,17 @@ function currentOtherChart(entry: Entry, asset: string): boolean {
 }
 
 export function reloadAfterOrder(market: string) {
-  dropAhead();
   const asset = /^([A-Z0-9]+)-PERP$/.exec(market)?.[1];
   for (const entry of entries.values()) if (!asset || !currentOtherChart(entry, asset)) restart(entry);
 }
 
 /** All that was read about this account, and nothing beside it: what every market looks like, or how somebody signs in, is the same for another one. */
 export function reloadAccountReads(owner: string) {
-  dropAhead();
   const who = owner.toLowerCase();
   for (const entry of entries.values()) if (entry.key.toLowerCase().split(':').includes(who)) restart(entry);
 }
 
 export function reloadVenueReads(...keys: string[]) {
-  dropAhead();
   for (const key of keys) {
     const entry = entries.get(key);
     if (entry) restart(entry);
