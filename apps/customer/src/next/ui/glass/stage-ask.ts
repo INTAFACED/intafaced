@@ -252,6 +252,8 @@ const TURNED =
 /** Said beside a name, and no name: "sell the worst", "long everything 10x limit". */
 const BESIDE =
   /^(?:[$\d].*|x|everything|anything|something|them|worst|best|losing|losers?|winning|winners?|red|green|stop|sl|target|tp|limit|leverage|percent|profit|loss|below|above|under|over|about|hits?|reaches|gets|goes|falls?|drops?|rises?|around|near)$/;
+/** "Close my account" ends no trade: the line that closes the account answers it. */
+const ACCOUNT = /^close (?:my |the |this )?account(?: (?:please|now))*$/;
 /**
  * Its form, and what else could be meant. An empty list: the sentence isn't one of these. A name that only begins several ("pen"), or that two things
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
@@ -277,6 +279,7 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   const t = spoken.replace(TURNED, '$2 $1'),
     behind = marginOf(plug, t);
   if (behind) return [behind];
+  if (ACCOUNT.test(t)) return [];
   const hit = DEEDS.find(([, re]) => re.test(t));
   if (!hit) return [];
   const [said, re] = hit,
