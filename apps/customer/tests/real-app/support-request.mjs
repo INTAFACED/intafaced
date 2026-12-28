@@ -9,7 +9,7 @@ import { ROOT, STACK_PORTS } from './stack.mjs';
 export async function serviceDb(role) {
   const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
   const ctx = await gates.makeContext({ log: () => {} });
-  const postgres = createRequire(path.join(ROOT, 'services', 'svc-support', 'package.json'))('postgres');
+  const { default: postgres } = createRequire(path.join(ROOT, 'services', 'svc-support', 'package.json'))('postgres');
   const port = ctx.marker.ports.postgres ?? STACK_PORTS.postgres;
   return postgres(`postgres://${role}:${encodeURIComponent(ctx.secrets.pgService)}@127.0.0.1:${port}/intafaced_local_test`, {
     max: 1,

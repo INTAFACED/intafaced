@@ -364,7 +364,7 @@ export class FounderControls {
             UserRow[]
           >`SELECT id, status, identity_control_version::text, totp_enrolled_at, totp_secret, webauthn_creds FROM users WHERE id IN ${tx(pair)} ORDER BY id FOR UPDATE`;
           if (users.length !== 2 || users.some((user) => user.status !== 'active' || !hasVerifiedSecondFactor(user))) return false;
-          await tx`INSERT INTO founder_control_configuration (founder_ids) VALUES (${tx.array([...pair])}::uuid[])`;
+          await tx`INSERT INTO founder_control_configuration (founder_ids) VALUES (${[...pair]}::uuid[])`;
           for (const user of users) {
             await tx`INSERT INTO founder_operator_entitlements (user_id, enabled) VALUES (${user.id}, true) ON CONFLICT (user_id) DO NOTHING`;
             const result = { userId: user.id, status: 'enabled', reason: 'Configured existing MFA identity bootstrap' };
@@ -1451,7 +1451,7 @@ export class FounderControls {
                        (SELECT MAX(c.finalized_at) FROM account_closures c WHERE c.user_id = u.id)
                      ) AS last_activity_at
                 FROM users u
-               WHERE u.status = 'closed' AND u.archived_at IS NULL AND u.id <> ALL(${tx.array([...(this.pair ?? [])])}::uuid[])
+               WHERE u.status = 'closed' AND u.archived_at IS NULL AND u.id <> ALL(${[...(this.pair ?? [])]}::uuid[])
             ) dormant
              WHERE last_activity_at < ${clock!.at}::timestamptz - make_interval(days => ${days})
              ORDER BY last_activity_at, id

@@ -64,8 +64,8 @@ importers:
         specifier: 1.98.0
         version: 1.98.0
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       prettier:
         specifier: ^3.10.3
         version: 3.10.3
@@ -450,10 +450,10 @@ importers:
     dependencies:
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@3.4.11)
+        version: 0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@4.4.0)
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
     devDependencies:
       '@testcontainers/postgresql':
         specifier: 11.14.0
@@ -553,8 +553,8 @@ importers:
         specifier: ^22.20.8
         version: 22.20.8
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       rimraf:
         specifier: ^6.1.5
         version: 6.1.5
@@ -1054,8 +1054,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1112,8 +1112,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
@@ -1171,8 +1171,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
@@ -1238,8 +1238,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1287,8 +1287,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1333,8 +1333,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.5
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
@@ -1391,8 +1391,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.5
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
@@ -1456,13 +1456,13 @@ importers:
         version: 11.37.1(@types/ws@8.18.2)(fastify@5.12.10)(next@16.5.3(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@3.4.11)
+        version: 0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@4.4.0)
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
@@ -1525,8 +1525,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1586,8 +1586,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       viem:
         specifier: ^2.58.14
         version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
@@ -1644,8 +1644,8 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       postgres:
-        specifier: ^3.4.5
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -5332,9 +5332,9 @@ packages:
     resolution: {integrity: sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ==}
     engines: {node: '>=0.10.0'}
 
-  postgres@3.4.11:
-    resolution: {integrity: sha512-Nq+91BoO4YpEuINyPO+Vq61gyZSqLnhYxxlmTM4yFnJNljC8awbwLlIfUyWlLFLb05Vkx3pPfv6FSvCu/CA2CA==}
-    engines: {node: '>=12'}
+  postgres@4.4.0:
+    resolution: {integrity: sha512-OR7jbRWqjJO0XIKDPkNF7la2bG0ANYGYsrdOsU/CuaPmU+ACp8KsUrlrRlXA6BghcImnLswCI3NZABcdguKs6w==}
+    engines: {node: '>=18'}
 
   powershell-utils@0.1.0:
     resolution: {integrity: sha512-dM0jVuXJPsDN6DvRpea484tCUaMiXWjuCn++HGTqUWzGDjv5tZkEZldAJ/UMlqRYGFrD/etByo4/xOuC/snX2A==}
@@ -8311,11 +8311,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@3.4.11):
+  drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@4.4.0):
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       pg: 8.23.1
-      postgres: 3.4.11
+      postgres: 4.4.0
 
   ecdsa-sig-formatter@1.0.11:
     dependencies:
@@ -9306,7 +9306,7 @@ snapshots:
     dependencies:
       xtend: 4.0.2
 
-  postgres@3.4.11: {}
+  postgres@4.4.0: {}
 
   powershell-utils@0.1.0: {}
 

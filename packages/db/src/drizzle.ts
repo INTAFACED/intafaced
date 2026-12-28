@@ -27,6 +27,8 @@ export interface Db<TSchema extends Record<string, unknown> = Record<string, nev
 
 export function createDb<TSchema extends Record<string, unknown>>(options: DbOptions, schema: TSchema): Db<TSchema> {
   const sql = postgres(options.url, {
+    // The type of a value comes from JavaScript, as in version 3 of the driver. Left to the server, a `Date` in a `date` column can move by a day.
+    infer: true,
     max: publishedPoolMax(options.max),
     ssl: options.ssl ? 'require' : false,
     connection: {

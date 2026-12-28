@@ -21,7 +21,7 @@ export function sqlBusinessDirectory(sql: Sql): BusinessDirectoryStore {
       const ids = [...new Set(userIds.filter((id) => UUID.test(id)))];
       if (ids.length === 0) return [];
       const rows = await sql<Array<{ id: string; handle: string }>>`
-        SELECT id, handle FROM users WHERE id = ANY(${sql.array(ids)}::uuid[])
+        SELECT id, handle FROM users WHERE id = ANY(${ids}::uuid[])
       `;
       return rows.map((row) => ({ userId: row.id, handle: row.handle }));
     },

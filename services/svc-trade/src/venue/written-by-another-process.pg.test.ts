@@ -296,7 +296,7 @@ describe('what another process wrote is seen at the next look, on Postgres', () 
   beforeAll(async () => {
     const url = resolveTestDatabaseUrl(undefined, 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test');
     db = await createTradeDatabase(url);
-    other = postgres(db.url, { max: 2, onnotice: () => undefined });
+    other = postgres(db.url, { infer: true, max: 2, onnotice: () => undefined });
   });
   afterAll(async () => {
     await other?.end({ timeout: 2 });
