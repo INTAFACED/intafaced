@@ -744,8 +744,13 @@ export interface UserVenueAccountSummary {
    * wherever it is known. Not known where the venue names no such figure: then `equity` is that part.
    */
   readonly whole?: MaybeKnown<Amount>;
-  /** Separate futures accounts outside `equity` and every trading and withdrawal limit. Unknown if any configured account couldn't be read. */
-  readonly dexEquity?: MaybeKnown<readonly { readonly dex: string; readonly asset: string; readonly equity: Amount }[]>;
+  /**
+   * Separate futures accounts outside `equity`, `usedMargin` and every trading and withdrawal limit, each with its own worth and the margin its
+   * trades use, in its own collateral. Unknown if any configured account couldn't be read.
+   */
+  readonly dexEquity?: MaybeKnown<
+    readonly { readonly dex: string; readonly asset: string; readonly equity: Amount; readonly usedMargin: Amount }[]
+  >;
   /**
    * What the next order may use. `withdrawable` is what may leave, and is less where the venue keeps more back from a withdrawal.
    * Null: what the venue says isn't enough to know it. `withdrawable` is then left out where that isn't known either.
@@ -1108,15 +1113,19 @@ export interface UserVenueDeparture {
   readonly nonce?: string;
 }
 
-/** Between the account and a sub-account of its owner, a vault or its owner's stake: it left or reached the account, and nobody else got it or sent it. */
+/**
+ * Between the account and a sub-account of its owner, a vault, its owner's stake or what they lend and borrow at the exchange: it left or reached
+ * the account, and nobody else got it or sent it. And between the account and the exchange itself: a `reward` that was claimed, an `airdrop` (what
+ * a new coin gives out before anybody can trade it; `out`: what was put into one), what `opening` the account cost, and what an `auction` did.
+ */
 export interface UserVenueOwnMove {
   readonly moveId: string;
-  readonly with: 'sub_account' | 'vault' | 'staking';
+  readonly with: 'sub_account' | 'vault' | 'staking' | 'lending' | 'loan' | 'reward' | 'airdrop' | 'opening' | 'auction';
   /** `in`: it reached the account that was asked about. */
   readonly direction: 'in' | 'out';
   readonly asset: string;
   readonly amount: Amount;
-  /** The address of the other account or of the vault. Empty for a stake, which has none. */
+  /** The address of the other account or of the vault. Empty for every other kind, which has none. */
   readonly place: string;
   readonly movedAt: Date;
   /** What the venue kept on top of `amount`, in `asset`. */

@@ -711,7 +711,7 @@ export const statementFile = (one: Statement): string =>
     ['At the start', one.start],
     ['Deposits', one.in],
     ['Sent', one.out],
-    ...(one.apart === undefined ? [] : [['To and from sub-accounts and vaults, not counted here', one.apart]]),
+    ...(one.apart === undefined ? [] : [['To and from sub-accounts, vaults, staking and loans, not counted here', one.apart]]),
     ['Trading', one.trading],
     ['Coins', one.coins],
     ['Funding', one.funding],

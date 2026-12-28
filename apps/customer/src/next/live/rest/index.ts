@@ -1,4 +1,5 @@
 /** Help, and questions answered from the person's own account. */
+import { wholeOf } from '../../base/aside';
 import type { Known, Live, Plug } from '../../plug';
 import type { Rest } from '../../plug/rest';
 import * as account from '../account';
@@ -69,7 +70,7 @@ export function answersFrom(reads: ToldReads, by: Coming['now']): Pick<Rest, 'fi
         who.blocked !== null && 'Why can’t I trade?',
         bare.length > 0 ? bareAsk : open.some(isWeak) && 'Are my positions protected?',
         now(reads.moves)?.some((one) => one.to.where === 'trading' && isUnderWay(one)) && 'Where is my deposit?',
-        isAbove(account?.marginUsed) && 'Why can’t I withdraw?',
+        isAbove(account && wholeOf(account).marginUsed) && 'Why can’t I withdraw?',
         now(reads.past)?.some((one) => one.ended === 'refused' || one.ended === 'failed') && 'Why was my order refused?',
         open.length > 0 && 'How far to liquidation?',
         (now(reads.paid)?.length ?? 0) > 0 && 'What did I pay in fees?',

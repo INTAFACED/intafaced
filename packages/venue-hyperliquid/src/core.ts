@@ -318,7 +318,7 @@ export abstract class HyperliquidCore {
   protected readonly marketStream: HyperliquidMarketStream | null;
   protected readonly perpDexs: readonly string[];
   protected readonly warn: (message: string) => void;
-  private readonly kept = new Map<string, { text: string; atMs: number; user: string | null; type: string }>();
+  private readonly kept = new Map<string, { text: string; atMs: number; askedMs: number; user: string | null; type: string }>();
   private readonly reading = new Map<
     string,
     { read: Promise<string>; user: string | null; type: string; waitsForRoom: () => boolean; callers: Set<AbortSignal | null> }
@@ -464,6 +464,14 @@ export abstract class HyperliquidCore {
     return parseJson(await this.infoText(body, how));
   }
 
+  /** The answer, and when it was asked for: what happened after that can be missing from it, also where it was kept since. */
+  protected async infoAsked(body: Record<string, Json>): Promise<{ readonly answer: Json; readonly askedAt: Date }> {
+    const now = this.clock();
+    const answer = await this.info(body);
+    const kept = this.kept.get(JSON.stringify(body));
+    return { answer, askedAt: kept ? new Date(kept.askedMs) : now };
+  }
+
   /** The answer as it came, for a caller that needs to know whether it is still the same one. */
   protected async infoText(
     body: Record<string, Json>,
@@ -517,7 +525,7 @@ export abstract class HyperliquidCore {
           const newer = type === 'l2Book' ? stream?.answer(body) : undefined;
           const text = newer ?? answered;
           if (text !== answered) this.streamed(body, text);
-          if (epoch === this.epochOf(user, type)) this.keep(key, { text, user, type });
+          if (epoch === this.epochOf(user, type)) this.keep(key, { text, user, type }, startedMs);
           return text;
         })
         .finally(() => {
@@ -569,11 +577,11 @@ export abstract class HyperliquidCore {
     return epoch === undefined ? 0 : NAMED_READS.has(type) ? (epoch.named.get(type) ?? 0) : epoch.orders;
   }
 
-  private keep(key: string, read: { text: string; user: string | null; type: string }): void {
+  private keep(key: string, read: { text: string; user: string | null; type: string }, askedMs?: number): void {
     const now = this.clock().getTime();
     if (this.kept.size >= 2_000)
       for (const [k, v] of this.kept) if (now - v.atMs >= (this.keepMs[v.type] ?? freshFor(v.type))) this.kept.delete(k);
-    this.kept.set(key, { ...read, atMs: now });
+    this.kept.set(key, { ...read, atMs: now, askedMs: askedMs ?? now });
   }
 
   protected spend(type: string, weight: number, user: string | null = null): void {
@@ -758,6 +766,11 @@ export abstract class HyperliquidCore {
   protected asOf<T>(value: T, venueTimeMs?: number): AsOf<T> {
     const venueTime = venueTimeMs !== undefined ? new Date(venueTimeMs) : null;
     return { venueId: this.venue.id, value, asOf: venueTime ?? this.clock(), reportedAt: venueTime };
+  }
+
+  /** The same for a list whose answer may have been kept: it is of the time it was asked for, and can't know what happened since. */
+  protected asAsked<T>(value: T, askedAt: Date): AsOf<T> {
+    return { venueId: this.venue.id, value, asOf: askedAt, reportedAt: null };
   }
 
   protected user(account: UserVenueAccount): string {

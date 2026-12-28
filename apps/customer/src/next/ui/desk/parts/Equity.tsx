@@ -5,13 +5,14 @@ import type { Point } from '../../../plug';
 
 /** A cent on a new account must not look like a drawdown. Keep at least
  * one percent of the current equity in view, centred on the actual range. */
-export function EquityCurve({ points, equity, change }: { points: readonly Point[]; equity: string; change?: string | null }) {
+/** `equity` only says how high a small change may be drawn. */
+export function EquityCurve({ points, equity, change }: { points: readonly Point[]; equity: string | null; change?: string | null }) {
   const gradient = useId();
   if (points.length < 2) return null;
   const values = points.map((p) => p.v),
     low = Math.min(...values),
     high = Math.max(...values);
-  const span = Math.max(0.01, Math.abs(toPixel(equity)) / 100, high - low);
+  const span = Math.max(0.01, Math.abs(toPixel(equity ?? '0')) / 100, high - low);
   const center = (high + low) / 2;
   const line = values
     .map((v, i) => (i ? 'L' : 'M') + ((100 * i) / (values.length - 1)).toFixed(3) + ' ' + (50 - (84 * (v - center)) / span).toFixed(2))

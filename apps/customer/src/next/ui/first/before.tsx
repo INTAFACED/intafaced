@@ -3,6 +3,7 @@
  * How much of this shows depends on the height of the place (`before.css`): a laptop has room for one of them, a tall screen for both.
  */
 import { madeInCents } from '../../base/total.ts';
+import { wholeOf } from '../../base/aside.ts';
 import { abs, add } from '../../base/dec.ts';
 import type { Position } from '../../plug.ts';
 import type { Found } from '../../plug/copy.ts';
@@ -72,7 +73,7 @@ function Sum({ note }: { note: string }) {
         <span className="ft-sum">Total</span>
       </span>
       <span>{cash(valueOf(ranked.map((r) => r.trade)))}</span>
-      <span>{cash(account?.marginUsed)}</span>
+      <span>{cash(account && wholeOf(account).marginUsed)}</span>
       <span className={tone(account?.openProfit)}>{cash(account?.openProfit, true)}</span>
     </div>
   );
@@ -158,8 +159,8 @@ function Exposure({ phone, note }: { phone: boolean; note: string }) {
           result: resultOf(of(side)),
         }))
       : [
-          { name: 'Trading equity', value: account?.equity, result: null },
-          { name: 'Free margin', value: account?.free, result: null },
+          { name: 'Trading equity', value: account && wholeOf(account).equity, result: null },
+          { name: 'Free margin', value: account && wholeOf(account).free, result: null },
         ];
   return (
     <div className="ft-exposure">

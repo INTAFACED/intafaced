@@ -80,7 +80,7 @@ function walkAwayOf({ positions, account }: Pick<Plug, 'positions' | 'account'>)
     const worstDay = 'value' in days ? days.value : {};
     const coming = now.value.some(({ market }) => !Object.hasOwn(worstDay, market));
     const theirs = 'value' in money ? money.value : null;
-    const walk = lookedWalk(now.value, { backingEquity: behindEach(theirs, now.value), apart: theirs?.apart === true, worstDay }, coming);
+    const walk = lookedWalk(now.value, { backingEquity: behindEach(theirs, now.value), apart: !!theirs?.together, worstDay }, coming);
     const value = {
       words: walk ? '' : 'No trade is open there.',
       stays: { stops: 0, targets: 0, orders: 0 },

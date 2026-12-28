@@ -4,23 +4,35 @@ import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import type { Known, MarketId, Short, WhatIf } from '../plug';
 import { account, heldPositions, leaveBps, openOrders, orNull, positions, risked, soFars, summary } from './account';
 import { opensWith, standsAt, standsWith, type Standing } from './figures';
-import { setAside } from './orders/aside';
+import { behindMarket, liesApart, setAside } from './orders/aside';
 import { wholeAt, type SoFar } from './orders/so-far';
 import { marginOnTheWay, opensIn, type MarginThen, type Risked } from './risk/margin';
 import { venueStatus } from './services';
 import { derive, perObject, type Get } from './store';
 
+const read: Get = (one) => one.read();
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
-/** What orders that wait keep is set aside too, and it stands in none of the account's own figures. */
-function shortOf(get: Get): Short {
-  const [now, orders, open, { up }] = [valueOf(get(account)), orNull(openOrders(get)), orNull(heldPositions(get)), get(venueStatus)];
+const NOTHING: Short = { equity: null, free: null, marginUsed: null };
+/** The account in front of this market, or of several: where money lies apart those have no one figure. What orders that wait keep is set aside too, and it stands in none of the account's own figures. */
+export function standing(market: MarketId | null): Short {
+  const [now, orders, open, { up }] = [valueOf(account.read()), orNull(openOrders(read)), orNull(heldPositions(read)), venueStatus.read()];
+  const all = orNull(summary(read));
+  if (all && market === null && liesApart(all)) return NOTHING;
+  const own = all && behindMarket(all, market ?? '');
+  const apart = own?.part !== undefined;
   return {
-    equity: now?.equity ?? null,
-    free: now?.free ?? null,
-    marginUsed: orders && open && up ? setAside({ summary: orNull(summary(get)), orders, positions: open, status: up }) : null,
+    equity: (apart ? own.equity : now?.equity) ?? null,
+    free: (apart ? own.free : now?.free) ?? null,
+    marginUsed: orders && open && up ? setAside({ summary: own, orders, positions: open, status: up }) : null,
+    ...(apart ? { apart } : {}),
   };
 }
-export const standing = (): Short => shortOf((one) => one.read());
+type Sums = Pick<Short, 'equity' | 'free'>;
+/** The whole account. Where each list of markets has money of its own, a price that moves changes one of them, and nobody says how much is free then in all. */
+function sumsOf(get: Get): Sums {
+  const now = valueOf(get(account));
+  return now?.together ? { equity: now.together.equity, free: null } : { equity: now?.equity ?? null, free: now?.free ?? null };
+}
 
 type Row = Standing & { readonly market: MarketId; readonly mark: string; readonly profit: string };
 
@@ -53,13 +65,12 @@ const positionsBySymbol = perObject<readonly VenuePosition[], ReadonlyMap<Market
   return by;
 });
 
-const read: Get = (one) => one.read();
 /** What an account is made of, in one piece. A class, so that nobody looks through it for what changed: each part was looked through already. */
 class Ground {
   readonly ownByMarket: ReadonlyMap<MarketId, VenuePosition> | null;
   constructor(
     readonly held: readonly Row[],
-    readonly sums: Short,
+    readonly sums: Sums,
     readonly soFars: ReadonlyMap<MarketId, SoFar> | null,
     readonly own: { readonly positions: readonly VenuePosition[] | null; readonly orders: readonly VenueOrder[] | null },
     readonly risk: Risked | null,
@@ -73,7 +84,7 @@ const ground = derive((get) => {
   const held = valueOf(get(positions)) ?? [];
   return new Ground(
     held,
-    shortOf(get),
+    sumsOf(get),
     valueOf(get(soFars)),
     { positions: orNull(heldPositions(get)), orders: orNull(openOrders(get)) },
     orNull(get(risked)),

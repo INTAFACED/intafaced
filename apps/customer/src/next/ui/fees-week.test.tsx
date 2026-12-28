@@ -421,6 +421,9 @@ test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same st
   const trades = cell<readonly import('../plug.ts').Position[]>(known([]));
   const draft = { do: 'protect', market: 'ETH-PERP', stop: '1430', target: 'keep' } as const;
   plug.positions = trades;
+  // What a trade could cost at most stands in the account, so the answer waits for it.
+  const account = cell<Account>();
+  plug.account = account;
   plug.walkAway = cell(
     known(
       partial<import('../plug/waits.ts').Leaving>({
@@ -471,6 +474,9 @@ test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same st
   type('how much did I lose today?');
   expect(says()).toContain('You lost $1.03 today, trading fees already included, open trades not counted.');
   type('Am I safe?');
+  expect(says()).toContain('Reading your account…');
+  act(() => account.set(known(partial<Account>({ equity: '10000' }))));
+  type('am I safe?');
   expect(says()).toContain('No. ETH has no stop.');
   const buttons = Array.from(document.querySelectorAll('button')).filter((b) => b.textContent?.includes('Add a stop'));
   expect(buttons).toHaveLength(1);

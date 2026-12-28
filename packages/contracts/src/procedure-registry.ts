@@ -1152,6 +1152,7 @@ const part_trade_cool_down_procedures: readonly ProcedureRecord[] = [
 const part_trade_daily_loss_procedures: readonly ProcedureRecord[] = [
   m_trade_daily_loss_procedures.DAILY_LOSS_GET,
   m_trade_daily_loss_procedures.DAILY_LOSS_SET,
+  m_trade_daily_loss_procedures.DAILY_LOSS_SET_FOR_TOMORROW,
   m_trade_daily_loss_procedures.DAILY_LOSS_OFF,
 ];
 

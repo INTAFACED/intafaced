@@ -37,7 +37,15 @@ export const COINS: readonly ListedCoin[] = [
     ],
   },
   { coin: 'HYPE', dex: null, szDecimals: 2, maxLeverage: 10, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 10 }] },
-  { coin: 'xyz:TSLA', dex: 'XYZ', szDecimals: 3, maxLeverage: 10, onlyIsolated: true, marginTiers: [{ from: '0', maxLeverage: 10 }] },
+  {
+    coin: 'xyz:TSLA',
+    dex: 'XYZ',
+    szDecimals: 3,
+    maxLeverage: 10,
+    onlyIsolated: true,
+    marginTiers: [{ from: '0', maxLeverage: 10 }],
+    feeTerms: { feeTimes: parseAmount('0.2'), rebateTimes: parseAmount('0.1') },
+  },
 ];
 
 /** Never a real key: made here from a word, for a test that signs. */

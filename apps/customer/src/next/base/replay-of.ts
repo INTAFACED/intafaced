@@ -42,7 +42,7 @@ export const watchAskedReplay = (f: () => void): (() => void) => {
  */
 export function replayFrom(t: AskedTrade & { readonly result: Dec }, now: number): number | null {
   const first = Math.floor(t.openedAt / MINUTE) * MINUTE + MINUTE;
-  if (!t.result.startsWith('-') || !/[1-9]/.test(t.result) || !/^[^:]+-PERP$/.test(t.market)) return null;
+  if (!t.result.startsWith('-') || !/[1-9]/.test(t.result) || !/^(?:[a-z][a-z0-9]{0,9}:)?[^:]+-PERP$/.test(t.market)) return null;
   if (first > t.closedAt || first < now - REACH) return null;
   return first + TEN;
 }
