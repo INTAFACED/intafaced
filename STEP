@@ -1,6 +1,6 @@
-await page.getByText(/^Mark all \d+ read$/).click(); await page.waitForTimeout(2000);
-print('after mark', await page.getByText(/^Mark all \d+ read$/).count());
-await t.go('/markets').catch(()=>{}); await page.getByRole('tab',{name:'Markets'}).click(); await page.waitForTimeout(1500);
+await t.snap('inbox-after');
+await page.getByRole('tab',{name:'Markets'}).click(); await page.waitForTimeout(1500);
 await page.getByRole('combobox',{name:'Search or say what to do'}).fill('zhipu'); await page.waitForTimeout(1000);
+await t.snap('search-zhipu');
 let s=Date.now(); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-await t.snap('chart-zhipu'); print('ms',Date.now()-s, (await page.locator('main').last().innerText()).replace(/\s+/g,' ').slice(0,200));
+await t.snap('chart-zhipu'); print('ms',Date.now()-s);
