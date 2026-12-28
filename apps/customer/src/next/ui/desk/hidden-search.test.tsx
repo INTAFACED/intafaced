@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openVeil } from '../../base/veil';
 import type { Account, Draft, Holding, Known, Live, Market, Order, Plug, Position, Preview, Quote, Trade, Who } from '../../plug';
 import type { AccountPicture } from '../../base/command/account-picture';
-import type { Alert, MarketsPart } from '../../plug/markets';
+import type { Alert, Asset, MarketsPart } from '../../plug/markets';
 import type { Money, MoneyPreview, Move } from '../../plug/money';
 import type { Rest, Rules, Told } from '../../plug/rest';
 import type { WaitLook, Waits } from '../../plug/waits';
@@ -305,6 +305,26 @@ test.each(KINDS)('%s: "%s" shows no amount of theirs while amounts are hidden', 
   expect(field().value).toBe(asked);
   await hide(false);
   for (const x of [...own, ...stays]) expect(seen()).toContain(x);
+});
+
+// Catches: what the last trade in one coin made, and what the open one makes, read beside a person who hid their amounts (#19840).
+test('the last trade in one coin shows no amount of theirs while amounts are hidden', async () => {
+  await import('../glass/stage-told');
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { daily } = plug,
+    sol = partial<Asset>({ id: 'SOL', symbol: 'SOL', name: 'Solana', group: 'crypto', main: 'SOL-PERP', markets: ['SOL-PERP'] });
+  own.daily = { ...daily!, assets: live([sol]), asset: () => live(sol) };
+  try {
+    await type('my last sol trade');
+    await vi.waitFor(() => expect(seen()).toContain('Your last trade: SOL long, −$0.76'), { interval: 1 });
+    expect(seen()).toContain('−$0.79');
+    await hide(true);
+    expect(seen()).not.toMatch(OWN);
+    expect(seen()).not.toMatch(/0\.7[69]/);
+    for (const x of ['Your last trade: SOL long', 'still open']) expect(seen()).toContain(x);
+  } finally {
+    own.daily = daily!;
+  }
 });
 
 // The drawn answer to "Am I safe?" stands in the search too, and writes its figures with the desk's own ink.

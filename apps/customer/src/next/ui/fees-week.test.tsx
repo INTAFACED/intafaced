@@ -551,8 +551,11 @@ function withTrade(): void {
     },
   };
 }
+/** The desk fetches Home's answers when somebody asks for one. */
+const homeAnswers = (): Promise<void> => act(async () => void (await import('./glass/stage-told.ts')));
+
 // Catches: "what would a 10% drop cost me" answered with "What things cost here", and "what changed since yesterday" by nobody, on any of the three (#19829).
-test.each(['Home', 'desk', 'phone'])('on the %s a move and the last day are answered however they are asked', (screen) => {
+test.each(['Home', 'desk', 'phone'])('on the %s a move and the last day are answered however they are asked', async (screen) => {
   withTrade();
   const line = new Line(),
     type = on(screen, line),
@@ -578,6 +581,48 @@ test.each(['Home', 'desk', 'phone'])('on the %s a move and the last day are answ
     expect(says(), text).toContain('in 24 hours');
   }
   // what is asked about fees keeps its answer
-  expect(answer('what does a trade cost')).toContain(screen === 'desk' ? 'No matches' : 'What things cost here');
+  answer('what does a trade cost');
+  await homeAnswers();
+  expect(says()).toContain('What things cost here');
   expect(answer('what did I pay in fees')).toContain('in fees');
 });
+
+// Catches: "what would a $1,000 trade cost me" understood by nobody, "what does a $1,000 BTC trade cost" answered with Bitcoin's price, and "I can't answer
+// that yet" for good to whoever asked before the exchange had told its fees (#19836).
+test.each(['Home', 'desk', 'phone'])(
+  'on the %s what a trade costs is answered however it is asked, and comes by itself',
+  async (screen) => {
+    withTrade();
+    const reading = partial<Preview>({
+        fee: null,
+        problems: [{ field: 'market', words: 'Reading the market.', weight: 'stops', reading: true }],
+      }),
+      rates = cell<number>(known(0));
+    let fee: Preview = reading;
+    plug = { ...plug, preview: () => fee, previewChanges: rates };
+    const type = on(screen);
+    type('what would a $1,000 trade cost me');
+    await homeAnswers();
+    expect(says()).toContain('Reading what things cost…');
+    expect(says()).not.toMatch(/\$\d/);
+    act(() => {
+      fee = partial<Preview>({ fee: '0.45', problems: [] });
+      rates.set(known(1));
+    });
+    for (const text of [
+      'what would a $1,000 trade cost me',
+      'what does a $1,000 BTC trade cost',
+      'what does a trade cost',
+      'what would a $5,000 trade cost me',
+      'was kostet mich ein Trade über 1.000 $',
+    ]) {
+      // the first one has been standing there since before
+      if (text !== 'what would a $1,000 trade cost me') type(text);
+      await homeAnswers();
+      expect(says(), text).toMatch(/What things cost here.*?A trade of \$1,000, each way\$0\.45.*Buying a coin/s);
+    }
+    // an order stays an order
+    type('buy $1,000 of BTC');
+    expect(says()).not.toContain('What things cost here');
+  },
+);

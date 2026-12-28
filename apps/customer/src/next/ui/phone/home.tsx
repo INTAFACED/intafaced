@@ -3,7 +3,7 @@ import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
-import { stopAction, stopCap } from '../../base/stop-words.ts';
+import { stopAction, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { Around, CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
@@ -763,7 +763,7 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
   };
 
   const sold = line.moment === 'sold',
-    title = sold ? 'Last auto-sell' : 'Needs you';
+    title = sold ? `Last ${stopNoun(line.side)}` : 'Needs you';
   return (
     <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
       <Title
@@ -1481,7 +1481,7 @@ export const Tile = memo(function Tile({
 /** One sum for the time they weren't here, and what it is made of. The lines add up to the sum; what went off by itself stands under them. `quiet`: who has no coin and no trade reads it only when there is something to say. */
 export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
   const plug = usePlug(),
-    { from, away, came, is, checking, last, of } = useSince(),
+    { from, away, came, is, checking, blank, without, last, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     t = is ? told(is, 3) : null;
   const did = (lines ?? known(plug.events.read()) ?? [])
@@ -1489,8 +1489,8 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
       (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
     )
     .slice(0, 2);
-  const trades = !!is && hasTrades(plug, is, checking, did),
-    sum = (v: Dec): JSX.Element => (checking ? <span className="dim">–</span> : <span className={tone(v)}>{cash(v, true)}</span>),
+  const trades = !!is && hasTrades(plug, is, blank, did),
+    sum = (v: Dec): JSX.Element => (blank ? <span className="dim">–</span> : <span className={tone(v)}>{cash(v, true)}</span>),
     moved = (v: Dec): boolean => Number(v) !== 0;
   if (quiet && !did.length && !(is && moved(is.made))) return null;
   return (
@@ -1520,7 +1520,7 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               face={<Face of={x.asset} />}
               name={x.name}
               mid={<span className="lm">{sum(x.made)}</span>}
-              b={<span className="dim">{checking || x.share === null ? '' : pct(String(x.share), 1)}</span>}
+              b={<span className="dim">{blank || x.share === null ? '' : pct(String(x.share), 1)}</span>}
             />
           ))}
           {t.unread.map((x) => (
@@ -1558,7 +1558,9 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               b={<span className="dim">{when(e.at)}</span>}
             />
           ))}
-          {!t.each.length && !moved(t.rest) && !trades && !did.length ? (
+          {without ? (
+            <p className="words">{without}</p>
+          ) : !t.each.length && !moved(t.rest) && !trades && !did.length ? (
             <p className="words">{checking ? 'Checking what changed…' : 'Nothing changed.'}</p>
           ) : null}
         </>

@@ -144,7 +144,9 @@ function Total({ span }: { span: Span }): JSX.Element {
 }
 /** The last 24 hours always stand beside the sum. What the line shows comes after it. Where prices of that time are missing it says so: a figure without them would be a guess. */
 function Gain({ span }: { span: Span }): JSX.Element {
-  const { did, share, word, why, checking } = useGain(span);
+  const { did, share, word, why, checking, late } = useGain(span);
+  // the longer span is counted from the same moment then, and says nothing more
+  if (late && span !== 'day') return <> </>;
   return did ? (
     <>
       <span className={tone(did)}>{cash(did, true)}</span>
@@ -157,6 +159,8 @@ function Gain({ span }: { span: Span }): JSX.Element {
     ) : (
       <> </>
     )
+  ) : late ? (
+    <span>– {word}</span>
   ) : why ? (
     // the reason is a whole sentence: it stands in "In the last 24 hours" beside this, and in the line's own place where there is none
     <span>{`What it made ${word} isn’t known`}</span>
