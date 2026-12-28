@@ -597,6 +597,11 @@ body {
 .ph :is(.markets, .money, .activity) {
   padding-top: 22px;
 }
+/* Where the money is and what is held: no part of it may be cut off, so what has no room goes on a line of its own. */
+.ph .money .lead-in p {
+  height: auto;
+  min-height: 17px;
+}
 
 /* ---- the small pieces */
 .ph .lens {

@@ -21,6 +21,7 @@ import { soundsLikeQuestion } from './shared-words.ts';
 import { besideTheirs, lookedAtAnswer } from './looked-at.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
+import { wholeComes, wholeOf } from './whole.ts';
 import { current, questionsOn } from './suggestion.ts';
 
 /** Its answer of now is on its way: the first one, or a newer one than what stands there. Every read is asked again by itself. */
@@ -198,8 +199,12 @@ function read(s: Seen, q: Question): Row {
       reads ||= current(p.safeMoney?.status)?.coming === true;
       facts.cover = billCover(p, now);
     }
+    if (q.intent === 'balance' && !q.trading) {
+      facts.whole = wholeOf(p, now);
+      reads ||= wholeComes(p);
+    }
     // The account can be there before the prices its coins are counted with.
-    if (q.intent === 'balance' && facts.equity === null) reads ||= coming(p.quotes) || coming(p.holdings);
+    else if (q.intent === 'balance' && facts.equity === null) reads ||= coming(p.quotes) || coming(p.holdings);
     if (q.intent === 'sold') {
       from = p.stopSold;
       facts.sold = current(p.stopSold);
@@ -435,7 +440,8 @@ function read(s: Seen, q: Question): Row {
     thing: { is: 'step' },
     off: null,
     acts,
-    from,
+    // A silent place changes the drawn total alone, which nothing else here follows.
+    from: from ?? (facts.whole !== undefined ? p.seen?.account : undefined),
   };
 }
 
@@ -455,7 +461,11 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
       if (
         primary &&
         other &&
-        (other.intent !== primary.intent || other.when !== primary.when || other.move !== primary.move || other.limits !== primary.limits)
+        (other.intent !== primary.intent ||
+          other.trading !== primary.trading ||
+          other.when !== primary.when ||
+          other.move !== primary.move ||
+          other.limits !== primary.limits)
       )
         return read(s, unknown);
     }
@@ -464,8 +474,9 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
   if (primary && !scoped(names, text)) {
     const theirs = lookedAtAnswer(s.plug, primary, s.now());
     if (theirs) return theirs;
-    // Keep exact legacy reads (for example “what is my balance?” includes the wallet).
-    if (['balance', 'result', 'fees', 'funding', 'withdrawable', 'liquidation'].includes(primary.intent) && answer(s, names, text))
+    // Keep exact legacy reads. Of everything they have there is one answer, and it says where it lies too.
+    const all = primary.intent === 'balance' && !primary.trading;
+    if (!all && ['balance', 'result', 'fees', 'funding', 'withdrawable', 'liquidation'].includes(primary.intent) && answer(s, names, text))
       return null;
     const own = read(s, primary);
     return besideTheirs(s.plug) ? { ...own, title: `${primary.de ? 'Dein eigenes Konto' : 'Your own account'}: ${own.title}` } : own;
