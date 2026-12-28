@@ -1,18 +1,11 @@
 const line = page.getByLabel('Search or say what to do').first();
-const panel = async () => (await page.locator('.palette').first().innerText()).replace(/\s+/g,' ').slice(0,600);
-await page.keyboard.press('End'); await page.keyboard.type(' '); await page.keyboard.press('Backspace'); await page.waitForTimeout(1000);
-print('after one more key:', await panel());
-// "if" line typed before the reader is there
-held.length = 0;
+const panel = async () => (await page.locator('.palette').first().innerText()).replace(/\s+/g,' ').slice(0,900);
+await page.unrouteAll({behavior:'ignoreErrors'});
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 await page.goto('https://app.local-test.invalid/home', { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(6000);
-for (const h of held.filter(h=>h.request().url().includes('/found-'))) await h.fallback();
-await page.keyboard.press(process.platform==='darwin'?'Meta+k':'Control+k'); await page.waitForTimeout(400);
-await page.keyboard.type('buy 50 of btc if it drops to 40000', {delay: 20}); await page.waitForTimeout(1500);
-print('Ctrl K then if-line, reader held:', await line.inputValue(), '|', await panel());
-await page.keyboard.press('Enter'); await page.waitForTimeout(800); print('dialogs after Enter', await page.getByRole('dialog').count());
-await t.snap('g-if-early');
-for (const h of held.filter(h=>h.request().url().includes('/whole-'))) await h.fallback();
-await page.waitForTimeout(3000);
-print('reader came:', await panel());
-await t.snap('h-if-read');
+await line.click(); await page.keyboard.type('buy 50 of btc', {delay: 30}); await page.waitForTimeout(1500);
+print('answer:', await panel());
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+print('review:', await panel());
+await t.snap('i-review');
