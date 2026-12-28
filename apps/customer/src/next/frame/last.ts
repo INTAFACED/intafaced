@@ -149,7 +149,7 @@ export default function last(frame: Frame): void {
     if (!at?.[4]) return false;
     const mark = document.createElement('div'),
       lit = document.createElement('i');
-    mark.style.cssText = `position:absolute;inset:0;pointer-events:none;clip-path:${up!.style.clipPath || 'none'}`;
+    mark.style.cssText = `position:absolute;z-index:1;inset:0;pointer-events:none;clip-path:${up!.style.clipPath || 'none'}`;
     const [left, top, w, h] = at.map((n) => `${Number(n) * 100}%`);
     lit.style.cssText = `position:absolute;left:${left};top:${top};width:${w};height:${h};border-radius:6px;background:#ffffff1f;box-shadow:inset 0 0 0 1px #ffffff80`;
     mark.append(lit);
@@ -268,8 +268,8 @@ export default function last(frame: Frame): void {
         if (frame.over || up || host.matches('.behind') || frame.who !== who || stale()) return;
         up = now.image;
         up.draggable = false;
-        // From here on a press on an old figure goes to the picture.
-        up.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:auto';
+        // From here on a press on an old figure goes to the picture. One that is quick is here before the empty frame is drawn, and lies over that too.
+        up.style.cssText = 'position:absolute;z-index:1;inset:0;width:100%;height:100%;pointer-events:auto';
         host.removeAttribute('inert');
         shade.append(up);
         seen = frame.shown = true;
