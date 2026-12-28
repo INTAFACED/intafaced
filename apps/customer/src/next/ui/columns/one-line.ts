@@ -70,7 +70,8 @@ export function useLineRoom(
 /**
  * What the card in that place says as long as there is no sentence: first that it is being read, and where none comes, for the rest of this visit, that
  * nothing needs them. `calm`: that is so. A trade without its whole protection is never called an all-clear, there it only says what stays at the exchange.
- * Nor is an account whose safe money is short, or not read yet. `speaks`: something is said there that they have to read, so a title alone isn't enough.
+ * Nor is an account whose safe money is short, or not read yet. `speaks`: something is said there that they have to read, so a title alone isn't enough. Of a
+ * trade without its whole protection the trade's own row says it.
  */
 export function useRoomCard(
   plug: Plug,
@@ -95,7 +96,7 @@ export function useRoomCard(
     title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe) : 'What needs you',
     words: safe.words + words + aloneBut(walk),
     read: true,
-    speaks: (!safe.clear && !safe.reading) || !!aloneBut(walk),
+    speaks: (!safe.clear && !safe.reading) || (calm && !!aloneBut(walk)),
   };
 }
 

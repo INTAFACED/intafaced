@@ -402,8 +402,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   const { room, letGo } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null && !pushOffer.open });
   const more = need.filter((n) => !isStanding(n)),
     others = more.length > 0,
-    /** Nothing is known that needs them, so one line under the trades says so, or that it is still being read. */
-    quiet = !need.length && !repairs.size && !first.visible && !reading;
+    /** Nothing needs a card of its own, so one line stands under the trades. Beside a trade that isn't protected it gives no all-clear, and it stays, so that nothing moves. Who holds nothing yet has their first coin there. */
+    quiet = !need.length && !first.visible && !reading && (trades.length > 0 || coins.length > 0 || expected);
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)

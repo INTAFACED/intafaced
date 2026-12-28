@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { still } from '../../base/still.ts';
 import type { Account, Event, Exit, Known, Live, Plug, Position, Trade } from '../../plug.ts';
 import type { Line as Sentence, Soon } from '../../plug/lines.ts';
-import type { Leaving } from '../../plug/waits.ts';
+import type { Leaving, Walk } from '../../plug/waits.ts';
 import { cell } from '../../live/cell.ts';
 import { While as WhileOnMac } from '../glass/home.tsx';
 import { PhoneHome, While as WhileOnPhone } from '../phone/home.tsx';
@@ -150,6 +150,20 @@ describe.each([true, false])('the phone’s Home, the one sentence switched on: 
       expect(parts(box)).toEqual(['trades', 'line']);
       expect(box.querySelector('.quiet-line')).toBe(line);
       expect(line.textContent).toBe('Nothing needs you now');
+    });
+  });
+
+  // Catches: a card under the trades for the two seconds until the trade's own row says that it has no auto-sell, seen in a walk.
+  it('gives no all-clear beside a trade without an auto-sell, and moves nothing while that is read', async () => {
+    const { plug, answer } = visit(false),
+      stop: Walk = { is: 'not yet', words: 'Not yet', line: 'Your ETH trade has no auto-sell.', fix: null },
+      bare = { ...plug, positions: live([{ ...HELD, stop: null }]), walkAway: live(partial<Leaving>({ words: '', bare: [], walk: stop })) };
+    await on(bare, phone, async (box) => {
+      const line = box.querySelector('.quiet-line')!;
+      await answer(null);
+      expect(parts(box)).toEqual(['trades', 'line']);
+      expect(box.querySelector('.quiet-line')).toBe(line);
+      expect(line.textContent).toBe('Before you leave');
     });
   });
 
