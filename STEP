@@ -1,14 +1,9 @@
-await page.goto(kit.PUBLIC + '/home'); await t.settle();
-for (const q of ['what would a $5,000 trade cost me','what would a $5k trade cost me','was kostet mich ein Trade über 5.000 USD','what does a trade cost','what would a $1,000 trade cost me','what would a $250.50 trade cost me','what would a $3 trade cost me','what would a $1.2.3 trade cost me']) {
-  print(q, '=>', (await t.ask(q)).slice(0,300));
-  if (q.includes('5,000 trade')) await t.snap('cost-laptop');
-  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-}
-await t.go('/trade/futures'); await t.settle();
-for (const q of ['what would a $5,000 trade cost me','what does a trade cost']) { print('DESK', q, '=>', (await t.ask(q)).slice(0,300)); if (q.includes('5,000')) await t.snap('cost-desk'); await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
-const p = await home('phone'); 
-for (const q of ['what would a $5,000 trade cost me','was kostet mich ein Trade über 5.000 USD','what would a $5k trade cost me','what would a $3 trade cost me','what does a trade cost']) {
-  await p.page.goto(kit.PUBLIC + '/home'); await p.settle();
-  print('PHONE', q, '=>', (await p.ask(q)).slice(0,300));
-  if (q.includes('5,000 trade')) await p.snap('cost-phone');
-}
+await page.goto(kit.PUBLIC + '/home'); await t.settle(); await page.waitForTimeout(8000);
+await t.ask('what would a $5,000 trade cost me');
+await page.waitForTimeout(12000);
+const read = () => page.locator('body').innerText().then(s => { const i = s.indexOf('What things cost here'); return s.slice(i, i+300).replace(/\s+/g,' '); });
+print('after 12 s:', await read());
+await t.snap('cost-laptop-later');
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await t.ask('what would a $1,000 trade cost me'); await page.waitForTimeout(3000);
+print('second ask:', await read());
