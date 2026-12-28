@@ -1,10 +1,7 @@
 const phone = await home('phone');
-await t.long('SOL', 4000, { stop: 140 });
 await t.go('/home'); await phone.go('/home');
-await kit.wait(70000);
-const read = async (p) => { const s = (await p.locator('body').innerText()).replace(/\s+/g,' '); const i = s.indexOf('In the last 24 hours'); return s.slice(i, i+160); };
-print('before2 laptop', await read(t.page)); print('before2 phone', await read(phone.page));
-const btns = await t.page.locator('button,a').filter({ hasText: 'In the last 24 hours' }).allInnerTexts(); print('laptop card buttons', btns.map(x=>x.replace(/\s+/g,' ').slice(0,80)));
-print('phone card buttons', (await phone.page.locator('button,a').filter({ hasText: 'In the last 24 hours' }).allInnerTexts()).map(x=>x.replace(/\s+/g,' ').slice(0,80)));
-await phone.page.mouse.wheel(0, 900); await kit.wait(1000); await phone.snap('phone-scrolled');
-print('phone scrolled top', (await phone.page.locator('header').allInnerTexts()).join(' | ').replace(/\s+/g,' '));
+await t.page.getByRole('button', { name: 'In the last 24 hours' }).first().click(); await kit.wait(1500);
+await t.snap('card-page-before'); print('page', (await t.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900), t.page.url().replace(/^https?:\/\/[^/]+/,''));
+await phone.page.evaluate(()=>scrollTo(0,0));
+await phone.page.getByRole('button', { name: /In the last 24 hours/ }).first().click(); await kit.wait(1500);
+await phone.snap('card-page-before'); print('phone page', (await phone.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
