@@ -1,20 +1,20 @@
 const phone = await home('phone');
 for (const [size, one] of [['laptop', t], ['phone', phone]]) {
-  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(1500); await one.page.getByRole('tab', { name: 'Markets' }).click(); await one.settle(); await kit.wait(3000); print(size, 'url', one.page.url(), (await one.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,300));
-  await one.snap('markets-top-' + size);
-  const letters = new Map(), pics = new Set(), broken = new Set(); let still = 0, last = -1, n = 0;
-  const vp = one.page.viewportSize();
-  for (let i = 0; i < 400 && still < 4; i++) {
+  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(1500);
+  await one.page.getByRole(size === 'phone' ? 'button' : 'tab', { name: 'Markets', exact: true }).click(); await one.settle(); await kit.wait(3000);
+  const letters = new Map(), pics = new Set(), broken = new Set(), names = new Set(); let still = 0, n = 0;
+  if (size === 'laptop') await one.page.mouse.move(400, 700); else await one.page.mouse.move(200, 600);
+  for (let i = 0; i < 300 && still < 8; i++) {
     const r = await one.page.evaluate(() => {
-      const out = { letters: [], pics: [], broken: [], y: 0 };
-      for (const s of document.querySelectorAll('span.coin.letters')) { const sib = s.parentElement.querySelector('img.coin'); if (!sib) out.letters.push([s.textContent, (s.closest('button,a,li,tr,[role=row]')?.innerText || '').replace(/\s+/g, ' ').slice(0, 60)]); }
+      const out = { letters: [], pics: [], broken: [] };
+      for (const s of document.querySelectorAll('span.coin.letters')) { if (!s.parentElement.querySelector('img.coin')) out.letters.push([s.textContent, (s.closest('button,a,li,tr,[role=row],[role=option]')?.innerText || s.parentElement.parentElement.innerText).replace(/\s+/g, ' ').slice(0, 40)]); }
       for (const im of document.querySelectorAll('img.coin')) { out.pics.push(im.getAttribute('src')); if (im.complete && !im.naturalWidth) out.broken.push(im.getAttribute('src')); }
-      const boxes = [document.scrollingElement, ...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 100 && (e === document.scrollingElement || /auto|scroll/.test(getComputedStyle(e).overflowY)));
-      for (const b of boxes) b.scrollBy(0, Math.round(innerHeight * 0.6));
-      out.y = boxes.reduce((a, b) => a + b.scrollTop, 0); return out;
+      return out;
     });
-    r.letters.forEach(([l, row]) => letters.set(row || l, l)); r.pics.forEach(p => pics.add(p)); r.broken.forEach(p => broken.add(p));
-    still = r.y === last ? still + 1 : 0; last = r.y; n = i; await kit.wait(350);
+    const before = pics.size + letters.size;
+    r.letters.forEach(([l, row]) => letters.set(row.split(' ').slice(0,3).join(' '), l)); r.pics.forEach(p => pics.add(p)); r.broken.forEach(p => broken.add(p));
+    still = pics.size + letters.size === before ? still + 1 : 0; n = i;
+    await one.page.mouse.wheel(0, 500); await kit.wait(500);
   }
   print(size, 'steps', n, 'pictures', pics.size, 'broken', [...broken], 'letter rows', [...letters]);
   await one.snap('markets-end-' + size);
