@@ -123,6 +123,21 @@ it('opens for whoever is signed in only when their link asks for it', async () =
   }
 });
 
+it('never shows itself to somebody signed in elsewhere, and waits for no answer that never comes', async () => {
+  const asks = (answer: Promise<unknown>) => vi.stubGlobal('__ifcAsked', { answer });
+  asks(Promise.resolve({ ok: true }));
+  await opens();
+  expect(host()).toBeNull();
+  expect(root().inert).toBeFalsy();
+  asks(Promise.resolve({ ok: false }));
+  await opens();
+  expect(host()!.dataset['page']).toBe('0');
+  host()!.remove();
+  asks(new Promise(() => undefined));
+  await opens();
+  expect(host()!.dataset['page']).toBe('0');
+});
+
 // Catches: a picture of an order that sends one. The guide knows no way to: it brings nothing of the app along, asks nobody for anything, and has no form.
 it('can neither order nor sign', async () => {
   const files = readdirSync(here).filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts') && name !== 'live.ts');

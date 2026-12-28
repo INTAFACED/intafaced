@@ -17,7 +17,7 @@ const HOST = 'phone-around',
   HERE = 'intafaced.next.around.at';
 /** A picture that comes later than this is no smooth movement any more. The phone was busy, and the film waits for it instead of leaping. */
 const LATE_MS = 160;
-/** So long the letters may take before the words stand in others. */
+/** So long the letters may take before the words stand in others, and the answer whether somebody is signed in. The head script asked for both long before. */
 const LETTERS_MS = 700;
 /** The app says itself what it waits for, and by then whoever leaves sees that. */
 const PATIENCE_MS = 12_000;
@@ -40,6 +40,16 @@ const kept = (): number => {
   } catch {
     return 0;
   }
+};
+
+/** Somebody signed in has been here before, in another browser, and never gets a glimpse of it: unless their link asks for it, or they were in the middle. */
+const known = async (): Promise<boolean> => {
+  const { __ifcAsked: asked } = window as { __ifcAsked?: { answer?: Promise<Response> } };
+  if (!asked?.answer || new URLSearchParams(location.search).has('around') || kept()) return false;
+  return asked.answer.then(
+    (one) => one.ok,
+    () => false,
+  );
 };
 
 /** Four of what is traded here. Their prices are the real ones of this moment, and until the app has them each says what it is. */
@@ -380,7 +390,9 @@ export default function guide(): void {
     glass.focus({ preventScroll: true });
     if (!calm()) host.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
   };
-  const letters = document.fonts?.load?.('500 14px Glass').catch(() => undefined);
-  if (letters) void Promise.race([letters, new Promise((late) => setTimeout(late, LETTERS_MS))]).then(stand);
-  else stand();
+  const late = <T>(after: T): Promise<T> => new Promise((go) => setTimeout(go, LETTERS_MS, after)),
+    letters = document.fonts?.load?.('500 14px Glass').catch(() => undefined);
+  void Promise.all([Promise.race([known(), late(false)]), letters && Promise.race([letters, late(undefined)])]).then(([is]) => {
+    if (!is) stand();
+  });
 }
