@@ -1,5 +1,13 @@
-await page.getByRole('button',{name:'Open the desk'}).click();
-await t.draws(60);
-await page.waitForTimeout(4000);
-print((await page.locator('body').ariaSnapshot()).slice(0,5000));
-await t.snap('desk1');
+const log=[]; page.on('request',r=>{ if(/alert|notif/i.test(r.url())) log.push(r.method()+' '+r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,120)+' '+(r.postData()||'').slice(0,200)); });
+const chart=page.getByRole('application',{name:/^BTC chart/});
+const b=await chart.boundingBox(); print(b);
+await page.mouse.click(b.x+b.width*0.5, b.y+b.height*0.2,{button:'right'});
+await page.waitForTimeout(800);
+print((await page.getByRole('menu').first().ariaSnapshot().catch(e=>String(e))));
+await page.getByRole('menuitem',{name:/Alert me here/}).click();
+await page.waitForTimeout(3000);
+await t.draws(30);
+print(log);
+print(await page.getByRole('status').allInnerTexts());
+print(await page.locator('.markKeys button').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label'))));
+await t.snap('alert-set');
