@@ -1,0 +1,17 @@
+// what the pages fetched so far, then a fresh load with the later files held back
+const held = [], seen = [];
+await page.route('**/assets/*.js', async (route) => {
+  const url = route.request().url(); const res = await route.fetch(); const body = await res.text();
+  const kind = body.includes('Still getting ready to read this.') ? 'starter' : /buy|sell/.test(body) && body.includes('createSay') ? 'x' : null;
+  const name = url.split('/').pop(); seen.push(name);
+  if (/^(found|whole|finds)[-.]/.test(name)) { held.push({ name, route, res, body }); return; }
+  await route.fulfill({ response: res, body });
+});
+globalThis.held = held; 
+await page.goto(page.url().replace(/(#|\?).*$/,''), { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(8000);
+print('url', new URL(page.url()).pathname, 'held', held.map(h=>h.name), 'loaded', seen.length);
+print(seen.join(' '));
+const line = page.getByLabel('Search or say what to do').first();
+print('line visible', await line.isVisible(), await line.count());
+await t.snap('a-home-held');
