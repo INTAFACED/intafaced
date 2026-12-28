@@ -1,1 +1,0 @@
-for (const size of ['laptop','phone']) { const p = (await home(size)).page; print(size, await p.evaluate(() => ({ now: Date.now(), perf: Math.round(performance.now()), native: Date.now.toString().slice(0,80), stored: Object.entries(localStorage).filter(([k])=>k.endsWith('.seen')).map(([k,v])=>JSON.parse(v).at) }))); }
