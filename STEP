@@ -1,7 +1,6 @@
-await t.long('ETH', 2000, { stop: false });
-await page.waitForTimeout(1500);
-print(await t.close('ETH'));
-await page.waitForTimeout(8000);
-const b = page.getByRole('button', { name: /done it differently/i });
-print('buttons', await b.count());
-await t.snap('desk-strip');
+print(await t.long('ETH', 2000, { stop: false }));
+await page.goto(page.url().replace(/\/trade.*/, '/trade/futures?symbol=SOL-PERP')); await page.waitForTimeout(5000);
+const txt = await page.locator('body').innerText();
+const m = txt.match(/Mark\n([\d,.]+)\n/); print('mark', m && m[1]);
+const mark = Number(m[1].replace(/,/g,''));
+print(await t.long('SOL', 3000, { stop: (mark*0.9993).toFixed(3) }));
