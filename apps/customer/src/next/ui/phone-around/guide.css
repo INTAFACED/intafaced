@@ -1388,11 +1388,6 @@
     display: none;
   }
 }
-@media (max-width: 380px) {
-  .pa-markets .pa-row {
-    grid-template-columns: 25px minmax(0, 1fr) 18% minmax(20%, max-content);
-  }
-}
 @media (max-width: 374px) {
   .pa-row {
     gap: 8px;
