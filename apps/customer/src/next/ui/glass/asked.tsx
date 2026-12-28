@@ -46,6 +46,7 @@ export type Asked = Told & {
   /** What stands small under it, when it isn't the usual words. */ foot?: string;
   /** Its lines come by themselves while the account is being read. */ reads?: true;
   /** The account behind the sentence, drawn. */ picture?: AccountPicture;
+  /** Its title is written to the last digit already. */ exact?: true;
 };
 /** What answers it isn't here yet: that it is being read, or that it didn't come and is asked for again. */
 function comes(plug: Plug): Asked | null {
