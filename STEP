@@ -1,4 +1,3 @@
-const shut = async (q) => { for (let i = 0; i < 5 && await q.getByRole('dialog').count(); i++) { await q.keyboard.press('Escape'); await kit.wait(250); } };
-await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page); await kit.wait(5000);
-print('Home', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700)); await t.snap('own-home');
-await page.keyboard.press('Control+k'); await kit.wait(400); await page.keyboard.type('can i walk away'); await kit.wait(2500); print('command line on Home', (await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 260)); await t.snap('own-line-home'); await shut(page);
+
+await page.keyboard.press('Control+k'); await kit.wait(500); await page.keyboard.type('can i walk away'); await kit.wait(2500);
+print('Home line', await page.evaluate(() => [...document.querySelectorAll('[role=option]')].filter((e) => e.checkVisibility()).slice(0, 2).map((e) => e.innerText.replace(/\s+/g, ' ')).join(' | '))); await t.snap('own-line-home');
