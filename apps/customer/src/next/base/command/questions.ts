@@ -10,8 +10,9 @@ import { atStake } from '../at-stake.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
 import { coverOf, shareCovered } from '../cover.ts';
-import { abs, cmp, isDec, mul, plain, round, sign } from '../dec.ts';
+import { abs, cmp, isDec, mul, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
+import { amount, cents, grouped, safeShortWords, valid } from '../safe-short.ts';
 import { askNoStopButton, askNoStopReason, stopNoun } from '../stop-words.ts';
 import { shrinkButton, tightenButton } from './shared-words.ts';
 
@@ -70,24 +71,12 @@ const coin = (id: string) =>
     .split(':')
     .pop()!
     .replace(/-PERP$/, '');
-/** Thousands apart, and every digit there is: a price keeps its own. */
-const grouped = (x: Dec, by: string, point: string): string => {
-  const [whole = '0', rest] = plain(x).split('.');
-  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, by) + (rest ? point + rest : '');
-};
-const amount = (x: Dec, de: boolean) => (de ? `${grouped(x, '.', ',')} USD` : `${sign(x) < 0 ? '−' : ''}$${grouped(abs(x), ',', '.')}`);
 const cost = (x: Dec, de: boolean): string => {
   const magnitude = abs(x);
   const cents = money(magnitude);
   if (sign(magnitude) && cents === '0.00') return de ? 'weniger als 0,01 USD' : 'less than $0.01';
   return de ? cents.replace(/[,.]/g, (c) => (c === '.' ? ',' : '.')) + ' USD' : '$' + cents;
 };
-/** As Money writes it: no cents where there are none. What is missing is rounded up, what moves is rounded down. */
-const cents = (x: Dec, de: boolean, way: 'ceil' | 'floor') => {
-  const [whole, part] = plain(round(x, 2, way)).split('.');
-  return amount(part ? `${whole}.${part.padEnd(2, '0')}` : whole!, de);
-};
-const valid = (x: Dec | null | undefined): x is Dec => x != null && isDec(x);
 const first = (text: string) => text.split(/[.!?](?:\s|$)/)[0]!.trim();
 const trimEnd = (text: string) => text.trim().replace(/[.!]+$/, '');
 const sideOf = (market: MarketId | null, f: QuestionFacts): Position['side'] | undefined => {
@@ -172,13 +161,8 @@ function dearest(named: MarketId | null, f: QuestionFacts): MarketId | null {
 
 /** Safe money that Money calls short, and how much of it Money offers to move. */
 function shortSafe(f: QuestionFacts, no: string, de: boolean): Reply | null {
-  const { shortfall = null, inTransitToSafe = null } = f.safe ?? {};
-  if (!valid(shortfall) || sign(shortfall) <= 0) return null;
-  const short = cents(shortfall, de, 'ceil');
-  const leaving = valid(inTransitToSafe) && sign(inTransitToSafe) > 0 ? cents(inTransitToSafe, de, 'floor') : null;
-  const said = de
-    ? `Deinem sicheren Geld fehlen ${short}` + (leaving ? `, ${leaving} sind schon unterwegs` : '')
-    : `Your safe money is ${short} short` + (leaving ? `, with ${leaving} already on its way` : '');
+  const said = safeShortWords(f.safe, de);
+  if (said === null) return null;
   const [free, spare] = [f.safe?.moveOffer ?? null, f.spare?.() ?? null];
   const offer = free ?? spare;
   const move = offer && valid(offer.amount) ? cents(offer.amount, de, 'floor') : null;

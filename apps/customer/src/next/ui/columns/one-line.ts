@@ -10,7 +10,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Live, Plug } from '../../plug.ts';
 import type { Line, Soon } from '../../plug/lines.ts';
 import type { Telling } from '../../plug/person.ts';
-import { aloneBut, aloneTitle, staysWords, useAlone } from './alone.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote } from './alone.ts';
 import { useKnown } from './kit.tsx';
 import { useWhy } from './state.tsx';
 import { coinOf, idOf, leadsTo, type Page } from './trail.ts';
@@ -59,6 +59,7 @@ export function useLineRoom(
 /**
  * What the card in that place says as long as there is no sentence: first that it is being read, and where none comes, for the rest of this visit, that
  * nothing needs them. `calm`: that is so. A trade without its whole protection is never called an all-clear, there it only says what stays at the exchange.
+ * Nor is an account whose safe money is short, or not read yet.
  */
 export function useRoomCard(
   plug: Plug,
@@ -69,12 +70,13 @@ export function useRoomCard(
     leaving = useKnown(plug.leaving),
     comes = !('value' in follows) || follows.value !== 'no',
     walk = useAlone(plug, trades && !why && !comes),
+    safe = useSafeNote(plug),
     words =
       (leaving && staysWords(leaving, walk)) ?? (!calm ? null : plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.');
   if (why || comes || !words) return { title: 'What needs you', words: why ?? 'Reading your account…', read: false };
   return {
-    title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk) : 'What needs you',
-    words: words + aloneBut(walk),
+    title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe) : 'What needs you',
+    words: safe.words + words + aloneBut(walk),
     read: true,
   };
 }

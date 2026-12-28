@@ -4,7 +4,9 @@
  * stop or an order is another one, and every few minutes, because a program can be let in elsewhere.
  */
 import { useEffect, useState } from 'react';
+import { safeShortWords, safeUnread } from '../../base/safe-short.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { useCovered } from '../../base/veil.ts';
 import type { Live, Plug } from '../../plug.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { known } from './trail.ts';
@@ -48,9 +50,30 @@ export function useAlone(plug: Plug, asks: boolean): Walk | null {
   }, [asks, source, key]);
   return asks && said?.source === source && said?.key === key ? said.walk : null;
 }
+/** What the safe money says to such a card. `clear`: nothing speaks against an all-clear. `words`: what is missing, to stand before the card's own. */
+export interface SafeNote {
+  readonly clear: boolean;
+  readonly words: string;
+}
+const CLEAR: SafeNote = { clear: true, words: '' };
+/** The same shortfall as in "Am I safe?". Not read yet, or not readable: no all-clear either, and nothing is said of an amount. */
+export function useSafeNote(plug: Plug): SafeNote {
+  const source = plug.safeMoney?.status,
+    // Null: nobody can say. Empty: none was ever set, or it is covered.
+    said = usePart(source ?? NONE, (s) => (s.coming || safeUnread(s) ? null : (safeShortWords(s, false) ?? ''))),
+    short = said.is === 'known' ? said.value : null,
+    words = useCovered(short ? `${short}. ` : '');
+  return !source || short === '' ? CLEAR : { clear: false, words };
+}
 /** What the card is called. `trades`: something is open. */
-export const aloneTitle = (trades: boolean, walk: Walk | null): string =>
-  !trades || !walk ? 'Nothing needs you now' : walk.is === 'go' ? 'You can leave it alone' : 'Before you leave';
+export const aloneTitle = (trades: boolean, walk: Walk | null, safe: SafeNote = CLEAR): string =>
+  !safe.clear
+    ? 'What needs you'
+    : !trades || !walk
+      ? 'Nothing needs you now'
+      : walk.is === 'go'
+        ? 'You can leave it alone'
+        : 'Before you leave';
 /** What stays at the exchange. The trades without a stop are left out of it where the verdict beside it names them all, with what they could cost. */
 export const staysWords = (leaving: Leaving, walk: Walk | null | undefined): string =>
   walk?.bare && leaving.bare.every((id) => walk.bare!.includes(id))

@@ -52,7 +52,7 @@ import {
   whole,
 } from '../columns/kit.tsx';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { aloneBut, aloneTitle, staysWords, useAlone } from '../columns/alone.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote, type SafeNote } from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
@@ -556,13 +556,14 @@ function LineRoom(of: { trades: boolean; calm: boolean }): JSX.Element {
   );
 }
 /** Only subscribe to the summary when the calm card actually needs its sentence. */
-function CalmLeaving({ why, walk }: { why: string | null; walk: Walk | null }): JSX.Element {
+function CalmLeaving({ why, walk, safe }: { why: string | null; walk: Walk | null; safe: SafeNote }): JSX.Element {
   const plug = usePlug(),
     leaving = useKnown(why ? undefined : plug.leaving);
   return (
     <p className="words">
       {why ??
-        ((leaving && staysWords(leaving, walk)) ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) +
+        safe.words +
+          ((leaving && staysWords(leaving, walk)) ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) +
           aloneBut(walk)}
     </p>
   );
@@ -677,7 +678,8 @@ function Needs({ all, place = false }: { all: readonly Need[]; place?: boolean }
     who = useKnown(plug.who),
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
     trades = (known(plug.positions.read()) ?? []).length > 0,
-    walk = useAlone(plug, trades && !all.length && !why);
+    walk = useAlone(plug, trades && !all.length && !why),
+    safe = useSafeNote(plug);
   if (all.length)
     return (
       <Pane className={`needs warm${place ? ' one-line-pane' : ''}`} needs label="Needs you">
@@ -694,10 +696,10 @@ function Needs({ all, place = false }: { all: readonly Need[]; place?: boolean }
   const starts = !trades && todo.length > 0 && !why && plug.positions.read().is === 'known' && plug.holdings.read().is === 'known';
   return (
     <Pane className={`needs calm${place ? ' one-line-pane' : ''}`} label="What needs you">
-      <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? aloneTitle(trades, walk) : 'Where to begin'}</Title>
+      <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? aloneTitle(trades, walk, safe) : 'Where to begin'}</Title>
       <div className="list">
         {!starts ? (
-          <CalmLeaving why={why} walk={walk} />
+          <CalmLeaving why={why} walk={walk} safe={safe} />
         ) : (
           todo.map((t, i) => (
             <Item

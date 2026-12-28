@@ -40,7 +40,7 @@ import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts
 import type { Back } from '../../plug/markets.ts';
 import type { Walk } from '../../plug/waits.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { aloneBut, aloneTitle, staysWords, useAlone } from '../columns/alone.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote, type SafeNote } from '../columns/alone.ts';
 import { leads, sells, sendable } from '../columns/can.ts';
 import {
   Away,
@@ -702,12 +702,13 @@ function LineRoom({ beside, ...of }: { trades: boolean; calm: boolean; beside: b
     </Pane>
   );
 }
-function CalmLeaving({ walk }: { walk: Walk | null }): JSX.Element {
+function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX.Element {
   const plug = usePlug(),
     leaving = useKnown(plug.leaving);
   return (
     <p className="words">
-      {((leaving && staysWords(leaving, walk)) ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) +
+      {safe.words +
+        ((leaving && staysWords(leaving, walk)) ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) +
         aloneBut(walk)}
     </p>
   );
@@ -866,7 +867,8 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
-    walk = useAlone(plug, trades && !all.length && !why);
+    walk = useAlone(plug, trades && !all.length && !why),
+    safe = useSafeNote(plug);
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">
@@ -902,8 +904,8 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
   if (trades || !todo.length)
     return (
       <Pane className="needs calm" label="What needs you">
-        <Title to={{ k: 'next' }}>{aloneTitle(trades, walk)}</Title>
-        <CalmLeaving walk={walk} />
+        <Title to={{ k: 'next' }}>{aloneTitle(trades, walk, safe)}</Title>
+        <CalmLeaving walk={walk} safe={safe} />
         {signIn}
       </Pane>
     );
