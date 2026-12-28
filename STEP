@@ -1,2 +1,2 @@
-const u = new URL('/walk-away.html', page.url()).href; const r = await page.goto(u); await page.waitForTimeout(12000);
+const u = new URL('/walk-away', page.url()).href; const r = await page.goto(u); await page.waitForTimeout(12000);
 print(r.status(), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900)); await t.snap('public-page');
