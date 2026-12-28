@@ -1,6 +1,6 @@
-await page.getByRole('button', { name: 'Go back' }).click().catch(()=>{});
-print(await t.long('BTC', 1000, { stop: 40000 }));
-await t.go('/trade/futures');
-await page.waitForTimeout(4000);
-print(page.url());
-await t.snap('desk');
+const card = async () => { await page.waitForTimeout(700); return page.evaluate(() => { const c = document.querySelector('.priceStudy'); if (!c) return null; const r = c.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), win: [innerWidth, innerHeight], seen: !!document.elementFromPoint(r.left + r.width/2, r.top + r.height/2)?.closest('.priceStudy'), text: c.textContent }; }); };
+const rows = page.locator('.depth .level[data-price], .depth [data-price]').filter({ visible: true });
+print('book rows', await rows.count());
+for (const i of [4, (await rows.count()) - 1, 0]) { const r = rows.nth(i); await r.hover(); const b = await r.boundingBox(); print(i, 'row left', Math.round(b.x), 'top', Math.round(b.y), await card()); if (i === 4) await t.snap('book-card'); }
+const all = await page.evaluate(() => [...document.querySelectorAll('[data-price]')].filter(e => !e.closest('.depth') && e.getBoundingClientRect().width).map(e => ({ cls: (e.closest('[class]')?.parentElement?.className||'').slice(0,40), own: e.className.slice?.(0,30), x: Math.round(e.getBoundingClientRect().x), y: Math.round(e.getBoundingClientRect().y) })));
+print(all.length, all.slice(0,3), all.slice(-3));
