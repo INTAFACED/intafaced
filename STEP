@@ -1,4 +1,4 @@
-const ask = async (q) => { await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href); await kit.wait(4000); const r = await t.ask(q); print(q + ' => ' + r.slice(0, 400)); };
-await ask('whats next');
-await ask('last trade');
-await t.snap('desk-last-trade-none');
+await page.goto(new URL('/', page.url()).href); await kit.wait(2500);
+globalThis.T1 = Date.now(); await kit.wait(1500);
+print(await t.long('SOL', 500)); print(await t.close('SOL')); await kit.wait(2000); print(await t.close('ETH'));
+print('window start ' + new Date(globalThis.T1).toISOString());
