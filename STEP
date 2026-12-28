@@ -1,9 +1,11 @@
+// a trade with an auto-sell close to the price, so it can go off later
+const r = await t.long('SOL', 2000, { stop: 0.1 }); print(r);
 await t.go('/money');
 page = t.page;
-await page.waitForTimeout(4000);
-print(await page.locator('main').innerText().catch(()=>page.locator('body').innerText()));
-await t.snap('money');
-await t.go('/');
-await page.waitForTimeout(3000);
-print('---HOME---');
-print((await page.locator('body').innerText()).slice(0,2500));
+const box = page.locator('input').filter({ visible: true }).last();
+const btn = page.getByRole('button', { name: 'Keep separate' });
+const field = btn.locator('xpath=ancestor::*[.//input][1]//input').first();
+await field.fill('12500.5'); await btn.click();
+await page.waitForTimeout(8000);
+print((await page.locator('body').innerText()).split('Safe money')[1]?.slice(0,900));
+await t.snap('money-safe');
