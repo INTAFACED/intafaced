@@ -46,6 +46,9 @@ const ONE_OF_THEM = `${NAMES}(?:[- ](?:trades?|positions?|longs?|shorts?))?`,
     `(?<!\\p{L})(?<!(?:not|nicht|don[’\\x27]?t) )(?:lass(?:e|en|t)?|behalte?n?|leave|keep|except(?: for)?|apart from|besides|außer|ausser|bis auf) (?:(?:just|only|nur|bloß|both|beide[n]?|bitte|please|mir) )*${THEIRS}(?<x>${ONE_OF_THEM}(?:(?:, and |, | and | und | & )${THEIRS}${ONE_OF_THEM})*)(?! (?:raus|zu|gehen|go|weg|los|fallen|verkaufen|schließen|schliessen|close|coins?|münzen|spot|trade|long|short))(?!\\p{L})`,
     'giu',
   ),
+  SAFER = w(
+    'margin\\p{L}*|marge|collateral|sicherheit\\p{L}*|safety|safer|sicherer|polster\\p{L}*|puffer|cushion\\p{L}*|buffer|behind|dahinter|hinter|back(?:ing|up)?|unterfütter\\p{L}*|breathing|luft|liquidat\\p{L}*|liq|room|spielraum|reserve|strengthen|stärk\\p{L}*|stütz\\p{L}*|support',
+  ),
   OWN_IT = w(
     'spot|to own|just own|own (?:a|some|it|them)|outright|real|actual|echte[nrsm]?|coins? itself|zum (?:behalten|halten)|(?:in|im) (?:meinen )?bestand',
   ),
@@ -106,6 +109,14 @@ export function doubt(
   const perp = lines.length === 1 ? /^(?:if [^,]*, )?(?:long|short) (?:exactly [\d.]+ )?(\S+)-PERP(?= |$)/.exec(lines[0]!)?.[1] : undefined;
   if (perp && OWN_IT.test(sentence) && !TRADES.test(sentence) && all.some((m) => m.kind === 'spot' && m.base === baseOf(`${perp}-X`)))
     return { words: `The ${baseOf(`${perp}-X`)} coin itself, or a trade in it?` };
+  // "My Hype bet may grow by 40 dollars": a bigger trade, and not a safer one.
+  const safer = lines.length === 1 ? /^add \$([\d.]+) margin to (\S+)$/.exec(lines[0]!) : null,
+    whose = safer && s.pos.find((p) => p.market === safer[2]);
+  if (safer && whose && !SAFER.test(sentence))
+    return {
+      words: `$${safer[1]!} more in the ${baseOf(safer[2]!)} trade, or only behind it as margin?`,
+      next: [`${whose.dir === 1 ? 'long' : 'short'} ${safer[2]!} $${safer[1]!}`, lines[0]!],
+    };
   // "My Solana long is 400 dollars too big": then no more of it.
   if (lines.some((l) => /^(?:long|short|buy) /.test(l)) && TOO_BIG.test(sentence) && !MORE.test(sentence))
     return { words: 'How much of it should go?' };

@@ -429,7 +429,12 @@ export function proven(
     )
       return facts.length === 1 && facts[0]!.line.startsWith('flip ') && /stopp?(?!\p{L})/iu.test(sentence)
         ? ask('A flip goes on its own. Turn it round first, then set the stop for the new side.')
-        : ask(`I can’t place “${text(g.v)}${g.is === 'C' ? '%' : g.is === 'X' ? 'x' : ''}”. Is it the amount, the price or the stop?`);
+        : g.is === 'C' &&
+            facts.length === 1 &&
+            facts[0]!.line.startsWith('if ') &&
+            /(?<!\p{L})(?:stopp?|target|ziel)(?!\p{L})/iu.test(sentence)
+          ? ask('At which price should that be? A share of the price isn’t known before the order is in.')
+          : ask(`I can’t place “${text(g.v)}${g.is === 'C' ? '%' : g.is === 'X' ? 'x' : ''}”. Is it the amount, the price or the stop?`);
   }
   for (const f of facts)
     for (const [slot, v] of slots(f)) {

@@ -87,6 +87,20 @@ export const CORRECTED: readonly Way[] = [
 
 export const DAILY: readonly Way[] = [
   way(
+    `^${MY}${X}${T} (?:darf|kann|soll|may|can|should) (?:ruhig |gern |gerne |bitte |noch )*(?:um |by )?(?<n>${MONEY}) (?:wachsen|größer werden|größer sein|zulegen|grow|bigger|be bigger)${END}|^${MY}(?<x2>${NAMES})${T} (?:may|can|should) (?:grow|get bigger|go up) by (?<n2>${MONEY})${END}`,
+    (g) => `put ${money((g['n'] ?? g['n2'])!)} more into my ${(g['x'] ?? g['x2'])!} trade`,
+  ),
+  // "Take my Ripple and turn every bit of it into Solana coins".
+  way(
+    `^(?:please |bitte )?(?:take|nimm|use) (?:all )?(?:my |mein(?:e|en)? |the |die )${X}(?: coins?| münzen)?,? (?:and |und )?(?:turn|swap|convert|change|put|move|roll|mach|tausch|steck)(?:e)? (?:every (?:bit|last bit|one) of (?:it|them)|all of (?:it|them)|it all|them all|it|them|everything|sie|alles)(?: alle)? (?:into|to|for|in|gegen|zu)(?<r> real| spot)? (?<y>${NAMES})(?<c> coins?| münzen)?(?: um)?${END}`,
+    (g) => `sell all my ${g['x']!} coins and buy ${g['y']!}${(g['c'] ?? g['r']) ? ' coins' : ''} with the proceeds`,
+  ),
+  way(
+    `^(?:please |bitte )?(?:withdraw|take|pull|move|get|hol|zieh|nimm)(?:e)? (?<n>${MONEY}) (?:of |an )?(?:margin|collateral|sicherheit) (?:from|out of|off|aus|von|vom) ${MY}${X}(?:[- ](?<k>${KIND}))? (?:back )?(?:into|to|in|auf|zurück (?:in|auf)) (?:my |the |mein(?:e|en)? |das )?(?:free |freies |freie |available )?(?:balance|cash|account|konto|guthaben|geld|money)(?: zurück)?${END}`,
+    (g) => `remove ${money(g['n']!)} margin from my ${g['x']!} ${g['k'] ?? 'trade'}`,
+  ),
+  way(`^(?:bitte )?zieh(?:e)? (?<n>${MONEY}) (?:margin|sicherheit) (?:ab|raus|weg)${END}`, (g) => `take ${money(g['n']!)} margin out`),
+  way(
     '(?<!\\p{L})(?:verschlanken|eindampfen|zurückfahren|zusammenstreichen|stutzen|abspecken|runterfahren)(?!\\p{L})',
     () => 'verkleinern',
   ),

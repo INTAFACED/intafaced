@@ -55,7 +55,7 @@ export function whichOfBoth(s: Mine, all: readonly Market[], sentence: string, l
     !m ||
     !s.coins.some((c) => c.market === `${m[2]!}-USDC`) ||
     !s.pos.some((p) => p.market === `${m[2]!}-PERP`) ||
-    SHORT_FORM.test(sentence.trim()) ||
+    (SHORT_FORM.test(sentence.trim()) && w(m[2]!).test(sentence)) ||
     WHICH_OF_BOTH.test(sentence)
   )
     return null;

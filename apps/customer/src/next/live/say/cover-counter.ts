@@ -16,6 +16,9 @@ const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})
   FIG = '\\d[\\d.,]*\\d|\\d',
   abs = (a: Amount): Amount => (a < ZERO ? -a : a);
 const TURNS = w('gegenrichtung|flip\\p{L}*|revers\\p{L}*|turn\\p{L}*|\\p{L}*dreh\\p{L}*|\\p{L}*kehr\\p{L}*|richtung|switch\\p{L}*|around|round|opposite|invert\\p{L}*|other (?:way|side|direction)|ander(?:e|en|s) (?:seite|richtung|herum|rum)|andersr?um|gegenteil|gegenseite|instead|stattdessen|statt|wend\\p{L}*|wechs\\p{L}*|chang\\p{L}*|swap\\p{L}*|one[- ]?eighty|180|long|short'), // prettier-ignore
+  INTO = w(
+    '(?:turn|swap|convert|change|mach|tausch|wechsel|wandel)\\p{L}*[^.,;!?]{0,40} (?:into|in|gegen|for) [^.,;!?]{0,24}(?:coins?|cash|dollars?|money|geld|bargeld|münzen|spot)',
+  ),
   EITHER_OF = new RegExp(
     `(?<![\\p{L}\\d])(?<a>${NAMES}) (?:or|oder|or maybe|oder vielleicht|oder doch) (?<b>${NAMES})(?![\\p{L}\\d])`,
     'iu',
@@ -111,7 +114,8 @@ export function counter(
         words: `More of your ${coin!} trade, or ${coin!} coins?`,
         next: [l.replace(/^buy /, p.dir === 1 ? 'long ' : 'short ').replace('-USDC', '-PERP'), l],
       };
-    if (l.startsWith('flip ') && !TURNS.test(sentence))
+    // "Turn every bit of it into Solana coins": swapped, and nothing goes the other way.
+    if (l.startsWith('flip ') && (!TURNS.test(sentence) || INTO.test(sentence)))
       return { words: 'Close it, or turn it round?', next: [l.replace(/^flip /, 'close ')] };
     // "Waiting Tesla long to 342": the one that waits, and no new one.
     const open = /^(?:buy|long|short) (?:exactly [\d.]+ )?(\S+)/.exec(l)?.[1];
