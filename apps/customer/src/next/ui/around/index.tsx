@@ -82,6 +82,7 @@ function Film({
   hand,
   words,
   asks,
+  own,
 }: {
   page: Page;
   reel: Reel;
@@ -91,6 +92,7 @@ function Film({
   hand: { current: Hand | null };
   words: () => HTMLElement | null;
   /** They press an answer in its finished picture. */ asks: (words: string) => void;
+  own: boolean;
 }): JSX.Element {
   const video = useRef<HTMLVideoElement>(null),
     [stands, is] = useState<Stands>(comes() ? 'waits' : 'still'),
@@ -252,8 +254,8 @@ function Film({
         }}
       />
       {on && ((stands === 'rests' && !paused.current) || stands === 'still')
-        ? page.tries?.map(({ words: one, at }) =>
-            at ? (
+        ? page.tries?.map(({ words: one, at, own: theirs }) =>
+            at && (own || !theirs) ? (
               <button
                 key={one}
                 type="button"
@@ -289,7 +291,8 @@ function Film({
   );
 }
 
-export default function Around(): JSX.Element {
+/** `own`: somebody is signed in, so what asks about their own trades has an answer. */
+export default function Around({ own = false }: { own?: boolean }): JSX.Element {
   const is = useSyncExternalStore(around.watch, around.read),
     big = useSyncExternalStore(watchSize, large),
     page = useSyncExternalStore(watchSize, pageIs),
@@ -341,9 +344,12 @@ export default function Around(): JSX.Element {
   const tries = useCallback(
     async (words: string) => {
       const now = at;
-      if ((await lives()) && here.current === now) says(words, () => glass.current?.focus({ preventScroll: true }));
+      if ((await lives()) && here.current === now) {
+        const pasted = told?.tries?.find((one) => one.words === words)?.pasted;
+        says(words, () => glass.current?.focus({ preventScroll: true }), pasted);
+      }
     },
-    [at, lives],
+    [at, told, lives],
   );
   const asks = useCallback(
     (words: string) => {
@@ -511,6 +517,7 @@ export default function Around(): JSX.Element {
                     hand={hand}
                     words={wordsOf}
                     asks={asks}
+                    own={own}
                   />
                 ) : null,
               )}

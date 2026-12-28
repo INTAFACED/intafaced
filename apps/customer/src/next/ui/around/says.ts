@@ -7,16 +7,26 @@ import { calm } from './grow.ts';
 const field = (): HTMLInputElement | null => document.querySelector<HTMLInputElement>('dialog[open] input[role="combobox"]');
 const LETTER_MS = 42;
 
-export function says(words: string, closes: () => void): void {
+export function says(words: string, closes: () => void, pasted = false): void {
   document.querySelector<HTMLElement>('.summit .topbar [data-goes="search"]')?.click();
   const end = performance.now() + 4_000;
   const begin = (): void => {
     const at = field();
     if (!at) return void (performance.now() < end && setTimeout(begin, 30));
     at.closest('dialog')?.addEventListener('close', () => setTimeout(closes), { once: true });
-    writes(at, words);
+    if (pasted) pastes(at, words);
+    else writes(at, words);
   };
   begin();
+}
+/** The line reads what comes from a chat in one piece. */
+function pastes(at: HTMLInputElement, words: string): void {
+  const data = new DataTransfer();
+  data.setData('text/plain', words);
+  setTimeout(
+    () => at.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })),
+    calm() ? 0 : 260,
+  );
 }
 function writes(at: HTMLInputElement, words: string): void {
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!,

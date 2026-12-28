@@ -30,6 +30,10 @@ export interface Try {
   readonly words: string;
   /** Where its answer stands in the film's finished picture, in points from its corner: x, y, width, height. Pressed there, it is asked for real. */
   readonly at?: readonly [number, number, number, number];
+  /** It comes in one piece, as from a chat. */
+  readonly pasted?: true;
+  /** It asks about their own trades, so whoever has none here can't press it. */
+  readonly own?: true;
 }
 export interface Film {
   /** Smallest first. The first one that this machine plays without effort is taken. */
@@ -75,11 +79,11 @@ export const PAGES: readonly Page[] = [
     tries: [
       { words: '', at: [12, 12, 1016, 46] },
       { words: '10 charts majors 15m', at: [0, 58, 1040, 128] },
-      { words: '🚀 LONG $ETH SL 1,509 TP 1,580 risk $100', at: [0, 186, 310, 252] },
+      { words: '🚀 LONG $ETH SL 1,509 TP 1,580 risk $100', at: [0, 186, 310, 252], pasted: true },
       { words: 'long eth risk $100 stop 1492 target 1580', at: [310, 186, 730, 252] },
       { words: 'gold', at: [0, 438, 239, 174] },
       { words: 'btc 1m 15m 4h with book', at: [239, 438, 510, 174] },
-      { words: 'what if btc -10% eth +5%', at: [749, 438, 291, 174] },
+      { words: 'what if btc -10% eth +5%', at: [749, 438, 291, 174], own: true },
     ],
   },
   {

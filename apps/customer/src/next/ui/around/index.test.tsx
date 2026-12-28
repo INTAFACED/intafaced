@@ -53,13 +53,14 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+/** The clock of the test goes on by so much. Nothing here waits. */
+const passes = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 async function opens(page = 0) {
   const at = document.body.appendChild(document.createElement('div'));
   around.show();
   root = createRoot(at);
   await act(async () => root!.render(<Around />));
-  await wait(100);
+  await passes(100);
   for (let i = 0; i < page; i++) await press(i ? 'Continue' : 'Get started');
 }
 const live = (what: string) => [...document.querySelectorAll<HTMLElement>(`.ar ${what}`)].filter((one) => !one.closest('[inert]'));
@@ -67,11 +68,11 @@ async function press(name: string) {
   const button = live('button').find((one) => one.textContent === name || one.querySelector('b')?.textContent === name);
   expect(button, `a button “${name}”`).toBeDefined();
   await act(async () => button!.click());
-  await wait(100);
+  await passes(100);
 }
 async function key(name: string) {
   await act(async () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })));
-  await wait(100);
+  await passes(100);
 }
 const headline = () => live('h1').map((one) => one.textContent);
 const film = () => live('.ar-film video')[0] as HTMLVideoElement;
@@ -91,7 +92,7 @@ for (const how of ['gives', 'hangs'] as const)
       await opens(page);
       if (out === 'Skip') await press(out);
       else await key(out);
-      await wait(50);
+      await passes(50);
       expect(around.read()).toBeNull();
       expect(document.activeElement?.className).toBe('search');
       expect(localStorage.getItem(SEEN)).toBe('seen');
@@ -114,7 +115,7 @@ it('leads through every page and back again, and ends at the desk', async () => 
   }
   expect(headline()).toEqual(['Welcome to INTAFACED']);
   for (let i = 0; i <= PAGES.length; i++) await key('Enter');
-  await wait(50);
+  await passes(50);
   expect(around.read()).toBeNull();
 });
 
@@ -158,13 +159,13 @@ it.each(['refuses', 'hangs', 'breaks', 'reduced motion'] as const)(
     await opens(1);
     if (how === 'hangs') {
       expect(seen()).toBe('first');
-      await wait(3_600);
+      await passes(3_600);
     }
     // Both of its files, one after the other.
     if (how === 'breaks')
       for (const _ of REEL.files) {
         await act(async () => void film().dispatchEvent(new Event('error')));
-        await wait(100);
+        await passes(100);
       }
     expect(seen()).toBe('finished');
     for (const step of live('.ar-steps span')) expect(step.style.opacity).toBe('1');
@@ -177,12 +178,12 @@ it.each(['refuses', 'hangs', 'breaks', 'reduced motion'] as const)(
 it.each(['Escape', 'Open desk'])('leaves nothing on the desk that stood in the window when it ends with %s', async (how) => {
   const page = PAGES.findIndex((one) => one.tries) + 1;
   await opens(page);
-  await wait(600);
+  await passes(600);
   const desk = document.querySelector<HTMLElement>('.summit')!;
   if (!PAGES[page - 1]!.film) expect(desk.style.transform).toContain('scale');
   if (how === 'Escape') await key(how);
   else for (let i = page; i <= PAGES.length; i++) await press(i === PAGES.length ? how : 'Continue');
-  await wait(400);
+  await passes(400);
   expect(around.read()).toBeNull();
   expect(desk.style.cssText).toBe('');
   expect(desk.className).toBe('summit');
