@@ -1,7 +1,7 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
 import { dayOf } from '../day.ts';
 import type { AccountPicture } from './account-picture.ts';
-import { accountQuestion } from './account-question.ts';
+import { accountQuestion, answersItself } from './account-question.ts';
 import { dealAsked } from './deal-asked.ts';
 import { questionsOn } from './suggestion.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
@@ -48,7 +48,7 @@ import { inOurWords } from './our-words.ts';
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
 import { several } from './several.ts';
-import { clashOf, factIn, heardOf, sentenceRows } from './sentence.ts';
+import { clashOf, factBeyond, factIn, heardOf, sentenceRows } from './sentence.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
 import { amountOf, describe, meaning } from './words.ts';
@@ -916,6 +916,9 @@ function alertsOff(s: Seen, words: string): readonly Group[] | null {
     },
   ];
 }
+/** The answer to a question about their own account that nothing here knows. */
+const beyondOurs = (s: Seen, names: Shelf, words: string, raw: string): Row | null =>
+  questionsOn(s.plug) && !answersItself(s, names, raw) ? factBeyond(s, words) : null;
 export function find(s: Seen, words: string): readonly Group[] {
   const alts = s.alternatives?.() ?? [],
     off = alertsOff(s, words);
@@ -924,7 +927,9 @@ export function find(s: Seen, words: string): readonly Group[] {
   if (fact) return [{ title: 'Answer', rows: [fact] }];
   // A question stays one, also where another transcript of it sounds like an order.
   const names = marketsOf(s.plug),
-    raw = inOurWords(ownMoney(words));
+    raw = inOurWords(ownMoney(words)),
+    beyond = beyondOurs(s, names, words, raw);
+  if (beyond) return [{ title: 'Answer', rows: [beyond] }];
   if (dealAsked(names, raw) || ([words, ...alts].some((w) => ASKS.test(`${plain(w)} `)) && accountQuestion(s, names, raw)))
     return search(s, words);
   const spoken = sentence(s, words, alts);
@@ -1743,7 +1748,10 @@ export function again(s: Seen, r: Row, typed: string): Row | null {
         ?.flatMap((g) => g.rows)
         .find((x) => x.id === r.id) ?? null
     );
-  if (r.id === 'question') return factIn(s, typed) ?? accountQuestion(s, marketsOf(s.plug), raw);
+  if (r.id === 'question') {
+    const names = marketsOf(s.plug);
+    return factIn(s, typed) ?? beyondOurs(s, names, typed, inOurWords(ownMoney(typed))) ?? accountQuestion(s, names, raw);
+  }
   if (r.id === 'line') {
     const now = lineRow(s, text, marketsOf(s.plug)),
       less = now ? null : shorter(text);

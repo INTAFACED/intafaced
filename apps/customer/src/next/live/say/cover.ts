@@ -2357,8 +2357,18 @@ function guards(x: Ctx, c: Clause): Want[] {
         levels.push(`${k} ${text(at)}`);
       }
     }
-    if (near.by && !levels.length) {
-      const now = p[what]?.price;
+    // "Tighten the stop by 20 and set a target at 1,460": what moves is the one that has no price of its own.
+    const moves = !levels.length
+      ? what
+      : levels.length === 1
+        ? levels[0]!.startsWith('stop') || levels[0] === 'no stop'
+          ? 'target'
+          : 'stop'
+        : null;
+    if (near.by && !moves) give('a move, and a price for both');
+    if (near.by && moves) {
+      const what = moves,
+        now = p[what]?.price;
       if (!now) return ask(`There is no ${what} on ${name} to move. Where should it go?`);
       const by = near.by.unit === 'percent' ? percent(now, near.by.v) : near.by.v,
         way = /(?:^| )(?:tighten|tighter|nachziehen|closer|enger|naeher|naeher ran)(?: |$)/.test(c.said)
@@ -2386,6 +2396,17 @@ function does(x: Ctx, c: Clause, before: Clause | null, sold: Amount | null): { 
   const has = (...s: Sort[]): boolean => s.some((k) => c.has.has(k)),
     of = (...wants: Want[]): { wants: Want[]; sold: null } => ({ wants, sold: null }),
     pos = c.markets.length === 1 ? x.s.pos.find((p) => c.markets[0]!.ms.some((m) => m.id === p.market)) : undefined;
+  // "Cancel my BTC buy order and my XRP short order": the same is done to that one.
+  if (
+    before?.has.has('cancel') &&
+    has('order') &&
+    !has('cancel', 'move', 'do', 'to', 'keep', 'close', 'add') &&
+    !c.size &&
+    !c.prices.length &&
+    !c.loose.length &&
+    c.markets.length
+  )
+    c.has.add('cancel');
   if (c.swing) {
     const p = pos ?? (!c.markets.length && !c.groups.size && x.s.pos.length === 1 ? x.s.pos[0] : undefined);
     if (!p) return of(ask(c.markets.length ? `You have no open trade in ${baseOf(c.markets[0]!.ms[0]!.id)}.` : 'On which trade?'));
@@ -2934,7 +2955,16 @@ function corrected(words: readonly Word[]): Word[] {
       ),
     keeps =
       starts(b) && worth(deeds.at(-1) ?? []) && !has(deeds.at(-1) ?? [], 'close', 'cancel', 'sell', 'out', 'flip', 'move') && !worth(b);
-  if (!keeps && has(b, 'market') && b.some((x) => (VERBS.has(x.sort) && x.sort !== 'keep') || x.sort === 'long' || x.sort === 'short')) {
+  // "Close my oldest trade, no, close my newest": one word that chooses, for another.
+  const chosen =
+    b.some((x) => (GROUPS as readonly Sort[]).includes(x.sort)) &&
+    (deeds.at(-1) ?? []).some((x) => (GROUPS as readonly Sort[]).includes(x.sort)) &&
+    !b.some((x) => x.fig);
+  if (
+    !keeps &&
+    (has(b, 'market') || chosen) &&
+    b.some((x) => (VERBS.has(x.sort) && x.sort !== 'keep') || x.sort === 'long' || x.sort === 'short')
+  ) {
     // "All orders off … no, that order I still need": which of what went before is taken back isn't said.
     if (
       deeds.length > 1 &&
@@ -3144,6 +3174,9 @@ function remarks(words: readonly Word[]): Word[] {
  * The words nobody knows are passed over only where they can't matter: none of them is one that turns a wish, puts it off, compares or counts, and none
  * stands beside a bare number, which would then be a number about something else.
  */
+/** "Oh dear, ETH down again, what a mood": a market, a direction and words nobody knows, and nothing that asks for anything. */
+const idle = (words: readonly Word[]): boolean =>
+  !words.some((w) => w.fig || VERBS.has(w.sort) || ['long', 'short', 'do', 'out', 'add'].includes(w.sort));
 function harmless(words: readonly Word[]): boolean {
   if (words.some((w) => w.odd && (CAREFUL.has(w.said) || COUNTS.test(w.said)))) return false;
   const quiet = (w: Word | undefined): boolean => !!w && !w.odd && (w.sort === 'fill' || w.sort === 'it' || w.sort === 'of');
@@ -3497,7 +3530,7 @@ export function covered(
         again &&
         before &&
         wants.length &&
-        wants.every((w) => w.is === 'order' && /^close /.test(w.line)) &&
+        wants.every((w) => w.is === 'order' && w.line.startsWith('close ')) &&
         !/(?:^| )(?:alles|everything|all of them)(?: |$)/.test(c.said)
       )
         continue;
@@ -3522,7 +3555,7 @@ export function covered(
     if (kept && !spared(x, kept, wants)) return null;
     // "One of my winning longs can come off": which of them wasn't said.
     if (
-      wants.filter((w) => w.is === 'order' && /^close /.test(w.line)).length > 1 &&
+      wants.filter((w) => w.is === 'order' && w.line.startsWith('close ')).length > 1 &&
       /(?<!\p{L})(?:one of (?:my|the|these|those|them)|(?:eine[rnms]?|einer) (?:von|meiner|der|dieser))(?!\p{L})/iu.test(sentence)
     )
       return {
@@ -3629,7 +3662,8 @@ export function covered(
           ),
       ),
       sure: 2,
-      ...(!odd?.length || (list.every((c) => c.markets.length > 0) && !CHANGED.test(sentence) && harmless(words) && !grown(x, list, wants))
+      ...(!odd?.length ||
+      (list.every((c) => c.markets.length > 0) && !CHANGED.test(sentence) && harmless(words) && !idle(words) && !grown(x, list, wants))
         ? { every: true as const }
         : {}),
     };

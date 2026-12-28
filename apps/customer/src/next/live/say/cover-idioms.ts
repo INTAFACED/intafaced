@@ -20,6 +20,76 @@ const lessen = (x: string, q: string): string => {
 };
 
 export const IDIOMS: readonly (readonly [RegExp, To])[] = [
+  [re('sei(?:en sie)? so (?:gut|lieb|nett|freundlich)(?: und)?'), 'bitte'],
+  [re('nu (?=aber |mal |mach |is |ist |gloob|glaub|hau )'), ' '],
+  [re('(?:do |make |pull )?a one[- ]?eighty (?:on|with) '), 'flip '],
+  [re('(?:eine )?180[- ]?grad[- ]?(?:wende|drehung) (?:beim|bei|mit) '), 'dreh '],
+  [re('(?:schreib|notier|vermerk)(?: mir| bitte| ordentlich| mal| schnell| dir)* (?:auf ?)?: ?(?=\\p{L})'), ''],
+  [re('one (?:further|more|additional|extra) (?=\\p{L})'), '1 more '],
+  [re("(?:,) to (?:add to|go with|join) (?:the|my) (?:\\p{L}+|\\d+)(?: (?:i have|i[’']ve got|there))?(?=\\s*[,.;:!?]|$)"), ''],
+  // "Close my oldest, wait no, close my newest instead": the last word only says once more that it was put right.
+  [
+    re(
+      '(?<=(?:wait|no|actually|sorry|scratch that|nee|nein|warte|quatsch)(?!\\p{L})[^.!?]{3,80}) (?:instead|stattdessen)(?=\\s*[.!]?\\s*$)',
+    ),
+    '',
+  ],
+  // The other of the two stays as it is.
+  [
+    re(
+      '(?<=(?:spot|coins?|münzen)(?!\\p{L}).{0,60}?)(?:,|;| –| —)? (?:and |but |und |aber )?(?:(?:leave|keep) (?:the|my) (?:leveraged|trade|position|futures?|long|short)(?: [\\p{L}]+){0,2}? (?:alone|open|untouched|running|as is|be)|(?:lass|behalte?) (?:den|die|meinen?) (?:gehebelten |hebel-?)?(?:trade|position|long|short)(?: \\p{L}+)?(?: (?:offen|laufen|in ruhe|stehen))?|(?:\\p{L}+ )?(?:trade|position) (?:lassen|behalten|bleibt))(?=\\s*[,.;:!?]|$)',
+    ),
+    ', keep the trade',
+  ],
+  [
+    re(
+      "(?:,|;| –| —)? ?(?:and |but |und |aber )?(?:the |die |my |meine )?(?:coins?|münzen) (?:i want to (?:hang on to|hold on to|keep)|i[’'](?:m keeping|ll keep)|stay|bleiben|will ich behalten|behalte ich)(?=\\s*[,.;:!?]|$)",
+    ),
+    ', keep the coins',
+  ],
+  [re('hang on to|hold on to'), 'keep'],
+  [
+    re(
+      `(?<x>(?:${N}(?:[- ]?fach|[- ]?mal|[- ]times|x)|\\d+x)(?: leverage| hebel)?) (?:beim|on|bei|bei der|auf|on the) (?<m>[\\p{L}&]+) (?:is|ist|feels|wird) (?:mir |me |for me |a bit |etwas |bisschen )*(?:zu|too) \\p{L}+(?: for me| mir)?[,.;–—]+ (?:mach|make it|make that|lieber|geh auf|take it to|mach da|bring it to) (?<y>\\d+|\\p{L}+?)e?(?=\\s*[,.;:!?]|$)`,
+    ),
+    'set $<m> to $<y>x',
+  ],
+  [re('dreh (?:den|ihn|es|das|die|sie) (?:von \\S+ )?(?=runter|hoch|rauf|zurück)'), 'stell '],
+  // What it moves by and where it comes to: the price that was named is the one.
+  [
+    re(
+      `(?:by |um )?${USD} (?:(?:higher|lower|up|down|closer|nearer|tighter|näher|enger|rauf|hoch|höher|runter|tiefer|nach oben|nach unten)(?: ran)?) (?:to|auf) (?=\\$?\\d)`,
+    ),
+    'to ',
+  ],
+  [re('(?:by half|in half|um die hälfte)[, ]+(?:from \\S+ |von \\S+ )?(?:down )?(?=(?:to|auf) \\S)'), ''],
+  // Coins, and what they are turned into.
+  [
+    re(
+      '(?<x>(?:half |all |the rest of |ein viertel |die hälfte )?(?:of )?(?:my|meine[rn]?) (?:\\p{L}+ )?(?:coins?|münzen)) (?:into|in|to) (?:real |echte )?(?<y>(?!cash|money|dollar|geld|bargeld)[\\p{L}]{3,20})(?: coins?)?',
+    ),
+    'sell $<x> and buy $<y> coins with the proceeds',
+  ],
+  [re('(?:zu (?:barem|bargeld|cash|kohle|kröten|penunzen)) machen'), 'verkaufen'],
+  [re('(?:verscheuern|verhökern|verscherbeln|verklopfen|versilbern|zu geld machen)'), 'verkaufen'],
+  [re('(?:von|mit|aus) (?:dem|de) (?:jeld|jeldern)'), 'vom erlös'],
+  [re('koof(?:en|st)?'), 'kauf'],
+  [re('(?:dazuholen|reinholen|ranholen|dazukaufen|anschaffen|zulegen|einsacken)'), 'kaufen'],
+  // Whose money it is.
+  [re('(?:meines|unseres) eigenen kapitals|vom eigenkapital|of my own capital|eigenes kapital'), 'margin'],
+  [re('(?:zu|in) (?:barem|bargeld|cash|geld|dollars?) (?:machen|umwandeln|verwandeln|tauschen)'), 'verkaufen'],
+  [
+    re(
+      `(?<n>${USD}|\\d[\\d.,]* ?(?:dollar|\\$)) einsatz (?=(?:in |auf |mit )?(?:nen? |einen? )?(?:\\d|(?:zwei|drei|vier|fünf|zehn)(?:er|fach)))`,
+    ),
+    '$<n> margin ',
+  ],
+  [
+    re(
+      `(?:hol|nimm|zieh|take|pull|get|grab|claw)(?: mir| me| back| bitte)* (?<n>${USD}|\\d[\\d.,]* ?(?:dollar|\\$)|(?:ein)?hundert dollar) (?:aus|from|out of|off|von) (?:dem |der |the |my |meiner |meinem )?(?:polster|margin|puffer|cushion|collateral|einsatz|sicherheit\\p{L}*) (?:vom|von|beim|der|des|on|of|for|behind|in)(?: my| the| dem| der)? (?<x>[^,.;:!?–—]{3,30})`,
+    ),
+    'take $<n> margin out of $<x>',
+  ],
   [
     re(
       `(?:if|wenn|once|when|sobald|as soon as) half (?:of )?my (?:stake|margin|money) is gone, (?:pull the plug|get me out|close it|out)(?: automatically)?`,

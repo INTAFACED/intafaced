@@ -2,7 +2,7 @@
  * The net under every reader that may guess. It holds an order against the sentence it was made of, both ways: each fact in the order needs a word or a
  * figure behind it, and each word that changes an order has to be found in it. What fails is never offered: the one thing that doesn't fit is asked.
  */
-import type { Draft, Market, MarketId } from '../../plug';
+import type { Draft, Market, MarketId, Said } from '../../plug';
 import type { Heard, Want } from '../../plug/heard';
 import { wordsIn } from './cover';
 import type { Sort, Word } from './cover-words';
@@ -229,6 +229,25 @@ const slots = (f: Fact): [Slot, Amount][] => [
   ...f.levels.map((v): [Slot, Amount] => ['level', v]),
 ];
 
+/** "All 45 of my LINK", "from 20 down to 10", "all three orders", "leave the other four": it tells what is there already, and is true. */
+function known(g: Figure, facts: readonly Fact[], s: Mine): boolean {
+  if (g.is !== 'N' && g.is !== 'X' && g.is !== 'D') return false;
+  if (g.is === 'N' && facts.length === 1 && facts[0]!.does === 'cancel' && !facts[0]!.markets.length)
+    return g.v === BigInt(s.orders.length) * ONE;
+  return facts.some((f) =>
+    f.markets.some((m) => {
+      const pos = s.pos.find((p) => p.market === m),
+        size = pos?.size ?? s.coins.find((c) => c.market === m)?.amount;
+      if (f.does === 'leverage') return g.is !== 'D' && pos?.lev === g.v;
+      if (f.does === 'change' || f.does === 'cancel')
+        return s.orders.some((o) => o.market === m && !!o.price && [g.v, g.v * 1000n].includes(parse(o.price)));
+      if ((f.does !== 'close' && f.does !== 'flip') || !size || g.is !== 'N') return false;
+      const goes = f.units ?? (f.share === undefined ? size : mul(size, f.share));
+      return g.v === size || (goes < size && close(g.v, size - goes, 1n));
+    }),
+  );
+}
+
 const UNSURE = 'I’m not sure I got that right.';
 /** Words that no reader has to place: they say how somebody feels, and nothing about the order. */
 const LONGEST = 3;
@@ -242,6 +261,8 @@ export function proven(
   strict: (line: string) => { readonly draft: Draft | null },
   /** Given, the words nobody knows are put in here instead of being asked about: then whoever calls decides about them. */
   strangers?: string[],
+  /** The reader that made it is as good as sure: that a stock is bought and a trade closed needs no word of its own then. */
+  trusted = false,
 ): Heard {
   const offers = heard.wants.filter((w) => w.is !== 'ask');
   if (!offers.length) return heard;
@@ -269,7 +290,14 @@ export function proven(
       grows = !!pos && (pos.dir === 1) === (f.side === 'long'),
       coin = (f.markets[0] ?? '').endsWith('-USDC');
     if (f.side === 'short' && !has('short', 'down', 'sell') && !(grows && has('add', 'double'))) return ask('Up or down?');
-    if (f.side === 'long' && !coin && !has('long', 'up', 'buy') && !(grows && has('add', 'double'))) return ask('Up or down?');
+    if (
+      f.side === 'long' &&
+      !coin &&
+      !has('long', 'up', 'buy') &&
+      !(grows && has('add', 'double')) &&
+      !(trusted && !pos && !has('short', 'down', 'sell', 'lever', 'flip') && !words.some((w) => w.fig?.is === 'X'))
+    )
+      return ask('Up or down?');
     if (f.side === 'long' && is('short') && !is('long', 'up', 'buy') && fixed < 0 && !has('close', 'flip')) return ask('Up or down?');
     if (coin && (is('short') || f.side === 'short') && opens.length === 1 && !shuts.length)
       return ask('The coin itself can only be bought. The coin, or a trade?');
@@ -360,6 +388,7 @@ export function proven(
     const count = g.is === 'N' && g.v === BigInt(Math.max(touched.length, facts.length)) * ONE;
     if (
       !count &&
+      !known(g, facts, s) &&
       !facts.some(
         (f) =>
           slots(f).some(([slot, v]) => backs(g, f, slot, v, x)) ||
@@ -415,7 +444,7 @@ export function proven(
     !words.some((w) => w.fig?.is === 'C')
   )
     return ask('Is that your own money in it, or the size of the whole trade?');
-  if (is('except', 'keep') && facts.some((f) => f.line.endsWith('everything'))) return ask('Which ones?');
+  if (is('except', 'keep') && facts.some((f) => /(?:everything|all longs|all shorts)$/.test(f.line))) return ask('Which ones?');
   // What was asked for by name: a stop, a target, a turn, an order taken back.
   if (is('stop') && !facts.some((f) => / (?:no )?stop(?: |$)|, stop to/i.test(f.line) || f.bare?.stop))
     return ask('Where should the stop go?');
@@ -424,7 +453,12 @@ export function proven(
   if (is('cancel') && !facts.some((f) => f.does === 'cancel' || f.does === 'change' || / no (?:stop|target)/.test(f.line)) && fixed < 0)
     return ask('Close the trade, or cancel an order that waits?');
   if (facts.some((f) => f.does === 'flip') && !has('flip', 'short', 'long')) return ask('Turn it round?');
-  if (shuts.length && !has('close', 'sell', 'out', 'halve', 'cancel', 'target', 'stop', 'short', 'down')) return ask(`${UNSURE} Close it?`);
+  if (
+    shuts.length &&
+    !has('close', 'sell', 'out', 'halve', 'cancel', 'target', 'stop', 'short', 'down') &&
+    !(trusted && shuts.every((f) => f.usd === undefined))
+  )
+    return ask(`${UNSURE} Close it?`);
   // A word nobody knows may be the one that changes it. The order is one press away, and never stands ready by itself.
   const odd = words
     .filter(
@@ -490,4 +524,140 @@ export function vouched(
     }
   });
   return holds ? guess : null;
+}
+
+/** "The coins": the learned reader writes the trade for both, so what it closes is the coin itself where the coins were named and no trade was. */
+export function itself(s: Mine, all: readonly Market[], sentence: string, heard: Heard, strict: (line: string) => Said): Heard {
+  const words = wordsIn(sentence, all);
+  if (!Array.isArray(words)) return heard;
+  const coins = words.some((w, i) => w.sort === 'coin' && !(w.said.startsWith('coin') && /^(?:N|S)\d+$/.test(words[i - 1]?.said ?? '')));
+  if (!coins || words.some((w) => ['trade', 'trades', 'long', 'short', 'lever', 'margin'].includes(w.sort))) return heard;
+  return {
+    ...heard,
+    wants: heard.wants.map((w) => {
+      const m = w.is === 'order' ? /^close (?:\S+ )*?(\S+)-PERP(?= |$)/.exec(w.line)?.[1] : undefined;
+      if (w.is !== 'order' || !m || !s.coins.some((c) => c.market === `${m}-USDC`)) return w;
+      const line = w.line.replace(`${m}-PERP`, `${m}-USDC`);
+      return { is: 'order', line, said: strict(line) };
+    }),
+  };
+}
+/** The two readers say things that can't both be meant: another deed, another market, another way, or another part of it. */
+export function clash(
+  s: Mine,
+  all: readonly Market[],
+  a: Heard,
+  b: Heard,
+  strict: (line: string) => { readonly draft: Draft | null },
+): boolean {
+  const said = (h: Heard): Fact[] => h.wants.flatMap((w) => factsOf(w, s, strict, all) ?? []),
+    x = said(a),
+    y = said(b),
+    deeds = (f: Fact): string[] => {
+      const line = f.line.replace(/^if [^,]*, /, '');
+      return f.markets.length
+        ? f.markets.flatMap((m) =>
+            f.does === 'close all'
+              ? [`close ${baseOf(m)}`]
+              : f.does === 'close' &&
+                  f.at !== undefined &&
+                  !/ stop /.test(line) &&
+                  x.concat(y).some((k) => k.does === 'protect' && k.levels.includes(f.at!))
+                ? [`protect ${baseOf(m)}`]
+                : f.does === 'close' && f.levels.length
+                  ? [`close ${baseOf(m)}`, `protect ${baseOf(m)}`]
+                  : f.does === 'margin'
+                    ? [`${line.startsWith('remove ') ? 'less' : 'more'} ${baseOf(m)}`]
+                    : f.does === 'open'
+                      ? [`${f.side} ${baseOf(m)}`]
+                      : [`${f.does} ${baseOf(m)}`],
+          )
+        : [f.does];
+    },
+    [dx, dy] = [x, y].map((l) => [...new Set(l.flatMap(deeds))].sort().join('|'));
+  if (dx !== dy) return true;
+  // The same deed, and another part of it.
+  return y.some((f) => {
+    const twin = x.find((k) => k.does === f.does && k.markets[0] === f.markets[0]);
+    if (!twin || f.does !== 'close' || x.filter((k) => k.markets[0] === f.markets[0]).length > 1) return false;
+    const [p, q] = [twin, f].map((k) => {
+      const size = s.pos.find((o) => o.market === k.markets[0])?.size ?? s.coins.find((o) => o.market === k.markets[0])?.amount;
+      return k.share ?? (k.units !== undefined && size ? div(k.units, size) : k.usd === undefined ? ONE : null);
+    });
+    return p != null && q != null && !close(p, q, 30n);
+  });
+}
+/** The learned reader's order where it is as good as sure of it, and nothing in the sentence speaks against it. */
+export function trusted(
+  s: Mine,
+  look: Look,
+  all: readonly Market[],
+  sentence: string,
+  guess: Heard | null,
+  strict: (line: string) => { readonly draft: Draft | null },
+  careful: (word: string) => boolean,
+): Heard | null {
+  if (!guess?.wants.length || guess.wants.some((w) => w.is === 'ask' || (w.is === 'order' && !w.said.draft)) || ASIDE.test(sentence))
+    return null;
+  const strange: string[] = [];
+  if (proven(s, look, all, sentence, guess, strict, strange, true) !== guess || strange.some(careful)) return null;
+  // "It doesn't need that any more", "the part that isn't a trade": what is not to be is seldom told to this reader as well as it thinks.
+  const words = wordsIn(sentence, all);
+  if (
+    !Array.isArray(words) ||
+    words.some((w) => w.sort === 'not') ||
+    strange.some((w) => /^(?:\p{L}+nt|cannot|kein\p{L}*|nicht|nix|nie)$/u.test(w))
+  )
+    return null;
+  return guess;
+}
+
+/** A figure that was said and stands nowhere in the order. It looks only at the figures, so it holds for the reader that knows every word as well. */
+export function unplaced(
+  s: Mine,
+  look: Look,
+  all: readonly Market[],
+  sentence: string,
+  heard: Heard,
+  strict: (line: string) => { readonly draft: Draft | null },
+): Figure | null {
+  const words = wordsIn(sentence, all);
+  if (!Array.isArray(words)) return null;
+  const facts = heard.wants.flatMap((w) => factsOf(w, s, strict, all) ?? []),
+    fixed = words.findLastIndex((w) => w.sort === 'fix'),
+    x = { s, look, all },
+    lines = heard.wants.flatMap((w) => (w.is === 'ask' ? [] : [w.line])),
+    // How many there are: of the orders made here, of those that wait, and of the trades that go.
+    counts = [
+      facts.length,
+      s.orders.length,
+      s.pos.length,
+      new Set(facts.flatMap((f) => f.markets)).size,
+      lines.filter((l) => l.startsWith('close')).length,
+    ],
+    // "Ladder $600 into it, $200 at each of three prices."
+    whole = facts.flatMap((f) => f.usd ?? []).reduce((a, b) => a + b, ZERO),
+    opens = facts.some((f) => f.does === 'open'),
+    shuts = facts.some((f) => f.does === 'close' || f.does === 'close all');
+  const placed = (g: Figure): boolean => {
+    const plain = g.is === 'N' || g.is === 'D';
+    if (plain && close(g.v, whole, 2n)) return true;
+    if (plain && s.orders.some((o) => [o.size, o.price].some((k) => !!k && parse(k) === g.v))) return true;
+    // "All three in profit except Bitcoin": one of the three stays.
+    if (g.is === 'N' && counts.some((n) => g.v === BigInt(n) * ONE || g.v === BigInt(n + 1) * ONE)) return true;
+    // "Leave the 3x trade alone" names one of theirs.
+    if (g.is === 'X' && (s.pos.some((p) => p.lev === g.v) || lines.some((l) => l.includes(` ${text(g.v)}x`)))) return true;
+    if (g.is === 'R') return lines.some((l) => / target /.test(l));
+    // Half of what a sale brings in is worked out in dollars.
+    if ((g.is === 'S' || g.is === 'C') && (g.v === HUNDRED || (opens && shuts))) return true;
+    if (lines.some((l) => l.includes(`$${text(g.v)}`)) || known(g, facts, s)) return true;
+    // "Four point two cents", "thirty percent off, no, let's say forty".
+    return facts.some((f) => slots(f).some(([slot, v]) => backs(g, f, slot, v, x) || (g.is === 'N' && v * 100n === g.v)));
+  };
+  return (
+    words
+      .slice(fixed + 1)
+      .flatMap((w) => (w.fig ? [w.fig] : []))
+      .find((g) => !placed(g)) ?? null
+  );
 }

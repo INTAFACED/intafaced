@@ -5,7 +5,7 @@
 const B = '(?<![\\p{L}\\d])',
   E = '(?![\\p{L}\\d])';
 export const re = (body: string): RegExp =>
-  new RegExp(`${/^\(\?:,/.test(body) ? '' : B}(?:${body})${/(?:\(\?=.*\)| )$/.test(body) ? '' : E}`, 'giu');
+  new RegExp(`${/^(?:\(\?:,|\(\?<=)/.test(body) ? '' : B}(?:${body})${/(?:\(\?=.*\)| )$/.test(body) ? '' : E}`, 'giu');
 export type To = string | ((...found: string[]) => string);
 type Named = Readonly<Record<string, string | undefined>>;
 /** The named parts of what was found: the last thing a replacer is given. */
@@ -300,6 +300,18 @@ export const TURNS: readonly (readonly [RegExp, To])[] = [
   ],
   [
     re(
+      `(?:hol|nimm|zieh|take|pull|get|claw|bring|lös)(?: mir| me| back| bitte)* (?<n>${USD}) (?:of )?(?:margin|collateral|sicherheit|einsatz) (?:aus|from|out of|off|von|vom) (?<x>[^,.;:!?–—]{3,45}?)(?: (?:wieder|back|again))?(?: (?:frei|raus|heraus|zurück|ab|out|back))?(?=\\s*[.,;:!?–—]|$)`,
+    ),
+    'take $<n> margin out of $<x>',
+  ],
+  [
+    re(
+      `(?:toss|throw|chuck|stick|slap|drop|sling|shove|whack|bung|schmeiß|wirf|knall|hau|pack|schieb|steck|leg)(?: mir| bitte| mal)* (?<n>${USD}) (?:of )?(?:margin|collateral|sicherheit|einsatz) (?:onto|on to|on top of|into|auf|in) (?<x>(?:(?:my|the|mein\\p{L}*|den|die|das) )?[^,.;:!?–—]{2,30}? (?:shorts?|longs?|trades?|positions?))(?: (?:drauf|rein|nach))?(?=\\s*[.,;:!?–—]|$)`,
+    ),
+    'add $<n> margin to $<x>',
+  ],
+  [
+    re(
       `(?<n>${USD}) (?:margin|collateral|sicherheit|einsatz) (?:aus|von|vom) (?<x>[^,.;:!?–—]{3,45}?) (?:zurückholen|zurücknehmen|abziehen|rausholen|entnehmen|rausziehen|herausnehmen)`,
     ),
     'take $<n> margin out of $<x>',
@@ -483,6 +495,28 @@ function ladder(sentence: string): string {
     at = l.split(/, and |, und |, | and | und /);
   return at.length > 5 ? sentence : `buy ${x} ${at.map((p) => `${a} at ${p}`).join(' and ')}`;
 }
+const HALF = '(?:die )?(?:half|hälfte|haelfte|50 ?(?:%|percent|prozent)|fifty percent)',
+  HALVES = new RegExp(
+    `^(?<a>.{0,60}?)${B}${HALF}(?![\\p{L}\\d])(?<b>.{0,60}?)(?:[,;–—]| and | und |(?<=now|jetzt|market|sofort) )(?:.{0,25}?)${B}(?:(?:the |die )?(?:other |remaining |andere |restlichen |übrigen )?)${HALF}(?![\\p{L}\\d]).{0,20}? (?:at|bei|limit|auf|for|to) (?<p>\\$?\\d[\\d.,]*\\d)[^\\p{L}\\d]*$`,
+    'iu',
+  ),
+  ROUND =
+    /(?<![\p{L}\d])(?:take|takes|nimm|close|sell|schließ\p{L}*|verkauf\p{L}*|out|off|raus|weg|partial|exit|now|jetzt|immediately|sofort|right away|gleich|market|at market|zum marktpreis|with|mit|on|of|from|von|vom|aus|a|an|please|bitte|i want|cut|mach|zu)(?![\p{L}\d])/giu;
+/** "BTC half off market, half limit 54000", "take 50% off my short now and close the remaining 50% at 1,450". */
+function halves(sentence: string): string {
+  if (/(?<!\p{L})(?:buy|kauf\p{L}*|open|stopp?|target|ziel|if|wenn|sobald|when|or|oder)(?!\p{L})/iu.test(sentence)) return sentence;
+  const m = HALVES.exec(sentence.trim());
+  if (!m?.groups) return sentence;
+  const { a, b, p } = m.groups as { a: string; b: string; p: string },
+    x = `${a} ${b}`
+      .replace(ROUND, ' ')
+      .replace(/[^\p{L}\d&' -]/gu, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  if (!/\p{L}{2,}/u.test(x) || /\d/.test(x) || x.split(' ').length > 5) return sentence;
+  const verb = /(?<!\p{L})(?:coins?|spot|münzen)(?!\p{L})/iu.test(x) ? 'sell' : 'close';
+  return `${verb} half of ${x} and ${verb} half of ${x} at ${p}`;
+}
 /** The sentence with its turns of phrase in plain words. */
 export const turned = (sentence: string): string =>
   TURNS.reduce(
@@ -490,5 +524,5 @@ export const turned = (sentence: string): string =>
       const now = typeof to === 'string' ? s.replace(from, to) : s.replace(from, to as (all: string) => string);
       return now === s ? s : now.replace(/ {2,}/g, ' ').trim();
     },
-    ladder(nowAndLater(sentence)),
+    ladder(halves(nowAndLater(sentence))),
   );

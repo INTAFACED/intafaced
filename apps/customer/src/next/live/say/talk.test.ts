@@ -79,7 +79,9 @@ it.each<[string, ...string[]]>([
   ['buy 0.5 eth', 'buy exactly 0.5 ETH-USDC'],
   ['short sol with 300, 5x, stop at 63', 'short SOL-PERP $300 5x stop 63'],
   ['long btc 500 dollars stop 2 percent target 6 percent', 'long BTC-PERP $500 stop 2% target 6%'],
-  ['fuffzig auf doge mit nem zehner hebel', '… long DOGE-PERP $50 10x'],
+  ['fuffzig long auf doge mit nem zehner hebel', '… long DOGE-PERP $50 10x'],
+  // Up or down wasn't said, and a leverage goes either way.
+  ['fuffzig auf doge mit nem zehner hebel', '?'],
   ['buy 100 bucks of bitcoin, no wait, make it 200', 'buy BTC-USDC $200'],
   ['long eth for 200, sorry, short', '… short ETH-PERP $200'],
   ['200 in ether, nee doch lieber in solana', '… long SOL-PERP $200'],

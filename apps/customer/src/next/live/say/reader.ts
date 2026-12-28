@@ -7,9 +7,10 @@
 import { literal } from './cover-idioms';
 import { turned } from './cover-turns';
 import { CHANGED, covered } from './cover';
+import { settled } from './cover-last';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
-import { proven, vouched } from './cover-proof';
+import { clash, itself, proven, trusted, unplaced, vouched } from './cover-proof';
 import type { Hows } from './talk';
 import type { Heard } from '../../plug/heard';
 import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
@@ -46,7 +47,7 @@ import { factOf } from './facts';
 import { wideFact } from './facts-more';
 import { corrects, eitherIn } from './restate';
 import { normalizeSpoken, type SpokenOutcome } from './spoken';
-import { hear } from './talk-both';
+import { hear, surest } from './talk-both';
 import { take } from './talk-words';
 
 export interface SayOptions {
@@ -573,10 +574,10 @@ function talked(s: Mine, look: Look, all: readonly Market[], line: string, here:
     // "Can I have a little Coinbase, ninety dollars' worth, going long?" is put as a question and is an order all the same: every word of it says so.
     fact = told && !ordered(s, look, all, line, owns, plainly !== null) ? told : null;
   if (fact) return { draft: null, parts: [], problems: [], next: [], heard: { wants: [], sure: 0, fact } };
-  const now = turnedOver(s, look, all, line, here, owns),
+  const now = secondly(s, look, all, line, here, owns),
     drafts = now.heard ? now.heard.wants.flatMap((w) => (w.is === 'order' && w.said.draft ? [w.said.draft] : [])) : [now.draft];
   if (!here || s.pos.length < 2 || !drafts.some((d) => changes(d, here)) || take(line, all).coins.length) return now;
-  const free = turnedOver(s, look, all, line, null, owns),
+  const free = secondly(s, look, all, line, null, owns),
     [one, other] = [now, free].map((x) => JSON.stringify(x.heard?.wants.map((w) => (w.is === 'ask' ? w.words : w.line)) ?? x.draft));
   if (one === other || (free.draft && JSON.stringify(free.draft) === JSON.stringify(now.draft))) return now;
   const d = drafts.length === 1 ? drafts[0]! : null,
@@ -598,6 +599,72 @@ const standing = (heard: Heard): Said => {
   const first = heard.wants[0];
   return { draft: first?.is === 'order' ? first.said.draft : null, parts: [], problems: [], next: [], heard };
 };
+/** How sure the learned reader has to be before it is heard against the other, or alone. */
+const AS_GOOD_AS_SURE = 0.95,
+  CERTAIN = 0.99;
+/**
+ * Two readers that know nothing of each other. Where the learned one is as good as sure of something else, neither order stands ready: it is asked which of
+ * the two was meant. And where the first is at a loss, the learned one is heard if its order can be proven.
+ */
+function secondly(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
+  const got = secondReading(s, look, all, line, here, owns);
+  if (!got.heard) return got;
+  const strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),
+    last = settled(s, look, all, line, got.heard, strict);
+  // Every figure that was said has its place in the order, whoever read it.
+  if (last.wants.length && last.wants.every((w) => w.is !== 'ask')) {
+    const [one, other] = [line, turned(literal(line))].map((said) => unplaced(s, look, all, said, last, strict));
+    if (one && other)
+      return standing({
+        wants: [
+          {
+            is: 'ask',
+            words: `I can’t place “${text(one.v)}${one.is === 'C' ? '%' : one.is === 'X' ? 'x' : ''}”. Is it the amount, the price or the stop?`,
+            next: [],
+          },
+        ],
+        sure: 2,
+      });
+  }
+  return last === got.heard ? got : standing(last);
+}
+function secondReading(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
+  const now = turnedOver(s, look, all, line, here, owns),
+    wants = now.heard?.wants ?? [],
+    stands = wants.length > 0 && wants.every((w) => w.is !== 'ask'),
+    lost = !!now.heard && !now.heard.fact && wants.every((w) => w.is === 'ask' && atALoss(w.words));
+  // A line in the short form is read word by word, and there is nothing to guess about it.
+  if ((!now.heard && now.draft) || (!stands && !lost && now.heard)) return now;
+  const strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),
+    other = surest(s, look, all, line, { owns, here, strict });
+  if (other?.is !== 'order' || !other.heard || other.p < AS_GOOD_AS_SURE) return now;
+  const heard = itself(s, all, line, other.heard, strict),
+    sound = [line, turned(literal(line))].some((one) => trusted(s, look, all, one, heard, strict, (w) => ELSEWHEN.test(w)));
+  // Against an order that stands it needs no proof, only to be all but certain: what comes of it is a question.
+  if (!sound && !(stands && other.p >= CERTAIN)) return now;
+  if (!stands) return standing(heard);
+  // What it has a question about itself is no other order to choose.
+  if (heard.wants.some((w) => w.is === 'ask') || !clash(s, all, now.heard!, heard, strict)) return now;
+  const [a, b] = [now.heard!, heard].map((h) => h.wants.flatMap((w) => (w.is === 'ask' ? [] : [w.line])));
+  return standing({
+    wants: [
+      {
+        is: 'ask',
+        words: `Is this what you mean: ${b!.map(readable).join(', and ')}? Or this: ${a!.map(readable).join(', and ')}?`,
+        next: a!.length === 1 && b!.length === 1 ? [b![0]!, a![0]!] : [],
+      },
+    ],
+    sure: 2,
+  });
+}
+/** An order's own short line, in the words a person would read it in. */
+const readable = (line: string): string =>
+  line
+    .replace(/(?<!\S)[a-z0-9]+:(?=[A-Z0-9])/g, '')
+    .replace(/-PERP(?![A-Z])/g, '')
+    .replace(/-USDC(?![A-Z])/g, ' coins')
+    .replace(/(?<!\S)exactly /g, '')
+    .replace(/(?<=\s)([\d.]+)x(?=\s|$)/g, 'at $1×');
 /** All of the sentence is accounted for as something to do, or, unless `whole`, as something to ask back about it. */
 function ordered(s: Mine, look: Look, all: readonly Market[], line: string, owns: boolean, whole: boolean): boolean {
   const strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),

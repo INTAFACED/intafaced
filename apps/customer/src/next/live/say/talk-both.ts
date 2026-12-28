@@ -431,3 +431,23 @@ function able(heard: Heard | null, said: string): Heard | null {
     return ask('A stop that follows the price isn’t possible here.', stops);
   return heard;
 }
+
+/** What the learned reader alone makes of a sentence, and how sure it is of all of it. Null: its file isn't here yet, or there is too much to read. */
+export interface Surest {
+  readonly is: Reading['is'];
+  readonly heard: Heard | null;
+  readonly p: number;
+}
+export function surest(s: Mine, look: Look, all: readonly Market[], sentence: string, how: Hows): Surest | null {
+  if (!net || sentence.length > 700) return null;
+  const sight = looked(s, look, all, sentence, how.here ?? null);
+  if (sight.seen.length > 160) return null;
+  const kinds = new Map<string, Surest>();
+  for (const g of guessed(net, sight.seen)) {
+    const r = readingOf(s, look, all, sight, how, g),
+      key = r.is === 'order' ? r.heard!.wants.map((w) => (w.is === 'ask' ? `? ${w.words}` : w.line)).join('\n') : r.is,
+      had = kinds.get(key);
+    kinds.set(key, { is: r.is, heard: had?.heard ?? r.heard, p: Math.min(1, (had?.p ?? 0) + r.p) });
+  }
+  return [...kinds.values()].reduce<Surest | null>((best, k) => (best && best.p >= k.p ? best : k), null);
+}

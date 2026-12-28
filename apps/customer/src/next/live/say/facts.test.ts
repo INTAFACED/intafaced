@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Market, MarketId } from '../../plug';
 import { factOf } from './facts';
+import { wideFact } from './facts-more';
 import { mul, ONE, parse, type Look, type Mine } from './seen';
 
 const P: Record<MarketId, [price: string, places: number, base: string, name: string]> = {
@@ -158,3 +159,32 @@ it.each([
   'what if tesla falls 10 percent?',
   'how do I set a stop',
 ])('leaves “%s” to somebody else', (sentence) => expect(told(sentence)).toBeNull());
+
+// Catches: a question that is put in another way and gets no answer, or one about something else.
+describe('the same questions, put in other ways', () => {
+  const wide = (sentence: string, who: Mine = mine): string | null =>
+    (factOf(who, look, listed, sentence) ?? wideFact(who, look, listed, sentence))?.words ?? null;
+  it.each([
+    ['whats still sitting around uninvested', 'You have $6,000.00 free for new trades.'],
+    ['Wie viel Spielgeld hab ich eigentlich noch?', 'Du hast 6.000,00 USD frei für neue Trades.'],
+    ['would my cash stretch to a share of tesla?', 'Yes: 1 TSLA costs about $400.00, and $6,000.00 is free.'],
+    ['is $9,000 available for something new?', 'No: $9,000.00 is too much, and $6,000.00 is free, which isn’t enough without leverage.'],
+    ['which one of mine is furthest behind?', 'Your SOL short is down $30.00: 10 SOL at 5×, worth $600.00, $120.00 of it yours, in at $57, price now $60, no stop.'],
+    ['how are my shorts looking', 'Your SOL short is down $30.00: 10 SOL at 5×, worth $600.00, $120.00 of it yours, in at $57, price now $60, no stop.'],
+    ['Kann ich Tesla auch richtig besitzen?', 'Nein, TSLA gibt es hier nur als Trade, nicht zum Besitzen.'],
+    ['where are all my stops sitting?', 'Your stops: BTC long at $47,000. Without a stop: SOL short and TSLA long.'],
+  ])('%s', (sentence, answer) => expect(wide(sentence)).toBe(answer)); // prettier-ignore
+
+  it.each([
+    'take the one that is furthest behind and close it',
+    'why is my solana short losing?',
+    'will tesla go up tomorrow?',
+    'should I put my spare cash into tesla?',
+    'please could I have fifty dollars of tesla',
+    'what is my withdrawal limit at the bank?',
+  ])('has nothing to say to “%s”', (sentence) => expect(wide(sentence)).toBeNull());
+  it('has no figure where none was read', () => {
+    expect(wide('whats still sitting around uninvested', { ...mine, money: null })).toBeNull();
+    expect(wide('how are my shorts looking', { ...mine, unread: true })).toBeNull();
+  });
+});

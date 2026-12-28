@@ -7,7 +7,7 @@ import type { Asks, Heard, Want } from '../../plug/heard.ts';
 import { borrowedNow } from '../borrowed.ts';
 import { type Shelf, label } from './markets.ts';
 import type { Group, Line, Row, Seen } from './rows.ts';
-import { mayBePlain, soundsLikeQuestion } from './shared-words.ts';
+import { mayBePlain, mayBeTheirs } from './shared-words.ts';
 import { typedRow } from './typed.ts';
 import { describe, meaning } from './words.ts';
 
@@ -134,7 +134,11 @@ export function heardOf(s: Seen, text: string): Heard | null {
 }
 /** The row that answers a plain question. Null: it is none, or it is asked beside an account that isn't theirs. */
 export function factIn(s: Seen, text: string): Row | null {
-  if (!mayBePlain(text) && !soundsLikeQuestion(text)) return null;
+  return mayBePlain(text) ? toldOf(s, text) : null;
+}
+/** The same for a question that the app's own answers don't know. They go first: what everything is worth, what is safe and what it cost is theirs to say. */
+export const factBeyond = (s: Seen, text: string): Row | null => (mayBeTheirs(text) ? toldOf(s, text) : null);
+function toldOf(s: Seen, text: string): Row | null {
   const fact = heardOf(s, text)?.fact;
   return fact && !(fact.own && borrowedNow(s.plug)) ? factRow(fact.words) : null;
 }

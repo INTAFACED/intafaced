@@ -151,6 +151,26 @@ describe('a word that isn’t accounted for', () => {
   });
 });
 
+// Catches: an order that came about in its own right and still says something else than the sentence: money that goes the wrong way, a figure left out,
+// "the rest" counted from the whole, and one word for one trade where two fit.
+describe('the last look at an order before it stands', () => {
+  it.each([
+    ['give 20 dollars of margin on tesla back to me', 'remove $20 margin from xyz:TSLA-PERP'],
+    ['pop 20 dollars of margin onto my tesla trade', 'add $20 margin to xyz:TSLA-PERP'],
+    ['close 30% of my tesla now and the rest at 440', 'close 30% xyz:TSLA-PERP', 'close 70% xyz:TSLA-PERP at 440'],
+    ['half of the tesla trade now, other half at 440', 'close 50% xyz:TSLA-PERP', 'close 50% xyz:TSLA-PERP at 440'],
+    ['cover all', 'close all shorts'],
+    ['close my red trade', '? Which one?'],
+    ['lower the leverage on tesla from 4x to 2x', 'xyz:TSLA-PERP 2x'],
+    ['set tesla to 4x', '? TSLA runs at 4× already. Which leverage?'],
+    ['flip my tesla, turn the tesla around', 'flip xyz:TSLA-PERP'],
+    ['sell my bitcoin coins, leave the trade alone', 'close BTC-USDC'],
+    ['close my oldest trade, no, close my tesla', 'close xyz:TSLA-PERP'],
+  ])('%s', (sentence, ...lines) => {
+    expect(stands(sentence)).toEqual(lines);
+  });
+});
+
 // Catches: a bare "buy" on the desk that picks the future or the coin by itself.
 it('asks on the desk which of the two a bare "buy" means, and takes it where it was said', () => {
   expect(stands('kauf mir für 150 dollar ether', false)).toEqual(['? ETH futures or ETH the coin?']);

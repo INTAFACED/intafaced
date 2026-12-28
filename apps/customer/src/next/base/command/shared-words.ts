@@ -86,3 +86,16 @@ export function mayBePlain(text: string): boolean {
   if (GIVEN.test(t.replace(NAMES_ORDER, ' ').replace(NAMES_ORDER, ' '))) return false;
   return !ALL_OF_IT.test(t) || OF_ONE.test(t);
 }
+const TO_DO = word(
+    'should|shall|soll(?:te|en)?|why|how come|warum|wieso|weshalb|how (?:do|can|to|would|should)|wie (?:kann|mache?|geht das|funktioniert)|what if|was wenn|tell me (?:when|once)|let me know|bescheid|buy|sell|bought|sold|gekauft|verkauft|kaufen|verkaufen',
+  ),
+  /** Trades, orders, stops and money of their own, by any of their names. */
+  THEIRS = new RegExp(
+    `${OF_ONE.source}|(?<!\\p{L})(?:open|offen\\p{L}*|running|läuft|laufen|closest|nearest|am nächsten|biggest|größte\\p{L}*|smallest|kleinste\\p{L}*|oldest|newest|älteste\\p{L}*|neueste\\p{L}*|protected|abgesichert|margin|cash|entry|einstieg\\p{L}*|red|green|rot|grün|winning|losing|up|down|im (?:plus|minus)|liq\\p{L}*)(?!\\p{L})`,
+    'u',
+  );
+/** Whether a question could be about what they have open, told in words of their own. Never one about what to do. */
+export function mayBeTheirs(text: string): boolean {
+  const t = asPlain(text);
+  return t.length < 170 && soundsLikeQuestion(text) && THEIRS.test(t) && !TO_DO.test(t);
+}

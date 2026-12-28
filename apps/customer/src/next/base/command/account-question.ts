@@ -446,6 +446,12 @@ function read(s: Seen, q: Question): Row {
 /** Questions about what stands open: the answer is drawn trade by trade. */
 export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sleep', 'trouble', 'stops', 'liquidation']);
 
+/** Whether the app has an answer of its own to it, whoever else could tell it too. */
+export function answersItself(s: Seen, names: Shelf, text: string): boolean {
+  const asked = questionOf(text);
+  return (!!asked && asked.intent !== 'unknown' && !scoped(names, text)) || !!answer(s, names, text);
+}
+
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {
   if (!questionsOn(s.plug) || !text.trim()) return null;
