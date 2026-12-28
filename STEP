@@ -1,5 +1,9 @@
 const fs = process.getBuiltinModule('node:fs'), zlib = process.getBuiltinModule('node:zlib');
-const d = '/tmp/dist-size/', html = fs.readFileSync(d + 'index.html', 'utf8'), boot = fs.readdirSync(d + 'assets').find((x) => /^boot-[0-9a-f]+\.js$/.test(x)), text = fs.readFileSync(d + 'assets/' + boot, 'utf8');
-const out = [];
-for (const f of fs.readdirSync(d + 'assets')) if (/\.js$/.test(f) && (text.includes(f) || html.includes(f))) { const b = fs.readFileSync(d + 'assets/' + f); const p = (o) => zlib.brotliCompressSync(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, ...o } }).length; if (b.length > 3000) out.push([f.replace(/-[^-]{8}\.js$/, ''), b.length, p({})]); }
-print(JSON.stringify(out.sort((a, b) => b[1] - a[1]).slice(0, 40)));
+const d = '/tmp/dist-size/assets/', html = fs.readFileSync('/tmp/dist-size/index.html', 'utf8');
+const f = fs.readdirSync(d).filter((x) => x.endsWith('.js') && html.includes(x)).sort((a, b) => fs.statSync(d + b).size - fs.statSync(d + a).size)[0];
+const b = fs.readFileSync(d + f), c = zlib.constants, p = (x, q, o = {}) => zlib.brotliCompressSync(x, { params: { [c.BROTLI_PARAM_QUALITY]: q, ...o } }).length;
+const o = { f, raw: b.length, gzip: zlib.gzipSync(b, { level: 6 }).length }; for (const q of [4, 5, 6, 7, 8, 9, 10, 11]) o['q' + q] = p(b, q);
+o.q9hint = p(b, 9, { [c.BROTLI_PARAM_SIZE_HINT]: b.length });
+o.q9front = [1, 7, 60, 300, 590, 1200, 2400, 5000, 9000, 20000].map((n) => p(Buffer.concat([Buffer.from('/*' + 'a'.repeat(n) + '*/'), b]), 9));
+o.q9cut = [100, 300, 600, 1000, 3000, 8000].map((n) => p(b.subarray(0, b.length - n), 9));
+print(JSON.stringify(o));
