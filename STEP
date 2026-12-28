@@ -1,6 +1,6 @@
 const l = await home('laptop');
-const h = l.page.getByRole('button', { name: 'Hide my amounts' }); await h.click(); await kit.wait(1000);
-await l.page.getByRole('button', { name: 'Activity', exact: true }).first().click(); await l.settle(); await kit.wait(5000);
+
+await l.page.getByRole('tab', { name: 'Activity', exact: true }).first().click(); await l.settle(); await kit.wait(5000);
 print('ACTIVITY', (await l.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/SOL.{0,300}/g)?.join(' // ').slice(0,700));
 await l.snap('activity-room');
 await l.page.goto(kit.PUBLIC + '/money'); await l.settle(); await kit.wait(4000);
