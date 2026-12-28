@@ -1,0 +1,8 @@
+// a visitor with one borrowed account: command line on Home, the desk's command line and the desk's window
+const v = await kit.openTester({ size: 'laptop', shotName: (x) => `look-${x}.webp` }); const q = v.page;
+const shut = async () => { for (let i = 0; i < 5 && await q.getByRole('dialog').count(); i++) { await q.keyboard.press('Escape'); await kit.wait(250); } };
+const ask = async (name) => { await q.keyboard.press('Control+k'); await kit.wait(400); await q.keyboard.type('can i walk away'); const t0 = Date.now(); let was = ''; for (let i = 0; i < 30; i++) { const s = (await q.evaluate(() => [...document.querySelectorAll('[role=option]')].filter((e) => e.checkVisibility()).slice(0, 1).map((e) => e.innerText).join(' '))).replace(/\s+/g, ' ').slice(0, 260); if (s !== was) { print(name, Date.now() - t0, 'ms', s); was = s; } await kit.wait(150); } };
+await q.goto(kit.PUBLIC + '/home'); await kit.settlePage(q);
+await q.getByText(/Borrow a public account/).filter({ visible: true }).first().click(); await q.getByText(/Account value/i).first().waitFor({ timeout: 12000 }); await kit.wait(1500);
+await v.snap('home'); await ask('Home line'); await v.snap('home-line'); await shut();
+print('links', await q.evaluate(() => [...document.querySelectorAll('a,button')].filter((e) => e.checkVisibility()).map((e) => e.innerText.replace(/\s+/g, ' ').trim()).filter((x) => /desk|chart|alone|hurt/i.test(x)).join(' | ')));
