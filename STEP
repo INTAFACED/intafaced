@@ -1,4 +1,4 @@
-print(await t.close('BTC').catch(e=>String(e).slice(0,300)));
-await page.goto(new URL('/trade/spot', page.url()).href); await t.draws(90);
-print('url', new URL(page.url()).pathname);
-await t.snap('g-spot');
+await page.getByText('Hyperliquid', { exact: true }).first().click(); await t.draws(60);
+await page.getByRole('button', { name: 'Buy', exact: true }).first().click(); await t.draws(60);
+await t.snap('g-buy-open');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2500));
