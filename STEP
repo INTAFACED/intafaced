@@ -1,10 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button',{name:'Close half',exact:true}).filter({visible:true}).first().click({timeout:10000});
-await page.waitForTimeout(2500);
-const hold = page.getByRole('button',{name:/^Hold to/}).filter({visible:true}).first();
-await hold.scrollIntoViewIfNeeded();
-const box = await hold.boundingBox();
-await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(7000);
-await t.snap('p-receipt3');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-900));
+await page.getByRole('button',{name:'Allow trading'}).filter({visible:true}).first().click({timeout:10000});
+await page.waitForTimeout(8000);
+await t.snap('p-allowed');
+print(await page.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')).filter(x=>x).slice(0,30)));
