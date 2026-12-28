@@ -1,8 +1,10 @@
 t = await open('phone'); page = t.page;
-await t.go('/'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Hide my amounts'}).filter({visible:true}).first().click({timeout:8000}).catch(async e=>{ print(String(e.message).slice(0,200)); });
-await page.waitForTimeout(800);
-const s = page.getByRole('combobox',{name:'Search or say what to do'}).or(page.getByText('Which trade needs attention?')).filter({visible:true}).first();
-await s.click(); await page.keyboard.type('what did my stop save me?'); await page.waitForTimeout(2000);
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/Your auto-[^]{0,200}/)?.[0]);
-await t.snap('hidden-answer');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.getByRole('button',{name:/Show my amounts|Hide my amounts/}).filter({visible:true}).first().click({timeout:5000}).catch(()=>{});
+t = await open('laptop'); page = t.page;
+await t.go('/');
+await t.close('SOL', {}).catch(e=>print('sol',e.message.slice(0,200)));
+await t.close('ETH', {}).catch(e=>print('eth',e.message.slice(0,200)));
+await page.waitForTimeout(3000);
+await t.go('/'); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').match(/(Comes next|Open trades).{0,300}/g));
