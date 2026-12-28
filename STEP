@@ -1,2 +1,0 @@
-const { spawnSync } = await import('node:child_process');
-for (const c of ["node apps/customer/speed/ruler.mjs --help 2>&1 | head -5; rm -rf /tmp/rr; cp -r /tmp/d-mnow apps/customer/dist-x 2>/dev/null; node apps/customer/speed/ruler.mjs --dist /tmp/d-mnow --only 'laptop desk' 2>&1 | tail -12; rm -r apps/customer/dist-x", "node apps/customer/speed/time.mjs --dist /tmp/d-mnow --only 'laptop desk' --runs 1 --unlit --presses | tail -8"]) print(spawnSync('bash',['-c',c],{encoding:'utf8',timeout:280000}).stdout.slice(-2500));
