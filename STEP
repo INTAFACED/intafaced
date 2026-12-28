@@ -1,9 +1,7 @@
-const SRC = "// cuts the account record's answer in this browser: it begins at localStorage.cut (ms)\nglobalThis.__cutSrc = () => {\n  if (window.__cutOn) return; window.__cutOn = true;\n  const real = window.fetch.bind(window);\n  window.fetch = async (input, init) => {\n    const res = await real(input, init);\n    const url = decodeURIComponent(String(input?.url ?? input));\n    const cut = Number(localStorage.getItem('cut') || 0);\n    if (!cut || !url.includes('account-history') || !res.ok) return res;\n    let body; try { body = await res.clone().json(); } catch { return res; }\n    let n = 0;\n    const walk = (x) => {\n      if (Array.isArray(x)) {\n        if (x.length && x.every((p) => p && typeof p.at === 'string' && typeof p.value === 'string')) { const kept = x.filter((p) => Date.parse(p.at) >= cut); n += x.length - kept.length; return kept; }\n        return x.map(walk);\n      }\n      if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, walk(v)]));\n      return x;\n    };\n    const out = walk(body); window.__cutCount = (window.__cutCount || 0) + n;\n    return new Response(JSON.stringify(out), { status: res.status, headers: res.headers });\n  };\n};\n";
-const code = SRC + '\n;globalThis.__cutSrc();';
-await page.context().addInitScript({ content: code });
-await page.evaluate((v) => localStorage.setItem('cut', v), String(Date.parse('2026-12-28T17:45:20Z')));
-await page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(3000);
-print(new Date().toISOString(), 'cut away', await page.evaluate(() => window.__cutCount || 0));
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Everything you have.{0,120}/)?.[0]);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/In the last 24 hours.{0,200}/)?.[0]);
-await t.snap('at-once-laptop');
+const read = async (tag) => { const b = (await page.locator('body').innerText()).replace(/\n+/g,' | '); print(tag, new Date().toISOString(), 'TOTAL:', b.match(/Everything you have.{0,150}/)?.[0]); print(tag, 'CARD:', b.match(/In the last 24 hours.{0,250}/)?.[0]); };
+await read('now');
+while (Date.now() < Date.parse('2026-12-28T17:47:00Z')) await kit.wait(5000);
+await read('after'); await t.snap('after-laptop');
+await page.reload(); await t.settle(); await kit.wait(8000);
+await read('reloaded'); await t.snap('after-reload-laptop');
+for (const q of ['why am I down today', 'what did I pay in fees', 'what happened while I was away', 'what did I make today']) { await page.goto(kit.PUBLIC + '/home'); await t.settle(); await kit.wait(4000); print(q, '=>', String(await t.ask(q)).replace(/\n+/g,' | ').slice(0,300)); }
