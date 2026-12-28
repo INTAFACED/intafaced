@@ -1,3 +1,4 @@
+t = await open('phone'); page = t.page; 
 await page.getByRole('button',{name:'Money',exact:true}).click(); await page.waitForTimeout(3500);
 await t.snap('p-money');
 print((await page.getByRole('button').allInnerTexts()).filter(x=>/long|short|Behind|Free|Kept|keeps|Can leave|Trading/i.test(x)).join(' | ').replace(/\n/g,' '));
