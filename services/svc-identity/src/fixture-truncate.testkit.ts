@@ -65,7 +65,7 @@ const isMissing = (err: unknown): boolean => postgresCode(err) === '3D000';
 
 /** Migrates one database and gives it the template's name only when it is whole, so that nobody copies half of one. */
 async function makeTemplate(template: string, url: string, migrations: readonly string[]): Promise<void> {
-  const admin = postgres(url, { max: 1, onnotice: () => undefined });
+  const admin = postgres(url, { infer: true, max: 1, onnotice: () => undefined });
   try {
     await admin`SELECT pg_advisory_lock(hashtext(${template}))`;
     if ((await admin`SELECT 1 FROM pg_database WHERE datname = ${template}`).length > 0) return;
