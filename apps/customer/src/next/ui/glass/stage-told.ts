@@ -5,6 +5,7 @@
 import { alertStateLabel, isOpen } from '../../base/alerts.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
 import { coverAll, openPart, several } from '../../base/cover.ts';
+import { safeAgainst } from '../../base/safe-short.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
@@ -875,6 +876,15 @@ function walkAway(plug: Plug, t: string): Asked | null {
     'For the next 24 hours, from your own account as it is now.',
   );
 }
+/** The safe money, for that answer. `short`: what is missing, in the words of "Am I safe?". `unread`: nobody can say, so there is no all-clear. */
+function safeIn(plug: Plug): { readonly short: string | null; readonly unread: string | null } {
+  const now = plug.safeMoney?.status.read(),
+    said = now?.is === 'known' ? safeAgainst(now.value) : null;
+  if (!now || said === '') return { short: null, unread: null };
+  if (said !== null) return { short: `${said}.`, unread: null };
+  const reads = now.is === 'loading' || ('value' in now && now.value.coming);
+  return { short: null, unread: `Your safe money ${reads ? 'is still being read' : 'can’t be read right now'}` };
+}
 /** "What can hurt me?": the lines that stand on Home, the most pressing first. What nobody can press away (a market that is closed now) is said as well. */
 function whatNeeds(plug: Plug, t: string): Asked | null {
   if (!asksSafe(t)) return null;
@@ -883,24 +893,37 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
   const unsure = needs(plug).length ? null : (notSure('trades', plug.positions) ?? notSure('orders', plug.orders));
   if (unsure) return unsure;
   const all = needs(plug),
-    page: readonly [string, Page] = all[0] ? [all[0].act, all[0].page] : ['What comes next', { k: 'next' }],
+    safe = safeIn(plug),
+    line = (n: Need): string => `${n.words}${n.cost ? `: ${costOf(n)}` : ''}.`,
     rest = (known(plug.dangers.read()) ?? []).filter((d) => !(d.fix && d.market) && !d.draft && !isLeft(d)),
     other = rest.filter((d) => d.kind !== 'stop' && d.kind !== 'slip').map((d) => plain(d.words)),
-    five = (title: string, words: readonly string[]): Asked =>
-      read(title, words.length > 6 ? [...words.slice(0, 5), `And ${words.length - 5} more.`] : words, page, MINE);
+    page: readonly [string, Page] = all[0]
+      ? [all[0].act, all[0].page]
+      : !other.length && (safe.short ?? safe.unread)
+        ? ['Open Money', { k: 'money' }]
+        : ['What comes next', { k: 'next' }],
+    /** `kept`: a sentence that stands last and is never one of those that are only counted. */
+    five = (title: string, words: readonly string[], kept: string | null = null, foot = MINE): Asked => {
+      const last = kept ? [kept] : [],
+        room = 5 - last.length,
+        cut = words.length + last.length > 6;
+      return read(title, cut ? [...words.slice(0, room), ...last, `And ${words.length - room} more.`] : [...words, ...last], page, foot);
+    };
   if (other.length) {
-    const line = (n: Need): string => `${n.words}${n.cost ? `: ${costOf(n)}` : ''}.`,
-      first = all.filter((n) => n.page.k === 'exit'),
+    const first = all.filter((n) => n.page.k === 'exit'),
       then = all.filter((n) => n.page.k !== 'exit'),
-      words = [...first.map(line), ...other, ...then.map(line)];
-    return five(words.length === 1 ? 'One thing to know' : `${words.length} things to know`, words);
+      words = [...first.map(line), ...other, ...then.map(line)],
+      count = words.length + (safe.short ? 1 : 0);
+    return five(count === 1 ? 'One thing to know' : `${count} things to know`, words, safe.short);
   }
+  if (safe.short && all.length) return five(`${all.length + 1} things need you`, all.map(line), safe.short);
+  // What the stops would cost needs nobody, so it comes after what does.
+  const costs = rest.map((d) => plain(d.words));
+  if (safe.short) return five('One thing needs you', [safe.short, ...costs]);
+  if (safe.unread && !all.length) return five(safe.unread, costs, null, 'So nobody can say whether it is short. Try again in a moment.');
   if (!all.length && rest.length) {
     const hasShort = Boolean(positionsWithExits(plug.positions.read())?.some((p) => p.side === 'short'));
-    return five(
-      hasShort ? 'Only what your auto-closes would cost' : 'Only what your auto-sells would cost',
-      rest.map((d) => plain(d.words)),
-    );
+    return five(hasShort ? 'Only what your auto-closes would cost' : 'Only what your auto-sells would cost', costs);
   }
   return say(
     all.length ? `${all.length === 1 ? 'One thing needs' : `${all.length} things need`} you` : 'Nothing of yours needs you now',

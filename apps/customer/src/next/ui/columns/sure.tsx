@@ -58,6 +58,7 @@ import { Others, Soonest, Stops } from './below.tsx';
 import { MadeOf } from './home.tsx';
 import { marginDone, marginRows } from './margin.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
+import { useSafeNote } from './alone.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { leave, useHeard } from './left.ts';
@@ -760,6 +761,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
     turned = useTurned(draft, since),
     now = useStands(draft, out, since ?? at, made, heard),
     waiting = useWaiting(draft, out),
+    safe = useSafeNote(plug),
     again = useAgainAfter(market, r?.did === 'closed' ? r.at : null);
   if (out.result === 'unanswered')
     return (
@@ -886,7 +888,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
           ? next('alert', 'bell', 'Tell me at a price', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
         {next('next', 'clock', 'What comes next', { k: 'next' })}
-        {!need && now.stands && waiting.none && (market ? clear : every) ? (
+        {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? (
           <Words>Nothing else needs you. You can leave it alone.</Words>
         ) : null}
         <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />
