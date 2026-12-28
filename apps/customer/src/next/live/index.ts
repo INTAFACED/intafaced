@@ -30,6 +30,7 @@ import { createDaily } from './daily';
 import { lazyDeals } from './deal/lazy';
 import { accountScope, keeper } from './kept';
 import { createLists, readLists } from './lists';
+import { createSaid } from './lines/said';
 import { createSafeMoneyPart, createSafeMoneyRemote, readSafeMoney } from './lines/safe';
 import * as market from './market';
 import * as money from './money';
@@ -738,14 +739,7 @@ const oneLine = createLines({
 });
 
 /** Whether it had something to say, for the place that is kept for it at the next visit. */
-const said = remembered(
-  'said',
-  derive((get): Known<boolean> => {
-    const [now, soon] = [get(oneLine.lines.now), oneLine.lines.soon && get(oneLine.lines.soon)];
-    if ('value' in now && now.value) return { is: 'known', value: true, at: now.at };
-    return soon && (!('value' in soon) || soon.value !== 'no') ? { is: 'loading' } : { is: 'known', value: false, at: Date.now() };
-  }),
-);
+const said = remembered('said', createSaid(oneLine.lines, safeMoney.status));
 
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
