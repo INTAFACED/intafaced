@@ -1,9 +1,9 @@
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(7000);
-const x = await page.locator('body').innerText();
-print('before', (x.match(/Your auto-sell[^\n]*/)||[])[0], (x.match(/SolanaSOL\n[\d.,]+/)||[])[0]);
-const ok = page.getByRole('button', { name: 'OK', exact: true }).filter({visible:true});
-if (await ok.count()) { await ok.first().click(); await page.waitForTimeout(1500);
-  await page.reload(); await page.waitForTimeout(8000);
-  print('after OK and reload', ((await page.locator('body').innerText()).match(/Your auto-sell[^\n]*/)||[null])[0]);
-  await t.go('/trade/futures'); await page.waitForTimeout(3000); print('desk', await page.getByText(/Your auto-sell sold/).filter({visible:true}).count());
-  const p = await home('phone'); await p.page.reload(); await p.page.waitForTimeout(6000); print('phone', await p.page.getByText(/Your auto-sell sold/).filter({visible:true}).count()); }
+const p = await home('phone'); const q = p.page;
+await q.goto(new URL('/money/activity', q.url()).href); await q.waitForTimeout(7000);
+const reqs=[]; q.on('request', r => { if (/page-desk-VHXh1zwn/.test(r.url())) reqs.push(1) });
+await q.getByRole('button', { name: /^ETH sold1\.2895/ }).filter({visible:true}).first().click();
+await q.waitForTimeout(2000);
+const b = q.getByRole('button', { name: /done it differently/i }).filter({visible:true}); print('again', await b.count());
+await b.first().click(); await q.waitForTimeout(8000);
+await p.snap('replay-phone');
+print(new URL(q.url()).pathname, 'desk file asked', reqs.length, (await q.locator('body').innerText()).slice(0,500));
