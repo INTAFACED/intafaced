@@ -1,7 +1,16 @@
-const seen = [];
-const on = async (r) => { try { const x = await r.text(); if (x.includes('"ignored"')) seen.push(r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,80)+' '+x.slice(x.indexOf('"ignored"')-10, x.indexOf('"ignored"')+500)); } catch {} };
-page.on('response', on);
-await page.reload(); await page.getByText('In the last 24 hours').first().waitFor({timeout:60000}); await page.waitForTimeout(15000);
-page.off('response', on);
-for (const s of seen.slice(-2)) print(s);
-let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Open trades'), b.indexOf('Open trades')+300) );
+let rec = '', writes = [];
+page.on('response', async (r) => { try { const x = await r.text(); const i = x.indexOf('"ignored"'); if (i > 0 && r.url().includes('money.safe')) rec = x.slice(i, x.indexOf('}', i)+1); if (i>0 && r.request().method()==='POST') writes.push(r.request().postData().slice(0,400)); } catch {} });
+const card = async () => { const b = await page.locator('body').innerText(); const i = b.indexOf('Needs you'); return i < 0 ? '(no Needs you card)' : b.slice(i, i+120).replace(/\n+/g,' / '); };
+const fresh = async () => { rec=''; await page.reload(); await page.getByText('In the last 24 hours').first().waitFor({timeout:60000}); await page.waitForTimeout(15000); };
+await t.go('/'); await t.close('SOL'); await page.keyboard.press('Escape');
+await t.long('SOL', 140000, { leverage: 20, stop: false }); await page.keyboard.press('Escape');
+await t.go('/');
+for (const n of [1,2,3]) {
+  await fresh(); print(`D before press ${n}: ${await card()}\n   stored: ${rec}`);
+  const has = /SOL’s worst day/.test(await card());
+  if (!has) break;
+  writes.length = 0;
+  await page.getByRole('button', { name: 'Later' }).first().click(); await page.waitForTimeout(8000);
+  print('   writes: ' + writes.length + ' ' + writes.join(' || '));
+}
+await fresh(); print(`D at the end: ${await card()}\n   stored: ${rec}`);
