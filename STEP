@@ -1,1 +1,0 @@
-print(await t.go("/").then(() => page.waitForTimeout(1500)).then(() => page.evaluate(() => /Your (long|short)|Waits for its price/i.test(document.body.innerText) ? "something open" : "no trade and no order open")));
