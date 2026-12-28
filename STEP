@@ -1,9 +1,10 @@
 t = await home('phone'); page = t.page;
-await t.holdBack('spaces.list', { fail: 503 });
-await page.reload(); await page.waitForTimeout(15000);
-print((await page.locator('body').innerText()).slice(0, 450));
-await page.getByRole('button', { name: /^SOL5× Long/ }).click(); await page.waitForTimeout(6000);
-await page.mouse.click(180, 300); await page.waitForTimeout(3000);
+await page.unrouteAll({ behavior: 'ignoreErrors' }); await page.context().unrouteAll({behavior:'ignoreErrors'});
+await page.reload(); await page.waitForTimeout(10000);
+await t.go('/'); await page.waitForTimeout(3000);
+print(await t.close('XRP'));
+await page.waitForTimeout(6000);
 const b = await page.locator('body').innerText();
-const i = b.indexOf('\nAt '); print(b.slice(i, i+300));
-await t.snap('p-there-unread');
+const i = b.indexOf('From here'); print(b.slice(Math.max(0,i-500), i+500));
+print('leave-alone sentence:', /Nothing else needs you/.test(b));
+await t.snap('p-receipt-close-short');
