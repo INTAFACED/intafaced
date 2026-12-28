@@ -1,10 +1,1 @@
-await t.ask('Corning');
-await page.waitForSelector('img[src*="share-glw"]', { timeout: 15000 });
-const seen = await page.evaluate(() => [...document.querySelectorAll('img[src*="share-glw"]')].map((i) => {
-  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 64, 64);
-  const p = x.getImageData(0, 0, 64, 64).data; let blue = 0;
-  for (let k = 0; k < p.length; k += 4) if (p[k + 3] > 200 && p[k + 2] - p[k] > 40) blue++;
-  return { width: i.width, blue };
-}));
-print(seen);
-await t.snap('corning');
+print(await page.evaluate(() => { const i = document.querySelector('img[src*="share-glw"]'); const out = []; for (let e = i; e && out.length < 3; e = e.parentElement) { const s = getComputedStyle(e); out.push([e.tagName, e.className, s.filter, s.opacity, s.mixBlendMode, s.backgroundColor]); } return out; }));
