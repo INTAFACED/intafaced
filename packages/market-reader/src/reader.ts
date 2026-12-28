@@ -52,7 +52,7 @@ const PING_MS = 4_000;
 const OPEN_MS = 20_000;
 const SILENT_MS = 10_000;
 const STILL_MS = 15_000;
-/** External: a list's prices come every 20 seconds. */
+/** External: a list's prices come every 20 seconds. One that stands still is asked for anew no more often than this. */
 const PRICES_STALE_MS = 50_000;
 const LATE_TICK_MS = 5_000;
 const HEALTHY_MS = 60_000;
@@ -122,6 +122,8 @@ interface Coin {
   prices: RealPrices | null;
   /** When its own prices last came, beside its list's. */
   ownPricesMs: number;
+  /** When all its figures last came, from its list or its own prices. The quick ones bring only the mark. */
+  figuresMs: number;
   /** When the consumer last heard its prices. */
   toldPricesMs: number;
   /** The consumer knows that this coin has no real price. */
@@ -168,7 +170,10 @@ interface Link {
    */
   readonly ending: Map<string, number>;
   fastPricesBroken: boolean;
+  /** When each list last came, also one that names other markets than the one that was read. */
   readonly pricesMs: Map<string, number>;
+  /** When one that stood still was last asked for anew. */
+  readonly renewedMs: Map<string, number>;
 }
 
 const NEVER = Number.POSITIVE_INFINITY;
@@ -279,6 +284,7 @@ export class MarketReader {
         book: null,
         prices: null,
         ownPricesMs: Number.NEGATIVE_INFINITY,
+        figuresMs: Number.NEGATIVE_INFINITY,
         toldPricesMs: Number.NEGATIVE_INFINITY,
         toldAway: false,
         trades: new NewTrades(),
@@ -556,6 +562,7 @@ export class MarketReader {
       ending: new Map(),
       fastPricesBroken: false,
       pricesMs: new Map(),
+      renewedMs: new Map(),
     };
     this.link = link;
     const ours = (what: string, run: () => void) => () => {
@@ -852,9 +859,10 @@ export class MarketReader {
     if (now - link.heardMs >= SILENT_MS) return this.fail(`nothing was heard for ${SILENT_MS / 1000} s`);
     if (now - link.movedMs >= STILL_MS && [...this.asked.values()].some(({ type }) => type === 'l2'))
       return this.fail(`no book changed for ${STILL_MS / 1000} s`);
-    for (const [dex, atMs] of link.pricesMs)
-      if (now - atMs >= PRICES_STALE_MS)
-        return this.fail(`the ${dex === '' ? 'main' : dex} prices stood still for ${PRICES_STALE_MS / 1000} s`);
+    const still = [...link.pricesMs].filter(([, atMs]) => now - atMs >= PRICES_STALE_MS).map(([dex]) => dex);
+    if (still.length > 0 && still.length === link.pricesMs.size) return this.fail(`all prices stood still for ${PRICES_STALE_MS / 1000} s`);
+    for (const dex of still) this.renewList(link, dex, now);
+    this.loseOld(now);
     if (now - link.startedMs >= HEALTHY_MS) this.attempts = 0;
     if (this.listingStale || (this.listing !== null && now - this.listing.atMs >= LISTING_MS)) this.refreshListing();
     let quiet = 0;
@@ -874,6 +882,24 @@ export class MarketReader {
     link.sent = link.sent.filter(({ atMs }) => now - atMs < WHOLE_BOOK_MS);
     this.flush();
     this.charts.tick(this.mostTraded);
+  }
+
+  /** One list stands still while another one comes: only that one is asked for anew. The reason may lie at the exchange, so not again at once. */
+  private renewList(link: Link, dex: string, now: number): void {
+    if (now - (link.renewedMs.get(dex) ?? Number.NEGATIVE_INFINITY) < PRICES_STALE_MS) return;
+    link.renewedMs.set(dex, now);
+    this.warnOnce(`list ${dex}`, `market reader: the ${dex === '' ? 'main' : dex} prices stood still; only they are asked for anew`);
+    this.enqueue('unsubscribe', { type: 'assetCtxs', dex });
+    this.enqueue('subscribe', { type: 'assetCtxs', dex });
+  }
+
+  /** Nothing is judged on figures as old as that: whose list stands still is away, unless its own prices come. Everybody else goes on. */
+  private loseOld(now: number): void {
+    const old = [...this.coins.values()].filter((coin) => coin.prices !== null && now - coin.figuresMs >= PRICES_STALE_MS);
+    if (old.length === 0) return;
+    this.lose(old, `no new prices for ${PRICES_STALE_MS / 1000} s`);
+    // It counts again with a whole book and prices from after that.
+    for (const coin of old) this.renew(coin);
   }
 
   private onMessage(link: Link, data: unknown): void {
@@ -999,12 +1025,12 @@ export class MarketReader {
       return;
     }
     if (!link.pricesMs.has(dex)) return;
+    link.pricesMs.set(dex, now);
     if (ctxs.length !== this.listing?.lists.get(dex)?.places.length) {
       this.listingStale = true;
       this.refreshListing();
       return;
     }
-    link.pricesMs.set(dex, now);
     for (const coin of this.coins.values()) {
       if (coin.dex !== dex || coin.place === null || now - coin.ownPricesMs < OWN_PRICES_MS) continue;
       this.takePrices(coin, ctxs[coin.place], now);
@@ -1070,6 +1096,7 @@ export class MarketReader {
       if (!known) this.loseOne(coin, messageOf(error));
       return;
     }
+    coin.figuresMs = now;
     this.emitPrices(coin, prices, now);
   }
 

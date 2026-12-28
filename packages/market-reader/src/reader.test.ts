@@ -1,9 +1,10 @@
 import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeSocket, OWN_CTXS, fakeFetch, listings, type Answers } from './fake-exchange.testkit.js';
+import { ctx, FakeSocket, OWN_CTXS, fakeFetch, listings, type Answers } from './fake-exchange.testkit.js';
 import { MarketReader, type KeptCandles, type KeptChart, type RealCandle } from './index.js';
 
 const START = 1_797_960_000_000;
+const pack = (payload: unknown) => deflateRawSync(JSON.stringify(payload)).toString('base64');
 
 const book = (coin: string, bids: [string, string][], asks: [string, string][], time = Date.now() - 1) => ({
   s: { coin, time, levels: [bids, asks].map((side) => side.map(([px, sz]) => ({ px, sz, n: 1 }))) },
@@ -133,6 +134,106 @@ describe('the price is away', () => {
     last().say('trades', [trade('BTC', 1, START + 1), trade('BTC', 2, Date.now() - 500), trade('BTC', 3, Date.now() + 5, 'A')]);
     expect(heard()).toEqual([...REAL, 'prices ETH 10.0', 'trades BTC 3:sell']);
     expect(reader.status()).toMatchObject({ restarts: 1, away: ['ETH'] });
+  });
+});
+
+describe('one market list stands still while the other one comes', () => {
+  const TESLA = 'xyz:TSLA';
+  const lists = (socket: FakeSocket) => socket.subscribed().filter((said) => said.includes('assetCtxs:'));
+  /** `own`: TSLA's own prices come. `list`: what comes of its list, every twenty seconds. The main list, a book and the quick prices always do. */
+  async function watching({ own, list }: { readonly own: boolean; readonly list: readonly unknown[] | null }) {
+    const all = await following(['BTC', TESLA], ['xyz']);
+    const { last } = all;
+    const comes = { main: true, own, list };
+    const says = (ctxs: readonly unknown[], dex = 'xyz') => last().say('assetCtxs', { dex, ctxs });
+    const ownPrices = () => last().say('activeAssetCtx', { coin: TESLA, ctx: ctx('400.0') });
+    const wholeBook = () => last().say('l2', book(TESLA, [['399.9', '1.0']], [['400.1', '1.0']]));
+    real(last());
+    says([ctx('400.0')]);
+    wholeBook();
+    if (own) ownPrices();
+    const askedBooks = () =>
+      last()
+        .subscribed()
+        .filter((said) => said === `subscribe l2:${TESLA}`).length;
+    let [second, books] = [0, askedBooks()];
+    const pass = async (seconds: number) => {
+      for (let left = seconds; left > 0; left -= 1) {
+        await vi.advanceTimersByTimeAsync(1_000);
+        last().confirms();
+        if (askedBooks() > books) wholeBook();
+        books = askedBooks();
+        second += 1;
+        last().say('l2', { u: change('BTC', [[], []], [[{ p: '97.0', s: `${second}.0` }], []]) });
+        last().say('fastAssetCtxs', pack({ BTC: { markPx: `${100 + (second % 2)}.0` }, [TESLA]: { markPx: `${400 + (second % 2)}.0` } }));
+        if (comes.own) ownPrices();
+        if (second % 20 !== 0) continue;
+        if (comes.main) says(OWN_CTXS, '');
+        if (comes.list) says(comes.list);
+      }
+    };
+    all.heard();
+    return { ...all, comes, says, pass };
+  }
+
+  // Catches: a stop in one market that is judged late, because the list of another market stands still; and a list that nobody asks for again, or that is
+  // asked for every second while the exchange itself has nothing to say.
+  it('only that list is asked for anew, now and then, and only its market without prices of its own is away until it comes', async () => {
+    const { reader, last, heard, warned, says, pass } = await watching({ own: false, list: null });
+    await pass(49);
+    expect(heard().filter((said) => said.startsWith('prices BTC') || said.startsWith('away'))).toHaveLength(49);
+    const before = last().subscribed().length;
+    await pass(1);
+    // Its quick mark still moves, but every other figure is fifty seconds old.
+    expect(heard().filter((said) => said.includes(TESLA))).toEqual([`away ${TESLA}`, `book ${TESLA} 399.9x1.0 | 400.1x1.0`]);
+    expect(last().subscribed().slice(before)).toEqual([
+      'unsubscribe assetCtxs:xyz',
+      'subscribe assetCtxs:xyz',
+      `unsubscribe l2:${TESLA}`,
+      `subscribe l2:${TESLA}`,
+    ]);
+    await pass(149);
+    expect(lists(last())).toHaveLength(2 + 2 * 3);
+    expect(warned).toEqual([expect.stringContaining('the xyz prices stood still')]);
+    // Of BTC nothing is missing, over the same connection.
+    const later = heard();
+    expect(later.filter((said) => said.startsWith('prices BTC'))).toHaveLength(149);
+    expect(later.filter((said) => said.includes(TESLA))).toEqual([]);
+    expect(reader.status()).toMatchObject({ restarts: 0, away: [TESLA] });
+
+    says([ctx('410.0')]);
+    expect(heard()).toEqual([`prices ${TESLA} 410.0`]);
+    expect(reader.status().away).toEqual([]);
+  });
+
+  // Catches: a market that is taken for dead although its own prices come every second, because of a list it doesn't need.
+  it.each<[string, readonly unknown[] | null]>([
+    ['does not come', null],
+    ['names one market more than the one that was read, as when the exchange has just added one', [ctx('400.0'), ctx('1.0')]],
+  ])('and a market with prices of its own keeps them when its list %s', async (_what, list) => {
+    const { reader, last, heard, pass } = await watching({ own: true, list });
+    const before = lists(last()).length;
+    await pass(130);
+    expect(heard().filter((said) => said.startsWith('away'))).toEqual([]);
+    expect(lists(last()).length - before).toBe(list ? 0 : 2 * 2);
+    heard();
+    last().say('activeAssetCtx', { coin: TESLA, ctx: ctx('388.0') });
+    expect(heard()).toEqual([`prices ${TESLA} 388.0`]);
+    expect(reader.status()).toMatchObject({ restarts: 0, away: [] });
+  });
+
+  // Catches: a connection that brings no list at all any more and is kept.
+  it('and the connection ends as ever when all of them stand still', async () => {
+    const { reader, last, heard, comes, pass } = await watching({ own: true, list: null });
+    await pass(20);
+    comes.main = false;
+    const first = last();
+    await pass(49);
+    expect(first.closed).toBe(false);
+    await pass(1);
+    expect(first.closed).toBe(true);
+    expect(heard()).toContain(`away BTC ${TESLA}`);
+    expect(reader.status().restarts).toBe(1);
   });
 });
 
@@ -530,7 +631,6 @@ it('an open chart is read once, and one read puts every timeframe right after a 
 // Catches: fastAssetCtxs inventing an oracle price before assetCtxs arrives, dropping live list prices when a packed frame is unreadable, or failing to move mark prices between 20s assetCtxs ticks; types and schemas do not exercise delta merging or raw-DEFLATE fallback.
 it('fastAssetCtxs updates mark prices between assetCtxs ticks without inventing oracle prices, and falls back on bad frames', async () => {
   const { last, heard, warned } = await following(['BTC', 'ETH']);
-  const pack = (payload: unknown) => deflateRawSync(JSON.stringify(payload)).toString('base64');
   // Before assetCtxs supplies a real oracle price, fastAssetCtxs must not emit an invented price.
   last().say('fastAssetCtxs', pack({ BTC: { markPx: '100.5', midPx: '100.4' } }));
   expect(heard()).toEqual([]);
