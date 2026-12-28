@@ -1,8 +1,10 @@
 const p=await open('phone'), pg=p.page;
-const txt=async()=>(await pg.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(-300);
-for (const price of ['50,904','50,915','49,694']) {
-  await pg.getByRole('dialog').last().getByRole('button',{name:new RegExp(price)}).first().click(); await pg.waitForTimeout(3000);
-  print(price,'->', await txt());
-}
-await p.snap('phone-removed');
-print(await page.evaluate(()=>0));
+const txt=async()=>(await pg.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(-400);
+const del=/notify\.(delete|remove|cancel)\w*/;
+let rel; const g=new Promise(r=>rel=r);
+await pg.route(del, async route=>{ await g; await route.continue(); });
+await pg.getByRole('button',{name:'Take this alert away'}).click(); await pg.waitForTimeout(1200);
+print('leaving:', await txt());
+rel(); await pg.waitForTimeout(4000);
+print('gone:', await txt()); await p.snap('phone-removed');
+await pg.unrouteAll({behavior:'wait'});
