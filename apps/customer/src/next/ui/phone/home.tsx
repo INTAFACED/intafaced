@@ -3,7 +3,7 @@ import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
-import { stopAction, stopCap } from '../../base/stop-words.ts';
+import { stopAction, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { Around, CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
@@ -763,7 +763,7 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
   };
 
   const sold = line.moment === 'sold',
-    title = sold ? 'Last auto-sell' : 'Needs you';
+    title = sold ? `Last ${stopNoun(line.side)}` : 'Needs you';
   return (
     <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
       <Title

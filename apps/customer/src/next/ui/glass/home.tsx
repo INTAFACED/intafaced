@@ -12,6 +12,7 @@ import { leadsAtOnce } from '../../base/press.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { coverOf } from '../../base/cover.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import type { Line } from '../../plug/lines.ts';
 import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, useRoomCard, type PushOfferState } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
@@ -591,7 +592,7 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
     }
   };
   const sold = line.moment === 'sold',
-    title = sold ? 'Last auto-sell' : 'Needs you';
+    title = sold ? `Last ${stopNoun(line.side)}` : 'Needs you';
   return (
     <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
       <Title

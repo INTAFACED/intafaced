@@ -437,14 +437,14 @@ function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
     );
   if (sold.is !== 'sold')
     return reply(
-      sold.is === 'part'
+      sold.side === 'long'
         ? say(
             'An auto-sell sold part of a trade in the last 12 hours. That isn’t compared with the price now',
             'In den letzten 12 Stunden hat ein Auto-Verkauf einen Teil eines Trades verkauft. Das wird nicht mit dem Kurs jetzt verglichen',
           )
         : say(
-            'An auto-close of a short trade went off in the last 12 hours. That isn’t compared with the price now',
-            'In den letzten 12 Stunden wurde der Auto-Ausstieg eines Short-Trades ausgelöst. Das wird nicht mit dem Kurs jetzt verglichen',
+            'An auto-close bought back part of a short trade in the last 12 hours. That isn’t compared with the price now',
+            'In den letzten 12 Stunden hat ein Auto-Ausstieg einen Teil eines Short-Trades zurückgekauft. Das wird nicht mit dem Kurs jetzt verglichen',
           ),
       'answer',
       '',
@@ -453,15 +453,16 @@ function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
   if (!de) return reply(sold.words);
   const german = (text: string) => text.replace(/[,.]/g, (c) => (c === '.' ? ',' : '.'));
   const size = sold.size.replace(/^\S+/, german);
+  const [stop, did, way] = sold.side === 'short' ? ['Auto-Ausstieg', 'zurückgekauft', 'höher'] : ['Auto-Verkauf', 'verkauft', 'niedriger'];
   const then =
-    sold.than === 'lower' && sold.less !== null
-      ? `Der Kurs ist jetzt für deine ${size} um ${cost(sold.less, true)} niedriger`
-      : sold.than === 'not lower'
-        ? 'Der Kurs ist jetzt nicht niedriger'
-        : 'Der Kurs ist jetzt für diese Menge um weniger als einen Cent niedriger';
+    sold.than === 'further' && sold.by !== null
+      ? `Der Kurs ist jetzt für deine ${size} um ${cost(sold.by, true)} ${way}`
+      : sold.than === 'not further'
+        ? `Der Kurs ist jetzt nicht ${way}`
+        : `Der Kurs ist jetzt für diese Menge um weniger als einen Cent ${way}`;
   // The size stands once: here, or in the sentence after it.
-  const what = sold.than === 'lower' ? '' : `${size} `;
-  return reply(`Dein Auto-Verkauf hat ${what}${sold.average ? 'im Schnitt ' : ''}bei ${german(sold.price)} USD verkauft. ${then}`);
+  const what = sold.than === 'further' ? '' : `${size} `;
+  return reply(`Dein ${stop} hat ${what}${sold.average ? 'im Schnitt ' : ''}bei ${german(sold.price)} USD ${did}. ${then}`);
 }
 
 export function answerQuestion(q: Question, f: QuestionFacts): Reply {
