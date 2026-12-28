@@ -1,5 +1,5 @@
 t = await open('phone'); page = t.page;
-print(page.url().replace(/^https?:\/\/[^/]+/,''), page.viewportSize());
-if (!/coin\/SOL/.test(page.url())) { await page.goto(new URL('/coin/SOL', page.url()).href); await page.waitForTimeout(9000); }
-await t.snap('sol');
-print(await page.getByRole('button').evaluateAll(a => a.map(b => (b.innerText||b.getAttribute('aria-label')||'').replace(/\n/g,' ').slice(0,30)).filter(Boolean).slice(-8).join(' | ')));
+await page.getByRole('button', { name: /^Long/ }).last().click();
+const probe = () => page.evaluate(() => { const l = document.querySelector('.smallerLine'); const b = l && l.querySelector('button'); const r = (e) => { const x = e.getBoundingClientRect(); return [Math.round(x.top), Math.round(x.width), Math.round(x.height)]; }; return JSON.stringify({ line: l && r(l), words: l && l.innerText.replace(/\n/g,' '), btn: b && r(b), pressed: b && b.getAttribute('aria-pressed'), next: l?.nextElementSibling && r(l.nextElementSibling)[0], values: [...document.querySelectorAll('input')].filter(i=>i.offsetParent).map(i=>i.value) }); });
+for (const ms of [150, 300, 700, 2000, 4000]) { await page.waitForTimeout(ms); print(await probe()); }
+await t.snap('form');
