@@ -1,3 +1,2 @@
-await t.go('/money'); await page.goto('https://app.local-test.invalid/trade/futures'); await kit.wait(5000);
-print(await page.evaluate(() => [...document.querySelectorAll('[role=tablist]')].filter(l => l.offsetParent !== null || l.getClientRects().length).map((l, i) => ({ i, label: l.getAttribute('aria-label'), tabs: [...l.querySelectorAll('[role=tab]')].map(x => x.id + '|' + x.textContent + (x.getAttribute('aria-selected') === 'true' ? '*' : '')) }))));
-await t.snap('desk');
+await kit.wait(2000);
+print(await page.evaluate(() => [...document.querySelectorAll('[role=tablist]')].map((l) => ({ box: l.closest('[data-box]')?.dataset.box, hidden: !!l.closest('[hidden]'), tabs: [...l.querySelectorAll('[role=tab],[data-tab]')].map(x => (x.dataset.tab ?? x.textContent) + (x.getAttribute('aria-selected') === 'true' ? '*' : '')) }))));
