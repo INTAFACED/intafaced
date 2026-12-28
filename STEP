@@ -1,0 +1,4 @@
+const phone = await home('phone');
+for (const one of [t, phone]) for (const word of ['SNXX', 'USA Rare Earth', 'Bittensor', 'Dymension', 'Anduril']) {
+  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); print(await one.ask(word).catch(String)); await one.snap(word.replace(/\W/g, '-'));
+}
