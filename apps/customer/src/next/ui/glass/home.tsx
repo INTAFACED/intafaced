@@ -69,6 +69,7 @@ import { hasTrades, told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
 import { brief, type RoomProps } from './stage-keys.ts';
 import { Guard } from '../columns/guard.tsx';
+import { byItsStop } from '../columns/trade-line.ts';
 import { later, Waits } from '../columns/later.tsx';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
@@ -805,6 +806,7 @@ export function While(): JSX.Element {
     open = useOpen(),
     { from, away, came, is, checking, blank, without, last, why, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
+    ended = useKnown(plug.trades),
     big = innerHeight > 1300,
     slim = innerWidth < 1300,
     t = is ? told(is, big ? 5 : 3) : null;
@@ -875,7 +877,7 @@ export function While(): JSX.Element {
             {did.map((e) => (
               <Item key={e.id} to={{ k: 'line', id: e.id }} className="soon">
                 <Face of={baseOf(plug, e.market!)} share={share(plug, e.market!)} />
-                <span className="name dim">{swapped(plug, e) ?? plain(e.words)}</span>
+                <span className="name dim">{swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market!)) ?? plain(e.words)}</span>
                 <span className="n far">{when(e.at)}</span>
               </Item>
             ))}
