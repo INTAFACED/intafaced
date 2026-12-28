@@ -1,5 +1,6 @@
 import { changedHands, pageSession } from '../features/session/page-session';
 import { pageAt } from './next-paths';
+import { bringLater } from './later-half';
 import { stopped } from './stopped';
 
 // One app, for everybody and at every address: nothing here asks or remembers which.
@@ -50,13 +51,22 @@ const says = () => () => undefined;
  */
 export async function openTheApp(): Promise<void> {
   const atOnce = standsAtOnce();
+  const plug = import.meta.env.VITE_EARLY ? import('../next/live') : null;
+  if (import.meta.env.VITE_EARLY) void import('react-dom/client');
   const files = import('../next/boot');
   // The page that this address opens comes with them. A failed fetch is told below, where it is waited for.
   files.then((next) => next.comeAlong()).catch(() => undefined);
+  void files.then(async () => {
+    const { stoodAt } = await import('../next/base/first-picture');
+    while (stoodAt() === null) await new Promise((go) => setTimeout(go, 20));
+    await new Promise((go) => setTimeout(go, 250));
+    await bringLater();
+  });
   try {
     const answered = pageSession.start();
     if (atOnce) (await files).open(true);
     await answered;
+    if (import.meta.env.VITE_EARLY === '2' && plug && !atOnce && !unsaid() && !location.search && pageAt(location.pathname) !== 'door') void plug.then((one) => one.openPlug());
     if (unsaid()) await untilSaid(atOnce ? says : (await files).standBy);
     if (!atOnce) (await files).open();
     // Somebody else's sign-in, found here without a step of theirs: nothing that was read for the one before them may stay. At the door they lead themselves on.

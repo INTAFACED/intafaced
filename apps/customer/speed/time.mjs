@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { livePrices, openBrowser, readRecording, replay } from './replay.mjs';
+import { believes, filesOf, livePrices, openBrowser, readRecording, replay } from './replay.mjs';
 import { press, SCREENS, SIZES } from './screens.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -24,6 +24,7 @@ const given = (name, usual) => {
   const at = process.argv.indexOf(`--${name}`);
   return at < 0 ? usual : process.argv[at + 1];
 };
+const ready = {};
 const middle = (all) => all.toSorted((a, b) => a - b)[Math.floor(all.length / 2)];
 
 /** Which kind of work a piece of the browser's own record is. */
@@ -121,9 +122,9 @@ function unlit() {
       for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {};
 }
 
-async function visit({ chromium, dist, recording, size, screen, line, wait, slow, query, profile, pressing, dark, again, updated }) {
-  const server = await replay({ dist, recording, now: Date.now, wait });
-  const browser = await openBrowser(chromium);
+async function visit({ chromium, dist, recording, size, screen, line, wait, slow, query, profile, pressing, dark, again, updated, before, difference }) {
+  const server = await replay({ dist: before ?? dist, recording, now: Date.now, wait, difference });
+  const browser = await openBrowser(chromium, { args: believes() });
   try {
     const context = await browser.newContext({ ...SIZES[size], baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC' });
     const page = await context.newPage();
@@ -158,6 +159,7 @@ async function visit({ chromium, dist, recording, size, screen, line, wait, slow
       await page.waitForFunction((ms) => performance.now() - window.__stands >= ms, 4_000, { polling: 100 });
       await page.goto('about:blank');
       if (updated) await cdp.send('Network.clearBrowserCache');
+      if (before) server.serve((ready[dist] ??= filesOf(dist)));
       asked.clear();
     }
     const events = [];
@@ -190,6 +192,7 @@ async function visit({ chromium, dist, recording, size, screen, line, wait, slow
     if (pressing) return { presses: await presses(page, prices, screen, size) };
     return { stands, first, largest, ...split(events, [...asked.values()], stands) };
   } finally {
+    if (process.env.TOLD) console.log(JSON.stringify(server.told.filter((x) => x.kind === 'difference').map((x) => [x.name, x.line])).slice(0, 900));
     await browser.close();
     await server.close();
   }
@@ -268,6 +271,8 @@ const how = {
   dark: process.argv.includes('--unlit'),
   again: process.argv.includes('--again'),
   updated: process.argv.includes('--updated'),
+  before: given('before'),
+  difference: process.argv.includes('--difference'),
 };
 const NAMES = [
   'waits for files',

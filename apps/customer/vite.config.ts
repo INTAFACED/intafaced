@@ -4,6 +4,7 @@ import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, defineConfig, loadEnv, minifySync, type Plugin, type PluginOption } from 'vite';
 import { appChunks, pageBoot } from './src/app/boot';
+import { later } from './src/app/later';
 import { testBanner } from './deployment/test-banner.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
 import { copyCoins } from '../../packages/ui/vite-coins.mjs';
@@ -191,6 +192,7 @@ export default defineConfig(({ mode }) => {
       noNodeBuiltins(),
       noAccountReader(),
       noDuplicateModules(),
+      later({ note: !!env.LATER_NOTE, list: env.LATER_LIST ? JSON.parse(readFileSync(env.LATER_LIST, 'utf8')) : {} }),
       pageBoot((script) => minifySync('boot.js', script).code, deskFrame),
       testBanner(env),
       hostDispatchReceipt(),
@@ -210,6 +212,7 @@ export default defineConfig(({ mode }) => {
       reportCompressedSize: false,
       ...(fastFront ? { minify: false, cssMinify: false } : {}),
       assetsInlineLimit,
+      modulePreload: { resolveDependencies: (file, deps) => (/later-/.test(file) ? [] : deps) },
       rolldownOptions: {
         // The rest of that picture, and what shows a returning person their own last one: the page asks for them by itself, without waiting for the app.
         input: { index: 'index.html', frame: 'src/next/frame/run.ts', last: 'src/next/frame/last-run.ts' },

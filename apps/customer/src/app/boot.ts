@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
 import { askEarly } from '../shared/early-question';
 import { askAhead } from './ask-ahead';
+import { LATER } from './later';
 import { watchFiles } from './late-files';
 import { NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
 
@@ -272,6 +273,7 @@ interface Parts {
   readonly page: ReadonlySet<string>;
   readonly door: ReadonlySet<string>;
   readonly start: ReadonlySet<string>;
+  readonly plug: ReadonlySet<string>;
   /** The four top-level pages of the app, by name. */
   readonly pages: ReadonlyMap<NextPage, ReadonlySet<string>>;
   /** Whatever else the app fetches later, with the pages that can load it (`null` if reachable outside any single page). */
@@ -286,7 +288,7 @@ function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
       if (seen.has(at) || stop?.(at)) continue;
       seen.add(at);
       const info = ctx.getModuleInfo(at);
-      queue.push(...(info?.importedIds ?? []), ...((later && info?.dynamicallyImportedIds) || []));
+      queue.push(...(info?.importedIds ?? []), ...((later && info?.dynamicallyImportedIds) || []).filter((one) => !one.endsWith(LATER)));
     }
     return seen;
   };
@@ -309,7 +311,7 @@ function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
   const otherRoots = new Set<string>();
   for (const from of reach(app, true)) {
     for (const root of ctx.getModuleInfo(from)?.dynamicallyImportedIds ?? []) {
-      if (root === app) continue;
+      if (root === app || root.endsWith(LATER)) continue;
       const found = Object.entries(NEXT_PAGE).find(([, is]) => is.test(root))?.[0] as NextPage | undefined;
       if (found) {
         pageRoots.set(found, root);
@@ -347,7 +349,7 @@ function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
   });
   // Nothing of the app imports the rest of the desk's frame: the page itself asks for it. So what it shares with the desk has a file of its own.
   more.push({ name: 'frame', owners: null, modules: reach(app.replace(/boot\.tsx$/, 'frame/run.ts')) });
-  return { page: reach(page), door: reach(door), start: reach(app), pages, more };
+  return { page: reach(page), door: reach(door), start: reach(app), plug: reach(app.replace(/boot\.tsx$/, 'live/index.ts')), pages, more };
 }
 
 /** More than the parts that the app fetches later. */
@@ -361,12 +363,22 @@ const RANKS = 20;
 export function appChunks(): Rolldown.CodeSplittingGroup[] {
   let parts: Parts | null = null;
   const fileOf = (id: string, ctx: Rolldown.ChunkingContext): { name: string; rank: number } | null => {
+    if (id.endsWith(LATER)) {
+      const of = fileOf(id.slice(0, -LATER.length), ctx);
+      return of && { name: `later-${of.name}`, rank: -1 };
+    }
     // asked first about something that leads nowhere (the page's own HTML): leave it, and look again at the next one
     parts ??= partsOf(id, ctx);
     if (!parts) return null;
     if (parts.page.has(id)) return { name: 'first', rank: RANKS - 1 };
     if (parts.door.has(id)) return { name: 'door', rank: RANKS - 2 };
-    if (parts.start.has(id)) return { name: 'start', rank: RANKS - 3 };
+    if (parts.start.has(id)) {
+      if (process.env.EARLY) {
+        if (/node_modules\/(\.pnpm\/)?(react|react-dom|scheduler)[@/]/.test(id)) return { name: 'react', rank: RANKS - 2 };
+        if (parts.plug.has(id)) return { name: 'plug', rank: RANKS - 2 };
+      }
+      return { name: 'start', rank: RANKS - 3 };
+    }
     const eager = [...parts.pages].filter(([, all]) => all.has(id)).map(([name]) => name);
     if (eager.length === 0) return null;
     const eagerSet = new Set<NextPage>(eager);
@@ -379,12 +391,12 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
     return { name: `page-${[...by].sort().join('-')}`, rank: Math.min(by.size, RANKS - 4) };
   };
   // A group takes along what its modules import. Whatever more parts lean on is therefore taken first, into its own file.
-  return Array.from({ length: RANKS }, (_, rank) => ({
+  return Array.from({ length: RANKS + 1 }, (_, i) => ({
     name: (id, ctx) => {
       const file = fileOf(id, ctx);
-      return file?.rank === rank ? file.name : null;
+      return file?.rank === i - 1 ? file.name : null;
     },
-    priority: rank + 1,
+    priority: i + 1,
   }));
 }
 

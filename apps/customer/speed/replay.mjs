@@ -1,7 +1,10 @@
 // Stands in for the services while the ruler counts: it serves a build of the app and gives every question the answer that the recording holds, so
 // two builds are measured on the same money, prices and moment. It holds nothing real: the recording is a TEST person's.
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createHash, X509Certificate } from 'node:crypto';
 import http from 'node:http';
+import http2 from 'node:http2';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
@@ -116,6 +119,31 @@ export function fresh(body, then, now) {
   return move(body);
 }
 
+/** What changed, in the form of RFC 9842: eight fixed bytes, the print of the older file, and the new one packed with the older one at hand. */
+const sinceThen = (body, old) =>
+  Buffer.concat([
+    Buffer.from([0x5e, 0x2a, 0x4d, 0x18, 0x20, 0, 0, 0]),
+    createHash('sha256').update(old).digest(),
+    zlib.zstdCompressSync(body, {
+      dictionary: old,
+      params: { [zlib.constants.ZSTD_c_compressionLevel]: 19, [zlib.constants.ZSTD_c_windowLog]: 23 },
+    }),
+  ]);
+
+/** A key for this one run, which only this machine's own test browser is told to believe. */
+let made;
+function ownKey() {
+  if (made) return made;
+  const { stdout } = spawnSync('openssl', 'req -x509 -newkey rsa:2048 -nodes -keyout - -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost'.split(' '), { encoding: 'utf8' });
+  const part = (what) => stdout.match(new RegExp(`-----BEGIN ${what}-----[^]+?-----END ${what}-----`))?.[0];
+  return (made = { key: part('PRIVATE KEY'), cert: part('CERTIFICATE') });
+}
+/** What a test browser is started with, so that it takes this key as a real one. If it only looked past it, it would keep no older file at hand. */
+export function believes() {
+  const print = createHash('sha256').update(new X509Certificate(ownKey().cert).publicKey.export({ type: 'spki', format: 'der' }));
+  return [`--ignore-certificate-errors-spki-list=${print.digest('base64')}`];
+}
+
 /** The built files, each with its weight on the line. */
 export function filesOf(dist) {
   const files = new Map();
@@ -147,8 +175,10 @@ export function filesOf(dist) {
  * The server. An answer to a question waits until the ruler lets it go, one after another in a fixed order: a page that hears two answers in another
  * order draws another number of times. With `wait` it is sent by itself after so many milliseconds, for time.mjs.
  */
-export async function replay({ dist, recording, now, wait }) {
-  const files = filesOf(dist);
+export async function replay({ dist, recording, now, wait, difference = false }) {
+  let files = filesOf(dist);
+  /** Every file this browser may still have from before, by its own print. */
+  const had = new Map();
   const told = [];
   const held = [];
   const missing = new Map();
@@ -161,7 +191,7 @@ export async function replay({ dist, recording, now, wait }) {
     missing.set(part, (missing.get(part) ?? 0) + 1);
     return { status: 404, body: { error: { code: 'speed.not_recorded', message: part.slice(0, 200) } } };
   };
-  const server = http.createServer((req, res) => {
+  const answer = (req, res) => {
     const url = new URL(req.url, 'http://x');
     const chunks = [];
     req.on('data', (chunk) => chunks.push(chunk));
@@ -202,6 +232,28 @@ export async function replay({ dist, recording, now, wait }) {
       // Only where time is measured does it matter how much goes over the line.
       const packs = wait !== undefined && one.packed !== undefined;
       const lasting = /^\/(assets|coins|brand|voice)\//.test(name);
+      if (difference && packs && /^\/assets\/.*\.(js|css)$/.test(name)) {
+        // RFC 9842: the browser says which older file it has, and gets only what changed since.
+        const print = createHash('sha256').update(one.body).digest('base64');
+        had.set(`:${print}:`, one.body);
+        const has = req.headers['available-dictionary'],
+          old = had.get(has);
+        const all = {
+          'content-type': TYPES[path.extname(name)],
+          'cache-control': 'public, max-age=31536000, immutable',
+          vary: 'accept-encoding, available-dictionary',
+          'use-as-dictionary': `match="${name.replace(/-(?:[\w-]{8}|[0-9a-f]{10})(\.\w+)$/, '-*$1')}"`,
+        };
+        if (old && /\bdcz\b/.test(req.headers['accept-encoding'] ?? '')) {
+          // A real server has them ready since the update. Here the first of all openings waits for them.
+          const body = (one.since ??= {})[has] ??= sinceThen(one.body, old);
+          if (body.length < one.packed.length) {
+            told.push({ kind: 'difference', name, line: body.length });
+            return void res.writeHead(200, { ...all, 'content-encoding': 'dcz', 'content-length': body.length }).end(body);
+          }
+        }
+        return void res.writeHead(200, { ...all, 'content-encoding': 'br', 'content-length': one.packed.length }).end(one.packed);
+      }
       res.writeHead(200, {
         'content-type': TYPES[path.extname(name)] ?? 'application/octet-stream',
         'content-length': packs ? one.packed.length : one.raw,
@@ -212,15 +264,23 @@ export async function replay({ dist, recording, now, wait }) {
       if (wait !== undefined && name === '/hold.css') setTimeout(() => res.end(packs ? one.packed : one.body), 10_000);
       else res.end(packs ? one.packed : one.body);
     });
-  });
+  };
+  // Where time is measured, all files come over one connection side by side, as from the real server. With HTTP/1.1 only six at a time do, and whatever is
+  // asked for after them waits for its turn.
+  const own = wait === undefined ? null : ownKey();
+  const server = own ? http2.createSecureServer({ ...own, allowHTTP1: true }, answer) : http.createServer(answer);
+  const open = new Set();
+  if (own) server.on('session', (one) => open.add(one.on('close', () => open.delete(one))));
   await new Promise((up) => server.listen(0, '127.0.0.1', up));
   return {
-    origin: `http://localhost:${server.address().port}`,
+    origin: `${own ? 'https' : 'http'}://localhost:${server.address().port}`,
     told,
     held,
     missing,
     files,
     asVisitor: (is) => (visitor = is),
+    /** A new version of the app takes the place of this one. */
+    serve: (other) => (files = other),
     /** Lets the first of those that wait go. `false`: nobody waits. */
     letGo() {
       if (held.length === 0) return false;
@@ -228,7 +288,7 @@ export async function replay({ dist, recording, now, wait }) {
       held.shift().go();
       return true;
     },
-    close: () => new Promise((done) => (server.closeAllConnections(), server.close(done))),
+    close: () => new Promise((done) => (own ? open.forEach((one) => one.destroy()) : server.closeAllConnections(), server.close(done))),
   };
 }
 
