@@ -1,13 +1,10 @@
-await page.unrouteAll({behavior:'ignoreErrors'}).catch(()=>{});
-const held = [], seen = [];
-await page.route('**/*.js', async (route) => {
-  const name = route.request().url().split('/').pop(); seen.push(name);
-  if (/^(found|whole|finds)[-.]/.test(name)) { held.push(route); return; }
-  await route.fallback();
-});
-globalThis.held = held;
-await page.goto('https://app.local-test.invalid/home', { waitUntil: 'domcontentloaded' }).catch(e=>print('goto', e.message.slice(0,200)));
-await page.waitForTimeout(8000);
-print('held', held.map(h=>h.request().url().split('/').pop()), 'loaded', seen.length);
-print(seen.join(' '));
 await t.snap('a-home-held').catch(e=>print(e.message.slice(0,100)));
+const line = page.getByLabel('Search or say what to do').first();
+await line.click();
+await page.keyboard.type('buy 50 of btc', {delay: 40});
+await page.waitForTimeout(800);
+print('value:', await line.inputValue());
+await page.keyboard.press('Enter'); await page.waitForTimeout(800);
+print('after early Enter:', await line.inputValue(), '| dialogs', await page.getByRole('dialog').count());
+print((await page.locator('.palette').first().innerText()).replace(/\s+/g,' ').slice(0,400));
+await t.snap('b-early-nothing-here');
