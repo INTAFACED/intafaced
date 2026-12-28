@@ -8,7 +8,7 @@
  * while the box is on its way, nor so shortly after it changed that it was meant for what stood there before. One that lies under the pointer stands at
  * its new place at once.
  */
-import { boxOf } from '../../../base/size.ts';
+import { boxOf, pointOf } from '../../../base/size.ts';
 import { place } from './place.ts';
 import type { Id, Rect } from './layout.ts';
 
@@ -96,6 +96,8 @@ export class Glide {
   private readonly went = new Set<Element>();
   private held = false;
   private eats = false;
+  /** Where the pointer was last, and on what: also all around it, because a row may be drawn anew meanwhile. */
+  private over: { x: number; y: number; on: EventTarget[] } | null = null;
 
   /** A box has its place, or none. Called for every box whose place changed, before `go`. */
   put(id: Id, el: HTMLElement, kind: string, rect: Rect | null): void {
@@ -153,6 +155,7 @@ export class Glide {
       stay: [Rect, Rect][] = [],
       go: [Id, One, Rect][] = [],
       comes: [One, Comes][] = [],
+      changed: One[] = [],
       // Another tab of the same box: the press on it was meant for just that, and nothing else changes place.
       behind = [...this.boxes.values()].flatMap((b) => (b.was && !b.at ? [b.was] : []));
     this.dropped = [];
@@ -166,12 +169,14 @@ export class Glide {
         continue;
       }
       this.end(b);
+      changed.push(b);
       if (!now) continue;
       const tab = !was && behind.some((r) => same(r, now));
       if (!turned && !tab) b.since = at;
       if (was) go.push([id, b, was]);
       else comes.push([b, tab ? 'tab' : 'new']);
     }
+    if (!turned) this.leave(root, changed);
     if (!glides || turned || win.matchMedia('(prefers-reduced-motion:reduce)').matches) {
       this.finish();
       return;
@@ -211,7 +216,7 @@ export class Glide {
           ],
           how,
         );
-      if (why !== 'tab') b.way = { from: b.at!, runs: [run] };
+      if (why !== 'tab') this.on(b, b.at!, [run]);
     }
   }
   private glide(b: One, was: Rect, now: Rect, ground: { y: number; h: number }): void {
@@ -229,7 +234,7 @@ export class Glide {
         ),
       ];
     if (b.kind === 'chart') this.sheets(b.el, was, now, runs, how);
-    b.way = { from: was, runs };
+    this.on(b, was, runs);
   }
   /** The newest candle and the prices hang on the right side of a chart, and stay there. */
   private sheets(box: HTMLElement, was: Rect, now: Rect, runs: Animation[], how: KeyframeAnimationOptions): void {
@@ -260,9 +265,28 @@ export class Glide {
       for (const edge of [plot, plot.closest('.chart')])
         if (edge) runs.push(edge.animate([{ overflow: 'visible' }, { overflow: 'visible' }], how));
   }
+  /** A box that went away from under the pointer is told so. The browser doesn't always, and then its small card stays behind, over somebody else. */
+  private leave(root: Element, changed: readonly One[]): void {
+    const over = this.over,
+      on = over?.on.find((x) => (x as Partial<Node>).isConnected) as Element | undefined,
+      b = on && changed.find((x) => x.el.contains(on));
+    if (!over || !on || !b) return;
+    const { x, y } = over,
+      at = boxOf(b.el);
+    if (b.at && x >= at.x && x < at.x + at.width && y >= at.y && y < at.y + at.height) return;
+    this.over = null;
+    on.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: root }));
+  }
+  /** While it is on its way no small card hangs on it: that speaks of what lay under the pointer before. */
+  private on(b: One, from: Rect, runs: Animation[]): void {
+    b.way = { from, runs };
+    b.el.dataset['way'] = '';
+    runs[0]!.onfinish = () => delete b.el.dataset['way'];
+  }
   private end(b: One): void {
     for (const run of b.way?.runs ?? []) run.cancel();
     b.way = null;
+    delete b.el.dataset['way'];
   }
   /** Everything stands where it belongs, at once: a hand takes over. */
   finish(): void {
@@ -280,6 +304,7 @@ export class Glide {
       e.preventDefault();
       e.stopImmediatePropagation();
     };
+    const move = (e: PointerEvent): void => void (this.over = { ...pointOf(e), on: e.composedPath() });
     const down = (e: PointerEvent): void => {
       this.eats = false;
       const id = (e.target as Element | null)?.closest?.<HTMLElement>('[data-box]')?.dataset['box'],
@@ -317,6 +342,7 @@ export class Glide {
       if (e.type === 'click') this.eats = false;
     };
     const after = ['mousedown', 'mouseup', 'click', 'dblclick'] as const;
+    win.addEventListener('pointermove', move, { capture: true, passive: true });
     win.addEventListener('pointerdown', down, true);
     win.addEventListener('pointerup', up, true);
     win.addEventListener('pointercancel', up, true);
@@ -324,6 +350,7 @@ export class Glide {
     win.addEventListener('blur', up);
     for (const type of after) win.addEventListener(type, rest, true);
     return () => {
+      win.removeEventListener('pointermove', move, true);
       win.removeEventListener('pointerdown', down, true);
       win.removeEventListener('pointerup', up, true);
       win.removeEventListener('pointercancel', up, true);

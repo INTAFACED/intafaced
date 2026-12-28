@@ -255,3 +255,18 @@ it('shows what left for a moment, takes a press on it, and leaves nothing behind
   glide.finish();
   expect(runs.filter((r) => r.state === 'running' && r.el.isConnected)).toEqual([]);
 });
+
+it('tells a box that it went away from under the pointer, and leaves one alone that is still there', () => {
+  stand({ book1: { x: 0, y: 0, w: 200, h: 400 }, chart1: { x: 200, y: 0, w: 600, h: 400 } });
+  const button = box('book1').querySelector('button')!,
+    left = vi.fn();
+  button.addEventListener('pointerout', left);
+  // Nothing is laid out here, so a box is where its style says.
+  box('book1').getBoundingClientRect = () => new DOMRect(...Object.values(seen('book1')));
+  const over = (): void => void button.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: 50, clientY: 50 }));
+  over();
+  stand({ book1: { x: 0, y: 0, w: 300, h: 400 }, chart1: { x: 300, y: 0, w: 500, h: 400 } });
+  expect(left).not.toHaveBeenCalled();
+  stand({ book1: { x: 600, y: 0, w: 200, h: 400 }, chart1: { x: 0, y: 0, w: 600, h: 400 } });
+  expect(left).toHaveBeenCalledTimes(1);
+});

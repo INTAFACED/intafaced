@@ -25,6 +25,9 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     contain: layout style;
   }
+  & :is(.went, .box[data-way]) [role='tooltip'] {
+    display: none;
+  }
   & .box.fills {
     z-index: 4;
   }
