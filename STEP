@@ -2,7 +2,7 @@ t = await home('phone'); page = t.page; await page.waitForTimeout(2500);
 const cdp = await page.context().newCDPSession(page);
 const touch = async (x,y) => { await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]}); await page.waitForTimeout(12); await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); };
 const state = () => page.evaluate(()=>[...document.querySelectorAll('.sh.on')].map(s=>({p:s.dataset.page,v:[...s.querySelectorAll('input')].map(i=>i.value).join(','),sel:[...s.querySelectorAll('[aria-pressed=true],[aria-selected=true],[aria-checked=true]')].map(e=>e.innerText.replace(/\n/g,' ')).join(','),h:(s.innerText||'').split('\n').filter(Boolean).slice(0,2).join(' ')})));
-const beside = async () => { await touch(195,50); await page.waitForTimeout(1300); };
+const beside = async () => { await touch(195,7); await page.waitForTimeout(1300); };
 const short = (s) => s.map(x=>x.p+' ['+x.h.slice(0,40)+'] v='+x.v+' sel='+x.sel).join(' > ') || 'no sheet';
 const dbl = async (name, btn) => {
   const out = [];
@@ -17,6 +17,11 @@ const dbl = async (name, btn) => {
   print(out.join('\n'));
 };
 await page.getByText('Solana',{exact:true}).first().tap(); await page.waitForTimeout(3000);
-await page.locator('.sh.on[data-page=coin] button:visible', {hasText:/^Long$/}).last().tap(); await page.waitForTimeout(2500);
-await t.snap('long-sheet');
-print(await page.evaluate(()=>[...document.querySelectorAll('.sh.on')].map(s=>[s.dataset.page, Math.round(s.getBoundingClientRect().top), document.elementFromPoint(195,50)?.className, document.elementFromPoint(195,12)?.className])));
+const inCoin = (n) => () => page.locator('.sh.on[data-page=coin] button:visible', {hasText: new RegExp('^'+n+'$')}).last();
+await dbl('coin SOL Long', inCoin('Long'));
+await t.go('/'); await page.waitForTimeout(2000);
+await page.getByText('No auto-sell',{exact:true}).first().tap().catch(()=>{});
+await page.waitForTimeout(2500);
+if (!(await state()).length) { await page.getByText('Bitcoin',{exact:true}).first().tap(); await page.waitForTimeout(2500); }
+print(short(await state()));
+await dbl('coin trade Close', inCoin('Close'));
