@@ -1,6 +1,0 @@
-const l = await home(); await l.page.goto('/trade/futures?symbol=BTC-PERP'); await l.page.waitForTimeout(5000);
-await l.page.getByText(/^Open orders/).first().click(); await l.page.waitForTimeout(1200);
-await l.page.getByRole('button',{name:'Cancel all'}).first().click(); await l.page.waitForTimeout(2000);
-await l.page.getByRole('button',{name:/Confirm cancel/}).click().catch(e=>print(e.message.slice(0,100))); await l.page.waitForTimeout(4000);
-await l.page.goto('/home'); await l.page.waitForTimeout(5000);
-print(await l.close('BTC').catch(e=>e.message));
