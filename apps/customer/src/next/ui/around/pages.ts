@@ -42,10 +42,20 @@ export interface Page {
   readonly afterOwn?: string;
   /** What they may say themselves, in the desk's real search line. Each works for whoever has no account. */
   readonly tries?: readonly Try[];
-  /** The keys pressed in the film, which was made on a Mac: the first cap's place, how large it is drawn, and when each press is, in seconds. */
-  readonly caps?: { readonly at: readonly [number, number]; readonly size: number; readonly times: readonly number[] };
+  /** The keys that are seen in it, by the names they have on the keyboard in front of them. */
+  readonly keys?: readonly Keys[];
   /** Where in its finished picture the next page begins: that place grows into the next one's first picture. */
   readonly opens?: Try['at'];
+}
+export interface Keys {
+  /** As `cap` in `base/keys.ts` names them. */
+  readonly names: readonly string[];
+  /** `over`: over the first cap of a press that is in the film, which was made on a Mac. `pressed`: a press the film leaves room for. `field`: the small ones at the end of its search line. */
+  readonly as: 'over' | 'pressed' | 'field';
+  /** In points of the film: its corner, its middle, and the middle of its right side. */
+  readonly at: readonly [number, number];
+  /** From when to when, in seconds of the film. */
+  readonly seen: readonly (readonly [number, number])[];
 }
 export interface Try {
   /** `{-1.5}`: a price of its market this many percent away, as it is when they press. */
@@ -92,7 +102,17 @@ export const PAGES: readonly Page[] = [
     shows:
       'A trading desk. A layout is picked from a list and four charts take their places. A second chart and an order book are added, moved and made larger, and the desk is saved under the name Morning. One key opens another desk, and one key brings Morning back.',
     film: of(deskAv1, deskH264, deskFirst, deskLast),
-    caps: { at: [361.6, 402.2], size: 0.7647, times: [21.4, 22.8] },
+    keys: [
+      {
+        names: ['alt'],
+        as: 'over',
+        at: [361.6, 402.2],
+        seen: [
+          [21.24, 22.26],
+          [22.64, 23.66],
+        ],
+      },
+    ],
   },
   {
     id: 'search',
@@ -102,14 +122,31 @@ export const PAGES: readonly Page[] = [
       { title: 'Build a desk', line: 'Ten live charts from one short line.', from: 0, to: 4.6 },
       { title: 'Paste an idea', line: 'A pasted message becomes a draft.', from: 4.6, to: 8.9 },
       { title: 'Move the stop', line: 'Size changes. Estimated loss stays at $100.', from: 8.9, to: 13.3 },
-      { title: 'Ask anything', line: 'Prices, desks, what-ifs. One line.', from: 13.3, to: 19.6 },
+      { title: 'Ask anything', line: 'Prices, desks, what-ifs. One line.', from: 13.3, to: 20.8 },
     ],
     shows:
-      'The search line over the desk. A few words bring ten live charts. A trade idea is pasted from a chat and stands there to be checked, with nothing sent. Its stop is pulled down on the chart: the size halves and the estimated loss stays at $100. Then gold, Bitcoin at three times beside its order book, and what a fall would cost. At the end all six answers stand together.',
+      'The search line over the desk. A few words bring ten live charts. A trade idea is pasted from a chat and stands there to be checked, with nothing sent. Its stop is pulled down on the chart: the size halves and the estimated loss stays at $100. Then gold, Bitcoin at three times beside its order book, and what a fall of four percent would cost. At the end all six answers stand together.',
     film: of(searchAv1, searchH264, searchFirst, searchLast),
     after: 'Try an example or type your own. Nothing is sent.',
     afterOwn: 'Try one or type your own. Nothing is sent until you confirm.',
     opens: WHAT_IF,
+    keys: [
+      { names: ['mod', 'k'], as: 'pressed', at: [520, 568], seen: [[0.2, 0.95]] },
+      {
+        names: ['mod', 'k'],
+        as: 'field',
+        at: [1012, 35],
+        // It makes room for Enter each time that is pressed.
+        seen: [
+          [1.1, 2.25],
+          [2.75, 6.12],
+          [6.62, 14.75],
+          [15.15, 16.4],
+          [16.8, 18.1],
+          [18.5, Infinity],
+        ],
+      },
+    ],
     tries: [
       { words: '', at: [12, 12, 1016, 46] },
       { words: '10 charts majors 15m', at: [0, 58, 1040, 128] },
@@ -117,7 +154,7 @@ export const PAGES: readonly Page[] = [
       { words: 'long eth risk $100 stop {-3} target {3.2}', of: 'ETH', at: [310, 186, 730, 252] },
       { words: 'gold', at: [0, 438, 239, 174] },
       { words: 'btc 1m 15m 4h with book', at: [239, 438, 510, 174] },
-      { words: 'what if btc -10% eth +5%', at: WHAT_IF, own: true },
+      { words: 'what if everything falls 4%', at: WHAT_IF, own: true },
     ],
   },
   {

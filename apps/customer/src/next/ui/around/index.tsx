@@ -76,14 +76,22 @@ const brings = (one: Page['film']): Promise<string> => {
 /** The page is drawn at a size of its own; the window is measured in points of the screen. */
 const pageIs = (): number => Number(document.documentElement.style.zoom) || 1;
 
-/** A key that is pressed in the film, as it is called on the keyboard in front of them: over the film's own cap, and moved by the film's clock as that one is. */
-function presses(el: HTMLElement | null, caps: Page['caps'], t: number | null): void {
-  if (!el || !caps) return;
-  const at = t === null ? undefined : caps.times.find((one) => t > one - 0.2 && t < one + 1),
-    since = (t ?? 0) - (at ?? 0),
-    down = span(since, 0, 0.06) * (1 - span(since, 0.16, 0.3));
-  el.style.opacity = at === undefined ? '0' : String(soft(span(since, -0.16, 0)) * (1 - soft(span(since, 0.62, 0.86))));
-  el.style.transform = `scale(${caps.size}) translateY(${2 * down}px) scale(${1 - 0.04 * down})`;
+/** How each kind of key comes and goes, in seconds: as those in the films do. */
+const COMES = { over: [0.16, 0.24], pressed: [0.12, 0.2], field: [0.12, 0.12] } as const;
+/** The keys over the film, moved by its clock. `t` null: its finished picture stands there. */
+function presses(root: HTMLElement | null, keys: Page['keys'], t: number | null): void {
+  root?.querySelectorAll<HTMLElement>('.ar-keys').forEach((el, i) => {
+    const { as, seen } = keys![i]!,
+      now = t ?? Infinity,
+      [from, to] = seen.findLast(([first]) => now >= first) ?? [Infinity, Infinity],
+      [quick, slow] = COMES[as],
+      much = soft(span(now, from, from + quick)) * (to === Infinity ? 1 : 1 - soft(span(now, to - slow, to))),
+      since = now - from - quick,
+      down = span(since, 0, 0.06) * (1 - span(since, 0.16, 0.3));
+    el.style.opacity = from === Infinity ? '0' : String(much);
+    if (as === 'over') el.style.transform = `scale(0.7647) translateY(${2 * down}px) scale(${1 - 0.04 * down})`;
+    else if (as === 'pressed') el.style.transform = `translateY(${from === Infinity ? 0 : 5 * (1 - much)}px)`;
+  });
 }
 /** What the film's clock says to the steps under it. `t` null: no film runs, so all of them are there to read. */
 function tells(root: HTMLElement | null, page: Page, t: number | null): void {
@@ -162,7 +170,7 @@ function Film({
   own: boolean;
 }): JSX.Element {
   const video = useRef<HTMLVideoElement>(null),
-    caps = useRef<HTMLDivElement>(null),
+    pictures = useRef<HTMLDivElement>(null),
     [stands, is] = useState<Stands>(comes() ? 'waits' : 'still'),
     [shown, show] = useState(false),
     /** From where it is to play, until that picture is drawn. */ wanted = useRef<number | null>(null),
@@ -171,11 +179,10 @@ function Film({
   const tell = useCallback(
     (t: number | null) => {
       tells(words(page.id), page, t);
-      presses(caps.current, page.caps, t);
+      presses(pictures.current, page.keys, t);
     },
     [page, words],
   );
-  const pictures = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!called || on) return;
     let off = false;
@@ -395,11 +402,13 @@ function Film({
           tell(null);
         }}
       />
-      {page.caps && !isApple() ? (
-        <div ref={caps} className="ar-cap" style={{ left: page.caps.at[0], top: page.caps.at[1] }} aria-hidden>
-          <i>{cap('alt')}</i>
+      {page.keys?.map(({ names, as, at: [left, top] }, i) => (
+        <div key={i} className={`ar-keys ${as}`} style={{ left, top }} hidden={as === 'over' && isApple()} aria-hidden>
+          {names.map((one) => (
+            <i key={one}>{cap(one)}</i>
+          ))}
         </div>
-      ) : null}
+      ))}
       {on && done
         ? page.tries?.map(({ words: one, at, own: theirs, ...rest }) => {
             // Without trades of their own there is no answer to give: the next page shows it.

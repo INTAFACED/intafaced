@@ -377,6 +377,24 @@ it('lets the film wait while their own desk stands over it, and a step brings th
   expect([played.length, film().currentTime]).toEqual([before + 1, step.from]);
 });
 
+// Catches: ⌘ on a keyboard that has none, or the keys lying on “Enter” while that is pressed in the film.
+it('shows the keys of the keyboard in front of them, and moves them by the clock of the film', async () => {
+  const page = PAGES.findIndex((one) => one.keys?.some(({ as }) => as === 'field')) + 1;
+  await opens(page);
+  const field = live('.ar-keys.field')[0]!,
+    seenAt = async (t: number) => {
+      film().currentTime = t;
+      await act(async () => void (await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))));
+      return Number(field.style.opacity);
+    };
+  expect([...field.children].map((one) => one.textContent)).toEqual(['Ctrl', 'K']);
+  expect(await seenAt(0.5)).toBe(0);
+  expect(await seenAt(2)).toBe(1);
+  expect(await seenAt(2.5)).toBe(0);
+  await act(async () => void film().dispatchEvent(new Event('ended')));
+  expect(Number(field.style.opacity)).toBe(1);
+});
+
 // Catches: a film that runs on where nobody looks, or stands still after they come back.
 it('waits while its tab is behind others, and goes on after', async () => {
   const paused = vi.fn();

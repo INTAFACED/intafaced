@@ -89,28 +89,71 @@
     transition: none;
   }
 }
-/* A key pressed in the film, by its name on this keyboard: over the film's own cap, drawn as that one is. */
-.ar-cap {
+/* The keys in a film, by their names on this keyboard: drawn as the film draws its own. */
+.ar-keys {
   position: absolute;
   z-index: 1;
-  width: 94px;
-  height: 44px;
-  /* The two caps of the film are pressed as one, about their middle. */
-  transform-origin: 0 0;
+  display: flex;
   opacity: 0;
   pointer-events: none;
+  &[hidden] {
+    display: none;
+  }
   & i {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
-    border: 1px solid rgba(214, 236, 226, 0.34);
-    border-radius: 10px;
-    background: linear-gradient(#2b322f, #1c2220);
-    font:
-      600 19px/1 Inter,
-      sans-serif;
-    color: #eef4f1;
+    font-style: normal;
+  }
+  /* The two caps of the film are pressed as one, about their middle. */
+  &.over {
+    width: 94px;
+    transform-origin: 0 0;
+    & i {
+      width: 44px;
+      height: 44px;
+      border: 1px solid rgba(214, 236, 226, 0.34);
+      border-radius: 10px;
+      background: linear-gradient(#2b322f, #1c2220);
+      font-size: 19px;
+      font-weight: 600;
+      color: #eef4f1;
+    }
+  }
+  &.pressed {
+    gap: 6px;
+    translate: -50% -50%;
+    & i {
+      min-width: 40px;
+      height: 40px;
+      padding: 0 12px;
+      border-radius: 10px;
+      font-size: 17px;
+      font-weight: 550;
+      color: #f4f7f5;
+      background: linear-gradient(180deg, #3e4643f2, #232927f2);
+      box-shadow:
+        inset 0 0.75px 0 #ffffff61,
+        inset 0 0 0 0.75px #ffffff29,
+        0 10px 26px #0009,
+        0 0 0 0.5px #000b;
+    }
+  }
+  &.field {
+    gap: 4px;
+    translate: -100% -50%;
+    & i {
+      min-width: 20px;
+      height: 20px;
+      padding: 0 4px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 480;
+      color: #e9eeec;
+      background: #ffffff08;
+      box-shadow:
+        inset 0 0 0 0.8px #ffffff23,
+        inset 0 0.7px #ffffff12;
+    }
   }
 }
 .ar-bar {
