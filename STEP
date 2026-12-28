@@ -3,8 +3,11 @@ const bar = (pg) => pg.evaluate(() => {
   return all.map(e => { const r = e.getBoundingClientRect(); return `${e.innerText.replace(/\n/g,' ')}@${Math.round(r.left)}+${Math.round(r.width)},y${Math.round(r.top)}`; }).join(' | ');
 });
 const watchBar = async (pg, ms) => { const seen = []; for (const end = Date.now() + ms; Date.now() < end; await pg.waitForTimeout(60)) { const s = await bar(pg).catch(() => ''); if (s && seen.at(-1) !== s) seen.push(s); } return seen; };
-const base = 'https://app.local-test.invalid';
-page.goto(base + '/coin/BTC').catch(()=>{}); print('BTC load:', await watchBar(page, 9000)); await t.snap('btc-read');
-const h = await t.holdBack('positions');
-await page.goto(base + '/coin/BTC'); print('positions held:', await watchBar(page, 5000)); await t.snap('btc-held');
-print(await h.letGo().catch(e=>e.message)); print('after:', await watchBar(page, 6000));
+const ph = await home('phone'); const p = ph.page; const base = 'https://app.local-test.invalid';
+for (const w of [360, 390, 430]) {
+  await p.setViewportSize({ width: w, height: 844 });
+  const h = await ph.holdBack('balances');
+  await p.goto(base + '/coin/SOL'); print(w, 'held:', await watchBar(p, 6000)); if (w === 390) await ph.snap('sol-held');
+  print(await h.letGo().catch(e=>e.message)); print(w, 'after:', await watchBar(p, 4000)); if (w === 390) await ph.snap('sol-read');
+}
+await p.setViewportSize({ width: 390, height: 844 });
