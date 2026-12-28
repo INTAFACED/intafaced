@@ -1,5 +1,5 @@
-print(await t.long('ETH', 1000, { stop: false }));
-await kit.price('ETH', 2950);
-await page.waitForTimeout(65000);
-print(await t.close('ETH'));
-print(await page.evaluate(() => new Date().toISOString()));
+await t.go('/money/activity');
+await page.waitForTimeout(1500);
+await t.snap('activity');
+print((await page.locator('main').filter({visible:true}).last().innerText()).slice(0,900));
+print(await page.evaluate(() => performance.getEntriesByType('resource').map(r=>r.name).filter(n=>/desk/.test(n)).join('\n')));
