@@ -1,6 +1,13 @@
 page=t.page;
-await t.go('/');
-for (const c of ['INIT','SAGA']) { try { print((c==='INIT' ? await t.short(c, 100) : await t.long(c, 100)).slice(0,300)); } catch(e) { print(c, e.message.slice(0,300)); continue; }
-  await page.keyboard.press('Escape');
-  await page.goto(new URL('/coin/'+c, page.url()).href); await page.waitForTimeout(12000);
-  print(c,'RISKS:', (await page.locator('.risk').allInnerTexts()).join(' || ')); break; }
+const b = await page.context().newPage(); await b.goto(page.url()); await b.waitForTimeout(12000);
+print('A:', (await page.locator('.risk').allInnerTexts()).join(' || '));
+print('B:', (await b.locator('.risk').allInnerTexts()).join(' || '));
+await page.bringToFront();
+await page.getByRole('button',{name:'Leave it'}).click();
+await b.waitForTimeout(4000);
+print('after Leave it in A | A:', (await page.locator('.risk').allInnerTexts()).join(' || '), '| B (no reload):', (await b.locator('.risk').allInnerTexts()).join(' || '));
+await b.reload(); await b.waitForTimeout(10000);
+print('B reloaded:', (await b.locator('.risk').allInnerTexts()).join(' || '));
+await b.close();
+await t.go('/'); 
+for (const c of ['INIT','ETH']) { try { print((await t.close(c)).slice(0,200)); } catch(e) { print(c, e.message.slice(0,300)); } await page.keyboard.press('Escape'); await t.go('/'); }
