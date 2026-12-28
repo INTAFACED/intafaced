@@ -1,6 +1,7 @@
 const s = globalThis.second;
-const k2 = await import(process.cwd()+'/tooling/walk/kit.mjs'); Object.assign(k2.here, kit.here);
-const { everyday } = await import(process.cwd()+'/tooling/walk/steps.mjs');
-Object.assign(s, everyday(s, () => s.user));
-await s.page.goto('https://app.local-test.invalid/home'); await kit.settlePage(s.page);
-print(await s.out(400));
+await kit.wait(15000);
+await s.page.goto('https://app.local-test.invalid/money'); await kit.settlePage(s.page); await kit.wait(5000);
+await s.page.getByRole('button',{name:/^Somebody new/}).filter({visible:true}).first().click(); await kit.wait(1500);
+const r = s.page.getByRole('region',{name:'Move, send, add'});
+print((await r.innerText()).replace(/\n+/g,' | '));
+print(await r.locator('button,input,textarea').evaluateAll(a=>a.map(x=>x.tagName+':'+(x.getAttribute('aria-label')||x.labels?.[0]?.innerText||x.placeholder||x.innerText)).join(' ; ')));
