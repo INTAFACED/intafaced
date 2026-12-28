@@ -1,0 +1,5 @@
+const seen = [];
+page.on('response', async (r) => { if (/marketDays|facts/i.test(decodeURIComponent(r.url()))) seen.push(r.status() + ' ' + decodeURIComponent(r.url()).slice(0, 500) + ' ' + (await r.text().catch((e) => String(e))).slice(0, 300)); });
+await page.goto(new URL('/trade', page.url()).href);
+await page.waitForTimeout(15000);
+print(seen);
