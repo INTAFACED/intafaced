@@ -1,1 +1,10 @@
-const p = await home('phone'); const y = await p.page.locator('body').innerText(); print(y.slice(0,500)); await p.snap('home-sold-phone2');
+const p = await home('laptop'); page = p.page;
+await p.go('/trade/futures'); await page.waitForTimeout(6000);
+await p.snap('desk-sold');
+for (const r of await page.locator('[aria-label="Last trade"], [aria-label="Last auto-sell"]').all()) print('STRIP', (await r.innerText()).replace(/\n/g,' | '));
+const x = await page.locator('body').innerText(); print((x.match(/Your auto-sell[^\n]*/)||[])[0]);
+print('again', await page.getByRole('button', { name: /done it differently/i }).count());
+await page.getByRole('tab',{name:/^History/}).click().catch(e=>print('no tab', e.message.slice(0,100)));
+await page.waitForTimeout(2000);
+print('again', await page.getByRole('button', { name: /done it differently/i }).count(), await page.getByText(/done it differently/i).count());
+await p.snap('desk-history');
