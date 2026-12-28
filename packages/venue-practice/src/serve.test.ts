@@ -10,10 +10,11 @@ type Connect = NonNullable<MarketReaderOptions['connect']>;
 type Socket = ReturnType<Connect>;
 interface Asked {
   readonly method: string;
-  readonly subscription?: { readonly type: string; readonly c?: string; readonly dex?: string };
+  readonly subscription?: { readonly type: string; readonly c?: string; readonly coin?: string; readonly dex?: string };
 }
 
 const freshFile = freshFiles();
+const HOUR = Date.parse('2026-12-22T11:00:00Z');
 const CHAIN_ID = 421_614;
 const made = person('ann');
 const ann = { ...made, account: { ...made.account, venueId: PRACTICE_VENUE_ID } };
@@ -31,6 +32,8 @@ class Exchange {
   ask = '400.1';
   /** No answer to what is asked, until it is let go. */
   holds = false;
+  /** The same for prices of its own that a market asks for. */
+  holdsOwn = false;
   readonly asked: string[] = [];
   private readonly held: (() => void)[] = [];
   private socket: Socket | null = null;
@@ -45,14 +48,15 @@ class Exchange {
       send: (data) => {
         const { method, subscription }: Asked = JSON.parse(data);
         if (!subscription) return this.say('pong', null);
-        const { type, c, dex } = subscription;
+        const { type, c, coin, dex } = subscription;
         if (type === 'l2') this.asked.push(`${method} ${c}`);
         const answer = () => {
           this.say('subscriptionResponse', { method, subscription });
           if (method === 'subscribe' && type === 'l2' && c) this.book(c);
           if (method === 'subscribe' && type === 'assetCtxs' && dex !== undefined) this.prices(dex);
+          if (method === 'subscribe' && type === 'activeAssetCtx' && coin) this.say(type, { coin, ctx: ctxOf(coin) });
         };
-        if (this.holds) this.held.push(answer);
+        if (this.holds || (this.holdsOwn && type === 'activeAssetCtx')) this.held.push(answer);
         else answer();
       },
     };
@@ -61,20 +65,26 @@ class Exchange {
     return socket;
   };
   fetch: NonNullable<MarketReaderOptions['fetch']> = async (_url, { body }) => {
-    const { type, dex = '' } = JSON.parse(body);
+    const { type, coin, dex = '' } = JSON.parse(body);
     const names = LISTS[dex] ?? [];
-    const answer =
-      type === 'perpDexs'
-        ? [null, { name: 'xyz', fullName: 'XYZ', deployer: '0x1' }]
-        : [{ universe: names.map(coinOf), marginTables: [] }, names.map(ctxOf)];
+    const answers: Record<string, unknown> = {
+      perpDexs: [null, { name: 'xyz', fullName: 'XYZ', deployer: '0x1' }],
+      fundingHistory: [{ coin, fundingRate: '0.0001', premium: '0.0', time: HOUR + 20 }],
+      candleSnapshot: [{ t: HOUR, o: '397.0', h: '397.0', l: '397.0', c: '397.0', v: '1.0' }],
+    };
+    const answer = answers[type] ?? [{ universe: names.map(coinOf), marginTables: [] }, names.map(ctxOf)];
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
   letGo(): void {
-    this.holds = false;
+    this.holds = this.holdsOwn = false;
     for (const answer of this.held.splice(0)) answer();
   }
+  /** A list as it was some seconds ago, with the oracle price of then. */
   prices(dex: string): void {
-    this.say('assetCtxs', { dex, ctxs: (LISTS[dex] ?? []).map(ctxOf) });
+    this.say('assetCtxs', {
+      dex,
+      ctxs: (LISTS[dex] ?? []).map((coin) => (coin === TESLA ? { ...ctxOf(coin), oraclePx: '398.0' } : ctxOf(coin))),
+    });
   }
   book(coin: string, ask = coin === TESLA ? this.ask : '100010.0', time = Date.now() - 400): void {
     const level = (px: number) => [{ px: px.toFixed(1), sz: '50.0', n: 1 }];
@@ -150,6 +160,29 @@ it('tells the owner of a waiting order that it was refused before it closes, and
   expect(await submit(third, unheard)).toMatchObject({ definite: true, accepted: true });
   expect(await submit(third, unheard)).toEqual({ definite: false, reason: 'already_submitted' });
   expect(await fills(third)).toEqual([a('400.1')]);
+});
+
+// Catches: an hour charged at the oracle price of the list, because the position was opened a moment before the hour, in a market nobody needed until
+// then: 398 in the list and 400 in the market's own prices, which come a moment later.
+it('charges an hour at the price of its own moment on a position opened just before it', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: HOUR - 9_000 });
+  const exchange = new Exchange();
+  exchange.holdsOwn = true;
+  const server = await start(exchange, freshFile());
+  const order = await buy(server);
+  vi.setSystemTime(HOUR - 30);
+  expect(await submit(server, order)).toMatchObject({ definite: true, accepted: true });
+  vi.setSystemTime(HOUR + 50);
+  server.venue.tick();
+  const charged = async () => {
+    await server.venue.settleFunding();
+    return (await server.venue.fundingPayments(ann.account, new Date(0))).value;
+  };
+  expect(await charged()).toEqual([]);
+  exchange.letGo();
+  await vi.waitFor(async () =>
+    expect(await charged()).toMatchObject([{ markPrice: a('400'), amount: a('-0.04'), periodAt: new Date(HOUR) }]),
+  );
 });
 
 // Catches: an order in a market that was let go, filled at the book from before that because it was still on its way.
