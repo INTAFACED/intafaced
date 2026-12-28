@@ -1,0 +1,6 @@
+for (const name of ['desks', 'payouts', 'record']) {
+  const answer = await page.goto(`https://${name}.local-test.invalid/`);
+  print(name, answer.status(), await page.title());
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${name}.png` }).catch(() => undefined);
+}
