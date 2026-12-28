@@ -7237,10 +7237,6 @@ const ANYWAY =
 const HEADING = /^(Can leave now|Spending, can leave now|# can leave your trading account)$/;
 /** Real faults of the app that these laws found, and lines that are true, each only in the states where it stands. Whoever repairs a fault takes its line out. */
 const KNOWN: readonly (readonly [view: RegExp, line: RegExp, only: RegExp])[] = [
-  // #19364
-  [/ trades$/, /^no (auto-sell|target)$/, /"orders|positions/],
-  [/ share BTC-PERP$/, /^none$/, /"orders|positions|"old"/],
-  [/^phone exit BTC/, /^Set a target$/, /"orders|positions/],
   // #19366
   [/ worth$/, /^(Every trade has its auto-(close|sell)|No trade is open)\.$/, /"orders/],
   // True: a day on which no trade ended.

@@ -24,6 +24,9 @@ export function Stops({
     all = useKnown(plug.positions) ?? [],
     list = useKept([all], () => [...all].sort((a, b) => Number(b.value) - Number(a.value)));
   if (!all.length) return null;
+  /** Nobody can say what stands there. A stop that this review sets anew is known without reading the old one. */
+  const unread = (p: (typeof all)[number], what: 'stop' | 'target'): boolean =>
+    p.guardsRead !== 'known' && !(what === 'stop' && now?.market === p.market && now.stop && now.stop !== p.stop?.trigger);
   const row =
     (what: 'stop' | 'target') =>
     (p: (typeof all)[number]): JSX.Element => {
@@ -31,6 +34,8 @@ export function Stops({
         e = p[what],
         at = mine ? now!.stop : (e?.trigger ?? null),
         brings = mine ? now!.brings : atExit(e),
+        blind = unread(p, what),
+        noun = what === 'stop' ? stopNoun(p.side) : 'target',
         b = baseOf(plug, p.market),
         m = marketsBy(plug).get(p.market) ?? null;
       return (
@@ -41,13 +46,15 @@ export function Stops({
           face={<Face of={b} share={m?.group === 'stock'} />}
           name={b}
           more={<span className={p.side === 'long' ? 'up' : 'down'}>{p.side}</span>}
-          warn={!at && what === 'stop'}
+          warn={!at && !blind && what === 'stop'}
           a={at ? priced(m, at) : ''}
           b={
-            at ? (
+            blind ? (
+              <span className="old">{at ? 'not checked' : `${noun} not read`}</span>
+            ) : at ? (
               <span className={tone(brings)}>{cash(brings, true)}</span>
             ) : (
-              <span className={what === 'stop' ? 'warn' : 'old'}>{what === 'stop' ? `no ${stopNoun(p.side)}` : 'no target'}</span>
+              <span className={what === 'stop' ? 'warn' : 'old'}>{`no ${noun}`}</span>
             )
           }
           c={at ? <Away id={p.market} to={at} /> : ''}
@@ -57,6 +64,7 @@ export function Stops({
   const sum = (what: 'stop' | 'target'): Dec | null => {
     // One that nobody can say is not left out of a sum that claims to be all of them.
     if (what === 'stop' && now?.stop && now.brings === null) return null;
+    if (list.some((p) => unread(p, what))) return null;
     const x = list.map((p) => (what === 'stop' && now?.market === p.market ? now!.brings : atExit(p[what])));
     return x.some((v) => v !== null) ? x.reduce<Dec>((a, v) => (v === null ? a : add(a, v)), '0') : null;
   };

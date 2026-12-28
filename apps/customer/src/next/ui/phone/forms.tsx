@@ -1389,7 +1389,9 @@ export function ExitForm({
                     : `${stopCap(p.coin ? 'coin' : p.side)} of ${a?.symbol ?? id}`
               : p.target
                 ? 'Move the target'
-                : 'Set a target'
+                : p.read === 'known'
+                  ? 'Set a target'
+                  : `Target of ${a?.symbol ?? id}`
           }
           sub={
             p.coin
