@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 
 /** The services as two people see them. Each answer is under the key it was asked with, as in the real one. */
 const w = vi.hoisted(() => {
@@ -870,10 +870,9 @@ describe('whose money it is', () => {
     const day = (await import('./then')).change('1D', 'everything');
     expect(day.read()).toMatchObject({ value: { misses: true } });
     const heard = vi.fn();
-    const stop = day.watch(heard);
+    onTestFinished(day.watch(heard));
     await vi.waitFor(() => expect(heard).toHaveBeenCalled(), 4_000);
     expect(day.read()).toMatchObject({ value: { misses: { trade: expect.any(Number) } } });
-    stop();
   });
   // Catches: "Checking…" for good beside a new account that has done nothing, or whose trades ended at exactly nothing.
   it.each([
