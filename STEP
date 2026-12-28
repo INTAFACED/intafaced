@@ -1,0 +1,13 @@
+const phone = await home('phone');
+const costs = ['what would a $1,000 trade cost me','what does a $1,000 BTC trade cost','what does a trade cost','was kostet mich ein Trade über 1.000 $','what would a $5,000 trade cost me'];
+const stays = ['buy $1,000 of BTC','what would a 10% drop cost me'];
+for (const [size, one] of [['laptop', t], ['phone', phone]]) {
+  let i = 0;
+  for (const q of [...costs, ...stays]) {
+    await one.page.goto(kit.PUBLIC + '/home'); await one.settle();
+    const early = i === 2; if (!early) await kit.wait(2500);
+    print(size, q, '→', String(await one.ask(q)).replace(/\s+/g,' ').slice(0,400));
+    if (early) { await kit.wait(6000); }
+    await one.snap('cost-' + size + '-' + (i++));
+  }
+}
