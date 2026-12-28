@@ -194,7 +194,6 @@ function Film({
   }, [on, over]);
   // Its turn: it plays from the start.
   useEffect(() => {
-    const v = video.current;
     if (!on) return;
     if (!comes()) {
       show(false);
