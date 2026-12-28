@@ -1,0 +1,26 @@
+// A short's auto-close, then a long's auto-sell: the card on Home and the answer in the search, on the laptop and the phone.
+const said = async (one, name) => {
+  await one.page.getByRole('region', { name, exact: true }).or(one.page.locator(`[aria-label="${name}"]`)).first().waitFor({ timeout: 60_000 });
+  return (await one.page.locator(`[aria-label="${name}"]`).first().innerText()).replace(/\s+/g, ' ');
+};
+for (const [way, stop, to, on, card] of [
+  ['short', 3043.1, 3043.1, 3060, 'Last auto-close'],
+  ['long', 3006.9, 3006.9, 2990, 'Last auto-sell'],
+]) {
+  print(way, await t[way]('ETH', 1000, { stop }));
+  await kit.price('ETH', to);
+  await new Promise((ok) => setTimeout(ok, 6000));
+  await kit.price('ETH', on);
+  print(await t.book());
+  for (const size of ['laptop', 'phone']) {
+    const one = await home(size);
+    print(size, 'CARD', await said(one, card));
+    await one.snap(`${way}-card-${size}`);
+    for (const [lang, ask] of [['en', 'what did my stop save me?'], ['de', 'was hat mir mein Stop gespart']]) {
+      print(size, lang, 'ANSWER', await one.ask(ask));
+      await one.snap(`${way}-${lang}-${size}`);
+      await one.page.keyboard.press('Escape');
+    }
+  }
+  t = await home('laptop');
+}
