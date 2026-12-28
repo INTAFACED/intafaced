@@ -30,3 +30,13 @@ export function CloseHalf({ market, symbol, go }: { market: string; symbol: stri
     </button>
   );
 }
+/** The places of buttons in a row, as long as it isn't read which of them come there. Nothing in them can be pressed. */
+export const Reads = ({ places }: { places: number }): JSX.Element => (
+  <>
+    {Array.from({ length: places }, (_, i) => (
+      <span key={i} className="reads" aria-hidden={i > 0 || undefined}>
+        reading…
+      </span>
+    ))}
+  </>
+);

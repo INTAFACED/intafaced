@@ -3194,18 +3194,11 @@ body {
   height: 56px;
   padding: 6px;
   border-radius: calc(11px * var(--k));
-  & button {
+  & :is(button, .reads) {
     flex: 1;
     --bh: 44px;
     --bf: 13.5px;
     --bp: 4px;
-  }
-  /* The place of buttons that come once it is read which. */
-  & .reads {
-    --bh: 44px;
-    --bf: 11px;
-    background: none;
-    color: var(--w3);
   }
   & .dots {
     flex: 0 0 44px;

@@ -1,5 +1,5 @@
 import { madeInCents } from '../../base/total.ts';
-import { CloseHalf } from '../columns/close-half.tsx';
+import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
 import { several, shareCovered } from '../../base/cover.ts';
@@ -285,12 +285,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
                     </button>
                   ),
                 )}
-                {free ? (
-                  // As wide as the buttons that come there, with the gaps between them.
-                  <span className="reads" style={{ flex: `${free} 1 ${(free - 1) * 6}px` }}>
-                    reading…
-                  </span>
-                ) : null}
+                <Reads places={free} />
               </>
             }
           />

@@ -1,4 +1,4 @@
-import { CloseHalf } from '../columns/close-half.tsx';
+import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
 import { alertStateLabel, hasPlace, isOpen } from '../../base/alerts.ts';
@@ -61,7 +61,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
     go = useGo(),
     stranger = useKnown(plug.who)?.as === 'visitor',
     unread = useCoinUnread(a?.symbol);
-  usePart(plug.holdings, (all) =>
+  const lies = usePart(plug.holdings, (all) =>
     a
       ? all
           .filter((h) => h.asset === a.symbol && !h.onItsWay)
@@ -84,6 +84,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
   // A long or a short belongs to the market his own trade is in, though more of it may be traded elsewhere.
   const market = p?.market ?? a.main,
     future = p?.market ?? a.future,
+    // Whether "Sell" stands before the others hangs on what they own: until that is read, those keep their places free.
+    waits = lies.is === 'loading' && Boolean(a.own || plug.money?.sale),
     both = future ? 'trade its price in both directions' : null,
     act = (w: string, page: Page, t = ''): JSX.Element => (
       <button key={w} type="button" className={t} {...leadsAtOnce(() => go(page))}>
@@ -95,8 +97,9 @@ export function Own({ id }: { id: string }): JSX.Element | null {
       <nav className="s-do" aria-label="What you can do">
         {can ? act('Buy', { k: 'swap', id, way: 'buy' }) : null}
         {sell ? act('Sell', { k: 'swap', id, way: 'sell' }) : null}
-        {future ? act('Long', { k: 'trade', id, market: future, side: 'long' }, 'up') : null}
-        {future ? act('Short', { k: 'trade', id, market: future, side: 'short' }, 'down') : null}
+        {waits ? <Reads places={future ? 3 : 1} /> : null}
+        {future && !waits ? act('Long', { k: 'trade', id, market: future, side: 'long' }, 'up') : null}
+        {future && !waits ? act('Short', { k: 'trade', id, market: future, side: 'short' }, 'down') : null}
         <button
           type="button"
           className="bell"

@@ -5,10 +5,10 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../base/known.ts';
 import { cell } from '../../live/cell.ts';
-import type { Holding, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
+import type { Account, Holding, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
-import { TradeCard } from '../glass/stage-own.tsx';
+import { Own, TradeCard } from '../glass/stage-own.tsx';
 import { PhoneCoin } from './coin.tsx';
 import { Opens } from './opens.ts';
 
@@ -56,6 +56,7 @@ function page(size: string | null = '1') {
     quote: () => quote,
     positions,
     holdings,
+    account: still(known(partial<Account>({ equity: '1000', free: '1000' }))),
     orders: still(known([])),
     dangers: still(known([])),
     trades: still(known([])),
@@ -66,12 +67,12 @@ function page(size: string | null = '1') {
   const box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box),
     open = vi.fn();
-  const draw = (what: 'phone' | 'laptop') =>
+  const draw = (what: 'phone' | 'row' | 'card') =>
     act(async () =>
       root.render(
         <HouseIs.Provider value={partial<House>({ plug, open })}>
           <Opens.Provider value={open}>
-            {what === 'phone' ? <PhoneCoin id="SOL" at={0} /> : <TradeCard market="SOL-PERP" a={sol} />}
+            {what === 'phone' ? <PhoneCoin id="SOL" at={0} /> : what === 'row' ? <Own id="SOL" /> : <TradeCard market="SOL-PERP" a={sol} />}
           </Opens.Provider>
         </HouseIs.Provider>,
       ),
@@ -93,9 +94,9 @@ it('gives no button of the phone’s bar a place that another one had while the 
   ] as const) {
     const p = page();
     await p.draw('phone');
-    expect(p.words(BAR)).toEqual(['reading…']);
+    expect(p.words(BAR)).toEqual(['reading…', 'reading…', 'reading…']);
     await act(async () => p.positions.set(known([])));
-    expect(p.words(BAR)).toEqual(['Buy', 'reading…']);
+    expect(p.words(BAR)).toEqual(['Buy', 'reading…', 'reading…']);
     // What isn't in the bar yet is behind the dots, and stays where it is there.
     await act(async () => p.box.querySelector<HTMLButtonElement>('.dots')!.click());
     expect(p.words('.c-more button')).toEqual(['Long', 'Short', 'Alert']);
@@ -116,6 +117,23 @@ it('gives no button of the phone’s bar a place that another one had while the 
   await p.end();
 });
 
+// Catches: the same in the row over the laptop's column (#19870).
+it('gives no button of the laptop’s row a place that another one had while the page was read', async () => {
+  for (const [owns, then] of [
+    [true, ['Buy', 'Sell', 'Long', 'Short']],
+    [false, ['Buy', 'Long', 'Short']],
+  ] as const) {
+    const p = page();
+    await p.draw('row');
+    expect(p.words('.s-do > :not(.bell)')).toEqual(['Buy', 'reading…', 'reading…', 'reading…']);
+    await act(async () =>
+      p.holdings.set(known(owns ? [partial<Holding>({ asset: 'SOL', where: 'trading', amount: '3', value: '180' })] : [])),
+    );
+    expect(p.words('.s-do > :not(.bell)')).toEqual(then);
+    await p.end();
+  }
+});
+
 // Catches: somebody whose holdings can't be read left without "Long" and "Short" in the bar.
 it('shows what can be done once an answer failed', async () => {
   const p = page();
@@ -132,7 +150,7 @@ it('shows what can be done once an answer failed', async () => {
 it('keeps the place of "Close half" on the laptop’s trade card, and opens nothing until its size is read', async () => {
   const p = page(null);
   p.positions.set(known([position]));
-  await p.draw('laptop');
+  await p.draw('card');
   const half = () => p.box.querySelector<HTMLButtonElement>('.half-size')!;
   expect(p.words('.g-lead nav button')).toEqual(['Close half', 'Close']);
   await act(async () => half().click());
