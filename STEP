@@ -1,0 +1,30 @@
+const phone = await open('phone');
+const said = async (tab) => tab.page.evaluate(() => {
+  const r = (s) => { const e = document.querySelector(s); return e && { top: Math.round(e.getBoundingClientRect().top), high: Math.round(e.getBoundingClientRect().height), says: e.innerText.replace(/\s+/g, ' ').slice(0, 200) }; };
+  return JSON.stringify({ needs: r('.home .needs'), trades: r('.home .trades'), idle: r('.home .needs-idle'), wh: r('.home .while') });
+});
+print(await phone.long('ETH', 1500, { stop: false }));
+await phone.go('/');
+await wait(5000);
+print('bare', await said(phone), await phone.snap('phone-needs'));
+print(await phone.close('ETH'));
+print(await phone.long('ETH', 1500, { stop: 2900 }));
+for (const n of [1, 2, 3]) {
+  await phone.go('/');
+  await wait(5000);
+  print('calm', n, await said(phone), await phone.snap('phone-calm-' + n));
+}
+await kit.price('ETH', 2890);
+await wait(8000);
+await phone.go('/');
+await wait(5000);
+print('sold', await said(phone), await phone.snap('phone-sold'));
+await phone.page.locator('.home .while').scrollIntoViewIfNeeded();
+print(await phone.snap('phone-sold-while'));
+await phone.go('/activity');
+await wait(3000);
+print(await phone.snap('phone-activity'));
+const mac = await open('laptop');
+await mac.go('/');
+await wait(5000);
+print('mac', await said(mac), await mac.snap('laptop-sold'));
