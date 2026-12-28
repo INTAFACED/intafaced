@@ -1,4 +1,10 @@
-await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await kit.wait(1500);
-await page.locator('.notices').evaluate((box) => { const one = (w, c) => { const d = document.createElement('div'); d.className = 'notice' + c; const s = document.createElement('span'); s.textContent = w; const b = document.createElement('button'); b.className = 'tool'; b.textContent = '×'; d.append(s, b); return d; };
- box.append(one('Size 50%', ' good'), one("What was sent in ETH never reached the exchange, and it can't any more. You can send it again.", ''), one('Your order did reach the exchange. Its stop at 1,500 did not stand there. Check the protection of your ETH.', ' good')); });
-print(await t.snap('desk-6-stack', { clip: { x: 400, y: 640, width: 640, height: 260 } }).catch(() => t.snap('desk-6-stack')));
+const ph = await home('phone');
+print(new URL(page.url()).pathname);
+// a small loss first: the open SOL trade is closed
+print(String(await t.close('SOL')).slice(0, 400));
+await kit.wait(2500);
+print('DESK', (await page.locator('.workArea').innerText()).replace(/\s+/g, ' ').match(/.{0,200}(differently|What if|Closed|closed).{0,200}/g));
+print(await t.snap('small-1-desk'));
+await t.go('/'); await kit.wait(4000);
+print('HOME', (await page.locator('.aside').innerText()).replace(/\s+/g, ' ').slice(0, 500));
+print(await t.snap('small-2-home'));
