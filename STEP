@@ -16,16 +16,15 @@ const dbl = async (name, btn) => {
   }
   print(out.join('\n'));
 };
-await page.evaluate(()=>{ window.__log=[]; addEventListener('pointerdown',e=>{const s=document.querySelector('.sh.on[data-page=markets]'); const hit=e.target.closest('button'); window.__log.push({t:Math.round(e.timeStamp), sheetTop:s?Math.round(s.getBoundingClientRect().top):null, still:s?s.dataset.still!==undefined:null, hit:(hit?.innerText||e.target.className||'').toString().replace(/\n/g,' ').slice(0,40)});},true); });
+await page.evaluate(()=>{ window.__log=[]; addEventListener('click',e=>{const s=document.querySelector('.sh.on[data-page=markets]'); window.__log.push({t:Math.round(e.timeStamp), top:s?Math.round(s.getBoundingClientRect().top):null, hit:((e.target.closest('button')?.innerText)||e.target.className||'').toString().replace(/\n/g,' ').slice(0,30)});},true); window.__down=[]; addEventListener('pointerdown',e=>window.__down.push(Math.round(e.timeStamp)),true); });
 const btn = page.locator('.ph .presses button:visible', {hasText:/^Buy$/}).first();
-for (const gap of [1,60,110,200,600]) {
+for (const gap of [80,120,160,80,120,160]) {
   const b = await btn.boundingBox(), x=b.x+b.width/2, y=b.y+b.height/2;
-  await page.evaluate(()=>window.__log.length=0);
-  const at = async (type, ts) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
-  await at('touchStart'); await at('touchEnd'); await page.waitForTimeout(gap); await at('touchStart'); await at('touchEnd');
-  await page.waitForTimeout(2000);
-  const s = await state(); const l = await page.evaluate(()=>window.__log);
-  print('asked '+gap+'ms; real '+(l[1].t-l[0].t)+'ms; sheet top then '+l[1].sheetTop+' still='+l[1].still+' hit="'+l[1].hit+'" -> '+short(s));
-  if (gap===60) await t.snap('home-buy-twice');
-  for (let i=0;i<3 && (await state()).length;i++) { await page.locator('.sh.on button[aria-label="Close this page"]').last().tap(); await page.waitForTimeout(1300); }
+  await page.evaluate(()=>{window.__log.length=0;window.__down.length=0;});
+  const send = (type) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+  const all=[send('touchStart')]; await new Promise(r=>setTimeout(r,30)); all.push(send('touchEnd')); await new Promise(r=>setTimeout(r,gap-30)); all.push(send('touchStart')); await new Promise(r=>setTimeout(r,30)); all.push(send('touchEnd')); await Promise.all(all);
+  await page.waitForTimeout(2500);
+  const s = await state(), l = await page.evaluate(()=>window.__log), d = await page.evaluate(()=>window.__down);
+  print('gap '+gap+'ms (seen '+(d[1]-d[0])+') clicks '+l.map(c=>'"'+c.hit+'" sheetTop='+c.top).join(' | ')+' -> '+s.map(z=>z.h.slice(0,24)).join(' > '));
+  for (let i=0;i<3 && (await state()).length;i++) { await page.locator('.sh.on button[aria-label="Close this page"]').last().tap(); await page.waitForTimeout(1500); }
 }
