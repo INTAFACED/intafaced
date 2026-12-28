@@ -42,6 +42,7 @@ import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
+import { inOurWords } from './our-words.ts';
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
 import { several } from './several.ts';
@@ -860,7 +861,7 @@ function ownTrades(s: Seen, names: Shelf, text: string): Group | null {
 }
 
 export function find(s: Seen, words: string): readonly Group[] {
-  const raw = ownMoney(words),
+  const raw = inOurWords(ownMoney(words)),
     text = reads(s, raw),
     names = marketsOf(s.plug),
     q = typedOf(text),
@@ -930,7 +931,8 @@ export function find(s: Seen, words: string): readonly Group[] {
   const alts = s.alternatives?.() ?? [];
   // What somebody wants to have is a purchase, and no question what it is worth.
   const typedDirect = wants(names, text) === text ? typedRow(s, names, expand(s, text)) : null;
-  const uniqueAlts = alts.length > 1 ? [...new Set([text.trim(), ...alts.map((a) => reads(s, ownMoney(a)).trim())].filter(Boolean))] : [];
+  const uniqueAlts =
+    alts.length > 1 ? [...new Set([text.trim(), ...alts.map((a) => reads(s, inOurWords(ownMoney(a))).trim())].filter(Boolean))] : [];
   // Competing ASR transcripts for payments/transfers/alerts (e.g. "send 50 to Alex" vs "send 15 to Alex") must never silently pick the first reading.
   let typedConflict: { question: string; choices: readonly { line: string; title: string; note: string }[] } | null = null;
   if (uniqueAlts.length > 1) {
@@ -1594,8 +1596,9 @@ export function byId(s: Seen, names: Shelf, id: string): Row | null {
   }
 }
 /** The same row as it is now, for a text that didn't change. Null: it is gone. */
-export function again(s: Seen, r: Row, raw: string): Row | null {
-  const text = reads(s, raw);
+export function again(s: Seen, r: Row, typed: string): Row | null {
+  const raw = inOurWords(typed),
+    text = reads(s, raw);
   if (r.id === 'question') return accountQuestion(s, marketsOf(s.plug), raw);
   if (r.id === 'line') {
     const now = lineRow(s, text, marketsOf(s.plug)),
