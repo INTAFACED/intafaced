@@ -112,6 +112,16 @@ export async function venueMoney(owner) {
   if (held.includes(null)) fail('unknown shape for balances');
   return held.reduce((a, b) => a + b, 0n);
 }
+/** Moves one price of a walk with --own-prices. The exchange fills what it reaches, and the page has it a moment later. */
+export async function price(coin, to) {
+  const r = await fetch(`${here.exchange}/test/set-mark`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ symbol: `${coin}-PERP`, price: String(to) }),
+  });
+  if (!r.ok) fail(`the price of ${coin} can't be moved to ${to}: only a walk with --own-prices has prices of its own`);
+  await wait(3000);
+}
 export const bookLine = ({ orders, positions }) =>
   `the exchange holds ${positions.map((p) => `${p.side} ${p.size} ${p.symbol}`).join(', ') || 'no position'} and ${
     orders
