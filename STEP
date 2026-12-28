@@ -22,12 +22,9 @@ const timed = async (p, press, screen, atExchange, most = 20000) => {
   return { ...w.at, exchange: has ? has - w.down : null };
 };
 const keep = (k, r) => { for (const [a, v] of Object.entries(r)) note(`${k} · ${a}`, v); };
-await fetch(kit.here.exchange + '/test/set-mark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'ETH-PERP', price: '3000' }) }); await kit.wait(2500);
-if (!pos(await book(), 'ETH')) await t.long('ETH', 2000, { stop: 2900 });
-if (!pos(await book(), 'BTC')) await t.short('BTC', 1000, { stop: false });
-print(kit.bookLine(await kit.venueBook(user)), await ex('/account-summary'));
-const Q = ['can I walk away', 'how much do I have', 'what would a $5,000 trade cost me', 'what comes next', 'what would a 10% drop cost me', 'when did I buy SOL'];
 await page.goto(kit.PUBLIC + '/home'); await t.settle();
-let i = 0; for (const q of Q) { const s = Date.now(); print('L', q, '=>', one(await t.ask(q), 420), Date.now() - s, 'ms'); await t.snap('q' + ++i); await page.keyboard.press('Escape'); await kit.wait(300); }
+await page.keyboard.press('Control+k'); await page.getByRole('combobox').last().pressSequentially('what would a 10% drop cost me'); await kit.wait(2500); await t.snap('drop'); print('L', one(await page.locator('body').innerText(), 1300));
+await page.keyboard.press('Escape'); await kit.wait(800); print('after Esc', one(await page.locator('body').innerText(), 300), await page.getByText('Back to now').count()); await t.snap('drop2');
+await page.goto(kit.PUBLIC + '/home'); await t.settle(); print('L', one(await t.ask('when did I buy SOL'), 400)); await t.snap('q6');
 const m = await home('phone'); await m.page.goto(kit.PUBLIC + '/home'); await m.settle();
-i = 0; for (const q of Q) { print('P', q, '=>', one(await m.ask(q).catch((e) => 'ERR ' + e.message), 300)); await m.snap('q' + ++i); }
+let i = 0; for (const q of ['can I walk away', 'how much do I have', 'what would a $5,000 trade cost me', 'what comes next', 'what would a 10% drop cost me', 'when did I buy SOL']) { print('P', q, '=>', one(await m.ask(q).catch((e) => 'ERR ' + e.message), 300)); await m.snap('q' + ++i); }
