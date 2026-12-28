@@ -1,10 +1,4 @@
 t = await open('phone'); page = t.page;
-const btn = page.locator('.smallerLine button'), box = page.getByRole('textbox', { name: 'Worth', exact: true });
-const amount = () => box.evaluate(e => e.value ?? e.innerText);
-print('after press', await amount(), await btn.getAttribute('aria-pressed'));
-await t.snap('form-pressed');
-await box.fill('800'); await page.waitForTimeout(700); print('typed', await amount(), await btn.getAttribute('aria-pressed'));
-await btn.click(); await page.waitForTimeout(700); print('press again', await amount(), await btn.getAttribute('aria-pressed'));
-await page.getByRole('button', { name: 'Review', exact: true }).click(); await page.waitForTimeout(6000);
-await t.snap('review');
-print(await page.getByRole('button').evaluateAll(a => a.map(b => (b.innerText||b.getAttribute('aria-label')||'').replace(/\n/g,' ').slice(0,40)).filter(Boolean).slice(-6).join(' | ')));
+const names = async () => print(await page.getByRole('button').evaluateAll(a => a.map(b => (b.innerText||b.getAttribute('aria-label')||'').replace(/\n/g,' ').slice(0,60)).filter(Boolean).slice(-5).join(' | ')));
+await page.getByRole('button', { name: 'Allow trading' }).click(); await page.waitForTimeout(10000);
+await names(); await t.snap('allowed');
