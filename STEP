@@ -1,0 +1,6 @@
+t = await home('phone'); page = t.page;
+print(await t.long('BTC', 1000, { stop: false }));
+print(await t.long('ETH', 500));
+await t.go('/'); await page.waitForTimeout(6000);
+await t.snap('phone-home-two-trades');
+print((await page.locator('body').innerText()).slice(0,2500));
