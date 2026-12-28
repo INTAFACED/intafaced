@@ -22,15 +22,17 @@ const timed = async (p, press, screen, atExchange, most = 20000) => {
   return { ...w.at, exchange: has ? has - w.down : null };
 };
 const keep = (k, r) => { for (const [a, v] of Object.entries(r)) note(`${k} · ${a}`, v); };
-const m = await home('phone'), p = m.page; m.draws(30); const cdp = await m.ctx.newCDPSession(p);
-const vb = (n) => p.getByRole('button', { name: n, exact: true }).filter({ visible: true }).last();
-const reqs = []; p.on('request', (r) => { if (r.method() === 'POST') reqs.push(['>', Date.now(), r.url().replace(kit.PUBLIC, '').slice(0, 60)]); }); p.on('response', (r) => { if (r.request().method() === 'POST') reqs.push(['<', Date.now(), r.url().replace(kit.PUBLIC, '').slice(0, 60)]); });
-for (const how of ['touch', 'mouse', 'touch']) {
-  await p.goto(kit.PUBLIC + '/coin/ETH'); await m.settle(); await vb('Long').tap().catch(async () => { await vb('More').tap(); await vb('Long').tap(); });
-  const s = p.getByRole('dialog', { name: /^Long / }).last(); await s.getByRole('button', { name: 'Worth', exact: true }).tap(); await s.getByRole('textbox', { name: 'Worth' }).fill('200'); await kit.wait(300); await s.getByRole('button', { name: 'Review', exact: true }).tap();
-  const h = p.getByRole('button', { name: /^Hold to/ }).last(); await h.waitFor(); await kit.wait(1500); reqs.length = 0; const b0 = pos(await book(), 'ETH')?.size;
-  const press = async () => { if (how === 'mouse') return h.click({ delay: 1200 }); const b = await h.boundingBox(); const pt = [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt }); await kit.wait(1200); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
-  const r = await timed(p, press, { out: `() => !!document.querySelector('.hold-it.out')`, answer: `() => /You asked for/.test([...document.querySelectorAll('[role=dialog]')].at(-1)?.innerText ?? '')` }, async () => { const z = pos(await book(), 'ETH')?.size; return z && z !== b0; });
-  const down = await p.evaluate(() => window.__w.down); print(how, r, reqs.map(([a, at, u]) => `${a}${at - down} ${u}`));
-}
-m.draws(0);
+const m = await home('phone'), p = m.page;
+print('book', kit.bookLine(await kit.venueBook(user)));
+await page.goto(kit.PUBLIC + '/home'); await t.settle(); t.draws(30);
+const homeText = async (q) => one(await q.locator('body').innerText(), 3000);
+print('BEFORE', one(await page.locator('main').first().innerText().catch(() => homeText(page)), 700));
+const st = (await book()).orders.find((o) => /ETH/.test(o.symbol)); const trig = Number(st.trigger?.price ?? st.trigger?.triggerPrice); print('stop at', trig);
+const t0 = Date.now(); const setp = fetch(kit.here.exchange + '/test/set-mark', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: 'ETH-PERP', price: String(Math.floor(trig * 0.995)) }) });
+let gone = null, seen = null, log = []; let last = '';
+while (Date.now() - t0 < 25000) { if (!gone && !pos(await book(), 'ETH')) gone = Date.now() - t0; const s = await homeText(page); const k = (s.match(/(Auto-sell|auto-sell|Last|sold|Sold|Needs you|Nothing needs|Your ETH|What now)[^$]{0,90}\$?[\d,.]*/g) || []).slice(0, 6).join(' ¦ '); if (k !== last) log.push([Date.now() - t0, last = k]); await kit.wait(100); if (Date.now() - t0 > 12000) break; }
+print('closed at the exchange after', gone); for (const l of log) print(l[0], one(l[1], 420));
+await t.snap('s-home'); print('AFTER', one(await homeText(page), 1500)); t.draws(0);
+await p.goto(kit.PUBLIC + '/home'); await m.settle(); await kit.wait(1500); await m.snap('s-phone'); print('PHONE', one(await homeText(p), 900));
+const fills = await ex('/fills', { since: '1970-01-01T00:00:00.000Z' }); print('FILLS', fills.length, fills.slice(0, 1).concat(fills.slice(-1)));
+print('BAL', await ex('/balances')); print('SUM', await ex('/account-summary'));
