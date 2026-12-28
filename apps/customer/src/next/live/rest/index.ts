@@ -10,19 +10,26 @@ import { weekFees } from '../money/rooms';
 import { change } from '../money/then';
 import { derive, live, map } from '../store';
 import { untold } from '../trades';
-import { find } from './help';
-import { isAbove, isBare, isUnderWay, isWeak, told, uncounted, valueOf, type ToldReads } from './told';
+import { isAbove, isBare, isUnderWay, isWeak, valueOf, type ToldReads } from './reads';
 
 const MOST = 6;
 const ALWAYS = ['How do auto-sell and auto-close work?', 'What does a trade cost?', 'How do I take money out?', 'What is liquidation?'];
 
 const moves = live(account.whose, (get) => map(get(passing), (rows) => movesOf(rows, Date.now())));
 
+/** What answers a question. Its file comes with the reader of sentences (`live/say/whole`), because the page stands without it. */
+export type Answers = Pick<typeof import('../say/whole'), 'find' | 'told' | 'uncounted'>;
+/** Those answers, or null while their file isn't here, and what a screen hears of it. */
+export interface Coming {
+  now(): Answers | null;
+  answers: NonNullable<Rest['answers']>;
+}
+
 /** Its sources are the reads every other screen has. */
-export function createRest(trades: ToldReads['trades'], preview: Plug['preview']) {
+export function createRest(trades: ToldReads['trades'], preview: Plug['preview'], coming: Coming) {
   const { who, positions, orders, past, events } = account;
   const reach = Date.parse(account.since);
-  return answersFrom({
+  const reads: ToldReads = {
     who,
     account: ownAccount,
     day: change('1D', 'place'),
@@ -41,15 +48,16 @@ export function createRest(trades: ToldReads['trades'], preview: Plug['preview']
     preview,
     reach,
     now: Date.now,
-  });
+  };
+  return { ...answersFrom(reads, coming.now), answers: coming.answers };
 }
 
-export function answersFrom(reads: ToldReads): Pick<Rest, 'find' | 'told' | 'paid' | 'uncounted' | 'asks'> {
+export function answersFrom(reads: ToldReads, by: Coming['now']): Pick<Rest, 'find' | 'told' | 'paid' | 'uncounted' | 'asks'> {
   return {
-    find,
-    told: (words) => told(reads, words),
+    find: (words) => by()?.find(words) ?? [],
+    told: (words) => by()?.told(reads, words) ?? null,
     paid: reads.paid,
-    uncounted: (words) => uncounted(reads, words),
+    uncounted: (words) => by()?.uncounted(reads, words) ?? null,
     /** Only what is true and known now makes a question. What couldn't be read makes none. */
     asks: derive((get): Known<readonly string[]> => {
       const now = <T>(one: Live<T>): T | null => valueOf({ read: () => get(one) });
