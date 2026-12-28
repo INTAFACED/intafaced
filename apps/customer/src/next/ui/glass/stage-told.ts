@@ -1378,9 +1378,12 @@ function missed(plug: Plug, t: string): Asked | null {
     return isChecked(plug, span, from)
       ? say(`Checking what changed ${from === null ? 'in 24 hours' : 'since you left'}…`, [], ['See all that happened', { k: 'away' }])
       : null;
-  const x = partsOf(b, 4);
+  const x = partsOf(b, 4),
+    when = since ?? (from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`);
   return say(
-    `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${since ?? (from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`)}`,
+    Number(b.made) === 0
+      ? `You made and lost ${b.still ? 'nothing' : 'less than a cent'} ${when}`
+      : `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${when}`,
     [
       ...x.each.map((c) => gain(c.name, c.made)),
       ...(x.more > 0 || Number(x.rest) ? [gain(x.name, x.rest)] : []),

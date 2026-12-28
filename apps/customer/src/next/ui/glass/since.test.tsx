@@ -205,7 +205,7 @@ test('after a sale no sum from before it stands on the card, its page or in an a
     sentence = /Your first trade at 13:03[^.]* isn’t in this sum\./;
   act(() => change.set(late('0', { from, trade })));
   for (const one of all()) {
-    expect(one).not.toMatch(/Checking|Nothing changed|in 24 hours/);
+    expect(one).not.toMatch(/Checking|Nothing changed|in 24 hours|You are up/);
     expect(one).toMatch(/since 13:04/i);
     expect(one).toMatch(sentence);
   }
