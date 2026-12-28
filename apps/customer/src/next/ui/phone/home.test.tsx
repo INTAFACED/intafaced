@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 /** Phone Home one-line regressions: late-arriving safe-money sentence on fresh load, reload, and returning from Money. */
+import { readFileSync } from 'node:fs';
 import { Activity, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { preprocessCSS, resolveConfig } from 'vite';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Hold, Holding, Known, Live, Plug, Position, Who } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
@@ -213,4 +215,51 @@ test.each([
   });
   const row = box.querySelector('.others');
   expect(row?.textContent).toMatch(new RegExp(`${words}(?!s)`));
+});
+
+// Catches: the sentence about a sold stop at the very edge of its card, because its room was written for warm cards only (#19785); no type or lint reads a style sheet.
+test('the one sentence and its button have the same room in a card that asks for nothing as in a warm one', async () => {
+  const { plug, times, lineNow, open } = makePlug(),
+    sheet = document.head.appendChild(document.createElement('style'));
+  cleanup.push(() => sheet.remove());
+  // happy-dom doesn't read a rule inside a rule, so the sheet is written out for a browser that doesn't either.
+  const file = `${import.meta.dirname}/phone.css`,
+    old = { transformer: 'lightningcss', lightningcss: { targets: { chrome: 100 << 16 } } } as const,
+    config = await resolveConfig({ configFile: false, css: old }, 'build');
+  sheet.textContent = (await preprocessCSS(readFileSync(file, 'utf8'), file, config)).code;
+  box.className = 'ph';
+  act(() => {
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, times })}>
+        <Opens.Provider value={open}>
+          <PhoneHome under={false} />
+        </Opens.Provider>
+      </HouseIs.Provider>,
+    );
+  });
+  const stands = (line: Line) => {
+    act(() => lineNow.set(known(line)));
+    const body = box.querySelector('.one-line-body')!,
+      style = (at: Element) => getComputedStyle(at),
+      copy = style(body.querySelector('.one-line-copy')!);
+    return {
+      card: body.closest('.pane')!.className,
+      room: [style(body).padding, style(body).display, style(body).gap],
+      type: [copy.fontSize, copy.lineHeight, copy.fontWeight],
+      button: style(body.querySelector('.one-line-cta')!).width,
+    };
+  };
+  const warm = stands(SAFE_SHORTFALL_LINE),
+    sold = stands({
+      ...SAFE_SHORTFALL_LINE,
+      id: 'sold:BTC-PERP',
+      moment: 'sold',
+      words: 'Your auto-sell sold at $60,000.',
+      button: 'OK',
+      press: { open: 'dismiss' },
+    });
+  expect(warm.card).toContain('warm');
+  expect(sold.card).not.toContain('warm');
+  expect(warm.room[0]).toBe('4px 16px 14px');
+  expect({ ...sold, card: '' }).toEqual({ ...warm, card: '' });
 });

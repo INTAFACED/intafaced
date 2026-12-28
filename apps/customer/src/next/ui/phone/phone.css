@@ -1190,6 +1190,9 @@ body {
   & .face:not(:has(.coin)) {
     color: rgb(var(--s));
   }
+}
+/* The sentence and its button stand alike in every card that holds them, warm or not. */
+.ph .one-line-pane {
   & .one-line-body {
     display: flex;
     flex-direction: column;
