@@ -1,19 +1,17 @@
 t = await open('phone'); page = t.page;
-print(await t.close('BTC', { half: true }));
-const buy = async (coin, name, usd) => {
+const buy = async (coin, name, sym, usd) => {
   await page.goto('https://app.local-test.invalid/coin/'+coin); await kit.settlePage(page);
-  const b = page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last();
-  await b.tap();
+  await page.getByRole('button',{name:'Buy',exact:true}).filter({visible:true}).last().tap();
   const form = page.getByRole('dialog', { name: 'Buy '+name, exact: true });
   const amount = form.getByRole('textbox', { name: /^You pay/ });
-  await amount.fill(String(usd)); await amount.blur();
-  const review = form.getByRole('button',{name:'Review',exact:true});
-  await kit.wait(1500); await review.tap(); await kit.wait(2500);
-  const sheet = page.getByRole('dialog').last();
-  print((await sheet.innerText()).replace(/\n+/g,' | ').slice(0,900));
-  const hold = sheet.getByRole('button',{name:/^Hold to buy/i});
-  if (!(await kit.vis(hold))) return print('no hold button');
+  await amount.fill(String(usd)); await amount.blur(); await kit.wait(1500);
+  await form.getByRole('button',{name:'Review',exact:true}).tap(); await kit.wait(2500);
+  const hold = page.getByRole('dialog').last().getByRole('button',{name:/^Hold to buy/i});
   await hold.click({delay:1300}); await kit.wait(6000);
-  print((await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,600));
+  print((await page.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(0,300));
 };
-await buy('HYPE','Hyperliquid',11);
+await buy('DOGE','Dogecoin','DOGE',1503);
+await buy('BTC','Bitcoin','BTC',27);
+await page.goto('https://app.local-test.invalid/home'); await kit.settlePage(page); await kit.wait(3000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500));
+await t.snap('phone-home-owned');
