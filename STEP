@@ -1,0 +1,6 @@
+const v = await kit.openTester({ size: 'phone', shotName: (x) => `vis3-${x}.webp` }); const q = v.page; await q.goto(kit.PUBLIC + '/home'); await kit.settlePage(q);
+await q.getByText(/Borrow a public account/).filter({ visible: true }).first().tap(); await q.getByText(/Account value/i).first().waitFor({ timeout: 12000 });
+const r = q.getByText(/What would you have done/).first(); await r.waitFor({ timeout: 8000 }); await r.tap(); await q.waitForURL(/replay/, { timeout: 6000 }); await kit.settlePage(q, 4000);
+await q.getByRole('button', { name: /^Set a stop/ }).tap(); await kit.wait(700); print('press', (await kit.pressable(q)).slice(0, 500));
+const go = q.getByRole('button', { name: /^(Set|Run|Play|Confirm|Show)/ }).filter({ visible: true }).last(); if (await go.count()) await go.tap({ timeout: 3000 }).catch((e) => print(e.message.slice(0, 120))); await kit.wait(900);
+const sk = q.getByRole('button', { name: /Skip/ }); if (await sk.first().isVisible().catch(() => false)) await sk.first().tap(); await kit.wait(1200); await v.snap('result'); print((await q.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 500));
