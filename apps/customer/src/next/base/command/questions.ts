@@ -46,6 +46,8 @@ export interface QuestionFacts {
   worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
   /** What the money is worth that a cross trade in each market shares (`behindEach` in `../aside.ts`). Null, or not there: not known, and no loss is said. */
   backingEquity?: Readonly<Record<MarketId, Dec | null>> | null;
+  /** Each list of markets has money of its own (`Account.together`), so what the trades of one can lose ends there. */
+  apart?: boolean;
 }
 
 export interface Reply {
