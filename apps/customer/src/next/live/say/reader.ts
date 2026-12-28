@@ -780,7 +780,8 @@ function theirOne(s: Mine, look: Look, all: readonly Market[], line: string, her
   return lines.length === 1 && lines[0]!.includes(p.market) && !lines[0]!.startsWith(way === 'long' ? 'short' : 'long ') ? then : now;
 }
 /** A question that stays, whoever is sure of what: it is about their money, or about what only they can say. */
-const STAYS_OPEN = /(?: the coin\?|coins too\?$|in dollars\?|is free|wrong side|at most|can come out|already|Taken back|isn’t possible)/;
+const STAYS_OPEN =
+  /(?: the coin\?|coins too\?$|in dollars\?|is free|wrong side|at most|can come out|already|Taken back|isn’t possible|^\d[\d.,]* [A-Z0-9]+, or (?:\$?\d))/;
 /** The learned reader alone, where it is as good as sure and the few words that decide an order say the same. */
 function learntAlone(
   s: Mine,

@@ -2,6 +2,8 @@
  * Plain questions that the wide answers would take for something else, so they are looked at first: which trade that ended went best, their coins without
  * the trade beside them, both together, how long a trade has been open, what an order costs when it fills. Null: it is none of these.
  */
+import { localeDate } from '@intafaced/i18n/display';
+
 import type { Market } from '../../plug';
 import { asPlain } from '../../base/command/shared-words';
 import { baseOf, cash, count, ENGLISH, GERMAN, marketFor, owned, past, statusOf, trade, w, waiting, type Fact, type Seen } from './facts';
@@ -73,7 +75,7 @@ export function theirFact(s: Mine, look: Look, all: readonly Market[], sentence:
     const offset = (s.dayOffsetMin ?? -new Date(x.now).getTimezoneOffset()) * 60_000,
       dayOf = (at: number): number => Math.floor((at + offset) / DAY),
       n = dayOf(x.now) - dayOf(held.since),
-      on = new Date(held.since + offset).toLocaleDateString(de ? 'de-DE' : 'en-US', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+      on = localeDate(held.since + offset, { day: 'numeric', month: 'long', timeZone: 'UTC' }, de ? 'de-DE' : 'en-US');
     return own(
       de
         ? `Dein ${trade(x, held)} ist seit ${n < 1 ? 'heute' : n === 1 ? 'gestern' : `${n} Tagen`} offen (${on}).`

@@ -98,6 +98,12 @@ export function withoutReason(typed: string): string {
       if (on && down !== up && new Set(why.map((x) => x.toLowerCase())).size === 1 && !NOT_SO.test(m['why']!))
         said = `${down ? 'short' : 'long'} ${why[0]!} with ${on['n']!}${on['then'] ?? ''}`;
     } else if (names(then).length || !why.length) said = then;
+    // "I'd rather own more Bitcoin, so buy me 0.002 coins if it falls to 47,200": the coin, at its price.
+    else if (
+      new Set(why.map((x) => x.toLowerCase())).size === 1 &&
+      /^(?:buy|kauf|get me|hol)(?!\p{L}).*(?<!\p{L})(?:coins?|münzen)(?!\p{L})/iu.test(then)
+    )
+      said = then.replace(/(?<!\p{L})(?:coins?|münzen)(?!\p{L})/iu, (x) => `${why[0]!} ${x}`).replace(IT, why[0]!);
     else if (new Set(why.map((x) => x.toLowerCase())).size === 1 && IT.test(then)) said = then.replace(IT, `my ${why[0]!} trade`);
     // "My brother says short oil, so 60 dollars short": what of, stands before it.
     else if (

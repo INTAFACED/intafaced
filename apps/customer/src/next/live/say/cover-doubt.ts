@@ -46,6 +46,10 @@ const ONE_OF_THEM = `${NAMES}(?:[- ](?:trades?|positions?|longs?|shorts?))?`,
     `(?<!\\p{L})(?<!(?:not|nicht|don[’\\x27]?t) )(?:lass(?:e|en|t)?|behalte?n?|leave|keep|except(?: for)?|apart from|besides|außer|ausser|bis auf) (?:(?:just|only|nur|bloß|both|beide[n]?|bitte|please|mir) )*${THEIRS}(?<x>${ONE_OF_THEM}(?:(?:, and |, | and | und | & )${THEIRS}${ONE_OF_THEM})*)(?! (?:raus|zu|gehen|go|weg|los|fallen|verkaufen|schließen|schliessen|close|coins?|münzen|spot|trade|long|short))(?!\\p{L})`,
     'giu',
   ),
+  OWN_IT = w(
+    'spot|to own|just own|own (?:a|some|it|them)|outright|real|actual|echte[nrsm]?|coins? itself|zum (?:behalten|halten)|(?:in|im) (?:meinen )?bestand',
+  ),
+  TRADES = w('\\p{L}*trades?|positions?|longs?|shorts?|leveraged?|\\p{L}*hebel\\p{L}*|\\d+x|futures?|perps?|bets?|wette\\p{L}*|margin'),
   BY_STAKE = w(
     '(?:größte[nrms]?|höchste[nrms]?|meiste[nrms]?|biggest|largest|highest|most) (?:einsatz|eigene[ns]? geld|margin|stake|of my own money|own money|money in(?: it)?)',
   ),
@@ -98,6 +102,10 @@ export function doubt(
     const top = [...s.pos].sort((a, b) => Number(mul(b.cost, a.lev) - mul(a.cost, b.lev) > ZERO) * 2 - 1)[0];
     if (top && top.market !== most) return { words: 'The most of your own money, or the biggest one?', next: [top.market, most].map((m) => lines[0]!.replace(most, m)) }; // prettier-ignore
   }
+  // "I'd rather own a bit more spot Bitcoin, 0.002 coins": the coin, and no trade.
+  const perp = lines.length === 1 ? /^(?:if [^,]*, )?(?:long|short) (?:exactly [\d.]+ )?(\S+)-PERP(?= |$)/.exec(lines[0]!)?.[1] : undefined;
+  if (perp && OWN_IT.test(sentence) && !TRADES.test(sentence) && all.some((m) => m.kind === 'spot' && m.base === baseOf(`${perp}-X`)))
+    return { words: `The ${baseOf(`${perp}-X`)} coin itself, or a trade in it?` };
   // "My Solana long is 400 dollars too big": then no more of it.
   if (lines.some((l) => /^(?:long|short|buy) /.test(l)) && TOO_BIG.test(sentence) && !MORE.test(sentence))
     return { words: 'How much of it should go?' };
@@ -110,9 +118,11 @@ export function doubt(
     const n = parse(much[2]!),
       // In figures: "a hundred of Link" is money to everybody.
       of = [...sentence.matchAll(new RegExp(`(?<![\\d.,$€%])(?<n>${FIG}) (?:of|von) (?:the |some )?(?=${NAMES}(?!\\p{L}))`, 'giu'))],
-      same = of.some((m) => /^\d+(?:\.\d+)?$/.test(plain(m.groups!['n']!)) && parse(plain(m.groups!['n']!)) === n);
+      same = of.some((m) => /^\d+(?:\.\d+)?$/.test(plain(m.groups!['n']!)) && parse(plain(m.groups!['n']!)) === n),
+      // "Ether, say fifty".
+      say = /(?<!\p{L})(?:say|sagen wir(?: mal)?) (?:\p{L}+|\d[\d.,]*)[\s.!?]*$/iu.test(sentence) && / \$[\d.]+$/.test(lines[0]!);
     // So many that nobody here could pay for them: dollars.
-    if (same && !(s.money && s.money.equity > ZERO && mul(n, price) > mul(s.money.equity, parse('3'))))
+    if ((same || say) && !(s.money && s.money.equity > ZERO && mul(n, price) > mul(s.money.equity, parse('3'))))
       return {
         words: `${text(n)} ${baseOf(much[1]!)}, or $${text(n)} of it?`,
         next: [lines[0]!.replace(` ${much[1]!} $${much[2]!}`, ` exactly ${much[2]!} ${much[1]!}`), lines[0]!],

@@ -148,11 +148,16 @@ export function counter(
       const pos = s.pos.find((x) => x.market === guard),
         from = [pos ? div(pos.cost, pos.size) : null, look.mark(guard)].filter((x): x is Amount => !!x && x > ZERO);
       // Half of what they put in, taken for half of the price.
-      for (const m of figured.matchAll(OF_MARGIN)) {
-        const share = parse(m.groups!['n']!.replace(',', '.'));
+      const shares = [...figured.matchAll(OF_MARGIN)].map((m) => parse(m.groups!['n']!.replace(',', '.')));
+      for (const share of shares) {
         for (const e of ends)
           for (const f of from)
-            if (share > ZERO && abs(div(abs(e.at - f), f) * 100n - share) * 100n < share)
+            if (
+              share > ZERO &&
+              // The other of the two shares, with the leverage worked in, comes to the same.
+              !(pos && shares.some((o) => o !== share && abs(div(abs(e.at - f), f) * 100n - div(o, pos.lev)) * 100n < share)) &&
+              abs(div(abs(e.at - f), f) * 100n - share) * 100n < share
+            )
               return { words: `${text(share)}% of the price, or of your margin?` };
       }
       for (const m of figured.matchAll(MADE)) {
@@ -180,7 +185,7 @@ export function counter(
   if (lines.length === 1 && /^close \S+$/.test(lines[0]!) && MANY_OF_THEM.test(sentence)) {
     const won = /winn|gewinn|profit|plus|green|grün/iu.test(MANY_OF_THEM.exec(sentence)![0]),
       those = s.pos.filter((p) => (p.profit ?? ZERO) !== ZERO && (p.profit ?? ZERO) > ZERO === won);
-    if (!s.unread && those.length > 1 && !NAMED.test(sentence)) return { words: 'All of them, or that one only?', next: [...those.slice(0, 3).map((p) => `close ${p.market}`)] }; // prettier-ignore
+    if (!s.unread && those.length > 1 && !NAMED.test(sentence)) return { words: 'All of them, or that one only?', next: those.slice(0, 3).map((p) => `close ${p.market}`) }; // prettier-ignore
   }
   // "Of what is in the Solana trade I want a hundred dollars back": it comes out, and none goes in.
   if (

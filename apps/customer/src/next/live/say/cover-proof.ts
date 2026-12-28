@@ -427,7 +427,9 @@ export function proven(
           ((g.is === 'N' || g.is === 'D') && s.orders.some((o) => o.price && f.does !== 'open' && parse(o.price) === g.v)),
       )
     )
-      return ask(`I can’t place “${text(g.v)}${g.is === 'C' ? '%' : g.is === 'X' ? 'x' : ''}”. Is it the amount, the price or the stop?`);
+      return facts.length === 1 && facts[0]!.line.startsWith('flip ') && /stopp?(?!\p{L})/iu.test(sentence)
+        ? ask('A flip goes on its own. Turn it round first, then set the stop for the new side.')
+        : ask(`I can’t place “${text(g.v)}${g.is === 'C' ? '%' : g.is === 'X' ? 'x' : ''}”. Is it the amount, the price or the stop?`);
   }
   for (const f of facts)
     for (const [slot, v] of slots(f)) {
