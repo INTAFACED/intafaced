@@ -1,6 +1,6 @@
-print(await t.long('GOLD', 500, {leverage: 5}));
+await t.snap('desk-positions');
+await page.getByText('Home',{exact:true}).first().click(); await page.waitForTimeout(2000);
 await t.go('/money'); await page.waitForTimeout(4000);
-await t.snap('money-3');
 await page.getByRole('button',{name:/^Behind your trades/}).click(); await page.waitForTimeout(1200);
 await t.snap('money-behind');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/long|short|Behind|Free|Kept|keeps|Can leave/i.test(x)).join(' | ').replace(/\n/g,' '));
+print((await page.getByRole('button').allInnerTexts()).filter(x=>/long|short|Behind|Free|Kept|keeps|Can leave|Everything/i.test(x)).join(' | ').replace(/\n/g,' '));
