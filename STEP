@@ -1,9 +1,4 @@
-const flat = (s) => s.replace(/\s+/g, ' ');
-// the three slower jobs, on our side: from the press to the answer on screen
-await page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await kit.settlePage(page); await kit.wait(1500);
-const mk = Number(flat(await page.locator('body').innerText()).match(/ETH-PERP ([0-9.,]+)/)[1].replace(/,/g, ''));
-const r = (x, p) => String(Number(x.toPrecision(p)));
-print('limit', String(await t.long('ETH', 300, { limit: r(mk * 0.99, 5), stop: false }).catch((e) => 'ERR ' + flat(e.message).slice(0, 300))).slice(0, 200));
-await kit.wait(1000); print(await t.snap('drag-0'));
-const marks = await page.evaluate(() => [...document.querySelectorAll('.chart *, [class*=mark]')].filter((e) => /Stop|Buy|Entry/.test(e.textContent ?? '') && e.children.length < 4).slice(0, 20).map((e) => { const b = e.getBoundingClientRect(); return [e.tagName, String(e.className).slice(0, 60), (e.textContent ?? '').slice(0, 40), Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; }));
-print(marks);
+const cp = await import('node:child_process'); const sh = (c) => cp.spawnSync('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
+print(sh('cd apps/customer && grep -rnE "mouse\\.(down|move|up)" tests/real-app/*.mjs | cut -c1-200 | head -40'));
+print(sh('cd apps/customer/src/next && grep -rn "Leaves\\|can leave now" ui/desk ui/glass ui/phone ui/columns --include=*.tsx --include=*.ts | grep -v test | cut -c1-200 | head -30'));
+print(sh('cd apps/customer/src/next && cat ui/desk/Review.tsx | head -420'));
