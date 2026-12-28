@@ -1,7 +1,5 @@
 t = await open('laptop'); page = t.page;
-await page.goto('https://app.local-test.invalid/home'); await kit.settlePage(page); await kit.wait(3000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500));
-await t.snap('laptop-home');
-await page.goto('https://app.local-test.invalid/money'); await kit.settlePage(page); await kit.wait(4000);
-print('MONEY: '+(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3000));
-await t.snap('laptop-money');
+await page.getByRole('button', { name: /hide|amounts|Your account/i }).filter({visible:true}).first().waitFor();
+print((await page.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(x=>x.getAttribute('aria-label')||x.innerText).filter(Boolean).slice(0,14))).join(' ; '));
+await page.getByRole('button', { name: /hide/i }).filter({visible:true}).first().click(); await kit.wait(1500);
+await t.snap('laptop-money-veiled');
