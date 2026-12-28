@@ -1,18 +1,1 @@
-await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /^ETH sold1\.2895/ }).filter({visible:true}).first().click();
-await page.waitForTimeout(2000);
-await page.evaluate(() => {
-  window.__r = { seen: [], t0: 0, drawn: 0 };
-  const vis = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
-  document.addEventListener('click', (e) => { if (/done it differently/i.test(e.target.textContent)) window.__r.t0 = performance.now(); }, true);
-  new MutationObserver(() => {
-    if (!window.__r.t0) return;
-    for (const e of document.querySelectorAll('.rp-state-msg')) if (vis(e) && !window.__r.seen.includes(e.textContent)) window.__r.seen.push(e.textContent);
-    if (!window.__r.drawn && [...document.querySelectorAll('[class*=rp] canvas, .rp-desk canvas')].some(vis)) window.__r.drawn = performance.now() - window.__r.t0;
-  }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
-});
-await page.getByRole('button', { name: /done it differently/i }).filter({visible:true}).first().click();
-await page.waitForTimeout(8000);
-print(await page.evaluate(() => ({ url: location.pathname, seen: window.__r.seen, drawn: Math.round(window.__r.drawn), rp: [...new Set([...document.querySelectorAll('[class^=rp]')].map(e=>e.className.split(' ')[0]))].slice(0,30) })));
-await t.snap('replay-from-activity');
-print((await page.locator('body').innerText()).slice(0,900));
+print(await page.evaluate(() => performance.getEntriesByType('resource').map(e=>e.name.split('/').pop()).filter(n=>/\.(js|css)/.test(n)&&/desk|index|chart|replay/i.test(n))));
