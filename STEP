@@ -1,0 +1,13 @@
+const borrow = page.getByRole('button', { name: /Borrow a public account/ }).first();
+await borrow.waitFor({ timeout: 40000 });
+await borrow.click();
+const line = page.locator('button.ft-query', { hasText: /had ten costly minutes: / }).first();
+await line.waitFor({ timeout: 110000 });
+print((await page.locator('.ft-source').innerText()).replace(/\s+/g, ' '), '||', await line.innerText());
+await line.scrollIntoViewIfNeeded();
+await t.snap('home');
+await line.click();
+await page.getByText(/The next ten minutes are hidden|What would you have done/).first().waitFor({ timeout: 60000 });
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700));
+await t.snap('replay');
