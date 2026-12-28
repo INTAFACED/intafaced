@@ -1,0 +1,6 @@
+await t.go('/'); await page.waitForTimeout(12000); await t.snap('home');
+await page.getByRole('button', {name: 'Markets', exact: true}).or(page.getByRole('link', {name: 'Markets', exact: true})).first().click(); await page.waitForTimeout(12000);
+await t.snap('markets');
+print(page.url());
+const marks = await page.evaluate(() => [...document.querySelectorAll('[title*="New York"], [aria-label*="New York"]')].slice(0,6).map(e => ({tag:e.tagName, title:e.getAttribute('title'), al:e.getAttribute('aria-label'), row:(e.closest('button,a,tr,li')?.innerText||'').replace(/\s+/g,' ').slice(0,90)})));
+print(marks);
