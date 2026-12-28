@@ -433,6 +433,74 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
     expect(gone.outcome).toMatchObject({ ok: false, words: 'One-minute prices for TSLA are not available on this exchange.' });
   });
 
+  // Catches: an isolated trade's margin worked out again as cost ÷ leverage, which leaves out its opening fee, how far the mark was from the fill, and what was added since.
+  it('starts an isolated trade with what the exchange had set aside at that minute, and says so where that was not written down', async () => {
+    const t0 = Date.parse('2026-12-26T08:00:00Z');
+    const w = world({ now: '2026-12-26T08:00:10Z', start: '20000' });
+    worlds.push(w);
+    const trader = person('own-margin-trader');
+    const symbol = 'xyz:TSLA-PERP';
+    const stood = async () => {
+      const position = (await w.venue.positions(trader.account)).value.find((p) => p.symbol === symbol);
+      if (!position) throw new Error('the trade is not there');
+      return { margin: position.margin, free: (await w.venue.accountSummary(trader.account)).value.free };
+    };
+
+    // The mark is ahead of the fill, so cost ÷ leverage is wrong by that and by the fee.
+    w.live('xyz:TSLA', { bid: '400', ask: '400', mark: '400.4' });
+    await send(w, trader, market('buy', { symbol, amount: '10', price: '410' }));
+    const openedAt = w.now;
+    const once = await stood();
+    w.now = Date.parse('2026-12-26T08:03:20Z');
+    w.live('xyz:TSLA', { bid: '398', ask: '398', mark: '398.1' });
+    await send(w, trader, market('buy', { symbol, amount: '5', price: '410' }));
+    const twice = await stood();
+    w.now = Date.parse('2026-12-26T08:15:30Z');
+    w.live('xyz:TSLA', { bid: '390', ask: '390', mark: '390' });
+    await send(w, trader, market('sell', { symbol, amount: '15', price: '380', reduceOnly: true }));
+    const closedAt = w.now;
+    w.now = Date.parse('2026-12-26T08:29:00Z');
+
+    /** The costliest ten minutes are those in which the price falls: $1 a minute from `fallsAt` on. */
+    const replayed = async (scope: string, fallsAt: number) => {
+      w.opens.length = 0;
+      w.opens.push(
+        ...makeBtcCandles(t0 - 60 * MINUTE_MS, 60, () => ({ o: '400', h: '400.5', l: '399.5', c: '400' })),
+        ...makeBtcCandles(t0, 29, (i) => {
+          const at = (m: number) => 400 - Math.min(10, Math.max(0, m - fallsAt));
+          return { o: String(at(i)), h: String(at(i) + 0.5), l: String(at(i + 1) - 0.5), c: String(at(i + 1)) };
+        }),
+      );
+      await w.venue.replayOwnAccount(scope, trader.account, { kind: 'start', trade: { symbol, openedAt, closedAt } });
+      const settled = await waitDone(() => w.venue.replayOwnAccount(scope, trader.account, { kind: 'poll' }));
+      if (!settled.outcome?.ok) throw new Error(settled.outcome?.words ?? 'no outcome');
+      return settled.outcome.scenario;
+    };
+    const guessed = 'so it is estimated from its entry and leverage';
+
+    // After the first purchase only, and after both.
+    for (const [scope, fallsAt, size, then] of [
+      ['own:u10:once', 1, '10', once],
+      ['own:u10:twice', 5, '15', twice],
+    ] as const) {
+      const sc = await replayed(scope, fallsAt);
+      expect(sc.startMs).toBe(t0 + fallsAt * MINUTE_MS);
+      expect(sc.positions).toMatchObject([{ symbol, marginMode: 'isolated', size: a(size), margin: then.margin }]);
+      expect(sc.free).toBe(then.free);
+      expect(sc.gaps.join(' ')).not.toContain(guessed);
+    }
+
+    // A trade from before the exchange wrote it down.
+    w.restart(() => {
+      const db = new DatabaseSync(w.path);
+      db.exec('DELETE FROM own_margins');
+      db.close();
+    });
+    const older = await replayed('own:u10:older', 5);
+    expect(older.positions[0]?.margin).not.toBe(twice.margin);
+    expect(older.gaps.join(' ')).toContain(guessed);
+  });
+
   // Catches: long trade (>4h) closed many hours ago searching only the last 4 hours before now instead of inside the trade.
   it('searches strictly inside a long closed trade (>4h) even when now is many hours after its close', async () => {
     const openBase = Date.parse('2026-12-26T00:00:00Z');
