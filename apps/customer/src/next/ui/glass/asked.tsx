@@ -23,7 +23,7 @@ import { Picture } from '../safe/picture.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
 import { became, told } from './since.ts';
-import { formsOf, namedIn } from './stage-ask.ts';
+import { asksSafe, formsOf, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
@@ -130,6 +130,8 @@ export function useAskedTime(plug: Plug, text: string): object {
     stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
     risks = useLive<unknown>(risk ? (plug.dangers ?? NEVER) : NEVER),
+    needsMe = asksSafe(t),
+    safe = useLive<unknown>((needsMe && plug.safeMoney?.status) || NEVER),
     gaps = useLive<unknown>(risk ? (plug.money?.gaps ?? NEVER) : NEVER),
     markets = useLive<unknown>(risk ? plug.markets : NEVER),
     /** What somebody has is told with the places that weren't read, so the answer changes as soon as one of them answers or falls silent. */ mine =
@@ -144,8 +146,8 @@ export function useAskedTime(plug: Plug, text: string): object {
     by = past ? /\b(?:best|worst|biggest|greatest)\b.*\b(week|month)\b/i.exec(t)?.[1]?.toLowerCase() : undefined,
     booked = useLive<unknown>((past && plug.money?.days?.('ALL')) || NEVER),
     whole = useLive<unknown>((by && plug.money?.days?.('ALL', by as 'week' | 'month')) || NEVER);
-  return useKept([time, trade, stops, holdings, risks, gaps, markets, unread, paidFor, events, booked, whole], () =>
-    risk || mine || pays || past ? {} : time,
+  return useKept([time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole], () =>
+    risk || needsMe || mine || pays || past ? {} : time,
   );
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */

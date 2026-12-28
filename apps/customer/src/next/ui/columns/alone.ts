@@ -4,7 +4,7 @@
  * stop or an order is another one, and every few minutes, because a program can be let in elsewhere.
  */
 import { useEffect, useState } from 'react';
-import { safeShortWords, safeUnread } from '../../base/safe-short.ts';
+import { safeAgainst } from '../../base/safe-short.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { useCovered } from '../../base/veil.ts';
 import type { Live, Plug } from '../../plug.ts';
@@ -59,8 +59,7 @@ const CLEAR: SafeNote = { clear: true, words: '' };
 /** The same shortfall as in "Am I safe?". Not read yet, or not readable: no all-clear either, and nothing is said of an amount. */
 export function useSafeNote(plug: Plug): SafeNote {
   const source = plug.safeMoney?.status,
-    // Null: nobody can say. Empty: none was ever set, or it is covered.
-    said = usePart(source ?? NONE, (s) => (s.coming || safeUnread(s) ? null : (safeShortWords(s, false) ?? ''))),
+    said = usePart(source ?? NONE, safeAgainst),
     short = said.is === 'known' ? said.value : null,
     words = useCovered(short ? `${short}. ` : '');
   return !source || short === '' ? CLEAR : { clear: false, words };

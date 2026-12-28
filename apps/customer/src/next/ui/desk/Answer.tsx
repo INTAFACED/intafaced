@@ -65,7 +65,7 @@ function Said({ told, children }: { told: NonNullable<ReturnType<typeof toldOf>>
 function Safe({ asked, clear }: { asked: string; clear: () => void }) {
   const p = usePlug(),
     home = useHome();
-  for (const feed of [p.positions, p.orders, p.dangers, p.holdings]) useFeed<unknown>(feed);
+  for (const feed of [p.positions, p.orders, p.dangers, p.holdings, p.safeMoney?.status ?? NEVER]) useFeed<unknown>(feed);
   if (!home) return <div className="pending">Searching…</div>;
   const told = home === 'missing' ? null : home.toldOf(p, asked);
   return told ? <Said told={told} /> : <NoMatches asked={asked} clear={clear} />;

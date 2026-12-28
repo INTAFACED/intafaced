@@ -33,3 +33,5 @@ export function safeShortWords(
 /** Safe money is set, and nobody can say where it lies. */
 export const safeUnread = ({ target, outsideSafe }: Pick<SafeMoneyStatus, 'target' | 'outsideSafe'>): boolean =>
   valid(target) && cmp(target, '0') > 0 && outsideSafe === null;
+/** What speaks against an all-clear. Null: nobody can say, so there is none. Empty: none was ever set, or it is covered. */
+export const safeAgainst = (s: SafeMoneyStatus): string | null => (s.coming || safeUnread(s) ? null : (safeShortWords(s, false) ?? ''));
