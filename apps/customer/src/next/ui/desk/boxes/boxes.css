@@ -25,6 +25,15 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     contain: layout style;
   }
+  /* A chart whose width changes hangs on its right side, where the prices are. Not in the animation: that would lay out every picture anew. */
+  & .box:is([data-way='wider'], [data-way='narrower']) .plot > canvas {
+    left: auto;
+    right: 0;
+  }
+  /* What gets narrower stands outside of its box until the box is as wide as it is seen. */
+  & .box[data-way='narrower'] :is(.chart, .plot) {
+    overflow: visible;
+  }
   & :is(.went, .box[data-way]) [role='tooltip'] {
     display: none;
   }

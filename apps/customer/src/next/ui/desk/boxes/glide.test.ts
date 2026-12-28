@@ -23,12 +23,19 @@ const seen = (id: string): Rect => {
 const wayOf = (id: string): string | undefined =>
   runs.find((r) => r.el === box(id) && r.state !== 'idle' && r.at < r.long && r.frames[0]?.transform)?.frames[0]!.transform as
     string | undefined;
-const pass = (ms: number): void => {
+let asked: FrameRequestCallback[] = [];
+/** One picture, which took so long. */
+const draw = (ms = 0): void => {
   now += ms;
   for (const r of runs) if (r.state === 'running') r.at = Math.min(r.long, r.at + ms);
   for (const r of runs) if (r.state === 'running' && r.at >= r.long) r.state = 'finished';
+  for (const f of asked.splice(0)) f(now);
 };
-function stand(all: Record<string, Rect | null>, glides = true, turned = false): void {
+const pass = (ms: number): void => {
+  for (let left = ms; left > 0; left -= 10) draw(Math.min(left, 10));
+};
+/** `drawn`: the two heavy pictures of the new desk are over. */
+function stand(all: Record<string, Rect | null>, glides = true, turned = false, drawn = true): void {
   for (const [id, rect] of Object.entries(all)) {
     let el = box(id);
     if (!el) {
@@ -41,6 +48,7 @@ function stand(all: Record<string, Rect | null>, glides = true, turned = false):
     glide.put(id, el, id.replace(/\d+$/, ''), rect);
   }
   glide.go(page, glides, turned);
+  for (let i = 0; drawn && i < 2; i++) draw();
 }
 /** A finger on the button of a box, down and up. What the button heard. */
 function press(id: string, more: { early?: number; key?: boolean } = {}): string[] {
@@ -65,9 +73,10 @@ beforeEach(() => {
   now = T0;
   calm = false;
   runs = [];
+  asked = [];
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   vi.spyOn(window, 'matchMedia').mockImplementation(() => partial<MediaQueryList>({ matches: calm }));
-  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((f) => (f(now), 0));
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((f) => asked.push(f));
   Element.prototype.animate = function (frames, how) {
     const o = how as KeyframeAnimationOptions,
       run: (typeof runs)[number] = {
@@ -226,6 +235,7 @@ it('lets the desk go on when the finger lifts somewhere else, and holds nothing 
   button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
   expect(runs.some((r) => r.state === 'paused')).toBe(true);
   window.dispatchEvent(new Event('blur'));
+  draw();
   expect(runs.some((r) => r.state === 'paused')).toBe(false);
 });
 
@@ -269,4 +279,48 @@ it('tells a box that it went away from under the pointer, and leaves one alone t
   expect(left).not.toHaveBeenCalled();
   stand({ book1: { x: 600, y: 0, w: 200, h: 400 }, chart1: { x: 0, y: 0, w: 600, h: 400 } });
   expect(left).toHaveBeenCalledTimes(1);
+});
+
+it('sets out when the heavy pictures are drawn, and takes no press on an order before the new desk was seen', () => {
+  first();
+  stand({ chart1: WIDE, ticket1: SMALL }, true, false, false);
+  draw(600);
+  expect(press('ticket1')).toEqual(['pointerup']);
+  draw(300);
+  expect(runs.map((r) => r.at)).toEqual(runs.map(() => 0));
+  expect(runs.every((r) => r.state === 'running')).toBe(true);
+  pass(GLIDE);
+  expect(wayOf('ticket1')).toBeUndefined();
+  expect(press('ticket1')).toEqual(['pointerup']);
+  pass(MEANT - GLIDE + 1);
+  expect(press('ticket1')).toEqual(ALL);
+  // Nobody glides here, and the picture is as late.
+  calm = true;
+  stand({ chart1: LEFT, ticket1: RIGHT }, true, false, false);
+  draw(600);
+  expect(press('ticket1')).toEqual(['pointerup']);
+  draw(10);
+  pass(MEANT + 1);
+  expect(press('ticket1')).toEqual(ALL);
+});
+
+it('stands at once when the machine is too slow to show the way', () => {
+  first();
+  stand({ chart1: WIDE, ticket1: SMALL });
+  for (const ms of [16, 16, 16]) draw(ms);
+  expect(wayOf('chart1')).toBeDefined();
+  draw(140);
+  expect(wayOf('chart1')).toBeUndefined();
+});
+
+it('waits for a finger that came down before it set out', () => {
+  first();
+  stand({ chart1: WIDE, ticket1: SMALL }, true, false, false);
+  const button = box('chart1').querySelector('button')!;
+  button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  pass(2000);
+  expect(runs.map((r) => r.at)).toEqual(runs.map(() => 0));
+  button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+  pass(GLIDE + 20);
+  expect(wayOf('chart1')).toBeUndefined();
 });

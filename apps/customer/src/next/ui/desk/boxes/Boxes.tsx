@@ -617,18 +617,16 @@ export function Desk() {
   useEffect(() => {
     if (w) settled.current = stood;
   }, [stood, w]);
-  // Nor does a desk of their own that opens or that the account brings, what goes to a window of its own, stands there or comes home, or the widest
-  // screen, where the ways are too long.
+  // Nor does a desk that the account brings, or what goes to a window of its own, stands there or comes home.
   const last = useRef({ now, brought: store.brought }),
-    { setUp, away } = now;
+    { away } = now;
   useLayoutEffect(() => {
     const was = last.current.now,
-      opens = was.setUp.id !== setUp.id && !setUp.made,
       byHand = last.current.brought === store.brought;
     last.current = { now, brought: store.brought };
     const root = ref.current!,
       here = root.ownerDocument === document;
-    hand.glide.go(root, here && byHand && !opens && was.away === away && now.width !== 'ultra', !gliding);
+    hand.glide.go(root, here && byHand && was.away === away, !gliding);
   });
   useEffect(() => hand.glide.listen(ref.current!.ownerDocument.defaultView ?? window), [hand]);
   useLayoutEffect(() => {

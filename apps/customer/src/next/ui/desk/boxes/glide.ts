@@ -14,12 +14,14 @@ import type { Id, Rect } from './layout.ts';
 
 /** So that no picture takes more than a fifth of the way, and the eye has nearly arrived after 150 ms. */
 export const GLIDE = 220;
-/** Nobody answers a new picture faster than this: a press that comes earlier was meant for the desk before. */
+/** Nobody answers a new picture faster than this once it is seen: a press that comes earlier was meant for the desk before. */
 export const MEANT = 250;
 /** What goes is gone sooner than the others are there. */
 const GOES = 110;
 /** A page nobody sees never says that a picture has faded. Figures from before go by the clock then. */
 const LATEST = 400;
+/** Pictures that take longer than this are a stutter and no way: then this one change is too much for this machine and stands at once. */
+const SLOW = 50;
 /** `.box[data-lifted]`. */
 const LIFTED = 0.42;
 const EASE = 'cubic-bezier(.33,.3,.2,1)';
@@ -35,6 +37,7 @@ interface One {
   was?: Rect | null;
   /** On its way: from where, and what moves it. The first one tells how far it is. */
   way: { from: Rect; runs: Animation[] } | null;
+  /** When its new place was seen. Infinity: not yet. */
   since: number;
 }
 /** How a box that is new there comes: from below the others, as a tab in the place of another one, out of a hand, or because a hand lies on it. */
@@ -93,7 +96,10 @@ export class Glide {
   dropped: readonly Id[] = [];
   /** What stood in a box that has just left the page. */
   private left: { at: Rect; all: Element[]; rolled: (readonly [Element, number])[] }[] = [];
-  private readonly went = new Set<Element>();
+  private readonly went = new Map<Element, Animation>();
+  /** Counts the changes, so that nothing of an earlier one goes on. */
+  private turn = 0;
+  private waits = false;
   private held = false;
   private eats = false;
   /** Where the pointer was last, and on what: also all around it, because a row may be drawn anew meanwhile. */
@@ -132,9 +138,15 @@ export class Glide {
     was.append(inner);
     place(was, at);
     root.append(was);
-    this.went.add(was);
-    was.animate([{ opacity }, { opacity: 0 }], { duration: GOES, fill: 'forwards' }).onfinish = () => this.gone(was);
-    root.ownerDocument.defaultView?.setTimeout(() => this.gone(was), LATEST);
+    const run = was.animate([{ opacity }, { opacity: 0 }], { duration: GOES, fill: 'forwards' }),
+      late = (): void => {
+        // On a page that is seen it waits for the others.
+        if (this.waits && this.went.has(was) && !root.ownerDocument.hidden) root.ownerDocument.defaultView?.setTimeout(late, LATEST);
+        else this.gone(was);
+      };
+    this.went.set(was, run);
+    run.onfinish = () => this.gone(was);
+    root.ownerDocument.defaultView?.setTimeout(late, LATEST);
   }
   private gone(was: Element): void {
     was.remove();
@@ -151,7 +163,6 @@ export class Glide {
     if (!this.left.length && ![...this.boxes.values()].some((b) => b.was !== undefined)) return;
     const dropped = this.dropped,
       win = root.ownerDocument.defaultView ?? window,
-      at = win.performance.now(),
       stay: [Rect, Rect][] = [],
       go: [Id, One, Rect][] = [],
       comes: [One, Comes][] = [],
@@ -172,11 +183,20 @@ export class Glide {
       changed.push(b);
       if (!now) continue;
       const tab = !was && behind.some((r) => same(r, now));
-      if (!turned && !tab) b.since = at;
+      if (!turned && !tab) b.since = Infinity;
       if (was) go.push([id, b, was]);
       else comes.push([b, tab ? 'tab' : 'new']);
     }
     if (!turned) this.leave(root, changed);
+    const turn = ++this.turn;
+    // The first two pictures of a new desk are the heavy ones: everything finds its place, then the charts are drawn at their new size.
+    win.requestAnimationFrame(() =>
+      win.requestAnimationFrame(() => {
+        if (turn !== this.turn) return;
+        for (const b of this.boxes.values()) if (b.since === Infinity) b.since = win.performance.now();
+        this.start(win);
+      }),
+    );
     if (!glides || turned || win.matchMedia('(prefers-reduced-motion:reduce)').matches) {
       this.finish();
       return;
@@ -218,6 +238,37 @@ export class Glide {
         );
       if (why !== 'tab') this.on(b, b.at!, [run]);
     }
+    this.waits = true;
+    for (const run of this.runs()) run.pause();
+  }
+  private *runs(): Generator<Animation> {
+    for (const b of this.boxes.values()) yield* b.way?.runs ?? [];
+    yield* this.went.values();
+  }
+  /**
+   * Everything is drawn, and only now do they set out: the heavy pictures would eat the way, on a wide screen all of it. When the machine can't keep up
+   * even then, this one change stands at once.
+   */
+  private start(win: Window): void {
+    if (!this.waits) return;
+    const turn = this.turn;
+    let last = 0;
+    const watch = (now: number): void => {
+      if (turn !== this.turn || ![...this.boxes.values()].some((b) => this.moves(b))) return;
+      if (last && !this.held && now - last > SLOW) {
+        this.finish();
+        return;
+      }
+      last = this.held ? 0 : now;
+      win.requestAnimationFrame(watch);
+    };
+    this.waits = false;
+    if (!this.held) this.play();
+    // The picture in which they set out is a heavy one still.
+    win.requestAnimationFrame(() => win.requestAnimationFrame(watch));
+  }
+  private play(): void {
+    for (const run of this.runs()) if (run.playState === 'paused') run.play();
   }
   private glide(b: One, was: Rect, now: Rect, ground: { y: number; h: number }): void {
     const how = { duration: GLIDE, easing: EASE },
@@ -234,7 +285,7 @@ export class Glide {
         ),
       ];
     if (b.kind === 'chart') this.sheets(b.el, was, now, runs, how);
-    this.on(b, was, runs);
+    this.on(b, was, runs, was.w === now.w ? '' : was.w > now.w ? 'narrower' : 'wider');
   }
   /** The newest candle and the prices hang on the right side of a chart, and stay there. */
   private sheets(box: HTMLElement, was: Rect, now: Rect, runs: Animation[], how: KeyframeAnimationOptions): void {
@@ -248,22 +299,9 @@ export class Glide {
       this.fade(box.parentElement!, was, [last]);
     }
     if (was.w === now.w) return;
-    // By their right side, because in the first picture they are still as wide as before.
-    const by = { left: 'auto', right: 0 };
+    // They hang on their right side meanwhile (`boxes.css`), because in the first picture they are still as wide as before.
     for (const sheet of all)
-      runs.push(
-        sheet.animate(
-          [
-            { ...by, transform: `translateX(${was.w - now.w}px)` },
-            { ...by, transform: 'translateX(0)' },
-          ],
-          how,
-        ),
-      );
-    // In a chart that gets narrower they stand outside of it until it is as wide as it is seen.
-    if (was.w > now.w)
-      for (const edge of [plot, plot.closest('.chart')])
-        if (edge) runs.push(edge.animate([{ overflow: 'visible' }, { overflow: 'visible' }], how));
+      runs.push(sheet.animate([{ transform: `translateX(${was.w - now.w}px)` }, { transform: 'translateX(0)' }], how));
   }
   /** A box that went away from under the pointer is told so. The browser doesn't always, and then its small card stays behind, over somebody else. */
   private leave(root: Element, changed: readonly One[]): void {
@@ -278,9 +316,9 @@ export class Glide {
     on.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: root }));
   }
   /** While it is on its way no small card hangs on it: that speaks of what lay under the pointer before. */
-  private on(b: One, from: Rect, runs: Animation[]): void {
+  private on(b: One, from: Rect, runs: Animation[], how = ''): void {
     b.way = { from, runs };
-    b.el.dataset['way'] = '';
+    b.el.dataset['way'] = how;
     runs[0]!.onfinish = () => delete b.el.dataset['way'];
   }
   private end(b: One): void {
@@ -291,9 +329,9 @@ export class Glide {
   /** Everything stands where it belongs, at once: a hand takes over. */
   finish(): void {
     for (const b of this.boxes.values()) this.end(b);
-    for (const was of this.went) this.gone(was);
+    for (const was of this.went.keys()) this.gone(was);
     this.left = [];
-    this.held = false;
+    this.held = this.waits = false;
   }
   private moves(b: One): boolean {
     return !!b.way?.runs.some((r) => r.playState === 'running' || r.playState === 'paused');
@@ -324,15 +362,13 @@ export class Glide {
             run.pause();
             run.currentTime = currentTime;
             this.held = true;
-          }
+          } else if (run.playState === 'paused') this.held = true;
     };
     const up = (): void => {
       if (!this.held) return;
       this.held = false;
       // The click of this press comes first.
-      win.requestAnimationFrame(() => {
-        for (const b of this.boxes.values()) for (const run of b.way?.runs ?? []) if (run.playState === 'paused') run.play();
-      });
+      win.requestAnimationFrame(() => this.held || this.play());
     };
     // A key presses too, and says that no finger did.
     const rest = (e: MouseEvent): void => {
