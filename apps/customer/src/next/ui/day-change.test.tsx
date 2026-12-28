@@ -9,7 +9,7 @@ import type { Row, Seen } from '../base/command/rows.ts';
 import { answer } from '../base/command/typed.ts';
 import { cell } from '../live/cell.ts';
 import { movedOf } from '../live/markets/moved.ts';
-import type { Account, Market, Plug, Preview, Quote, Said } from '../plug.ts';
+import type { Account, Hold, Market, Plug, Preview, Quote, Said, Told } from '../plug.ts';
 import type { Asset, Figures, Found, MarketsPart } from '../plug/markets.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { RowView } from './desk/CommandRow.tsx';
@@ -17,6 +17,7 @@ import { Engine, Shell } from './desk/core.tsx';
 import { Strip, Watch } from './desk/parts/Markets.tsx';
 import { asked } from './glass/asked.tsx';
 import { MarketsRoom } from './glass/markets.tsx';
+import { Own } from './glass/stage-own.tsx';
 import { CoinIs } from './glass/stage.tsx';
 import { PhoneCoin } from './phone/coin.tsx';
 import { Opens } from './phone/opens.ts';
@@ -239,5 +240,34 @@ describe('a day’s change', () => {
     await part(w, room);
     expect(box.querySelectorAll(`[aria-label="${SINCE}"]`).length).toBeGreaterThanOrEqual(8);
     expect(w.asks).not.toHaveBeenCalled();
+  });
+});
+
+describe('a coin’s own page', () => {
+  // Catches: "Long" there to press again beside an order in the same coin that nobody has an answer to, or that was lost, and not a word of it.
+  it.each([
+    ['the column with its buttons', (w: World) => outside(w, <Own id="NVDA" />), '.own', 1],
+    ['its page on the phone', (w: World) => outside(w, <PhoneCoin id="NVDA" at={0} />), '.c-now', 2],
+  ] as const)('says in %s what became of an order in this coin, until somebody has read it', async (name, draw, where, later) => {
+    const w = world([NVDA, OTHERS[0]!]),
+      holds = cell<readonly Hold[]>({ is: 'known', value: [], at: 1 }),
+      became = cell<readonly Told[]>({ is: 'known', value: [], at: 1 }),
+      // Read on one page is read on the other: so each of them has an answer of its own.
+      lost = (market: string, words: string): Told => ({ market, at: Date.now() + later, words, reached: false }),
+      sent = (ago: number): Hold[] => [{ market: 'NVDA-PERP', since: Date.now() - ago, words: 'TEST no answer yet' }],
+      says = () => [...box.querySelectorAll('.risk')].map((one) => one.textContent);
+    Object.assign(w.plug, { holds, became });
+    await part(w, [name, draw, where]);
+    await act(async () => holds.set({ is: 'known', value: sent(1_000), at: 2 }));
+    expect(says()).toEqual([]);
+    await act(async () => holds.set({ is: 'known', value: sent(6_000), at: 3 }));
+    expect(says()).toEqual(['TEST no answer yet']);
+    await act(async () => {
+      holds.set({ is: 'known', value: [], at: 4 });
+      became.set({ is: 'known', value: [lost('BTC-PERP', 'TEST another coin'), lost('NVDA-PERP', 'TEST never arrived')], at: 4 });
+    });
+    expect(says()).toEqual(['TEST never arrivedGot it']);
+    await act(async () => box.querySelector<HTMLButtonElement>('.risk button')!.click());
+    expect(says()).toEqual([]);
   });
 });

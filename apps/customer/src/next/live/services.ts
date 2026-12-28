@@ -39,6 +39,8 @@ export interface Reading<T> {
   at: number;
   /** About an account: from before this page was seen again, or too long ago. It is being asked for again. */
   unsure?: boolean;
+  /** Its stream brings it at this moment. Absent: it is only asked for, or it has no stream. */
+  up?: true;
 }
 
 const readings = new Map<string, Store<Reading<unknown>>>();
@@ -118,14 +120,20 @@ export function read<T>(
   let made: Reading<T> = { data: null, failure: null, at: 0 };
   let of: string | null = null;
   const readingNow = (): Reading<T> => {
-    const { data, failure, unsure = false } = one.getSnapshot();
+    const { data, failure, unsure = false, live: up = false } = one.getSnapshot();
     const stamp = clockOf(data as { asOf: string } | null).asOf();
-    if (made.data === data && made.failure === failure && (made.unsure ?? false) === unsure && (of === stamp || stamp === null))
+    if (
+      made.data === data &&
+      made.failure === failure &&
+      (made.unsure ?? false) === unsure &&
+      (made.up ?? false) === up &&
+      (of === stamp || stamp === null)
+    )
       return made;
     // A clock somewhere can be a little ahead of this one. Such an answer is of the moment it came, not of every moment it is looked at.
     const at = stamp === null ? 0 : stamp === of ? made.at : Math.min(Date.parse(stamp), Date.now()) || Date.now();
     of = stamp;
-    return (made = { data, failure, at, ...(unsure ? { unsure } : {}) });
+    return (made = { data, failure, at, ...(unsure ? { unsure } : {}), ...(up ? { up } : {}) });
   };
   let watchers = new Set<() => void>();
   let activeStop: (() => void) | null = null;
@@ -146,7 +154,7 @@ export function read<T>(
     if (watchers.size === 0) return;
     const now = readingNow();
     if (now === told) return;
-    if (now.data === told.data && now.failure === told.failure && now.unsure === told.unsure) tellLater(tell);
+    if (now.data === told.data && now.failure === told.failure && now.unsure === told.unsure && now.up === told.up) tellLater(tell);
     else tell();
   };
   const follow = () => {

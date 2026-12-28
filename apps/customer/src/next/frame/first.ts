@@ -19,9 +19,12 @@ import type { Frame, Told, Unpacked, Who } from './frame';
 import sheet from './frame.css?inline';
 import { h } from './h';
 import type { Shown } from './last';
-import { film, own, sign, size } from './sign';
+import { roomAt, rooms } from './rooms';
+import { film, kept, own, sign, size } from './sign';
 
 interface Given {
+  /** What this address opens in this window. */
+  page?: 'desk' | 'home' | 'phone';
   /** The desk's own sheets, in the order in which the app loads them. */
   sheets: readonly string[];
   /** The file with the desk's letters. */
@@ -35,10 +38,11 @@ interface Given {
   /** Whoever the head script asked. It tells who this is as soon as the server has said so, unless the app asked first (`Frame.tell`). */
   asked: Told | undefined;
 }
-/** A real desk that isn't whole after this long is seen as it is. */
-const WHOLE_MS = 600;
-/** The version whose desk stood in this browser last. */
-const STOOD = 'intafaced.next.desk-files';
+/**
+ * A real page that isn't whole after this long is seen as it is. Behind the words of Home the frame does no harm, however long a machine without a graphics
+ * chip takes for the glass.
+ */
+const WHOLE_MS = { desk: 600, home: 10_000, phone: 1_500 };
 /** Files out of the cache are here by then. */
 const CACHED_MS = 250;
 /** Later than this it may be something else that the desk waits for, and there is time for words. */
@@ -59,13 +63,6 @@ function likely(): Who {
   }
   return all.length > 1 ? undefined : (all[0] ?? null);
 }
-function stoodLast(): string | null {
-  try {
-    return localStorage.getItem(STOOD);
-  } catch {
-    return null;
-  }
-}
 /** Every file the page was written with is here: the app begins, and from then on the desk needs every moment for itself. */
 const here = (): boolean =>
   [...document.querySelectorAll<HTMLLinkElement>('link[rel=modulepreload]')].every(({ href }) => performance.getEntriesByName(href).length);
@@ -74,20 +71,50 @@ const idle = (go: () => void): unknown => (typeof requestIdleCallback === 'funct
 /** Whether everything that stands in a real desk has come. Its parts may follow it by a moment. */
 const whole = (desk: Element): boolean => !desk.querySelector('.box:not([hidden]) > .boxHost > .pending');
 
-/** True when it asks for the desk's letters itself. */
-export default function first({ sheets, letters, rest, last, version, asked }: Given): boolean {
+/** Home and the phone draw their glass on a canvas, a moment after their words. Before that there would be words on nothing. */
+const glassOf = (root: Element): HTMLCanvasElement | null => root.querySelector('canvas.pool:is([width], .bare), .bare > canvas.pool');
+/**
+ * What the page asks of the graphics chip stands there a moment later, and until then the canvas is black: on a first visit up to 0.2 s. The glass also
+ * follows a card that has only just come by one picture.
+ */
+const drawn = (glass: HTMLCanvasElement, go: () => void): void => {
+  if (glass.matches('.bare, .bare > *')) return go();
+  const next = (then: () => void) => requestAnimationFrame(then);
+  next(() =>
+    next(() => {
+      const gl = glass.getContext('webgl2'),
+        all = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0),
+        look = (): void => {
+          if (all && !gl!.isContextLost() && gl!.getSyncParameter(all, gl!.SYNC_STATUS) !== gl!.SIGNALED) next(look);
+          else go();
+        };
+      gl?.flush();
+      look();
+    }),
+  );
+};
+
+/** True when it asks for the letters of that page itself. */
+export default function first({ page: is = 'desk', sheets, letters, rest, last, version, asked }: Given): boolean {
+  const inRoom = (): number => roomAt(location.pathname.replace(/(.)\/+$/, '$1')),
+    room = is === 'desk' ? -1 : inRoom();
+  // Another address of theirs opens something of its own.
+  if (is !== 'desk' && room < 0) return false;
   const page = document.documentElement,
     host = h('div', { id: FRAME, 'aria-hidden': 'true', inert: 'inert' }),
     shade = host.attachShadow({ mode: 'open' }),
     links: HTMLLinkElement[] = [],
-    known = version !== undefined && stoodLast() === version,
+    // The version whose desk, Home or phone stood in this browser last.
+    stood = `intafaced.next.${is}-files`,
+    known = version !== undefined && kept(stood) === version,
     // A word that needs the letters, though nobody sees it, brings them with the first drawing and ahead of the app's scripts. A hint waits behind those,
     // and for a hint or a `load()` Chrome holds back the page's first picture, up to 100 ms.
     word = h('i', { style: 'position:absolute;visibility:hidden;font:12px Inter' }, 'a');
-  sizeAhead('desk');
+  if (is !== 'phone') sizeAhead(is);
   host.style.cssText = 'position:fixed;inset:0;z-index:1;pointer-events:none';
-  shade.append(h('style', '', sheet));
-  page.append(host);
+  if (is === 'desk') shade.append(h('style', '', sheet));
+  // Ahead of the app, so that with its own `z-index` gone it lies behind all of that.
+  page.insertBefore(host, document.body);
 
   let begun = false,
     asks = false,
@@ -104,9 +131,9 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     more = (): void => load(rest),
     // The app's own start keeps the page busy for a good while. A picture that is ready before stands there as soon as the server has said who this is.
     lastOne = (): void => {
-      const note = frame.who === undefined ? null : own(frame.who, 'last-picture');
+      const note = frame.note(frame.who);
       // One of another desk or another window would never be shown.
-      if (!note?.includes(JSON.stringify(sign(frame.who)))) return;
+      if (!note?.includes(JSON.stringify(frame.sign(frame.who)))) return;
       frame.unpack(note);
       load(last);
     };
@@ -122,10 +149,13 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     });
     shade.prepend(...links);
     if (letters) {
-      const inter = new FontFace('Inter', `url(${letters})`, { weight: '400 900' });
-      document.fonts.add(inter);
-      all.push(inter.loaded.then(() => word.remove()));
-      if (begun) shade.append(word);
+      const face =
+        is === 'desk'
+          ? new FontFace('Inter', `url(${letters})`, { weight: '400 900' })
+          : new FontFace('Glass', `url(${letters})`, { weight: '200 900', stretch: '100% 104%' });
+      document.fonts.add(face);
+      all.push(face.loaded.then(() => (word.remove(), host.classList.add('named'))));
+      if (begun && room < 0) shade.append(word);
     }
     came(Promise.all(all));
   };
@@ -140,13 +170,15 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     begin() {
       if (begun || frame.over) return;
       draw();
-      if (letters && asks) shade.append(word);
+      if (letters && asks && room < 0) shade.append(word);
       performance.mark(FRAME);
     },
     search: [cap('mod'), keys('mod K')],
     shade,
     links,
     come: new Promise((go) => (came = go)),
+    real: room < 0 ? '.summit' : '.glass, .ph',
+    note: (who) => (who === undefined || room > 0 ? null : own(who, room < 0 ? 'last-picture' : 'home-picture')),
     own,
     film,
     rest,
@@ -154,7 +186,7 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     area: { w: 0, h: 0 },
     drawn: '',
     size,
-    sign,
+    sign: room < 0 ? sign : () => `${is} ${size()}`,
     tell(userId) {
       const same = frame.who === userId;
       if (same && frame.said) return;
@@ -216,6 +248,12 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
   };
   const draw = (): void => {
     begun = true;
+    if (room >= 0) {
+      shade.querySelector('div')?.remove();
+      const all = h('div');
+      all.innerHTML = rooms(is === 'phone', room, frame.who);
+      return shade.prepend(all);
+    }
     const { who } = frame,
       { main, measure } = frame.room();
     frame.stands = false;
@@ -255,12 +293,15 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
   } else words();
   lastOne();
 
-  let soon: ReturnType<typeof setTimeout> | undefined;
+  let soon: ReturnType<typeof setTimeout> | undefined,
+    veil: HTMLElement | undefined,
+    glazed = false;
   const leave = (desk?: Element | null): void => {
     if (frame.over) return;
     frame.over = true;
     clearTimeout(soon);
     eye.disconnect();
+    veil?.remove();
     // Their last picture goes box by box.
     if (!frame.stays?.(desk)) host.remove();
     performance.mark(`${FRAME}-over`);
@@ -269,7 +310,7 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
     idle(more);
     if (known || version === undefined) return;
     try {
-      localStorage.setItem(STOOD, version);
+      localStorage.setItem(stood, version);
     } catch {
       // the next visit is like a first one
     }
@@ -277,12 +318,29 @@ export default function first({ sheets, letters, rest, last, version, asked }: G
   // It is told of every drawing before anybody sees it, so between this and the real desk there is no picture without either.
   const eye = new MutationObserver(() => {
     const root = document.getElementById('root'),
-      desk = root?.querySelector('.summit');
+      desk = root?.querySelector(frame.real);
     if (!root?.firstElementChild) return;
-    if (!desk || frame.touched || whole(desk)) leave(desk);
-    else soon ??= setTimeout(() => leave(desk), WHOLE_MS);
+    if (!desk || frame.touched || (room < 0 ? whole(desk) : inRoom() !== room)) return leave(desk);
+    // In front of the page it is never for long.
+    soon ??= setTimeout(() => leave(desk), WHOLE_MS[frame.shown ? 'desk' : is]);
+    // The question to a visitor on the phone comes a moment after the rest of the page. Without one that page has all of this frame at once.
+    if (room < 0 || (is === 'phone' && shade.querySelector('strong') && !root.querySelector('.ft-visitor'))) return;
+    // An empty canvas would be black, and until the chip is done the page's next picture waits for it, also behind their last one.
+    if (!veil) host.append((veil = h('style', '', '.pool{visibility:hidden}')));
+    if (!frame.shown && !host.matches('.behind')) {
+      // The app's own words stand before its glass does: so long its cards are these, behind the words.
+      host.classList.add('behind');
+      host.style.zIndex = '0';
+      veil.append('body,.ph,.ph .scene{background:none!important}');
+    }
+    // The phone's cards have an edge of their own, and Home's where no chip draws one. Two over each other would be brighter for that moment.
+    // This hears of its own classes too, so it says that once.
+    if (!host.matches('.edged') && (is === 'phone' || root.querySelector('[data-css-rim]'))) host.classList.add('edged');
+    const glass = glassOf(root);
+    if (glass && !glazed) drawn(glass, () => leave(desk));
+    glazed ||= !!glass;
   });
-  eye.observe(page, { childList: true, subtree: true });
+  eye.observe(page, { childList: true, subtree: true, ...(room < 0 ? {} : { attributeFilter: ['width', 'class', 'data-css-rim'] }) });
   if (asked) asked.tell = frame.tell;
   return !known;
 }

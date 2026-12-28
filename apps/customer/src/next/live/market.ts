@@ -34,6 +34,7 @@ import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } f
 import { everyHour } from './markets/pasts';
 import { readNoAnswer } from './orders/words';
 import { derive, has, live, map, perKey, toldOnce, type Answer, type Get } from './store';
+import { standingSince } from './standing';
 import { together } from './together';
 
 /** As many rows as the desk has room for on a large screen. */
@@ -328,6 +329,8 @@ const tape = perKey((symbol) =>
     true,
   ),
 );
+/** Since when its trades stand still although the rest of the market may move; null while they come in. */
+const standing = perKey((symbol) => standingSince(tape(symbol)));
 
 const QUARTER_MS = 15 * 60_000;
 /** The candles of the last day: where the venue doesn't say the day's high and low, they do. */
@@ -422,12 +425,14 @@ export const quote = perKey((market): Live<Quote> =>
       if (front.is !== 'known' || front.value !== market) return { ...every, value: one, ...late };
       const top = answered(get(best(market)));
       const print = answered(get(tape(market)));
+      const stands = has(print) && print.late ? print.at : get(standing(market));
       const day = one.high24h === null || one.low24h === null ? answered(get(quarters(market))) : null;
       const range = day && has(day) && !day.late ? dayRange(day.value, QUARTER_MS, day.at) : null;
       const value = {
         ...one,
         ...(has(top) ? { bid: top.value.bid, ask: top.value.ask } : {}),
         ...(has(print) && print.value[0] ? { last: print.value[0].price } : {}),
+        ...(stands === null ? {} : { tradesOf: stands }),
         ...(range ? { high24h: range.high, low24h: range.low } : {}),
       };
       return { ...every, value, ...late };
@@ -495,8 +500,10 @@ export const book = (market: MarketId, group?: Dec, beside?: boolean): Live<Book
 const printsOf = perKey((market): Live<readonly Print[]> =>
   live(
     () => market,
-    (get) =>
-      map(answered(get(tape(market)), 'Trades show once you have signed in and confirmed your email.'), (rows) =>
+    (get) => {
+      const now = answered(get(tape(market)), 'Trades show once you have signed in and confirmed your email.');
+      const stands = get(standing(market));
+      return map(has(now) && !now.late && stands !== null ? { ...now, at: stands, late: true } : now, (rows) =>
         rows.map((one) => ({
           id: one.tradeId,
           at: Date.parse(one.tradedAt),
@@ -505,7 +512,8 @@ const printsOf = perKey((market): Live<readonly Print[]> =>
           side: one.takerSide ?? 'buy',
           ...(one.takerSide === null ? { unsided: true as const } : {}),
         })),
-      ),
+      );
+    },
   ),
 );
 const frontPrintsOf = perKey((market): Live<readonly Print[]> => watchFront(market, printsOf(market)));

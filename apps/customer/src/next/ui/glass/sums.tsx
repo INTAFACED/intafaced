@@ -1,6 +1,7 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
+import { inOurWords } from '../../base/command/our-words.ts';
 import { add, neg, round, sub } from '../../base/dec.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { ownPart } from '../../base/own-part.ts';
@@ -297,7 +298,7 @@ const EVERY = new RegExp(
 );
 /** "what if everything falls 10%": the big line goes there by itself. Null for any other sentence, and beyond what it can show. */
 export function whatIf(text: string): number | null {
-  const m = EVERY.exec(text.replace(/−/g, '-')),
+  const m = EVERY.exec(inOurWords(text).replace(/−/g, '-')),
     n = m && moveOf(!!m[1], !!m[2], m[3]!);
   return n && Math.abs(n) <= 0.2 ? n : null;
 }

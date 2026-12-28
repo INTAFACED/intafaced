@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * Every way in which somebody's last picture leaves, each before it is there, while it stands alone, over the real desk that isn't whole yet, and when half
- * of it is gone; each with and without a finger on it. The rules are three: nobody sees it any more, nothing brings it back, and what was meant for it never
- * reaches the desk behind it.
+ * Every way in which somebody's last picture leaves, on the desk, on Home and on the phone, each before it is there, while it stands alone, over the real page
+ * that isn't whole yet, and when half of it is gone; each with and without a finger on it. The rules are three: nobody sees it any more, nothing brings it
+ * back, and what was meant for it never reaches the page behind it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
@@ -12,14 +12,20 @@ import { createLastPicture, nameOf } from '../live/last-picture';
 import type { Store } from '../live/store';
 import first from './first';
 import last, { type Shown } from './last';
-import { sign } from './sign';
+import { sign, size } from './sign';
 
 const ANN = '0f6c1c5e-0000-4000-8000-00000000000a',
   BEN = '0f6c1c5e-0000-4000-8000-00000000000b',
   CHOSEN = `intafaced.next.${ANN}.last-account`,
   VIEW = 'intafaced.customer.view.v1';
-const WHEN = ['not there yet', 'just shown', 'over a desk that is still coming', 'half gone'] as const;
+const PAGES = ['desk', 'home', 'phone'] as const;
+type Page = (typeof PAGES)[number];
+const WHEN = ['not there yet', 'just shown', 'over a page that is still coming', 'half gone'] as const;
 type When = (typeof WHEN)[number];
+const WAYS = PAGES.flatMap((page) => WHEN.map((when): [Page, When] => [page, when])),
+  THERE = WAYS.filter(([, when]) => when !== 'not there yet');
+/** The one that is open. */
+let page: Page = 'desk';
 
 const here = <T>(first: T): Store<T> & { set(next: T): void } => {
   let now = first;
@@ -29,7 +35,8 @@ const here = <T>(first: T): Store<T> & { set(next: T): void } => {
 /** The clock stands still here and goes on only by this. */
 const passes = async (ms: number): Promise<void> => void (await vi.advanceTimersByTimeAsync(ms));
 const host = () => document.getElementById(FRAME);
-const image = () => host()?.shadowRoot?.querySelector('img') ?? null;
+/** The frame of Home has the sign of the house beside it. */
+const image = () => host()?.shadowRoot?.querySelector<HTMLImageElement>('img[src^="blob:"]') ?? null;
 const seen = () => !!image() && image()!.style.opacity !== '0';
 /** The finger is still on the picture, though nobody sees that any more. */
 const catches = () => !!image() && image()!.style.pointerEvents === 'auto' && image()!.style.clipPath === 'none';
@@ -48,29 +55,55 @@ const key = (type: 'keydown' | 'keyup', code: string, more: KeyboardEventInit = 
 /** What the real desk hears. */
 let hears: string[] = [];
 const listen = (e: Event) => void hears.push(`${e.type} ${(e as KeyboardEvent).code}`);
-const box = (name: string, words: number) =>
-  `<div class="box" data-box="${name}" data-at="${name === 'account1' ? '0,0.1,0.2,0.3' : '0.5,0.1,0.2,0.3'}"><div class="boxHost"><section class="panel">${'7'.repeat(words)}</section></div></div>`;
+const PLACES: Shown['foot'][] = [
+    [0, 0.1, 0.2, 0.3],
+    [0.5, 0.1, 0.2, 0.3],
+  ],
+  LONG: Shown['foot'] = [0, 0.1, 1, 0.7];
+/** The real page, with so many letters in its two parts. The phone has one, and what is seen beside it is the dock. */
+const parts = (one: number, two: number, came = true): string => {
+  const words = [one, two].map((n) => '7'.repeat(n));
+  if (page === 'desk')
+    return `<div class="summit">${['account1', 'orders1']
+      .map(
+        (name, i) =>
+          `<div class="box" data-box="${name}" data-at="${PLACES[i]!.join()}"><div class="boxHost"><section>${words[i]}</section></div></div>`,
+      )
+      .join('')}${came ? '' : '<div class="box"><div class="boxHost"><p class="pending"></p></div></div>'}</div>`;
+  const glass = `<canvas class="pool"${came ? ' width="9"' : ''}></canvas>`;
+  return page === 'home'
+    ? `${glass}<div class="glass"><main class="home">${['hero', 'own'].map((name, i) => `<section class="${name}" data-at="${PLACES[i]!.join()}">${words[i]}</section>`).join('')}</main></div>`
+    : `<div class="ph">${glass}<div class="home" data-at="0,0,1,2.4">${words[0]}</div><nav class="dock">${words[1]}</nav></div>`;
+};
+const FREE = { desk: '[data-box=orders1]', home: '.own', phone: '.dock' };
 const stand = async (inside: string) => {
-  document.getElementById('root')!.innerHTML = `<div class="summit">${inside}</div>`;
+  document.getElementById('root')!.innerHTML = inside;
   for (const what of ['keydown', 'keyup']) window.addEventListener(what, listen, true);
   await passes(5);
 };
-const coming = () =>
-    stand(box('account1', 0) + box('orders1', 0) + '<div class="box"><div class="boxHost"><p class="pending"></p></div></div>'),
-  half = () => stand(box('account1', 0) + box('orders1', 100)),
-  whole = () => stand(box('account1', 40) + box('orders1', 100));
+const coming = () => stand(parts(0, 0, false)),
+  half = () => stand(parts(0, 100)),
+  whole = () => stand(parts(40, 100));
 
 let app: ReturnType<typeof visit>;
 const visit = () => {
-  const who = { userId: here<string | null>(ANN), account: here<string | null>('one'), visits: here(false), hidden: here(false) };
+  const who = {
+    userId: here<string | null>(ANN),
+    account: here<string | null>('one'),
+    visits: here(false),
+    hidden: here(false),
+    fresh: here(true),
+  };
   return { ...who, stop: createLastPicture(who).start() };
 };
 let says: (who: string | null) => Promise<void>;
 /** Opens the page and goes on until that moment. */
-async function open(when: When, before = () => {}): Promise<void> {
+async function open(on: Page, when: When, before = () => {}): Promise<void> {
+  page = on;
+  keeps(ANN, 'one', 'hers');
   document.body.innerHTML = '<div id="root"></div>';
   const asked: { tell?: (userId: string | null) => void } = {};
-  first({ sheets: [], asked, last: '/last.js', version: 'one' });
+  first({ page, sheets: [], asked, last: '/last.js', version: 'one' });
   before();
   last(window.__ifcFrame!);
   app = visit();
@@ -78,11 +111,35 @@ async function open(when: When, before = () => {}): Promise<void> {
   await passes(5);
   if (when === 'not there yet') return expect(seen()).toBe(false);
   await says(ANN);
-  if (when === 'over a desk that is still coming') await coming();
+  if (when === 'over a page that is still coming') await coming();
   if (when === 'half gone') await half();
   // A finger that lay there before it wants the real desk.
   expect(seen()).toBe(when === 'just shown' || !window.__ifcFrame!.touched);
 }
+const HERS = () => nameOf(ANN, page === 'desk' ? 'last' : 'home');
+const note = (who: string, account: string, file: string): string => {
+  const words = [40, 100],
+    all = { desk: ['account1', 'orders1'].map((name) => `[data-box=${name}]`), home: ['.home > .hero', '.home > .own'], phone: [] }[page],
+    is: Shown & { account: string } = {
+      account,
+      at: Date.now() - 60_000,
+      sign: page === 'desk' ? sign(who) : `${page} ${size()}`,
+      ...(page === 'desk' ? { market: 'BTC-PERP' } : {}),
+      boxes: all.length
+        ? all.map((one, i) => ({ is: one, at: PLACES[i]!, words: words[i]! }))
+        : [{ is: '.home', at: LONG, words: 40, long: true }],
+      foot: [0, 0.97, 1, 0.03],
+      in: ['store', `/last-picture/${file}`],
+    };
+  return JSON.stringify(is);
+};
+/** What lies in the browser when the page opens. */
+const keeps = (who: string, account: string, file: string) => {
+  sizeAhead(page === 'desk' ? 'desk' : 'home');
+  localStorage.setItem(`intafaced.next.${who}.last-seen`, '{}');
+  localStorage.setItem(CHOSEN, account);
+  localStorage.setItem(HERS(), note(who, account, file));
+};
 /** The rest of the visit. Nothing of the picture may come back in it. */
 async function goesOn(when: When): Promise<void> {
   if (when === 'not there yet') await says(ANN);
@@ -118,22 +175,6 @@ beforeEach(() => {
   });
   sessionStorage.clear();
   localStorage.clear();
-  sizeAhead('desk');
-  localStorage.setItem(`intafaced.next.${ANN}.last-seen`, '{}');
-  localStorage.setItem(CHOSEN, 'one');
-  const one: Shown & { account: string } = {
-    account: 'one',
-    at: Date.now() - 60_000,
-    sign: sign(ANN),
-    market: 'BTC-PERP',
-    boxes: [
-      { is: 'account1', at: [0, 0.1, 0.2, 0.3], words: 40 },
-      { is: 'orders1', at: [0.5, 0.1, 0.2, 0.3], words: 100 },
-    ],
-    foot: [0, 0.97, 1, 0.03],
-    in: ['store', '/last-picture/hers'],
-  };
-  localStorage.setItem(nameOf(ANN), JSON.stringify(one));
   hears = [];
 });
 afterEach(() => {
@@ -147,25 +188,25 @@ afterEach(() => {
 
 const REASONS: [string, () => void][] = [
   ['a sign-out here', () => forgetDeviceSessionKeys()],
-  ['a sign-out in another tab', elsewhere(() => (localStorage.removeItem(nameOf(ANN)), localStorage.removeItem(CHOSEN)))],
-  ['a sign-out in another tab, heard by the app first', () => (localStorage.removeItem(nameOf(ANN)), app.userId.set(null))],
+  ['a sign-out in another tab', elsewhere(() => (localStorage.removeItem(HERS()), localStorage.removeItem(CHOSEN)))],
+  ['a sign-out in another tab, heard by the app first', () => (localStorage.removeItem(HERS()), app.userId.set(null))],
   ['somebody else here', () => (app.userId.set(BEN), app.account.set('his'))],
-  ['somebody else in another tab', elsewhere(() => (localStorage.removeItem(nameOf(ANN)), localStorage.setItem(nameOf(BEN), '{}')))],
+  ['somebody else in another tab', elsewhere(() => (localStorage.removeItem(HERS()), localStorage.setItem(nameOf(BEN, 'last'), '{}')))],
   ['another account here', () => app.account.set('two')],
   [
     'another account in another tab, which has a picture of that already',
-    elsewhere(() => localStorage.setItem(nameOf(ANN), localStorage.getItem(nameOf(ANN))!.replace('"one"', '"two"').replace('hers', 'new'))),
+    elsewhere(() => localStorage.setItem(HERS(), localStorage.getItem(HERS())!.replace('"one"', '"two"').replace('hers', 'new'))),
   ],
   ['hidden amounts here', () => app.hidden.set(true)],
   ['hidden amounts in another tab', elsewhere(() => localStorage.setItem(VIEW, '{"hideBalances":true}'))],
   // The other tab was told first, and took the note away before this one asks.
-  ['hidden amounts here, after another tab', () => (localStorage.removeItem(nameOf(ANN)), app.hidden.set(true))],
+  ['hidden amounts here, after another tab', () => (localStorage.removeItem(HERS()), app.hidden.set(true))],
 ];
 
 // Catches: old amounts over a desk that somebody signed out of, hid or changed the account of, in this tab or in another one.
-describe.each(WHEN)('a picture that is %s', (when) => {
+describe.each(WAYS)('on the %s a picture that is %s', (page, when) => {
   it.each(REASONS)('is gone at once with %s', async (_, happens) => {
-    await open(when);
+    await open(page, when);
     happens();
     await goesOn(when);
   });
@@ -173,7 +214,7 @@ describe.each(WHEN)('a picture that is %s', (when) => {
   // Catches: the same while a finger lies on it. It would press what the real desk has there.
   if (when !== 'not there yet')
     it.each(REASONS)('stays under the finger with %s', async (_, happens) => {
-      await open(when);
+      await open(page, when);
       send('pointerdown', host()!);
       happens();
       expect([seen(), catches()]).toEqual([false, true]);
@@ -189,8 +230,8 @@ describe.each(WHEN)('a picture that is %s', (when) => {
 });
 
 // Catches: a press that began on the picture, or before there was any, and ends on a button of the real desk.
-it.each(WHEN)('keeps a press to itself: %s', async (when) => {
-  await open(when);
+it.each(WAYS)('keeps a press to itself: %s, %s', async (page, when) => {
+  await open(page, when);
   send('pointerdown', when === 'not there yet' ? document.body : host()!);
   if (when === 'not there yet') await says(ANN);
   // Without a desk there is nothing better to see.
@@ -212,20 +253,20 @@ it.each(WHEN)('keeps a press to itself: %s', async (when) => {
   expect(host()).toBeNull();
 });
 // Catches: a press that began while the picture's own file was still on its way.
-it('knows of a finger that was down before anything of the picture was there', async () => {
-  await open('half gone', () => send('pointerdown', document.body, { pointerId: 3 }));
+it.each(PAGES)('knows of a finger that was down before anything of the picture was there: %s', async (page) => {
+  await open(page, 'half gone', () => send('pointerdown', document.body, { pointerId: 3 }));
   expect([seen(), catches()]).toEqual([false, true]);
   await passes(3_000);
   expect(catches()).toBe(true);
   send('pointerup', host()!, { pointerId: 3 });
   await passes(600);
   expect(host()).toBeNull();
-  await open('half gone', () => (send('pointerdown', document.body), send('pointerup', document.body)));
+  await open(page, 'half gone', () => (send('pointerdown', document.body), send('pointerup', document.body)));
   expect(seen()).toBe(true);
 });
 // Catches: an unseen picture that lies over the desk for ever, because the browser's own menu took the end of the press.
-it('goes when the mouse comes back without a button down', async () => {
-  await open('half gone');
+it.each(PAGES)('goes when the mouse comes back without a button down: %s', async (page) => {
+  await open(page, 'half gone');
   send('pointerdown', host()!);
   await passes(3_000);
   expect(catches()).toBe(true);
@@ -237,8 +278,8 @@ it('goes when the mouse comes back without a button down', async () => {
   expect(host()).toBeNull();
 });
 // Catches: a mouse that rolls, or a second finger that is lifted, taken for the end of the first one.
-it('knows the finger that is down', async () => {
-  await open('half gone');
+it.each(PAGES)('knows the finger that is down: %s', async (page) => {
+  await open(page, 'half gone');
   send('pointerdown', host()!, { pointerId: 7 });
   send('pointermove');
   send('pointerup');
@@ -248,15 +289,15 @@ it('knows the finger that is down', async () => {
   await passes(600);
   expect(host()).toBeNull();
 });
-it('lets a press through where the real desk is seen already', async () => {
-  await open('half gone');
-  send('pointerdown', document.querySelector('[data-box=orders1]')!);
+it.each(PAGES)('lets a press through where the real desk is seen already: %s', async (page) => {
+  await open(page, 'half gone');
+  send('pointerdown', document.querySelector(FREE[page])!);
   expect(host()).toBeNull();
 });
 
 // Catches: Shift F on an old picture that opens "Close all" on the desk behind it, and a key that is held until the picture is gone.
-it.each(WHEN)('keeps a key to itself: %s', async (when) => {
-  await open(when);
+it.each(WAYS)('keeps a key to itself: %s, %s', async (page, when) => {
+  await open(page, when);
   key('keydown', 'ShiftLeft');
   if (when === 'not there yet') await says(ANN);
   key('keydown', 'KeyF', { shiftKey: true });
@@ -276,9 +317,9 @@ it.each(WHEN)('keeps a key to itself: %s', async (when) => {
   key('keyup', 'KeyF');
   expect(hears).toEqual(['keydown KeyF', 'keyup KeyF']);
 });
-it('hears a key again when nobody heard the end of the last one', async () => {
+it.each(PAGES)('hears a key again when nobody heard the end of the last one: %s', async (page) => {
   for (const ends of [() => key('keyup', 'MetaLeft', { key: 'Meta' }), () => passes(2_100)]) {
-    await open('half gone');
+    await open(page, 'half gone');
     key('keydown', 'MetaLeft', { key: 'Meta', metaKey: true });
     key('keydown', 'KeyK', { metaKey: true });
     await ends();
@@ -291,8 +332,8 @@ it('hears a key again when nobody heard the end of the last one', async () => {
   }
 });
 // Catches: a search that somebody asked for before the desk stood (`base/desk-entry.ts`), lost to the picture.
-it('leaves the keys to the search until the desk is there, and is gone in the same moment as that comes', async () => {
-  await open('just shown');
+it.each(PAGES)('leaves the keys to the search until the desk is there, and is gone in the same moment as that comes: %s', async (page) => {
+  await open(page, 'just shown');
   window.addEventListener('keydown', listen, true);
   key('keydown', 'KeyK', { ctrlKey: true });
   key('keyup', 'KeyK', { ctrlKey: true });
@@ -304,8 +345,8 @@ it('leaves the keys to the search until the desk is there, and is gone in the sa
   expect(hears).toContain('keydown KeyE');
 });
 
-it.each(WHEN)('goes with the wheel once there is a desk to roll: %s', async (when) => {
-  await open(when);
+it.each(WAYS)('goes with the wheel once there is a desk to roll: %s, %s', async (page, when) => {
+  await open(page, when);
   send('wheel');
   if (when === 'not there yet') await says(ANN);
   const stays = when === 'not there yet' || when === 'just shown';
@@ -313,17 +354,17 @@ it.each(WHEN)('goes with the wheel once there is a desk to roll: %s', async (whe
   if (stays) return;
   await goesOn(when);
 });
-it.each(WHEN)('goes when the window changes, which has other places: %s', async (when) => {
-  await open(when);
+it.each(WAYS)('goes when the window changes, which has other places: %s, %s', async (page, when) => {
+  await open(page, when);
   vi.stubGlobal('innerWidth', innerWidth - 300);
   send('resize');
   await goesOn(when);
 });
 // Catches: somebody's old amounts that go on standing there when the app hears that it is somebody else's page now, or nobody's; and a picture that comes
 // back because the app says once more who this is.
-it.each(WHEN.slice(1))('follows what the app says about who this is: %s', async (when) => {
+it.each(THERE)('follows what the app says about who this is: %s, %s', async (page, when) => {
   for (const who of [BEN, null]) {
-    await open(when);
+    await open(page, when);
     window.__ifcFrame!.tell(ANN);
     expect(seen()).toBe(true);
     window.__ifcFrame!.tell(who);
@@ -333,16 +374,16 @@ it.each(WHEN.slice(1))('follows what the app says about who this is: %s', async 
     app.stop();
     host()?.remove();
   }
-  await open(when);
+  await open(page, when);
   app.hidden.set(true);
   expect(seen()).toBe(false);
-  localStorage.setItem(nameOf(ANN), '{}');
+  localStorage.setItem(HERS(), '{}');
   window.__ifcFrame!.tell(ANN);
   await goesOn(when);
 });
 // Catches: a picture that a browser's own "resize" of the same size, or another tab's own notes, take away long before the desk is there.
-it.each(WHEN.slice(1))('stays when nothing of it changed: %s', async (when) => {
-  await open(when);
+it.each(THERE)('stays when nothing of it changed: %s, %s', async (page, when) => {
+  await open(page, when);
   send('resize');
   localStorage.setItem('intafaced.next.visitor.something', '1');
   window.dispatchEvent(new StorageEvent('storage'));
@@ -350,18 +391,18 @@ it.each(WHEN.slice(1))('stays when nothing of it changed: %s', async (when) => {
   expect(seen()).toBe(true);
 });
 
-it('goes when its time is over and when the desk is as full, also under a finger', async () => {
-  await open('half gone');
+it.each(PAGES)('goes when its time is over and when the desk is as full, also under a finger: %s', async (page) => {
+  await open(page, 'half gone');
   await passes(1_800);
   expect(seen()).toBe(true);
   await passes(300);
   expect(host()).toBeNull();
-  await open('just shown');
+  await open(page, 'just shown');
   await whole();
   await passes(60);
   expect(host()).toBeNull();
   // Something else opens there, as the door does.
-  await open('just shown');
+  await open(page, 'just shown');
   send('pointerdown', host()!);
   document.getElementById('root')!.innerHTML = '<p>Sign in</p>';
   await passes(5);

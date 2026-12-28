@@ -15,7 +15,6 @@ import { visitAt } from '../places';
 import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { oneLineOn } from '../base/one-line';
-import { worstDayFromPastPrices, worstDayFromVenueCandles, type WorstDayMove } from '../base/worst-day';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
@@ -31,6 +30,7 @@ import { createDaily } from './daily';
 import { lazyDeals } from './deal/lazy';
 import { accountScope, keeper } from './kept';
 import { createLists, readLists } from './lists';
+import { createSaid } from './lines/said';
 import { createSafeMoneyPart, createSafeMoneyRemote, readSafeMoney } from './lines/safe';
 import * as market from './market';
 import * as money from './money';
@@ -42,7 +42,7 @@ import { everyFundingKey, leftRead } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
-import { createLines, createSoldLine, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
+import { createLines, createSoldLine, createStopSold, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
@@ -55,17 +55,17 @@ import { createOrders } from './orders/engine';
 import { bothFirst, coinOf, feeShare } from './orders/words';
 import { createRest } from './rest';
 import { startCandlesKept } from './candles-kept';
-import { createLastPicture } from './last-picture';
+import { createLastPicture, ofNow } from './last-picture';
 import { startListsKept } from './lists-kept';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
+import { worstDaysOf } from './risk/worst-days';
 import { createComing } from './say/coming';
 import { seenNow, type SayDeps } from './say/seen-now';
 import {
   beginAsVisitor,
-  answered,
   api,
   firstStep,
   madeWallet,
@@ -316,35 +316,7 @@ const typed: SayDeps = {
   preview: orders.preview,
   reads: orders.reads,
 };
-const worstDayCache = new WeakMap<object, { readonly at: number; readonly move: WorstDayMove }>();
-const liveWorstDay: Live<Readonly<Record<MarketId, WorstDayMove>>> = derive((get) => {
-  const posRead = get(account.positions);
-  if (!('value' in posRead) || posRead.value.length === 0) {
-    return { is: 'known', value: {}, at: 'at' in posRead ? posRead.at : 0 };
-  }
-  const byMarket: Record<MarketId, WorstDayMove> = {};
-  let at = posRead.at;
-  for (const pos of posRead.value) {
-    const past = answered(get(market.pastPrices(`${pos.market} 1d`)));
-    if (!has(past)) {
-      // Read and not there is an answer too: whoever waits for the worst day of every trade stops waiting.
-      if (past.missing === 'unread') byMarket[pos.market] = { down: null, up: null };
-      continue;
-    }
-    const raw = past.value;
-    const cached = worstDayCache.get(raw);
-    const move =
-      cached && cached.at === past.at
-        ? cached.move
-        : 'from' in raw
-          ? worstDayFromPastPrices(raw, past.at)
-          : worstDayFromVenueCandles(raw, past.at);
-    if (!cached || cached.at !== past.at) worstDayCache.set(raw, { at: past.at, move });
-    byMarket[pos.market] = move;
-    if (past.at > at) at = past.at;
-  }
-  return { is: 'known', value: byMarket, at };
-});
+const liveWorstDay = worstDaysOf(account.positions);
 const risk = createRisk({
   holds: orders.holds,
   preview: orders.preview,
@@ -522,7 +494,13 @@ const ownRules = createRules({
     return 'value' in now && now.value.at === 'copied';
   },
 });
-const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
+const day = createDay({
+  lists,
+  alerts,
+  holds: orders.holds,
+  waits: waiting.waits,
+  words: { ...reader.came, read: () => reader.came.read()?.said ?? null },
+});
 const saying = reader.say(typed);
 
 const { anew: inboxAnew, ...inbox } = createInbox({ api: () => api.read(), userId, own });
@@ -671,7 +649,7 @@ const seen: Plug['seen'] = {
   }),
   positions: remembered('positions', account.positions, { stays: true }),
   orders: remembered('orders', account.orders, { stays: true }),
-  day: remembered('day', then.change('1D', 'everything'), { stays: true, keep: whole }),
+  day: remembered('day', then.change('1D', 'everything'), { stays: true, keep: (now) => (now.misses ? null : whole(now)) }),
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything'), { keep: whole }));
@@ -721,6 +699,7 @@ const lastPicture = createLastPicture({
     const now = person.settings && get(person.settings);
     return !now || !('value' in now) || now.value.hideAmounts !== false;
   }),
+  fresh: derive((get) => get(userId) === null || ofNow(get, seen)),
 });
 
 const liveDangers = withFailed(risk.dangers, owned);
@@ -737,6 +716,7 @@ const devicePushWays: Live<readonly NoticeWay[]> = derive((get): Known<readonly 
 const lineKept = keeper(riskScope, { visitor: false });
 /** What their orders usually came to, from the moment money left trading. */
 const usualSize = lineKept<UsualKept | null>('usual-size', null);
+const soldFrom = { fills: account.readFills, quote: market.quote, markets: market.markets };
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
   account: money.ownAccount,
@@ -761,18 +741,11 @@ const oneLine = createLines({
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
   noticeWays: devicePushWays,
   permission: () => readPermission(browserHost()),
-  extraLines: [safeMoney.line, createSoldLine({ fills: account.readFills, quote: market.quote, markets: market.markets })],
+  extraLines: [safeMoney.line, createSoldLine(soldFrom)],
 });
 
 /** Whether it had something to say, for the place that is kept for it at the next visit. */
-const said = remembered(
-  'said',
-  derive((get): Known<boolean> => {
-    const [now, soon] = [get(oneLine.lines.now), oneLine.lines.soon && get(oneLine.lines.soon)];
-    if ('value' in now && now.value) return { is: 'known', value: true, at: now.at };
-    return soon && (!('value' in soon) || soon.value !== 'no') ? { is: 'loading' } : { is: 'known', value: false, at: Date.now() };
-  }),
-);
+const said = remembered('said', createSaid(oneLine.lines, safeMoney.status));
 
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
@@ -822,6 +795,7 @@ const plug: Plug = {
   leaving: risk.leaving,
   walkAway: risk.walkAway,
   lines: oneLine.lines,
+  stopSold: createStopSold(soldFrom),
   shared,
   holds: orders.holds,
   told: orders.told,
@@ -856,7 +830,7 @@ const plug: Plug = {
   }),
   person,
   replay: createReplay(() => api.read(), owner),
-  rest: { ...createRest(trades, orders.preview), ...ownRules },
+  rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));

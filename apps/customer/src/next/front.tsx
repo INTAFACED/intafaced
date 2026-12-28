@@ -30,7 +30,7 @@ import { openAgainAt } from './base/open-again';
 import { outcomeWaits } from './base/recorded';
 import { FIRST, openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
-import { useLive, usePart } from './base/use-live';
+import { drawUnseen, useLive, usePart } from './base/use-live';
 import { onceSeen } from './base/windows';
 import { Settled } from './base/way';
 import { BoxesAhead } from './base/boxes-ahead';
@@ -221,6 +221,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     scope: 0,
     person: 0,
   });
+  useEffect(() => {
+    if (userId === null) drawUnseen();
+  }, [userId]);
   let scope = account.scope,
     person = account.person;
   if (userId !== account.last) {

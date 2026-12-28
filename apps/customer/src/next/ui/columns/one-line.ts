@@ -10,7 +10,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Live, Plug } from '../../plug.ts';
 import type { Line, Soon } from '../../plug/lines.ts';
 import type { Telling } from '../../plug/person.ts';
-import { aloneBut, aloneTitle, useAlone } from './alone.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote } from './alone.ts';
 import { useKnown } from './kit.tsx';
 import { useWhy } from './state.tsx';
 import { coinOf, idOf, leadsTo, type Page } from './trail.ts';
@@ -37,7 +37,8 @@ const NEVER_HERE: Live<boolean> = still<boolean>({ is: 'loading' });
  * The sentence comes a moment after the rest of Home, and what stands under it may not move then: a finger is on its way to it. So its place is kept
  * free, as high as the sentence, until there is one. `room`: keep it now. Somebody for whom there was nothing to say at the last visit has no room there,
  * and once it is kept it stays for as long as they look, though nothing comes: then the next visit has none. `quiet`: there was nothing to say last time,
- * and nobody knows yet what there is now. `card`: something stands in this place while it is read, so that a first visit keeps it, too.
+ * and nobody knows yet what there is now. Safe money that is short, or that can't be read, has the card also where nothing was said last time.
+ * `card`: something stands in this place while it is read, so that a first visit keeps it, too.
  */
 export function useLineRoom(
   plug: Plug,
@@ -47,18 +48,24 @@ export function useLineRoom(
   const follows = useLive(plug.lines?.soon ?? NOTHING_FOLLOWS),
     soon = 'value' in follows ? follows.value : 'maybe',
     said = useLive(plug.seen?.said ?? NEVER_HERE),
+    safe = useSafeNote(plug),
     last = useRef<boolean | null>(null),
     kept = useRef(false);
   // `old` is the last visit's. What this one finds out is for the next.
   if (said.is === 'old') last.current ??= said.value;
   if (!on || line) kept.current = false;
-  else if (last.current !== false && (soon === 'comes' || (soon === 'maybe' && (last.current ?? card)))) kept.current = true;
+  else if (
+    (!safe.clear && (!safe.reading || last.current)) ||
+    (last.current !== false && (soon === 'comes' || (soon === 'maybe' && (last.current ?? card))))
+  )
+    kept.current = true;
   return { room: kept.current, quiet: last.current === false && soon === 'maybe' };
 }
 
 /**
  * What the card in that place says as long as there is no sentence: first that it is being read, and where none comes, for the rest of this visit, that
  * nothing needs them. `calm`: that is so. A trade without its whole protection is never called an all-clear, there it only says what stays at the exchange.
+ * Nor is an account whose safe money is short, or not read yet.
  */
 export function useRoomCard(
   plug: Plug,
@@ -69,11 +76,13 @@ export function useRoomCard(
     leaving = useKnown(plug.leaving),
     comes = !('value' in follows) || follows.value !== 'no',
     walk = useAlone(plug, trades && !why && !comes),
-    words = leaving?.words ?? (!calm ? null : plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.');
+    safe = useSafeNote(plug),
+    words =
+      (leaving && staysWords(leaving, walk)) ?? (!calm ? null : plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.');
   if (why || comes || !words) return { title: 'What needs you', words: why ?? 'Reading your account…', read: false };
   return {
-    title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk) : 'What needs you',
-    words: words + aloneBut(walk),
+    title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe) : 'What needs you',
+    words: safe.words + words + aloneBut(walk),
     read: true,
   };
 }

@@ -71,6 +71,8 @@ export interface SinceClose {
 export interface Quote {
   mark: Dec;
   last: Dec | null;
+  /** The trades of this market stand still since then, while its mark and its book may move: `last` is of that moment. Absent: they come in. */
+  tradesOf?: Time;
   index: Dec | null;
   bid: Dec | null;
   ask: Dec | null;
@@ -521,6 +523,19 @@ export interface Change {
   by?: readonly CoinChange[];
   /** What a reader has to know about this split, in one short sentence. */
   note?: string;
+  /**
+   * A trade of theirs in the last 24 hours came before `from`: the account is so new that nothing older is read. The trade is in none of these figures,
+   * so nobody may show them as what that time made. `true`: the exchange’s record can still catch up. Then it stays so, and what is known may be
+   * shown with the time it is counted from. Left out: they hold every trade.
+   */
+  misses?: true | Missed;
+}
+/** What a change is counted from when the exchange's record of a new account begins only after a trade. */
+export interface Missed {
+  /** When the figures really begin. Null: nobody knows, so none of them may be shown. */
+  from: Time | null;
+  /** When their first trade was, where that one trade is all that is missing. Null: more is, or only a part of it. */
+  trade: Time | null;
 }
 
 /**
@@ -1213,7 +1228,7 @@ export interface Plug {
     readonly day?: Live<Change>;
     /** All that Activity shows, from one reading. As `old` it is the last one that was whole: nothing in it is ever added up while a list is missing. */
     readonly activity?: Live<Drawn>;
-    /** Whether the one sentence (`lines`) stood there: its place is then kept free from the first moment. */
+    /** Whether the one sentence (`lines`) or a shortfall of safe money stood there: its place is then kept free from the first moment. */
     readonly said?: Live<boolean>;
   };
   positions: Live<readonly Position[]>;
@@ -1333,10 +1348,10 @@ export interface Plug {
   /** What a person set up (layouts, keys, sizes, drawings). It belongs to their account and follows them to the next machine. */
   kept?<T>(name: string, first: T): Live<T> & { set(next: T): void };
   /**
-   * Keeps how a room looks for the first moment of this person's next visit (`live/last-picture.ts`). `draw` gives it, for whoever this is, and is asked while
-   * nobody needs the page. What it returns ends that. Absent for an account that is only looked at.
+   * Keeps how the desk (`last`) or Home looks for the first moment of this person's next visit (`live/last-picture.ts`). `draw` gives it, for whoever this is,
+   * and is asked while nobody needs the page. What it returns ends that. Absent for an account that is only looked at.
    */
-  lastPicture?(draw: (user: string | null) => Promise<{ readonly picture: Blob } | null>): () => void;
+  lastPicture?(of: 'last' | 'home', draw: (user: string | null) => Promise<{ readonly picture: Blob } | null>): () => void;
   /** Home, Markets, a coin's page, search, lists, price alerts, messages, and buying without the desk: `plug/markets.ts`. */
   daily?: MarketsPart;
   /** The door, the first minutes and the account: signing in, security, devices, keys, notes, settings. See `plug/person.ts`. */
@@ -1369,6 +1384,8 @@ export interface Plug {
   replayUntil?: Time;
   /** One short sentence with one button at the seven moments that matter, behind the `one-line` switch: `plug/lines.ts`. */
   lines?: import('./plug/lines.ts').Lines;
+  /** What the newest auto-sell of the last twelve hours sold, beside the price now. Read only while somebody asks, and it stays after "OK" on Home. */
+  stopSold?: Live<import('./plug/lines.ts').StopSoldNow>;
   /** Safe-money protection unified with upcoming bills, behind the `one-line` switch: `plug/safe-money.ts`. */
   safeMoney?: import('./plug/safe-money.ts').SafeMoneyPart;
 }

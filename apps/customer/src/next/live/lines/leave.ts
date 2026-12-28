@@ -5,7 +5,7 @@
  * Reuses the app's existing risk calculations (`dangers`, `leaving`, `walk`, `coverOf`, `stopAway`, `usualStop`).
  * Pure function `(facts: Facts) => Line | null`: exact decimals, zero floats, honest "can't be read" instead of a guess.
  */
-import { shrinkButton, tightenButton } from '../../base/command/questions.ts';
+import { shrinkButton, tightenButton } from '../../base/command/shared-words.ts';
 import { coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
 import { waitingSize } from '../../base/distance.ts';
@@ -379,7 +379,9 @@ export function leave(facts: Facts): Line | null {
 
   // All open positions either have whole stops or were intentionally kept quiet by `no_stop_prod_wd_liq`.
   // Check the night's walk-away judge (`live/risk/walk.ts`), without re-emitting a silenced bare-stop trade.
-  const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
+  const judged = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
+  // A trade that is kept quiet here never hides what else is missing.
+  const walk = judged?.bare?.some((id) => quietBareMarkets.has(id)) ? (judged.other ?? null) : judged;
   if (!walk) return null;
 
   if (walk.is === 'not yet') {

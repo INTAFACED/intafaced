@@ -476,12 +476,28 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
   }, []);
   const p = sheet.page,
     on = !sheet.out;
+  /** The second of two quick taps lands beside a sheet that is still on its way up, and isn't meant to shut it (#19764). It counts from where the finger came down. */
+  const early = useRef(false),
+    rises = (): boolean => el.current?.dataset['still'] === undefined,
+    beside = (): void => {
+      const soon = early.current || rises();
+      early.current = false;
+      if (!soon) close();
+    };
   return (
     <>
-      <div ref={veil} className={`sh-veil${on ? ' on' : ''}`} onClick={top ? close : undefined} style={{ zIndex: 20 + z * 2 }} />
+      <div
+        ref={veil}
+        className={`sh-veil${on ? ' on' : ''}`}
+        onPointerDown={() => {
+          early.current = rises();
+        }}
+        onClick={top ? beside : undefined}
+        style={{ zIndex: 20 + z * 2 }}
+      />
       <div
         ref={el}
-        className={`sh${on ? ' on' : ''}${top ? '' : ' under'}${tall(p) ? ' tall' : ''}${types && top ? ' typing' : ''}`}
+        className={`sh${on ? ' on' : ''}${top ? '' : ' beneath'}${tall(p) ? ' tall' : ''}${types && top ? ' typing' : ''}`}
         style={{ zIndex: 21 + z * 2, ...(types && top ? between(keys, tall(p)) : {}) }}
         role="dialog"
         aria-modal="true"

@@ -2,7 +2,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
+import { seenNow } from '../../live/say/seen-now.ts';
+import { readWait } from '../../live/waits/read.ts';
 import type { CopyNow, CopyPart } from '../../plug/copy.ts';
+import { say as deskOf } from '../../ui/desk/boxes/say.ts';
 import { Command } from './command.ts';
 
 type Daily = NonNullable<Plug['daily']>;
@@ -452,4 +455,56 @@ it('asks a visitor\u2019s own wallet for the address only on the press, and read
   const late = box(false);
   await said(late);
   expect([read.mock.calls, own.mock.calls.length]).toEqual([[], 1]);
+});
+
+// Catches: the empty search of somebody who isn't signed in suggesting an order that waits, and answering "You have no trades here yet." when it is
+// typed (#19818); each half is right by itself, so only typing what was suggested shows it.
+it('answers every sentence that the empty search suggests to a visitor, and says of an order that waits that it needs an account', () => {
+  const unread = { read: () => ({ is: 'unknown' as const, why: 'Signed out.' }), watch: () => () => undefined };
+  const deps = {
+    markets,
+    quotes,
+    account: unread,
+    positions: unread,
+    orders: unread,
+    holdings: unread,
+    watchlist: live([]),
+    setting: () => null,
+    lastRisk: () => null,
+  } as SayDeps;
+  const out = partial<Plug>({
+    ...plug,
+    who: live({ as: 'visitor', name: null, blocked: null }),
+    positions: unread,
+    orders: unread,
+    account: unread,
+    say: createSay(deps),
+    waits: partial<NonNullable<Plug['waits']>>({
+      ...live([]),
+      look: (line, here) => readWait({ ...seenNow(deps)!, now: 0, at: () => partial<Preview>({ problems: [] }) }, line, here),
+    }),
+  });
+  const known = [{ base: 'BTC', id: 'BTC-PERP' }];
+  const search = (text: string) => {
+    const box = new Command(out, {
+      here: () => 'BTC-PERP',
+      open: () => undefined,
+      says: (line) => {
+        const desk = deskOf(line, known, ['BTC-PERP'], 'BTC-PERP');
+        return desk && { id: 'said', title: desk.title, kind: 'setting', now: () => desk.note, go: () => undefined };
+      },
+    });
+    box.open();
+    if (text) box.type(text);
+    return box.read().rows;
+  };
+  const suggested = search('').flatMap((r) => (r.thing.is === 'more' ? [r.thing.line] : []));
+  expect(suggested).toEqual(['btc 1m 15m 4h with book']);
+  expect(suggested.map((line) => search(line)[0])).toMatchObject([{ id: 'said', title: 'BTC 1m 15m 4h', off: null }]);
+  expect(search('if btc closes the hour below 47500, buy $500 stop 2%')[0]).toMatchObject({
+    id: 'do:in',
+    note: 'This needs your account.',
+  });
+  // Without anything to do it stays a question about their trades.
+  expect(search('if btc goes to 47500')[0]).toMatchObject({ id: 'question' });
 });

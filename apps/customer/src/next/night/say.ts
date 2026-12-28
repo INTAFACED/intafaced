@@ -172,24 +172,22 @@ interface Line {
   is: Answer['is'];
   why: readonly Reason[];
   doubts: readonly Reason<Doubt>[];
-  /** How many positions are open, and how many of them have a stop in time. */
+  /** How many positions are open. */
   open: number;
-  covered: number;
-  /** How many need none, because they can't be closed by force. */
-  safe: number;
   /** Orders to buy coins: they can't cost more than their price. */
   waits: readonly PublicOrder[];
   rows?: readonly Row[];
+  /** Every trade without a stop, with what a bad day would cost (`base/bare-trades.ts`). Null: each has one. */
+  bare: string | null;
 }
-export function lineOf({ is, why, doubts, open, covered, safe, waits, rows = [] }: Line): string {
+export function lineOf({ is, why, doubts, open, waits, rows = [], bare }: Line): string {
   const g = groupGuard(rows);
   switch (is) {
     case 'cant tell':
       return doubts[0]!.words;
     case 'not yet':
-      return missingLine(why, rows);
+      return missingLine(why, bare);
     case 'go':
-      if (safe > 0) return safeLine(open, covered, safe, g);
       return open === 1
         ? `Your position has an ${g} in time, even if it fills at the worst price the exchange allows.`
         : `All ${open} positions have an ${g} in time, even if each fills at the worst price the exchange allows.`;
@@ -197,30 +195,12 @@ export function lineOf({ is, why, doubts, open, covered, safe, waits, rows = [] 
       return emptyLine(waits);
   }
 }
-function missingLine(why: readonly Reason[], rows: readonly Row[]): string {
-  const [first] = why;
-  const bare = why.filter(({ what }) => what === 'no stop');
-  const several = bare.length > 1 && bare[0] === first;
-  const bareRows = bare.map(({ market }) => rows.find((r) => r.open.market === market)).filter((r): r is Row => Boolean(r));
-  const bareNoun =
-    bareRows.length === 0
-      ? 'auto-close'
-      : bareRows.every((r) => r.pos.dir === 1)
-        ? 'auto-sell'
-        : bareRows.every((r) => r.pos.dir === -1)
-          ? 'auto-close'
-          : 'auto-sell or auto-close';
-  const said = several ? `${names(bare.map(({ market }) => market!))} have no ${bareNoun}` : first!.words.replace(/\.$/, '');
-  const more = why.length - (several ? bare.length : 1);
+function missingLine(why: readonly Reason[], bare: string | null): string {
+  // Those without a stop come first in `why`, so what is said of them never hides another reason.
+  const more = why.length - (bare === null ? 1 : why.filter(({ what }) => what === 'no stop').length);
+  if (bare !== null) return more === 0 ? bare : `${bare} ${more === 1 ? 'One more thing is' : `${more} more things are`} missing.`;
+  const said = why[0]!.words.replace(/\.$/, '');
   return more === 0 ? `${said}.` : `${said}, and ${some(more, 'more thing')} ${more === 1 ? 'is' : 'are'} missing.`;
-}
-/** What a yes without a stop has to say: that no price can force a close, and that all of it can still be lost. */
-function safeLine(open: number, covered: number, safe: number, g: 'auto-sell' | 'auto-close'): string {
-  if (open === 1)
-    return `Your position can’t be closed by force, even if its price falls to zero. Without an ${g} you can still lose all it’s worth.`;
-  if (covered === 0)
-    return `None of your ${open} positions can be closed by force, even if every price falls to zero. Without an ${g} you can still lose all they’re worth.`;
-  return `${covered} of ${open} positions ${covered === 1 ? 'has' : 'have'} an ${g} in time. The other ${safe === 1 ? 'one' : safe} can’t be closed by force, even at a price of zero. Without an ${g} you can still lose all ${safe === 1 ? 'it’s' : 'they’re'} worth.`;
 }
 function emptyLine(waits: readonly PublicOrder[]): string {
   if (waits.length === 0) return 'No position and no order that could open one.';

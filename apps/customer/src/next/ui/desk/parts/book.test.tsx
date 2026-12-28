@@ -163,3 +163,46 @@ test('beside a long price sizes and sums are said as short as the narrow box nee
   await shown(236, 'book');
   expect(document.querySelector('.balance [data-open]')?.textContent).toBe('4.94M / 12.7M kPEPE');
 });
+
+// Catches: a last price and a list of trades that stand still after a cut and look like those of now; and rows that jump when that is said.
+test('trades that stopped are grey and say how old they are, and no row is added or moved for it', async () => {
+  width = 320;
+  const listeners = new Set<() => void>();
+  const row = { id: 'a', price: '0.003815', size: '10523', side: 'buy', at: Date.now() };
+  const live = { is: 'known', value: [row], at: 0 } as const,
+    fresh = { is: 'known', value: partial<Quote>({ mark: '0.003815', last: '0.003815' }), at: 0 } as const;
+  let [prints, quote]: [unknown, unknown] = [live, fresh];
+  const following = (read: () => unknown) => ({ read, watch: (f: () => void) => (listeners.add(f), () => void listeners.delete(f)) });
+  const plug = partial<Plug>({ ...cheap, prints: () => following(() => prints) as never, quote: () => following(() => quote) as never });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ market: pepe.id, at: () => {}, go: () => {} } as never}>
+          <Book m={pepe} />
+          <Tape m={pepe} large={false} />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const list = () => document.querySelector('.printsList')!,
+    mid = () => document.querySelector('.mid')!,
+    turn = async (to: [unknown, unknown]) => {
+      [prints, quote] = to;
+      await act(async () => listeners.forEach((f) => f()));
+    };
+  const rowsThen = list().innerHTML;
+  const at = Date.now() - 4_000;
+  await turn([
+    { ...live, is: 'old', at },
+    { ...fresh, value: { ...fresh.value, tradesOf: at } },
+  ]);
+  expect(list().classList.contains('before')).toBe(true);
+  expect(list().innerHTML).toBe(rowsThen);
+  expect(document.querySelector('.tape.labels')!.textContent).toMatch(/\d s old$/);
+  expect(mid().querySelector('b')!.className).toBe('before');
+  expect(mid().textContent).toMatch(/\d s old$/);
+  await turn([live, fresh]);
+  expect(list().classList.contains('before')).toBe(false);
+  expect(document.querySelector('.tape.labels')!.textContent).toMatch(/Time$/);
+  expect(mid().textContent).not.toContain('old');
+});

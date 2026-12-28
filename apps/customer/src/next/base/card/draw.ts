@@ -1,7 +1,8 @@
 /** The picture itself: a small instrument in dark metal, light from the top. One bright line, one figure. */
 import type { Candle, Step, Trade } from '../../plug.ts';
 import { facts, span, stepTime, type CardMarket, type Level } from './facts.ts';
-import { MARK, NAME } from './mark.ts';
+import { MARK } from './mark.ts';
+import { NAME } from './name.ts';
 import { SIZES, type Shape } from './sizes.ts';
 
 /** The product's own inks: whoever asks for a picture passes them. */

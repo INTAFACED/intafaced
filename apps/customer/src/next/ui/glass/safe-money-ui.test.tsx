@@ -4,6 +4,7 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
+import { safeShortWords } from '../../base/safe-short.ts';
 import { still } from '../../base/still.ts';
 import { createSafeMoneyRemote, type SafeMoneyRecord } from '../../live/lines/safe/remote.ts';
 import type { Answer, Store } from '../../live/store.ts';
@@ -336,24 +337,23 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(box.textContent).toContain('Move $2,501 out');
 
     // Cap MUST NOT say "$2,500 of it is still in trading." when trading is empty ($0) or money is already on its way out!
-    const emptyTrading = makePlug({
-      status: {
-        configured: true,
-        target: '2500',
-        explicitTarget: '2500',
-        suggestedFromBills: null,
-        billsTotal: '0',
-        extraCushion: '2500',
-        outsideSafe: '0',
-        inTransitToSafe: '0',
-        shortfall: '2500',
-        covered: false,
-        singleBalanceExchange: false,
-        maxSafeWithdraw: '0',
-        moveOffer: null,
-        unknownReason: null,
-      },
-    });
+    const emptyTradingStatus: SafeMoneyStatus = {
+      configured: true,
+      target: '2500',
+      explicitTarget: '2500',
+      suggestedFromBills: null,
+      billsTotal: '0',
+      extraCushion: '2500',
+      outsideSafe: '0',
+      inTransitToSafe: '0',
+      shortfall: '2500',
+      covered: false,
+      singleBalanceExchange: false,
+      maxSafeWithdraw: '0',
+      moveOffer: null,
+      unknownReason: null,
+    };
+    const emptyTrading = makePlug({ status: emptyTradingStatus });
     emptyTrading.plug.account = live(
       partial({ equity: '0', inTrading: '0', free: '0', withdrawable: '0', marginUsed: '0', openProfit: '0' }),
     );
@@ -361,6 +361,15 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(box.textContent).not.toContain('still in trading');
     expect(box.textContent).toContain('$0 is outside trading');
     expect(box.textContent).toContain('$2,500 short');
+
+    // Catches: "$2,500.50 short" here beside "$2,500.5 short" in the answer to "Am I safe?" (#19786).
+    for (const shortfall of ['2500.5', '0.1', '8000']) {
+      const some = makePlug({ status: { ...emptyTradingStatus, shortfall } });
+      some.plug.account = emptyTrading.plug.account;
+      await render(some.plug, some.open, <BillsPane />);
+      const drawn = /— (\S+) short/.exec(box.textContent!)?.[1];
+      expect(safeShortWords({ shortfall, inTransitToSafe: '0' }, false)).toBe(`Your safe money is ${drawn} short`);
+    }
 
     // Covered -> "All of it is outside trading." + win sentence without repeating the button
     const covered = makePlug({

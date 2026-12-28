@@ -1,4 +1,6 @@
 /** A question only reads. Never send its words through the order parser, even as a speech alternative. */
+import { START } from './shared-words.ts';
+
 export type Intent =
   | 'safety'
   | 'sleep'
@@ -8,6 +10,7 @@ export type Intent =
   | 'runway'
   | 'bills'
   | 'stops'
+  | 'sold'
   | 'liquidation'
   | 'withdrawable'
   | 'transfers'
@@ -22,19 +25,31 @@ export interface Question {
   direct?: boolean;
   currency?: boolean;
   limits?: boolean;
+  /** Only what lies in the trading account was asked for, and not everything they have. */
+  trading?: true;
   move?: 'deposit' | 'withdraw';
   when: 'today' | 'yesterday' | 'week' | 'this week' | 'last week';
 }
 
 const GERMAN =
   /\b(muss|uberall|gesetzt|ich|meine?\w*|mir|mich|wie|wo|wer|wann|ist|sind|hat|haben|welch\w*|kann|kannst|darf|bin|was (?:hab|kost|ist|geht|bleibt|macht)|wieviel|geld\w*|gebuhr\w*|kosten|noch|schlaf\w*|sicher\w*|offen\w*|heute|gestern|konto\w*|auftr\w*|gewinn\w*|verlust\w*|zu|und|fur|den|das|der|die|alles|genug|miete|rechnung\w*)\b/;
-const START =
-  /^(?:what(?:s| is)?|when|why|where|who|which|how|can i|could i|should i|may i|am i|are|is|do i|did i|have i|will|would|has|does|was|wie\w*|wo\w*|wer|wann|warum|welch\w*|kann|kannst|konnte|soll|darf|bin|ist|sind|habe?|geht|gibt|muss|reicht|droht)\b/;
 const ACTION =
   /^(?:(?:can|could|will|would) you |please |pls |bitte |kannst du )*(?:geh(?:e)? (?:mal )?(?:long|short)|buy|sell|long|short|close|exit|reduce|cut|send|transfer|pay|withdraw|move|deposit|cancel|change|set|add|remove|open|go|swap|convert|take|kauf\w*|verkauf\w*|schliess\w*|sende?|uberweis\w*|stornier\w*|setz\w*)\b/;
 const UNSUPPORTED =
   /\b(tax\w*|steuer\w*|odds|chance\w*|probab\w*|wahrschein\w*|predict\w*|forecast\w*|prognos\w*|tomorrow|next (?:month|year|week)|price target|will i (?:win|make|lose)|should i (?:buy|sell)|hack\w*|password|passwort|2fa|login|exchange rate|weather|wetter|einsteigen|finanzamt|gewinnchance)\b/;
+const STOP = String.raw`(?:last |letzter? )?(?:stop\w*(?: loss\w*)?|sl|auto ?(?:sell|close|verkauf|ausstieg)\w*)`;
+/** What a stop did that went off. Whether the open trades have one is another question. */
+const SOLD = new RegExp(
+  [
+    String.raw`\b(?:did|has|have) (?:my|the|that|this) ${STOP} (?:(?:just|even|really|actually|ever) )*(?:saved?|safe|help(?:ed)?|pa(?:y|id) off)\b`,
+    String.raw`\b(?:my|the|that) ${STOP} (?:saved|helped) me\b`,
+    String.raw`\b(?:was|were) (?:my|the|that) ${STOP} (?:(?:a|the|really|actually) )*(?:right|worth|good|correct)\b`,
+    String.raw`\bhat (?:mir |mich )?(?:mein|der|dieser) ${STOP} (?:(?:mir|mich|denn|eigentlich|wirklich|was|etwas|viel) )*(?:gespart|erspart|geholfen|gerettet|gebracht)\b`,
+    String.raw`\bwar (?:mein|der) ${STOP} (?:(?:denn|eigentlich|wirklich) )*(?:richtig|gut|sinnvoll)\b`,
+  ].join('|'),
+);
 const RULES: readonly [Intent, RegExp][] = [
+  ['sold', SOLD],
   [
     'funding',
     /\b(paying|payments?|charge\w*|credits?|gutschrift|zahlung|abgebucht|gekriegt|gezahlt|bekommen)\b.*\b(holding|staying|halten|offen\w*|long und short|finanzierung)\b|\b(uber nacht|offen\w*|halten|long und short)\b.*\b(abgebucht|gezahlt|bekommen|zahlung|gekriegt)\b/,
@@ -101,9 +116,12 @@ const RULES: readonly [Intent, RegExp][] = [
   ],
   [
     'balance',
-    /\b(balance|equity|trading (?:account|wallet)|how much (?:money |cash )?(?:do i have|have i got|is (?:in|on|left)|am i worth)|account.*worth|account value|portfolio.*worth|gesamtwert|\w*konto|kontostand|guthaben|kapital|konto\w*|wie ?viel.*(?:geld|habe?|wert|drauf))\b/,
+    /\b(balance|equity|trading (?:account|wallet)|how much (?:money |cash )?(?:do i have|have i got|is (?:in|on|left)|am i worth)|what am i worth|account.*worth|account value|portfolio.*worth|gesamtwert|\w*konto|kontostand|guthaben|kapital|konto\w*|wie ?viel.*(?:geld|habe?|wert|drauf))\b/,
   ],
 ];
+
+/** The trading account by name. Every other question about what there is means all of it. */
+const TRADING = /\b(trad(?:e|es|ing)|futures|perps?|equity|handel\w*)\b/;
 
 export function questionOf(text: string): Question | null {
   if (!text.trim() || text.length > 512) return null;
@@ -135,6 +153,7 @@ export function questionOf(text: string): Question | null {
       ? { direct: true }
       : {}),
     ...(intent === 'orders' && /\blimits?\b/.test(t) ? { limits: true } : {}),
+    ...(intent === 'balance' && TRADING.test(t) ? { trading: true as const } : {}),
     ...(intent === 'transfers' && deposit !== withdrawal ? { move: deposit ? 'deposit' : ('withdraw' as const) } : {}),
     when: /\b(yesterday|gestern)\b/.test(t)
       ? 'yesterday'
@@ -240,18 +259,4 @@ export function questionOf(text: string): Question | null {
     return null;
   if (/\d|%/.test(t.replace(/\b7 (?:days|tage\w*)\b/, ''))) return null;
   return q(intent);
-}
-
-/** A question whose subject isn't in this vocabulary must never become an instruction to trade. */
-export function soundsLikeQuestion(text: string): boolean {
-  if (/^wie gestern\b/i.test(text.trim()) && !text.includes('?')) return false;
-  return (
-    text.includes('?') ||
-    START.test(
-      text
-        .toLowerCase()
-        .trim()
-        .replace(/^(?:(?:hey|um+|uh+|also|ähm?|okay|ok|sorry|well)[, ]+)+/, ''),
-    )
-  );
 }

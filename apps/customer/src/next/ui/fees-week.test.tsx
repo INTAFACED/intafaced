@@ -11,8 +11,10 @@ import { cost, fill, hash, none as nothing, passed } from '../live/money/month.t
 import { movedOf } from '../live/money/moved.ts';
 import type { Paid } from '../plug/rest.ts';
 import { feesIn } from '../live/rest/fees.ts';
-import type { ToldReads } from '../live/rest/told.ts';
-import type { Account, Change, Event, Known, Market, Plug, Preview, Quote, Who } from '../plug.ts';
+import type { ToldReads } from '../live/rest/reads.ts';
+import { createComing } from '../live/say/coming.ts';
+import * as whole from '../live/say/whole.ts';
+import type { Account, Change, Event, Known, Market, Plug, Position, Preview, Quote, Who } from '../plug.ts';
 import type { Asset, MarketsPart } from '../plug/markets.ts';
 import type { Money, Results } from '../plug/money.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
@@ -32,6 +34,12 @@ vi.mock('../live/money/rooms.ts', () => ({}));
 vi.mock('../live/money/then.ts', () => ({}));
 vi.mock('../live/trades.ts', () => ({}));
 vi.mock('./phone/lens.tsx', () => ({ Lens: () => null }));
+/** What waits for the next picture. The phone answers a letter right after the picture in which it stands: phone/dock.test.tsx has the time between. */
+const afterPicture = vi.hoisted(() => [] as (() => void)[]);
+vi.mock('../base/free.ts', async (real) => ({
+  ...(await real<typeof import('../base/free.ts')>()),
+  afterNextPicture: (go: () => void) => void afterPicture.push(go),
+}));
 vi.mock('./desk/ChartPreview', () => ({ ChartPreview: () => null, usePreviewMarket: () => null }));
 const DESK = vi.hoisted(() => ({ desks: { all: [] }, desk: { boxes: {}, tree: null }, undo: null, redo: null }));
 vi.mock('./desk/boxes/Boxes', () => ({ parts: [], useBench: () => ({ store: {}, hand: {} }), useDesk: () => DESK }));
@@ -91,6 +99,7 @@ beforeEach(() => {
         reach: NOW - 7 * DAY,
         now: () => NOW,
       }),
+      () => whole,
     ),
     events,
     markets: cell(
@@ -180,21 +189,23 @@ const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
     </Engine.Provider>
   ),
 };
-function on(screen: string): (text: string) => void {
+function on(screen: string, line = new Line()): (text: string) => void {
   act(() =>
     root.render(
-      <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line: new Line() }) })}>
+      <HouseIs.Provider value={partial<House>({ plug, times: partial<NonNullable<House['times']>>({ line }) })}>
         {SCREENS[screen]!()}
       </HouseIs.Provider>,
     ),
   );
   const field = document.querySelector<HTMLInputElement>('[role=combobox], .inksearch input')!;
-  return (text) =>
+  return (text) => {
     act(() => {
       field.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    act(() => afterPicture.splice(0).forEach((go) => go()));
+  };
 }
 /** Everything the search says, its own field aside. */
 const says = (): string => (document.querySelector('.inkbody, .found')?.textContent ?? '').replaceAll('\u2060', '');
@@ -223,6 +234,55 @@ test.each(['Home', 'desk', 'phone'])('on the %s "fees this week" is what was pai
     expect(says(), text).not.toMatch(/\$\d/);
   }
 });
+
+// Catches: the first question asked right after opening told "I can’t answer that yet" or "I can’t say what you paid then", because what answers it is still on
+// its way; and the same for good after a failed fetch (#19851).
+test.each(['Home', 'desk', 'phone'])(
+  'on the %s a question before its answers are here says that it reads, and is answered once they are',
+  async (screen) => {
+    const tries: { come(): void; fail(): void }[] = [],
+      coming = createComing(
+        () => new Promise((come, fail) => tries.push({ come: () => come(whole), fail: () => fail(new Error('offline')) })),
+      ),
+      reads = partial<ToldReads>({
+        who: plug.who,
+        positions: plug.positions,
+        account: plug.account,
+        moves: cell(known([])),
+        past: cell(known([])),
+        paid,
+        events,
+        reach: NOW - 7 * DAY,
+        now: () => NOW,
+      });
+    plug.rest = { ...plug.rest!, ...answersFrom(reads, coming.came.read), answers: coming.answers };
+    const stop = coming.start();
+    try {
+      const type = on(screen);
+      act(arrives);
+      for (const text of ['fees this week', 'what did I pay in fees this week?', 'fees this week']) {
+        type(text);
+        expect(says(), text).toContain('Reading your account…');
+        expect(says(), text).not.toMatch(/can’t|\$\d/);
+      }
+      expect(tries).toHaveLength(1);
+      await act(async () => tries[0]!.fail());
+      expect(says()).toContain('A part of the app didn’t load');
+      expect(says()).toContain('The next letter tries again.');
+      expect(says()).not.toContain('Reading');
+      // nobody asks again by themselves, and the next letter does
+      expect(tries).toHaveLength(1);
+      type('what did I pay in fees this week?');
+      expect(tries).toHaveLength(2);
+      expect(says()).toContain('Reading your account…');
+      // no letter more: it comes by itself
+      await act(async () => tries[1]!.come());
+      expect(says()).toContain('−$7.25 in fees this week');
+    } finally {
+      stop();
+    }
+  },
+);
 
 // Catches: the short words taking what the row counts back from now, so that "fees 7d" gets two sums or another one.
 test.each(['Home', 'desk', 'phone'])('on the %s the last 7 and 30 days stay with the row', (screen) => {
@@ -471,4 +531,180 @@ test.each(['Home', 'desk', 'phone'])('on %s the safe-money answer opens only the
     expect(opened).toHaveBeenCalledExactlyOnceWith({ k: 'suremoney', draft }, ...(screen === 'phone' ? [99] : []));
   }
   expect(send).not.toHaveBeenCalled();
+});
+
+/** A long in Bitcoin of $4,000 that loses $400 when its price falls 10%, and a day that made $12.50. */
+function withTrade(): void {
+  const btc = partial<Market>({
+      id: 'BTC-PERP',
+      base: 'BTC',
+      quote: 'USDC',
+      name: 'Bitcoin',
+      kind: 'perp',
+      group: 'crypto',
+      open: true,
+      sizeStep: '0.00001',
+      priceStep: () => '1',
+    }),
+    long = partial<Position>({
+      market: 'BTC-PERP',
+      side: 'long',
+      size: '0.1',
+      value: '4000',
+      entry: '40000',
+      mark: '40000',
+      profit: '0',
+      leverage: '1',
+      marginMode: 'cross',
+      liquidation: null,
+      room: null,
+      noLiquidation: true,
+      stop: null,
+      target: null,
+      guardsRead: 'known',
+    }),
+    day = { from: '9987.5', to: '10000', deposits: '0', withdrawals: '0', trading: '12.5', coins: '0', funding: '0', fees: '0', by: [] },
+    change = () => cell(known(partial<Change>(day))),
+    positions = cell(known([long])),
+    account = cell(known(partial<Account>({ equity: '10000', everything: '10000', free: '6000', withdrawable: '6000' })));
+  plug = {
+    ...plug,
+    markets: cell(known([btc])),
+    positions,
+    account,
+    money: { ...plug.money!, places: plug.holdings as never },
+    quotes: cell(known({ 'BTC-PERP': partial<Quote>({ mark: '40000', change24h: null }) })),
+    quote: () => cell(known(partial<Quote>({ mark: '40000', change24h: null }))),
+    change,
+    rest: answersFrom(
+      partial<ToldReads>({
+        who: plug.who,
+        positions,
+        account,
+        day: change(),
+        moves: plug.orders as never,
+        past: plug.orders as never,
+        paid,
+        events,
+        reach: NOW - 7 * DAY,
+        now: () => NOW,
+      }),
+      () => whole,
+    ),
+    whatIf: (prices) => {
+      const to = Number(prices['BTC-PERP'] ?? 40000),
+        profit = String((to - 40000) / 10);
+      return {
+        equity: String(10000 + Number(profit)),
+        change: profit,
+        openProfit: profit,
+        free: null,
+        positions: [{ market: 'BTC-PERP', profit, ends: null, price: String(to) }],
+      } as ReturnType<Plug['whatIf']>;
+    },
+  };
+}
+/** The desk fetches Home's answers when somebody asks for one. */
+const homeAnswers = (): Promise<void> => act(async () => void (await import('./glass/stage-told.ts')));
+
+// Catches: "what would a 10% drop cost me" answered with "What things cost here", and "what changed since yesterday" by nobody, on any of the three (#19829).
+test.each(['Home', 'desk', 'phone'])('on the %s a move and the last day are answered however they are asked', async (screen) => {
+  withTrade();
+  const line = new Line(),
+    type = on(screen, line),
+    answer = (text: string): string => {
+      type('');
+      type(text);
+      // Home and the phone show a move in the big line itself, and the search says nothing beside it
+      const { moment } = line;
+      return says() + (moment.is === 'if' ? ` ${moment.only?.id ?? 'everything'} ${moment.move}` : '');
+    };
+  act(arrives);
+  const all = answer('what if everything falls 10%'),
+    btc = answer('what if btc falls 10%'),
+    up = answer('what if everything rises 10%');
+  expect(all).toContain(screen === 'desk' ? '400' : 'everything -0.1');
+  expect(new Set([all, btc, up]).size).toBe(3);
+  for (const text of ['what would a 10% drop cost me', 'what do I lose if everything drops 10%', 'was kostet mich ein Fall um 10 %'])
+    expect([text, answer(text)]).toEqual([text, all]);
+  expect(answer('what would a 10% drop in BTC cost me')).toBe(btc);
+  expect(answer('what does a 10% rise cost me')).toBe(up);
+  for (const text of ['what changed today', 'what changed since yesterday', 'was hat sich seit gestern geändert']) {
+    expect(answer(text), text).toContain('$12.50');
+    expect(says(), text).toContain('in 24 hours');
+  }
+  // what is asked about fees keeps its answer
+  answer('what does a trade cost');
+  await homeAnswers();
+  expect(says()).toContain('What things cost here');
+  expect(answer('what did I pay in fees')).toContain('in fees');
+});
+
+// Catches: "what would a $1,000 trade cost me" understood by nobody, "what does a $1,000 BTC trade cost" answered with Bitcoin's price, and "I can't answer
+// that yet" for good to whoever asked before the exchange had told its fees (#19836).
+test.each(['Home', 'desk', 'phone'])(
+  'on the %s what a trade costs is answered however it is asked, and comes by itself',
+  async (screen) => {
+    withTrade();
+    const reading = partial<Preview>({
+        fee: null,
+        problems: [{ field: 'market', words: 'Reading the market.', weight: 'stops', reading: true }],
+      }),
+      rates = cell<number>(known(0));
+    let fee: Preview = reading;
+    plug = { ...plug, preview: () => fee, previewChanges: rates };
+    const type = on(screen);
+    type('what would a $1,000 trade cost me');
+    await homeAnswers();
+    expect(says()).toContain('Reading what things cost…');
+    expect(says()).not.toMatch(/\$\d/);
+    act(() => {
+      fee = partial<Preview>({ fee: '0.45', problems: [] });
+      rates.set(known(1));
+    });
+    for (const text of [
+      'what would a $1,000 trade cost me',
+      'what does a $1,000 BTC trade cost',
+      'what does a trade cost',
+      'was kostet mich ein Trade über 1.000 $',
+    ]) {
+      // the first one has been standing there since before
+      if (text !== 'what would a $1,000 trade cost me') type(text);
+      await homeAnswers();
+      expect(says(), text).toMatch(/What things cost here.*?A trade of \$1,000, each way\$0\.45.*Buying a coin/s);
+    }
+    // an order stays an order
+    type('buy $1,000 of BTC');
+    expect(says()).not.toContain('What things cost here');
+  },
+);
+
+// Catches: "what would a $5,000 trade cost me" answered with what $1,000 costs, or one size named beside another one's fee (#19855).
+test.each(['Home', 'desk', 'phone'])('on the %s a trade costs what the preview says for the size that was typed', async (screen) => {
+  withTrade();
+  const fees: Record<string, string> = { '1000': '0.45', '5000': '2.31', '250.5': '0.12' },
+    buys: Record<string, string> = { '1000': '0.7', '5000': '3.61', '250.5': '0.18' },
+    of = (all: Record<string, string>, amount: string): string | null => all[String(Number(amount))] ?? null;
+  plug = {
+    ...plug,
+    preview: (draft) => partial<Preview>({ fee: draft.do === 'open' ? of(fees, draft.size.amount) : null, problems: [] }),
+    daily: { ...plug.daily!, swap: (ask) => partial<ReturnType<MarketsPart['swap']>>({ fee: 'give' in ask ? of(buys, ask.give) : null }) },
+  };
+  const type = on(screen);
+  for (const [text, sum, fee, buy] of [
+    ['what would a $5,000 trade cost me', '$5,000', '$2.31', '$3.61'],
+    ['what would a $5k trade cost me', '$5,000', '$2.31', '$3.61'],
+    ['was kostet mich ein Trade über 5.000 USD', '$5,000', '$2.31', '$3.61'],
+    ['what would a $250.50 trade cost me', '$250.50', '$0.12', '$0.18'],
+    ['what does a trade cost', '$1,000', '$0.45', '$0.70'],
+    // the preview has no fee for this one, and the next can't be read
+    ['what would a $3 trade cost me', '$1,000', '$0.45', '$0.70'],
+    ['what would a $1.2.3 trade cost me', '$1,000', '$0.45', '$0.70'],
+  ] as const) {
+    type('');
+    type(text);
+    await homeAnswers();
+    expect(says(), text).toContain(`A trade of ${sum}, each way${fee}`);
+    expect(says(), text).toContain(`Buying a coin for ${sum}${buy}`);
+  }
 });

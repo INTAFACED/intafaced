@@ -8,7 +8,7 @@
  */
 import { sleep } from '@intafaced/contracts/sleep';
 import { WAIT_LONGEST_MS } from '@intafaced/contracts/alert-wait';
-import { soundsLikeQuestion } from '../../base/command/question-words';
+import { soundsLikeQuestion } from '../../base/command/shared-words';
 import { stoodAt } from '../../base/first-picture';
 import { withoutForeign } from '../../base/foreign-money';
 import { freeMoments } from '../../base/free';
@@ -21,6 +21,7 @@ type Stage = 'not asked' | 'coming' | 'failed';
 
 const COMES = 'Still getting ready to read this.';
 const FAILED = 'A part of the app didn’t load, so this can’t be read yet. The next letter tries again.';
+const NO_ANSWER = 'A part of the app didn’t load, so this can’t be answered yet. The next letter tries again.';
 /** What the page has to draw and read itself goes first, for so long. */
 const REST_MS = 400;
 const LOOKS_MS = 50;
@@ -58,6 +59,12 @@ export function createComing(load: () => Promise<Whole>) {
   /** Ends the waiting for a free moment and for a hand. */
   let ends = (): void => undefined;
 
+  /** Those who only want to know that it is here: they never ask for it, and hear it once. */
+  const arrival = new Set<() => void>();
+  const HERE = { is: 'known', value: true, at: 0 } as const,
+    LOADS = { is: 'loading' } as const,
+    LOST = { is: 'unknown', why: NO_ANSWER } as const;
+
   /** `came`: nobody is too early any more, unless they ask for the next part right away. */
   const tell = (came: boolean): void => {
     if (!early) return;
@@ -73,6 +80,9 @@ export function createComing(load: () => Promise<Whole>) {
     load().then(
       (came) => {
         whole = came;
+        // Who hears it may leave and come back meanwhile.
+        const all = [...arrival];
+        for (const one of all) one();
         tell(true);
         if (writes) learn();
       },
@@ -172,6 +182,28 @@ export function createComing(load: () => Promise<Whole>) {
         until: reads.now + WAIT_LONGEST_MS,
       } satisfies WaitLook;
     }) as Whole['readWait'],
+    /** What came, or null until then. */
+    came: {
+      read: (): Whole | null => whole,
+      watch(onChange: () => void) {
+        const own = (): void => onChange();
+        arrival.add(own);
+        return () => void arrival.delete(own);
+      },
+    },
+    /** For a question that is answered out of it: whether that can be done. The first look asks for it. */
+    answers: {
+      read(): Known<true> {
+        if (whole) return HERE;
+        tooEarly();
+        return is === 'failed' ? LOST : LOADS;
+      },
+      watch(onChange) {
+        const own = (): void => onChange();
+        hear.add(own);
+        return () => void hear.delete(own);
+      },
+    } satisfies Live<true>,
     /** The same list. It also changes when the reader came to somebody who had asked too early: they listen to it already, and ask again. */
     tells<T>(list: Live<T>): Live<T> {
       let made: { readonly from: Known<T>; readonly turn: number; readonly now: Known<T> } | null = null;

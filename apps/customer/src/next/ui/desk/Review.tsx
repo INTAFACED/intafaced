@@ -43,6 +43,7 @@ import { Exposure } from './parts/Exposure';
 import { recordOf } from './parts/shared-link';
 import { OVERDUE_MS } from './overdue';
 import { toldOf, type Told } from './told';
+import { useHeard } from '../columns/left.ts';
 import { Field, Leverage } from './look';
 import { missingSays } from '../../base/aside';
 import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
@@ -750,6 +751,7 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
   const p = usePlug(),
     positions = useFeed(p.positions),
     orders = useFeed(p.orders);
+  useHeard([told]);
   const pos = positions.is === 'known' && positions.at >= told.at ? positions.value.find((r) => r.market === told.market) : undefined,
     status = pos && coverage(pos);
   const bare =
@@ -1198,8 +1200,11 @@ function Cleared({
     trades = val(useFeed(p.trades ?? NOTRADES)),
     told = val(useFeed(toldOf(p)));
   // A close without an answer hears its end here too, each for itself: the exchange is asked until it knows.
+  const endOf = (r: NonNullable<typeof out.parts>[number]) =>
+    r.state === 'unanswered' ? told?.find((t) => t.market === r.market && t.at >= since) : undefined;
+  useHeard(out.parts!.flatMap((r) => endOf(r) ?? []));
   const parts = out.parts!.map((r) => {
-    const end = r.state === 'unanswered' ? told?.find((t) => t.market === r.market && t.at >= since) : null;
+    const end = endOf(r);
     if (!end) return r;
     const gone = end.reached && positions && !positions.some((x) => x.market === r.market),
       trade = gone ? trades?.find((t) => t.market === r.market && t.closedAt >= since) : null;

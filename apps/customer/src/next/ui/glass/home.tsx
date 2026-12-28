@@ -6,21 +6,22 @@ import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
-import { numberWords } from '../columns/locale.ts';
-import { memo, useContext, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { memo, useContext, useEffect, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { heldOnly } from '../../base/if-moved.ts';
 import { leadsAtOnce } from '../../base/press.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { coverOf } from '../../base/cover.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import type { Line } from '../../plug/lines.ts';
 import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, useRoomCard, type PushOfferState } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
-import { countedIn, inCents, madeInCents } from '../../base/total.ts';
+import { TINY, countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
+import type { Walk } from '../../plug/waits.ts';
 import { Beside } from '../columns/beside.tsx';
 import { Brings, shareText, useShares, soon, swapped, useSoonLines, waitingFor, type Soon } from '../columns/home.tsx';
 import {
@@ -32,6 +33,7 @@ import {
   Moved,
   Price,
   Sign,
+  WaitsAt,
   biggest,
   cash,
   long,
@@ -51,7 +53,7 @@ import {
   whole,
 } from '../columns/kit.tsx';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { aloneBut, aloneTitle, useAlone } from '../columns/alone.ts';
+import { aloneBut, aloneTitle, staysWords, useAlone, useSafeNote, type SafeNote } from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
@@ -63,7 +65,7 @@ import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { Below } from './below.tsx';
 import { notYet } from './reach.ts';
-import { told, useSince } from './since.ts';
+import { hasTrades, told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
 import { brief, type RoomProps } from './stage-keys.ts';
 import { Guard } from '../columns/guard.tsx';
@@ -198,6 +200,10 @@ function GlassBody({
     /** A trade without its whole protection of which nothing was said last time: then no card stands here, and none is drawn while it is read again. */
     bare = unsaid && !!last?.all.some((p) => coverOf(p).is !== 'whole'),
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug);
+  // The next trade in the same coin has the same `id`: what was put off here is forgotten as soon as that sentence has left.
+  useEffect(() => {
+    if (laterId !== null && rawOneLine?.id !== laterId) setLaterId(null);
+  }, [rawOneLine, laterId]);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
   const coins = useKept([holdings && lines(holdings)], () =>
     [...new Map((holdings ?? []).filter((h) => h.asset !== 'USDC').map((h) => [h.asset, h])).values()].sort(
@@ -510,7 +516,7 @@ function shareAt(t: Pick<Times, 'of' | 'made'>, ...ids: readonly string[]): stri
     if (v === null) return '–';
     sum += v;
   }
-  return m ? `${((sum / m.sum) * 100).toFixed(1)}%` : '–';
+  return !m ? '–' : sum > 0 && sum / m.sum < 0.001 ? TINY : `${((sum / m.sum) * 100).toFixed(1)}%`;
 }
 
 const NeedLine = ({ n }: { n: Need }): JSX.Element => {
@@ -555,11 +561,16 @@ function LineRoom(of: { trades: boolean; calm: boolean }): JSX.Element {
   );
 }
 /** Only subscribe to the summary when the calm card actually needs its sentence. */
-function CalmLeaving({ why, but }: { why: string | null; but: string }): JSX.Element {
+function CalmLeaving({ why, walk, safe }: { why: string | null; walk: Walk | null; safe: SafeNote }): JSX.Element {
   const plug = usePlug(),
     leaving = useKnown(why ? undefined : plug.leaving);
   return (
-    <p className="words">{why ?? (leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) + but}</p>
+    <p className="words">
+      {why ??
+        safe.words +
+          ((leaving && staysWords(leaving, walk)) ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) +
+          aloneBut(walk)}
+    </p>
   );
 }
 function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => void }): JSX.Element {
@@ -581,7 +592,7 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
     }
   };
   const sold = line.moment === 'sold',
-    title = sold ? 'Last trade' : 'Needs you';
+    title = sold ? `Last ${stopNoun(line.side)}` : 'Needs you';
   return (
     <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
       <Title
@@ -672,7 +683,8 @@ function Needs({ all, place = false }: { all: readonly Need[]; place?: boolean }
     who = useKnown(plug.who),
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
     trades = (known(plug.positions.read()) ?? []).length > 0,
-    walk = useAlone(plug, trades && !all.length && !why);
+    walk = useAlone(plug, trades && !all.length && !why),
+    safe = useSafeNote(plug);
   if (all.length)
     return (
       <Pane className={`needs warm${place ? ' one-line-pane' : ''}`} needs label="Needs you">
@@ -689,10 +701,10 @@ function Needs({ all, place = false }: { all: readonly Need[]; place?: boolean }
   const starts = !trades && todo.length > 0 && !why && plug.positions.read().is === 'known' && plug.holdings.read().is === 'known';
   return (
     <Pane className={`needs calm${place ? ' one-line-pane' : ''}`} label="What needs you">
-      <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? aloneTitle(trades, walk) : 'Where to begin'}</Title>
+      <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? aloneTitle(trades, walk, safe) : 'Where to begin'}</Title>
       <div className="list">
         {!starts ? (
-          <CalmLeaving why={why} but={aloneBut(walk)} />
+          <CalmLeaving why={why} walk={walk} safe={safe} />
         ) : (
           todo.map((t, i) => (
             <Item
@@ -771,7 +783,7 @@ function Coming({
               <span>{x.name}</span>
               {x.at && x.market ? (
                 <small>
-                  <Level m={x.market} at={x.at} />
+                  <WaitsAt market={x.market} at={x.at} />
                 </small>
               ) : null}
             </span>
@@ -786,16 +798,12 @@ function Coming({
     </Pane>
   );
 }
-export const Level = ({ m, at }: { m: MarketId; at: Dec }): JSX.Element => {
-  const k = useMarket(m);
-  return <>{k ? numberWords(Number(at), { maximumFractionDigits: 6 }) : at}</>;
-};
 
 /** One sum for the time they weren't here, and what it is made of: coins, trades, then what went off by itself. The lines add up to the sum. */
-function While(): JSX.Element {
+export function While(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    { from, away, came, is, last, why, of } = useSince(),
+    { from, away, came, is, checking, blank, without, last, why, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     big = innerHeight > 1300,
     slim = innerWidth < 1300,
@@ -805,6 +813,9 @@ function While(): JSX.Element {
       (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
     )
     .slice(0, big ? 5 : 2);
+  const trades = !!is && hasTrades(plug, is, blank, did),
+    sum = (v: Dec, at = ''): JSX.Element =>
+      blank ? <span className={`${at} dim`}>–</span> : <span className={`${at} ${tone(v)}`}>{cash(v, true)}</span>;
   return (
     <Pane className="while" label="Since you left">
       <Title
@@ -813,7 +824,7 @@ function While(): JSX.Element {
           is ? (
             <>
               {last ? <span className="dim">{slim ? last.replace(' the newest', '') : last} </span> : null}
-              <span className={tone(is.made)}>{cash(is.made, true)}</span>
+              {sum(is.made)}
             </>
           ) : null
         }
@@ -833,8 +844,8 @@ function While(): JSX.Element {
               <Item key={x.asset} to={{ k: 'coin', id: x.asset }} className="soon">
                 <Face of={x.asset} />
                 <span className="name">{x.name}</span>
-                <span className={`n ${tone(x.made)}`}>{cash(x.made, true)}</span>
-                <span className="n far">{x.share === null ? '' : pct(String(x.share), 1)}</span>
+                {sum(x.made, 'n')}
+                <span className="n far">{blank || x.share === null ? '' : pct(String(x.share), 1)}</span>
               </Item>
             ))}
             {t.unread.map((x) => (
@@ -849,15 +860,15 @@ function While(): JSX.Element {
               <Item to={{ k: 'worth' }} className="soon">
                 <Sign of="line" />
                 <span className="name">{t.name}</span>
-                <span className={`n ${tone(t.rest)}`}>{cash(t.rest, true)}</span>
+                {sum(t.rest, 'n')}
                 <span className="n far" />
               </Item>
             ) : null}
-            {Number(is.trades) ? (
+            {trades ? (
               <Item to={{ k: 'activity' }} className="soon">
                 <Sign of="chart" />
                 <span className="name">Your trades and other fees</span>
-                <span className={`n ${tone(is.trades)}`}>{cash(is.trades, true)}</span>
+                {sum(is.trades, 'n')}
                 <span className="n far" />
               </Item>
             ) : null}
@@ -868,11 +879,15 @@ function While(): JSX.Element {
                 <span className="n far">{when(e.at)}</span>
               </Item>
             ))}
-            {!t.each.length && !Number(t.rest) && !Number(is.trades) && !did.length ? <p className="words">Nothing changed.</p> : null}
+            {without ? (
+              <p className="words">{without}</p>
+            ) : !t.each.length && !Number(t.rest) && !trades && !did.length ? (
+              <p className="words">{checking ? 'Checking what changed…' : 'Nothing changed.'}</p>
+            ) : null}
           </>
         )}
       </div>
-      <Holds name="while" waits={!is || !lines} />
+      <Holds name="while" waits={!is || !lines || checking} />
     </Pane>
   );
 }

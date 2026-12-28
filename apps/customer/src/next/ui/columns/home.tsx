@@ -8,10 +8,9 @@ import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/a
 import type { Alerts } from '../../plug/markets.ts';
 import type { Gap, Move } from '../../plug/money.ts';
 import { arrived, listed } from './cents.ts';
-import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
 import { add, apportion, cmp, isZero, mul, toPixel } from '../../base/dec.ts';
-import { countedIn, inCents, placesRead, pricesRead } from '../../base/total.ts';
+import { countedIn, inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
 import { still } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Danger, Dec, Holding, Known, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
@@ -24,6 +23,7 @@ import {
   Row,
   Sign,
   Since as Since0,
+  WaitsAt,
   cash,
   many,
   marketsBy,
@@ -128,6 +128,17 @@ export function useSoon(): Soon[] {
   useOtherLines(plug);
   return soon(plug);
 }
+const guardOf = (positions: readonly Position[] | null): string =>
+  positions?.some((p) => p.side === 'short') ? 'auto-close' : 'auto-sell';
+/** An exit that nobody could read may stand there all the same. Null: all of them were read. */
+export function guardsUnread(plug: Plug): string | null {
+  const positions = known(plug.positions.read());
+  return (plug.owned && known(plug.money?.gaps?.read())?.some((g) => !g.aside && g.id === 'trading')) ||
+    positions?.some((p) => p.guardsRead !== 'known') ||
+    known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known')
+    ? `Some ${guardOf(positions)}s and targets aren’t known right now.`
+    : null;
+}
 /** Every source that can put a row here must have answered before the list can say none. */
 export function waitingFor(plug: Plug, timed = false) {
   const of: Live<unknown>[] = [plug.positions, plug.orders];
@@ -138,23 +149,18 @@ export function waitingFor(plug: Plug, timed = false) {
   const positions = known(plug.positions.read()),
     fired = positions?.find((p) => p.fired),
     blind = known(plug.daily?.alerts.read())?.list.find((a) => !a.on && a.state === 'blind'),
-    unread =
-      (plug.owned && known(plug.money?.gaps?.read())?.some((g) => !g.aside && g.id === 'trading')) ||
-      positions?.some((p) => p.guardsRead !== 'known') ||
-      known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known');
-  const hasShort = Boolean(positions?.some((p) => p.side === 'short'));
-  const guard = hasShort ? 'auto-close' : 'auto-sell';
+    unread = guardsUnread(plug);
   const none = fired?.fired
     ? stillGoes({ side: fired.side, fired: fired.fired }, baseOf(plug, fired.market), many)
     : blind
       ? `${baseOf(plug, blind.market)} alert, ${alertStateLabel(blind)}`
       : unread
-        ? `Some ${guard}s and targets aren’t known right now.`
+        ? unread
         : timed
           ? known(plug.money?.moves.read())?.some((m) => m.unread)
             ? 'Reading what waits…'
             : 'Nothing waits for a time or a price.'
-          : `No ${guard}, target, order or alert waits for a price.`;
+          : `No ${guardOf(positions)}, target, order or alert waits for a price.`;
   return { what: 'What waits', of, none };
 }
 
@@ -276,9 +282,10 @@ export function Brings({ x, className = '' }: { x: Soon; className?: string }): 
       return own ? coinAhead(own) : null;
     }),
     v = exit || x.id === 'funding' ? ((trade.is === 'known' ? trade.value : null) ?? (coin.is === 'known' ? coin.value : null)) : x.brings;
-  const amount = v && x.asset && x.asset !== 'USDC' ? `${many(v, 32)} ${x.asset}` : v ? cash(v, true) : '';
-  return <span className={`${className} ${v ? tone(v) : ''}`}>{amount}</span>;
+  return <span className={`${className} ${v ? tone(v) : ''}`}>{broughtWords(v, x.asset)}</span>;
 }
+export const broughtWords = (v: Dec | null, asset?: string): string =>
+  v && asset && asset !== 'USDC' ? `${many(v, 32)} ${asset}` : v ? cash(v, true) : '';
 export function SoonRow({ x }: { x: Soon }): JSX.Element {
   return (
     <Row
@@ -286,16 +293,12 @@ export function SoonRow({ x }: { x: Soon }): JSX.Element {
       to={x.page}
       face={x.face}
       name={x.name}
-      {...(x.at && x.market ? { a: <Money market={x.market} at={x.at} /> } : {})}
+      {...(x.at && x.market ? { a: <WaitsAt market={x.market} at={x.at} /> } : {})}
       b={<Brings x={x} />}
       c={x.late ? 'late' : x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
     />
   );
 }
-const Money = ({ market, at }: { market: MarketId; at: Dec }): JSX.Element => {
-  const m = marketsBy(usePlug()).get(market);
-  return <>{m ? numberWords(Number(at), { minimumFractionDigits: 0, maximumFractionDigits: 6 }) : at}</>;
-};
 
 const NONE: Live<null> = still({ is: 'unknown', why: '' });
 
@@ -305,6 +308,7 @@ type AssetShare = {
   value: Dec | null;
   cents: Dec | null;
   tenths: bigint | null;
+  /** All parts together, which this is a share of. */ whole: Dec;
   /** Only for drawing. */ v: number;
 };
 const partsOf = new WeakMap<readonly Holding[], { gaps: readonly Gap[] | null; parts: readonly AssetShare[] }>();
@@ -334,6 +338,7 @@ function split(all: readonly Holding[], gaps: readonly Gap[] | null): readonly A
           rows.map((x) => x.value),
           1000,
         ),
+    whole = add('0', ...rows.map((x) => x.value)),
     parts = rows.flatMap(({ id, name, value, cents }, i) =>
       cmp(value, '0') > 0
         ? [
@@ -343,6 +348,7 @@ function split(all: readonly Holding[], gaps: readonly Gap[] | null): readonly A
               value: missing.has(id) ? null : value,
               cents: missing.has(id) ? null : cents,
               tenths: shares?.[i] ?? null,
+              whole,
               v: toPixel(value),
             },
           ]
@@ -379,12 +385,14 @@ export function useShares(): readonly AssetShare[] {
 }
 /** “More” is the sum of the very same tenths as on the expanded list. */
 export function shareText(...parts: readonly AssetShare[]): string {
-  let n = 0n;
+  let n = 0n,
+    sum: Dec = '0';
   for (const part of parts) {
-    if (part.tenths === null) return '–';
+    if (part.tenths === null || part.value === null) return '–';
     n += part.tenths;
+    sum = add(sum, part.value);
   }
-  return `${n / 10n}.${n % 10n}%`;
+  return tenthsText(n, sum, parts[0]?.whole ?? '0');
 }
 /** `still`: in a form or a review it always says how things are now, wherever the line stands. */
 export function MadeOf({ mine, still }: { mine?: string; still?: true }): JSX.Element {

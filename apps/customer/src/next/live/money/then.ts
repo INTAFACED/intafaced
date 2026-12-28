@@ -1,5 +1,6 @@
 /** What everything was worth and what changed it, for the screens: `worth`, `change`, `changeUntil` and `changeSince`. */
-import type { Counted, MarketId, Change, Dec, Holding, Known, Live, Point, Range, Time } from '../../plug';
+import { missedIn, missedWords } from '../../base/made';
+import type { Counted, MarketId, Change, Dec, Holding, Known, Live, Missed, Point, Range, Time } from '../../plug';
 import { add, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { VenueAccountHistory, VenuePosition } from '../../../features/trade/venue-api';
 import * as account from '../account';
@@ -7,7 +8,7 @@ import { pastPrices, quotes } from '../market';
 import { everyDay, everySlice } from '../markets/pasts';
 import { lastVisit, type Seen } from '../markets/visit';
 import { answered, userId } from '../services';
-import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type Get } from '../store';
+import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type Get, type Store } from '../store';
 import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
@@ -752,13 +753,66 @@ const dayBegan = perKey((of) =>
     return { ...now, value: unread(now.value, '1D') === null ? { first, past: now.value } : null };
   }),
 );
+/** How long after a trade the exchange's record of a new account can still come to hold it. */
+const CATCHES_UP = 120_000;
+/** Whether a moment is over. It says so by itself when it is, also where no price and no answer comes meanwhile. */
+const isOver = perKey((at): Store<boolean> => {
+  const left = () => Number(at) - Date.now();
+  return {
+    read: () => left() <= 0,
+    watch(tell) {
+      let ends: ReturnType<typeof setTimeout>;
+      // a timer can ring a moment early
+      const rings = () => {
+        if (left() > 0) ends = setTimeout(rings, left() + 1);
+        else tell();
+      };
+      if (left() <= 0) return () => undefined;
+      ends = setTimeout(rings, left() + 1);
+      return () => clearTimeout(ends);
+    },
+  };
+});
+/** Where the last 24 hours surely begin: what lies in the hole before it is of yesterday. */
+const dayFrom = (now: Time): Time => now - LONG['1D'] + HOLE['1D'];
+const tradesUntil = (moved: readonly Moved[], until: Time): readonly Moved[] =>
+  moved.filter(({ kind, at }) => (kind === 'perp' || kind === 'spot') && at <= until);
+/** What stays out for good of a sum that begins at `first`. `gone`: the trades before it. `before`: they had traded earlier still. */
+function missedOf(gone: readonly Moved[], before: boolean, first: Moment, last: Moment): Missed {
+  const from = first.t < last.t ? first.t : null;
+  const held = new Map<string, Scaled>();
+  const began = new Set<string>();
+  for (const { id, at, market, traded } of [...gone].sort((a, b) => a.at - b.at)) {
+    const was = traded ? (traded.before ?? held.get(traded.market) ?? ZERO) : ZERO;
+    if (was === ZERO) began.add(traded ? id : `${market} ${at}`);
+    if (traded) held.set(traded.market, add(was, traded.size));
+  }
+  // of a trade that went on after that moment the sum holds the rest
+  const isWhole = from === null || [...held.values()].every((one) => one === ZERO);
+  return { from, trade: !before && began.size === 1 && isWhole ? Math.min(...gone.map((one) => one.at)) : null };
+}
+/**
+ * What changed from the first moment of a range until now, and whether they traded in the last 24 hours but not after it. The exchange's record of a new
+ * account can be younger than that trade, or so young that only this very moment is left of it: from now until now nothing changed, just after
+ * somebody lost $59.23 (a walk, 28 Dec 2026). What lies in the hole where the day itself begins is of yesterday, for every account. Some records never reach
+ * back to that trade: then it said "Checking…" until the trade was a day old (#19837), so after two minutes it says from when it is counted.
+ */
+function changeFrom(get: Get, key: string, [first, last]: readonly [Moment, Moment], note: string | null): Change {
+  const on = get(ground(key));
+  const trades = has(on) ? tradesUntil(on.value.in.moved, first.t) : [];
+  const gone = trades.filter(({ at }) => at > dayFrom(last.t));
+  const change = changeOf(first, last, note);
+  if (gone.length === 0) return change;
+  if (!get(isOver(String(Math.max(...gone.map(({ at }) => at)) + CATCHES_UP)))) return { ...change, misses: true };
+  return { ...change, misses: missedOf(gone, gone.length < trades.length, first, last) };
+}
 const lastDay = perKey((of) =>
   derive((get): Answer<Change | null> => {
     if (!isHere(get, beganBy('1D'))) return LOADING;
     const day = get(dayBegan(of));
     if (!has(day) || day.value === null) return day as Answer<null>;
     const { first, past } = day.value;
-    return { ...day, value: changeOf(first, past.moments.at(-1)!, past.note) };
+    return { ...day, value: changeFrom(get, `1D ${of}`, [first, past.moments.at(-1)!], past.note) };
   }),
 );
 /**
@@ -797,7 +851,7 @@ const changes = perKey((key) =>
     // prices that are still on their way aren't missing
     if (why !== null) return now.value.waiting ? LOADING : { missing: 'unread', why };
     const rows = within(now.value, range);
-    return { ...now, value: changeOf(rows[0]!, rows.at(-1)!, now.value.note) };
+    return { ...now, value: changeFrom(get, key, [rows[0]!, rows.at(-1)!], now.value.note) };
   }),
 );
 
@@ -816,8 +870,14 @@ export const fees = perKey((range) =>
     const paid = pricesAt(get, feesUnpriced(lists.moved), STEPS.ALL);
     if (paid === 'loading') return LOADING;
     const sum = feesBefore({ ...all, made: records, known: atExchange(of) ? [] : reaches(get, lists, time), paid }, range as Range);
-    if (sum !== null) return { ...on, value: str(sum) };
+    // a new account's record can begin only after its first trade: then what that trade cost isn't in this sum, and "no fees" would be wrong
+    const isAfter = tradesUntil(lists.moved, records[0]?.at ?? time).some(({ at }) => at > dayFrom(time));
+    if (sum !== null && !isAfter) return { ...on, value: str(sum) };
     const whole = answer(get(changes(`${range} everything`)));
+    if (has(whole) && whole.value.misses) {
+      const missed = missedIn(whole.value);
+      return missed ? { missing: 'unread', why: missedWords(missed) } : LOADING;
+    }
     return has(whole) ? { ...whole, value: whole.value.fees } : whole;
   }),
 );

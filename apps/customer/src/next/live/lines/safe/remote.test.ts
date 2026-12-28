@@ -917,4 +917,19 @@ describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () =
     stopPush();
     expect(delivered).toHaveLength(1);
   });
+
+  // Catches: a full memory in which a new trade can never be put away, because the store keeps the highest counts and drops its first.
+  it('counts a new trade as put away though 200 keys are stored, and the oldest trade leaves for it', async () => {
+    const server = makeFakeIdentityServer();
+    const old = (at: number) => `leave:SOL-PERP:no-stop@${at}`;
+    const ignored = Object.fromEntries([['win:2026-12-01', 1], ...Array.from({ length: 199 }, (_, i) => [old(i + 1), 3] as const)]);
+    server.rows.set(ALICE, { version: 5, value: { ...EMPTY_SAFE_MONEY_PREFERENCE, silence: { ignored } } });
+    const device = makeDevice(server, ALICE);
+    await device.refresh();
+    device.remote.store.silence.set({ ignored: { ...ignored, [old(NOW)]: 1 } });
+    await device.remote.flush();
+    const { [old(1)]: gone, ...rest } = ignored;
+    expect(gone).toBe(3);
+    expect(server.getRow(ALICE).value?.silence.ignored).toEqual({ ...rest, [old(NOW)]: 1 });
+  });
 });

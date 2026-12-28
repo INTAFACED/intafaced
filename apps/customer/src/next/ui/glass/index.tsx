@@ -1,7 +1,7 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
 // Before every other sheet: whatever is more particular than this stands later.
 import './veil.css';
-import { Activity, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { Activity, memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { askDesk, askMoney } from '../../base/ask-ahead.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
 import { onceItRests } from '../../base/press.ts';
@@ -111,7 +111,7 @@ const NAMES: readonly (readonly [Exclude<Room, 'account' | 'replay'>, string])[]
   ['activity', 'Activity'],
 ];
 
-export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, scope = 0 }: ProductProps): JSX.Element {
+function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, scope = 0 }: ProductProps): JSX.Element {
   const { room, trail, go, set } = useGlassStand(at, under, href);
   // Keep visited desktop rooms alive in React 19 <Activity> so room switches stay instant with zero background effects while hidden.
   // Drop hidden rooms synchronously on sign-out or account switch (`scope` bump).
@@ -160,6 +160,11 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     [set],
   );
   const times = useMemo(() => new Times(plug, false), [plug]);
+  // How it looks, for the first moment of their next visit.
+  useEffect(() => {
+    if (room !== 'home' || under || plug.mode === 'watching') return;
+    return plug.lastPicture?.('home', () => import('../columns/last-home').then((one) => one.take(() => times.line.moment.is === 'now')));
+  }, [plug, room, under, times]);
   useEffect(() => {
     times.open();
     times.line.reach('week');
@@ -395,6 +400,8 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     </HouseIs.Provider>
   );
 }
+/** The page around it draws itself again at every step; Home only when something it was given changed. */
+export default memo(Glass);
 function Who({
   plug,
   leave,
