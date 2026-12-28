@@ -4,8 +4,9 @@ import './no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Change, Danger, Event, Known, Live, Market, Order, Plug, Quote, Who } from '../../plug';
+import type { Account, Change, Danger, Event, Known, Live, Market, Order, Plug, Quote, Trade, Who } from '../../plug';
 import type { Asset, MarketsPart } from '../../plug/markets';
+import type { Activity, Line, Sums } from '../../plug/money';
 import type { Paid, Rest, Told } from '../../plug/rest';
 import { pageAt } from '../columns/trail';
 import { Commands, useDeskReader } from './Commands';
@@ -280,4 +281,72 @@ test('"what comes next" is answered on the desk with Home’s own list, and lead
   orders = { is: 'known', value: [], at: 0 };
   await type('what’s next');
   await vi.waitFor(() => expect(says()).toContain('Nothing waits for a time or a price.'), { interval: 1 });
+});
+
+// Catches: "No matches" on the desk for the last trade in one coin, or an answer that stays as it was when that trade has been read (#19840).
+test('"my last ETH trade" is answered on the desk with Home’s own answer, and leads to Activity', async () => {
+  await import('../glass/stage-told');
+  go.mockClear();
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { money, trades } = plug,
+    heard = new Set<() => void>(),
+    closedAt = Date.now() - 3_600_000;
+  let list: Known<readonly Trade[]> = { is: 'loading' };
+  const feed: Live<readonly Trade[]> = { read: () => list, watch: (tell) => (heard.add(tell), () => heard.delete(tell)) };
+  const tell = (value: readonly Trade[]) =>
+    act(async () => {
+      list = { is: 'known', value, at: 0 };
+      for (const run of heard) run();
+    });
+  Object.assign(own, { trades: live([]), money: { ...money, trades: feed, untold: live([]), cut: live(false) } });
+  try {
+    await type('my last ETH trade');
+    await vi.waitFor(() => expect(says()).toContain('Your ended trades are still being read'), { interval: 1 });
+    await tell([]);
+    expect(says()).toContain('You have no closed ETH trade');
+    await tell([partial<Trade>({ id: 't', market: 'ETH-PERP', side: 'long', result: '-12.4', openedAt: closedAt - 3_600_000, closedAt })]);
+    for (const words of ['my last ETH trade', 'how did my ETH trade go', 'mein letzter ETH-Trade', 'how did my last trade go']) {
+      await type(words);
+      await vi.waitFor(() => expect(says(), words).toContain('Your last trade: ETH long, −$12.40'), { interval: 1 });
+    }
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open Activity')!.click());
+    expect(go.mock.calls).toEqual([['activity', undefined, undefined]]);
+  } finally {
+    Object.assign(own, { money, trades });
+  }
+});
+
+// Catches: "I don’t understand that question" on the desk for a purchase that Activity lists, or an answer that stays as it was when it has been read (#19850).
+test('"when did I buy ETH" is answered on the desk with Activity’s own line, and leads there', async () => {
+  await import('../glass/stage-told');
+  go.mockClear();
+  asksItself = true;
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { money } = plug,
+    heard = new Set<() => void>(),
+    at = new Date().setHours(5, 32, 0, 0);
+  let list: Known<Activity> = { is: 'loading' };
+  const feed = {
+    read: () => list,
+    watch: (tell: () => void) => (heard.add(tell), () => void heard.delete(tell)),
+    older: () => Promise.resolve(false),
+  };
+  const tell = (lines: readonly Line[]) =>
+    act(async () => {
+      list = { is: 'known', value: partial<Activity>({ lines, sums: partial<Sums>({}), gaps: [], more: false }), at: 0 };
+      for (const run of heard) run();
+    });
+  Object.assign(own, { money: { ...money, cut: live(false), activity: () => feed } });
+  try {
+    await type('when did I buy ETH');
+    await vi.waitFor(() => expect(says()).toContain('Your trades are still being read'), { interval: 1 });
+    await tell([]);
+    expect(says()).toContain('You haven’t bought ETH here');
+    await tell([partial<Line>({ id: 'l', at, what: 'trade', words: 'ETH-PERP bought', more: '5.96 at 1500.1', market: 'ETH-PERP' })]);
+    expect(says()).toContain('ETH bought 5.96 at 1,500.1, 05:32');
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open Activity')!.click());
+    expect(go.mock.calls).toEqual([['activity', undefined, undefined]]);
+  } finally {
+    Object.assign(own, { money });
+  }
 });

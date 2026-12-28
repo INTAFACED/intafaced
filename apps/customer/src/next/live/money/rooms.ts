@@ -556,6 +556,7 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   hasTraded: everyOne((now) => now.fills > 0),
   trades: everyTrade,
   untold: everyUntold,
+  cut: everyOne((now) => now.fills >= MOST_FILLS),
   activity,
   statements,
   years,

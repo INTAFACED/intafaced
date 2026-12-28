@@ -637,10 +637,11 @@ function Gains({ span }: { span: Span }): JSX.Element {
   const today = useGain('day'),
     of = useGain(span),
     long = span === 'day' ? null : of;
-  const more = long?.did && Number(long.did) !== 0 && long.did !== today.did ? long.did : null,
+  const more = !today.late && long?.did && Number(long.did) !== 0 && long.did !== today.did ? long.did : null,
     t = today.did;
   if (today.checking) return <span className="t-gain">Checking… –</span>;
-  if (!t || (!Number(t) && !more)) return <> </>;
+  if (today.late && !t) return <span className="t-gain">– {today.word}</span>;
+  if (!t || (!Number(t) && !more && !today.late)) return <> </>;
   return (
     <>
       <span className="t-gain">

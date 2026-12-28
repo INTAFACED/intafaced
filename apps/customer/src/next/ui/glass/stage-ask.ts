@@ -3,6 +3,7 @@
  * typed, with everything that was said already in it. What it didn't say stays empty; nothing is guessed and nothing is sent.
  */
 import { add, cmp, isDec, mul, places, toPixel } from '../../base/dec.ts';
+import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
@@ -17,8 +18,9 @@ import { several, shareCovered } from '../../base/cover.ts';
 import { withoutForeign } from '../../base/foreign-money.ts';
 import { isOld } from '../../base/old.ts';
 import { madeInCents } from '../../base/total.ts';
-import type { Dec, Market, Plug, Position } from '../../plug.ts';
+import type { Dec, Live, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
+import type { Activity } from '../../plug/money.ts';
 import { inWallet, isUnread, payFrom, placesOf, sells as canSell, sendable, staysHome, unreadHere } from '../columns/can.ts';
 import { nameAt } from '../columns/called.tsx';
 import { cash, many, marketsBy, whole } from '../columns/kit.tsx';
@@ -89,6 +91,48 @@ export function nameAlone(plug: Plug, text: string): Asset | null {
   const shelf = marketsOf(plug),
     w = said.join('');
   return (thingOf(plug, shelf.calls.get(w) ?? shelf.said.get(w) ?? [], w) ?? byName(plug).get(w)?.[0])?.id === one.id ? one : null;
+}
+/** "How did my last trade go", without a coin. */
+export const LAST_TRADE = /^(what (was|is) |how (was|did) |show( me)? )?(my )?last (closed |ended )?trade( go| do)?$/;
+const NAMED = String.raw`([\p{L}\p{N}][\p{L}\p{N}.&'-]*?(?: [\p{L}\p{N}][\p{L}\p{N}.&'-]*?){0,2})`,
+  LEAD =
+    '^(?:(?:(?:what|how|wie|was) (?:was|is|did|went|war|lief|ist) |(?:show|zeige?)(?: me| mir)? ))?(?:(?:my|the|mein|meinen|der|den) )?',
+  NEWEST = '(?:last|latest|newest|most recent|letzte[rn]?|neueste[rn]?) (?:(?:closed|ended|geschlossene[rn]?|beendete[rn]?) )?',
+  WENT = '(?: (?:go|went|do|end|gelaufen))?$',
+  LAST_IN = [
+    new RegExp(`${LEAD}${NEWEST}${NAMED}[ -]trade${WENT}`, 'iu'),
+    new RegExp(`${LEAD}${NEWEST}trade (?:in|on|with|of|for|mit|bei|von|auf) (?:the )?${NAMED}${WENT}`, 'iu'),
+    new RegExp(`^(?:how (?:did|was|went)|wie (?:lief|war)) (?:my|mein) ${NAMED}[ -]trade${WENT}`, 'iu'),
+  ],
+  /** "My last trade on Monday" names no coin, however near the name of one is. */
+  TIME = /\b(?:\p{L}+day|januar\w*|februar\w*|march|april|june|july|august|(?:septem|octo|novem|decem)ber)\b/iu;
+/** "My last SOL trade", "mein letzter SOL-Trade": the coin whose last trade is asked for. Null: that isn't the question, or no coin is named. */
+export function lastNamed(plug: Plug, text: string): Asset | null {
+  const t = text
+      .trim()
+      .replace(/[’‘`]/g, "'")
+      .replace(/\s+/g, ' ')
+      .replace(/^(how|what)'s /i, '$1 is ')
+      .replace(/[?!.\s]+$/, ''),
+    said = LAST_IN.map((re) => re.exec(t)?.[1]).find((x) => x !== undefined);
+  if (!said || TIME.test(said)) return null;
+  if (said.includes(' ')) return nameAlone(plug, said);
+  // A coin that is called like a word is meant where it alone stands in capitals.
+  return namedIn(plug, `the ${t === t.toUpperCase() ? said.toLowerCase() : said}`)[0] ?? null;
+}
+/** "When did I buy SOL": the coin, which way, and Activity's own lists of just that, one for each of its markets. Null: that isn't the question. */
+export function dealNamed(plug: Plug, text: string): { asset: Asset; way: Way; lists: readonly Live<Activity>[]; key: string } | null {
+  const said = dealAsked(marketsOf(plug), text),
+    asset = said && thingOf(plug, said.markets, said.word),
+    money = plug.money;
+  return asset && money?.activity
+    ? {
+        asset,
+        way: said.way,
+        lists: asset.markets.map((market) => money.activity({ what: 'trades', market, text: said.way })),
+        key: `${said.way} ${asset.markets.join()}`,
+      }
+    : null;
 }
 /** What the beginning of a name can mean, what trades most first: "pen" is Pudgy Penguins or Pendle. */
 function begins(plug: Plug, said: string): readonly Asset[] {

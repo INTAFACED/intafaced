@@ -2601,8 +2601,8 @@ Can leave now @ column wide → $6,543.21
 Can leave now @ glass home → $6,543.21 | $13,290.67
 Can leave now @ glass money → $6,543.21 | $13,290.67
 Can leave now @ glass place → $817
-Can leave now @ phone home → $7,360.77 | $6,543
-Can leave now @ phone money → $7,360.77 | $6,543
+Can leave now @ phone home → $7,360.77 | $6,543.21
+Can leave now @ phone money → $7,360.77 | $6,543.21
 Can leave now @ phone place → $6,543.21 | $817.56
 Cancel selected ( → 0
 Cancel your ETH order at #. → 2,911.6
@@ -3247,6 +3247,7 @@ SOL @ phone home → 7 | 151.20 | −2.95%
 SOL @ phone own → 7
 SOL @ phone place → $945.00
 SOL @ phone swap → 25% | 50% | 75%
+SOL bought # at # ~, ~ → 6.25 140,
 SOL funding → −$0.07
 SOL has no auto-close. # higher · Liquidation: → 10.9% | −$380.88
 SOL has no auto-close. # higher · Liquidation: about # by its price, a → 10.9% −$380.88 −$465.42 3.8%
@@ -3732,7 +3733,6 @@ all prices → +20%
 at # @ asked my → 140.00
 at # @ asked open → 2,911.6
 at # @ asked what → 45,225 | 181.56 | 47,000 | 6,254.8 | 52,763 | 130.00 | 2,900.0 | 121.04 | 20,100
-at # @ asked when → 140.00
 at # @ desk whole → 47,100 | 55,500 | 2,911.6
 at # @ glass sure → 3,400.0
 at @ column room → 3,127.3
@@ -3750,10 +3750,12 @@ at the end → $14,168.73 | $10,802.64
 at worst, if it rises # @ glass done → 10.9% | $465.42
 at worst, if it rises # @ phone done → 10.9% | −$465.42
 auto-sell → 61.5%
+behind your trades → $3,580.24
 bought at → 140.00 | +$69.40
 by its price, at worst → −$465.42
 can leave now → $6,543
 close it → $1,708.50 | $513.72
+coins in trading → $2,222.22
 cross → 5
 ending not known @ glass activity → +$83.94 | −$66.22
 ending not known @ glass home → +$83.94 | −$66.22
@@ -3774,8 +3776,8 @@ in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2 | 48,620 | 50,990
 in #h @ phone home → +$499 | 48,620 | 50,990 | 149.90 | 158.40 | 3,021.9 | 3,161.2
 in #h @ phone own → +$551 | +$499 | +$609
 in at # @ asked my → 149.20
-in at # @ asked when → 149.20
-in trading → $817
+in trading → $817.56
+in wallet → $945.00
 in your wallet → 0.02
 isolated → 7
 long @ column wide → 5 | +$263.50 | +15.9% | 19,344 | 61.5% | 47,100 | −$539.90 | 6.3% | 55,500 | +$887.31 | 10.4% | +$83.94
@@ -4665,8 +4667,8 @@ By its price @ glass deal → −$272.00 | +$87.92 | −$61.60
 By its price @ phone deal → −$272.00
 Can leave now @ glass home → $7,000.55 | $13,003.34
 Can leave now @ glass place → $7,000 | $817
-Can leave now @ phone home → $7,818.11 | $7,000
-Can leave now @ phone money → $7,818.11 | $7,000
+Can leave now @ phone home → $7,818.11 | $7,000.55
+Can leave now @ phone money → $7,818.11 | $7,000.55
 Can leave now @ phone place → $7,000.55 | $817.56
 Chainlink @ asked how → $51.17
 Chainlink @ column room → 0.4%
@@ -5016,6 +5018,7 @@ SOL @ phone own → 5
 SOL auto-sell only covers #. Its worst day this year would cost you #  → 40% $102
 SOL auto-sell, # of it → 40% | 144.20 | 4.7%
 SOL bought → −$49.87
+SOL bought # at #, ~ → 30 140.25
 SOL long → +$331.50 | $907.80
 SOL long # @ asked my → 5× | +$331.50
 SOL long # @ asked open → 5× | +$331.50
@@ -5255,7 +5258,6 @@ Your long #, after your sell at # → 8× 3,310.0 | +$1,524.86
 Your long #, worth # → 5× $4,539 | +$331.50 | 8× $5,942 | −$330.79
 Your long #, ~ @ asked how → 8×
 Your long #, ~ @ asked my → 5×
-Your long #, ~ @ asked when → 5×
 Your long gets smaller → 151.30 | −3.07%
 Your long, still open → −$330.79 | +$331.50
 Your other coins have no auto-sell, worth → $357.73
@@ -5282,10 +5284,12 @@ at @ desk holding → 144.20 | 140.25
 at @ desk market → 3,010.0
 at worst, if it falls # @ glass done → 21.7% | $828.78 | 10.8% | $746.06
 at worst, if it falls # @ phone done → 21.7% | −$828.78 | 10.8% | −$746.06
+behind your trades → $3,149.89
 best → +$138
 by its price, at worst → −$828.78 | −$746.06
 close # → 25%
 close it → $907.80 | $742.76
+coins in trading → $1,650.56
 ending not known @ glass activity → +$83.94 | −$279.64 | −$66.22 | −$51.48 | +$137.80 | +$127.30 | +$116.80 | +$106.30 | +$95.80 | +$85.30 | +$74.80 | +$59.30 | +$54.80 | +$50.30 | +$45.80 | +$41.30 | +$36.80 | +$32.30 | −$107.20 | −$98.20 | −$89.20 | −$80.20 | −$71.20 | −$62.20 | −$53.20
 ending not known @ glass home → +$83.94 | −$279.64
 held ~ → +$83.94 | −$51.48
@@ -5294,7 +5298,7 @@ in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2
 in #h @ phone home → 3,021.9 | 3,161.2
 in at # @ asked how → 3,301.5
 in at # @ asked my → 140.25
-in at # @ asked when → 140.25
+in wallet → $1,202.34
 is now → $4,302
 isolated → 5
 long @ desk market → 1.9 | 8 | −$330.79
@@ -5559,8 +5563,8 @@ By its price @ phone deal → −$40.80
 Can leave now @ glass home → $4,256.40 | $5,397.48
 Can leave now @ glass money → $4,256.40 | $5,397.48
 Can leave now @ glass place → $4,256 | $0
-Can leave now @ phone home → $4,256.40 | $4,256
-Can leave now @ phone money → $4,256.40 | $4,256
+Can leave now @ phone home → $4,256.40
+Can leave now @ phone money → $4,256.40
 Can leave now @ phone place → $4,256.40 | $0.00
 Chainlink @ glass home → −3.18% | 1.1×
 Chainlink @ glass markets → −3.18%
@@ -5810,6 +5814,7 @@ Result → −$28.26
 SOL @ glass home → 0
 SOL @ glass place → $136.08
 SOL @ phone place → $136.08
+SOL bought # at #, ~, ~ → 0.5 143.2
 SOL cost you most: # → −$36.80
 SOL short #, ending not known → −$42.42
 SOL short, ~ → −$42.42
@@ -6005,12 +6010,13 @@ all fees inside → +$18.31 | −$42.42
 all of # can go → $136.08
 at # @ asked my → 140.67
 at # @ asked open → 49,050
-at # @ asked when → 140.67
 at @ desk holding → 49,800
 at @ glass home → 150.4 | +$5.88 | 143.2 | $71.60 | 139.4 | $139.40
+behind your trades → $250.75
 bought at → 140.67 | +$9.39
 close it → $1,005.00
 closed → $1.00
+coins in trading → $1,005.00
 coins, open trades, fees → +$4.17
 cross → 1
 ending not known @ glass activity → +$17.62 | −$42.42
@@ -6021,6 +6027,7 @@ in #h @ glass coin → 0.9
 in #h @ glass home → 0.9
 in #h @ glass markets → 0.9
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2
+in trading → $136.08
 long @ desk market → 0.02 | 1 | +$9.00
 long @ desk whole → 0.02 | 1 | +$9.00
 long @ glass exit → 1
@@ -6477,7 +6484,7 @@ Long @ glass own → 45,225
 Long @ phone coin → −$107.20 | +$137.80 | +$59.30
 Long @ phone own → 45,225
 Monday ~, #, checking… → $0.00
-Not known → $13,003.34 | $717
+Not known → $13,003.34 | $717.17
 Nov @ glass activity → 1
 Only you → 3 | $717.17
 Only you have the key @ glass money → $1.20 | $717.17
@@ -6627,9 +6634,11 @@ phone coin ETH: Long → 1.5 | 3.5
 phone coin SOL: Best and worst → −$51.48 | −$42.42
 phone done buy a coin: Bought # SOL → 1.98
 phone home: Best and worst → −$66.22 | +$83.94
+phone home: Can leave now → $4,256.40
 phone home: Long → 1.5 | 3.5
 phone margin SOL SOL-PERP add 50: Free to use → $7,011.11
 phone margin SOL SOL-PERP take 10: Free to use → $7,011.11
+phone money: Can leave now → $4,256.40
 phone own home: Long → 47,100 | 55,500
 phone place trading: Kept by: Hyperliquid → $0.00
 phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100: # ETH → 0.0321
@@ -6870,7 +6879,7 @@ asked how much can my sol lose → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked how much can my eth lose → 0 0 2 2 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked which trades lose money → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 0 0 2
 asked which trades win → 2 2 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 2 0
-asked when did i buy sol → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
+asked when did i buy sol → 0 0 2 0 1 0 0 0 0 0 2 0 0 0 0 0 0 0 0
 asked what if btc rises 5% → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked what if sol hits 130 → 0 0 2 2 0 1 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked what if eth hits 2900 → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0

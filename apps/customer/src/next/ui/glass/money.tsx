@@ -4,17 +4,17 @@
  */
 import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
-import { add, apportion, div, toPixel } from '../../base/dec.ts';
+import { add, apportion, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
 import { useLive } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { Gap, Place, Where } from '../../plug/money.ts';
-import { inCents, placesRead, pricesRead } from '../../base/total.ts';
+import { inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
 import { Guard } from '../columns/guard.tsx';
-import { leavesOf, useAllLeaves } from '../columns/leaves.ts';
+import { heldName, leavesOf, useAllLeaves } from '../columns/leaves.ts';
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
-import { ColIs, HouseIs, Sign, cash, pct, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
+import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, known, type Page } from '../columns/trail.ts';
 import { Form, MoveCard, NAME, Review, Waits, draftOf, isEmpty, planOf, useTill } from './money-form.tsx';
@@ -241,13 +241,7 @@ const SHORT: Readonly<Record<string, string>> = {
 };
 /** What can leave. "Dollars in trading" is the name of all that lies there, on Home too, with what is behind the open trades. */
 const FREE: Record<Where, string> = { trading: 'Free in trading', wallet: 'Your wallet', spending: 'Spending' },
-  ALL: Record<Where, string> = { ...FREE, trading: 'Dollars in trading' },
-  STUCK: Partial<Record<Place['stuck'][number]['why'], string>> = {
-    coins: 'Coins in trading',
-    positions: 'Behind your trades',
-    orders: 'Behind your orders',
-    check: 'Not known if it can',
-  };
+  ALL: Record<Where, string> = { ...FREE, trading: 'Dollars in trading' };
 function useSlices(): readonly Slice[] {
   const plug = usePlug(),
     places = useKnown(plug.money?.places) ?? [],
@@ -269,8 +263,7 @@ function useSlices(): readonly Slice[] {
     for (const x of p.stuck)
       all.push({
         id: `${p.where}-${x.why}-${x.words}`,
-        // a place of which nothing can leave is one part, under its own name
-        name: STUCK[x.why] ?? (Number(p.mayLeave) ? 'Kept back' : ALL[p.where]),
+        name: heldName(p, x.why) ?? ALL[p.where],
         amount: x.amount,
         is: 'held',
         ...(p.aside ? { aside: p.aside } : {}),
@@ -325,7 +318,7 @@ function Total(): JSX.Element {
     shares = new Map(counted.map((x, i) => [x, tenths?.[i]] as const)),
     share = (x: Slice): string => {
       const n = shares.get(x);
-      return n === undefined ? '' : `${pct(div(String(n), '1000', 'half-up'), 1, false)}, `;
+      return n === undefined ? '' : `${tenthsText(n, x.amount, total)}, `;
     },
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
   return (

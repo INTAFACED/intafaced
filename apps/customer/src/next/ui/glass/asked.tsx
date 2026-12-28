@@ -9,10 +9,10 @@ import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
-import { inOurWords } from '../../base/command/our-words.ts';
+import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
-import { useLive, usePart } from '../../base/use-live.ts';
+import { useAll, useLive, usePart } from '../../base/use-live.ts';
 import type { Account, Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Told } from '../../plug/rest.ts';
@@ -23,8 +23,8 @@ import { Face, Moved, Price, cash, many, marketsBy, pct, plain, priced, seenOf, 
 import { Picture } from '../safe/picture.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
-import { became, isBefore, told } from './since.ts';
-import { asksNext, asksSafe, formsOf, namedIn } from './stage-ask.ts';
+import { became, countedSince, isBefore, told } from './since.ts';
+import { asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
@@ -128,7 +128,11 @@ export function useAskedTime(plug: Plug, text: string): object {
   const time = useLive<unknown>(source ?? NEVER),
     comes = asksNext(t),
     risk = asksRisk(t) || comes,
-    trade = useLive<unknown>(risk ? plug.positions : NEVER),
+    last = lastNamed(plug, t) !== null,
+    deal = dealNamed(plug, t),
+    deals = useAll(deal?.lists ?? [], deal?.key ?? ''),
+    cut = useLive<unknown>((deal && plug.money?.cut) || NEVER),
+    trade = useLive<unknown>(risk || last ? plug.positions : NEVER),
     stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
     risks = useLive<unknown>(risk ? (plug.dangers ?? NEVER) : NEVER),
@@ -144,6 +148,11 @@ export function useAskedTime(plug: Plug, text: string): object {
     quotes = useLive<unknown>(comes ? plug.quotes : NEVER),
     alerts = useLive<unknown>((comes && plug.daily?.alerts) || NEVER),
     moves = useLive<unknown>((comes && plug.money?.moves) || NEVER);
+  // What a trade costs is told from the exchange's own rates, which are read only once somebody asks.
+  const costs = asksTradeCost(t) || /\b(fees?|costs?|charge)\b/i.test(t),
+    rates = useLive<unknown>((costs && plug.previewChanges) || NEVER),
+    traded = useLive<unknown>((costs && plug.daily?.asset('BTC')) || NEVER),
+    ways = useLive<unknown>((costs && plug.money?.ways) || NEVER);
   // Its own reading can stand still while the sum it has to end at moves on.
   const before = usePart(
     made ? seenOf(plug).account : NEVER,
@@ -158,8 +167,10 @@ export function useAskedTime(plug: Plug, text: string): object {
     by = past ? /\b(?:best|worst|biggest|greatest)\b.*\b(week|month)\b/i.exec(t)?.[1]?.toLowerCase() : undefined,
     booked = useLive<unknown>((past && plug.money?.days?.('ALL')) || NEVER),
     whole = useLive<unknown>((by && plug.money?.days?.('ALL', by as 'week' | 'month')) || NEVER);
-  const all = [time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before];
-  return useKept([...all, orders, quotes, alerts, moves], () => (risk || needsMe || mine || pays || past ? {} : time));
+  const all = [time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before, deals, cut];
+  return useKept([...all, orders, quotes, alerts, moves, rates, traded, ways], () =>
+    costs || risk || last || deal || needsMe || mine || pays || past ? {} : time,
+  );
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
 function shortly(plug: Plug, t: string): Asked | null {
@@ -180,14 +191,14 @@ const unpaid = ({ title, words }: { title: string; words: readonly string[] }): 
 /** What everything cost in that time. Where an engine doesn't tell it alone, it comes with what changed. */
 const feesOver = (plug: Plug, span: keyof typeof SPANS): Live<Dec | Change> => plug.fees?.(span) ?? plug.change(span, 'everything');
 /** What changed can't be said, and why. */
-function unsaid(span: keyof typeof SPANS, now: Known<unknown>): Asked {
+function unsaid(span: keyof typeof SPANS, now: Known<unknown>, without: string | null = null): Asked {
   const title =
       now.is === 'loading'
         ? 'Reading your account…'
-        : now.is !== 'unknown'
+        : now.is !== 'unknown' && !without
           ? `Checking what changed ${SPANS[span]}…`
           : `What changed ${SPANS[span]} isn’t known`,
-    text = now.is === 'unknown' ? [now.why] : [];
+    text = now.is === 'unknown' ? [now.why] : without ? [without] : [];
   return {
     ...NOTHING,
     title,
@@ -224,18 +235,20 @@ function paidFees(plug: Plug, t: string): Asked | null {
 function whyMoved(plug: Plug, t: string): Asked | null {
   const span = madeIn(plug, t);
   if (!span) return null;
-  const b = became(plug, span, null);
-  if (!b) return unsaid(span, plug.change(span, 'everything').read());
+  const b = became(plug, span, null),
+    { since, without } = countedSince(plug, span, null);
+  if (!b) return unsaid(span, plug.change(span, 'everything').read(), without);
   const x = told(b, 4),
+    when = since ?? SPANS[span],
     line = (words: string, v: Dec) => ({ words, text: cash(v, true), good: Number(v) >= 0 });
   return {
     ...NOTHING,
     title:
       Number(b.made) === 0
-        ? `You made and lost ${b.still ? 'nothing' : 'less than a cent'} ${SPANS[span]}`
-        : `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${SPANS[span]}`,
+        ? `You made and lost ${b.still ? 'nothing' : 'less than a cent'} ${when}`
+        : `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${when}`,
     go: null,
-    foot: OWN,
+    foot: without ? `${without} ${OWN}` : OWN,
     page: ['Open what you own', { k: 'worth' }],
     lines: [
       ...x.each.map((c) => line(c.name, c.made)),
