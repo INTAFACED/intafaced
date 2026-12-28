@@ -1,5 +1,33 @@
-const seen = [];
-page.on('response', async (r) => { if (/marketDays|facts/i.test(decodeURIComponent(r.url()))) seen.push(r.status() + ' ' + decodeURIComponent(r.url()).slice(0, 500) + ' ' + (await r.text().catch((e) => String(e))).slice(0, 300)); });
-await page.goto(new URL('/trade', page.url()).href);
-await page.waitForTimeout(15000);
-print(seen);
+// TEST past days, made up: the test stack keeps none. Prices and today's moves stay the live ones.
+const DAY = 86400000, today = Math.floor(Date.now() / DAY) * DAY;
+const near = { 'xyz:XYZ100': 27700, 'xyz:SP500': 7390, 'xyz:JPY': 162, 'xyz:EUR': 1.067, BTC: 48500, ETH: 1540 };
+const past = Object.fromEntries(Object.entries(near).map(([id, p]) => {
+  const close = Array.from({ length: 95 }, (_, i) => String(+(p * (1 + 0.01 * Math.sin(i * 1.7) - (95 - i) * 0.0003)).toFixed(4)));
+  return [id + '-PERP', { firstDay: new Date(today - 95 * DAY).toISOString(), close, since: new Date(today - 95 * DAY).toISOString(), top: { at: new Date(today - 9 * DAY).toISOString(), price: String(p * 1.05) }, weekAgo: null }];
+}));
+let filled = 0;
+const fill = (x) => {
+  if (!x || typeof x !== 'object') return;
+  if (typeof x.kept === 'boolean' && x.markets && typeof x.markets === 'object' && !Array.isArray(x.markets)) { x.kept = true; x.markets = past; delete x.compact; filled++; return; }
+  Object.values(x).forEach(fill);
+};
+const feed = (page) => page.route((u) => /marketDays/.test(decodeURIComponent(u.href)), async (route) => {
+  try {
+    const response = await route.fetch();
+    const json = await response.json();
+    print("answer " + JSON.stringify(json).slice(0,200));
+    fill(json);
+    await route.fulfill({ response, json });
+  } catch (e) { print("ERR " + String(e).slice(0,300)); await route.fallback().catch(() => {}); }
+});
+const told = (p) => p.getByText('Median move').first().waitFor({ timeout: 40000 }).then(() => 'told', () => 'not told');
+const laptop = await open('laptop'), lp = laptop.page;
+await feed(lp);
+await laptop.go('/trade');
+await lp.reload();
+for (const name of ['Indexes', 'Currencies']) {
+  await lp.getByRole('tab', { name, exact: true }).click();
+  print('laptop', name, await told(lp), 'filled', filled, (await lp.locator('.w-head').innerText()).replace(/\s+/g, ' '));
+  print((await lp.locator('.m-row').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')));
+  print(await laptop.snap(name));
+}
