@@ -292,9 +292,10 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
 export function CloseHalf({ market, symbol, go }: { market: string; symbol: string; go: (page: Page) => void }): JSX.Element {
   const plug = usePlug();
   useLive(plug.positions);
-  useKnown(plug.previewChanges);
   const half = halfNow(plug, market, symbol),
     ready = 'draft' in half;
+  // Only until the size is read: after that it changes with the position alone.
+  useKnown(ready ? undefined : plug.previewChanges);
   return (
     <button
       type="button"
