@@ -1,2 +1,5 @@
-await page.getByRole('button',{name:'Account',exact:true}).click(); await page.waitForTimeout(1500);
-await t.snap('desk-account');
+await page.waitForTimeout(4000);
+print('markall', await page.getByText(/^Mark all \d+ read$/).count());
+await page.getByRole('tab',{name:'Home'}).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(1500);
+await t.snap('inbox-again');
