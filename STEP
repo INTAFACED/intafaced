@@ -1,9 +1,6 @@
 const l = await home('laptop');
-print(await l.close('SOL'));
-await kit.wait(6000);
-await l.page.goto(kit.PUBLIC + '/home'); await l.settle(); await kit.wait(3500); print('sell SOL =>', String(await l.ask('when did I sell SOL')).replace(/\n+/g,' | ').slice(0,200));
-await l.page.goto(kit.PUBLIC + '/home'); await l.settle(); await kit.wait(2000); await l.page.getByRole('button', { name: 'Hide my amounts' }).click(); await kit.wait(1000); print('hidden =>', String(await l.ask('when did I sell SOL')).replace(/\n+/g,' | ').slice(0,200)); await l.snap('ask-hidden');
-await l.page.keyboard.press('Escape'); await l.page.goto(kit.PUBLIC + '/home'); await l.settle(); await l.page.getByRole('button', { name: /Show my amounts/ }).click().catch((e) => print(e.message.slice(0,100)));
-print(await l.close('BTC'));
+await l.page.goto(kit.PUBLIC + '/activity'); await l.settle(); await kit.wait(5000);
+const b = (await l.page.locator('body').innerText()).replace(/\n+/g,' | '); print('ACTIVITY', b.slice(0,900));
+await l.snap('activity');
 await l.page.goto(kit.PUBLIC + '/money'); await l.settle(); await kit.wait(4000);
-print((await l.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/All your money.{0,300}/)?.[0]);
+print('buttons', JSON.stringify(await l.page.getByRole('button').evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || x.innerText).replace(/\n+/g,' ')).filter((s) => /cancel|SOL|show|amount/i.test(s)))));
