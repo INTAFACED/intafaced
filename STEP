@@ -1,0 +1,39 @@
+const t = await open('phone');
+const page = t.page;
+const watch = () => {
+  const start = () => {
+    window.__seen = []; let last = '';
+    const look = () => {
+      const bars = [...document.querySelectorAll('.c-acts .c-bar')];
+      const bar = bars.at(0);
+      const now = bar ? [...bar.querySelectorAll('button:not(.dots)')].map((b) => `${b.ariaLabel ?? b.innerText.trim()}[${b.innerText.replace(/\s+/g, ' ').trim()}] ${b.offsetLeft}+${b.offsetWidth}${b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1 ? ' CUT' : ''}${b.ariaDisabled ? ' off' : ''}`).join(' | ') : 'no bar';
+      if (now !== last) { window.__seen.push([Math.round(performance.now()), now]); last = now; }
+      requestAnimationFrame(look);
+    };
+    look();
+  };
+  if (window.__watching) { window.__seen = []; return; }
+  window.__watching = true;
+  start();
+};
+await page.addInitScript(watch);
+const result = async (what, name) => {
+  const seen = await page.evaluate(() => window.__seen);
+  print(what + '\n' + seen.map(([ms, x]) => `   ${ms} ms: ${x}`).join('\n'));
+  const places = seen.flatMap(([, x]) => x.split(' | ').filter((b) => b.startsWith(name + '[')).map((b) => /\] (\d+\+\d+)/.exec(b)[1]));
+  print(`   ${name}: ${new Set(places).size === 1 ? 'ONE PLACE' : 'MOVED'} ${[...new Set(places)].join(', ')}`);
+};
+for (const width of [360, 390, 430]) {
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto('https://app.local-test.invalid/coin/BTC');
+  await kit.settlePage(page);
+  await page.evaluate(() => { window.__seen = []; });
+  print(await t.long('BTC', 1000, { stop: false }));
+  await kit.wait(2500);
+  await result('long, just opened, ' + width, 'Close');
+  await page.goto('https://app.local-test.invalid/coin/BTC');
+  await kit.wait(6000);
+  await result('long, page opened anew, ' + width, 'Close');
+  print(await t.snap('long-' + width));
+  print(await t.close('BTC'));
+}
