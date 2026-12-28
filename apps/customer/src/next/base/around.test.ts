@@ -95,7 +95,7 @@ describe('when it opens', () => {
   it('opens from a link that asks for it, also for somebody signed in who has seen it', async () => {
     localStorage.setItem('intafaced.next.around', 'seen');
     const it_ = await fresh();
-    expect(it_.asks({ ...at('/'), search: '?around' })).toBe(true);
+    expect(it_.asks(at('/?around'))).toBe(true);
     expect(it_.begin(true)).toBe(true);
     expect(it_.begins()).toBe(0);
   });
