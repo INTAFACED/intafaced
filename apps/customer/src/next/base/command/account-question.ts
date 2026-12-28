@@ -190,6 +190,7 @@ function read(s: Seen, q: Question): Row {
     facts.dangers = current(p.dangers);
     facts.equity = a?.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading;
     facts.backingEquity = behindEach(a, facts.positions ?? []);
+    facts.apart = !!a?.together;
     facts.withdrawable = p.money ? current(p.money.mayLeave) : accountAmount(a, 'withdrawable');
     if (q.intent === 'bills' || q.intent === 'runway') {
       from = p.safeMoney?.status;

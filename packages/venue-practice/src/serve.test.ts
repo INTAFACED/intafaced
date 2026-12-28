@@ -18,7 +18,13 @@ const CHAIN_ID = 421_614;
 const made = person('ann');
 const ann = { ...made, account: { ...made.account, venueId: PRACTICE_VENUE_ID } };
 const [TESLA, TSLA] = ['xyz:TSLA', 'xyz:TSLA-PERP'];
-const coinOf = (name: string) => ({ name, szDecimals: 3, maxLeverage: 10, marginTableId: 10 });
+const coinOf = (name: string) => ({
+  name,
+  szDecimals: 3,
+  maxLeverage: 10,
+  marginTableId: 10,
+  ...(name === TESLA ? { deployerFeeScale: '1.0', growthMode: 'enabled' } : {}),
+});
 const LISTS: Record<string, readonly string[]> = { '': ['BTC'], xyz: [TESLA] };
 const ctxOf = (coin: string) => {
   const px = coin === TESLA ? '400.0' : '100000.0';

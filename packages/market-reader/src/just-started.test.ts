@@ -43,6 +43,8 @@ async function justStarted() {
   reader.watch(COINS);
   await vi.advanceTimersByTimeAsync(1_000);
   sockets.at(-1)!.open();
+  // The exchange answers about 65 messages a second, and with too many unanswered no more go out.
+  setInterval(() => sockets.at(-1)!.confirms(), 400);
   return reader;
 }
 
