@@ -83,6 +83,8 @@ const ALARM = 'ping|alert|alarm|alarmier\\p{L}*|bescheid|weck|notify|nudge|warn\
     read(clause, trade) {
       const bare = without(clause, every('an?|einen?|ein')),
         m = new RegExp(`(?<![\\p{L}\\d.,])(?<n>${NUMBER})[- ]?(?<p>%|percent|prozent)?(?![\\p{L}\\d])`, 'iu').exec(bare);
+      // "Up by 2" is no price.
+      if (/(?<!\p{L})(?:by|um) \d/iu.test(clause)) return null;
       if (!m || DOLLARS.test(clause) || (clause.match(/\d[\d.,]*/g) ?? []).length > 1) return null;
       if (/%|percent|prozent/iu.test(clause) && !m.groups!['p']) return null;
       const n = m.groups!['n']!.trim(),

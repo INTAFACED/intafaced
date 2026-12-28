@@ -5,6 +5,7 @@
  */
 import type { Market, Said } from '../../plug';
 import type { Heard, Want } from '../../plug/heard';
+import { against, lastOnly } from './cover-against';
 import { NAMES } from './cover-lists';
 import { said as basesIn } from './cover-pick';
 import { compileSpokenNumbers } from './numbers-spoken';
@@ -35,7 +36,7 @@ const STAYING = w(
     'profit\\p{L}*|gewinn\\p{L}*|verlust\\p{L}*|losing|loser|winning|winner|red|green|plus|minus|biggest|smallest|größt\\p{L}*|kleinst\\p{L}*',
   ),
   LET_BE = w(
-    '(?:closing|close|schließ\\p{L}*|mach\\p{L}*|shutting) (?:the |my |die |diese |das )?(?:app|laptop|phone|handy|rechner)(?: (?:now|jetzt|mal))?(?: (?:zu|down|weg))?|lass\\p{L}* [^.;!?]{0,40}(?:einfach |weiter ?)(?:laufen|stehen|offen)|(?:nichts|nix) (?:überstürzen|machen|tun|ändern)|no rush|(?:nothing|not) to rush|let (?:it|them|everything|my \\p{L}+) (?:just )?(?:run|ride|be)|leave (?:it|them|everything) (?:be|alone|as)',
+    '(?:closing|close|schließ\\p{L}*|mach\\p{L}*|shutting) (?:the |my |die |diese |das )?(?:app|laptop|phone|handy|rechner|computer)(?: (?:now|jetzt|mal|für heute|heute|gleich|for today|for the day|for now|erst ?mal))*(?: (?:zu|down|weg|aus|off))?|lass\\p{L}* [^.;!?]{0,40}(?:einfach |weiter ?)(?:laufen|stehen|offen)|(?:nichts|nix) (?:überstürzen|machen|tun|ändern)|no rush|(?:nothing|not) to rush|let (?:it|them|everything|my \\p{L}+) (?:just )?(?:run|ride|be)|leave (?:it|them|everything) (?:be|alone|as)',
   ),
   SHUTS = w(
     'close[sd]?|closing|exit|sell|dump|kill|schließ\\p{L}*|schliess\\p{L}*|verkauf\\p{L}*|beend\\p{L}*|raus|weg|zu|dicht|out|shut|cash|glattstell\\p{L}*|cut|half|hälfte|halb\\p{L}*',
@@ -54,7 +55,7 @@ const STAYING = w(
   DOLLARS = /\$|(?<!\p{L})(?:dollars?|bucks|usdc?|worth|für|for|wert)(?!\p{L})/iu,
   INSTEAD = w('instead|statt|anstatt|rather|not|nicht'),
   TOP_LEVERAGE =
-    /(?<!\p{L})(?:stärkst|höchst|größt|dickst|most|highest|biggest|craziest|largest)\p{L}* (?:hebel|leverage|leveraged)|am (?:stärksten|höchsten) gehebelt/iu,
+    /(?<!\p{L})(?:stärkst|höchst|größt|dickst|fettest|krassest|heftigst|verrücktest|fattest|wildest|heaviest|most|highest|biggest|craziest|largest)\p{L}* (?:hebel|leverage|leveraged)|am (?:stärksten|höchsten) gehebelt/iu,
   /** All of them, but only the ones that are so. */
   THAT_ARE =
     /(?<!\p{L})(?:all|everything|anything|alles|alle|every(?: trade| position)?)(?: (?:trades|positions|positionen))?,? (?:that(?:[’']?s)?|which|was|die|thats) (?:is |are |ist |sind |gerade |currently )*(?<k>[\p{L}]+)/iu,
@@ -70,7 +71,7 @@ const STAYING = w(
     'remove|cancel|delete|drop|kill|scrap|scratch|lose|no|without|off|clear|ohne|weg|raus|streich\\p{L}*|lösch\\p{L}*|entfern\\p{L}*|kein\\p{L}*|nimm|take|instead|statt',
   ),
   OF_THE_TRADE = new RegExp(
-    `(?<!\\p{L})(?:of|from|off|von|aus|vom) (?:my |the |meine[mnr] |dem )?${NAMES}[- ](?:long|short|trade|position)(?!\\p{L})`,
+    `\\d (?:coins? |units? |münzen |stück )?(?:of|from|off|von|aus|vom) (?:my |the |meine[mnr] |dem )?${NAMES}[- ](?:long|short|trade|position)(?!\\p{L})`,
     'iu',
   ),
   NEW_ONE = w(
@@ -249,7 +250,11 @@ export function held(
         if (has.length && has.length < wants.length) return { wants: has, sure: 2 };
       }
   }
-  const figured = compileSpokenNumbers(sentence);
+  const figured = compileSpokenNumbers(sentence),
+    speaks = against(s, look, all, sentence, figured, lines);
+  if (speaks) return ask(speaks.words, speaks.next);
+  const last = lastOnly(lines, sentence);
+  if (last.length < lines.length) return { wants: wants.filter((k) => k.is === 'ask' || last.includes(k.line)), sure: 2 };
   // "Out of the stake in my Ether trade I want 100 dollars back": margin, and no part of the trade.
   const cut = one && /^close (?:exactly |\$)?[\d.]+%? (\S+-PERP)$/.exec(one),
     back = cut && DOLLARS_SAID.exec(figured)?.groups;
@@ -270,7 +275,7 @@ export function held(
         now = m ? look.mark(m[1]!) : null;
       if (!m || !p || now === null || p.lev <= parse('1')) continue;
       const n = parse(much.replace(',', '.')),
-        far = (from: bigint): boolean => abs(abs(parse(m[2]!) - from) * 100n - mul(from, n)) * 200n < from;
+        far = (from: bigint): boolean => abs(abs(parse(m[2]!) - from) * 100n - mul(from, n)) * 10n < from * 3n;
       if (far(now) || far(p.cost)) return ask(`${text(n)}% of the price, or of your margin?`);
     }
   // "Ziel bei plus 70": a stop or a target that was named with its figure isn't taken away.
@@ -303,7 +308,9 @@ export function held(
   const theirs = waits && s.orders.find((x) => baseOf(x.market).toLowerCase() === baseOf(waits[1]!).toLowerCase());
   if (
     waits &&
-    (NEW_ONE.test(sentence) || (theirs?.side === 'sell' && BUYS.test(sentence)) || (theirs?.side === 'buy' && SELLS.test(sentence)))
+    (NEW_ONE.test(sentence) ||
+      (lines.length === 1 && theirs?.side === 'sell' && BUYS.test(sentence) && !SELLS.test(sentence)) ||
+      (lines.length === 1 && theirs?.side === 'buy' && SELLS.test(sentence) && !BUYS.test(sentence)))
   )
     return ask('Change the order that waits, or place a new one?');
   if (

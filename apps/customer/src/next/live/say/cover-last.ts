@@ -138,7 +138,7 @@ export function settled(
     return ask('To which price?');
   // "Set a buy limit for $200 of ETH": at which price, only they can say.
   if (
-    /(?<!\p{L})(?:\p{L}*limit(?:s|preis|order|auftrag)?|limitiert\p{L}*|(?:resting|waiting|standing) (?:bid|buy|sell|offer|order))(?!\p{L})/iu.test(
+    /(?<!\p{L})(?:\p{L}*limit(?:s|preis|order|auftrag)?|\p{L}+gebote?|limitiert\p{L}*|(?:resting|waiting|standing) (?:bid|buy|sell|offer|order))(?!\p{L})/iu.test(
       sentence,
     ) &&
     lines().some((l) => /^(?:buy|long|short|close) /.test(l)) &&

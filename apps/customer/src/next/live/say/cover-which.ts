@@ -14,22 +14,28 @@ const baseOf = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-
 const N = '(?<n>two|three|both|beiden?|zwei|drei|2|3)',
   MOST = '(?:biggest|largest|worst|größte[nmrs]?|schlimmste[nmrs]?|schlechteste[nmrs]?|dickste[nmrs]?)',
   LOST =
-    '(?:losing(?: money)?|losers?|loss(?:es)?|in the red|under ?water|red|(?:going|running|moving) against me|gegen mich (?:läuft|laufen|geht|gehen)|im minus|im verlust|ins minus|verlierern?|verluste?|rote[nrs]?|(?:mich )?geld kostet|kostet (?:mich )?geld|cost(?:s|ing)? me(?: money)?|bleeding|mit verlust|minus)',
+    '(?:losing(?: money)?|losers?|loss(?:es)?|in the red|under ?water|red|(?:going|running|moving) against me|gegen mich (?:läuft|laufen|geht|gehen)|im minus|im verlust|ins minus|verlierern?|verluste?|rote[nrs]?|(?:mich )?geld kostet|kostet (?:mich )?geld|cost(?:s|ing)? me(?: money)?|bleeding|negativen?|mit verlust|minus)',
   WON =
-    '(?:winning|winners?|in (?:the )?(?:profit|green|black)|mak(?:es|ing) (?:me )?money|earning(?: money)?|(?:mir )?geld bringt|bringt (?:mir )?geld|im plus|im gewinn|gewinnern?|grüne[nrs]?|green|mit gewinn|profitable|gains?|performers?)',
-  STOP = '(?:an? |any |einen |nen |the |den )?(?:stopp?(?:[- ]?loss)?|protection|absicherung)',
+    '(?:winning|winners?|in (?:the )?(?:profit|green|black)|mak(?:es|ing) (?:me )?money|earning(?: money)?|(?:mir )?geld bringt|bringt (?:mir )?geld|im plus|im gewinn|gewinnern?|grüne[nrs]?|green|mit gewinn|positiven?|profitable|gains?|performers?)',
+  STOP = '(?:an? |any |einen |nen |the |den )?(?:stopp?s?(?:[- ]?loss(?:es)?)?|protection|absicherung)',
   AIM = '(?:an? |any |ein |einen |the |das )?(?:targets?|ziel|kursziel|take[- ]?profits?)',
   NO =
     "(?:without|with no|has no|have no|has not|hasn[’']?t(?: got)?|haven[’']?t(?: got)?|doesn[’']?t have|don[’']?t have|got no|lack(?:s|ing)?|ohne|kein(?:en)?)",
   HAS = '(?:with|has|have|has got|have got|mit)',
-  TAIL = '(?: (?:hat|haben|drin|gesetzt|yet|set|on|on it|ist|steht))*';
+  TAIL = '(?: (?:on them|in place|hat|haben|drin|gesetzt|yet|set|on|on it|ist|steht))*';
 /** The words for each, the longer ones first. */
 const SAID: readonly (readonly [RegExp, string])[] = [
   [g(`${NO} ${STOP}${TAIL}`), 'nostop'],
   [g(`${NO} ${AIM}${TAIL}`), 'noaim'],
-  [g(`${HAS} ${STOP}${TAIL}`), 'stop'],
+  [
+    g(
+      `(?:bei denen|wo|die) (?:schon |bereits )?(?:einen? |nen )?(?:stopp?|absicherung) (?:schon |bereits )?(?:gesetzt |drin )?(?:ist|sind|steht|haben|hat)`,
+    ),
+    'stop',
+  ],
+  [g(`(?:which |that |die )?(?:already |schon |bereits )?${HAS} (?:already |schon |bereits )?${STOP}${TAIL}`), 'stop'],
   [g(`${HAS} ${AIM}${TAIL}`), 'aim'],
-  [g('(?:mit )?(?:dem |the |with the |has the |hat den )?(?:highest|most|strongest|craziest|biggest|höchste[nmr]?|stärkste[nmr]?|größte[nmr]?|meiste[nmr]?) (?:leverage|hebel)(?: hat)?|most leveraged|am (?:höchsten|stärksten) gehebelt'), 'toplev'], // prettier-ignore
+  [g('(?:mit )?(?:dem |the |with the |has the |hat den )?(?:highest|most|strongest|craziest|biggest|fattest|wildest|heaviest|höchste[nmr]?|stärkste[nmr]?|größte[nmr]?|meiste[nmr]?|fetteste[nmr]?|dickste[nmr]?|krasseste[nmr]?|heftigste[nmr]?|verrückteste[nmr]?) (?:leverage|hebel)(?: hat)?|most leveraged|am (?:höchsten|stärksten) gehebelt'), 'toplev'], // prettier-ignore
   [g('(?:mit )?(?:dem |the |with the |has the |hat den )?(?:lowest|least|smallest|niedrigste[nmr]?|kleinste[nmr]?|geringste[nmr]?) (?:leverage|hebel)(?: hat)?|least leveraged'), 'lowlev'], // prettier-ignore
   [g(`(?:has |have |hat |is |that[’']?s )?(?:lost|losing|costing|down|verloren|verliert)(?: me)? (?:the )?(?:most|meiste)(?: money| geld)?(?: hat)?|(?:am meisten|das meiste(?: geld)?) (?:verliert|verloren(?: hat)?|kostet|im minus(?: ist| liegt)?)`), 'toploss'], // prettier-ignore
   [g(`(?:has |have |hat |is |that[’']?s )?(?:made|making|earned|up|gewonnen)(?: me)? (?:the )?(?:most|meiste)(?: money| geld)?|(?:am meisten|das meiste(?: geld)?) (?:bringt|gebracht(?: hat)?|verdient|gewinnt|im plus(?: ist| liegt)?)`), 'topwin'], // prettier-ignore
@@ -94,7 +100,7 @@ const STAYING =
     ],
     [
       new RegExp(
-        `(?<!\\p{L})(?:(?:and|but|und|aber) )?(?:leave|keep|lass(?:e|t)?|behalte?|let|except(?: for)?|bar|apart from|other than|außer|ausser|bis auf|(?:but |aber )?(?:not|nicht)) ${X}(?: (?:alone|open|running|run|be|untouched|as (?:it is|they are)|laufen|offen|stehen|in ruhe|behalten))*(?=[.,;:!?]|$| and | und | but | aber )`,
+        `(?<!\\p{L})(?:(?:and|but|und|aber) )?(?:leav(?:e|ing)|keep(?:ing)?|lass(?:e|t|en)?|behalte?|let(?:ting)?|except(?: for)?|bar|apart from|other than|außer|ausser|bis auf|(?:but |aber )?(?:not|nicht)) ${X}(?: (?:alone|open|running|run|be|untouched|as (?:it is|they are)|laufen|offen|stehen|in ruhe|behalten))*(?=[.,;:!?]|$| and | und | but | aber )`,
         'iu',
       ),
       false,
@@ -187,6 +193,18 @@ function described(s: Mine, phrase: string, minus: readonly Pos[]): Set_ | null 
   return { of, bare: is.size === 0 && !rest && !(every && minus.length > 0), many: many || n !== null || rest, apart: is.size > 0 };
 }
 
+const REST_OF = '(?:other |anderen |übrigen |remaining |restlichen )?(?:two |three |four |five |zwei |drei |vier |fünf |rest )?';
+/** "… leaving the four middle ones running": nobody spoke of them, so they stay anyway. */
+const OTHERS_STAY = new RegExp(
+    `[,;]? (?:and |und )?(?:(?:leav(?:e|ing)|keep(?:ing)?|lass(?:e|t)?) (?:the |die )${REST_OF}(?:middle )?(?:ones |trades |positions |in the middle |in der mitte )?(?:running|open|alone|laufen|offen|in ruhe)|(?:the|die) ${REST_OF}(?:in der mitte |in the middle |middle ones )?(?:bleiben|stay|remain|bleibt|stays)(?: (?:offen|open|running|laufen))?)(?=[\\s.!]*$)`,
+    'iu',
+  ),
+  TOGETHER = g('(?:both )?(?:at the same time|at once|in one go|gleichzeitig|auf einmal|in einem rutsch)'),
+  /** "Except my two biggest winners, Bitcoin and Solana": their names say it. */
+  BY_NAME = new RegExp(
+    `(?<=(?:except(?: for)?|außer|ausser|bis auf|apart from) )(?:my |mein\\p{L}* |the |den |die )?(?:two|three|zwei|drei|beiden) (?:\\p{L}+ ){0,2}(?:winners?|losers?|gewinnern?|verlierern?|trades?|positions?|positionen|longs?|shorts?)[,:]? (?=(?:${NAMES})(?!\\p{L}))`,
+    'iu',
+  );
 /** Said beside it, and changes nothing: they are the ones that are open now. */
 const ADDED = g('currently|derzeit|momentan|aktuell|zurzeit|at the moment|right now|(?:that )?(?:i have|i hold|i[’\']ve got|ich habe|ich halte)(?= (?:that|which|die|der|without|with|ohne|mit)(?!\\p{L}))'); // prettier-ignore
 export function which(s: Mine, all: readonly Market[], whole: string): string {
@@ -208,7 +226,7 @@ function picksOf(s: Mine, all: readonly Market[], sentence: string): string {
     });
     return found.some((p) => p === null) ? null : (found as Pos[]);
   };
-  let main = sentence,
+  let main = sentence.replace(OTHERS_STAY, '').replace(TOGETHER, ' ').replace(BY_NAME, ''),
     byKind = false,
     kept: Pos[] = [],
     only = false;

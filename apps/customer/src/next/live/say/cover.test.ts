@@ -405,3 +405,36 @@ describe('what is said in one breath', () => {
     expect(stands(sentence, true, whose)).toEqual(lines);
   });
 });
+
+describe('what an order may never do against its own words', () => {
+  const stopped: Mine = { ...mine, pos: mine.pos.map((p) => ({ ...p, stop: p.dir === 1 ? { price: parse('45') } : null })) };
+  it.each<[sentence: string, whose: Mine, ...lines: string[]]>([
+    // What was to stay doesn't go.
+    ['close my crypto trades, tesla stays', mine, 'close BTC-PERP', 'close ETH-PERP', 'close SOL-PERP'],
+    ['the bitcoin coins stay where they are, sell the bitcoin trade', mine, 'close BTC-PERP'],
+    // Which way was never said, and the reason says the other one.
+    ['gold is about to crash, get me in with 90', mine, 'short xyz:GOLD-PERP $90'],
+    // A figure is the price or the amount, and never both.
+    ['sell dogecoin', mine, '? '],
+    ['60 euros into apple', mine, '? '],
+    // Two orders in one breath, and both of them.
+    ['lose the bitcoin trade and the tesla one', mine, 'close BTC-PERP', 'close xyz:TSLA-PERP'],
+    ['take the stop off tesla', stopped, 'xyz:TSLA-PERP no stop'],
+    ['both that have a stop, close them', stopped, 'close BTC-PERP', 'close xyz:TSLA-PERP'],
+  ])('%s', (sentence, whose, ...lines) => {
+    expect(stands(sentence, true, whose).map((l) => (lines[0] === '? ' ? l.slice(0, 2) : l))).toEqual(lines);
+  });
+});
+
+describe('short messages, the way they are typed', () => {
+  it.each<[sentence: string, ...lines: string[]]>([
+    ['AAPL short 3x $90 sl 356 tp 316 pls', 'short xyz:AAPL-PERP $90 3x stop 356 target 316'],
+    ['tesla sl 380 pls', 'xyz:TSLA-PERP stop 380'],
+    ['half ETH short off', 'close 50% ETH-PERP'],
+    ['BTC long 10x -> 5x', 'BTC-PERP 5x'],
+    ['+$60 margin SOL', 'add $60 margin to SOL-PERP'],
+    ['LINK spot $40 limit 7.5', 'buy LINK-USDC $40 at 7.5'],
+  ])('%s', (sentence, ...lines) => {
+    expect(stands(sentence)).toEqual(lines);
+  });
+});

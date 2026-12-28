@@ -582,5 +582,5 @@ export const asWanted = (sentence: string): string => {
   const said = sentence.trim(),
     order = STEPS.reduce((s, step) => step(s), said);
   // "Mind pulling 120 of margin off Ether and adding it to Tesla?": the order in the question has other words of its own to put plainly.
-  return order === said ? order : inPlainWords(order);
+  return order === inPlainWords(said) || order === said ? order : inPlainWords(order);
 };

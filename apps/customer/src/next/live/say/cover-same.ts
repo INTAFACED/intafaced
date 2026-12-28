@@ -5,22 +5,12 @@
  */
 import { NAMES } from './cover-lists';
 import { NUMBER } from './cover-number';
+import { COIN, END, KIND, MARGIN, MONEY, REAL, START, TELEGRAM, way, ways, X, type Way } from './cover-telegram';
 
-const X = `(?<x>${NAMES})s?`,
-  Y = `(?<y>${NAMES})s?`,
-  END = '[\\s.!]*$',
-  START =
-    '^(?:(?:hey|hi|so|ok|okay|yo|ja|yes|please|bitte|now|also|und|and|then|dann|just|can you|could you|könntest du|kannst du)[, ]+)*',
-  REAL = '(?:real |actual |spot |physical |echte\\p{L}* |own )?',
-  COIN = '(?:[- ](?:coins?|münzen|tokens?))?',
-  KIND = '(?:long|short|trade|position|bet|wette)',
-  MONEY = `(?:\\$ ?)?${NUMBER}(?: ?(?:\\$|dollars?|bucks|usdc?))?`,
-  MARGIN = '(?:margin|sicherheit|collateral)',
+const Y = `(?<y>${NAMES})s?`,
   /** "One in four", "every third", "jede vierte": such a part of them. */
   ONE_IN: Readonly<Record<string, string>> = { two: '50', second: '50', zweite: '50', four: '25', fourth: '25', vierte: '25', five: '20', fifth: '20', fünfte: '20', ten: '10', tenth: '10', zehnte: '10', '2': '50', '4': '25', '5': '20', '10': '10' }; // prettier-ignore
 
-type Way = readonly [said: RegExp, put: (g: Record<string, string | undefined>, all: string) => string];
-const way = (body: string, put: Way[1], flags = 'iu'): Way => [new RegExp(body, flags), put];
 const WAYS: readonly Way[] = [
   // "Leg noch ein bisschen Margin auf …": how much isn't said, and is asked.
   way(`(?<!\\p{L})(?:noch )?(?:ein (?:bisschen|wenig|bissl)|etwas)(?: mehr)? (?=${MARGIN}(?!\\p{L}))`, () => 'etwas ', 'giu'),
@@ -106,8 +96,8 @@ const WAYS: readonly Way[] = [
   ),
   // "Sell half of my 12 spot Solana coins now and leave the other 6 to sell at 74".
   way(
-    '(?<=(?:now|at market|jetzt|sofort|coins|münzen)),? (?:and|und) (?:leave|keep|put|set|lass|stell) (?:the |die )?(?:other|rest|remaining|anderen|restlichen)(?: (?:six|\\d[\\d.,]*|half|hälfte|ones?|coins?|münzen))*(?: (?:to sell|for sale|zum verkauf|up for sale|waiting|to go))+ (?:at|bei|for|zu) (?<p>\\$?\\d[\\d.,]*)',
-    (g) => ` and park the rest to sell at ${g['p']!}`,
+    '(?<=(?:now|at market|jetzt|sofort|coins|münzen)),? (?:and|und) (?:leave|keep|put|set|lass|stell) (?:the |die )?(?:other|rest|remaining|anderen|restlichen)(?: (?<n>\\d[\\d.,]*))?(?: (?:half|hälfte|ones?|coins?|münzen))*(?: (?:to sell|for sale|zum verkauf|up for sale|waiting|to go))+ (?:at|bei|for|zu) (?<p>\\$?\\d[\\d.,]*)',
+    (g) => (g['n'] ? ` and sell the other ${g['n']} at ${g['p']!}` : ` and park the rest to sell at ${g['p']!}`),
   ),
   // "Tauschst du mir bitte meine Bitcoin-Münzen wieder in Dollar um?"
   way(
@@ -129,10 +119,7 @@ const DU =
 export function sameThing(sentence: string): string {
   const du = DU.exec(sentence)?.groups,
     nimm = NIMMST.exec(sentence)?.groups;
-  let s = du ? `${du['v']!} ${du['x']!}` : nimm ? `nimm ${nimm['x']!}` : sentence;
-  for (const [said, put] of WAYS)
-    s = s.replace(said, (...found) => put(found.at(-1) as Record<string, string | undefined>, found[0] as string));
-  return s;
+  return ways([...TELEGRAM, ...WAYS], du ? `${du['v']!} ${du['x']!}` : nimm ? `nimm ${nimm['x']!}` : sentence);
 }
 
 /** The names of two markets have a figure in them, and "S&P-500-Long" is no 500 dollars. The same length, so every mark stays in its place. */
@@ -142,6 +129,11 @@ export const namesOnly = (line: string): string =>
 
 /** The same for plain questions: "how deep are my pockets", "was liegt an Münzen rum", "which one has been running the longest". */
 const QUESTIONS: readonly Way[] = [
+  // "Out of all six trades I have open which one is bleeding the most?"
+  way(
+    '^\\W*(?:out of|of|from|von|unter) (?:all |allen )?(?:my |the |meinen |den )?(?:\\p{L}+ ){0,2}(?:trades?|positions?|positionen)(?: (?:that )?(?:i have|ich habe|i[’\\x27]ve got))?(?: (?:open|offen|running))?,? (?=(?:which|welche[rs]?)(?!\\p{L}))',
+    () => '',
+  ),
   way(
     '^\\W*(?:(?:and|so|und|also|ok|hey) )*(?:what(?:[’\\x27]?s| is) my (?:current |present )?liquidity|how (?:deep|full) are my pockets|how (?:much )?liquid am i|womit kann ich (?:noch |jetzt )?(?:arbeiten|spielen|handeln|traden)|was habe? ich (?:noch )?(?:zum spielen|auf tasche|in der tasche)|wie (?:flüssig|liquide) bin ich|how much (?:dry )?powder do i have|what can i (?:still )?(?:work|play) with)(?!\\p{L})[^?.!]*',
     (_, all) => (/(?<!\p{L})(?:ich|wie)(?!\p{L})/iu.test(all) ? 'Wie viel Geld habe ich frei' : 'How much cash do I have free'),
@@ -161,8 +153,4 @@ const QUESTIONS: readonly Way[] = [
   way('(?<=did .*(?:trade|long|short|position)) end up (?:making|earning|bringing(?: in)?|losing)', () => ' make'),
   way('(?<=(?:is|are|steht|liegt|ist) [\\p{L}&\\d ]{2,20}) gerade(?= |$|[?.!])', () => ''),
 ];
-export const sameQuestion = (sentence: string): string =>
-  QUESTIONS.reduce(
-    (s, [said, put]) => s.replace(said, (...found) => put(found.at(-1) as Record<string, string | undefined>, found[0] as string)),
-    sentence,
-  );
+export const sameQuestion = (sentence: string): string => ways(QUESTIONS, sentence);

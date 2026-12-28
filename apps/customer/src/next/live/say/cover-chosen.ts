@@ -159,6 +159,8 @@ export function chosen(s: Mine, look: Look, all: readonly Market[], sentence: st
     break;
   }
   if (!one) return sentence;
+  // "The two newest trades" are two, and never the newest one alone.
+  if (!pair && !(filter && filter.groups!['n']) && w('two|both|three|four|zwei|beiden?|drei|vier|2|3|4').test(rest)) return sentence;
   // A name said after it has to be that very one: "the older of my two shorts, shut Tesla down".
   const others = pair ? names.filter((n) => ![pair.groups!['a'], pair.groups!['b']].includes(n)) : names;
   if ([...others, ...(pair ? names.slice(2) : [])].some((n) => theirs(n) !== one)) return sentence;

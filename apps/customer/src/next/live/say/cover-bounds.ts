@@ -24,7 +24,14 @@ const MUCH = `(?:[-–−+] ?)?(?:\\$ ?(?<d>${NUMBER})|(?<n>${NUMBER}) ?(?:\\$|d
     re(`${IF} ${IT} (?:(?:is|am|has|have|ever|ist|bin|hat) )?(?:loses?|lost|losing|down|minus)(?: by)? ${MUCH}`, 'giu'),
     re(`${IF} (?:i|we|the (?:trade|position)) (?:drops?|falls?|swings? down)(?: by)?(?: (?:another|a further))? ${MUCH}`, 'giu'),
     re(`${IF} (?:down|under)(?: by)? ${MUCH}`, 'giu'),
-    re(`${IF} ${MUCH} gets? (?:eaten|burned|burnt|lost|used up|wiped)(?: (?:up|away|out))?`, 'giu'),
+    re(
+      `${IF} ${MUCH} (?:gets? |is |are |has )?(?:eaten|burned|burnt|lost|used up|wiped|evaporates?|vanish(?:es)?|disappears?|verdampf(?:t|en)|(?:verloren|flöten) geh(?:t|en))(?: (?:up|away|out))?`,
+      'giu',
+    ),
+    re(
+      `${IF} (?:i|we|ich|it) (?:drops?|falls?|verliere) ${MUCH}(?=[,;]? (?:or |oder |and )?(?:cash|take|target|lock|bank|book|nimm|kassier))`,
+      'giu',
+    ),
     // "If it drops $12 or hits +$28": beside what it wins, what it loses.
     re(`${IF} it (?:drops?|falls?|slips?) ${MUCH}(?= (?:or|oder) (?:it )?(?:hits|makes|reaches|is up|gains) )`, 'giu'),
     re(`${AT}(?:minus |loss of |verlust von |[-–−] ?)${MUCH}`, 'giu'),
@@ -39,6 +46,11 @@ const MUCH = `(?:[-–−+] ?)?(?:\\$ ?(?<d>${NUMBER})|(?<n>${NUMBER}) ?(?:\\$|d
     ),
   ],
   GAIN: readonly RegExp[] = [
+    re(
+      `(?:the moment|as soon as|once|when|sobald) (?:i[’'\\u2019]?m|i am|it[’'\\u2019]?s|it is) (?:up )?${MUCH}(?: up)?(?: (?:on|auf) (?:my )?(?:margin|marge))?`,
+      'giu',
+    ),
+    re(`(?:hits?|reach(?:es)?|makes?|wins?|gains?|macht|erreicht) (?:\\+ ?)?${MUCH} (?:of |in )?(?:profit|gains?|gewinn|plus)`, 'giu'),
     re(
       `${IF} ${IT} (?:(?:is|am|has|have|ever|ist|bin|hat) )?(?:makes?|made|making|(?:swings? |goes |climbs )?up|gains?|gained|earns?|earned|plus|ahead)(?: by)? ${MUCH}(?: (?:of |in )?(?:profit|gains?|plus))?`,
       'giu',

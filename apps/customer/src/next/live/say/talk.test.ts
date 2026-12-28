@@ -149,7 +149,7 @@ it.each<[string, ...string[]]>([
   ['take the stop off bitcoin aber das kursziel bitte drinlassen', 'BTC-PERP no stop'],
   ['nimm den stopp bei 1500 raus aber bitte nicht den bei bitcoin', '?'],
   ['set my eth stop at 1540 but dont touch my btc stop', 'ETH-PERP stop 1540'],
-  ['close sol at 55, no actually right now', '?'],
+  ['close sol at 55, no actually right now', 'close SOL-PERP'],
   ['ditch the eth long and go short instead', 'flip ETH-PERP'],
   ['long eth 200 at 3x, 3 is too much for me, 2x', '?'],
   // What somebody puts in is the size, and no risk.

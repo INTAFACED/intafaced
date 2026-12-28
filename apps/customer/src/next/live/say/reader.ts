@@ -10,6 +10,7 @@ import { CHANGED, covered } from './cover';
 import { chosen, theOnly } from './cover-chosen';
 import { advice, asWanted } from './cover-polite';
 import { many } from './cover-many';
+import { withoutReason } from './cover-reason';
 import { namesOnly, sameQuestion } from './cover-same';
 import { spelled } from './cover-spelled';
 import { leaves, settled, whichOfBoth } from './cover-last';
@@ -582,9 +583,14 @@ const shutLine = (d: Draft): string | null =>
 function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, here: MarketId | null, owns: boolean): Said {
   const line = namesOnly(asTyped);
   // "Would you mind closing …?": the order in it, where one comes of it. Otherwise it is the question it was.
-  const typed = spelled(line),
+  const typed = withoutReason(spelled(line)),
     // "Whichever of my two losers is older": which one that is, and then every word of it has had its place.
-    picked = chosen(s, look, all, many(s, all, theOnly(s, typed))),
+    picks = (one: string): string => chosen(s, look, all, many(s, all, theOnly(s, one))),
+    // "Could you close my stock trade and my index trade together?": which ones they are is worked out in what the question asks for.
+    first = picks(typed),
+    order = first === typed ? asWanted(typed) : typed,
+    second = order === typed ? order : picks(order),
+    picked = second === order ? first : second,
     said = picked,
     wanted = asWanted(picked);
   if (wanted !== line.trim()) {
@@ -613,7 +619,7 @@ function talkedAs(s: Mine, look: Look, all: readonly Market[], line: string, her
     plainly = factOf(s, look, all, asked),
     told = plainly ?? wideFact(s, look, all, asked),
     // "Can I have a little Coinbase, ninety dollars' worth, going long?" is put as a question and is an order all the same: every word of it says so.
-    fact = told && !ordered(s, look, all, line, owns, plainly !== null) ? told : null;
+    fact = told && !ordered(s, look, all, asked, owns, plainly !== null) ? told : null;
   if (fact) return { draft: null, parts: [], problems: [], next: [], heard: { wants: [], sure: 0, fact } };
   if (advice(line)) return standing({ wants: [], sure: 0 });
   const now = secondly(s, look, all, line, here, owns),
