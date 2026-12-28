@@ -329,8 +329,15 @@ describe('closing means all of the trade, unless a part was said', () => {
       for (const silent of [false, true])
         it(`${side}, ${owns ? 'phone and laptop' : 'desk'}, ${silent ? 'the line is off' : 'the line is read'}`, () => {
           const on = holder(side, silent);
-          for (const text of ['close btc', 'close my btc', 'exit btc', 'btc out', ...(silent ? [] : ['schließ btc'])])
+          for (const text of ['close btc', 'exit btc', 'btc out', ...(silent ? ['close my btc'] : ['schließ btc'])])
             expect([text, first(on, text, owns)]).toMatchObject([text, { do: 'close', market: 'BTC-PERP', share: '1' }]);
+          // "My btc" is both here, the coins and the trade: neither stands ready, and it is asked which.
+          if (!silent) {
+            expect(first(on, 'close my btc', owns)).toBe(null);
+            expect(on.say('close my btc', null, { owns, talk: true }).heard?.wants).toMatchObject([
+              { is: 'ask', words: 'Your BTC coins or the BTC trade?', next: ['close BTC-USDC', 'close BTC-PERP'] },
+            ]);
+          }
           expect(first(on, 'close half of btc', owns)).toMatchObject({ do: 'close', market: 'BTC-PERP', share: '0.5' });
         });
 });

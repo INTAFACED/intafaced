@@ -25,6 +25,13 @@ export function missing(s: Mine, all: readonly Market[], sentence: string): Hear
   if (sentence.length > 300) return null;
   const asked = /\?\s*$/.test(sentence) || ASKS.test(sentence);
   if ((asked && !WISH.test(sentence)) || (ELSEWHERE.test(sentence) && !ABROAD.test(sentence) && !/sent me/i.test(sentence))) return null;
+  // "Top it up": of which, and with how much.
+  if (
+    /^\W*(?:please |bitte )?(?:top (?:it|that|this) up|add (?:some )?more(?: to it)?|leg (?:mal |bitte )?(?:was |etwas )?nach|nachlegen)(?: please| bitte)?\W*$/iu.test(
+      sentence,
+    )
+  )
+    return { wants: [{ is: 'ask', words: 'Which trade, and how much?', next: [] }], sure: 2 };
   const words = wordsIn(sentence, all);
   if (!Array.isArray(words) || words.filter((w) => w.sort !== 'end').length < 3) return null;
   const ask = (q: string): Heard => ({ wants: [{ is: 'ask', words: q, next: [] }], sure: 2 }),

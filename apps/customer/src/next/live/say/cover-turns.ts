@@ -442,7 +442,7 @@ export const TURNS: readonly (readonly [RegExp, To])[] = [
 const NUM: Readonly<Record<string, string>> = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', fifteen: '15', twenty: '20', 'twenty-five': '25', 'twenty five': '25', thirty: '30', fifty: '50', eine: '1', zwei: '2', drei: '3', vier: '4', fünf: '5', sechs: '6', sieben: '7', acht: '8', neun: '9', zehn: '10', fünfzehn: '15', zwanzig: '20', fünfundzwanzig: '25', dreißig: '30', fünfzig: '50' }; // prettier-ignore
 const NOW =
     '(?:now|right now|right away|straight away|immediately|at market|at once|jetzt|sofort|gleich|jetzt sofort|zum marktpreis|today|heute)',
-  PRICE = '\\$?\\d[\\d.,]*\\d|\\$?\\d',
+  PRICE = '(?:\\$?\\d[\\d.,]*\\d|\\$?\\d)',
   OTHER = '(?:other|second|remaining|rest|last|zweite[nr]?|anderen?|restlichen?|übrigen?|verbleibende[nr]?|remainder)',
   AMOUNT = `(?:half|one half|(?:die |the )?hälfte|halb|a quarter|a third|ein viertel|ein drittel|(?:${N}))`;
 const TWO = new RegExp(
@@ -484,7 +484,7 @@ function nowAndLater(sentence: string): string {
   return `${verb} ${part(n)}${thing} and ${verb} ${part(later)}${thing} at ${p}`;
 }
 const LADDER = new RegExp(
-  `^(?<head>.{0,30}?)(?:${N} |a few )?(?:(?:equal|gleiche|kleine|tiny|small|identical|limit|separate|je|gleich große) )*(?<a>${USD})(?: (?:each|je|jeweils))?[- ](?:(?:equal|limit|spot) )*(?:bids?|buys?|limit[- ]?käufe|limits?|kauforders?|orders?|käufe|purchases?|limit[- ]orders?) (?:to (?:accumulate|buy|get) |for |on |auf |für |in )(?:real |actual |echte )?(?<x>[^,.;:!?–—\\d]{2,30}?)(?:,| at| bei|:) (?:at |bei )?(?<l>${PRICE}(?:(?:, | and | und |, and |, und )(?:${PRICE}))+)[^\\p{L}\\d]*$`,
+  `^(?<head>.{0,30}?)(?:${N} |a few )?(?:(?:equal|gleiche|kleine|tiny|small|identical|limit|separate|je|gleich große) )*(?<a>${USD})(?: (?:each|je|jeweils))?[- ](?:(?:equal|limit|spot) )*(?:bids?|buys?|limit[- ]?käufe|limits?|kauforders?|orders?|käufe|purchases?|limit[- ]orders?) (?:to (?:accumulate|buy|get) |for |on |auf |für |in )(?:real |actual |echte )?(?<x>[^,.;:!?–—\\d]{2,30}?)(?:,| at| bei|:) (?:at |bei )?(?<l>${PRICE}(?:(?:, | and | und |, and |, und | )${PRICE})+)[^\\p{L}\\d]*$`,
   'iu',
 );
 /** "Three equal $300 bids for Ether at 1,520, 1,470 and 1,420." */
@@ -492,7 +492,7 @@ function ladder(sentence: string): string {
   const m = LADDER.exec(sentence.trim());
   if (!m?.groups) return sentence;
   const { a, x, l } = m.groups as { a: string; x: string; l: string },
-    at = l.split(/, and |, und |, | and | und /);
+    at = l.split(/, and |, und |, | and | und | /);
   return at.length > 5 ? sentence : `buy ${x} ${at.map((p) => `${a} at ${p}`).join(' and ')}`;
 }
 const HALF = '(?:die )?(?:half|hälfte|haelfte|50 ?(?:%|percent|prozent)|fifty percent)',

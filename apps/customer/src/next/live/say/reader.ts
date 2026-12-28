@@ -7,7 +7,7 @@
 import { literal } from './cover-idioms';
 import { turned } from './cover-turns';
 import { CHANGED, covered } from './cover';
-import { settled } from './cover-last';
+import { leaves, settled, whichOfBoth } from './cover-last';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
 import { clash, itself, proven, trusted, unplaced, vouched } from './cover-proof';
@@ -601,14 +601,27 @@ const standing = (heard: Heard): Said => {
 };
 /** How sure the learned reader has to be before it is heard against the other, or alone. */
 const AS_GOOD_AS_SURE = 0.95,
-  CERTAIN = 0.99;
+  CERTAIN = 0.99,
+  /** Beside the same order from the reader that goes word by word. */
+  SAME_ORDER = 0.6,
+  /** Words that put it off, or take it back. */
+  NOT_TODAY =
+    /(?<!\p{L})(?:tomorrow|yesterday|gestern|vorgestern|not|don[’']?t|nicht|kein\p{L}*|never|nie|if only|joking|kidding|scherz|witz|almost|beinahe|says|said|sagt|sagte|would have|hätte|wish)(?!\p{L})/iu;
 /**
  * Two readers that know nothing of each other. Where the learned one is as good as sure of something else, neither order stands ready: it is asked which of
  * the two was meant. And where the first is at a loss, the learned one is heard if its order can be proven.
  */
 function secondly(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
+  if (leaves(line)) return standing({ wants: [], sure: 0 });
   const got = secondReading(s, look, all, line, here, owns);
-  if (!got.heard) return got;
+  if (!got.heard) {
+    const d = got.draft,
+      both =
+        d?.do === 'close' && !d.price && !d.stopTo && !d.targetTo
+          ? whichOfBoth(s, all, line, `close ${d.share === '1' ? '' : `${text(parse(d.share) * 100n)}% `}${d.market}`)
+          : null;
+    return both ? standing({ wants: [both], sure: 2 }) : got;
+  }
   const strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),
     last = settled(s, look, all, line, got.heard, strict);
   // Every figure that was said has its place in the order, whoever read it.
@@ -628,8 +641,33 @@ function secondly(s: Mine, look: Look, all: readonly Market[], line: string, her
   }
   return last === got.heard ? got : standing(last);
 }
+/** What only a trade that is open can have, or be. */
+const OF_A_TRADE =
+  /(?<!\p{L})(?:margin|sicherheit|collateral|einsatz\p{L}*|stopp?s?|target|ziel|kursziel|hebel|leverage|verluste?|loss(?:es)?|erhöh\p{L}*|aufstock\p{L}*|vergrößer\p{L}*|nachleg\p{L}*|(?:den|meinen|the|my) (?:long|short|trade)|(?:die|meine|the|my) position)(?!\p{L})/iu;
+/** "Raise the long by 50 dollars", by somebody with one trade: that one, and the order names it. */
+function theirOne(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean, now: Said): Said {
+  const asked = now.heard?.wants.length === 1 && now.heard.wants[0]!.is === 'ask' ? now.heard.wants[0]!.words : '',
+    p = s.pos.length === 1 ? s.pos[0]! : null;
+  if (!p || !/^(?:To which trade|On which trade|Which trade|Which market\?$|Which one\?$)/.test(asked) || !OF_A_TRADE.test(line))
+    return now;
+  if (/(?<!\p{L})(?:coins?|münzen|spot)(?!\p{L})/iu.test(line) || take(line, all).coins.length || take(line, all).unlisted.length)
+    return now;
+  const base = p.market.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
+    way = p.dir === 1 ? 'long' : 'short',
+    word = /(?<=(?<!\p{L})(?:(?:den|meinen|the|my|die|meine) )?)(?:long|short|trade|position)(?!\p{L})/iu.exec(line)?.[0].toLowerCase();
+  if ((word === 'long' || word === 'short') && word !== way) return now;
+  const said = word
+      ? line.replace(new RegExp(`(?<!\\p{L})(?:(?:den|meinen|the|my|die|meine) )?${word}(?!\\p{L}|[’'])`, 'iu'), `my ${base} ${way}`)
+      : `my ${base} ${way}: ${line}`,
+    then = turnedOver(s, look, all, said, here, owns),
+    strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),
+    // Every word of it, with none that nobody knows: "the trade's safety pot" stays a question.
+    whole = [said, turned(literal(said))].some((one) => covered(s, look, all, one, { owns, here, strict })?.every),
+    lines = whole && then.heard?.every ? then.heard.wants.map((w) => (w.is === 'ask' ? '' : w.line)) : [];
+  return lines.length === 1 && lines[0]!.includes(p.market) && !lines[0]!.startsWith(way === 'long' ? 'short' : 'long ') ? then : now;
+}
 function secondReading(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
-  const now = turnedOver(s, look, all, line, here, owns),
+  const now = theirOne(s, look, all, line, here, owns, turnedOver(s, look, all, line, here, owns)),
     wants = now.heard?.wants ?? [],
     stands = wants.length > 0 && wants.every((w) => w.is !== 'ask'),
     lost = !!now.heard && !now.heard.fact && wants.every((w) => w.is === 'ask' && atALoss(w.words));
@@ -637,14 +675,27 @@ function secondReading(s: Mine, look: Look, all: readonly Market[], line: string
   if ((!now.heard && now.draft) || (!stands && !lost && now.heard)) return now;
   const strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),
     other = surest(s, look, all, line, { owns, here, strict });
-  if (other?.is !== 'order' || !other.heard || other.p < AS_GOOD_AS_SURE) return now;
+  if (other?.is !== 'order' || !other.heard) return now;
+  // One word was strange to the first reader, and it asked about its own order. Where the learned one makes the very same order of all of it, that is it.
+  if (lost && other.p >= SAME_ORDER) {
+    const lines = other.heard.wants.flatMap((w) => (w.is === 'ask' ? [] : [w.line])),
+      only = wants.length === 1 && wants[0]!.is === 'ask' ? wants[0]!.words : '';
+    if (
+      lines.length === other.heard.wants.length &&
+      only.startsWith('I don’t know “') &&
+      only.endsWith(` Is this what you mean: ${lines.join(', and ')}?`) &&
+      !NOT_TODAY.test(line)
+    )
+      return standing(other.heard);
+  }
+  if (other.p < AS_GOOD_AS_SURE) return now;
   const heard = itself(s, all, line, other.heard, strict),
     sound = [line, turned(literal(line))].some((one) => trusted(s, look, all, one, heard, strict, (w) => ELSEWHEN.test(w)));
   // Against an order that stands it needs no proof, only to be all but certain: what comes of it is a question.
   if (!sound && !(stands && other.p >= CERTAIN)) return now;
   if (!stands) return standing(heard);
   // What it has a question about itself is no other order to choose.
-  if (heard.wants.some((w) => w.is === 'ask') || !clash(s, all, now.heard!, heard, strict)) return now;
+  if (heard.wants.some((w) => w.is === 'ask') || !clash(s, all, now.heard!, heard, strict, line)) return now;
   const [a, b] = [now.heard!, heard].map((h) => h.wants.flatMap((w) => (w.is === 'ask' ? [] : [w.line])));
   return standing({
     wants: [
@@ -746,7 +797,8 @@ function talkedOver(s: Mine, look: Look, all: readonly Market[], line: string, h
   const loose = covered(s, look, all, line, { owns, here, strict }, undefined, []);
   if (loose?.every)
     return { draft: loose.wants[0]?.is === 'order' ? loose.wants[0].said.draft : null, parts: [], problems: [], next: [], heard: loose };
-  const guess = hear(s, look, all, line, { owns, here, strict }),
+  const said = hear(s, look, all, line, { owns, here, strict }),
+    guess = said && itself(s, all, line, said, strict),
     read = guess && agreed(s, look, all, line, guess, { owns, here, strict }),
     // Nothing made of it, or only that it wasn't understood: then the one thing that is missing is asked.
     heard =

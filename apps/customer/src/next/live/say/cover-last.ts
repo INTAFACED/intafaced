@@ -4,6 +4,7 @@
  */
 import type { Market, Said } from '../../plug';
 import type { Heard, Want } from '../../plug/heard';
+import { wordsIn } from './cover';
 import { div, mul, ONE, parse, text, ZERO, type Amount, type Look, type Mine } from './seen';
 
 const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, 'iu'),
@@ -21,6 +22,49 @@ const OUT = w(
     '(?:mein(?:en|em)?|my|the|den|dem|der|that|diesen) (?:\\p{L}+ )?(?:rot|grün|losing|winning|red|green|verlust|gewinn|bleeding|schlecht)\\p{L}* ?(?:short|long|trade|position|bet|one)',
   );
 
+/** Somebody who leaves the chat, or wants none of it now: "ok cool, bin weg", "no trades today". */
+const LEAVES =
+    /^(?:(?:ok(?:ay)?|cool|alles klar|so|na|gut|chalo|well|right|alright|jo|thanks|thx|danke|super|nice|perfekt|perfect|passt)[,.!\s]+)*(?:(?:ich )?bin (?:dann |mal |kurz |jetzt |erstmal )*(?:weg|off|afk)|bye(?:[ -]?bye)?|tschüss?i?|tschau|ciao|see (?:you|ya)|bis (?:dann|später|morgen|bald)|good ?night|gute nacht|servus)(?: (?:erstmal|leute|folks|all|then|dann|now))?[\s.!]*$/iu,
+  NONE_NOW =
+    /(?<!\p{L})(?:keine?n?|no|kein bock auf|zero) (?:trades?|trading|orders?) (?:für mich |for me )?(?:jetzt|now|today|heute|right now|atm|gerade|grad|tonight|this week|diese woche|for a while|erstmal)(?!\p{L})/iu;
+export const leaves = (sentence: string): boolean => LEAVES.test(sentence.trim()) || NONE_NOW.test(sentence);
+/** What says which of the two is meant: the coins somebody owns, or the trade. */
+const WHICH_OF_BOTH = w(
+    'trades?|tradingposition\\p{L}*|positions?|position\\p{L}*|posi|long|short|shorts|longs|one|ones|thing|handel|profits?|gewinne?|leverage|bet|wager|punt|wette|leveraged?|hebel\\p{L}*|gehebelt\\p{L}*|futures?|perps?|deal|play|coins?|münzen?|spot|tokens?|bags?|stash|holdings?|bestand|wallet|physical|actual|echte\\p{L}*|real|owned|hodl|stack|orders?|auftr\\p{L}*',
+  ),
+  SHORT_FORM =
+    /^[\p{L}\d]+ (?:out|close|raus|zu)$|^(?:close|exit|flat|schließe?|schliesse?) (?:\d+% (?:of )?|half (?:of )?)?[\p{L}\d]+[.!]?$/iu;
+/** "Get me out of Solana", by somebody who has the coins and a trade in them. Only the short form of a line, "close sol", means the trade. */
+export function whichOfBoth(s: Mine, all: readonly Market[], sentence: string, line: string): Want | null {
+  const m = /^close ((?:exactly )?[\d.]+%? |\$[\d.]+ )?(\S+)-(?:PERP|USDC)$/.exec(line);
+  if (
+    !m ||
+    !s.coins.some((c) => c.market === `${m[2]!}-USDC`) ||
+    !s.pos.some((p) => p.market === `${m[2]!}-PERP`) ||
+    SHORT_FORM.test(sentence.trim()) ||
+    WHICH_OF_BOTH.test(sentence)
+  )
+    return null;
+  // Without a name it is the trade they talk about, unless it is to be sold or only gone.
+  const words = wordsIn(sentence, all);
+  if (
+    !Array.isArray(words) ||
+    (!words.some((k) => k.sort === 'market') &&
+      (!w('sell|verkauf\\p{L}*|dump|weg|get rid|rid of|loswerden|cash').test(sentence) ||
+        words.some((k) => ['win', 'lose', 'oldest', 'newest', 'biggest', 'smallest', 'best', 'worst', 'toplever', 'lowlever', 'only', 'all'].includes(k.sort)))) // prettier-ignore
+  )
+    return null;
+  // "My twelve Solana", by somebody with twelve of the coins and twenty in the trade.
+  const held = s.coins.find((c) => c.market === `${m[2]!}-USDC`)!.amount,
+    size = s.pos.find((p) => p.market === `${m[2]!}-PERP`)!.size;
+  if (line.endsWith('-USDC') && held !== size && words.some((k) => k.fig?.is === 'N' && k.fig.v === held)) return null;
+  return {
+    is: 'ask',
+    words: `Your ${m[2]!} coins or the ${m[2]!} trade?`,
+    next: ['USDC', 'PERP'].map((q) => `close ${m[1] ?? ''}${m[2]!}-${q}`),
+  };
+}
+
 export function settled(
   s: Mine,
   look: Look,
@@ -29,7 +73,6 @@ export function settled(
   heard: Heard,
   strict: (line: string) => Said,
 ): Heard {
-  if (!heard.wants.length || heard.wants.some((k) => k.is === 'ask')) return heard;
   const ask = (words: string, next: readonly string[] = []): Heard => ({ wants: [{ is: 'ask', words, next }], sure: 2 }),
     order = (line: string): Want => ({ is: 'order', line, said: strict(line) });
   // The same thing said twice is wanted once.
@@ -37,6 +80,7 @@ export function settled(
       (k, i, of) => k.is === 'ask' || of.findIndex((y) => y.is !== 'ask' && y.line === k.line) === i,
     ),
     changed = wants.length !== heard.wants.length;
+  if (!wants.length || wants.some((k) => k.is === 'ask')) return changed ? { ...heard, wants } : heard;
   const lines = (): string[] => wants.flatMap((k) => (k.is === 'ask' ? [] : [k.line]));
 
   // "Cover all": what was sold short is bought back, and nothing else.
@@ -49,6 +93,54 @@ export function settled(
     wants = [order('close all shorts')];
     changed = true;
   }
+  // "Pull 150 margin out of SOL and throw 100 onto the Tesla short": margin again, or more of that trade?
+  if (
+    lines().some((l) => / margin (?:to|from) /.test(l)) &&
+    lines().some((l) => /^(?:long|short|buy) /.test(l)) &&
+    !w('buy|kauf\\p{L}*|open|öffne\\p{L}*|new|neue\\p{L}*|go (?:long|short)|spot|coins?|münzen').test(sentence)
+  )
+    return ask('Is the second amount margin as well, or more of that trade?');
+  // All of it closed, and something set on what is no longer there: one of the two was misheard.
+  const shut = lines().flatMap((l) => /^close (\S+)$/.exec(l)?.[1] ?? []),
+    after = shut.find((id) =>
+      lines().some(
+        (l) => l !== `close ${id}` && l.split(/[ ,]+/).includes(id) && !/^(?:long|short|buy|cancel|close|if|when|tell) /.test(l),
+      ),
+    );
+  if (after && !/everything|all/.test(after)) return ask(`Close ${baseOf(after)}, or keep it and change it?`, lines().slice(0, 3));
+  // An order to sell never buys, whoever read it, and an order to buy never sells.
+  const sells = w('(?:sell(?:ing)?|sale)[- ](?:limit[- ])?orders?|sell[- ]limit|verkaufs?[- ]?(?:order|auftrag|limit)\\p{L}*').test(
+      sentence,
+    ),
+    buys = w('(?:buy(?:ing)?|purchase)[- ](?:limit[- ])?orders?|buy[- ]limit|kauf[- ]?(?:order|auftrag|limit)\\p{L}*').test(sentence);
+  if (
+    sells !== buys &&
+    lines().some((l) => (sells ? /^(?:buy|long) / : /^(?:short) /).test(l)) &&
+    !w(sells ? 'buy|kauf\\p{L}*|long' : 'sell|short|verkauf\\p{L}*').test(sentence)
+  )
+    return ask('Buy or sell?');
+  // "Sell the coins, then add it all to the long": the second half of it isn't lost without a word.
+  if (
+    lines().length === 1 &&
+    /^close /.test(lines()[0]!) &&
+    w('(?:then|dann|danach|afterwards|anschließend)').test(sentence) &&
+    new RegExp(
+      '(?<!\\p{L})(?:then|dann|danach|afterwards|anschließend)(?!\\p{L})[^.;!?]*(?<!\\p{L})(?:add|buy|kauf\\p{L}*|open|put|invest\\p{L}*|steck\\p{L}*|hol\\p{L}*|go (?:long|short)|nachleg\\p{L}*|aufstock\\p{L}*)(?!\\p{L})',
+      'iu',
+    ).test(sentence)
+  )
+    return ask('That is the first part of it. What should be bought after it, and for how much?', [lines()[0]!]);
+  // "Get me out of everything", by somebody with trades and coins: which of the two is all of it isn't said.
+  if (
+    s.coins.length > 0 &&
+    s.pos.length > 0 &&
+    (lines().join() === 'close everything' || (s.pos.length === 1 && lines().join() === `close ${s.pos[0]!.market}`)) &&
+    w(
+      '(?:out of|raus aus|sell|liquidate|cash out|get rid of|verkauf\\p{L}*) (?:of )?(?:absolutely )?(?:everything|alle[ms]|it all|the lot)|alles (?:\\p{L}+ ){0,3}?verkauf\\p{L}*|(?:everything|alles),? (?:that )?(?:i|was ich) (?:have|own|hold|hab|habe|besitze)',
+    ).test(sentence) &&
+    !w('trades?|positions?|positionen|position|coins?|münzen|spot|long|short|longs|shorts').test(sentence)
+  )
+    return ask('Only what is open as a trade, or your coins too?', [lines()[0]!]);
   // "Take half off now and close the rest at 1,460": the rest of all of it, and not all of it once more.
   if (w('rest|remaining|remainder|other half|andere hälfte|restlich\\p{L}*|übrig\\p{L}*').test(sentence)) {
     const part = lines().flatMap((l) => {
@@ -62,6 +154,21 @@ export function settled(
         changed = true;
         return order(`close ${text(100n * ONE - part[0]!.share)}% ${at[1]}${at[2]!}`);
       });
+  }
+  // "Change the LINK order to 25 at 6.75" is about the one that waits: a second one beside it would buy twice.
+  if (
+    w('change|update|amend|edit|adjust|änder\\p{L}*|instead|statt|lieber|rather').test(sentence) &&
+    w('orders?|\\p{L}*order|bids?|limits?|auftr\\p{L}*').test(sentence) &&
+    !w('buy|kauf\\p{L}*|new|neue\\p{L}*|another|add|extra|second|weitere\\p{L}*').test(sentence)
+  ) {
+    const opened = lines().flatMap(
+      (l) =>
+        /^(?:buy|long|short) (?:exactly [\d.]+ )?(\S+) .* at [\d.]+/.exec(l)?.[1] ??
+        /^(?:buy|long|short) exactly [\d.]+ (\S+) at /.exec(l)?.[1] ??
+        [],
+    );
+    if (opened.some((id) => s.orders.some((o) => baseOf(o.market) === baseOf(id))))
+      return ask('Change the order that waits, or place a new one?');
   }
   // Money behind a trade: which way it goes.
   for (const k of wants) {
@@ -80,11 +187,19 @@ export function settled(
       inside =
         !pos || mark === null || pos.lev <= ZERO
           ? null
-          : (pos.iso ?? div(mul(pos.size, mark), pos.lev)) + (pos.profit !== undefined && pos.profit > ZERO ? pos.profit : ZERO);
+          : (pos.iso ?? div(mul(pos.size, mark), pos.lev)) + (pos.profit !== undefined && pos.profit > ZERO ? pos.profit : ZERO),
+      // A tenth of what the trade is worth has to stay behind it.
+      most = inside === null || !pos || mark === null ? null : inside - mul(pos.size, mark) / 10n;
     if (way === 'add' && free !== null && v > free)
       return ask(`That is more than the $${cents(free)} that is free. How much margin should go in?`);
     if (way === 'remove' && inside !== null && v >= inside)
       return ask(`Only about $${cents(inside)} is in it. How much margin should come out?`);
+    if (way === 'remove' && most !== null && v > most)
+      return ask(
+        most > ZERO
+          ? `About $${cents(most)} of it can come out at most. How much margin should it be?`
+          : 'None of its margin can come out now. Something else?',
+      );
     if (way !== m[1]) {
       wants = wants.map((y) => (y === k ? order(both[way === 'add' ? 0 : 1]!) : y));
       changed = true;
@@ -114,18 +229,41 @@ export function settled(
     const named = shuts.filter((l) => new RegExp(`(?<!\\p{L})${baseOf(l.split(' ').at(-1)!)}(?!\\p{L})`, 'iu').test(sentence));
     if (!named.length) return ask('Which one?', shuts.slice(0, 4));
   }
-  // "Sell half of it", by somebody who has both the coins and a trade in them.
-  const only = lines().length === 1 ? /^close ((?:exactly )?\S+% |exactly \S+ |\$\S+ )?(\S+)-PERP$/.exec(lines()[0]!) : null;
+  // One trade closed twice: "half of it, so three of them". The same twice is one, and anything else is asked.
+  const gone = wants.flatMap((k) => {
+      const d = k.is === 'order' ? k.said.draft : null;
+      return d?.do === 'close' && !d.price && !d.stopTo && !d.targetTo ? [{ k, id: d.market, part: parse(d.share) }] : [];
+    }),
+    twice = gone.find((x, i) => gone.findIndex((y) => y.id === x.id) !== i);
+  if (twice) {
+    const parts = gone.filter((x) => x.id === twice.id);
+    if (parts.some((x) => cents(x.part) !== cents(parts[0]!.part))) return ask(`How much of ${baseOf(twice.id)} should go?`);
+    wants = wants.filter((k) => !parts.slice(1).some((x) => x.k === k));
+    changed = true;
+  }
+  // The coins as well as the trade.
+  const single = lines().length === 1 ? /^close (\S+)-(?:USDC|PERP)$/.exec(lines()[0]!)?.[1] : undefined;
   if (
-    only &&
-    s.coins.some((c) => c.market === `${only[2]!}-USDC`) &&
-    w('sell|sell off|flog|verkauf\\p{L}*').test(sentence) &&
-    !w('trades?|positions?|posi|long|short|bet|wette|leveraged?|hebel\\p{L}*|gehebelt\\p{L}*|futures?|perps?|deal').test(sentence)
+    single &&
+    w('everything|alles|trades?|positions?|position\\p{L}*|long|short').test(sentence) &&
+    w(
+      '(?:and|und|plus|also|auch|incl\\p{L}*|samt|mitsamt|including) (?:(?:the|my|die|meine) )?(?:coins|münzen|spot)|(?:coins|münzen|spot) (?:too|as well|also|auch|inklusive)',
+    ).test(sentence) &&
+    s.coins.some((c) => c.market === `${single}-USDC`) &&
+    s.pos.some((p) => p.market === `${single}-PERP`)
   )
-    return ask(
-      `Your ${only[2]!} coins or the ${only[2]!} trade?`,
-      ['USDC', 'PERP'].map((q) => `close ${only[1] ?? ''}${only[2]!}-${q}`),
-    );
+    return { ...heard, wants: [order(`close ${single}-PERP`), order(`close ${single}-USDC`)] };
+  // "I want the Bitcoin trade short", said of one that is long: it is turned round.
+  const turns = lines().length === 1 ? /^(long|short) (\S+)$/.exec(lines()[0]!) : null,
+    theirs = turns && s.pos.find((p) => p.market === turns[2]);
+  if (
+    theirs &&
+    (theirs.dir === 1) !== (turns[1] === 'long') &&
+    w('(?:the|my|den|die|der|mein\\p{L}*) (?:\\p{L}+[- ]){1,2}(?:trade|position)').test(sentence)
+  )
+    return { ...heard, wants: [order(`flip ${theirs.market}`)] };
+  const both = lines().length === 1 ? whichOfBoth(s, all, sentence, lines()[0]!) : null;
+  if (both) return { wants: [both], sure: 2 };
   // "Ether 20, no, 25": so many of it, or dollars? Only the reader that knows every word asks that itself.
   const many = !heard.every && lines().length === 1 ? /^(?:long|short|buy) exactly (\d+) (\S+)/.exec(lines()[0]!) : null,
     mark = many ? look.mark(all.find((m) => m.id.toLowerCase() === many[2]!.toLowerCase())?.id ?? '') : null;

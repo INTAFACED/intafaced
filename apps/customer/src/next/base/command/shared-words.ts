@@ -54,6 +54,9 @@ const word = (body: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])(?:${body}
 const NOT_PLAIN = word(
     'if|falls|wenn|bescheid|let me know|notify|tell me (?:when|once|as soon)|should|shall|soll(?:te)?|why|how come|warum|wieso|weshalb|how (?:do|can|to|would|should) i?|wie (?:kann|mache?|geht das|funktioniert)|fees?|gebühr(?:en)?|commissions?|funding|tax(?:es)?|steuern?|withdraw\\w*|auszahl\\w*|abheben|liquidat\\w*|liquidier\\w*|liq|month|monat\\w*|years?|jahr\\w*|all[- ]time|ever|jemals|alerts?|alarme?|volume|volumen|charts?|candles?|kerzen?|24 ?h|tomorrow|morgen|will|would|wird|werden|würden?|safe|sicher(?:heit)?|risk\\w*|risik\\w*|sleep|schlaf\\w*|overnight|average|avg|durchschnitt\\w*|win ?rate|except|außer|ausser|bis auf|besides|apart from|news|nachrichten|mean|bedeutet|heißt|difference between|vs|versus|percent of|prozent (?:von|vom)|moved?|bewegt|changed?|verändert|bank|wallet|card|karte|spending|bills?|rechnung(?:en)?|sent|gesendet|deposits?|einzahlung\\w*|transfers?|überweis\\w*|bought|sold|gekauft|verkauft',
   ),
+  /** What a stop did, and whether every trade has one: the app answers those itself, in the words of Home and trade by trade. */
+  ABOUT_STOPS =
+    /(?=.* (?:stops?|stopp\p{L}*|stop[- ]loss|auto-\p{L}+) )(?:.* (?:saved?|gespart|sparen|help(?:ed|s)?|geholfen|hilft) | (?:do|is|are|have|has|was|were|did|sind|ist|hat|haben|war) (?:all |alle )?(?:my|mein\p{L}*) (?:open |offene[nr]? )?(?:trades?|positions?|positionen|stops?|stopps?) )/u,
   /** An order by its name, not one that is given. */
   NAMES_ORDER =
     /(?<![\p{L}])(?:in place|(?:did i|habe? ich) (?:\S+ ){0,6}(?:set|gesetzt)|(?:did i|i) set|stop (?:loss )?set|have set|(?:has|have) (?:\S+ ){0,3}set|(?:my |the |mein(?:e[mnrs]?)? |waiting |pending |open )*(?:buy|sell|limit)[- ]?(?:orders?|limits?)|zum (?:ver)?kauf(?: drin)?|(?:kauf|verkaufs?)[- ]?(?:orders?|auftr[aä]ge?|aufträge)|(?:could|can) i (?:buy|get|afford)|(?:kann|könnte) ich (?:mir )?|closed|geschlossene?n?r?)(?![\p{L}])/gu,
@@ -81,7 +84,7 @@ export function mayBePlain(text: string): boolean {
     / (?:wenn ich (?:die|sie|das|es|alles)? ?(?:jetzt |heute? |gleich )*(?:hergeb\w*|verkauf\w*|abgeb\w*|loswerde)|if i (?:sold|sell) (?:them|it|those|that|all of it)?(?: now| today| right now)*) /u,
     ' ',
   );
-  if (t.length > 170 || t.length < 8 || NOT_PLAIN.test(t.replace('würde interessieren', ' '))) return false;
+  if (t.length > 170 || t.length < 8 || NOT_PLAIN.test(t.replace('würde interessieren', ' ')) || ABOUT_STOPS.test(t)) return false;
   // Twice, because one name can stand right behind another.
   if (GIVEN.test(t.replace(NAMES_ORDER, ' ').replace(NAMES_ORDER, ' '))) return false;
   return !ALL_OF_IT.test(t) || OF_ONE.test(t);
@@ -97,5 +100,5 @@ const TO_DO = word(
 /** Whether a question could be about what they have open, told in words of their own. Never one about what to do. */
 export function mayBeTheirs(text: string): boolean {
   const t = asPlain(text);
-  return t.length < 170 && soundsLikeQuestion(text) && THEIRS.test(t) && !TO_DO.test(t);
+  return t.length < 170 && soundsLikeQuestion(text) && THEIRS.test(t) && !TO_DO.test(t) && !ABOUT_STOPS.test(t);
 }

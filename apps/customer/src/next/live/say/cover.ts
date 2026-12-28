@@ -1627,6 +1627,8 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
   if (c.size?.is === 'free' && c.size.v === HUNDRED && !c.has.has('buy') && !c.has.has('do') && !c.has.has('add') && !c.sides.length)
     give('all their money, with no word for it');
   if (c.runs !== null && !s.pos.some((p) => p.lev === c.runs && n.ms.some((m) => m.id === p.market))) c.lever ??= c.runs;
+  if (/(?:^| )(?:up or down|down or up|long or short|short or long|(?:hoch|rauf|long) oder (?:runter|short))(?: |$)/.test(c.said))
+    return [ask('Up or down?')];
   let side: Side | null = c.sides.at(-1)?.side ?? null;
   if (new Set(c.sides.map((d) => d.side)).size > 1) give();
   const wantsTrade = side !== null || c.lever !== null || n.kind === 'trade',
@@ -1636,7 +1638,13 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
   let m = marketOf(x, n, wantsCoin ? 'coin' : wantsTrade ? 'trade' : 'coin', c.has.has('add'));
   if (m === 'which') return [ask(`Which one: ${[...new Set(n.ms.map((k) => k.base))].slice(0, 3).join(' or ')}?`)];
   // "Apple, nothing leveraged": a share can't be owned here, and a trade without leverage is the next thing to it, and what was said.
-  if (wantsCoin && m.kind !== 'spot' && c.has.has('none') && c.has.has('lever') && c.has.has('buy') && n.kind !== 'coin')
+  if (
+    wantsCoin &&
+    m.kind !== 'spot' &&
+    n.kind !== 'coin' &&
+    ((c.has.has('none') && c.has.has('lever') && c.has.has('buy')) ||
+      /(?:^| )(?:unleveraged|unlevered|unlevraged|ungehebelt\w*|ohne hebel|hebellos)(?: |$)/.test(c.said))
+  )
     return opens(x, { ...c, kind: null, lever: ONE, sides: [{ side: 'long', at: 0, own: false }] }, before, sold);
   if (wantsCoin && m.kind !== 'spot') return [ask(`${m.base} can’t be owned as a coin here. A trade on it instead?`)];
   const perp = x.all.find((k) => k.kind === 'perp' && k.base === (m as Market).base && n.ms.includes(k)),
@@ -1645,7 +1653,7 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
   if (c.has.has('margin') && (c.has.has('add') || c.has.has('out')) && side === null && c.lever === null && !pos)
     return [ask(`You have no open trade in ${m.base}.`)];
   // "Add 100 to my SOL": to the trade that is there, the way it goes.
-  const adds = c.has.has('add') && !wantsCoin && !!pos && (!owns || side !== null || n.kind === 'trade');
+  const adds = c.has.has('add') && !wantsCoin && !!pos && (!owns || side !== null || c.lever !== null || n.kind === 'trade');
   if (c.has.has('add') && !wantsCoin && pos && owns && !adds) return [ask(`Your ${m.base} coins or the trade?`)];
   if (
     adds &&
@@ -1665,8 +1673,21 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
   if (!wantsCoin && perp && (adds || side !== null || c.lever !== null || c.stop || c.target || n.kind === 'trade' || m.kind === 'perp'))
     m = perp;
   // "Put 100 on Apple" is a purchase. With a leverage it is a trade, and that goes one way or the other.
-  const into = /(?:^| )(?:into|in) (?:(?:some|den|die|das) )?M\d/.test(c.said) && !c.stop && !c.target;
-  if (side === null && !c.has.has('buy') && !wantsCoin && m.kind === 'perp' && !((c.has.has('do') || into) && c.size && c.lever === null))
+  // So is "Google for two hundred" and "fifty dollars of gold", by somebody without a trade in it: nobody says that of a price they want to see fall.
+  const into =
+    (/(?:^| )(?:into|in) (?:(?:some|den|die|das) )?M\d/.test(c.said) && !c.stop && !c.target) ||
+    (!pos &&
+      // "Gold for 150, but only if it falls to 3,550": bought there.
+      (c.when ? !c.when.market && c.when.price < (look.mark(m.id) ?? ZERO) : !c.has.has('up') && !c.has.has('down')) &&
+      c.part === null &&
+      !/M\d+ (?:is|ist|are|was|war|steht|stands|costs?|kostet|trades)(?: |$)/.test(c.said));
+  if (
+    side === null &&
+    !c.has.has('buy') &&
+    !wantsCoin &&
+    m.kind === 'perp' &&
+    !((c.has.has('do') || into) && (c.size || (c.loose.length === 1 && /(?:^| )(?:for|fuer) N\d/.test(c.said))) && c.lever === null)
+  )
     return [ask(c.size || c.loose.length || c.rungs.length || c.part !== null ? 'Up or down?' : 'Up or down, and how much?')];
   const go: Side = side ?? 'long',
     dir = go === 'long' ? 1 : -1,
@@ -1706,7 +1727,9 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
     // "0.005 more BTC" counts it: nobody means half a cent.
     size = loose.v < 10n * ONE || (loose.v * 100n) % ONE !== ZERO ? { is: 'units', v: loose.v } : { is: 'usd', v: loose.v };
     // "Buy another 20", "long SOL 12": so many, or dollars?
-    if (size.is === 'usd' && (c.has.has('add') || loose.v < 20n * ONE) && !c.paid.has(loose.v)) {
+    // So many that all of their money doesn't pay for it: dollars.
+    const dear = s.money !== null && s.money.equity > ZERO && mul(loose.v, mark) > mul(s.money.equity, c.lever ?? pos?.lev ?? ONE);
+    if (size.is === 'usd' && (c.has.has('add') || loose.v < 20n * ONE) && !c.paid.has(loose.v) && !dear) {
       const word = go === 'long' && m.kind === 'spot' ? 'buy' : go,
         bare = !c.prices.length && !c.stop && !c.target && !c.when && c.lever === null;
       return [
@@ -1796,7 +1819,7 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
           // "Buy 50 SOL": so many of it, or dollars? Nobody who hears it knows. "Buy 0.5 ETH" and "short 2 Tesla" can only be the one.
           if (whole && size.v >= 20n * ONE && size.v % (5n * ONE) === ZERO) {
             // "300 of ETH" from somebody with 12,000 dollars: so many can't be meant.
-            if (s.money && s.money.equity > ZERO && coins > s.money.equity * 10n) {
+            if (s.money && s.money.equity > ZERO && coins > s.money.equity * 10n && /(?:^| )N\d+ (?:of|von|in|an) /.test(c.said)) {
               usd = cents(size.v / split);
               break;
             }
@@ -2072,8 +2095,8 @@ function closes(x: Ctx, c: Clause): { wants: Want[]; sold: Amount | null } {
       c.has.has('trades') ||
       c.has.has('trade') ||
       (closing &&
-        // "Close my BTC", typed as short as that, is the trade. In a whole sentence "my ETH" can be the coins too, and is asked about.
-        !(/(?:^| )(?:my|mein\w*)(?: |$)/.test(c.said) && (c.part !== null || c.said.trim().split(' ').length > 3)) &&
+        // "Close BTC", typed as short as that, is the trade. "My ETH" can be the coins too, and is asked about.
+        !/(?:^| )(?:my|mein\w*|the|den|das|die)(?: |$)/.test(c.said) &&
         s.pos.some((p) => n?.ms.some((m) => m.id === p.market)))
         ? 'trade'
         : null);
@@ -2163,8 +2186,22 @@ function closes(x: Ctx, c: Clause): { wants: Want[]; sold: Amount | null } {
           s.coins.slice(0, 4).map((k) => `close ${k.market}`),
         ),
       );
+    // "Sell the coins at 53k": the price of the one they own, and never forgotten.
+    if (c.stop) give('a stop on coins');
+    const share = c.part === null ? '' : `${text(cents(c.part * 100n))}% `;
+    if (c.prices.length) {
+      const [k] = s.coins,
+        mark = look.mark(k!.market) ?? give(),
+        near = priced(c, mark).prices;
+      if (s.coins.length > 1 || near.length !== 1) give('one price for several coins');
+      return only(
+        near[0]! < mark
+          ? ask(`${text(near[0]!)} is below the price now. Sell ${baseOf(k!.market)} at once instead?`, [`close ${share}${k!.market}`])
+          : line(x, `close ${share}${k!.market} at ${text(near[0]!)}`),
+      );
+    }
     return {
-      wants: s.coins.map((k) => line(x, `close ${c.part === null ? '' : `${text(cents(c.part * 100n))}% `}${k.market}`)),
+      wants: s.coins.map((k) => line(x, `close ${share}${k.market}`)),
       sold:
         c.prices.length || s.coins.some((k) => look.mark(k.market) === null)
           ? null
@@ -2269,7 +2306,11 @@ function changed(x: Ctx, c0: Clause): Want | null {
   if (!named || !(theirs || has('move', 'to', 'up', 'down') || c.by || (has('order', 'limit') && (c.size || c.prices.length)))) return null;
   // "Cut my Solana long to 15": the trade itself.
   if (pos1 && !has('order', 'limit') && LESS.test(c.said) && c.sides.every((d) => d.own)) return null;
-  if (!theirs && !has('move') && !c.by && (has('buy', 'sell') || c.sides.some((d) => !d.own) || c.size)) return null;
+  const alters =
+    /(?:^| )(?:chang\w*|updat\w*|amend|edit|adjust|aender\w*|make|mach\w*)(?: |$)/.test(c.said) &&
+    has('order', 'limit') &&
+    !has('buy', 'add');
+  if (!theirs && !alters && !has('move') && !c.by && (has('buy', 'sell') || c.sides.some((d) => !d.own) || c.size)) return null;
   if (!theirs && !has('move', 'to') && !c.by && !waits.some((o) => n?.ms.some((m) => m.id === o.market))) return null;
   const mine = waits.filter((o) => (!n || n.ms.some((m) => m.id === o.market)) && (side === null || !o.side || o.side === side));
   if (!mine.length)
@@ -2293,10 +2334,31 @@ function changed(x: Ctx, c0: Clause): Want | null {
     (c.prices.length || c.loose.length || c.by)
   )
     c = { ...c, size: null };
+  // "Raise the Bitcoin order to 0.04": far from any price, and near to how many it is for.
+  const bare = c.prices[0] ?? c.loose[0]?.v;
+  if (!c.size && !c.by && c.prices.length + c.loose.length === 1 && o.size && (bare! * 4n < mark || bare! > mark * 4n)) {
+    const many = parse(o.size);
+    if (bare! < many * 5n && bare! * 5n > many) c = { ...c, prices: [], loose: [], size: { is: 'units', v: bare! } };
+  }
   if (c.loose.length + c.prices.length > 1) give('two prices');
   if (c.size) {
+    const both = theirs || alters || has('move');
+    // "Change the LINK order to 25 coins at 6.75": the one that waits, with both. Never a second one beside it.
+    if (both && !has('buy', 'add') && !c.by && c.size.is === 'units' && c.prices.length + c.loose.length === 1) {
+      const step = parse(m.sizeStep),
+        v = (c.size.v / step) * step,
+        at = asPrice((c.prices[0] ?? c.loose[0]?.v)!, c.or.get((c.prices[0] ?? c.loose[0]?.v)!) ?? [], mark);
+      if (v <= ZERO) return ask(`That is less than the smallest size of ${m.base}. How much?`);
+      if (at * 4n < mark || at > mark * 4n) return ask(`${text(at)} is far from the price of ${m.base}. Which price?`);
+      if (o.side && (o.side === 'buy') === at > mark) return ask(`At ${text(at)} it would trade at once. Which price?`);
+      return {
+        is: 'order',
+        line: `move ${name} order to ${text(at)}, ${text(v)} ${m.base}`,
+        said: { draft: { do: 'change order', orderId: o.id!, price: text(at), size: text(v) }, parts: [], problems: [], next: [] },
+      };
+    }
     if (c.prices.length || c.loose.length || c.by || (c.size.is !== 'units' && c.size.is !== 'usd'))
-      return theirs ? give('size and price') : null;
+      return both ? give('size and price') : null;
     const step = parse(m.sizeStep),
       v = ((c.size.is === 'units' ? c.size.v : div(c.size.v, was)) / step) * step;
     if (v <= ZERO) return ask(`That is less than the smallest size of ${m.base}. How much?`);
@@ -3355,8 +3417,16 @@ export function covered(
       !/(?<!\p{L})(?:want|like|need|give|get|take|will|m(?:ö|oe)chte?|brauch\p{L}*|gib|nehm\p{L}*|bitte|please)(?!\p{L})/iu.test(
         sentence,
       ) &&
+      /\d/.test(sentence) &&
       words.some((w) => w.sort === 'of') &&
       words.every((w) => w.fig || ['of', 'market', 'fill', 'end'].includes(w.sort))
+    )
+      return null;
+    // "Reicht es für 15 ZEC": whether the money is there, and nothing to do.
+    if (
+      /^\W*(?:(?:hey|ok|okay|und|so|also|sag mal)[, ]+)*(?:reicht|reichen|langt|genügt|is there enough|do i have enough|have i got enough|hab(?:e)? ich (?:noch )?genug)(?!\p{L})/iu.test(
+        sentence,
+      )
     )
       return null;
     if (
@@ -3563,8 +3633,9 @@ export function covered(
         sure: 2,
         ...(odd?.length ? {} : { every: true as const }),
       };
-    // "Bitcoin, fifty": a name and a bare number say neither what to do nor fifty of what.
+    // "Bitcoin, fifty": a name and a bare number say neither what to do nor fifty of what. "Fifty on Google" is money.
     if (
+      !/(?<!\p{L})(?:for|für|fuer|on|onto|auf|into|in) /iu.test(sentence) &&
       words.filter((w) => w.sort !== 'fill' && w.sort !== 'end').every((w) => w.sort === 'market' || w.fig?.is === 'N') &&
       list.length === 1
     ) {

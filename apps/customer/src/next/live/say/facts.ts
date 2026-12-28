@@ -351,7 +351,7 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], sentence: st
   // How much is free, and how many of something it buys.
   if (
     has(
-      '(?:can|could) i (?:still |even )?(?:buy|get)|kann ich (?:\\S+ ){0,4}kaufen|free|frei(?:e[snmr]?)?|spare|verfügbar\\w*|available|spend|ausgeben|left (?:for|to)|money (?:do i have )?left|geld (?:noch )?übrig|leisten|afford',
+      '(?:can|could) i (?:still |even )?(?:buy|get)|kann ich (?:\\S+ ){0,5}(?:kaufen|holen|kriegen)|free|frei(?:e[snmr]?)?|spare|verfügbar\\w*|available|spend|ausgeben|left (?:for|to)|money (?:do i have )?left|geld (?:noch )?übrig|leisten|afford',
     ) &&
     has('money|cash|funds?|geld\\w*|guthaben|dollars?|konto|account|balance|spend|ausgeben|how much|wie ?viel\\w*|leisten|afford|was') &&
     !has('trade?s? (?:\\S+ )?free|risikofrei')

@@ -238,6 +238,13 @@ function known(g: Figure, facts: readonly Fact[], s: Mine): boolean {
     f.markets.some((m) => {
       const pos = s.pos.find((p) => p.market === m),
         size = pos?.size ?? s.coins.find((c) => c.market === m)?.amount;
+      // "The 7,600 target can go": the price it has.
+      if (
+        g.is !== 'X' &&
+        (f.does === 'protect' || f.does === 'close') &&
+        [pos?.stop?.price, pos?.target?.price].some((v) => v === g.v || v === g.v * 1000n)
+      )
+        return true;
       if (f.does === 'leverage') return g.is !== 'D' && pos?.lev === g.v;
       if (f.does === 'change' || f.does === 'cancel')
         return s.orders.some((o) => o.market === m && !!o.price && [g.v, g.v * 1000n].includes(parse(o.price)));
@@ -456,7 +463,14 @@ export function proven(
   if (
     shuts.length &&
     !has('close', 'sell', 'out', 'halve', 'cancel', 'target', 'stop', 'short', 'down') &&
-    !(trusted && shuts.every((f) => f.usd === undefined))
+    // Without such a word something of theirs has to be named, and hardly a word may be strange: "glad HYPE is carrying the squad" is no order.
+    !(
+      trusted &&
+      shuts.every((f) => f.usd === undefined) &&
+      (called.size > 0 || is('trade', 'trades', 'long', 'short', 'win', 'lose')) &&
+      !words.some((w, i) => w.sort === 'none' && words[i + 1]?.sort === 'trades') &&
+      words.filter((w) => w.sort === 'unknown').length < 3
+    )
   )
     return ask(`${UNSURE} Close it?`);
   // A word nobody knows may be the one that changes it. The order is one press away, and never stands ready by itself.
@@ -549,7 +563,22 @@ export function clash(
   a: Heard,
   b: Heard,
   strict: (line: string) => { readonly draft: Draft | null },
+  sentence: string,
 ): boolean {
+  // It heard a part of the same, or took the order that waits for a new one: the reader that knows every word has both.
+  const [la, lb] = [a, b].map((h) => h.wants.flatMap((w) => (w.is === 'ask' ? [] : [w.line.toLowerCase()])));
+  if (a.every && lb!.length > 0 && lb!.length < la!.length && lb!.every((l) => la!.includes(l))) return false;
+  // "Half of all my coins" is no half of the trades.
+  if (
+    a.every &&
+    lb!.length === 1 &&
+    /everything/.test(lb![0]!) &&
+    la!.every((l) => l.endsWith('-usdc')) &&
+    /(?<!\p{L})(?:coins?|münzen|spot)(?!\p{L})/iu.test(sentence)
+  )
+    return false;
+  if (a.every && la!.length === 1 && /^(?:move|size) \S+ order to /.test(la![0]!) && lb!.length === 1 && !/order/.test(lb![0]!))
+    return false;
   const said = (h: Heard): Fact[] => h.wants.flatMap((w) => factsOf(w, s, strict, all) ?? []),
     x = said(a),
     y = said(b),
@@ -576,6 +605,23 @@ export function clash(
     },
     [dx, dy] = [x, y].map((l) => [...new Set(l.flatMap(deeds))].sort().join('|'));
   if (dx !== dy) return true;
+  // The same trade, and another price for its stop or its target: "a stop down at 134" is no loss of 134. Where a loss or a distance was said it has to be worked out, which only the first reader does.
+  if (
+    !/(?<!\p{L})(?:loss|lose|verlust|verlier\p{L}*|room|luft|platz|closer|tighter|enger|higher|lower|höher|tiefer|further|weiter|points|punkte|by|um)(?!\p{L})/iu.test(
+      sentence,
+    ) &&
+    y.some((f) => {
+      const twin = x.find((k) => k.does === f.does && k.markets[0] === f.markets[0]);
+      return (
+        !!twin &&
+        f.does === 'protect' &&
+        f.levels.length > 0 &&
+        twin.levels.length === f.levels.length &&
+        !f.levels.every((v) => twin.levels.some((u) => close(u, v, 4n)))
+      );
+    })
+  )
+    return true;
   // The same deed, and another part of it.
   return y.some((f) => {
     const twin = x.find((k) => k.does === f.does && k.markets[0] === f.markets[0]);
@@ -650,6 +696,9 @@ export function unplaced(
     if (g.is === 'R') return lines.some((l) => / target /.test(l));
     // Half of what a sale brings in is worked out in dollars.
     if ((g.is === 'S' || g.is === 'C') && (g.v === HUNDRED || (opens && shuts))) return true;
+    // "Six hundred, half now and half at 0.115": two halves of the same.
+    if (g.is === 'S' && g.v * 2n === ONE && facts.length === 2 && facts[0]!.usd !== undefined && facts[0]!.usd === facts[1]!.usd)
+      return true;
     if (lines.some((l) => l.includes(`$${text(g.v)}`)) || known(g, facts, s)) return true;
     // "Four point two cents", "thirty percent off, no, let's say forty".
     return facts.some((f) => slots(f).some(([slot, v]) => backs(g, f, slot, v, x) || (g.is === 'N' && v * 100n === g.v)));

@@ -12,7 +12,7 @@ import { take } from './talk-words';
 
 /** It has the shape of a question, or asks to be told. */
 const ASKS =
-    /^\W*(?:(?:hey|hi|so|and|und|ok|okay|also|sag mal|say|just|btw|mal ehrlich|remind me|kindly|bitte|please|quick question|kurze frage)[,: ]+)*(?:how(?:'s|'re|s)?|what(?:'s|'ve|'re|ve|s)?|give me the (?:list|figure|total|number)|(?:kannst du|können sie|könntest du) mir (?:bitte |mal |kurz )*(?:mein|sagen|zeigen)|wat|bis wohin|which|whichever|where(?:'s|s)?|who|when|did|do|does|am|is|are|have|has|was|were|can i|could i|would|wie\p{L}*|was|wo|welche\p{L}*|wann|hab(?:e)? ich|hat|bin ich|ist|sind|steht|stehen|liegt|liegen|laufen|kann ich|könnte ich|kann man|reicht|reichen|darf ich|gibt es|gibt's|läuft|laufen|kostet|any|anything|sum up|give me (?:a|the) (?:summary|rundown|overview)|current|tell me|show me|list|state|net|remind|sag mir|nenn\p{L}*|zeig\p{L}*|verrat\p{L}*|über den stand|mein(?:e|en)? (?:stand|kontostand|guthaben))(?!\p{L})/iu,
+    /^\W*(?:(?:hey|hi|so|and|und|ok|okay|also|sag mal|say|just|btw|mal ehrlich|remind me|kindly|bitte|please|quick question|kurze frage)[,: ]+)*(?:how(?:'s|'re|s)?|what(?:'s|'ve|'re|ve|s)?|give me the (?:list|figure|total|number)|(?:kannst du|können sie|könntest du) mir (?:bitte |mal |kurz )*(?:mein|sagen|zeigen)|wat|bis wohin|which|whichever|where(?:'s|s)?|who|when|did|do|does|am|is|are|have|has|was|were|can i|could i|would|wie\p{L}*|was|wo|welche\p{L}*|wann|hab(?:e)? ich|hat|bin ich|ist|sind|steht|stehen|liegt|liegen|laufen|kann ich|könnte ich|kann man|reicht|reichen|langt|darf ich|gibt es|gibt's|läuft|laufen|kostet|any|anything|sum up|give me (?:a|the) (?:summary|rundown|overview)|current|tell me|show me|count(?: up)?|zähl\p{L}*|list|state|net|remind|sag mir|nenn\p{L}*|zeig\p{L}*|verrat\p{L}*|über den stand|mein(?:e|en)? (?:stand|kontostand|guthaben))(?!\p{L})/iu,
   /** Said first, what it is about, and then the question. */
   LATER =
     /(?:[,.;:–—-]|(?<!\p{L})(?:mir|me)) (?:doch )?(?:bitte )?(?:how much|how many|how is|how are|what is|what's|wie viel\p{L}*|wieviel|wie hoch|wie steht|was ist|was sind|was ist|the value of|the price of|den preis|den stand|den wert|welche\p{L}*)(?!\p{L})/iu,
@@ -22,7 +22,7 @@ const ASKS =
   ),
   /** Somebody is asked to do something. */
   DEED =
-    /(?<!\p{L})(?:(?:can|could|would|will|might) (?:you|u|we)|(?:kannst|könn(?:en|ten|test)|würde(?:st|n)|magst) (?:du|sie|wir)|let's|please (?!tell|show|state)|bitte (?!sag|zeig|nenn)|(?<!how much |how many |what )(?:can|could|may|might) i (?:please )?(?:have|take)(?! (?:a|an|the) (?:quote|look|price|summary))|(?<!\p{L})(?:ditch|dump|bin (?:it|the|my)|flutter|gets? the boot|shot of|rid of|do nothing|just looking|get me that|get out|löschen|verkaufen|kaufen möchte|schließen|do \$|take (?:half|some|it|all)|out of (?:that|my|the)|get (?:like )?(?:\$|ten|a hundred)))(?!\p{L})(?! (?:please |bitte |mir |quickly |kurz |mal |mein\p{L}* |ganzes |gesamtes |konto |my |the |whole |account )*(?:zusammenfassen|summar\p{L}*|sum|tell|show|remind|say|sagen|zeigen|verraten|nennen))/iu;
+    /(?<!\p{L})(?:(?:can|could|would|will|might) (?:you|u|we)|(?:kannst|könn(?:en|ten|test)|würde(?:st|n)|magst) (?:du|sie|wir)|let's|please (?!tell|show|state)|bitte (?!sag|zeig|nenn)|(?<!how much |how many |what )(?:can|could|may|might) i (?:please )?(?:have|take)(?! (?:a|an|the) (?:quote|look|price|summary))|(?<!\p{L})(?:ditch|dump|bin (?:it|the|my)|flutter|gets? the boot|shot of|rid of|do nothing|just looking|get me that|get out|löschen|verkaufen|kaufen möchte|schließen|dichtmachen|glattmachen|glattstellen|zumachen|do \$|take (?:half|some|it|all)|out of (?:that|my|the)|get (?:like )?(?:\$|ten|a hundred)))(?!\p{L})(?! (?:please |bitte |mir |quickly |kurz |mal |mein\p{L}* |ganzes |gesamtes |konto |my |the |whole |account )*(?:zusammenfassen|summar\p{L}*|sum|tell|show|remind|say|sagen|zeigen|verraten|nennen))/iu;
 const lower = (s: string): string => s.toLowerCase().replace(/[’‘`´]/g, "'");
 
 export function wideFact(s: Mine, look: Look, all: readonly Market[], sentence: string): Fact | null {
@@ -64,13 +64,30 @@ export function wideFact(s: Mine, look: Look, all: readonly Market[], sentence: 
     figs = Array.isArray(words) ? words.flatMap((y) => (y.fig ? [y.fig] : [])) : [],
     fig = figs.length === 1 ? figs[0]! : null,
     dollars = fig?.is === 'D' ? fig.v : fig?.is === 'N' && !one && fig.v >= 10n * ONE ? fig.v : null,
-    afford = has("(?:can|could|would|does|do|is|have|will) (?:\\S+ ){0,4}(?:afford|available|enough|stretch|cover|reach|go into|put)|can i (?:\\S+ ){0,3}(?:buy|put|get|afford)|reich(?:t|en)|leisten|genug|kann ich (?:mir )?(?:\\S+ ){0,6}(?:kaufen|stecken|investieren|leisten|anlegen)|luft"), // prettier-ignore
+    afford = has("(?:can|could|would|does|do|is|have|will) (?:\\S+ ){0,4}(?:afford|available|enough|stretch|cover|reach|go into|put)|can i (?:\\S+ ){0,3}(?:buy|put|get|afford)|reich(?:t|en)|leisten|genug|kann ich (?:mir )?(?:\\S+ ){0,6}(?:kaufen|stecken|investieren|leisten|anlegen|holen|kriegen|bekommen)|langt|luft"), // prettier-ignore
     fetches = has("(?:does|do|would|will|gets?|could|can) (?:\\S+ ){0,6}(?:fetch|get|buy|buys)|get me|gets me|bekomm\\w*|bekäme|krieg\\w*|kauf(?:t|en) mir|how much \\S+ (?:for|can)"); // prettier-ignore
   if (one && mark && dollars !== null && fetches && has('how much|how many|wie ?viel\\w*|what'))
     return {
       words: de
         ? `Für ${cash(x, dollars)} gibt es etwa ${figure(x, div(dollars, mark), mark > 100n * ONE ? 4 : 2)} ${one.base}, ohne Hebel und vor Gebühren. ${one.base} steht bei ${price(x, mark)}.`
         : `${cash(x, dollars)} gets about ${figure(x, div(dollars, mark), mark > 100n * ONE ? 4 : 2)} ${one.base}, without leverage and before fees. ${one.base} is at ${price(x, mark)}.`,
+      own: false,
+    };
+  // "What would half a BNB cost."
+  const many = has('half an?|half|halbe\\w*|halb') ? ONE / 2n : fig?.is === 'N' ? fig.v : null;
+  if (
+    one &&
+    mark &&
+    many !== null &&
+    dollars === null &&
+    figs.length < 2 &&
+    has('cost|costs|kostet|kosten|set me back|worth|wert') &&
+    !has("my|mein\\w*|i've|coins i")
+  )
+    return {
+      words: de
+        ? `${figure(x, many)} ${one.base} kosten etwa ${cash(x, mul(many, mark))}, vor Gebühren. ${one.base} steht bei ${price(x, mark)}.`
+        : `${figure(x, many)} ${one.base} costs about ${cash(x, mul(many, mark))}, before fees. ${one.base} is at ${price(x, mark)}.`,
       own: false,
     };
   // "How many AVAX coins could my free money buy today?"
