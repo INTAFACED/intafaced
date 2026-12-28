@@ -1,5 +1,9 @@
 const lt = await open('laptop'); const pg = lt.page;
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(800);
-await lt.go('/money'); await pg.waitForTimeout(3000);
-await lt.snap('laptop-money');
-print(await pg.evaluate(()=>[...document.querySelectorAll('[data-goes]')].map(e=>e.getAttribute('data-goes')+'='+e.innerText.replace(/\n/g,' ').slice(0,30)).slice(0,30)));
+await pg.getByText('All your money').first().click().catch(e=>print('x')); await pg.waitForTimeout(3500);
+await lt.snap('laptop-allmoney');
+print(await pg.evaluate(()=>[...document.querySelectorAll('.stretch')].map(e=>({w:e.offsetWidth,h:e.offsetHeight,t:e.innerText.replace(/\n/g,' ')}))));
+await lt.ask('open what you own'); await pg.waitForTimeout(800);
+print((await pg.getByRole('option').allInnerTexts()).slice(0,3));
+await pg.keyboard.press('Enter'); await pg.waitForTimeout(4000);
+await lt.snap('laptop-ask-own');
+print(await pg.evaluate(()=>[...document.querySelectorAll('.stretch')].map(e=>({w:e.offsetWidth,h:e.offsetHeight,t:e.innerText.replace(/\n/g,' ')}))));
