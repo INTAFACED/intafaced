@@ -1,6 +1,6 @@
-print(await t.short('BTC', 1000, { stop: 3, leverage: 5 }).catch(e=>e.message));
-await t.go('/trade').catch(e=>print(e.message));
+print(await t.short('BTC', 1000, { stop: 50500, leverage: 5 }).catch(e=>e.message));
+await t.go('/desk').catch(e=>print(e.message));
 await page.waitForTimeout(2000);
 print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print((await page.locator('body').innerText()).slice(0,2500));
 await t.snap('desk-short');
+print((await page.locator('body').innerText()).slice(-1500));
