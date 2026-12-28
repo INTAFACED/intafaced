@@ -1,9 +1,5 @@
-const { spawnSync } = await import('node:child_process'); const fs = await import('node:fs');
-const sh=(c,env={})=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',maxBuffer:1<<28,timeout:560000,env:{...process.env,...env}}); return (r.stdout+r.stderr).trim();};
-const D = 'apps/customer/speed/';
-fs.writeFileSync(D + 'replay-b.mjs', fs.readFileSync(D + 'replay.mjs', 'utf8').replace("else setTimeout(go, wait);", "else { const need = !process.env.HOLD || parts.some((one) => !new RegExp(process.env.HOLD).test(one)); if (!need) globalThis.HELD = (globalThis.HELD ?? 0) + 1; setTimeout(go, need ? wait : 9000); }"));
-const all = 'notify|support/|support\\.|preferences|journal|arrivals|departures|own-moves|ownMoves|protection|accountCopy|explorer|payYourself|spaces|accountClosure|selfFreeze|compromised|fee-tier|history|funding|vault|deposits|withdrawals|dailyLoss|coolDown|entryExits|copy|withdrawal-terms|pools|amm|test-wallet-provider|pastPrices|fills|risk-mode|kyc|trpc/me';
-const got = {}; const one = (name, HOLD, runs = 2) => { const l = sh(`node ${D}time-b.mjs --dist /tmp/d-mnow --only "phone home" --runs ${runs} --unlit --slow 4 --line 10,40`, HOLD ? { HOLD } : {}).split('\n').at(-1); const s = Number(/home\s+(\d+)/.exec(l)?.[1]); (got[name] ??= []).push(s); return s; };
-const set = []; for (const p of 'notify|support/|support\\.|accountCopy|explorer|accountClosure|selfFreeze|dailyLoss|coolDown|withdrawal-terms|pastPrices|history|journal|departures|own-moves|ownMoves|fee-tier|funding|entryExits|risk-mode|kyc|trpc/me|preferences|compromised|vault|deposits|withdrawals|arrivals|pools|payYourself|protection|fills'.split('|')) { const s = one('try', [...set, p].join('|'), 1); if (s < 6000) set.push(p); else print('not together with the others: ' + p + ' ' + s); }
-print('set ' + set.join('|')); for (let i = 0; i < 4; i++) { one('as it is', '', 3); one('without', set.join('|'), 3); }
-for (const [k, v] of Object.entries(got)) print(k + ' ' + v.join(' '));
+const { spawnSync } = await import('node:child_process');
+const sh=(c)=>{const r=spawnSync('bash',['-c',c],{encoding:'utf8',maxBuffer:1<<28,timeout:560000}); return (r.stdout+r.stderr).trim();};
+const med = {}; const go = (n, x) => { const l = sh(`node apps/customer/speed/time.mjs --dist /tmp/d-mnow --only "phone home" --runs 3 --unlit --slow 4 --line 10,40 ${x} | tail -1`).replace('phone home', '').trim().split(/\s+/).map(Number); (med[n] ??= []).push(l); };
+for (let i = 0; i < 4; i++) { go('nothing kept', ''); go('second visit', '--again'); go('after an update, whole files', '--again --before /tmp/d-beta'); go('after an update, differences', '--again --before /tmp/d-beta --difference'); }
+for (const [n, a] of Object.entries(med)) print(n.padEnd(32) + a[0].map((_, i) => { const x = a.map((r) => r[i]).sort((p, q) => p - q); return Math.round((x[1] + x[2]) / 2); }).join(' ') + '   stands each: ' + a.map((r) => r[0]).join(' '));
