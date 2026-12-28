@@ -12,6 +12,11 @@ function thin(): boolean {
 /** Whether films come by themselves here. */
 export const comes = (): boolean => !thin() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** Whether these are the very bytes that were looked at before the change went in. Whoever can write where the films lie can't put another one in. */
+async function known(bytes: ArrayBuffer, sha256: string): Promise<boolean> {
+  const sum = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(sum), (byte) => byte.toString(16).padStart(2, '0')).join('') === sha256;
+}
 /** Those that came and wouldn't play, whatever this browser had said of them. */
 const broken = new Set<string>();
 const can = ({ files }: Film): Film['files'] => {
@@ -98,11 +103,12 @@ export function film(one: Film, first: readonly Film[] = []): Promise<string> {
     const way = new AbortController();
     const mine = (comes = (async () => {
       await pictures(first);
-      const { src, type } = await fits(one),
+      const { src, type, sha256 } = await fits(one),
         answer = await fetch(src, { signal: way.signal });
       taken.set(one, src);
       if (!answer.ok) throw new Error(`The film answered ${answer.status}`);
       const whole = await answer.arrayBuffer();
+      if (!(await known(whole, sha256))) throw new Error('These are not the bytes of the film');
       if (way.signal.aborted) throw new Error('Nobody waits for it');
       return URL.createObjectURL(new Blob([whole], { type: type.split(';')[0]! }));
     })());

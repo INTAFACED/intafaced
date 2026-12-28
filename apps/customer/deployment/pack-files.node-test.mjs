@@ -150,8 +150,6 @@ const TYPES = {
   woff2: 'font/woff2',
   png: 'image/png',
   webp: 'image/webp',
-  // The films of the way around. The app fetches them whole and names them itself.
-  bin: 'application/octet-stream',
 };
 const CACHE = { assets: 'public, max-age=31536000, immutable', brand: 'public, max-age=3600', coins: 'public, max-age=86400' };
 const WAYS = [

@@ -1,23 +1,13 @@
 /** What the window shows, page by page: its words, and the film each of them goes with. The films are the real app with an example account. */
 import { keys } from '../../base/keys.ts';
-import deskAv1 from './films/desk.av1.bin?url';
-import deskH264 from './films/desk.h264.bin?url';
 import deskFirst from './films/desk.first.webp?url';
 import deskLast from './films/desk.last.webp?url';
-import searchAv1 from './films/search.av1.bin?url';
-import searchH264 from './films/search.h264.bin?url';
 import searchFirst from './films/search.first.webp?url';
 import searchLast from './films/search.last.webp?url';
-import homeAv1 from './films/home.av1.bin?url';
-import homeH264 from './films/home.h264.bin?url';
 import homeFirst from './films/home.first.webp?url';
 import homeLast from './films/home.last.webp?url';
-import marketsAv1 from './films/markets.av1.bin?url';
-import marketsH264 from './films/markets.h264.bin?url';
 import marketsFirst from './films/markets.first.webp?url';
 import marketsLast from './films/markets.last.webp?url';
-import tradesAv1 from './films/trades.av1.bin?url';
-import tradesH264 from './films/trades.h264.bin?url';
 import tradesFirst from './films/trades.first.webp?url';
 import tradesLast from './films/trades.last.webp?url';
 
@@ -69,21 +59,28 @@ export interface Try {
   /** It asks about their own trades: whoever has none here is led to the next page, which shows it. */
   readonly own?: true;
 }
-/** Beside each film lies `*.frames.webp`: the film as still pictures, for whoever reads a change to it. The app never loads that one. */
+/**
+ * Where the films lie on the app's own origin. They are in no repository, and where they are missing the finished picture stands there with every word.
+ * Each file carries the SHA-256 of its bytes in its name, and `film.ts` plays no others.
+ */
+const FILMS = '/film/try/onboarding/';
+/** In `films/` lies `*.frames.webp` of each: the film as still pictures, for whoever reads a change to it. The app never loads that one. */
 export interface Film {
   /** Smallest first. The first one that this machine plays without effort is taken. */
-  readonly files: readonly { readonly type: string; readonly src: string }[];
+  readonly files: readonly { readonly type: string; readonly src: string; readonly sha256: string }[];
   /** Its first and its finished picture. */
   readonly first: string;
   readonly last: string;
 }
 /** What a fall would cost, in the last picture of the search page. Home goes on from there. */
 const WHAT_IF: Try['at'] = [749, 438, 291, 174];
-const of = (av1: string, h264: string, first: string, last: string): Film => ({
-  files: [
-    { type: 'video/mp4; codecs="av01.0.13M.08"', src: av1 },
-    { type: 'video/mp4; codecs="avc1.640034"', src: h264 },
-  ],
+const file = (name: string, sha256: string, type: string): Film['files'][number] => ({
+  type,
+  sha256,
+  src: `${FILMS}${name}.${sha256}.mp4`,
+});
+const of = (name: string, av1: string, h264: string, first: string, last: string): Film => ({
+  files: [file(`${name}.av1`, av1, 'video/mp4; codecs="av01.0.13M.08"'), file(`${name}.h264`, h264, 'video/mp4; codecs="avc1.640034"')],
   first,
   last,
 });
@@ -101,7 +98,13 @@ export const PAGES: readonly Page[] = [
     ],
     shows:
       'A trading desk. A layout is picked from a list and four charts take their places. A second chart and an order book are added, moved and made larger, and the desk is saved under the name Morning. One key opens another desk, and one key brings Morning back.',
-    film: of(deskAv1, deskH264, deskFirst, deskLast),
+    film: of(
+      'desk',
+      '82de85069d03f4914c3cd92d1fd168810180cdee244a13aee4d1acf0e3360d40',
+      '86bee9f3a2a07984cf9dc4519746df4e29fa8c42cc2fef58e71bb4016988229d',
+      deskFirst,
+      deskLast,
+    ),
     keys: [
       {
         names: ['alt'],
@@ -126,7 +129,13 @@ export const PAGES: readonly Page[] = [
     ],
     shows:
       'The search line over the desk. A few words bring ten live charts. A trade idea is pasted from a chat and stands there to be checked, with nothing sent. Its stop is pulled down on the chart: the size halves and the estimated loss stays at $100. Then gold, Bitcoin at three times beside its order book, and what a fall of four percent would cost. At the end all six answers stand together.',
-    film: of(searchAv1, searchH264, searchFirst, searchLast),
+    film: of(
+      'search',
+      '02af42f490a14065b5b4be9b4f916c1c4dbd38115277d54467310eed0cc713ff',
+      '676ef0be12289c9139074c40f4dfc14c4a774128ec45ec086e2501a17bed58df',
+      searchFirst,
+      searchLast,
+    ),
     after: 'Try an example or type your own. Nothing is sent.',
     afterOwn: 'Try one or type your own. Nothing is sent until you confirm.',
     opens: WHAT_IF,
@@ -167,7 +176,13 @@ export const PAGES: readonly Page[] = [
     ],
     shows:
       'Home, with an example account. A hand slides along one line from now to four percent lower and then to ten percent higher. What everything is worth, every open trade and every coin move with it, and each trade says when it would be stopped or reach its target.',
-    film: of(homeAv1, homeH264, homeFirst, homeLast),
+    film: of(
+      'home',
+      '6dee17ee736ec969b90e22ba544157016caec73c6eacd0fd49ef5f3999b52788',
+      '659f9093221ac9e17a1676a9525306385309d280b0de0dc6bdeb654ac133489b',
+      homeFirst,
+      homeLast,
+    ),
   },
   {
     id: 'markets',
@@ -180,7 +195,13 @@ export const PAGES: readonly Page[] = [
     ],
     shows:
       'Markets. One press sorts coins, stocks, gold and oil by how far they move today against their usual day. Natural gas is opened, with its chart and how it usually moves. An alert is pulled to a price on the chart and set, and it stands in the list of alerts.',
-    film: of(marketsAv1, marketsH264, marketsFirst, marketsLast),
+    film: of(
+      'markets',
+      'dc56f58c3814a947a5865d4c8c92718e01faf8d2d8e7d7911c195e43a94bb4d3',
+      '51eeaf8ce6ced7f30db1217a17003b941ae8a1370876927f77dff44cb1a70f99',
+      marketsFirst,
+      marketsLast,
+    ),
   },
   {
     id: 'trades',
@@ -192,6 +213,12 @@ export const PAGES: readonly Page[] = [
     ],
     shows:
       'A desk without an account. A public address is pasted into the search line, and the desk fills: five open trades in the table, their entries, stops and targets on the charts. Asked what can hurt it, the app points at the one trade that has no stop.',
-    film: of(tradesAv1, tradesH264, tradesFirst, tradesLast),
+    film: of(
+      'trades',
+      'eb34145f62e49e03f7b59782e041327d50d752f520aaab696a85b7d2b8a53f3d',
+      'c60f1f90f9223a4f2fdd5a784ce5482bc47e10ee8861a077ee58be419ec24084',
+      tradesFirst,
+      tradesLast,
+    ),
   },
 ];
