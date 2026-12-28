@@ -1,3 +1,4 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-await page.mouse.click(1165,724); await page.waitForTimeout(2500);
-await t.snap('after-x');
+await page.getByRole('button',{name:/Confirm cancel order/}).click(); await page.waitForTimeout(3000);
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(8000);
+await t.snap('home-bare');
+print(await page.evaluate(()=>[...document.querySelectorAll('[aria-label]')].filter(e=>e.offsetHeight>60).map(e=>{let y=0,o=e;while(o){y+=o.offsetTop;o=o.offsetParent}return e.getAttribute('aria-label')+' '+y+' h'+e.offsetHeight}).join(' | ')));
