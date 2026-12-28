@@ -1070,7 +1070,7 @@ export class MarketReader {
     const quick = now - link.quickMs < QUICK_PRICES_MS;
     for (const coin of this.coins.values()) {
       if (coin.dex !== dex || coin.place === null || now - coin.ownPricesMs < OWN_PRICES_MS) continue;
-      this.takePrices(coin, ctxs[coin.place], now, quick ? coin.quickMark : null);
+      this.takePrices(coin, ctxs[coin.place], { now, quickMark: quick ? coin.quickMark : null });
       if (this.link !== link) return;
     }
   }
@@ -1089,7 +1089,7 @@ export class MarketReader {
     const coin = this.coins.get(name);
     if (!coin || !this.asked.has(`activeAssetCtx:${name}`)) return;
     coin.ownPricesMs = now;
-    this.takePrices(coin, obj(payload, 'prices').ctx, now);
+    this.takePrices(coin, obj(payload, 'prices').ctx, { now, quickMark: null });
   }
 
   private onFastPrices(link: Link, payload: Json, now: number): void {
@@ -1132,7 +1132,11 @@ export class MarketReader {
   }
 
   /** `quickMark` came with the market's name, and these prices by their place in a list. */
-  private takePrices(coin: Coin, raw: Json | undefined, now: number, quickMark: string | null = null): void {
+  private takePrices(
+    coin: Coin,
+    raw: Json | undefined,
+    { now, quickMark }: { readonly now: number; readonly quickMark: string | null },
+  ): void {
     let prices: RealPrices;
     try {
       prices = pricesOf(coin.name, raw);
