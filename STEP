@@ -1,0 +1,2 @@
+await t.both('/money');
+print(await page.evaluate(() => [...document.querySelectorAll('.costs .co-line')].map((x) => x.innerText.replace(/\n/g, ' | '))));
