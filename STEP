@@ -1,6 +1,7 @@
+t = await home('phone'); page = t.page;
+if (!/\/coin\/SOL/.test(page.url())) { await t.go('/'); await page.waitForTimeout(1500); await page.getByRole('button', { name: /Solana/ }).first().click(); await page.waitForTimeout(4000); }
+print(page.url().replace(/.*invalid/, ''));
 await page.mouse.click(180, 300); await page.waitForTimeout(3000);
 const b = await page.locator('body').innerText();
-const i = b.indexOf('At '); print(b.slice(Math.max(0,i-300), i+600));
+const i = b.indexOf('At '); print(b.slice(Math.max(0,i-300), i+500));
 await t.snap('p-there-sol');
-await t.go('/'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0, 200));
