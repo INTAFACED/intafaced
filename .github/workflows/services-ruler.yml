@@ -47,14 +47,27 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: tools/.node-version
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: matrix.run.do == 'cuts'
+        with:
+          package_json_file: line/repo/package.json
+      - name: Cuts of the line on the real exchange
+        if: matrix.run.do == 'cuts'
+        run: |
+          cd line/repo && pnpm install --frozen-lockfile --silent
+          cp ../../tools/tooling/services-ruler/trades-back.mjs tooling/
+          node tooling/trades-back.mjs "$RUNNER_TEMP/out" $CUTS
+        env:
+          CUTS: ${{ matrix.run.cuts }}
       - name: The test tools
-        if: matrix.run.ref != ''
+        if: matrix.run.ref != '' && matrix.run.do != 'cuts'
         run: |
           cp -r tools/tooling/services-ruler/. line/
           cd line && npm ci --no-audit --no-fund --silent
           rm -rf repo/node_modules && ln -s ../node_modules repo/node_modules
           sed -i "s#/private/tmp/x10-line/repo#$PWD/repo#" vitest.config.mjs
-      - run: |
+      - if: matrix.run.do != 'cuts'
+        run: |
           set -o pipefail
           [ -d line ] && cd line || cd tools/tooling/services-ruler
           case "$DO" in

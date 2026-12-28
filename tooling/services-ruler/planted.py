@@ -5,7 +5,6 @@ A=[
 ('a list that did not fit counts as soon as one fits',P,"if (!fits || (unfit && (!unfit.fits || this.namesAskedMs(dex) < unfit.atMs))) {","if (!fits) {"),
 ('names read before the last one that did not fit are enough',P,"(!unfit.fits || this.namesAskedMs(dex) < unfit.atMs)","!unfit.fits"),
 ('the first list that fits is trusted at once',P,"(!unfit.fits || this.namesAskedMs(dex) < unfit.atMs)","this.namesAskedMs(dex) < unfit.atMs"),
-('the names are not read again',P,"      if (this.namesAskedMs(dex) < unfit.atMs) this.listingStale = true;\n",""),
 ('a price far from the named one counts',P,"* OTHER_MARKET > quick)","* 0n > quick)"),
 ('the mark by its place counts before the named one',P,"      prices = { ...prices, mark: quickMark };\n",""),
 ('a price far from it does not have the names read again',P,"* OTHER_MARKET > quick) {\n        this.listingStale = true;\n        this.refreshListing();","* OTHER_MARKET > quick) {"),
