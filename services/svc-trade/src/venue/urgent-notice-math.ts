@@ -226,7 +226,7 @@ export function evaluateStopCover(position: UserVenuePosition, openOrders: reado
  * What stands behind a trade, which is all that it can take: its own margin and result, or `shared`, what the money it shares is worth now. Null: nobody
  * could read that. The size of the trade is no answer then, because it can be many times what there is.
  */
-function behind(position: UserVenuePosition, shared: Amount | null): Amount | null {
+export function behind(position: UserVenuePosition, shared: Amount | null): Amount | null {
   if (position.marginMode !== 'isolated') return shared !== null && shared > ZERO ? shared : null;
   const own = add(position.margin, position.unrealisedPnl);
   if (own > ZERO) return own;
