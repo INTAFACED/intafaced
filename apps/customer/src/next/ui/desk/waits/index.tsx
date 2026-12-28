@@ -131,7 +131,7 @@ function Does({ does, market, side }: { does: Preview; market: string; side?: Ex
     <>
       {does.size && (
         <Pair name={out ? 'Closes' : 'Size'}>
-          {units(does.size)} {base(market)}
+          <span data-own>{units(does.size)}</span> {base(market)}
         </Pair>
       )}
       {does.earns ? (
