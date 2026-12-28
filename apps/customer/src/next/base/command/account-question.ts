@@ -5,6 +5,7 @@ import type { ActivityAsk } from '../../plug/money.ts';
 import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
 import { urgencyOf } from '../one-line.ts';
+import { safeUnread } from '../safe-short.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
@@ -247,8 +248,7 @@ function read(s: Seen, q: Question): Row {
         if (own?.moveOffer || facts.walk?.is !== 'go') return null;
         return (spared ??= p.safeMoney?.spare?.() ?? null);
       };
-      const { target = null, outsideSafe = null } = own ?? {};
-      unsure = safe?.read().is === 'unknown' || (target !== null && isDec(target) && cmp(target, '0') > 0 && outsideSafe === null);
+      unsure = safe?.read().is === 'unknown' || (own !== null && safeUnread(own));
     }
     if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
       const activity = p.money?.activity?.(span(q, now));
