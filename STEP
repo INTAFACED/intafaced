@@ -1,4 +1,6 @@
-t = await open('phone'); page = t.page;
-const w = page.getByRole('textbox',{name:/Worth/}).first(); if (await w.count()) await w.fill('500'); else { await page.keyboard.type('500'); }
-await t.draws(60); await page.getByRole('button',{name:'Review'}).last().click(); await t.draws(60); await t.snap('tsla-review');
-let y=await page.locator('body').innerText(); print(y.slice(-800));
+t = await home('phone'); page = t.page; await t.draws(30);
+await page.getByRole('button',{name:'Activity',exact:true}).click(); await t.draws(60); await t.snap('activity');
+await page.getByRole('button',{name:/TSLA/}).first().click(); await t.draws(60); await t.snap('tsla-trade');
+let w = page.getByRole('button',{name:'What if I’d done it differently?'}); print('question buttons', await w.count());
+if (await w.count()) { await w.first().click(); await t.draws(300); await page.waitForTimeout(5000); await t.draws(30); await t.snap('replay'); print((await page.locator('body').innerText()).slice(0,900)); }
+else print((await page.locator('body').innerText()).slice(0,900));
