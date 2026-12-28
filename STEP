@@ -1,5 +1,12 @@
-await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
-await page.waitForTimeout(6000);
-print(page.url());
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500));
-await t.snap('desk');
+const log = [];
+const t0 = Date.now();
+page.on('request', r => { if (r.url().includes('/api/') && !r.url().includes('tickers')) log.push((Date.now()-t0)+' '+r.method()+' '+r.url().replace(/^https:\/\/[^/]+/,'').replace(/0x[0-9a-fA-F]+/g,'0x').slice(0,120)); });
+await page.route('**/api/v1/venue/submit', async route => {
+  const d = route.request().postData() || '';
+  if (!d.includes('"actionKey":"order:')) return route.continue();
+  await route.fetch(); log.push((Date.now()-t0)+' CUT'); await route.abort('connectionreset');
+});
+await page.getByRole('button',{name:/^Review · long/}).click();
+await page.waitForTimeout(3000);
+const dlg = page.getByRole('dialog');
+print((await dlg.allInnerTexts()).join(' / ').replace(/\s+/g,' ').slice(0,700));
