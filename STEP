@@ -1,7 +1,11 @@
-t = await home('laptop'); page = t.page;
-await page.getByRole('button',{name:'Close',exact:true}).first().click({timeout:5000}).catch(()=>{});
 await t.go('/');
-await t.long('ETH', 200, { stop: 1500, target: 1600 });
+await page.waitForTimeout(2000);
+await page.getByText('Which trade needs attention?').first().click().catch(()=>page.keyboard.press('Control+k'));
+await page.waitForTimeout(500);
+await page.keyboard.type('close half of eth');
+await page.waitForTimeout(1500);
+await page.keyboard.press('Enter');
 await page.waitForTimeout(3000);
-await t.snap('receipt');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
+await t.snap('close-form');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200));
+print((await page.locator('[role=dialog]').allInnerTexts()).join(' | ').replace(/\s+/g,' ').slice(0,900));
