@@ -12,18 +12,18 @@ import type { Row } from '../../base/command/index.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
+import type { Account, Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Told } from '../../plug/rest.ts';
 import { inCents } from '../../base/total.ts';
 import { unreadHere } from '../columns/can.ts';
 import { SOME } from '../columns/state.tsx';
-import { Face, Moved, Price, cash, many, marketsBy, pct, plain, priced, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { Face, Moved, Price, cash, many, marketsBy, pct, plain, priced, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { Picture } from '../safe/picture.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
-import { became, told } from './since.ts';
-import { asksSafe, formsOf, namedIn } from './stage-ask.ts';
+import { became, isBefore, told } from './since.ts';
+import { asksNext, asksSafe, formsOf, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
@@ -125,7 +125,8 @@ export function useAskedTime(plug: Plug, text: string): object {
               : undefined;
   // A stop, a missing wallet or a fresh position can arrive without changing the search results.
   const time = useLive<unknown>(source ?? NEVER),
-    risk = asksRisk(t),
+    comes = asksNext(t),
+    risk = asksRisk(t) || comes,
     trade = useLive<unknown>(risk ? plug.positions : NEVER),
     stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
@@ -137,6 +138,16 @@ export function useAskedTime(plug: Plug, text: string): object {
     /** What somebody has is told with the places that weren't read, so the answer changes as soon as one of them answers or falls silent. */ mine =
       /\b(i|my|mine)\b/i.test(t),
     unread = usePart<readonly Gap[], string>(mine ? (plug.money?.gaps ?? NEVER) : NEVER, (all) => all.map((g) => g.id).join());
+  // What comes next can also be an order, an alert or a transfer, and how near each is follows its price.
+  const orders = useLive<unknown>(comes ? plug.orders : NEVER),
+    quotes = useLive<unknown>(comes ? plug.quotes : NEVER),
+    alerts = useLive<unknown>((comes && plug.daily?.alerts) || NEVER),
+    moves = useLive<unknown>((comes && plug.money?.moves) || NEVER);
+  // Its own reading can stand still while the sum it has to end at moves on.
+  const before = usePart(
+    made ? seenOf(plug).account : NEVER,
+    (a: Account) => !!made && isBefore(plug.change(made, 'everything').read(), a.everything),
+  );
   // What was paid is told from these two, and nothing here reads them otherwise: "fees this week" would wait for good.
   const pays = !!plug.rest && (paidAsk(t) !== null || (/\b(fees?|funding)\b/i.test(t) && /\b(i|my|we|our)\b/i.test(t))),
     paidFor = useLive<unknown>((pays && plug.rest?.paid) || NEVER),
@@ -146,9 +157,8 @@ export function useAskedTime(plug: Plug, text: string): object {
     by = past ? /\b(?:best|worst|biggest|greatest)\b.*\b(week|month)\b/i.exec(t)?.[1]?.toLowerCase() : undefined,
     booked = useLive<unknown>((past && plug.money?.days?.('ALL')) || NEVER),
     whole = useLive<unknown>((by && plug.money?.days?.('ALL', by as 'week' | 'month')) || NEVER);
-  return useKept([time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole], () =>
-    risk || needsMe || mine || pays || past ? {} : time,
-  );
+  const all = [time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before];
+  return useKept([...all, orders, quotes, alerts, moves], () => (risk || needsMe || mine || pays || past ? {} : time));
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
 function shortly(plug: Plug, t: string): Asked | null {
@@ -170,7 +180,12 @@ const unpaid = ({ title, words }: { title: string; words: readonly string[] }): 
 const feesOver = (plug: Plug, span: keyof typeof SPANS): Live<Dec | Change> => plug.fees?.(span) ?? plug.change(span, 'everything');
 /** What changed can't be said, and why. */
 function unsaid(span: keyof typeof SPANS, now: Known<unknown>): Asked {
-  const title = now.is === 'loading' ? 'Reading your account…' : `What changed ${SPANS[span]} isn’t known`,
+  const title =
+      now.is === 'loading'
+        ? 'Reading your account…'
+        : now.is !== 'unknown'
+          ? `Checking what changed ${SPANS[span]}…`
+          : `What changed ${SPANS[span]} isn’t known`,
     text = now.is === 'unknown' ? [now.why] : [];
   return {
     ...NOTHING,

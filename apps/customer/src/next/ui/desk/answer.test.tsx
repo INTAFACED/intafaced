@@ -4,9 +4,10 @@ import './no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Change, Danger, Event, Known, Live, Market, Plug, Quote, Who } from '../../plug';
+import type { Account, Change, Danger, Event, Known, Live, Market, Order, Plug, Quote, Who } from '../../plug';
 import type { Asset, MarketsPart } from '../../plug/markets';
 import type { Paid, Rest, Told } from '../../plug/rest';
+import { pageAt } from '../columns/trail';
 import { Commands, useDeskReader } from './Commands';
 import { Engine, Shell } from './core';
 
@@ -46,6 +47,7 @@ const asset = partial<Asset>({
 });
 let paid: Known<readonly Paid[]>;
 let dangers: Known<readonly Danger[]>;
+let orders: Known<readonly Order[]>;
 /** Whether the empty line offers a question. */
 let asksItself = false;
 const watching = new Set<() => void>();
@@ -83,7 +85,7 @@ const plug = partial<Plug>({
   markets: live([eth]),
   positions: live([]),
   holds: live([]),
-  orders: live([]),
+  orders: { read: () => orders, watch: () => () => {} },
   dangers: { read: () => dangers, watch: () => () => {} },
   holdings: live([]),
   money: partial<import('../../plug/money').Money>({
@@ -104,13 +106,14 @@ const plug = partial<Plug>({
     assets: live([asset]),
     asset: () => live(asset),
     find: () => [],
-    alerts: { ...live([]), ways: live([]) } as never,
+    alerts: { ...live({ list: [] }), ways: live([]) } as never,
     lists: live([]) as never,
     inbox: live([]) as never,
   }),
   say: () => ({ draft: null, parts: [], problems: [], next: [] }),
 });
-const shell = { market: 'ETH-PERP', connected: true, popup: () => {}, go: () => {}, review: () => {}, tell: () => {} } as never;
+const go = vi.fn();
+const shell = { market: 'ETH-PERP', connected: true, popup: () => {}, go, review: () => {}, tell: () => {} } as never;
 function Desk({ text }: { text: string }) {
   return <Commands initial={text} {...useDeskReader()} />;
 }
@@ -133,6 +136,7 @@ beforeEach(() => {
   });
   paid = { is: 'known', value: [], at: 0 };
   dangers = { is: 'known', value: [], at: 0 };
+  orders = { is: 'known', value: [], at: 0 };
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
@@ -249,4 +253,31 @@ test('"What happened while I was away?" tells what became of it, and what closed
   } finally {
     Object.assign(own, { mode: 'test', daily, money, fills: undefined, changeSince: undefined, trades: undefined });
   }
+});
+
+// Catches: "No matches" on the desk for what Home's card says, or an answer there without a way to the page of all of it (#19821).
+test('"what comes next" is answered on the desk with Home’s own list, and leads to its page', async () => {
+  await import('../glass/stage-told');
+  orders = {
+    is: 'known',
+    value: [
+      partial<Order>({ id: 'a', market: 'ETH-PERP', side: 'buy', role: 'entry', size: '2', filled: '0', price: '1500', trigger: null }),
+    ],
+    at: 0,
+  };
+  for (const words of ['what comes next', 'what’s next?', 'what happens next', 'was kommt als Nächstes']) {
+    await type(words);
+    await vi.waitFor(() => expect(says(), words).toContain('One thing comes by itself'), { interval: 1 });
+    expect(says(), words).toContain('Buy 2 ETHat 1,500.0');
+  }
+  await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'What comes next')!.click());
+  expect(go.mock.calls).toEqual([['activity', undefined, 'next']]);
+  expect(pageAt({ room: 'activity', part: 'next' })).toEqual({ k: 'next' });
+  orders = { is: 'loading' };
+  await type('what comes next');
+  await vi.waitFor(() => expect(says()).toContain('Reading what waits…'), { interval: 1 });
+  expect(says()).not.toContain('Nothing');
+  orders = { is: 'known', value: [], at: 0 };
+  await type('what’s next');
+  await vi.waitFor(() => expect(says()).toContain('Nothing waits for a time or a price.'), { interval: 1 });
 });

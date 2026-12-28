@@ -13,8 +13,8 @@ import { coinIn, entry, guarding, ifMoved, resting, withWaits, type Coin } from 
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sign, sub, toStep } from '../dec.ts';
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
-import { madeBy } from '../made.ts';
-import { accountAmount, countedIn, madeInCents, unreadOf } from '../total.ts';
+import { madeBy, madeUntil } from '../made.ts';
+import { accountAmount, countedIn, madeInCents, placeOf, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
 import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
@@ -640,7 +640,12 @@ const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?]
   [/^(pnl|profit|open profit|open pnl|p&l)$/, (p) => figure(p.account.read(), (a) => a.openProfit), 'Open profit of all positions', true],
   [
     /^(today|pnl today|profit today|today pnl)$/,
-    (p) => over(p.change('1D', 'place'), madeBy),
+    (p) => {
+      const day = p.change('1D', 'place'),
+        a = val(p.account.read());
+      // of before a trade that ended since it is no answer about today
+      return over(day, (c) => (madeUntil(day.read(), a && placeOf(a)) ? madeBy(c) : null));
+    },
     'The last 24 hours, without deposits and withdrawals',
     true,
   ],

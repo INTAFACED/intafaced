@@ -42,6 +42,9 @@ function useWhyOr(none: string | null, what: string, of: readonly Source[], long
     const t = setTimeout(() => set(true), LONG);
     return () => clearTimeout(t);
   }, [is]);
+  return whyIs(is, none, what, late, long);
+}
+function whyIs(is: string, none: string | null, what: string, late: boolean, long?: string): string | null {
   const small = `${what[0]!.toLowerCase()}${what.slice(1)}`;
   if (!is) return none;
   if (is === 'old') return none && `Checking ${small}…`;
@@ -49,6 +52,9 @@ function useWhyOr(none: string | null, what: string, of: readonly Source[], long
   if (is === 'reading') return late ? (long ? `Reading ${small}… ${long}` : `Still reading ${small}…`) : `Reading ${small}…`;
   return is.slice(3) || `${what} can’t be read right now.`;
 }
+/** The words of `Why`, for a sentence that is written without a screen. */
+export const whyNow = ({ what, of, none }: { what: string; of: readonly Source[]; none: string }): string =>
+  whyIs(stateOf(of), none, what, false)!;
 /** The reason as a line of words. `none` is what it says when everything was read and there is nothing, and `long` why the reading takes long, where that is known. */
 export function Why({
   what,

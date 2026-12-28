@@ -54,15 +54,19 @@ export function useAlone(plug: Plug, asks: boolean): Walk | null {
 export interface SafeNote {
   readonly clear: boolean;
   readonly words: string;
+  /** It isn't clear only because it is still being read. */
+  readonly reading: boolean;
 }
-const CLEAR: SafeNote = { clear: true, words: '' };
+const CLEAR: SafeNote = { clear: true, words: '', reading: false };
 /** The same shortfall as in "Am I safe?". Not read yet, or not readable: no all-clear either, and nothing is said of an amount. */
 export function useSafeNote(plug: Plug): SafeNote {
   const source = plug.safeMoney?.status,
     said = usePart(source ?? NONE, safeAgainst),
+    coming = usePart(source ?? NONE, (s) => !!s.coming),
+    reading = coming.is === 'loading' || ('value' in coming && coming.value),
     short = said.is === 'known' ? said.value : null,
     words = useCovered(short ? `${short}. ` : '');
-  return !source || short === '' ? CLEAR : { clear: false, words };
+  return !source || short === '' ? CLEAR : { clear: false, words, reading };
 }
 /** What the card is called. `trades`: something is open. */
 export const aloneTitle = (trades: boolean, walk: Walk | null, safe: SafeNote = CLEAR): string =>
