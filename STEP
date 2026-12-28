@@ -1,0 +1,18 @@
+const NAMES = ['gold', 'nvidia', 'tesla', 'apple', 'bitcoin', 'paxg', 'xau', 'btc coin', 'nvda'];
+for (const [size, room] of [['laptop', '/trade/futures'], ['laptop', '/'], ['phone', '/']]) {
+  const one = await open(size);
+  const where = `${size}${room === '/' ? '-home' : '-desk'}`;
+  await one.go(room);
+  for (const name of NAMES) {
+    print(where, '|', name, '|', String(await one.ask(name)).slice(0, 260));
+    if (name === 'gold' || name === 'nvidia') print(await one.snap(`${where}-${name}`));
+  }
+  for (const name of ['gold', 'nvidia']) {
+    await one.go(room);
+    await one.ask(name);
+    await one.page.keyboard.press('Enter');
+    await new Promise((r) => setTimeout(r, 4000));
+    print(where, '| Enter on', name, '|', one.page.url());
+    if (name === 'gold') print(await one.snap(`${where}-gold-opened`));
+  }
+}
