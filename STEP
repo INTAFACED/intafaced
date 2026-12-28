@@ -1,16 +1,6 @@
-const card = async () => { await page.waitForTimeout(600); return page.evaluate(() => { const c = document.querySelector('.priceStudy'); if (!c) return null; const pe = c.style.pointerEvents; c.style.pointerEvents='auto'; const r = c.getBoundingClientRect(); const seen = !!document.elementFromPoint(r.left + r.width/2, r.top + r.height/2)?.closest('.priceStudy'); c.style.pointerEvents = pe; return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), seen, parent: c.parentElement.className.slice(0,30), at: c.querySelector('b').textContent }; }); };
-const hover = async (loc, i) => { const r = loc.nth(i); await r.hover(); const b = await r.boundingBox(); print(i, 'row left', Math.round(b.x), 'card', await card()); };
-const rows = page.locator('.depth [data-price]').filter({ visible: true });
-for (const i of [4, (await rows.count()) - 1]) await hover(rows, i);
-const lv = page.locator('.ladderStudy [data-price]').filter({ visible: true });
-print('levels', await lv.count()); await hover(lv, (await lv.count()) - 1); await hover(lv, 0);
-await page.mouse.move(700, 880);
-await rows.nth(4).focus(); print('focus card', await card()); await t.snap('book-card');
-await rows.nth(4).hover(); await page.keyboard.press('Shift+H'); await page.waitForTimeout(1500);
-print('after Shift+H', (await page.locator('body').innerText()).match(/[^\n]*(Close half|half)[^\n]*/gi)?.slice(0,6));
-await t.snap('shift-h'); await page.keyboard.press('Escape');
-await page.getByRole('tab', { name: 'Trades' }).or(page.getByRole('button', { name: 'Trades', exact: true })).first().click();
-await page.waitForTimeout(2000);
 const tr = page.locator('[data-price]').filter({ visible: true });
-const xs = await tr.evaluateAll(els => els.map((e,i)=>[i, Math.round(e.getBoundingClientRect().x), e.closest('.ladderStudy')?1:0]).filter(a=>!a[2]));
-print('trades rows', xs.length); if (xs.length) { await hover(tr, xs[3][0]); await hover(tr, xs[xs.length-1][0]); }
+const vis = await tr.evaluateAll(els => els.map((e,i)=>{ const r=e.getBoundingClientRect(); const top=document.elementFromPoint(r.left+5,r.top+r.height/2); return [i, Math.round(r.y), !!e.contains(top), !!e.closest('.ladderStudy')]; }).filter(a=>a[2]&&!a[3]));
+print('visible trade rows', vis.length, vis.at(-1));
+const at = async (i) => { await tr.nth(i).hover(); await page.waitForTimeout(700); print(i, await page.evaluate(() => { const c=document.querySelector('.priceStudy'); if(!c) return null; const r=c.getBoundingClientRect(); return {l:Math.round(r.left),t:Math.round(r.top),b:Math.round(r.bottom),r:Math.round(r.right)}; })); };
+for (const k of [0, 10, vis.length-1]) { await page.mouse.move(700, 880); await at(vis[k][0]); }
+await at(vis.at(-1)[0]);
