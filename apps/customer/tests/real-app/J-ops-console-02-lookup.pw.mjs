@@ -17,7 +17,7 @@ const REPO = fileURLToPath(new URL('../../../../', import.meta.url));
 /** One query on svc-ledger's own database role on the stack (loopback, the marker's postgres port, the stack's secret). */
 async function ledgerDb(read) {
   const ctx = await makeContext({ log: () => undefined });
-  const postgres = createRequire(path.join(REPO, 'services', 'svc-ledger', 'package.json'))('postgres');
+  const { default: postgres } = createRequire(path.join(REPO, 'services', 'svc-ledger', 'package.json'))('postgres');
   const port = ctx.marker.ports.postgres ?? STACK_PORTS.postgres;
   const sql = postgres(`postgres://svc_ledger:${encodeURIComponent(ctx.secrets.pgService)}@127.0.0.1:${port}/intafaced_local_test`, {
     max: 1,

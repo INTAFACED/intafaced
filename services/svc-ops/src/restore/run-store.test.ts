@@ -32,7 +32,7 @@ if (!available) {
   describe('durable restore runs on real PostgreSQL', { concurrent: true }, () => {
     const open = async () => {
       const database = await opsDatabase();
-      const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
+      const sql = postgres(database.url, { infer: true, max: 4, onnotice: () => undefined });
       return { sql, database, close: async () => (await sql.end(), await database.drop()) };
     };
 
@@ -44,7 +44,7 @@ if (!available) {
         await store.start('start-key-1', 'fp', run, started);
         const step = await store.appendStep('step-key-1', 'fp1', stepRow('restore_clean'), null);
         await opened.sql.end();
-        const restarted = postgres(opened.database.url, { max: 2, onnotice: () => undefined });
+        const restarted = postgres(opened.database.url, { infer: true, max: 2, onnotice: () => undefined });
         try {
           await migrateOutreach(restarted);
           const again = createPgRestoreRunStore(restarted);

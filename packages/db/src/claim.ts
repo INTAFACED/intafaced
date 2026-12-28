@@ -1,5 +1,5 @@
 import type { PendingQuery, Row, TransactionSql } from 'postgres';
-import { type Queryable } from './connection.js';
+import { isPool, type Queryable } from './connection.js';
 
 export const ROW_LOCK = /\bFOR\s+(?:NO\s+KEY\s+UPDATE|UPDATE|SHARE|KEY\s+SHARE)\b/iu;
 
@@ -30,7 +30,8 @@ async function lockAndDecide<TRow extends Row, Out>(tx: TransactionSql, input: C
 }
 
 export async function claimRow<TRow extends Row, Out>(db: Queryable, input: ClaimRowInput<TRow, Out>): Promise<Out> {
-  if (!('begin' in db)) return lockAndDecide(db, input);
+  // A reserved connection comes with the transaction that its owner began on it by hand.
+  if (!isPool(db)) return lockAndDecide(db as TransactionSql, input);
   const timeout = input.lockTimeoutMs;
   if (timeout !== undefined && !(Number.isInteger(timeout) && timeout > 0)) throw new RangeError(`claimRow: lockTimeoutMs ${timeout}`);
   let out: { readonly value: Out } | undefined;

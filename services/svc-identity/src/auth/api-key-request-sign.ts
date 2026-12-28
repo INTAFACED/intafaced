@@ -1,4 +1,4 @@
-import type { Queryable } from '@intafaced/db';
+import { isPool, type Queryable } from '@intafaced/db';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Sql } from 'postgres';
@@ -214,7 +214,7 @@ export function assertEdgeSignedRequest(service: string | null, request: unknown
 }
 
 export async function inTransaction<T>(sql: Queryable, fn: (tx: Queryable) => Promise<T>): Promise<T> {
-  if ('begin' in sql) return (await sql.begin(fn)) as T;
+  if (isPool(sql)) return (await sql.begin(fn)) as T;
   return fn(sql);
 }
 
