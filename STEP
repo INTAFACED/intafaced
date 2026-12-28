@@ -16,12 +16,8 @@ const dbl = async (name, btn) => {
   }
   print(out.join('\n'));
 };
-await page.getByText('Solana',{exact:true}).first().tap(); await page.waitForTimeout(3000);
-const inCoin = (n) => () => page.locator('.sh.on[data-page=coin] button:visible', {hasText: new RegExp('^'+n+'$')}).last();
-await dbl('coin SOL Long', inCoin('Long'));
-await t.go('/'); await page.waitForTimeout(2000);
-await page.getByText('No auto-sell',{exact:true}).first().tap().catch(()=>{});
-await page.waitForTimeout(2500);
-if (!(await state()).length) { await page.getByText('Bitcoin',{exact:true}).first().tap(); await page.waitForTimeout(2500); }
-print(short(await state()));
-await dbl('coin trade Close', inCoin('Close'));
+await dbl('Home Buy', () => page.locator('.ph .presses button:visible', {hasText:/^Buy$/}).first());
+await dbl('Home a trade (BTC row)', () => page.getByRole('button',{name:/^BTC Long/}).first());
+await dbl('Home Add', () => page.locator('.ph .presses button:visible', {hasText:/^Add$/}).first());
+await t.snap('after-doubles');
+print((await page.locator('body').innerText()).split('Open trades')[1]?.slice(0,200).replace(/\n/g,' '));
