@@ -104,6 +104,9 @@ describe('what a stop sold', () => {
       expect(one.asked).toEqual([]);
     }
     expect(says([part('a', '1', '52000', { side: 'buy', positionBefore: '-1' })], '48500')).toBeNull();
+    // A short that its auto-close ended since then is a later trade, and no later auto-sell.
+    const short = part('b', '1', '48000', { side: 'buy', positionBefore: '-1', venueClientOrderId: '0xshort' });
+    expect(says([part('a', '1', '52000', {}, 5), short], '48500')).toContain('$3,500.00 lower');
     // A stop that opens a short sells too, and closes nothing.
     expect(says([part('a', '1', '52000', { positionBefore: '0' })], '48500')).toBeNull();
     expect(says([part('a', '1', '52000', { positionBefore: '3' })], '48500')).toBeNull();

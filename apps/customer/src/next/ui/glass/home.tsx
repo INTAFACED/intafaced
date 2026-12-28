@@ -586,7 +586,7 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
     }
   };
   const sold = line.moment === 'sold',
-    title = sold ? 'Last trade' : 'Needs you';
+    title = sold ? 'Last auto-sell' : 'Needs you';
   return (
     <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
       <Title
