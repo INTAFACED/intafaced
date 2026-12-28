@@ -1,0 +1,80 @@
+# Temporary (project-state#5738): the long tests of three services on the new database driver. Deleted with its branch.
+name: Long tests of two desks (temporary)
+on:
+  push:
+    branches: ['walk/two-desks']
+permissions:
+  contents: read
+concurrency:
+  group: driver-4-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  long:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        id:
+          - 'payout|before|shut-out'
+          - 'payout|long|shut-out'
+          - 'payout|long|attack'
+          - 'payout|long|contract'
+          - 'payout|long|kill'
+          - 'payout|long|kill-all-at-once'
+          - 'payout|long|desk'
+          - 'payout|sim|'
+          - 'partner|before|break'
+          - 'partner|random|3007'
+          - 'partner|random|4007'
+          - 'partner|long|break'
+          - 'partner|long|crash'
+          - 'partner|long|too-many'
+          - 'partner|long|sixth'
+          - 'partner|long|seventh'
+          - 'partner|long|old-answers'
+          - 'partner|long|two-copies'
+          - 'partner|long|early'
+          - 'partner|long|leader'
+          - 'partner|long|fewer'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - if: ${{ startsWith(matrix.id, 'payout|long') }}
+        uses: ./.github/actions/anvil
+        with:
+          path: ${{ runner.temp }}/anvil
+      - if: ${{ startsWith(matrix.id, 'payout|long') }}
+        run: |
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/solc" https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v0.8.28+commit.7893614a
+          echo "9a0fb7e0db2c0641dbae1c5cc645dc686820c83af516226abb1c0a2f76636f25  $RUNNER_TEMP/solc" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/solc"
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm --filter "@intafaced/svc-payout-desk^..." --filter "@intafaced/svc-partner-desk^..." --filter "@intafaced/svc-trader-record^..." run build
+      - name: Test
+        env:
+          ID: ${{ matrix.id }}
+          ANVIL: ${{ runner.temp }}/anvil
+          SOLC: ${{ runner.temp }}/solc
+        run: |
+          IFS='|' read -r service config runs <<< "$ID"
+          case "$service" in record) S=services/svc-trader-record;; *) S=services/svc-$service-desk;; esac
+          files=()
+          case "$config" in
+            before) git checkout origin/main -- $S/src; config=long; for r in $runs; do files+=("test/e2e/$r.test.ts"); done;;
+            random) git checkout desks-all-tests-2026-12-27 -- $S/test $S/vitest.long.config.ts; export RANDOM_RUNS=100 RANDOM_SEED=$runs; config=long; files=(test/e2e/random.test.ts);;
+            *) for r in $runs; do files+=("test/e2e/$r.test.ts"); done;;
+          esac
+          cd $S
+          NO_COLOR=1 npx vitest run -c vitest.$config.config.ts --reporter=verbose "${files[@]}" > /tmp/test.txt 2>&1 && says=GREEN || says=RED
+          tail -90 /tmp/test.txt | cut -c1-240
+          echo "RESULT $ID $says $(grep -hE '^ +Tests |^ +Duration' /tmp/test.txt | cut -c1-60 | tr -s ' ' | tr '\n' ' ')"
+          [ "$says" = GREEN ]
