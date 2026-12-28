@@ -1,41 +1,19 @@
-// How the desk's pictures follow each other while its boxes change place, with ten charts and with the ready desks.
-await page.goto(new URL('/desk', page.url()).href).catch(() => {});
-await page.waitForFunction(() => document.querySelector('.desk.boxes>[data-box]')?.offsetWidth > 0, null, { timeout: 60000, polling: 300 });
-await page.waitForTimeout(5000);
-const cdp = await page.context().newCDPSession(page);
-const change = async (name, go, n = 6) => {
-  const all = [];
-  for (let i = 0; i < n; i++) {
-    await page.waitForTimeout(1500);
-    await page.evaluate(() => {
-      window.__f = [];
-      const from = performance.now();
-      let was = from;
-      const f = (now) => { __f.push(performance.now() - was); was = performance.now(); if (was - from < 900) requestAnimationFrame(f); };
-      requestAnimationFrame(f);
-    });
-    const a = await cdp.send('Performance.getMetrics');
-    await go(i);
-    await page.waitForTimeout(1000);
-    const b = await cdp.send('Performance.getMetrics');
-    const d = (k) => Math.round(1000 * (b.metrics.find((x) => x.name === k).value - a.metrics.find((x) => x.name === k).value));
-    all.push({ f: await page.evaluate(() => __f), task: d('TaskDuration'), script: d('ScriptDuration'), layout: d('LayoutDuration') });
-  }
-  const f = all.flatMap((x) => x.f).sort((a, b) => a - b), q = (k) => f[Math.floor((f.length - 1) * k)].toFixed(0), mid = (k) => all.map((x) => x[k]).sort((a, b) => a - b)[all.length >> 1];
-  print(name, 'pictures', f.length, 'ms: half', q(0.5), '90%', q(0.9), '98%', q(0.98), 'longest', q(1), '| over 34 ms per change', (f.filter((x) => x > 34).length / n).toFixed(1), '| longest of each', all.map((x) => Math.max(...x.f).toFixed(0)).join(' '), '| work ms', mid('task'), 'script', mid('script'), 'layout', mid('layout'));
-};
-await cdp.send('Performance.enable');
-await change('at rest', () => {}, 3);
-await change('desks 1 and 6', (i) => page.keyboard.press(i % 2 ? 'Alt+Digit1' : 'Alt+Digit6'));
-await change('desks 3 and 5', (i) => page.keyboard.press(i % 2 ? 'Alt+Digit3' : 'Alt+Digit5'));
-await page.keyboard.press('Alt+Digit1');
-await page.getByRole('button', { name: /How many charts/ }).first().click();
-await page.getByRole('button', { name: '10 charts', exact: true }).first().click();
-await page.waitForTimeout(8000);
-print('charts', await page.evaluate(() => document.querySelectorAll('.desk.boxes>[data-box^=chart]:not([hidden])').length));
-await t.shot?.('ten');
-await change('ten charts at rest', () => {}, 3);
-const first = () => page.locator('.desk.boxes>[data-box=chart1] .chart canvas').first().hover({ force: true }).catch(() => {});
-await first();
-await change('ten charts, one box wider and back', (i) => page.evaluate((i) => { const id = 'chart1'; void id; window.dispatchEvent(new KeyboardEvent('keydown', { key: i % 2 ? '[' : ']', code: i % 2 ? 'BracketLeft' : 'BracketRight', altKey: true, bubbles: true, cancelable: true })); }, i));
-await change('ten charts, order book closed and back', async (i) => { if (i % 2) await page.keyboard.press('Alt+KeyZ'); else await page.evaluate(() => { const el = document.querySelector('[data-box=book1]'); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', altKey: true, bubbles: true, cancelable: true })); }); });
+await t.out(500);
+await t.go('/money');
+await wait(3000);
+await page.evaluate(() => {
+  const t0 = performance.now(); window.__h = [];
+  const look = () => {
+    const pane = document.querySelector('.lately');
+    const s = `${pane?.querySelector('header')?.innerText.replace(/\s+/g, ' ')} | lines ${pane?.querySelectorAll('.item').length} | ${[...(pane?.querySelectorAll('.fits') ?? [])].map((x) => x.className).join()}`;
+    if (s !== window.__h.at(-1)?.[1]) window.__h.push([Math.round(performance.now() - t0), s]);
+  };
+  setInterval(look, 100); look();
+});
+const p = await open('phone');
+const shot = page.waitForFunction(() => document.querySelector('.lately .fits'), null, { timeout: 60000, polling: 100 }).then(() => t.snap('while-it-waits'), () => print('it never said that it waits'));
+await p.back(100);
+await shot;
+await wait(12000);
+await t.snap('after');
+for (const [ms, s] of await page.evaluate(() => window.__h)) print(`${ms} ms: ${s}`);
