@@ -1,2 +1,8 @@
-await t.snap('home0');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2500));
+await t.long('SOL', 1000, { stop: 57, target: 61.5 });
+print('---');
+await t.long('ETH', 1000, { stop: 1544.6 });
+await t.short('BTC', 1000, { stop: 48625 });
+await t.go('/');
+await page.waitForTimeout(5000);
+await t.snap('home1');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,2000));
