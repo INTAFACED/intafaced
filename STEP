@@ -1,0 +1,20 @@
+const phone = await open('phone');
+const pause = (tab, ms) => tab.page.waitForTimeout(ms);
+await phone.page.context().addInitScript(() => {
+  localStorage.setItem('intafaced:switch:one-line', '1');
+  const t0 = performance.now(); window.seen = []; let last = '';
+  setInterval(() => {
+    const r = (s) => { const e = [...document.querySelectorAll(s)].find((x) => x.offsetWidth); return e ? [Math.round(e.offsetTop), e.offsetHeight, e.innerText.replace(/\s+/g, ' ').slice(0, 90)] : null; };
+    const now = JSON.stringify({ needs: r('.home .needs'), quiet: r('.home .quiet-line'), trades: r('.home .trades')?.slice(0, 2), wh: r('.home .while')?.slice(0, 2) });
+    if (now !== last) window.seen.push(Math.round(performance.now() - t0) + ' ' + (last = now));
+  }, 30);
+});
+const look = async (name) => { await phone.go('/'); await pause(phone, 2500); print(name, '\n' + (await phone.page.evaluate(() => window.seen.join('\n')))); print(await phone.snap(name)); };
+print(await phone.long('ETH', 1500, { stop: false }));
+await look('needs');
+await phone.page.goto('about:blank');
+const mac = await open('laptop');
+print(await mac.close('ETH'));
+print(await mac.long('ETH', 1500, { stop: 2900 }));
+await look('first-look');
+await look('second-look');
