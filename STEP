@@ -1,13 +1,9 @@
-const flat = (s) => s.replace(/\s+/g, ' ');
-const cp = await import('node:child_process'); const sh = (c) => cp.spawnSync('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout;
-print(sh('cd apps/customer/src/next && grep -rnE "Nothing (else )?needs you|aloneTitle|useAlone|aloneBut" --include=*.ts --include=*.tsx . | cut -c1-190'));
-await page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await kit.settlePage(page); await kit.wait(1500);
-await t.close('ETH').catch((e) => print('close', flat(e.message).slice(0, 160))); await page.keyboard.press('Escape');
-const head = flat(await page.locator('body').innerText());
-const row = (c) => Number((head.match(new RegExp(` ${c} ([0-9.,]+) [−+-]?[0-9.]+%`)) ?? [])[1]?.replace(/,/g, ''));
-const r = (x, p) => Number(x.toPrecision(p));
-const m = { ETH: row('ETH'), SOL: row('SOL'), BTC: row('BTC') };
-for (const [f, a] of [['short', ['ETH', 1500, { stop: r(m.ETH * 1.0004, 5) }]], ['long', ['SOL', 1500, { stop: r(m.SOL * 0.9996, 5) }]]])
-  try { print(f, a[0], String(await t[f](...a)).slice(0, 120)); await page.keyboard.press('Escape'); } catch (e) { print('ERR', f, a[0], flat(String(e.message)).slice(0, 300)); }
-await page.goto(kit.PUBLIC + '/home'); await kit.settlePage(page);
-let was = ''; for (let i = 0; i < 70; i++) { await kit.wait(3000); const s = flat(await page.locator('.aside').innerText()).slice(0, 230), now = s.replace(/[0-9.,$]+/g, '#'); if (now !== was) { was = now; print(new Date().toISOString().slice(11, 19), s); if (/Your auto/.test(s)) print(await t.snap('sold-' + i)); } if (/Your auto-(sell|close) (sold|bought)/.test(s)) break; }
+const { spawnSync } = await import('node:child_process');
+const sh = (cmd) => { const r = spawnSync('bash', ['-c', cmd], { encoding: 'utf8', maxBuffer: 1 << 26 }); return (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, '').slice(-3000); };
+const T = 'grep -E "×|FAIL|AssertionError|Tests|Test Files|^ +[-+] |Error:" | grep -v "^::" | head -30';
+print(sh('git stash -q 2>/dev/null; git fetch -q --depth 2 origin fix/your-last-auto-sell && git checkout -q FETCH_HEAD && git log --oneline -1'));
+print('PRETTIER', sh('cd apps/customer && ../../node_modules/.bin/prettier --check $(git diff --name-only --relative HEAD~1)'));
+print('WITH IT', sh(`cd apps/customer && node_modules/.bin/vitest run src/next/live/lines src/next/ui/columns src/next/ui/glass src/next/ui/phone 2>&1 | ${T}`));
+print(sh('git checkout HEAD~1 -- apps/customer/src/next/ui/glass/home.tsx apps/customer/src/next/ui/phone/home.tsx'));
+print('WITHOUT IT', sh(`cd apps/customer && node_modules/.bin/vitest run src/next/ui/columns/sold-line.test.tsx 2>&1 | ${T}`));
+print(sh('git checkout -q HEAD -- .'));
