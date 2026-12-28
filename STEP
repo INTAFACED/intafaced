@@ -1,0 +1,5 @@
+await page.getByRole('button',{name:'Open the desk'}).click(); await t.draws(60);
+await page.getByRole('button',{name:/^SOL /}).first().click(); await t.draws(40);
+await page.getByRole('button',{name:/^Cross · /}).click(); await t.draws(40); await t.snap('margin');
+print((await page.getByRole('dialog').last().innerText()).slice(0,800));
+print(await page.getByRole('dialog').last().ariaSnapshot().then(s=>s.slice(0,1500)));
