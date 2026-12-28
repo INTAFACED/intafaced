@@ -144,6 +144,18 @@
     color: #a6aeab;
     white-space: pre-line;
   }
+  /* Three steps or fewer: they need less, and the longer headlines stay on one line. */
+  &.few {
+    & .says {
+      width: 336px;
+    }
+    & p {
+      width: 296px;
+    }
+    & .ar-steps {
+      width: 510px;
+    }
+  }
   /* No steps: the headline and its line have the whole width, up to the buttons. */
   &.alone :is(.says, p) {
     width: 780px;

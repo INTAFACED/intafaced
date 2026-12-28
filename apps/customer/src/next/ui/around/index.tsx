@@ -617,7 +617,9 @@ export default function Around({ own = false }: { own?: boolean }): JSX.Element 
               {PAGES.map((one, i) => (
                 <div
                   key={one.id}
-                  className={['ar-words', i + 1 === at && 'on', !one.steps.length && 'alone'].filter(Boolean).join(' ')}
+                  className={['ar-words', i + 1 === at && 'on', one.steps.length < 4 && (one.steps.length ? 'few' : 'alone')]
+                    .filter(Boolean)
+                    .join(' ')}
                   inert={i + 1 !== at}
                 >
                   <div className="says">
