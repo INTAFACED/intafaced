@@ -1635,7 +1635,9 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
   // A stop, leverage, or a market without a coin makes it a trade.
   if (!wantsCoin && perp && (adds || side !== null || c.lever !== null || c.stop || c.target || n.kind === 'trade' || m.kind === 'perp'))
     m = perp;
-  if (side === null && !c.has.has('buy') && !wantsCoin && m.kind === 'perp' && !(c.has.has('do') && c.size)) return [ask('Up or down?')];
+  // "Put 100 on Apple" is a purchase. With a leverage it is a trade, and that goes one way or the other.
+  if (side === null && !c.has.has('buy') && !wantsCoin && m.kind === 'perp' && !(c.has.has('do') && c.size && c.lever === null))
+    return [ask(c.size || c.loose.length || c.rungs.length || c.part !== null ? 'Up or down?' : 'Up or down, and how much?')];
   const go: Side = side ?? 'long',
     dir = go === 'long' ? 1 : -1,
     mark = look.mark(m.id);
@@ -2001,7 +2003,8 @@ function closes(x: Ctx, c: Clause): { wants: Want[]; sold: Amount | null } {
       c.has.has('trades') ||
       c.has.has('trade') ||
       (closing &&
-        !(c.part !== null && /(?:^| )(?:my|mein\w*)(?: |$)/.test(c.said)) &&
+        // "Close my BTC", typed as short as that, is the trade. In a whole sentence "my ETH" can be the coins too, and is asked about.
+        !(/(?:^| )(?:my|mein\w*)(?: |$)/.test(c.said) && (c.part !== null || c.said.trim().split(' ').length > 3)) &&
         s.pos.some((p) => n?.ms.some((m) => m.id === p.market)))
         ? 'trade'
         : null);
@@ -3341,7 +3344,10 @@ export function covered(
       return null;
     }
     return {
-      wants,
+      // "I wanted out of my short anyway, so bye to it": the same close said twice is one close.
+      wants: wants.filter(
+        (w, i) => !(w.is === 'order' && /^close \S+$/.test(w.line) && wants.slice(0, i).some((k) => k.is === 'order' && k.line === w.line)),
+      ),
       sure: 2,
       ...(!odd?.length || (list.every((c) => c.markets.length > 0) && !CHANGED.test(sentence) && harmless(words))
         ? { every: true as const }

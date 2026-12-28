@@ -273,8 +273,10 @@ export const LIFE: ReadonlySet<string> = new Set(
     'tired sleepy asleep hungry headache fever cold flu sick knee tooth haircut gym run running jog yoga football soccer match game cinema film movie concert party',
     'muede hungrig kopfschmerzen fieber erkaeltung erkaeltet krank knie zahn zaehne fitnessstudio joggen fussball spiel kino konzert feier hochzeit geburtstag',
     'birthday wedding christmas easter snow snowing rain raining sun sunny weather storm degrees wind fog hot schnee schneit regen regnet sonne wetter sturm grad',
+    'parking night nacht evening abend weekend wochenende nap laerm',
     'kilo kilos steps followers follower battery charger phone laptop akku ladegeraet handy pancakes',
     'break pause breaks ward trinkgeld teig nudeln noodles tip tips tractor nap bath snooze rounds interstate traffic babysitter jetlag elternabend elternsprechtag kita',
+    'parking night nacht evening abend morning weekend wochenende nap noise laerm',
     'cooking baking cleaning painting fishing knitting gardening kochen backen putzen streichen angeln stricken',
   ]
     .join(' ')

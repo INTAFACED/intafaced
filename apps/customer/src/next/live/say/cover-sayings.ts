@@ -385,7 +385,7 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
     re(
       "(?:i(?:['’]?d| would) (?:feel|be|sleep) (?:a lot |much |a bit )?(?:better|happier|safer|calmer|more comfortable) (?:with|having) |i(?:['’]?d| would) like |i want |have |leave me with |leave |keep )?(?:only|just) (?<n>\\$?\\d[\\d.,]*|\\p{L}+(?: (?:dollars|bucks))?) (?:of )?(?<x>\\p{L}+) (?:left|remaining) (?:in|on) (?:the|my) (?:trade|position)",
     ),
-    'reduce the $<x> trade to $<n>',
+    'reduce the $<x> trade to $<n> $<x>',
   ],
   [
     re(
@@ -393,6 +393,10 @@ export const MORE_SAYINGS: readonly (readonly [RegExp, To])[] = [
     ),
     'reduziere $<x> trade auf $<n>',
   ],
+  [/^de (?=\p{L})/iu, 'der '],
+  [re('(?:whenever|when it suits you|at your leisure|bei gelegenheit)(?=[,.!?]|$)'), ''],
+  [re('(?:a |an |ein |e )?(?:bissle|bissl|bisserl|bisschen|bissi) (?:was |something )?(?=in |auf |von )'), 'etwas '],
+  [re('ape (?:me |us )?(?:into|in)'), 'long'],
   // The leverage.
   [
     re(
