@@ -9,6 +9,7 @@ import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
+import { inOurWords } from '../../base/command/our-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -106,7 +107,7 @@ const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () =>
  * month while the page shows a day, the answer stayed "Reading your account…" for good.
  */
 export function useAskedTime(plug: Plug, text: string): object {
-  const t = text.trim(),
+  const t = inOurWords(text).trim(),
     made = t ? madeIn(plug, t) : null,
     paid = t && !made ? feesIn(plug, t) : null;
   // A summary and its eventual verdict are both 'known'. The command list needs the snapshot to notice the change.
@@ -325,7 +326,7 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
     return { ...NOTHING, title: row.title, lines: [], go: null, foot: '', ...(row.picture && { picture: row.picture }) };
   // "Nvidia and gold" is the list of the two, and not which of them did better.
   if (row?.named) return null;
-  const t = text.trim();
+  const t = inOurWords(text).trim();
   // While another account is on screen, a move is asked of that one: its picture and its line answer, never a sum of the person's own coins.
   if (WHAT_IF.test(t) && borrowedNow(plug)) return null;
   // With a trade open the big line and its card answer that one. Who only owns coins is answered here.

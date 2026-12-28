@@ -12,6 +12,7 @@ import { offeredStop, standsAlone } from '../worst-day.ts';
 import { askNoStopButton, stopAction } from '../stop-words.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
+import { inOurWords } from './our-words.ts';
 import { answer } from './typed.ts';
 import { room, sendMoney } from './deeds.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
@@ -442,7 +443,7 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
   const primary = questionOf(text);
   const unknown: Question = { intent: 'unknown', de: primary?.de ?? false, when: 'week' };
   if (s.spoken?.()) {
-    for (const alt of s.alternatives?.() ?? []) {
+    for (const alt of (s.alternatives?.() ?? []).map((one) => inOurWords(one))) {
       if (alt === text) continue;
       const other = questionOf(alt);
       if (!primary && (other || soundsLikeQuestion(alt))) return read(s, unknown);
