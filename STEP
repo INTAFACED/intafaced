@@ -1,6 +1,6 @@
-await t.go('/markets');
+const nav = await page.locator('nav a, nav button').allInnerTexts(); print(nav);
+await page.getByRole('link',{name:'Markets'}).or(page.getByRole('button',{name:'Markets'})).first().click();
 await t.draws(30);
-print(await t.snap('markets'));
 print(page.url().replace(/^https?:\/\/[^/]+/,''));
-print((await page.locator('body').innerText()).slice(0,2500));
-print(await page.getByRole('button').allInnerTexts());
+print(await t.snap('markets-room'));
+print((await page.locator('body').innerText()).slice(0,1800));
