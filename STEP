@@ -1,5 +1,10 @@
-const ph = await home('phone'); const pg = ph.page;
-await pg.getByRole('button',{name:'Money',exact:true}).last().click(); await pg.waitForTimeout(2500);
-await pg.getByText('Where it lies').first().click().catch(e=>print('no title')); await pg.waitForTimeout(4000);
-await ph.snap('phone-worth-none');
-print((await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
+await pg_close();
+async function pg_close(){}
+const lt = await open('laptop'); const pg = lt.page;
+await lt.go('/money'); await pg.waitForTimeout(3000);
+await lt.snap('laptop-money');
+const info = async()=>print(await pg.evaluate(()=>[...document.querySelectorAll('.stretch')].map(e=>({w:e.offsetWidth,h:e.offsetHeight,t:e.innerText.replace(/\n/g,' '),cls:e.closest('[class*=glass],[class*=columns],.ph')?.className}))));
+await info();
+await lt.go('/'); await pg.waitForTimeout(2000);
+await pg.getByText('Your money',{exact:true}).first().click(); await pg.waitForTimeout(4000);
+await lt.snap('laptop-worth'); await info();
