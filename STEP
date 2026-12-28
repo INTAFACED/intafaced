@@ -1,11 +1,11 @@
-await page.mouse.move(700, 880); await page.locator('.depth [data-price]').filter({visible:true}).first().focus(); await page.keyboard.press('Escape');
+const probe = async (pg, sel) => { const info = await pg.locator(sel).count(); const res=[]; for (let i=0;i<info;i+=3) { const r = pg.locator(sel).nth(i); if (!(await r.isVisible())) continue; const b = await r.boundingBox(); await pg.mouse.move(b.x+20, b.y+b.height/2); await pg.waitForTimeout(400); await pg.mouse.move(b.x+24, b.y+b.height/2); await pg.waitForTimeout(500); res.push([i, Math.round(b.y), await pg.evaluate(() => { const c=document.querySelector('.priceStudy'); return c ? Math.round(c.getBoundingClientRect().top) : null; })]); } return res; };
+print('desk', await probe(page, '.depth [data-price]'));
+await page.mouse.move(700, 880);
 const opened = t.ctx.waitForEvent('page', { timeout: 8000 }).catch(()=>null);
 await page.keyboard.press('Alt+O');
 const w = await opened; if (!w) return 'no window';
-await w.setViewportSize({ width: 360, height: 700 }); await page.waitForTimeout(3000);
-const info = await w.evaluate(() => [...document.querySelectorAll('[data-price]')].map((e,i)=>{ const r=e.getBoundingClientRect(); const hit=document.elementFromPoint(r.left+r.width/2, r.top+r.height/2); return [i, Math.round(r.top), e.contains(hit)?1:0]; }));
-print('rows', info.length, 'reachable', info.filter(a=>a[2]).length, info.filter(a=>[12,38,3,0].includes(a[0])));
-const res = [];
-for (const [i,, ok] of info.filter((a,k)=>a[2] && k%3===0)) { const b = await w.locator('[data-price]').nth(i).boundingBox(); await w.mouse.move(b.x+20, b.y+b.height/2, { steps: 3 }); await page.waitForTimeout(700); res.push([i, Math.round(b.y), await w.evaluate(() => { const c=document.querySelector('.priceStudy'); return c ? Math.round(c.getBoundingClientRect().top) : null; })]); }
-print(res);
+await page.waitForTimeout(3000);
+print('size', await w.evaluate(()=>[innerWidth,innerHeight]));
+print('own window', await probe(w, '[data-price]'));
+print(await w.evaluate(()=>{const rows=[...document.querySelectorAll('[data-price]')]; return [rows[12].outerHTML.slice(0,200), rows[3].outerHTML.slice(0,200)];}));
 await w.close();
