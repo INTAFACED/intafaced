@@ -1,5 +1,2 @@
-await t.snap('desk-now');
-await page.getByRole('button',{name:/^SOL 59|^SOL\s*5/}).first().click().catch(e=>print(e.message.slice(0,200)));
-await page.waitForTimeout(1500);
-await t.snap('desk-sol');
-print(await page.getByText(/(Cross|Isolated) ·/).allInnerTexts());
+print(await t.snap('desk-now2'));
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,1500));
