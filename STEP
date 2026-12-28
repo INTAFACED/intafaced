@@ -1,0 +1,23 @@
+const t = await open('phone');
+const page = t.page;
+await page.setViewportSize({ width: 360, height: 844 });
+print(await t.long('BTC', 1000, { stop: 40000 }));
+const hold = await t.holdBack('orders/open');
+await page.goto('https://app.local-test.invalid/coin/BTC');
+const half = page.getByRole('button', { name: 'Close half', exact: true }).last();
+await half.waitFor({ timeout: 10000 });
+await kit.wait(700);
+const at = () => page.evaluate(() => [...document.querySelectorAll('.c-acts .c-bar button')].map((b) => `${b.innerText.replace(/\s+/g, ' ')} ${b.offsetLeft}+${b.offsetWidth} h${b.scrollHeight}/${b.clientHeight}${b.ariaDisabled ? ' off' : ''}`).join(' | '));
+print('held back: ' + (await at()));
+print(await t.snap('not-yet'));
+const before = await page.getByRole('dialog').count();
+await half.tap({ force: true });
+await kit.wait(500);
+print(`sheets before and after a press on it: ${before}, ${await page.getByRole('dialog').count()}`);
+print(await hold.letGo());
+await kit.wait(4000);
+print('read: ' + (await at()));
+print(await t.snap('ready'));
+const deal = page.getByText(/^(What happened|The whole trade|Look at (this|the) trade|This trade)/).last();
+print('to its own page: ' + (await deal.count()));
+if (await deal.count()) { await deal.tap(); await kit.wait(2500); print(await at()); print(await t.snap('deal')); }
