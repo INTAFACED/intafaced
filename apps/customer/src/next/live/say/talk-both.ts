@@ -5,11 +5,12 @@
  */
 import type { Market, MarketId } from '../../plug';
 import type { Heard, Want } from '../../plug/heard';
-import type { Look, Mine } from './seen';
+import { ONE, type Look, type Mine } from './seen';
 import { ruled, strictly, type Hows, type Ruled } from './talk';
-import { amiss, ruledOut } from './talk-check';
+import { amiss, never, passed, ruledOut } from './talk-check';
+import { repeats, timed, trails } from './talk-later';
 import { minded } from './talk-mine';
-import { guesses, netOf, plainOf, sightOf, widened, type Guess, type Net, type Seen } from './talk-net';
+import { asSaid, guesses, netOf, plainOf, sightOf, widened, type Guess, type Net, type Seen } from './talk-net';
 import { take, type Taken } from './talk-words';
 
 let net: Net | null = null;
@@ -24,7 +25,7 @@ const lately = new Map<string, readonly Guess[]>(),
   FEW = 12;
 function guessed(model: Net, seen: readonly Seen[]): readonly Guess[] {
   const key = seen.map((x) => `${x.key ?? ''}|${x.on.join()}`).join('\n'),
-    had = lately.get(key) ?? guesses(model, seen);
+    had = lately.get(key) ?? guesses([model], seen);
   lately.delete(key);
   lately.set(key, had);
   if (lately.size > FEW) lately.delete(lately.keys().next().value!);
@@ -50,13 +51,23 @@ export interface Looked {
   readonly seen: readonly Seen[];
 }
 export function looked(s: Mine, look: Look, all: readonly Market[], sentence: string, here: MarketId | null): Looked {
-  const taken = widened(minded(s, all, take(sentence, all)), all);
+  const taken = widened(minded(s, all, take(sentence, all), look.mark), all);
   return { taken, seen: sightOf(s, look, all, taken, here) };
 }
+/** Where the name of a market stands among the words. */
+const namedIn =
+  ({ coins }: Taken) =>
+  (id: string): readonly number[] =>
+    coins.flatMap((c, n) => (c.ms.some((m) => m.id.toLowerCase() === id) ? [n] : []));
 const ACT = /^(?:long|short|buy|close\w*|protect|cancel\w*|flip|lever|\w+margin|change|alert)$/,
   /** Of which wish this step is. */
   actOf = (steps: Guess['steps'], i: number): string =>
     String(steps.slice(0, i).findLast((x) => typeof x === 'string' && ACT.test(x)) ?? '');
+/** "All that are down", and then one of them once more by its name: it is closed already. */
+const covered = (w: Want, of: readonly Want[]): boolean =>
+  w.is !== 'ask' &&
+  /^close \S+$/.test(w.line) &&
+  of.some((x) => x.is !== 'ask' && /^close everything(?: except |$)/.test(x.line) && !x.line.split(/[ ,]+/).includes(w.line.slice(6)));
 export function readingOf(s: Mine, look: Look, all: readonly Market[], { taken, seen }: Looked, how: Hows, { steps, p }: Guess): Reading {
   const first = steps[0],
     points = steps.flatMap((x) => (typeof x === 'number' && seen[x]!.fig !== undefined ? [seen[x]!.key!] : [])),
@@ -82,6 +93,10 @@ export function readingOf(s: Mine, look: Look, all: readonly Market[], { taken, 
       words,
       used,
       steps.filter((x): x is string => typeof x === 'string'),
+      (at) => {
+        const f = taken.figures[seen[at]?.fig ?? -1];
+        return f?.is === 'S' ? f.v * 2n === ONE : f?.is === 'C' && f.v === 50n * ONE;
+      },
     )
   )
     return { is: 'unread', heard: null, p, asks: false, odd: [], unused, double };
@@ -90,19 +105,33 @@ export function readingOf(s: Mine, look: Look, all: readonly Market[], { taken, 
     // The same order twice is one: nobody sends it again by saying it again.
     heard = all0 && {
       ...all0,
-      wants: all0.wants.filter((w, i, of) => w.is === 'ask' || of.findIndex((x) => x.is === w.is && x.line === w.line) === i),
+      wants: all0.wants.filter(
+        (w, i, of) =>
+          of.findIndex(
+            (x) => x.is === w.is && (x.is === 'ask' ? w.is === 'ask' && x.words === w.words : w.is !== 'ask' && x.line === w.line),
+          ) === i && !covered(w, of),
+      ),
     };
   if (!heard) return { is: 'unread', heard: null, p, asks: false, odd: [], unused, double };
-  const odd = amiss(
-    s,
-    taken.text,
-    heard.wants,
-    (id) => taken.coins.flatMap((c, n) => (c.ms.some((m) => m.id.toLowerCase() === id) ? [n] : [])),
-    (id) => {
-      const m = all.find((x) => x.id.toLowerCase() === id);
-      return m ? look.mark(m.id) : null;
-    },
-  );
+  if (never(s, asSaid(taken), heard.wants, namedIn(taken))) return { is: 'unread', heard: null, p, asks: false, odd: [], unused, double };
+  if (
+    passed(
+      asSaid(taken),
+      (n) => taken.figures[n]?.v ?? null,
+      heard.wants,
+      (line) => {
+        const m =
+          all.find((x) => line.split(/[ ,]/).includes(x.id.toLowerCase())) ??
+          all.find((x) => x.kind === 'perp' && line.startsWith(`tell me when ${x.base.toLowerCase()} `));
+        return m ? look.mark(m.id) : null;
+      },
+    )
+  )
+    return { is: 'unread', heard: null, p, asks: false, odd: [], unused, double };
+  const odd = amiss(s, asSaid(taken), heard.wants, namedIn(taken), (id) => {
+    const m = all.find((x) => x.id.toLowerCase() === id);
+    return m ? look.mark(m.id) : null;
+  });
   return { is: 'order', heard, p, asks: heard.wants.some((w) => w.is === 'ask'), odd, unused, double };
 }
 
@@ -148,7 +177,18 @@ const FIXES =
   TOLD =
     / (?:he|she|they|his|her|their|er|sie|mate|friend|buddy|bruder|brother|sister|freund|freundin|kumpel|kollege|colleague|boss|wife|husband|frau|mann|says|said|sagt|sagte|meinte|reckons|thinks|thought|told|yesterday|gestern|earlier|vorhin|last|letzte|letzten|letztes|already|schon|just|gerade|was|were|war|waren|had|hatte|haette|did|would|wuerde|should|sollte|could|koennte|might|maybe|vielleicht|if|falls|wenn|when|tomorrow|morgen|later|spaeter|thinking|ueberlege|considering|almost|nearly|fast|beinahe|wish|wuenschte|imagine|remember|wonder|why|warum|what|was|how|wie|who|wer|someone|jemand|people|leute|everyone|alle) /;
 /** The same trade whichever way it is written: a stop as a distance or as the price it comes to, and the coin itself or the bet on it, which the screen decides. */
-const plainly = (h: Heard): string => [...new Set(h.wants.map(saying))].sort().join('|');
+const plainly = (h: Heard, s?: Mine): string => [...new Set(h.wants.flatMap((w) => alike(saying(w), s)))].sort().join('|');
+/** "Close half, stop to entry" is two things, and "all longs" is what "everything except the short" is where there are no others. */
+function alike(line: string, s: Mine | undefined): readonly string[] {
+  const and = /^(close (?:\S+% )?(\S+)), stop to (\S+)$/.exec(line);
+  if (and) return [and[1]!, `${and[2]!} stop ${/^\d/.test(and[3]!) ? Number(and[3]).toPrecision(4) : and[3]!}`];
+  const many = /^close (?:(\S+%) of )?(all longs|all shorts|everything)(?: except (.+))?$/.exec(line);
+  if (!many || !s?.pos.length) return [line];
+  const but = many[3]?.split(/[ ,]+/) ?? [];
+  return s.pos
+    .filter((p) => (many[2] === 'all longs' ? p.dir === 1 : many[2] === 'all shorts' ? p.dir === -1 : true) && !but.includes(p.market))
+    .map((p) => `close ${many[1] ? `${many[1]} ` : ''}${p.market}`);
+}
 function saying(w: Want): string {
   if (w.is === 'ask') return `? ${w.words}`;
   const line = w.line.replace(/-USDC\b/g, '-PERP').replace(/\bbuy /g, 'long ');
@@ -163,10 +203,21 @@ function saying(w: Want): string {
 const questions = (h: Heard): boolean => h.wants.some((w) => w.is === 'ask');
 
 /** Everything the sentence could mean, each with what is known of it. */
-export function weighs({ heard: said, behind }: Ruled, readings: readonly Reading[], text: string): readonly Weighed[] {
-  const rules = !said ? 'null' : !said.wants.length ? 'none' : !questions(said) ? 'order' : behind && !questions(behind) ? 'doubt' : 'ask',
-    theirs = rules === 'order' ? plainly(said!) : rules === 'doubt' ? plainly(behind!) : null,
-    of = (is: Reading['is'], heard: Heard | null): string => (is === 'order' ? plainly(heard!) : is),
+export function weighs({ heard: said, behind }: Ruled, readings: readonly Reading[], text: string, s?: Mine): readonly Weighed[] {
+  const rules =
+      (!said || !said.wants.length) && behind && !questions(behind)
+        ? 'doubt'
+        : !said
+          ? 'null'
+          : !said.wants.length
+            ? 'none'
+            : !questions(said)
+              ? 'order'
+              : behind && !questions(behind)
+                ? 'doubt'
+                : 'ask',
+    theirs = rules === 'order' ? plainly(said!, s) : rules === 'doubt' ? plainly(behind!, s) : null,
+    of = (is: Reading['is'], heard: Heard | null): string => (is === 'order' ? plainly(heard!, s) : is),
     fix = FIXES.test(` ${text} `),
     kinds = new Map<string, { r: Reading; p: number }>();
   for (const r of readings) {
@@ -228,11 +279,13 @@ export function weighs({ heard: said, behind }: Ruled, readings: readonly Readin
 }
 /** How much each of `KNOWN` counts, what stands against all of them, and how sure one has to be before it is offered. */
 const BY: readonly number[] = [
-    0.21, 0.32, 0.52, 1.47, 0.11, 0.52, 0.43, -0.33, -0.89, -0.34, -0.05, -0.47, -0.2, -1.57, -0.02, 0.3, -0.07, 0.82, 1.24, 0.17, -0.75,
-    -0.61, -0.48,
+    0.22, 0.6, 0.7, 1.3, 0.51, 0.66, 0.25, -0.62, -0.49, -0.09, -0.23, -0.75, -0.44, -2.11, -0.39, 0.2, -0.22, 0.64, 0.56, 0.19, -0.39,
+    0.13, -0.02,
   ],
-  NONE_OF_THEM = -1.6,
-  SURE = 0.6;
+  NONE_OF_THEM = -1.8,
+  SURE = 0.7,
+  /** Where the rules found nothing to do at all. */
+  SURE_ALONE = 0.8;
 const UNREAD = /(?:still being|can’t be) read|^Checking what/,
   early = (w: Want): boolean =>
     w.is === 'ask' ? UNREAD.test(w.words) : w.is === 'order' && w.said.problems.some((p) => UNREAD.test(p.words));
@@ -244,17 +297,18 @@ const SUM = / N\d+ M\d+ (?:in|to|into|nach|as) (?:usd|usdt|usdc|dollars?|eur|eur
 /** Neither of them is sure. */
 const AGAIN: Heard = { wants: [{ is: 'ask', words: 'I’m not sure I got that right. Say it once more, shorter.', next: [] }], sure: 2 };
 
-export function settle(rules: Ruled, readings: readonly Reading[], text: string): Heard | null {
+export function settle(rules: Ruled, readings: readonly Reading[], text: string, s?: Mine): Heard | null {
   const said = rules.heard,
-    all = weighs(rules, readings, text),
+    all = weighs(rules, readings, text, s),
     score = all.map((x) => Math.exp(x.known.reduce((sum, v, i) => sum + v * BY[i]!, 0))),
     whole = score.reduce((a, b) => a + b, Math.exp(NONE_OF_THEM)),
     best = score.indexOf(Math.max(...score)),
     one = all[best]!,
-    sure = score[best]! / whole;
+    sure = score[best]! / whole,
+    needs = one.known[KNOWN.indexOf('clash_none')] ? SURE_ALONE : SURE;
   // A question of the rules says what is missing. Where they found nothing to do, only something that looks like a wish is asked back.
-  if (said && !said.wants.length && said.sure === 2 && sure < SURE) return said;
-  if (sure < SURE || one.is === 'unread' || one.is === 'ask')
+  if (said && !said.wants.length && said.sure === 2 && sure < needs) return said;
+  if (sure < needs || one.is === 'unread' || one.is === 'ask')
     return said?.wants.length ? (questions(said) ? said : AGAIN) : one.is !== 'none' && sure > 0.4 ? AGAIN : said;
   // Nothing in it is a wish: what the rules say to it, or nothing. That something can't be done here is said all the same.
   if (one.is === 'none') return !said?.wants.length || said.wants.some(cannot) ? said : { wants: [], sure: 0 };
@@ -262,8 +316,11 @@ export function settle(rules: Ruled, readings: readonly Reading[], text: string)
   const [mine, theirs] = [one.heard!.wants, said?.wants ?? []],
     asked = theirs[0]?.is === 'ask' ? theirs[0].words : theirs[0]?.is === 'order' ? theirs[0].said.problems[0]?.words : undefined;
   if (mine.length === 1 && theirs.length === 1 && asked?.startsWith('How much') && openOf(mine[0]!) === 'size') return said;
+  // "200 solana", which is more than they have: so many of it, or dollars?
+  if (mine.length === 1 && theirs.length === 1 && asked && COINS_OR_DOLLARS.test(asked)) return said;
   return one.heard;
 }
+const COINS_OR_DOLLARS = /^[\d.]+ \S+, or \$[\d.]+(?: of it)?\?$/;
 /** What a trade still misses. */
 const openOf = (w: Want): 'size' | 'stop' | null =>
   w.is !== 'order'
@@ -276,16 +333,40 @@ const openOf = (w: Want): 'size' | 'stop' | null =>
         ? 'size'
         : 'stop';
 
+/** What the rules read, without what nobody may offer. */
+export function rulesOf(s: Mine, { heard, behind }: Ruled, { taken }: Looked): Ruled {
+  const bad = (h: Heard | null): boolean => !!h && never(s, asSaid(taken), h.wants, namedIn(taken));
+  return bad(heard) ? { heard: AGAIN, behind: null } : { heard, behind: bad(behind) ? null : behind };
+}
 /** Null: nothing in it is about an order, and it isn't a sentence either. */
 export function hear(s: Mine, look: Look, all: readonly Market[], sentence: string, how: Hows): Heard | null {
-  const rules = ruled(s, look, all, sentence, how);
+  const first = ruled(s, look, all, sentence, how);
   // A name to look for, a room, a payment: no sentence about a trade, and nothing for the model. And what can't be read yet can't be judged yet.
-  if (!net || !rules.heard || sentence.length > 700 || rules.heard.wants.some(early)) return rules.heard;
-  const sight = looked(s, look, all, sentence, how.here ?? null);
-  if (sight.seen.length > 160 || SUM.test(sight.taken.text)) return rules.heard;
-  return settle(
-    rules,
-    guessed(net, sight.seen).map((g) => readingOf(s, look, all, sight, how, g)),
-    sight.taken.text,
+  if (!first.heard || first.heard.wants.some(early)) return first.heard;
+  const sight = looked(s, look, all, sentence, how.here ?? null),
+    rules = rulesOf(s, first, sight);
+  const model = net;
+  if (!model || sentence.length > 700) return able(rules.heard, asSaid(sight.taken));
+  if (sight.seen.length > 160 || SUM.test(sight.taken.text)) return able(rules.heard, asSaid(sight.taken));
+  return able(
+    settle(
+      rules,
+      guessed(model, sight.seen).map((g) => readingOf(s, look, all, sight, how, g)),
+      asSaid(sight.taken),
+      s,
+    ),
+    asSaid(sight.taken),
   );
+}
+/** "Close my trades at 5pm": nothing here waits for a time, and closing them now isn't what was asked. The same for a stop that follows the price. */
+function able(heard: Heard | null, said: string): Heard | null {
+  if (!heard?.wants.some((w) => w.is === 'ask' || !w.line.startsWith('tell me '))) return heard;
+  if (heard.wants.some(cannot)) return heard;
+  const ask = (words: string, next: readonly string[]): Heard => ({ wants: [{ is: 'ask', words, next: [...next] }], sure: 2 });
+  if (timed(said)) return ask('An order can wait for a price here, not for a time.', []);
+  if (repeats(said)) return ask('An order that repeats itself isn’t possible here.', []);
+  const stops = heard.wants.flatMap((w) => (w.is !== 'ask' && / stop /.test(w.line) ? [w.line] : []));
+  if (trails(said) && (stops.length || heard.wants.every((w) => w.is === 'ask')))
+    return ask('A stop that follows the price isn’t possible here.', stops);
+  return heard;
 }

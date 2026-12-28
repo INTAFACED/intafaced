@@ -89,6 +89,12 @@ export function widened(given: Taken, all: readonly Market[] = []): Taken {
   });
   return { ...given, text, figures, coins };
 }
+/** The words again that are hardly ever the name: "I'm not selling" is about no coin. */
+export const asSaid = ({ text, coins }: Taken): string =>
+  text.replace(/ M(\d+)(?= )/g, (hit, n: string) => {
+    const { said } = coins[Number(n)]!;
+    return /^\?(?:not|move|safe|people|pump|cake|flow|sand|mask)$/.test(said) ? ` ${said.slice(1)}` : hit;
+  });
 
 const LN = (a: Amount, b: Amount): number => Math.log(Number(a) / Number(b));
 const STEPS = [-2, -0.7, -0.25, -0.11, -0.035, -0.003, 0.003, 0.035, 0.11, 0.25, 0.7, 2];
@@ -288,7 +294,7 @@ const ACTS =
     lever: ['lev'],
     addmargin: ['usd'],
     takemargin: ['usd'],
-    change: ['at'],
+    change: ['at', 'usd', 'coins'],
     alert: ['at', 'up', 'down', 'uppc', 'downpc'],
   },
   FIXED: Readonly<Record<string, readonly string[]>> = {
@@ -482,10 +488,15 @@ export interface Guess {
   /** How sure it is of all of it. */
   readonly p: number;
 }
+/** What a layer kept of the steps before. */
+interface Kept {
+  readonly k: Float32Array;
+  readonly v: Float32Array;
+}
 interface Path extends Guess {
   readonly at: { readonly is: 'act' | 'mk' | 'arg' | 'val'; readonly act: string; readonly arg: string; readonly used: readonly string[] };
-  /** What each layer kept of the steps before. */
-  readonly past: readonly { readonly k: Float32Array; readonly v: Float32Array }[];
+  /** Of each model, each of its layers. */
+  readonly past: readonly (readonly Kept[])[];
 }
 /** A path that is this much less likely than the best one isn't followed. */
 const LOST = 0.01,
@@ -496,8 +507,8 @@ const joined = (a: Float32Array, b: Float32Array): Float32Array => {
   out.set(b, a.length);
   return out;
 };
-/** What the sentence could mean, the likeliest first. */
-export function guesses(net: Net, seen: readonly Seen[], most = 5): Guess[] {
+/** What one model made of the sentence before it writes, and how much each next step then has for it. */
+function reads(net: Net, seen: readonly Seen[]) {
   const { wide: d, narrow: e, t } = net,
     n = seen.length,
     told = seen.filter((x) => !x.own).length,
@@ -520,36 +531,60 @@ export function guesses(net: Net, seen: readonly Seen[], most = 5): Guess[] {
   const mem = norm(x, n, d, t['ne.weight']!, t['ne.bias']!),
     points = lin(mem, n, d, t['pk.weight']!, t['pk.bias'], d),
     put = lin(mem, n, d, t['pin.weight']!, t['pin.bias'], d),
-    sides = Array.from({ length: net.layers.dec }, (_, l) => {
+    sides = Array.from({ length: net.layers.dec }, (_, l): Kept => {
       const kv = lin(mem, n, d, t[`dec.${l}.ck.weight`]!, t[`dec.${l}.ck.bias`], 2 * d);
       return { k: cut(kv, n, d, 2, 0), v: cut(kv, n, d, 2, 1) };
-    });
+    }),
+    none = new Float32Array(0);
+  return {
+    start: sides.map((): Kept => ({ k: none, v: none })),
+    /** One step further: how much there is for each of `open`, and what to keep. */
+    step(
+      steps: readonly Step[],
+      kept: readonly Kept[],
+      open: readonly Step[],
+    ): { readonly said: readonly number[]; readonly past: readonly Kept[] } {
+      const turn = steps.length,
+        last = steps.at(-1) ?? '<s>',
+        past: Kept[] = [];
+      let y: Float32Array =
+        typeof last === 'number' ? put.slice(last * d, last * d + d) : t['g.weight']!.slice(WORD.get(last)! * d, WORD.get(last)! * d + d);
+      for (const [l, side] of sides.entries()) {
+        const w = (name: string): Float32Array => t[`dec.${l}.${name}`]!,
+          a = lin(norm(y, 1, d, w('n1.weight'), w('n1.bias')), 1, d, w('q.weight'), w('q.bias'), 3 * d),
+          back = w('back.weight'),
+          f = w('f1.bias').length,
+          k = joined(kept[l]!.k, a.subarray(d, 2 * d)),
+          v = joined(kept[l]!.v, a.subarray(2 * d, 3 * d));
+        past.push({ k, v });
+        const own = attend(a.subarray(0, d), 1, k, v, turn + 1, d, (h, _, j) => back[Math.min(31, turn - j) * HEADS + h]!);
+        y = plus(y, lin(own, 1, d, w('o.weight'), w('o.bias'), d));
+        const asks = lin(norm(y, 1, d, w('n2.weight'), w('n2.bias')), 1, d, w('cq.weight'), w('cq.bias'), d);
+        y = plus(y, lin(attend(asks, 1, side.k, side.v, n, d), 1, d, w('co.weight'), w('co.bias'), d));
+        const mid = lin(norm(y, 1, d, w('n3.weight'), w('n3.bias')), 1, d, w('f1.weight'), w('f1.bias'), f).map(gelu);
+        y = plus(y, lin(mid, 1, f, w('f2.weight'), w('f2.bias'), d));
+      }
+      y = norm(y, 1, d, t['nd.weight']!, t['nd.bias']!);
+      const words = lin(y, 1, d, t['out.weight']!, t['out.bias'], WORDS.length),
+        aim = lin(y, 1, d, t['pq.weight']!, t['pq.bias'], d),
+        said = open.map((o) => {
+          if (typeof o === 'string') return words[WORD.get(o)!]!;
+          let sum = 0;
+          for (let k = 0; k < d; k++) sum += aim[k]! * points[o * d + k]!;
+          return sum / Math.sqrt(d);
+        }),
+        top = Math.max(...said),
+        all = said.reduce((sum, b) => sum + Math.exp(b - top), 0);
+      return { said: said.map((one) => Math.exp(one - top) / all), past };
+    },
+  };
+}
+/** What the sentence could mean, the likeliest first. Each step is weighed by all of the models, and one that only one of them would take counts for less. */
+export function guesses(nets: readonly Net[], seen: readonly Seen[], most = 5): Guess[] {
+  const all = nets.map((net) => reads(net, seen));
   /** The path one step further, in every way that is likely enough. */
   const further = (path: Path): Path[] => {
     const { steps, at } = path,
-      turn = steps.length,
-      last = steps.at(-1) ?? '<s>',
-      past: { k: Float32Array; v: Float32Array }[] = [];
-    let y: Float32Array =
-      typeof last === 'number' ? put.slice(last * d, last * d + d) : t['g.weight']!.slice(WORD.get(last)! * d, WORD.get(last)! * d + d);
-    for (const [l, side] of sides.entries()) {
-      const w = (name: string): Float32Array => t[`dec.${l}.${name}`]!,
-        a = lin(norm(y, 1, d, w('n1.weight'), w('n1.bias')), 1, d, w('q.weight'), w('q.bias'), 3 * d),
-        back = w('back.weight'),
-        f = w('f1.bias').length,
-        k = joined(path.past[l]!.k, a.subarray(d, 2 * d)),
-        v = joined(path.past[l]!.v, a.subarray(2 * d, 3 * d));
-      past.push({ k, v });
-      const own = attend(a.subarray(0, d), 1, k, v, turn + 1, d, (h, _, j) => back[Math.min(31, turn - j) * HEADS + h]!);
-      y = plus(y, lin(own, 1, d, w('o.weight'), w('o.bias'), d));
-      const asks = lin(norm(y, 1, d, w('n2.weight'), w('n2.bias')), 1, d, w('cq.weight'), w('cq.bias'), d);
-      y = plus(y, lin(attend(asks, 1, side.k, side.v, n, d), 1, d, w('co.weight'), w('co.bias'), d));
-      const mid = lin(norm(y, 1, d, w('n3.weight'), w('n3.bias')), 1, d, w('f1.weight'), w('f1.bias'), f).map(gelu);
-      y = plus(y, lin(mid, 1, f, w('f2.weight'), w('f2.bias'), d));
-    }
-    y = norm(y, 1, d, t['nd.weight']!, t['nd.bias']!);
-    const words = lin(y, 1, d, t['out.weight']!, t['out.bias'], WORDS.length),
-      aim = lin(y, 1, d, t['pq.weight']!, t['pq.bias'], d),
       open: Step[] =
         at.is === 'act'
           ? ACTS.filter((a) => a !== 'end' || at.used.length)
@@ -560,18 +595,12 @@ export function guesses(net: Net, seen: readonly Seen[], most = 5): Guess[] {
               : [...(FIXED[at.arg] ?? ['X'])];
     if (at.is === 'mk' || at.arg === 'by') for (const [i, s] of seen.entries()) if (s.coin !== undefined || s.own) open.push(i);
     if (at.is === 'val' && at.arg !== 'by') for (const [i, s] of seen.entries()) if (s.fig !== undefined) open.push(i);
-    const said = open.map((o) => {
-        if (typeof o === 'string') return words[WORD.get(o)!]!;
-        let sum = 0;
-        for (let k = 0; k < d; k++) sum += aim[k]! * points[o * d + k]!;
-        return sum / Math.sqrt(d);
-      }),
-      top = Math.max(...said),
-      all = said.reduce((a, b) => a + Math.exp(b - top), 0),
+    const each = all.map((one, k) => one.step(steps, path.past[k]!, open)),
+      past = each.map((x) => x.past),
       // The same market or the same figure, wherever it stands, is one answer.
       same = new Map<string, { p: number; best: number; o: Step }>();
     for (const [i, o] of open.entries()) {
-      const q = Math.exp(said[i]! - top) / all,
+      const q = each.reduce((sum, x) => sum + x.said[i]!, 0) / each.length,
         key = typeof o === 'string' ? o : (seen[o]!.key ?? `#${o}`),
         was = same.get(key);
       same.set(key, was ? { p: was.p + q, best: Math.max(was.best, q), o: q > was.best ? o : was.o } : { p: q, best: q, o });
@@ -592,9 +621,8 @@ export function guesses(net: Net, seen: readonly Seen[], most = 5): Guess[] {
                 : { ...at, is: 'val', arg: got.o as string, used: [...at.used, got.o as string] },
       }));
   };
-  const none = new Float32Array(0),
-    whole: Path[] = [];
-  let open: Path[] = [{ steps: [], p: 1, at: { is: 'act', act: '', arg: '', used: [] }, past: sides.map(() => ({ k: none, v: none })) }];
+  const whole: Path[] = [];
+  let open: Path[] = [{ steps: [], p: 1, at: { is: 'act', act: '', arg: '', used: [] }, past: all.map((one) => one.start) }];
   for (let turn = 0; turn < LONGEST && open.length; turn++) {
     const next = open.flatMap(further),
       over = (x: Path): boolean => /^(?:end|none|ask)$/.test(String(x.steps.at(-1)));
@@ -804,7 +832,12 @@ export function plainOf(
     else if (act === 'lever') texts.push(`set the leverage of ${m} to ${times(get('lev'))}`);
     else if (act === 'addmargin') texts.push(`add ${sum(get('usd'))} margin to ${m}`);
     else if (act === 'takemargin') texts.push(`remove ${sum(get('usd'))} margin from ${m}`);
-    else if (act === 'change') texts.push(`move the ${m} order to ${level(get('at'))}`);
+    else if (act === 'change')
+      texts.push(
+        has('at')
+          ? `move the ${m} order to ${level(get('at'))}`
+          : `change the size of the ${m} order to ${has('usd') ? sum(get('usd')) : has('coins') ? `${count(get('coins'))} coins` : 'nothing'}`,
+      );
     else if (act === 'alert')
       texts.push(`tell me when ${m}${has('at') ? ` hits ${level(get('at'))}` : when.replace(/ when (?:it|M\d+)/, '')}`);
   }

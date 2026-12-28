@@ -9,6 +9,7 @@ import { kindOf, read, wayOf, type Act, type Aim, type Group, type Mark, type Wh
 import { amiss } from './talk-check';
 import { CHATTER } from './talk-chatter';
 import { bareOf, otherwise } from './talk-phrases';
+import { without } from './talk-asides';
 import { minded } from './talk-mine';
 import { take, UNLISTED, type Figure, type Taken } from './talk-words';
 import { div, mul, ONE, parse, posOf, text, toStep, ZERO, type Amount, type Look, type Mine, type Pos } from './seen';
@@ -1502,9 +1503,18 @@ export interface Ruled {
 export const talk = (s: Mine, look: Look, all: readonly Market[], sentence: string, how: Hows): Heard | null =>
   ruled(s, look, all, sentence, how).heard;
 export function ruled(s: Mine, look: Look, all: readonly Market[], sentence: string, how: Hows): Ruled {
-  const plain = (heard: Heard | null): Ruled => ({ heard, behind: null });
-  if (sentence.length > 1200) return plain(null);
-  const taken = minded(s, all, trimmed(take(sentence, all))),
+  if (sentence.length > 1200) return { heard: null, behind: null };
+  const taken = minded(s, all, trimmed(take(sentence, all)), look.mark),
+    whole = ruling(s, look, all, sentence, taken, how),
+    asks = (h: Heard | null): boolean => !h?.wants.length || h.wants.some((w) => w.is === 'ask'),
+    rest = asks(whole.heard) && asks(whole.behind) ? without(taken.text) : null;
+  if (!rest) return whole;
+  // What it is without a remark beside it: said only where somebody else hears the same in all of it.
+  const alone = ruling(s, look, all, sentence, { ...taken, text: rest }, how).heard;
+  return asks(alone) ? whole : { heard: whole.heard, behind: alone };
+}
+function ruling(s: Mine, look: Look, all: readonly Market[], sentence: string, taken: Taken, how: Hows): Ruled {
+  const plain = (heard: Heard | null): Ruled => ({ heard, behind: null }),
     first = attempt(s, look, all, taken, how);
   // Read elsewhere, or a word or two that nobody here knows.
   const one = (text: string): Attempt | null => {
@@ -2654,15 +2664,8 @@ function reading(
       bases = [...new Set(ms.map((m) => m.base))];
     let base = bases[0]!;
     if (bases.length > 1) {
-      const prices = [x.limit?.fig, levelFig(x.stop), levelFig(x.target), x.when?.fig].filter(some).filter((i) => figures[i]!.is !== 'C'),
-        mine = bases.filter((b) => s.pos.some((p) => look.market(p.market)?.base === b)),
-        fits = bases.filter((b) => {
-          const m = ms.find((y) => y.base === b),
-            p = m && look.mark(m.id);
-          return !!p && prices.every((i) => value(i) * 10n > p * 9n && value(i) * 10n < p * 11n);
-        });
-      if (prices.length && fits.length === 1) base = fits[0]!;
-      else if (mine.length === 1 && !openings) base = mine[0]!;
+      const mine = bases.filter((b) => s.pos.some((p) => look.market(p.market)?.base === b));
+      if (mine.length === 1 && !openings) base = mine[0]!;
       else if (has || x.stop || x.target || x.tell || money) {
         sure = 2;
         return ask(
@@ -3552,7 +3555,7 @@ function reading(
         // "Close btc 50": dollars, coins or percent.
         if (n.is === 'N' && n.before === 'M' && !COUNTED.test(n.after) && v >= ONE && v <= 100n * ONE)
           return ask(`${text(v)}${v <= whole ? ` ${m.base}` : ' dollars'} of it, or ${text(v)} %?`, `close ${text(v)}% of ${nameOf(id)}`);
-        if (n.after === 'M' && v > whole && v < 200n * ONE)
+        if (n.is === 'N' && v > whole && v < (n.after === 'M' ? 200n : 20n) * ONE)
           return ask(`You hold ${text(whole)} ${m.base}. How much of it?`, `close half of ${nameOf(id)}`);
         const coinsLike = v <= whole || n.after === 'M' || /^(?:coins?|shares?|stueck|tokens?|aktien?|of|davon)$/.test(n.after);
         if (coinsLike && v * 1n > whole && !/^(?:M|coins?|shares?|stueck|aktien?)$/.test(n.after)) part = `$${text(v)}`;
@@ -3969,6 +3972,30 @@ function reading(
     const y = some1[0]!,
       m = look.market(y.market),
       p = look.mark(y.market);
+    if (x.size && !x.limit && m && p !== null && y.id && y.price) {
+      // Another size for it. Dollars become coins at its own price, and never more than was said.
+      const f = figures[x.size.fig]!,
+        rests = parse(y.price)!;
+      if (!x.size.free && f.v * 4n > p && f.v < p * 4n) return ask(`At ${text(f.v)}, or $${text(f.v)} worth of ${m.base}?`);
+      const coins =
+        f.is === 'D'
+          ? false
+          : f.v < ONE || new RegExp(` N${x.size.fig} (?:coins?|M\\d+) `).test(line0())
+            ? true
+            : f.v >= 10n * ONE && rests > 100n * ONE
+              ? false
+              : null;
+      if (coins === null) return ask(`${text(f.v)} ${m.base}, or $${text(f.v)}?`);
+      const step = parse(m.sizeStep) ?? ONE,
+        v = ((coins ? f.v : div(f.v, rests)) / step) * step;
+      if (v <= ZERO) return ask(`That is less than the smallest size of ${m.base}. How much?`);
+      wants.push({
+        is: 'order',
+        line: `size ${nameOf(y.market)} order to ${text(v)}${coins ? '' : ` for $${text(f.v)}`}`,
+        said: { draft: { do: 'change order', orderId: y.id, size: text(v) }, parts: [], problems: [], next: [] },
+      });
+      return;
+    }
     if (!m || p === null || !y.id || !x.limit) return ask('To which price?');
     const v = priceAt(x.limit.fig, m, p / 4n, p * 4n);
     if (v === null) return ask(`${text(value(x.limit.fig))} is far from the price of ${m.base}. Which price?`);

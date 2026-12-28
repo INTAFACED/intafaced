@@ -46,17 +46,17 @@ export const flat = (w: string): string =>
 const table = (t: string): ReadonlyMap<string, bigint> =>
   new Map(t.split(' ').map((x) => [x.slice(0, x.indexOf(':')), BigInt(x.slice(x.indexOf(':') + 1))]));
 const EN = table(
-    'zero:0 oh:0 one:1 two:2 three:3 four:4 five:5 six:6 seven:7 eight:8 nine:9 ten:10 eleven:11 twelve:12 thirteen:13 fourteen:14 fifteen:15 sixteen:16 seventeen:17 eighteen:18 nineteen:19 twenty:20 thirty:30 forty:40 fourty:40 fifty:50 sixty:60 seventy:70 eighty:80 ninety:90',
+    'zero:0 oh:0 one:1 two:2 three:3 four:4 five:5 six:6 seven:7 eight:8 nine:9 ten:10 eleven:11 twelve:12 thirteen:13 fourteen:14 fifteen:15 sixteen:16 seventeen:17 eighteen:18 nineteen:19 twenty:20 thirty:30 forty:40 fourty:40 fifty:50 sixty:60 seventy:70 eighty:80 ninety:90 fiddy:50 fitty:50',
   ),
   DE = table(
     'null:0 ein:1 eins:1 eine:1 einen:1 einem:1 zwei:2 zwo:2 drei:3 vier:4 fuenf:5 funf:5 sechs:6 sieben:7 acht:8 neun:9 zehn:10 elf:11 zwoelf:12 zwolf:12 dreizehn:13 vierzehn:14 fuenfzehn:15 funfzehn:15 sechzehn:16 siebzehn:17 achtzehn:18 neunzehn:19 zwanzig:20 dreissig:30 vierzig:40 fuenfzig:50 funfzig:50 fuffzig:50 sechzig:60 siebzig:70 achtzig:80 neunzig:90',
   ),
-  /** One word for a whole amount of dollars. "A tenner" is ten pounds, and so is other money. */
+  /** One word for a whole amount of dollars. */
   SLANG = table(
-    'zwanzger:20 fuchzger:50 fuffzger:50 fuenfzger:50 hundater:100 hunner:100 hunderterl:100 hunni:100 hunderter:100 hundo:100 fuffi:50 fuffziger:50 fuenfziger:50 zwanni:20 zwanziger:20 zehner:10 tausender:1000',
+    'heiermann:5 zwanzger:20 fuchzger:50 fuffzger:50 fuenfzger:50 hundater:100 hunner:100 hunderterl:100 hunni:100 hunderter:100 hundo:100 fuffi:50 fuffziger:50 fuenfziger:50 zwanni:20 zwanziger:20 zehner:10 tausender:1000',
   ),
   MANY = table(
-    'hundred:100 hundreds:100 hundert:100 hunner:100 hunners:100 hunnis:100 hunnies:100 hundos:100 hunderter:100 tausender:1000 tausenders:1000 hunda:100 thoosand:1000 thou:1000 thousand:1000 grand:1000 k:1000 tausend:1000 mille:1000 riesen:1000 rack:1000 racks:1000 band:1000 bands:1000 thousands:1000 million:1000000 millions:1000000 millionen:1000000 mio:1000000 mil:1000000',
+    'hundred:100 hundreds:100 hunnid:100 hunned:100 hunnit:100 hundert:100 hunner:100 hunners:100 hunnis:100 hunnies:100 hundos:100 hunderter:100 tausender:1000 tausenders:1000 hunda:100 thoosand:1000 thou:1000 thousand:1000 grand:1000 k:1000 tausend:1000 mille:1000 riesen:1000 rack:1000 racks:1000 band:1000 bands:1000 thousands:1000 million:1000000 millions:1000000 millionen:1000000 mio:1000000 mil:1000000',
   );
 const NINE = 'ein|zwei|drei|vier|fuenf|sechs|sieben|acht|neun';
 /** "Zwoahundert", "fuchzg", "siebenavierzg": the same numbers as people say them in the south. */
@@ -115,7 +115,9 @@ const SAID: Readonly<Record<string, string>> = Object.fromEntries(
 const SOUTH =
   /^(?:ned|nei|zua|glei|wia|oida|koan?|kan|kane|ziagst|ziag|drah|drahst|mog|hob|hod|sagn|sogn|verliern|zwoa\w*|zwa(?:hundert|tausend)\w*|\w+a(?:vierz|fuch|dreiss|zwanz|sech|siebz|achtz|neunz)i?g\w*|fuch?z\w*|fuffzg|vierzg|dreissg|hundertfu\w+zg|amoi|amal|obi|obigeht|aussi|eini|eam|eana|zruck\w*|schwoger|de|mei|wennst|kriagt|drunt|kummt)$/;
 /** "Dreifachem", "zehnfach". */
-const TIMES: ReadonlyMap<string, bigint> = table('einfach:1 doppelt:2 zweifach:2 zwofach:2 dreifach:3 double:2 triple:3 twofold:2');
+const TIMES: ReadonlyMap<string, bigint> = table(
+  'einfach:1 doppelt:2 zweifach:2 zwofach:2 dreifach:3 double:2 triple:3 twofold:2 threefold:3 fourfold:4 fivefold:5 tenfold:10 twentyfold:20',
+);
 function fold(w: string): bigint | null {
   const x = /^(.+?)fach(?:e[rmnso]?)?$/.exec(w);
   return x ? german(x[1]!) : null;
@@ -160,9 +162,9 @@ const PARTS: Readonly<Record<string, readonly [bigint, bigint]>> = {
 };
 
 const DOLLARS =
-    /^(?:\$|usd|usdc|usdt|kroeten|maeuse|tacken|flocken|piepen|moneten|dollars?|doll?ers?|dolla|dollah?s|dollarn|bucks?|bux|greenbacks|dollarz)$/,
+    /^(?:\$|usd|usdc|usdt|kroeten|maeuse|tacken|flocken|piepen|moneten|oecken|oekken|ocken|smackers|smackeroos|clams|bones|simoleons|dollars?|doll?ers?|dolla|dollah?s|dollarn|bucks?|bux|greenbacks|dollarz)$/,
   PERCENT = /^(?:%|percent|percents|prozent|prozente|pct|procent|prozentig\w*|perzent)$/,
-  FOREIGN = new RegExp(`^(?:[€£¥₹₩₿]|${FOREIGN_WORDS}|stutz|fraenkli|euronen|teuro|quids|chf|tenner|fiver|pfuende?|cad|aud)$`, 'i'),
+  FOREIGN = new RegExp(`^(?:[€£¥₹₩₿]|${FOREIGN_WORDS}|stutz|fraenkli|euronen|teuro|quids|chf|pfuende?|cad|aud)$`, 'i'),
   TIMEWORD =
     /^(?:minutes?|mins?|minuten?|hours?|hrs?|stunden?|std|days?|tage?n?|weeks?|wochen?|months?|monate?n?|years?|jahre?n?|yrs?|pm|uhr|oclock|seconds?|secs?|sekunden?)$/,
   CENTS = /^(?:cents?|ct|cts|penn(?:y|ies))$/;
@@ -203,19 +205,19 @@ interface Piece {
 
 /** Words that sound or are written like a market. `~`: also an ordinary word, so it counts only where a market has to stand. */
 const ALSO: Readonly<Record<string, string>> = Object.fromEntries(
-  `BTC bitte coin,bid coin,bitte koin,bitte coins,bee tea sea,~koenigscoin,b t see,bitcoin,bitcoins,bitkoin,bitkoins,bitcoyn,bitcorn,bidcoin,bitcon,bitcion,bticoin,bit coin,bit coins,bit corn,bitt coin,bit con,big coin,beat coin,bitcoing,btcs,b t c,bee tee cee,~bitty,xbt,btcusd,btcusdt,bitcoinposition,bitcointrade
-ETH eter,aeter,aether,eterr,etha,ee tee aitch,e tee h,a theory um,e theory um,etherreum,ethereum,etherium,etherum,ethirium,etherem,ethereums,etheriums,eterium,ethereon,aetherium,aether,ether,ethers,eths,eath,eath,~eat,e t h,ethusd,ethusdt,~either,ethereumposition,ethertrade,etherposition,~ethel,ethernet,etherion
-SOL solaner,~sohle,~sohlen,es oh el,s oh l,ass oh el,solana,solanas,solano,salana,solona,solanna,selana,zolana,sols,~sole,~soul,~soll,~souls,~saul,~solar,~sohl,s o l,solanaposition,~seoul,~so lana
+  `BTC beat c,beat koin,bittkeun,bitkeun,bittcoin,bid koin,bitte koyn,bitte coin,bid coin,bitte koin,bitte coins,bee tea sea,~koenigscoin,b t see,bitcoin,bitcoins,bitkoin,bitkoins,bitcoyn,bitcorn,bidcoin,bitcon,bitcion,bticoin,bit coin,bit coins,bit corn,bitt coin,bit con,big coin,beat coin,bitcoing,btcs,b t c,bee tee cee,~bitty,xbt,btcusd,btcusdt,bitcoinposition,bitcointrade
+ETH ~heath,~ethan,etheer,eter,aeter,aether,eterr,etha,ee tee aitch,e tee h,a theory um,e theory um,etherreum,ethereum,etherium,etherum,ethirium,etherem,ethereums,etheriums,eterium,ethereon,aetherium,aether,ether,ethers,eths,eath,eath,~eat,e t h,ethusd,ethusdt,~either,ethereumposition,ethertrade,etherposition,~ethel,ethernet,etherion
+SOL ~sauna,~salon a,so lanna,sollana,sollanna,soolana,solaner,~sohle,~sohlen,es oh el,s oh l,ass oh el,solana,solanas,solano,salana,solona,solanna,selana,zolana,sols,~sole,~soul,~soll,~souls,~saul,~solar,~sohl,s o l,solanaposition,~seoul,~so lana
 HYPE ~heip,~heipe,~haipp,~heib,~hybrid,hyperliquid,hype,hyper liquid,hyperliquide,hypes,hiper liquid,~hipe,~hyp,~hyper,hyper liquids,~hybe,~haip,~haipe
 XRP x are pee,x are p,ex are p,ex r p,x ar p,ex arr pee,x r pee,ex ar pee,x arpee,ripple,ripples,x r p,xrps,~rippel,ex are pee,x rp,xr p
-DOGE ~dosch,~dotsch,~dodsch,doge,hunde coin,hundecoin,hundemuenze,dogecoin,doge coin,dosch coin,doschcoin,dodsch coin,dotsch coin,dosh coin,dojo coin,docs coin,dutch coin,doj coin,dough coin,dog e coin,dogs coin,dogge coin,dodge e coin,dogecoins,doge coins,~dodge,dodge coin,dodgecoin,dog coin,dogcoin,doggy coin,doggecoin,~dogge,~doggie,dogie coin,~dogs,~doug,dotch coin,doges
-LINK chainlink,chain link,chainlinks,chain links,~links,~link,link coin,link coins,~lync,~linked,~ling,change link,chain linked,linkcoins
-AVAX avalanche,avalanch,avalance,a vax,av ax,avaks,avacs,avex,avacks
+DOGE dogg coin,dogg coins,dogcoin,dog coin,dog coins,doje,~doch coin,~doch coins,coin mit dem hund,coin with the dog,~dosch,~dotsch,~dodsch,doge,hunde coin,hundecoin,hundemuenze,dogecoin,doge coin,dosch coin,doschcoin,dodsch coin,dotsch coin,dosh coin,dojo coin,docs coin,dutch coin,doj coin,dough coin,dog e coin,dogs coin,dogge coin,dodge e coin,dogecoins,doge coins,~dodge,dodge coin,dodgecoin,dog coin,dogcoin,doggy coin,doggecoin,~dogge,~doggie,dogie coin,~dogs,~doug,dotch coin,doges
+LINK ~linc,~linck,~lynk,~lynck,chainlink,chain link,chainlinks,chain links,~links,~link,link coin,link coins,~lync,~linked,~ling,change link,chain linked,linkcoins
+AVAX ava lansch,avalansch,ava lanche,avalanche,avalanch,avalance,a vax,av ax,avaks,avacs,avex,avacks
 SUI ~suey,~sooey,~swee,~sweet,~swi,~sui,su i,~suite,s u i,~sue,~sweety,sui coin,~zui
 ADA cardano,kardano,cardona,cardanos,ada coin,~ada,a d a,cartano,carda no,kadano
-kPEPE frog coin,froggy coin,froschcoin,pepe,pepes,pepe coin,pepecoin,~peppy,~pep,~peppe,pepe frog,~pepper coin,kpepe
+kPEPE coin with the frog,coin mit dem frosch,frosch coin,frog coin,froggy coin,froschcoin,pepe,pepes,pepe coin,pepecoin,~peppy,~pep,~peppe,pepe frog,~pepper coin,kpepe
 BNB bee en bee,bee and bee,b and b,be and be,b en b,bnp,b n p,bienenbe,be n be,binance,binance coin,b n b,bnbs,be en be,bienbi
-LTC litecoin,lite coin,light coin,lightcoin,litecoins,litcoin,leitcoin,leit coin,l t c,little coin
+LTC light coins,lite coins,leit coins,leid coin,leid coins,leidcoin,leicht coin,lied coin,litecoin,lite coin,light coin,lightcoin,litecoins,litcoin,leitcoin,leit coin,l t c,little coin
 ZEC zcash,z cash,zee cash,zed cash,zeck,zet cash,zee cash,z e c,~zack,~zeck,zets cash
 NEAR near protocol,~near,~nier,~nir,~nia,~neer,~nea
 TRUMP trump coin,trumpcoin,~trump,trumps coin,official trump
@@ -235,7 +237,7 @@ BCH bitcoin cash
 ETC ethereum classic,ether classic
 BSV bitcoin sv,bitcoin satoshi vision,bsv
 BTG bitcoin gold,btg
-NVDA nvidia,nvidea,nvidias,envidia,n vidia,en vidia,~in video,~n video,invidia,~nividia,nvidia stock,~en video,navidia
+NVDA n widia,en widia,envidea,nvidia,nvidea,nvidias,envidia,n vidia,en vidia,~in video,~n video,invidia,~nividia,nvidia stock,~en video,navidia
 TSLA tesla,teslas,tessla,tessler,tesler,~tester,test la,tesla stock
 AAPL apple,apples,apple stock,appel,~apfel,appl
 GOOGL google,googles,alphabet,gogle,goggle,googel,google stock,goog
@@ -249,12 +251,12 @@ HOOD ~hood
 AMD ~amd,a m d
 INTC intel
 NFLX netflix
-GOLD ~golf,~gould,gold,golds,~goal,~golden,xau
+GOLD ~glod,~golf,~gould,gold,golds,~goal,~golden,xau
 SILVER silver,silber,~sliver,~silva,xag
 CL us oil,usoil,crude,crude oil,wti,west texas,american oil,us oel,us crude,rohoel,amerikanisches oel,oel aus amerika,texas oil,light crude
 BRENTOIL brennt oel,brennt,brent,brent oil,brent crude,brentoil,brent oel,~brand oil,brent crude oil,~brend,north sea oil,nordsee oel,~brand oel,brentoel
-SP500 s&p,s & p,s&p 500,s & p 500,s and p,s and p 500,s und p,s und p 500,s p 500,snp,snp 500,sp500,spy,s&p500,standard and poors,standard and poor,standard and poors 500,es futures,s n p,s n p 500,s and p five hundred,s&p five hundred,sundp,us 500,s and p500,sandp,sandp 500
-XYZ100 nasdaq,nasdaq 100,nas100,nas 100,ndx,qqq,nas daq,nasdack,nasdac,nazdaq,nas dack,nasdaq100,nasdaq one hundred,~nq,us tech,tech index,nas deck,nasdeck,nestec
+SP500 es und pe,es n pe,es und p,s&p,s & p,s&p 500,s & p 500,s and p,s and p 500,s und p,s und p 500,s p 500,snp,snp 500,sp500,spy,s&p500,standard and poors,standard and poor,standard and poors 500,es futures,s n p,s n p 500,s and p five hundred,s&p five hundred,sundp,us 500,s and p500,sandp,sandp 500
+XYZ100 nas duck,nasduck,nastech,nas tech,nastek,nas tack,nas dag,nasdaq,nasdaq 100,nas100,nas 100,ndx,qqq,nas daq,nasdack,nasdac,nazdaq,nas dack,nasdaq100,nasdaq one hundred,~nq,us tech,tech index,nas deck,nasdeck,nestec
 NATGAS natural gas,nat gas,natgas,erdgas,naturgas,~gas,natty gas,natural gases,~natty
 COPPER copper,kupfer
 PLATINUM platinum,platin
@@ -336,6 +338,16 @@ export function nearly(w: string, shelf: Shelf): readonly Market[] | null {
   return new Set(hits.map((x) => x[0]!.base)).size === 1 ? hits[0]! : null;
 }
 
+const FRACTIONS: Readonly<Record<string, string>> = {
+  '1/2': 'half',
+  '1/3': 'a third',
+  '2/3': 'two thirds',
+  '1/4': 'a quarter',
+  '3/4': 'three quarters',
+  '1/5': 'a fifth',
+  '1/8': 'an eighth',
+  '1/10': 'a tenth',
+};
 function wordsOf(raw: string): Word[] {
   const line = raw
       .normalize('NFC')
@@ -344,6 +356,57 @@ function wordsOf(raw: string): Word[] {
       // "BTC-USDC", "btc/usd": which coin, and never dollars.
       .replace(/(?<![\p{L}\d])(\p{L}[\p{L}\d]{1,9})[-/](?:usdt?|usd-perp)(?![\p{L}\d])/giu, '$1')
       .replace(/(?<![\p{L}\d:])(\p{L}[\p{L}\d]{1,9})[-/](usdc|perp)(?![\p{L}\d])/giu, '$1$2')
+      // "5½ cents", "sl8%", "half a per cent", "a hundredth of a bitcoin", "anderthalbtausend", "eineinviertel".
+      .replace(/(\d)½/g, '$1.5')
+      .replace(/(\d)¼/g, '$1.25')
+      .replace(/(\d)¾/g, '$1.75')
+      .replace(/½/g, '0.5')
+      .replace(/(?<![\p{L}\d])(sl|tp|stopp?|target|ziel)(\d)/giu, '$1 $2')
+      .replace(/(?<!\p{L})half (?:of )?(?:an? |one )(?:percent|per cent)(?!\p{L})/giu, '0.5%')
+      .replace(/(?<!\p{L})(?:an? |ein(?:em|en)? )?(?:quarter of an? (?:percent|per cent)|viertel ?prozent)(?!\p{L})/giu, '0.25%')
+      .replace(/(?<!\p{L})(?:three quarters of an? (?:percent|per cent)|drei ?viertel ?prozent)(?!\p{L})/giu, '0.75%')
+      .replace(/(?<!\p{L})(?:an?|one) (?:percent|per cent) and a half(?!\p{L})/giu, '1.5%')
+      .replace(
+        /(?<!\p{L})(?:an? |one |ein(?:en)? )?(?:(hundredth|hundertstel)|(?:thousandth|tausendstel))(?: of (?:an? |one )?)?(?!\p{L})/giu,
+        (_x, h?: string) => (h ? '0.01 ' : '0.001 '),
+      )
+      .replace(/(?<!\p{L})(?:anderthalb|eineinhalb|einundeinhalb) ?tausend(?!\p{L})/giu, '1500')
+      .replace(/(?<!\p{L})(\p{L}{3,}einhalb)(tausend|hundert)(?!\p{L})/giu, '$1 $2')
+      .replace(/(?<!\p{L})(grand|thousand|hundred)['’]s(?= worth)/giu, '$1')
+      .replace(/(?<!\p{L})(?:eineinviertel|einundeinviertel)(?!\p{L})/giu, '1.25')
+      .replace(/(?<!\p{L})(?:einundeindreiviertel|eindreiviertel|eineindreiviertel)(?!\p{L})/giu, '1.75')
+      .replace(/(?<!\p{L})(drei ?viertel|(?:zwei )?drittel|viertel)n(?!\p{L})/giu, '$1')
+      .replace(
+        /(?<!\p{L})(thousand|hundred|tausend|hundert) (and|und) (one|eine[nr]?|eins)(?= (?:for|on|at|in|für|fuer|auf|bei) )/giu,
+        '$1, $2 $3',
+      )
+      // "Doppelt so weit wie der Stopp", "twice the sum at risk".
+      .replace(
+        /(?<!\p{L})(?:(doppelt|zweimal|twice)|(?:dreimal|dreifach|three times)) (?:(?:so (?:weit|hoch|viel|groß|gross)|as (?:far|much|big|high))(?: weg)? (?:wie|as) (?:der|das|mein|the|my) (?:stopp?|risiko|risk)|(?:the|my) (?:sum|amount|money) at risk|the stop distance)(?!\p{L})/giu,
+        (_x, two?: string) => (two ? '2r' : '3r'),
+      )
+      // "A couple hundred", "x3", "a 500er", "twice the leverage".
+      .replace(/(?<![\p{L}\d])(?:an? |ein |nen )?couple(?: of)? (?=(?:hundred|thousand|grand)(?!\p{L}))/giu, 'two ')
+      .replace(/(?<![\p{L}\d.,])a hundred and a half(?!\p{L})/giu, '150')
+      .replace(/(?<![\p{L}\d.,])x(\d{1,3})(?![\p{L}\d.,%])/giu, '$1x')
+      // "Long bitcoin tree x", heard for "three x".
+      .replace(/(?<![\p{L}\d.,])(?:tree|free) ?x(?![\p{L}\d])/giu, '3x')
+      .replace(/(?<![\p{L}\d.,])([1-9]\d{2,4})er(?!\p{L})/giu, '$1')
+      .replace(
+        /(?<!\p{L})(?:(double|twice|two times|doppelte[mnr]?|zweifache[mnr]?)|(triple|treble|three times|dreifache[mnr]?)|(quadruple|four times|vierfache[mnr]?)) (?:the )?(leverage|hebel)(?!\p{L})/giu,
+        (x, two: string | undefined, three: string | undefined, _four: string | undefined, what: string) =>
+          /^(?:double|triple|treble|quadruple) the /i.test(x) ? x : `${two ? 2 : three ? 3 : 4}x ${what}`,
+      )
+      .replace(/(?<!\p{L})(twice|doubly|double|triple|triply|three times) (?:geared|leveraged)(?!\p{L})/giu, (_x, n: string) =>
+        /^t[hr]/i.test(n) ? '3x leverage' : '2x leverage',
+      )
+      .replace(/(?<!\p{L})(double|triple|treble) it with leverage(?!\p{L})/giu, (_x, n: string) =>
+        /^d/i.test(n) ? '2x leverage' : '3x leverage',
+      )
+      .replace(
+        /(?<=\dx (?:leverage|hebel),? (?:no|nah|nope|sorry|actually|wait|nein|nee|ne|doch),? (?:make it |lieber )?)(triple|treble|dreifach|double|doppelt)(?!\p{L})/giu,
+        (n: string) => (/^t|^dr/i.test(n) ? '3x' : '2x'),
+      )
       // "D'Gewinner": the article.
       .replace(/(?<![\p{L}\d])[dD]['’](?=\p{L}{3})/gu, 'die ')
       // "2:1 leverage", "Hebel 10:1", and "15:30" on the clock.
@@ -355,7 +418,7 @@ function wordsOf(raw: string): Word[] {
       .replace(/(?<![\p{L}\d.])(?:\p{Lu} ){2,4}\p{Lu}(?![\p{L}\d])/gu, (x) => x.replaceAll(' ', ''))
       // "Das Dreifache vom Risiko".
       .replace(
-        /(?<!\p{L})(?:(?:das|the|als) )?(doppelte|zweifache|dreifache|vierfache|fünffache|fuenffache)s? (?:vom|von|des|meines|of)(?: (?:my|the|meinem|dem))? (?:risikos?|risk|stopp?s?|einsatz(?:es)?)(?!\p{L})/giu,
+        /(?<!\p{L})(?:(?:das|the|als) )?(doppelte|zweifache|dreifache|vierfache|fünffache|fuenffache)[ns]? (?:vom|von|des|meines|of)(?: (?:my|the|meinem|dem))? (?:risikos?|risk|stopp?s?|einsatz(?:es)?)(?!\p{L})/giu,
         (_x, n: string) => `${{ d: n.toLowerCase().startsWith('do') ? 2 : 3, z: 2, v: 4, f: 5 }[n[0]!.toLowerCase()] ?? 2}r`,
       )
       // "Two hundred on both, fifty fifty": the same for each, and no 5,050.
@@ -365,15 +428,99 @@ function wordsOf(raw: string): Word[] {
       )
       // "Stop bei 3 700", and "bei 8 50" for something that costs as much.
       .replace(
-        /(?<=(?:^|\s)(?:at|bei|auf|unter|über|ueber|under|below|above|over|to|um|stopp?|target|ziel|limit)\s)([1-9]\d{0,2}) (\d{3})(?![\d.,]|\w)(?! ?(?:dollars?|bucks|\$|usd|€|euro|%|percent|prozent|x\b))/giu,
+        /(?<=(?:^|\s)(?:at|bei|auf|unter|über|ueber|under|below|above|over|to|um|stopp?|target|ziel|limit|between|zwischen|say|sagen wir|is|ist|here is)\s)([1-9]\d{0,2}) (\d{3})(?!\d|[.,]\d|\w)(?! ?(?:dollars?|bucks|\$|usd|€|euro|%|percent|prozent|x\b))/giu,
         '$1$2',
       )
       .replace(
         /(?<=\s(?:bei|at)\s)([1-9]\d?) (\d0|\d5)(?![\d.,]|\w)(?! ?(?:dollars?|bucks|\$|usd|€|euro|%|percent|prozent|x\b|\p{L}))/giu,
         '$1.$2',
       )
+      // "Leverage tree", "put stock at 1500", "tape profit", "bye 100 dollars of eth", "sell too sol".
+      .replace(/(?<=(?:^|\s)(?:leverage|hebel)(?: to| of| auf)? )(?:tree|free)(?!\p{L})/giu, '3')
+      .replace(/(?<=(?:^|\s)(?:put|set|move|my|a|the) )(?:stock|stomp|shop|stuff)(?= (?:loss )?(?:at|to)\s+\$?\d)/giu, 'stop')
+      .replace(/(?<!\p{L})tape profits?(?!\p{L})/giu, 'take profit')
+      .replace(
+        /(?<=^\s*(?:please |ok |okay |just )?)bye(?= (?:an? |some |me |\$?\d|(?:one|two|three|five|ten|twenty|fifty|a hundred|hundred)\s))/giu,
+        'buy',
+      )
+      .replace(/(?<=(?:^|\s)(?:sell|short|long) )(?:too|to)(?= (?:sol|solana|eth|ether|hype|link|btc|bitcoins?)(?!\p{L}))/giu, 'two')
+      .replace(/(?<=(?:^|\s)(?:buy|sell|long|short) )won(?= (?:sol|solana|eth|ether|ethereum|hype|link|btc|bitcoin)(?!\p{L}))/giu, 'one')
+      // "2 to 1 reward risk", "3:1 crv".
+      .replace(
+        /(?<![\p{L}\d.,])(?:(?:with|at|mit|a|an|einem?) )*(\d(?:\.\d)?|two|three|four|zwei|drei) ?(?:to|zu|:) ?(?:1|one|eins) (?:reward(?:[- /]*(?:to|and|zu)?[- /]*risk)?|risk(?:[- /]*(?:to|zu)?[- /]*reward)|rr|r\/r|crv|chance[- ]?risiko\w*(?:[- ]verh\S*)?)(?: ratio)?(?![\p{L}\d])/giu,
+        (_x, n: string) => ` target ${{ two: '2', zwei: '2', three: '3', drei: '3', four: '4' }[n.toLowerCase()] ?? n}r `,
+      )
+      .replace(
+        /(?<![\p{L}\d.,])(?:(?:with|at|mit|a|an|einem?) )*(?:risk ?(?:[-/]|to|zu)? ?reward|rr|r\/r|crv|chance[- ]?risiko\w*(?:[- ]verh\S*)?)(?: (?:ratio|of|von|at|is))* (?:1|one|eins) ?(?:to|zu|:) ?(\d(?:\.\d)?|two|three|four|zwei|drei)(?![\p{L}\d.])/giu,
+        (_x, n: string) => ` target ${{ two: '2', zwei: '2', three: '3', drei: '3', four: '4' }[n.toLowerCase()] ?? n}r `,
+      )
+      // "An ounce of gold", "eine Tesla Aktie".
+      .replace(
+        /(?<=(?:^|\s)(?:buy|long|short|get|get me|grab|kauf|kaufe|hol|and|und|sell) )(?:an?|eine?|ne|nen) (?=(?:ounce|oz|share|barrel|unit|unze|aktie|fass) (?:(?:of|von) )?\p{L})/giu,
+        'one ',
+      )
+      .replace(
+        /(?<=(?:^|\s)(?:buy|long|short|get|get me|grab|kauf|kaufe|hol|and|und|sell) )(?:an?|eine?|ne|nen) (?=\p{L}+ (?:share|aktie)(?!\p{L}))/giu,
+        'one ',
+      )
+      // "At 10 to 1", "lev10", "l10".
+      .replace(
+        /(?<=(?:^|\s)(?:at|with|geared|leveraged|mit|on)\s)(\d{1,3}|two|three|four|five|ten|twenty) (?:to|zu) (?:1|one|eins)(?! ?(?:reward|risk|rr|risiko|chance|ratio|payoff|\d))(?![\p{L}\d])/giu,
+        '$1x',
+      )
+      .replace(/(?<=\s)(?:lev|l|hebel)(\d{1,3})(?=\s|$)/giu, '$1x')
+      // "1/2 eth", "3/4 of my sol", "2 1/2", "2k5", "50k sats".
+      .replace(/(?<=(?:^|\s)\d{1,4}) 1\/(2|4)(?![\d/.,]*\d)/g, (_x, n: string) => (n === '2' ? '.5' : '.25'))
+      .replace(
+        /(?<![\d/.,$])([123])\/(2|3|4|5|8|10)(?!\d|[/.,]\d|\s*(?:sl|tp|stop|target))/g,
+        (x, a: string, b: string) => FRACTIONS[`${a}/${b}`] ?? x,
+      )
+      .replace(/(?<![\p{L}\d.,])(\d{1,3})k(\d)(?![\p{L}\d.,])/giu, '$1.$2k')
+      .replace(
+        /(?<![\p{L}\d.,])(\d{1,9})\s?(k|thousand|tausend|m|mio|million|millionen)?\s?(?:sats?|satoshis?)(?!\p{L})(?: (?:of|worth of|in) (?:btc|bitcoin))?/giu,
+        (_x, n: string, by?: string) => {
+          const all = String(BigInt(n) * (!by ? 1n : /^(?:k|t)/i.test(by) ? 1000n : 1_000_000n)).padStart(9, '0');
+          return `${all.slice(0, -8)}.${all.slice(-8)} btc`;
+        },
+      )
+      // "Two stacks on btc", "half a stack", "5 large", "two bills on eth", "a benjamin", "a c-note", "46 und halb".
+      .replace(
+        /(?<=(?:^|\s)(?:an?|one|two|three|four|five|six|ten|\d{1,2})\s)(?:stacks?|large)(?=\s(?:on|onto|into|in|behind|long|short|at)\s)/giu,
+        'grand',
+      )
+      .replace(
+        /(?<=(?:^|\s)(?:one|two|three|four|five|six|seven|eight|nine|a couple(?: of)?|\d)\s)(?:bills|benjamins|benjis|c[- ]?notes)(?=\s(?:on|onto|into|in|behind|long|short|at)\s)/giu,
+        'hundred dollars',
+      )
+      .replace(/(?<![\p{L}\d])(an?|one|einen?|nen) (?:benjamin|benji|c[- ]?note)(?![\p{L}\d])/giu, '100 dollars')
+      .replace(
+        /(?<=(?:^|\s)\d{1,3}) und (?:ein(?:en?)? )?halb(?:e[rns]?)?(?=\s*(?:$|[,.](?:\s|$)|(?:prozent|tausend|bei|auf|für|fuer|und|bitte)(?!\p{L})))/giu,
+        '.5',
+      )
+      // "Sl/tp 1490/1720".
+      .replace(
+        /(?<![\p{L}\d])(sl|stopp?|stop ?loss|tp|target|ziel|take ?profit)\s*(?:[/&+]|and|und)\s*(tp|target|ziel|take ?profit|sl|stopp?|stop ?loss)(\s+(?:at|bei|auf|to|of|=|:))?\s*:?\s*(\$?\d[\d.,]*k?)\s*(?:[/&+|,]|and|und)?\s+?(?=\$?\d)|(?<![\p{L}\d])(sl|stopp?|tp|target|ziel)\s*[/&+]\s*(tp|target|ziel|sl|stopp?)(?:\s+(?:at|bei|auf|to))?\s*:?\s*(\$?\d[\d.,]*k?)\s*\/\s*(?=\$?\d)/giu,
+        (_x, a?: string, b?: string, _w?: string, n?: string, c?: string, e?: string, k?: string) =>
+          `${(a ?? c)!} ${(n ?? k)!} ${(b ?? e)!} `,
+      )
+      // "I want to go shor… long": a word that was broken off.
+      .replace(/(?<=^|\s)(?:sh?|sho|shor|lo?|lon)(?:…|\.{2,}|-|–)\s+(?=(?:long|short)(?!\p{L}))/giu, '')
+      // "Long eighth 200": the way eth is heard.
+      .replace(/(?<=\b(?:long|short|buy|sell|close|on|into|my|flip) )eighth\b(?! (?:of|a|the|my)\b)/giu, 'eth')
+      // "Short the euro with 100": against the dollar, and no hundred euros.
+      .replace(
+        /(?<![\p{L}\d])(short|shorte|long|longe)( the| den)? euro(?=\s+(?:with|mit|for|für|fuer|against|gegen|at|bei|stop|\d)|\s*,\s*\d|\s*[.!]?\s*$)/giu,
+        '$1 eur usd',
+      )
+      // "Long sold 100", heard for "sol".
+      .replace(
+        /(?<=^\s*(?:please |bitte |ok |okay |so )?(?:buy|long|short|kauf|shorte) )sold(?= (?:for|with|at|mit|für|fuer|bei|stop|\$?\d|hundred|fifty|twenty|a hundred|hundert))/giu,
+        'sol',
+      )
+      // "Auf 46 5", at the end of it: 46.5.
+      .replace(/(?<=\s(?:auf|to|at|bei)\s)([1-9]\d) ([1-9])(?=\s*$|[,.](?:\s|$)|\s(?:and|und|please|bitte)(?!\p{L}))/giu, '$1.$2')
       // "1 500" and "49 312" with a space for the thousands.
-      .replace(/(?<![\d.,])([1-9]\d{0,2}) (\d{3})(?![\d.,]|\w)/g, (x, a: string, b: string) => (b === '000' ? a + b : x)),
+      .replace(/(?<![\d.,])([1-9]\d{0,2}) (\d{3})(?!\d|[.,]\d|\w)/g, (x, a: string, b: string) => (b === '000' ? a + b : x)),
     mixed = /\p{Ll}{2}/u.test(line),
     out: Word[] = [];
   const re =
@@ -451,6 +598,35 @@ const SUFFIX: Readonly<Record<string, string>> = {
   c: 'cents',
 };
 /** Digits with what hangs on them: "5k", "10x", "0.5btc", "15min". */
+/** Words a trade hangs on, by their length. */
+const MEANT: ReadonlyMap<number, readonly string[]> = new Map(
+  [4, 5, 6, 7, 8, 9, 10].map((n) => [
+    n,
+    'long short close closed stop stopp target cancel leverage dollar dollars percent prozent verkauf verkaufe verkaufen schliesse schliess schliessen kauf kaufe kaufen hebel profit order limit with sell worth alles everything haelfte position trade bitte please'
+      .split(' ')
+      .filter((w) => w.length === n),
+  ]),
+);
+/** "Clsoe", "lnog", "stpo", "verkaf": one slip of the fingers away from a word a trade hangs on, and no word of its own. */
+export function mended(w: string): string | null {
+  if (w.length < 4 || OWN_WORDS.test(w) || KNOWN_WORDS.has(w) || everyday(w) || !/^[a-z]+$/.test(w) || MEANT.get(w.length)?.includes(w))
+    return null;
+  const letters = (x: string): string => [...x].sort().join(''),
+    hits = [w.length - 1, w.length, w.length + 1].flatMap((n) =>
+      (MEANT.get(n) ?? []).filter(
+        (k) =>
+          slip(k, w) &&
+          // Two that changed places, one typed twice, or one left out. Another letter instead soon makes a word of its own: "chose", "older".
+          (n === w.length
+            ? letters(k) === letters(w)
+            : k[0] === w[0] && (n > w.length || w.replace(/(.)\1/g, '$1') === k.replace(/(.)\1/g, '$1'))),
+      ),
+    );
+  return new Set(hits).size === 1 ? hits[0]! : null;
+}
+/** One letter short of a word a trade hangs on, and words themselves. */
+const OWN_WORDS =
+  /^(?:alle|oder|shot|sort|wort|hebe|bite|lose|hort|halt|haft|treu|rade|wit|wth|sold|tell|kauz|laut|zahl|lime|limi|post|positio)$/;
 function split(words: readonly Word[], known: (w: string) => boolean): Word[] {
   const out: Word[] = [];
   for (let i = 0; i < words.length; i++) {
@@ -580,6 +756,8 @@ function numberAt(all: readonly Word[], from: number): Read | null {
       }
     }
   }
+  /** Where the number behind a "thousand" began. */
+  let since = 0;
   const point = (): void => {
     // "Two point five", "null Komma null fünf", "49 komma 3".
     if (!/^(?:point|komma|punkt|comma|dot)$/.test(at(i)) || cur === null || !whole) return;
@@ -608,9 +786,20 @@ function numberAt(all: readonly Word[], from: number): Read | null {
       many = MANY.get(w);
     if (many !== undefined && !(w === 'k' && all[i]!.loud && cur === null)) {
       if (many === 100n) {
+        // "200 hundred dollars" is two hundred, said twice.
+        if (cur !== null && cur >= scaled(100n) && cur < scaled(1000n) && cur % scaled(100n) === 0n && since === 0) {
+          i++;
+          continue;
+        }
         if (cur !== null && cur >= scaled(100n)) break;
         cur = (cur ?? ONE) * 100n;
       } else {
+        // "Forty five thousand forty seven thousand": two numbers.
+        if (total > 0n && total < scaled(1_000_000n) && cur !== null && !groups.length && since > 0) {
+          cur = null;
+          i = since;
+          break;
+        }
         const have: Amount = groups.length ? groups.reduce<Amount>((a, b) => a * 100n + b, 0n) * 100n + (cur ?? 0n) : (cur ?? ONE);
         groups.length = 0;
         total += have * many;
@@ -630,7 +819,13 @@ function numberAt(all: readonly Word[], from: number): Read | null {
           : w === 'einhalb'
             ? 1
             : 0;
-    if (halfAt && (cur !== null || total > 0n) && whole) {
+    // "Half at 1550 and half at 1500" says no 1550.5.
+    if (
+      halfAt &&
+      (cur !== null || total > 0n) &&
+      whole &&
+      !/^(?:at|bei|of|on|now|my|the|jetzt|when|if|wenn|later|spaeter)$/.test(at(i + halfAt))
+    ) {
       whole = false;
       // "A thousand and a half" is fifteen hundred.
       if (cur === null) total += (total >= scaled(1000n) ? scaled(1000n) : ONE) / 2n;
@@ -643,11 +838,16 @@ function numberAt(all: readonly Word[], from: number): Read | null {
     const and = /^(?:and|und)$/.test(w) && (cur ?? total) > 0n && (cur === null || cur % scaled(100n) === 0n) ? 1 : 0,
       s = small(i + and);
     if (!s || (and && s.n === 0n) || (EN.get(at(i + and)) === undefined && DE.has(at(i + and)) && at(i + and).startsWith('ein'))) break;
+    // "Fünfundvierzigtausend siebenundvierzigtausend": two numbers.
+    if (s.n >= 1000n && (cur ?? total) > 0n && (cur ?? total) < scaled(1_000_000n)) break;
+    if (cur === null && total > 0n) since = i;
     // "Six" after "thirty" went with it already. Here a second number follows: "forty nine five hundred", "fifteen fifty".
     // "500 two x": how much, and how many times.
     if ((cur ?? total) > 0n && /^(?:x|times|fach|mal|er)$/.test(at(s.next))) break;
     // "Two fifty ten percent": how much, and how far.
     if (groups.length && cur !== null && cur % scaled(100n) !== 0n && PERCENT.test(at(s.next))) break;
+    // "Zweihundertfünfzig zehn Prozent" too.
+    if (cur !== null && cur > scaled(100n) && cur % scaled(100n) !== 0n) break;
     // "If it loses 1500 two hundred dollars": figures and words are two numbers.
     if (first && total === 0n && cur !== null && cur === first.v && cur >= scaled(100n)) break;
     if (cur !== null && cur > 0n && cur % scaled(100n) === 0n) {
@@ -656,7 +856,7 @@ function numberAt(all: readonly Word[], from: number): Read | null {
     } else if (cur === null) {
       cur = scaled(s.n);
       i = s.next;
-    } else if (first || groups.length > 2) break;
+    } else if (first || groups.length > ([...groups, cur].every((x) => x < scaled(10n)) && s.n < 10n ? 4 : 2)) break;
     else {
       groups.push(cur);
       cur = scaled(s.n);
@@ -675,9 +875,10 @@ function numberAt(all: readonly Word[], from: number): Read | null {
     if (last >= scaled(10n)) return { v: total + g * 100n + last, or: [g + last / 100n, g * 1000n + last * 10n], next: i, weak: false };
     return { v: total + g + last / 10n, or: [g * 1000n + last * 100n, g * 10n + last, g * 100n + last], next: i, weak: false };
   }
-  // Digit by digit: "one four five zero".
+  // Digit by digit: "one four five zero", "one seven fifty", "forty eight two fifty".
   const each = [...groups, last];
-  if (each.every((x) => x < scaled(10n))) return { v: each.reduce((a, b) => a * 10n + b, 0n), or: [], next: i, weak: false };
+  if (each.every((x) => x < scaled(100n)))
+    return { v: scaled(BigInt(each.map((x) => String(x / ONE)).join(''))) + (last % ONE), or: [], next: i, weak: false };
   return { v: each.reduce((a, b) => a * 100n + b, 0n), or: [], next: i, weak: false };
 }
 
@@ -688,18 +889,22 @@ const LEADS =
     /^(?:long|short|position|trade|coin|coins|stop|stopp|sl|tp|target|perp|perps|longs|shorts|order|token|tokens|stock|aktie|kaufen|verkaufen|shorten|longen|zu|dicht|halb|zumachen|schliessen|leverage|hebel|thing|ding|raus|weg|limit)$/;
 /** Never a market by a slip of one letter: "apply" is no Apple. */
 const NO_SLIP =
-  /^(?:apply|ample|geld|silben|selber|lieber|solange|solang|either|neither|other|others|either|esther|weather|teslas?|links|linke|coins?|better|butter|meter|metal|trumpf|golden|hyped?|hyper|people|solar|solid|total|totals|limits?|stops?|there|these|those|think|thinks|thing|things|white|while|which|where|wieder|weiter|leider|deshalb|below|above|about|again|amazing|apples|chain|binary|litter|little|lists?|space|optic|optics|super|storm|store|stock|stocks|story|start|stand|state|steak|stark|staerker|teste[nrst]?|test|tests|based|boden|binden|balance|balanced|coined|gains?|games?|graph|grand|great|green|grass|minus|minute|ampel|money|month|mount|monat|morgen)$/;
+  /^(?:strips?|apply|ample|geld|silben|selber|lieber|solange|solang|either|neither|other|others|either|esther|weather|teslas?|links|linke|coins?|better|butter|meter|metal|trumpf|golden|hyped?|hyper|people|solar|solid|total|totals|limits?|stops?|there|these|those|think|thinks|thing|things|white|while|which|where|wieder|weiter|leider|deshalb|below|above|about|again|amazing|apples|chain|binary|litter|little|lists?|space|optic|optics|super|storm|store|stock|stocks|story|start|stand|state|steak|stark|staerker|teste[nrst]?|test|tests|based|boden|binden|balance|balanced|coined|gains?|games?|graph|grand|great|green|grass|minus|minute|ampel|money|month|mount|monat|morgen)$/;
 
 /** Something for somebody. */
 const GIVES = /^(?:get|grab|give|buy|pick|fetch|bring|put|let|sell|make|tell|of|for|with)$/;
 /** Everything the rules read. `on`: the words that only count as a market where one has to stand. */
 export function take(raw: string, all: readonly Market[]): Taken {
   const shelf = shelfOf(all);
-  const words = split(wordsOf(raw), (w) => shelf.by.has(w)),
+  const words = split(wordsOf(raw), (w) => shelf.by.has(w)).map((w) =>
+      ((to) => (to ? { ...w, t: to } : w))(w.loud || shelf.by.has(w.t) ? null : mended(w.t)),
+    ),
     pieces: Piece[] = [],
     figures: Figure[] = [],
     coins: Coin[] = [],
-    unlisted: string[] = [];
+    unlisted: string[] = [],
+    /** "GET ME OUT": beside other words in capitals, none of them is a ticker for it. */
+    shouts = (w: Word | undefined): boolean => !!w && w.loud && w.raw.length > 1 && !shelf.by.has(w.t);
   /** A market that begins here, and how many words it takes. */
   const marketAt = (i: number): { coin: Coin; n: number } | null => {
     if (!words[i] || !/^[\p{L}]/u.test(words[i]!.raw)) return null;
@@ -732,7 +937,7 @@ export function take(raw: string, all: readonly Market[]): Taken {
         words.slice(Math.max(0, i - 6), i).some((w) => /^(?:dreh\w*|wend\w*|kehr\w*|flip\w*)$/.test(w.t))
       )
         continue;
-      const loud = part.some((w) => w.loud);
+      const loud = part.some((w) => w.loud) && !(WORDY.has(k) && (shouts(words[i - 1]) || shouts(words[i + n])));
       if (n === 1 && !loud) {
         const unsure = k === 'hype' || also?.startsWith('~') || (also === undefined && (everyday(k) || k.length < 3 || COMMON.has(k)));
         if (unsure && !stands(i, i + n, k, also !== undefined)) continue;
@@ -764,6 +969,8 @@ export function take(raw: string, all: readonly Market[]): Taken {
     if (also && i > 0 && (!behind || /^(?:[,.!?]|and|und|&|or|oder)$/.test(behind)) && /^(?:[,.]|and|und|&|or|oder)$/.test(before))
       return true;
     if (k === 'near' && /^(?:no|nee|nein|wait|mean|sorry)$/.test(before)) return true;
+    // "Buy eth 200, sol 100, link 50": the next of a list.
+    if (k === 'link' && digit && /^(?:[,.]|and|und|&)$/.test(before) && pieces.some((p) => p.coin)) return true;
     // "Avax near und sui", "sol, scratch that, near, 150 dollars".
     if (
       k === 'near' &&
@@ -909,15 +1116,19 @@ export function take(raw: string, all: readonly Market[]): Taken {
           ? '$'
           : /^(?:eur|euro|chf|gbp|aud|cad|jpy|yen|inr|sek|nok|dkk|pln|czk|try|zar|nzd|sgd|hkd|cny|rmb|idr|brl|mxn|huf|ron|aed|thb|sfr|fr)$/.test(
                 w.t,
-              )
+              ) &&
+              // "Let's try 250 on it".
+              (w.t !== 'try' || w.loud)
             ? '€'
             : null),
       sign = /^[$€£¥]$/.test(w.t) ? w.t : code || null,
       n = numberAt(words, sign ? i + 1 : i);
-    // "A tenner", "a fiver": other money.
+    // "A tenner", "a fiver": ten pounds, unless dollars are named.
     const note = /^(?:a|the|another|nen|n)$/.test(w.t) ? 1 : 0;
     if (/^(?:tenner|fiver)s?$/.test(words[i + note]?.t ?? '')) {
-      pieces.push({ fig: { is: 'F', v: scaled(words[i + note]!.t.startsWith('t') ? 10n : 5n), or: [] } });
+      pieces.push({
+        fig: { is: words.some((x) => DOLLARS.test(x.t)) ? 'D' : 'F', v: scaled(words[i + note]!.t.startsWith('t') ? 10n : 5n), or: [] },
+      });
       i += note + 1;
       continue;
     }
@@ -1036,7 +1247,24 @@ export function take(raw: string, all: readonly Market[]): Taken {
       v /= 100n;
       or = [];
       j++;
-    } else if (/^(?:x|×)$/.test(u) || (/^(?:times|fold)$/.test(u) && !/^(?:the|my|risk)$/.test(u2)) || u === 'fach') {
+    } else if (
+      // "He's been right three times now", "schon 3 mal diese woche": how often.
+      (u === 'times' &&
+        (/^(?:now|already|today|yesterday|this|last|since|running|before|per|every)$/.test(u2) ||
+          (u2 === 'a' && /^(?:day|week|month|year|night)$/.test(words[j + 2]?.t ?? '')) ||
+          (u2 === 'in' && words[j + 2]?.t === 'a'))) ||
+      (u === 'mal' &&
+        (/^(?:hintereinander|pro|diese|dieses|heute|gestern|taeglich|woechentlich)$/.test(u2) ||
+          (/^(?:am|im|die|in)$/.test(u2) && /^(?:tag|woche|monat|jahr|folge|stunde)$/.test(words[j + 2]?.t ?? '')) ||
+          words[i - 1]?.t === 'schon'))
+    ) {
+      is = 'T';
+      j++;
+    } else if (
+      (/^(?:x|×)$/.test(u) && !(u2 === 'r' || u2 === 'rp')) ||
+      (/^(?:times|fold)$/.test(u) && !/^(?:the|my|risk)$/.test(u2)) ||
+      u === 'fach'
+    ) {
       is = 'X';
       j++;
     } else if (/^(?:er|ner)$/.test(u) || (/^(?:mal|ex)$/.test(u) && /^(?:hebel|leverage|long|short)$/.test(u2))) {

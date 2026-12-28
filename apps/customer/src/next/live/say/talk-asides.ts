@@ -1,0 +1,672 @@
+/**
+ * Words and figures that look like part of a trade and are none, or stand for something said a moment ago: the year in "bought it in 2021", "so I can stop
+ * worrying", the second distance of "up five percent or down three", "swap those two amounts". Put right before any reader sees the sentence.
+ */
+import { ONE } from './seen';
+import type { Figure, Taken } from './talk-words';
+
+/** What somebody would like to stop doing. */
+const DOING =
+  'check\\w*|worr\\w*|think\\w*|look\\w*|star\\w*|watch\\w*|refresh\\w*|stress\\w*|obsess\\w*|panick\\w*|car\\w*|cry\\w*|wonder\\w*|sweat\\w*|bleed\\w*|guess\\w*|count\\w*|doing|having|paying|being|talk\\w*|ask\\w*|dream\\w*|mess\\w*|fiddl\\w*|wast\\w*|hop\\w*|losing|feel\\w*|complain\\w*|listen\\w*|read\\w*|play\\w*|gambl\\w*|procrastinat\\w*|overthink\\w*|touch\\w*|chas\\w*';
+const SWAPPED =
+  /(?: ,)?(?: (?:and|und|no|nee|nein|noe|ne|wait|warte|ach|oh|uh|aeh|actually|sorry|quatsch|moment|halt|hang on|hold on|hmm|or|oder|rather|better|besser|lieber|bitte|please|do it|make it|make that|i mean|ich meine|mach|just|doch|genau|exactly|its))*(?: ,)?(?: (?:the other way (?:a)?round|other way (?:a)?round|andersrum|andersherum|umgekehrt|vice versa|(?:swap|switch|reverse|flip|tausch\w*|vertausch\w*) (?:those|these|them|the two|the amounts?|the numbers?|die beiden|die betraege|die summen|die zahlen|das|both)(?: (?:amounts?|numbers?|two|sums?|around|betraege|zahlen|summen|over))*))(?: (?:please|bitte|um|sorry|actually|mal|though))*(?: [.!?,])* *$/;
+
+/** Which money was meant, said after the amount. */
+const UNIT =
+  /(?: (?:,|[.;]|and|und|sorry|no|nee|nein|aeh|uh|in|wait|actually|quatsch|i mean|ich meine|thats|das sind|also))*(?: (?:i mean|i meant|ich meine|ich meinte)(?: in)? (?:dollars?|bucks|usd)|(?: in)? (?:dollars?|bucks|usd) (?:mein ich|meine ich|meinte ich|i mean|i meant)|(?: in)? (?:dollars?|bucks|usd)(?=(?: ,)? (?:not|nicht|no|statt|instead of|M\d+) (?:coins?|stueck|euros?|units|pieces|shares|tokens|pounds|quid) ))(?:(?: ,)? (?:not|nicht|no|kein\w*|statt|instead of|M\d+) (?:coins?|stueck|euros?|units|pieces|shares|tokens|pounds|quid))?(?: [.!])* $/;
+
+const WHAT = '(?:stops?|stopp?s?|stop loss|sl|targets?|ziele?|kursziele?|tp|take profit|takeprofit|leverage|hebel|margin|order|orders)',
+  OWN = '(?:the|my|its|it|den|die|das|der|dem|mein\\w*|sein\\w*|this|that|other|andere\\w*|existing|open|current)',
+  THERE =
+    '(?: (?:bitte|please|alone|as is|as it is|as they are|as they were|where it is|where they are|in|on|in place|there|untouched|unchanged|drin|drinlassen|drinnen|drauf|stehen|stehenlassen|unveraendert|so|wie er ist|wie es ist|wie sie sind|wo er ist|wo es ist|da|dran|in ruhe|though|tho|mal|aber|trotzdem|genau|exactly|laufen|weiterlaufen|running|open|offen|run|be))*',
+  ON = `(?: (?:on|of|for|from|bei|beim|von|vom|auf|in|fuer)(?: ${OWN})*(?: (?:M\\d+|one|ones|open one|rest|trade|position|longs?|shorts?))+)?`,
+  /** "Don't touch the stop on the open one", "aber das Kursziel bitte drinlassen", "and leave my stop where it is": what stays as it is. */
+  STAYS = new RegExp(
+    `(?: ,)?(?: (?:and|und|but|aber|only|nur|just|bitte|please|also|dabei))*(?: (?:dont|do not|never) (?:touch|change|move|mess with)(?: ${OWN})*(?: M\\d+)? (${WHAT})${ON}| (?:leave|keep|lass|lasse|belass\\w*)(?: (?:bitte|mal|aber))*(?: ${OWN})+(?: M\\d+)? (${WHAT})${ON}${THERE}| (?:den|der|die|das|mein\\w*|the|my) (${WHAT})${ON}(?: (?:bitte|soll\\w*|aber|auch|so|noch))* (?:drinlassen|drin lassen|stehen lassen|stehenlassen|dranlassen|so lassen|lassen|bleibt|bleiben|nicht anfassen|nicht aendern|nicht anruehren|unveraendert lassen|stays?|can stay|should stay)${THERE})(?= (?:[,.!?]|$|and|und|because|weil))`,
+  ),
+  ALL_OF = / (?:all|everything|alle\w*|alles|both|beide\w*|each|jede\w*|every|rest|only|nur|just) /,
+  LEVER = 'leverage|hebel';
+/** The sentence without what stays as it is, where the rest says by itself what changes. */
+function unkept(given: string): string {
+  // "Bump the target to 55k, actually leave the target alone."
+  let text = given.replace(
+    new RegExp(
+      `(?: ,)?(?: (?:and|und|then|dann))* (?:set|put|move|bump|raise|lower|bring|push|change|setz\\w*|zieh\\w*|schieb\\w*|leg\\w*|mach\\w*|nimm)(?: ${OWN})* (stop|stopp|target|ziel|tp|sl)(?: (?:up|down|hoch|runter|rauf|to|auf|at|bei|zu))* [NDC]\\d+(?: ,| \\.)?(?: (?:actually|no|nee|nein|wait|warte|ach|oh|doch|hmm|nah|sorry|aber|but|or|oder|ne|eigentlich|,))+ (?:leave|keep|lass|lasse|dont touch|forget|vergiss)(?: ${OWN})* \\1${THERE}(?= (?:[,.!?]|$|and|und))`,
+    ),
+    '',
+  );
+  const m = STAYS.exec(text);
+  if (m && !ALL_OF.test(text.slice(0, m.index + 1))) {
+    const kind = (w: string): string =>
+        /^(?:sl|stop)/.test(w)
+          ? 'stop'
+          : /^(?:t|z|kurs)/.test(w)
+            ? 'target'
+            : new RegExp(`^(?:${LEVER})`).test(w)
+              ? 'leverage'
+              : w.slice(0, 5),
+      left = `${text.slice(0, m.index)}${text.slice(m.index + m[0].length)}`,
+      what = kind((m[1] ?? m[2] ?? m[3])!),
+      others = [...left.matchAll(new RegExp(` (${WHAT})(?= )`, 'g'))].map((x) => kind(x[1]!));
+    // The same thing said to change and to stay is not clear, unless it is another trade's.
+    if ((!others.includes(what) || / M\d| ones? /.test(`${m[0]} `)) && / (?:M\d+|[ND]\d+) /.test(left) && ACTING.test(left)) text = left;
+  }
+  // "Alle longs dicht und lass den short weiterlaufen."
+  text = text.replace(
+    /( (?:all|alle|every|both|beide)(?: (?:of|my|the|mein\w*|die|den|open|offenen?))* (long|short)s?(?: [a-z]+){0,3})(?: ,)? (?:and|und|but|aber) (?:leave|keep|let|lass|lasse)(?: (?:the|my|den|die|mein\w*|bitte|aber))* (long|short)s?(?: (?:alone|open|running|run|on|laufen|weiterlaufen|weiter laufen|offen|stehen|in ruhe|as is|be))+(?=(?: [.!])* $)/,
+    (hit, said: string, a: string, b: string) => (a !== b ? said : hit),
+  );
+  // "Halt den sol short, aber mach btc und eth zu", "close btc and eth but hold the sol short".
+  const HOLDS =
+      '(?:halt|halte|hold|hold on to|hang on to|keep|behalte?|lass|lasse|leave)(?: (?:the|my|den|die|das|dem|mein\\w*|bitte|erstmal|just|only|mal))* (M\\d+)(?: (?:long|short|trade|position|one|offen|open|laufen|running|run|alone|in ruhe|as it is|as is|drin|weiterlaufen|be|on|weiter|stehen))*',
+    first = new RegExp(`^((?: (?:ok|okay|so|please|bitte|also|hey|,))*) ${HOLDS}(?: (?:,|[.;]|and|und|but|aber|nur|only|just))+(?= )`).exec(
+      text,
+    ),
+    last = first
+      ? null
+      : new RegExp(
+          `(?: (?:,|[.;]|and|und|but|aber|nur|only|just))+ ${HOLDS}(?=(?: (?:please|bitte|though|for now|erstmal))*(?: [.!])* $)`,
+        ).exec(text),
+    held = first ?? last;
+  if (held) {
+    const kept1 = (first ? held[2] : held[1])!,
+      left = first ? `${held[1]!}${text.slice(held.index + held[0].length)}` : `${text.slice(0, held.index)} `;
+    if (
+      !left.includes(` ${kept1} `) &&
+      / M\d+ /.test(left) &&
+      ACTING.test(left) &&
+      !/ (?:rest|else|andere\w*|others?|all|alles?|everything|everyone|uebrig\w*|both|beide\w*|it|ihn|remaining) /.test(left)
+    )
+      text = left;
+  }
+  // "Den Stopp bei 1500 raus, aber bitte nicht den bei bitcoin."
+  return text.replace(
+    /((?: (?:stop|stopp|target|ziel|tp|order|buy|bid))(?: \S+){0,2} [ND]\d+(?: [a-z]+){0,3})(?: ,)? (?:but|aber|and|und) (?:bitte |please )?(?:not|nicht) (?:the one |the |den |die |das |der |mein\w* )+(?:on|for|bei|beim|von|vom|auf|in) (?:the |my |dem |den |mein\w* )?M\d+(?= (?:[,.!?]|$))/,
+    '$1',
+  );
+}
+const ACTING =
+  / (?:set|put|move|take|cut|close|sell|buy|long|short|cancel|remove|raise|lower|drop|bring|change|make|kill|delete|scrap|add|trim|reduce|setz\w*|zieh\w*|schieb\w*|nimm|mach\w*|schliess\w*|verkauf\w*|kauf\w*|loesch\w*|entfern\w*|heb\w*|senk\w*|aender\w*|leg\w*|pack\w*|raus|weg|runter|hoch|stornier\w*|off|out|zu|dicht) /;
+
+export function plainer(given: Taken): Taken {
+  const figures: Figure[] = [...given.figures];
+  let text = ` ${given.text.trim().replace(/ +/g, ' ')} `;
+  const year = (n: string): boolean => {
+    const { v, or } = figures[Number(n)]!;
+    return !or.length && v % ONE === 0n && v >= 2008n * ONE && v <= 2032n * ONE;
+  };
+  // "Close call today."
+  text = text.replace(/ close (?=(?:call|friends?|mates?|second|by|enough|shave|relative|family|encounter)(?: |$))/g, ' near ');
+  // "Back in 2021", and "ich hab 2021 1000 Dollar in ada gesteckt".
+  text = text
+    .replace(
+      / (?:(?:back|damals|irgendwann|seit|schon|ever) )?(?:in|since|seit|im jahr|year|the year|anno|ende|anfang|mitte|sommer|winter|early|late|summer|spring|of|from|von|aus|until|bis|by|for) N(\d+)(?! (?:dollar\w*|bucks|usd|euro?s?|coins?|stueck|M\d+|worth))(?= )/g,
+      (hit, n: string) => (year(n) ? ' damals' : hit),
+    )
+    .replace(/ N(\d+)(?= D\d+ )/g, (hit, n: string) =>
+      year(n) && / (?:hab|habe|hatte|had|bought|put|paid|spent|kauft\w*) (?:\S+ ){0,3}N\d+ D\d+ /.test(text) ? ' damals' : hit,
+    );
+  text = text.replace(
+    / (hab|habe|hatte|war) (ich |er |sie |es )?N(\d+) (?=(?:schon|bereits|mal|zuletzt|noch|damals) )/g,
+    (hit, w: string, who: string | undefined, n: string) => (year(n) ? ` ${w} ${who ?? ''}damals ` : hit),
+  );
+  // "I bought my first one at 3200 in 2018."
+  text = text.replace(
+    / (?:(?:,|and|und|weil|because|cause|where) )?(?:i|ich) (?:bought|got|paid|had|hab|habe|hatte)((?: (?!damals )(?!M\d)[^ ,.!?]+){0,7}) damals(?= (?:[,.!?]|$))/g,
+    (hit, mid: string) => (/ [ND]\d+/.test(mid) ? '' : hit),
+  );
+  // "So I can stop checking my phone": nothing about a stop.
+  text = text
+    .replace(new RegExp(`(?<! (?:my|the|a|den|der|dem|mein\\w*|put|set)) stop (${DOING})(?= )`, 'g'), ' quit $1')
+    .replace(/ stop (?:the|this) (?:bleeding|madness|pain|nonsense|drama|rot)(?= )/g, ' ');
+  // "I'm short on time", "long day": no trade each way.
+  text = text
+    .replace(/ short (?=(?:on|of) (?:time|cash|money|funds|sleep|breath|battery|patience|staff) )/g, ' low ')
+    .replace(/ (?:to cut a |to make a )?(?:short version|long story short|long story)(?= )/g, ' anyway')
+    .replace(
+      / long (?=(?:day|days|week|weeks|night|nights|shift|drive|flight|walk|weekend|month|year|haul|shot|time|ago|enough|way|story|list|queue|line|wait|break) )/g,
+      ' big ',
+    )
+    .replace(/ long (?:term|run)(?= )/g, ' later')
+    .replace(/ short (?=(?:notice|break|night|walk|week|day|trip|video|squeeze) )/g, ' small ');
+  // "My iPhone 12", "level 40", "at half past 11", "I'm 23": numbers that are nobody's amount.
+  text = text
+    .replace(
+      /(?<! (?:more|mehr|bit|some|enough)) (iphone|ipad|galaxy|pixel|model|level|gate|room|channel|season|episode|chapter|wagen|gleis|zimmer|staffel|folge|kapitel|kanal|platform|bus|linie|windows|playstation|ps)(?: nr| no)? [NTX]\d+(?= )/g,
+      ' $1',
+    )
+    .replace(
+      / (im|i am|ich bin|turned|turning|turns|werd|werde|wird) N(\d+)(?: (?:years? old|jahre alt))?(?= (?:and|und|with|mit|now|jetzt|next|naechste\w*|morgen|tomorrow|today|heute|[,.!?]|$))/g,
+      (hit, who: string, n: string) => {
+        const { v, or } = figures[Number(n)]!;
+        return !or.length &&
+          v % ONE === 0n &&
+          v >= 14n * ONE &&
+          v <= 99n * ONE &&
+          !/ (?:im|i am|ich bin) N\d+ (?:up|down|vorne|hinten)/.test(hit)
+          ? ` ${who} old`
+          : hit;
+      },
+    );
+  // "Buy 100 eth, i mean dollars not coins", "für 200 euro, äh, dollar mein ich".
+  const meant = UNIT.exec(text);
+  if (meant) {
+    const said = `${text.slice(0, meant.index)} `,
+      sums = [...said.matchAll(/ ([NF])(\d+)(?= )/g)];
+    if (sums.length === 1) text = said.replace(sums[0]![0], ` D${figures.push({ ...figures[Number(sums[0]![2])]!, is: 'D' }) - 1}`);
+  }
+  // "For max 200": so much and no more is the amount.
+  if (
+    (text.match(/ [ND]\d+(?= )/g) ?? []).length === 1 &&
+    !/ (?:risk\w*|riskier\w*|stop|stopp|verlier\w*|lose|loss|verlust|minus) /.test(text)
+  )
+    text = text.replace(
+      / (for|fuer|mit|with|um) (?:max|maximal|maximum|hoechstens|at most|up to|bis zu|no more than|nicht mehr als)(?= [ND]\d+ )/g,
+      ' $1',
+    );
+  // "Take 2 hype off and put a stop …".
+  text = text.replace(
+    / take ([NSC]\d+) (of )?((?:my |the )*M\d+) off(?= (?:[,.]|and|und|then|$))/,
+    (_hit, n: string, _of: string | undefined, m: string) => ` close ${n} of ${m}`,
+  );
+  // "A quarter of my cash": a share of what is free, and of no trade.
+  text = text.replace(
+    /(?: (?:a|the|one|ein|einen|das|die))? S(\d+) (?:of|vom|von|from|meines|des)(?: (?:my|the|all|meinem|dem|meines|mein|free|available|spare|freien?|freies|verfuegbaren))* (?:cash|money|geld|geldes|guthaben|guthabens|funds|budget|kohle|balance|dollars)(?= )/g,
+    (hit, n: string) => {
+      const f = figures[Number(n)]!;
+      return f.v < ONE ? ` C${figures.push({ is: 'C', v: f.v * 100n, or: [] }) - 1} of my free money` : hit;
+    },
+  );
+  // "A quarter of a grand", "half a dollar".
+  text = text
+    .replace(
+      / S(\d+) (?:of |von |vom )(?:a |an |einem |nem |the )?([ND])(\d+)(?= (?:in|into|on|auf|for|fuer|worth|long|short|to|at|bei|,|$))/g,
+      (hit, part: string, is: string, n: string) => {
+        const [f, all] = [figures[Number(part)]!, figures[Number(n)]!];
+        return f.v < ONE && !all.or.length && all.v === 1000n * ONE
+          ? ` ${is}${figures.push({ is: is as 'N' | 'D', v: (f.v * all.v) / ONE, or: [] }) - 1}`
+          : hit;
+      },
+    )
+    .replace(/ (?:an? |einen? |nen? )?S(\d+) (?:of )?(?:an? )?(?:dollar|buck)(?= )/g, (hit, part: string) =>
+      figures[Number(part)]!.v < ONE ? ` D${figures.push({ ...figures[Number(part)]!, is: 'D' }) - 1}` : hit,
+    );
+  // "Double leverage on 200 of eth", "with 200 on it, twice is plenty", "doppelt hebeln".
+  text = text.replace(
+    / (X\d+) (?:leverage|hebel) (?:on|for|auf|fuer|bei) ([ND]\d+ (?:(?:of|in|on|into|auf|worth|von) )?M\d+)(?= )/g,
+    ' $2 with $1',
+  );
+  if (
+    / M\d+ /.test(text) &&
+    / [NDSC]\d+ /.test(text) &&
+    !/ (?:risk|risiko|risking|riskier\w*|target|ziel) (?:\S+ ){0,4}(?:twice|double|doppelt\w*|zweimal) /.test(text)
+  ) {
+    const TWO = '(?:twice|two times|double|doppelt\\w*|zweifach\\w*|zweimal|zweier)',
+      THREE = '(?:three times|triple|dreifach\\w*|dreimal|dreier)',
+      were = [...text.matchAll(/ X(\d+)(?= )/g)],
+      lever = (hit: string): string =>
+        ` X${figures.push({ is: 'X', v: (new RegExp(` ${THREE}(?= |$)`).test(hit) ? 3n : 2n) * ONE, or: [] }) - 1}`;
+    if (were.length < 2)
+      for (const of of [
+        new RegExp(
+          ` (?:(?:keep|make|do|have|lets have|leave|mach|nimm) (?:it |that |es |das )?(?:at |to |with |auf |mit )?)?(?:${TWO}|${THREE}) (?:is|are|will be|reicht|genuegt|langt|ist)(?: (?:plenty|enough|fine|good|ok|okay|genug|gut|mir|voellig|auch|do|does it))*(?= (?:[,.!?]|$|and|und))`,
+          'g',
+        ),
+        new RegExp(
+          ` (?:(?:leverage|hebel|hebeln|geared|gehebelt|turn the leverage|bring the leverage|take the leverage|leverage down|leverage up)(?: (?:down|up|runter|rauf|it|of|von|at|to|auf|mit|um|das|die|sache))* (?:${TWO}|${THREE})|(?:zu |auf |mit )?(?:${TWO}|${THREE}) (?:hebeln|leveraged|geared|zaehlen|gerechnet))(?= )`,
+          'g',
+        ),
+        ...(were.length
+          ? [
+              new RegExp(
+                ` (?:keep|make|do|leave|mach|nimm) (?:it |that |es |das )?(?:at |to |with |auf |mit )?(?:${TWO}|${THREE})(?= (?:[,.!?]|$))`,
+                'g',
+              ),
+            ]
+          : [new RegExp(` (?:zu|einfach mal|at) (?:${TWO}|${THREE})(?= (?:[,.!?]|$))`, 'g')]),
+      ])
+        text = text.replace(of, lever);
+  }
+  // "1000 in eth, hmm that's a lot, do half of that".
+  text = text.replace(
+    / (?:, )?(?:(?:hmm|oh|ah|ach|puh|uff|uh|wow|nee|no) (?:, )?)?(?:thats|its|that is|das ist|ist) (?:a lot|a bit much|too much|way too much|zu viel|viel|ganz schoen viel|bisschen viel|ein bisschen viel)(?: ,)? (?:do|make it|make that|lets do|mach|nimm|lieber|nehmen wir)(?= (?:just |only |nur |lieber )?[ND]\d+ )/g,
+    ' no make it',
+  );
+  // "Out if it falls five percent or if it rises ten."
+  const MOVES =
+    '(?:falls?|drops?|rises?|climbs?|goes up|goes down|gains?|loses?|gets to|is up|is down|faellt|steigt|sinkt|verliert|gewinnt)';
+  text = text.replace(
+    new RegExp(
+      `( ${MOVES}(?: by| um)? C\\d+(?: ,)?) (or|oder) (?:if|when|wenn|falls|sobald) (?:it|he|she|er|es|sie|der|die|das)(?= ${MOVES}(?: by| um)? [CN]\\d+ )`,
+    ),
+    '$1 $2',
+  );
+  // "Goes 10 percent either way": up or down as much.
+  text = text.replace(
+    / (?:goes|moves?|moved|geht|gehen|bewegt sich|changes?|aendert sich|swings?|schwankt|is)(?: (?:by|um|about|etwa|more than|mehr als))* (C\d+)(?: ,)? (?:either way|in either direction|either direction|in any direction|in (?:irgendeine|eine der beiden|beide) richtung(?:en)?|egal in welche richtung(?: es geht)?|egal wohin|whichever way|up or down|hoch oder runter|rauf oder runter|nach oben oder unten|in either way)(?= )/,
+    ' rises $1 or falls $1',
+  );
+  text = text.replace(
+    / (C\d+) (?:in (?:irgendeine|eine der beiden|beide) richtung(?:en)?|egal in welche richtung|hoch oder runter|rauf oder runter|nach oben oder unten)(?: (?:geht|bewegt|laeuft|macht))?(?= )/,
+    ' rises $1 or falls $1',
+  );
+  // "Delete the stop on eth and set a new one at 1550", "stop weg und neuer bei 1550".
+  text = text
+    .replace(
+      / (?:delete|remove|cancel|scrap|kill|drop|take off|loesch\w*|entfern\w*|nimm|streich\w*)(?: (?:the|my|den|die|das|mein\w*|alte\w*|old|current|jetzigen))* (stop|stopp|target|ziel|tp|sl)((?: (?:on|for|from|bei|von|vom|auf|of|my|the|mein\w*|dem|M\d+))*)(?: (?:weg|raus|off))?(?: (?:,|and|und|then|dann))+(?: (?:set|put|place|setz\w*|mach\w*|leg\w*|pack\w*|add|make|gib|me|mir|a|an|the|einen?|den|nen|dafuer|stattdessen|instead))* (?:new one|new stop|new target|new|neuen?|neuer|neues|it|ihn|es)(?: (?:stop|stopp|target|ziel|one))?(?: (?:in|at|to|auf|bei|zu|on))+ ([ND]\d+)(?= )/,
+      ' set the $1$2 to $3',
+    )
+    .replace(
+      / (stop|stopp|target|ziel|tp|sl) (?:weg|raus|off|gone)(?: (?:,|and|und|dann|then))+ (?:(?:new|neue\w*)(?: (?:one|stop|stopp|target|ziel))?)(?: (?:at|auf|bei|zu|to))+ ([ND]\d+)(?= )/,
+      ' $1 $2',
+    );
+  // "Out at 55, no 56": the second one counts.
+  text = text.replace(
+    / (not |nicht )?([NDCXR])(\d+)(?: ,)?(?: (?:no|nee|nein|noe|nah|sorry|quatsch|i mean|ich meine|wait|warte|aeh|uh|make that|or rather|besser|lieber|ach|moment|actually))+(?: ,)? ([NDCXR])(\d+)(?= (?:,|[.!]|$|and|und|target|stop|stopp|ziel|tp|sl|with|mit|please|bitte))/g,
+    (hit, not: string | undefined, a: string, m: string, b: string, n: string, at: number, whole: string) => {
+      const [x, y] = [figures[Number(m)]!, figures[Number(n)]!];
+      if (not || x.or.length || y.or.length || !(a === b || (/[ND]/.test(a) && /[ND]/.test(b))) || x.v > y.v * 3n || y.v > x.v * 3n)
+        return hit;
+      // And taken back altogether after that.
+      if (/ (?:leave|forget|vergiss|lass|lasse|nothing|gar nicht|never mind|nevermind|no|nee|nein) /.test(whole.slice(at + hit.length)))
+        return hit;
+      return a === b ? ` ${b}${n}` : ` D${b === 'D' ? n : figures.push({ ...y, is: 'D' }) - 1}`;
+    },
+  );
+  // "If hype puts on six percent".
+  text = text.replace(/ (?:puts?|tacks?|piles?) on(?= [CD]\d+ )/g, ' rises');
+  // "Up five percent or down three": three percent.
+  {
+    const told =
+      / (?:alert|alarm|tell|ping|notify|bescheid|sag|melde?|meld|nachricht|benachrichtig\w*|warn\w*|push|heads up|shout|know|remind|meldung|gib) /.test(
+        text,
+      );
+    const WAY =
+        '(?:up|down|plus|minus|by|um|falls?|drops?|rises?|steigt|faellt|sinkt|climbs?|gains?|loses?|hoch|runter|goes|geht|it|er|es|der|nach|oben|unten|another|only|nur|or|oder|and|und|if|wenn|when|the|way|higher|lower|more|mehr)',
+      small = (n: string): boolean => figures[Number(n)]!.v <= 50n * ONE;
+    text = text
+      .replace(
+        new RegExp(
+          ` C(\\d+)((?: ,)?(?: ${WAY})+) N(\\d+)(?= (?:${WAY} ?)*(?:[,.!?] ?)*$| (?:either|percent|prozent|please|bitte|on|bei|for|fuer|in|way|then|dann|and|und) )`,
+          'g',
+        ),
+        (hit, a: string, mid: string, b: string) =>
+          / (?:or|oder|and|und) /.test(`${mid} `) &&
+          small(b) &&
+          (told || / (?:up|down|plus|minus|hoch|runter|gains?|loses?|rises?|falls?|drops?)$/.test(mid))
+            ? ` C${a}${mid} C${figures.push({ ...figures[Number(b)]!, is: 'C' }) - 1}`
+            : hit,
+      )
+      .replace(
+        new RegExp(` (${WAY}) N(\\d+)((?: ,)?(?: ${WAY})+) C(\\d+)(?= )`, 'g'),
+        (hit, w: string, a: string, mid: string, b: string) =>
+          told &&
+          / (?:or|oder|and|und) /.test(`${mid} `) &&
+          small(a) &&
+          / (?:up|plus|minus|down|hoch|runter|by|um|falls?|drops?|rises?|steigt|faellt|sinkt) $/.test(` ${w} `)
+            ? ` ${w} C${figures.push({ ...figures[Number(a)]!, is: 'C' }) - 1}${mid} C${b}`
+            : hit,
+      );
+  }
+  // "One more thing, …", "ach ja, noch was: …".
+  text = text.replace(
+    /^(?: (?:(?:oh|ach|ok|okay|and|und|also|ja|yeah|so|right|alright|cool|gut|danke|thanks|great|super))*(?: ,)?)* (?:one more thing|one last thing|one other thing|another thing|next thing|noch was|noch etwas|noch eins|eins noch|eine sache noch|noch eine sache|und dann noch)(?: ,| \.)?(?= )/,
+    ' ',
+  );
+  // "As much eth as I can", "so viel sol wie geht", "bitcoin mit allem was ich hab".
+  text = text
+    .replace(
+      / (?:as much|as many|so viele?)(?: (?:of|vom|von))? (M\d+) (?:as|wie) (?:i can(?: (?:afford|get|buy))?|possible|my money (?:buys|allows)|geht|moeglich|ich kann|ich mir leisten kann|drin ist)(?= )/g,
+      ' $1 with all my cash',
+    )
+    .replace(
+      / (?:with|mit) (?:everything|all|allem|alles|all the (?:money|cash)|dem ganzen geld)(?: (?:that|was|das))? (?:ive got|i have|i got|i own|ich hab|ich habe|da ist)(?=(?: (?:left|free|noch|frei|uebrig))?(?: [.!,]| $))/g,
+      ' with all my cash',
+    );
+  // With nothing said of what to do, it is bought.
+  text = text.replace(
+    /^((?: (?:ok|okay|so|please|bitte|ich will|i want|just|einfach))*) (M\d+) with all my cash(?=(?: (?:please|bitte))*(?: [.!])* $)/,
+    '$1 buy $2 with all my cash',
+  );
+  text = text.replace(/ (?:buy|kauf\w*) (?:it all|everything|them all|all of them|alles|alle) (?:back|zurueck)(?= )/, ' close all shorts');
+  text = text.replace(/ (?:gamble|wager)(?= (?:[^ ]+ ){0,2}[ND]\d+(?: (?:dollars?|bucks))? (?:on|in|into) )/g, ' put');
+  // "Take some off the table on btc", "lock in some profit": how much is still to be said.
+  text = text.replace(
+    / (?:take|lock in|bank|book|secure|grab|cash in|nimm|sicher\w*|mach)(?: (?:me|mir|mal|bitte))* (?:some|a bit(?: of)?|a little(?: bit)?(?: of)?|etwas|ein bisschen|n bisschen|ein paar|einen teil(?: vom| von| der)?|ein teil(?: vom| von| der)?|partial)(?: (?:of|my|the|mein\w*|den|die))* (?:off the table|off|profits?|gains?|gewinne?s?|vom tisch|money)(?: (?:mit|raus))?(?: (?:on|from|in|of|with|bei|beim|von|vom|aus|mit|my|the|mein\w*|dem|der|den))+ (M\d+)(?= )/,
+    ' close some of $1',
+  );
+  // "Trim btc by a third, rest at be".
+  if (/ [SC]\d+ /.test(text))
+    text = text.replace(
+      / (?:(?:the|den|and|und|,) )*rest (?:at|to|auf|bei) (?:be|b e|break ?even|entry|my entry|einstand|einstieg)(?= (?:[,.!?] )*$)/,
+      ' and move the stop to entry',
+    );
+  let stops = false;
+  // "Long btc 100 with a tight stop": where it goes is still to be said.
+  if (!/ (?:stop|stopp|sl)(?: loss)? (?:.* )?[NDCSR]\d+ /.test(text) && / (?:long|short|buy|kauf\w*) /.test(text) && / [ND]\d+ /.test(text))
+    text = text.replace(
+      / (?:(?:and|und|,) )*(?:with|mit|and|und|plus) (?:a|an|nem|einem|some|nen|einen|the) (?:(?:tight|small|close|protective|safety|wide|normal|eng\w*|knapp\w*|klein\w*|weit\w*|decent|good|gut\w*) )*(?:stop|stopp|stop loss|stoploss|sl)(?= (?:[,.!?] )*$)/,
+      () => ((stops = true), ''),
+    );
+  if (stops) text = text.replace(/ (?:buy|kauf|kaufe)(?= )/, ' long');
+  // "Forget the btc thing, long eth 100": the other one is what counts.
+  text = text.replace(
+    /^((?: (?:ok|okay|no|nee|nein|ach|actually|ah|oh|,))*) (?:forget|scrap|never ?mind|skip|leave|vergiss|lass)(?: (?:about|the|das|die|den|mal|mit|that|this|dem|der))* (M\d+)(?: (?:thing|one|idea|plan|sache|ding|idee))?(?: [,.;])?(?: (?:and|und|just|lieber|rather|instead|then|dann))*(?= (?:(?!order|stop|target|alert|margin)[^ ]+ )*?(?:long|short|buy|kauf\w*|put) )(?= .*[ND]\d+ )/,
+    '$1',
+  );
+  // "Short sol with all I have": all that is free, and nothing of the trade that is there.
+  if (/ (?:long|short) /.test(text))
+    text = text
+      .replace(
+        / with (?:all my cash|everything|it all|all my money|all of my money)(?= )/,
+        () => ` with C${figures.push({ is: 'C', v: 100n * ONE, or: [] }) - 1} of my free money`,
+      )
+      .replace(
+        / (?:with|mit) ([SC]\d+) (?:of|von|vom)(?: (?:what|all|everything|allem|dem|was))+ (?:i have|i got|ive got|i own|ich hab|ich habe)(?= )/,
+        ' with $1 of my free money',
+      );
+  // "Max 100 on eth, long", "as much eth as 200 gets me".
+  text = text
+    .replace(
+      /^((?: (?:ok|okay|so|please|bitte))*) (?:max|maximum|maximal|hoechstens|at most|up to|bis zu) ([ND]\d+)(?= (?:dollars? |bucks )?(?:on|in|into|auf|of) M\d+ (?:long|short) )/,
+      '$1 $2',
+    )
+    .replace(
+      / (?:as much|as many|so viele?) (?:of )?(M\d+) (?:as|wie) ([ND]\d+)(?: (?:dollars?|bucks))? (?:gets?|buys?|will get|will buy|can buy|can get|hergeben|hergibt|bringen|kaufen|kauft|reichen|reicht)(?: (?:me|mir))?(?= )/,
+      ' $2 dollars of $1',
+    );
+  // "I have a stop at 46 on btc, right?" asks whether it is so.
+  if (
+    /^(?: (?:and|und|so|ok|okay|also|aber|but))* (?:i have|ive got|i got|i ve got|there is|theres|ich hab|ich habe|ich hatte|es gibt|da ist|my|mein\w*) (?:[^ ]+ )*(?:stop|stopp|sl|target|ziel|tp|order|alert|alarm) (?:[^ ]+ )*(?:right|correct|yes|yeah|oder|richtig|ne|gell|stimmts|or not|oder nicht|isnt it|dont i|havent i)(?: [.?!])* $/.test(
+      text,
+    ) &&
+    !/ (?:set|move|put|make|setz\w*|mach\w*|change|cancel|close|sell|buy) /.test(text)
+  )
+    text = ` do i have a stop ${text.trim()} ? `;
+  // "Alles außer btc und eth verkaufen".
+  text = text.replace(
+    / (?:alles|everything|all|alle(?: trades| positionen)?) (?:ausser|bis auf|except(?: for)?|but) ((?:(?:the|my|den|die|das|mein\w*) )*M\d+(?: (?:,|and|und|&) (?:(?:the|my|den|die|das|mein\w*) )*M\d+)*) (?:verkaufen|schliessen|zumachen|dichtmachen|zu|dicht|raus|weg|loswerden|abstossen)(?= )/,
+    ' close everything except $1',
+  );
+  // "Bail on eth if it hits 1500", "kick me out of eth at 1500".
+  text = text.replace(
+    / (?:bail(?: out)? (?:on|of)|(?:bounce|kick|throw|pull|yank|boot|wirf|schmeiss) (?:me|mich) (?:out of|aus))(?: (?:my|the|dem|der|meinem))* (M\d+)(?= (?:if|when|once|as soon as|at|wenn|sobald|falls|bei) )/,
+    ' close $1',
+  );
+  // "Could you maybe sell half my btc", "would you mind closing eth": asked politely, and meant.
+  text = text
+    .replace(
+      /^((?: (?:hey|hi|hello|ok|okay|so|please|bitte|hallo|,))* (?:can|could|would|kannst|koenntest|wuerdest|koennten|koennen) (?:you|du|sie|we|wir)(?: (?:please|bitte|mir|mal))*) (?:maybe|perhaps|possibly|vielleicht|eventuell|vllt)(?= )/,
+      '$1',
+    )
+    .replace(
+      /^((?: (?:hey|hi|hello|ok|okay|so|please|hallo|,))*) (?:would|do) you mind (closing|selling|buying|cancell?ing|moving|putting|setting|taking|shorting|longing|opening|flipping|reversing|removing|adding|getting)(?= )/,
+      (_hit, pre: string, verb: string) =>
+        `${pre} ${{ putting: 'put', setting: 'set', getting: 'get', cancelling: 'cancel', canceling: 'cancel', closing: 'close', taking: 'take', moving: 'move', removing: 'remove', reversing: 'reverse', flipping: 'flip' }[verb] ?? verb.slice(0, -3)}`,
+    )
+    .replace(
+      /^((?: (?:hey|hi|hello|ok|okay|so|hallo|,))*) (?:is it|would it be|ist es|waere es) (?:possible|ok|moeglich)(?: (?:for you|for me))? to (?=(?:buy|sell|close|long|short|cancel|set|put|move|open|flip) )(?=.* [NDSC]\d+ )/,
+      '$1 please ',
+    );
+  // "Only keep the winners", "nur die gewinner behalten".
+  text = text.replace(
+    /^((?: (?:ok|okay|so|please|bitte|i want to|i wanna|ich will|ich moechte|lets))*) (?:(?:only|just) keep|keep only|keep just|nur)(?: (?:the|my|die|meine))* (winners|winning ones|winning trades|green ones|gewinner|losers|verlierer|longs|shorts)(?: (?:open|behalten|halten|offen lassen|laufen lassen|running|on))*(?=(?: (?:please|bitte))*(?: [.!])* $)/,
+    (hit, pre: string, what: string) =>
+      / (?:keep|behalten|halten|lassen) /.test(`${hit} `)
+        ? `${pre} close all ${/^(?:win|green|gew)/.test(what) ? 'my losing trades' : /^(?:los|verl)/.test(what) ? 'my winning trades' : what === 'longs' ? 'shorts' : 'longs'}`
+        : hit,
+  );
+  // "Don't let btc go below 47 without selling".
+  text = text.replace(
+    / (?:dont|do not|never|nicht)(?: let)?(?: (?:my|the))* (M\d+)(?: (?:trade|long|short|position))* (?:go|fall|drop|get|sink|slip|rise|climb|run)(?: (?:back|any))* (?:below|under|beneath|above|over|past|lower than|higher than) ([ND]\d+)(?: (?:without (?:selling|closing|getting out|getting me out)(?: it| me)?))?(?=(?: (?:please))*(?: [.!])* $)/,
+    ' set the stop of $1 to $2',
+  );
+  // "When we see 52", "wenn wir 52 sehen".
+  text = text
+    .replace(
+      / (wenn|sobald|falls) (?:wir|ich|er|es|sie) (?:die |mal |wieder |erst )*([ND]\d+) (?:sehen|sehe|sieht|haben|hat)(?= )/g,
+      ' $1 es $2 erreicht',
+    )
+    .replace(/ (when|if|once|as soon as) (?:we|i|you) see (?:it (?:at|hit|reach) )?([ND]\d+)(?= )/g, ' $1 it hits $2');
+  // "Cut the leverage to 3x on bitcoin."
+  text = text.replace(
+    / (?:cut|bring|drop|lower|reduce|turn|set|put|raise|take|get|push|dial|change|move|increase|senk\w*|setz\w*|stell\w*|mach\w*|dreh\w*|reduzier\w*|fahr\w*|erhoeh\w*|aender\w*)(?: (?:the|my|den|mein\w*|bitte|mal))* (?:leverage|hebel|lever)(?: (?:down|up|back|runter|hoch|rauf|bitte|mal|wieder))* (?:to|auf|at) (X\d+)(?: (?:runter|hoch|rauf))? (?:on|for|bei|beim|auf|fuer|of)(?: (?:the|my|den|dem|der|mein\w*))* (M\d+)(?= )/g,
+    ' set the leverage of $2 to $1',
+  );
+  // "Make that 2x on my hype long, 5 is too much for me."
+  if (/ X\d+ /.test(text))
+    text = text.replace(
+      /(?: ,| \.)? [NX]\d+(?: (?:hebel|leverage|x))? (?:is|ist|are|sind|waere|was|war|feels|seems)(?: (?:mir|me|just|einfach|doch|etwas|bisschen|ein bisschen|a bit|a little|way|viel))* (?:too much|too high|too hot|too risky|too spicy|zu viel|zu hoch|zu heiss|zu riskant|zu krass)(?: (?:for me|for my taste|fuer mich))?(?= (?:[,.!?]|$))/,
+      (hit, at: number, whole: string) =>
+        / X\d+ /.test(whole.slice(0, at + 1)) && / X\d+ /.test(whole.slice(at + hit.length)) ? ' no' : '',
+    );
+  // "200 going in on gold, not 200 at risk."
+  text = text.replace(
+    /(?: ,)?(?: (?:and|und|but|aber))? (?:not|nicht|no|kein|keine) [NDC]\d+(?: (?:dollars?|bucks|of|at|als|an|as|in))* (?:risk|risiko|verlust|loss)(?= (?:[,.!?]|$))/,
+    '',
+  );
+  // "Solana bei 55 schließen, ach nee doch lieber sofort."
+  text = text.replace(
+    / (?:at|bei|auf|ab|for|fuer) [ND]\d+((?: [a-z]+){0,3})(?: ,| \.)?(?: (?:ach|nee|nein|no|nah|doch|lieber|actually|wait|warte|or|oder|rather|better|besser|just|make it|do it|mach|hmm|eigentlich|gleich|scratch that|einfach|,))* (?:nee|nein|no|nah|actually|wait|warte|doch|lieber|rather|scratch that|better|besser)(?: (?:doch|lieber|just|make it|do it|mach|gleich|einfach|,|rather|better|besser|do|it|das|es|then|dann))* (?:sofort|jetzt|jetzt gleich|gleich|now|right now|right away|straight away|immediately|at market|market|zum markt|direkt)(?=(?: (?:bitte|please|zu|raus|verkaufen|schliessen|kaufen))?(?: [.!])* $)/,
+    '$1',
+  );
+  // "BTC buy at 45k can go, cheers."
+  text = text.replace(
+    /^ ((?:(?:the|my|die|der|das|mein\w*|that|ok|also) )*)((?:M\d+ )?(?:buy|order|bid|kauf|limit|kauforder|limitorder|bestellung|limit order|buy order)(?: (?:on|for|auf|fuer|bei|von) M\d+)?(?: (?:at|bei|fuer|for|auf|von) [ND]\d+)?(?: (?:on|for|auf|fuer|bei|von) M\d+)?) (?:can|kann|darf|may|should|soll)(?: (?:be|jetzt|now|auch|ruhig|wieder|bitte))* (?:go|weg|raus|gehen|cancell?ed|geloescht werden|storniert werden|gestrichen werden|away)(?= )/,
+    ' cancel my $2',
+  );
+  // "Sag Bescheid, ich will da vielleicht raus": what they may do then is no order.
+  if (/ (?:alert|tell me|ping|notify|bescheid|melde?|benachrichtig\w*|let me know|heads up|remind|shout) /.test(text))
+    text = text.replace(
+      / (?:,|\.|weil|because|cause|cos|dann)(?: dann)? (?:i|ich|da|then|dann|id|im|ill)(?: [a-z]+){0,5} (?:vielleicht|maybe|might|eventuell|evtl|may|moeglicherweise|perhaps|probably|wahrscheinlich)(?: [a-z]+){0,5}(?=(?: [.!])* $)/,
+      '',
+    );
+  text = text.replace(
+    / (heads up|alert|alarm|ping|bescheid|nudge|shout|warning)( (?:on|for|in|bei|auf|von|of|fuer) M\d+)(?: (?:at|a|bei|ab|if|wenn))* (C\d+)(?: moves?)? (either way|in either direction|both ways|up or down|in beide richtungen|egal in welche richtung|hoch oder runter|rauf oder runter)(?= )/,
+    ' $1 $3 $4$2',
+  );
+  text = text.replace(
+    / (?:heads up|alert|alarm|ping|bescheid|nudge|shout|call|warning)(?: (?:me|mir|when|if|wenn|for|at|a|bei|ab|once|it moves|by|with))* (C\d+)(?: (?:move|moves))? (?:either way|in either direction|both ways|up or down|in beide richtungen|egal in welche richtung|hoch oder runter|rauf oder runter)((?: (?:on|for|in|bei|auf|von|of|fuer) M\d+)?)(?= )/,
+    ' alert$2 if it rises $1 or falls $1',
+  );
+  // "Ditch the eth long and go short instead", "mach bei sol den sack zu und geh direkt long statt short".
+  text = text.replace(
+    /^((?: [a-z,]+){0,3}?) (?:ditch|close|dump|drop|kill|exit|sell|get out of|get me out of|end|mach\w*|schliess\w*|beend\w*|raus aus|weg mit)(?: (?:the|my|bei|den|dem|die|das|mein\w*|bitte|mal|mir))* (M\d+)(?: (long|short))?(?: (?:trade|position|den sack|zu|dicht|weg|off|out))* (?:and|und|then|dann|,)(?: (?:and|und|then|dann|direkt|gleich|straight|right|just))* (?:go|geh|gehe|flip|switch|dreh|turn)(?: (?:it|ihn|sofort|direkt|gleich|to|auf|then|dann|straight|me|full|mal))* (long|short)(?: (?:instead|statt (?:long|short)|stattdessen|dafuer|there|da|on it|rein|not (?:long|short)|bitte|please|now|jetzt))*(?=(?: [.!])* $)/,
+    (hit, before: string, m: string, was: string | undefined, to: string) => (was === to ? hit : `${before} flip my ${m} to ${to}`),
+  );
+  // "Sicher die laufende bitcoin position bei 48.500 ab."
+  text = text.replace(
+    / (?:sicher\w*)(?: (?:mir|bitte|mal|den|die|das|dem|mein\w*|laufende\w*|offene\w*|bestehende\w*))* (M\d+)(?: (?:trade|position|posi|long|short))* (?:bei|auf|mit stopp? bei) ([ND]\d+) ab(?= )/,
+    ' set the stop of $1 to $2',
+  );
+  // "Wenn gold 2 prozent steigt oder fällt", "moves up or down 2 percent".
+  text = text
+    .replace(
+      / (C\d+) (?:steigt|hochgeht|hoch|rauf|up|higher|rises|raufgeht)(?: (?:geht))? (?:oder|or|und|and) (?:faellt|runtergeht|runter|down|lower|falls|sinkt)(?: (?:geht))?(?= )/,
+      ' rises $1 or falls $1',
+    )
+    .replace(
+      / (C\d+) (?:faellt|runtergeht|runter|down|lower|falls|sinkt)(?: (?:geht))? (?:oder|or|und|and) (?:steigt|hochgeht|hoch|rauf|up|higher|rises|raufgeht)(?: (?:geht))?(?= )/,
+      ' rises $1 or falls $1',
+    )
+    .replace(
+      / (?:rises|steigt|goes up|moves up) (?:or|oder) (?:falls|faellt|goes down|down|drops)(?: (?:by|um|about|etwa))* (C\d+)(?= )/,
+      ' rises $1 or falls $1',
+    );
+  text = text.replace(
+    / (?:bounces?|rebounds?|recovers?|spikes?|pops|pop up|jumps?)(?= (?:(?:by|to|another|back to|up|about) )*[CDN]\d+ )/g,
+    ' rises',
+  );
+  // "Close my btc and then go short with 100": the same market.
+  {
+    const only1 = [...new Set(text.match(/ M\d+(?= )/g) ?? [])];
+    if (only1.length === 1)
+      text = text.replace(
+        /^(.* (?:close|closen|schliess\w*|sell|zu|zumachen|exit|raus|dump|kill|dicht)(?: .*)? (?:and|und|then|dann|,|\.)(?: (?:and|und|then|dann|go|geh|gehe|wieder|direkt|instead|stattdessen|open|a|einen|nen|gleich|danach|after that|please|bitte))* (?:long|short))(?: (?:gehen|geh|machen|again|wieder|trade))? (with|mit|for|fuer) ([ND]\d+)(?= )/,
+        (hit, before: string, prep: string, fig: string) =>
+          before.includes(only1[0]!.trim()) ? `${before}${only1[0]!} ${prep} ${fig}` : hit,
+      );
+  }
+  // "Sol sieht gut aus, nimm 100": some of it, and nothing is taken out.
+  if (!/ (?:raus|weg|runter|ab|davon|from|off|out|gewinn|profit|short\w*|hebel|leverage|margin) /.test(text))
+    if ((text.match(/ [NDCS]\d+(?= )/g) ?? []).length === 1)
+      text = text.replace(
+        / (?:da )?(?:nimm|nehm|nehme)(?: (?:mal|mir|ich|bitte|doch|da|einfach))* [ND](\d+)(?=(?: (?:dollars?|bitte|davon))*(?: [.!])* $)/,
+        (_hit, n: string) => ` kauf fuer D${figures.push({ ...figures[Number(n)]!, is: 'D' }) - 1}`,
+      );
+  // "Put half of my money in btc and half in eth", "I want in on nvidia with 100".
+  text = text
+    .replace(
+      /^((?: (?:please|bitte|i want to|ich will|just|mal|ok|so|can you|kannst du))*) (?:put|invest|stick|steck\w*|pack\w*|leg\w*|split|teil\w*|use|nimm)? ?(?:the |die )?(S\d+|C\d+)(?: (?:of|von|vom))?(?: (?:my|mein\w*|the|all|das|dem))* (?:money|cash|balance|account|funds|geld|guthaben|konto|kohle|capital|kapital|free money|freien? geld\w*)(?: (?:in|into|on|auf|to|zu))+ (M\d+)(?: (?:,|and|und|then|dann))+(?: (?:the|die|another|other|andere\w*|den))*(?: (S\d+|C\d+|half|haelfte|rest))(?: (?:half|haelfte|of it|davon))?(?: (?:in|into|on|auf|to|zu))+ (M\d+)(?=(?: (?:please|bitte|rein))*(?: [.!])* $)/,
+      (hit, pre: string, a: string, m: string, b: string, n: string) => {
+        const share = (w: string): bigint | null =>
+            w.startsWith('S') ? figures[Number(w.slice(1))]!.v * 100n : w.startsWith('C') ? figures[Number(w.slice(1))]!.v : null,
+          x = share(a)!,
+          y = b === 'rest' ? 100n * ONE - x : (share(b) ?? 100n * ONE - x);
+        if (x <= 0n || y <= 0n || x + y > 100n * ONE) return hit;
+        return `${pre} buy ${m} with C${figures.push({ is: 'C', v: x, or: [] }) - 1} of my free money and buy ${n} with C${figures.push({ is: 'C', v: y, or: [] }) - 1} of my free money`;
+      },
+    )
+    .replace(/ (?:i )?(?:want|wanna|like|let me|get me)(?: (?:to )?(?:be|get))? in on (?:some |the )?(M\d+)(?= )/, ' buy $1');
+  // "Wait for 48 then buy 100 of btc".
+  text = text.replace(
+    / (?:wait|warte)(?: (?:for|until|till|bis|auf|it|its|its at|hits|is|at|es|er|bei|drops to|gets to|the price))* ([ND]\d+)(?: (?:ist|erreicht|steht))?(?: (?:,|then|and|and then|dann|und|und dann))+ (?=(?:buy|long|short|sell|kauf\w*|close|get|grab) )/,
+    ' when it hits $1 , ',
+  );
+  // "Top up my btc with 100".
+  text = text.replace(
+    / top (?:up )?(?:(?:the|my) )*(M\d+)((?: (?:trade|position|long|short|bag))*)(?: up)? (?:with|by|for) (?:another |a |an )?([ND]\d+)(?= )(?! (?:margin|collateral|of margin))/,
+    ' add $3 to my $1$2',
+  );
+  // "300 dollar in eth umrechnen": what it comes to, and nothing is bought.
+  text = text.replace(
+    /^((?: (?:kannst du|bitte|mal|mir|please|can you))*(?: (?:rechne?|convert|calculate|berechne))?(?: (?:mir|mal|bitte|das))*) ([ND]\d+(?: (?:dollars?|coins?))?) (in|to|into|nach) (M\d+)(?: (?:umrechnen|um|umgerechnet|ausrechnen|umwandeln in dollar))(?= )/,
+    ' how much is $2 in $4',
+  );
+  // "Sharp eth 50", "log btc with 100": what was heard or typed for "short" and "long".
+  text = text.replace(
+    /^((?: (?:please|bitte|ok|okay|so|and|und))*) (sharp|shot|shoot|shore|sort|shirt|chort|schort|shord|shorr|log|lon|lung|lone|lang|lange|lungs|lawn|logn|lng)(?= (?:(?:some|the|a|an|on|auf) )?M\d+ )(?!.* (?:short|long|buy|kauf\w*) )/,
+    (hit, pre: string, w: string, at: number, whole: string) =>
+      / [NDC]\d+ /.test(whole) || w.startsWith('sh') ? `${pre} ${/^(?:s|c)/.test(w) ? 'short' : 'long'}` : hit,
+  );
+  // "Drop 100 on eth": put on it, and no price that drops.
+  text = text.replace(
+    /( (?:^|and|und|then|dann|,|please|bitte|just|to|you|lets|gonna|ill|me)|^) drop (?:me )?(?:a |an |another |about |around |some |maybe )*([ND]\d+)((?: (?:dollars?|bucks|usd|more))*) (?:on|onto|into|in|at)(?: (?:the|some))* (M\d+)(?= )/g,
+    (_hit, before: string, fig: string, _more: string, m: string) => `${before} put ${fig} on ${m}`,
+  );
+  // "5 auf doge", "put 50 on sol": what is put on something is money.
+  if (
+    !/ (?:coins?|stueck|shares?|tokens|units|stk|contracts?|kontrakte?|lots?|stop|stopp|sl|target|tp|ziel|alert|tell|leverage|hebel|margin|times|mal) /.test(
+      text,
+    )
+  )
+    text = text.replace(
+      /(^| (?:put|stick|chuck|throw|bet|place|lay|slap|leg|lege|pack|packe|hau|steck|stecke|knall|baller|schmeiss|tu|and|und|,|another|noch|nochmal|nen|einen?|long|short|for|fuer|with|mit)(?: (?:me|mir|mal|bitte|please|noch|another|about|etwa|so|a|an|nen))*) N(\d+) (on|onto|auf)(?= (?:(?:the|den|die|das|my|mein\w*) )?M\d+ )/g,
+      (hit, before: string, n: string, on: string) =>
+        figures[Number(n)]!.or.length ||
+        figures[Number(n)]!.v < ONE ||
+        (/ (?:stops|target\w*|profits?|happy|zufrieden|gewinn\w*|ziele|limits?|orders?) /.test(text) &&
+          !/ (?:long|short|buy|kauf\w*) /.test(text)) ||
+        (/ (?:long|short|for|fuer|with|mit)$/.test(before) && figures[Number(n)]!.v < 10n * ONE)
+          ? hit
+          : `${before} D${figures.push({ ...figures[Number(n)]!, is: 'D' }) - 1} ${on}`,
+    );
+  // "Get flat", "glatt stellen": out of everything.
+  text = text.replace(
+    /^(?: (?:ok|okay|please|bitte|just|lets|i want to|i wanna|ich will|ich moechte|alles|mal|,))* (?:(?:get|go|be) (?:me )?(?:completely |totally )?flat|flatten(?: (?:everything|all|it all|my book))?|glatt ?stellen|glattstellen|stell(?: (?:mich|alles))* glatt|(?:mach|geh) (?:mich )?(?:ganz |komplett )?flat)(?=(?: (?:now|jetzt|please|bitte|everywhere|ueberall|across the board))*(?: [.!])* $)/,
+    ' close everything',
+  );
+  // "Take 50 from hype and put it into eth."
+  text = text.replace(
+    /^((?: (?:please|bitte|can you|kannst du|just|mal|ok))*) (?:take|move|shift|pull|get|sell|close|cash out|nimm|zieh|hol|schieb|verkauf\w*|schliess\w*)(?: (?:me|mir|mal|bitte|about|the|fuer))* ([ND])(\d+)(?: (?:dollars?|bucks|worth))* (?:from|out of|off|of|aus|von|vom)(?: (?:my|the|dem|der|den|mein\w*))* (M\d+)(?: (?:long|short|trade|position|raus|weg))*(?: (?:,|and|und|then|dann))* (?:(?:put|stick|throw|move|pack|steck|tu|leg|buy|kauf|use)(?: (?:it|that|them|es|das|sie|damit|mir|dafuer))* )?(?:in|into|to|onto|on|auf|zu|rein in)(?: (?:my|the|dem|den|die|das|mein\w*))* (M\d+)(?=(?: (?:rein|please|bitte|instead|dafuer))*(?: [.!])* $)/,
+    (_hit, pre: string, _is: string, n: string, a: string, b: string) =>
+      `${pre} close D${figures.push({ ...figures[Number(n)]!, is: 'D' }) - 1} of my ${a} and buy D${figures.push({ ...figures[Number(n)]!, is: 'D' }) - 1} of ${b}`,
+  );
+  text = text.replace(
+    /^((?: (?:please|bitte|can you|kannst du|just|mal|ok))*) (?:take|sell|close|verkauf\w*|schliess\w*)(?: (?:me|mir|mal|bitte|about|the|fuer))* ([ND])(\d+)(?: (?:dollars?|bucks|worth))* (?:from|out of|off|of|aus|von|vom)(?: (?:my|the|dem|der|den|mein\w*))* (M\d+)(?: (?:,|and|und|then|dann))+ (?:buy|get|kauf\w*|hol\w*)(?: (?:me|mir|some|damit|dafuer|davon|with it))* (M\d+)(?: (?:with|for|mit|from) (?:it|that|them|the money|dem geld)| damit| dafuer| davon)?(?=(?: [.!])* $)/,
+    (_hit, pre: string, _is: string, n: string, a: string, b: string) =>
+      `${pre} close D${figures.push({ ...figures[Number(n)]!, is: 'D' }) - 1} of my ${a} and buy D${figures.push({ ...figures[Number(n)]!, is: 'D' }) - 1} of ${b}`,
+  );
+  // "I was thinking maybe we could go long on eth with 200 and stop it at 1500": all of it is said.
+  if (
+    / M\d+ /.test(text) &&
+    / [NDSX]\d+ /.test(text) &&
+    !/ (?:but|aber|or|oder|later|some point|irgendwann|tomorrow|morgen|yesterday|gestern|instead|doch|unsure|not sure|unsicher|confused|dont|nicht|decided|if i should|ob ich) /.test(
+      text,
+    )
+  )
+    text = text.replace(
+      /^((?: (?:ok|okay|so|also|hey|well|yeah|right|um|uh|aehm|aeh|hmm|hi|and|und|,))*) (?:(?:i was|i am|im|ive been|i have been|was|been|ich hab mir|ich habe mir|hab mir|ich dachte|ich dachte mir|ich hab)) (?:just |so |mir )?(?:thinking|wondering|ueberlegt|gedacht)?(?: (?:maybe|perhaps|about|of|that|dass|,|like|vielleicht|if))* (?:we|i|you|ich|wir|du) (?:could|should|might|can|koennten?|koennt|kann|sollte)(?: (?:maybe|perhaps|just|like|vielleicht|mal|uh|um|uhm|aeh|aehm|hmm|you know|,))* (?=(?:go|buy|long|short|put|get|grab|open|set|stick|sell|close|take|kaufen|M\d+|mit|fuer|auf|bei|nen|einen|long|short) )/,
+      '$1 please ',
+    );
+  // "If it falls under 47k sell what i have": of the one market that is named.
+  {
+    const named1 = [...new Set(text.match(/ M\d+(?= )/g) ?? [])];
+    if (named1.length === 1)
+      text = text.replace(
+        / (sell|close|dump|verkauf\w*|schliess\w*) (?:all of |all |everything )?(?:what|whatever|everything|all|was|alles was)(?: (?:that|of it))? (?:i have|i ve got|ive got|i got|i own|i hold|ich hab|ich habe|ich halte|da ist)(?: (?:of it|left|davon|noch))?(?= (?:[,.!?]|$|and|und))/,
+        ` $1 my${named1[0]!}`,
+      );
+  }
+  // "I don't want to be in hype anymore", "ich will mit sol nichts mehr zu tun haben", "no more hype for me".
+  text = text
+    .replace(
+      /^((?: (?:ok|okay|so|and|und|hey|ach|also|well|honestly|ehrlich|nah|nee|sorry|,))*) (?:i |ich |id |im )?(?:(?:dont|do not|no longer) (?:want|wanna|need)(?: to)? (?:be |stay |hold |have |own )?(?:in |any |long |short |my )*(M\d+)(?: (?:trade|position|long|short))*(?: (?:any ?more|any longer|no more))|(?:no longer) (?:want|wanna)(?: to)? (?:be |stay |hold |have |own )?(?:in |any |long |short |my )*(M\d+)(?: (?:trade|position|long|short))*|(?:want|will)(?: to have)? nothing (?:more )?to do with (?:my )?(M\d+)(?: (?:trade|position|long|short|any ?more|any longer))*|(?:am )?(?:done|finished|through) with (?:my )?(M\d+)(?: (?:trade|position|long|short|now|for good))*|(?:will|moechte|wuerde|mag) (?:in |bei |mit |mein\w* |den |das |die |dem )*(M\d+)(?: (?:trade|position|long|short))* (?:nicht|nichts|nimmer)(?: mehr)?(?: (?:sein|haben|halten|drin sein|dabei sein|drinbleiben|zu tun haben))+|(?:will|moechte|mag|wuerde) (?:nicht|nichts|nimmer) mehr (?:in |bei |mit |mein\w* |den |das |die |dem |long |short )*(M\d+)(?: (?:trade|position|long|short))*(?: (?:sein|haben|halten|drin sein|dabei sein|drinbleiben|zu tun haben))+)(?=(?: (?:at all|please|bitte|now|jetzt|bro|mate|man|thanks|danke))*(?: [.!])* $)/,
+      (_hit, before: string, ...ms: (string | undefined)[]) => `${before} close my ${ms.slice(0, 6).find((m) => m)!} trade`,
+    )
+    .replace(/^ no more (M\d+) for me(?=(?: (?:please|now|thanks))*(?: [.!])* $)/, ' close my $1 trade');
+  text = unkept(text);
+  // "300 out of btc and 200 out of eth, no, swap those": each takes the other's place.
+  const back = SWAPPED.exec(text);
+  if (back && !(/ long\w* /.test(text) && / short\w* /.test(text))) {
+    const said = `${text.slice(0, back.index)} `,
+      sums = [...said.matchAll(/ ([A-LN-Z]\d+)(?= )/g)],
+      names = new Set([...said.matchAll(/ (M\d+)(?= )/g)].map((m) => m[1]!));
+    if (sums.length === 2 && names.size === 2 && sums[0]![1]![0] === sums[1]![1]![0]) {
+      const [a, b] = [sums[0]![1]!, sums[1]![1]!];
+      text = said.replace(/ [A-LN-Z]\d+(?= )/g, (hit) => (hit === ` ${a}` ? ` ${b}` : ` ${a}`));
+    }
+  }
+  return { ...given, text, figures };
+}
+/** Two amounts that change places, and it wasn't clear which. */
+export const swapped = (text: string): boolean =>
+  (text.match(/ [A-LN-Z]\d+(?= )/g) ?? []).length > 1 &&
+  (text.match(/ M\d+(?= )/g) ?? []).length > 1 &&
+  !/ flip /.test(text) &&
+  SWAPPED.test(text);
+
+const SMALL = new Set(
+    'the a an of for with at in on to by my your his her its our their this that it is are and or i im me we you so then too also der die das den dem des ein eine einen einem einer von mit bei fuer im am zu zum zur auf an und oder ich mir mich du er sie es wir ist sind mein meine meinen dein sein ihr auch dann'.split(
+      ' ',
+    ),
+  ),
+  /** Words that could belong to the trade or change what was said before. */
+  TRADES = new RegExp(
+    ' (?:buy|sell|long|short|close|open|order|bid|stop\\w*|stopp\\w*|target\\w*|ziel\\w*|tp|sl|limit|leverage|\\w*hebel\\w*|margin|marge|cancel|storn\\w*|loesch\\w*|flip|turn|dreh\\w*|raise|lower|move|set|setz\\w*|put|add|get|take|cut|reduce\\w*|reduzier\\w*|trim|hal[fv]\\w*|haelfte|halb\\w*|quarter\\w*|viertel\\w*|third|drittel|everything|every|each|all|alles|alle\\w*|both|beid\\w*|jeweils|jede\\w*|rest|remaining|remainder|same|gleich\\w*|risk\\w*|risiko|riskier\\w*|profit\\w*|loss\\w*|gewinn\\w*|verlust\\w*|verlier\\w*|lose|entry|einstand|einstieg\\w*|break|breakeven|market|markt|price|preis\\w*|kurs\\w*|spot|coins?|stueck|worth|free|frei\\w*|cash|available|balance|alert|alarm|ping|tell|know|notify|bescheid|melde?|sag|kauf\\w*|verkauf\\w*|schliess\\w*|hol\\w*|nimm|nehm\\w*|pack\\w*|steck\\w*|leg|lege\\w*|zieh\\w*|verschieb\\w*|erhoeh\\w*|senk\\w*|raus|rein|out|into|in to|no|not|dont|doesnt|didnt|nicht\\w*|kein\\w*|nee|nein|noe|wait|warte|actually|sorry|make|mach\\w*|lieber|instead|statt|anstatt|sondern|only|nur|but|aber|if|wenns?|whens?|whenever|that|stock|token|aktie|fall|sobald|falls|once|unless|until|till|bis|leave|lass\\w*|keep|behalt\\w*|doch|rather|mean|meine ich|meinte|scratch|forget|vergiss|never|nie|up|down|hoch|runter|minus|plus|above|below|over|under|ueber|unter|times|mal|fach|x|double\\w*|triple\\w*|doppel\\w*|verdopp\\w*|more|mehr|less|weniger|another|noch|extra|total|insgesamt|say|says|said|sagt|sagte|meint|told|thinks|glaubt|will|want|wants|moechte\\w*|would|wuerd\\w*|need|brauch\\w*|please|bitte|both|one|ones|instead|please|and out|zurueck|back) ',
+  );
+/** The wish without remarks that have nothing to do with it: "my car takes 60 litres so I feel it at the pump". Null: there are none. */
+export function without(text: string): string | null {
+  const parts = text
+    .trim()
+    .split(/ (?=[,.!?;:](?: |$))/)
+    .map((x) => x.trim());
+  if (parts.length < 2) return null;
+  const idle = parts.map((x) => {
+    const said = ` ${x.replace(/^[,.!?;:] ?/, '')} `,
+      words = said.trim().split(' ');
+    return (
+      !/ M\d+ /.test(said) &&
+      !/^ (?:(?:and|und|for|with|fuer|mit|at|bei|by|um|nem|einem|a|an|in|on|auf|about|etwa) )+[A-Z]\d+ /.test(said) &&
+      !TRADES.test(said) &&
+      words.filter((w) => /^[a-z]/.test(w) && !SMALL.has(w)).length >= 2 &&
+      words.length >= 3
+    );
+  });
+  if (!idle.some(Boolean) || idle.every(Boolean)) return null;
+  const left = parts
+    .filter((_, i) => !idle[i])
+    .join(' ')
+    .replace(/^[,.!?;:] /, '');
+  return ` ${left} `;
+}

@@ -1185,6 +1185,22 @@ rule(
     return a === c ? null : `flip ${m} to ${c}`;
   },
 );
+// "Mach aus den 10 sol mal 7": so many stay. How many they have was taken out of the sentence before.
+rule(
+  '(?:mach\\w*|make)(?: (?:mal|bitte))* aus (?:(?:my|den|meinen|diesen|die|meine) )+(?:N\\d+ )?(?:of |von )?M\\d+(?: (?:coins?|long|short))?(?: (?:mal|bitte|nur|noch|lieber|doch|jetzt))* N\\d+(?: (?:draus|coins?))*',
+  (hit) => {
+    const [, m, n] = /(M\d+).* (N\d+)/.exec(hit)!;
+    return `reduce ${m} to ${n} coins`;
+  },
+);
+// "Take profit on sol and go long instead".
+rule(
+  '(?:close|exit|sell|cover|take profits? on|take the profits? on|get out of|schliess\\w*|raus aus)(?: (?:my|the|mein\\w*|den|die))* M\\d+(?: (?:long|short|trade|position))? (?:and|und|then|dann|,)(?: (?:then|dann|just|lieber))* (?:go|geh\\w*|switch to|turn|be)(?: (?:it|to|a|auf))* (?:long|short) (?:instead|stattdessen)',
+  (hit) => {
+    const [, m, c] = /(M\d+).* (long|short) (?:instead|stattdessen)$/.exec(hit)!;
+    return `flip ${m} to ${c}`;
+  },
+);
 // "My mate said I should short tesla", "I meant to short gold yesterday and forgot": told, and no order.
 rule(
   '(?:(?:my|mein\\w*|the|der|die|a|ein\\w*) )?\\w+ (?:meinte|meint|sagte|sagt|said|says|told me|reckons|thinks|findet|raet|riet)(?: (?:to me|mir|zu mir|gestern|yesterday|neulich|immer|always))* ,? ?(?:dass |that )?(?:ich|i|we|wir)(?: (?:soll|sollte|should|ought to|must|have to|need to|muss|koennte|could))+',
@@ -3156,6 +3172,34 @@ rule(
 rule(
   `(?:(?:i |we )?(?:dont|do not|no longer|not) (?:need|want)(?: (?:any|the|my|that|this))* ${ORDER_NP}(?: (?:any ?more|any longer|now))?|${ORDER_NP}(?: (?:is|ist|was|kann|die|den))? (?:brauch(?:e|en|ma|mas)?|will|moechte|mag|wollen|i|we|no longer|isnt|not)(?: (?:ich|i|wir|nicht|dont|do not|need|want|nix|kein\\w*|needed|necessary|jetzt|auch|it))* (?:mehr|any ?more|any longer|needed|necessary)(?: ,)?(?: (?:weg damit|get rid of it|cancel it|bin it|weg))?)`,
   (hit) => (/(?:nicht|dont|do not|no longer|not|kein|isnt)/.test(hit) ? [{ k: 'act', act: 'cancel' }, orderOf(hit)] : null),
+);
+// "Make my waiting bitcoin order 500 dollars", "change the size of the btc order to 0.02": how much, and not at which price.
+const DOLLARS = 'D\\d+(?: (?:worth|gross|big|dollars?|usd|usdc))*',
+  SO_MANY = `N\\d+ (?:coins?|${M})`,
+  SIZED = '(?:size|amount|groesse|menge|betrag|volumen|summe|hoehe|umfang)',
+  THAT_MUCH = new RegExp(` (?:${SIZED}|worth|gross|big|resize|coins?) | N\\d+ M\\d+ `);
+const resized = (hit: string): Mark[] | null => {
+  const figs = [...hit.matchAll(/[ND](\d+)/g)].map((m) => Number(m[1]));
+  // `free`: it is said that this is how much, and it can't be a price.
+  return figs.length === 1
+    ? [
+        { k: 'act', act: 'change' },
+        { ...(orderOf(hit) as Mark & { k: 'orders' }), at: null },
+        { k: 'size', fig: figs[0]!, ...(THAT_MUCH.test(` ${hit} `) ? { free: true } : {}) },
+      ]
+    : null;
+};
+rule(
+  `${SETS}(?:(?:die|den|der|das|its|deren) )*(?:new |neue )?${SIZED} (?:(?:of|on|von|bei|in|der|des|for|fuer) )*${ORDER_NP} (?:(?:up|down|hoch|runter|rauf|please|bitte|soll|should|be|is|now|jetzt) )*(?:(?:to|auf|zu|nach|be|=) )*(?:${DOLLARS}|${SO_MANY}|${P})`,
+  resized,
+);
+rule(
+  `(?:(?:please|bitte|can you|kannst du|just|mal) )*(?:make|mach(?:e|en|st)?(?: aus)?|turn|resize|size) ${ORDER_NP} (?:(?:to|into|only|just|bitte|mal|lieber|nur|noch|doch|a|eine?|of|auf|be|for|ueber|worth|please|rather) )*(?:${DOLLARS}|${SO_MANY})(?= (?:[,.]|$|instead|not|nicht|please|bitte|statt\\w*|gross|big|and|und|rather|lieber))`,
+  resized,
+);
+rule(
+  `${ORDER_NP} (?:soll(?:te)?|should|needs? to|muss|must|sollt|can|kann) (?:(?:be|nur|noch|only|just|lieber|bitte|for|ueber|worth|rather|better|doch|besser) )*(?:${DOLLARS}|${SO_MANY})(?: (?:worth|gross|big|sein|haben|umfassen|in size|instead|werden|please|bitte))+`,
+  resized,
 );
 rule(
   `(?:(?:amend|edit|modify|correct|revise|abaender\\w*|umleg\\w*) )?${SETS}${ORDER_NP} (?:(?:up|down|hoch|runter|rauf|herunter|bitte|please|kannst du|du|mal|over|a bit|bisschen|can you|instead|now|jetzt|von ${P}|from ${P}|at ${P}|bei ${P}) )*(?:to|auf|nach|at|=) (?:about |etwa )?${P}(?: (?:hochziehen|runterziehen|ziehen|anpassen|aendern|setzen|verschieben|verlegen|senken|anheben|erhoehen|legen|hochsetzen|runtersetzen|hoch|runter|rauf|instead|please|bitte|stattdessen|schieben|umstellen|korrigieren|nachziehen|machen))*`,
