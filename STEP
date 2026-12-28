@@ -1,0 +1,16 @@
+print(await t.long('SOL', 500));
+print(await t.close('SOL'));
+await t.go('/trade/futures');
+print('desk: ' + (await t.ask('how did my SOL trades go')));
+await t.snap('answer');
+await page.getByRole('button', { name: 'Open Solana' }).filter({ visible: true }).last().click();
+await page.waitForTimeout(3000);
+print('leads to ' + page.url());
+await t.snap('coin');
+await t.go('/');
+print('home: ' + (await t.ask('how did my SOL trades go')));
+await t.snap('home');
+const ph = await open('phone');
+await ph.go('/');
+print('phone: ' + (await ph.ask('how did my SOL trades go')));
+await ph.snap('answer');
