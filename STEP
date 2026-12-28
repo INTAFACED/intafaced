@@ -1,0 +1,7 @@
+await t.long('BTC', 4000, { stop: 58000, target: 63000 });
+for (const [q, name] of [['what would a 10% drop cost me', 'desk-drop'], ['what if everything falls 10%', 'desk-if'], ['what changed since yesterday', 'desk-yesterday'], ['what would a 10% drop in BTC cost me', 'desk-btc']]) {
+  await t.page.goto(kit.PUBLIC + '/desk'); await t.settle();
+  await t.page.keyboard.press('Control+k'); await kit.wait(700);
+  await t.page.keyboard.type(q); await kit.wait(2000);
+  print(q, '=>', await t.page.locator('.inkbody').first().innerText().catch(() => 'no panel')); await t.snap(name);
+}
