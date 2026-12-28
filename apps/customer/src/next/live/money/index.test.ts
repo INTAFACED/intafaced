@@ -720,12 +720,8 @@ describe('whose money it is', () => {
       ['BTC', '5.96', undefined],
     ]);
   });
-  // Catches: "$0.00 in 24h" beside $9,940.77 in the minute after a new account's first trade had lost $59.23 (#19828). Every sum of it is right by itself, from
-  // now until now, so no type and no other test can tell.
-  it.each([
-    ['the exchange’s record is younger than half a minute', 25, 20, 10],
-    ['its record begins after the trade', 95, 90, 70],
-  ])('says that a new account’s first trade isn’t in the day yet while %s', async (_, came, traded, recorded) => {
+  /** A new account that lost $59.23 with its first trade, and how far back each list of the exchange reaches, in seconds. */
+  function firstLoss() {
     account('0xann', 'ann', '9940.77');
     history('0xann');
     const now = Date.now();
@@ -769,18 +765,30 @@ describe('whose money it is', () => {
         fees: then.fees('1D').read(),
       };
     };
+    /** The record begins so long ago, after the trade. */
+    const lateRecord = (seconds: number) =>
+      recordOf(
+        [
+          [seconds, '-59.23'],
+          [0, '-59.23'],
+        ],
+        [
+          [seconds, '9940.77'],
+          [0, '9940.77'],
+        ],
+      );
+    return { now, arrives, trades, fill, recordOf, lateRecord, look };
+  }
+  // Catches: "$0.00 in 24h" beside $9,940.77 in the minute after a new account's first trade had lost $59.23 (#19828). Every sum of it is right by itself, from
+  // now until now, so no type and no other test can tell.
+  it.each([
+    ['the exchange’s record is younger than half a minute', 25, 20, 10],
+    ['its record begins after the trade', 95, 90, 70],
+  ])('says that a new account’s first trade isn’t in the day yet while %s', async (_, came, traded, recorded) => {
+    const { arrives, trades, recordOf, lateRecord, look } = firstLoss();
     arrives(came);
     trades(traded);
-    recordOf(
-      [
-        [recorded, '-59.23'],
-        [0, '-59.23'],
-      ],
-      [
-        [recorded, '9940.77'],
-        [0, '9940.77'],
-      ],
-    );
+    lateRecord(recorded);
     const early = await look();
     for (const one of [...early.days, early.week])
       expect(one).toMatchObject({ value: { from: '9940.77', to: '9940.77', trading: '0', fees: '0', misses: true } });
@@ -804,6 +812,68 @@ describe('whose money it is', () => {
       expect(one).not.toHaveProperty('value.misses');
     }
     expect(later.fees).toMatchObject({ value: '-3.23' });
+  });
+  // Catches: "Checking…" beside the total for almost a day, where the record of a new account begins only after its first trade (#19837).
+  it('says from when it is counted once the record can no longer catch up with a new account’s first trade', async () => {
+    const { now, arrives, trades, fill, recordOf, lateRecord, look } = firstLoss();
+    arrives(160);
+    trades(150);
+    lateRecord(90);
+    const late = await look();
+    for (const one of [...late.days, late.week])
+      expect(one).toMatchObject({ value: { to: '9940.77', trading: '0', misses: { from: now - 90_000, trade: now - 150_000 } } });
+    expect(late.fees).toMatchObject({ is: 'unknown', why: expect.stringMatching(/^Your first trade at .* isn’t in this sum\.$/) });
+
+    // of the record only this very moment is there: nobody knows from when it is counted
+    lateRecord(5);
+    for (const one of (await look()).days) expect(one).toMatchObject({ value: { misses: { from: null, trade: now - 150_000 } } });
+
+    // two trades came before it, or one that went on after it: no sentence may speak of the first alone, or as if all of it were missing
+    lateRecord(90);
+    w.answers.set(
+      'next-fills-all:0xann',
+      ok([
+        fill('d', 'buy', '3056', '-28', '1', 129),
+        fill('c', 'sell', '3028', null, '1', 130),
+        fill('b', 'buy', '3028', '-28', '1', 149),
+        fill('a', 'sell', '3000', null, '1', 150),
+      ]),
+    );
+    for (const one of (await look()).days) expect(one).toMatchObject({ value: { misses: { from: now - 90_000, trade: null } } });
+    w.answers.set('next-fills-all:0xann', ok([fill('b', 'buy', '3056', '-56', '1.63', 60), fill('a', 'sell', '3000', null, '1.6', 150)]));
+    for (const one of (await look()).days) expect(one).toMatchObject({ value: { misses: { from: now - 90_000, trade: null } } });
+
+    // the record came to hold it after all
+    trades(150);
+    recordOf(
+      [
+        [155, '0'],
+        [0, '-59.23'],
+      ],
+      [
+        [155, '10000'],
+        [0, '9940.77'],
+      ],
+    );
+    const whole = await look();
+    for (const one of [...whole.days, whole.week]) {
+      expect(one).toMatchObject({ is: 'known', value: { from: '10000', trading: '-56', fees: '-3.23' } });
+      expect(one).not.toHaveProperty('value.misses');
+    }
+  });
+  // Catches: "Checking…" that ends only with the next price, on a page where none comes.
+  it('stops checking by itself when the two minutes are over', async () => {
+    const { arrives, trades, lateRecord } = firstLoss();
+    arrives(125);
+    trades(119);
+    lateRecord(70);
+    const day = (await import('./then')).change('1D', 'everything');
+    expect(day.read()).toMatchObject({ value: { misses: true } });
+    const heard = vi.fn();
+    const stop = day.watch(heard);
+    await vi.waitFor(() => expect(heard).toHaveBeenCalled(), 4_000);
+    expect(day.read()).toMatchObject({ value: { misses: { trade: expect.any(Number) } } });
+    stop();
   });
   // Catches: "Checking…" for good beside a new account that has done nothing, or whose trades ended at exactly nothing.
   it.each([

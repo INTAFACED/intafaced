@@ -5,7 +5,7 @@
 import { carried } from '../../base/carried';
 import { coverOf, openPart } from '../../base/cover';
 import { stillGoes } from '../../base/fired';
-import { madeBy, madeUntil } from '../../base/made';
+import { madeBy, madeSince, missedIn, missedWords, sinceWords } from '../../base/made';
 import { noStopStatus, stopNoun } from '../../base/stop-words';
 import { placeOf } from '../../base/total';
 import { compare, dec, ratio, roundScaled, SCALE, str, sub, sumOf, times, toFixedString, ZERO } from '../../../data/decimal';
@@ -355,11 +355,16 @@ function today(reads: ToldReads): Told | null {
   if (!now || !open) return null;
   const account = valueOf(reads.account);
   // read before a trade ended, say: then it isn't the sum of now
-  const sum = madeUntil(reads.day.read(), account && placeOf(account));
+  const sum = madeSince(reads.day.read(), account && placeOf(account));
   const worst = [...open].sort((a, b) => compare(scaled(a.profit), scaled(b.profit))).slice(0, 4);
   const lines = worst.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, open`, amount: cent(one.profit) }));
-  const title = sum ? `${was(madeBy(sum))} in 24 hours` : 'Checking what changed in 24 hours…';
-  return { title, lines: laid(lines), go: DESK, topic: null, about: NOTHING };
+  const missed = missedIn(now);
+  const title = sum
+    ? `${was(madeBy(sum))} ${sinceWords(sum) ?? 'in 24 hours'}`
+    : missed?.from === null
+      ? 'What changed in 24 hours isn’t known'
+      : 'Checking what changed in 24 hours…';
+  return { title, lines: [...laid(lines), ...(missed ? [{ words: missedWords(missed) }] : [])], go: DESK, topic: null, about: NOTHING };
 }
 
 /** For somebody with nothing open: the same question, asked of a trade of 100 dollars at the price and the fees of now. Nothing is sent. */
