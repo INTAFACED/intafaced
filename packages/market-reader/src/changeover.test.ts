@@ -551,7 +551,7 @@ describe('what only one of the two connections has said yet', () => {
     ['the first one said it before the other one began', 7_000, [say(-3_000, 'a')], [], []],
     ['nobody can tell yet whether the other one began with it', 4_900, [say(200, 'a')], [], null],
     ['nobody can tell whether the other one is behind', 7_000, [say(2_500, 'a')], [], null],
-    ['two ways to lay them beside each other', 7_000, [say(5_000, 'a'), say(6_000, 'a')], [say(6_000, 'a')], null],
+    ['two ways to lay them beside each other', 7_000, [say(4_500, 'a')], [say(5_800, 'a'), say(6_500, 'a')], null],
     ['the other one has left something out', 9_000, [say(6_000, 'a')], [say(7_000, 'b')], null],
   ])('and they are laid beside each other: %s', (_what, now, said, will, more) => {
     const [line, next] = [
