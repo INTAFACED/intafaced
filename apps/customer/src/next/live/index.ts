@@ -643,7 +643,7 @@ const seen: Plug['seen'] = {
   }),
   positions: remembered('positions', account.positions, { stays: true }),
   orders: remembered('orders', account.orders, { stays: true }),
-  day: remembered('day', then.change('1D', 'everything'), { stays: true, keep: whole }),
+  day: remembered('day', then.change('1D', 'everything'), { stays: true, keep: (now) => (now.misses ? null : whole(now)) }),
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything'), { keep: whole }));

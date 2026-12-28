@@ -183,7 +183,7 @@ function unsaid(span: keyof typeof SPANS, now: Known<unknown>): Asked {
   const title =
       now.is === 'loading'
         ? 'Reading your account…'
-        : now.is === 'old'
+        : now.is !== 'unknown'
           ? `Checking what changed ${SPANS[span]}…`
           : `What changed ${SPANS[span]} isn’t known`,
     text = now.is === 'unknown' ? [now.why] : [];

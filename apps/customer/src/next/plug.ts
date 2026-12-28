@@ -522,6 +522,11 @@ export interface Change {
   by?: readonly CoinChange[];
   /** What a reader has to know about this split, in one short sentence. */
   note?: string;
+  /**
+   * A trade of theirs in the last 24 hours came before `from`: the account is so new that nothing older is read yet. The trade is in none of these
+   * figures, so nobody may show them as what that time made. Left out: they hold every trade.
+   */
+  misses?: true;
 }
 
 /**

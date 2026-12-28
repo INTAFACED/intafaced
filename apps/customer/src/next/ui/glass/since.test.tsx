@@ -188,5 +188,24 @@ test('after a sale no sum from before it stands on the card, its page or in an a
   for (const one of cards()) expect(one).toMatch(/Your trades and other fees–.*SOL sold/);
   act(() => change.set(is(day('-187.93', '9812.07'))));
   for (const one of all()) expect(one).toContain('187.93');
+  // a new account: what changed ends at the sum of now, and begins only after its first trade (#19828)
+  act(() => {
+    account.set(has('9940.77'));
+    change.set(is({ ...day('0', '9940.77'), from: '9940.77', misses: true }));
+  });
+  for (const one of all()) {
+    expect(one).not.toMatch(/\$0\.00|Nothing changed|nothing|isn’t known/);
+    expect(one).toMatch(/Checking/);
+  }
+  for (const one of cards()) expect(one).toMatch(/Your trades and other fees–.*SOL sold/);
+  act(() => change.set(is(day('-59.23', '9940.77'))));
+  for (const one of all()) expect(one).toContain('59.23');
+  // who really made nothing keeps it
+  act(() => {
+    account.set(has('10000'));
+    change.set(is(day('0', '10000')));
+  });
+  for (const one of cards()) expect(one).toContain('$0.00');
+  for (const one of all()) expect(one).not.toMatch(/Checking/);
   act(() => root.unmount());
 });
