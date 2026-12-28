@@ -1656,12 +1656,15 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
     [note, write] = useState(''),
     [stands, stand] = useState<{ /** Null: it is still being saved. */ id: string | null; price: Dec; way: 'up' | 'down' } | null>(null),
     [no, refuse] = useState<string | null>(null),
+    // Why an alert could not be taken away. It says nothing against the price in the form, so it never holds "Set it" back.
+    [stays, keep] = useState<string | null>(null),
     busy = useRef(false);
   const value = text ?? first ?? offer.current,
     price = good(value),
     put = (t: string): void => {
       set(t);
       refuse(null);
+      keep(null);
     },
     typed = useTyped(value, put, nearer(mark)),
     look = price ? bells?.look({ market, price, note: note.trim() || null }) : null,
@@ -1678,6 +1681,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   const go = (): void => {
     if (!ready || busy.current) return;
     busy.current = true;
+    keep(null);
     // It has its place at once, and says itself that nobody watches it yet.
     if (look?.way) stand({ id: null, price: price!, way: look.way });
     bells!
@@ -1716,8 +1720,9 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
       });
   };
   const takeAway = (which: string): void => {
+    keep(null);
     void bells!.remove(which).then((r) => {
-      if ('refused' in r) refuse(r.words);
+      if ('refused' in r) keep(r.words);
     });
   };
   const top = (title: string): JSX.Element => (
@@ -1809,6 +1814,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
           ) : null}
         </div>
         <Say of={bad ? { words: bad, weight: 'stops' } : undefined} />
+        <Say of={stays ? { words: stays, weight: 'stops' } : undefined} />
         {mine.length ? (
           <>
             <p className="f-part">Your alerts on {name}</p>
