@@ -1,0 +1,5 @@
+await t.ask('last trade');
+await t.snap('ask-last-trade-none');
+const d = page.getByRole('dialog').first();
+print(await d.count() ? await d.innerText() : (await page.locator('body').innerText()).slice(0,1500));
+print(await page.evaluate(()=>[...document.querySelectorAll('[role="option"],[role="listbox"] *[aria-selected]')].map(e=>e.innerText.replace(/\n/g,' ')+' |sel='+e.getAttribute('aria-selected'))));
