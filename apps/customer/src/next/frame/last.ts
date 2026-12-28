@@ -1,6 +1,7 @@
 /**
  * Somebody who comes back sees their own last screen (`live/last-picture.ts`) as soon as the server has said that it is them, with the time it is from, until
- * the real one is as full. It is one picture: nothing in it can be pressed, read or used, and a press on it takes it away and reaches nothing behind it.
+ * the real one is as full. It is one picture: nothing in it can be read or used, and no press on it reaches what lies behind it. A press on what only opens
+ * something (`base/opens.ts`) is done on the real control of the same name as soon as that is there. Any other press takes the picture away.
  *
  * When the real desk stands, each box of the picture goes in the moment the box behind it is as full, and the foot, which says how old it is, goes last.
  */
@@ -18,6 +19,8 @@ interface Part {
   /** The live one goes on beyond its place: a page that is scrolled. */
   readonly long?: true;
 }
+/** What could be pressed there, the uppermost last. One without a name sends or changes something, or leads to a form for that. */
+type Press = readonly [...Place, name?: string];
 export interface Shown {
   readonly at: number;
   /** How the desk stood (`sign.ts`): only there every box lies over itself. */
@@ -28,6 +31,7 @@ export interface Shown {
   readonly boxes: readonly Part[];
   /** The place that says from when it is. */
   readonly foot: Place;
+  readonly presses?: readonly Press[];
   /** Where the picture lies in the browser's own store. */
   readonly in: readonly [store: string, file: string];
 }
@@ -45,6 +49,11 @@ export const OPEN =
 export const waits = (box: Element): boolean =>
   !!box.querySelector('.pending[role=status]') ||
   [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
+/** What only opens something, and in which part of the page it stands: a coin can be in several. This stands in `ui/desk/last-picture.ts` too. */
+export const nameOf = (one: HTMLElement): string =>
+  `${one.dataset['goes']} ${one.closest('[aria-label]:not([data-goes])')?.getAttribute('aria-label') ?? ''}`;
+/** A finger that went further than this pushed the page. */
+const STILL_PX = 10;
 const HEARS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'resize', 'storage'] as const;
 const hides = (): boolean => /"hideBalances":true/.test(localStorage.getItem('intafaced.customer.view.v1') ?? '');
 /**
@@ -118,9 +127,56 @@ export default function last(frame: Frame): void {
     pressed = frame.finger === undefined ? 0 : Infinity,
     /** The finger that began it. A mouse may move beside it, and a second finger is no press. */
     finger = frame.finger,
-    timer: ReturnType<typeof setTimeout> | undefined;
+    timer: ReturnType<typeof setTimeout> | undefined,
+    /** What they pressed to open it, until the real one is there. It looks pressed so long. */
+    aim: { readonly name: string; readonly who: Who; readonly x: number; readonly y: number; readonly mark: HTMLElement } | null = null,
+    looks: ReturnType<typeof setTimeout> | undefined;
   /** Somebody signed out, changed the account, the desk or the window, or hid their amounts, here or in another tab. */
   const stale = (): boolean => !one || frame.note(one.who) !== one.note || one.is.sign !== frame.sign(one.who) || hides();
+
+  /** They did something else since, or somebody else is here: then it isn't opened any more. */
+  const drop = (): void => {
+    if (!aim) return;
+    clearTimeout(looks);
+    aim.mark.remove();
+    aim = null;
+    if (frame.over && !up) end();
+  };
+  const take = ({ clientX: x, clientY: y }: PointerEvent): boolean => {
+    const at = one!.is.presses?.findLast(
+      ([left, top, w, h]) => x >= left * innerWidth && x < (left + w) * innerWidth && y >= top * innerHeight && y < (top + h) * innerHeight,
+    );
+    if (!at?.[4]) return false;
+    const mark = document.createElement('div'),
+      lit = document.createElement('i');
+    mark.style.cssText = `position:absolute;z-index:1;inset:0;pointer-events:none;clip-path:${up!.style.clipPath || 'none'}`;
+    const [left, top, w, h] = at.map((n) => `${Number(n) * 100}%`);
+    lit.style.cssText = `position:absolute;left:${left};top:${top};width:${w};height:${h};border-radius:6px;background:#ffffff1f;box-shadow:inset 0 0 0 1px #ffffff80`;
+    mark.append(lit);
+    shade.append(mark);
+    aim = { name: at[4], who: frame.who, x, y, mark };
+    return true;
+  };
+  /** The finger is up. Now the real control does it, once, as soon as it stands there and nothing lies over it. */
+  const carry = (until = Infinity): void => {
+    if (!aim) return;
+    const { name, who } = aim,
+      now = performance.now(),
+      it = [...document.querySelectorAll<HTMLElement>('#root [data-goes]')].find(
+        (el) => el.offsetWidth && nameOf(el) === name && !el.closest('[inert],[hidden],:disabled'),
+      );
+    if (who !== frame.who || now > until) return drop();
+    if (!it || real()?.querySelector(OPEN)) {
+      looks = setTimeout(carry, LOOKS_MS, until === Infinity && frame.over ? now + MOST_MS : until);
+      return;
+    }
+    frame.touched = true;
+    away();
+    drop();
+    const field = it.querySelector('input');
+    if (field) field.focus();
+    else it.click();
+  };
 
   /** The only way out, whatever the reason: out of sight at once, and off the page when nothing that was meant for it can reach the desk any more. */
   const away = (): void => {
@@ -128,6 +184,7 @@ export default function last(frame: Frame): void {
     clearTimeout(timer);
     seen = frame.shown = false;
     up.style.opacity = '0';
+    aim?.mark.remove();
     up.style.clipPath = 'none';
     if (performance.now() < pressed) {
       timer = setTimeout(away, LOOKS_MS);
@@ -137,9 +194,10 @@ export default function last(frame: Frame): void {
     up = null;
     host.setAttribute('inert', '');
     performance.mark(`${host.id}-last-over`);
-    if (frame.over) end();
+    if (frame.over && !aim) end();
   };
   const touch = (): void => {
+    drop();
     if (!seen) return;
     frame.touched = true;
     // Before the real desk is there, there is nothing better to see.
@@ -148,7 +206,8 @@ export default function last(frame: Frame): void {
   const heard = (e: Event): void => {
     const { type, pointerId, buttons } = e as PointerEvent,
       down = type === 'pointerdown',
-      its = pointerId === finger;
+      its = pointerId === finger,
+      held = pressed === Infinity;
     // On an open place beside what is left of the picture lies the real desk, and that is pressed.
     if (down && (!frame.over || e.target === host)) {
       pressed = Infinity;
@@ -156,9 +215,20 @@ export default function last(frame: Frame): void {
     } else if (type === 'pointerup' && its && pressed) pressed = performance.now() + PRESSED_MS;
     // The browser took it over, or its own menu came in between and nobody heard the end.
     else if (its && (type === 'pointercancel' || (type === 'pointermove' && pressed === Infinity && !buttons))) pressed = 0;
-    if (down || (type === 'wheel' && real())) touch();
+    if (down) {
+      drop();
+      if (!seen || e.target !== host || (e as PointerEvent).button || !take(e as PointerEvent)) touch();
+    } else if (type === 'wheel' && real()) touch();
+    else if (aim && its && held) {
+      if (type === 'pointerup') carry();
+      // A push, and no press. Or nobody heard its end.
+      else if (!pressed || Math.hypot((e as PointerEvent).clientX - aim.x, (e as PointerEvent).clientY - aim.y) > STILL_PX) touch();
+    }
     // A browser says "resize" too when nothing changed, right after a page opened.
-    else if ((type === 'resize' || type === 'storage') && stale()) away();
+    else if ((type === 'resize' || type === 'storage') && stale()) {
+      if (type === 'storage') drop();
+      away();
+    }
   };
   for (const what of HEARS) addEventListener(what, heard, { capture: true, passive: true });
   const end = (): void => {
@@ -171,6 +241,7 @@ export default function last(frame: Frame): void {
   frame.key = (e) => {
     const now = performance.now(),
       goes = e.type === 'keydown';
+    if (goes) drop();
     // The end of one was heard by nobody: a Mac tells of none while ⌘ is down, and another window may have come in between.
     if (now > until) down.clear();
     if (goes ? !seen && !down.size : !down.has(e.code)) return;
@@ -197,8 +268,8 @@ export default function last(frame: Frame): void {
         if (frame.over || up || host.matches('.behind') || frame.who !== who || stale()) return;
         up = now.image;
         up.draggable = false;
-        // From here on a press on an old figure goes to the picture.
-        up.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:auto';
+        // From here on a press on an old figure goes to the picture. One that is quick is here before the empty frame is drawn, and lies over that too.
+        up.style.cssText = 'position:absolute;z-index:1;inset:0;width:100%;height:100%;pointer-events:auto';
         host.removeAttribute('inert');
         shade.append(up);
         seen = frame.shown = true;
@@ -210,13 +281,18 @@ export default function last(frame: Frame): void {
     );
   };
   frame.known = show;
-  frame.away = away;
+  frame.away = (moved) => {
+    if (!moved) drop();
+    away();
+  };
   if (frame.said) show();
 
   frame.stays = (desk) => {
     // Beside what is left of it lies the real one.
-    for (const part of [...shade.children].filter((one) => one !== up && !one.matches('style, link'))) part.remove();
+    for (const part of [...shade.children].filter((one) => one !== up && one !== aim?.mark && !one.matches('style, link'))) part.remove();
+    if (!desk) drop();
     if (!up) {
+      if (aim) return true;
       end();
       return false;
     }
@@ -232,7 +308,9 @@ export default function last(frame: Frame): void {
       if (!seen) return;
       left = left.filter((part) => !full(part.box, part));
       if (!left.length || !desk.isConnected || performance.now() > until || desk.querySelector(OPEN)) return away();
-      up!.style.clipPath = shape([...left.map(({ at }) => at), is.foot]);
+      const what = shape([...left.map(({ at }) => at), is.foot]);
+      up!.style.clipPath = what;
+      if (aim) aim.mark.style.clipPath = what;
       timer = setTimeout(look, LOOKS_MS);
     };
     // A page out of sight draws nothing, so it never comes that far.
