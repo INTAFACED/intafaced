@@ -22,6 +22,7 @@ import type {
   Position,
   Preview,
   Quote,
+  Side,
   Time,
   Trade,
 } from '../plug.ts';
@@ -48,7 +49,7 @@ export type Moment = 'start' | 'before' | 'open' | 'day' | 'loss' | 'win' | 'lea
  *   3. `day-limit`   — the day's limit (reached or offered once)
  *   4. `safe-money`  — money that must stay safe (start, before a trade, or after a loss)
  *   5. `win`         — moving profit to safe money
- *   6. `told`        — what a stop sold, and that the price is lower now: nothing has to be done, so everything else speaks first
+ *   6. `told`        — what a stop sold or bought back, and how the price has gone on since: nothing has to be done, so everything else speaks first
  */
 export type Urgency = 'forced' | 'unprotected' | 'day-limit' | 'safe-money' | 'win' | 'told';
 
@@ -116,6 +117,8 @@ export interface Line {
   readonly unread?: true;
   /** Optional market this line is about, for icons or routing on Home, Phone, and Desk. */
   readonly market?: MarketId | null;
+  /** Only with `sold`: what the stop ended, since a short has an auto-close. */
+  readonly side?: Side;
 }
 
 /**
@@ -212,19 +215,21 @@ export interface Lines {
 export type StopSoldNow =
   | {
       readonly is: 'sold';
-      /** Word for word what Home says, where the price is lower. */
+      /** What it ended: a long or a coin was sold, a short was bought back. */
+      readonly side: Side;
+      /** Word for word what Home says, where the price has gone on. */
       readonly words: string;
       /** As they are written in `words`: "49,000", without its dollar sign, and "1.5 BTC". */
       readonly price: string;
       readonly size: string;
       /** It sold at more than one price, and `price` is their average. */
       readonly average: boolean;
-      /** How the price stands to the one it sold at. */
-      readonly than: 'lower' | 'under a cent' | 'not lower';
-      /** Only with `lower`: by how much for that size, in dollars. */
-      readonly less: Dec | null;
+      /** Whether the price has gone on since: lower than a long was sold at, higher than a short was bought back at. */
+      readonly than: 'further' | 'under a cent' | 'not further';
+      /** Only with `further`: by how much for that size, in dollars. */
+      readonly by: Dec | null;
       readonly until: Time;
     }
-  /** Only a part of a trade was sold, or a short was closed. The app compares neither with the price now. */
-  | { readonly is: 'part' | 'short'; readonly until: Time }
+  /** Only a part of a trade was ended. The app doesn't compare that with the price now. */
+  | { readonly is: 'part'; readonly side: Side; readonly until: Time }
   | { readonly is: 'none' };

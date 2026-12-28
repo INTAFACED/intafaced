@@ -530,10 +530,18 @@ export interface Change {
   /** What a reader has to know about this split, in one short sentence. */
   note?: string;
   /**
-   * A trade of theirs in the last 24 hours came before `from`: the account is so new that nothing older is read yet. The trade is in none of these
-   * figures, so nobody may show them as what that time made. Left out: they hold every trade.
+   * A trade of theirs in the last 24 hours came before `from`: the account is so new that nothing older is read. The trade is in none of these figures,
+   * so nobody may show them as what that time made. `true`: the exchange’s record can still catch up. Then it stays so, and what is known may be
+   * shown with the time it is counted from. Left out: they hold every trade.
    */
-  misses?: true;
+  misses?: true | Missed;
+}
+/** What a change is counted from when the exchange's record of a new account begins only after a trade. */
+export interface Missed {
+  /** When the figures really begin. Null: nobody knows, so none of them may be shown. */
+  from: Time | null;
+  /** When their first trade was, where that one trade is all that is missing. Null: more is, or only a part of it. */
+  trade: Time | null;
 }
 
 /**
