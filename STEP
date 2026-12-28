@@ -1,20 +1,12 @@
-const lt = await open('laptop'); const pg = lt.page;
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(500); await pg.keyboard.press('Escape'); await pg.waitForTimeout(1500);
-const head = async()=>(await pg.locator('body').innerText()).replace(/\n+/g,' | ').match(/(If every price falls[^$]*\$[\d,.]+ \| [^|]+\| [^|]+\| [^|]+\| [^|]+)/)?.[1];
-for (const w of ['what if everything falls 10%','what changed since yesterday']) {
-  await lt.ask(w).catch(()=>{}); await pg.waitForTimeout(1500);
-  print(`[${w}] ` + (await head() ?? '') + ' :: ' + (await pg.locator('.found, .inkbody').filter({visible:true}).last().innerText().catch(()=>'(no list)')).replace(/\n+/g,' | ').slice(0,260));
-  await lt.snap('s-'+w.slice(0,9).replace(/\W/g,'_'));
-  await pg.keyboard.press('Escape'); await pg.waitForTimeout(400); await pg.keyboard.press('Escape'); await pg.waitForTimeout(800);
-}
-await lt.ask('last trade'); await pg.waitForTimeout(900); await pg.keyboard.press('Enter'); await pg.waitForTimeout(4000);
-await lt.snap('deal-page');
-print('ENTER: '+(await pg.getByRole('dialog').last().innerText().catch(async()=>await pg.locator('body').innerText())).replace(/\n+/g,' | ').slice(0,500));
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(1500);
-print(JSON.stringify(await lt.close('BTC')).slice(0,200));
-await pg.keyboard.press('Escape'); await lt.go('/'); await pg.waitForTimeout(6000);
-for (const w of ['my trades','last trade','my last trade']) {
-  await lt.ask(w); await pg.waitForTimeout(1200);
-  print(`[${w}] ` + (await pg.getByRole('option').allInnerTexts()).map(x=>x.replace(/\n+/g,' ')).slice(0,5).join(' | ') + ' :: ' + (await pg.locator('.found, .inkbody').filter({visible:true}).last().innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,200));
-  await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
+const ph = await home('phone'); const p = ph.page;
+await p.unrouteAll({behavior:'ignoreErrors'});
+print(JSON.stringify(await ph.long('BTC', 500, { stop: 46000 })).slice(0,160));
+await ph.go('/'); await p.waitForTimeout(5000);
+for (const w of ['last trade','my last trade','letzter Trade','trade','stop','permission','when did I buy SOL','what changed since yesterday','what would a 10% drop cost me']) {
+  await ph.ask(w).catch(e=>{}); await p.waitForTimeout(1500);
+  const found = await p.locator('.found, .inkbody').filter({visible:true}).last().innerText().catch(()=>'');
+  const body = found || (await p.locator('body').innerText()).match(/If every price[\s\S]{0,200}/)?.[0] || '';
+  print(`[${w}] ` + body.replace(/\n+/g,' | ').slice(0,300));
+  if (['last trade','what would a 10% drop cost me','trade'].includes(w)) await ph.snap('p-'+w.slice(0,9).replace(/\W/g,'_'));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(500);
 }
