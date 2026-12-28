@@ -1,11 +1,3 @@
-print(await t.long('BTC', 100000, { stop: false, leverage: 25 }));
-await t.go('/home');
 await page.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await t.settle();
-const form = page.getByRole('form', { name: 'Order for SOL-PERP', exact: true });
-await form.getByRole('button', { name: 'Margin mode and leverage' }).click();
-await page.getByRole('button', { name: 'Isolated', exact: true }).click();
-await page.getByRole('textbox', { name: 'Leverage', exact: true }).fill('5');
-await page.keyboard.press('Enter');
-await page.waitForTimeout(1000);
-print((await form.innerText()).slice(0,200).replace(/\s+/g,' '));
-print(await t.long('SOL', 20000, { stop: false }));
+print(await page.getByRole('form').evaluateAll(f=>f.map(x=>x.getAttribute('aria-label')+': '+x.innerText.slice(0,200).replace(/\s+/g,' '))));
+await t.snap('sol-desk');
