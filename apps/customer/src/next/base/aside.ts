@@ -4,6 +4,7 @@
  */
 import type { Account, Dec, MarketId, Position, Short } from '../plug.ts';
 import { add, cmp, round, sub } from './dec.ts';
+import { accountAmount } from './total.ts';
 import { sharedOf } from './worst-day.ts';
 
 const listOf = (market: MarketId | undefined): string => /^([^:]+):/.exec(market ?? '')?.[1] ?? '';
@@ -13,7 +14,7 @@ export const wholeOf = (a: Account): Short => a.together ?? a;
 /** What the money is worth that the trades of this market's list have behind them. Null: that isn't known. */
 export function worthBehind(a: Account, market?: MarketId): Dec | null {
   const list = listOf(market);
-  return a.together ? (a.together.lists.find((one) => one.list === list)?.equity ?? null) : a.equity;
+  return a.together ? (a.together.lists.find((one) => one.list === list)?.equity ?? null) : accountAmount(a, 'equity');
 }
 
 /** What of it a cross trade in each of these markets shares with the others: without what lies behind the isolated trades there. Null: that isn't known. */
