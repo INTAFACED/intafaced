@@ -30,6 +30,7 @@ const receipt = `() => !!document.querySelector('dialog[aria-label="Receipt"]')`
 const go = async (k, act, screen, has) => { const t0 = Date.now(); const { sends, words } = await front.review(act); if (!sends) { print(k, 'REFUSED', one(words)); return front.windowsAway(page); } note(`${k} · review stands`, Date.now() - t0);
   const r = await timed(page, () => yes.click(), { receipt, ...screen }, has, 12000); keep(k, r); await front.windowsAway(page); };
 const m = await home('phone'), p = m.page; const vb = (n) => p.getByRole('button', { name: n, exact: true }).filter({ visible: true }).last();
+try {
 // One single press, at the moment the button is first seen on a page opened again. Does it do anything?
 for (const [n, x, name] of [['laptop', t, 'Markets'], ['phone', m, 'Markets']]) { const c = await x.ctx.newCDPSession(x.page); await c.send('Network.enable'); await c.send('Network.emulateNetworkConditions', { offline: false, latency: n === 'phone' ? 90 : 40, downloadThroughput: n === 'phone' ? 1.25e6 : 5e6, uploadThroughput: 1e6 }); await c.send('Emulation.setCPUThrottlingRate', { rate: n === 'phone' ? 3 : 1 }); x.draws(30);
   for (const at of [0, 300, 700, 1200]) { await x.page.goto(kit.PUBLIC + '/home'); await x.settle(); await x.page.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' }); const b = x.page.getByRole('tab', { name, exact: true }).or(x.page.getByRole('button', { name, exact: true })).filter({ visible: true }).first(); await b.waitFor(); await kit.wait(at); const box = await b.boundingBox(); await x.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); const t0 = Date.now(); let ok = null; while (Date.now() - t0 < 5000) { if (/^\/trade/.test(new URL(x.page.url()).pathname)) { ok = Date.now() - t0; break; } await kit.wait(25); } note(`${n} one press ${at} ms after it shows · answered after`, ok); }
@@ -47,7 +48,7 @@ for (let i = 0; i < 3; i++) {
 }
 t.draws(0); m.draws(30);
 const ans = `() => /You asked for|Your (stop|auto-sell|auto-close) stands \\d|is smaller now|is closed \\d/.test([...document.querySelectorAll('[role=dialog]')].at(-1)?.innerText ?? '')`, out = `() => !!document.querySelector('.hold-it.out')`;
-const hold = async (k, has) => { const h = p.getByRole('button', { name: /^Hold to/ }).last(); await h.waitFor(); await kit.wait(700); const r = await timed(p, () => h.click({ delay: 1200 }), { out, answer: ans }, has, 12000); note(`${k} · answer after letting go`, r.answer - r.out); note(`${k} · exchange after letting go`, r.exchange - r.out); };
+const hold = async (k, has) => { const h = p.getByRole('button', { name: /^Hold to/ }).last(); for (let z = 0; z < 80 && !(await h.isVisible().catch(() => false)); z++) { const a = p.getByRole('dialog').last().getByRole('button', { name: /^(Allow|Agree)/ }).first(); if (await a.isVisible().catch(() => false)) await a.tap().catch(() => {}); await kit.wait(250); } await h.waitFor(); await kit.wait(700); const r = await timed(p, () => h.click({ delay: 1200 }), { out, answer: ans }, has, 12000); note(`${k} · answer after letting go`, r.answer - r.out); note(`${k} · exchange after letting go`, r.exchange - r.out); };
 const open = async (c) => { await p.goto(kit.PUBLIC + '/coin/' + c); await m.settle(); };
 for (let i = 0; i < 3; i++) {
   await open('ETH'); await vb('Long').tap(); const s = p.getByRole('dialog', { name: /^Long / }).last(); await s.getByRole('button', { name: 'Worth', exact: true }).tap(); await s.getByRole('textbox', { name: 'Worth' }).fill('1000'); await s.getByRole('textbox', { name: /^Auto-sell, a price$/ }).fill('1458'); await kit.wait(300); await s.getByRole('button', { name: 'Review', exact: true }).tap();
@@ -57,4 +58,5 @@ for (let i = 0; i < 3; i++) {
   await open('ETH'); await vb('Close').tap(); await hold('phone close all', async () => { const b = await book(); return b.positions && !pos(b, 'ETH'); });
   await open('SOL'); await vb('Buy').tap(); await p.getByRole('textbox', { name: 'You pay' }).fill('100'); await kit.wait(300); await p.getByRole('button', { name: /^Review/ }).last().tap(); const sol = async () => (await ex('/balances')).find((b) => b.asset === 'SOL')?.total ?? '0'; const s0 = await sol(); await hold('phone buy coin', async () => (await sol()) !== s0);
 }
+} catch (e) { print('STOPPED', one(e.message, 500)); await m.snap('stopped'); }
 m.draws(0); print('CPU', os.cpus()[0].model, kit.bookLine(await kit.venueBook(user))); for (const [k, v] of Object.entries(T)) print(k, v);
