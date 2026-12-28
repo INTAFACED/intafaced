@@ -22,7 +22,7 @@ node apps/customer/speed/ruler.mjs --only 'phone home' --runs 3           # one 
   `node tooling/walk/walk.mjs run <file> --branch <pushed branch> --into <folder>`, about 8 minutes on GitHub's machine.
   What the ruler prints under "not in the recording" got a 404.
 - **`time.mjs`** is a report and never a check: where a first visit's time goes (download, reading the code, running, drawing, waiting for answers), on a
-  line and a processor of your choice. `--presses` says how long each press takes instead, `--again` how long the second visit of the same browser takes (with
+  line and a processor of your choice. It serves over HTTP/2 as the real server does, with a key it makes for the one run (`openssl`). `--presses` says how long each press takes instead, `--again` how long the second visit of the same browser takes (with
   `--updated` after a new version of every file), `--files` lists what was loaded and when, `--profile` writes a file for Chrome's flame chart. A
   machine without a graphics chip paints the glass with its processor, so its times look longer than a person's: `--unlit` leaves that painting out.
 - **`pictures.mjs`** `<before> <after>` compares the pictures that `--pictures` wrote and says where a point differs. The liquid behind Home and the phone
