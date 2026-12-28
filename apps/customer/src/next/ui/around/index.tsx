@@ -156,7 +156,7 @@ function Film({
       const soon = setTimeout(() => {
         v.pause();
         v.currentTime = 0;
-      }, 300);
+      }, 700);
       return () => clearTimeout(soon);
     }
     if (!comes()) {
@@ -230,8 +230,9 @@ function Film({
   const offers = (stands === 'rests' || stands === 'still') && canPlay(reel);
   return (
     <div ref={pictures} className={over ? 'ar-film on' : 'ar-film'} inert={!on}>
-      <img className="shown" src={reel.first} alt="" draggable={false} />
-      <img className={stands === 'still' ? 'shown' : ''} src={reel.last} alt="" draggable={false} />
+      {/* Drawn in the same moment as the page around it, never a moment after. */}
+      <img className="shown" src={reel.first} alt="" draggable={false} decoding="sync" />
+      <img className={stands === 'still' ? 'shown' : ''} src={reel.last} alt="" draggable={false} decoding="sync" />
       <video
         ref={video}
         className={shown && stands !== 'still' ? 'shown' : ''}
