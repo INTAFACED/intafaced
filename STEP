@@ -1,0 +1,17 @@
+const phone = await home('phone');
+for (const one of [t, phone]) {
+  await one.page.goto(kit.PUBLIC + '/trade'); await one.settle();
+  const two = new Set(), broken = new Set(), seen = new Set();
+  let last = -1, same = 0, n = 0;
+  for (let i = 0; i < 160 && same < 8; i++) {
+    const r = await one.page.evaluate(() => ({ two: [...document.querySelectorAll('.coin.letters')].filter((e) => e.textContent.trim().length > 1).map((e) => e.textContent.trim() + ':' + (e.closest('button,a,li,tr')?.textContent ?? '').slice(0, 24)), seen: [...document.querySelectorAll('img.coin')].map((e) => e.getAttribute('src')), broken: [...document.querySelectorAll('img.coin')].filter((e) => e.complete && !e.naturalWidth).map((e) => e.src) }));
+    r.two.forEach((x) => two.add(x)); r.seen.forEach((x) => seen.add(x)); r.broken.forEach((x) => broken.add(x));
+    const top = await one.page.evaluate(() => { let s = 0; for (const e of [document.scrollingElement, ...document.querySelectorAll('*')]) if (e.scrollHeight > e.clientHeight + 100 && /auto|scroll|visible/.test(getComputedStyle(e).overflowY)) { e.scrollTop += 420; s += e.scrollTop; } return s; });
+    same = top === last ? same + 1 : 0; last = top;
+    await one.page.waitForTimeout(250);
+    if (i % 8 === 0 && n < 9) { await one.page.waitForTimeout(400); await one.snap('m' + n++); }
+  }
+  print('SEEN ' + seen.size + ' TWO ' + [...two].join(' | ') + ' BROKEN ' + [...broken].join(' '));
+  print([...seen].join(' '));
+}
+for (const word of ['DoubleZero', 'Corning', 'Kalshi', 'TWST']) { await t.page.goto(kit.PUBLIC + '/home'); await t.settle(); print(await t.ask(word).catch(String)); await t.snap('s-' + word); }
