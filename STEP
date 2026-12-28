@@ -1,5 +1,4 @@
-await t.go('/money'); await t.draws(20); await t.snap('money-empty');
-print((await page.locator('body').innerText()).slice(0,1800));
-await t.go('/'); await t.draws(10); await t.snap('home-empty');
-print('---HOME');
-print((await page.locator('body').innerText()).slice(0,1500));
+await t.go('/markets'); await t.draws(10);
+const b = await page.locator('body').innerText(); print(b.slice(0,900));
+await page.getByText('Gold',{exact:true}).first().click(); await t.draws(30); await t.snap('gold');
+print('---GOLD'); print((await page.locator('body').innerText()).slice(0,2500));
