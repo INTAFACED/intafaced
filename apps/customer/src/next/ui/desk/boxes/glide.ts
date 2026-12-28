@@ -19,6 +19,8 @@ export const MEANT = 250;
 const GOES = 100;
 /** A page nobody sees never says that a picture has faded. Figures from before go by the clock then. */
 const LATEST = 400;
+/** `.box[data-lifted]`. */
+const LIFTED = 0.42;
 const EASE = 'cubic-bezier(.3,.7,0,1)';
 /** Where a press can lead to an order: what has just moved there takes none. */
 const ACTS = new Set(['ticket', 'book', 'trades', 'positions', 'orders']);
@@ -39,7 +41,8 @@ type Comes = 'new' | 'tab' | 'dropped' | 'touched';
 const LOOKS: Record<Comes, readonly [from: number, zIndex: number, how: KeyframeAnimationOptions]> = {
   new: [0, 0, { duration: 150, delay: 50, fill: 'backwards' }],
   tab: [0, 0, { duration: 160 }],
-  dropped: [0.42, 3, { duration: 150 }],
+  // Solid and over the others from the first picture on, as long as those are on their way.
+  dropped: [1, 3, { duration: GLIDE }],
   touched: [1, 3, { duration: GLIDE }],
 };
 const same = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
@@ -60,6 +63,9 @@ const standing = (el: HTMLElement): Rect => {
     { left, top, width, height } = el.style;
   return { x: v(left), y: v(top), w: v(width), h: v(height) };
 };
+
+/** A box lets a little of what is behind it through. While others are on their way that is the ground of the page at this place, and no other box. */
+const behindOf = (at: Rect, ground: { y: number; h: number }): string => `var(--scene) 0 ${-ground.y - at.y}px / 100% ${ground.h}px`;
 
 /** One sheet with all that stands on these, which lie on each other. */
 function drawn(all: readonly HTMLCanvasElement[]): HTMLCanvasElement {
@@ -113,7 +119,7 @@ export class Glide {
       });
   }
   /** What goes lies under all the others and fades. It is a picture: a press finds nothing on it. */
-  private fade(root: Element, at: Rect, all: readonly Element[]): void {
+  private fade(root: Element, at: Rect, all: readonly Element[], opacity = 1): void {
     const was = root.ownerDocument.createElement('div'),
       inner = root.ownerDocument.createElement('div');
     was.className = 'went';
@@ -124,7 +130,7 @@ export class Glide {
     place(was, at);
     root.append(was);
     this.went.add(was);
-    was.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GOES, fill: 'forwards' }).onfinish = () => this.gone(was);
+    was.animate([{ opacity }, { opacity: 0 }], { duration: GOES, fill: 'forwards' }).onfinish = () => this.gone(was);
     root.ownerDocument.defaultView?.setTimeout(() => this.gone(was), LATEST);
   }
   private gone(was: Element): void {
@@ -181,8 +187,11 @@ export class Glide {
     for (const [id, b, was] of go) {
       const way = [was, b.at!] as const;
       // What the hand put there, and what it may be about to press, stands at once and lies over the others.
-      if (dropped.includes(id)) comes.push([b, 'dropped']);
-      else if (ACTS.has(b.kind) && b.el.matches(':hover')) comes.push([b, 'touched']);
+      if (dropped.includes(id)) {
+        // As faint as it was while the hand carried it.
+        this.fade(root, was, picture(b.el), LIFTED);
+        comes.push([b, 'dropped']);
+      } else if (ACTS.has(b.kind) && b.el.matches(':hover')) comes.push([b, 'touched']);
       else if (stay.some((s) => crosses(s, way))) {
         this.fade(root, was, picture(b.el));
         comes.push([b, 'new']);
@@ -193,10 +202,11 @@ export class Glide {
     }
     for (const [b, why] of comes) {
       const [opacity, zIndex, how] = LOOKS[why],
+        solid = zIndex ? { background: behindOf(b.at!, ground) } : {},
         run = b.el.animate(
           [
-            { opacity, zIndex },
-            { opacity: 1, zIndex },
+            { opacity, zIndex, ...solid },
+            { opacity: 1, zIndex, ...solid },
           ],
           how,
         );
@@ -207,8 +217,7 @@ export class Glide {
     const how = { duration: GLIDE, easing: EASE },
       // Less than nothing cut away: the box is smaller than what is seen of it, and stands in it whole.
       cut = `inset(0 ${now.w - was.w}px ${now.h - was.h}px 0 round var(--corner))`,
-      // A box lets a little of what is behind it through. On its way that is the ground of the page at this place, and no other box.
-      background = `var(--scene) 0 ${-ground.y - now.y}px / 100% ${ground.h}px`,
+      background = behindOf(now, ground),
       runs = [
         b.el.animate(
           [
