@@ -1,16 +1,14 @@
 /**
- * The three pictures. Each is a page of today's phone app with the example in it, and says at every moment `t` (in seconds) how it looks, whatever was seen
+ * The three pictures. Each is a page of today's phone app, the first two with the example in it and the last with the markets of this moment, and says at every moment `t` (in seconds) how it looks, whatever was seen
  * before: so it can be stopped, seen again and left at its end, and a phone that is busy opening the app misses nothing. None of them can send anything.
  */
+import type { Shown, Today } from '../../base/phone-around.ts';
 import {
-  DAY,
-  DOWN,
   FALL,
-  FELL,
-  FURTHEST,
   LAST,
-  ROSE,
   STOP_FIRST,
+  STOP_HIGH,
+  STOP_LOW,
   STOP_THEN,
   TARGET,
   TRADES,
@@ -18,12 +16,10 @@ import {
   began,
   dollars,
   orderAt,
-  percent,
   price,
-  times,
   tradeAt,
 } from './figures.ts';
-import { face, lineOf, mover, row, sign, way } from './parts.ts';
+import { face, row, sign, tile, way } from './parts.ts';
 import { WEEK } from './ways.ts';
 
 export interface Scene {
@@ -149,14 +145,20 @@ const candles = CLOSES.slice(1)
   .join('');
 const level = (is: string, name: string, at: number): string =>
   `<div class="level ${is}" style="top:${((yOf(at / 10) / 108) * 100).toFixed(2)}%"><i></i><span>${name}</span><b>${is === 'stop' ? sign('drag', 12) : ''}<u>${price(at, 1)}</u></b></div>`;
-/** The size as one says it: 4.05. */
-const roughly = (stop: number): string => orderAt(stop).size.replace(/(\.\d\d).*/, '$1');
+/** Where the hand holds it at `t`: far down, up again, and down to where it stays. The size runs along, and what it may lose stands still. */
+const heldAt = (t: number): number =>
+  Math.round(
+    STOP_FIRST +
+      (STOP_LOW - STOP_FIRST) * soft(span(t, 1.9, 3.1)) +
+      (STOP_HIGH - STOP_LOW) * soft(span(t, 3.4, 4.5)) +
+      (STOP_THEN - STOP_HIGH) * soft(span(t, 4.8, 5.7)),
+  );
 const order: Scene = {
-  title: 'Size follows your auto-sell',
-  words: `Pull it down, and ${roughly(STOP_FIRST)} ETH becomes ${roughly(STOP_THEN)}. The estimated loss stays at $100.`,
+  title: 'Decide what you can lose',
+  words: 'You say $100. Pull the auto-sell: the size changes, the estimated loss doesn’t.',
   go: 'Continue',
   long: 8,
-  drawn: `<div class="pa-order"><header class="pa-bar">${face('ETH')}<b>Long Ethereum</b><span>Example, nothing is sent</span></header><div class="asks"><div><span>Loss at the auto-sell</span><b>${dollars(10_000)}</b></div><div><span>Size</span><b class="size"></b></div></div><div class="pa-chart"><svg class="candles" viewBox="0 0 240 108" preserveAspectRatio="none" aria-hidden="true"><g id="pa-candles">${candles}</g></svg>${level('target', 'Target', TARGET)}${level('last', '', LAST)}<div class="level was" style="top:${((yOf(STOP_FIRST / 10) / 108) * 100).toFixed(2)}%"><i></i><u>${price(STOP_FIRST, 1)}</u></div>${level('stop', 'Auto-sell', STOP_THEN)}<div class="loupe"><div class="seen"><svg preserveAspectRatio="none" aria-hidden="true"><use href="#pa-candles"/></svg><i></i></div><b></b><span></span></div><div class="pa-finger"></div></div><div class="hours" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span></div><dl><div><dt>If the auto-sell fires</dt><dd class="down loss"></dd></div><div><dt>At the target</dt><dd class="up gain"></dd></div></dl></div>`,
+  drawn: `<div class="pa-order"><header class="pa-bar">${face('ETH')}<b>Long Ethereum</b><span>Example, nothing is sent</span></header><div class="asks"><div class="stays"><span>Loss at the auto-sell</span><b>${dollars(10_000)}</b></div><div><span>Size</span><b class="size"></b></div></div><div class="pa-chart"><svg class="candles" viewBox="0 0 240 108" preserveAspectRatio="none" aria-hidden="true"><g id="pa-candles">${candles}</g></svg>${level('target', 'Target', TARGET)}${level('last', '', LAST)}<div class="level was" style="top:${((yOf(STOP_FIRST / 10) / 108) * 100).toFixed(2)}%"><i></i><u>${price(STOP_FIRST, 1)}</u></div>${level('stop', 'Auto-sell', STOP_THEN)}<div class="loupe"><div class="seen"><svg preserveAspectRatio="none" aria-hidden="true"><use href="#pa-candles"/></svg><i></i></div><b></b><span></span></div><div class="pa-finger"></div></div><div class="hours" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span></div><dl><div><dt>If the auto-sell fires</dt><dd class="down loss"></dd></div><div><dt>At the target</dt><dd class="up gain"></dd></div></dl></div>`,
   begins(at) {
     const stop = one(at, '.level.stop'),
       tag = one(stop, 'u'),
@@ -170,12 +172,15 @@ const order: Scene = {
     return (t) => {
       const comes = soft(span(t, 0.9, 1.25)),
         takes = soft(span(t, 1.3, 1.5)),
-        gone = soft(span(t, 5.4, 5.7)),
-        pulled = Math.round(STOP_FIRST + (STOP_THEN - STOP_FIRST) * soft(span(t, 2.1, 3.5)));
+        gone = soft(span(t, 6.1, 6.4)),
+        pulled = heldAt(t);
+      // What it may lose stands still and bright. All that doesn't answer for it steps back.
+      at.style.setProperty('--back', String(1 - 0.66 * soft(span(t, 1.2, 1.8)) + 0.44 * soft(span(t, 6.2, 6.9))));
+      at.style.setProperty('--held', String(soft(span(t, 1.2, 1.8))));
       finger.style.opacity = String(comes * (1 - gone));
       finger.style.scale = String(1.35 - 0.35 * takes + 0.35 * gone);
       // Where it was stays readable once it has left there.
-      stood.style.opacity = String(soft(span(t, 2.7, 3.3)));
+      stood.style.opacity = String(soft(span(t, 6, 6.5)));
       loupe.style.opacity = String(takes * (1 - gone));
       loupe.style.scale = String(0.92 + 0.08 * takes);
       stop.classList.toggle('held', takes > 0.5 && gone < 0.5);
@@ -200,37 +205,62 @@ const order: Scene = {
 
 const SORTS = ['Most traded', 'Unusual', 'Up', 'Down', 'Your list'],
   KINDS = ['All', 'Coins', 'Shares', 'Indexes', 'Metals', 'Oil, gas'];
-const gold = mover('GOLD'),
-  /** So many fill the tallest phone. */ SEEN = 8;
-const listed = (all: readonly (typeof DAY)[number][]): string =>
-  all
-    .slice(0, SEEN)
-    .map((m) => row(m, `${m.id}, <em>${times(m.times)} a usual day</em>`))
-    .join('');
+/** Written over what stands there. Only where another market stands now is something drawn anew. */
+const lines = (at: HTMLElement, of: readonly Shown[], drawn: (m: Shown) => string): void => {
+  const same = of.length === at.children.length && of.every((m, i) => (at.children[i] as HTMLElement).dataset['id'] === m.id);
+  if (!same) at.innerHTML = of.map(drawn).join('');
+  else
+    of.forEach((m, i) => {
+      const el = at.children[i]!,
+        [is, by, mid] = [one(el, '.end b'), one(el, '.end small'), one(el, '.mid')],
+        em = el.querySelector('em');
+      say(is, m.price);
+      say(by, m.move);
+      by.className = m.up ? 'up' : 'down';
+      if (em) say(em, m.sub[1]);
+      if (m.way && !mid.firstChild) at.replaceChild(document.createRange().createContextualFragment(drawn(m)), el);
+    });
+};
+/** Puts the markets of this moment into the last picture. */
+export function fills(at: HTMLElement, now: Today): void {
+  say(one(at, '.rose'), `${now.rose} rose`);
+  say(one(at, '.fell'), `, ${now.fell} fell`);
+  one(at, '.under').innerHTML = now.under.map((words) => `<span>${words}</span>`).join('');
+  [now.rose, now.fell].forEach((n, i) => ((one(at, '.breadth').children[i] as HTMLElement).style.flexGrow = String(n || 1)));
+  lines(one(at, '.tiles'), now.tiles, tile);
+  lines(one(at, '.by-busy'), now.busy, row);
+  lines(one(at, '.by-odd'), now.odd, row);
+  for (const el of at.querySelectorAll<HTMLElement>('.by-odd .pa-row')) el.classList.toggle('star', el.dataset['id'] === now.star);
+}
 const unusual: Scene = {
   title: 'Spot an unusual move',
-  words: `Gold is down ${percent(gold.move).slice(1)}. That’s ${times(gold.times).slice(0, -1)} times its usual daily move.`,
+  // They are true only now, and come with the markets.
+  words: '',
   go: 'Open Markets',
   long: 6,
-  drawn: `<div class="pa-markets"><header class="lead-in"><p>Markets, example day</p><div class="lens"><span class="on">Day</span><span>Week</span><span>Month</span></div><strong>${ROSE} rose<i>, ${FELL} fell</i></strong><p class="under"><span>$6.01B traded</span><span>${DAY.length} move twice as far as usual</span></p></header><div class="breadth"><i class="up" style="flex-grow:${ROSE}"></i><i class="down" style="flex-grow:${FELL}"></i></div><div class="tiles">${FURTHEST.map((m) => `<div class="tile"><p>${face(m.id)}<b>${m.name}</b></p>${lineOf(m)}<p class="foot"><b>${m.price}</b><span class="${m.move > 0 ? 'up' : 'down'}">${percent(m.move)}</span></p></div>`).join('')}</div><div class="filter lens">${SORTS.map((s) => `<span>${s}</span>`).join('')}<div class="pa-finger"></div></div><div class="groups">${KINDS.map((k, i) => `<span${i ? '' : ' class="on"'}>${k}</span>`).join('')}</div><div class="list"><div class="by-fall">${listed(DOWN)}</div><div class="by-times">${listed(DAY)}</div></div></div>`,
+  drawn: `<div class="pa-markets"><header class="lead-in"><p>Markets in 24 hours</p><div class="lens"><span class="on">Day</span><span>Week</span><span>Month</span></div><strong><span class="rose"></span><i class="fell"></i></strong><p class="under"></p></header><div class="breadth"><i class="up"></i><i class="down"></i></div><div class="tiles"></div><div class="filter lens">${SORTS.map((s) => `<span>${s}</span>`).join('')}<div class="pa-finger"></div></div><div class="groups">${KINDS.map((k, i) => `<span${i ? '' : ' class="on"'}>${k}</span>`).join('')}</div><div class="list"><div class="by-busy"></div><div class="by-odd"></div></div></div>`,
   begins(at) {
     const sorts = [...at.querySelectorAll<HTMLElement>('.filter > span')],
       finger = one(at, '.pa-finger'),
-      [falls, odd] = [one(at, '.by-fall'), one(at, '.by-times')],
-      lead = one(odd, '.pa-row');
+      [busy, odd] = [one(at, '.by-busy'), one(at, '.by-odd')];
     return (t) => {
-      const chosen = t >= 1.7;
+      const chosen = t >= 1.7,
+        star = odd.querySelector<HTMLElement>('.star'),
+        at = (list: HTMLElement): number => [...list.children].findIndex((el) => (el as HTMLElement).dataset['id'] === star?.dataset['id']);
       sorts[1]!.classList.toggle('on', chosen);
-      sorts[3]!.classList.toggle('on', !chosen);
+      sorts[0]!.classList.toggle('on', !chosen);
       finger.style.opacity = String(soft(span(t, 0.9, 1.2)) * (1 - soft(span(t, 1.95, 2.25))));
       finger.style.scale = String(1.35 - 0.35 * soft(span(t, 1.45, 1.65)) + 0.35 * soft(span(t, 1.8, 2)));
-      falls.style.opacity = String(1 - soft(span(t, 1.68, 1.86)));
-      // Gold stood last of those that fell. Against its own usual day it comes first.
-      const up = hand(span(t, 1.8, 2.6));
-      lead.style.opacity = String(soft(span(t, 1.7, 1.85)));
-      lead.style.transform = up === 1 ? '' : `translateY(${((1 - up) * (DOWN.length - 1) * 100).toFixed(2)}%)`;
+      busy.style.opacity = String(1 - soft(span(t, 1.68, 1.86)));
       odd.style.setProperty('--rest', String(soft(span(t, 1.9, 2.4))));
       odd.style.setProperty('--dim', String(soft(span(t, 2.6, 3.1))));
+      if (!star) return;
+      // It comes from where it stood among the most traded, or from below them.
+      const up = hand(span(t, 1.8, 2.6)),
+        from = at(busy),
+        way = (from < 0 ? busy.children.length : from) - at(odd);
+      star.style.opacity = String(soft(span(t, 1.7, 1.85)));
+      star.style.transform = up === 1 ? '' : `translateY(${((1 - up) * way * 100).toFixed(2)}%)`;
     };
   },
 };

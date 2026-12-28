@@ -4,12 +4,11 @@
  * the app itself is still on its way, and the app is ready behind it by the time they are. Continue, Back, Skip and a finger to the side work at every
  * moment. What the app has to know of it is in `base/phone-around.ts`.
  */
-import type { Tells, Told } from '../../base/phone-around.ts';
+import type { Tells, Today, Told } from '../../base/phone-around.ts';
 import { arrives, shows, type Way } from './arrives.ts';
-import { DAY } from './figures.ts';
 import sheet from './guide.css?inline';
 import { MARK, face, line, sign } from './parts.ts';
-import { SCENES } from './scenes.ts';
+import { SCENES, fills } from './scenes.ts';
 
 // Written once more, so that this file brings no other along (`guide.test.ts` holds them together).
 const HOST = 'phone-around',
@@ -54,14 +53,14 @@ const known = async (): Promise<boolean> => {
 
 /** Four of what is traded here. Their prices are the real ones of this moment, and until the app has them each says what it is. */
 const FOUR = [
-  ['BTC', 'Coin'],
-  ['TSLA', 'US stock'],
-  ['GOLD', 'Metal'],
-  ['CL', 'Energy'],
+  ['BTC', 'Bitcoin', 'Coin'],
+  ['TSLA', 'Tesla', 'US stock'],
+  ['GOLD', 'Gold', 'Metal'],
+  ['CL', 'US Oil', 'Energy'],
 ] as const;
 const hello = `<section class="pa-hello">${MARK}<h1>Welcome to INTAFACED</h1><p>Trade crypto, US stocks, gold and oil.</p><div class="four">${FOUR.map(
-  ([id, kind]) =>
-    `<div class="pa-row" data-id="${id}">${face(id)}<div><b>${DAY.find((m) => m.id === id)!.name}</b><small>${id}</small></div><span></span><div class="end"><small>${kind}</small></div></div>`,
+  ([id, name, kind]) =>
+    `<div class="pa-row" data-id="${id}">${face(id)}<div><b>${name}</b><small>${id}</small></div><span></span><div class="end"><small>${kind}</small></div></div>`,
 ).join(
   '',
 )}</div><footer><button type="button" class="quiet" data-do="skip">Skip</button><button type="button" class="main" data-do="on">${sign('play', 15)}Watch the tour<small>${SCENES.reduce((all, one) => all + one.long, 0)}s</small></button></footer></section>`;
@@ -98,6 +97,26 @@ export default function guide(): void {
     last = 0,
     next = 0;
   const scene = () => SCENES[at - 1];
+  /** The last picture shows the markets of this moment. As long as nobody has read them there is none, and the one before it leads to the app. */
+  let today: Today | null = null,
+    /** They didn't come in time, and it is left out. */ short = false,
+    wait: ReturnType<typeof setTimeout> | undefined;
+  const LAST = SCENES.length,
+    most = (): number => (today && !short ? LAST : LAST - 1);
+  const goes = (): void => {
+    host.classList.toggle('short', short);
+    if (scene()) go.textContent = short && at === most() ? SCENES[LAST - 1]!.go : scene()!.go;
+  };
+  /** Their figures go on changing while somebody looks at them, and not under a picture that plays. */
+  const reads = (now: Today, anew = false): void => {
+    const first = !today;
+    today = now;
+    if (!first && at !== LAST && at !== 0 && !anew) return;
+    fills(stages[LAST - 1]!, now);
+    get(`.pa-words [data-at="${LAST}"] p`).textContent = now.says;
+    stages[LAST - 1]!.setAttribute('aria-label', `${SCENES[LAST - 1]!.title}. ${now.says}`);
+    draws[LAST - 1]!(at === LAST ? t : 0);
+  };
   /** The app stands behind it unpainted: it is covered, and painting its glass for nobody would take the film its smooth movement. */
   const paints = (yes: boolean): void => {
     if (root) root.style.visibility = yes ? '' : 'hidden';
@@ -128,7 +147,7 @@ export default function guide(): void {
     runs = false;
     cancelAnimationFrame(next);
     turned();
-    if (at === SCENES.length) {
+    if (at === LAST) {
       // Its first picture is painted while nothing moves, so the way in is ready.
       paints(true);
       tells({ is: 'ready' });
@@ -138,7 +157,7 @@ export default function guide(): void {
     cancelAnimationFrame(next);
     t = from;
     waits = false;
-    if (at < SCENES.length) paints(false);
+    if (at < LAST) paints(false);
     // Whoever asked for less movement gets each picture as it ends.
     if (calm()) t = scene()!.long;
     draw();
@@ -167,7 +186,13 @@ export default function guide(): void {
       one.toggleAttribute('aria-current', i === at - 1);
       if (i === at - 1) one.setAttribute('aria-current', 'step');
     });
-    if (scene()) go.textContent = scene()!.go;
+    clearTimeout(wait);
+    // It can still come while the one before it plays. After that nothing changes under the thumb.
+    if (at === LAST - 1) {
+      short &&= !today;
+      if (!today) wait = setTimeout(() => ((short = !today), goes()), scene()!.long * 1000);
+    }
+    goes();
     // The button they pressed is gone with its page, and the keyboard goes on in this one.
     if (document.activeElement?.closest('[inert]')) glass.focus({ preventScroll: true });
     // The one they came from is seen until it is out of sight, and stands at its start when they come back to it.
@@ -178,7 +203,8 @@ export default function guide(): void {
   /** The welcome opens into the window of the pictures, and closes into it again. */
   const turnTo = (to: number): void => {
     if (host.dataset['leaves'] !== undefined || to === at) return;
-    if (to > SCENES.length) return leaves();
+    if (to > most()) return leaves();
+    if (to === LAST && today) reads(today, true);
     const opens = (at === 0) !== (to === 0) && at >= 0 && !calm(),
       from = opens ? glass.getBoundingClientRect() : null;
     runs = false;
@@ -228,7 +254,8 @@ export default function guide(): void {
   };
   const leaves = (): void => {
     if (host.dataset['leaves'] !== undefined) return;
-    const unusual = at === SCENES.length;
+    const unusual = at === LAST;
+    clearTimeout(wait);
     runs = false;
     cancelAnimationFrame(next);
     // Seen, however the way out goes on from here.
@@ -268,7 +295,7 @@ export default function guide(): void {
       const to = button.dataset['to'];
       if (!to) return does[button.dataset['do']!]?.();
       if (Number(to) === at) plays(0);
-      else turnTo(Number(to));
+      else if (Number(to) <= most()) turnTo(Number(to));
     },
     hears,
   );
@@ -297,7 +324,7 @@ export default function guide(): void {
       }
       held.was = e.clientX;
       // Before the first there is only the welcome, and after the last their Markets: there it gives way a little.
-      const edge = (at === 1 && x > 0) || (at === SCENES.length && x < 0);
+      const edge = (at === 1 && x > 0) || (at === most() && x < 0);
       if (!calm()) place(false, edge ? x * 0.28 : x);
     },
     hears,
@@ -357,14 +384,16 @@ export default function guide(): void {
   addEventListener(
     `${HOST}:prices`,
     (e) => {
-      for (const { id, price, move, up, way } of (e as CustomEvent<Told>).detail) {
-        const at = parts[0].querySelector(`.pa-row[data-id="${id}"]`);
-        if (!at) continue;
-        const [mid, end] = [at.children[2]!, at.children[3]!];
+      const told = (e as CustomEvent<Told>).detail;
+      if (told.today) reads(told.today);
+      for (const { id, price, move, up, way } of at > 0 ? [] : told.four) {
+        const row = parts[0].querySelector(`.pa-row[data-id="${id}"]`);
+        if (!row) continue;
+        const [mid, end] = [row.children[2]!, row.children[3]!];
         if (way && !mid.firstChild) mid.innerHTML = line(way, up);
         // It appears once, and from then on only the figures change.
-        if (!at.classList.contains('live')) end.innerHTML = '<b></b><small></small>';
-        at.classList.add('live');
+        if (!row.classList.contains('live')) end.innerHTML = '<b></b><small></small>';
+        row.classList.add('live');
         const [is, by] = [end.children[0]!, end.children[1]!];
         is.textContent = price;
         by.textContent = move;
@@ -373,6 +402,11 @@ export default function guide(): void {
     },
     hears,
   );
+  // A market whose own picture doesn't come keeps its letters.
+  host.addEventListener('error', (e) => (e.target as Element).matches('.own img') && (e.target as Element).remove(), {
+    ...hears,
+    capture: true,
+  });
   // The app says that something is missing: nothing may lie over that.
   const seen = new MutationObserver(() => {
     if (document.querySelector('#stopped, #root .waiting')) over();
@@ -385,7 +419,7 @@ export default function guide(): void {
     paints(false);
     seen.observe(document.body, { childList: true, subtree: true });
     // It opens where they were, after a page that loaded again.
-    turnTo(kept());
+    turnTo(Math.min(kept(), most()));
     minds();
     glass.focus({ preventScroll: true });
     if (!calm()) host.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });

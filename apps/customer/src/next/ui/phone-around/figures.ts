@@ -1,6 +1,6 @@
 /**
- * The example that the three pictures tell: one account, one order and one day. It is made up, each picture says so, and nothing here ever reaches a real
- * account. Dollars are whole cents and prices whole ticks, and every sum is worked out from its parts, so whatever stands on a picture adds up.
+ * The example that the first two pictures tell: one account and one order. It is made up, each picture says so, and nothing here ever reaches a real
+ * account. The third shows the markets of this moment (`live.ts`). Dollars are whole cents and prices whole ticks, and every sum is worked out from its parts, so whatever stands on a picture adds up.
  */
 
 /** "12,345" */
@@ -70,6 +70,8 @@ export function accountAt(move: number): { worth: number; all: number; trades: n
 /** Ethereum in tenths of a dollar, its size in ten-thousandths, and the fee of 0.045% on each side. */
 export const TARGET = 15_800,
   STOP_FIRST = 15_090,
+  /** The hand pulls it far down, up again, and leaves it at the last one. */ STOP_LOW = 14_860,
+  STOP_HIGH = 15_040,
   STOP_THEN = 14_920,
   LAST = 15_323,
   RISK = 10_000;
@@ -86,34 +88,3 @@ export function orderAt(stop: number): { size: string; loss: number; gain: numbe
     gain: of((TARGET - LAST) * WHOLE - (TARGET + LAST) * FEE),
   };
 }
-
-// ---------------------------------------------------------------- one day of the markets
-
-export interface Mover {
-  readonly id: string;
-  readonly name: string;
-  readonly price: string;
-  /** In hundredths of a percent. */ readonly move: number;
-  /** Against a usual day, in tenths. */ readonly times: number;
-}
-/** The one that went furthest against its own usual day first. */
-export const DAY: readonly Mover[] = [
-  { id: 'GOLD', name: 'Gold', price: '3,595.4', move: -139, times: 36 },
-  { id: 'NVDA', name: 'NVIDIA', price: '138.00', move: -271, times: 29 },
-  { id: 'BTC', name: 'Bitcoin', price: '48,172', move: -322, times: 28 },
-  { id: 'CL', name: 'US Oil', price: '81.000', move: 255, times: 26 },
-  { id: 'ETH', name: 'Ethereum', price: '1,532.3', move: -403, times: 24 },
-  { id: 'TSLA', name: 'Tesla', price: '385.18', move: 432, times: 23 },
-  { id: 'SOL', name: 'Solana', price: '58.500', move: -293, times: 22 },
-  { id: 'SILVER', name: 'Silver', price: '41.656', move: -260, times: 21 },
-];
-export const ROSE = 53,
-  FELL = 63;
-export const percent = (hundredths: number): string => {
-  const a = Math.abs(hundredths);
-  return `${hundredths < 0 ? '−' : '+'}${Math.floor(a / 100)}.${String(a % 100).padStart(2, '0')}%`;
-};
-export const times = (tenths: number): string => `${Math.floor(tenths / 10)}.${tenths % 10}×`;
-/** Whatever fell, the furthest first, as the list stands under "Down". */
-export const DOWN: readonly Mover[] = DAY.filter((m) => m.move < 0).sort((a, b) => a.move - b.move);
-export const FURTHEST: readonly Mover[] = [...DAY].sort((a, b) => Math.abs(b.move) - Math.abs(a.move)).slice(0, 3);

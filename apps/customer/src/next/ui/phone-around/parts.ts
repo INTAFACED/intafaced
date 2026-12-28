@@ -1,6 +1,5 @@
 /** What the pictures are drawn with. All of it comes in this one file, so that nothing on the way around waits for the line. */
-import { DAY, type Mover, percent } from './figures.ts';
-import { WAYS } from './ways.ts';
+import type { Shown } from '../../base/phone-around.ts';
 
 const SIGNS = {
   back: 'M14.5 5.5 8 12l6.5 6.5',
@@ -35,7 +34,6 @@ const FACES: Readonly<Record<string, readonly [box: number, inside: string]>> = 
     `<circle class="c" cx="16" cy="16" r="16"/><path class="a" transform="translate(5 5) scale(.9167)" d="M8.948 8.798v-1.430a6.700 6.700 0 0 1 .424-.018c3.922-.124 6.493 3.374 6.493 3.374s-2.774 3.851-5.750 3.851c-.398 0-.787-.062-1.158-.185v-4.346c1.528.185 1.837.857 2.747 2.385l2.040-1.714s-1.492-1.952-4-1.952a6.016 6.016 0 0 0-.796.035m0-4.735v2.138l.424-.027c5.450-.185 9.010 4.470 9.010 4.470s-4.080 4.964-8.330 4.964c-.370 0-.733-.035-1.095-.097v1.325c.3.035.610.062.910.062 3.957 0 6.820-2.023 9.593-4.408.459.371 2.340 1.263 2.730 1.652-2.633 2.208-8.772 3.984-12.253 3.984-.335 0-.653-.018-.971-.053v1.864H24V4.063zm0 10.326v1.131c-3.657-.654-4.673-4.460-4.673-4.460s1.758-1.944 4.673-2.262v1.237H8.940c-1.528-.186-2.730 1.245-2.730 1.245s.680 2.412 2.739 3.110M2.456 10.900s2.164-3.197 6.500-3.533V6.201C4.153 6.590 0 10.653 0 10.653s2.350 6.802 8.948 7.420v-1.237c-4.840-.6-6.492-5.936-6.492-5.936z"/>`,
   ],
   GOLD: [32, bar],
-  SILVER: [32, bar],
   CL: [
     32,
     `${round('15.5', '')}<path class="c" stroke-width="1.200" d="M16 7.500s-6 7.300-6 11.300a6 5.700 0 0 0 12 0c0-4-6-11.300-6-11.300z"/><path class="l" d="M13.500 18.600c0 1.500 1.100 2.700 2.500 2.900"/>`,
@@ -58,11 +56,17 @@ export function line(ys: readonly number[], up: boolean, high = 16): string {
     last = ys.at(-1)!;
   return `<span class="pa-way ${up ? 'up' : 'down'}" aria-hidden="true"><svg viewBox="0 0 100 ${high}" preserveAspectRatio="none"><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".2"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient><path class="from" d="M0 ${ys[0]}H100"/><path fill="url(#${id})" d="${d}V${high}H0z"/><path class="way" d="${d}"/></svg><i style="top:${((last / high) * 100).toFixed(1)}%"></i></span>`;
 }
-export const lineOf = (m: Mover): string => line(WAYS[m.id]!, m.move > 0);
+/** Names come from the market, so nothing in them may be read as anything but letters. */
+export const plain = (words: string): string =>
+  words.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+/** The app's own picture of a market, and its letters until that is there. */
+export const picture = ([url, letters]: Shown['face']): string =>
+  `<span class="pa-face own"><i>${plain(url ? letters.slice(0, 1) : letters)}</i>${url ? `<img src="${plain(url)}" alt="" draggable="false">` : ''}</span>`;
 /** One line of a list of markets. */
-export const row = (m: Mover, says: string): string =>
-  `<div class="pa-row" data-id="${m.id}">${face(m.id)}<div><b>${m.name}</b><small>${says}</small></div>${lineOf(m)}<div class="end"><b>${m.price}</b><small class="${m.move > 0 ? 'up' : 'down'}">${percent(m.move)}</small></div></div>`;
-export const mover = (id: string): Mover => DAY.find((m) => m.id === id)!;
+export const row = (m: Shown): string =>
+  `<div class="pa-row" data-id="${plain(m.id)}">${picture(m.face)}<div><b>${plain(m.name)}</b><small>${plain(m.sub[0])}${m.sub[1] ? `, <em>${plain(m.sub[1])}</em>` : ''}</small></div><span class="mid">${m.way ? line(m.way, m.up) : ''}</span><div class="end"><b>${m.price}</b><small class="${m.up ? 'up' : 'down'}">${m.move}</small></div></div>`;
+export const tile = (m: Shown): string =>
+  `<div class="tile" data-id="${plain(m.id)}"><p>${picture(m.face)}<b>${plain(m.name)}</b></p><span class="mid">${m.way ? line(m.way, m.up) : ''}</span><p class="foot end"><b>${m.price}</b><small class="${m.up ? 'up' : 'down'}">${m.move}</small></p></div>`;
 
 /** The mark, drawn here so that it stands there from the first moment, also on a slow line (`brand/mark-small.svg`). */
 export const MARK =

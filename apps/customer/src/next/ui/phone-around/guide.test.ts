@@ -3,7 +3,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Tells } from '../../base/phone-around';
+import type { Quote } from '../../plug';
+import type { Asset, Figures } from '../../plug/markets';
+import type { Shown, Tells, Told } from '../../base/phone-around';
+import type { Read } from './live';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SEEN = 'intafaced.next.around',
@@ -40,6 +43,31 @@ const opens = async () => {
   (await import('./guide')).default();
   await vi.advanceTimersByTimeAsync(800);
 };
+const one = (id: string, name = id): Shown => ({
+  id,
+  name,
+  sub: [id, '3.6× a usual day'],
+  price: '12.5',
+  move: '−1.39%',
+  up: false,
+  way: null,
+  face: [null, id.slice(0, 2)],
+});
+/** The markets of this moment, as the app sends them once it has read them. */
+const TOLD: Told = {
+  four: [],
+  today: {
+    rose: 9,
+    fell: 100,
+    under: [],
+    tiles: [one('AA'), one('BB'), one('CC')],
+    busy: [one('BB'), one('CC'), one('AA')],
+    odd: [one('CC', '<img src=x>'), one('AA', 'Gold'), one('BB')],
+    star: 'AA',
+    says: 'Gold is down 1.39%. That’s 3.6 times its usual day.',
+  },
+};
+const reads = (told: Told = TOLD) => dispatchEvent(new CustomEvent('phone-around:prices', { detail: told }));
 /** On to page `n` with the button that stands there. */
 const goes = (n: number) => {
   for (let i = 0; i < n; i += 1) press('.main');
@@ -55,6 +83,7 @@ it.each([
   ['Open Markets at the end', 3, '.pa-foot .main', true],
 ] as const)('%s reaches the app', async (_what, page, out, unusual) => {
   await opens();
+  reads();
   goes(page);
   expect(root().inert).toBe(true);
   expect(root().style.visibility).toBe(page < 3 ? 'hidden' : '');
@@ -151,6 +180,7 @@ it('can neither order nor sign', async () => {
   const asks = vi.fn();
   vi.stubGlobal('fetch', asks);
   await opens();
+  reads();
   root().innerHTML = `${MARKETS}<form><button>Buy</button></form>`;
   const sends = vi.fn();
   root().querySelector('form button')!.addEventListener('click', sends);
@@ -162,15 +192,90 @@ it('can neither order nor sign', async () => {
   expect(sends).not.toHaveBeenCalled();
 });
 
+// Catches: made-up markets, in a picture that says it shows those of this moment. Without true ones there is no such picture, and the way out stays short.
+it('shows the markets of this moment, and leaves that picture out when nobody can read them', async () => {
+  await opens();
+  goes(2);
+  expect(host()!.textContent).not.toMatch(/ rose/);
+  await vi.advanceTimersByTimeAsync(9_000);
+  expect(host()!.classList.contains('short')).toBe(true);
+  expect(host()!.querySelector('.pa-foot .main')!.textContent).toBe('Open Markets');
+  root().innerHTML = MARKETS;
+  press('.pa-foot .main');
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(host()).toBeNull();
+  expect(told).toContainEqual({ is: 'leaves', unusual: false });
+
+  sessionStorage.clear();
+  await opens();
+  goes(2);
+  reads();
+  press('.main');
+  expect(host()!.dataset['page']).toBe('3');
+  expect(host()!.querySelector('.pa-words .on')!.textContent).toContain(TOLD.today!.says);
+  expect(host()!.querySelector('.star')!.textContent).toContain('Gold');
+  // A market's name is letters and nothing else.
+  expect(host()!.querySelector('.by-odd img')).toBeNull();
+  // And it goes on with them.
+  reads({ ...TOLD, today: { ...TOLD.today!, odd: TOLD.today!.odd.map((m) => ({ ...m, price: '12.6' })) } });
+  expect(host()!.querySelector('.star .end')!.textContent).toContain('12.6');
+});
+
+// Catches: a sentence that isn't true of the market it is about, and a coin nobody knows told of as if everybody did.
+it('tells of one that people know, and says what the other ones are', async () => {
+  const { starOf, saysTrue } = await import('./live');
+  const asset = (id: string, name: string | null, group: Asset['group'] = 'crypto'): Asset => ({
+    id,
+    symbol: id,
+    name,
+    group,
+    main: id,
+    markets: [id],
+    own: null,
+    future: null,
+    about: null,
+  });
+  const all = [
+    asset('BIG', 'BIG'),
+    asset('GOLD', 'Gold', 'metal'),
+    asset('LONG', 'A name that is far too long for two lines', 'stock'),
+    ...Array.from({ length: 60 }, (_, i) => asset(`M${i}`, `Market ${i}`)),
+    asset('TINY', 'Tiny Coin'),
+  ];
+  const is = (moves: Record<string, [move: string, times: string]>): Read => ({
+    assets: all,
+    markets: [],
+    ways: {},
+    moved: null,
+    place: () => '',
+    quotes: Object.fromEntries(all.map((a) => [a.id, { mark: '1', change24h: moves[a.id]?.[0] ?? '0.01' } as Quote])),
+    board: {
+      rows: Object.fromEntries(
+        all.map((a, i) => [a.id, { counts: true, volume: String(9_000_000 - i * 1_000), times: moves[a.id]?.[1] ?? '1.5' } as Figures]),
+      ),
+      groups: [],
+    },
+  });
+  const by = (...ids: string[]) => ids.map((id) => all.find((a) => a.id === id)!);
+  const fell = is({ GOLD: ['-0.0139', '3.64'], BIG: ['0.1455', '6.1'], TINY: ['0.2', '5'] });
+  expect(starOf(fell, by('TINY', 'BIG', 'GOLD'))?.id).toBe('GOLD');
+  expect(saysTrue(fell, by('GOLD')[0]!)).toBe('Gold is down 1.39%. That’s 3.6 times its usual day.');
+  // Nobody among the first is known: then the very first, and what it is.
+  expect(starOf(fell, by('TINY', 'BIG', 'M58', 'GOLD'))?.id).toBe('TINY');
+  expect(saysTrue(fell, by('TINY')[0]!)).toBe('Tiny Coin, a coin, is up 20.00%. That’s 5.0 times its usual day.');
+  expect(saysTrue(fell, by('LONG')[0]!)).toBe('LONG is up 1.00%. That’s 1.5 times its usual day.');
+  // One that stands still, or does what it always does, is nothing to tell of.
+  expect(starOf(is({ GOLD: ['0', '3'], BIG: ['0.01', '0.9'] }), by('GOLD', 'BIG'))).toBeNull();
+});
+
 // Catches: a figure that doesn't add up with the one beside it, at any moment of the pictures.
 it('adds up at every step', async () => {
-  const { accountAt, orderAt, tradeAt, TRADES, STOP_FIRST, STOP_THEN, FALL } = await import('./figures');
+  const { accountAt, orderAt, tradeAt, TRADES, STOP_LOW, STOP_FIRST, FALL } = await import('./figures');
   for (let i = 0; i <= FALL * 1_000; i += 1) {
     const now = accountAt(-i / 1_000);
     expect(now.trades + now.coins).toBe(now.all);
     expect(now.worth - now.all).toBe(accountAt(0).worth);
     expect(TRADES.reduce((sum, one) => sum + tradeAt(one, -i / 1_000).result, 0)).toBe(now.open);
   }
-  for (let stop = Math.min(STOP_FIRST, STOP_THEN); stop <= Math.max(STOP_FIRST, STOP_THEN); stop += 1)
-    expect(orderAt(stop).loss).toBe(-10_000);
+  for (let stop = STOP_LOW; stop <= STOP_FIRST; stop += 1) expect(orderAt(stop).loss).toBe(-10_000);
 });

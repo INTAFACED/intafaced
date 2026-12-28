@@ -12,14 +12,35 @@ export type Tells =
   | { readonly is: 'ready' }
   | { readonly is: 'leaves'; readonly unusual: boolean }
   | { readonly is: 'over' };
-/** What the welcome shows of each market: written out, and its way as heights from 0 to 16. */
-export type Told = readonly {
+/** One market of this moment, written out as the app's own lists write it, and its way as heights from 0 to 16. */
+export interface Shown {
   readonly id: string;
+  readonly name: string;
+  /** Under its name: its short name, and what the list is ordered by. */
+  readonly sub: readonly [string, string];
   readonly price: string;
   readonly move: string;
   readonly up: boolean;
   readonly way: readonly number[] | null;
-}[];
+  /** Its own picture, or null, and the letters that stand in for it. */
+  readonly face: readonly [string | null, string];
+}
+/** The markets of this moment, for the last picture: nothing in it is made up, so without them there is no such picture. */
+export interface Today {
+  readonly rose: number;
+  readonly fell: number;
+  readonly under: readonly string[];
+  readonly tiles: readonly Shown[];
+  readonly busy: readonly Shown[];
+  readonly odd: readonly Shown[];
+  /** The one it is about, and what is true of it now. */
+  readonly star: string;
+  readonly says: string;
+}
+export interface Told {
+  readonly four: readonly Shown[];
+  readonly today: Today | null;
+}
 /** The picture of what moves unusually. */
 const LAST = 3;
 /** A guide that isn't here by then doesn't come any more. */
@@ -43,8 +64,7 @@ const names = (): string[] => {
 let asked: boolean | null = null,
   /** Their link asks for it. */ wanted = false,
   /** It lies over the app, and the app rests under it. */ lies = false,
-  /** Its last picture was seen: Markets stand in that order. */ unusual = false,
-  welcome = true;
+  /** Its last picture was seen: Markets stand in that order. */ unusual = false;
 const all = new Set<() => void>(),
   tell = (): void => {
     for (const one of all) one();
@@ -52,11 +72,9 @@ const all = new Set<() => void>(),
 const hear = (e: Event): void => {
   const said = (e as CustomEvent<Tells>).detail;
   if (said.is === 'page') {
-    welcome = said.page === 0;
     // Read behind the picture, so that the list stands there when they come.
     if (said.page === LAST) unusual = true;
   } else if (said.is === 'leaves') {
-    welcome = false;
     if (said.unusual) unusual = true;
     lies = false;
   } else lies = false;
@@ -81,7 +99,6 @@ export const phoneAround = {
     const host = document.getElementById(HOST),
       page = Number(host?.dataset['page'] ?? 0);
     lies = host?.dataset['leaves'] === undefined;
-    welcome = page === 0;
     unusual = page === LAST;
     addEventListener(HOST, hear);
     setTimeout(() => {
@@ -91,8 +108,6 @@ export const phoneAround = {
   },
   /** Something lies over the app. */
   lies: (): boolean => lies,
-  /** The welcome stands there, and has room for prices. */
-  welcomes: (): boolean => lies && welcome,
   unusual: (): boolean => unusual,
   watch(f: () => void): () => void {
     all.add(f);

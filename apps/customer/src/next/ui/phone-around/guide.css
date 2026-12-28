@@ -301,6 +301,36 @@
   }
 }
 
+/* A market's own picture, in the one tone that the phone gives them, over its letters */
+.pa-face.own {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  & > * {
+    grid-area: 1 / 1;
+  }
+  & i {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgb(222 240 234 / 0.34);
+    font-size: 0.72em;
+    font-weight: 560;
+  }
+  & i:has(+ img) {
+    opacity: 0;
+  }
+  & img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: contain;
+    filter: var(--coin);
+  }
+}
 /* One line of a list */
 .pa-face {
   width: 25px;
@@ -480,6 +510,9 @@
     & [aria-current] u {
       transform: scaleX(var(--gone, 0));
     }
+  }
+  .short & nav button:last-child {
+    display: none;
   }
   & footer {
     display: flex;
@@ -920,6 +953,27 @@
     }
   }
 }
+/* What it may lose stands still under a fine line, and all that doesn't answer for it steps back. */
+.pa-order {
+  & .stays b {
+    position: relative;
+    width: fit-content;
+    color: #fff;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: auto 0 -3px;
+      height: 1.5px;
+      border-radius: 1px;
+      background: #a1d3c7;
+      transform: scaleX(var(--held, 0));
+      transform-origin: 0 50%;
+    }
+  }
+  & :is(.candles, .target, .last, .hours, .pa-bar, dl div:last-child) {
+    opacity: var(--back, 1);
+  }
+}
 .pa-chart {
   position: relative;
   flex: 1;
@@ -1204,11 +1258,11 @@
       inset-inline: 41px 6px !important;
     }
   }
-  & .by-times {
+  & .by-odd {
     & .pa-row {
       opacity: calc(var(--rest, 1) * (1 - 0.24 * var(--dim, 1)));
     }
-    & .pa-row:first-child {
+    & .pa-row.star {
       z-index: 1;
       &::after {
         content: '';

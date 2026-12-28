@@ -501,9 +501,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   }, [shown, now.is, leave]);
   // On a phone it stands there before the app does, and shows today's prices as soon as they are read.
   const lies = useSyncExternalStore(phoneAround.watch, phoneAround.lies),
-    welcomes = useSyncExternalStore(phoneAround.watch, phoneAround.welcomes) && now.is === 'phone';
+    wants = lies && now.is === 'phone';
   useEffect(() => {
-    if (!welcomes) return;
+    if (!wants) return;
     let gone = false,
       off: (() => void) | undefined;
     void import('./ui/phone-around/live').then(
@@ -516,7 +516,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       gone = true;
       off?.();
     };
-  }, [welcomes, plug]);
+  }, [wants, plug]);
   useEffect(() => {
     // The window became a wide one, or they went to the door.
     if (lies && (now.is !== 'phone' || atDoor)) phoneAround.over();
