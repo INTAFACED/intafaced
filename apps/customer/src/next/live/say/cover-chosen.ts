@@ -31,8 +31,9 @@ const MARKS: readonly Mark[] = [
   { said: w('(?:smaller|smallest|kleinere[nrms]?|kleinste[nrms]?) (?:loser|loss|verlierer|verlust)|(?:losing|lost|loses|verliert|verloren) (?:the )?(?:less|least|weniger)(?: money)?|(?:weniger|am wenigsten) (?:verliert|verloren|verlust|minus)(?: hat)?'), by: (p) => ((made(p) ?? ZERO) < ZERO ? made(p) : null) },
   { said: w('(?:bigger|larger|biggest|better|best|größere[nrms]?|größte[nrms]?|bessere[nrms]?) (?:winner|profit|gain|gewinner|gewinn|plus)|(?:more|most|mehr|am meisten) (?:profit|money|gewinn|plus|geld)|(?:am )?(?:weiter|weitesten|further|furthest) (?:im plus|in profit)|(?:up|making|made) (?:the )?(?:more|most)'), by: (p) => ((made(p) ?? ZERO) > ZERO ? made(p) : null) },
   { said: w('(?:smaller|smallest|kleinere[nrms]?|kleinste[nrms]?|lower|geringere[nrms]?) (?:winner|profit|gain|gewinner|gewinn|plus)|smaller in profit|(?:less|least|weniger|am wenigsten) (?:profit|money|gewinn|plus|geld)|(?:up|making|made) (?:the )?(?:less|least)'), by: (p) => ((made(p) ?? ZERO) > ZERO ? neg(made(p)) : null) },
-  { said: w('(?:craziest|wildest|steepest|maddest|insanest|verrückteste[nrms]?|krasseste[nrms]?|highest|higher|most|biggest|bigger|höhere[nrms]?|höchste[nrms]?|größte[nrms]?|größere[nrms]?) (?:leverage|lev|hebel|multiple|multiplier)|(?:higher|highest)[- ]leverage[d]?|(?:am )?höchsten gehebelt\\p{L}*|(?:the |on the )(?:higher|highest) one|(?:dem|den|der) (?:höheren|höchsten)'), by: (p) => p.lev },
+  { said: w('(?:craziest|wildest|steepest|maddest|insanest|verrückteste[nrms]?|krasseste[nrms]?|highest|higher|most|biggest|bigger|höhere[nrms]?|höchste[nrms]?|größte[nrms]?|größere[nrms]?) (?:leverage|lev|hebel|multiple|multiplier)|(?:higher|highest)[- ]leverage[d]?|(?:am )?höchsten gehebelt\\p{L}*|(?:the |on the )(?:higher|highest) one|(?:dem|den|der) (?:höheren|höchsten)(?: (?:hebel|multiplikator))?'), by: (p) => p.lev },
   { said: w('(?:lowest|lower|least|smallest|smaller|kleinere[nrms]?|kleinste[nrms]?|niedrigere[nrms]?|niedrigste[nrms]?) (?:leverage|lev|hebel|multiple|multiplier)|(?:the |on the )(?:lower|lowest) one|(?:dem|den|der) (?:niedrigeren|niedrigsten|kleineren|kleinsten)(?! \\p{L})'), by: (p) => -p.lev },
+  { said: w('(?:closest|nearest) to (?:its |the |a )?(?:stopp?(?:[- ]?loss)?|being stopped out|getting stopped out)|am nächsten (?:am|an seinem|beim) stopp?(?: (?:ist|dran))?'), by: (p, x) => (p.stop === null || !x.mark ? null : neg(div(p.stop.price > x.mark ? p.stop.price - x.mark : x.mark - p.stop.price, x.mark))) },
   { said: w('(?:more|most|mehr|am meisten) (?:margin|sicherheit)(?: (?:hat|behind it))?'), by: (p, x) => behind(p, x.mark) },
   { said: w('(?:less|least|weniger|am wenigsten) (?:margin|sicherheit)(?: (?:hat|behind it))?'), by: (p, x) => neg(behind(p, x.mark)) },
   { said: w('(?:is |that[’\']?s |the one )?(?:losing(?: money)?|in the red|under ?water|down|red)|(?:im|in) (?:minus|verlust)(?: (?:steht|ist|liegt|hängt))?|(?:steht|ist|liegt|hängt) (?:im|in) (?:minus|verlust)|rote[nrs]?|verliert'), by: (p) => ((made(p) ?? ZERO) < ZERO ? 1n : null), alone: true },
@@ -56,7 +57,7 @@ const COINS_STAY =
   /,? ?(?:(?:and |und |aber |but )?(?:leave|keep|lass\p{L}*|behalte?) (?:my |the |meine |die )?(?:[\p{L}\d]+ ){0,3}(?:coins|münzen)(?: (?:alone|untouched|liegen|in ruhe|where they are))?|(?:my|meine|die|the) (?:[\p{L}\d]+ ){0,3}(?:coins|münzen) (?:keep i(?:ch)?|bleiben|stay|behalte? ich)(?: liegen| put)?)(?=\s*[.!?]*$)/iu;
 /** What is left when the one, the ones it is among and the deed are taken out may only be words like these. */
 const LITTLE =
-  /^(?:the|a|an|one|ones|trade|trades|position|of|from|to|on|in|at|is|it|that|which|whichever|whatever|has|have|had|its|with|my|me|please|just|now|right|completely|fully|off|down|up|out|so|yeah|yep|yes|no|nope|also|and|money|open|been|for|between|among|account|der|die|das|den|dem|des|ein|einen|von|vom|zu|zum|raus|weg|dicht|um|mit|bei|beim|auf|aus|im|in|ist|steht|liegt|hat|haben|ich|du|mal|bitte|ja|nein|nee|genau|jetzt|komplett|ganz|also|und|den|dann|davon|welcher|welchen|runter|rauf|hoch|machen|mach|crypto|krypto|kryptobereich|konto|meinem|meinen|meiner|mein|current|currently|gerade|aktuell|long|short|heute|today|two|zwei|both|beiden?|open|offenen?|longs|shorts|trades|already|schon|holds|hält|whole|ganze[nr]?|bitte|other|andere[nr]?|but|aber|either|einen|davon|only|einzige[nrms]?|sitting|macht|makes|making|bringt|sits|hängt)$/iu;
+  /^(?:the|a|an|one|ones|trade|trades|position|of|from|to|on|in|at|is|it|that|which|whichever|whatever|has|have|had|its|with|my|me|please|just|now|right|completely|fully|off|down|up|out|so|yeah|yep|yes|no|nope|also|and|money|open|been|for|between|among|account|der|die|das|den|dem|des|ein|einen|von|vom|zu|zum|raus|weg|dicht|um|mit|bei|beim|auf|aus|im|in|ist|steht|liegt|hat|haben|ich|du|mal|bitte|ja|nein|nee|genau|jetzt|komplett|ganz|also|und|den|dann|davon|welcher|welchen|runter|rauf|hoch|machen|mach|crypto|krypto|kryptobereich|konto|meinem|meinen|meiner|mein|current|currently|gerade|aktuell|long|short|heute|today|two|zwei|both|beiden?|open|offenen?|longs|shorts|trades|already|schon|holds|hält|whole|ganze[nr]?|bitte|other|andere[nr]?|but|aber|either|einen|davon|only|einzige[nrms]?|sitting|macht|makes|making|bringt|sits|hängt|carries|carry|trägt|fährt|altogether|entirely|insgesamt)$/iu;
 const CLOSES = g(
     'close|shut|sell|exit|end|kill|dump|take|cut|ditch|get rid|schlie(?:ß|ss)e?n?|mach(?:e|en)?|nimm|verkauf(?:e|en)?|beende[nt]?|hau|zu|raus|dicht|weg|off|out|down',
   ),
@@ -90,7 +91,7 @@ export function chosen(s: Mine, look: Look, all: readonly Market[], sentence: st
     .replace(/(?<!\p{L})whatever(?:[’']?s| is) (?:my |the )?(?=\p{L}+(?:st|er|ing)(?!\p{L}))/iu, 'the ');
   // "Keep BTC open but close the other crypto trade that is green": all the others.
   const kept = OTHER.exec(said),
-    out = kept && new Set(take(kept.groups!['x']!, all).coins.flatMap((c) => c.ms.map((m) => m.id)));
+    out = kept && new Set(take(`my ${kept.groups!['x']!}`, all).coins.flatMap((c) => c.ms.map((m) => m.id)));
   if (kept) said = `${kept.groups!['then']!}`;
   // The ones it is among: called by their names, or by what they have in common.
   const pair = PAIR.exec(said),
@@ -101,7 +102,7 @@ export function chosen(s: Mine, look: Look, all: readonly Market[], sentence: st
       null,
     names = [...said.matchAll(new RegExp(`(?<!\\p{L})${NAMES}(?!\\p{L})`, 'giu'))].map((m) => m[0]),
     theirs = (name: string): Pos | undefined => {
-      const ids = new Set(take(name, all).coins.flatMap((c) => c.ms.map((m) => m.id)));
+      const ids = new Set(take(`my ${name}`, all).coins.flatMap((c) => c.ms.map((m) => m.id)));
       return s.pos.find((p) => ids.has(p.market));
     };
   let among: Pos[], rest: string;

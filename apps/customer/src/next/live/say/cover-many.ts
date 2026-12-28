@@ -6,7 +6,9 @@
 import { NAMES } from './cover-lists';
 import { ends } from './cover-bounds';
 import { pickedCoins, pickedKind, pickedOrders } from './cover-pick';
+import { together } from './cover-both';
 import { which } from './cover-which';
+import { apart, whose } from './cover-which-of';
 import { parse, type Mine } from './seen';
 import { take } from './talk-words';
 import type { Market } from '../../plug';
@@ -223,9 +225,15 @@ function rid(s: Mine, all: readonly Market[], sentence: string): string {
 
 const isStock = (id: string): boolean => id.includes(':') && !/GOLD|SILVER|OIL|CL|GAS|SP500|XYZ100|COPPER|PLAT|PALL/.test(id),
   NO_STOP =
-    /(?<!\p{L})(?:(?:every(?:where)?|every|each|all|überall|bei allen|bei jedem|jedem|alle[nm]?)(?!\p{L})[^.;!?\d]{0,40}?(?:(?:that|which|who|wo|die|der|das|with|without)(?: (?:has|have|is|are|still|noch|yet|doesn[’']?t have|don[’']?t have|hat|haben))* ?(?:none|no stop(?:s| loss)?|not one|a stop|one|(?:noch )?kein\p{L}*(?: stopp?)?(?: (?:ist|hat|haben|drin|steht|gesetzt(?: ist)?))?|ohne(?: stopp?)?)(?: yet| hat| haben| ist)?))(?!\p{L})/iu;
+    /(?<!\p{L})(?:(?:every(?:where|thing)?|every|each|all|überall|bei allen|bei jedem|jede[mrns]?|alles|alle[nm]?)(?!\p{L})[^.;!?\d]{0,40}?(?:(?:that|which|who|wo|die|der|das|with|without)(?: (?:has|have|is|are|still|noch|yet|doesn[’']?t have|don[’']?t have|hat|haben))* ?(?:none|no stop(?:s| loss)?|not one|a stop|one|(?:noch )?kein\p{L}*(?: stopp?)?(?: (?:ist|hat|haben|drin|steht|gesetzt(?: ist)?))?|ohne(?: stopp?)?)(?: yet| hat| haben| ist)?))(?!\p{L})/iu;
 /** "A 6 percent stop wherever there is none yet": on these. */
-function unprotected(s: Mine, sentence: string): string {
+function unprotected(s: Mine, typed: string): string {
+  const aims = /(?<!\p{L})(?:targets?|ziele?|tp)(?!\p{L})/iu.test(typed) && !/(?<!\p{L})stopp?s?(?!\p{L})/iu.test(typed),
+    sentence = aims ? typed.replace(/(?<!\p{L})(?:targets?|ziele?|tp)(?!\p{L})/giu, 'stop') : typed,
+    now = without(s, sentence, aims);
+  return now === sentence ? typed : now;
+}
+function without(s: Mine, sentence: string, aims: boolean): string {
   const m = NO_STOP.exec(sentence);
   if (!m || s.unread || /\?\s*$/.test(sentence) || !/(?:no |none|without|n[’']?t|kein|ohne)/iu.test(m[0])) return sentence;
   const much = [...sentence.matchAll(/(?<n>\d+(?:[.,]\d+)?) ?(?:%|percent|prozent)/giu)],
@@ -233,15 +241,16 @@ function unprotected(s: Mine, sentence: string): string {
       .replace(m[0], ' ')
       .replace(/\d+(?:[.,]\d+)? ?(?:%|percent|prozent)/giu, ' ')
       .replace(
-        /(?<!\p{L})(?:stell\p{L}*|setz\p{L}*|put|set|add|give|gib|leg|einen?|ein|a|an|stopp?s?(?: loss)?|bei|at|on|auf|rein|below|entry|dran|trades?|it|von|with)(?!\p{L})/giu,
+        /(?<!\p{L})(?:stell\p{L}*|setz\p{L}*|put|set|add|give|gib|leg|einen?|ein|a|an|stopp?s?(?: loss)?|bei|at|on|auf|rein|below|entry|dran|trades?|it|von|with|gets?|kriegt|bekommt|one|eins|everything|alles|jeder?|a[wm]ay)(?!\p{L})/giu,
         ' ',
       );
   if (much.length !== 1 || [...sentence.matchAll(/\d[\d.,]*/g)].length !== 1 || !words(left).every((x) => AROUND.test(x))) return sentence;
-  const go = s.pos.filter((p) => p.stop === null);
-  return go.length && go.length <= 5
+  const go = s.pos.filter((p) => (aims ? p.target : p.stop) === null);
+  return go.length && go.length <= 6
     ? joined(
         go.map(
-          (p) => `put a ${much[0]!.groups!['n']!.replace(',', '.')}% stop on my ${baseOf(p.market)} ${p.dir === 1 ? 'long' : 'short'}`,
+          (p) =>
+            `put a ${much[0]!.groups!['n']!.replace(',', '.')}% ${aims ? 'target' : 'stop'} on my ${baseOf(p.market)} ${p.dir === 1 ? 'long' : 'short'}`,
         ),
       ).replaceAll(', put', ' and put')
     : sentence;
@@ -249,12 +258,16 @@ function unprotected(s: Mine, sentence: string): string {
 
 /** "Close the crypto trades and leave the stock and index stuff", "I only want crypto trades, close the other two". */
 const GROUP =
-    /(?<!\p{L})(?:krypto|crypto|aktien|stock|share)s?(?:[- ]?(?:trades?|positions?|positionen|stuff|sachen|ones|things|longs|shorts))(?!\p{L})/iu,
+    /(?<!\p{L})(?:krypto|crypto|aktien|stock|share)s?(?:[- ]?(?:trades?|positions?|positionen|stuff|sachen|ones|things|longs|shorts))(?: i (?:have|got)(?: (?:open|running))?)?(?!\p{L})/iu,
   STAY_TAIL =
-    /,? (?:(?:and|but|und|aber|while) )?(?:(?:leave|keep|lass(?:e|t)?|let) (?<a>[^.;!?\d]{3,60}?)(?: (?:alone|running|open|be|laufen|offen|stehen|in ruhe))?|(?<b>[^.;!?\d,]{3,60}?) (?:bleib(?:t|en)|stays?|laufen|läuft)(?: (?:offen|open|laufen|weiter|stehen|drin|wie sie sind))?)[\s.!]*$/iu,
+    /,? (?:(?:and|but|und|aber|while) )?(?:(?:leav(?:e|ing)|keep(?:ing)?|lass(?:e|t)?|let) (?<a>[^.;!?\d]{3,60}?)(?: (?:alone|untouched|unberührt|running|open|be|laufen|offen|stehen|in ruhe))?|(?<b>[^.;!?\d,]{3,60}?) (?:bleib(?:t|en)|stays?|laufen|läuft)(?: (?:offen|open|laufen|weiter|stehen|drin|wie sie sind))?)[\s.!]*$/iu,
   ONLY_THEM =
     /^(?:ich will |i(?: only| just)? want (?:to (?:keep|have) )?|i(?:[’']d)? (?:only |just )?like |nur |only |just )+(?:noch |to keep |my |the |meine |die |nur |only )*(?<g>(?:krypto|crypto|aktien|stock|share)s?)[- ]?(?:trades?|positionen|positions)(?: (?:haben|behalten|left|open))?[,;.—–-]+ ?(?:so |also )?(?:close|schließ\p{L}*|schliess\p{L}*|mach|sell|dump) (?:the |die |all )*(?:other|others|anderen?|rest|übrigen)(?: (?<n>two|three|zwei|beiden|drei|one))?(?: (?:trades?|ones))?(?: (?:zu|dicht|raus))?[\s.!]*$/iu;
-function groups(s: Mine, all: readonly Market[], sentence: string): string {
+function groups(s: Mine, all: readonly Market[], typed: string): string {
+  const now = grouped(s, all, typed.replace(/S&P ?500/giu, 'SPX'));
+  return now === typed.replace(/S&P ?500/giu, 'SPX') ? typed : now;
+}
+function grouped(s: Mine, all: readonly Market[], sentence: string): string {
   if (s.unread) return sentence;
   const only = ONLY_THEM.exec(sentence)?.groups;
   if (only) {
@@ -311,6 +324,9 @@ function rather(s: Mine, all: readonly Market[], sentence: string): string {
 export function many(s: Mine, all: readonly Market[], sentence: string): string {
   if (sentence.length > 260) return sentence;
   for (const now of [
+    apart(s, sentence),
+    whose(s, all, sentence),
+    together(s, all, sentence),
     rather(s, all, sentence),
     bothOf(s, all, sentence),
     which(s, all, sentence),

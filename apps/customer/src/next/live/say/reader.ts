@@ -8,6 +8,7 @@ import { literal } from './cover-idioms';
 import { turned } from './cover-turns';
 import { CHANGED, covered } from './cover';
 import { chosen, theOnly } from './cover-chosen';
+import { aside, byName } from './cover-by-name';
 import { advice, asWanted } from './cover-polite';
 import { many } from './cover-many';
 import { withoutReason } from './cover-reason';
@@ -15,7 +16,7 @@ import { namesOnly, sameQuestion } from './cover-same';
 import { spelled } from './cover-spelled';
 import { leaves, settled, whichOfBoth } from './cover-last';
 import { takenForMoney } from './cover-limits';
-import { asSaid, sure } from './cover-sure';
+import { deedless, asSaid, sure } from './cover-sure';
 import { lost, missing } from './cover-missing';
 import { CAREFUL, COUNTS } from './cover-careful';
 import { clash, itself, proven, trusted, unplaced, vouched } from './cover-proof';
@@ -585,7 +586,7 @@ function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, he
   // "Would you mind closing …?": the order in it, where one comes of it. Otherwise it is the question it was.
   const typed = withoutReason(spelled(line)),
     // "Whichever of my two losers is older": which one that is, and then every word of it has had its place.
-    picks = (one: string): string => chosen(s, look, all, many(s, all, theOnly(s, one))),
+    picks = aside((one: string): string => chosen(s, look, all, many(s, all, byName(s, all, theOnly(s, one))))),
     // "Could you close my stock trade and my index trade together?": which ones they are is worked out in what the question asks for.
     first = picks(typed),
     order = first === typed ? asWanted(typed) : typed,
@@ -608,6 +609,8 @@ function talked(s: Mine, look: Look, all: readonly Market[], asTyped: string, he
     )
       // The marks of a typed line belong to other words than the ones that stand in the box.
       return now.heard ? now : standing(heard!);
+    // "Gib mir meine Trades aus" has its answer, and is no order.
+    if (now.heard?.fact && /^Zeig mir /u.test(wanted)) return now;
     const then = talkedAs(s, look, all, line, here, owns);
     return now.heard?.wants.length && (then.heard?.fact || !then.heard?.wants.length) && !/\?\s*$/.test(wanted) ? now : then;
   }
@@ -866,7 +869,7 @@ function talkedOver(s: Mine, look: Look, all: readonly Market[], line: string, h
       look,
       all,
       line,
-      hear(s, look, all, line, { owns, here, strict }),
+      ((h) => (h && deedless(line, h) ? null : h))(hear(s, look, all, line, { owns, here, strict })),
       strict,
       (w) => ELSEWHEN.test(w) || CAREFUL.has(w) || COUNTS.test(w),
     );
@@ -915,7 +918,8 @@ function talkedOver(s: Mine, look: Look, all: readonly Market[], line: string, h
   const loose = covered(s, look, all, line, { owns, here, strict }, undefined, []);
   if (loose?.every)
     return { draft: loose.wants[0]?.is === 'order' ? loose.wants[0].said.draft : null, parts: [], problems: [], next: [], heard: loose };
-  const said = hear(s, look, all, line, { owns, here, strict }),
+  const heardIt = hear(s, look, all, line, { owns, here, strict }),
+    said = heardIt && deedless(line, heardIt) ? null : heardIt,
     guess = said && itself(s, all, line, said, strict),
     read = guess && agreed(s, look, all, line, guess, { owns, here, strict }),
     // Nothing made of it, or only that it wasn't understood: then the one thing that is missing is asked.
@@ -957,6 +961,9 @@ function agreed(s: Mine, look: Look, all: readonly Market[], line: string, guess
   const [mine, theirs] = [key(loose), key(guess)];
   if (mine === null) return odd.length < 4 ? loose : confirm(net);
   if (mine === theirs && !CHANGED.test(line) && !odd.some((w) => ELSEWHEN.test(w) || CAREFUL.has(w))) return loose;
+  // "Sold to the man at the back: 0.1 of my ether": what goes against its own words isn't offered either.
+  const once = settled(s, look, all, line, loose, how.strict);
+  if (once.wants[0]?.is === 'ask') return once;
   const lines = loose.wants.flatMap((w) => (w.is === 'ask' ? [] : [w.line]));
   return {
     wants: [

@@ -129,6 +129,20 @@ export const namesOnly = (line: string): string =>
 
 /** The same for plain questions: "how deep are my pockets", "was liegt an Münzen rum", "which one has been running the longest". */
 const QUESTIONS: readonly Way[] = [
+  // "Any money lying around?", "Wie dick ist mein Polster?": what is free.
+  way(
+    '^\\W*(?:(?:any|is there(?: any)?|have i got(?: any)?|do i have(?: any)?) (?:money|cash|dollars?) (?:lying|sitting|left|idle|spare)(?: (?:around|idle|over|unused))?|(?:any|do i have) spare (?:cash|money))(?!\\p{L})[^?.!\\d]*',
+    () => 'How much cash do I have free',
+  ),
+  way(
+    '^\\W*(?:wie dick|wie groß|wie hoch) ist mein (?:freies )?(?:polster|puffer)(?!\\p{L})[^?.!\\d]*',
+    () => 'Wie viel Geld habe ich frei',
+  ),
+  // "Which one is the top performer and which is bleeding the worst?": both stand where all of them stand.
+  way(
+    '^(?=.*(?:best|top|winning|highest|biggest win|most profit|am stärksten im plus|beste))(?=.*(?:worst|bleeding|losing|lowest|biggest los|tiefsten|schlechteste)).*(?<!\\p{L})(?:trades?|positions?|ones?|which|welche[rs]?)(?!\\p{L}).*$',
+    (_, all) => (/(?<!\p{L})(?:welche[rs]?|meine[rn]?|und)(?!\p{L})/iu.test(all) ? 'Wie laufen meine Trades?' : 'How are my trades doing?'),
+  ),
   // "Out of all six trades I have open which one is bleeding the most?"
   way(
     '^\\W*(?:out of|of|from|von|unter) (?:all |allen )?(?:my |the |meinen |den )?(?:\\p{L}+ ){0,2}(?:trades?|positions?|positionen)(?: (?:that )?(?:i have|ich habe|i[’\\x27]ve got))?(?: (?:open|offen|running))?,? (?=(?:which|welche[rs]?)(?!\\p{L}))',

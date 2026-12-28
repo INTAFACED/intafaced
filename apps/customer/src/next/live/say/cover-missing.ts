@@ -71,6 +71,7 @@ export function missing(s: Mine, all: readonly Market[], sentence: string): Hear
   }
   if (is('lever') && !figure) return ask(name ? `Which leverage for ${name}?` : `${where}, and which leverage?`);
   if (is('margin') && !name) return ask(figure ? 'To which trade?' : 'To which trade, and how much?');
+  if (is('margin') && name && held && !figure) return ask(`How much margin for ${name}?`);
   const less =
     is('halve') ||
     /(?<!\p{L})(?:smaller|reduce|trim|lighter|kleiner|verkleiner\p{L}*|reduzier\p{L}*|safer|sicherer|less risk\p{L}*|weniger risiko)(?!\p{L})/iu.test(

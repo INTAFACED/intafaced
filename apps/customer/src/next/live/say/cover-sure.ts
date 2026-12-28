@@ -70,7 +70,11 @@ function mentions(sentence: string, called: (word: string) => string | null, bas
       by = '';
     for (let k = i - 1; k >= 0 && k >= i - 6 && !stop(said[k]!); k--) {
       // "The twelve I hold outright" are theirs, and nothing is asked to stay.
-      if (KEEP.test(said[k]!) && !(said[k] === 'hold' && /^(?:i|we)$/.test(said[k - 1] ?? ''))) {
+      if (
+        KEEP.test(said[k]!) &&
+        !(said[k] === 'hold' && /^(?:i|we)$/.test(said[k - 1] ?? '')) &&
+        !(said[k] === 'let' && said[k + 1] === 'go')
+      ) {
         stays = true;
         by = said[k]!;
         break;
@@ -186,6 +190,11 @@ const HALF = /h(?:ä|ae)lft|halb|(?<!\p{L})(?:half|halve[ds]?|halving)(?!\p{L})/
     [/(?<!\p{L})(?:cancel\p{L}*|storn\p{L}*)(?!\p{L})/iu, /^cancel /],
     [/(?<!\p{L})(?:flip|umdreh\p{L}*|reverse|turn (?:it|the|my) [^.,;]{0,20}around)(?!\p{L})/iu, /^flip /],
   ];
+/** A word that ends something, sells it, or makes less of it. */
+const SHUTS = w(
+    'clos\\p{L}*|shut\\p{L}*|sell\\p{L}*|sold|exit\\p{L}*|out|off|gone|away|end|ends|ending|over|done|finish(?!ed (?:\\p{L}+ing|my|the))\\p{L}*|dump\\p{L}*|cash\\p{L}*|kill\\p{L}*|cut\\p{L}*|trim\\p{L}*|bin|ditch|drop\\p{L}*|flat\\p{L}*|liquidat\\p{L}*|unwind\\p{L}*|bail\\p{L}*|quit|scrap|lose|rid|take|bank|book|reduc\\p{L}*|lighten\\p{L}*|less|cover|offload\\p{L}*|unload\\p{L}*|let|go|goes|geht|gehen|fliegt|leave|wrap\\p{L}*|pull|axe|zap|stop\\p{L}*|shave|slice|chop|settle|cancel\\p{L}*|nuke|ab|aus|raus\\p{L}*|weg\\p{L}*|zu|zumachen|dicht\\p{L}*|fertig|los\\p{L}*|schlie(?:ß|ss)\\p{L}*|schluss|schluß|verkauf\\p{L}*|beend\\p{L}*|ende|glatt\\p{L}*|platt\\p{L}*|mitnehmen|mitgenommen|reduzier\\p{L}*|verkleiner\\p{L}*|kleiner|weniger|auflös\\p{L}*|abstoßen|stoß\\p{L}*|kill\\p{L}*|kipp\\p{L}*|hau\\p{L}*|schmei(?:ß|ss)\\p{L}*|versilber\\p{L}*|verklopp\\p{L}*|versenk\\p{L}*|abgeben|gib|trenn\\p{L}*|abräumen|räum\\p{L}*|eindecken|deck\\p{L}*|kürz\\p{L}*|runter|sichern|kassier\\p{L}*|nimm|vorbei|genug|enough|loswerden|keep only|only keep|(?:behalte?|halt) nur|swap\\p{L}*|\\p{L}*tausch\\p{L}*|become|turn\\p{L}*|convert\\p{L}*|\\p{L}*wechsel\\p{L}*|\\p{L}*wandel\\p{L}*|switch|\\p{L}*schöpfen|auszahl\\p{L}*|kapp\\p{L}*|umschicht\\p{L}*|realisier\\p{L}*|geld|exitten|closen|gelöst|einstampfen',
+  ),
+  OF_IT = /(?<![\p{L}\d$.,])\d[\d.,]* of (?!the|my|those|them|these|it)\p{L}/iu;
 /** Words that make a "buy" a trade and no coin. */
 const LEVERED = w(
   'long|longs|up|rise[sn]?|rising|higher|hoch|steig\\p{L}*|climb\\p{L}*|\\p{L}*hebel\\p{L}*|leverage\\p{L}*|lev|\\d+(?:[.,]\\d+)?x|add|more|another|onto|top up|nachleg\\p{L}*|aufstock\\p{L}*|dazu|drauf',
@@ -224,6 +233,15 @@ function paid(wants: readonly Want[], sentence: string, read: (line: string) => 
     heard = read(line);
   return heard?.every && heard.wants.length === 2 && heard.wants.every((k) => k.is !== 'ask') ? heard.wants : null;
 }
+/** "A performance review of eth please": something is closed, and no word of the sentence ends, sells or lessens anything. */
+const LISTED = /(?<!\p{L})(?:gib|geb|druck|spuck|liste?|zähl)(?:e|en)? .* (?:aus|auf)(?!\p{L})/iu;
+export const deedless = (sentence: string, heard: Heard): boolean =>
+  heard.wants.some((k) => k.is !== 'ask' && k.line.startsWith('close ')) &&
+  // "Gib mir meine Trades aus": listed, and none of them is closed.
+  !SHUTS.test(sentence.replace(LISTED, ' ')) &&
+  !/\d|%|prozent|percent/iu.test(sentence) &&
+  !HALF.test(sentence) &&
+  !PART.test(sentence);
 /** The order as it may stand, with the coins or the trade as they were said, or null. */
 export function sure(
   s: Mine,
@@ -331,6 +349,10 @@ export function sure(
     if (l.startsWith('short ') && (!DOWN.test(text) || /against my/i.test(text))) return null;
     if (/^close all (?:longs|shorts)/.test(l) && /longs/i.test(text) && /shorts/i.test(text)) return null;
   }
+  // "Just finished mopping up the café": nothing in it closes anything.
+  if (deedless(sentence, heard)) return null;
+  // "Pocket money for him, 5 of doge": five of them, or five dollars.
+  if (some(/^(?:buy|long|short) exactly /) && OF_IT.test(sentence)) return null;
   // "Dogecoin for 9": nine dollars, or nine of them? "A target at plus 80 dollars" is what it makes, and no price.
   if (some(/^(?:buy|long|short) exactly /) && /(?<!\p{L})(?:für|for|um) \d[\d.,]*(?=[\s,.!]*(?:$|[,.!]))/iu.test(sentence)) return null;
   if (

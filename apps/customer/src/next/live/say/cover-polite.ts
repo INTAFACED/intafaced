@@ -4,6 +4,7 @@
  * advice ("should I sell?") and one that wants to know something ("could you tell me …") are no orders, and stay as they are.
  */
 import { inPlainWords } from './cover-bounds';
+import { aside } from './cover-by-name';
 import { NUMBER } from './cover-number';
 import { NAMES } from './cover-lists';
 
@@ -182,7 +183,11 @@ function placed(sentence: string): string {
 /** A word that asks for something to be done. */
 const DEEDS =
     '(?:put|set|clos\\p{L}+|cancel|scrap|dump|ditch|end|sell|buy|move|cut|take|add|delete|remove|trim|shut|drop|bring|lower|raise|reduce|get|bin|kill|flip|book|pull|halve|double|give|throw|ease|dial|scale|step|clear|wipe|clean|tuck|open|short|long|go (?:long|short)|leave|keep|risk|lock|bump|lösch\\p{L}*|schlie(?:ß|ss)\\p{L}*|streich\\p{L}*|setz\\p{L}*|mach\\p{L}*|verkauf\\p{L}*|kauf\\p{L}*|stell\\p{L}*|leg|lege|legen|zieh\\p{L}*|nimm|nehmen|halbier\\p{L}*|stornier\\p{L}*|trag\\p{L}*|reduzier\\p{L}*|senk\\p{L}*|pack\\p{L}*|gib|dreh\\p{L}*|hol|geh|schieb\\p{L}*|heb|erhöh\\p{L}*|lass\\p{L}*|kündig\\p{L}*|weg|raus|zu|off|out|gone)',
-  DEED_IN = new RegExp(`(?<!\\p{L})${DEEDS}(?!\\p{L})`, 'iu'),
+  /** Any deed at all in what comes first: then it is no remark, and it is never left out. */
+  DEED_IN = new RegExp(
+    `(?<!\\p{L})(?:${DEEDS}|exit|flatten|offload|unload|liquidat\\p{L}*|liquidier\\p{L}*|beend\\p{L}*|steck\\p{L}*|investier\\p{L}*|(?:er)?öffne?|shed|chop|slash|alert|ping|notify|boost|swap|tausch\\p{L}*|wechsel\\p{L}*|umdreh\\p{L}*|park|invest|reinvest|withdraw|yank|draw|inject|transfer|shave|strip|slide|knock|chuck|verdoppel\\p{L}*|kürz\\p{L}*|schmeiß|kipp|hau|verschieb\\p{L}*|besorg\\p{L}*|turn|reverse|protect|grab|snag|scoop)(?!\\p{L})`,
+    'iu',
+  ),
   SO =
     '(?:(?:so|and|also|und|then|dann|let[’\\x27]?s|let us|i[’\\x27]?ll|i want to|i[’\\x27]?d like to|please|bitte|just|simply|yes|yeah|yep|ja|ok|okay|now|jetzt|lass uns|go ahead and|could (?:you|we)|can (?:you|we)|kannst du|können wir|könnten wir|shouldn[’\\x27]?t we)[, ]+)*',
   /** "Gold has been against me all morning; could we just close that short": a remark, and then the order. */
@@ -578,9 +583,9 @@ const STEPS = [
   named,
   counted,
 ];
-export const asWanted = (sentence: string): string => {
+export const asWanted = aside((sentence: string): string => {
   const said = sentence.trim(),
     order = STEPS.reduce((s, step) => step(s), said);
   // "Mind pulling 120 of margin off Ether and adding it to Tesla?": the order in the question has other words of its own to put plainly.
   return order === inPlainWords(said) || order === said ? order : inPlainWords(order);
-};
+});

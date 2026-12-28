@@ -702,7 +702,8 @@ export function unplaced(
   heard: Heard,
   strict: (line: string) => { readonly draft: Draft | null },
 ): Figure | null {
-  const words = wordsIn(sentence, all);
+  // "Two $36 bids" are two of them, and no two dollars.
+  const words = wordsIn(sentence.replace(/(?<=(?:^|\s)(?:two|three|four|five|zwei|drei|vier|fünf|[2-5]) )(?=\$ ?\d)/giu, 'orders '), all);
   if (!Array.isArray(words)) return null;
   const facts = heard.wants.flatMap((w) => factsOf(w, s, strict, all) ?? []),
     fixed = words.findLastIndex((w) => w.sort === 'fix'),
@@ -745,7 +746,7 @@ export function unplaced(
             words.some((w) => w.sort === 'market' && w.coin?.ms.some((m) => m.id === p.market)) ||
             !words.some((w) => w.sort === 'market')),
       ) ||
-        lines.some((l) => l.includes(` ${text(g.v)}x`)))
+        lines.some((l) => l.includes(` ${text(g.v)}x`) || l.includes(` ${text(g.v)}r`)))
     )
       return true;
     if (plain && earned(s, sentence, g.v)) return true;

@@ -26,7 +26,7 @@ const w = (body: string): RegExp => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})
   STOP = 'stopp?(?:s|es)?(?:[- ]?loss(?:es)?)?|\\p{L}*stopp?s?|sl|protection|absicherung|schutz',
   TARGET = 'targets?|ziele?|\\p{L}*ziel|tp|take[- ]?profits?',
   AWAY =
-    "remov\\p{L}*|cancel\\p{L}*|delet\\p{L}*|drop|dropping|kill|scrap|scratch|lose|ditch|clear|rip|rips?|strip|yank|bin|pull|pulling|take|taking|tak|get rid|rid|no|without|off|gone|away|out|free|weg|raus|ohne|streich\\p{L}*|lösch\\p{L}*|entfern\\p{L}*|kein\\p{L}*|nimm|nehm\\p{L}*|runter|wegnehm\\p{L}*|aufheb\\p{L}*|heb|abschaff\\p{L}*|schmeiß\\p{L}*|kick|dump|disable|undo|dont need|don['’]t (?:want|need)|brauch\\p{L}* (?:kein\\p{L}*|nicht)",
+    "remov\\p{L}*|cancel\\p{L}*|delet\\p{L}*|drop|dropping|kill|scrap|scratch|lose|ditch|clear|rip|rips?|strip|yank|bin|pull|pulling|take|taking|tak|get rid|rid|no|without|off|gone|away|out|free|weg|raus|runternehm\\p{L}*|runter|ohne|streich\\p{L}*|lösch\\p{L}*|entfern\\p{L}*|kein\\p{L}*|nimm|nehm\\p{L}*|runter|wegnehm\\p{L}*|aufheb\\p{L}*|heb|abschaff\\p{L}*|schmeiß\\p{L}*|kick|dump|disable|undo|dont need|don['’]t (?:want|need)|brauch\\p{L}* (?:kein\\p{L}*|nicht)",
   MONEY = w('euros?|eur|€|pounds?|gbp|quid|francs?|franken|chf|yen|yuan|rupees?|rupien|pesos?|zloty|kronen|sterling|pfund'),
   COINS = w('coins?|münzen?|tokens?|spot'),
   A_TRADE = w(

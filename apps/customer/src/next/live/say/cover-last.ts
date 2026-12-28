@@ -44,7 +44,7 @@ const COMMON =
   /^(?:the|my|some|more|few|any|all|those|these|of|new|real|meine\p{L}*|die|der|den|paar|mehr|echte\p{L}*|weitere\p{L}*|alle|von|\p{L}*(?:one|two|three|four|five|six|seven|eight|nine|ten|teen|ty|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|zig))$/iu;
 /** What says which of the two is meant: the coins somebody owns, or the trade. */
 const WHICH_OF_BOTH = w(
-    '\\p{L}*trades?|\\p{L}*positions?|\\p{L}*position\\p{L}*|posi|long|short|shorts|longs|one|ones|thing|handel|profits?|gewinne?|leverage|bet|wager|punt|wette|leveraged?|hebel\\p{L}*|gehebelt\\p{L}*|futures?|perps?|deal|play|coins?|münzen?|spot|tokens?|bags?|stash|holdings?|bestand|wallet|physical|actual|echte\\p{L}*|real|own|outright|owned|hodl|stack|orders?|auftr\\p{L}*',
+    '\\p{L}*trades?|\\p{L}*positions?|\\p{L}*position\\p{L}*|posi|long|short|shorts|longs|one(?! of)|(?<!know the |, the )ones|thing|handel|profits?|gewinne?|leverage|bet|wager|punt|wette|leveraged?|hebel\\p{L}*|gehebelt\\p{L}*|futures?|perps?|deal|play|coins?|münzen?|spot|tokens?|bags?|stash|holdings?|bestand|wallet|physical|actual|echte\\p{L}*|real|own|outright|owned|hodl|stack|orders?|auftr\\p{L}*',
   ),
   SHORT_FORM =
     /^[\p{L}\d]+ (?:out|close|raus|zu)$|^(?:close|exit|flat|schließe?|schliesse?) (?:\d+% (?:of )?|half (?:of )?)?[\p{L}\d]+[.!]?$/iu;
@@ -455,7 +455,8 @@ export function settled(
   if (
     theirs &&
     (theirs.dir === 1) !== (turns[1] === 'long') &&
-    w('(?:the|my|den|die|der|mein\\p{L}*) (?:\\p{L}+[- ]){1,2}(?:trade|position)').test(sentence)
+    w('(?:the|my|den|die|der|mein\\p{L}*) (?:\\p{L}+[- ]){1,2}(?:trade|position)').test(sentence) &&
+    !w('down|runter|off|weg').test(sentence)
   )
     return { ...heard, wants: [order(`flip ${theirs.market}`)] };
   const both = lines().length === 1 ? whichOfBoth(s, all, sentence, lines()[0]!) : null;

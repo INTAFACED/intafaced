@@ -6,6 +6,7 @@
 import type { Market, Said } from '../../plug';
 import type { Heard, Want } from '../../plug/heard';
 import { against, lastOnly } from './cover-against';
+import { counter } from './cover-counter';
 import { NAMES } from './cover-lists';
 import { said as basesIn } from './cover-pick';
 import { compileSpokenNumbers } from './numbers-spoken';
@@ -251,7 +252,7 @@ export function held(
       }
   }
   const figured = compileSpokenNumbers(sentence),
-    speaks = against(s, look, all, sentence, figured, lines);
+    speaks = against(s, look, all, sentence, figured, lines) ?? counter(s, look, all, sentence, figured, lines);
   if (speaks) return ask(speaks.words, speaks.next);
   const last = lastOnly(lines, sentence);
   if (last.length < lines.length) return { wants: wants.filter((k) => k.is === 'ask' || last.includes(k.line)), sure: 2 };

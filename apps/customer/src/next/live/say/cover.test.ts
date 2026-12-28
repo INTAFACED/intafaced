@@ -265,7 +265,7 @@ describe('one of theirs by what sets it apart, and words typed in a hurry', () =
     ['mach bitcoin und tesla zu', mine, 'close BTC-PERP', 'close xyz:TSLA-PERP'],
     ['keep the tesla long but close ether and solana', mine, 'close ETH-PERP', 'close SOL-PERP'],
     ['close my tesla long and go short instead', mine, 'flip xyz:TSLA-PERP'],
-    ['put 40 margin on tesla, sorry, meant take 40 margin off tesla', mine, 'take 40 margin off tesla'],
+    ['put 40 margin on tesla, sorry, meant take 40 margin off tesla', mine, 'remove $40 margin from xyz:TSLA-PERP'],
   ])('%s', (sentence, whose, ...lines) => {
     expect(stands(sentence, true, whose)).toEqual(lines);
   });
@@ -279,7 +279,7 @@ describe('one of theirs by what sets it apart, and words typed in a hurry', () =
 // for a price of a thousand, a trade made bigger by as much as it should be in all.
 describe('what an order can’t hold is asked, and never made something else', () => {
   it.each<[sentence: string, ...lines: string[]]>([
-    ['put a 3 percent trailing stop on bitcoin', '? A stop that follows the price isn’t possible here.'],
+    ['put a 3 percent trailing stop on bitcoin', '? A stop that follows the price isn’t possible here. One that stays where it is?'],
     ['bitcoin stop at 47000 or 48000', '? I’m not sure I got that right. Say it once more, shorter.'],
     ['close all my trades if bitcoin drops to 46000', '? Only BTC can close at its own price; the others would stay open. Close only that one there?'], // prettier-ignore
     ['tell me if bitcoin drops a grand from here', 'tell me when btc falls to 49000'],
@@ -436,5 +436,45 @@ describe('short messages, the way they are typed', () => {
     ['LINK spot $40 limit 7.5', 'buy LINK-USDC $40 at 7.5'],
   ])('%s', (sentence, ...lines) => {
     expect(stands(sentence)).toEqual(lines);
+  });
+});
+
+// Catches: a trade named by what stands out taken for another, a part left out without a word, and what was taken back done all the same.
+describe('who or what is meant stands in their account', () => {
+  it.each<[sentence: string, ...lines: string[]]>([
+    ['bank half of my best winner and pull its stop to entry', 'close 50% BTC-PERP, stop to entry'],
+    ['mach meinen größten verlierer und meinen größten gewinner zu', 'close SOL-PERP', 'close BTC-PERP'],
+    ['close my ether short and grab some link, no, forget link', 'close ETH-PERP'],
+    ['instead of closing my tesla long, lower its leverage to 2x', 'xyz:TSLA-PERP 2x'],
+    ['sell all 50 of my link coins, keeping my 0.01 spot bitcoin', 'close LINK-USDC'],
+    ['shut my ether short, pocket the 25 dollars', 'close ETH-PERP'],
+    ['exit my ether short, flip tesla and tell me when gold hits 3,700', 'close ETH-PERP', 'flip xyz:TSLA-PERP', 'tell me when gold rises to 3700'], // prettier-ignore
+    ['halve my bitcoin long and halve my tesla long, both stops to entry', 'close 50% BTC-PERP, stop to entry', 'close 50% xyz:TSLA-PERP, stop to entry'], // prettier-ignore
+    ['bring my link coins down to 20', 'close exactly 30 LINK-USDC'],
+    ['sell the bitcoin i paid for', 'close BTC-USDC'],
+    ['close every trade that runs at more than 6x', 'close BTC-PERP'],
+    ['close all trades that are down more than 20 dollars', 'close SOL-PERP'],
+    ['get rid of the bitcoin trade and the coins, all of it', 'close BTC-PERP', 'close BTC-USDC'],
+    ['nimm 15 dollar margin aus dem ether short und sag bescheid, wenn gold 3.700 erreicht', 'remove $15 margin from ETH-PERP', 'tell me when gold rises to 3700'], // prettier-ignore
+    ['two bids for link coins: $30 at 7.4 and $30 at 7, plus an alert on gold at 3,500', 'buy LINK-USDC $30 at 7.4', 'buy LINK-USDC $30 at 7', 'tell me when gold falls to 3500'], // prettier-ignore
+    ['kauf link coins für 100 dollar, korrigiere, 80 dollar', 'buy LINK-USDC $80'],
+  ])('%s', (sentence, ...lines) => {
+    expect(stands(sentence)).toEqual(lines);
+  });
+});
+
+// Catches: a list that was asked for taken for "close" or "cancel", some taken for all, and money that should come out put in.
+describe('no order where another word speaks against it', () => {
+  it.each<[sentence: string, first: string]>([
+    ['gib mir meine offenen trades aus', ''],
+    ['könntest du mir bitte alle wartenden orders auflisten?', ''],
+    ['close all the big trades', '?'],
+    ['vom bitcoin will ich zwanzig dollar wiederhaben', '?'],
+    ['a small 30 of link coins', '?'],
+    ['long on link or on ether, 40 dollars', '?'],
+    ['the first loser i have, out with it', '?'],
+  ])('%s', (sentence, first) => {
+    const [line] = stands(sentence, true, busy);
+    expect(line?.slice(0, 1) ?? '').toBe(first);
   });
 });

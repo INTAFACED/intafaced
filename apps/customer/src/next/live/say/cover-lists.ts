@@ -3,7 +3,7 @@
  * how many is said beside the names, and the names are what counts. Put in the plain words the reader knows, one trade after the other.
  */
 export const NAMES =
-    '(?:btc|bitcoin|eth|ether|ethereum|sol|solana|hype|xrp|ripple|doge|dogecoin|link|chainlink|gold|silver|silber|nvda|nvidia|tsla|tesla|spx|sp500|s&p(?: ?500)?|s and p|nasdaq|ndx|aapl|apple|google|googl|coinbase|coin|pltr|palantir|mstr|avax|avalanche|hyperliquid|microstrategy|copper|kupfer|platinum|platin|palladium|ada|cardano|ltc|litecoin|bnb|zec|zcash|sui|near|(?:us|wti)[- ](?:oil|öl|crude)|wti|brent(?:[- ](?:crude|oil|öl))?|crude(?:[- ]oil)?|oil|öl|natgas|natural gas|gas)',
+    '(?:btc|bitcoin|eth|ether|ethereum|sol|solana|hype|xrp|ripple|doge|dogecoin|link|chainlink|gold|silver|silber|nvda|nvidia|tsla|tesla|spx|sp500|s&p(?: ?500)?|s and p|nasdaq|ndx|aapl|apple|google|googl|coinbase|coin|pltr|palantir|mstr|avax|avalanche|hyperliquid|microstrategy|copper|kupfer|platinum|platin|palladium|ada|cardano|ltc|litecoin|bnb|zec|zcash|sui|near|(?:us|wti)[- ](?:oil|öl|crude)|wti|brent(?:[- ](?:crude|oil|öl))?|crude(?:[- ]oil)?|oil|öl|natgas|natural gas|erdgas|gas|amazon|amzn|microsoft|msft|netflix|nflx|amd|polkadot|aave|uniswap|pepe|bonk|fartcoin|arbitrum|monero|xmr|stellar|xlm|tron)',
   LIST = new RegExp(`(?<![\\p{L}\\d])${NAMES}(?:(?:, (?:and |und )?| and | und | & | )${NAMES}){1,5}(?![\\p{L}\\d])`, 'iu'),
   ONE = new RegExp(`(?<![\\p{L}\\d])${NAMES}(?![\\p{L}\\d])`, 'giu'),
   KIND =
