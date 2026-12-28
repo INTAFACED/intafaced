@@ -1,0 +1,21 @@
+const read = async (name) => {
+  const past = page.locator('.past').last();
+  await past.waitFor({ timeout: 30000 }).catch(() => {});
+  await past.scrollIntoViewIfNeeded().catch(() => {});
+  await kit.wait(1500);
+  print(name, page.url(), (await past.innerText().catch(() => 'no "Its past"')).replace(/\s+/g, ' '));
+  await t.snap(`laptop-${name}`);
+};
+await page.goto(`${kit.PUBLIC}/markets`);
+await kit.settlePage(page);
+await page.getByRole('button', { name: /^Index/ }).or(page.getByRole('tab', { name: /^Index/ })).first().click();
+await kit.settlePage(page);
+await page.getByText('S&P 500', { exact: true }).first().click();
+await kit.settlePage(page);
+await read('sp500');
+const sp = new URL(page.url()).pathname;
+await page.goto(`${kit.PUBLIC}/coin/HYPE`);
+await kit.settlePage(page);
+await read('hype');
+await t.both(sp, 'both-sp500');
+await t.both('/coin/HYPE', 'both-hype');
