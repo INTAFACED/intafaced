@@ -1,5 +1,3 @@
-const flat = (s) => s.replace(/\s+/g, ' ');
-const q = page; if (!q.url().includes('/coin')) { await q.goto(kit.PUBLIC + '/coin/SOL'); await kit.settlePage(q); await kit.wait(2000); }
-await q.getByRole('button', { name: 'Close half' }).filter({ visible: true }).first().click(); await kit.wait(2500); print(await q.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent && /close|hold|sell/i.test(b.textContent)).map((b) => b.textContent.slice(0, 50))));
-const h = q.getByRole('button', { name: /^(Hold|Close|Sell).*(half|16)/i }).filter({ visible: true }).last(); const b = await h.boundingBox(); if (b) { await q.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await q.mouse.down(); await kit.wait(1500); await q.mouse.up(); }
-await kit.wait(7000); const x = flat(await q.locator('body').innerText()); print('RECEIPT', x.match(/.{0,200}(leave it alone|Nothing else needs).{0,60}/)?.[0] ?? x.slice(0, 700)); print(await t.snap('half'));
+const q = page; await q.goto(kit.PUBLIC + '/'); await kit.settlePage(q); await kit.wait(2500);
+await q.keyboard.press('Control+k'); await kit.wait(500); await q.keyboard.type('what needs me'); await kit.wait(2500);
+const x = (await q.locator('body').innerText()).replace(/\s+/g, ' '); print('ASK', x.match(/Esc (.{0,260})/)?.[1] ?? x.slice(0, 900)); print(await t.snap('needs-me'));
