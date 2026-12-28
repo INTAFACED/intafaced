@@ -1,28 +1,13 @@
 const flat = (s) => s.replace(/\s+/g, ' ');
-const news = (p) => p.locator('.notice').allTextContents();
-await page.unrouteAll({ behavior: 'ignoreErrors' });
-await page.addInitScript(() => {
-  const real = window.fetch.bind(window); window.__x = { on: false, release: false, seen: [] };
-  window.fetch = async (input, init) => {
-    const url = String(input?.url ?? input), x = window.__x;
-    if (!x.on) return real(input, init);
-    const by = url.includes('/venue/orders/by-client-id'), submit = url.includes('/venue/submit'), settle = url.includes('venueAction.settle');
-    if (submit) { const r = await real(input, init); x.seen.push('submit ' + r.status); throw new TypeError('Failed to fetch'); }
-    if ((by || settle) && !x.release) throw new TypeError('Failed to fetch');
-    if (by) { const r = await real(input, init), text = await r.text(); let j; try { j = JSON.parse(text); } catch { j = null; }
-      const o = j?.value ?? null; x.seen.push(text.slice(0, 160));
-      if (o?.trigger) { o.status = 'rejected'; return new Response(JSON.stringify(j), { status: r.status, headers: r.headers }); }
-      return new Response(text, { status: r.status, headers: r.headers }); }
-    return real(input, init);
-  };
-});
-await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await kit.wait(1500);
-for (let i = 0; i < 5 && (await news(page)).length; i++) await page.locator('.notice button').first().click();
-await page.evaluate(() => { window.__x.on = true; });
-try { print(String(await t.long('BTC', 600, { stop: 47000 })).slice(0, 200)); } catch (e) { print('lost:', flat(String(e.message)).slice(0, 160)); }
-await page.getByRole('button', { name: 'Back to desk' }).click({ timeout: 4000 }).catch(() => {});
-await page.evaluate(() => { window.__x.release = true; });
-for (let i = 0; i < 90 && !(await news(page)).length; i++) await kit.wait(500);
-print('desk:', await news(page)); print(await t.snap('main-desk-no-stop')); await kit.wait(8000); print('8 s later:', await news(page));
-print(await page.evaluate(() => [...new Set(window.__x.seen)].slice(0, 6)));
-print('foot:', await page.locator('.foot .warn').allTextContents());
+const ph = await home('phone'), p = ph.page;
+await p.unrouteAll({ behavior: 'ignoreErrors' });
+print(String(await ph.close('BTC').catch((e) => 'close: ' + e.message)).slice(0, 120));
+let release = false; const cut = async (route) => release ? route.fallback() : route.abort('connectionreset').catch(() => {});
+await p.route('**/api/v1/venue/submit', cut); await p.route('**/api/v1/venue/orders/by-client-id**', cut); await p.route('**/venueAction.settle**', cut);
+try { await ph.long('SOL', 500, { stop: false }); } catch (e) { print('lost:', String(e.message).slice(0, 90)); }
+await p.goto(kit.PUBLIC + '/coin/SOL'); await kit.settlePage(p); await kit.wait(7000);
+print('coin:', await p.locator('.risk').filter({ visible: true }).allTextContents());
+release = true; await kit.wait(9000);
+print('coin:', await p.locator('.risk').filter({ visible: true }).allTextContents()); print(await ph.snap('main-coin'));
+await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p); await kit.wait(4000);
+print('home:', flat(await p.locator('.home').innerText()).slice(0, 420)); print(await ph.snap('main-home'));
