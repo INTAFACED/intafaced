@@ -247,6 +247,36 @@ export function everyday(t, user) {
       }
       return files.join(' ');
     },
+    /** Types into the search, says what it answers, and leaves it open for a picture. */
+    async ask(words) {
+      const box = page.getByRole('combobox').filter({ visible: true }).last();
+      if (phone) await there(box, 'the search');
+      else await page.keyboard.press('Control+k');
+      await box.fill('');
+      await box.pressSequentially(words);
+      const found = page.locator('.found, .inkbody').filter({ visible: true }).last();
+      // An answer that still reads the account changes once more.
+      for (let last = '', same = 0, end = performance.now() + 15_000; performance.now() < end; await wait(250)) {
+        const now = await squash(found);
+        same = now && now === last && !/^(Opening|Searching|Reading)/.test(now) ? same + 1 : 0;
+        if (same === 3) return now;
+        last = now;
+      }
+      return (await squash(found)) || fail(`the search says nothing to "${words}"`);
+    },
+    /** How much money stays apart from trading, as a person sets it in Money. */
+    async safe(amount) {
+      await go(page, '/money');
+      const pane = page.getByRole('region', { name: 'Safe money', exact: true });
+      const box = pane.getByRole('textbox');
+      const change = button(pane, 'Change');
+      await there(box.or(change).first(), '"Safe money" in Money');
+      if (!(await vis(box))) await press(change);
+      await box.fill(String(amount));
+      await press(button(pane, 'Keep separate'));
+      await there(change, '"Change", which says that the safe money is set,');
+      return squash(pane);
+    },
     /** What the exchange holds for them, in one line. */
     book,
   };
