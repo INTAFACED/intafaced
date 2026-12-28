@@ -1,9 +1,6 @@
-await t.snap('sort24-check');
-let s=Date.now();
-await page.getByRole('option',{name:/BIGTIME|Zhipu/}).first().click().catch(async e=>{print(e.message.slice(0,200))});
-await page.waitForTimeout(1500);
-await t.snap('chart-unopened');
-print('ms',Date.now()-s);
-await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(1500);
-await t.snap('account');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/notif|inbox|unread|New|Messages|Notices/i.test(x)).join(' | ').replace(/\n/g,' '));
+await page.getByText(/^Mark all \d+ read$/).click(); await page.waitForTimeout(2000);
+print('after mark', await page.getByText(/^Mark all \d+ read$/).count());
+await t.go('/markets').catch(()=>{}); await page.getByRole('tab',{name:'Markets'}).click(); await page.waitForTimeout(1500);
+await page.getByRole('combobox',{name:'Search or say what to do'}).fill('zhipu'); await page.waitForTimeout(1000);
+let s=Date.now(); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+await t.snap('chart-zhipu'); print('ms',Date.now()-s, (await page.locator('main').last().innerText()).replace(/\s+/g,' ').slice(0,200));
