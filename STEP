@@ -1,16 +1,9 @@
 t = await home('laptop'); page = t.page;
-
-
-t = await home('laptop'); page = t.page;
-await page.waitForTimeout(3000);
-const s = await page.locator('body').innerText();
-const px = n => Number((s.match(new RegExp('(?:^|\n)'+n+'\n+([0-9][0-9,.]*)'))||[])[1]?.replace(/,/g,''));
-print(s.slice(s.indexOf('Coins you can own'), s.indexOf('Coins you can own')+300));
-const d = px('Dogecoin\n?DOGE'), x = px('XRP\n?XRP'), a = px('Cardano\n?ADA');
-print({d,x,a});
-for (const [c, p, up, dp] of [['DOGE', d, false, 6], ['XRP', x, true, 5], ['ADA', a, false, 5]]) {
-  const stop = (p * (up ? 0.9990 : 1.0010)).toFixed(dp);
-  try { print(c, stop, String(await (up ? t.long(c, 100, {stop}) : t.short(c, 100, {stop}))).slice(0, 400)); }
-  catch (e) { print(c, stop, 'ERR', e.message.slice(0, 300)); }
-  t = await home('laptop'); page = t.page;
+for (let i = 0; i < 24; i++) {
+  await page.waitForTimeout(20000);
+  const s = await page.locator('body').innerText();
+  if (/hit its auto-(sell|close)/.test(s)) break;
 }
+const s = await page.locator('body').innerText();
+print(s.slice(s.indexOf('In the last 24'), s.indexOf('In the last 24')+400));
+await t.snap('g-home-fired-laptop');
