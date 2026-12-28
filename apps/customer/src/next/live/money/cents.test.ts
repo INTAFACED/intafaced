@@ -95,13 +95,13 @@ function same<T extends Dec | Scaled | boolean>(is: T | null | undefined, should
   if (!Object.is(is, should)) expect(is, at).toBe(should);
 }
 
-describe('what a person has, as it is written', () => {
-  const accounts = Array.from({ length: 4_000 }, (_, seed) => {
-    const seen = seenOf(seed);
-    const have = haveOf(seen, 1_000);
-    return { seed, seen, have, says: written(have) };
-  });
+const accounts = Array.from({ length: 4_000 }, (_, seed) => {
+  const seen = seenOf(seed);
+  const have = haveOf(seen, 1_000);
+  return { seed, seen, have, says: written(have) };
+});
 
+describe('what a person has, as it is written', () => {
   it('comes to its sum to the cent, from the total down to the last line', () => {
     let missed = 0;
     for (const { seed, have, says } of accounts) {
@@ -183,6 +183,67 @@ describe('what a person has, as it is written', () => {
     }
     expect(all).toBeGreaterThan(400);
     expect(kept).toBe(all);
+  });
+});
+
+describe('what the exchange or a partner keeps back', () => {
+  const placeOf = (where: 'trading' | 'spending', value: Dec, leaves: Dec, behind: Dec = '0'): Place =>
+    written(
+      haveOf(
+        {
+          ...seenOf(1),
+          copied: false,
+          wallet: [],
+          between: { value: [], at: 1_000 },
+          spending:
+            where === 'spending'
+              ? { value: { label: 'Card', coins: [coin('USDC', value)], leaves: [coin('USDC', leaves)] }, at: 1_000 }
+              : null,
+          trading: {
+            value: {
+              coins: where === 'trading' ? [coin('USDC', value)] : [],
+              leaves,
+              stays: false,
+              apart: [],
+              positions: [{ id: 'BTC', words: 'BTC', market: 'BTC-PERP', amount: behind, free: { words: '', draft: {} as never } }],
+              orders: [],
+            },
+            at: 1_000,
+          },
+        },
+        1_000,
+      ),
+    ).places.find((one) => one.where === where)!;
+  const lines = (place: Place) => place.stuck.map(({ words, amount }) => [words, amount]);
+
+  // Catches: "The exchange keeps it back $0.01" that comes and goes while nothing is kept back (the beta, 29 Dec 2026). What may leave is cut to six
+  // decimals, so a millionth is left over, and it was given the cent that the other lines' rounding misses. The sums were right, so no test saw it.
+  it('is no line while it reads as $0.00, and the cent goes to an amount that is there', () => {
+    const trading = placeOf('trading', '16518.708001', '14548.554', '1970.154');
+    expect(trading).toMatchObject({ value: '16518.71', mayLeave: '14548.55' });
+    expect(lines(trading)).toEqual([['Behind your open positions', '1970.16']]);
+    expect(lines(placeOf('trading', '16518.710001', '14548.554', '1970.156'))).toEqual([['Behind your open positions', '1970.16']]);
+    const card = placeOf('spending', '100.006', '100.004');
+    expect([card.value, card.mayLeave, lines(card)]).toEqual(['100.01', '100.01', []]);
+  });
+  it('stays a line from a cent on, also where the cent is one too many, and a debt stays a debt', () => {
+    expect(lines(placeOf('trading', '150.0205', '100.0052', '50.0051'))).toEqual([
+      ['Behind your open positions', '50'],
+      ['The exchange keeps it back', '0.01'],
+    ]);
+    expect(lines(placeOf('trading', '-0.01', '0'))).toEqual([['You owe it to the exchange', '-0.01']]);
+  });
+  it('is never a line of nothing, in any account', () => {
+    const half = dec('0.005')!;
+    for (const { seed, have, says } of accounts)
+      says.places.forEach((place, i) => {
+        const was = have.places[i]!;
+        for (const { why, words, amount } of place.stuck.filter((one) => one.why === 'other')) {
+          same(dec(amount) === ZERO, false, `account ${seed}: ${why} ${words}`);
+          const is = dec(was.stuck.find((one) => one.words === words)!.amount)!;
+          if (was.mayLeave !== '0') same(is >= half || is <= -half, true, `account ${seed}: ${words} ${str(is)} as ${amount}`);
+        }
+      });
   });
 });
 
