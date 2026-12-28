@@ -1,11 +1,13 @@
-t = await home('phone'); page = t.page;
+t = await home('laptop'); page = t.page;
 const sq = (s) => (s||'').replace(/\s+/g,' ').trim();
+await t.go('/trade/futures'); await page.waitForTimeout(3000);
 let i = 0;
-for (const q of ['what would a 10% drop cost me','what changed since yesterday','what changed today']) {
-  await t.go('/'); await page.reload(); await page.waitForTimeout(4000);
+for (const q of ['what would a 10% drop cost me','what if everything falls 10%','what changed since yesterday','what changed today']) {
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+  await page.keyboard.press('Control+k');
   const box = page.getByRole('combobox').filter({ visible: true }).last();
-  if (!(await box.count())) { print('no combobox; buttons: ' + sq((await page.getByRole('button').allInnerTexts()).join(' | ')).slice(0,400)); await t.snap('phone-nobox'); break; }
-  await box.tap(); await box.fill(''); await box.pressSequentially(q); await page.waitForTimeout(3500);
-  print('## ' + q); print('PAGE: ' + sq(await page.locator('body').innerText()).slice(0,500));
-  await t.snap('pq' + (++i));
+  await box.fill(''); await box.pressSequentially(q); await page.waitForTimeout(3500);
+  const dlg = page.getByRole('dialog').filter({ visible: true }).last();
+  print('## ' + q); print(await dlg.count() ? 'DIALOG: ' + sq(await dlg.innerText()).slice(0,500) : 'PAGE: ' + sq(await page.locator('body').innerText()).slice(0,500));
+  await t.snap('dq' + (++i));
 }
