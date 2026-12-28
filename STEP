@@ -16,39 +16,15 @@ const dbl = async (name, btn) => {
   }
   print(out.join('\n'));
 };
-const queued = async (name, btn, gaps) => {
-  for (const gap of gaps) {
-    await btn().scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
-    const b = await btn().boundingBox(), x=b.x+b.width/2, y=b.y+b.height/2, before=(await state()).length;
-    const send = (type) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
-    const all=[send('touchStart')]; await new Promise(r=>setTimeout(r,30)); all.push(send('touchEnd')); await new Promise(r=>setTimeout(r,gap-30)); all.push(send('touchStart')); await new Promise(r=>setTimeout(r,30)); all.push(send('touchEnd')); await Promise.all(all);
-    await page.waitForTimeout(2500);
-    const s = await state(); print(name+' gap '+gap+': +'+(s.length-before)+' '+short(s.slice(before)));
-    for (let i=0;i<3 && (await state()).length>before;i++) { await page.locator('.sh.on button[aria-label="Close this page"]').last().tap(); await page.waitForTimeout(1500); }
-  }
-};
-const probe = () => page.evaluate(()=>{ window.__p=[]; const t0={v:0};
-  const lit=()=>document.querySelector('[data-down]')?(document.querySelector('[data-down]').innerText||'').replace(/\n/g,' ').slice(0,20):null;
-  const n=()=>document.querySelectorAll('.sh.on').length;
-  const base=n();
-  addEventListener('click',e=>{ t0.v=e.timeStamp; let f=0; const tick=()=>{ window.__p.push({f:++f, ms:Math.round(performance.now()-t0.v), lit:lit(), sheets:n()-base}); if(f<6) requestAnimationFrame(tick); }; requestAnimationFrame(tick); },{capture:true,once:true}); });
-const press = async (name, btn, how) => {
-  await btn().scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
-  await probe();
-  const b = await btn().boundingBox(), x=b.x+b.width/2, y=b.y+b.height/2;
-  if (how==='mouse') await page.mouse.click(x,y); else await touch(x,y);
+const probe = () => page.evaluate(()=>{ window.__q={}; addEventListener('click',()=>{ const n=document.querySelectorAll('.sh').length, t=performance.now(); queueMicrotask(()=>setTimeout(()=>{ window.__q.after={lit:!!document.querySelector('[data-down]'), built:document.querySelectorAll('.sh').length>n}; },0)); const o=new MutationObserver(()=>{ if(document.querySelectorAll('.sh').length>n){ window.__q.built=Math.round(performance.now()-t); window.__q.litWhenBuilt=!!document.querySelector('[data-down]'); o.disconnect(); } }); o.observe(document.body,{childList:true,subtree:true}); },{capture:true,once:true}); });
+const out=[];
+for (const how of ['finger','finger','mouse','key']) {
+  const b0 = page.locator('.ph .presses button:visible', {hasText:/^Buy$/}).first();
+  await b0.scrollIntoViewIfNeeded(); await page.waitForTimeout(800); await probe();
+  const b = await b0.boundingBox(), x=b.x+b.width/2, y=b.y+b.height/2;
+  if (how==='mouse') await page.mouse.click(x,y); else if (how==='key') { await b0.focus(); await page.keyboard.press('Enter'); } else await touch(x,y);
   await page.waitForTimeout(3000);
-  print(name+' '+how+': '+(await page.evaluate(()=>window.__p)).map(q=>'#'+q.f+' '+q.ms+'ms lit='+q.lit+' sheets+'+q.sheets).join(' ; '));
+  out.push(how+' '+JSON.stringify(await page.evaluate(()=>window.__q)));
   for (let i=0;i<3 && (await state()).length;i++) { await page.locator('.sh.on button[aria-label="Close this page"]').last().tap(); await page.waitForTimeout(1500); }
-};
-await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
-await page.waitForTimeout(2000);
-const hb = () => page.locator('.ph .presses button:visible', {hasText:/^Buy$/}).first();
-await press('Home Buy', hb, 'finger');
-await press('Home Buy', hb, 'mouse');
-await page.getByText('Solana',{exact:true}).first().tap(); await page.waitForTimeout(5000);
-const inCoin = (n) => () => page.locator('.sh.on[data-page=coin] button:visible', {hasText: new RegExp('^'+n+'$')}).last();
-const pc = async (name, btn) => { await btn().waitFor(); await probe(); const b=await btn().boundingBox(); await touch(b.x+b.width/2,b.y+b.height/2); await page.waitForTimeout(3000);
-  print(name+': '+(await page.evaluate(()=>window.__p)).map(q=>'#'+q.f+' '+q.ms+'ms lit='+q.lit+' sheets+'+q.sheets).join(' ; ')); await page.locator('.sh.on button[aria-label="Close this page"]').last().tap(); await page.waitForTimeout(2500); };
-await pc('coin Buy', inCoin('Buy')); await pc('coin Long', inCoin('Long'));
-await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
+}
+print(out.join('\n'));
