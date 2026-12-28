@@ -40,6 +40,8 @@ it.each([
   vi.stubGlobal('innerWidth', width);
   new Function(bootScript(FILES))();
   expect(turns).toHaveBeenCalledOnce();
+  // only the desk's own questions go out ahead of its code (`shared/ahead.ts`)
+  expect('begins' in Reflect.get(globalThis, '__ifcAsked')).toBe(own === 'desk');
   const hints = [...document.head.querySelectorAll('link')].map((one) => [one.rel, one.getAttribute('href'), one.getAttribute('as')]);
   expect(hints).toEqual([
     ['modulepreload', `/${own}.js`, null],

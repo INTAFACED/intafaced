@@ -5,6 +5,7 @@ import {
   type ProcedureRecord,
   type TrpcTransport,
 } from '@intafaced/contracts/procedure';
+import { takeAhead } from './ahead';
 import { rememberStepUpBegin, signStepUpComplete } from './step-up-device';
 import { canWaitForPolls, gatherer, readParsedBody } from './together';
 import { trpcBatcher } from './trpc-batch';
@@ -174,13 +175,16 @@ export function createApiClient(
       requestOptions.timeoutMs ?? options.timeoutMs ?? 15_000,
     );
     try {
+      const gathered = () =>
+        (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, requestOptions.signal) : undefined) ??
+        (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
+          ? batcher(url, token, credentials, controller.signal, canWaitForPolls(requestOptions.signal))
+          : undefined);
       const kept =
         method === 'GET'
           ? (takePrimed(primedKey(url, token, credentials)) ??
-            (!requestOptions.keepalive && !requestOptions.idempotencyKey ? together(url, token, requestOptions.signal) : undefined) ??
-            (!raw && !requestOptions.keepalive && !requestOptions.idempotencyKey
-              ? batcher(url, token, credentials, controller.signal, canWaitForPolls(requestOptions.signal))
-              : undefined))
+            takeAhead(url, token)?.then((said) => said ?? gathered() ?? null) ??
+            gathered())
           : undefined;
       const response =
         (kept && (await untilAborted(kept, controller.signal))) ??

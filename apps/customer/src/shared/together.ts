@@ -149,7 +149,7 @@ function withFreshStamps(
   return { ok: true, body: { ...target, ...patch } };
 }
 
-function parsedResponse({ body, status, id }: { readonly body: unknown; readonly status: number; readonly id: string | null }): Response {
+export function parsedResponse({ body, status, id }: { readonly body: unknown; readonly status: number; readonly id: string | null }): Response {
   const stream = new ReadableStream<Uint8Array>(
     {
       pull(controller) {
