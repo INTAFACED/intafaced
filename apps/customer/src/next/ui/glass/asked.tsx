@@ -9,7 +9,7 @@ import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
-import { inOurWords } from '../../base/command/our-words.ts';
+import { asksTradeCost, inOurWords } from '../../base/command/our-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -24,7 +24,7 @@ import { Picture } from '../safe/picture.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
 import { became, countedSince, isBefore, told } from './since.ts';
-import { asksNext, asksSafe, formsOf, namedIn } from './stage-ask.ts';
+import { asksNext, asksSafe, formsOf, lastNamed, namedIn } from './stage-ask.ts';
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
@@ -128,7 +128,8 @@ export function useAskedTime(plug: Plug, text: string): object {
   const time = useLive<unknown>(source ?? NEVER),
     comes = asksNext(t),
     risk = asksRisk(t) || comes,
-    trade = useLive<unknown>(risk ? plug.positions : NEVER),
+    last = lastNamed(plug, t) !== null,
+    trade = useLive<unknown>(risk || last ? plug.positions : NEVER),
     stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
     risks = useLive<unknown>(risk ? (plug.dangers ?? NEVER) : NEVER),
@@ -144,6 +145,11 @@ export function useAskedTime(plug: Plug, text: string): object {
     quotes = useLive<unknown>(comes ? plug.quotes : NEVER),
     alerts = useLive<unknown>((comes && plug.daily?.alerts) || NEVER),
     moves = useLive<unknown>((comes && plug.money?.moves) || NEVER);
+  // What a trade costs is told from the exchange's own rates, which are read only once somebody asks.
+  const costs = asksTradeCost(t) || /\b(fees?|costs?|charge)\b/i.test(t),
+    rates = useLive<unknown>((costs && plug.previewChanges) || NEVER),
+    traded = useLive<unknown>((costs && plug.daily?.asset('BTC')) || NEVER),
+    ways = useLive<unknown>((costs && plug.money?.ways) || NEVER);
   // Its own reading can stand still while the sum it has to end at moves on.
   const before = usePart(
     made ? seenOf(plug).account : NEVER,
@@ -159,7 +165,9 @@ export function useAskedTime(plug: Plug, text: string): object {
     booked = useLive<unknown>((past && plug.money?.days?.('ALL')) || NEVER),
     whole = useLive<unknown>((by && plug.money?.days?.('ALL', by as 'week' | 'month')) || NEVER);
   const all = [time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before];
-  return useKept([...all, orders, quotes, alerts, moves], () => (risk || needsMe || mine || pays || past ? {} : time));
+  return useKept([...all, orders, quotes, alerts, moves, rates, traded, ways], () =>
+    costs || risk || last || needsMe || mine || pays || past ? {} : time,
+  );
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
 function shortly(plug: Plug, t: string): Asked | null {
