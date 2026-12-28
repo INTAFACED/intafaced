@@ -1,18 +1,22 @@
 const all = async () => (await page.locator('.notice:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim());
-// lose one more so that news stands, then say a passing word
+// the order's own window has said it
+print('window says:', (await page.getByRole('dialog').innerText()).replace(/\s+/g,' '));
+await page.getByRole('button',{name:'Done'}).click(); await page.waitForTimeout(6000);
+print('after Done, desk says:', await all());
+// lose one more, leave its window before the answer, so that news stands
 await page.__size('500');
-if (!(await all()).length) {
-  Object.assign(page.__cut, { on: true, mode: 'never', hold: false, n: 0 });
-  await page.getByRole('button',{name:/^Review · long/}).click();
-  await page.getByRole('button',{name:/^Confirm buy BTC/}).click();
-  await page.waitForTimeout(1500);
-  await page.getByRole('button',{name:/Back to desk/}).click();
-  await page.waitForTimeout(9000);
-}
+Object.assign(page.__cut, { on: true, mode: 'never', hold: true, n: 0 });
+await page.getByRole('button',{name:/^Review · long/}).click();
+await page.getByRole('button',{name:/^Confirm buy BTC/}).click();
+await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/Back to desk/}).click();
+await page.__free(); await page.waitForTimeout(10000);
 print('standing:', await all());
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press('Minus'); await page.waitForTimeout(700);
 print('after −:', await all()); await t.snap('e-two');
 await page.waitForTimeout(6000);
 print('6 s on:', await all());
-await page.keyboard.press('0'); await page.keyboard.press('Equal'); await page.waitForTimeout(5500);
+await page.keyboard.press('0'); await page.waitForTimeout(5500);
+await page.getByRole('button',{name:'Dismiss notification'}).first().click();
+print('end:', await all());
