@@ -1,8 +1,22 @@
 t = await home('phone'); page = t.page;
+await page.addInitScript("(() => { if (window.__barOn) return; window.__barOn = 1; window.__bar = []; let last = '';\nconst tick = () => { const b = [...document.querySelectorAll('.c-bar button')].filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map(e => { const r = e.getBoundingClientRect(); return [e.innerText.replace(/\\n/g, ' / ') || 'share', Math.round(r.left), Math.round(r.width), e.disabled || e.getAttribute('aria-disabled') === 'true' ? 'off' : 'on', Math.round(r.top)]; });\nconst s = JSON.stringify(b); if (s !== last) { last = s; window.__bar.push([Math.round(performance.now()), b]); } requestAnimationFrame(tick); }; requestAnimationFrame(tick); })();\n");
+const out = {};
+for (const w of [360, 390, 430]) {
+  await page.setViewportSize({width:w, height:844});
+  await page.goto('https://app.local-test.invalid/coin/SOL');
+  await page.getByRole('button',{name:'Close',exact:true}).first().waitFor();
+  await page.waitForTimeout(3500);
+  print(w, await page.evaluate(()=>window.__bar.map(([t,b])=>t+' '+b.map(x=>x[0].slice(0,28)+'@'+x[1]+'+'+x[2]+' '+x[3]+' y'+x[4]).join(' | '))));
+}
+await page.setViewportSize({width:390, height:844});
 await page.setViewportSize({width:360, height:844});
-await page.evaluate(()=>{window.__bar=[]}).catch(()=>{});
-print(await t.short('SOL', 100));
+await page.goto('https://app.local-test.invalid/coin/SOL');
+await page.getByRole('button',{name:'Close',exact:true}).first().waitFor();
+await page.waitForTimeout(1500);
+await page.evaluate(()=>{window.__bar=[]});
+await page.getByText('Everything that happened to it').first().click().catch(e=>print(e.message.slice(0,100)));
 await page.waitForTimeout(4000);
-print(page.url().replace(/^https:\/\/[^/]+/,''));
-print(await page.evaluate(()=>(window.__bar||[]).map(([t,b])=>t+' '+b.map(x=>x[0].slice(0,28)+'@'+x[1]+'+'+x[2]+' '+x[3]+' y'+x[4]).join(' | '))));
-await t.snap('g-phone-after-open-360');
+print('own page', page.url().replace(/^https:\/\/[^/]+/,'').split('/0x')[0]);
+print(await page.evaluate(()=>window.__bar.map(([t,b])=>t+' '+b.map(x=>x[0].slice(0,28)+'@'+x[1]+'+'+x[2]+' '+x[3]+' y'+x[4]).join(' | '))));
+await t.snap('g-phone-deal-360');
+await page.setViewportSize({width:390, height:844});
