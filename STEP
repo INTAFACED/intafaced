@@ -1,6 +1,6 @@
-const flat = (s) => s.replace(/\s+/g, ' '); const q = page;
-await q.goto(kit.PUBLIC + '/home'); await kit.settlePage(q); await kit.wait(2000);
-for (const w of ['last trade', 'my trades', 'ZEC', 'close SOL', 'activity']) { await q.goto(kit.PUBLIC + '/home'); await kit.settlePage(q); await kit.wait(1500); await q.keyboard.press('Control+k'); await kit.wait(600); await q.keyboard.type(w, { delay: 15 }); await kit.wait(3000); print('HOME', w, '=>', flat(await q.locator('body').innerText()).match(/Esc (.{0,210})/)?.[1]); }
-print(await t.snap('hidden-last'));
-await q.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await kit.settlePage(q); await kit.wait(2000);
-for (const w of ['my trades', 'ZEC', 'SOL', 'close SOL']) { await q.keyboard.press('Escape'); await q.keyboard.press('Control+k'); await kit.wait(600); await q.keyboard.press('Control+a'); await q.keyboard.type(w, { delay: 15 }); await kit.wait(2500); const d = await q.evaluate(() => { const i = [...document.querySelectorAll('input')].find((x) => x === document.activeElement); let n = i; while (n && n.innerText?.length < 60) n = n.parentElement; return n?.innerText ?? ''; }); print('DESK', w, '=>', flat(d).slice(0, 330)); }
+const flat = (s) => s.replace(/\s+/g, ' '); const q = page; const ph = await home('phone');
+const left = (x) => [...x.matchAll(/.{0,28}[−+-]?\$[\d,]+(\.\d+)?.{0,12}/g)].map((m) => m[0]).slice(0, 12).join(' || ');
+for (const path of ['/home', '/money', '/activity', '/trade/futures?symbol=SOL-PERP', '/coin/SOL']) { await q.goto(kit.PUBLIC + path); await kit.settlePage(q); await kit.wait(2500); print('laptop', path, 'LEFT:', left(flat(await q.locator('body').innerText()))); }
+const p = ph.page; await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p); await kit.wait(2000);
+await p.getByRole('button', { name: /hide/i }).first().tap({ timeout: 5000 }).catch(() => print('phone: already hidden or no button')); await kit.wait(1000);
+for (const path of ['/home', '/money', '/activity', '/coin/SOL']) { await p.goto(kit.PUBLIC + path); await kit.settlePage(p); await kit.wait(2500); print('phone', path, 'LEFT:', left(flat(await p.locator('body').innerText()))); }
