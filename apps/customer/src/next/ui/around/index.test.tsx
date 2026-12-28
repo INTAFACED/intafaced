@@ -271,6 +271,39 @@ it('says what can be done with the finished picture once it stands there, and no
   expect(line()).toBe(PAGES[page - 1]!.line);
 });
 
+// Catches: an answer that looks like the others and does nothing for whoever has no account.
+it('gives whoever has no account an answer to every press', async () => {
+  const page = PAGES.findIndex((one) => one.tries?.some((each) => each.own));
+  await opens(page + 1);
+  await act(async () => void film().dispatchEvent(new Event('ended')));
+  const answers = live('.ar-answer');
+  expect(answers.length).toBe(PAGES[page]!.tries!.length);
+  await act(async () => answers[PAGES[page]!.tries!.findIndex((each) => each.own)]!.click());
+  await passes(100);
+  expect(headline()).toEqual([PAGES[page + 1]!.headline]);
+});
+
+// Catches: films nobody waits for any more holding up the one they look at, on a slow line.
+it('stops a film that is still on its way once they went on', async () => {
+  const asked = new Map<string, AbortSignal>();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((src: string, how: { signal: AbortSignal }) => {
+      asked.set(src, how.signal);
+      return new Promise((_, no) => how.signal.addEventListener('abort', () => no(new Error('stopped'))));
+    }),
+  );
+  const stopped = (i: number) => PAGES[i]!.film.files.some((file) => asked.get(file.src)?.aborted);
+  await opens(1);
+  expect(stopped(0)).toBe(false);
+  await press('Continue');
+  expect(stopped(0)).toBe(true);
+  expect(stopped(1)).toBe(false);
+  await press('Back');
+  expect(headline()).toEqual([PAGES[0]!.headline]);
+  expect(seen()).toBe('first');
+});
+
 // Catches: Continue that needs a second press because the search line lay over the page.
 it('hears Continue at the first press while the search line is open', async () => {
   const page = PAGES.findIndex((one) => one.tries) + 1;

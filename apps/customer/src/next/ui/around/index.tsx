@@ -12,7 +12,7 @@ import { away } from '../../base/windows.ts';
 import { calm, deskComes, grows, stands } from './grow.ts';
 import { fresh, type Prices } from './fresh.ts';
 import { says } from './says.ts';
-import { comes, fails, film, forget, plays as canPlay } from './film.ts';
+import { comes, fails, film, forget, only, plays as canPlay } from './film.ts';
 import { ahead, answers, carries, enters, grows as opensWide, type Ahead as Soft, type Way } from './entrance.ts';
 import desk from './desk.webp?url';
 import type { Ahead } from './first.ts';
@@ -89,6 +89,7 @@ function Film({
   hand,
   words,
   asks,
+  goesOn,
   rested,
   own,
 }: {
@@ -102,6 +103,7 @@ function Film({
   /** Its own words under it. */ words: (page: string) => HTMLElement | null;
   /** Its finished picture stands there, or no longer. */ rested: (page: string | null) => void;
   /** They press an answer in its finished picture. */ asks: (words: string) => void;
+  /** They press the answer that the next page gives. */ goesOn: () => void;
   own: boolean;
 }): JSX.Element {
   const video = useRef<HTMLVideoElement>(null),
@@ -210,7 +212,11 @@ function Film({
       is('still');
       tell(null);
     }, PATIENCE_MS);
-    return () => clearTimeout(late);
+    return () => {
+      clearTimeout(late);
+      // They went on: it isn't waited for any more.
+      wanted.current = null;
+    };
   }, [on, tell]);
 
   // Nobody looks: it waits for them.
@@ -296,18 +302,20 @@ function Film({
         }}
       />
       {on && ((stands === 'rests' && !paused.current) || stands === 'still')
-        ? page.tries?.map(({ words: one, at, own: theirs, ...rest }) =>
-            own || !theirs ? (
+        ? page.tries?.map(({ words: one, at, own: theirs, ...rest }) => {
+            // Without trades of their own there is no answer to give: the next page shows it.
+            const there = theirs && !own;
+            return (
               <button
                 key={one}
                 type="button"
                 className="ar-answer"
-                aria-label={one ? fresh({ words: one, at, ...rest }) : 'Search'}
+                aria-label={there ? `${one}: go on to Home` : one ? fresh({ words: one, at, ...rest }) : 'Search'}
                 style={{ left: at[0], top: at[1], width: at[2], height: at[3] }}
-                onClick={() => asks(one)}
+                onClick={() => (there ? goesOn() : asks(one))}
               />
-            ) : null,
-          )
+            );
+          })
         : null}
       <button type="button" className="ar-again" hidden={!offers} tabIndex={offers ? 0 : -1} onClick={() => hand.current?.turn()}>
         <svg
@@ -364,13 +372,18 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
     if (!comes()) return;
     const next = PAGES[at]?.film,
       now = PAGES[at - 1]?.film;
+    only(now, next);
     if (!next) return;
+    let off = false;
     const soon = setTimeout(() => {
-      const fetches = (): void => void film(next).catch(() => undefined);
+      const fetches = (): void => void (off || film(next).catch(() => undefined));
       if (now) film(now).then(fetches, fetches);
       else fetches();
     }, 60);
-    return () => clearTimeout(soon);
+    return () => {
+      off = true;
+      clearTimeout(soon);
+    };
   }, [at]);
 
   // Their own desk stands in the window where no film does, and from the first thing they say themselves.
@@ -671,6 +684,7 @@ export default function Around({ own = false, prices }: { own?: boolean; prices?
                     hand={hand}
                     words={wordsOf}
                     asks={tries}
+                    goesOn={on}
                     rested={rest}
                     own={own}
                   />

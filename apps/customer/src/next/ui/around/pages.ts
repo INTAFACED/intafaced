@@ -52,7 +52,7 @@ export interface Try {
   readonly at: readonly [number, number, number, number];
   /** It comes in one piece, as from a chat. */
   readonly pasted?: true;
-  /** It asks about their own trades, so whoever has none here can't press it. */
+  /** It asks about their own trades: whoever has none here is led to the next page, which shows it. */
   readonly own?: true;
 }
 /** Beside each film lies `*.frames.webp`: the film as still pictures, for whoever reads a change to it. The app never loads that one. */

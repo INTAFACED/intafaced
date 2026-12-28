@@ -41,6 +41,17 @@ async function fits(one: Film): Promise<Film['files'][number]> {
 }
 
 const here = new Map<Film, Promise<string>>();
+/** Those still on their way, and how to stop each. */
+const coming = new Map<Film, AbortController>();
+/** They went on: what is still on its way for another page would only hold up what they look at now. */
+export function only(...wanted: readonly (Film | undefined)[]): void {
+  for (const [one, way] of coming)
+    if (!wanted.includes(one)) {
+      way.abort();
+      coming.delete(one);
+      here.delete(one);
+    }
+}
 const taken = new Map<Film, string>();
 /** It wouldn't play. True: there is another file of the same film. */
 export function fails(one: Film): boolean {
@@ -53,20 +64,29 @@ export function fails(one: Film): boolean {
 export function film(one: Film): Promise<string> {
   let comes = here.get(one);
   if (!comes) {
-    comes = (async () => {
+    const way = new AbortController();
+    const mine = (comes = (async () => {
       const { src, type } = await fits(one),
-        answer = await fetch(src);
+        answer = await fetch(src, { signal: way.signal });
       taken.set(one, src);
       if (!answer.ok) throw new Error(`The film answered ${answer.status}`);
-      return URL.createObjectURL(new Blob([await answer.arrayBuffer()], { type: type.split(';')[0]! }));
-    })();
+      const whole = await answer.arrayBuffer();
+      if (way.signal.aborted) throw new Error('Nobody waits for it');
+      return URL.createObjectURL(new Blob([whole], { type: type.split(';')[0]! }));
+    })());
     here.set(one, comes);
-    comes.catch(() => here.delete(one));
+    coming.set(one, way);
+    const over = (): void => void (coming.get(one) === way && coming.delete(one));
+    comes.then(over, () => {
+      over();
+      if (here.get(one) === mine) here.delete(one);
+    });
   }
   return comes;
 }
 /** Nobody looks at them any more. */
 export function forget(): void {
+  only();
   for (const one of here.values()) one.then(URL.revokeObjectURL, () => undefined);
   here.clear();
   // Whoever opens it again has a new try at what wouldn't play.
