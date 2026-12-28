@@ -1,2 +1,4 @@
-await page.getByRole('button',{name:'Long',exact:true}).last().click(); await t.draws(30); await t.snap('gold-long');
-print(await page.locator('body').ariaSnapshot().then(s=>{const i=s.indexOf('heading "Gold'); return s.slice(Math.max(0,i-200)).slice(0,3500)}));
+const d = page.getByRole('dialog',{name:'Long GOLD'});
+await d.getByRole('button',{name:'$1,000'}).click(); await d.getByRole('button',{name:'None'}).first().click(); await t.draws(60);
+await t.snap('gold-ticket');
+const x = await d.innerText(); print(x.slice(x.indexOf('You earn'), x.indexOf('How it moves')));
