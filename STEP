@@ -1,7 +1,9 @@
-const t2 = await home('phone'); const p = t2.page;
-await p.goto(new URL('/trade/futures', p.url()).href); await p.waitForTimeout(8000);
-await t2.snap('g-desk-phone');
-const h = p.getByRole('tab', { name: /History/ }).or(p.getByRole('button', { name: /History/ })).or(p.getByText('History', {exact:true}));
-print(new URL(p.url()).pathname, await h.count());
-if (await h.count()) { await h.first().click(); await p.waitForTimeout(3000); await t2.snap('g-history-phone'); }
-print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
+for (const size of ['phone','laptop']) {
+  const tt = await home(size); const p = tt.page;
+  await p.waitForTimeout(5000);
+  const seen = await p.evaluate(() => Object.entries(localStorage).filter(([k]) => k.endsWith('.seen')).map(([k,v]) => [k.startsWith('intafaced.next.visitor')?'visitor':'person', JSON.parse(v).at]));
+  print(size, seen, (await p.locator('body').innerText()).match(/Since you left[^\n]*|In the last 24 hours/g));
+  await p.reload(); await p.waitForTimeout(8000);
+  print(size,'reloaded', (await p.locator('body').innerText()).match(/Since you left[^\n]*|In the last 24 hours/g));
+  await tt.snap('g-since');
+}
