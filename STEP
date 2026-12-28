@@ -1,5 +1,11 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button', { name: /^Long/ }).last().click();
-const probe = () => page.evaluate(() => { const l = document.querySelector('.smallerLine'); const b = l && l.querySelector('button'); const r = (e) => { const x = e.getBoundingClientRect(); return [Math.round(x.top), Math.round(x.width), Math.round(x.height)]; }; return JSON.stringify({ line: l && r(l), words: l && l.innerText.replace(/\n/g,' '), btn: b && r(b), pressed: b && b.getAttribute('aria-pressed'), next: l?.nextElementSibling && r(l.nextElementSibling)[0], values: [...document.querySelectorAll('input')].filter(i=>i.offsetParent).map(i=>i.value) }); });
-for (const ms of [150, 300, 700, 2000, 4000]) { await page.waitForTimeout(ms); print(await probe()); }
-await t.snap('form');
+const btn = page.locator('.smallerLine button');
+const amount = () => page.evaluate(() => [...document.querySelectorAll('input')].filter(i=>i.offsetParent).map(i=>i.value)[0]);
+print('thumb', await btn.evaluate(b => { const r = b.getBoundingClientRect(), x = r.left + r.width/2, c = r.top + r.height/2; return [-23,-21,21,23].map(d => [d, document.elementFromPoint(x, c+d) === b]); }));
+await btn.click(); await page.waitForTimeout(700); print('press', await amount(), await btn.getAttribute('aria-pressed'));
+await t.snap('form-pressed');
+await page.locator('input:visible').first().fill('800'); await page.waitForTimeout(700); print('typed', await amount(), await btn.getAttribute('aria-pressed'));
+await btn.click(); await page.waitForTimeout(700); print('press again', await amount(), await btn.getAttribute('aria-pressed'));
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(6000);
+await t.snap('review');
+print(await page.getByRole('button').evaluateAll(a => a.map(b => (b.innerText||b.getAttribute('aria-label')||'').replace(/\n/g,' ').slice(0,40)).filter(Boolean).slice(-6).join(' | ')));
