@@ -1481,6 +1481,12 @@
     & h1 {
       margin: auto;
     }
+    & .pa-row {
+      height: clamp(33px, 11vh, 46px);
+    }
+    & footer {
+      padding-block: 8px;
+    }
   }
 }
 
