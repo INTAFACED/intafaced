@@ -1,7 +1,17 @@
 const phone = await home('phone');
+await t.long('BTC', 500, { stop: false });
 await t.go('/home'); await phone.go('/home');
-await t.page.getByRole('button', { name: 'In the last 24 hours' }).first().click(); await kit.wait(1500);
-await t.snap('card-page-before'); print('page', (await t.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900), t.page.url().replace(/^https?:\/\/[^/]+/,''));
-await phone.page.evaluate(()=>scrollTo(0,0));
-await phone.page.getByRole('button', { name: /In the last 24 hours/ }).first().click(); await kit.wait(1500);
-await phone.snap('card-page-before'); print('phone page', (await phone.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+await kit.wait(70000);
+const flat = async (p) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
+const card = async (p) => { const s = await flat(p); const i = s.indexOf('In the last 24 hours'); return s.slice(i, i+110); };
+print('before3', await card(t.page), '||', await card(phone.page));
+const t0 = Date.now(), at = () => Math.round((Date.now()-t0)/1000)+'s';
+await kit.price('SOL', 139.5);
+await kit.wait(2500);
+for (const q of ['why am I down today', 'what did I make today', 'what happened while I was away', 'how much do I have']) {
+  try { await t.ask(q); await kit.wait(700); const d = t.page.locator('[role=dialog]'); const s = (await d.count()) ? (await d.first().innerText()).replace(/\s+/g,' ') : (await flat(t.page)).slice(-600); print(at(), 'LAPTOP', q, '=>', s.slice(0,380)); await t.snap('asked-' + q.replace(/\W+/g,'-')); await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape'); }
+  catch (e) { print('ask failed', q, String(e.message).slice(0,200)); }
+}
+try { await t.page.keyboard.press('Control+k'); await kit.wait(500); await t.page.keyboard.type('today'); await kit.wait(900); const d = t.page.locator('[role=dialog]'); print(at(), 'typed today =>', (await d.count()) ? (await d.first().innerText()).replace(/\s+/g,' ').slice(0,300) : 'no dialog'); await t.snap('typed-today'); await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape'); } catch (e) { print(e.message.slice(0,200)); }
+await t.go('/home');
+print(at(), 'card now', await card(t.page), '|| phone', await card(phone.page));
