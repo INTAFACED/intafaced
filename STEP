@@ -1,7 +1,3 @@
-await page.locator('input:visible').nth(1).press('Enter'); await kit.wait(2000);
-const hold = page.getByRole('button',{name:/^Hold to sell/i});
-const box = await hold.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(6000);
-print(await t.snap('sold'));
-await page.getByText('Look at Hyperliquid').first().click(); await kit.wait(6000); await t.draws(30);
-print(await t.snap('own-dust'));
-print(await page.evaluate(()=>[...document.querySelectorAll('.own .has, .own .past > *, .has .g-lead')].map(x=>x.textContent)));
+await page.getByRole('tab',{name:'Money'}).click(); await kit.wait(6000); await t.draws(30);
+print(await t.snap('money'));
+print((await page.locator('body').innerText()).slice(0,1500));
