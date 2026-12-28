@@ -1,10 +1,10 @@
-const { spawnSync } = await import('node:child_process');
-const sh = (cmd) => { const r = spawnSync('bash', ['-c', cmd], { encoding: 'utf8', maxBuffer: 1 << 26 }); return (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, '').slice(-3000); };
-print(sh('grep -n "lint" package.json; node_modules/.bin/oxlint apps/customer/src/next/ui/desk apps/customer/src/next/ui/columns 2>&1 | tail -30'));
-const ph = await home('phone'); await kit.wait(4000);
-const say = async (p) => (await p.locator('.home').first().innerText()).replace(/\s+/g, ' ').slice(0, 700);
-print('PHONE', await say(ph.page)); print(await ph.snap('home-both'));
-// the phone loses one of its own
-globalThis.lostP = await lose(ph.page);
-try { print(await ph.long('SOL', 500, { stop: false })); } catch (e) { print('as wanted: ' + String(e.message).slice(0, 300)); }
-print(new URL(ph.page.url()).pathname, await ph.snap('own-1'));
+const ph = await home('phone');
+lostP.go();
+await kit.wait(1500);
+print(String(await ph.long('SOL', 500, { stop: false })).slice(0, 200));
+globalThis.lostP2 = await lose(ph.page);
+try { print(await ph.long('BTC', 500, { stop: false })); } catch (e) { print('as wanted: ' + String(e.message).slice(0, 200)); }
+await kit.wait(1500);
+print(new URL(ph.page.url()).pathname, [...new Set(lostP2.seen)].join());
+print((await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 500));
+print(await ph.snap('own-2'));
