@@ -1,3 +1,4 @@
-await page.getByText(/^Cross · /).first().click(); await t.draws(40); await t.snap('margin');
-let y=await page.locator('body').innerText(); const i=y.indexOf('Isolated'); print(y.slice(Math.max(0,i-200), i+400));
-print((await page.getByRole('combobox').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.textContent||e.tagName)+'='+e.value))));
+await page.getByRole('button',{name:'Isolated',exact:true}).or(page.getByRole('tab',{name:'Isolated'})).or(page.getByRole('radio',{name:'Isolated'})).first().click(); await t.draws(30);
+await page.getByRole('button',{name:'Apply now'}).click().catch(e=>print('apply', String(e).slice(0,150))); await t.draws(60); await t.snap('isolated');
+let y=await page.locator('body').innerText(); const i=y.indexOf('Order\n'); print(y.slice(i,i+600));
+print(await page.getByRole('combobox',{name:'Size in'}).locator('option').allInnerTexts());
