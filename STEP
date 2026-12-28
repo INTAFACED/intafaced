@@ -1,0 +1,20 @@
+const laptop = await open('laptop');
+await laptop.go('/trade');
+const lp = laptop.page;
+const told = (p, sec) => p.getByText('Median move').first().waitFor({ timeout: sec * 1000 }).then(() => 'told', () => 'not told');
+print('laptop all', await told(lp, 100));
+for (const name of ['Indexes', 'Currencies']) {
+  await lp.getByRole('tab', { name, exact: true }).click();
+  print(await told(lp, 10));
+  print('laptop', name, await lp.locator('.w-head').innerText());
+  print((await lp.locator('.m-row').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')));
+  print(await laptop.snap('laptop-' + name));
+}
+const phone = await open('phone');
+await phone.go('/trade');
+for (const name of ['Week', 'Month']) {
+  await phone.page.getByRole('tab', { name, exact: true }).tap();
+  print(await told(phone.page, 30));
+  print('phone', name, (await phone.page.locator('.markets').innerText()).slice(0, 300));
+  print(await phone.snap('phone-' + name));
+}
