@@ -9,7 +9,7 @@ async function harnessUrl(): Promise<string | null> {
   if (!raw || !(await postgresAvailable(raw))) return null;
   const name = new URL(raw).pathname.replace(/^\//, '').split('/')[0] ?? '';
   if (name.endsWith('_test')) return raw;
-  const admin = postgres(raw, { max: 1, onnotice: () => undefined });
+  const admin = postgres(raw, { infer: true, max: 1, onnotice: () => undefined });
   try {
     await admin.unsafe('CREATE DATABASE adminops_harness_test');
   } catch (err) {

@@ -134,6 +134,7 @@ assertNoLocalTestFixtures(process.env);
 const testAgeDoor = testAgeDoorOpen(process.env);
 
 const sql = postgres(env.DATABASE_URL, {
+  infer: true,
   max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
   ssl: env.DATABASE_SSL ? 'require' : false,
