@@ -1,14 +1,18 @@
 const all = async () => (await page.locator('.notice:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim());
-const desk = async () => { await page.getByRole('button',{name:/^(Desk|Open the desk)$/}).first().click(); await page.waitForTimeout(3000); };
-await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+// lose one more so that news stands, then say a passing word
+await page.__size('500');
+if (!(await all()).length) {
+  Object.assign(page.__cut, { on: true, mode: 'never', hold: false, n: 0 });
+  await page.getByRole('button',{name:/^Review · long/}).click();
+  await page.getByRole('button',{name:/^Confirm buy BTC/}).click();
+  await page.waitForTimeout(1500);
+  await page.getByRole('button',{name:/Back to desk/}).click();
+  await page.waitForTimeout(9000);
+}
+print('standing:', await all());
 await page.evaluate(() => document.activeElement?.blur());
-await page.keyboard.press('5'); await page.waitForTimeout(700);
-print('after key 5:', await all()); await t.snap('d-two');
+await page.keyboard.press('Minus'); await page.waitForTimeout(700);
+print('after −:', await all()); await t.snap('e-two');
 await page.waitForTimeout(6000);
 print('6 s on:', await all());
-await t.go('/'); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:'Look at it'}).click(); await page.waitForTimeout(3000);
-print(page.url(), 'home, looked at:', await page.__said()); await t.snap('d-looked');
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await t.go('/'); await desk();
-print('desk after it was read on Home:', await all());
+await page.keyboard.press('0'); await page.keyboard.press('Equal'); await page.waitForTimeout(5500);
