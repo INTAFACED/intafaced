@@ -1,3 +1,4 @@
+import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
 import { alertStateLabel, hasPlace, isOpen } from '../../base/alerts.ts';
@@ -34,6 +35,7 @@ import {
   useKnown,
   useMarket,
   usePlug,
+  useStep,
   when,
   whole,
   rough,
@@ -59,8 +61,10 @@ export function Own({ id }: { id: string }): JSX.Element | null {
     a = useAsset(id),
     go = useGo(),
     stranger = useKnown(plug.who)?.as === 'visitor',
-    unread = useCoinUnread(a?.symbol);
-  usePart(plug.holdings, (all) =>
+    unread = useCoinUnread(a?.symbol),
+    // Then nothing of theirs is on its way: it waits for them, and the button that opens the wallet is behind these.
+    shut = !!useStep('wallet');
+  const lies = usePart(plug.holdings, (all) =>
     a
       ? all
           .filter((h) => h.asset === a.symbol && !h.onItsWay)
@@ -83,6 +87,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
   // A long or a short belongs to the market his own trade is in, though more of it may be traded elsewhere.
   const market = p?.market ?? a.main,
     future = p?.market ?? a.future,
+    // Whether "Sell" stands before the others hangs on what they own: until that is read, those keep their places free.
+    waits = !shut && lies.is === 'loading' && Boolean(a.own || plug.money?.sale),
     both = future ? 'trade its price in both directions' : null,
     act = (w: string, page: Page, t = ''): JSX.Element => (
       <button key={w} type="button" className={t} {...leadsAtOnce(() => go(page))}>
@@ -94,8 +100,9 @@ export function Own({ id }: { id: string }): JSX.Element | null {
       <nav className="s-do" aria-label="What you can do">
         {can ? act('Buy', { k: 'swap', id, way: 'buy' }) : null}
         {sell ? act('Sell', { k: 'swap', id, way: 'sell' }) : null}
-        {future ? act('Long', { k: 'trade', id, market: future, side: 'long' }, 'up') : null}
-        {future ? act('Short', { k: 'trade', id, market: future, side: 'short' }, 'down') : null}
+        {waits ? <Reads places={future ? 3 : 1} /> : null}
+        {future && !waits ? act('Long', { k: 'trade', id, market: future, side: 'long' }, 'up') : null}
+        {future && !waits ? act('Short', { k: 'trade', id, market: future, side: 'short' }, 'down') : null}
         <button
           type="button"
           className="bell"
@@ -346,7 +353,6 @@ export function TradeCard({
     p = positionsWithExits(useLive(plug.positions))?.find((x) => x.market === market),
     m = useMarket(market);
   if (!p || !a) return null;
-  const half = quiet ? null : halfOf(plug, market, a.symbol);
   const h = heldIn(market, { positions: [p], owned: null })!;
   const cell = (n: string, v: ReactNode, t = ''): JSX.Element => (
     <div>
@@ -371,17 +377,7 @@ export function TradeCard({
         </span>
         {quiet ? null : (
           <nav>
-            {half ? (
-              <button
-                type="button"
-                className="half-size"
-                aria-label="Close half"
-                aria-description={half.amount}
-                onClick={() => go({ k: 'sure', draft: half.draft })}
-              >
-                Close half <small>{half.amount}</small>
-              </button>
-            ) : null}
+            <CloseHalf market={market} symbol={a.symbol} go={go} />
             <button type="button" onClick={() => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } })}>
               Close
             </button>

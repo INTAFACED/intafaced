@@ -406,7 +406,7 @@
   flex-wrap: wrap;
   gap: 6px;
   padding: 0 0 6px;
-  & button {
+  & :is(button, .reads) {
     flex: 1;
     --bh: 32px;
     --bp: 8px;
