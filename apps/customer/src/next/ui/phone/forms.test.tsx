@@ -726,8 +726,8 @@ test('an alert that could not be taken away leaves the form usable, and its word
     none = live([]),
     words = 'Our service didn’t take it, so nothing changed.',
     alert = (id: string, price: string) => partial<Alert>({ id, market: 'BTC-PERP', price, way: 'up', state: 'watching' }),
-    make = vi.fn(async () => ({ refused: true as const, words: 'No room for another alert.' })),
-    remove = vi.fn<Bells['remove']>().mockResolvedValueOnce({ refused: true, words }),
+    make = vi.fn(async () => ({ refused: 'TEST', words: 'No room for another alert.' })),
+    remove = vi.fn<Bells['remove']>().mockResolvedValueOnce({ refused: 'TEST', words }),
     plug = partial<Plug>({
       mode: 'test',
       who: live(partial<Who>({ as: 'person', blocked: null })),
