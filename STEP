@@ -1,6 +1,5 @@
-const h = page.getByRole('button',{name:/Hold to long/}); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await t.draws(120); await t.snap('tsla-placed');
-let y=await page.locator('body').innerText(); print(y.slice(y.indexOf('TSLA long is open'), y.indexOf('TSLA long is open')+500));
-try { print(await t.long('BTC', 2000, {stop:false, leverage:10})); } catch(e) { print(String(e.message).slice(0,300)); }
-await t.draws(60); await t.snap('after-btc');
-y=await page.locator('body').innerText(); const i=y.indexOf('Positions'); print(y.slice(i,i+900));
+await page.getByRole('button',{name:'Home'}).or(page.getByRole('tab',{name:'Home'})).first().click(); await t.draws(30);
+await page.getByRole('tab',{name:'Money'}).click(); await t.draws(90); await t.snap('money-3');
+let y=await page.locator('body').innerText(); print(y.slice(0,1400));
+await page.getByRole('tab',{name:'Home'}).click(); await t.draws(60); await t.snap('home-3');
+y=await page.locator('body').innerText(); print('---HOME'); print(y.slice(y.indexOf('Your money'), y.indexOf('Moving most'))); print(y.slice(y.indexOf('What you own'), y.indexOf('What you own')+300));
