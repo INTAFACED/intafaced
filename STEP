@@ -1,10 +1,4 @@
-const ph = await home('phone');
-print(new URL(page.url()).pathname);
-// a small loss first: the open SOL trade is closed
-print(String(await t.close('SOL')).slice(0, 400));
-await kit.wait(2500);
-print('DESK', (await page.locator('.workArea').innerText()).replace(/\s+/g, ' ').match(/.{0,200}(differently|What if|Closed|closed).{0,200}/g));
-print(await t.snap('small-1-desk'));
-await t.go('/'); await kit.wait(4000);
-print('HOME', (await page.locator('.aside').innerText()).replace(/\s+/g, ' ').slice(0, 500));
-print(await t.snap('small-2-home'));
+await t.go('/money'); await kit.wait(2500);
+print((await page.locator('main, .money, body').first().innerText()).replace(/\s+/g, ' ').slice(0, 900));
+print(await page.getByRole('button').filter({ visible: true }).allTextContents());
+print(await t.snap('money'));
