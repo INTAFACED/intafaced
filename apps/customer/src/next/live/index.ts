@@ -65,7 +65,6 @@ import { createComing } from './say/coming';
 import { seenNow, type SayDeps } from './say/seen-now';
 import {
   beginAsVisitor,
-  answered,
   api,
   firstStep,
   madeWallet,
