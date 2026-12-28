@@ -4,6 +4,7 @@
  * the app itself is still on its way, and the app is ready behind it by the time they are. Continue, Back, Skip and a finger to the side work at every
  * moment. What the app has to know of it is in `base/phone-around.ts`.
  */
+import mark from '../../../../../../packages/ui/brand/mark-small.svg?raw';
 import type { Tells, Told } from '../../base/phone-around.ts';
 import { arrives, shows, type Way } from './arrives.ts';
 import { DAY } from './figures.ts';
@@ -49,7 +50,7 @@ const FOUR = [
   ['GOLD', 'Metal'],
   ['CL', 'Energy'],
 ] as const;
-const hello = `<section class="pa-hello"><img src="/brand/mark-small.svg" alt="" draggable="false"><h1>Welcome to INTAFACED</h1><p>Trade crypto, US stocks, gold and oil.</p><div class="four">${FOUR.map(
+const hello = `<section class="pa-hello"><img src="data:image/svg+xml,${encodeURIComponent(mark)}" alt="" draggable="false"><h1>Welcome to INTAFACED</h1><p>Trade crypto, US stocks, gold and oil.</p><div class="four">${FOUR.map(
   ([id, kind]) =>
     `<div class="pa-row" data-id="${id}">${face(id)}<div><b>${DAY.find((m) => m.id === id)!.name}</b><small>${id}</small></div><span></span><div class="end"><small>${kind}</small></div></div>`,
 ).join(
@@ -65,7 +66,7 @@ export default function guide(): void {
   host.setAttribute('role', 'dialog');
   host.setAttribute('aria-modal', 'true');
   host.setAttribute('aria-label', 'A short look around');
-  host.innerHTML = `<style>${sheet}</style><div class="pa-behind"></div><header class="pa-top"><img src="/brand/lockup-horizontal.svg" alt="INTAFACED" draggable="false"><button type="button" class="quiet" data-do="skip">Skip</button></header><main class="pa-glass" tabindex="-1">${hello}${tour}</main><p class="pa-opens" role="status"></p>`;
+  host.innerHTML = `<style>${sheet}</style><div class="pa-behind"></div><header class="pa-top"><img src="/brand/lockup-horizontal.svg" alt="INTAFACED" draggable="false" fetchpriority="high"><button type="button" class="quiet" data-do="skip">Skip</button></header><main class="pa-glass" tabindex="-1">${hello}${tour}</main><p class="pa-opens" role="status"></p>`;
   const get = <T extends HTMLElement = HTMLElement>(what: string): T => host.querySelector<T>(what)!,
     all = (what: string): HTMLElement[] => [...host.querySelectorAll<HTMLElement>(what)];
   const glass = get('.pa-glass'),

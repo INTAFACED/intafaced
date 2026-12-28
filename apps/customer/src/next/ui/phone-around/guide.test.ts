@@ -112,7 +112,7 @@ it('can neither order nor sign', async () => {
   for (const name of files) {
     const source = readFileSync(join(here, name), 'utf8');
     for (const [, from] of source.matchAll(/^import (?!type )[^;]*?from '([^']+)'/gms))
-      expect(`${name}: ${from}`).toMatch(/: \.\/[a-z.-]+(\?inline)?$/);
+      expect(`${name}: ${from}`).toMatch(/: (\.\/[a-z.-]+(\?inline)?|[./]+\/packages\/ui\/brand\/[a-z-]+\.svg\?raw)$/);
     expect(source).not.toMatch(/\bfetch\b|XMLHttpRequest|WebSocket|sendBeacon|ethereum\b|import\(/);
   }
   const asks = vi.fn();
