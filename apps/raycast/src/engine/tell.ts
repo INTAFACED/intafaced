@@ -1,6 +1,6 @@
 /** One look at a public account, and the three answers it gives. The same look in, the same answers out. */
 import { dangersOf } from '../../../customer/src/next/live/risk/dangers';
-import type { WorstDayMove } from '../../../customer/src/next/base/worst-day';
+import { sharedOf, type WorstDayMove } from '../../../customer/src/next/base/worst-day';
 import type { Reading } from '../../../customer/src/next/night';
 import { RUN_BY_OTHERS, SUB_ACCOUNTS, factsOf } from '../../../customer/src/next/night/facts';
 import { judge } from '../../../customer/src/next/night/judge';
@@ -98,11 +98,19 @@ export function tell(
   const equityRaw = equityOf(reading.account);
   const { marginMode } = reading.account.terms;
   const listOf = (coin: string): string => (coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '');
+  // One balance: what a trade with money of its own set aside from it is no other trade's to lose. One that counts in another dollar took nothing from it.
+  const inDollars = new Set(
+    openIn(reading.account).flatMap(({ coin }) => ((reading.look.market(coin)?.money ?? 'USDC') === 'USDC' ? [symbolOf(coin)] : [])),
+  );
+  const shared = sharedOf(
+    equityRaw === null ? null : text(equityRaw),
+    positions.filter(({ market }) => inDollars.has(market)),
+  );
   const backingEquity: Record<MarketId, string | null> = {};
   for (const p of openIn(reading.account)) {
     const market = symbolOf(p.coin);
     if (marginMode === 'one for all') {
-      backingEquity[market] = equityRaw === null ? null : text(equityRaw);
+      backingEquity[market] = shared;
     } else if (marginMode === 'by list') {
       const place = reading.account.places.find((x) => x.list === listOf(p.coin));
       backingEquity[market] = place ? text(place.equity) : null;
