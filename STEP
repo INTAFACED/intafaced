@@ -1,0 +1,26 @@
+const see = async (p, tt, name) => {
+  const line = p.locator('button.ft-query', { hasText: /ten (costly )?minutes|costly ten/ }).first();
+  const seen = new Set();
+  for (let i = 0; i < 40; i++) {
+    const src = (await p.locator('.ft-source').allInnerTexts()).join(' ').replace(/\s+/g, ' ');
+    const say = (await line.count()) ? (await line.innerText()).replace(/\s+/g, ' ') : '(no line)';
+    const now = `${src} || ${say}`;
+    if (!seen.has(now)) print(`${name} ${i}: ${now}`);
+    seen.add(now);
+    if (/Your copy/.test(src) && / minutes: /.test(say)) break;
+    await p.waitForTimeout(1000);
+  }
+  if (await line.count()) await line.scrollIntoViewIfNeeded();
+  await tt.snap(`${name}-home`);
+  if (!(await line.count())) return;
+  await line.click();
+  await p.waitForTimeout(8000);
+  print(name + ' ROOM ' + (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700));
+  await tt.snap(`${name}-replay`);
+};
+const borrow = page.getByRole('button', { name: /Borrow a public account/ }).first();
+await borrow.waitFor({ timeout: 40000 });
+await borrow.click();
+await see(page, t, 'laptop');
+const ph = await home('phone');
+await see(ph.page, ph, 'phone');
