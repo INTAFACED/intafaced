@@ -837,7 +837,8 @@ export function grows({ glass, from, hello, page, screen, bar, soft, back }: Gro
   }
   // The desk in it stands still while the window opens. With sizes between two points of the screen it would tremble, so there are only whole ones, the same
   // number on either side, and nothing between one and the next.
-  const size = glass.getBoundingClientRect().width / w,
+  // Not measured on the pane: it is still coming back from the press, and so a little smaller than it is.
+  const size = glass.currentCSSZoom ?? (Number(getComputedStyle(glass).zoom) || 1),
     point = 2 / (size * (devicePixelRatio || 1)),
     fine = Math.ceil(GROWS_MS / 4),
     sizes = Array.from({ length: fine + 1 }, (_, i) => {

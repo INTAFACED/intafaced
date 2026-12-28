@@ -62,7 +62,7 @@
   inset: 0;
   opacity: 0;
   /* The one that goes stays whole until the one that comes has covered it. */
-  transition: opacity 0s 0.3s;
+  transition: opacity 0s 0.6s;
   &.on {
     z-index: 1;
     opacity: 1;
