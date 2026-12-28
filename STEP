@@ -1,7 +1,7 @@
 t = await open('laptop'); page = t.page; await page.unrouteAll();
 const S = globalThis.S = { mode: 'on', client: null, dropped: 0, blocked: [] };
 await page.routeWebSocket(/\/ws\/stream/, (ws) => { const server = ws.connectToServer(); S.client = ws; ws.onMessage((m) => server.send(m)); server.onMessage((m) => { if (S.mode !== 'on' && /^\{"ch":"trades"/.test(String(m))) { S.dropped++; return; } ws.send(m); }); });
-await page.route('**/*', async (route) => { const u = new URL(route.request().url()); if (S.mode === 'cut') { if (u.pathname === '/api/v1/venue/trades') { S.blocked.push('trades'); return route.fulfill({status: 503, contentType: 'application/json', body: JSON.stringify({code: 'venue.unavailable', message: 'cut'})}); } } return route.fallback(); });
+await page.addInitScript(() => { const real = window.fetch.bind(window); window.__blocked = []; window.fetch = async (input, init) => { const url = new URL(typeof input === 'string' ? input : input.url ?? String(input), location.href); if (!window.__cut) return real(input, init); const no = {code: 'venue.unavailable', message: 'cut'}; if (url.pathname === '/api/v1/venue/trades') { window.__blocked.push('alone'); return new Response(JSON.stringify(no), {status: 503, headers: {'content-type': 'application/json'}}); } if (url.pathname === '/api/v1/together' && url.search.includes('/venue/trades')) { const got = await real(input, init); const j = await got.clone().json().catch(() => null); if (!j?.answers) return got; url.search.slice(1).split('&').filter((p) => p.startsWith('ask=')).forEach((p, n) => { if (decodeURIComponent(p).includes('/venue/trades?')) { j.answers[n] = {status: 503, body: no}; window.__blocked.push('batched'); } }); return new Response(JSON.stringify(j), {status: got.status, headers: got.headers}); } return real(input, init); }; });
 await page.reload(); await page.waitForTimeout(4000);
 const od = page.getByRole('button', {name: 'Open the desk'}); if (await od.count()) await od.click(); await page.waitForTimeout(6000);
 const state = () => page.evaluate(() => { const txt = document.body.innerText; const foot = document.querySelector('[class~="foot"]'); const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; };
@@ -17,7 +17,7 @@ page.on('requestfailed', (r) => log.push([Math.round((Date.now()-t0)/100)/10, 'f
 const foot = () => page.evaluate(() => [(document.body.innerText.match(/Checking your account…|Live prices|Trades late/g) || []).pop(), (document.body.innerText.match(/\d+ s old/) || [''])[0]].join(' '));
 const feet = []; const watch = async (name, n) => { for (let i = 0; i < n; i++) { feet.push([Math.round((Date.now()-t0)/1000), name, await foot()]); await page.waitForTimeout(2000); } };
 await watch('no cut, routes installed', 12);
-S.mode = 'cut'; S.client.send(JSON.stringify({ch: 'trades', market: 'BTC-PERP', data: {type: 'status', code: 'trades.unavailable', marketId: 'BTC-PERP'}}));
+S.mode = 'cut'; await page.evaluate(() => { window.__cut = true; }); S.client.send(JSON.stringify({ch: 'trades', market: 'BTC-PERP', data: {type: 'status', code: 'trades.unavailable', marketId: 'BTC-PERP'}}));
 const mark = log.length; await watch('cut', 10);
 print(feet.map((f) => f.join(' | ')));
 const c = log.slice(mark); print(c.filter((l) => l[1] !== 'ask').slice(0, 20)); print(c.slice(0, 60).map((l) => l.join(' ')));
