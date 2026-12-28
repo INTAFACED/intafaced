@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'What is estimated'}).or(page.getByText('What is estimated')).first().click(); await t.draws(60); await t.snap('replay-estimated');
-let y=await page.locator('body').innerText(); const i=y.indexOf('What is estimated'); print(y.slice(i,i+900));
-print((y.match(/[^\n]*(stood|stop or|stops|auto-sell or)[^\n]*/g)||[]).join('\n'));
+t = await home('phone'); page = t.page; await t.draws(90); await t.snap('home');
+print((await page.locator('body').innerText()).slice(0,900));
+await page.getByRole('tab',{name:'Money'}).or(page.getByRole('button',{name:'Money'})).first().click(); await t.draws(60); await t.snap('money');
+print('---MONEY', (await page.locator('body').innerText()).slice(0,900));
