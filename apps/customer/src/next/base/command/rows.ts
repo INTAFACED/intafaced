@@ -2,6 +2,7 @@
 import { dayOf } from '../day.ts';
 import type { AccountPicture } from './account-picture.ts';
 import { accountQuestion } from './account-question.ts';
+import { dealAsked } from './deal-asked.ts';
 import { questionsOn } from './suggestion.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
@@ -868,6 +869,8 @@ export function find(s: Seen, words: string): readonly Group[] {
     hits: Hit[] = [];
   const mine = ownTrades(s, names, text);
   if (mine) return [mine];
+  // Activity answers it beside the list. No row stands there, so nothing in the sentence can become an order.
+  if (dealAsked(names, raw)) return [];
   const question = accountQuestion(s, names, raw);
   if (question) return [{ title: 'Answer', rows: [question] }];
   const first = nothingYet(s, text);

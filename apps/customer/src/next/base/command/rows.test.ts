@@ -2167,3 +2167,22 @@ it.each([
 ])('“%s” still finds the line that does it', (line, id) => {
   expect(foundFor(line)).toContain(id);
 });
+// Catches: "when did I buy ETH" refused as not understood, or read as an order, while "buy ETH" stops being one (#19850).
+it('leaves a purchase that is asked for to its answer, and never makes an order of it', () => {
+  const lines = { on: true, now: live(null) } as never,
+    said = vi.fn((_line: string) => ({ draft: null, parts: [], problems: [], next: [] })),
+    ids = (line: string) => {
+      const box = new Command(basePlug({ lines, say: said }), { here: () => ETH.id, open: () => undefined });
+      box.open();
+      box.type(line);
+      return box.read().rows.map((r) => r.id);
+    };
+  for (const line of ['when did I buy ETH', 'at what price did I sell ethereum?', 'wann habe ich ETH gekauft'])
+    expect(ids(line), line).toEqual([]);
+  expect(said.mock.calls.filter(([line]) => line)).toEqual([]);
+  for (const line of ['when did I buy a house', 'when should I buy ETH', 'when did I buy ETH and sell it'])
+    expect(ids(line), line).toEqual(['question']);
+  said.mockClear();
+  ids('buy ETH');
+  expect(said.mock.calls.some(([line]) => /buy eth/i.test(line))).toBe(true);
+});

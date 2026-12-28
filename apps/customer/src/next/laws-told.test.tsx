@@ -3247,6 +3247,7 @@ SOL @ phone home → 7 | 151.20 | −2.95%
 SOL @ phone own → 7
 SOL @ phone place → $945.00
 SOL @ phone swap → 25% | 50% | 75%
+SOL bought # at # ~, ~ → 6.25 140,
 SOL funding → −$0.07
 SOL has no auto-close. # higher · Liquidation: → 10.9% | −$380.88
 SOL has no auto-close. # higher · Liquidation: about # by its price, a → 10.9% −$380.88 −$465.42 3.8%
@@ -3732,7 +3733,6 @@ all prices → +20%
 at # @ asked my → 140.00
 at # @ asked open → 2,911.6
 at # @ asked what → 45,225 | 181.56 | 47,000 | 6,254.8 | 52,763 | 130.00 | 2,900.0 | 121.04 | 20,100
-at # @ asked when → 140.00
 at # @ desk whole → 47,100 | 55,500 | 2,911.6
 at # @ glass sure → 3,400.0
 at @ column room → 3,127.3
@@ -3776,7 +3776,6 @@ in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2 | 48,620 | 50,990
 in #h @ phone home → +$499 | 48,620 | 50,990 | 149.90 | 158.40 | 3,021.9 | 3,161.2
 in #h @ phone own → +$551 | +$499 | +$609
 in at # @ asked my → 149.20
-in at # @ asked when → 149.20
 in trading → $817.56
 in wallet → $945.00
 in your wallet → 0.02
@@ -5019,6 +5018,7 @@ SOL @ phone own → 5
 SOL auto-sell only covers #. Its worst day this year would cost you #  → 40% $102
 SOL auto-sell, # of it → 40% | 144.20 | 4.7%
 SOL bought → −$49.87
+SOL bought # at #, ~ → 30 140.25
 SOL long → +$331.50 | $907.80
 SOL long # @ asked my → 5× | +$331.50
 SOL long # @ asked open → 5× | +$331.50
@@ -5258,7 +5258,6 @@ Your long #, after your sell at # → 8× 3,310.0 | +$1,524.86
 Your long #, worth # → 5× $4,539 | +$331.50 | 8× $5,942 | −$330.79
 Your long #, ~ @ asked how → 8×
 Your long #, ~ @ asked my → 5×
-Your long #, ~ @ asked when → 5×
 Your long gets smaller → 151.30 | −3.07%
 Your long, still open → −$330.79 | +$331.50
 Your other coins have no auto-sell, worth → $357.73
@@ -5299,7 +5298,6 @@ in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2
 in #h @ phone home → 3,021.9 | 3,161.2
 in at # @ asked how → 3,301.5
 in at # @ asked my → 140.25
-in at # @ asked when → 140.25
 in wallet → $1,202.34
 is now → $4,302
 isolated → 5
@@ -5816,6 +5814,7 @@ Result → −$28.26
 SOL @ glass home → 0
 SOL @ glass place → $136.08
 SOL @ phone place → $136.08
+SOL bought # at #, ~, ~ → 0.5 143.2
 SOL cost you most: # → −$36.80
 SOL short #, ending not known → −$42.42
 SOL short, ~ → −$42.42
@@ -6011,7 +6010,6 @@ all fees inside → +$18.31 | −$42.42
 all of # can go → $136.08
 at # @ asked my → 140.67
 at # @ asked open → 49,050
-at # @ asked when → 140.67
 at @ desk holding → 49,800
 at @ glass home → 150.4 | +$5.88 | 143.2 | $71.60 | 139.4 | $139.40
 behind your trades → $250.75
@@ -6881,7 +6879,7 @@ asked how much can my sol lose → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked how much can my eth lose → 0 0 2 2 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked which trades lose money → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 0 0 2
 asked which trades win → 2 2 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 2 0
-asked when did i buy sol → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
+asked when did i buy sol → 0 0 2 0 1 0 0 0 0 0 2 0 0 0 0 0 0 0 0
 asked what if btc rises 5% → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked what if sol hits 130 → 0 0 2 2 0 1 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked what if eth hits 2900 → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0

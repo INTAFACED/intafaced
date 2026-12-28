@@ -8,7 +8,8 @@ import type { Away } from '../../plug/markets';
 import type { Told } from '../../plug/rest';
 import { dollars } from '../../base/dollars.ts';
 import { notHere, notPaid, paidThen } from '../../base/paid-then.ts';
-import { LAST_TRADE, asksMissed, asksNext, asksSafe, lastNamed, namedIn } from '../glass/stage-ask.ts';
+import { LAST_TRADE, asksMissed, asksNext, asksSafe, dealNamed, lastNamed, namedIn } from '../glass/stage-ask.ts';
+import { useAll } from '../../base/use-live.ts';
 import type { toldOf } from '../glass/stage-told.ts';
 import { useMissed } from './after/Line';
 import { cash, Pair, tone, useFeed, usePlug, useShell, val } from './core';
@@ -113,11 +114,13 @@ function Next({ asked, clear }: { asked: string; clear: () => void }) {
   );
 }
 
-/** "How did my last SOL trade go?": Home's own answer, and the way to every trade. */
+/** "How did my last SOL trade go?", "When did I buy SOL?": Home's own answer, and the way to every trade. */
 function LastTrade({ asked, clear }: { asked: string; clear: () => void }) {
   const p = usePlug(),
     { go, connected } = useShell(),
-    home = useHome();
+    home = useHome(),
+    deal = dealNamed(p, asked);
+  useAll(deal?.lists ?? [], deal?.key ?? '');
   for (const feed of [p.money?.trades ?? p.trades ?? NEVER, p.money?.untold ?? NEVER, p.money?.cut ?? NEVER, p.positions, p.markets])
     useFeed<unknown>(feed);
   if (!home) return <div className="pending">Searching…</div>;
@@ -200,7 +203,7 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
   const short = paidThen(p, asked),
     told = short ? short.told : answerOf(p, asked);
   // One trade was asked for, and the account's own answer would be the sum of all of them in that coin.
-  if (lastNamed(p, asked)) return <LastTrade asked={asked} clear={clear} />;
+  if (lastNamed(p, asked) || dealNamed(p, asked)) return <LastTrade asked={asked} clear={clear} />;
   if (told)
     return (
       <div className="inkAnswer" role="status">
