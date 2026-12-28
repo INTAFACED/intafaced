@@ -1,0 +1,5 @@
+const p = await open('phone');
+for (const [n, q] of [['five', 'what would a $5,000 trade cost me'], ['german', 'was kostet mich ein Trade über 5.000 USD'], ['none', 'what does a trade cost'], ['small', 'what would a $3 trade cost me']]) {
+  print(q + ' → ' + (await p.ask(q)));
+  print(await p.snap('phone-' + n));
+}
