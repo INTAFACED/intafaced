@@ -1,4 +1,4 @@
-import { add, apportion, cmp, isZero, round, sign, sub } from './dec.ts';
+import { add, apportion, cmp, isZero, mul, round, sign, sub } from './dec.ts';
 import type { Gap, Place, Where } from '../plug/money.ts';
 import type { Account, Dec, Holding, Known, Position } from '../plug.ts';
 
@@ -40,6 +40,16 @@ export const unreadOf = (all: readonly Gap[], asset?: string): readonly Gap[] =>
       mayHold(g, asset),
   );
 
+/** More than nothing, and less than a tenth of a percent of the whole: written "0.0%", it would say that nothing is there. */
+export const TINY = '<0.1%';
+export const isTiny = (part: Dec, whole: Dec): boolean => cmp(part, '0') > 0 && cmp(mul(part, '1000', 'half-up'), whole) < 0;
+/** A share as it stands on a screen, from the tenths of a percent that `apportion` gave out. Only a real nothing is "0.0%". */
+export function tenthsText(tenths: bigint, part: Dec, whole: Dec): string {
+  if (isTiny(part, whole)) return TINY;
+  const n = tenths === 0n && cmp(part, '0') > 0 ? 1n : tenths;
+  return `${n / 10n}.${n % 10n}%`;
+}
+
 /** Wallet, spending and trading share one denominator. Its unread or cached pieces cannot certify a percentage today. */
 export function placeShares(
   places: Known<readonly Place[]>,
@@ -55,7 +65,8 @@ export function placeShares(
       counted.map((p) => p.value),
       100,
     );
-  return new Map(shares ? counted.map((p, i) => [p.where, `${shares[i]}%`] as const) : []);
+  const whole = add('0', ...counted.map((p) => p.value));
+  return new Map(shares ? counted.map((p, i) => [p.where, isTiny(p.value, whole) ? TINY : `${shares[i]}%`] as const) : []);
 }
 
 /** The parts of a sum in whole cents that come to it as it is written: the cent that is left over goes where the rounding was closest. Never to a part that is nothing. */

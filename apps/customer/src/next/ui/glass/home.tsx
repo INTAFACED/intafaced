@@ -18,7 +18,7 @@ import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, useRoomCard, ty
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
-import { countedIn, inCents, madeInCents } from '../../base/total.ts';
+import { TINY, countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Walk } from '../../plug/waits.ts';
@@ -516,7 +516,7 @@ function shareAt(t: Pick<Times, 'of' | 'made'>, ...ids: readonly string[]): stri
     if (v === null) return '–';
     sum += v;
   }
-  return m ? `${((sum / m.sum) * 100).toFixed(1)}%` : '–';
+  return !m ? '–' : sum > 0 && sum / m.sum < 0.001 ? TINY : `${((sum / m.sum) * 100).toFixed(1)}%`;
 }
 
 const NeedLine = ({ n }: { n: Need }): JSX.Element => {
