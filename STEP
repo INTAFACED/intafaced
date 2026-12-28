@@ -1,16 +1,12 @@
 const card = async (p)=> (await p.locator('[aria-label="What needs you"], [aria-label="Needs you"], [aria-label^="Last"]').allInnerTexts()).join('\n==\n');
-const ph = await home('phone');
-await ph.page.waitForTimeout(8000);
-await ph.page.getByRole('button',{name:'Later',exact:true}).click().catch(e=>print(e.message.slice(0,100)));
-await ph.page.waitForTimeout(9000);
-print('PHONE CARD:', await card(ph.page));
-const el = ph.page.locator('[aria-label="What needs you"]').first();
-await el.scrollIntoViewIfNeeded().catch(()=>{});
-await ph.snap('phone-card');
-const hide = page.getByRole('button',{name:/hide my amounts/i});
-print(await hide.evaluate(e=>e.outerHTML.slice(0,200)));
-await hide.click(); await page.waitForTimeout(3000);
-print('HIDDEN CARD:', await card(page));
-await t.snap('home-hidden');
+await page.getByRole('button',{name:'Later',exact:true}).click().catch(e=>print(e.message.slice(0,100)));
+await page.waitForTimeout(9000);
+print('CARD:', await card(page));
+await page.getByRole('button',{name:/hide my amounts/i}).first().click(); await page.waitForTimeout(3000);
+print('HIDDEN:', await card(page));
+await t.snap('home-calm-hidden');
 await page.getByRole('button',{name:/show my amounts|hide my amounts/i}).first().click(); await page.waitForTimeout(1500);
-print('SHOWN AGAIN:', await card(page));
+// the kept place: what stands there on a fresh load before the one sentence arrives
+await page.reload();
+const seen = new Set(); for (let i=0;i<80;i++){ const c = await card(page).catch(()=> ''); if(c) seen.add(c.replace(/\s+/g,' ')); await page.waitForTimeout(150); }
+print('WHILE LOADING:', [...seen]);
