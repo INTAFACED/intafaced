@@ -1,9 +1,5 @@
-await page.getByRole('button', { name: 'All of it', exact: true }).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: /^Review/ }).first().click(); await page.waitForTimeout(3000);
-await t.snap('g-sell-review');
-const b = page.getByRole('button', { name: /Hold to sell/ }).or(page.getByText(/Hold to sell/)).first(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(4000); await page.mouse.up(); await page.waitForTimeout(4000);
-await t.snap('g-sold');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(-500));
-await t.go('/activity').catch(e=>print(String(e).slice(0,200))); await page.waitForTimeout(3000);
-print('url', new URL(page.url()).pathname);
-await t.snap('g-activity');
+await page.getByRole('button', { name: 'Desk' }).or(page.getByRole('link', { name: 'Desk' })).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('tab', { name: /^History/ }).or(page.getByRole('button', { name: /^History/ })).first().click(); await page.waitForTimeout(3000);
+await t.snap('g-history');
+for (const tb of await page.locator('table:visible').all()) { const s = (await tb.innerText()); if (/HYPE/.test(s)) print(s); }
+print(await page.getByRole('tab').allInnerTexts());
