@@ -1,4 +1,7 @@
 const t2 = await home('phone'); const p = t2.page;
-await p.getByRole('button', { name: 'Activity' }).or(p.getByRole('link', { name: 'Activity' })).first().click(); await p.waitForTimeout(4000);
-await t2.snap('g-activity');
-print(new URL(p.url()).pathname, (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1200));
+await p.goto(new URL('/trade/futures', p.url()).href); await p.waitForTimeout(8000);
+await t2.snap('g-desk-phone');
+const h = p.getByRole('tab', { name: /History/ }).or(p.getByRole('button', { name: /History/ })).or(p.getByText('History', {exact:true}));
+print(new URL(p.url()).pathname, await h.count());
+if (await h.count()) { await h.first().click(); await p.waitForTimeout(3000); await t2.snap('g-history-phone'); }
+print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
