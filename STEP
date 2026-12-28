@@ -1,6 +1,6 @@
-await page.getByRole('button', { name: 'Desk', exact: true }).or(page.getByRole('link', { name: 'Desk', exact: true })).first().click();
-await page.waitForTimeout(8000);
+await page.getByRole('button', { name: 'Open the desk' }).click();
+await page.waitForTimeout(9000);
 print(page.url().replace(/^https?:\/\/[^/]+/,''));
-await t.snap('desk2');
+await t.snap('desk3');
 print(await page.locator('.smallerLine').allInnerTexts());
 print(await page.locator('input:visible').evaluateAll(a => a.map(i => [i.getAttribute('aria-label') || i.name || i.placeholder, i.value])));
