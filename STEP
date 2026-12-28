@@ -1,0 +1,7 @@
+const one = t;
+for (const [q, name] of [['what would a $1,000 trade cost me', 'thousand'], ['what does a $1,000 BTC trade cost', 'with-a-coin'], ['what does a trade cost', 'any'], ['was kostet mich ein Trade über 1.000 $', 'german'], ['buy $1,000 of BTC', 'order']]) {
+  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(2500); print(q, await one.ask(q)); await one.snap(name);
+}
+await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(2500);
+const said = await one.ask('what would a 10% drop cost me').catch((e) => 'in the big line: ' + String(e.message).split('\n')[0]);
+print('drop', said); await one.snap('drop');
