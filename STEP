@@ -1,0 +1,38 @@
+// A sentence typed before its reader is here, with an early Enter; then the reader's file arrives.
+for (const size of ['laptop', 'phone']) {
+  const one = await kit.here.open(size);
+  const p = one.page;
+  let open;
+  const gate = new Promise((ok) => (open = ok));
+  const held = [];
+  await p.route(/\/whole[-.][^/]*\.js/, async (route) => {
+    held.push(route.request().url().split('/').pop());
+    await gate;
+    await route.continue();
+  });
+  await p.goto(`${kit.PUBLIC}/home`);
+  const box = p.getByRole('combobox').filter({ visible: true }).last();
+  if (size === 'phone' && !(await kit.shows(box, 5000))) {
+    print('phone: no search on the page: ' + (await kit.pressable(p)));
+    open();
+    continue;
+  }
+  await box.waitFor({ timeout: 20000 });
+  if (size === 'phone') await box.tap(); else await box.click();
+  await box.pressSequentially('buy 50 of btc');
+  const words = () => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+  await p.getByText('Still getting ready to read this.').first().waitFor({ timeout: 10000 }).catch(() => print(size + ': never said that it is getting ready'));
+  await kit.wait(1000);
+  await box.press('Enter');
+  await kit.wait(500);
+  const hint = async () => (await p.locator('.found p.hint').allInnerTexts().catch(() => [])).join('|');
+  const count = async () => (await words()).split('Still getting ready to read this.').length - 1;
+  print(`${size} held: ${held.join(', ')}; before: ${await count()} lines, hint "${await hint()}"`);
+  await one.snap('early-before');
+  open();
+  for (const end = Date.now() + 15000; Date.now() < end && !/Review/.test(await words()); ) await kit.wait(250);
+  await kit.wait(1500);
+  print(`${size} after: ${await count()} lines, hint "${await hint()}", Review ${/Review/.test(await words())}`);
+  await one.snap('early-after');
+  await p.unroute(/\/whole[-.][^/]*\.js/);
+}
