@@ -1,5 +1,5 @@
 print(await t.book());
-await page.goto(page.url().replace(/\/trade.*/, '/trade/futures?symbol=ETH-PERP')); await page.waitForTimeout(4000);
-print(await t.close('ETH'));
-await page.waitForTimeout(3000);
-print(await t.book());
+await t.snap('wait1');
+const b = page.getByRole('button', { name: /done it differently/i });
+print('buttons', await b.count());
+for (const one of await page.locator('[aria-label="Last trade"], [aria-label^="While"]').all()) print((await one.innerText()).replace(/\n/g,' | '));
