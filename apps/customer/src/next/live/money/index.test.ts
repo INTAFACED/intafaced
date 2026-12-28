@@ -361,6 +361,43 @@ describe('whose money it is', () => {
     expect(trading!.stuck[0]!.parts).toMatchObject([{ words: 'Buy 10 SOL at 90', amount: '180' }]);
   });
 
+  // Catches: $98.87 behind gold where $99.27 lay (the beta, 28 Dec 2026): the rows left out what an isolated trade made, so a loss came off the smallest
+  // row and a gain was told as money the exchange keeps back. By hand: 117.852226 + 0.046 = 117.898226 and 99.083622 − 0.4 = 98.683622, so
+  // 500 − 117.898226 − 98.683622 = 283.418152 may leave. Where SOL shares the account, its 0.046 may leave too: 283.464152.
+  it.each([
+    ['isolated', '283.418152', ['216.58', '117.9', '98.68'], undefined],
+    ['cross', '283.464152', ['216.54', '117.85', '98.69'], { 'SOL-PERP': '117.85' }],
+  ])('says what lies behind each trade, SOL being %s: of an isolated one what it made since too', async (mode, leaves, says, margins) => {
+    account('0xann', 'ann', '500');
+    const trade = (symbol: string, margin: string, unrealisedPnl: string, marginMode: string) => ({
+      symbol,
+      side: 'long',
+      size: '1',
+      entryPrice: '100',
+      markPrice: '100',
+      unrealisedPnl,
+      margin,
+      marginMode,
+      leverageBps: 10_000,
+      liquidationPrice: { known: false },
+    });
+    w.answers.set(
+      'perps-account-summary:0xann',
+      ok({ asset: 'USDC', equity: '500', free: leaves, usedMargin: '216.935848', withdrawable: leaves }),
+    );
+    w.answers.set('p:0xann:true', ok([trade('SOL-PERP', '117.852226', '0.046', mode), trade('xyz:GOLD', '99.083622', '-0.4', 'isolated')]));
+    const money = await import('./index');
+    const held = () => {
+      const places = money.places.read();
+      const stuck = 'value' in places ? places.value.find((one) => one.where === 'trading')!.stuck : [];
+      return stuck.map(({ words, amount, parts }) => [words, amount, ...(parts ?? []).map((one) => one.amount)]);
+    };
+    expect(held()).toEqual([['Behind your open positions', ...says]]);
+    // the desk's column says margin: there what each made since isn't in it
+    const now = money.ownAccount.read();
+    expect('value' in now ? now.value.behind : now).toEqual(margins);
+  });
+
   // Catches: one screen that counts only the side for futures beside another that counts both, under one word; and money that lies on the side for
   // coins told as something the exchange keeps back.
   it('counts both sides of a standard account as one sum, and says which part buys coins', async () => {
