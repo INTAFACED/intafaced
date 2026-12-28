@@ -1,13 +1,15 @@
-const crypto = process.getBuiltinModule('node:crypto');
-const ask = async (route, body) => (await fetch(kit.here.exchange + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
-const digest = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 10);
-const end = Date.parse('2026-12-28T00:00:00Z'), out = [];
-for (const [c, i, days, limit] of [['BTC', '1h', 5, 120], ['ETH', '15m', 2, 192], ['xyz:TSLA', '1d', 90, 90], ['HYPE', '5m', 0.5, 144], ['SOL', '4h', 30, 180], ['xyz:GOLD', '1h', 3, 72]]) {
-  let r; for (let n = 0; n < 40; n++) { r = await ask('/candles', { symbol: `${c}-PERP`, interval: i, query: { startAt: new Date(end - days * 864e5).toISOString(), endAt: new Date(end - 1).toISOString(), limit: limit + 60 } }); if (r.value) break; await new Promise((q) => setTimeout(q, 1000)); }
-  const rows = (Array.isArray(r.value) ? r.value : r.value?.candles ?? []).filter((x) => x.openAt < '2026-12-28T00:00' && x.openAt >= new Date(end - days * 864e5).toISOString()).map(({ asOf, ...x }) => x);
-  out.push(`${c} ${i} ${rows.length} ${digest(rows)}${rows.length ? '' : JSON.stringify(r).slice(0, 200)}`);
-}
-const p = await ask('/past-prices', { symbols: ['BTC-PERP', 'ETH-PERP', 'xyz:TSLA-PERP'], interval: '1d', limit: 30 });
-out.push('past ' + JSON.stringify(p).slice(0, 120));
-const e = await ask('/candles', { symbol: 'BTC-PERP', interval: '1h', query: { startAt: new Date(end - 36e5).toISOString(), endAt: new Date(end - 1).toISOString(), limit: 2 } }); out.push(JSON.stringify(e).slice(0, 600));
-print(out.join(' | '));
+const fs = process.getBuiltinModule('node:fs'), cp = process.getBuiltinModule('node:child_process');
+const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('LOCAL_STACK_'))), NO_COLOR: '1', CI: '1', GITHUB_ACTIONS: '' };
+const run = (full) => { const out = []; for (const [d, t] of [['apps/customer', ['src/next/ui/columns/no-stop.test.ts', ...(full ? ['src/next/ui/once.test.tsx', 'src/next/ui/phone/forms.test.tsx', 'src/next/live/account.test.ts', 'src/next/base'] : [])]], ['apps/raycast', full ? [] : ['src/engine/agrees.test.ts']]]) {
+  const r = cp.spawnSync('pnpm', ['exec', 'vitest', 'run', ...t], { cwd: process.cwd() + '/' + d, encoding: 'utf8', timeout: 400000, env }), all = r.stdout + r.stderr;
+  out.push(d, (all.match(/^\s+Tests .*$/m) || [all.slice(-500)])[0].trim(), ...new Set([...all.matchAll(/^ FAIL +(.*)$/gm)].map((x) => x[1].slice(0, 170))), ...(full ? [...all.matchAll(/^(?:AssertionError|TypeError|ReferenceError|[ ]*[-+] ).*$/gm)].map((x) => x[0]).slice(0, 30) : []));
+} return out.join('\n  '); };
+print('AS IT IS', run(true));
+const F = 'apps/customer/src/next/ui/columns/no-stop.ts', R = 'apps/raycast/src/engine/tell.ts';
+for (const [name, f, a, b] of [
+  ['form: all of the worth (before)', F, "(behindEach(account, all)[market] ?? null)", "accountAmount(account, 'equity')"],
+  ['form: isolated without its result (before)', F, 'const own = ownBehind(held);', 'const own = held.margin;'],
+  ['form planted: misfit says 0', F, "sign(shared) > 0 ? shared : max(accountAmount(account!, 'equity') ?? '0', '0')", 'shared'],
+  ['Raycast: all of the worth (before)', R, 'backingEquity[market] = shared;', 'backingEquity[market] = equityRaw === null ? null : text(equityRaw);'],
+  ['Raycast planted: every dollar the same', R, 'dollar === undefined', 'true'],
+]) { const was = fs.readFileSync(f, 'utf8'); if (!was.includes(a)) { print('NOT THERE', name); continue; } fs.writeFileSync(f, was.replace(a, () => b)); const r = run(false); fs.writeFileSync(f, was); print(/FAIL|failed/.test(r) ? 'CAUGHT' : 'MISSED', name, r); }
