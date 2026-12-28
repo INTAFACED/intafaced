@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../base/known.ts';
 import { cell } from '../../live/cell.ts';
-import type { Account, Holding, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
+import type { Account, Holding, Market, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Own, TradeCard } from '../glass/stage-own.tsx';
@@ -42,15 +42,17 @@ const position = partial<Position>({
   target: null,
   guardsRead: 'known',
 });
-function page(size: string | null = '1') {
+const person: Who = { as: 'person', name: 'TEST', blocked: null };
+function page(size: string | null = '1', somebody = person) {
   const positions = cell<readonly Position[]>({ is: 'loading' }),
     holdings = cell<readonly Holding[]>({ is: 'loading' }),
     quote = still(known(partial<Quote>({ mark: '60', change24h: '0.01' }))),
     coin = still(known(sol)),
     changes = cell<number>({ is: 'known', value: 0, at: 1 }),
+    who = cell<Who>(known(somebody)),
     now = { size };
   const plug = partial<Plug>({
-    who: still(known({ as: 'person' as const, name: 'TEST', blocked: null })),
+    who,
     markets: still(known([partial<Market>({ id: 'SOL-PERP', base: 'SOL', quote: 'USDC', kind: 'perp', priceStep: () => '0.01' })])),
     quotes: still(known({})),
     quote: () => quote,
@@ -82,7 +84,7 @@ function page(size: string | null = '1') {
     await act(async () => root.unmount());
     box.remove();
   };
-  return { positions, holdings, changes, now, box, open, draw, words, end };
+  return { who, positions, holdings, changes, now, box, open, draw, words, end };
 }
 const BAR = '.c-bar > :not(.dots)';
 
@@ -144,6 +146,25 @@ it('shows what can be done once an answer failed', async () => {
   });
   expect(p.words(BAR)).toEqual(['Buy', 'Long', 'Short']);
   await p.end();
+});
+
+// Catches: "reading…" for good, and no "Long", for somebody whose own wallet isn't open in this tab: nothing of theirs is read before they open it,
+// and the way to open it is behind these buttons (#19877).
+it('shows what can be done while their wallet still has to be opened', async () => {
+  const closed: Who = { ...person, blocked: 'TEST', next: { words: 'Open your wallet', wallet: true, start: async () => {} } };
+  for (const [what, bar] of [
+    ['phone', BAR],
+    ['row', '.s-do > :not(.bell)'],
+  ] as const) {
+    const p = page('1', closed);
+    await p.draw(what);
+    expect(p.words(bar)).toEqual(['Buy', 'Long', 'Short']);
+    // Once it is open their answers are on their way, and the places wait for them again.
+    await act(async () => p.who.set(known(person)));
+    expect(p.words(bar)).toContain('reading…');
+    expect(p.words(bar)).not.toContain('Long');
+    await p.end();
+  }
 });
 
 // Catches: "Close half" coming in front of "Close" on the laptop only once its size was read (#19870).

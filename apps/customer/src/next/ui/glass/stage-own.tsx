@@ -35,6 +35,7 @@ import {
   useKnown,
   useMarket,
   usePlug,
+  useStep,
   when,
   whole,
   rough,
@@ -60,7 +61,9 @@ export function Own({ id }: { id: string }): JSX.Element | null {
     a = useAsset(id),
     go = useGo(),
     stranger = useKnown(plug.who)?.as === 'visitor',
-    unread = useCoinUnread(a?.symbol);
+    unread = useCoinUnread(a?.symbol),
+    // Then nothing of theirs is on its way: it waits for them, and the button that opens the wallet is behind these.
+    shut = !!useStep('wallet');
   const lies = usePart(plug.holdings, (all) =>
     a
       ? all
@@ -85,7 +88,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
   const market = p?.market ?? a.main,
     future = p?.market ?? a.future,
     // Whether "Sell" stands before the others hangs on what they own: until that is read, those keep their places free.
-    waits = lies.is === 'loading' && Boolean(a.own || plug.money?.sale),
+    waits = !shut && lies.is === 'loading' && Boolean(a.own || plug.money?.sale),
     both = future ? 'trade its price in both directions' : null,
     act = (w: string, page: Page, t = ''): JSX.Element => (
       <button key={w} type="button" className={t} {...leadsAtOnce(() => go(page))}>

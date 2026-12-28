@@ -31,6 +31,7 @@ import {
   useKnown,
   useMarket,
   usePlug,
+  useStep,
 } from '../columns/kit.tsx';
 import { LateHere } from '../columns/late-here.tsx';
 import { leave, mayLeave, useLeft } from '../columns/left.ts';
@@ -86,7 +87,9 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     p = known(mine),
     blind = mine.is === 'unknown',
     // Nobody is signed in: then nothing of theirs is missing here, and the line below says how to see it.
-    visitor = useKnown(plug.who)?.as === 'visitor';
+    visitor = useKnown(plug.who)?.as === 'visitor',
+    // Then nothing of theirs is on its way: it waits for them, and the button that opens the wallet is behind these.
+    shut = !!useStep('wallet');
   const coins = usePart(plug.owned ?? NONE, (all) => coinOf(all.find((x) => x.asset === a?.symbol))),
     coin = known(coins);
   const inTrading = usePart(plug.holdings, (all) =>
@@ -145,7 +148,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
       ]
     : own.slice(0, PLACES);
   // Which buttons stand here hangs on their trade and on whether they own the coin. Until both are read only those stand that keep their place.
-  const unread = mine.is === 'loading' || (!market && inTrading.is === 'loading' && Boolean(a.own || plug.money?.sale)),
+  const unread = !shut && (mine.is === 'loading' || (!market && inTrading.is === 'loading' && Boolean(a.own || plug.money?.sale))),
     acts = !unread ? bar : mine.is === 'loading' || !a.own ? [] : own.slice(0, 1),
     free = unread ? PLACES - acts.length : 0;
   // A coin they own can have a stop and a target too. Beside a trade in it they stand with what else there is.
