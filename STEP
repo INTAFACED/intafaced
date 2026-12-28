@@ -1,8 +1,7 @@
 const phone = await home('phone');
-const veil = phone.page.getByRole('button', { name: /^show/i }).filter({ visible: true }).first(); if (await veil.count()) await veil.tap();
-for (let n = 0; n < 2; n++) {
+for (let n = 0; n < 3; n++) {
   await phone.page.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' });
   const seen = []; const start = Date.now();
-  while (Date.now() - start < 10000) { const r = await phone.page.evaluate(() => { const top = (re) => { const h = [...document.querySelectorAll('body *')].filter((e) => e.getClientRects().length && re.test((e.innerText || '').trim())).at(-1); return h ? Math.round(h.getBoundingClientRect().top + scrollY) : null; }; const words = (document.body?.innerText || '').includes('safe money is'); return { words, day: top(/^Day$/), add: top(/^Add$/), needs: top(/^What needs you/), trades: top(/^Open trades$/), last: top(/^In the last 24 hours$/) }; }).catch(() => null); if (r && JSON.stringify(seen.at(-1)?.r) !== JSON.stringify(r)) { seen.push({ ms: Date.now() - start, r }); if (seen.length < 6) await phone.snap('move' + n + '-' + seen.length); } await kit.wait(50); }
+  while (Date.now() - start < 9000) { const r = await phone.page.evaluate(() => { const top = (re) => { const h = [...document.querySelectorAll('body *')].filter((e) => e.getClientRects().length && re.test((e.innerText || '').trim())).at(-1); return h ? Math.round(h.getBoundingClientRect().top + scrollY) : null; }; const words = (document.body?.innerText || '').includes('safe money is'); return { words, day: top(/^Day$/), add: top(/^Add$/), needs: top(/^What needs you/), trades: top(/^Open trades$/), last: top(/^In the last 24 hours$/) }; }).catch(() => null); if (r && JSON.stringify(seen.at(-1)?.r) !== JSON.stringify(r)) seen.push({ ms: Date.now() - start, r }); await kit.wait(40); }
   print('MOVES', n, JSON.stringify(seen));
 }
