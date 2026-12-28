@@ -804,6 +804,133 @@ describe('whose money it is', () => {
       ['BTC', '5.96', undefined],
     ]);
   });
+  // Catches: "$0.00 in 24h" beside $9,940.77 in the minute after a new account's first trade had lost $59.23 (#19828). Every sum of it is right by itself, from
+  // now until now, so no type and no other test can tell.
+  it.each([
+    ['the exchange’s record is younger than half a minute', 25, 20, 10],
+    ['its record begins after the trade', 95, 90, 70],
+  ])('says that a new account’s first trade isn’t in the day yet while %s', async (_, came, traded, recorded) => {
+    account('0xann', 'ann', '9940.77');
+    history('0xann');
+    const now = Date.now();
+    const at = (seconds: number) => new Date(now - seconds * 1_000).toISOString();
+    const line = (...of: [number, string][]) => ({ known: true, value: of.map(([seconds, value]) => ({ at: at(seconds), value })) });
+    const recordOf = (pnl: [number, string][], worth: [number, string][]) => {
+      for (const range of ['day', 'week', 'month', 'all'])
+        w.answers.set(`perps-account-history:0xann:${range}`, ok({ pnl: line(...pnl), accountValue: line(...worth) }));
+    };
+    const arrives = (seconds: number) =>
+      w.answers.set(
+        'next-arrivals:0xann',
+        ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '10000', arrivedAt: at(seconds) }]),
+      );
+    const fill = (fillId: string, side: string, price: string, realisedPnl: string | null, venueFee: string, seconds: number) => ({
+      fillId,
+      side,
+      price,
+      realisedPnl,
+      venueFee,
+      venueClientOrderId: null,
+      symbol: 'ETH-PERP',
+      amount: '1',
+      role: 'taker',
+      builderFee: '0',
+      feeAsset: 'USDC',
+      filledAt: at(seconds),
+    });
+    const trades = (seconds: number) =>
+      w.answers.set(
+        'next-fills-all:0xann',
+        ok([fill('b', 'buy', '3056', '-56', '1.63', seconds - 1), fill('a', 'sell', '3000', null, '1.6', seconds)]),
+      );
+    const look = async () => {
+      vi.resetModules();
+      w.readings.clear();
+      const then = await import('./then');
+      return {
+        days: (['everything', 'place'] as const).map((of) => then.change('1D', of).read()),
+        week: then.change('1W', 'everything').read(),
+        fees: then.fees('1D').read(),
+      };
+    };
+    arrives(came);
+    trades(traded);
+    recordOf(
+      [
+        [recorded, '-59.23'],
+        [0, '-59.23'],
+      ],
+      [
+        [recorded, '9940.77'],
+        [0, '9940.77'],
+      ],
+    );
+    const early = await look();
+    for (const one of [...early.days, early.week])
+      expect(one).toMatchObject({ value: { from: '9940.77', to: '9940.77', trading: '0', fees: '0', misses: true } });
+
+    // a minute later the record reaches back to before the trade
+    arrives(130);
+    trades(100);
+    recordOf(
+      [
+        [120, '0'],
+        [0, '-59.23'],
+      ],
+      [
+        [120, '10000'],
+        [0, '9940.77'],
+      ],
+    );
+    const later = await look();
+    for (const one of [...later.days, later.week]) {
+      expect(one).toMatchObject({ is: 'known', value: { from: '10000', to: '9940.77', trading: '-56', fees: '-3.23' } });
+      expect(one).not.toHaveProperty('value.misses');
+    }
+    expect(later.fees).toMatchObject({ value: '-3.23' });
+  });
+  // Catches: "Checking…" for good beside a new account that has done nothing, or whose trades ended at exactly nothing.
+  it.each([
+    ['never traded', []],
+    ['made exactly nothing', [100, 90]],
+  ])('knows that nothing changed for somebody who %s', async (_, seconds) => {
+    account('0xann', 'ann', '10000');
+    history('0xann');
+    const now = Date.now();
+    const at = (ago: number) => new Date(now - ago * 1_000).toISOString();
+    const first = seconds.length ? 120 : 10;
+    const line = (value: string) => ({ known: true, value: [first, 0].map((ago) => ({ at: at(ago), value })) });
+    for (const range of ['day', 'week', 'month', 'all'])
+      w.answers.set(`perps-account-history:0xann:${range}`, ok({ pnl: line('0'), accountValue: line('10000') }));
+    w.answers.set(
+      'next-arrivals:0xann',
+      ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '10000', arrivedAt: at(first + 5) }]),
+    );
+    const flat = {
+      venueClientOrderId: null,
+      symbol: 'ETH-PERP',
+      role: 'maker',
+      price: '3000',
+      amount: '1',
+      venueFee: '0',
+      builderFee: '0',
+    };
+    const fills = seconds.map((ago, i) => ({
+      ...flat,
+      fillId: `${i}`,
+      side: i ? 'buy' : 'sell',
+      feeAsset: 'USDC',
+      realisedPnl: i ? '0' : null,
+      filledAt: at(ago),
+    }));
+    w.answers.set('next-fills-all:0xann', ok(fills.reverse()));
+    const then = await import('./then');
+    for (const of of ['everything', 'place'] as const) {
+      const day = then.change('1D', of).read();
+      expect(day).toMatchObject({ is: 'known', value: { from: '10000', to: '10000', trading: '0', fees: '0' } });
+      expect(day).not.toHaveProperty('value.misses');
+    }
+  });
   // Catches: "Solana −$0.61" for what is left of a coin bought and partly sold that day while its price is missing, as if it were worth nothing: the
   // future has a price, so the past was counted with it (#18673). Under a dollar it passed for a fee that no list shows.
   it('doesn’t know what a time brought in which a coin was bought that has no price now', async () => {
