@@ -1,5 +1,11 @@
 const phone = await home('phone');
-await phone.page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(2500);
-await phone.page.getByRole('button', { name: /^Sign out$/ }).or(phone.page.getByText('Sign out', { exact: true })).last().click(); await kit.wait(2500);
-await phone.snap('phone-signout-ask');
-print((await phone.page.getByRole('button').allInnerTexts()).filter(x=>/sign|back|go/i.test(x)));
+if (!(await phone.page.getByText('Sign out here').count())) { await phone.page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(2000); await phone.page.getByRole('button', { name: 'Sign out', exact: true }).last().click(); await kit.wait(2000); }
+await phone.page.getByRole('button', { name: 'Sign out', exact: true }).last().click(); await kit.wait(7000);
+await phone.page.goto(new URL('/home', phone.page.url()).href); await kit.wait(6000);
+await phone.snap('out-phone-home');
+const box = phone.page.getByRole('combobox').first();
+await box.click(); await kit.wait(2000);
+await phone.snap('out-phone-empty');
+print('phone empty', (await phone.page.getByRole('option').allInnerTexts()).slice(0,8).map(x=>x.replace(/\s+/g,' ')));
+await phone.page.keyboard.type('if btc closes the hour below 47600, buy $500 stop 2%'); await kit.wait(2000);
+print('phone order', (await phone.page.getByRole('option').allInnerTexts()).slice(0,3).map(x=>x.replace(/\s+/g,' '))); await phone.snap('out-phone-order');
