@@ -206,3 +206,36 @@ test('trades that stopped are grey and say how old they are, and no row is added
   expect(document.querySelector('.tape.labels')!.textContent).toMatch(/Time$/);
   expect(mid().textContent).not.toContain('old');
 });
+
+// Catches: a price card inside its box, whose corner its place then counts from, so that beside the chart it stood outside the window (#19880);
+// and one that is an open popover, which switches off the desk's keys, the closing ones too. Types and lint see no layers.
+test('the card of a price is drawn on the desk itself, beside its row, and is no popover', async () => {
+  vi.stubGlobal('innerWidth', 1600);
+  width = 320;
+  const plug = partial<Plug>({
+    ...cheap,
+    account: known({}) as never,
+    positions: known([{ market: pepe.id }]) as never,
+    whatIf: () => ({ positions: [], equity: '1', free: '1', openProfit: '0' }) as never,
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ market: pepe.id, at: () => {}, go: () => {} } as never}>
+          <div className="summit">
+            <div className="box">
+              <Book m={pepe} />
+            </div>
+          </div>
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const row = document.querySelector<HTMLElement>('[data-price="0.003814"]')!;
+  row.getBoundingClientRect = () => new DOMRect(1100, 300, 200, 20);
+  await act(async () => row.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
+  const card = document.querySelector<HTMLElement>('[role="tooltip"]')!;
+  expect(card.parentElement?.className).toBe('summit');
+  expect(card.hasAttribute('popover')).toBe(false);
+  expect([card.style.left, card.style.top]).toEqual(['860px', '245px']);
+});

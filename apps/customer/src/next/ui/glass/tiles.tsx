@@ -211,7 +211,9 @@ function Chosen({ many: n, mine, begins }: Mine): JSX.Element {
   if (!list.length)
     return (
       <Pane className="list-empty" label="Markets">
-        <Title press={() => open('', { k: 'markets' })}>Markets</Title>
+        <Title opens="markets" press={() => open('', { k: 'markets' })}>
+          Markets
+        </Title>
         <div className="list">
           <Why
             what="The markets"

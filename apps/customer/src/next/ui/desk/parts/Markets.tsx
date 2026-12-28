@@ -341,6 +341,7 @@ const WatchRow = memo(function WatchRow({
   return (
     <button
       className={'watchrow ' + (active ? 'selected' : '')}
+      data-goes={`coin ${id}`}
       onClick={() => {
         hide();
         select(id);

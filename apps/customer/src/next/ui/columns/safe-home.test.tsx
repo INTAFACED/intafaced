@@ -162,7 +162,9 @@ async function on([, draw, oneLine]: Place, status: Live<SafeMoneyStatus> | unde
     );
     await look({
       card: () => {
-        const card = box.querySelector('[aria-label="What needs you"]')!;
+        const card = box.querySelector('[aria-label="What needs you"]');
+        // Where nothing has to be read the phone has one line in place of the card (#19867).
+        if (!card) return box.querySelector('.quiet-line')!.textContent!;
         return `${card.querySelector('h2')!.textContent}: ${card.querySelector('.words')!.textContent}`;
       },
       page: () => box.textContent!,
@@ -185,6 +187,8 @@ const CALM = /You can leave it alone|Nothing needs you now/;
 const amountsIn = (words: string): string[] => words.match(/\$[\d,.]*\d/g) ?? [];
 
 describe.each(PLACES)('%s', (...place) => {
+  const line = place[0] === 'Home on the phone',
+    ALONE = line ? 'You can leave it alone' : `You can leave it alone: ${STAYS}`;
   // Catches: "You can leave it alone. 1 auto-close stays at the exchange." beside "No. Your safe money is $8,000 short." (#19781).
   it.each<[string, Safe, string]>([
     ['all of it', SHORT, 'Your safe money is $8,000 short.'],
@@ -207,7 +211,7 @@ describe.each(PLACES)('%s', (...place) => {
   it('says today’s words exactly where it is covered, was never set, or there is none', async () => {
     for (const status of [COVERED, NEVER_SET, null])
       await on(place, status ? still(status) : undefined, ({ card }) => {
-        expect(card()).toBe(`You can leave it alone: ${STAYS}`);
+        expect(card()).toBe(ALONE);
       });
   });
 
@@ -223,10 +227,11 @@ describe.each(PLACES)('%s', (...place) => {
       ]) {
         await act(async () => now.set(one));
         expect(page(), JSON.stringify(one)).not.toMatch(CALM);
-        expect(card(), JSON.stringify(one)).toBe(`What needs you: ${STAYS}`);
+        const reads = one.is === 'loading' || ('value' in one && !!one.value.coming);
+        expect(card(), JSON.stringify(one)).toBe(line && reads ? 'What needs you' : `What needs you: ${STAYS}`);
       }
       await act(async () => now.set(COVERED));
-      expect(card()).toBe(`You can leave it alone: ${STAYS}`);
+      expect(card()).toBe(ALONE);
     });
   });
 
