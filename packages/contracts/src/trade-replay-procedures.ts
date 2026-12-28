@@ -43,6 +43,8 @@ export const replayMarketInfoSchema = z.object({
   markPrice: amount,
   bid: amount,
   ask: amount,
+  makerFeeBps: amount.optional(),
+  takerFeeBps: amount.optional(),
 });
 
 export const replayPositionSchema = z.object({

@@ -137,7 +137,14 @@ export function testRealMarket({ now = Date.now } = {}) {
   const ctxs = (dex) => DEXS[dex].map(([name]) => ctx(name));
   const list = (dex) => [
     {
-      universe: DEXS[dex].map(([name, , szDecimals, maxLeverage]) => ({ name, szDecimals, maxLeverage, marginTableId: maxLeverage })),
+      universe: DEXS[dex].map(([name, , szDecimals, maxLeverage]) => ({
+        name,
+        szDecimals,
+        maxLeverage,
+        marginTableId: maxLeverage,
+        // External: what the exchange names for a stock beside the account's own rate (27 Dec 2026).
+        ...(dex === '' ? {} : { deployerFeeScale: '1.0', growthMode: 'enabled' }),
+      })),
       marginTables: [],
     },
     ctxs(dex),

@@ -3,6 +3,7 @@ import {
   builderFeeOnOrder,
   builderFeeSharesProblem,
   isTriggerEntry,
+  marketFeeRate,
   splitBuilderFee,
   triggerEntryProblem,
   VenueRefusalError,
@@ -332,6 +333,12 @@ export class PracticeEngine {
       const known = this.traded.get(symbolOf(listed.coin));
       if (known) {
         Object.assign(known, practiceMarket(listed));
+        if (!known.feeTerms.known) this.goAway(known, 'what it charges is not known');
+        else if (this.back(known) && known.book) {
+          // Its book and its prices came while it was away, and nobody has judged them yet.
+          this.meetAll(known);
+          this.markAll(known);
+        }
         continue;
       }
       const market: Market = {
@@ -834,10 +841,10 @@ export class PracticeEngine {
   /**
    * A market is back only when both its book and its prices are new, and one whose book nobody needs with its prices. True: it came back just
    * now, so whichever of the two came first is still to be judged. The next one may already have recovered, and a stop or an order it reached
-   * would never know.
+   * would never know. While it isn't known what it charges, it stays away.
    */
   private back(m: Market): boolean {
-    if (!m.away || !m.fresh.prices || (!m.fresh.book && m.followedSince !== null)) return false;
+    if (!m.away || !m.feeTerms.known || !m.fresh.prices || (!m.fresh.book && m.followedSince !== null)) return false;
     m.away = null;
     this.listingChanged();
     return true;
@@ -847,6 +854,8 @@ export class PracticeEngine {
   protected listingChanged(): void {}
 
   protected awayWords(m: Market): string {
+    if (!m.feeTerms.known)
+      return `What ${m.symbol} charges is not known right now. Until it is you can only cancel, and nothing is filled.`;
     return `The live prices of ${m.symbol} are away. Until they are back you can only cancel, and nothing is filled.`;
   }
 
@@ -946,7 +955,10 @@ export class PracticeEngine {
     const { price, size, role } = deal;
     const notional = mul(price, size);
     const tier = tierAt(volumeOf(s.volume, tx.now));
-    const venueFee = deal.free ? ZERO : feeOn(notional, role === 'taker' ? tier.taker : tier.maker);
+    const rate = marketFeeRate({ known: true, value: role === 'taker' ? tier.taker : tier.maker }, m.feeTerms);
+    // Never met: without them the market is away, and nothing but a free takeover is booked there.
+    if (!rate.known && !deal.free) throw new Error(this.awayWords(m));
+    const venueFee = deal.free || !rate.known ? ZERO : feeOn(notional, rate.value);
     const builderFee = o.builderFee ? feeOn(notional, o.builderFee.feeBps) : ZERO;
     const mark = m.prices?.mark ?? price;
     const booked = bookFill(s, m, { side: o.order.side, size, price, fees: add(venueFee, builderFee), at: tx.now, mark });
@@ -971,7 +983,8 @@ export class PracticeEngine {
     };
     tx.fills.push(filledNow);
     const day = dayOf(tx.now);
-    s.volume.set(day, add(s.volume.get(day) ?? ZERO, notional));
+    // External: growth mode takes the same nine tenths off a trade's volume as off a rebate (Hyperliquid's fees page, read 27 Dec 2026).
+    s.volume.set(day, add(s.volume.get(day) ?? ZERO, m.feeTerms.known ? mul(notional, m.feeTerms.value.rebateTimes) : notional));
     for (const old of [...s.volume.keys()].sort().slice(0, -VOLUME_DAYS)) s.volume.delete(old);
     this.creditBuilder(tx, o.builderFee, builderFee);
 

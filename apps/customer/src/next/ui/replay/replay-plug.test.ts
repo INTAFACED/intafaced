@@ -113,6 +113,23 @@ describe('createReplayPlug', () => {
     expect(plug.preview({ do: 'close all' }).fee).toBe('221.4');
   });
 
+  // Catches: the account's own rate shown for a market that charges another, while the run itself takes the market's.
+  it('shows the fee of the market that is traded', () => {
+    const market = SAMPLE.markets[0];
+    if (!market) throw new Error('Missing BTC market');
+    const feeAt = (rates: Pick<typeof market, 'makerFeeBps' | 'takerFeeBps'>) => {
+      const plug = createReplayPlug({
+        scenario: { ...SAMPLE, markets: [{ ...market, bid: '49199', ...rates }] },
+        onDecision: async () => ({ ok: true }),
+      });
+      return plug.preview({ do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
+    };
+    // 2.5 BTC at $49,199 is $122,997.50: 0.045% of it is $55.348875, and 0.09% is twice that.
+    expect(feeAt({}).fee).toBe('55.348875');
+    expect(feeAt({ makerFeeBps: '3', takerFeeBps: '9' }).fee).toBe('110.69775');
+    expect(feeAt({ makerFeeBps: '0.3', takerFeeBps: '0.9' })).toMatchObject({ fee: '11.069775', earns: { amount: '-463.569775' } });
+  });
+
   // Catches: future candles leaking onto the desk chart before the user runs, or send failing to isolate decisions.
   it('hides candles at or after startMs and intercepts confirmed desk decisions cleanly', async () => {
     const received: ReplayDecision[] = [];

@@ -14,6 +14,7 @@ import {
   entryWithExitsProblem,
   atMost,
   isTriggerEntry,
+  marketFeeRates,
   pastPricesOf,
   triggerChangeRule,
   venueClientOrderId,
@@ -160,7 +161,7 @@ import {
   type RealTrade,
 } from './engine.js';
 import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
-import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES, symbolOf } from './market.js';
+import { BPS_PER_X, feeTermsOf, PRICE_SIGNIFICANT_FIGURES, symbolOf } from './market.js';
 import { CANDLE_REACH_MS } from './replay/from-address.js';
 import { ReplayManager } from './replay/manager.js';
 import { arrivesOf, payIn, settle, takeOut, WITHDRAWAL_ARRIVAL_SECONDS, WITHDRAWAL_FEE, withdrawalProblem } from './moves.js';
@@ -290,6 +291,7 @@ const termsOf = (m: Market) =>
     marginModes: lasting<UserVenueMarket['marginModes']>(m.onlyIsolated ? ['isolated'] : ['cross', 'isolated']),
     listedBy: lasting<UserVenueMarket['listedBy']>(m.dex ? { known: true, value: { kind: 'hip3', name: m.dex } } : { known: false }),
     marginTiers: lasting<NonNullable<UserVenueMarket['marginTiers']>>({ known: true, value: m.tiers }),
+    feeTerms: lasting(m.feeTerms),
   });
 
 interface MarketParts extends Pick<UserVenueMarket, 'openInterest' | 'funding'> {
@@ -302,10 +304,8 @@ interface MarketParts extends Pick<UserVenueMarket, 'openInterest' | 'funding'> 
   readonly rows: Map<string, { readonly future: UserVenueMarket; readonly coin: UserVenueMarket | null }>;
 }
 
-const feesOf = (maker: Amount | undefined, taker: Amount | undefined): VenueFeeRates => ({
-  makerFeeBps: known(maker),
-  takerFeeBps: known(taker),
-});
+/** Whoever isn't signed in has no fee tier. */
+const NO_RATES: VenueFeeRates = lasting({ makerFeeBps: UNKNOWN, takerFeeBps: UNKNOWN });
 
 /** Whether two plain values say the same, times included. */
 function same(a: unknown, b: unknown): boolean {
@@ -444,7 +444,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       now: () => this.clock().getTime(),
       listedCoins: () => {
         const stored = this.store.listing();
-        return stored.length > 0 ? stored : this.options.markets;
+        return (stored.length > 0 ? stored : this.options.markets).filter((c) => feeTermsOf(c).known);
       },
       reads: options.addresses ?? null,
       history: this.options.history,
@@ -601,8 +601,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       const parts = this.partsOf(m, nextFundingAt, home(m.coin));
       let rows = parts.rows.get(key);
       if (!rows) {
-        const future = this.futureMarket(m, parts, feesOf(tier?.maker, tier?.taker));
-        const coin = isOwnable(m.coin) ? this.coinMarket(m, future, feesOf(tier?.coinMaker, tier?.coinTaker)) : null;
+        const future = this.futureMarket(m, parts, tier ? marketFeeRates(futuresRates(tier), m.feeTerms) : NO_RATES);
+        const coin = isOwnable(m.coin) ? this.coinMarket(m, future, tier ? coinRates(tier) : NO_RATES) : null;
         parts.rows.set(key, (rows = { future, coin }));
       }
       list.push(rows.future);
@@ -693,7 +693,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       lotSize: m.lot,
       makerFeeBps: fees.makerFeeBps,
       takerFeeBps: fees.takerFeeBps,
-      feeTerms: FEE_TERMS,
+      feeTerms: terms.feeTerms,
       status: live ? 'trading' : 'cancel_only',
       maxOrderQty: null,
       maxOrderNotional: null,
@@ -732,6 +732,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       maxLeverageBps: null,
       makerFeeBps: fees.makerFeeBps,
       takerFeeBps: fees.takerFeeBps,
+      feeTerms: FEE_TERMS,
       markRule: COIN_MARK_RULE,
       openInterest: UNKNOWN,
       contractSize: UNKNOWN,
@@ -1129,13 +1130,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const later = rests ? sub(amount, filled) : ZERO;
 
     const refusal = this.wouldRefuse(state, intent, far);
-    const tier = tierAt(volumeOf(state.volume, this.clock()));
+    const rates = marketFeeRates(this.ratesOf(state), m.feeTerms);
     const feesAt = (taker: Amount, maker: Amount): Amount =>
       add(
         now.reduce((sum, t) => add(sum, feeOn(mul(t.price, t.size), taker)), ZERO),
         later === ZERO ? ZERO : feeOn(mul(price, later), maker),
       );
-    const venueFee = feesAt(tier.taker, tier.maker);
+    const venueFee = rates.takerFeeBps.known && rates.makerFeeBps.known ? feesAt(rates.takerFeeBps.value, rates.makerFeeBps.value) : null;
     const builderBps = intent.builderFee?.feeBps ?? ZERO;
     const builderFee = feesAt(builderBps, builderBps);
 
@@ -1150,9 +1151,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       kind: 'perpetual',
       lock: { asset: ASSET, amount: initialMargin },
       role: filled !== ZERO || !rests ? 'taker' : 'maker',
-      venueFee: { known: true, value: { asset: ASSET, amount: venueFee } },
+      venueFee: venueFee === null ? { known: false } : { known: true, value: { asset: ASSET, amount: venueFee } },
       builderFee: { known: true, value: { asset: ASSET, amount: builderFee } },
-      rates: this.ratesOf(state),
+      rates,
       ...(waits ? { atTrigger: { holds: { known: true, value: ZERO } } } : {}),
       fill: waits
         ? { known: false }
@@ -1174,13 +1175,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         leverageBps: x * BPS_PER_X,
         marginMode: mode,
         initialMargin: { known: true, value: initialMargin },
-        liquidationPrice: refusal
-          ? { known: false }
-          : this.liquidationWith(state, m, {
-              side,
-              parts: later === ZERO ? now : [...now, { price, size: later, mark: price }],
-              fees: add(venueFee, builderFee),
-            }),
+        liquidationPrice:
+          refusal || venueFee === null
+            ? { known: false }
+            : this.liquidationWith(state, m, {
+                side,
+                parts: later === ZERO ? now : [...now, { price, size: later, mark: price }],
+                fees: add(venueFee, builderFee),
+              }),
       },
     });
   }
@@ -1925,9 +1927,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.about({ no }, { cancelsAt, lastFired });
   }
 
+  /** The account's own rates, before a market's terms. */
   private ratesOf(s: AccountState): VenueFeeRates {
-    const { maker, taker } = tierAt(volumeOf(s.volume, this.clock()));
-    return { makerFeeBps: { known: true, value: maker }, takerFeeBps: { known: true, value: taker } };
+    return futuresRates(tierAt(volumeOf(s.volume, this.clock())));
   }
 
   async feeStatus(account: UserVenueAccount | null): Promise<AsOf<VenueFeeStatus>> {
@@ -1940,7 +1942,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         ? {
             tierName: tierAt(volume).name,
             volume: { known: true, value: volume },
-            spot: coinRates(volume),
+            spot: coinRates(tierAt(volume)),
             perpetual: this.ratesOf(s),
             tierUpdatedAt: null,
           }
@@ -2327,8 +2329,12 @@ function neverPriced(outcome: VenueSubmitOutcome): boolean {
   return outcome.legs !== undefined && outcome.legs.length > 0 && outcome.legs.every(neverPriced);
 }
 
-function coinRates(volume: Amount): VenueFeeRates {
-  const { coinMaker, coinTaker } = tierAt(volume);
+const futuresRates = ({ maker, taker }: Pick<ReturnType<typeof tierAt>, 'maker' | 'taker'>): VenueFeeRates => ({
+  makerFeeBps: { known: true, value: maker },
+  takerFeeBps: { known: true, value: taker },
+});
+
+function coinRates({ coinMaker, coinTaker }: Pick<ReturnType<typeof tierAt>, 'coinMaker' | 'coinTaker'>): VenueFeeRates {
   return { makerFeeBps: { known: true, value: coinMaker }, takerFeeBps: { known: true, value: coinTaker } };
 }
 

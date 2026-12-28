@@ -29,6 +29,9 @@ export interface ReplayMarketInfo {
   readonly markPrice: Amount;
   readonly bid: Amount;
   readonly ask: Amount;
+  /** What this market charges the account at that minute. Without them it is the account's own rate. */
+  readonly makerFeeBps?: Amount;
+  readonly takerFeeBps?: Amount;
 }
 
 /** An open position at T0, during playback, or at T0 + 10 minutes. */

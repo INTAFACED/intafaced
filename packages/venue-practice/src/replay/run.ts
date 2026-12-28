@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { abs, add, compare, div, formatAmount, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  marketFeeRate,
   VenueRefusalError,
   venueClientOrderId,
   type PlaceUserOrderIntent,
@@ -21,6 +22,7 @@ import { atLeastZero, entryPriceOf, hourOf, moneyIn, settingOf, type PlacedOrder
 import type { AccountChange } from '../change.js';
 import { ASSET, crossesTrigger, isolatedMarginLimits, PracticeEngine, toMoney, type Market } from '../engine.js';
 import { dayOf, tierAt } from '../fees.js';
+import type { PracticeMarket } from '../market.js';
 import { PracticeStore } from '../store.js';
 import {
   downToStep,
@@ -284,7 +286,8 @@ class ReplayEngine extends PracticeEngine {
     };
   }
 
-  marketInfos(): readonly ReplayMarketInfo[] {
+  marketInfos(no: number): readonly ReplayMarketInfo[] {
+    const own = this.feeRates(no);
     return [...this.traded.values()]
       .sort((a, b) => a.symbol.localeCompare(b.symbol))
       .map((m) => ({
@@ -298,6 +301,7 @@ class ReplayEngine extends PracticeEngine {
         markPrice: m.prices?.mark ?? ZERO,
         bid: m.book?.bids[0]?.price ?? m.prices?.mark ?? ZERO,
         ask: m.book?.asks[0]?.price ?? m.prices?.mark ?? ZERO,
+        ...ratesIn(m, own),
       }));
   }
 
@@ -651,6 +655,15 @@ class ReplayEngine extends PracticeEngine {
   }
 }
 
+function ratesIn(
+  { feeTerms }: PracticeMarket,
+  own: { readonly makerFeeBps: Amount; readonly takerFeeBps: Amount },
+): Pick<ReplayMarketInfo, 'makerFeeBps' | 'takerFeeBps'> {
+  const maker = marketFeeRate({ known: true, value: own.makerFeeBps }, feeTerms);
+  const taker = marketFeeRate({ known: true, value: own.takerFeeBps }, feeTerms);
+  return { ...(maker.known ? { makerFeeBps: maker.value } : {}), ...(taker.known ? { takerFeeBps: taker.value } : {}) };
+}
+
 export function describeDecision(decision: ReplayDecision): string {
   if (decision === null) return 'Do nothing';
   const coin = (sym: string) => sym.replace(/-PERP$/, '');
@@ -710,7 +723,7 @@ export function buildPublicScenario(scenario: ReplayScenarioInternal): ReplaySce
       startMs: scenario.startMs,
       endMs: scenario.endMs,
       primaryMarket: scenario.primaryMarket,
-      markets: engine.marketInfos(),
+      markets: engine.marketInfos(no),
       leadCandles: scenario.leadCandles,
       startEquity: snap.equity,
       startCash: snap.cash,
