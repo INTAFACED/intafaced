@@ -12,7 +12,16 @@ const onPicture = async () => {
   return { appThere };
 };
 const after = async () => { await kit.wait(HOLD + 4000); return { path: new URL(page.url()).pathname + new URL(page.url()).search.replace(/[0-9a-f-]{20,}/g, '…'), dialogs: await page.locator('dialog[open], [role=dialog]:visible, [role=alertdialog]:visible').count(), over: await page.evaluate(() => performance.getEntriesByName('desk-frame-last-over').length) }; };
-await page.goto(new URL('/home', page.url()).href); await kit.wait(14000);
-let pts = await points(); print('note:', Boolean(pts), 'named:', pts?.filter((p) => p.name).length, 'without a name:', pts?.filter((p) => !p.name).length, pts?.slice(0, 30).map((p) => `${p.name}@${Math.round(p.x)},${Math.round(p.y)}`).join('; '));
-globalThis.pts = pts; await holds(page);
-print(await onPicture()); await t.snap('laptop-on-picture');
+await holds(page);
+const tryPress = async (label, pick) => {
+  await page.goto(new URL('/home', page.url()).href); await kit.wait(HOLD + 9000);
+  const pts = await points(); const p = pts && pick(pts); if (!p) return print(label, 'no such control in the note', Boolean(pts));
+  const before = await onPicture(); await page.mouse.click(p.x, p.y); await kit.wait(300); await t.snap('laptop-pressed-' + label);
+  const still = await page.evaluate(() => performance.getEntriesByName('desk-frame-last-over').length === 0);
+  print(label, '| app controls at the press:', before.appThere, '| picture still up:', still, '| then:', await after()); 
+};
+await tryPress('markets', (a) => a.find((p) => p.name?.startsWith('markets ')));
+await tryPress('search', (a) => a.find((p) => p.name?.startsWith('search')));
+await tryPress('coin', (a) => a.find((p) => p.name?.startsWith('coin ')));
+await tryPress('add-money', (a) => a.find((p) => !p.name && p.y > 70 && p.y < 120));
+await page.unroute('**/assets/page-*.js');
