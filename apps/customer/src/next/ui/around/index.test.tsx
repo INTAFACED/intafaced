@@ -105,7 +105,7 @@ it('leads through every page and back again, and ends at the desk', async () => 
   await press('Get started');
   for (const [i, page] of PAGES.entries()) {
     expect(headline()).toEqual([page.headline]);
-    if (page.film) expect(played.at(-1)).toBe(page.shows);
+    if (page.film?.files.length) expect(played.at(-1)).toBe(page.shows);
     await press(i === PAGES.length - 1 ? 'Back' : 'Continue');
   }
   for (const page of PAGES.slice(0, -1).reverse()) {
@@ -172,3 +172,18 @@ it.each(['refuses', 'hangs', 'breaks', 'reduced motion'] as const)(
     if (how === 'reduced motion') expect(fetch).not.toHaveBeenCalled();
   },
 );
+
+// Catches: a desk that stays over everything, or drawn smaller, after it stood in the window.
+it.each(['Escape', 'Open desk'])('leaves nothing on the desk that stood in the window when it ends with %s', async (how) => {
+  const page = PAGES.findIndex((one) => one.tries) + 1;
+  await opens(page);
+  await wait(600);
+  const desk = document.querySelector<HTMLElement>('.summit')!;
+  if (!PAGES[page - 1]!.film) expect(desk.style.transform).toContain('scale');
+  if (how === 'Escape') await key(how);
+  else for (let i = page; i <= PAGES.length; i++) await press(i === PAGES.length ? how : 'Continue');
+  await wait(400);
+  expect(around.read()).toBeNull();
+  expect(desk.style.cssText).toBe('');
+  expect(desk.className).toBe('summit');
+});

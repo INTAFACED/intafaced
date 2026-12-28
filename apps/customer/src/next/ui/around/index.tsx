@@ -81,6 +81,7 @@ function Film({
   drawn,
   hand,
   words,
+  asks,
 }: {
   page: Page;
   reel: Reel;
@@ -89,6 +90,7 @@ function Film({
   drawn: () => void;
   hand: { current: Hand | null };
   words: () => HTMLElement | null;
+  /** They press an answer in its finished picture. */ asks: (words: string) => void;
 }): JSX.Element {
   const video = useRef<HTMLVideoElement>(null),
     [stands, is] = useState<Stands>(comes() ? 'waits' : 'still'),
@@ -249,6 +251,20 @@ function Film({
           tell(null);
         }}
       />
+      {on && ((stands === 'rests' && !paused.current) || stands === 'still')
+        ? page.tries?.map(({ words: one, at }) =>
+            at ? (
+              <button
+                key={one}
+                type="button"
+                className="ar-answer"
+                aria-label={one || 'Search'}
+                style={{ left: at[0], top: at[1], width: at[2], height: at[3] }}
+                onClick={() => asks(one)}
+              />
+            ) : null,
+          )
+        : null}
       <button type="button" className="ar-again" hidden={!offers} tabIndex={offers ? 0 : -1} onClick={() => hand.current?.turn()}>
         <svg
           width="12"
@@ -310,7 +326,7 @@ export default function Around(): JSX.Element {
   // Their own desk stands in the window where no film does, and from the first thing they say themselves.
   const living = useRef<ReturnType<typeof stands> | null>(null),
     told = PAGES[at - 1],
-    [says_, said] = useState(-1);
+    [says_, said] = useState('');
   const lives = useCallback(async (): Promise<HTMLElement | null> => {
     const desk = await deskComes(),
       slot = films.current;
@@ -329,10 +345,17 @@ export default function Around(): JSX.Element {
     },
     [at, lives],
   );
+  const asks = useCallback(
+    (words: string) => {
+      said(words);
+      void tries(words);
+    },
+    [tries],
+  );
   const here = useRef(at);
   useLayoutEffect(() => {
     here.current = at;
-    said(-1);
+    said('');
     if (!told || told.film) return;
     hand.current = null;
     see(at);
@@ -357,10 +380,9 @@ export default function Around(): JSX.Element {
     if (!desk || !from) return around.over();
     const there = living.current !== null;
     around.leaves();
-    const growing = grows(desk, placeOf(from), ROUND * large(), there);
     living.current?.();
     living.current = null;
-    await growing;
+    await grows(desk, placeOf(from), ROUND * large(), there);
     // The keyboard goes on where a desk begins.
     const now = document.activeElement,
       lost = !now || now === document.body || !!root.current?.contains(now);
@@ -488,6 +510,7 @@ export default function Around(): JSX.Element {
                     drawn={drawn}
                     hand={hand}
                     words={wordsOf}
+                    asks={asks}
                   />
                 ) : null,
               )}
@@ -512,18 +535,10 @@ export default function Around(): JSX.Element {
                       </button>
                     ))}
                   </div>
-                  {one.tries ? (
+                  {one.tries?.some((it) => !it.at) ? (
                     <div className="ar-tries">
-                      {one.tries.map((words, n) => (
-                        <button
-                          key={words}
-                          type="button"
-                          className={n === says_ ? 'said' : undefined}
-                          onClick={() => {
-                            said(n);
-                            void tries(words);
-                          }}
-                        >
+                      {one.tries.map(({ words }) => (
+                        <button key={words} type="button" className={words === says_ ? 'said' : undefined} onClick={() => asks(words)}>
                           {words}
                         </button>
                       ))}
@@ -549,7 +564,8 @@ export default function Around(): JSX.Element {
                   <button type="button" className="ar-quiet" onClick={() => void goes()}>
                     Skip
                   </button>
-                  <div className="ar-dots" role="img" aria-label={`Page ${Math.max(1, at)} of ${PAGES.length}`}>
+                  <div className="ar-dots" role="img" aria-label={`Page ${at + 1} of ${PAGES.length + 1}`}>
+                    <u />
                     {PAGES.map((one, i) => (
                       <u key={one.id} className={i + 1 === at ? 'on' : undefined} />
                     ))}

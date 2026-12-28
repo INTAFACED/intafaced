@@ -1,4 +1,12 @@
 /** What the window shows, page by page: its words, and the film each of them goes with. The films are the real app with an example account. */
+import deskAv1 from './films/desk.av1.bin?url';
+import deskH264 from './films/desk.h264.bin?url';
+import deskFirst from './films/desk.first.webp?url';
+import deskLast from './films/desk.last.webp?url';
+import searchLast from './films/search.last.webp?url';
+import homeLast from './films/home.last.webp?url';
+import tradesLast from './films/trades.last.webp?url';
+
 export interface Step {
   readonly title: string;
   readonly line: string;
@@ -16,7 +24,12 @@ export interface Page {
   /** Without one their own living desk stands in its place. */
   readonly film?: Film;
   /** What they may say themselves, in the desk's real search line. Each works for whoever has no account. */
-  readonly tries?: readonly string[];
+  readonly tries?: readonly Try[];
+}
+export interface Try {
+  readonly words: string;
+  /** Where its answer stands in the film's finished picture, in points from its corner: x, y, width, height. Pressed there, it is asked for real. */
+  readonly at?: readonly [number, number, number, number];
 }
 export interface Film {
   /** Smallest first. The first one that this machine plays without effort is taken. */
@@ -25,6 +38,8 @@ export interface Film {
   readonly first: string;
   readonly last: string;
 }
+/** No film yet: its finished picture alone. */
+const still = (last: string): Film => ({ files: [], first: last, last });
 const of = (av1: string, h264: string, first: string, last: string): Film => ({
   files: [
     { type: 'video/mp4; codecs="av01.0.13M.08"', src: av1 },
@@ -33,10 +48,6 @@ const of = (av1: string, h264: string, first: string, last: string): Film => ({
   first,
   last,
 });
-import deskAv1 from './films/desk.av1.bin?url';
-import deskH264 from './films/desk.h264.bin?url';
-import deskFirst from './films/desk.first.webp?url';
-import deskLast from './films/desk.last.webp?url';
 
 export const PAGES: readonly Page[] = [
   {
@@ -55,10 +66,36 @@ export const PAGES: readonly Page[] = [
   },
   {
     id: 'search',
-    headline: 'Just type it',
-    line: 'One line finds, builds and\nanswers. Try one.',
+    headline: 'One line for the whole desk',
+    line: 'Press ⌘K anywhere. Type a few words or paste a trade idea.',
     steps: [],
-    shows: 'Your own desk, with live prices.',
-    tries: ['gold', '10 charts majors 15m', 'btc 1m 15m 4h with book'],
+    shows:
+      'The search line, and under it what each sentence brought: ten charts, a trade idea pasted from a chat with its risk worked out, the same trade after its stop was moved, gold, Bitcoin at three times beside its order book, and what a fall would cost.',
+    film: still(searchLast),
+    tries: [
+      { words: '', at: [12, 12, 1016, 46] },
+      { words: '10 charts majors 15m', at: [0, 58, 1040, 128] },
+      { words: '🚀 LONG $ETH SL 1,509 TP 1,580 risk $100', at: [0, 186, 310, 252] },
+      { words: 'long eth risk $100 stop 1492 target 1580', at: [310, 186, 730, 252] },
+      { words: 'gold', at: [0, 438, 239, 174] },
+      { words: 'btc 1m 15m 4h with book', at: [239, 438, 510, 174] },
+      { words: 'what if btc -10% eth +5%', at: [749, 438, 291, 174] },
+    ],
+  },
+  {
+    id: 'home',
+    headline: 'Everything you have, in one place',
+    line: 'Move along the line to see what you’d gain or lose, and which trades would close.',
+    steps: [],
+    shows: 'Home. A hand moves along one line, and what everything is worth, every open trade and every coin answer at once.',
+    film: still(homeLast),
+  },
+  {
+    id: 'trades',
+    headline: 'It knows your trades',
+    line: 'Paste your Hyperliquid address. Look only. Shown: an example.',
+    steps: [],
+    shows: 'A public address is pasted, and all of its open trades stand on the desk, each with its entry, its stop and its target.',
+    film: still(tradesLast),
   },
 ];

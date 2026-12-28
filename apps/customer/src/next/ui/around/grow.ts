@@ -62,10 +62,12 @@ export function stands(desk: HTMLElement, at: () => Place, round: () => number):
       Object.assign(style, { zIndex: '95', transformOrigin: '0 0', transform, clipPath });
     };
   lie();
+  desk.classList.add('in-around');
   if (!calm()) desk.animate({ opacity: [0, 1] }, { duration: 260, easing: 'ease-out' });
   addEventListener('resize', lie);
   const goes = (): void => {
     removeEventListener('resize', lie);
+    desk.classList.remove('in-around');
     for (const one of ['z-index', 'transform-origin', 'transform', 'clip-path']) style.removeProperty(one);
   };
   return (slowly = false) => {
