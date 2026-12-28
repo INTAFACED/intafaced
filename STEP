@@ -27,7 +27,6 @@ const queued = async (name, btn, gaps) => {
     for (let i=0;i<3 && (await state()).length>before;i++) { await page.locator('.sh.on button[aria-label="Close this page"]').last().tap(); await page.waitForTimeout(1500); }
   }
 };
-await queued('Home trade row', () => page.locator('.ph .home button:visible', {hasText:/BTC[\s\S]*Long/}).first(), [90,160,220,300]);
 const probe = () => page.evaluate(()=>{ window.__p=[]; const t0={v:0};
   const lit=()=>document.querySelector('[data-down]')?(document.querySelector('[data-down]').innerText||'').replace(/\n/g,' ').slice(0,20):null;
   const n=()=>document.querySelectorAll('.sh.on').length;
@@ -42,7 +41,7 @@ const press = async (name, btn, how) => {
   print(name+' '+how+': '+(await page.evaluate(()=>window.__p)).map(q=>'#'+q.f+' '+q.ms+'ms lit='+q.lit+' sheets+'+q.sheets).join(' ; '));
   for (let i=0;i<3 && (await state()).length;i++) { await page.locator('.sh.on button[aria-label="Close this page"]').last().tap(); await page.waitForTimeout(1500); }
 };
-await cdp.send('Emulation.setCPUThrottlingRate',{rate:4});
+await cdp.send('Emulation.setCPUThrottlingRate',{rate:1});
 await page.waitForTimeout(2000);
 const hb = () => page.locator('.ph .presses button:visible', {hasText:/^Buy$/}).first();
 await press('Home Buy', hb, 'finger');
