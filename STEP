@@ -1,12 +1,6 @@
-const flat = (s) => s.replace(/\s+/g, ' ');
-const hit = (s) => (s.match(/.{0,60}(no answer|didn’t go through|never reached|Don.t send).{0,80}/gi) ?? []).join(' || ') || 'NOTHING about the order';
 const ph = await home('phone'); const p = ph.page;
-await ph.page.goto(kit.PUBLIC + '/coin/SOL'); await kit.settlePage(p);
-globalThis.lostC = await lose(p);
-try { print(await ph.long('SOL', 500, { stop: false })); } catch (e) { print('as wanted: ' + String(e.message).slice(0, 120)); }
-await p.goto(kit.PUBLIC + '/coin/SOL'); await kit.settlePage(p); await kit.wait(5000);
-print('coin, waiting:', hit(flat(await p.locator('body').innerText()))); print(await ph.snap('coin-a-waiting'));
-lostC.go(); await kit.wait(9000);
-print('coin, answered:', hit(flat(await p.locator('body').innerText()))); print(await ph.snap('coin-b-answered'));
-await p.goto(kit.PUBLIC + '/home'); await kit.settlePage(p); await kit.wait(3000);
-print('home:', hit(flat(await p.locator('body').innerText())));
+await p.goto(kit.PUBLIC + '/coin/SOL'); await kit.settlePage(p); await kit.wait(3000);
+print('SHEET', (await p.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 700));
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await kit.settlePage(page); await kit.wait(1500);
+print('strip', (await page.locator('.workArea').innerText()).replace(/\s+/g, ' ').match(/.{0,30}SOL long.{0,160}/)?.[0], new Date().toISOString());
+print(await t.snap('small-3-desk'));
