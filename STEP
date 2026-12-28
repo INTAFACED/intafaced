@@ -1,10 +1,7 @@
-t = await home('laptop'); page = t.page;
-let rec = '';
-page.on('response', async (r) => { try { const x = await r.text(); const i = x.indexOf('"ignored"'); if (i > 0 && r.url().includes('money.safe') && r.request().method()==='GET') rec = x.slice(i, x.indexOf('}', i)+1); } catch {} });
-const fresh = async () => { rec=''; await page.reload(); await page.getByText('In the last 24 hours').first().waitFor({timeout:60000}); await page.waitForTimeout(12000); return rec.split(',').slice(-2).join(','); };
-print('before: ' + await fresh());
-await t.go('/');
-await t.long('SOL', 140000, { leverage: 20, stop: false });
-await page.waitForTimeout(12000); await t.snap('receipt-open');
-await page.keyboard.press('Escape'); await page.waitForTimeout(8000); await t.snap('receipt-closed');
-print('after one Escape on the receipt: ' + await fresh());
+const sol = (ms=30000) => page.getByText(/SOL’s worst day this year/).first().waitFor({ timeout: ms }).then(() => true, () => false);
+await t.go('/'); await t.close('SOL'); 
+await t.long('SOL', 130000, { leverage: 20, stop: false });
+await page.waitForTimeout(8000);
+print('desk, new trade after the put-away one, no reload: strip says it = ' + await sol()); await t.snap('desk-new');
+await t.go('/'); print(await t.close('SOL'));
+await t.safe(0).catch(()=>{});
