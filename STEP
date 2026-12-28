@@ -1,0 +1,5 @@
+await t.long('BTC', 4000, { stop: 58000, target: 63000 });
+for (const [q, name] of [['what does a trade cost', 'fees'], ['what did I pay in fees', 'paid'], ['what would a $1,000 trade cost me', 'thousand'], ['what are the fees', 'thefees'], ['what would a 10% drop in BTC cost me', 'btc'], ['what if btc falls 10%', 'btc-if']]) {
+  await t.page.goto(kit.PUBLIC + '/home'); await t.settle();
+  print(q); await t.ask(q).then(print, () => print('it opened on the page')); await t.snap(name);
+}
