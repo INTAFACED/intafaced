@@ -1,3 +1,5 @@
-await page.getByText('Isolated').click(); await page.waitForTimeout(800);
-await t.snap('desk-iso');
-print(await page.getByText(/(Cross|Isolated) ·/).allInnerTexts());
+await page.keyboard.press('Escape');
+await t.go('/trade/SOL-PERP').catch(e=>print(e.message.slice(0,200)));
+await page.waitForTimeout(1500);
+await t.snap('desk-sol');
+print(page.url().replace(/.*\.com/,''), await page.getByText(/(Cross|Isolated) ·/).allInnerTexts());
