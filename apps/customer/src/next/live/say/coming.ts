@@ -70,7 +70,9 @@ export function createComing(load: () => Promise<Whole>) {
       (came) => {
         whole = came;
         ends();
-        for (const one of [...arrival]) one();
+        // Who hears it may leave and come back meanwhile.
+        const all = [...arrival];
+        for (const one of all) one();
         tell();
         early = false;
       },
