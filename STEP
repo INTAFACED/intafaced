@@ -1,6 +1,2 @@
-await t.go('/'); await page.waitForTimeout(6000);
-await t.snap('laptop-before-remote');
-const p = await home('phone');
-print(await p.long('ETH', 500, { stop: false }));
-await page.bringToFront(); await page.waitForTimeout(12000);
-await t.snap('laptop-after-remote');
+await page.waitForTimeout(2000);
+await t.snap('laptop-later');
