@@ -1,11 +1,10 @@
 const p=await open('phone'), pg=p.page;
-await pg.getByRole('button',{name:'Tell me at a price'}).click(); await pg.waitForTimeout(1500);
-const txt=async()=>(await pg.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(-450);
-print(await txt()); await p.snap('phone-form');
+const txt=async()=>(await pg.getByRole('dialog').last().innerText()).replace(/\n+/g,' | ').slice(-400);
+const del=/notify\.(delete|remove|cancel)\w*/;
 let rel; const g=new Promise(r=>rel=r);
-await pg.route(/notify\.createAlert/, async route=>{ await g; await route.continue(); });
-await pg.getByRole('button',{name:/Set it/}).last().click(); await pg.waitForTimeout(1200);
-print('saving:', await txt()); await p.snap('phone-saving');
-rel(); await pg.waitForTimeout(4000);
-print('set:', await txt()); await p.snap('phone-set');
+await pg.route(del, async route=>{ await g; await route.fulfill({status:400,contentType:'application/json',body:JSON.stringify([{error:{message:'no',code:-32600,data:{code:'BAD_REQUEST',httpStatus:400}}}])}); });
+await pg.getByRole('button',{name:'Take it away'}).last().click(); await pg.waitForTimeout(1200);
+print('leaving:', await txt()); await p.snap('phone-leaving');
+rel(); await pg.waitForTimeout(3000);
+print('refused:', await txt()); await p.snap('phone-leave-refused');
 await pg.unrouteAll({behavior:'wait'});
