@@ -1,2 +1,1 @@
-print(await page.evaluate(()=>[...document.querySelectorAll('.c-alike')].map(e=>e.clientWidth+' '+e.outerHTML.slice(0,1500)).join('\n')||'no alike'));
-print(await t.snap('sp500-later'));
+print(await page.evaluate(()=>JSON.stringify([...new Set(performance.getEntriesByType('resource').map(r=>r.name.replace(/^https:\/\/[^/]*/,'').slice(0,120)).filter(x=>/api|daily|hist|board/i.test(x)))].slice(0,80),null,0)));
