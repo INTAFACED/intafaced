@@ -1,5 +1,10 @@
-await page.getByRole('combobox',{name:'Search or say what to do'}).click();
-await page.keyboard.press('Control+A');
-await page.keyboard.type('tell me when btc reaches 55000',{delay:20}); await page.waitForTimeout(2500);
-print((await page.locator('body').ariaSnapshot()).slice(0,2500));
+const log=[]; page.on('request',r=>{ if(/createAlert|updateAlert|deleteAlert|removeAlert|cancelAlert/.test(r.url())) log.push(r.url().split('/trpc/')[1]?.slice(0,40)+' '+(r.postData()||'').slice(0,90)); });
+page.__log=log;
+await page.route(/notify\.createAlert/, async route=>{ await new Promise(r=>setTimeout(r,7000)); await route.continue(); });
+await page.keyboard.press('Enter'); await page.waitForTimeout(800);
+print('after enter', (await page.locator('body').ariaSnapshot()).match(/.*(sav|Tells|told|Set).*/gi)?.slice(0,8));
+await t.snap('k-saving');
+await page.keyboard.press('Escape');
+await page.getByRole('button',{name:/Tells you/}).first().click(); await page.waitForTimeout(1500); await t.draws(20);
+print((await page.locator('body').ariaSnapshot()).match(/.*(sav|Tell|told|Set it|Your alerts|alert|BTC|55,000).*/gi)?.slice(0,40));
 await t.snap('form');
