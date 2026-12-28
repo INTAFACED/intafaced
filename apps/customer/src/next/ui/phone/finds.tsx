@@ -29,7 +29,7 @@ import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, 
 import { useAskedMove } from '../glass/if-asked.ts';
 import { Track } from '../glass/parts.tsx';
 import { GoIs } from '../glass/read-told.tsx';
-import { formsOf } from '../glass/stage-ask.ts';
+import { asksNext, formsOf } from '../glass/stage-ask.ts';
 import { DraftSum, MoneySum, WhatSum } from '../glass/sums.tsx';
 import { turn } from '../glass/tuner-state.ts';
 import { useWould } from '../glass/would.ts';
@@ -145,7 +145,7 @@ export function Finds({
   const query = typed.open && on?.id !== 'question' ? typed.text : '',
     time = useAskedTime(plug, query),
     words = useKept([typed.open, typed.text, typed.rows, time], () =>
-      exact >= 0 || !typed.open ? null : asked(plug, typed.text, understood(typed.rows), typed.rows[0]),
+      (exact >= 0 && !asksNext(said)) || !typed.open ? null : asked(plug, typed.text, understood(typed.rows), typed.rows[0]),
     ),
     home = room === 'home' && !under && !covered,
     asks = useAskedMove(times.line.shows ?? plug, query),

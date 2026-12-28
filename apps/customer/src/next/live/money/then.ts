@@ -775,13 +775,24 @@ const dayBegan = perKey((of) =>
     return { ...now, value: unread(now.value, '1D') === null ? { first, past: now.value } : null };
   }),
 );
+/**
+ * What changed from the first moment of a range until now, and whether they traded in the last 24 hours but not after it. The exchange's record of a new
+ * account can be younger than that trade, or so young that only this very moment is left of it: from now until now nothing changed, just after
+ * somebody lost $59.23 (a walk, 28 Dec 2026). What lies in the hole where the day itself begins is of yesterday, for every account.
+ */
+function changeFrom(get: Get, key: string, [first, last]: readonly [Moment, Moment], note: string | null): Change {
+  const on = get(ground(key));
+  const from = last.t - LONG['1D'] + HOLE['1D'];
+  const misses = has(on) && on.value.in.moved.some(({ kind, at }) => (kind === 'perp' || kind === 'spot') && at > from && at <= first.t);
+  return { ...changeOf(first, last, note), ...(misses ? { misses } : {}) };
+}
 const lastDay = perKey((of) =>
   derive((get): Answer<Change | null> => {
     if (!isHere(get, beganBy('1D'))) return LOADING;
     const day = get(dayBegan(of));
     if (!has(day) || day.value === null) return day as Answer<null>;
     const { first, past } = day.value;
-    return { ...day, value: changeOf(first, past.moments.at(-1)!, past.note) };
+    return { ...day, value: changeFrom(get, `1D ${of}`, [first, past.moments.at(-1)!], past.note) };
   }),
 );
 /**
@@ -820,7 +831,7 @@ const changes = perKey((key) =>
     // prices that are still on their way aren't missing
     if (why !== null) return now.value.waiting ? LOADING : { missing: 'unread', why };
     const rows = within(now.value, range);
-    return { ...now, value: changeOf(rows[0]!, rows.at(-1)!, now.value.note) };
+    return { ...now, value: changeFrom(get, key, [rows[0]!, rows.at(-1)!], now.value.note) };
   }),
 );
 
@@ -841,6 +852,7 @@ export const fees = perKey((range) =>
     const sum = feesBefore({ ...all, made: records, known: atExchange(of) ? [] : reaches(get, lists, time), paid }, range as Range);
     if (sum !== null) return { ...on, value: str(sum) };
     const whole = answer(get(changes(`${range} everything`)));
+    if (has(whole) && whole.value.misses) return LOADING;
     return has(whole) ? { ...whole, value: whole.value.fees } : whole;
   }),
 );

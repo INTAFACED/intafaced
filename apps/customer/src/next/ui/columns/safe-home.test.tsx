@@ -243,6 +243,60 @@ describe.each(PLACES)('%s', (...place) => {
   });
 });
 
+// Catches: a Home without a word about missing safe money at the second visit, beside a trade without an auto-sell (#19820).
+describe.each<[string, () => JSX.Element]>([
+  ['laptop', () => <GlassHome under={false} dock={null} />],
+  ['phone', () => <PhoneHome under={false} />],
+])('%s, at a second visit beside a trade without an auto-sell', (_, draw) => {
+  const BARE = partial<Position>({ ...TRADE, market: 'BTC-PERP', side: 'long', stop: null });
+  /** `said`: what the last visit left behind. */
+  async function second(
+    status: Live<SafeMoneyStatus> | undefined,
+    said: boolean,
+    look: (card: () => string | null) => Promise<void> | void,
+  ) {
+    const base = plugOf(status, [BARE, TRADE], true),
+      { walkAway: _go, ...rest } = base,
+      plug: Plug = {
+        ...rest,
+        seen: { ...base.seen!, positions: live([BARE, TRADE]), said: still<boolean>({ is: 'old', value: said, at: 0 }) },
+      },
+      box = document.body.appendChild(document.createElement('div')),
+      root = createRoot(box),
+      times = partial<NonNullable<House['times']>>({ line: new Line(), word: () => '' });
+    try {
+      await act(async () =>
+        root.render(<HouseIs.Provider value={partial<House>({ plug, open: () => undefined, times })}>{draw()}</HouseIs.Provider>),
+      );
+      await look(() => {
+        const cards = [...box.querySelectorAll('[aria-label="What needs you"]')];
+        expect(cards.length).toBeLessThan(2);
+        return cards[0] ? `${cards[0].querySelector('h2')!.textContent}: ${cards[0].querySelector('.words')!.textContent}` : null;
+      });
+    } finally {
+      await act(async () => root.unmount());
+      box.remove();
+    }
+  }
+  const CARD = `What needs you: Your safe money is $4,000 short. ${STAYS}`;
+
+  it('says what is missing, though nothing was said last time', async () => {
+    await second(still(safe({ target: '4000', shortfall: '4000' })), false, (card) => expect(card()).toBe(CARD));
+  });
+  it('has no card without safe money, nor where it is covered, also while that is read', async () => {
+    for (const status of [undefined, still(NEVER_SET), still(COVERED), still<SafeMoneyStatus>({ is: 'loading' })])
+      await second(status, false, (card) => expect(card()).toBeNull());
+  });
+  it('keeps the place while it is read where it was short last time', async () => {
+    const now = cell<SafeMoneyStatus>({ is: 'loading' });
+    await second(now, true, async (card) => {
+      expect(card()).not.toBeNull();
+      await act(async () => now.set(safe({ target: '4000', shortfall: '4000' })));
+      expect(card()).toBe(CARD);
+    });
+  });
+});
+
 // Catches: a new trade without a stop that Home hides, because "Later" was pressed on the last one in that coin and Home is still open.
 it.each<[string, JSX.Element]>([
   ['laptop', <GlassHome key="home" under={false} dock={null} />],
