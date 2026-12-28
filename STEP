@@ -1,6 +1,12 @@
-print(await t.short('BTC', 1000, { stop: 50500, leverage: 5 }).catch(e=>e.message));
-await t.go('/desk').catch(e=>print(e.message));
-await page.waitForTimeout(2000);
+await page.getByText('Desk', { exact: true }).first().click();
+await page.waitForTimeout(3000);
 print(page.url().replace(/^https?:\/\/[^/]+/,''));
 await t.snap('desk-short');
-print((await page.locator('body').innerText()).slice(-1500));
+await page.keyboard.press('Shift+B');
+await page.waitForTimeout(1500);
+const ro = page.getByLabel(/reduce only/i).first();
+print(await ro.count());
+await ro.check().catch(async e=>{ print(e.message.slice(0,200)); await page.getByText(/reduce only/i).first().click(); });
+await page.waitForTimeout(1500);
+await t.snap('desk-reduce-short');
+print(await page.locator('body').innerText().then(s=>s.split('\n').filter(x=>/auto|reduce|Limit|position|covers|stop|Est\.|fees/i.test(x)).join(' | ')));
