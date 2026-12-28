@@ -606,16 +606,19 @@
   height: 100%;
   padding: 8px 14px 11px;
   & .lead {
-    margin-top: 7px;
+    margin-top: 13px;
   }
   & .asked {
+    font-size: 14px;
+    line-height: 20px;
     color: #cbd4d2;
   }
   & .lead strong {
     display: block;
-    font-size: 29px;
-    line-height: 36px;
-    letter-spacing: -0.035em;
+    margin-top: 2px;
+    font-size: 34px;
+    line-height: 41px;
+    letter-spacing: -0.038em;
     & i {
       font-weight: 480;
       color: #a5b3b0;
@@ -624,7 +627,7 @@
   & .parts {
     display: flex;
     gap: 11px;
-    margin-top: 1px;
+    margin-top: 4px;
     font-size: 12px;
     white-space: nowrap;
     letter-spacing: -0.012em;
@@ -754,12 +757,12 @@
   }
 }
 .pa .trades {
-  margin: 8px 0 8px;
+  margin: 14px 0 12px;
   & header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 32px;
+    height: 37px;
     border-top: 0.667px solid var(--hair);
   }
 }
@@ -769,7 +772,7 @@
   grid-template-columns: 24px 54px minmax(0, 1fr) 76px;
   align-items: center;
   gap: 10px;
-  height: 44px;
+  height: 52px;
   &::before {
     content: '';
     position: absolute;
@@ -1306,10 +1309,13 @@
     }
   }
   .pa .trades {
-    margin-block: 4px 7px;
+    margin-block: 6px 8px;
     & header {
-      height: 28px;
+      height: 30px;
     }
+  }
+  .pa-trade {
+    height: clamp(40px, 12cqh - 10px, 48px);
   }
   .pa-order {
     padding-block: 5px 3px;
@@ -1343,9 +1349,9 @@
     }
   }
 }
-@container (height < 470px) {
+@container (height < 410px) {
   .pa-trade {
-    height: clamp(27px, 17cqh - 42px, 38px);
+    height: clamp(30px, 17cqh - 26px, 38px);
     grid-template-columns: 19px 46px minmax(0, 1fr) 128px;
     & .pa-face {
       width: 18px;

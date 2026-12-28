@@ -30,9 +30,7 @@ export interface Trade {
 export const TRADES: readonly Trade[] = [
   { id: 'BTC', side: 'Long', lever: 5, now: 48172, stop: 46612, target: 50380, entry: 46998, open: 29350, lost: -10174, digits: 0 },
   { id: 'GOLD', side: 'Long', lever: 5, now: 35954, stop: 34868, target: 37673, entry: 35480, open: 5688, lost: -7721, digits: 1 },
-  { id: 'NVDA', side: 'Long', lever: 5, now: 13800, stop: 13154, target: 14415, entry: 13274, open: 16306, lost: -3720, digits: 2 },
   { id: 'CL', side: 'Short', lever: 3, now: 81000, stop: 87418, target: 77011, entry: 83396, open: 9584, lost: -16088, digits: 3 },
-  { id: 'SOL', side: 'Short', lever: 3, now: 58500, stop: 65936, target: 54424, entry: 63103, open: 18412, lost: -11332, digits: 3 },
 ];
 /** What it is worth now, and how much of that is coins: those move with their price alone. */
 const WORTH = 33_385_518,
