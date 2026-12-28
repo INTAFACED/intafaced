@@ -1,5 +1,2 @@
-await page.getByRole('tab',{name:'Home'}).click(); await t.draws(30);
-await page.getByRole('tab',{name:'Activity'}).click(); await t.draws(60); await t.snap('activity-later');
-const b = await page.getByRole('button').allInnerTexts(); print(b.filter(x=>/TSLA|BTC|SOL/.test(x)).map(x=>x.replace(/\n/g,' ')).slice(0,20));
-await page.getByRole('button',{name:/^TSLA sold/}).first().click(); await t.draws(60); await t.snap('tsla-card');
-let y=await page.locator('body').innerText(); print((y.match(/What if[^\n]*/g)||['no what-if']).join('|'));
+await page.getByRole('button',{name:'What if I’d done it differently?'}).first().click(); await t.draws(400); await page.waitForTimeout(5000); await t.draws(60); await t.snap('replay-tsla');
+let y=await page.locator('body').innerText(); print(y.slice(0,2500));
