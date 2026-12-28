@@ -57,6 +57,11 @@ export interface MarketReaderEvents {
   onBook(book: RealBook): void;
   /** New trades only, oldest first. */
   onTrades(coin: string, trades: readonly RealTrade[]): void;
+  /**
+   * This coin was away, and now its price and its trades come again. `trades` are those of the time between, oldest first and often none: as many as the
+   * exchange still gives. They are only to be shown: the prices of that moment are gone, so nothing may be filled or judged on them.
+   */
+  onMissedTrades?(coin: string, trades: readonly RealTrade[]): void;
   onPrices(prices: RealPrices): void;
   /**
    * From this moment these coins have no real price. Each is back when its next onBook and its next onPrices have both arrived, and one whose

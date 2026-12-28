@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeVenueWire, encodeVenueWire, type VenuePerpetualPrice } from '@intafaced/venue-contracts';
+import { decodeVenueWire, encodeVenueWire, type VenuePerpetualPrice, type VenuePrint } from '@intafaced/venue-contracts';
 import {
   a,
   BTC,
@@ -227,6 +227,30 @@ describe('a book that is not newer than the last one', () => {
     await send(w, ann, market('buy', { amount: '1', price: '409', symbol: TSLA }));
     expect(await fillsOf(w, ann)).toMatchObject([{ price: a('405') }]);
   });
+});
+
+// Catches: an order filled at a price of the time in which the market was away; the trades of that time missing from what is shown; and a market in which
+// nobody trades just then, called late until somebody does.
+it('shows the trades that were missed, fills nothing on them, and says that they come again also when there are none', async () => {
+  const w = tesla();
+  await send(w, ann, order('buy', { amount: '1', price: '380', symbol: TSLA }));
+  w.trade(TESLA, { px: '400', sz: '1', takerSide: 'buy' });
+  const heard: string[] = [];
+  const say = (prints: readonly VenuePrint[]) => prints.map(({ price }) => String(Number(price) / Number(a('1')))).join(' ');
+  w.venue.watchTrades(TSLA, { onTrades: (prints) => heard.push(`trades ${say(prints)}`), onRefusal: ({ code }) => heard.push(code) });
+  const missed = (id: string, px: string) => ({ id, px, sz: '5', takerSide: 'sell' as const, timeMs: w.now - 1_000 });
+  cut(w);
+  // Of a market that is still away nobody hears that its trades come.
+  w.venue.onMissedTrades(TESLA, [missed('m1', '379')]);
+  expect(heard).toEqual(['feed_stale']);
+  w.live(TESLA, QUIET);
+  w.venue.onMissedTrades(TESLA, [missed('m1', '379'), missed('m2', '378')]);
+  w.venue.onMissedTrades(TESLA, []);
+  expect(heard).toEqual(['feed_stale', 'trades 378', 'trades ']);
+  expect(say((await w.venue.trades(TSLA, 10)).value)).toBe('378 379 400');
+  expect(await fillsOf(w, ann)).toEqual([]);
+  w.trade(TESLA, { px: '379', sz: '5', takerSide: 'sell' });
+  expect(await fillsOf(w, ann)).toMatchObject([{ side: 'buy', price: a('380') }]);
 });
 
 // Catches: the last price of a market whose line is cut, told in the list of all markets as the price of now.

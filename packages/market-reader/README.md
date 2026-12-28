@@ -11,6 +11,8 @@ the mark and oracle price, the funding rate and the candles. It can only read.
   both arrived. An old book is never used again.
 - A price that has not changed comes again every 15 seconds, so `onPrices` falls silent only when prices stop.
 - `onTrades` gives only trades made while the reader was listening and the coin had a real price.
+- `onMissedTrades` says that the trades of a coin come again after it was away, with those of the time between that the exchange still gives. They are
+  only to be shown.
 - **A chart is read from the exchange once, for everybody.** Closed bars never change, and live trades keep the newest ones
   right. When trades were missed, one read of the day's minutes puts every timeframe of that market right: the exchange's longer
   bars are exactly its shorter ones joined. `kept` holds closed bars through a restart.

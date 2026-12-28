@@ -444,11 +444,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     this.queueMarksFlush();
   }
 
-  override onTrades(coin: string, trades: readonly RealTrade[]): void {
-    const m = isOwnable(coin) ? this.traded.get(symbolOf(coin)) : undefined;
-    const prevLast = m?.prints.at(-1);
-    super.onTrades(coin, trades);
-    if (m && m.prints.at(-1) !== prevLast) this.spotNowCache = null;
+  protected override keepTrades(m: Market, trades: readonly RealTrade[]): readonly VenuePrint[] {
+    const prints = super.keepTrades(m, trades);
+    if (prints.length > 0 && isOwnable(m.coin)) this.spotNowCache = null;
+    return prints;
   }
 
   override onAway(coins: readonly string[], why: string): void {
