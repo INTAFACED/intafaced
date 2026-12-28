@@ -4,7 +4,7 @@
  *
  *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
  */
-import { covered } from './cover';
+import { CHANGED, covered } from './cover';
 import { CAREFUL } from './cover-careful';
 import { proven } from './cover-proof';
 import type { Hows } from './talk';
@@ -39,6 +39,7 @@ import { onEvery } from './on-every';
 import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
 import { wished } from '../../base/command/wished';
+import { factOf } from './facts';
 import { corrects, eitherIn } from './restate';
 import { normalizeSpoken, type SpokenOutcome } from './spoken';
 import { hear } from './talk-both';
@@ -562,6 +563,9 @@ const changes = (d: Draft | null, id: MarketId): boolean =>
  * the one on the screen first. "Close my short" says it itself where there is one short.
  */
 function talked(s: Mine, look: Look, all: readonly Market[], line: string, here: MarketId | null, owns: boolean): Said {
+  // A plain question has its answer, and is never looked through for an order.
+  const fact = factOf(s, look, all, line);
+  if (fact) return { draft: null, parts: [], problems: [], next: [], heard: { wants: [], sure: 0, fact } };
   const now = talkedOver(s, look, all, line, here, owns),
     drafts = now.heard ? now.heard.wants.flatMap((w) => (w.is === 'order' && w.said.draft ? [w.said.draft] : [])) : [now.draft];
   if (!here || s.pos.length < 2 || !drafts.some((d) => changes(d, here)) || take(line, all).coins.length) return now;
@@ -657,7 +661,7 @@ function agreed(s: Mine, look: Look, all: readonly Market[], line: string, guess
         );
   const [mine, theirs] = [key(loose), key(guess)];
   if (mine === null) return odd.length < 4 ? loose : confirm(net);
-  if (mine === theirs && !odd.some((w) => ELSEWHEN.test(w) || CAREFUL.has(w))) return loose;
+  if (mine === theirs && !CHANGED.test(line) && !odd.some((w) => ELSEWHEN.test(w) || CAREFUL.has(w))) return loose;
   const lines = loose.wants.flatMap((w) => (w.is === 'ask' ? [] : [w.line]));
   return {
     wants: [

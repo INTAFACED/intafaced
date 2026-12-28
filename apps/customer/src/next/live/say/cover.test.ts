@@ -89,7 +89,8 @@ const CASES: readonly (readonly [sentence: string, ...lines: string[]])[] = [
   ['sell half of my link coins', 'close 50% LINK-USDC'],
   ['close the short that is in profit', 'close ETH-PERP'],
   ['close all my shorts', 'close ETH-PERP', 'close SOL-PERP'],
-  ['close everything except tesla', 'close BTC-PERP', 'close ETH-PERP', 'close SOL-PERP'],
+  ['close everything except tesla', JSON.stringify({ do: 'close all', except: ['xyz:TSLA-PERP'] })],
+  ['leave tesla alone and close the rest', 'close everything except xyz:TSLA-PERP'],
   ['sell the link and put the money into eth', 'close LINK-USDC', 'buy ETH-USDC $399.6'],
   ['buy 100 dollars of sol and sell 20 link', 'buy SOL-USDC $100', 'close exactly 20 LINK-USDC'],
   ['kauf für 150 dollar ether bei 1400', 'buy ETH-USDC $150 at 1400'],
@@ -114,6 +115,9 @@ const CASES: readonly (readonly [sentence: string, ...lines: string[]])[] = [
   ['long tsla 100 at 10x', '? Your TSLA trade runs at 4×, and all of it has one leverage. Set all of it to 10× first, or add at 4×?'],
   ['sell short 2 apple, cut the loss at 350', 'short exactly 2 xyz:AAPL-PERP stop 350'],
   ['at 1400 for 200, no, for 300 dollars buy ether', 'buy ETH-USDC $300 at 1400'],
+  ['long 100 of link, and get me out if it drops three percent', 'long LINK-PERP $100 stop 7.76'],
+  ['short 100 of link, and get me out if it rises by 5 percent', 'short LINK-PERP $100 stop 8.4'],
+  ['raus aus tesla wenn er 5 prozent fällt', 'xyz:TSLA-PERP stop 380'],
 ];
 
 // Catches: a side turned round, the coin taken for the trade, a filter dropped, the wrong money in the second order, a percentage of the margin taken for one of the price.

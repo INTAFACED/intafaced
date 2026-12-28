@@ -7,6 +7,7 @@
 import type { Market, MarketId } from '../../plug';
 import type { Asks, Heard, Want } from '../../plug/heard';
 import type { Figure } from './talk-words';
+import { tidy, untold } from './cover-tidy';
 import { CAREFUL, COUNTS } from './cover-careful';
 import { wordsOf, type Sort, type Word } from './cover-words';
 import type { Hows } from './talk';
@@ -84,6 +85,8 @@ interface Clause {
   rungs: { size: Size; at: Amount }[];
   /** "By 2 dollars": how far something is moved. */
   by: { v: Amount; unit: 'price' | 'percent' } | null;
+  /** "Out if it drops 3%": how far the price goes. A stop for a long, a target for a short. */
+  swing: { v: Amount; down: boolean } | null;
   /** "My 10x long": the one that runs at that. */
   runs: Amount | null;
   /** "The trade and the coins", both of them. */
@@ -148,8 +151,10 @@ function parts(words: readonly Word[]): Word[][] {
     }
     const deed =
         p.some((w) => VERBS.has(w.sort)) || ((is(p, 'do') || is(p, 'proceeds')) && is(p, 'market')) || (is(p, 'do') && is(p, 'proceeds')),
+      // "Half of it now, and the rest at 50,000."
       own =
         deed ||
+        (is(p, 'rest') && p.some((w) => w.fig) && is(last, 'close', 'sell', 'halve', 'out')) ||
         (is(last, 'close', 'out') && is(p, 'gain') && last.some((w) => w.fig) && p.some((w) => w.fig)) ||
         (is(last, 'close', 'out', 'sell', 'halve', 'flip', 'cancel') &&
           is(p, 'stop', 'target', 'lever', 'margin') &&
@@ -172,7 +177,13 @@ function parts(words: readonly Word[]): Word[][] {
         !figs &&
         !last.some((w) => VERBS.has(w.sort)) &&
         is(last, 'market', 'trades', 'trade', 'coin', 'all', 'order', ...(GROUPS as readonly Sort[])) &&
-        !last.some((w, i) => is([w], 'long', 'short') && !MINE.test(last[i - 1]?.said ?? '') && last.some((y) => y.fig)));
+        !last.some(
+          (w, i) =>
+            is([w], 'long', 'short') &&
+            !MINE.test(last[i - 1]?.said ?? '') &&
+            !(is(last.slice(i - 1, i), 'market') && MINE.test(last[i - 2]?.said ?? '')) &&
+            last.some((y) => y.fig),
+        ));
     const verbs = p.some((w) => VERBS.has(w.sort)),
       // "… and the DOGE short": the same is done to that one.
       also =
@@ -204,6 +215,8 @@ function parts(words: readonly Word[]): Word[][] {
     if (
       last.some((w) => VERBS.has(w.sort)) &&
       last.every((w) => VERBS.has(w.sort) || QUIET.has(w.sort)) &&
+      !is(last, 'trade', 'trades') &&
+      !is(p, 'proceeds') &&
       is(p, 'market') &&
       !p.some((w) => VERBS.has(w.sort) && w.sort !== 'buy' && w.sort !== 'sell')
     ) {
@@ -221,7 +234,12 @@ function parts(words: readonly Word[]): Word[][] {
 function joined(a: readonly Word[], b: readonly Word[]): boolean {
   const has = (p: readonly Word[], ...s: Sort[]): boolean => p.some((w) => s.includes(w.sort));
   if (has(b, 'market', 'cancel', 'alert', 'flip', 'proceeds', 'keep')) return false;
-  if (has(b, 'when') && has(b, 'loss', 'gain') && has(a, 'long', 'short', 'buy')) return true;
+  if (
+    (has(b, 'when') || b.some((w) => /^(?:if|wenn|falls|once|when|sobald) /.test(w.said))) &&
+    has(b, 'loss', 'gain') &&
+    has(a, 'long', 'short', 'buy')
+  )
+    return true;
   // "… and on the rest a stop at 1500" is a deed of its own.
   if (has(a, 'close', 'out', 'halve', 'sell') && b.some((w) => w.fig)) return false;
   return has(b, 'stop', 'target') && !has(b, 'long', 'short', 'buy', 'sell') && !has(b, 'trades');
@@ -281,7 +299,7 @@ export function shaped(words: readonly Word[]): Word[] {
     if (
       x.said === 'under' &&
       MINE.test(w[i + 1]?.said ?? '') &&
-      !w.slice(i + 1, i + 5).some((y) => y.fig) &&
+      !w.slice(i + 1, i + 3).some((y) => y.fig) &&
       w.slice(i + 1, i + 4).some((y) => y.sort === 'trade' || y.sort === 'market')
     )
       w[i] = word('fill', x.said);
@@ -349,7 +367,13 @@ export function shaped(words: readonly Word[]): Word[] {
       w.splice(i, 2, word('fig', x.said, { is: 'N', v, or: [v * 1000n] }));
     }
     // "Falls BTC …" in German is "if", and no fall.
-    if (x.said === 'falls' && (i === 0 || can(i - 1, 'end', 'and', 'fix'))) w[i] = word('when', x.said);
+    if (
+      x.said === 'falls' &&
+      (i === 0 || can(i - 1, 'end', 'and', 'fix', 'alert') || (can(i + 1, 'market') && !can(i - 1, 'market', 'it')))
+    )
+      w[i] = word('when', x.said);
+    // "Aber den Long stehen lassen": the sentence goes on.
+    if (x.said === 'aber' && !can(i + 1, 'not')) w[i] = word('end', x.said);
     // "From eight to four", "40 instead of 30", "not thirty percent": what it was, or isn't.
     if ((can(i, 'of') || x.said === 'from') && w[i + 1]?.fig && can(i + 2, 'to') && w.slice(i + 3, i + 5).some((y) => y.fig))
       w.splice(i, 2);
@@ -439,6 +463,24 @@ export function shaped(words: readonly Word[]): Word[] {
       w[i] = word('fill', x.said);
     }
 
+    // "Kauf meinen Short zurück": closed, and nothing is bought.
+    if (/^(?:zurueck|back)$/.test(x.said)) {
+      const k = w.slice(0, i).findLastIndex((y) => y.sort === 'buy' && /^(?:kauf\w*|buy|get)$/.test(y.said));
+      if (k >= 0 && w.slice(k, i).some((y) => y.sort === 'short') && !w.slice(k, i).some((y) => y.sort === 'end'))
+        w[k] = word('close', w[k]!.said);
+    }
+    // "Nimm 200 Dollar vom Bitcoin runter": out of it.
+    if (
+      /^(?:runter|weg|raus|ab)$/.test(x.said) &&
+      w.slice(0, i).some((y) => /^(?:nimm|nehm\w*|hol\w*|take)$/.test(y.said)) &&
+      w.slice(0, i).some((y) => /^(?:von|vom|from|off|bei)$/.test(y.said)) &&
+      w.slice(0, i).some((y) => y.fig) &&
+      !can(i + 1, 'to')
+    )
+      w[i] = word('out', x.said);
+    // "Remove the take profit on my Bitcoin": the target, and no closing.
+    if (/^(?:take profits?|profits?) on$/.test(x.said) && x.sort === 'close' && /^(?:the|my|that)$/.test(w[i - 1]?.said ?? ''))
+      w[i] = word('target', x.said);
     // "Double leverage" is 2x.
     if (
       /^(?:double|doppelte\w*|zweifache\w*|triple|dreifache\w*)$/.test(x.said) &&
@@ -570,7 +612,7 @@ const PLURAL =
 function clauseOf(words: readonly Word[]): Clause {
   const c: Clause = {
       has: new Set(), markets: [], sides: [], kind: null, groups: new Set(), nots: new Set(), many: false, count: null, part: null, pct: false, size: null, lever: null, stop: null,
-      target: null, prices: [], or: new Map(), when: null, except: null, rungs: [], by: null, runs: null, said: words.map((x) => x.said).join(' '), loose: [], paid: new Set(), clash: null, two: false, guess: null, asked: words.findIndex((x) => x.sort === 'when'),
+      target: null, prices: [], or: new Map(), when: null, except: null, rungs: [], by: null, swing: null, runs: null, said: words.map((x) => x.said).join(' '), loose: [], paid: new Set(), clash: null, two: false, guess: null, asked: words.findIndex((x) => x.sort === 'when'),
     }, // prettier-ignore
     used = new Set<number>(),
     w = words,
@@ -936,6 +978,14 @@ function clauseOf(words: readonly Word[]): Clause {
       }
       case 'C': {
         const m = near(i, 1, new Set(['fill', 'it', 'of'])),
+          // "It drops", "it loses", "der Kurs steigt um": the price does, not the person.
+          moves = w.findIndex(
+            (y, k) =>
+              asked !== undefined &&
+              k > asked &&
+              k !== i &&
+              (is(k, 'down', 'up') || (/^(?:loses?|verliert)$/.test(y.said) && !/^(?:i|ich)$/.test(w[k - 1]?.said ?? ''))),
+          ),
           risky = [prev, next].find((n) => can(n, 'risk'));
         if (can(m, 'free') && !level) {
           size({ is: 'free', v: f.v });
@@ -950,6 +1000,18 @@ function clauseOf(words: readonly Word[]): Clause {
         } else if (level) {
           put(level, { is: 'percent', v: f.v });
           use(...loss, ...gain, ...mine.filter((k) => can(k, 'under', 'over', 'down', 'up', 'bound', 'when')));
+        } else if (
+          c.part === null &&
+          !c.swing &&
+          asked !== undefined &&
+          (c.has.has('close') || c.has.has('out')) &&
+          !c.has.has('buy') &&
+          moves >= 0
+        ) {
+          c.swing = { v: f.v, down: !can(moves, 'up') };
+          w.forEach((y, k) => ['when', 'close', 'out', 'it', 'by'].includes(y.sort) && use(k));
+          use(moves);
+          for (const k of ['when', 'close', 'out'] as const) c.has.delete(k);
         } else if (c.part === null) {
           c.part = f.v / 100n;
           c.pct = true;
@@ -974,6 +1036,12 @@ function clauseOf(words: readonly Word[]): Clause {
         if (
           can(own1, 'margin') ||
           (can(prev, 'by') && c.has.has('margin') && !level) ||
+          (usd &&
+            !level &&
+            c.has.has('margin') &&
+            (c.has.has('add') || c.has.has('out')) &&
+            !c.has.has('buy') &&
+            w.filter((y) => y.fig && y.fig.is !== 'X').length === 1) ||
           (can(prev, 'margin') && !level && !can(prev, 'none'))
         ) {
           size({ is: 'margin', v: f.v });
@@ -994,7 +1062,9 @@ function clauseOf(words: readonly Word[]): Clause {
             break;
           }
           if (
-            (is(ahead, 'trades') || grouped(ahead) || (is(ahead, 'long', 'short') && (w[ahead]!.said.endsWith('s') || own(ahead)))) &&
+            (is(ahead, 'trades', 'order') ||
+              grouped(ahead) ||
+              (is(ahead, 'long', 'short') && (w[ahead]!.said.endsWith('s') || own(ahead)))) &&
             !can(prev, 'at', 'to') &&
             f.v % ONE === ZERO &&
             f.v < 20n * ONE &&
@@ -1385,7 +1455,7 @@ function priceOf(
   // A loss that takes half the price away was meant some other way.
   const farOff = (at: Amount): Amount | string =>
     what === 'stop' && (at * 2n < from || at > from * 2n)
-      ? `That would put the stop at ${text(at)}. How much may be lost, or at which price?`
+      ? `${at > ZERO ? `That would put the stop at ${text(at)}. ` : ''}How much may be lost, or at which price?`
       : at;
   switch (l.is) {
     case 'price': {
@@ -1434,6 +1504,14 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
   if (c.markets.length > 1) give();
   if (c.by) give('moved, in a new one');
   if (c.has.has('double') || c.has.has('halve')) give('double, in a new one');
+  // What a new order has no place for: "off", "margin", "that order", "the rest". It means something, so this is no new order.
+  const guarded = !!(c.stop || c.target),
+    marginal = [c.size, c.stop, c.target].some((k) => k?.is === 'margin' || (k as { is?: string } | null)?.is === 'margin share');
+  if ((c.has.has('out') || c.has.has('close')) && !guarded && !c.when) give('out, in a new one');
+  if (c.has.has('margin') && !marginal && !c.has.has('risk') && c.size?.is !== 'free' && c.lever === null) give('margin, in a new one');
+  if (c.has.has('order') && !c.has.has('buy') && !c.has.has('do') && !c.has.has('add') && !c.prices.length && !c.sides.some((d) => !d.own))
+    give('that order, in a new one');
+  for (const k of ['cancel', 'flip', 'alert', 'move', 'keep', 'rest'] as const) if (c.has.has(k)) give(`${k}, in a new one`);
   if (
     (c.size?.is === 'units' || c.loose.length === 1) &&
     /(?:^| )(?:bring\w*|top up|top|stock\w*|fill\w*|aufstocken|stock|build|vergroesser\w*|erhoeh\w*|increase|raise|grow|size)(?: |$)/.test(
@@ -1481,6 +1559,8 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
   const perp = x.all.find((k) => k.kind === 'perp' && k.base === (m as Market).base && n.ms.includes(k)),
     pos = s.pos.find((p) => p.market === perp?.id),
     owns = s.coins.some((k) => baseOf(k.market) === (m as Market).base);
+  if (c.has.has('margin') && (c.has.has('add') || c.has.has('out')) && side === null && c.lever === null && !pos)
+    return [ask(`You have no open trade in ${m.base}.`)];
   // "Add 100 to my SOL": to the trade that is there, the way it goes.
   const adds = c.has.has('add') && !wantsCoin && !!pos && (!owns || side !== null || n.kind === 'trade');
   if (c.has.has('add') && !wantsCoin && pos && owns && !adds) return [ask(`Your ${m.base} coins or the trade?`)];
@@ -1597,7 +1677,9 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
     return [ask(`At which price?${mark ? ` ${m.base} is at ${text(mark)} now.` : ''}`)];
   const wants: Want[] = [];
   for (const { size, limit } of rows) {
-    const from = limit ?? mark!;
+    // What it is bought or sold at now: a stop in percent is counted from there, as in the short form of the line.
+    const now = look.best(m.id),
+      from = limit ?? (dir === 1 ? now.ask : now.bid) ?? mark!;
     // A price nobody would write there is an amount that was heard as one.
     if (from * 3n < mark! || from > mark! * 3n) return [ask(`${text(from)} is far from the price of ${m.base}. Which price?`)];
     let usd: Amount | null = null,
@@ -1953,6 +2035,12 @@ function closes(x: Ctx, c: Clause): { wants: Want[]; sold: Amount | null } {
   if (c.prices.length || c.stop) give();
   const sold = freed(x, got, c.part ?? ONE);
   if (got.length === s.pos.length) return { wants: [line(x, `close ${part}${part ? 'of ' : ''}everything`)], sold };
+  // One step instead of several, where the short form of the line knows it.
+  const left = s.pos.filter((p) => !got.includes(p));
+  if (c.except && left.length === 1 && part === '' && !c.groups.size && !c.sides.length) {
+    const whole = line(x, `close everything except ${left[0]!.market}`);
+    if (whole.is === 'order' && whole.said.draft) return { wants: [whole], sold };
+  }
   return { wants: got.map((p) => line(x, `close ${part}${p.market}`)), sold };
 }
 
@@ -2120,6 +2208,14 @@ function does(x: Ctx, c: Clause, before: Clause | null, sold: Amount | null): { 
   const has = (...s: Sort[]): boolean => s.some((k) => c.has.has(k)),
     of = (...wants: Want[]): { wants: Want[]; sold: null } => ({ wants, sold: null }),
     pos = c.markets.length === 1 ? x.s.pos.find((p) => c.markets[0]!.ms.some((m) => m.id === p.market)) : undefined;
+  if (c.swing) {
+    const p = pos ?? (!c.markets.length && !c.groups.size && x.s.pos.length === 1 ? x.s.pos[0] : undefined);
+    if (!p) return of(ask(c.markets.length ? `You have no open trade in ${baseOf(c.markets[0]!.ms[0]!.id)}.` : 'On which trade?'));
+    const k = (p.dir === -1) === c.swing.down ? 'target' : 'stop';
+    c[k] = { is: 'percent', v: c.swing.v };
+    c.has.add(k);
+    c.swing = null;
+  }
   if (has('when') && !c.when && !c.stop && !c.target && !has('alert') && c.prices.length !== 1) give('a condition without a price');
   if (has('alert')) {
     // "Alert me at 1500 ETH."
@@ -2411,7 +2507,8 @@ function corrected(words: readonly Word[]): Word[] {
     ) {
       const was = w.findLastIndex((x, k) => k < i && !!x.fig);
       w.splice(i, 1, { sort: 'move', can: new Set(['move']), said: 'move' }, { sort: 'to', can: new Set(['to']), said: 'to' });
-      if (was >= 0) w.splice(was, 1);
+      if (w[i - 1]!.sort === 'end') w.splice(i - 1, 1);
+      if (was >= 0) w.splice(was - (w[was - 1]?.sort === 'at' ? 1 : 0), w[was - 1]?.sort === 'at' ? 2 : 1);
       return corrected(w);
     }
     // "At 850, actually go in now."
@@ -2435,7 +2532,34 @@ function corrected(words: readonly Word[]): Word[] {
   if (last < 0) return w;
   const has = (l: readonly Word[], ...k: Sort[]): boolean => l.some((x) => k.includes(x.sort));
   let b = w.slice(last + 1),
-    a = corrected(w.slice(0, last)).filter((x) => x.sort !== 'fix');
+    a = corrected(w.slice(0, w.findLastIndex((x, i) => i < last && !['fix', 'end', 'and', 'fill'].includes(x.sort)) + 1)).filter(
+      (x) => x.sort !== 'fix',
+    );
+  // "Make it Ether, and get me out if it drops 3%": what comes behind the change is said for the first time.
+  const cutAt = b.findIndex(
+    (x, i) =>
+      i > 0 &&
+      (x.sort === 'and' || x.sort === 'end') &&
+      b.slice(0, i).some(real) &&
+      has(b.slice(i + 1), 'close', 'out', 'stop', 'target') &&
+      b.slice(i + 1).some((y) => y.fig),
+  );
+  if (
+    cutAt > 0 &&
+    !b.slice(0, cutAt).some((x) => VERBS.has(x.sort) || x.sort === 'long' || x.sort === 'short') &&
+    !has(b.slice(cutAt + 1), 'market', 'fix')
+  ) {
+    let to = cutAt;
+    while (b[to] && ['and', 'end', 'fill'].includes(b[to]!.sort)) to++;
+    return [...corrected([...w.slice(0, last + 1), ...b.slice(0, cutAt)]), AND, ...b.slice(to)];
+  }
+  // "For 50, no, rather twice that": the double of what isn't said.
+  if (
+    b.some((x) => /^(?:doppelt\w*|double|twice|the double|das doppelte|zweifach\w*|triple|dreifach\w*|half|haelfte)$/.test(x.said)) &&
+    !b.some((x) => x.fig && x.fig.is !== 'S') &&
+    !has(b, 'lever', 'market')
+  )
+    throw new Asked(ask('How much should it be now?'));
   // "Nehmen Sie dafür doch lieber Bitcoin": what stands before the change says nothing by itself.
   const cut = a.findLastIndex((x) => x.sort === 'end' || x.sort === 'and');
   if (cut > 0 && a.slice(cut).every((x) => ['do', 'proceeds', 'it', 'fill', 'end', 'and', 'to'].includes(x.sort))) a = a.slice(0, cut);
@@ -2589,6 +2713,22 @@ function corrected(words: readonly Word[]): Word[] {
         out.some((y) => y.fig?.v === x.fig!.v)
       ),
   );
+  // "Get rid of the stop, I meant the target. The stop stays."
+  const level = (l: readonly Word[]): Sort[] => ['stop' as const, 'target' as const].filter((k) => l.some((x) => x.sort === k));
+  if (
+    !b.some((x) => x.fig) &&
+    !out.some((x) => x.fig) &&
+    level(out).length &&
+    level(b).length &&
+    has(out, 'out', 'close', 'cancel', 'none')
+  ) {
+    if (level(b).length > 1 && !has(b, 'keep')) throw new Asked(ask('Which one should go, the stop or the target?'));
+    const now = b.find((x) => x.sort === 'stop' || x.sort === 'target')!;
+    return [...front, ...out.map((x) => (x.sort === 'stop' || x.sort === 'target' ? now : x))];
+  }
+  // "Take the stop off, no, set it to 1630."
+  if (has(out, 'stop', 'target') && !out.some((x) => x.fig) && has(b, 'do') && b.some((x) => x.fig))
+    out = out.filter((x) => x.sort !== 'out' && x.sort !== 'cancel' && x.sort !== 'close');
   const new1 = new Set<Word>(),
     verbs = b.filter((x) => VERBS.has(x.sort) && x.sort !== 'keep');
   if (verbs.length) out = out.filter((x) => !VERBS.has(x.sort));
@@ -2608,7 +2748,9 @@ function corrected(words: readonly Word[]): Word[] {
         open = out.flatMap((y, k) => (y.fig && !new1.has(y) ? [k] : [])),
         near1 = (k: number): number => {
           const [p, q] = [Number(out[k]!.fig!.v / 1000000n), Number(x.fig!.v / 1000000n)];
-          return p && q ? Math.max(p / q, q / p) : Infinity;
+          const far = (u: number): number => (p && u ? Math.max(p / u, u / p) : Infinity);
+          // "At 55 cents, no, 52."
+          return out[k]!.fig!.is === 'D' && out[k]!.fig!.v < ONE && x.fig!.is === 'N' ? Math.min(far(q), far(q / 100)) : far(q);
         },
         alike = open.filter((k) =>
           mine
@@ -2658,32 +2800,34 @@ class Asked extends Error {
 /** The words of a sentence, with a sign before a figure as a word of its own. */
 const said = (sentence: string, all: readonly Market[]): Word[] =>
   shaped(
-    wordsOf(
-      sentence
-        .replace(/\s*[—–]\s*(?!\$?\d)|(?<=\p{L})[—–](?=\p{L})|;/gu, ', ')
-        .replace(/(?<=\p{L}) decimal (?=\p{L})/giu, ' point ')
-        .replace(
-          /(?<!\p{L})(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+) and a half (?=cents?|percent|per cent|%|bucks|dollars|x(?!\p{L}))/giu,
-          (_x, k: string) =>
-            `${({ one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 } as Record<string, number>)[k.toLowerCase()] ?? k}.5 `,
-        )
-        .replace(
-          /(?<!\p{L})(?:twice|double|two times|doppelt so viel wie|das doppelte von dem was|das doppelte vom|zweimal) (?:what |the |das |my |mein )?(?:amount )?(?:i['’]?m |i am |ich )?(?:risking|risk|risiko|riskiere?)(?!\p{L})/giu,
-          '2r',
-        )
-        .replace(
-          /(?<!\p{L})(?:three times|triple|dreimal|das dreifache von dem was|das dreifache vom) (?:what |the |das |my |mein )?(?:i['’]?m |i am |ich )?(?:risking|risk|risiko|riskiere?)(?!\p{L})/giu,
-          '3r',
-        )
-        .replace(
-          /(?<!\p{L})(?:einen?|['’]?nen|n|ein|a) (fuffi|fuffziger|fünfziger|fuenfziger|hunni|hunderter|hunni|zwanni|zwanziger|zwanzger|zehner|tausender|grand|tenner|fiver|hundo)(?!\p{L})/giu,
-          (_x, k: string) =>
-            `${({ fuffi: 50, fuffziger: 50, fünfziger: 50, fuenfziger: 50, hunni: 100, hunderter: 100, hundo: 100, zwanni: 20, zwanziger: 20, zwanzger: 20, zehner: 10, tenner: 10, fiver: 5, tausender: 1000, grand: 1000 } as Record<string, number>)[k.toLowerCase()]} dollar`,
-        )
-        .replace(/(?<=^|\s)\+\s?(?=[$\d])/g, 'plus ')
-        .replace(/(?<=^|\s)[-−–](?=\$?\d)/g, 'minus '),
-      all,
-    ).words,
+    untold(
+      wordsOf(
+        tidy(sentence)
+          .replace(/\s*[—–]\s*(?!\$?\d)|(?<=\p{L})[—–](?=[\p{L}$\d])|;/gu, ', ')
+          .replace(/(?<=\p{L}) decimal (?=\p{L})/giu, ' point ')
+          .replace(
+            /(?<!\p{L})(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+) and a half (?=cents?|percent|per cent|%|bucks|dollars|x(?!\p{L}))/giu,
+            (_x, k: string) =>
+              `${({ one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 } as Record<string, number>)[k.toLowerCase()] ?? k}.5 `,
+          )
+          .replace(
+            /(?<!\p{L})(?:twice|double|two times|doppelt so viel wie|das doppelte von dem was|das doppelte vom|zweimal) (?:what |the |das |my |mein )?(?:amount )?(?:i['’]?m |i am |ich )?(?:risking|risk|risiko|riskiere?)(?!\p{L})/giu,
+            '2r',
+          )
+          .replace(
+            /(?<!\p{L})(?:three times|triple|dreimal|das dreifache von dem was|das dreifache vom) (?:what |the |das |my |mein )?(?:i['’]?m |i am |ich )?(?:risking|risk|risiko|riskiere?)(?!\p{L})/giu,
+            '3r',
+          )
+          .replace(
+            /(?<!\p{L})(?:einen?|['’]?nen|n|ein|a|an|en) (fuffi|fuffziger|fünfziger|fuenfziger|hunni|hunderter|hunni|zwanni|zwanziger|zwanzger|zehner|tausender|grand|tenner|fiver|hundo)(?!\p{L})/giu,
+            (_x, k: string) =>
+              `${({ fuffi: 50, fuffziger: 50, fünfziger: 50, fuenfziger: 50, hunni: 100, hunderter: 100, hundo: 100, zwanni: 20, zwanziger: 20, zwanzger: 20, zehner: 10, tenner: 10, fiver: 5, tausender: 1000, grand: 1000 } as Record<string, number>)[k.toLowerCase()]} dollar`,
+          )
+          .replace(/(?<=^|\s)\+\s?(?=[$\d])/g, 'plus ')
+          .replace(/(?<=^|\s)[-−–](?=\$?\d)/g, 'minus '),
+        all,
+      ).words,
+    ),
   );
 
 /** Where somebody begins to say why. */
@@ -2825,7 +2969,7 @@ function harmless(words: readonly Word[]): boolean {
   );
 }
 /** Somebody changes their mind: then every word of it counts. */
-const CHANGED =
+export const CHANGED =
   /(?<!\p{L})(?:no|nope|nah|nee|nein|ne|actually|sorry|wait|warte|scratch|rather|lieber|doch|instead|stattdessen|reflection|thought|moment|halt|meinte|ich meine?|meine? ich|meant|mean|oops|ups|hoppla|quatsch|oder|or)(?!\p{L})/iu;
 /** The words of a sentence for the check on what others read: a question where the words themselves need one, null where they say no order at all. */
 export function wordsIn(sentence: string, all: readonly Market[]): Word[] | Want | null {
@@ -2860,6 +3004,9 @@ export function covered(
     // "Could you close it?" asks for something to be done.
     const asks =
       /\?\s*$/.test(sentence) &&
+      !/[.!;:,—–]\s*(?:(?:hey|ok|okay|and|und|so|please|bitte|also)[, ]+)*(?:(?:can|could|would|will) (?:we|you|u|i)|(?:kann|kannst|könn\p{L}*|würd\p{L}*) (?:ich|du|sie|wir|man))(?! (?:lose|make|earn|get liquidated|verlier\p{L}*|verdien\p{L}*))(?!\p{L})[^.?!]*\?\s*$/iu.test(
+        sentence,
+      ) &&
       !/^\W*(?:(?:hey|hi|ok|okay|and|und|so|please|bitte|also)[, ]+)*(?:can|could|would|will|may|might|kann|kannst|k(?:ö|oe)nn\p{L}*|w(?:ü|ue)rd\p{L}*|chasch|mag|magst|darf)(?!\p{L})/iu.test(
         sentence,
       );
@@ -2900,6 +3047,66 @@ export function covered(
         .filter((p) => !p.every((w) => QUIET.has(w.sort)))
         .map((p) => conditioned(clauseOf(p))),
     );
+    // "Leave Ethereum alone and close the rest."
+    for (const [i, c] of list.entries()) {
+      const k = list[i - 1];
+      if (
+        !k ||
+        !c.has.has('rest') ||
+        c.markets.length ||
+        c.size ||
+        c.loose.length ||
+        c.part !== null ||
+        c.prices.length ||
+        !(c.has.has('close') || c.has.has('sell') || c.has.has('out')) ||
+        !k.has.has('keep') ||
+        !k.markets.length ||
+        k.stop ||
+        k.target ||
+        k.size
+      )
+        continue;
+      c.has.delete('rest');
+      c.has.add('all');
+      c.has.add('except');
+      c.kind ??= 'trade';
+      c.except = { ...k, has: new Set([...k.has].filter((y) => y !== 'keep')) };
+      list.splice(i - 1, 1);
+      break;
+    }
+    // "Long at 0.80. At 0.75 out, at 0.95 too": one is the stop and the other the target.
+    for (let i = 1; i < list.length; i++) {
+      const [o, c] = [list[i - 1]!, list[i]!];
+      if (
+        o.stop ||
+        o.target ||
+        o.markets.length !== 1 ||
+        !(o.sides.some((d) => !d.own) || (o.has.has('buy') && o.size)) ||
+        !(c.has.has('out') || c.has.has('close') || c.has.has('sell')) ||
+        c.markets.length ||
+        c.size ||
+        c.part !== null ||
+        c.loose.length ||
+        c.groups.size ||
+        c.stop ||
+        c.target ||
+        c.prices.length !== 2
+      )
+        continue;
+      const m = marketOf(x, o.markets[0]!, o.kind ?? 'trade');
+      if (m === 'which') continue;
+      const mark = look.mark(m.id);
+      if (mark === null) continue;
+      const from = o.prices[0] === undefined ? mark : asPrice(o.prices[0], o.or.get(o.prices[0]) ?? [], mark),
+        [lo, hi] = c.prices.map((v) => asPrice(v, c.or.get(v) ?? [], mark)).sort((a, b) => (a < b ? -1 : 1)) as [Amount, Amount];
+      if (lo >= from || hi <= from) continue;
+      const down = o.sides.some((d) => d.side === 'short');
+      o.stop = { is: 'price', v: down ? hi : lo, or: [] };
+      o.target = { is: 'price', v: down ? lo : hi, or: [] };
+      o.has.add('stop').add('target');
+      list.splice(i, 1);
+      i--;
+    }
     for (const c of list) {
       if (c.has.has('keep') && !c.has.has('close') && !c.has.has('sell')) {
         // "Leave the cash": nothing is asked of it.
@@ -2954,6 +3161,18 @@ export function covered(
       if (!c.markets.length && before?.markets.length === 1 && c.sides.length && c.size && /(?:^| )(?:one|einen?|nen)(?: |$)/.test(c.said))
         c.markets = [{ ...before.markets[0]!, kind: 'trade' }];
       const got = does(x, c, before, sold);
+      // "Buy it at 75 and sell the lot at 90 or 70": while a part about the new order is still asked, the order isn't whole.
+      if (
+        got.wants.some((w) => w.is === 'ask') &&
+        before?.markets.length === 1 &&
+        c.markets.length <= 1 &&
+        (!c.markets.length || c.markets[0]!.ms[0]!.base === before.markets[0]!.ms[0]!.base) &&
+        wants.some((w) => w.is === 'order' && /^(?:long|short|buy) /.test(w.line))
+      )
+        return { wants: got.wants.filter((w) => w.is === 'ask').slice(0, 1), sure: 2, ...(odd?.length ? {} : { every: true as const }) };
+      // "Sell the 45, or is it $45?, and put that into XRP": how much comes in isn't known yet.
+      if (c.size?.is === 'proceeds' && wants.at(-1)?.is === 'ask')
+        return { wants: wants.slice(-1), sure: 2, ...(odd?.length ? {} : { every: true as const }) };
       wants.push(...got.wants);
       sold = got.sold;
       before = c;
@@ -3143,6 +3362,53 @@ function arranged(x: Ctx, list: Clause[]): Clause[] {
       has(c, 'out', 'close', 'sell')
     )
       c.groups.clear();
+    // "Sell 0.005 of Bitcoin and of Ether 0.1", "take 20 off both my BTC and ETH longs".
+    if (
+      last &&
+      has(last, 'sell', 'close', 'out') &&
+      !has(last, 'buy') &&
+      !last.sides.some((d) => !d.own) &&
+      c.markets.length === 1 &&
+      !c.stop &&
+      !c.target &&
+      c.lever === null &&
+      !c.when &&
+      !has(c, 'do', 'proceeds', 'keep', 'except', 'add') &&
+      ![...c.has].some((k) => VERBS.has(k)) &&
+      (/^(?:von|vom|from|off|of|aus) /.test(c.said) || /(?:^| )(?:both|beide\w*)(?: |$)/.test(last.said))
+    ) {
+      c.has.add('sell');
+      c.sides = c.sides.map((d) => ({ ...d, own: true }));
+    }
+    // "Long Ether with 500, and get me out if it drops 3%."
+    if (o && c.swing && (!c.markets.length || base(c) === base(o)) && out.filter(opening).length === 1 && !amount(c) && !c.sides.length) {
+      const k = o.sides.some((d) => d.side === 'short') === c.swing.down ? 'target' : 'stop';
+      if (o[k]) give(`two of ${k}`);
+      o[k] = { is: 'percent', v: c.swing.v };
+      o.has.add(k);
+      continue;
+    }
+    // "A hundred of margin to Solana and fifty to Hype."
+    if (
+      last &&
+      (last.size?.is === 'margin' || last.size?.is === 'usd') &&
+      has(last, 'margin') &&
+      has(last, 'add', 'do', 'out', 'move') &&
+      !last.sides.some((d) => !d.own) &&
+      c.markets.length === 1 &&
+      !c.sides.some((d) => !d.own) &&
+      c.lever === null &&
+      !c.stop &&
+      !c.target &&
+      !has(c, 'margin') &&
+      ![...c.has].some((k) => VERBS.has(k))
+    ) {
+      const v =
+        c.size && 'v' in c.size && c.size.is !== 'units' ? c.size.v : c.loose.length === 1 ? c.loose[0]!.v : give('how much of margin');
+      c.size = { is: last.size.is, v };
+      c.loose = [];
+      for (const k of ['margin', 'add', 'out', 'do'] as const) if (has(last, k)) c.has.add(k);
+    }
     // "Sell my LINK coins at 9 and half of the Bitcoin coins at 55,000": sold as well.
     if (
       last &&
@@ -3164,7 +3430,6 @@ function arranged(x: Ctx, list: Clause[]): Clause[] {
     // "$250 of Bitcoin at 48k, ah, just buy it now."
     if (
       o &&
-      o === last &&
       !c.markets.length &&
       !amount(c) &&
       !c.prices.length &&

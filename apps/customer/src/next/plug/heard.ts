@@ -34,4 +34,6 @@ export interface Heard {
   readonly sure: 0 | 1 | 2;
   /** Each word of it was accounted for by the reader that needs no model. */
   readonly every?: true;
+  /** It is a plain question, and this is its answer, from the account or the market as it is now. `own`: from their account. Then nothing is wanted. */
+  readonly fact?: { readonly words: string; readonly own: boolean };
 }

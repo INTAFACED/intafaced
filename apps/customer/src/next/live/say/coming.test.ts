@@ -253,8 +253,8 @@ it('reads a typed line without the model, and a sentence only with it', async ()
   const { coming, tries, lessons, box } = page(true, false);
   stop = coming.start();
   const late = box(),
-    // Two words in it are new to the reader that accounts for each one, so the model has to help.
-    said = 'put 200 bucks on eth going up with a stop at 1455 for tomorrows grandma';
+    // One word in it is new to the reader that accounts for each one, so the model has to help.
+    said = 'put 200 bucks on eth going up with a stop at 1455 forever';
   late.type('long btc 20 stop 3%');
   tries[0]!.arrive();
   await settle();

@@ -652,7 +652,11 @@ export function wordsOf(sentence: string, all: readonly Market[]): Sentence {
         continue;
       }
       // "Close gold, people are mad today": an ordinary word, beside a name that is one for sure.
-      if (PLAIN.test(name.said) && coins.some((k) => !PLAIN.test(k.said))) {
+      if (
+        PLAIN.test(name.said) &&
+        coins.some((k) => !PLAIN.test(k.said)) &&
+        !(sentence !== sentence.toUpperCase() && new RegExp(`(?<!\\p{L})${name.said.toUpperCase()}(?!\\p{L})`, 'u').test(sentence))
+      ) {
         out.push({ sort: 'unknown', can: new Set(['unknown']), said: name.said });
         continue;
       }

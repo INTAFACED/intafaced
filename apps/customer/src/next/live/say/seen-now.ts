@@ -11,7 +11,7 @@ type Held = Pick<Position, 'market' | 'side' | 'size' | 'entry' | 'leverage' | '
   readonly profit?: Position['profit'];
   readonly openedAt?: Position['openedAt'];
 } & { readonly [role in 'stop' | 'target']: Pick<Exit, 'trigger'> | null };
-type Closed = Pick<Trade, 'market' | 'side' | 'size' | 'entry' | 'openedAt' | 'closedAt' | 'said'>;
+type Closed = Pick<Trade, 'market' | 'side' | 'size' | 'entry' | 'openedAt' | 'closedAt' | 'said'> & Partial<Pick<Trade, 'result'>>;
 /** What a line is read against: the contract's own answers, and of each only what the reader needs. */
 export interface SayDeps {
   readonly markets: Live<readonly Market[]>;
@@ -134,6 +134,7 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
     lastRisk: dec(deps.lastRisk()),
     money: account && {
       equity: dec(account.equity) ?? ZERO,
+      cash: dec(account.free),
       free: (market, leverage, side) => {
         if (market.kind === 'spot') return dec(buysWith(account));
         const open = positions?.find((one) => one.market === market.id)?.marginMode;
@@ -157,6 +158,7 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
             openedAt: t.openedAt,
             closedAt: t.closedAt,
             stop: dec(t.said?.stop ?? null),
+            ...((result) => (result === null ? {} : { result }))(dec(t.result ?? null)),
           })),
         }
       : {}),

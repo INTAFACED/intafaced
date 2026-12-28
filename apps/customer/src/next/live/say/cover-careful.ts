@@ -17,7 +17,7 @@ export const CAREFUL: ReadonlySet<string> = new Set(
     // A price that goes past something, said without an "if".
     'ueberwindet durchbricht knackt reisst uebersteigt unterschreitet ueberschreitet touches reaches hits breaks crosses clears',
     // A direction, and what somebody corrects themselves with.
-    'downside upside even almost nearly practically beinah fast',
+    'sod screw bugger blow scrap stuff downside upside even almost nearly practically beinah fast',
     // Not, or not quite.
     'abwarten aint although aren arent avoid barely beinahe but aber cancel cancelled cannot cant couldnt despite didnt doesnt doubt doubting egal either',
     'entweder fake falls forget hadnt hardly hasnt havent hesitant hesitate hypothetically hypothetisch if ignore ironisch isnt jedoch jk joke joking kaum',

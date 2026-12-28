@@ -1280,4 +1280,30 @@ export const MORE: readonly (readonly [Sort, string])[] = [
     'yeah baby|yikes|yippee|yknow|yolo|you betcha|youre a star|zack|zack zack|zackig|zappelig|zickig|zu meinem geburtstag|zum ausprobieren',
   ],
   ['fill', 'zum geburtstag|zum testen|zur belohnung|zur beruhigung|zwischen den terminen'],
+  // Heard in sentences of people nobody here knew.
+  [
+    'fill',
+    'nothing adventurous|nothing fancy|nothing crazy|nothing wild|nothing big|nothing serious|nichts wildes|nix wildes|nichts besonderes|nix besonderes|nichts grosses|nix grosses|minded to|i am minded to|modest|gentle|tiny little|ueberall|everywhere|no need to get greedy|no need to be greedy|dont get greedy|bloss nicht gierig werden|delivered|hat delivered|cooked|is cooked|way too|way too hot|running way too hot|too hot|way too jumpy|jumpy|whenever no stress|no stress|kein stress|nur ganz vorsichtig|ganz vorsichtig|better|am besten gleich',
+  ],
+  [
+    'fill',
+    'haengt noch|haengt da noch|geht mir auf den keks|geht mir auf keks|geht mir auf die nerven|geht mir aufn keks|tut weh|tut mir weh|hurts|is hurting|nich lange fackeln|nicht lange fackeln|sag mal|sagt mal|i dont want it anymore|dont want it anymore|i dont need it anymore|dont need it anymore|den mag i nimmer sehen|den mag ich nicht mehr sehen|den will ich nicht mehr sehen|brauch ich nich mehr|brauch ich nicht mehr|brauch ich nimmer|brauche ich nicht mehr|mag ich nimma|mag ich nimmer|mag ich nicht mehr|ganzen kram|den ganzen kram|im grunde',
+  ],
+  [
+    'fill',
+    'du glaubst es nicht|you wont believe it|you wouldnt believe it|breathe out|breathe in|endlich|mer|noch schnell|noch kurz|bissl nervoes|nich dass der mir wegrutscht|nicht dass der mir wegrutscht|nicht dass er wegrutscht|so i dont fumble this bag|so i dont fumble it|dont fumble this bag|ive got|so we protect more of that gain|to protect more of that gain|schoen was sichern|was sichern|bisschen was sichern|hear me out|ok hear me out|id rather sleep easy tonight|id rather sleep easy|rather sleep easy|tip from a colleague|tip from a friend|sources say|word is|they say|bevors noch schlimmer wird|bevor es noch schlimmer wird|before it gets worse|before it gets any worse',
+  ],
+  ['buy', 'load up|load up on|haul in|snag me|grab me|bag me|hol mir rein'],
+  ['do', 'cast|spawn|einziehen|trigger|triggern|ranziehen'],
+  [
+    'close',
+    'abknipsen|knips ab|abzwacken|zwack ab|abzwicken|realise|realize|tschuess|tschuess damit|end of the line for|the end of the line for|thats it for',
+  ],
+  ['down', 'falls through|drops through|slips under|slips below|droppt|droppen|rutscht unter'],
+  ['up', 'springt|jumps to|shoots to|hochspringt'],
+  ['at', 'erreichen|erreicht hat|erreicht haben'],
+  [
+    'proceeds',
+    'that cash|the cash from it|the cash from that|that dough|das geld davon|dem geld davon|the money from it|the money from that',
+  ],
 ];

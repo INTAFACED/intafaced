@@ -33,6 +33,8 @@ export interface PastTrade {
   readonly closedAt: number;
   /** The last stop price on that trade, if known. */
   readonly stop: Amount | null;
+  /** What it earned, fees and funding included. Absent where nobody asked for it. */
+  readonly result?: Amount;
 }
 export interface Mine {
   readonly pos: readonly Pos[];
@@ -61,6 +63,8 @@ export interface Mine {
   /** Null: the account can't be read, so no share of it can be worked out. */
   readonly money: {
     readonly equity: Amount;
+    /** What is free for a new trade, in the figure the account itself shows. Null: not known. */
+    readonly cash?: Amount | null;
     /** What a new trade in this market may use, on this side, once it has set this leverage. Null: not known. */
     free(market: Market, leverage: Amount | null, side: 'long' | 'short'): Amount | null;
   } | null;

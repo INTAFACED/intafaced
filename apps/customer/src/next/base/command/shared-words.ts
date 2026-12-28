@@ -48,3 +48,37 @@ export function shrinkButton(name: string, share: Dec, de = false): string {
   const pct = round(mul(share, '100', 'ceil'), 0, 'ceil');
   return de ? `${name} um ${pct} % kürzen` : `Cut ${name} by ${pct}%`;
 }
+
+const word = (body: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, 'u');
+/** What a plain look at the account can't answer: a reason, a plan, what might come, what something costs in fees, or a time that isn't one of the last days. */
+const NOT_PLAIN = word(
+    'if|falls|wenn|bescheid|let me know|notify|tell me (?:when|once|as soon)|should|shall|soll(?:te)?|why|how come|warum|wieso|weshalb|how (?:do|can|to|would|should) i?|wie (?:kann|mache?|geht das|funktioniert)|fees?|gebühr(?:en)?|commissions?|funding|tax(?:es)?|steuern?|withdraw\\w*|auszahl\\w*|abheben|liquidat\\w*|liquidier\\w*|liq|month|monat\\w*|years?|jahr\\w*|all[- ]time|ever|jemals|alerts?|alarme?|volume|volumen|charts?|candles?|kerzen?|24 ?h|tomorrow|morgen|will|would|wird|werden|würden?|safe|sicher(?:heit)?|risk\\w*|risik\\w*|sleep|schlaf\\w*|overnight|average|avg|durchschnitt\\w*|win ?rate|except|außer|ausser|bis auf|besides|apart from|news|nachrichten|mean|bedeutet|heißt|difference between|vs|versus|percent of|prozent (?:von|vom)|moved?|bewegt|changed?|verändert|bank|wallet|card|karte|spending|bills?|rechnung(?:en)?|sent|gesendet|deposits?|einzahlung\\w*|transfers?|überweis\\w*|bought|sold|gekauft|verkauft',
+  ),
+  /** An order by its name, not one that is given. */
+  NAMES_ORDER =
+    /(?<![\p{L}])(?:in place|stop (?:loss )?set|have set|(?:has|have) (?:\S+ ){0,3}set|(?:my |the |mein(?:e[mnrs]?)? |waiting |pending |open )*(?:buy|sell|limit)[- ]?(?:orders?|limits?)|zum (?:ver)?kauf(?: drin)?|(?:kauf|verkaufs?)[- ]?(?:orders?|auftr[aä]ge?|aufträge)|(?:could|can) i (?:buy|get|afford)|(?:kann|könnte) ich (?:mir )?|closed|geschlossene?n?r?)(?![\p{L}])/gu,
+  GIVEN = word(
+    "buy|sell|close|cancel|exit|dump|trim|reduce|cut|take|set|put|move|add|place|flip|reverse|get me|give me \\d+|double|halve|stick|throw|chuck|grab|kauf(?:e|en|t)?|verkauf(?:e|en|t)?|schlie(?:ß|ss)\\w*|mach\\w* (?:\\S+ ){0,5}(?:zu|dicht|weg)|zumachen|storn\\w*|lösch\\w*|setze?n?|stell\\w*|leg(?:e|en)?|nimm|nehm\\w*|schieb\\w*|zieh\\w*|verdoppel\\w*|halbier\\w*|dreh\\w*|einsteigen|aussteigen|raus aus|rein in|steck\\w* (?!in )|please open|bitte öffne\\w*|i want|i(?:'d| would) like (?!to (?:know|see|hear))|ich (?:will|möchte|würde) (?!(?:gern\\w* )?(?:wissen|sehen))",
+  ),
+  /** All they have, with what lies elsewhere: that has an answer of its own, which counts more than the trading account. */
+  ALL_OF_IT =
+    /(?:how much|what|wie ?viel|wie hoch)(?=.* (?:do i (?:even )?have|have i got|am i worth|balance|in trading|trading account|account|habe? ich|konto|guthaben|besitze ich) )/u,
+  OF_ONE =
+    /(?<!\p{L})(?:free|frei\p{L}*|spare|available|verfügbar\p{L}*|spend|ausgeben|left|übrig|afford|leisten|stops?|stopp\p{L}*|targets?|ziele?|orders?|auftr\p{L}*|trades?|positions?|position\p{L}*|coins?|münzen?|tokens?|profit|pnl|gewinn\p{L}*|verlust\p{L}*|lost|lose|made|make|gemacht|verloren|leverage|hebel|closed|geschlossen\p{L}*|shares|aktien?|plus|minus|yesterday|gestern|worth it|unrealis\p{L}*|unrealiz\p{L}*)(?!\p{L})/u;
+/** The words as the plain answers read them: small, without the marks at their ends, a space at each end. */
+export const asPlain = (text: string): string =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[’‘`´]/g, "'")
+    .replace(/[!?.,;:()"„“—–]+(?=\s|$)/g, ' ')
+    .replace(/[—–]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()} `;
+/** Whether a plain look at the account or at a price could answer it. Words that ask for an order, a plan or a reason are for somebody else. */
+export function mayBePlain(text: string): boolean {
+  const t = asPlain(text);
+  if (t.length > 170 || t.length < 8 || NOT_PLAIN.test(t.replace('würde interessieren', ' '))) return false;
+  // Twice, because one name can stand right behind another.
+  if (GIVEN.test(t.replace(NAMES_ORDER, ' ').replace(NAMES_ORDER, ' '))) return false;
+  return !ALL_OF_IT.test(t) || OF_ONE.test(t);
+}

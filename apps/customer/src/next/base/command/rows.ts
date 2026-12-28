@@ -48,7 +48,7 @@ import { inOurWords } from './our-words.ts';
 import { ownMoney } from './own-money.ts';
 import { typedRow, WHAT_IF } from './typed.ts';
 import { several } from './several.ts';
-import { clashOf, heardOf, sentenceRows } from './sentence.ts';
+import { clashOf, factIn, heardOf, sentenceRows } from './sentence.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
 import { amountOf, describe, meaning } from './words.ts';
@@ -920,6 +920,8 @@ export function find(s: Seen, words: string): readonly Group[] {
   const alts = s.alternatives?.() ?? [],
     off = alertsOff(s, words);
   if (off) return off;
+  const fact = factIn(s, words);
+  if (fact) return [{ title: 'Answer', rows: [fact] }];
   // A question stays one, also where another transcript of it sounds like an order.
   const names = marketsOf(s.plug),
     raw = inOurWords(ownMoney(words));
@@ -947,7 +949,7 @@ function sentence(s: Seen, words: string, alts: readonly string[] = []): readonl
   // "btc 1m 15m 4h with book": the charts of the desk, and no amounts.
   if (s.host.says?.(words)) return null;
   const heard = heardOf(s, words);
-  if (!heard) return null;
+  if (!heard || heard.fact) return null;
   // "Use my own trades": the reader has nothing but a question, and the box knows where that is.
   if (heard.wants.length === 1 && heard.wants[0]!.is === 'ask' && !heard.wants[0]!.next.length && knownHere(s, names, words)) return null;
   // The close of a candle and "close all" are watched for as they stand: no stop and no single order says the same.
@@ -1741,7 +1743,7 @@ export function again(s: Seen, r: Row, typed: string): Row | null {
         ?.flatMap((g) => g.rows)
         .find((x) => x.id === r.id) ?? null
     );
-  if (r.id === 'question') return accountQuestion(s, marketsOf(s.plug), raw);
+  if (r.id === 'question') return factIn(s, typed) ?? accountQuestion(s, marketsOf(s.plug), raw);
   if (r.id === 'line') {
     const now = lineRow(s, text, marketsOf(s.plug)),
       less = now ? null : shorter(text);

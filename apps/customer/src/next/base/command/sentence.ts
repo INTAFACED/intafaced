@@ -4,8 +4,10 @@
  */
 import type { Said, Size } from '../../plug.ts';
 import type { Asks, Heard, Want } from '../../plug/heard.ts';
+import { borrowedNow } from '../borrowed.ts';
 import { type Shelf, label } from './markets.ts';
 import type { Group, Line, Row, Seen } from './rows.ts';
+import { mayBePlain } from './shared-words.ts';
 import { typedRow } from './typed.ts';
 import { describe, meaning } from './words.ts';
 
@@ -64,6 +66,16 @@ const readable = (line: string, names: Shelf): string =>
     })
     .replace(/\bexactly (?=\d)/g, '');
 
+/** The answer to a plain question. Every screen draws a row of this name as one, and nothing in it can be sent. */
+const factRow = (title: string): Row => ({
+  id: 'question',
+  title,
+  note: '',
+  word: null,
+  thing: { is: 'step' },
+  off: null,
+  means: 'question|fact',
+});
 function rowOf(s: Seen, names: Shelf, want: Want, i: number, text: string, several: boolean): Row {
   if (want.is === 'wait' || want.is === 'tell') {
     const made = typedRow(s, names, want.line);
@@ -114,6 +126,12 @@ function askRow(words: string, next: readonly string[], i: number, text: string,
 export function heardOf(s: Seen, text: string): Heard | null {
   if (!/\p{L}/u.test(text)) return null;
   return s.plug.say(text, s.here, { ...(s.host.owns ? { owns: true } : {}), talk: true }).heard ?? null;
+}
+/** The row that answers a plain question. Null: it is none, or it is asked beside an account that isn't theirs. */
+export function factIn(s: Seen, text: string): Row | null {
+  if (!mayBePlain(text)) return null;
+  const fact = heardOf(s, text)?.fact;
+  return fact && !(fact.own && borrowedNow(s.plug)) ? factRow(fact.words) : null;
 }
 /** Its rows. Null: it asks for nothing. */
 export function sentenceRows(s: Seen, names: Shelf, heard: Heard, text: string): readonly Group[] | null {
