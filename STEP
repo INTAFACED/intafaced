@@ -1,13 +1,15 @@
-const phone = await home('phone');
-await t.safe(3000);
-await t.long('BTC', 4000, { stop: 58000, target: 63000 });
-await t.short('SOL', 2000, { stop: 156, target: 140 });
-await t.long('ETH', 1500, { limit: 2800, stop: 2700 });
-const ask = ['what comes next', 'when do my stops go off', 'how much would I lose if all stops hit', 'what is my biggest risk', 'can I go to sleep', 'what changed since yesterday', 'do I have a limit order', 'how much safe money do I have', 'what would a 10% drop cost me', 'what did my target make me'];
-for (const q of ask) print(q, '=>', await t.ask(q));
-await phone.page.goto(kit.PUBLIC + '/home'); await phone.settle();
-for (const q of ask.slice(1, 8)) print('phone', q, '=>', await phone.ask(q));
-await kit.price('SOL', 139.5); await kit.wait(6000);
-print('after the target:', await t.ask('what did my target make me'));
-print('after the target:', await t.ask('what did my stop save me'));
-for (const one of [t, phone]) { await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(5000); await one.snap('after-target'); }
+const fs = process.getBuiltinModule('node:fs'), cp = process.getBuiltinModule('node:child_process');
+const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('LOCAL_STACK_'))), NO_COLOR: '1', CI: '1', GITHUB_ACTIONS: '' };
+const run = (full) => { const out = []; for (const [d, t] of [['apps/customer', ['src/next/ui/columns/no-stop.test.ts', ...(full ? ['src/next/ui/once.test.tsx', 'src/next/ui/phone/forms.test.tsx', 'src/next/live/account.test.ts', 'src/next/base', 'src/next/laws-told.test.tsx'] : [])]], ['apps/raycast', full ? [] : ['src/engine/agrees.test.ts']]]) {
+  const r = cp.spawnSync('pnpm', ['exec', 'vitest', 'run', ...t], { cwd: process.cwd() + '/' + d, encoding: 'utf8', timeout: 400000, env }), all = r.stdout + r.stderr;
+  out.push(d, (all.match(/^\s+Tests .*$/m) || [all.slice(-500)])[0].trim(), ...new Set([...all.matchAll(/^ FAIL +(.*)$/gm)].map((x) => x[1].slice(0, 170))), ...(full ? [...all.matchAll(/^(?:AssertionError|TypeError|ReferenceError|[ ]*[-+] ).*$/gm)].map((x) => x[0]).slice(0, 30) : []));
+} return out.join('\n  '); };
+print('AS IT IS', run(true));
+const F = 'apps/customer/src/next/ui/columns/no-stop.ts', R = 'apps/raycast/src/engine/tell.ts';
+for (const [name, f, a, b] of [
+  ['form: all of the worth (before)', F, "(behindEach(account, all)[market] ?? null)", "accountAmount(account, 'equity')"],
+  ['form: isolated without its result (before)', F, 'const own = ownBehind(held);', 'const own = held.margin;'],
+  ['form planted: misfit says 0', F, "sign(shared) > 0 ? shared : max(accountAmount(account!, 'equity') ?? '0', '0')", 'shared'],
+  ['Raycast: all of the worth (before)', R, 'backingEquity[market] = shared;', 'backingEquity[market] = equityRaw === null ? null : text(equityRaw);'],
+  ['Raycast planted: every dollar the same', R, 'dollar === undefined', 'true'],
+]) { const was = fs.readFileSync(f, 'utf8'); if (!was.includes(a)) { print('NOT THERE', name); continue; } fs.writeFileSync(f, was.replace(a, () => b)); const r = run(false); fs.writeFileSync(f, was); print(/FAIL|failed/.test(r) ? 'CAUGHT' : 'MISSED', name, r); }
