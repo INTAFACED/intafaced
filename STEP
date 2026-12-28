@@ -1,5 +1,13 @@
-print(await t.long('ETH', 1500, { stop: false }));
-print(await t.short('BTC', 1200, { stop: 61000 }));
-await t.go('/');
-await t.draws?.(1);
-for (const q of ['what would a 10% drop cost me','what if everything falls 10%','what does a 10% rise cost me','what changed since yesterday','what changed today','why am i up today','what does a trade cost','what did I pay in fees']) { print('## ' + q); print(await t.ask(q)); await page.keyboard.press('Escape'); }
+const sq = (s) => (s||'').replace(/\s+/g,' ').trim();
+let i = 0;
+for (const q of ['what would a 10% drop cost me','what if everything falls 10%','what does a 10% rise cost me','what would a 10% drop in btc cost me','what changed since yesterday','what changed today','why am i up today','what does a trade cost','what did I pay in fees','what did my stop save me']) {
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+  await page.keyboard.press('Control+k');
+  const box = page.getByRole('combobox').filter({ visible: true }).last();
+  await box.fill(''); await box.pressSequentially(q); await page.waitForTimeout(3000);
+  const found = page.locator('.found, .inkbody').filter({ visible: true }).last();
+  const f = await found.count() ? sq(await found.innerText()) : '(no list)';
+  print('## ' + q); print('LIST: ' + f.slice(0,500));
+  print('PAGE: ' + sq(await page.locator('body').innerText()).slice(0,420));
+  await t.snap('q' + (++i));
+}
