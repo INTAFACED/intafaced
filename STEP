@@ -1,14 +1,18 @@
-page.__size = async (v) => { const b = page.getByRole('textbox',{name:/^Size/}).or(page.getByLabel('Size',{exact:false})).first(); await b.fill(v); };
-await page.__size('500');
-page.__cut.n = 0; page.__cut.after = []; page.__cut.t0 = 0;
-await page.getByRole('button',{name:/^Review · long/}).click();
-await page.getByRole('button',{name:/^Confirm buy BTC/}).click();
-const seen = [];
-for (let i=0;i<20;i++) {
-  await page.waitForTimeout(1000);
-  const s = (await page.locator('.notice:visible, [role=alert]:visible, [role=status]:visible, [role=dialog]').allInnerTexts()).join(' / ').replace(/\s+/g,' ');
-  const k = (s.match(/(no answer yet|did reach the exchange|never reached|Trade filled)[^/]{0,120}/g)||[])[0]||'';
-  if (seen.at(-1)?.k !== k) seen.push({ at: Date.now()-page.__cut.t0, k });
-}
-print(page.__cut.n, seen);
-print(page.__cut.after.filter(x=>!/explorer|alerts|spaces|px\?/.test(x)).slice(0,25).join('\n'));
+// installs the cut on the current page: mode 'never' loses the order before it leaves, 'answer' loses only the answer; hold keeps the lookups waiting
+const cdp = page.__cdp || (page.__cdp = await page.context().newCDPSession(page));
+await cdp.send('Fetch.disable').catch(()=>{});
+cdp.removeAllListeners('Fetch.requestPaused');
+page.__cut = { n: 0, mode: 'never', on: false, hold: false, held: [] };
+await cdp.send('Fetch.enable', { patterns: [ { urlPattern: '*/api/v1/venue/submit*', requestStage: 'Response' }, { urlPattern: '*/api/v1/venue/submit*', requestStage: 'Request' }, { urlPattern: '*/api/v1/venue/orders/by-client-id*', requestStage: 'Request' } ] });
+cdp.on('Fetch.requestPaused', async (e) => {
+  const c = page.__cut, id = e.requestId;
+  const order = (e.request.postData||'').includes('"actionKey":"order:'), resp = e.responseStatusCode !== undefined || e.responseErrorReason !== undefined;
+  try {
+    if (c.on && order && ((c.mode === 'never' && !resp) || (c.mode === 'answer' && resp))) { c.n++; c.on = false; return await cdp.send('Fetch.failRequest', { requestId: id, errorReason: 'ConnectionReset' }); }
+    if (c.hold && e.request.url.includes('by-client-id')) { c.held.push(id); return; }
+    await cdp.send('Fetch.continueRequest', { requestId: id });
+  } catch {}
+});
+page.__free = async () => { page.__cut.hold = false; for (const id of page.__cut.held.splice(0)) await cdp.send('Fetch.continueRequest', { requestId: id }).catch(()=>{}); };
+page.__said = async () => [...new Set((await page.locator('.notice:visible, [role=alert]:visible, [role=status]:visible, [role=dialog]:visible, .risk:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim()).filter(x=>/answer|reach|sent|stop|protection/i.test(x)).map(x=>x.replace(/Buy [\d.]+ .*?market, at no.*?(Sent at|$)/,'… $1').slice(0,260)))];
+print('cut ready');
