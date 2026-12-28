@@ -4,18 +4,29 @@
  */
 import type { Account, Dec, MarketId, Position, Short } from '../plug.ts';
 import { add, cmp, round, sub } from './dec.ts';
+import { sharedOf } from './worst-day.ts';
+
+const listOf = (market: MarketId | undefined): string => /^([^:]+):/.exec(market ?? '')?.[1] ?? '';
 
 /** Worth, free and set aside of the whole account. Where each list of markets has money of its own, of all of them together. */
 export const wholeOf = (a: Account): Short => a.together ?? a;
-/** What the money is worth that shares the margin of a cross trade in this market. Null: that isn't known. */
+/** What the money is worth that the trades of this market's list have behind them. Null: that isn't known. */
 export function worthBehind(a: Account, market?: MarketId): Dec | null {
-  const list = /^([^:]+):/.exec(market ?? '')?.[1] ?? '';
+  const list = listOf(market);
   return a.together ? (a.together.lists.find((one) => one.list === list)?.equity ?? null) : a.equity;
 }
 
-/** The same for each of these trades. */
-export const behindEach = (a: Account | null, open: readonly Pick<Position, 'market'>[]): Record<MarketId, Dec | null> =>
-  Object.fromEntries(open.map(({ market }) => [market, a && worthBehind(a, market)]));
+/** What of it a cross trade in each of these markets shares with the others: without what lies behind the isolated trades there. Null: that isn't known. */
+export const behindEach = (
+  a: Account | null,
+  open: readonly Pick<Position, 'market' | 'marginMode' | 'margin' | 'profit'>[],
+): Record<MarketId, Dec | null> =>
+  Object.fromEntries(
+    open.map(({ market }) => {
+      const there = a?.together ? open.filter((one) => listOf(one.market) === listOf(market)) : open;
+      return [market, a && sharedOf(worthBehind(a, market), there)];
+    }),
+  );
 
 /** What a review calls the first of the three. Where the market has money of its own, it is that alone, and never the whole account. */
 export const worthName = ({ before, after }: { before: Short; after: Short }, whole: string): string =>

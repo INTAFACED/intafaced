@@ -63,6 +63,6 @@ describe('each list of markets with money of its own', () => {
     const unread: Account & Short = { ...account(), equity: null, marginUsed: '100', free: null };
     expect([wholeMissingSays(unread, cash), worthBehind(unread, 'BTC-PERP')]).toEqual([null, null]);
     expect(missingSays({ before: unread, after: unread }, cash)).toBeNull();
-    expect(behindEach(null, [{ market: 'BTC-PERP' }])).toEqual({ 'BTC-PERP': null });
+    expect(behindEach(null, [{ market: 'BTC-PERP', marginMode: 'cross', margin: '0', profit: '0' }])).toEqual({ 'BTC-PERP': null });
   });
 });
