@@ -1,6 +1,6 @@
-await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape');
-await t.page.keyboard.press('Control+k'); await kit.wait(700); await t.page.keyboard.type('sign out'); await kit.wait(1200);
-print((await t.page.getByRole('option').allInnerTexts()).slice(0,3).map(x=>x.replace(/\s+/g,' ')));
-await t.page.keyboard.press('Enter'); await kit.wait(6000);
-print(t.page.url().replace(/^https?:\/\/[^/]+/,''), (await t.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,250));
-await t.snap('after-signout');
+await t.page.goto(new URL('/trade/futures?symbol=BTC-PERP', t.page.url()).href); await kit.wait(6000);
+await t.snap('out-desk');
+print((await t.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,250));
+await t.page.keyboard.press('Control+k'); await kit.wait(2000);
+await t.snap('out-desk-empty');
+print('EMPTY', (await t.page.getByRole('option').allInnerTexts()).slice(0,8).map(x=>x.replace(/\s+/g,' ')));
