@@ -27,6 +27,26 @@ const MY = '(?:my |the |mein(?:e[nmrs]?)? |den |die |das |dem )?',
     `${FRONT}(?:i want )?${MY}${X}${KIND} (?:to be|should be|has to be|soll) ${ONLY}(?:${N}|worth ${ONLY}(?:${N.replace('<a>', '<a2>').replace('<b>', '<b2>')}|(?<c>\\d[\\d.,]*\\d)))(?: (?:groß|wert|big|worth))*(?: sein)?${BACK}`,
   ].map((one) => new RegExp(one, 'iu'));
 
+/** "Buy Tesla back at 370": out of the short they have, and with none it is bought. */
+const BACK_AGAIN: readonly RegExp[] = [
+  `${FRONT}buy (?:back ${MY}(?:(?<n>\\d[\\d.,]*|half|all)(?: of)? (?:of )?(?:my |the )?)?${X}|${MY}(?:(?<n2>\\d[\\d.,]*|half|all)(?: of)? (?:of )?(?:my |the )?)?${X.replace('<x>', '<x2>')} back)(?<c> (?:coins?|short|trade|position))?(?<e>(?: (?:at|for|if|when) .*)?)${BACK}`,
+  `${FRONT}kauf(?:e)? ${MY}(?:(?<n>\\d[\\d.,]*|hälfte)(?: von| der)? )?${X}(?<c> (?:coins?|münzen|short|trade|position))? (?:zurück|wieder)(?<e>(?: (?:bei|für|wenn) .*)?)${BACK}`,
+].map((one) => new RegExp(one, 'iu'));
+export function boughtBack(s: Mine, all: readonly Market[], sentence: string): string {
+  if (sentence.length > 120 || s.unread) return sentence;
+  const g = BACK_AGAIN.map((one) => one.exec(sentence)?.groups).find((x) => x);
+  if (!g) return sentence;
+  const base = (id: string): string => id.replace(/^[a-z0-9]+:/i, '').replace(/-[A-Z]+$/, ''),
+    x = (g['x'] ?? g['x2'])!,
+    n = (g['n'] ?? g['n2'] ?? '').trim(),
+    ids = new Set(take(`my ${x}`, all).coins.flatMap((c) => c.ms.map((m) => base(m.id)))),
+    p = s.pos.find((one) => ids.has(base(one.market))),
+    coin = /coin|münze/iu.test(g['c'] ?? '');
+  if (p?.dir === -1 && !coin)
+    return `close ${/^\d/.test(n) ? `${n} of ` : /half|hälfte/iu.test(n) ? 'half of ' : ''}my ${x} short${g['e'] ?? ''}`;
+  return /^(?:half|hälfte|all)$/iu.test(n) ? sentence : `buy ${n ? `${n} ` : ''}${x}${n || coin ? ' coins' : ''}${g['e'] ?? ''}`;
+}
+
 export function sized(s: Mine, look: Look, all: readonly Market[], sentence: string): string {
   if (sentence.length > 140 || s.unread || !s.pos.length) return sentence;
   const said = compileSpokenNumbers(sentence),

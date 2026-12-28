@@ -31,6 +31,39 @@ const BARE: Readonly<Record<string, string>> = {
 
 /** What was said first and taken back: that figure may go. */
 export const CORRECTED: readonly Way[] = [
+  // "Bitcoin long bis 55000": that is where it ends.
+  way(
+    `(?<!\\p{L})(?<k>long|short),? (?:bis|till|until)(?: zu| auf)? (?=\\$?\\d)(?!\\d+ ?(?:uhr|am|pm|o.?clock))`,
+    (g) => `${g['k']!} target `,
+  ),
+  // "Verkaufe Link, und mit der Hälfte davon Hype": the second is bought.
+  way(
+    `(?<a>(?:and|und|,) (?:then |dann )?)(?<b>(?:with|mit|für|from|von) (?:(?:half|der hälfte|a third|einem drittel|the money|dem geld) )?(?:of (?:it|that)|davon|it|that|dem geld|dem erlös|the money|the proceeds)),? ${X}(?<c> coins?| münzen)?${END}`,
+    (g) => `${g['a']!}buy ${g['x']!}${g['c'] ?? ''} ${g['b']!}`,
+  ),
+  way(
+    `^(?:the |my |die |mein(?:e)? |das )?${X}[- ](?:thing|one|sache|ding|geschichte|story)[,:]? (?<n>${MONEY}) (?:more|mehr|obendrauf|on top|dazu)${END}`,
+    (g) => `put ${money(g['n']!)} more into my ${g['x']!} trade`,
+  ),
+  // "Close all but the two best": those stay.
+  way(
+    `(?<!\\p{L})(?:all|everything|every (?:trade|position|one)|all (?:of )?(?:my |the |of them )?(?:trades|positions|ones)|all of them|the lot) (?:but|bar|save(?: for)?|apart from|other than|besides) (?=(?:for )?(?:my |the )?(?:(?:\\d|${NUMBER}) )?(?:best|worst|biggest|largest|smallest|oldest|newest|top|winn|los(?:ers|ing)|longs|shorts|green|red|profitable|most|highest|lowest))`,
+    () => 'everything except ',
+  ),
+  // "Move all stops up 2 percent": from where they are.
+  way(
+    `^(?<f>(?:please |bitte )?)(?:move|shift|push|bring|pull|slide|nudge|take|put|drag) (?<w>(?:all (?:of )?(?:my |the )?|every |my |the |both )?(?:${NAMES} )?stops?(?: (?:on|of|for) (?:my |the )?${NAMES}(?: ${KIND})?)?) (?<d>up|higher|down|lower) (?:by |another )?(?<n>\\d+(?:[.,]\\d+)?) ?(?:%|percent)${END}`,
+    (g) => `${g['f']!}${/^(?:up|higher)$/iu.test(g['d']!) ? 'raise' : 'lower'} ${g['w']!} by ${g['n']!}%`,
+  ),
+  // "Sell XRP, 0.95 minimum": a price.
+  way(
+    `^(?<f>(?:please |bitte )?(?:sell|verkauf(?:e)?|offload|dump) ${MY}${X}(?: coins?| münzen)?),? (?:for |at |für |zu |bei )?(?:(?:at least|min(?:imum)?|mindestens|wenigstens|no less than) (?<n>\\$?\\d[\\d.,]*)|(?<m>\\$?\\d[\\d.,]*) (?:minimum|min|mindestens|or better|or more|oder mehr|oder besser))${END}`,
+    (g) => `${g['f']!} at ${(g['n'] ?? g['m'])!}`,
+  ),
+  way(
+    `^(?:please |bitte )?(?:get|i want|ich will|hol) (?:me |mir )?(?:at least|minimum|no less than|mindestens) (?<n>\\$?\\d[\\d.,]*) (?:for|für) (?:each of )?(?:my |the |meine |die )${X} (?<c>coins|münzen)${END}`,
+    (g) => `sell my ${g['x']!} coins at ${g['n']!}`,
+  ),
   // "Dump the trades, keep the coins", and the other way round.
   way(
     `^(?:please |bitte )?(?:dump|sell|close|shut|kill|exit|verkauf|schließ|schmeiß)(?:e|en)? (?:all )?(?:of )?(?:my |the |die |meine |alle )(?<a>coins|münzen|trades|positions|positionen),? (?:(?:and|but|und|aber) )?(?:keep|leave|hold|behalt|lass)(?:e|en)? (?:all )?(?:my |the |die |meine )(?<b>coins|münzen|trades|positions|positionen)(?: (?:open|alone|laufen|offen|stehen|in ruhe))?${END}`,

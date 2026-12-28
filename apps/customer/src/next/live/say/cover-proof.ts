@@ -713,7 +713,8 @@ export function unplaced(
   const words = wordsIn(sentence.replace(/(?<=(?:^|\s)(?:two|three|four|five|zwei|drei|vier|fünf|[2-5]) )(?=\$ ?\d)/giu, 'orders '), all);
   if (!Array.isArray(words)) return null;
   const facts = heard.wants.flatMap((w) => factsOf(w, s, strict, all) ?? []),
-    fixed = words.findLastIndex((w) => w.sort === 'fix'),
+    // "At 3700 or 3500": both of them, and the first isn't taken back.
+    fixed = words.findLastIndex((w) => w.sort === 'fix' && !/^(?:oder|or)$/iu.test(w.said)),
     x = { s, look, all },
     lines = heard.wants.flatMap((w) => (w.is === 'ask' ? [] : [w.line])),
     // How many there are: of the orders made here, of those that wait, and of the trades that go.

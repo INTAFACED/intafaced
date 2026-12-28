@@ -26,6 +26,16 @@ const STOPPISH = w(
   CANCELLED = w(
     '\\p{L}*cancel\\p{L}*|\\p{L}*storn\\p{L}*|lösch\\p{L}*|gelöscht|streich\\p{L}*|gestrichen|weg\\p{L}*|remov\\p{L}*|delet\\p{L}*|drop|kill\\p{L}*|rid|no longer|not .* any ?more|nicht mehr|doch nicht|forget|vergiss|scrap|scratch|withdraw\\p{L}*|pull\\p{L}*|zieh\\p{L}*|zurück\\p{L}*|raus\\p{L}*|out|off|take|nimm|nehm\\p{L}*|\\p{L}*orders?|\\p{L}*auftr\\p{L}*|bids?|asks?|limits?|clear|wipe|bin|void|call|undo|abbrech\\p{L}*|abbestell\\p{L}*|abblas\\p{L}*|kipp\\p{L}*|waiting|wartende\\p{L}*|ditch|axe|chuck|stop|leave|lass\\p{L}*|keine?n?|no|don[’\\x27]?t|never ?mind|gone|away|nix|annull\\p{L}*|abolish',
   ),
+  BOUGHT = w('buy|buy back|kauf(?:e|en)?|zurückkauf\\p{L}*|nachkauf\\p{L}*|kauf .* zurück'),
+  LET_GO = w(
+    'sell\\p{L}*|sold|clos\\p{L}*|shut|exit|out|raus|\\p{L}*verkauf\\p{L}*|schlie(?:ß|ss)\\p{L}*|dump|cash|rid|weg|zu\\p{L}*|dicht|take|nimm|nehm\\p{L}*|off|half|hälfte|trim|reduc\\p{L}*|reduzier\\p{L}*|cut|less|weniger|bought|gekauft\\p{L}*|bail|drop|undo|reverse|unwind|liquidat\\p{L}*|liquidier\\p{L}*',
+  ),
+  MORE = w(
+    'more|mehr|another|again|extra|additional|nochmal|noch|weitere\\p{L}*|zusätzlich\\p{L}*|obendrauf|on top|dazu|add|bigger|größer|same|gleiche\\p{L}*',
+  ),
+  WAYWARD = w(
+    '\\p{L}*long\\p{L}*|\\p{L}*short\\p{L}*|buy\\p{L}*|\\p{L}*kauf\\p{L}*|up|rises?|rising|steig\\p{L}*|hoch|rauf|higher|bullish|bull|against|gegen|moon\\p{L}*|fall\\p{L}*|fäll\\p{L}*|drops?|down|runter|lower|bearish|bear|sell\\p{L}*|sink\\p{L}*|other way|andersrum|hedge\\p{L}*|pump\\p{L}*|dump\\p{L}*|crash\\p{L}*',
+  ),
   RESIZED = w(
     `double|doppelt\\p{L}*|twice|triple|dreifach\\p{L}*|half|halb\\p{L}*|hälfte|bigger|größer\\p{L}*|smaller|kleiner\\p{L}*|size|größe|(?:with|mit|for|für) \\$?\\d[\\d.,]*(?! ?(?:x|fach|times))`,
   );
@@ -60,6 +70,31 @@ export function grounds(s: Mine, all: readonly Market[], sentence: string, lines
         };
     }
   }
+  // "Buy back the 45 Link": bought, and what they have of it isn't sold.
+  const sold = lines.map((l) => /^close (?:(?:exactly |\$)?[\d.]+%? )?(\S+-(?:PERP|USDC))(?= |$)/.exec(l)?.[1]).find((id) => id && !s.pos.some((p) => p.market === id && p.dir === -1)); // prettier-ignore
+  if (sold && lines.length === 1 && BOUGHT.test(sentence) && !LET_GO.test(sentence))
+    return { words: `Buy ${baseOf(sold)}, or sell what you have of it?`, next: [lines[0]!] };
+  // "The Tesla thing, 20 more", with a short open: more of that, and not the other way.
+  const more = lines.length === 1 ? /^(?<d>long|short) (?<r>(?:exactly [\d.]+ )?(?<id>\S+)(?= |$).*)$/.exec(lines[0]!)?.groups : undefined,
+    has = more && s.pos.find((p) => p.market === more['id']);
+  if (has && (has.dir === 1) !== (more['d'] === 'long') && MORE.test(sentence) && !WAYWARD.test(sentence)) {
+    const [mine, other] = has.dir === 1 ? ['long', 'short'] : ['short', 'long'];
+    return {
+      words: `More of your ${baseOf(has.market)} ${mine!}, or a ${other!} against it?`,
+      next: [`${mine!} ${more['r']!}`, lines[0]!],
+    };
+  }
+  // "My Hype sell should only be for half": the order that waits.
+  if (
+    lines.length === 1 &&
+    /^(?:close|buy|long|short) /.test(lines[0]!) &&
+    s.orders.length &&
+    new RegExp(
+      `(?<!\\p{L})(?:my|the|mein(?:e[nr]?)?|der|die) ${NAMES}[- ]?(?:sell|buy|bid|order|verkauf|kauf|auftrag) (?:should|shall|must|has to|needs to|can|soll(?:te)?|muss|kann|darf)(?!\\p{L})`,
+      'iu',
+    ).test(sentence)
+  )
+    return { words: 'The order that waits, or a new one?', next: [lines[0]!] };
   // "Dump the trades": all of them, where nothing else says which.
   const plural = /(?<!\p{L})(?:the|my|die|meine|all|alle) (?<k>coins|münzen|trades|positions|positionen)(?!\p{L})/giu,
     shut = lines.flatMap((l) => /^close (?:[\d.]+% )?(\S+-(?:PERP|USDC))$/.exec(l)?.[1] ?? []);
