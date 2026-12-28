@@ -1,10 +1,30 @@
-const all = page.context().browser().contexts().flatMap((c) => c.pages()).filter((p) => p !== page);
-const cut = async (p, re, n = 180) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').match(new RegExp(`(${re}).{0,${n}}`))?.[0] ?? 'nothing';
-const say = 'This account: |No\\. |Not yet|You can go|I can.t tell';
-const seen = await Promise.all(all.map(async (p) => ({ p, w: await p.evaluate(() => innerWidth), look: /Borrowed account/.test(await p.locator('body').innerText()) })));
-await Promise.all(seen.map(async ({ p, w, look }, i) => { const name = `${look ? 'borrowed' : 'own'} ${w < 700 ? 'PHONE' : 'LAPTOP'}`;
-  try { if (w < 700) { const f = p.locator('input,textarea').filter({ visible: true }).last(); if (await f.count()) await f.fill('can i walk away', { timeout: 5000 }); else { await p.locator('button,[role=button]').filter({ visible: true, hasText: /\?|Search|Find|walk|what if/i }).last().tap({ timeout: 5000 }); await kit.wait(600); await p.locator('input,textarea').filter({ visible: true }).last().fill('can i walk away', { timeout: 5000 }); } }
-    else { await p.keyboard.press('Control+k'); await kit.wait(500); await p.keyboard.type('can i walk away'); }
-    await kit.wait(6000); print(name, 'search:', await cut(p, say)); await p.screenshot({ path: kit.here.out + `/m-${name.replace(' ', '-')}.png` });
-    if (w >= 700 && look) { for (let k = 0; k < 4; k++) { await p.keyboard.press('Escape'); await kit.wait(200); } await p.getByRole('button', { name: /Open desk|^Desk$|Open the desk/ }).filter({ visible: true }).first().click({ timeout: 5000 }); await kit.wait(4000); await p.getByText('What can hurt me?').filter({ visible: true }).last().click({ timeout: 5000 }); await kit.wait(3000); print(name, 'window:', (await p.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(18, 240)); await p.screenshot({ path: kit.here.out + '/m-window.png' }); }
-  } catch (e) { print(name, 'FAIL', e.message.slice(0, 200)); await p.screenshot({ path: kit.here.out + `/m-fail-${i}.png` }); } }));
+const p = await open('phone');
+const pg = p.page;
+const seen = async () => pg.evaluate(() => [...document.querySelectorAll('.sh.on')].map((s) => `${s.getAttribute('aria-label')}${[...s.querySelectorAll('[aria-pressed=true],[aria-checked=true]')].map((x) => ` [${x.textContent.trim()}]`).join('')} fields: ${[...s.querySelectorAll('input')].map((x) => x.value || '-').join(',')} focus: ${s.contains(document.activeElement) && document.activeElement.matches('input')}`));
+const twice = async (room, name, gap) => {
+  await p.go(room);
+  const b = pg.getByRole('button', { name, exact: true }).filter({ visible: true }).last();
+  await b.waitFor({ timeout: 10000 });
+  const r = await b.boundingBox();
+  const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+  const first = pg.touchscreen.tap(x, y);
+  await wait(gap);
+  await Promise.all([first, pg.touchscreen.tap(x, y)]);
+  await wait(1200);
+  print(`${room} ${name} ${gap} ms: ${JSON.stringify(await seen())}`);
+};
+for (const gap of [120, 200, 260, 320]) await twice('/home', 'Buy', gap);
+await p.snap('home-buy-twice');
+for (const gap of [120, 200, 260, 320]) await twice('/coin/ETH', 'Buy', gap);
+await p.snap('coin-buy-twice');
+for (const gap of [160, 260]) await twice('/coin/ETH', 'Long', gap);
+// once it stands everything presses as before
+await pg.getByRole('button', { name: 'Close this page' }).last().tap();
+await wait(900);
+print(`after the cross: ${JSON.stringify(await seen())}`);
+await p.go('/home');
+await pg.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).last().tap();
+await wait(1200);
+await pg.locator('.sh.on').last().getByRole('button', { name: /Ethereum/ }).first().tap();
+await wait(1200);
+print(`one tap, then a coin: ${JSON.stringify(await seen())}`);
