@@ -1,7 +1,2 @@
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000);
-print(await t.long('GOLD', 500, {leverage: 5}));
-await t.go('/money'); await page.waitForTimeout(4000);
-await t.snap('money-3');
-await page.getByRole('button',{name:/^Behind your trades/}).click(); await page.waitForTimeout(1200);
-await t.snap('money-behind');
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/long|short|Behind|Free|Kept|keeps|Can leave/i.test(x)).join(' | ').replace(/\n/g,' '));
+print(page.url(), await t.snap('stuck'));
+print(await page.evaluate(()=>[...document.querySelectorAll('button[aria-label],button[title],a[aria-label]')].map(b=>b.getAttribute('aria-label')||b.title).filter(x=>!/^\d/.test(x)).slice(0,60)));
