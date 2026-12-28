@@ -1,59 +1,71 @@
-import subprocess,re,sys,shutil
+# planted2.py [numbers]: mistakes in how one connection takes over from another; each must fail a test
+import subprocess,re,os,shutil,sys,concurrent.futures as cf
+R=os.environ.get('LINE','/private/tmp/x10-line')
+D='packages/market-reader/src/reader.ts'; L='packages/market-reader/src/line.ts'
 M=[
-('a book on the new one is not looked at',"if (held === null) continue;","continue;"),
-('a missing book does not matter',"if (books === undefined || first === undefined || last === undefined) return false;","if (books === undefined || first === undefined || last === undefined) continue;"),
-('an older book does not matter',"if (last.timeMs < held.timeMs && !sameLevels(last, held)) return false;",""),
-('a step between the two does not matter',"if (first.timeMs > held.timeMs && !sameLevels(first, held)) return false;",""),
-('a missing list does not matter',"if (!next.ahead.lists.has(dex)) return false","continue"),
-('the old one goes at once',"if (leaving.asked.size === 0 || now - this.changedMs >= MOVING_MS) return","if (true) return"),
-('the rest goes over all at once',"waiting.slice(0, Math.min(MOVED_PER_TICK, MOST_ON_BOTH - onBoth))","waiting"),
-('trades end on the old one before they begin on the new one',"for (const wanted of waiting.slice(0, Math.min(MOVED_PER_TICK, MOST_ON_BOTH - onBoth))) line.ask(wanted);","for (const wanted of waiting.slice(0, Math.min(MOVED_PER_TICK, MOST_ON_BOTH - onBoth))) { line.ask(wanted); leaving.unask(wanted); }"),
-('after one failure nobody tries again',"this.changeAtMs = this.clock() + Math.min(CHANGE_AGAIN_MAX_MS, CHANGE_AGAIN_MS * 2 ** this.changeTries);","this.changeAtMs = NEVER;"),
-('the second one takes the markets away',"else if (line === this.next) this.putOff(why);","else if (line === this.next) this.fail(why);"),
-('the old one takes the markets away when it ends',"else if (line === this.leaving) this.letGo();","else if (line === this.leaving) this.fail(why);"),
-('an older book is passed on',"if (before !== null && book.timeMs < before.timeMs) return;",""),
-('the first group stays on the old one',"if (isFirst(wanted)) line.unask(wanted);","if (false) line.unask(wanted);"),
-('the chart does not hear that a market is away for a moment',"if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);\n      line?.unask(wanted);","line?.unask(wanted);"),
-('what the old one still carried is not asked for anew',"      line?.unask(wanted);\n    }\n    this.place();","    }"),
-('charts start anew though nothing was missed',"} else if (wanted.type === 'trades' && this.leaving?.asked.has(keyOf(wanted)) !== true) {","} else if (wanted.type === 'trades') {"),
-('a book from the old connection is still taken',"else if (line !== this.current) return;",""),
-('a second one that never opens is waited for for ever',"if (next.open ? now - next.openedMs >= SAME_MS : now - next.startedMs >= OPEN_MS)","if (next.open && now - next.openedMs >= SAME_MS)"),
-('only the newest book is handed on',"for (const book of ahead) this.takeBook","for (const book of ahead.slice(-1)) this.takeBook"),
-('room for only one connection at the address',"line.asked.size + first + MOST_ON_BOTH > MOST_AT_ONE_ADDRESS","false"),
-('the first book is missing at the change',"for (const wanted of line.asked.values()) if (isFirst(wanted)) line.unask(wanted);\n    for (const coin of this.coins.values()) {","for (const wanted of line.asked.values()) if (isFirst(wanted)) line.unask(wanted);\n    for (const coin of [...this.coins.values()].slice(1)) {"),
-('other marks do not matter', 'if (!line.quickPricesBroken && line.marks.get(name) !== next.marks.get(name)) return false;', ''),
-('quick prices on the new one are not held', "} else if (channel === 'fastAssetCtxs') this.marksOf(next, payload, now);", '}'),
-('the rest is never let go on the old one', "if (line === this.current && message?.method === 'subscribe' && !isFirst(message.wanted)) this.leaving?.unask(message.wanted);", ''),
-('own prices leave no room for the second one', 'MOST_AT_ONE_ADDRESS - 2 * first - followed.length - MOST_ON_BOTH', 'MOST_AT_ONE_ADDRESS - first - followed.length'),
-('a list or own price brings its own mark', 'mark: this.current?.marks.get(coin.name) ?? prices.mark', 'mark: prices.mark'),
-('every market asks for its own prices', '(line.quickPricesBroken ? byVolume : byVolume.filter((coin) => this.hasBook(coin)))', 'byVolume'),
-('without quick prices nobody asks for own ones', '(line.quickPricesBroken ? byVolume : byVolume.filter((coin) => this.hasBook(coin)))', 'byVolume.filter((coin) => this.hasBook(coin))'),
-('the old marks stay without quick prices', '    line.marks.clear();\n', ''),
-('nobody sees that the quick prices stand still', "if (one.asked.has('fastAssetCtxs') && now - one.marksMs >= QUICK_STILL_MS) this.withoutQuickPrices(one, 'they stood still');", ''),
-('a broken book does not matter', '      if (problem !== null) return this.putOff(`${name}: ${problem}`);\n', ''),
-('no books are kept beside the newest', 'books.set(name, [...before, book]);', 'books.set(name, [book]);'),
+('it takes over as soon as the marks are equal',L,"  return will.slice(said.length - from);","  return [];"),
+('it takes over before both have said the first ones',L,"now - firstMarksMs < SEEN_BY_BOTH_MS || ",""),
+('it takes over though it is behind',L," || said.length - from > will.length) return null;",") return null;"),
+('it takes the first fit of several',L,"from === undefined || other !== undefined ||","from === undefined ||"),
+('no matter how long the other has not said it',L,"(alone === undefined || now - alone.atMs < SEEN_BY_BOTH_MS) &&","true &&"),
+('no matter how late the old one said what the first one holds',L,"(before === undefined || before.atMs < firstMarksMs + SEEN_BY_BOTH_MS)","true"),
+('of what only the new one has said only the last counts',D,"for (const { marks } of more)","for (const { marks } of more.slice(-1))"),
+('a missing list does not matter',D,"if (!next.lists.has(dex)) return;",""),
+('its newer list is thrown away',D,"if (atMs > (line.pricesMs.get(dex) ?? 0)) this.takeList(next, dex, ctxs);",""),
+('an older list comes after a newer one',D,"if (atMs > (line.pricesMs.get(dex) ?? 0)) this.takeList","this.takeList"),
+('the lists stay on the old one',D,"if (isFirst(wanted)) line.unask(wanted);","if (false) line.unask(wanted);"),
+('it asks for everything at once',D,"if (this.next?.open === true) this.askFirst(this.next, followed);","if (this.next?.open === true) { this.askFirst(this.next, followed); for (const coin of followed) this.next.ask({ type: 'trades', coin: coin.name }); }"),
+('all comes over at once',D,"of waiting.slice(0, room)","of waiting"),
+('what was just stopped does not count',D," - line.stopping - leaving.stopping",""),
+('trades end on the old one before they begin on the new one',D,"      line.ask(wanted);\n    }\n    this.flush();","      line.ask(wanted);\n      if (wanted.type !== 'l2') leaving.unask(wanted);\n    }\n    this.flush();"),
+('what came over stays on the old one too',D,"    this.leaving?.unask(wanted);\n    this.flush();","    this.flush();"),
+('a book goes over though the new one is behind',D,"last.timeMs < held.timeMs || ",""),
+('a book goes over though a state between the two can be missing',D,"(last.timeMs < held.timeMs || (held.timeMs < first.timeMs && now - move.bookMs < SEEN_BY_BOTH_MS))","(last.timeMs < held.timeMs)"),
+('only the newest book is handed on',D,"move.books.slice(told + 1)","move.books.slice(-1)"),
+('the same book is told twice',D,"move.books.slice(told + 1)","move.books"),
+('a wrong book of the new one counts',D,"if (book === undefined || problemOf(book) !== null) {","if (book === undefined) {"),
+('one that does not come over is waited for for ever',D,"if (!this.moves.has(key) || now - sinceMs < MOVE_MS) continue;","continue;"),
+('it comes before the others again',D,"      leaving.asked.delete(key);\n      leaving.asked.set(key, wanted);\n",""),
+('a refusal does not matter',D,"    for (const key of this.moves.keys()) this.giveBack(line, key);\n    this.movesAtMs","    this.movesAtMs"),
+('after a refusal it goes on with as many',D,"    this.movesAtOnce = 1;\n",""),
+('after a refusal nobody asks for the needed ones again',D,"    line.askUnansweredAgain();\n",""),
+('what was refused is never asked for again',L,"if (one && this.isOpen(one)) this.enqueue('subscribe', one.message.wanted);",""),
+('a second one the exchange has no room for stays',D,"if (line === this.next) return this.putOff('the exchange has no room for it');",""),
+('the second one stays though a needed one was refused',D,"    if (this.next !== null) this.putOff('the exchange has no room for both');\n",""),
+('the old one goes at once',D,"if (leaving.asked.size === 0 || now - this.changedMs >= MOVING_MS) return","if (true) return"),
+('after one failure nobody tries again',D,"this.changeAtMs = this.clock() + Math.min(CHANGE_AGAIN_MAX_MS, CHANGE_AGAIN_MS * 2 ** this.changeTries);","this.changeAtMs = NEVER;"),
+('the second one takes the markets away',D,"else if (line === this.next) this.putOff(why);","else if (line === this.next) this.fail(why);"),
+('the old one takes the markets away when it ends',D,"else if (line === this.leaving) this.letGo();","else if (line === this.leaving) this.fail(why);"),
+('nobody hears that a book is away when the old one ends',D,"    this.lose(books, 'the stream closed');\n",""),
+('what the old one still carried is not asked for anew',D,"      line?.unask(wanted);\n      if (wanted.type === 'trades')","      if (wanted.type === 'trades')"),
+('the chart does not hear that trades are missing',D,"      if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);\n      const coin","      const coin"),
+('charts start anew though nothing was missed',D,"    if (line !== this.carrierOf(wanted)) return;\n",""),
+('an older book is passed on',D,"if (before !== null && book.timeMs < before.timeMs) return;",""),
+('a list from the old one is still taken',D,"else if (line !== this.current) return;",""),
+('a book both bring is taken from both',D,"if (line !== this.carrierOf({ type: 'l2', coin: coin.name })) return this.holdBook(line, coin, message);",""),
+('a second one that never opens is waited for for ever',D,"if (next.open ? now - next.openedMs >= SAME_MS : now - next.startedMs >= OPEN_MS)","if (next.open && now - next.openedMs >= SAME_MS)"),
+('one that never says the same is waited for for ever',D,"if (next.open ? now - next.openedMs >= SAME_MS : now - next.startedMs >= OPEN_MS)","if (!next.open && now - next.startedMs >= OPEN_MS)"),
+('a list or own price brings its own mark',D,"mark: this.current?.marks.get(coin.name) ?? prices.mark","mark: prices.mark"),
+('the old marks stay without quick prices',D,"    line.marks.clear();\n",""),
+('nobody sees that the quick prices stand still',D,"if (one.asked.has('fastAssetCtxs') && now - one.marksMs >= QUICK_STILL_MS) this.withoutQuickPrices(one, 'they stood still');",""),
+('somebody who leaves a book leaves it on one of the two',D,"this.lines().filter((line) => line.unask(wanted)).length > 0","[this.carrierOf(wanted)].filter((line) => line?.unask(wanted)).length > 0"),
+('a book opened meanwhile is asked for on both',D,"    if (this.carrierOf(wanted) !== null) return;\n    coin.opens","    coin.opens"),
 ]
-
-import os,concurrent.futures as cf
-ROOT=os.path.dirname(os.path.abspath(sys.argv[1])); CODE=os.path.abspath(sys.argv[1])
-only=[int(x) for x in sys.argv[2:] if x!='check']
-if len(sys.argv)>2 and sys.argv[2]=='check':
-    src=open(CODE+'/packages/market-reader/src/reader.ts').read()
-    for i,(n,a,b) in enumerate(M): print(i,src.count(a),n)
-    sys.exit()
+src={p:open(f'{R}/repo/{p}').read() for p in (D,L)}
 def one(i):
-    n,a,b=M[i]; own=f'{ROOT}/m{i}'
-    if os.path.exists(own): shutil.rmtree(own)
-    os.makedirs(own+'/repo'); shutil.copytree(CODE+'/packages',own+'/repo/packages')
-    f=own+'/repo/packages/market-reader/src/reader.ts'; src=open(f).read()
-    if src.count(a)!=1: return i,f'BROKEN ({src.count(a)})',n,'',''
-    open(f,'w').write(src.replace(a,b))
-    c=open(ROOT+'/vitest.config.mjs').read().replace(re.search(r"const root = '([^']+)'",open(ROOT+'/vitest.config.mjs').read()).group(1),own+'/repo')
-    open(own+'/vitest.config.mjs','w').write(c)
-    os.symlink(ROOT+'/node_modules',own+'/node_modules'); os.symlink(ROOT+'/node_modules',own+'/repo/node_modules')
-    o=subprocess.run(['node_modules/.bin/vitest','run','--reporter=verbose','--config','vitest.config.mjs','packages/market-reader'],cwd=own,capture_output=True,text=True,timeout=900)
+    n,p,a,b=M[i]; own=f'{R}/q{i}'
+    if src[p].count(a)!=1: return i,f'BROKEN {src[p].count(a)}',n
+    shutil.rmtree(own,ignore_errors=True); os.makedirs(own+'/repo'); shutil.copytree(R+'/repo/packages',own+'/repo/packages',ignore=shutil.ignore_patterns('wide.test.ts','wide2.test.ts'))
+    open(own+'/repo/'+p,'w').write(src[p].replace(a,b))
+    open(own+'/vitest.config.mjs','w').write(open(R+'/vitest.config.mjs').read().replace(R+'/repo',own+'/repo'))
+    for l in (own,own+'/repo'): os.symlink(R+'/node_modules',l+'/node_modules')
+    try: o=subprocess.run(['node_modules/.bin/vitest','run','--config','vitest.config.mjs','packages/market-reader'],cwd=own,capture_output=True,text=True,timeout=600)
+    except subprocess.TimeoutExpired: shutil.rmtree(own); return i,'CAUGHT',n,1,'the tests never end'
     t=re.sub(r'\x1b\[[0-9;]*m','',o.stdout+o.stderr); shutil.rmtree(own)
-    bad=re.findall(r'^ +× (.*)$',t,re.M)
-    return i,('CAUGHT' if bad else 'MISSED ***'),n,len(bad),(bad[0][-140:] if bad else re.findall(r'Tests.*',t))
-with cf.ThreadPoolExecutor(4) as p:
-    for r in p.map(one,only or range(len(M))): print(*r,flush=True)
+    bad=re.findall(r'^ +× (.*)$',t,re.M) or (['the tests did not end well'] if o.returncode else []); return i,('CAUGHT' if bad else 'MISSED ***'),n,len(bad),(bad[0][:110] if bad else re.findall('Tests.*',t))
+if sys.argv[1:]==['check']:
+    for i,(n,p,a,b) in enumerate(M):
+        if src[p].count(a)!=1: print('BROKEN',i,src[p].count(a),n)
+    sys.exit()
+with cf.ThreadPoolExecutor(5) as p:
+    for r in p.map(one,[int(x) for x in sys.argv[1:]] or range(len(M))): print(*r,flush=True)

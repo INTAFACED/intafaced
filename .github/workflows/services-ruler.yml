@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [planted, wide-1, wide-2]
+        what: [planted, wide-1, wide-2, wide-3, wide-4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,7 +44,7 @@ jobs:
           sed -i "s#/private/tmp/x10-line/repo#$PWD/repo#" vitest.config.mjs
       - name: Planted mistakes
         if: matrix.what == 'planted'
-        run: cd line && python3 planted.py repo
+        run: cd line && LINE=$PWD python3 planted.py
       - name: Many random runs
         if: matrix.what != 'planted'
         run: |
@@ -55,6 +55,10 @@ jobs:
           s=open(t).read(); at=int(sys.argv[1][-1])*10000
           for a in ('it.each([1, 2, 3, 4, 5, 6])','it.each([21, 22, 23])'):
               assert a in s; s=s.replace(a,f'it.each(Array.from({{ length: 400 }}, (_, i) => {at} + i))'); at+=1000
+          b="  it.each([\n    ['two copies with 250 markets', { copies: 2, markets: 250, books: 96, free: null }],\n    ['one copy with 400 markets', { copies: 1, markets: 400, books: 96, free: null }],\n    ['two copies, and room for only two more', { copies: 2, markets: 60, books: 20, free: 2 }],\n    ['two copies, and room for no more', { copies: 2, markets: 60, books: 20, free: 0 }],\n  ])"
+          assert b in s; s=s.replace(b,"  it.each(Array.from({ length: 300 }, (_, i) => [`${i}`, { copies: 1 + (i % 2), markets: 60, books: 20, free: [2, 0, 1, null][i % 4]! }] as const))")
+          c="  it.each([\n    ['are compared', () => false, 0],\n    ['change', () => true, 1],\n  ])"
+          assert c in s; s=s.replace(c,"  it.each(Array.from({ length: 200 }, (_, i) => (i % 2 ? [`are compared ${i}`, () => false, 0] : [`change ${i}`, () => true, 1]) as [string, () => boolean, number]))")
           open(t.replace('changeover','wide'),'w').write(s)
           P
-          node_modules/.bin/vitest run --config vitest.config.mjs packages/market-reader/src/wide.test.ts -t "nobody notices: nothing|people open" 2>&1 | grep -v "^$" | tail -60
+          node_modules/.bin/vitest run --config vitest.config.mjs packages/market-reader/src/wide.test.ts -t "nobody notices: nothing|people open|one address holds" 2>&1 | grep -v "^$" | tail -90
