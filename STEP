@@ -1,3 +1,28 @@
 const cp = process.getBuiltinModule('node:child_process');
-print(process.cwd());
-print(cp.execSync('git rev-parse --short HEAD; ls -d node_modules packages/market-reader; nproc; free -m | head -2; env | cut -d= -f1 | grep -i stack', { encoding: 'utf8' }));
+const ask = async (route, body) => {
+  const r = await fetch(kit.here.exchange + route, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  return r.ok ? r.json() : { http: r.status, body: (await r.text()).slice(0, 200) };
+};
+const venueId = (await ask('/venue')).venue.id;
+const acc = (owner) => ({ venueId, owner: String(owner).toLowerCase(), subAccount: null });
+const fills = async (o) => (await ask('/fills', { account: acc(o), since: '1970-01-01T00:00:00.000Z' })).value;
+const line = async (o) => kit.bookLine(await kit.venueBook(o));
+print('version', cp.execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim());
+const px = async (c) => Number((await ask('/best-prices', { symbol: `${c}-PERP` })).value?.bid ?? 0);
+const p = await px('ETH');
+print('ETH bid', p);
+print('1 long with stop:', await t.long('ETH', 1000, { stop: (p * 0.95).toFixed(1) }));
+await t.snap('1-long');
+const two = await kit.another();
+print('2 second person: book', await line(two.user), '| fills', (await fills(two.user)).length, '| free', String(await kit.venueMoney(two.user)));
+await two.go('/trade/futures'); await two.snap('2-second');
+const before = JSON.stringify(await kit.venueBook(user));
+const t0 = Date.now();
+const out = cp.spawnSync('node', ['tooling/scripts/local-test-stack.mjs', 'restart', 'trade', 'test-venue'], { encoding: 'utf8', timeout: 240000 });
+print('3 restart', out.status, Math.round((Date.now() - t0) / 1000) + ' s', (out.stdout + out.stderr).trim().split('\n').slice(-3).join(' / '));
+for (let i = 0; i < 60; i++) { try { await ask('/venue'); break; } catch { await new Promise((r) => setTimeout(r, 1000)); } }
+const after = JSON.stringify(await kit.venueBook(user));
+print('   after the restart:', await line(user), '| orders the same:', JSON.stringify(JSON.parse(before).orders.map((o) => [o.symbol, o.remaining, o.trigger, o.venueOrderId])) === JSON.stringify(JSON.parse(after).orders.map((o) => [o.symbol, o.remaining, o.trigger, o.venueOrderId])));
+print('4 close:', await t.close('ETH'));
+await t.snap('4-closed');
+print('fill example', JSON.stringify((await fills(user))[0]));
