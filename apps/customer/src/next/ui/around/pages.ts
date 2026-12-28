@@ -122,12 +122,12 @@ export const PAGES: readonly Page[] = [
     headline: 'What’s moving more than usual?',
     line: 'Coins, US stocks, gold and oil, measured against their usual day.',
     steps: [
-      { title: 'What moves', line: 'Ethereum: over three times its usual day.', from: 0, to: 3.5 },
+      { title: 'What moves', line: 'Sorted in one press. GoPro leads.', from: 0, to: 3.5 },
       { title: 'Open it', line: 'Its chart, and how it usually moves.', from: 3.5, to: 6.2 },
-      { title: 'Tell me when', line: 'Pull the line to your price.', from: 6.2, to: 9.8 },
+      { title: 'Tell me when', line: 'Pull the line to your price. Set.', from: 6.2, to: 10.4 },
     ],
     shows:
-      'Markets. Coins, stocks, gold and oil are sorted by how far they move today against their usual day. Ethereum leads and is opened, with its chart and how it usually moves, and an alert is pulled to a price on the chart.',
+      'Markets. One press sorts coins, stocks, gold and oil by how far they move today against their usual day. GoPro leads and is opened, with its chart and how it usually moves. An alert is pulled to a price on the chart and set, and it stands in the list of alerts.',
     film: of(marketsAv1, marketsH264, marketsFirst, marketsLast),
   },
   {
