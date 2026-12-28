@@ -1,6 +1,12 @@
-await t.go('/home'); 
-await t.page.keyboard.press('Control+k'); await kit.wait(800); await t.page.keyboard.type('gold'); await kit.wait(1500);
-print('options', (await t.page.getByRole('option').allInnerTexts()).slice(0,6).map(x=>x.replace(/\s+/g,' ')));
-await t.snap('home-gold');
-await t.page.keyboard.press('Enter'); await kit.wait(2000);
-print('url', t.page.url().replace(/^https?:\/\/[^/]+/,''), (await t.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200));
+await t.go('/desk'); await kit.wait(4000);
+const run = async (p, tag, q, snap) => {
+  await p.page.keyboard.press('Control+k'); await kit.wait(700); await p.page.keyboard.type(q); await kit.wait(1200);
+  const o = (await p.page.getByRole('option').allInnerTexts()).slice(0,4).map(x=>x.replace(/\s+/g,' '));
+  if (snap) await p.snap(tag+'-'+q);
+  await p.page.keyboard.press('Enter'); await kit.wait(2500);
+  const body = (await p.page.locator('body').innerText()).replace(/\s+/g,' ');
+  print(tag, q, JSON.stringify(o), '| Enter ->', p.page.url().replace(/^https?:\/\/[^/]+/,''), '|', body.slice(0,150));
+  await p.snap(tag+'-'+q+'-opened');
+  await p.page.keyboard.press('Escape');
+};
+for (const q of ['gold','nvidia','tesla','apple','bitcoin']) await run(t, 'desk', q, true);
