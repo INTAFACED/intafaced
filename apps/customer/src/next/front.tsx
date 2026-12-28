@@ -644,6 +644,10 @@ export function begin(): void {
   if (signedIn && came?.signedIn) history.replaceState(null, '', came.signedIn);
   // It ends at the desk, so the desk is what stands behind it.
   if (around.begin(signedIn)) {
+    // The word that asked for it is heard, and leaves the address: a reload or a link that is passed on opens the desk.
+    const without = new URL(location.href);
+    without.searchParams.delete('around');
+    if (without.href !== location.href) history.replaceState(null, '', without.href);
     if (visitAt(location).room !== 'desk') history.replaceState(null, '', hrefOf({ room: 'desk' }));
     // Whoever chose a desk in the film sits down at that one.
     if (!seat?.desk) layDesk();

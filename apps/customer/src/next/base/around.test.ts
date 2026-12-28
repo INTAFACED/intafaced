@@ -92,6 +92,13 @@ describe('when it opens', () => {
     expect(it_.begin(true)).toBe(false);
     expect(it_.read()).toBe(null);
   });
+  it('opens from a link that asks for it, also for somebody signed in who has seen it', async () => {
+    localStorage.setItem('intafaced.next.around', 'seen');
+    const it_ = await fresh();
+    expect(it_.asks({ ...at('/'), search: '?around' })).toBe(true);
+    expect(it_.begin(true)).toBe(true);
+    expect(it_.begins()).toBe(0);
+  });
   it('opens at its first page for whoever asks, however often they have seen it', async () => {
     localStorage.setItem('intafaced.next.around', 'seen');
     const it_ = await fresh();

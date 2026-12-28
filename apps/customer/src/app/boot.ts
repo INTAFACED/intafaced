@@ -99,6 +99,8 @@ export const bootScript = (
   var isNew = false;
   if (!narrow) try {
     isNew = window.__ifcAround = (${comesNew})(location, Object.keys(localStorage));
+    // It begins at the beginning, also where this tab was in the middle of it.
+    if (isNew) sessionStorage.removeItem('intafaced.next.around.at');
     isNew = isNew || (/^[/](home|trade[/]futures)?$/.test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
   } catch (e) {}
   if (isNew) page = 'desk';

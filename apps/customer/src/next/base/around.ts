@@ -52,7 +52,7 @@ export type Is = 'open' | 'leaves' | null;
 let is: Is = null,
   begun = 0,
   may = false,
-  asked: { opens: boolean; again: boolean } | null = null;
+  asked: { opens: boolean; again: boolean; wanted: boolean } | null = null;
 const all = new Set<() => void>();
 const set = (to: Is): void => {
   if (to === is) return;
@@ -75,12 +75,16 @@ export const around = {
     const was = inTab.read(),
       isNew = window.__ifcAround ?? comesNew(at, names());
     begun = was ?? 0;
-    asked = { opens: isNew || (was !== null && /^\/(?:home|trade\/futures)?$/.test(at.pathname)), again: was !== null };
+    asked = {
+      opens: isNew || (was !== null && /^\/(?:home|trade\/futures)?$/.test(at.pathname)),
+      again: was !== null,
+      wanted: new URLSearchParams(at.search).has('around'),
+    };
     return asked.opens;
   },
   /** Whoever is signed in has been here before, in another browser. */
   begin(signedIn: boolean): boolean {
-    if (!asked?.opens || (signedIn && !asked.again)) {
+    if (!asked?.opens || (signedIn && !asked.again && !asked.wanted)) {
       around.takesOver();
       return false;
     }

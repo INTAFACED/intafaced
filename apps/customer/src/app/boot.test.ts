@@ -36,6 +36,8 @@ it.each([
   ['somebody new at a coin', '/coin/BTC', '', 1440, {}, false, 'home'],
   ['somebody who was here', '/', '', 1440, { kept: BEEN_HERE }, false, 'home'],
   ['somebody who has seen it', '/', '', 1440, { kept: 'intafaced.next.around' }, false, 'home'],
+  ['somebody whose link asks for it', '/', '?around', 1440, { kept: BEEN_HERE, at: '2' }, true, 'desk'],
+  ['somebody whose link asks for it on a phone', '/', '?around', 393, {}, false, 'phone'],
   ['somebody in the middle of it', '/trade/futures', '', 1440, { kept: 'intafaced.next.around', at: '2' }, true, 'desk'],
 ] as [string, string, string, number, { kept?: string; at?: string }, boolean, keyof typeof FILES][])(
   'the welcome, before any file is here: %s at %s%s in a window of %i',
