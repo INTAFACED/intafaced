@@ -21,6 +21,7 @@ import { useArrives } from '../columns/taken.ts';
 import { Times } from '../columns/times.tsx';
 import { known, houseRoom, type Page } from '../columns/trail.ts';
 import '../columns/columns.css';
+import { EndsReplay } from '../replay/ends.ts';
 import { GlassHome } from './home.tsx';
 import { Door } from './door.tsx';
 import { Lens } from './parts.tsx';
@@ -351,6 +352,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
               const props = shown ? way : QUIET_WAY;
               return (
                 <Activity key={r} mode={shown ? 'visible' : 'hidden'}>
+                  {r === 'replay' ? <EndsReplay /> : null}
                   <Guard key={r}>
                     {r === 'home' ? (
                       <GlassHome under={under} dock={wide && shown ? way : null} />

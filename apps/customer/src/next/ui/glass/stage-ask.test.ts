@@ -668,3 +668,28 @@ it('opens what was meant, never what was taken back, and says it when a stop sta
   // No coin was named, so each of them is a question.
   expect(formsOf(mine, 'long 100 stop 5%').every((one) => one.which)).toBe(true);
 });
+
+// Catches: "close my account" answered with "I don’t know “account”", which took the place of the line that closes it (#19921).
+it('leaves the end of the account to its own line, and still says which name it doesn’t know', () => {
+  const trade = partial<Position>({
+    market: 'BTC-PERP',
+    side: 'long',
+    leverage: '2',
+    value: '100',
+    profit: '1',
+    size: '1',
+    guardsRead: 'known',
+  });
+  for (const mine of [plug([]), plug([trade])]) {
+    for (const line of [
+      'close my account',
+      'close account',
+      'Close my account.',
+      'please close my account',
+      'I want to close my account now',
+    ])
+      expect([line, formsOf(mine, line)]).toEqual([line, []]);
+    expect(formsOf(mine, 'close my acorn')[0]?.title).toBe('I don’t know “acorn”');
+  }
+  expect(formsOf(plug([trade]), 'close my btc')[0]?.page).toMatchObject({ k: 'sure', draft: { do: 'close', market: 'BTC-PERP' } });
+});

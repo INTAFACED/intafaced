@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Dec, Draft, Known, Plug, UsualKept } from '../plug.ts';
 import { abs, cmp, mul, sub } from './dec.ts';
 import { NOT_YET } from './known.ts';
@@ -89,7 +89,13 @@ export function useSmallerNext(
     without || !found ? null : held && held.usual === found.usual && held.less === found.less && near(held.next, found.next) ? held : found;
   useEffect(() => hold(smaller), [smaller]);
   const waits = asks && !without;
-  const begun = wanted && equity !== undefined && !waits && !smaller;
+  // A form that was hidden comes back with the effects of its last picture, from before the money left. It decides only once it was drawn anew.
+  const [here, stand] = useState(false);
+  useLayoutEffect(() => {
+    stand(true);
+    return () => stand(false);
+  }, []);
+  const begun = here && wanted && equity !== undefined && !waits && !smaller;
   useEffect(() => {
     if (begun) goOn(true);
     if (!waits) return;

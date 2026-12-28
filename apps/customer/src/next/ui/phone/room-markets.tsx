@@ -1,7 +1,7 @@
 /** Phone Markets room and reusable market picker list. */
 import { dayOf } from '../../base/day.ts';
 import { memo, startTransition, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
-import { cmp, toPixel } from '../../base/dec.ts';
+import { cmp, median, toPixel } from '../../base/dec.ts';
 import { phoneAround } from '../../base/phone-around.ts';
 import { short } from '../../base/format.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -69,16 +69,14 @@ export function MarketsRoom(): JSX.Element {
   const real = useMemo(() => Object.values(board?.rows ?? {}).filter((f) => f.counts), [board]),
     went = useMemo(
       () =>
-        real
-          .flatMap((f) => {
-            const v = f[OF[back]];
-            return v ? [v] : [];
-          })
-          .sort(cmp),
+        real.flatMap((f) => {
+          const v = f[OF[back]];
+          return v ? [v] : [];
+        }),
       [real, back],
     ),
     odd = oddOf(board),
-    middle = went[went.length >> 1];
+    middle = useMemo(() => median(went), [went]);
   const today = back === '1D',
     rose = today ? (moved?.rose ?? 0) : went.filter((v) => cmp(v, '0') > 0).length,
     fell = today ? (moved?.fell ?? 0) : went.filter((v) => cmp(v, '0') < 0).length,

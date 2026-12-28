@@ -113,6 +113,10 @@
       top: -16px;
       font-weight: 480;
     }
+    & .end b {
+      left: auto;
+      right: 0;
+    }
     & .one b {
       color: var(--w3);
     }

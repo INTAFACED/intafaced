@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { percent } from '../../base/format';
+import { buysWith } from '../../base/free-in';
 import { dayGainOf, gainOf } from '../../base/made';
+import { dec } from '../../../data/decimal';
+import { sidesOf } from '../moves/coin-figures';
 
 /** The services as two people see them. Each answer is under the key it was asked with, as in the real one. */
 const w = vi.hoisted(() => {
@@ -434,6 +437,21 @@ describe('whose money it is', () => {
     w.owner.set({ address: '0xben', unknown: false });
     w.answers.set('p:0xben:true', ok([]));
     expect(money.ownAccount.read()).toMatchObject({ value: { inTrading: '11.13', forCoins: { all: '0', free: '0' } } });
+  });
+
+  // Catches: "You can use $1,857.24" for a coin where the purchase is judged by a balance that has nothing free.
+  it('on one balance, what buys a coin is what a purchase is judged by and not what a new trade may use', async () => {
+    account('0xann', 'ann', '10000');
+    const row = { asset: 'USDC', free: '0', locked: '10000', total: '10000' };
+    w.answers.set('b:0xann', ok([row]));
+    w.answers.set('perps-account-summary:0xann', ok({ asset: 'USDC', equity: '10000', free: '1857.24', usedMargin: '8142.76' }));
+    const money = await import('./index');
+    const now = money.ownAccount.read();
+    if (!('value' in now)) throw new Error('not read');
+    expect(now.value.free).toBe('1857.24');
+    const judged = sidesOf([row] as never, { mode: 'unified', spot: null, perps: null }, { base: 'BTC', quote: 'USDC' });
+    expect([buysWith(now.value), dec(buysWith(now.value))]).toEqual(['0', judged.dollars]);
+    expect(judged.held).toBe(dec('10000'));
   });
 
   // Catches: replacing each DEX with main equity, or counting collateral twice or as withdrawable. All three produce valid amounts.

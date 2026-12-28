@@ -326,6 +326,7 @@ export class Command {
       plug.who,
       plug.watchlist,
       ...(plug.trades ? [plug.trades] : []),
+      ...(m?.trades ? [m.trades] : []),
     ])
       this.off.push(l.watch(look));
     this.off.push(this.mine.watch(look));
@@ -463,8 +464,13 @@ export class Command {
     const more = (line?.said.next ?? s.rows.find((r) => r.typed)?.next)?.find(
       (n) => n.length > s.text.length && n.toLowerCase().startsWith(s.text.toLowerCase()),
     );
+    // Why a press did nothing leaves with the reason: a sentence that is read by now isn't still getting ready.
+    const { hint } = s,
+      says = (r: Row): boolean => r.off === hint && !r.gone,
+      over = hint !== null && !('hint' in next) && this.s.rows.some(says) && !s.rows.some(says);
     this.put({
       ...next,
+      ...(over ? { hint: null } : {}),
       acts: row ? actsOf(this.seen, row) : [],
       ghost: s.text && more ? more.slice(s.text.length) : '',
       missing: missing(this.plug, s.text),

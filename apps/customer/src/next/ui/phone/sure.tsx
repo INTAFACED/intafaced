@@ -167,11 +167,14 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         </p>
       ))}
       {takesAway(v) ? <p className="note warn">{takesAway(v)}</p> : null}
-      {v?.problems.map((p) => (
-        <p key={p.words} className="note warn">
-          {plain(p.words)}
-        </p>
-      ))}
+      {v?.problems
+        // The refusal above has said this one already.
+        .filter((p) => !no?.includes(p.words))
+        .map((p) => (
+          <p key={p.words} className="note warn">
+            {plain(p.words)}
+          </p>
+        ))}
       {danger ? (
         <DangerWords
           of={danger}

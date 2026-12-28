@@ -19,7 +19,8 @@ import {
 import { withTestBanner } from '../../apps/customer/deployment/test-banner.mjs';
 import { defaultVoiceAssetsDir } from '../voice/prepare-assets.mjs';
 import { localStackState, STACK_PORTS } from './local-test-facts.mjs';
-import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
+import { olderFiles } from './older-files.mjs';
+import { apiEncoding, encodedFiles, hasAtHand, nextVersions, sendEncoded } from './static-encoding.mjs';
 
 const SITE_SCRIPT = fileURLToPath(import.meta.url);
 const REPO = path.resolve(path.dirname(SITE_SCRIPT), '..', '..');
@@ -37,6 +38,7 @@ const SITE_PATHS = {
   customerDistFile: path.join(STATE, 'customer-dist.json'),
   hostReceipt: path.join(STATE, 'host-dispatch.json'),
   apexDist: path.join(STATE, 'apex-test'),
+  older: path.join(STATE, 'older-files'),
   cspViolations: path.join(STATE, 'csp-violations.jsonl'),
 };
 
@@ -215,11 +217,18 @@ export function customerSecurityHeaders(env = process.env) {
 }
 
 export const SITES = {
-  customer: { label: 'Customer', origin: CUSTOMER_ORIGIN, dist: () => activeCustomerDist(), headers: () => customerSecurityHeaders() },
+  customer: {
+    label: 'Customer',
+    origin: CUSTOMER_ORIGIN,
+    dist: () => activeCustomerDist(),
+    older: path.join(SITE_PATHS.older, 'customer'),
+    headers: () => customerSecurityHeaders(),
+  },
   invitation: {
     label: 'invitation',
     origin: INVITATION_ORIGIN,
     dist: () => ({ dir: SITE_PATHS.invitationDist, error: null }),
+    older: path.join(SITE_PATHS.older, 'invitation'),
     headers: () => ({}),
   },
   apex: { label: 'apex', origin: APEX_ORIGIN, dist: () => ({ dir: SITE_PATHS.apexDist, error: null }), headers: () => ({}), noApi: true },
@@ -289,6 +298,7 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
   const wsUpstream = wsUrl ? { host: wsUrl.hostname, port: Number(wsUrl.port) || 80 } : null;
   const security = site.headers();
   const encoded = encodedFiles();
+  const older = site.older ? olderFiles(site.older) : null;
   const send = (res, status, type, body, extra = {}) => {
     res.writeHead(status, {
       ...security,
@@ -419,16 +429,26 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
         if (fs.statSync(real).isFile()) target = real;
       } catch {}
     }
+    if (!target && p.startsWith('/assets/')) target = older?.file(rel.slice('assets/'.length)) ?? null;
     if (target) {
-      return void encoded.read(target, req.headers['accept-encoding']).then(
+      const versions = older ? nextVersions(p) : null;
+      const has = versions ? hasAtHand(req.headers) : null;
+      const answer = async () => {
+        const whole = await encoded.read(target, req.headers['accept-encoding']);
+        const body = has && whole.vary ? await encoded.difference(target, has, older.body, whole.body) : null;
+        return body ? { ...whole, body, encoding: 'dcz' } : whole;
+      };
+      return void answer().then(
         ({ body, encoding, vary }) => {
           res.writeHead(200, {
             ...security,
             'content-type': MIME[path.extname(target)] ?? 'application/octet-stream',
             'content-length': body.length,
-            'cache-control': staticCacheControl(p),
+            // A difference is for this one browser: whoever hasn't the same older file couldn't read it.
+            'cache-control': encoding === 'dcz' ? 'private, max-age=31536000, immutable' : staticCacheControl(p),
             ...(encoding ? { 'content-encoding': encoding } : {}),
-            ...(vary ? { vary: 'Accept-Encoding' } : {}),
+            ...(vary ? { vary: versions ? 'Accept-Encoding, Available-Dictionary' : 'Accept-Encoding' } : {}),
+            ...(vary && versions ? { 'use-as-dictionary': versions } : {}),
           });
           res.end(req.method === 'HEAD' ? undefined : body);
         },

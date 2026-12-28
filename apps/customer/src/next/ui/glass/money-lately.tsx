@@ -1,14 +1,16 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
 import { add, isZero, mul, neg, sub } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
-import { useState, type JSX, type ReactNode } from 'react';
+import { useMemo, useState, type JSX, type ReactNode } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
 import { booked, listed } from '../columns/cents.ts';
 import { everywhere, numberWords } from '../columns/locale.ts';
 import { paysNetwork, sumIn } from '../columns/outcome.ts';
+import { stillComes } from '../columns/rest.tsx';
 import { Why, useNoMoves } from '../columns/state.tsx';
+import { bareName, whoseRates } from './cost-rows.ts';
 import { secs } from './money-form.tsx';
 import { Fits, Lens, Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
@@ -92,6 +94,11 @@ export function Lately(): JSX.Element {
           a?.sums ? (
             <span className="dim l-sums">
               <Whole of={sumsOf(a.sums)} />
+            </span>
+          ) : lines.length && a?.coming?.length ? (
+            // Where the total stood it says why it is gone (#19916). Without a line the list itself says so.
+            <span className="dim">
+              <Fits of={stillComes(a.coming)} short="Still being read" />
             </span>
           ) : null
         }
@@ -316,10 +323,45 @@ export function Years({ tall }: { tall?: boolean }): JSX.Element {
     </Pane>
   );
 }
+/** One rate. Where another row has the same name, a press names every market it is for. */
+function Rate({
+  of,
+  whose,
+  now,
+  waits,
+}: {
+  of: { name: string; markets: readonly string[] };
+  whose: ReturnType<typeof whoseRates>[number] | undefined;
+  now: string;
+  waits: string;
+}): JSX.Element {
+  const [on, set] = useState(false),
+    line = (
+      <>
+        <span className="name">
+          {of.name === 'Perps' ? 'Coins, long and short' : of.name === 'Spot' ? 'Coins to own' : of.name}
+          <small>{whose ? whose.said : of.markets.length === 1 ? bareName(of.markets[0]!) : `${of.markets.length} markets`}</small>
+        </span>
+        <span className="n">{now}</span>
+        <span className="n">{waits}</span>
+      </>
+    );
+  if (!whose) return <div className="co-line">{line}</div>;
+  return (
+    <>
+      <button type="button" className="co-line co-whose" aria-expanded={on} onClick={() => set(!on)}>
+        {line}
+      </button>
+      {on ? <p className="co-all">{whose.all.join(', ')}</p> : null}
+    </>
+  );
+}
 /** What it costs, apart from the network: moving money, and trading with it. */
 export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
   const plug = usePlug(),
     fees = useKnown(plug.money?.fees),
+    market = useKnown(plug.markets),
+    whose = useMemo(() => whoseRates(fees?.trading ?? [], new Map(market?.map((m) => [m.id, m]))), [fees, market]),
     ways = useKnown(plug.money?.ways) ?? [],
     [box, { h }] = useSize<HTMLDivElement>(),
     all = ways.filter((x) => x.asset === 'USDC' && x.to !== x.from),
@@ -344,15 +386,8 @@ export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
         </Title>
         <div className="list">
           {fees ? null : <Why what="The fees" of={[plug.money?.fees]} />}
-          {fees?.trading.map((f) => (
-            <div key={`${f.name} ${f.markets[0] ?? ''}`} className="co-line">
-              <span className="name">
-                {f.name === 'Perps' ? 'Coins, long and short' : f.name === 'Spot' ? 'Coins to own' : f.name}
-                <small>{f.markets.length === 1 ? f.markets[0]!.replace(/^\w+:|-.*$/g, '') : `${f.markets.length} markets`}</small>
-              </span>
-              <span className="n">{rate(f.now)}</span>
-              <span className="n">{rate(f.waits)}</span>
-            </div>
+          {fees?.trading.map((f, i) => (
+            <Rate key={`${f.name} ${f.markets[0] ?? ''}`} of={f} whose={whose[i]} now={rate(f.now)} waits={rate(f.waits)} />
           ))}
           {fees?.volume ? (
             <div className="co-line">

@@ -1512,3 +1512,68 @@ test('while money is away from trading the size begins with the usual one made s
     localStorage.removeItem(ONE_LINE_STORAGE_KEY);
   }
 });
+
+// Catches: money leaves trading while the desk is hidden, and the ticket decides on what it knew before that it begins without the smaller size (#19907).
+test('money that leaves trading while the desk is hidden makes the size smaller on the first return', async () => {
+  localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+  const at = Date.now();
+  const orders = [1000, 900, 5000].map((worth, i) =>
+    partial<OrderRecord>({ did: 'opened', from: at - 3_600_000 * (i + 1), size: String(worth), price: '1' }),
+  );
+  const told = <T,>(first: T) => {
+    let now = live(first).read();
+    const heard = new Set<() => void>();
+    return {
+      read: () => now,
+      watch: (run: () => void) => (heard.add(run), () => void heard.delete(run)),
+      set(value: T) {
+        now = { is: 'known', value, at };
+        for (const run of heard) run();
+      },
+    };
+  };
+  const usualSize = told<UsualKept | null>(null);
+  usualSize.set(null);
+  const crossed = told<readonly Move[]>([]);
+  const shown = () => document.querySelector('.orderForm .smallerLine')?.textContent;
+  try {
+    left = { records: live(orders), money: partial<NonNullable<Plug['money']>>({ crossed }), usualSize };
+    const desk = <Ticket m={market} />;
+    let turn: (mode: 'visible' | 'hidden') => void = () => {};
+    // Only the hiding changes, as on the way Home and back: nothing else makes the ticket draw again.
+    function Hides() {
+      const [mode, to] = useState<'visible' | 'hidden'>('visible');
+      turn = to;
+      return <Activity mode={mode}>{desk}</Activity>;
+    }
+    const stand = (mode: 'visible' | 'hidden') => act(async () => turn(mode));
+    await (
+      await showTicket()
+    )({}, <Hides />);
+    expect(box().value).toBe('100');
+    expect(shown()).toBeUndefined();
+    await stand('hidden');
+    // The money room keeps the size while the desk hears nothing.
+    await act(async () => {
+      crossed.set([
+        partial<Move>({
+          asset: 'USDC',
+          amount: '411.6',
+          arrives: '411.6',
+          state: 'arrived',
+          from: { where: 'trading' },
+          to: { where: 'wallet' },
+          startedAt: at - 60_000,
+          endedAt: at,
+        }),
+      ]);
+      usualSize.set({ asset: 'USDC', since: at - 3 * 3_600_000, usual: '1000', larger: 0 });
+    });
+    await stand('visible');
+    expect(shown()).toBe('You took out $411.60.Your usual $1,000 is now$749');
+    expect(box().value).toBe('749');
+  } finally {
+    left = {};
+    localStorage.removeItem(ONE_LINE_STORAGE_KEY);
+  }
+});

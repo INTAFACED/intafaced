@@ -2260,6 +2260,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           volume14d: volumeOf(s.volume, new Date(nowMs)),
           points,
           bookedBefore: (beforeMs) => this.store.bookedBefore(no, beforeMs),
+          ownMarginBefore: (symbol, beforeMs) => this.store.ownMarginBefore(no, symbol, beforeMs),
         },
         trade,
       ),

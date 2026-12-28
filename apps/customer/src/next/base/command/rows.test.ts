@@ -2122,6 +2122,35 @@ it.each(['last trade', 'my last trade', 'Last Trade', 'letzter Trade', 'mein let
     expect(foundFor(line, TWO, true)[0]).toBe('trade:newer');
   },
 );
+// Catches: "last trade" opening an older trade, because the newest was open for longer than the week that `plug.trades` holds (#19920).
+it('“last trade” is the one that closed last, however long it was open, and never an older one while the whole list is read', () => {
+  const visit = vi.fn(),
+    heard = new Set<() => void>();
+  let all: Known<readonly Trade[]> = { is: 'loading' };
+  const trades: Live<readonly Trade[]> = { read: () => all, watch: (tell) => (heard.add(tell), () => heard.delete(tell)) },
+    plug = takesAway(TWO),
+    box = new Command({ ...plug, money: { ...plug.money!, trades } }, { here: () => null, open: () => undefined, visit, owns: true }),
+    ids = () => box.read().rows.map((r) => r.id);
+  box.open();
+  box.type('last trade');
+  expect(ids()).not.toContain('trade:newer');
+  all = { is: 'known', value: [ended('held long', 10), ended('newer', 9), ended('older', 8)], at: 0 };
+  for (const tell of heard) tell();
+  box.type('my trades');
+  expect(ids().slice(0, 3)).toEqual(['trade:held long', 'trade:newer', 'trade:older']);
+  box.type('last trade');
+  expect(ids()[0]).toBe('trade:held long');
+  box.key({ key: 'Enter' });
+  expect(visit).toHaveBeenCalledWith({ room: 'deal', part: 'held long', market: ETH.id });
+});
+// Catches: "what's next" answered with "New trade", because without "what's" the rest is one letter away from it (#19919).
+it.each(["what's next", 'whats next', 'what is next?', 'what’s next', "what's new", 'whats new'])(
+  '“%s” is no search for “New trade”',
+  (line) => {
+    expect(foundFor(line)).toEqual([]);
+    expect(foundFor('new trade')).toContain('step:trade');
+  },
+);
 it('“last trade” opens that trade’s own page', () => {
   const visit = vi.fn(),
     box = new Command(takesAway(TWO), { here: () => null, open: () => undefined, visit });

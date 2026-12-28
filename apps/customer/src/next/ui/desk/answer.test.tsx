@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Change, Danger, Event, Known, Live, Market, Order, Plug, Quote, Trade, Who } from '../../plug';
 import type { Asset, MarketsPart } from '../../plug/markets';
-import type { Activity, Line, Sums } from '../../plug/money';
+import type { Activity, Day, Line, Sums } from '../../plug/money';
 import type { Paid, Rest, Told } from '../../plug/rest';
 import { pageAt } from '../columns/trail';
 import { Commands, useDeskReader } from './Commands';
@@ -256,7 +256,7 @@ test('"What happened while I was away?" tells what became of it, and what closed
   }
 });
 
-// Catches: "No matches" on the desk for what Home's card says, or an answer there without a way to the page of all of it (#19821).
+// Catches: "No matches" on the desk for what Home's card says, an answer without a way to its page (#19821), or "New trade" in its place once the apostrophe is a keyboard's (#19919).
 test('"what comes next" is answered on the desk with Home’s own list, and leads to its page', async () => {
   await import('../glass/stage-told');
   orders = {
@@ -266,7 +266,7 @@ test('"what comes next" is answered on the desk with Home’s own list, and lead
     ],
     at: 0,
   };
-  for (const words of ['what comes next', 'what’s next?', 'what happens next', 'was kommt als Nächstes']) {
+  for (const words of ['what comes next', 'what’s next?', "what's next", 'whats next', 'what happens next', 'was kommt als Nächstes']) {
     await type(words);
     await vi.waitFor(() => expect(says(), words).toContain('One thing comes by itself'), { interval: 1 });
     expect(says(), words).toContain('Buy 2 ETHat 1,500.0');
@@ -346,6 +346,36 @@ test('"when did I buy ETH" is answered on the desk with Activity’s own line, a
     expect(says()).toContain('ETH bought 5.96 at 1,500.1, 05:32');
     await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open Activity')!.click());
     expect(go.mock.calls).toEqual([['activity', undefined, undefined]]);
+  } finally {
+    Object.assign(own, { money });
+  }
+});
+
+// Catches: "I don’t understand that question" on the desk for how all trades in one coin went, or an answer that waits for good for what was booked (#19927).
+test('"how did my ETH trades go" is answered on the desk with Home’s own sum, and leads to the coin', async () => {
+  await import('../glass/stage-told');
+  go.mockClear();
+  asksItself = true;
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { money } = plug,
+    heard = new Set<() => void>();
+  let list: Known<readonly Day[]> = { is: 'loading' };
+  const feed: Live<readonly Day[]> = { read: () => list, watch: (tell) => (heard.add(tell), () => heard.delete(tell)) };
+  Object.assign(own, { money: { ...money, days: () => feed } });
+  try {
+    await type('how did my ETH trades go');
+    await vi.waitFor(() => expect(says()).toContain('Your past trades are still being read'), { interval: 1 });
+    await act(async () => {
+      list = { is: 'known', value: [partial<Day>({ at: 0, booked: '-1.01', markets: [{ market: 'ETH-PERP', booked: '-1.01' }] })], at: 0 };
+      for (const run of heard) run();
+    });
+    for (const words of ['how did my ETH trades go', 'How did my Ethereum trades go?', 'how much did I lose on ETH']) {
+      await type(words);
+      await vi.waitFor(() => expect(says(), words).toContain('Your ETH trades lost $1.01 in all'), { interval: 1 });
+    }
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open Ethereum')!.click());
+    expect(go.mock.calls).toEqual([['coin', undefined, 'ETH']]);
+    expect(pageAt({ room: 'coin', part: 'ETH' })).toEqual({ k: 'coin', id: 'ETH' });
   } finally {
     Object.assign(own, { money });
   }
