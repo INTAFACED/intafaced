@@ -1,7 +1,5 @@
-const h = page.getByRole('button',{name:/Hold to close everything/}); await h.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await t.draws(120);
-await t.snap('closed-all');
-await page.keyboard.press('Escape'); await t.draws(10);
-await page.getByRole('button',{name:'Home'}).or(page.getByRole('tab',{name:'Home'})).first().click(); await t.draws(30);
-await page.getByRole('tab',{name:'Activity'}).click(); await t.draws(60);
-let y=await page.locator('body').innerText(); print(y.slice(0,2000));
-await kit.clock(new Date(Date.now()+13*60000).toISOString()); await t.draws(60); print(new Date(await page.evaluate(()=>Date.now())).toISOString());
+await page.getByRole('tab',{name:'Home'}).click(); await t.draws(30);
+await page.getByRole('tab',{name:'Activity'}).click(); await t.draws(60); await t.snap('activity-later');
+const b = await page.getByRole('button').allInnerTexts(); print(b.filter(x=>/TSLA|BTC|SOL/.test(x)).map(x=>x.replace(/\n/g,' ')).slice(0,20));
+await page.getByRole('button',{name:/^TSLA sold/}).first().click(); await t.draws(60); await t.snap('tsla-card');
+let y=await page.locator('body').innerText(); print((y.match(/What if[^\n]*/g)||['no what-if']).join('|'));
