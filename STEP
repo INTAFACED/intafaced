@@ -2,8 +2,8 @@ t = await open('laptop'); page = t.page;
 const seen = [], reqs = new Set();
 page.on('websocket', (ws) => { const u = new URL(ws.url()); ws.on('framesent', (f) => seen.push('> ' + u.host + u.pathname + ' ' + String(f.payload).replace(/eyJ[\w.-]+/g,'[tok]').slice(0, 160))); ws.on('framereceived', (f) => seen.push('< ' + String(f.payload).replace(/eyJ[\w.-]+/g,'[tok]').slice(0, 160))); });
 page.on('request', (r) => { const u = new URL(r.url()); if (r.method() === 'POST' || /info|trades/.test(u.pathname)) reqs.add(`${r.method()} ${u.host}${u.pathname} ${(r.postData() ?? '').includes('recentTrades') ? 'recentTrades' : ''}`); });
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(3000);
-await page.getByRole('button', {name: /^Desk$/}).last().click(); await page.waitForTimeout(8000);
+await page.reload(); await page.waitForTimeout(4000);
+await page.getByRole('button', {name: 'Open the desk'}).click(); await page.waitForTimeout(9000);
 print(await t.snap('d-desk'));
 const kinds = {}; for (const s of seen) { const k = s.replace(/[0-9.]+/g,'#').slice(0, 60); kinds[k] = kinds[k] || [0, s]; kinds[k][0]++; }
 print(Object.values(kinds).slice(0, 30)); print([...reqs]);
