@@ -21,6 +21,10 @@ export interface FoundTrade {
   readonly entry: Dec;
   readonly leverage: Dec;
   readonly isolated: boolean;
+  /**
+   * Of an isolated trade what was put into it, WITHOUT its open `result`: what stands behind it is both together. The exchange names them in one
+   * figure there, and our server takes the result out as it reads the account (`writeCopy` in `venue-practice/src/copy.ts`), so this can be below 0.
+   */
   readonly margin: Dec;
   readonly value: Dec;
   readonly result: Dec;

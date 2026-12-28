@@ -1,18 +1,18 @@
 {
   "desk": {
-    "packed": 787865,
+    "packed": 747634,
     "scripts": 2298913
   },
   "home": {
-    "packed": 803006,
+    "packed": 763718,
     "scripts": 2201325
   },
   "phone": {
-    "packed": 782257,
+    "packed": 742858,
     "scripts": 2194359
   },
   "door": {
-    "packed": 656176,
+    "packed": 622744,
     "scripts": 1904574
   }
 }
