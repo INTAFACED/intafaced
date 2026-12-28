@@ -1,0 +1,5 @@
+print(await t.long('ETH', 1000, { stop: false }));
+await kit.price('ETH', 2950);
+await page.waitForTimeout(65000);
+print(await t.close('ETH'));
+print(await page.evaluate(() => new Date().toISOString()));
