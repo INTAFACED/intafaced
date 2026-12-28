@@ -1,10 +1,4 @@
 t = await home('phone'); page = t.page;
-await page.getByRole('button', { name: /^SOL5× Long/ }).click(); await page.waitForTimeout(6000);
-await page.mouse.click(180, 300); await page.waitForTimeout(3000);
-const b = await page.locator('body').innerText();
-const i = b.indexOf('\nAt '); print(b.slice(Math.max(0,i-300), i+300));
-await t.snap('p-there-unread');
-const c = page.getByRole('combobox', { name: /Search or say/ }).first();
-await c.click(); await c.fill('What needs me?'); await page.waitForTimeout(3500);
-const b2 = await page.locator('body').innerText(); const j = b2.search(/needs? you|Nothing of yours|can’t be read|still being read/); print('--- needs', b2.slice(Math.max(0,j-100), j+500));
-await t.snap('p-needs-unread');
+const asked = new Set(); page.on('request', r => { const u = new URL(r.url()); if (/\/api|rpc|info/.test(u.pathname)) { for (const a of u.searchParams.getAll('ask')) asked.add('together:' + a.slice(0,80)); asked.add(u.host.slice(0,30)+u.pathname.slice(0,80) + (r.method()==='POST' && /rpc|info/.test(u.pathname) ? ' ' + (r.postData()||'').replace(/0x[0-9a-fA-F]+/g,'0x..').slice(0,120) : '')); } });
+await page.goto(page.url().replace(/\/coin\/SOL.*/, '/home')); await page.waitForTimeout(15000);
+print([...asked].join('\n'));
