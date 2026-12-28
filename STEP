@@ -1,0 +1,51 @@
+const t = await open('phone');
+const page = t.page;
+const watch = () => {
+  const start = () => {
+    window.__seen = []; let last = '';
+    const look = () => {
+      const bars = [...document.querySelectorAll('.c-acts .c-bar')];
+      const bar = bars.at(0);
+      const now = bar ? [...bar.querySelectorAll('button:not(.dots)')].map((b) => `${b.ariaLabel ?? b.innerText.trim()}[${b.innerText.replace(/\s+/g, ' ').trim()}] ${b.offsetLeft}+${b.offsetWidth}${b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1 ? ' CUT' : ''}${b.ariaDisabled ? ' off' : ''}`).join(' | ') : 'no bar';
+      if (now !== last) { window.__seen.push([Math.round(performance.now()), now]); last = now; }
+      requestAnimationFrame(look);
+    };
+    look();
+  };
+  if (window.__watching) { window.__seen = []; return; }
+  window.__watching = true;
+  start();
+};
+await page.addInitScript(watch);
+const result = async (what, name) => {
+  const seen = await page.evaluate(() => window.__seen);
+  print(what + '\n' + seen.map(([ms, x]) => `   ${ms} ms: ${x}`).join('\n'));
+  const places = seen.flatMap(([, x]) => x.split(' | ').filter((b) => b.startsWith(name + '[')).map((b) => /\] (\d+\+\d+)/.exec(b)[1]));
+  print(`   ${name}: ${new Set(places).size === 1 ? 'ONE PLACE' : 'MOVED'} ${[...new Set(places)].join(', ')}`);
+};
+const path = await import('node:path');
+const kit2 = await import(path.join(process.cwd(), 'apps/customer/tests/real-app/next-phone.mjs'));
+for (const width of [360, 390, 430]) {
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto('https://app.local-test.invalid/coin/BTC');
+  await kit.settlePage(page);
+  if (width === 360) {
+    await page.evaluate(() => { window.__seen = []; });
+    await page.getByRole('button', { name: 'Buy', exact: true }).last().tap();
+    const form = page.getByRole('dialog', { name: 'Buy Bitcoin', exact: true });
+    const amount = form.getByRole('textbox', { name: /^You pay/ });
+    await amount.fill('500'); await amount.blur();
+    const asked = new Set();
+    await kit2.openReview(form, form.getByRole('button', { name: 'Review', exact: true }), asked);
+    const sheet = page.getByRole('dialog').last();
+    const hold = sheet.getByRole('button', { name: /^Hold to buy/i });
+    await kit2.allow(sheet, hold, asked);
+    await hold.click({ delay: 1200 });
+    await kit.wait(8000);
+    await result('coin, just bought, ' + width, 'Sell');
+  }
+  await page.goto('https://app.local-test.invalid/coin/BTC');
+  await kit.wait(6000);
+  await result('coin, page opened anew, ' + width, 'Sell');
+  print(await t.snap('coin-' + width));
+}
