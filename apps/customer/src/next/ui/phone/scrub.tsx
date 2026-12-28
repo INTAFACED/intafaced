@@ -21,7 +21,7 @@ import { Lens } from '../glass/parts.tsx';
 import { dollars, gained } from '../sheet/figures.ts';
 import { REACH, moveWord, rangeOf, spanOf, stamp, type Moment, type Span } from '../sheet/moment.ts';
 import { ifAll, ifEach, readNow, useAhead, type If } from '../sheet/rows.ts';
-import { gainsIn } from '../glass/hero-ink.ts';
+import { gainsIn } from '../glass/gains.ts';
 import { useLean } from '../glass/lean.ts';
 import { fits, useGain, useSpans } from '../glass/reach.ts';
 import { DOWN, UP, tint, useLook } from '../glass/tone.ts';

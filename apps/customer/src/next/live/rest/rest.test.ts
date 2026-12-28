@@ -6,6 +6,7 @@ import { movedOf, type Landing } from '../money/moved';
 import { movesOf } from '../money/moves';
 import { untoldOf, type Untold } from '../trades-of';
 import type { Paid } from '../../plug/rest';
+import * as whole from '../say/whole';
 import { answersFrom } from './index';
 import { spanOf } from './when';
 
@@ -38,7 +39,7 @@ function world() {
     reach: NOW - 7 * DAY,
     now: () => NOW,
   };
-  return { reads, ...answersFrom(reads) };
+  return { reads, ...answersFrom(reads, () => whole) };
 }
 const long = (market: string, more: Partial<Position> = {}) =>
   partial<Position>({

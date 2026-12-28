@@ -7,6 +7,7 @@ import { asKnown } from '../market';
 import { derive, type Answer } from '../store';
 import type { Untold } from '../trades-of';
 import { createMarkets } from './index';
+import * as said from './said';
 import { DAY, decodeMarketDaysAnswer, HOUR, type Pasts } from './pasts';
 
 const TODAY = Date.UTC(2026, 11, 24);
@@ -74,6 +75,7 @@ function shelf(
     trades: cell<readonly Trade[]>(known([])),
     untold: cell<readonly Untold[]>(known([])),
     sold: cell<Readonly<Record<MarketId, string | null>>>(known({})),
+    words: { read: () => said, watch: () => () => undefined },
     now: () => NOW,
   };
   return { reads, part: () => createMarkets(reads) };
@@ -329,6 +331,24 @@ describe('finding a market', () => {
     expect(found('stx')).toHaveLength(2);
     expect(found('  ')).toEqual([]);
   });
+});
+
+// Catches: what a thing is, and the words people say for it, missing for good because the list stood before their file came (#19851).
+it('says what a thing is, and finds it by what people call it, as soon as the words are here', () => {
+  const { reads } = shelf([market('BTC-PERP')], { 'BTC-PERP': quote('2') });
+  let [here, tell]: [typeof said | null, () => void] = [null, () => undefined];
+  const words = { read: () => here, watch: (onChange: () => void) => ((tell = onChange), () => undefined) };
+  const part = createMarkets({ ...reads, words });
+  const heard = vi.fn();
+  const stop = part.assets.watch(heard);
+  expect(valueOf(part.assets.read())[0]).toMatchObject({ id: 'BTC', name: 'Bitcoin', about: null });
+  expect([part.find('bitcoin').length, part.find('xbt').length]).toEqual([1, 0]);
+  here = said;
+  tell();
+  expect(heard).toHaveBeenCalled();
+  expect(valueOf(part.assets.read())[0]!.about).toEqual([expect.any(String), expect.any(String)]);
+  expect(part.find('xbt').map((one) => one.asset.id)).toEqual(['BTC']);
+  stop();
 });
 
 // Catches: "Worst day −16.3%" on the page of a coin and 24% for the same coin in the search: one counted to the close, the other to the lowest price.

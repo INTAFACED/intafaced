@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { besideOf, drawRight, gainsIn, pen, scaleOf } from './hero-ink.ts';
+import { gainsIn } from './gains.ts';
+import { besideOf, drawRight, pen, scaleOf } from './hero-ink.ts';
 
 // Catches: Home clips the first sentence or draws the second over the ticks (#18094). DOM visibility misses text inside a canvas.
 test.each([
