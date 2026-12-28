@@ -1,0 +1,6 @@
+await t.go('/trade');
+const seen = [];
+page.on('response', async (r) => { const u = decodeURIComponent(r.url()); if (/marketDays|together/.test(u)) seen.push(`${r.status()} sw=${r.fromServiceWorker()} ${u.slice(0, 700)} => ${(await r.text().catch((e) => String(e))).slice(0, 300)}`); });
+await page.reload();
+await new Promise((r) => setTimeout(r, 12000));
+print(seen.join('\n\n'));
