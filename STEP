@@ -1,2 +1,2 @@
-print(page.url(), await t.snap('stuck'));
-print(await page.evaluate(()=>[...document.querySelectorAll('button[aria-label],button[title],a[aria-label]')].map(b=>b.getAttribute('aria-label')||b.title).filter(x=>!/^\d/.test(x)).slice(0,60)));
+await page.getByText('Home',{exact:true}).first().click(); await page.waitForTimeout(3000);
+print(page.url(), await page.getByRole('tab',{name:'Money'}).count());
