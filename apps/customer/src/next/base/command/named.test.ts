@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 import type { Account, Holding, Live, Market, Plug, Position, Quote } from '../../plug.ts';
 import { assetsOf, find } from '../../live/markets/assets.ts';
+import * as said from '../../live/markets/said.ts';
 import { Command } from './command.ts';
 
 type Daily = NonNullable<Plug['daily']>;
@@ -55,7 +56,7 @@ function typing(text: string, more: Partial<Plug> = {}, here: string | null = nu
       book: () => live({ bids: [], asks: [] }),
       say: () => ({ draft: null, parts: [], problems: [], next: [] }),
       daily: partial<Daily>({
-        find: (t, most = 8) => find(assets, t, most),
+        find: (t, most = 8) => find(assets, t, most, said),
         alerts: partial<Daily['alerts']>({
           ...(live({ list: [], watched: 'always' }) as never as Daily['alerts']),
           ways: live([]) as never,

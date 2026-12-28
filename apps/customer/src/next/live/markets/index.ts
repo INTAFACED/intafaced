@@ -5,7 +5,7 @@ import { asKnown } from '../market';
 import { all, derive, has, live, LOADING, perKey, type Answer, type Get, type Pace, type Store } from '../store';
 import { farthestDays, type FarthestDays } from '../../base/worst-day';
 import type { Untold } from '../trades-of';
-import { assetsOf, find } from './assets';
+import { assetsOf, find, withWords, type Words } from './assets';
 import { boardOf, factsOf, pathsOf, type Kept } from './board';
 import { didOf } from './did';
 import { movedOf, type Prices } from './moved';
@@ -26,6 +26,8 @@ export interface MarketReads {
   trades: Store<Known<readonly Trade[]>>;
   untold: Store<Known<readonly Untold[]>>;
   sold: Store<Known<Readonly<Record<MarketId, string | null>>>>;
+  /** Null until its file is here. Nobody asks for it by reading this. */
+  words: Store<Words | null>;
   now(): Time;
 }
 export type MarketPart = Pick<MarketsPart, 'assets' | 'asset' | 'find' | 'moved'> &
@@ -57,10 +59,12 @@ export function createMarkets(reads: MarketReads): MarketPart {
   const grouped = paced<Asset[]>(MINUTE, reads.now);
   let pending: MarketId[] = [],
     fromOld = false;
+  let said: { of: readonly Asset[]; words: Words; value: readonly Asset[] } | null = null;
   const assets: Live<readonly Asset[]> = live(everywhere, (get) => {
+    const words = get(reads.words);
     const prices = get(reads.quotes);
-    return all([asKnown(get(reads.markets)), asKnown(prices)], (markets, quotes) =>
-      grouped(
+    return all([asKnown(get(reads.markets)), asKnown(prices)], (markets, quotes) => {
+      const list = grouped(
         markets,
         (before) => {
           const missing = new Set<MarketId>();
@@ -70,8 +74,11 @@ export function createMarkets(reads: MarketReads): MarketPart {
           return list;
         },
         (fromOld && prices.is === 'known') || pending.some((id) => !!quotes[id]),
-      ),
-    );
+      );
+      if (!words) return list;
+      if (said?.of !== list || said.words !== words) said = { of: list, words, value: withWords(list, words) };
+      return said.value;
+    });
   });
   const everything = (get: Get) => asKnown(get(assets));
 
@@ -198,7 +205,7 @@ export function createMarkets(reads: MarketReads): MarketPart {
     asset,
     find(text, most = MOST) {
       const list = asKnown(assets.read());
-      return has(list) ? find(list.value, text, most) : [];
+      return has(list) ? find(list.value, text, most, reads.words.read()) : [];
     },
     moved: (group) => moved(group ?? ''),
     board,
