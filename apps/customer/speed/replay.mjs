@@ -1,7 +1,10 @@
 // Stands in for the services while the ruler counts: it serves a build of the app and gives every question the answer that the recording holds, so
 // two builds are measured on the same money, prices and moment. It holds nothing real: the recording is a TEST person's.
+import { spawnSync } from 'node:child_process';
+import { createHash, X509Certificate } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import http2 from 'node:http2';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
@@ -116,6 +119,22 @@ export function fresh(body, then, now) {
   return move(body);
 }
 
+/** A key for this one run, which only the ruler's own browser is told to believe. */
+let made;
+function ownKey() {
+  if (made) return made;
+  const asked = 'req -x509 -newkey rsa:2048 -nodes -keyout - -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost';
+  const { stdout, stderr } = spawnSync('openssl', asked.split(' '), { encoding: 'utf8' });
+  const part = (what) => stdout?.match(new RegExp(`-----BEGIN ${what}-----[^]+?-----END ${what}-----`))?.[0];
+  if (!part('CERTIFICATE')) throw new Error(`openssl made no key for the ruler's server: ${stderr}`);
+  return (made = { key: part('PRIVATE KEY'), cert: part('CERTIFICATE') });
+}
+/** What the browser is started with, so that it believes this one key and no other. */
+export function believes() {
+  const its = new X509Certificate(ownKey().cert).publicKey.export({ type: 'spki', format: 'der' });
+  return [`--ignore-certificate-errors-spki-list=${createHash('sha256').update(its).digest('base64')}`];
+}
+
 /** The built files, each with its weight on the line. */
 export function filesOf(dist) {
   const files = new Map();
@@ -161,7 +180,7 @@ export async function replay({ dist, recording, now, wait }) {
     missing.set(part, (missing.get(part) ?? 0) + 1);
     return { status: 404, body: { error: { code: 'speed.not_recorded', message: part.slice(0, 200) } } };
   };
-  const server = http.createServer((req, res) => {
+  const answer = (req, res) => {
     const url = new URL(req.url, 'http://x');
     const chunks = [];
     req.on('data', (chunk) => chunks.push(chunk));
@@ -212,10 +231,15 @@ export async function replay({ dist, recording, now, wait }) {
       if (wait !== undefined && name === '/hold.css') setTimeout(() => res.end(packs ? one.packed : one.body), 10_000);
       else res.end(packs ? one.packed : one.body);
     });
-  });
+  };
+  // Where time is measured, all files come side by side over one connection, as from the real server. HTTP/1.1 lets only six at a time through.
+  const own = wait === undefined ? null : ownKey();
+  const server = own ? http2.createSecureServer({ ...own, allowHTTP1: true }, answer) : http.createServer(answer);
+  const open = new Set();
+  if (own) server.on('session', (one) => open.add(one.on('close', () => open.delete(one))));
   await new Promise((up) => server.listen(0, '127.0.0.1', up));
   return {
-    origin: `http://localhost:${server.address().port}`,
+    origin: `${own ? 'https' : 'http'}://localhost:${server.address().port}`,
     told,
     held,
     missing,
@@ -228,7 +252,12 @@ export async function replay({ dist, recording, now, wait }) {
       held.shift().go();
       return true;
     },
-    close: () => new Promise((done) => (server.closeAllConnections(), server.close(done))),
+    close: () =>
+      new Promise((done) => {
+        server.close(done);
+        if (own) for (const one of open) one.destroy();
+        else server.closeAllConnections();
+      }),
   };
 }
 
