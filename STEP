@@ -1,5 +1,5 @@
-await t.close('BTC').then(print).catch(e=>print(e.message));
-await t.go('/');
+await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
+await page.waitForTimeout(6000);
 print(page.url());
-print((await page.locator('header, nav').allInnerTexts()).join(' | ').slice(0,500));
-await t.snap('home');
+print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500));
+await t.snap('desk');
