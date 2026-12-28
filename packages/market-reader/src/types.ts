@@ -79,11 +79,13 @@ export type ReadTurn = 'first' | 'person' | 'past' | 'owed' | 'replay' | 'later'
 export interface KeptChart {
   readonly coin: string;
   readonly interval: string;
-  /** Every bar that opened from here on, and closed by `wholeToMs`, is in it. The one that was still open then may be, too. */
+  /** Every bar that opened from here on, and closed by `wholeToMs`, is in it. Later ones may be, too, but can lack trades. */
   readonly fromMs: number;
   readonly wholeToMs: number;
   /** Oldest first. */
   readonly rows: readonly RealCandle[];
+  /** It was kept before gaps were checked, so some of its bars may be half ones: it is read anew once. */
+  readonly doubted?: boolean;
 }
 
 /** Where candles outlive a restart. Without one they are held in memory only. */
