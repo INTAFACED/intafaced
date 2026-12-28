@@ -1,6 +1,14 @@
 page=t.page;
 const card = async (p)=> (await p.locator('[aria-label="What needs you"], [aria-label="Needs you"], [aria-label^="Last"]').allInnerTexts()).join('\n==\n');
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-await t.go('/'); await page.waitForTimeout(8000);
-print('CARD:', await card(page));
-print('TRADES:', await page.locator('[aria-label="Open trades"]').allInnerTexts());
+await t.snap('sold-laptop');
+try { print(await t.short('ETH', 500)); } catch(e) { print(e.message.slice(0,400)); }
+await page.waitForTimeout(5000);
+try { print(await t.close('ETH')); } catch(e) { print(e.message.slice(0,400)); }
+await page.waitForTimeout(8000);
+await t.go('/'); await page.waitForTimeout(12000);
+print('LAPTOP CARD after ETH closed:', await card(page));
+await t.snap('sold-laptop-after');
+const ph = await home('phone'); await ph.page.waitForTimeout(12000);
+print('PHONE CARD:', await card(ph.page));
+print((await ph.page.locator('body').innerText()).slice(0,900));
+await ph.snap('sold-phone-after');
