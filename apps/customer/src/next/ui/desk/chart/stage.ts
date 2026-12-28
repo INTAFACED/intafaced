@@ -718,12 +718,7 @@ export class Stage implements Drawn {
     const dpr = sharpOf(this.host.ownerDocument.defaultView ?? window);
     if (this.needMeasure || dpr !== this.dpr) {
       // Measured until its box stands: a glide ends without a word from the ResizeObserver.
-      // The same where the whole desk is shown smaller, or grows out of that (`ui/around/grow.ts`).
-      const desk = this.host.closest('.summit'),
-        glides =
-          !!this.host.closest('.box')?.getAnimations?.().length ||
-          !!desk?.classList.contains('in-around') ||
-          !!desk?.getAnimations?.().length;
+      const glides = !!this.host.closest('.box')?.getAnimations?.().length;
       this.needMeasure = glides;
       this.measure(glides);
     } else {
@@ -847,7 +842,17 @@ export class Stage implements Drawn {
     );
   }
   /** `glides`: its box is on the way to its place (`glide`), and the browser shows it moved and stretched. Only its own pixels say its size. */
-  private measure(glides: boolean): void {
+  private measure(moves: boolean): void {
+    // The same where the whole desk is shown smaller, or grows out of that (`ui/around/grow.ts`). Nobody says when it stands, so the next picture asks again.
+    const desk = this.host.closest('.summit'),
+      small = !!desk && (desk.classList.contains('in-around') || !!desk.getAnimations?.().length),
+      glides = moves || small;
+    if (small)
+      this.win.requestAnimationFrame(() => {
+        if (!this.attached) return;
+        this.needMeasure = true;
+        wake(this, this.win);
+      });
     const w = this.host.clientWidth,
       h = this.host.clientHeight,
       d = sharpOf(this.host.ownerDocument.defaultView ?? window);

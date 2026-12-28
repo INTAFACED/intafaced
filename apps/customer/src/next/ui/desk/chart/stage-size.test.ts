@@ -87,7 +87,7 @@ it('is as wide as its box once the box has glided to its place', () => {
 });
 
 // Catches: a desk with new charts is built inside the window of the first visit, and every one of them keeps the small width it was shown at: its prices cut off.
-it('has the width of its own box while the whole desk is shown smaller, and is measured anew once that stands', () => {
+it('has the width of its own box while the whole desk is shown smaller, and is measured anew once that stands', async () => {
   const desk = document.createElement('div'),
     host = document.createElement('div');
   desk.className = 'summit in-around';
@@ -97,20 +97,21 @@ it('has the width of its own box while the whole desk is shown smaller, and is m
   desk.getAnimations = () => way;
   Object.defineProperties(host, { clientWidth: { value: 750 }, clientHeight: { value: 500 } });
   host.getBoundingClientRect = () => new DOMRect(200, 60, shown, 500);
-  const { stage, sheets } = stands(host);
+  const { stage, sheets } = stands(host),
+    widths = () => sheets.map((s) => s.width);
   try {
-    expect(stage.frame(16)).toBe(true);
-    expect(sheets.map((s) => s.width)).toEqual([750, 750, 750]);
+    stage.frame(16);
+    expect(widths()).toEqual([750, 750, 750]);
     // It grows into the page.
     desk.className = 'summit';
     way = [partial<Animation>({})];
     shown = 600;
-    expect(stage.frame(200)).toBe(true);
-    expect(sheets.map((s) => s.width)).toEqual([750, 750, 750]);
+    stage.frame(200);
+    expect(widths()).toEqual([750, 750, 750]);
+    // It stands, and nobody says so.
     way = [];
     shown = 749.4;
-    stage.frame(400);
-    expect(sheets.map((s) => s.width)).toEqual([749, 749, 749]);
+    await vi.waitFor(() => expect(widths()).toEqual([749, 749, 749]));
   } finally {
     stage.end();
   }
