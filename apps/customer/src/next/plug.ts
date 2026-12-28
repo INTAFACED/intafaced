@@ -522,6 +522,11 @@ export interface Change {
   by?: readonly CoinChange[];
   /** What a reader has to know about this split, in one short sentence. */
   note?: string;
+  /**
+   * A trade of theirs in the last 24 hours came before `from`: the account is so new that nothing older is read yet. The trade is in none of these
+   * figures, so nobody may show them as what that time made. Left out: they hold every trade.
+   */
+  misses?: true;
 }
 
 /**
@@ -1212,7 +1217,7 @@ export interface Plug {
     readonly day?: Live<Change>;
     /** All that Activity shows, from one reading. As `old` it is the last one that was whole: nothing in it is ever added up while a list is missing. */
     readonly activity?: Live<Drawn>;
-    /** Whether the one sentence (`lines`) stood there: its place is then kept free from the first moment. */
+    /** Whether the one sentence (`lines`) or a shortfall of safe money stood there: its place is then kept free from the first moment. */
     readonly said?: Live<boolean>;
   };
   positions: Live<readonly Position[]>;

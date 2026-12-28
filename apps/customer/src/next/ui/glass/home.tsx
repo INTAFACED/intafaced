@@ -64,7 +64,7 @@ import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { Below } from './below.tsx';
 import { notYet } from './reach.ts';
-import { told, useSince } from './since.ts';
+import { hasTrades, told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
 import { brief, type RoomProps } from './stage-keys.ts';
 import { Guard } from '../columns/guard.tsx';
@@ -799,10 +799,10 @@ function Coming({
 }
 
 /** One sum for the time they weren't here, and what it is made of: coins, trades, then what went off by itself. The lines add up to the sum. */
-function While(): JSX.Element {
+export function While(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    { from, away, came, is, last, why, of } = useSince(),
+    { from, away, came, is, checking, last, why, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     big = innerHeight > 1300,
     slim = innerWidth < 1300,
@@ -812,6 +812,9 @@ function While(): JSX.Element {
       (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
     )
     .slice(0, big ? 5 : 2);
+  const trades = !!is && hasTrades(plug, is, checking, did),
+    sum = (v: Dec, at = ''): JSX.Element =>
+      checking ? <span className={`${at} dim`}>–</span> : <span className={`${at} ${tone(v)}`}>{cash(v, true)}</span>;
   return (
     <Pane className="while" label="Since you left">
       <Title
@@ -820,7 +823,7 @@ function While(): JSX.Element {
           is ? (
             <>
               {last ? <span className="dim">{slim ? last.replace(' the newest', '') : last} </span> : null}
-              <span className={tone(is.made)}>{cash(is.made, true)}</span>
+              {sum(is.made)}
             </>
           ) : null
         }
@@ -840,8 +843,8 @@ function While(): JSX.Element {
               <Item key={x.asset} to={{ k: 'coin', id: x.asset }} className="soon">
                 <Face of={x.asset} />
                 <span className="name">{x.name}</span>
-                <span className={`n ${tone(x.made)}`}>{cash(x.made, true)}</span>
-                <span className="n far">{x.share === null ? '' : pct(String(x.share), 1)}</span>
+                {sum(x.made, 'n')}
+                <span className="n far">{checking || x.share === null ? '' : pct(String(x.share), 1)}</span>
               </Item>
             ))}
             {t.unread.map((x) => (
@@ -856,15 +859,15 @@ function While(): JSX.Element {
               <Item to={{ k: 'worth' }} className="soon">
                 <Sign of="line" />
                 <span className="name">{t.name}</span>
-                <span className={`n ${tone(t.rest)}`}>{cash(t.rest, true)}</span>
+                {sum(t.rest, 'n')}
                 <span className="n far" />
               </Item>
             ) : null}
-            {Number(is.trades) ? (
+            {trades ? (
               <Item to={{ k: 'activity' }} className="soon">
                 <Sign of="chart" />
                 <span className="name">Your trades and other fees</span>
-                <span className={`n ${tone(is.trades)}`}>{cash(is.trades, true)}</span>
+                {sum(is.trades, 'n')}
                 <span className="n far" />
               </Item>
             ) : null}
@@ -875,11 +878,13 @@ function While(): JSX.Element {
                 <span className="n far">{when(e.at)}</span>
               </Item>
             ))}
-            {!t.each.length && !Number(t.rest) && !Number(is.trades) && !did.length ? <p className="words">Nothing changed.</p> : null}
+            {!t.each.length && !Number(t.rest) && !trades && !did.length ? (
+              <p className="words">{checking ? 'Checking what changed…' : 'Nothing changed.'}</p>
+            ) : null}
           </>
         )}
       </div>
-      <Holds name="while" waits={!is || !lines} />
+      <Holds name="while" waits={!is || !lines || checking} />
     </Pane>
   );
 }
