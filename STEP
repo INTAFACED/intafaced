@@ -1,3 +1,6 @@
-await page.keyboard.press('Escape');
-const row = page.locator('table.openPositions tbody tr', { hasText: 'SOL' }).first();
-print(await row.locator('button, a').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')||x.innerText)));
+await page.getByRole('button', { name: 'Edit SOL exits' }).click();
+await page.waitForTimeout(1500);
+const d = page.getByRole('dialog').last();
+print((await d.innerText().catch(()=>'no dialog')).slice(0,600).replace(/\s+/g,' '));
+print(await page.locator('input:visible').evaluateAll(a=>a.map(x=>(x.getAttribute('aria-label')||x.labels?.[0]?.innerText||x.name)+'='+x.value)));
+await t.snap('sol-exits');
