@@ -1,20 +1,12 @@
 const { spawnSync } = await import('node:child_process');
-const serve = (n) => { const r = spawnSync('node', ['tooling/scripts/local-test-stack.mjs', 'customer-dist', '/home/runner/r/' + n], { encoding: 'utf8' }); if (r.status) print('SERVE ' + r.stdout + r.stderr); };
-const wait = (ms) => new Promise((go) => setTimeout(go, ms));
-const where = 'https://app.local-test.invalid/trade/futures';
-const cdp = await page.context().newCDPSession(page); await cdp.send('Network.enable');
-await page.addInitScript(() => { window.__stood = {}; const t = () => { const w = document.body?.textContent ?? ''; const now = Math.round(performance.now()); if (!window.__stood.total && /Withdrawable\s*\$[\d,]+/.test(w) && /Margin used\s*[\d.]+%/.test(w) && /BTC\s*\d\d,\d{3}/.test(w)) window.__stood.total = now; if (now < 9000) requestAnimationFrame(t); }; requestAnimationFrame(t); });
-const med = (a) => a.toSorted((x, y) => x - y)[a.length >> 1];
-for (const [line, slow, turns] of [[10, 1, 4], [10, 4, 4]]) {
-  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: line * 1e6 / 8, uploadThroughput: 1e7 / 8 });
-  const got = { main: [], now: [] }; const files = {};
-  for (let i = 0; i < turns; i += 1) for (const how of i % 2 ? ['now', 'main'] : ['main', 'now']) { serve(how); await wait(300);
-   for (let k = 0; k < 2; k += 1) {
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); await cdp.send('Network.clearBrowserCache');
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
-    await page.goto(where, { waitUntil: 'commit' }); await wait(slow > 1 ? 7500 : 4000); const s = await page.evaluate(() => [window.__stood.total, performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/start-[^/]*js/.test(n))]); got[how].push(s[0] ?? 9999); files[how] = s[1]?.split('/').pop();
-  } }
-  print(line + ' Mbit/s, ' + slow + ' times slower: main ' + med(got.main) + ' [' + got.main.join(' ') + '] now ' + med(got.now) + ' [' + got.now.join(' ') + '] ' + JSON.stringify(files));
-}
-await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+const r = spawnSync('node', ['tooling/scripts/local-test-stack.mjs', 'customer-dist', '/home/runner/r/now'], { encoding: 'utf8' }); if (r.status) print(r.stderr);
+const wait = (ms) => new Promise((go) => setTimeout(go, ms)); const cdp = await page.context().newCDPSession(page); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+const errors = []; const hears = (p) => { p.on('pageerror', (e) => errors.push(String(e).slice(0, 200))); p.on('console', (m) => m.type() === 'error' && errors.push('console ' + m.text().slice(0, 160))); }; hears(page);
+await page.goto('https://app.local-test.invalid/trade/futures'); await wait(3500);
+print('FILE ' + await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/start-[^/]*js/.test(n))?.split('/').pop() + ' announced ' + performance.getEntriesByType('resource').some((e) => /announced/.test(e.name))));
+print('LONG ' + JSON.stringify(await t.long('BTC', 700, { stop: 48000 }))?.slice(0, 260));
+await wait(1500); print(await t.snap('now-desk-open'));
+print('CLOSE ' + JSON.stringify(await t.close('BTC'))?.slice(0, 260));
+print('OUT ' + JSON.stringify(await t.out(431))?.slice(0, 200)); print('BACK ' + JSON.stringify(await t.back())?.slice(0, 200));
+const ph = await home('phone'); hears(ph.page ?? ph); print('PHONE LONG ' + JSON.stringify(await ph.long('ETH', 300))?.slice(0, 260)); print('PHONE CLOSE ' + JSON.stringify(await ph.close('ETH'))?.slice(0, 260)); print(await ph.snap('now-phone'));
+print('ERRORS ' + JSON.stringify(errors.slice(0, 10)));
