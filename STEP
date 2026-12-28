@@ -1,13 +1,16 @@
-const crypto = process.getBuiltinModule('node:crypto');
-const ask = async (route, body) => (await fetch(kit.here.exchange + route, { signal: AbortSignal.timeout(8000), method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch((e) => ({ json: () => ({ late: String(e.name) }) }))).json();
-const digest = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 10);
-const end = Date.parse('2026-12-28T00:00:00Z'), out = [];
-for (const [c, i, days, limit] of [['BTC', '1h', 5, 120], ['ETH', '15m', 2, 192], ['xyz:TSLA', '1d', 90, 90], ['HYPE', '5m', 0.5, 144], ['SOL', '4h', 30, 180], ['xyz:GOLD', '1h', 3, 72]]) {
-  let r; for (let n = 0; n < 25; n++) { r = await ask('/candles', { symbol: `${c}-PERP`, interval: i, query: { startAt: new Date(end - days * 864e5).toISOString(), endAt: new Date(end - 1).toISOString(), limit: limit + 60 } }); if (r.value) break; await new Promise((q) => setTimeout(q, 1000)); }
-  const rows = (Array.isArray(r.value) ? r.value : r.value?.candles ?? []).filter((x) => x.openAt < '2026-12-28T00:00' && x.openAt >= new Date(end - days * 864e5).toISOString()).map(({ asOf, ...x }) => x);
-  out.push(`${c} ${i} ${rows.length} ${digest(rows)}${rows.length ? '' : JSON.stringify(r).slice(0, 200)}`);
+const PLANTS=[["1 day: the exchange’s own list again (before)","live/lines/day.ts","wholeOf(account).equity;","account.equity;"],["1 day: planted, unknown falls back on the main list","live/lines/day.ts","wholeOf(account).equity;","(wholeOf(account).equity ?? account.equity);"],["1 phone: a chosen limit stays (before)","ui/phone/home.tsx","const limit = chosen && offered?.most === chosen.most && offered.from === chosen.from ? chosen : null;","const limit = chosen;"],["2 shares all of the worth (before)","base/aside.ts","sharedOf(worthBehind(a, market), there)","worthBehind(a, market)"],["2 planted: isolated trades of every list","base/aside.ts","const there = a?.together ?","const there = false ?"],["2 planted: the profit forgotten","base/worst-day.ts","const now = isDec(profit) ? add(margin, profit) : margin;","const now = margin;"],["2 leave: all of the worth (before)","live/lines/leave.ts","bareSize, shared, liqCap","bareSize, behind, liqCap"]];
+const fs = process.getBuiltinModule('node:fs'), cp = process.getBuiltinModule('node:child_process');
+const B = 'apps/customer/src/next/', T = ['base/bare-trades.test.ts', 'base/worst-day.test.ts', 'base/aside.test.ts', 'live/copy/borrowed.test.ts', 'live/lines/leave.test.ts', 'live/lines/day.test.ts', 'one-verdict.test.tsx', 'ui/phone/home.test.tsx'];
+const run = () => {
+  const r = cp.spawnSync('pnpm', ['exec', 'vitest', 'run', ...T.map((x) => 'src/next/' + x)], { cwd: process.cwd() + '/apps/customer', encoding: 'utf8', timeout: 300000, env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('LOCAL_STACK_'))), NO_COLOR: '1', CI: '1', GITHUB_ACTIONS: '' } });
+  const all = r.stdout + r.stderr;
+  return { sum: (all.match(/^\s+Tests .*$/m) || ['?' + all.slice(-600)])[0].trim(), bad: [...new Set([...all.matchAll(/^ FAIL +(.*)$/gm)].map((x) => x[1].split('/').pop().slice(0, 170)))] };
+};
+print('as it is', JSON.stringify(run()));
+for (const [name, file, from, to] of PLANTS) {
+  const f = B + file, was = fs.readFileSync(f, 'utf8');
+  if (!was.includes(from)) { print('NOT THERE', name); continue; }
+  fs.writeFileSync(f, was.replace(from, () => to));
+  const r = run(); fs.writeFileSync(f, was);
+  print(r.bad.length ? 'CAUGHT' : 'MISSED', name, r.sum, '\n   ' + r.bad.join('\n   '));
 }
-const p = await ask('/past-prices', { symbols: ['BTC-PERP', 'ETH-PERP', 'xyz:TSLA-PERP'], interval: '1d', limit: 30 });
-out.push('past ' + JSON.stringify(p).slice(0, 120));
-const e = await ask('/candles', { symbol: 'BTC-PERP', interval: '1h', query: { startAt: new Date(end - 36e5).toISOString(), endAt: new Date(end - 1).toISOString(), limit: 2 } }); out.push(JSON.stringify(e).slice(0, 600));
-print(out.join(' | '));
