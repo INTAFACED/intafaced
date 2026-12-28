@@ -253,7 +253,7 @@ describe('day ("On a bad day")', () => {
   // Catches: "Set $50 limit from tomorrow" on an account of $10,000, because only the $1,000 in the exchange's own list were counted.
   it('goes by the worth of the whole account, offers nothing while a part of it is unknown, and works the offer out anew with each worth', () => {
     const offer = (stocks: string | null, whole: string | null) => {
-      const list = (name: string, equity: string | null) => ({ list: name, equity, free: equity, marginUsed: '0' });
+      const list = (name: string, equity: string | null) => ({ list: name, equity, free: equity, marginUsed: '0', rate: '1' });
       const together = { equity: whole, free: whole, marginUsed: '0', lists: [list('', '1000'), list('xyz', stocks)] };
       const value = { equity: '1000', free: '1000', withdrawable: '1000', marginUsed: '0', openProfit: '0', together };
       return (

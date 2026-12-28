@@ -256,7 +256,7 @@ const markIn = (one: Known<Quote>) => ('value' in one ? one.value.mark : null);
  */
 export function listsOf(get: Get, now: VenueAccountSummary): Account['together'] {
   if (!liesApart(now) || !now.dexEquity) return undefined;
-  const main = { list: '', equity: now.equity, free: now.free, marginUsed: now.usedMargin };
+  const main = { list: '', equity: now.equity, free: now.free, marginUsed: now.usedMargin, rate: '1' };
   if (!now.dexEquity.known) return { equity: null, free: null, marginUsed: null, lists: [main] };
   const lists = [
     main,
@@ -265,7 +265,7 @@ export function listsOf(get: Get, now: VenueAccountSummary): Account['together']
       const nothing = own.every((one) => one === ZERO);
       const price = asset === 'USDC' || nothing ? '1' : markIn(get(quote(`${asset}-USDC`)));
       const [is, free, used] = own.map((one) => (one === null || dec(price) === null ? null : str(times(one, dec(price)!))));
-      return { list: dex, equity: is!, free: free!, marginUsed: used! };
+      return { list: dex, equity: is!, free: free!, marginUsed: used!, rate: nothing && asset !== 'USDC' ? null : price };
     }),
   ];
   const all = (of: 'equity' | 'free' | 'marginUsed'): string | null => {
@@ -365,6 +365,12 @@ const comesSoon = (market: string): boolean => performance.now() - (sentAfter.ge
 
 const BPS = dec('10000')!;
 
+/** Only where a trade counts in another coin than USDC. The practice exchange names none, because everything there lies in the one balance. */
+function dollarOf(symbol: string, market: VenueMarket | undefined): Pick<Position, 'dollar'> {
+  if (!market) return symbol.includes(':') ? { dollar: null } : {};
+  const coin = market.marginAccount?.known ? market.marginAccount.value.collateralAsset : 'USDC';
+  return coin === 'USDC' ? {} : { dollar: coin };
+}
 export function positionOf(
   one: VenuePosition,
   open: Answer<VenueOrder[]>,
@@ -405,6 +411,7 @@ export function positionOf(
     profit: one.unrealisedPnl,
     share,
     margin: one.margin,
+    ...dollarOf(one.symbol, market),
     leverage: str(lev),
     marginMode: one.marginMode,
     liquidation,
