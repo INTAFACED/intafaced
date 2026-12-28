@@ -1,6 +1,3 @@
-for (const f of ['Orbit Value Strategies','Fund Inception','Vanta Net Exposure Vault']) {
-  await page.getByText(f, {exact: true}).first().click(); await page.waitForTimeout(7000);
-  await page.getByText(/^Waiting orders/).first().click(); await page.waitForTimeout(4000);
-  print(f, await page.evaluate(() => [...document.querySelectorAll('i.coin')].map(i => (i.closest('button,tr,li,a,div')?.innerText || '').split('\n')[0] + ':' + (i.querySelector('img') ? (i.querySelector('img').naturalWidth>0?'logo':'broken') : 'letter ' + i.textContent)).join(', ')));
-}
-await t.snap('public-orders');
+const urls = await page.evaluate(() => performance.getEntriesByType('resource').map(e=>e.name).filter(n=>/coins[-.]/.test(n) && n.endsWith('.js')));
+for (const u of urls) { const names = await page.evaluate(async (u) => { const m = await import(u); const C = Object.values(m).find(v => v && typeof v === 'object' && v.BTC); const out = {}; for (const k of ['AMZN','SNDK','SKHX','SKHY','EWY','KORU','SOXL','DRAM','ANT','ANDURIL','TAO','DYM','CHIP','PONS']) { out[k] = C?.[k] ? await new Promise(r => { const i = new Image(); i.onload = () => r(i.naturalWidth > 0 ? 'draws' : 'empty'); i.onerror = () => r('broken'); i.src = C[k]; }) : 'missing'; } return out; }, u); print(u.split('/').pop(), JSON.stringify(names)); }
+if (!urls.length) print('no coins file seen');
