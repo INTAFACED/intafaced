@@ -525,7 +525,16 @@ export function factOf(s: Mine, look: Look, all: readonly Market[], sentence: st
     openOnes = has('open|offen\\w*|unrealis\\w*|unrealiz\\w*|trades|positions|positionen|stuff');
   if (!named.length && !coin && amount && s.pos.length && (openOnes || has('bin ich|steh ich|steh(?:e)? ich'))) {
     const both = win && lose,
-      ids = has('which|welche[rnms]?|winners?|losers?|gewinner\\w*|verlierer\\w*');
+      ids = has('which|welche[rnms]?|winners?|losers?|gewinner\\w*|verlierer\\w*|(?:winning|losing) (?:trades|positions|ones)');
+    // "Which one is furthest in the red": the one.
+    if (
+      !both &&
+      (win || lose) &&
+      has('am weitesten|am meisten|am tiefsten|am höchsten|am stärksten|the most|furthest|deepest|the deepest')
+    ) {
+      const p = topOf(s.pos, (k) => k.profit, win);
+      if (p) return own(statusOf(x, p));
+    }
     if (ids && !both && (win || lose)) {
       const list = s.pos.filter((p) => p.profit !== undefined && (win ? p.profit > ZERO : p.profit < ZERO));
       return own(

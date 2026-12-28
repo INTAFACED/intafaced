@@ -6,7 +6,7 @@
 import type { Market } from '../../plug';
 import { asPlain } from '../../base/command/shared-words';
 import { wordsIn } from './cover';
-import { baseOf, cash, count, ENGLISH, figure, GERMAN, listed, marketFor, owned, past, price, statusOf, together, topOf, trade, w, waiting, type Fact, type Seen } from './facts'; // prettier-ignore
+import { baseOf, cash, count, ENGLISH, factOf, figure, GERMAN, listed, marketFor, owned, past, price, statusOf, together, topOf, trade, w, waiting, type Fact, type Seen } from './facts'; // prettier-ignore
 import { div, mul, ONE, parse, ZERO, type Look, type Mine } from './seen';
 import { take } from './talk-words';
 
@@ -32,12 +32,25 @@ export function wideFact(s: Mine, look: Look, all: readonly Market[], sentence: 
     !(ASKS.test(low) || LATER.test(low) || (/\?\s*$/.test(low) && /(?<!\p{L})(?:mein\p{L}*|my|i|ich|frei|free)(?!\p{L})/iu.test(low)))
   )
     return null;
+  // "Which of mine has a take profit on it": what is a target everywhere else.
+  if (/(?<!\p{L})take[- ]profits?(?!\p{L})/iu.test(low)) return factOf(s, look, all, sentence.replace(/take[- ]profits?/giu, 'target'));
   const t = asPlain(sentence)
     .replace(/(?<!\p{L})if i (?:closed|sold|got out|cashed out)(?: (?:it|them|all|everything|of|now|right|today))*/gu, 'the result')
     .replace(/(?<!\p{L})(did (?:i|the|my)\b.*?) ever /gu, '$1 ')
     .replace(/(?<!\p{L})bis wohin soll\w*/gu, 'ziel')
     .replace(/(?<!\p{L})(?:bevor|before) .*/gu, '')
     .replace(/(?<!\p{L})(?:i|ich) (?:mean|meine)(?!\p{L})/gu, '');
+  // "When will my SOL coins be sold": the order that waits for it.
+  if (
+    /^\W*(?:wann|when) .*(?<!\p{L})(?:verkauft|gekauft|sold|bought|filled|ausgeführt)\W*$/iu.test(low) &&
+    !s.ordersUnread &&
+    !DEED.test(low)
+  ) {
+    const y: Seen = { s, look, all, de: count(GERMAN, t) > count(ENGLISH, t), now: s.now ?? Date.now() },
+      of1 = take(sentence, all).coins.flatMap((c) => marketFor(y, c) ?? []);
+    if (of1.length === 1 && s.orders.some((o) => o.price && baseOf(o.market) === of1[0]!.base))
+      return { words: waiting(y, of1, true), own: true };
+  }
   if (NOT_HERE.test(t) || DEED.test(low) || s.unread || s.coinsUnread) return null;
   const x: Seen = { s, look, all, de: count(GERMAN, t) > count(ENGLISH, t), now: s.now ?? Date.now() },
     { coins, unlisted } = take(sentence.replace(/\bStrategy\b(?! MSTR)/g, 'MSTR'), all);

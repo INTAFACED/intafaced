@@ -73,8 +73,8 @@ const look: Look = {
   best: (id) => ({ bid: P[id] ? parse(P[id][0]) : null, ask: P[id] ? parse(P[id][0]) : null }),
 };
 /** What stands there after a sentence: each order as the line it is, each question with a "?" before it. */
-function stands(sentence: string, owns = true): string[] {
-  const said = say(mine, look, listed, sentence, null, { talk: true, owns });
+function stands(sentence: string, owns = true, whose: Mine = mine): string[] {
+  const said = say(whose, look, listed, sentence, null, { talk: true, owns });
   if (!said.heard) return said.draft ? [JSON.stringify(said.draft)] : ['nothing'];
   return said.heard.wants.map((w) => (w.is === 'ask' ? `? ${w.words}` : w.line));
 }
@@ -168,6 +168,55 @@ describe('the last look at an order before it stands', () => {
     ['close my oldest trade, no, close my tesla', 'close xyz:TSLA-PERP'],
   ])('%s', (sentence, ...lines) => {
     expect(stands(sentence)).toEqual(lines);
+  });
+});
+
+/** Somebody with one trade, coins of the same market, and an order that waits. */
+const single: Mine = {
+    ...mine,
+    pos: mine.pos.filter((p) => p.market === 'BTC-PERP'),
+    coins: mine.coins.filter((c) => c.market === 'BTC-USDC'),
+  },
+  waits: Mine = { ...mine, orders: [{ id: 'o1', market: 'LINK-USDC', side: 'buy', price: '6.8', size: '25' }] };
+
+// Catches: an order that waits doubled by a second one, a sale read as a purchase, one of two parts lost without a word, and a pick between the coins and
+// the trade that nobody made.
+describe('what looks like one order and could be another', () => {
+  it.each<[sentence: string, whose: Mine, ...lines: string[]]>([
+    ['close my bitcoin', mine, '? Your BTC coins or the BTC trade?'],
+    ['get rid of half my bitcoin', mine, '? Your BTC coins or the BTC trade?'],
+    ['close my bitcoin long', mine, 'close BTC-PERP'],
+    ['get me out of everything', mine, '? Only what is open as a trade, or your coins too?'],
+    ['put in a sell order for 30 link at 9', mine, 'sell 30 link at 9'],
+    ['leg mir eine verkaufsorder für 30 link bei 9 dollar rein', mine, 'close exactly 30 LINK-USDC at 9'],
+    ['sell the coins at 56k', single, 'close BTC-USDC at 56000'],
+    [
+      'sell the coins, then add all of it to the long',
+      single,
+      '? That is the first part of it. What should be bought after it, and for how much?',
+    ],
+    ['change my link order to 40 coins at 6.5', waits, 'move link order to 6.5, 40 LINK'],
+    ['raise the link order to 40 coins', waits, 'size link order to 40'],
+    ['i no longer want to buy link at 6.80', waits, 'cancel LINK-USDC'],
+    ['let go of that link bid at 6.80', waits, 'cancel my link order'],
+    ['i no longer want to buy the 25 link', waits, '? Should an order that waits be cancelled, or something else?'],
+    ['ich will link doch nicht kaufen', waits, 'cancel LINK-USDC'],
+    [
+      'close my oldest and my newest',
+      { ...mine, pos: mine.pos.map((p, i) => ({ ...p, since: 1_000 + i })) },
+      'close BTC-PERP',
+      'close xyz:TSLA-PERP',
+    ],
+    ['keep 20 of my 50 link coins, sell the rest', mine, 'close exactly 30 LINK-USDC'],
+    ['buy 100 dollars of real link coins now and 100 at 7', mine, 'buy LINK-USDC $100', 'buy LINK-USDC $100 at 7'],
+    ['long um 60 dollar erhöhen', single, 'long BTC-PERP $60'],
+    ['margin in den trade, dreißig dollar', single, 'add $30 margin to BTC-PERP'],
+    ['a hundred and forty dollars of apple', mine, 'long xyz:AAPL-PERP $140'],
+    ['three trades is enough, no trades today', mine],
+    ['kauf 300 link', mine, '? 300 LINK, or $300 of it?'],
+    ['put a 20 percent of margin stop on my tesla long', mine, 'xyz:TSLA-PERP stop 380'],
+  ])('%s', (sentence, whose, ...lines) => {
+    expect(stands(sentence, true, whose)).toEqual(lines);
   });
 });
 

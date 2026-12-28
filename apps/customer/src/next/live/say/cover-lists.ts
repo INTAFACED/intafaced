@@ -39,7 +39,8 @@ function several(sentence: string): string {
   if (new RegExp('(?<!\\p{L})(?:except|außer|ausser|bis auf|but not)(?!\\p{L})', 'iu').test(outside) && !except.test(outside))
     return sentence;
   const half = sentence.search(HALF) >= 0,
-    side = /(?<!\p{L})shorts?(?!\p{L})/iu.test(outside) ? 'short' : /(?<!\p{L})longs?(?!\p{L})/iu.test(outside) ? 'long' : 'trade';
+    // "Tesla and SOL long": the one word beside the last is no side of both.
+    side = /(?<!\p{L})shorts(?!\p{L})/iu.test(outside) ? 'short' : /(?<!\p{L})longs(?!\p{L})/iu.test(outside) ? 'long' : 'trade';
   if (/(?<!\p{L})(?:third|quarter|drittel|viertel|part|teil|some|etwas)(?!\p{L})/iu.test(outside)) return sentence;
   return names.map((n) => `close ${half ? 'half of ' : ''}my ${n} ${side}`).join(' and ');
 }

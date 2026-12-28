@@ -115,7 +115,7 @@ export function settled(
     buys = w('(?:buy(?:ing)?|purchase)[- ](?:limit[- ])?orders?|buy[- ]limit|kauf[- ]?(?:order|auftrag|limit)\\p{L}*').test(sentence);
   if (
     sells !== buys &&
-    lines().some((l) => (sells ? /^(?:buy|long) / : /^(?:short) /).test(l)) &&
+    lines().some((l) => (sells ? ['buy', 'long'] : ['short']).includes(l.split(' ')[0]!)) &&
     !w(sells ? 'buy|kauf\\p{L}*|long' : 'sell|short|verkauf\\p{L}*').test(sentence)
   )
     return ask('Buy or sell?');
@@ -136,7 +136,7 @@ export function settled(
     s.pos.length > 0 &&
     (lines().join() === 'close everything' || (s.pos.length === 1 && lines().join() === `close ${s.pos[0]!.market}`)) &&
     w(
-      '(?:out of|raus aus|sell|liquidate|cash out|get rid of|verkauf\\p{L}*) (?:of )?(?:absolutely )?(?:everything|alle[ms]|it all|the lot)|alles (?:\\p{L}+ ){0,3}?verkauf\\p{L}*|(?:everything|alles),? (?:that )?(?:i|was ich) (?:have|own|hold|hab|habe|besitze)',
+      '(?:out of|raus aus|sell|liquidate|cash out|get rid of|verkauf\\p{L}*) (?:of )?(?:absolutely |literally |really )?(?:everything|alle[ms]|it all|the lot)|alles (?:\\p{L}+ ){0,3}?verkauf\\p{L}*|(?:everything|alles),? (?:that )?(?:i|was ich) (?:have|own|hold|hab|habe|besitze)',
     ).test(sentence) &&
     !w('trades?|positions?|positionen|position|coins?|münzen|spot|long|short|longs|shorts').test(sentence)
   )
@@ -154,6 +154,28 @@ export function settled(
         changed = true;
         return order(`close ${text(100n * ONE - part[0]!.share)}% ${at[1]}${at[2]!}`);
       });
+  }
+  // "100 dollars of LINK now and 100 at 7": the second is money as well, or so many. Never the one of the two that nobody named.
+  const spent = lines().flatMap((l) => {
+      const m = /^(?:buy|long|short) (\S+) \$([\d.]+)(?: |$)/.exec(l);
+      return m ? [`${m[2]!} ${m[1]!}`] : [];
+    }),
+    same = lines().flatMap((l) => {
+      const m = /^(?:buy|long|short) exactly ([\d.]+ \S+)(?: |$)/.exec(l);
+      return m && spent.includes(m[1]!) ? [m[1]!.split(' ')] : [];
+    })[0];
+  if (same) return ask(`${same[0]!} ${baseOf(same[1]!)}, or $${same[0]!} of it?`);
+  // "Fifty coins instead of thirty", where an order for thirty waits: that one, and no second beside it.
+  if (w('instead|statt|anstatt|rather').test(sentence)) {
+    const figs = wordsIn(sentence, all),
+      said = Array.isArray(figs) ? figs.flatMap((k) => (k.fig ? [k.fig.v] : [])) : [],
+      again = s.orders.some(
+        (o) =>
+          o.size &&
+          said.includes(parse(o.size)) &&
+          lines().some((l) => /^(?:buy|long|short) /.test(l) && l.includes(`${baseOf(o.market)}-`)),
+      );
+    if (again) return ask('Change the order that waits, or place a new one?');
   }
   // "Change the LINK order to 25 at 6.75" is about the one that waits: a second one beside it would buy twice.
   if (
@@ -245,7 +267,7 @@ export function settled(
   const single = lines().length === 1 ? /^close (\S+)-(?:USDC|PERP)$/.exec(lines()[0]!)?.[1] : undefined;
   if (
     single &&
-    w('everything|alles|trades?|positions?|position\\p{L}*|long|short').test(sentence) &&
+    w('everything|alles(?! klar)|trades?|positions?|position\\p{L}*|long|short').test(sentence) &&
     w(
       '(?:and|und|plus|also|auch|incl\\p{L}*|samt|mitsamt|including) (?:(?:the|my|die|meine) )?(?:coins|münzen|spot)|(?:coins|münzen|spot) (?:too|as well|also|auch|inklusive)',
     ).test(sentence) &&

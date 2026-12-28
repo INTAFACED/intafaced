@@ -599,6 +599,9 @@ const standing = (heard: Heard): Said => {
   const first = heard.wants[0];
   return { draft: first?.is === 'order' ? first.said.draft : null, parts: [], problems: [], next: [], heard };
 };
+/** An order somebody doesn't want any more. */
+const UNWANTED =
+  /(?<!\p{L})(?:(?:no longer|don[’']?t) want to (?:buy|sell)|not (?:buying|selling) .*any ?more|doch nicht (?:mehr )?(?:kaufen|verkaufen)|nicht (?:mehr|länger) (?:kaufen|verkaufen)|nimmer (?:kaufen|verkaufen))(?!\p{L})/iu;
 /** How sure the learned reader has to be before it is heard against the other, or alone. */
 const AS_GOOD_AS_SURE = 0.95,
   CERTAIN = 0.99,
@@ -624,6 +627,19 @@ function secondly(s: Mine, look: Look, all: readonly Market[], line: string, her
   }
   const strict = (one: string): Said => sayCore(s, look, all, one, null, owns ? { owns } : {}),
     last = settled(s, look, all, line, got.heard, strict);
+  // "I no longer want to buy link at 6.80": what isn't wanted is never what is offered.
+  if (
+    UNWANTED.test(line) &&
+    last.wants.some((w) =>
+      w.is === 'ask'
+        ? /^I don’t know “|Is this what you mean/.test(w.words) || w.next.some((l) => /^(?:buy|long|short|sell|close) /.test(l))
+        : /^(?:buy|long|short|sell|close) .* at [\d.]+$/.test(w.line),
+    )
+  )
+    return standing({
+      wants: [{ is: 'ask', words: 'Should an order that waits be cancelled, or something else?', next: [] }],
+      sure: 2,
+    });
   // Every figure that was said has its place in the order, whoever read it.
   if (last.wants.length && last.wants.every((w) => w.is !== 'ask')) {
     const [one, other] = [line, turned(literal(line))].map((said) => unplaced(s, look, all, said, last, strict));

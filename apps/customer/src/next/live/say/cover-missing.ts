@@ -32,6 +32,18 @@ export function missing(s: Mine, all: readonly Market[], sentence: string): Hear
     )
   )
     return { wants: [{ is: 'ask', words: 'Which trade, and how much?', next: [] }], sure: 2 };
+  // "Five times is too much for me."
+  if (
+    /(?:\d+ ?x|fach|times|hebel|leverage)(?!\p{L}).{0,20}?(?:zu (?:viel|hoch|krass|heiß|heftig)|too (?:much|high|hot|rich))(?: \p{L}+){0,2}\W*$/iu.test(
+      sentence,
+    )
+  )
+    return {
+      wants: [
+        { is: 'ask', words: s.pos.length === 1 ? 'Which leverage instead?' : 'On which trade, and which leverage instead?', next: [] },
+      ],
+      sure: 2,
+    };
   const words = wordsIn(sentence, all);
   if (!Array.isArray(words) || words.filter((w) => w.sort !== 'end').length < 3) return null;
   const ask = (q: string): Heard => ({ wants: [{ is: 'ask', words: q, next: [] }], sure: 2 }),

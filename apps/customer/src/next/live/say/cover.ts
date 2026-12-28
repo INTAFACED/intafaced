@@ -1412,6 +1412,12 @@ export function theirs(x: Ctx, c: Clause): Pos[] | null {
   if (sides.size > 1 && !c.markets.length && !c.has.has('all')) give('long and short');
   if (sides.size === 1) list = list.filter((p) => (p.dir === 1) === sides.has('long'));
   if (c.runs !== null) list = list.filter((p) => p.lev === c.runs);
+  // "My oldest and my newest": two of them, and never the oldest among the newest.
+  if (
+    (['oldest', 'newest', 'biggest', 'smallest', 'best', 'worst', 'toplever', 'lowlever'] as const).filter((g) => c.groups.has(g)).length >
+    1
+  )
+    give('two at once');
   const by = (of: (p: Pos) => Amount | number | null | undefined, most: boolean): boolean => {
     const got = list.map((p) => [p, of(p)] as const);
     if (got.some(([, v]) => v === null || v === undefined)) return false;
@@ -1819,7 +1825,7 @@ function opens(x: Ctx, c0: Clause, before: Clause | null, sold: Amount | null): 
           // "Buy 50 SOL": so many of it, or dollars? Nobody who hears it knows. "Buy 0.5 ETH" and "short 2 Tesla" can only be the one.
           if (whole && size.v >= 20n * ONE && size.v % (5n * ONE) === ZERO) {
             // "300 of ETH" from somebody with 12,000 dollars: so many can't be meant.
-            if (s.money && s.money.equity > ZERO && coins > s.money.equity * 10n && /(?:^| )N\d+ (?:of|von|in|an) /.test(c.said)) {
+            if (s.money && s.money.equity > ZERO && coins > s.money.equity * 10n && !/(?:^| )N\d+ M\d/.test(c.said)) {
               usd = cents(size.v / split);
               break;
             }
@@ -2087,7 +2093,7 @@ function closes(x: Ctx, c: Clause): { wants: Want[]; sold: Amount | null } {
         c.said,
       ),
     // "Close my BTC" is the trade: a coin is sold.
-    kind =
+    kind0 =
       c.kind ??
       n?.kind ??
       (c.sides.length ||
@@ -2100,6 +2106,7 @@ function closes(x: Ctx, c: Clause): { wants: Want[]; sold: Amount | null } {
         s.pos.some((p) => n?.ms.some((m) => m.id === p.market)))
         ? 'trade'
         : null);
+  let kind = kind0;
   if (
     n &&
     c.markets.length === 1 &&
@@ -2130,6 +2137,8 @@ function closes(x: Ctx, c: Clause): { wants: Want[]; sold: Amount | null } {
         ]),
       );
     }
+    // "Sell all the Link": the coins, where there is no trade in it.
+    if (kind === 'trade' && !pos && coin && !c.kind && !n.kind && !c.sides.length && !c.has.has('trade')) kind = null;
     if (kind === 'coin' ? !coin : kind === 'trade' ? !pos : !coin && !pos)
       return only(
         ask(
@@ -2239,6 +2248,11 @@ function closes(x: Ctx, c: Clause): { wants: Want[]; sold: Amount | null } {
             : percent(p.size, parse(amount.replace('% ', '')));
     return { wants, sold: c.prices.length ? null : freed(x, [p], div(units, p.size)) };
   }
+  // "All three of them": how many there are.
+  if (!c.size && c.loose.length === 1 && c.loose[0]!.v === BigInt(got.length) * ONE) c = { ...c, loose: [] };
+  if (c.size?.is === 'units' || c.size?.is === 'either')
+    if (!c.loose.length && c.size.v === BigInt(got.length) * ONE && /(?:^| )(?:all|alle|die|the|both|beide\w*) N\d/.test(c.said))
+      c = { ...c, size: null };
   if (c.size || c.loose.length) return only(ask('How much of each?'));
   if (c.prices.length || c.stop) give();
   const sold = freed(x, got, c.part ?? ONE);
@@ -3698,6 +3712,12 @@ export function covered(
       )
     )
       throw new Asked(ask('Both of them, or only the second?'));
+    // A stop, a target and a leverage that were said stand in an order, or it isn't all of it.
+    if (wants.length && !wants.some((w) => w.is === 'ask')) {
+      const all2 = wants.map((w) => (w.is === 'ask' ? '' : w.line)).join(' & ');
+      if (list.some((c) => c.target) && !/ target | at |^close|cancel|alert|tell/.test(all2)) give('the target');
+      if (list.some((c) => c.stop) && !/ stop | at |cancel|alert|tell/.test(all2)) give('the stop');
+    }
     // Every market that was named stands in an order, or in a question about one.
     if (!wants.some((w) => w.is === 'ask')) {
       const lines = wants.flatMap((w) => (w.is === 'ask' ? [] : [w.line.toLowerCase()])),
