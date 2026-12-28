@@ -1,4 +1,5 @@
 const st = async (w) => { const l = page.locator('.smallerLine'); print(w, page.url().replace(/^https?:\/\/[^/]+/,''), 'fields', await page.locator('input:visible').evaluateAll(a => a.map(i => i.value)), await l.count() ? (await l.innerText()).replace(/\n/g,' ') : 'NO LINE'); };
-const toDesk = async () => { await page.getByRole('tab', { name: 'Markets' }).click(); await page.waitForTimeout(3000); await page.getByRole('button', { name: 'Open the desk' }).click(); await page.waitForTimeout(12000); };
-try { print(String(await t.back()).slice(0,200)); } catch (e) { print('back ERR ' + e.message.slice(0,400)); }
-await toDesk(); await st('money back, desk'); await t.snap('b-money-back');
+const toDesk = async () => { await page.getByRole('tab', { name: 'Markets' }).click(); await page.waitForTimeout(3000); await page.getByRole('button', { name: 'Open the desk' }).click(); await page.waitForTimeout(15000); };
+try { print(String(await t.out(3333.33)).slice(0,200)); } catch (e) { print('out ERR ' + e.message.slice(0,400)); }
+await toDesk(); await st('after 3333.33 out, back on desk'); await t.snap('b-desk-after-second');
+await page.waitForTimeout(15000); await st('15 s later');
