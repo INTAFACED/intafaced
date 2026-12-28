@@ -75,7 +75,8 @@ describe('right after a start', () => {
 
   it('two people who open ten each have all twenty, and what nobody waits for still goes on', async () => {
     const reader = await justStarted();
-    await vi.advanceTimersByTimeAsync(2_000);
+    // The first of what nobody waits for goes out once the exchange has answered for that market's trades.
+    await vi.advanceTimersByTimeAsync(3_000);
     const one = draw(reader, COINS.slice(0, 10), 240);
     await vi.advanceTimersByTimeAsync(2_000);
     const other = draw(reader, COINS.slice(10, 20), 240);
