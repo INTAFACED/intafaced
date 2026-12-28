@@ -1,0 +1,5 @@
+const phone = await home('phone');
+await t.long('SOL', 1000); await t.close('SOL'); await t.long('BTC', 1000); await t.close('BTC');
+for (const one of [t, phone]) for (const [q, name] of [['my last SOL trade', 'sol'], ['how did my ETH trade go', 'none']]) {
+  await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(2500); print(q, await one.ask(q)); await one.snap(name);
+}
