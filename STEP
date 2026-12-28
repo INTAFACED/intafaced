@@ -1,3 +1,3 @@
-const q = page; await q.goto(kit.PUBLIC + '/'); await kit.settlePage(q); await kit.wait(2500);
-await q.keyboard.press('Control+k'); await kit.wait(500); await q.keyboard.type('what needs me'); await kit.wait(2500);
-const x = (await q.locator('body').innerText()).replace(/\s+/g, ' '); print('ASK', x.match(/Esc (.{0,260})/)?.[1] ?? x.slice(0, 900)); print(await t.snap('needs-me'));
+const q = page; const flat = (s) => s.replace(/\s+/g, ' ');
+const ask = async (w) => { await q.goto(kit.PUBLIC + '/home'); await kit.settlePage(q); await kit.wait(1500); await q.keyboard.press('Control+k'); await kit.wait(500); await q.keyboard.type(w); await kit.wait(2500); const x = flat(await q.locator('body').innerText()); print(w, '=>', x.match(/Esc (.{0,230})/)?.[1] ?? 'NO ANSWER ' + x.slice(0, 200)); };
+for (const w of ['am I safe', 'bin ich sicher', 'how much safe money', 'can I leave it alone', 'can I go to sleep', 'what can I withdraw', 'what did my stop save me', 'last trade']) await ask(w);
