@@ -1,12 +1,8 @@
-await page.keyboard.press('Escape'); await page.mouse.move(700, 880);
-await page.getByRole('tab', { name: 'Order book' }).or(page.getByRole('button', { name: 'Order book', exact: true })).first().click();
-await page.waitForTimeout(800);
-const names = await page.evaluate(() => [...document.querySelectorAll('[aria-label*="window" i],[title*="window" i]')].map(e => e.getAttribute('aria-label')||e.title).slice(0,10));
-print(names);
-await page.locator('.depth [data-price]').first().click({ position: { x: 5, y: 5 } }).catch(()=>{});
-await page.keyboard.press('Escape');
-const opened = t.ctx.waitForEvent('page', { timeout: 8000 }).catch(()=>null);
-await page.keyboard.press('Alt+O');
-const w = await opened;
-print('window', !!w, t.ctx.pages().length);
-await t.snap('popped');
+const w = t.ctx.pages()[1];
+await w.setViewportSize({ width: 360, height: 700 }).catch(e=>print(e.message));
+await page.waitForTimeout(2500);
+print((await w.locator('body').innerText()).slice(0,200).replace(/\n/g,' | '));
+const rows = w.locator('[data-price]');
+const n = await rows.count(); print('rows', n);
+for (const i of [3, Math.min(12,n-1)]) { await rows.nth(i).hover(); await page.waitForTimeout(1200); const b = await rows.nth(i).boundingBox(); print(i, 'row', Math.round(b.x), Math.round(b.y), await w.evaluate(() => { const c=document.querySelector('.priceStudy'); if(!c) return null; const r=c.getBoundingClientRect(); return {l:Math.round(r.left),t:Math.round(r.top),r:Math.round(r.right),b:Math.round(r.bottom),win:[innerWidth,innerHeight]}; })); }
+print('main card', await page.evaluate(() => !!document.querySelector('.priceStudy')));
