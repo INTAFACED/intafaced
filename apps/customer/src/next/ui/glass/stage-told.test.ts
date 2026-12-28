@@ -115,7 +115,7 @@ it('prices withdrawals in the asset charged and keeps an unread quote distinct f
   const early = {
     ...one,
     daily: { ...one.daily!, swap: () => partial<ReturnType<MarketsPart['swap']>>({ fee: null }) },
-    preview: () => partial<ReturnType<Plug['preview']>>({ fee: null }),
+    preview: () => partial<ReturnType<Plug['preview']>>({ fee: null, problems: [] }),
     money: partial<Money>({
       people: live([]),
       ways: live([partial<Way>({ from: 'trading', to: 'wallet', asset: 'USDC', fee: '1', legs: 1 })]),

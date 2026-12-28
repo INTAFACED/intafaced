@@ -1,6 +1,6 @@
 /**
  * Questions that are said in other words than the ones the answers listen to. "What would a 10% drop cost me" asks what they would lose and not what
- * things cost, and "what changed since yesterday" is the last 24 hours. Each goes on as the question that has its answer already, so nothing is worked out
+ * things cost, "what changed since yesterday" is the last 24 hours, and "what would a $1,000 trade cost me" is what a trade costs. Each goes on as the question that has its answer already, so nothing is worked out
  * here. Only where the whole line says that and nothing else, and never about fees: one word more and it stays as it is.
  */
 const N = String.raw`(\d+(?:[.,]\d{1,2})?)\s*-?(?:%|percent|per cent|prozent(?:ige[rnms]?)?)`,
@@ -61,6 +61,22 @@ const OTHER = /\b(?:fees?|commissions?|costs?|funding|spreads?|rates?|leverage|m
 const SINCE =
   /^(?:(?:what(?: has|'s| is|s)?|has anything|did anything) changed? (?:today|since yesterday|in (?:the )?(?:last|past) 24 hours)|what(?:'s| is|s) (?:different|new) since yesterday|was hat sich (?:heute|seit gestern) (?:ge|ver)ändert)$/;
 
+/** What a trade costs, as the answers know that question. */
+const TRADE_COST = 'what does a trade cost';
+/** What a trade costs, asked with a size or without one. Its answer reads Bitcoin's fee, so a trade in anything else stays as it was typed. */
+const SUM = String.raw`(?:\$ ?)?\d[\d.,]*k?(?: ?(?:\$|usdc?|dollars?|bucks))?`,
+  BTC = '(?:btc|bitcoins?)',
+  ONE_TRADE = `(?:an? (?:${SUM} )?(?:${BTC} )?trade|(?:${BTC} )?trades)(?: (?:of|for|worth|over) ${SUM})?(?: (?:in|on|of|with) ${BTC})?`,
+  EIN_TRADE = `(?:${EIN} )?(?:${SUM} )?(?:${BTC}[ -])?trade(?: (?:über|von|für|mit|um) ${SUM})?(?: (?:in|mit|auf|bei|von) ${BTC})?`;
+const TRADE: readonly RegExp[] = [
+  line(`${ASK} ${ONE_TRADE} cost(?: me)?(?: here)?(?: (?:right )?now| today)?`),
+  line(`(?:what|how much)(?: (?:is|are)|'s) the (?:costs?|fees?) (?:of|for|on) ${ONE_TRADE}`),
+  line(`(?:was|wie ?viel) kostet (?:mich )?${EIN_TRADE}(?: hier)?`),
+  line(`(?:was|wie ?viel) würde (?:mich )?${EIN_TRADE} (?:mich )?kosten`),
+];
+/** Asks what a trade costs, in whichever of these words. */
+export const asksTradeCost = (typed: string): boolean => inOurWords(typed) === TRADE_COST;
+
 /** The question as the answers know it, or the line as it was typed. */
 export function inOurWords(typed: string): string {
   const text = typed
@@ -72,6 +88,7 @@ export function inOurWords(typed: string): string {
     .replace(/[\s?!.]+$/, '');
   // Home's own answer to what became of everything in 24 hours, whichever way it went. It says itself which time that is.
   if (SINCE.test(text)) return 'why am i up today';
+  if (TRADE.some((one) => one.test(text))) return TRADE_COST;
   for (const [said, n, down, , names] of SAID) {
     const m = said.exec(text);
     if (!m) continue;
