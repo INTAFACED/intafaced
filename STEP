@@ -1,0 +1,6 @@
+await t.long('SOL', 1000); await t.close('SOL'); await t.long('BTC', 1000); await t.close('BTC');
+for (const [q, name] of [['my last SOL trade', 'desk-sol'], ['how did my ETH trade go', 'desk-none'], ['mein letzter SOL-Trade', 'desk-de'], ['how did my last trade go', 'desk-last'], ['SOL', 'desk-coin']]) {
+  await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await t.settle(); await kit.wait(2500); print(q, await t.ask(q)); await t.snap(name);
+}
+await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await t.settle(); await kit.wait(2000); await t.ask('my last SOL trade');
+await t.page.getByRole('button', { name: 'Open Activity' }).click(); await kit.wait(2000); print('went to', new URL(t.page.url()).pathname);
