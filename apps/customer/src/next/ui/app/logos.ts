@@ -232,7 +232,6 @@ export const FILES: Readonly<Record<string, string>> = {
   ONDO: 'ondo.webp',
   ONE: 'one.svg',
   OP: 'op.svg',
-  OPENAI: 'share-openai.svg',
   ORCL: 'share-orcl.svg',
   ORDI: 'ordi.svg',
   PALLADIUM: 'palladium.svg',

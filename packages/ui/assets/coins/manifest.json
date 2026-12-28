@@ -1531,12 +1531,6 @@
       "licence": "MIT",
       "kind": "crypto"
     },
-    "OPENAI": {
-      "file": "share-openai.svg",
-      "source": "npm:@lobehub/icons-static-svg@1.107.0/icons/openai.svg",
-      "licence": "MIT",
-      "kind": "equity"
-    },
     "ORCL": {
       "file": "share-orcl.svg",
       "source": "gilbarbara/logos:logos/oracle.svg",
