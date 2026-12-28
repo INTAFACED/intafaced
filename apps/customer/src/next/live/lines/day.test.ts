@@ -212,8 +212,42 @@ describe('day ("On a bad day")', () => {
         }),
       );
     expect(lost('499')?.button).toBe('Set $500 limit');
-    expect(lost('500')).toBeNull();
-    expect(lost('900')).toBeNull();
+    for (const amount of ['500', '900']) expect(lost(amount)?.button).not.toBe('Set $500 limit');
+  });
+
+  // Catches: silence on the worst days, because the limit there is to offer is passed already.
+  it('says what a day lost that is past the limit it would offer, and offers that one from tomorrow', () => {
+    const lost = (amount: string, over: Partial<Facts> = {}, rules: Partial<Rules> = {}) =>
+      day(
+        baseFacts({
+          rules: { is: 'known', at: NOW, value: makeRules({ today: { lost: amount, trades: null, until: TOMORROW }, ...rules }) },
+          ...over,
+        }),
+      );
+    const line = lost('1234.56');
+    expect(line).toMatchObject({
+      id: 'day:lost:2026-12-26',
+      words: 'You’ve lost $1,234.56 today with no daily limit.',
+      button: 'Set $500 limit from tomorrow',
+      press: { open: 'day-limit', most: '500', from: 'tomorrow' },
+      stake: '1234.56',
+      until: TOMORROW,
+    });
+    expect(isValidLine(line!, NOW)).toBe(true);
+    // It speaks on every such day, also to somebody who once passed over the offer of a calmer one.
+    expect(lost('499.99', { dayLimitOffered: true })).toBeNull();
+    expect(lost('500', { dayLimitOffered: true })?.button).toBe('Set $500 limit from tomorrow');
+    // Nothing is left: the limit is measured by what there was.
+    const gone = { is: 'known' as const, at: NOW, value: { equity: '0', free: '0', withdrawable: '0', marginUsed: '0', openProfit: '0' } };
+    expect(lost('2000', { account: gone })).toMatchObject({
+      words: 'You’ve lost $2,000 today with no daily limit.',
+      press: { open: 'day-limit', most: '100', from: 'tomorrow' },
+    });
+    // Once it is set for tomorrow there is nothing more to ask, and a loss that nobody could read is no loss.
+    expect(lost('1234.56', {}, { dayLoss: { now: null, coming: { to: { most: '500', hard: true }, at: TOMORROW } } })).toBeNull();
+    expect(
+      day(baseFacts({ rules: { is: 'known', at: NOW, value: makeRules({ today: { lost: null, trades: null, until: TOMORROW } }) } })),
+    ).toBeNull();
   });
 
   it('skips the daily limit offer instead of treating unread bills as $0', () => {

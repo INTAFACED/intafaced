@@ -10,6 +10,7 @@ import { numberWords } from '../columns/locale.ts';
 import { memo, useContext, useEffect, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { heldOnly } from '../../base/if-moved.ts';
 import { leadsAtOnce } from '../../base/press.ts';
+import { limitAsked } from '../../base/day-limit.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { coverOf } from '../../base/cover.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
@@ -587,7 +588,7 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
       return;
     }
     if (isOpen(line.press) && line.press.open === 'day-limit') {
-      house.finds.say(line.press.most ? `day limit ${line.press.most}` : 'day limit ');
+      house.finds.say(limitAsked(line.press));
     }
   };
   const sold = line.moment === 'sold',

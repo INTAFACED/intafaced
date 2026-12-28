@@ -716,11 +716,12 @@ function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX
 function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: OneLine) => void }): JSX.Element {
   const plug = usePlug();
   const open = useOpens();
-  const [confirmMost, setConfirmMost] = useState<Dec | null>(null);
+  const [limit, setLimit] = useState<{ most: Dec; hard: true; from?: 'tomorrow' } | null>(null);
+  const confirmMost = limit?.most ?? null;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const page = pageForLine(plug, line);
-  const before = confirmMost && plug.rest?.before ? plug.rest.before({ do: 'rule', dayLoss: { most: confirmMost, hard: true } }) : null;
+  const before = limit && plug.rest?.before ? plug.rest.before({ do: 'rule', dayLoss: limit }) : null;
 
   const onPress = (): void => {
     if (!line.press || (isOpen(line.press) && line.press.open === 'dismiss')) {
@@ -728,18 +729,19 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
       return;
     }
     if (isOpen(line.press) && line.press.open === 'day-limit' && line.press.most) {
+      const { most, from } = line.press;
       setNote(null);
-      setConfirmMost(line.press.most);
+      setLimit({ most, hard: true, ...(from ? { from } : {}) });
     }
   };
 
   const confirmLimit = async (): Promise<void> => {
-    if (!confirmMost || !plug.rest?.do || busy) return;
+    if (!limit || !plug.rest?.do || busy) return;
     setBusy(true);
     try {
-      const answer = await plug.rest.do({ do: 'rule', dayLoss: { most: confirmMost, hard: true } });
+      const answer = await plug.rest.do({ do: 'rule', dayLoss: limit });
       if (answer.result === 'done') {
-        setConfirmMost(null);
+        setLimit(null);
         plug.lines?.dismiss(line);
       } else {
         setNote('words' in answer ? answer.words : 'Could not save the limit right now.');
@@ -782,7 +784,9 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
       {confirmMost ? (
         <>
           <p className="words">
-            {before?.refused ?? before?.takes.join(' ') ?? `Set a daily loss limit of $${confirmMost}. Closing always works.`}
+            {before?.refused ??
+              before?.takes.join(' ') ??
+              `Set a daily loss limit of $${confirmMost}${limit?.from ? ' from tomorrow' : ''}. Closing always works.`}
           </p>
           {note ? <p className="words">{note}</p> : null}
           {!before?.refused ? (
@@ -790,11 +794,11 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
               className="need"
               press={() => void confirmLimit()}
               face={<Sign of="between" />}
-              name={busy ? 'Saving limit…' : `Confirm $${confirmMost} daily limit`}
+              name={busy ? 'Saving limit…' : `Confirm $${confirmMost} daily limit${limit?.from ? ' from tomorrow' : ''}`}
               mid={<em className="press">Confirm</em>}
             />
           ) : null}
-          <Line className="need" press={() => setConfirmMost(null)} name="Cancel" />
+          <Line className="need" press={() => setLimit(null)} name="Cancel" />
         </>
       ) : (
         <div className="one-line-body">
