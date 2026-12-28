@@ -6391,7 +6391,7 @@ rose and @ glass markets → 1
 const TRUE_PART = `
  @ phone home → $13,793.91
  @ phone own → $13,793.91
- @ phone there → +3.5% | −6.7% | +5.8% | −7.3% | −14.1% | $12,643.17 | −$569.50 | $11,776.17 | $12,200.57 | −$7.30 | $12,338.37 | $12,726.20 | $13,599.23 | $14,161.43 | +$357.40 | $14,526.13 | $11,810.17 | $12,328.74 | −$200.10 | −$9.63 | +$489.90 | +$261.00 | −$432.06 | −$639.00 | $13,748.91 | $14,109.91 | −$462.84 | $13,331.07 | $13,188.44 | −$67.00
+ @ phone there → +3.5% | −6.7% | +5.8% | −7.3% | −14.1% | −$569.50 | −$7.30 | $13,599.23 | $14,161.43 | +$357.40 | $14,526.13 | −$200.10 | −$9.63 | +$489.90 | +$261.00 | −$432.06 | −$639.00 | −$462.84 | −$67.00
  · High @ desk ticket → 152.36 | 146.31 | 138.74 | 151.30
  · Low @ desk ticket → 147.67 | 145.10 | 143.58 | 140.56 | 132.99 | 125.43 | 126.94 | 151.30
 # BTC @ glass deal → 0
@@ -6452,7 +6452,7 @@ Equity # @ desk ticket → $12,345.32
 Equity # @ desk whole → $12,345.39
 Esc → −10% $13,558
 Ethereum @ phone own → 3,127.4 | +2.00%
-Everything you’d have → $12,643.17 | $11,776.17 | −$569.50 | $12,200.57 | $12,338.37 | −$7.30 | $12,726.20 | $13,599.23 | $14,161.43 | $14,526.13 | +$357.40 | $11,810.17 | $12,328.74 | −$200.10 | −$9.63 | +$489.90 | +$261.00 | −$432.06 | −$639.00 | $13,748.91 | $14,109.91 | $13,331.07 | −$462.84 | $13,188.44 | −$67.00
+Everything you’d have → −$569.50 | −$7.30 | $13,599.23 | $14,161.43 | $14,526.13 | +$357.40 | −$200.10 | −$9.63 | +$489.90 | +$261.00 | −$432.06 | −$639.00 | −$462.84 | −$67.00
 Everything, before fees → −$611 | +$770 | −$1,296 | +$1,113
 Fees @ glass deal → $0.00
 Free to use @ glass sure → $7,432.10
@@ -7237,10 +7237,6 @@ const ANYWAY =
 const HEADING = /^(Can leave now|Spending, can leave now|# can leave your trading account)$/;
 /** Real faults of the app that these laws found, and lines that are true, each only in the states where it stands. Whoever repairs a fault takes its line out. */
 const KNOWN: readonly (readonly [view: RegExp, line: RegExp, only: RegExp])[] = [
-  // #19364
-  [/ trades$/, /^no (auto-sell|target)$/, /"orders|positions/],
-  [/ share BTC-PERP$/, /^none$/, /"orders|positions|"old"/],
-  [/^phone exit BTC/, /^Set a target$/, /"orders|positions/],
   // True: a day on which no trade ended.
   [/^glass activity$/, /^\$0\.00$/, /\{\}/],
   // The costs of a trade of which only some fills are there.

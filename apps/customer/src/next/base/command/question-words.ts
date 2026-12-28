@@ -10,6 +10,7 @@ export type Intent =
   | 'runway'
   | 'bills'
   | 'stops'
+  | 'sold'
   | 'liquidation'
   | 'withdrawable'
   | 'transfers'
@@ -34,7 +35,19 @@ const ACTION =
   /^(?:(?:can|could|will|would) you |please |pls |bitte |kannst du )*(?:geh(?:e)? (?:mal )?(?:long|short)|buy|sell|long|short|close|exit|reduce|cut|send|transfer|pay|withdraw|move|deposit|cancel|change|set|add|remove|open|go|swap|convert|take|kauf\w*|verkauf\w*|schliess\w*|sende?|uberweis\w*|stornier\w*|setz\w*)\b/;
 const UNSUPPORTED =
   /\b(tax\w*|steuer\w*|odds|chance\w*|probab\w*|wahrschein\w*|predict\w*|forecast\w*|prognos\w*|tomorrow|next (?:month|year|week)|price target|will i (?:win|make|lose)|should i (?:buy|sell)|hack\w*|password|passwort|2fa|login|exchange rate|weather|wetter|einsteigen|finanzamt|gewinnchance)\b/;
+const STOP = String.raw`(?:last |letzter? )?(?:stop\w*(?: loss\w*)?|sl|auto ?(?:sell|close|verkauf|ausstieg)\w*)`;
+/** What a stop did that went off. Whether the open trades have one is another question. */
+const SOLD = new RegExp(
+  [
+    String.raw`\b(?:did|has|have) (?:my|the|that|this) ${STOP} (?:(?:just|even|really|actually|ever) )*(?:saved?|safe|help(?:ed)?|pa(?:y|id) off)\b`,
+    String.raw`\b(?:my|the|that) ${STOP} (?:saved|helped) me\b`,
+    String.raw`\b(?:was|were) (?:my|the|that) ${STOP} (?:(?:a|the|really|actually) )*(?:right|worth|good|correct)\b`,
+    String.raw`\bhat (?:mir |mich )?(?:mein|der|dieser) ${STOP} (?:(?:mir|mich|denn|eigentlich|wirklich|was|etwas|viel) )*(?:gespart|erspart|geholfen|gerettet|gebracht)\b`,
+    String.raw`\bwar (?:mein|der) ${STOP} (?:(?:denn|eigentlich|wirklich) )*(?:richtig|gut|sinnvoll)\b`,
+  ].join('|'),
+);
 const RULES: readonly [Intent, RegExp][] = [
+  ['sold', SOLD],
   [
     'funding',
     /\b(paying|payments?|charge\w*|credits?|gutschrift|zahlung|abgebucht|gekriegt|gezahlt|bekommen)\b.*\b(holding|staying|halten|offen\w*|long und short|finanzierung)\b|\b(uber nacht|offen\w*|halten|long und short)\b.*\b(abgebucht|gezahlt|bekommen|zahlung|gekriegt)\b/,
