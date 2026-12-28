@@ -13,13 +13,11 @@ const walkArrows = async (first) => {
   }
   return out.join('\n');
 };
-const rows = () => page.evaluate(() => [...document.querySelectorAll('[data-box]:not([hidden]) [role=tablist]')].map(l => [...l.querySelectorAll('[role=tab]')].map(x => x.dataset.tab)));
-for (const layout of ['Trading', 'Chart focus']) {
-  await page.getByRole('button', { name: layout, exact: true }).first().click(); await kit.wait(2500);
-  const r = await rows(); print(layout, r);
-  await t.snap('layout-' + layout.split(' ')[0]);
-  for (const x of r) if (x.length > 1) print(layout, await walkArrows(x[0]));
+await page.getByRole('button', { name: 'Positions box', exact: true }).first().click(); await kit.wait(600);
+print((await page.locator('[role=menu], [role=dialog]').allInnerTexts()).join(' | ').replace(/\s+/g, ' '));
+const full = page.getByRole('menuitem', { name: /full|fill|whole|enlarge|bigger|maximi/i }).first();
+if (await full.isVisible().catch(() => false)) {
+  await full.click(); await kit.wait(1000);
+  await t.snap('full');
+  print('full', await walkArrows('positions1'));
 }
-await page.getByRole('button', { name: 'Open charts', exact: true }).first().click(); await kit.wait(2000);
-await page.getByRole('button', { name: 'Positions box', exact: true }).first().click(); await kit.wait(500);
-print(await page.locator('[role=menu], [role=dialog]').allInnerTexts());
