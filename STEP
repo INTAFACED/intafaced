@@ -1,6 +1,8 @@
 const l = await home('laptop');
-await l.page.goto(kit.PUBLIC + '/activity'); await l.settle(); await kit.wait(5000);
-const b = (await l.page.locator('body').innerText()).replace(/\n+/g,' | '); print('ACTIVITY', b.slice(0,900));
-await l.snap('activity');
+const h = l.page.getByRole('button', { name: 'Hide my amounts' }); await h.click(); await kit.wait(1000);
+await l.page.getByRole('button', { name: 'Activity', exact: true }).first().click(); await l.settle(); await kit.wait(5000);
+print('ACTIVITY', (await l.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/SOL.{0,300}/g)?.join(' // ').slice(0,700));
+await l.snap('activity-room');
 await l.page.goto(kit.PUBLIC + '/money'); await l.settle(); await kit.wait(4000);
-print('buttons', JSON.stringify(await l.page.getByRole('button').evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || x.innerText).replace(/\n+/g,' ')).filter((s) => /cancel|SOL|show|amount/i.test(s)))));
+await l.page.getByRole('button', { name: /SOL buy30/ }).click(); await kit.wait(2500);
+print('buttons', JSON.stringify(await l.page.getByRole('button').evaluateAll((e) => e.map((x) => (x.getAttribute('aria-label') || x.innerText).replace(/\n+/g,' ')).filter((s) => /cancel/i.test(s)))));
