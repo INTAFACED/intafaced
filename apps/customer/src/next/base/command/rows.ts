@@ -873,7 +873,7 @@ const orders = (r: Row): boolean =>
   r.thing.is === 'line' || r.do?.to === 'review' || !!r.acts?.some((a) => a.do.to === 'review') || /^(?:wait|alert)$/.test(r.id);
 /** Asked, and nothing wanted: "how do I …", "should I …", "bin ich …". */
 const ASKS =
-  /^(?:(?:so|and|hey|ok|okay|und|also|na|sag|mal) )*(?:how (?!about )|why |who |should i |shall i |am i |can i sleep|did i |do i |have i |are (?:my|all) |is my |what (?:if|is|are|was|happens|would|am i|s) |whats |wie |warum |wieso |soll(?:te)? ich |bin ich |hab(?:e)? ich |sind meine |was (?:ist|sind|kostet|passiert|waere|wäre|macht) )/;
+  /^(?:(?:so|and|hey|ok|okay|und|also|na|sag|mal) )*(?:how (?!about )|why |who |should i |shall i |am i |can i sleep|did (?:i|my) |do (?:i|my) |have i |has my |are (?:my|all) |is my |was my |what (?:if|is|are|was|happens|would|did|has|am i|s) |whats |wie |warum |wieso |soll(?:te)? ich |bin ich |hab(?:e)? ich |hat mein |sind meine |was (?:ist|sind|hat|kostet|passiert|waere|wäre|macht) )/;
 /** "Delete the btc alert", "turn off my alerts", "lösch den Alarm". What stands between is only whose or which. */
 const ALERTS = 'alerts?|alarm(?:e|s|en)?|preisalarme?|notifications?|reminders?|benachrichtigung(?:en)?|erinnerung(?:en)?',
   ALERT_OFF = new RegExp(

@@ -205,6 +205,7 @@ it.each<[string, ...string[]]>([
   ['wär ich mal bei 40 rein'],
   ['buy 500 of eth, actually forget it'],
   ['what if bitcoin falls 10 percent'],
+  ["cancel den offenen BTC buy, hab's mir anders überlegt", 'cancel BTC-PERP'],
 ])('reads "%s"', (sentence, ...want) => {
   expect(lines(sentence)).toEqual(want);
 });

@@ -874,6 +874,11 @@ export function plainer(given: Taken): Taken {
       /^((?: (?:ok|okay|so|also|hey|well|yeah|right|um|uh|aehm|aeh|hmm|hi|and|und|,))*) (?:(?:i was|i am|im|ive been|i have been|was|been|ich hab mir|ich habe mir|hab mir|ich dachte|ich dachte mir|ich hab)) (?:just |so |mir )?(?:thinking|wondering|ueberlegt|gedacht)?(?: (?:maybe|perhaps|about|of|that|dass|,|like|vielleicht|if))* (?:we|i|you|ich|wir|du) (?:could|should|might|can|koennten?|koennt|kann|sollte)(?: (?:maybe|perhaps|just|like|vielleicht|mal|uh|um|uhm|aeh|aehm|hmm|you know|,))* (?=(?:go|buy|long|short|put|get|grab|open|set|stick|sell|close|take|kaufen|M\d+|mit|fuer|auf|bei|nen|einen|long|short) )/,
       '$1 please ',
     );
+  // "Cancel the bitcoin buy, hab's mir anders überlegt": the reason, and nothing more to do.
+  text = text.replace(
+    /^((?: (?:ok|okay|please|bitte))* (?:cancel|canceln?|storniere?|stornier|loesche?|delete|kill)(?: (?!and |und |but |aber |or |oder )[^ ,.!?]+){1,6})(?: [,.])? (?:(?:i|ich|ive|i have) )?(?:changed my mind|habe?s? (?:es )?mir (?:jetzt |doch |gerade )?anders ueberlegt)(?=(?: [.!])* $)/,
+    '$1',
+  );
   // "If it falls under 47k sell what i have": of the one market that is named.
   {
     const named1 = [...new Set(text.match(/ M\d+(?= )/g) ?? [])];
