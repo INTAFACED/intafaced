@@ -1,11 +1,6 @@
 const flat = (s) => s.replace(/\s+/g, ' ');
-print(String(await t.long('ETH', 1000, { stop: 1530 }).catch((e) => 'ERR ' + flat(e.message).slice(0, 300))).slice(0, 200));
-await kit.wait(800); await page.keyboard.press('Escape');
-await page.evaluate(() => { window.__clock = (from) => { const s = { from, t0: performance.now(), at: {} }; window.__s = s; const tick = () => { const now = Math.round(performance.now() - s.t0), d = document.querySelector('[role=dialog]'); const see = (k, v) => { if (v && s.at[k] === undefined) s.at[k] = now; };
-  see('review', d); const go = d && [...d.querySelectorAll('button')].find((b) => /^(Confirm|Move|Set|Change)/.test(b.textContent.trim())); see('ready', go && !go.disabled); if (s.at.ready !== undefined && !s.pressed) { s.pressed = true; s.label = go.textContent; if (from !== 'look') { go.click(); } }
-  if (s.pressed) { const x = document.body.innerText; see('receipt', /Order moved|moved|Now at|Changed|Stop set|is set|Exits|What was sent/.test(d?.innerText ?? '') && !/^Confirm/m.test(d?.innerText ?? '')); }
-  if (now < 6000 && s.at.receipt === undefined) requestAnimationFrame(tick); else s.end = (d?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 200); }; requestAnimationFrame(tick); }; });
-const chart = page.locator('canvas').first();
-const find = async (y0, y1) => page.evaluate(([a, b]) => { const el = document.elementFromPoint(400, 300); for (let y = b; y > a; y -= 2) { el.dispatchEvent(new PointerEvent('pointermove', { clientX: 400, clientY: y, pointerType: 'mouse', bubbles: true })); if (getComputedStyle(el.parentElement).cursor === 'ns-resize' || getComputedStyle(el).cursor === 'ns-resize') return y - 1; } return null; }, [y0, y1]);
-print('marks', await page.evaluate(() => [...document.querySelectorAll('[aria-label*="Arrows"]')].map((e) => e.getAttribute('aria-label'))));
-const lines = []; for (let y1 = 640; y1 > 130; ) { const y = await find(130, y1); if (y === null) break; lines.push(y); y1 = y - 12; } print('lines at', lines); print(await t.snap('drag-1'));
+const find = async (y0, y1) => page.evaluate(([a, b]) => { const el = document.elementFromPoint(400, 300); for (let y = b; y > a; y -= 1) { el.dispatchEvent(new PointerEvent('pointermove', { clientX: 400, clientY: y, pointerType: 'mouse', bubbles: true })); if (getComputedStyle(el.parentElement).cursor === 'ns-resize' || getComputedStyle(el).cursor === 'ns-resize') return y - 2; } return null; }, [y0, y1]);
+const drag = async (kind, lo, hi, dy) => { const y = await find(lo, hi); if (y === null) return print(kind, 'no line'); await page.mouse.move(400, y); await kit.wait(120); await page.mouse.down(); await page.mouse.move(400, y + dy, { steps: 5 });
+  await page.evaluate(() => window.addEventListener('pointerup', () => window.__clock('drag'), { once: true, capture: true })); await page.mouse.up(); await kit.wait(4500); const s = await page.evaluate(() => ({ at: window.__s.at, label: window.__s.label, end: window.__s.end })); print(kind, JSON.stringify(s)); print(flat(await page.locator('[role=dialog]').first().innerText().catch(() => 'no dialog')).slice(0, 160)); await page.keyboard.press('Escape'); await kit.wait(500); };
+await drag('limit', 480, 560, 14); await drag('limit', 480, 600, -14);
+print(await t.snap('drag-2'));
