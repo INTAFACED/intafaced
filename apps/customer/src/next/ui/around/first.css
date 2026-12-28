@@ -144,6 +144,16 @@
   }
 }
 
+/* What is said while their desk is still on its way. */
+.ar-opens {
+  animation: ar-opens 0.24s ease-out;
+}
+@keyframes ar-opens {
+  from {
+    opacity: 0;
+  }
+}
+
 /* The welcome */
 .ar-hello {
   position: absolute;

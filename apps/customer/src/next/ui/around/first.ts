@@ -80,6 +80,15 @@ export default async function first(): Promise<void> {
     else watch.disconnect();
   });
   const press = (is: Pressed): void => {
+    // The app isn't here yet, and may take a while: then it says what it is waiting for, as the window does (`index.tsx`).
+    if (!host.dataset.pressed && is === 'skip')
+      setTimeout(() => {
+        const line = host.querySelector('.ar-hello.on > p');
+        if (!line || !host.isConnected) return;
+        line.className = 'ar-opens';
+        line.textContent = 'Opening your desk…';
+        host.dataset['says'] = '1';
+      }, 400);
     host.dataset.pressed ??= is;
     host.way?.finish();
     host.querySelector('.ar-hello')?.classList.add('pressed');
@@ -118,9 +127,14 @@ export default async function first(): Promise<void> {
   if (!pane) return stands();
   const desk = new Image();
   desk.src = picture;
-  const one = desk.decode().then(
-    () => desk,
-    () => undefined,
-  );
-  if (!(await known())) stands(await one);
+  const sign = host.querySelector('img')?.decode(),
+    one = desk.decode().then(
+      () => desk,
+      () => undefined,
+    );
+  // Unpacked before anything moves. On a slow line nobody waits for the sign.
+  const ready = Promise.race([sign?.catch(() => undefined), new Promise((late) => setTimeout(late, 300))]),
+    is = await known();
+  await ready;
+  if (!is) stands(await one);
 }
