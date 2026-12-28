@@ -1,8 +1,12 @@
-await t.long('SOL', 500, { limit: 57.5 });
+await page.keyboard.press('Enter');
+await page.waitForTimeout(2500);
+await t.snap('alert1');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,400));
 await t.go('/');
 await page.getByText('Which trade needs attention?').first().click().catch(()=>page.keyboard.press('Control+k'));
-await page.waitForTimeout(800);
-await page.keyboard.type('sol alert 58.5');
-await page.waitForTimeout(2000);
-await t.snap('alert0');
-print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
+await page.waitForTimeout(500);
+await page.keyboard.type('what did my stop save me?');
+await page.waitForTimeout(2500);
+await t.snap('stop1');
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,500));
+await page.keyboard.press('Escape');
