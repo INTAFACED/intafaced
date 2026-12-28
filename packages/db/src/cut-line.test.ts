@@ -83,16 +83,16 @@ describe.skipIf(!live)('a connection that ends during a transaction', () => {
 
   // Catches: a reserved connection that is never handed over once the pool has closed its idle ones.
   it('after a quiet time a connection can still be reserved', async () => {
-    const quiet = createDb({ url: db.url, schema: 'cut', max: 2, idleTimeoutSeconds: 1 }, {});
+    const quiet = createDb({ url: db.url, schema: 'quiet', max: 2, idleTimeoutSeconds: 1 }, {});
     try {
       await quiet.sql`SELECT 1`;
-      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the driver closes a real idle connection by its own clock, and says so nowhere
-      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      const open = async () => db.sql`SELECT 1 FROM pg_stat_activity WHERE application_name = 'quiet' AND datname = current_database()`;
+      await expect.poll(open, { timeout: 10_000 }).toHaveLength(0);
       const line = await quiet.sql.reserve();
       expect(await line`SELECT 1 AS n`).toEqual([{ n: 1 }]);
       line.release();
     } finally {
       await quiet.close();
     }
-  }, 15_000);
+  }, 20_000);
 });
