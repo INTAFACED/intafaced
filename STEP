@@ -1,10 +1,9 @@
 page=t.page;
-globalThis.lost=0;
-await page.context().route('**/api/v1/venue/submit', route => { globalThis.lost++; return route.abort('connectionreset'); });
-for (const c of ['BTC','SOL']) { try { print(await t.long(c, 100)); } catch(e) { print(c, e.message.slice(0,400)); }
-  await page.waitForTimeout(3000); await page.keyboard.press('Escape'); await page.waitForTimeout(500); await t.go('/'); }
-print('dropped', globalThis.lost);
-await page.context().unroute('**/api/v1/venue/submit');
-await page.waitForTimeout(90000);
-print((await page.locator('[aria-label="What needs you"], [aria-label="Needs you"], [aria-label^="Last"], [aria-label^="Orders"]').allInnerTexts()).join('\n==\n'));
-await t.snap('lost-home');
+await page.waitForTimeout(60000);
+for (const path of ['/','/coin/BTC']) {
+  if (path==='/') await t.go('/'); else await page.goto(new URL(path, page.url()).href);
+  await page.waitForTimeout(15000);
+  const x = await page.locator('body').innerText();
+  print(path, (x.match(/[^\n]*(never reached|did reach|no answer|Unconfirmed|was received|need you|needs you)[^\n]*(\n[^\n]*){0,3}/gi)||[]).join(' || ').slice(0,1500));
+}
+await t.snap('lost-coin');
