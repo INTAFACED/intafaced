@@ -1,0 +1,13 @@
+const cp = process.getBuiltinModule('node:child_process'), fs = process.getBuiltinModule('node:fs');
+fs.writeFileSync('/tmp/out.sh', `set -x
+K=3
+git fetch -q --unshallow --filter=blob:none origin 2>/dev/null; git fetch -q --filter=blob:none origin +refs/heads/x10/over-1:refs/o/1 +refs/heads/x10/over-2:refs/o/2 +refs/heads/x10/over-3:refs/o/3 +refs/heads/x10/over-4:refs/o/4 +refs/heads/x10/over-5:refs/o/5
+T=$(git merge-tree --write-tree --merge-base=refs/o/$K refs/o/5 refs/o/$((K-1))) || { echo CONFLICT; echo "$T"; echo END; exit; }
+C=$(git -c user.name=x -c user.email=x@x commit-tree $T -p refs/o/5 -m x); git checkout -q -f --detach $C && echo OUT $K $C
+git status --short | head -5
+for v in $(env | grep -oE '^(LOCAL_STACK_|VITE_|INTAFACED_)[A-Z_0-9]*'); do unset $v; done
+export CI=1
+pnpm exec turbo run build typecheck --continue --output-logs=errors-only 2>&1 | tail -n 60
+for p in packages/market-reader packages/venue-practice packages/venue-contracts packages/venue-hyperliquid services/svc-trade; do (cd $p; echo "== $p"; pnpm exec vitest run 2>&1 | sed 's/\\x1b\\[[0-9;]*m//g' | grep -E 'FAIL|Tests |Test Files |Error:' | head -12); done
+echo END`);
+cp.spawn('bash', ['-c', 'bash /tmp/out.sh > /tmp/out.log 2>&1'], { detached: true, stdio: 'ignore' }).unref(); print('started');
