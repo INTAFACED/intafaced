@@ -1,0 +1,9 @@
+await t.go('/markets');
+const ix = page.getByRole('button', { name: /^Index/ }).filter({ visible: true }).first();
+print(await ix.count()); await ix.click({timeout:5000}).catch(e=>print(String(e).slice(0,300)));
+await page.waitForTimeout(1500);
+await page.getByText(/S&P 500/).filter({ visible: true }).first().click({timeout:8000}).catch(e=>print(String(e).slice(0,300)));
+await page.waitForTimeout(4000);
+print(page.url());
+print(await page.evaluate(()=>{const m=document.querySelector('.coin-main');if(!m)return 'none';return JSON.stringify({w:m.clientWidth,head:m.querySelector('.c-head').outerHTML.replace(/<svg.*?<\/svg>/g,''),n:[...m.querySelectorAll('.c-head > *, .c-name p, .c-alike > *')].map(e=>[e.className,e.tagName,e.textContent,Math.round(e.getBoundingClientRect().x),Math.round(e.getBoundingClientRect().y),e.clientWidth,e.scrollWidth])})}));
+print(await t.snap('sp500'));
