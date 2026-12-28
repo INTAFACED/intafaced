@@ -1,26 +1,13 @@
-const cp = process.getBuiltinModule('node:child_process'), fs = process.getBuiltinModule('node:fs');
-fs.writeFileSync('apps/customer/size.mjs', `
-import { build, loadConfigFromFile, mergeConfig } from 'vite';
-import fs from 'node:fs';
-import zlib from 'node:zlib';
-const { config } = await loadConfigFromFile({ command: 'build', mode: 'production' }, 'vite.config.ts');
-let chunks = {};
-const spy = { name: 'spy', generateBundle(_, b) { for (const f of Object.values(b)) if (f.type === 'chunk') chunks[f.fileName] = Object.fromEntries(Object.entries(f.modules).map(([id, m]) => [id.replace(/^.*?(apps|packages|node_modules)\\//, '$1/'), zlib.brotliCompressSync(m.code ?? '', { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }).length])); } };
-await build(mergeConfig({ ...config, configFile: false, logLevel: 'error' }, { plugins: [spy], build: { outDir: '/tmp/dist-size', emptyOutDir: true } }));
-const { firstFiles } = await import('./deployment/first-files.mjs');
-fs.writeFileSync('/tmp/size.json', JSON.stringify({ sizes: firstFiles('/tmp/dist-size'), chunks }));
-`);
-const env = { ...process.env, NODE_ENV: 'production' };
-for (const k of Object.keys(env)) if (/^(LOCAL_STACK_|VITE_|INTAFACED_)/.test(k)) delete env[k];
-const r = cp.spawnSync('node', ['size.mjs'], { cwd: 'apps/customer', env, encoding: 'utf8', timeout: 400000 });
-fs.rmSync('apps/customer/size.mjs');
-print('build', r.status, (r.stderr || r.stdout).slice(-500));
-const s = JSON.parse(fs.readFileSync('/tmp/size.json', 'utf8'));
-print(JSON.stringify(s.sizes));
-const boot = fs.readdirSync('/tmp/dist-size/assets').find((x) => /^boot-[0-9a-f]+\.js$/.test(x));
-const text = fs.readFileSync('/tmp/dist-size/assets/' + boot, 'utf8');
-const list = text.match(/\{\s*["'`]?(?:desk|home|phone|door)["'`]?\s*:[^{}]*\}/)?.[0];
-print('LIST ' + list.slice(0, 6000));
-const first = Object.entries(s.chunks).filter(([f]) => list.includes(f.replace('assets/', '')) || fs.readFileSync('/tmp/dist-size/index.html', 'utf8').includes(f));
-const mods = {}; for (const [f, m] of first) for (const [id, n] of Object.entries(m)) mods[id] = n;
-print('MODS ' + JSON.stringify(Object.entries(mods).sort((a, b) => b[1] - a[1])));
+const crypto = process.getBuiltinModule('node:crypto');
+const ask = async (route, body) => (await fetch(kit.here.exchange + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+const digest = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 10);
+const end = Date.parse('2026-12-28T00:00:00Z'), out = [];
+for (const [c, i, days, limit] of [['BTC', '1h', 5, 120], ['ETH', '15m', 2, 192], ['xyz:TSLA', '1d', 90, 90], ['HYPE', '5m', 0.5, 144], ['SOL', '4h', 30, 180], ['xyz:GOLD', '1h', 3, 72]]) {
+  let r; for (let n = 0; n < 40; n++) { r = await ask('/candles', { symbol: `${c}-PERP`, interval: i, query: { startAt: new Date(end - days * 864e5).toISOString(), endAt: new Date(end - 1).toISOString(), limit: limit + 60 } }); if (r.value) break; await new Promise((q) => setTimeout(q, 1000)); }
+  const rows = (Array.isArray(r.value) ? r.value : r.value?.candles ?? []).filter((x) => x.openAt < '2026-12-28T00:00' && x.openAt >= new Date(end - days * 864e5).toISOString()).map(({ asOf, ...x }) => x);
+  out.push(`${c} ${i} ${rows.length} ${digest(rows)}${rows.length ? '' : JSON.stringify(r).slice(0, 200)}`);
+}
+const p = await ask('/past-prices', { symbols: ['BTC-PERP', 'ETH-PERP', 'xyz:TSLA-PERP'], interval: '1d', limit: 30 });
+out.push('past ' + JSON.stringify(p).slice(0, 120));
+const e = await ask('/candles', { symbol: 'BTC-PERP', interval: '1h', query: { startAt: new Date(end - 36e5).toISOString(), endAt: new Date(end - 1).toISOString(), limit: 2 } }); out.push(JSON.stringify(e).slice(0, 600));
+print(out.join(' | '));
