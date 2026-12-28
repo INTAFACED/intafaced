@@ -211,13 +211,17 @@ export function makeMember() {
     const { approval } = await api('POST', `/v1/desks/${me?.memberOf?.deskId ?? me.approvalStillToSign.deskId}/members/me/leave`, {
       walletChainId: chain(),
     });
+    let says = approval ? null : 'You left. No fee was allowed yet, so there is nothing else to end.';
     try {
-      if (!approval) return toast('You left. No fee was allowed yet, so there is nothing else to end.');
+      if (!approval) return;
       const { heldMaximumFeePercent: held } = await signApproval(approval, short);
-      toast(`You left, and the fee is ended: ${exchange()} now holds a maximum of ${held} for you.`);
+      says = `You left, and the fee is ended: ${exchange()} now holds a maximum of ${held} for you.`;
     } finally {
       order = null;
-      await again();
+      // Whoever allowed the fee for an earlier address of INTAFACED as well has that one to end too.
+      await again().finally(
+        () => says && toast(stage === 'end' ? 'You left. You also allowed an earlier address, so one signature is left.' : says),
+      );
     }
   };
 

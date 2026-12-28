@@ -3,7 +3,7 @@
  * we were given. Every test here from 1 to 8 failed before the repairs.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { DeskView, Terms } from '@intafaced/partner-desk-contract';
+import type { ApprovalRequest, DeskView, Terms } from '@intafaced/partner-desk-contract';
 import { splitSignature } from '@intafaced/venue-hyperliquid';
 import { type ApiError, type Person, addressOf, call, newWallet, signTyped, SO_FAR } from '../support/client.js';
 import { throughout, until } from '@intafaced/feature-test-kit';
@@ -230,11 +230,48 @@ describe('the address that receives the fee has changed', () => {
     expect(await held()).toEqual([0, 0]);
   });
 
+  /** The same member after they signed for the new address too, so that both hold one. */
+  async function both() {
+    const all = await moved();
+    const { approval } = await all.member.acceptSplit(all.desk.id, 2);
+    expect((await all.member.approve(all.desk.id, approval!)).state).toBe('confirmed');
+    expect(await all.held()).toEqual([50, 50]);
+    const waits = async () => (await all.member.get<{ approvalStillToSign: ApprovalRequest | null }>('/v1/me')).approvalStillToSign;
+    return { ...all, waits };
+  }
+
   it('after a signed yes both hold one: the newer ends first, and asking again ends the older', async () => {
-    const { desk, member, held, end, old, next } = await moved();
-    const { approval } = await member.acceptSplit(desk.id, 2);
+    const { held, end, old, next } = await both();
+    expect([await end(), await end()]).toEqual([next, old]);
+    expect(await held()).toEqual([0, 0]);
+  });
+
+  it('the end of the older one waits for a signature by itself, until it is done', async () => {
+    const { desk, member, held, end, old, waits } = await both();
+    await end();
+    expect(await waits()).toMatchObject({ kind: 'withdraw', builder: old, deskId: desk.id, maximumFeePercent: '0%' });
+    // The page asks for a fresh one when somebody presses its button.
+    expect(await end()).toBe(old);
+    expect(await waits()).toBeNull();
+    expect(await held()).toEqual([0, 0]);
+    expect((await member.get<{ memberOf: unknown }>('/v1/me')).memberOf).toBeNull();
+  });
+
+  it('it can be signed as it waits', async () => {
+    const { desk, member, held, end, waits } = await both();
+    await end();
+    expect((await member.approve(desk.id, (await waits())!)).state).toBe('confirmed');
+    expect(await held()).toEqual([0, 0]);
+    expect(await waits()).toBeNull();
+  });
+
+  it('whoever joins again first signs for the new address alone, and ends both when they leave', async () => {
+    const { desk, member, held, end, old, next, waits } = await both();
+    await end();
+    const { approval } = await member.join(desk.id, desk.inviteCode);
+    expect(await waits()).toMatchObject({ kind: 'approve', builder: next });
     expect((await member.approve(desk.id, approval!)).state).toBe('confirmed');
-    expect(await held()).toEqual([50, 50]);
+    expect(await waits()).toBeNull();
     expect([await end(), await end()]).toEqual([next, old]);
     expect(await held()).toEqual([0, 0]);
   });
