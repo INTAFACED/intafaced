@@ -1,3 +1,4 @@
-await kit.price('TSLA', 385); await t.draws(120);
-await page.getByRole('button',{name:'Home'}).or(page.getByRole('tab',{name:'Home'})).first().click(); await t.draws(60); await t.snap('tsla-stopped');
-let y=await page.locator('body').innerText(); print(y.slice(y.indexOf('In the last'), y.indexOf('Moving most')));
+await page.keyboard.press('Escape'); await t.draws(10);
+await page.getByRole('button',{name:'Home'}).or(page.getByRole('tab',{name:'Home'})).first().click(); await t.draws(30);
+await page.getByRole('button',{name:'Close all'}).click(); await t.draws(60); await t.snap('close-all');
+let y=await page.locator('body').innerText(); const d=page.getByRole('dialog').last(); print((await d.innerText().catch(()=>y)).slice(0,1500));
