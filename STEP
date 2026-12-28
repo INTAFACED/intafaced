@@ -1,7 +1,0 @@
-const phone = await home('phone');
-await t.short('BTC', 5000, { stop: 61000, target: 57000 }); await t.close('BTC', { half: true });
-const see = async (at) => { for (const [n, one] of [['laptop', t], ['phone', phone]]) { await one.page.goto(kit.PUBLIC + '/home'); await one.settle(); await kit.wait(5000);
-  const x = (await one.page.locator('body').innerText()).replace(/\s+/g, ' '); print(at, n, x.slice(0, 800)); await one.snap(at);
-  for (const q of ['do my trades have a stop', 'what comes next', 'what did my stop save me']) print(at, n, q, '=>', String(await one.ask(q)).slice(0, 220)); } };
-await see('half'); await t.both('/activity');
-await kit.price('BTC', 61100); await kit.wait(6000); await see('rest-stopped'); await t.both('/activity');
