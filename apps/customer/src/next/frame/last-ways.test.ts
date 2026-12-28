@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { FRAME } from '../base/first-picture';
 import { sizeAhead } from '../base/size';
-import { createLastPicture, nameOf } from '../live/last-picture';
+import { createLastPicture, nameOf, type Stands } from '../live/last-picture';
 import type { Store } from '../live/store';
 import first from './first';
 import last, { type Shown } from './last';
@@ -75,6 +75,17 @@ const parts = (one: number, two: number, came = true): string => {
     ? `${glass}<div class="glass"><main class="home">${['hero', 'own'].map((name, i) => `<section class="${name}" data-at="${PLACES[i]!.join()}">${words[i]}</section>`).join('')}</main></div>`
     : `<div class="ph">${glass}<div class="home" data-at="0,0,1,2.4">${words[0]}</div><nav class="dock">${words[1]}</nav></div>`;
 };
+/** A coin, a press on Close in the row of another one, and the search. All of it lies where nothing else does. */
+const PRESSES: Shown['presses'] = [
+  [0.3, 0.2, 0.1, 0.1, 'coin SOL Prices'],
+  [0.3, 0.5, 0.2, 0.1, 'line one Your trades'],
+  [0.4, 0.5, 0.1, 0.1],
+  [0.3, 0.8, 0.1, 0.05, 'search '],
+];
+const CONTROLS = `<section aria-label="News"><button data-goes="coin SOL">SOL</button></section>
+  <section aria-label="Prices"><button data-goes="coin SOL">SOL</button></section>
+  <section aria-label="Your trades"><button data-goes="line one">BTC</button><button>Close</button></section>
+  <label data-goes="search"><input></label>`;
 const FREE = { desk: '[data-box=orders1]', home: '.own', phone: '.dock' };
 const stand = async (inside: string) => {
   document.getElementById('root')!.innerHTML = inside;
@@ -93,8 +104,12 @@ const visit = () => {
     visits: here(false),
     hidden: here(false),
     fresh: here(true),
+    trades: here<Stands>({}),
+    lies: here<Stands>({}),
   };
-  return { ...who, stop: createLastPicture(who).start() };
+  const { start, follow } = createLastPicture(who),
+    stops = [start(), follow()];
+  return { ...who, stop: () => stops.forEach((stop) => stop()) };
 };
 let says: (who: string | null) => Promise<void>;
 /** Opens the page and goes on until that moment. */
@@ -129,6 +144,7 @@ const note = (who: string, account: string, file: string): string => {
         ? all.map((one, i) => ({ is: one, at: PLACES[i]!, words: words[i]! }))
         : [{ is: '.home', at: LONG, words: 40, long: true }],
       foot: [0, 0.97, 1, 0.03],
+      presses: PRESSES,
       in: ['store', `/last-picture/${file}`],
     };
   return JSON.stringify(is);
@@ -410,4 +426,139 @@ it.each(PAGES)('goes when its time is over and when the desk is as full, also un
   send('pointerup', host()!);
   await passes(600);
   expect(host()).toBeNull();
+});
+
+describe.each(PAGES)('a press on it, on the %s', (page) => {
+  let did: string[] = [];
+  const at = (x: number, y: number) => ({ clientX: x * innerWidth, clientY: y * innerHeight });
+  const lit = () => !!host()?.shadowRoot?.querySelector('div > i[style*="box-shadow"]');
+  const press = (x: number, y: number) => {
+    send('pointerdown', host()!, at(x, y));
+    send('pointerup', host()!, at(x, y));
+  };
+  /** The real page, and what is pressed on it. */
+  const comes = async (controls = CONTROLS, of = parts(0, 100)) => {
+    await stand(of);
+    const more = document.createElement('div');
+    more.innerHTML = controls;
+    for (const one of more.querySelectorAll<HTMLElement>('button, input')) {
+      const name = `${one.closest('section')?.getAttribute('aria-label') ?? 'search'} ${one.textContent}`.trim();
+      one.onclick = () => void did.push(name);
+      one.onfocus = () => void did.push(`${name} focused`);
+    }
+    document.querySelector('.summit, .home')!.append(more);
+    await passes(100);
+  };
+  beforeEach(() => {
+    did = [];
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(90);
+  });
+
+  // Catches: the first press after coming back that does nothing, and one that opens the same coin from another part of the page.
+  it('opens what it opens as soon as the real one is there, once, and looks pressed until then', async () => {
+    await open(page, 'just shown');
+    press(0.35, 0.25);
+    expect([lit(), seen(), did]).toEqual([true, true, []]);
+    await passes(3_000);
+    expect(lit()).toBe(true);
+    await comes();
+    expect([did, seen(), lit()]).toEqual([['Prices SOL'], false, false]);
+    await passes(3_000);
+    expect(did).toHaveLength(1);
+    expect(host()).toBeNull();
+  });
+  it('opens it over a page that is still coming, once the control is there', async () => {
+    await open(page, 'over a page that is still coming');
+    press(0.35, 0.25);
+    await passes(300);
+    expect([lit(), did]).toEqual([true, []]);
+    await comes();
+    expect(did).toEqual(['Prices SOL']);
+  });
+  it('puts whoever pressed the search into it', async () => {
+    await open(page, 'just shown');
+    press(0.35, 0.82);
+    await comes();
+    expect(did).toEqual(['search focused']);
+  });
+  // Catches: a trade that somebody closes by a press on an old picture, or a trade's page in place of that.
+  it('never sends or changes anything, however it is meant', async () => {
+    await open(page, 'just shown');
+    press(0.45, 0.55);
+    expect(lit()).toBe(false);
+    await comes();
+    await passes(3_000);
+    expect(did).toEqual([]);
+    // The same row beside its button only opens it.
+    host()?.remove();
+    app.stop();
+    await open(page, 'just shown');
+    press(0.32, 0.55);
+    await comes();
+    expect(did).toEqual(['Your trades BTC']);
+  });
+  it('does nothing when that isn’t there any more, and leaves nothing behind', async () => {
+    await open(page, 'just shown');
+    press(0.35, 0.25);
+    await comes('<section aria-label="News"><button data-goes="coin SOL">SOL</button></section>');
+    await passes(3_000);
+    expect([did, lit(), host()]).toEqual([[], false, null]);
+  });
+  // Catches: a page that opens by itself after somebody went on to something else, or in front of somebody else.
+  it.each<[string, () => void]>([
+    ['they pressed something that does more', () => press(0.45, 0.55)],
+    ['they pressed a key', () => key('keydown', 'Escape')],
+    ['somebody else is here', () => (app.userId.set(BEN), app.account.set('his'))],
+    ['they signed out', () => forgetDeviceSessionKeys()],
+    ['their account is another one', () => app.account.set('two')],
+    ['they hid their amounts', () => app.hidden.set(true)],
+  ])('is forgotten when %s', async (_, happens) => {
+    await open(page, 'just shown');
+    press(0.35, 0.25);
+    happens();
+    expect(lit()).toBe(false);
+    await comes();
+    await passes(3_000);
+    expect(did).toEqual([]);
+  });
+  it('is none when the finger went on or never came up', async () => {
+    for (const ends of [() => send('pointermove', host()!, { ...at(0.35, 0.4), buttons: 1 }), () => send('pointercancel', host()!)]) {
+      await open(page, 'just shown');
+      send('pointerdown', host()!, at(0.35, 0.25));
+      ends();
+      send('pointerup', host()!, at(0.35, 0.4));
+      await comes();
+      await passes(700);
+      expect(did).toEqual([]);
+      host()?.remove();
+      app.stop();
+    }
+    // Afterwards the mouse may go where it likes.
+    await open(page, 'just shown');
+    press(0.35, 0.25);
+    send('pointermove', host()!, at(0.9, 0.9));
+    await comes();
+    expect(did).toEqual(['Prices SOL']);
+  });
+  // Catches: a press lost because the account turned out to be another than on the picture, which is no reason not to open a coin.
+  it('still opens it when the picture goes because something was traded', async () => {
+    await open(page, 'just shown');
+    app.trades.set({ positions: 1 });
+    press(0.35, 0.25);
+    app.trades.set({ positions: 2 });
+    expect(seen()).toBe(false);
+    await comes();
+    expect(did).toEqual(['Prices SOL']);
+    await passes(3_000);
+    expect(host()).toBeNull();
+  });
+  it('waits for what lies over the page', async () => {
+    await open(page, 'just shown');
+    press(0.35, 0.25);
+    await comes(`${CONTROLS}<dialog open>What changed</dialog>`);
+    expect(did).toEqual([]);
+    document.querySelector('dialog')!.remove();
+    await passes(100);
+    expect(did).toEqual(['Prices SOL']);
+  });
 });
