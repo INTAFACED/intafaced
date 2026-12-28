@@ -1,6 +1,6 @@
-await t.snap('inbox-after');
-await page.getByRole('tab',{name:'Markets'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('combobox',{name:'Search or say what to do'}).fill('zhipu'); await page.waitForTimeout(1000);
-await t.snap('search-zhipu');
-let s=Date.now(); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-await t.snap('chart-zhipu'); print('ms',Date.now()-s);
+await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(2000);
+await t.snap('activity');
+t = await home('phone'); page = t.page; await page.waitForTimeout(3000);
+await t.snap('p-home');
+print((await page.getByRole('button').allInnerTexts()).join(' | ').replace(/\n/g,' ').slice(0,900));
+print((await page.getByRole('tab').allInnerTexts()).join(' | '));
