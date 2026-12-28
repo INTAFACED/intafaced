@@ -36,7 +36,7 @@ import {
 } from '../columns/kit.tsx';
 import { LateHere } from '../columns/late-here.tsx';
 import { leave, mayLeave, useLeft } from '../columns/left.ts';
-import { Why } from '../columns/state.tsx';
+import { useOnce, useSellUnread, Why } from '../columns/state.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
 import { PhoneCandles } from './candles.tsx';
@@ -100,6 +100,11 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const wallet = known(
     usePart(plug.holdings, (all) => all.some((x) => x.asset === a?.symbol && x.where === 'wallet' && cmp(x.amount, '0') > 0)),
   );
+  const sells = Boolean((here && a?.own) || (wallet && plug.money?.sale)),
+    sellable = Boolean(a?.own || plug.money?.sale),
+    unlooked = useSellUnread(a?.symbol),
+    // "Long" and "Short" stood in the bar while what they own couldn't be read. "Sell" then comes behind the dots, so that it takes no place of theirs.
+    late = useOnce(unlooked && sellable && !sells && !shut && !visitor && mine.is !== 'loading' && !p, id);
   const lo = known(usePart(plug.quote(a?.main ?? ''), (x) => x.low24h)),
     hi = known(usePart(plug.quote(a?.main ?? ''), (x) => x.high24h)),
     day = usePart(plug.quote(a?.main ?? ''), (x) => x.change24h);
@@ -126,9 +131,10 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     go = (page: Any): void => open(page, at),
     sure = (draft: Draft): Page => ({ k: 'sure', draft });
   // Who has a trade here already adds to that one or makes it smaller, in the place where it lies.
+  const sell: Act[] = sells ? [['Sell', { k: 'sell', id: a.id }]] : [];
   const own: Act[] = [
     ...(a.own ? [['Buy', { k: 'swap', id: a.id, way: 'buy' }, market ? '' : 'main'] as [string, Page, string]] : []),
-    ...((here && a.own) || (wallet && plug.money?.sale) ? [['Sell', { k: 'sell', id: a.id }] as [string, Any]] : []),
+    ...(late && !market ? [] : sell),
     ...(future
       ? ([
           ['Long', { k: 'trade', id: a.id, market: future, side: 'long' }, a.own || market ? '' : 'main'],
@@ -149,7 +155,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
       ]
     : own.slice(0, PLACES);
   // Which buttons stand here hangs on their trade and on whether they own the coin. Until both are read only those stand that keep their place.
-  const unread = !shut && (mine.is === 'loading' || (!market && inTrading.is === 'loading' && Boolean(a.own || plug.money?.sale))),
+  const unread = !shut && (mine.is === 'loading' || (!market && !late && inTrading.is === 'loading' && sellable)),
     acts = !unread ? bar : mine.is === 'loading' || !a.own ? [] : own.slice(0, 1),
     free = unread ? PLACES - acts.length : 0;
   // A coin they own can have a stop and a target too. Beside a trade in it they stand with what else there is.
@@ -175,7 +181,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ...(plug.shared ? [['Share', { k: 'share', market }] as [string, Page]] : []),
         ['Alert', { k: 'alert', id: a.id, market: a.main }],
       ]
-    : [...ends, ...own.slice(unread ? acts.length : PLACES), ['Alert', { k: 'alert', id: a.id, market: a.main }]];
+    : [...ends, ...own.slice(unread ? acts.length : PLACES), ...(late ? sell : []), ['Alert', { k: 'alert', id: a.id, market: a.main }]];
   const cells: [string, string, string][] = [
     ['Week', pct(row?.week, 1), tone(row?.week, 3)],
     ['Month', pct(row?.month, 1), tone(row?.month, 3)],
@@ -298,7 +304,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             className={`dots${more ? ' on' : ''}`}
             aria-label="More"
             aria-expanded={Boolean(more)}
-            onClick={() => turn(!more && (unread || coins.is === 'loading' ? rest : true))}
+            onClick={() => turn(!more && (unread || unlooked || coins.is === 'loading' ? rest : true))}
           >
             {more ? (
               <svg viewBox="0 0 16 16" aria-hidden>

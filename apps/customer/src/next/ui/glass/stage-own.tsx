@@ -49,7 +49,7 @@ import { useNearest } from '../columns/nearest.ts';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
-import { SOME, Why, notKnownOf, useCoinUnread } from '../columns/state.tsx';
+import { SOME, Why, notKnownOf, useCoinUnread, useOnce, useSellUnread } from '../columns/state.tsx';
 
 const WHERE = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' } as const;
 export function useGo(): (p: Page) => void {
@@ -78,19 +78,23 @@ export function Own({ id }: { id: string }): JSX.Element | null {
     const found = a ? all.find((x) => a.markets.includes(x.market)) : undefined;
     return found ? `${found.market}:${found.size}` : '';
   });
-  if (!a) return null;
   const holdings = known(plug.holdings.read()) ?? [],
     positions = known(plug.positions.read()) ?? [];
-  const mine = holdings.filter((h) => h.asset === a.symbol && !h.onItsWay),
-    p = positions.find((x) => a.markets.includes(x.market)),
+  const mine = a ? holdings.filter((h) => h.asset === a.symbol && !h.onItsWay) : [],
+    sell = !!a && sells(plug, a, mine),
+    sellable = Boolean(a?.own || plug.money?.sale),
+    unlooked = useSellUnread(a?.symbol),
+    // What they own couldn't be read: "Sell" can still come, so its place before "Long" is kept for as long as the page is open.
+    late = useOnce(unlooked && sellable && !sell && !shut && !stranger, id);
+  if (!a) return null;
+  const p = positions.find((x) => a.markets.includes(x.market)),
     can = !!a.own && a.group === 'crypto',
-    sell = sells(plug, a, mine),
     name = a.name ?? a.symbol;
   // A long or a short belongs to the market his own trade is in, though more of it may be traded elsewhere.
   const market = p?.market ?? a.main,
     future = p?.market ?? a.future,
     // Whether "Sell" stands before the others hangs on what they own: until that is read, those keep their places free.
-    waits = !shut && lies.is === 'loading' && Boolean(a.own || plug.money?.sale),
+    waits = !shut && !late && lies.is === 'loading' && sellable,
     both = future ? 'trade its price in both directions' : null,
     act = (w: string, page: Page, t = ''): JSX.Element => (
       <button key={w} type="button" className={t} {...leadsAtOnce(() => go(page))}>
@@ -102,6 +106,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
       <nav className="s-do" aria-label="What you can do">
         {can ? act('Buy', { k: 'swap', id, way: 'buy' }) : null}
         {sell ? act('Sell', { k: 'swap', id, way: 'sell' }) : null}
+        {late && !sell ? <Reads places={1} says={unlooked ? 'not read' : lies.is === 'loading' ? 'reading…' : '–'} /> : null}
         {waits ? <Reads places={future ? 3 : 1} /> : null}
         {future && !waits ? act('Long', { k: 'trade', id, market: future, side: 'long' }, 'up') : null}
         {future && !waits ? act('Short', { k: 'trade', id, market: future, side: 'short' }, 'down') : null}
