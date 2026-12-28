@@ -1,21 +1,9 @@
-const flat = (s) => s.replace(/\s+/g, ' ');
-globalThis.lose = async (page) => { let release = false; const cut = async (route) => release ? route.fallback() : route.abort('connectionreset').catch(() => {});
-  await page.route('**/api/v1/venue/submit', cut); await page.route('**/api/v1/venue/orders/by-client-id**', cut); await page.route('**/venueAction.settle**', cut);
-  return () => { release = true; }; };
-const risks = (p) => p.locator('.risk').filter({ visible: true }).allTextContents();
-print(String(await t.long('SOL', 500, { stop: false })).slice(0, 60));
-const ph = await home('phone');
-await ph.close('SOL');
-for (const [one, coin] of [[t, 'ETH'], [ph, 'BTC']]) {
-  const go = await lose(one.page);
-  try { print(await one.long(coin, 500, { stop: false })); } catch (e) { print(one.size, 'as wanted:', String(e.message).slice(0, 70)); }
-  await one.page.goto(kit.PUBLIC + '/coin/' + coin); await kit.settlePage(one.page); await kit.wait(7000);
-  print(one.size, 'waiting:', await risks(one.page)); print(await one.snap('coin-1-waiting'));
-  go(); await kit.wait(9000);
-  print(one.size, 'answered:', await risks(one.page)); print(await one.snap('coin-2-answered'));
-  const ok = one.page.locator('.risk').getByRole('button', { name: 'Got it' }).filter({ visible: true }).first();
-  await (one.size === 'phone' ? ok.tap() : ok.click()); await kit.wait(600);
-  print(one.size, 'read:', await risks(one.page));
-  await one.page.goto(kit.PUBLIC + '/home'); await kit.settlePage(one.page); await kit.wait(2500);
-  print(one.size, 'home then:', flat(await one.page.locator('body').innerText()).match(/.{0,40}didn’t go through/)?.[0] ?? 'nothing about it any more');
-}
+const { spawnSync } = await import('node:child_process');
+const sh = (cmd) => { const r = spawnSync('bash', ['-c', cmd], { encoding: 'utf8', maxBuffer: 1 << 26 }); return (r.stdout + r.stderr).replace(/\x1b\[[0-9;]*m/g, '').slice(-3000); };
+const T = 'grep -E "×|FAIL|AssertionError|Tests|Test Files|^ +[-+] |Error:" | grep -v "^::" | head -30';
+print(sh('git fetch -q --depth 2 origin fix/read-in-every-tab && git checkout -q FETCH_HEAD && git log --oneline -1'));
+print('PRETTIER', sh('cd apps/customer && ../../node_modules/.bin/prettier --check src/next/ui/columns/left.ts src/next/ui/desk/LateNews.test.tsx'));
+print('WITH IT', sh(`cd apps/customer && node_modules/.bin/vitest run src/next/ui/columns src/next/ui/desk src/next/ui/glass/stage-sure.test.tsx src/next/ui/day-change.test.tsx 2>&1 | ${T}`));
+print(sh('git checkout FETCH_HEAD~1 -- apps/customer/src/next/ui/columns/left.ts'));
+print('WITHOUT IT', sh(`cd apps/customer && node_modules/.bin/vitest run src/next/ui/desk/LateNews.test.tsx 2>&1 | ${T}`));
+print(sh('git checkout -q HEAD -- .'));
