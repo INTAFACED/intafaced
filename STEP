@@ -1,0 +1,4 @@
+t = await home('phone'); page = t.page;
+await page.waitForTimeout(2000);
+print(await page.evaluate(() => ({w: innerWidth, h: innerHeight, inputs: [...document.querySelectorAll('input')].map(i => [i.placeholder, i.getAttribute('aria-label'), i.type])})));
+print(await t.snap('p-home'));
