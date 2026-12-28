@@ -1,8 +1,12 @@
-const ph = await home('phone'); const p = ph.page;
-await p.getByRole('dialog').last().getByRole('button', { name: /Look at BTC/ }).tap().catch((e) => print(String(e.message).slice(0, 200)));
-await kit.wait(2500);
-const all = async () => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
-const hit = (s) => (s.match(/.{0,60}(no answer|didn’t go through|never reached|Don.t send).{0,80}/gi) ?? []).join(' || ') || 'NOTHING about the order';
-print(new URL(p.url()).pathname, 'waiting:', hit(await all())); print(await ph.snap('coin-waiting'));
-lostP2.go(); await kit.wait(9000);
-print(new URL(p.url()).pathname, 'answered:', hit(await all())); print(await ph.snap('coin-answered'));
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await kit.wait(2500);
+const n = () => page.locator('.notice').allTextContents();
+print('opened later:', await n());
+await page.evaluate(() => document.activeElement?.blur());
+for (const k of ['2']) { await page.keyboard.press(k); await kit.wait(400); }
+print('after a size key:', await n()); print(await t.snap('desk-5-both'));
+await kit.wait(5200); print('5 s later:', await n());
+const boxes = await page.locator('.notice').evaluateAll((all) => all.map((x) => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); })); print(boxes);
+while ((await n()).length) { await page.locator('.notice button').first().click(); await kit.wait(300); }
+print('closed by hand:', await n());
+await t.go('/'); await kit.wait(3000);
+print('Home then:', (await page.locator('.aside').innerText()).replace(/\s+/g, ' ').slice(0, 160));
