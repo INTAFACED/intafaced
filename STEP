@@ -1,2 +1,4 @@
-await page.waitForTimeout(2000);
-await t.snap('laptop-later');
+t = await home('phone'); page = t.page; await page.waitForTimeout(2500);
+await page.getByText('Solana',{exact:true}).first().tap(); await page.waitForTimeout(3000);
+await t.snap('coin-sol');
+print(await page.evaluate(()=>[...document.querySelectorAll('.sh.on')].map(s=>s.dataset.page+': '+[...s.querySelectorAll('button')].map(b=>(b.innerText||b.getAttribute('aria-label')||'').replace(/\n/g,' ')).filter(Boolean).slice(0,30).join(' / '))));
