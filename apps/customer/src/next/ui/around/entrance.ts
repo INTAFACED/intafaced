@@ -23,7 +23,7 @@ const FAR = 30,
 const SOFT = 22,
   CLOSER = 0.06,
   LIFT = 1.25,
-  COLOUR = 1.2;
+  COLOUR = 1;
 /** What is left of red in the end. Melted into the green beside it, it would turn into a yellow that stands nowhere on the desk. */
 const WARM = 0.16,
   /** So bright, 0 to 255, only half of a light is left in the end: no price tag may shine through as a blot. */ LOUD = 105;
@@ -174,7 +174,9 @@ function toned(of: Float32Array, i: number, { lift, colour, k }: Tone): number[]
     b = number(of[i + 2]!),
     grey = 0.2126 * r + 0.7152 * g + 0.0722 * b,
     much = lift / (1 + (k * grey) / LOUD);
-  SEEN[0] = (grey + (r - grey) * colour) * much;
+  // Red that runs into green would stand there as a yellow that is nowhere on the desk: soft, only green and grey are left.
+  const less = r + (Math.min(r, b + (g - b) * 0.25) - r) * k;
+  SEEN[0] = (grey + (less - grey) * colour) * much;
   SEEN[1] = (grey + (g - grey) * colour) * much;
   SEEN[2] = (grey + (b - grey) * colour) * much;
   return SEEN;
@@ -736,7 +738,7 @@ export function answers(button: HTMLElement, glass?: HTMLElement | null): () => 
   let runs = 0,
     before = 0;
   const draw = (now: number): void => {
-    const s = Math.min(0.05, (now - before) / 1000 || 0.016),
+    const s = Math.max(0, now - before) / 1000,
       still = calm();
     before = now;
     // The light has a little weight: it follows the hand and isn't glued to it. It goes more slowly than it comes.
