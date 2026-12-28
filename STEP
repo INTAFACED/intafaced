@@ -1,0 +1,8 @@
+const os = process.getBuiltinModule('node:os');
+print('cpu', os.cpus()[0].model, os.cpus().length, 'load', os.loadavg()[0].toFixed(1));
+const txt = async (p) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500);
+await t.go('/home'); await t.settle(); print('HOME', await txt(page)); await t.snap('home0');
+const v = await kit.openTester({ size: 'laptop', shotName: (x) => `visitor-${x}.webp` });
+await v.page.goto(kit.PUBLIC + '/'); await v.settle(); print('VISITOR', v.page.url(), await txt(v.page)); print('PRESS', await kit.pressable(v.page)); await v.snap('front');
+await v.ctx.close();
+await t.go('/trade/futures'); await t.settle(); print('DESK', await txt(page)); print('PRESS', await kit.pressable(page)); await t.snap('desk0');
